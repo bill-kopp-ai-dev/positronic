@@ -315,7 +315,14 @@ export const Index = Schema.Struct({
   nextCursor: Schema.optional(Schema.String),
   projectionStatus: ProjectionStatus,
 })
+export const ContentAssessment = Schema.Struct({
+  state: Schema.Literals(["no-signal", "review-required"]),
+  ruleVersion: Schema.Literal("journal-quality-v1"),
+  fields: Schema.Array(Schema.Literals(["body", "description"])),
+  factualVerification: Schema.Literal("not-assessed"),
+})
 export const Mutation = Schema.Struct({
+  contentAssessment: Schema.optional(ContentAssessment),
   operationId: ID,
   noteId: ID,
   committed: Schema.Boolean,

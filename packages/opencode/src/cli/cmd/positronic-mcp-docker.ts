@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import { McpDocker } from "@positronic/mcp-docker"
 import type { Mount } from "@positronic/mcp-docker/schema"
+import { enabled, request } from "@positronic/mcp-docker/bridge"
 import { Projects } from "@positronic/projects"
 import { discoverManagedTools } from "@/server/routes/instance/httpapi/mcp-discovery"
 import { cmd } from "./cmd"
@@ -21,8 +22,64 @@ export const PositronicMcpDockerCommand = cmd({
     yargs
       .command(PositronicMcpIndexCommand)
       .command(PositronicMcpServerCommand)
+      .command(PositronicMcpMaintenanceCommand)
       .demandCommand(),
   async handler() {},
+})
+
+export const PositronicMcpMaintenanceCommand = effectCmd({
+  command: "maintenance <action> [job]",
+  describe: "run host-authorized OCI image maintenance jobs; never forwards shell or Docker argv",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .positional("action", {
+        choices: ["capabilities", "submit", "status", "cancel", "authorize", "remove"] as const,
+        demandOption: true,
+      })
+      .positional("job", { type: "string" })
+      .option("project", { type: "string" })
+      .option("recipe", { type: "string" })
+      .option("session", {
+        type: "string",
+        describe: "originating session for the audit receipt; host recipe grants remain authoritative",
+      })
+      .option("request-id", { type: "string", describe: "stable operation identity; reuse after timeout" })
+      .option("directory", { type: "string", default: process.cwd() }),
+  handler: Effect.fn("Cli.positronic.mcp.maintenance")(function* (args) {
+    if (!enabled())
+      return yield* new CliError({
+        message: "MCP maintenance: executor-unavailable; this operation requires the configured OCI host bridge",
+      })
+    if (args.action === "capabilities") {
+      console.log(JSON.stringify(yield* managedCall(() => request("capabilities")), null, 2))
+      return
+    }
+    if (args.action === "submit") {
+      if (!args.project || !args.recipe || !args.session || !args.requestId)
+        return yield* new CliError({ message: "submit requires --project, --recipe, --session and --request-id" })
+      console.log(
+        JSON.stringify(
+          yield* managedCall(() =>
+            request("maintenance-submit", [
+              {
+                project: args.project,
+                recipe: args.recipe,
+                sessionID: args.session,
+                requestId: args.requestId,
+                directory: args.directory,
+              },
+            ]),
+          ),
+          null,
+          2,
+        ),
+      )
+      return
+    }
+    if (!args.job) return yield* new CliError({ message: "Supply the job ID returned by submit" })
+    console.log(JSON.stringify(yield* managedCall(() => request(`maintenance-${args.action}`, [args.job])), null, 2))
+  }),
 })
 
 export const PositronicMcpIndexCommand = cmd({
@@ -384,13 +441,21 @@ export const PositronicMcpServerMetadataCommand = effectCmd({
   describe: "edit display name, description or version",
   instance: false,
   builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("revision", { type: "number", demandOption: true })
-    .option("name", { type: "string" }).option("description", { type: "string" }).option("version", { type: "string" }),
+    .option("name", { type: "string" }).option("description", { type: "string" })
+    // "version" is a reserved yargs key and the root command already owns it:
+    // the global handler consumed the value and the subcommand received
+    // `false`, which the manager would have written into the registry.
+    .option("server-version", { type: "string" }),
   handler: Effect.fn("Cli.positronic.mcp.server.metadata")(function* (args) {
     const docker = yield* McpDocker.Service
+    if (process.argv.some((value) => value === "--version" || value.startsWith("--version=")))
+      throw new CliError({ message: "use --server-version to set the managed server version" })
+    if (args.serverVersion !== undefined && typeof args.serverVersion !== "string")
+      throw new CliError({ message: "metadata version must be a string" })
     const current = yield* managedCall(() => docker.managedServers.inspect(args.id))
     console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.metadata(args.id, {
       displayName: args.name ?? current.displayName, description: args.description ?? current.description,
-      version: args.version ?? current.version,
+      version: args.serverVersion ?? current.version,
     }, args.revision)), null, 2))
   }),
 })

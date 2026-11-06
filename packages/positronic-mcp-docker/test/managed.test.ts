@@ -673,4 +673,19 @@ describe("managed MCP servers", () => {
     await rm(join(journal.backup, "manifest.json"))
     expect(managed.recoverTransition("notes", journal.backup, result.server.revision, "notes")).rejects.toThrow("transition snapshot is missing or corrupted")
   })
+
+  test("metadata refuses a value the registry schema would reject and keeps the registry readable", async () => {
+    // The CLI once handed the manager `false` for `--version` because yargs
+    // reserves that key; the write corrupted the registry and every managed
+    // server became unreadable. The manager must reject it before writing.
+    const { managed } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    await expect(managed.metadata(server.id, { displayName: "Notes", description: "", version: false as unknown as string }, server.revision)).rejects.toThrow("invalid MCP server metadata")
+    await expect(managed.metadata(server.id, { displayName: "Notes", description: "", version: "" }, server.revision)).rejects.toThrow("invalid MCP server metadata")
+    const listed = await managed.list()
+    expect(listed.find((item) => item.id === "notes")?.version).toBe("1")
+    const updated = await managed.metadata(server.id, { displayName: "Notes MCP", description: "", version: "0.10.0" }, server.revision)
+    expect(updated.version).toBe("0.10.0")
+    expect((await managed.list()).find((item) => item.id === "notes")?.version).toBe("0.10.0")
+  })
 })

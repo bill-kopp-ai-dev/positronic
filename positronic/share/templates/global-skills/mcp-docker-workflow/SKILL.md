@@ -95,3 +95,28 @@ Only v2 inventories are accepted. For a fresh installation, use Installed,
 then configure its scope, project assignments and tool allowlist before
 activation. The Legacy TUI route and v1 migration commands are no longer
 available.
+
+### Manutenção pelo agente OCI (issue 0028)
+
+No runtime OCI, use `positronic mcp maintenance capabilities`. Engine fica no
+host. Ausência de Docker CLI no agente não significa Engine indisponível.
+Somente receitas host anunciadas podem construir: `maintenance submit
+--project <id> --recipe <id> --session <sessão-origem> --request-id <identidade>
+--directory <raiz-OCI>`. Preserve o ID retornado e acompanhe com
+`maintenance status <job>`. Repita a mesma submissão após incerteza; não crie
+outro build para descobrir se o anterior terminou. `cancel <job>` encerra o
+cliente; um job interrompido por restart exige diagnóstico, sem replay cego.
+
+O recibo associa snapshot/commit/dirty, recipe hash, image ID, scan/SBOM e
+exit codes. `scanGate=report-only` não significa scan sem vulnerabilidades.
+`maintenance authorize <job>` torna o digest concluído elegível; ainda é
+necessário validar funcionalmente e aplicar a imagem pelo gestor com revisão
+exata, reconfigurando o perfil como exige `server image`. Use o mesmo image ID
+para promoção, mantenha o anterior para rollback e reconecte o MCP. Não edite
+policy/registry/audit para cada build, não amplie mounts/env/rede e não opere
+containers Percival. A origem de sessão declarada no CLI é auditável, mas não
+substitui a receita host que autoriza a operação.
+
+`maintenance remove <job>` só remove o digest derivado sem referências nem
+autorização vigente, e sem force. Revogar uma autorização ou remover uma
+imagem de rollback é uma decisão explícita; não use prune global.

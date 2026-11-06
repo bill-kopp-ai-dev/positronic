@@ -928,6 +928,11 @@ function validateSource(source: ImageSource): void {
 function validateServer(server: InstalledServer): void {
   if (!idPattern.test(server.id) || !Number.isSafeInteger(server.revision) || server.revision < 1 ||
     (server.configurationId !== undefined && !/^[a-f0-9-]{36}$/.test(server.configurationId))) throw error("invalid-manifest", "invalid MCP server identity or revision")
+  // Descriptive fields are part of the registry schema. Writing a value the
+  // schema rejects would only fail on the next read and take every managed
+  // server down with it, so they are validated before the write.
+  if (typeof server.displayName !== "string" || typeof server.description !== "string" ||
+    typeof server.version !== "string" || !server.version.trim()) throw error("invalid-manifest", "invalid MCP server metadata")
   validateSource(server.source)
   if (server.scope === "global" && server.allowedProjects.length) throw error("invalid-manifest", "global MCP server cannot have project assignments")
   if (new Set(server.allowedProjects.map((project) => project.projectKey)).size !== server.allowedProjects.length ||

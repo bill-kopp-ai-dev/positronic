@@ -1,7 +1,7 @@
-diff --git c/packages/core/package.json i/packages/core/package.json
+diff --git a/packages/core/package.json b/packages/core/package.json
 index 2b465e5852fdb7dbaf013fc419e96a2c4ac43655..027a6247851e0abcf56e0fd20f425d7a9ab85aae 100644
---- c/packages/core/package.json
-+++ i/packages/core/package.json
+--- a/packages/core/package.json
++++ b/packages/core/package.json
 @@ -109,7 +109,7 @@
      "effect": "catalog:",
      "fuzzysort": "3.1.0",
@@ -20,10 +20,10 @@ index 2b465e5852fdb7dbaf013fc419e96a2c4ac43655..027a6247851e0abcf56e0fd20f425d7a
      "npm-package-arg": "13.0.2",
      "semver": "^7.6.3",
      "turndown": "7.2.0",
-diff --git c/packages/core/src/location-services.ts i/packages/core/src/location-services.ts
+diff --git a/packages/core/src/location-services.ts b/packages/core/src/location-services.ts
 index 7da67673c31982abafc856f34fb52a2c82891525..f744879a1776bd2ad999d926d54b439546a22681 100644
---- c/packages/core/src/location-services.ts
-+++ i/packages/core/src/location-services.ts
+--- a/packages/core/src/location-services.ts
++++ b/packages/core/src/location-services.ts
 @@ -5,7 +5,7 @@ import { Catalog } from "./catalog"
  import { CommandV2 } from "./command"
  import { Config } from "./config"
@@ -107,10 +107,10 @@ index 7da67673c31982abafc856f34fb52a2c82891525..f744879a1776bd2ad999d926d54b4395
    )
  }
  
-diff --git c/packages/core/src/system-context/registry.ts i/packages/core/src/system-context/registry.ts
+diff --git a/packages/core/src/system-context/registry.ts b/packages/core/src/system-context/registry.ts
 index c1e7ca5e858683ff5c54bae7caaca61403b54687..ce7e6cfb696cbf2a4786cb07ebf55852dd4f1404 100644
---- c/packages/core/src/system-context/registry.ts
-+++ i/packages/core/src/system-context/registry.ts
+--- a/packages/core/src/system-context/registry.ts
++++ b/packages/core/src/system-context/registry.ts
 @@ -9,7 +9,33 @@ export interface Entry {
    readonly load: Effect.Effect<SystemContext.SystemContext>
  }
@@ -185,10 +185,10 @@ index c1e7ca5e858683ff5c54bae7caaca61403b54687..ce7e6cfb696cbf2a4786cb07ebf55852
        register: Effect.fn("SystemContextRegistry.register")(function* (entry) {
          yield* Effect.acquireRelease(
            Ref.modify(entries, (current) => {
-diff --git c/packages/core/src/tool/application-tools.ts i/packages/core/src/tool/application-tools.ts
+diff --git a/packages/core/src/tool/application-tools.ts b/packages/core/src/tool/application-tools.ts
 index 4d541691b29a3ebe31dca516b10c41c991602e3a..d110e0c04eae3d08fe20910eed01a32fa075d5a1 100644
---- c/packages/core/src/tool/application-tools.ts
-+++ i/packages/core/src/tool/application-tools.ts
+--- a/packages/core/src/tool/application-tools.ts
++++ b/packages/core/src/tool/application-tools.ts
 @@ -1,18 +1,9 @@
  export * as ApplicationTools from "./application-tools"
  
@@ -297,10 +297,10 @@ index 4d541691b29a3ebe31dca516b10c41c991602e3a..d110e0c04eae3d08fe20910eed01a32f
      })
    }),
  )
-diff --git c/packages/core/src/tool/registry.ts i/packages/core/src/tool/registry.ts
+diff --git a/packages/core/src/tool/registry.ts b/packages/core/src/tool/registry.ts
 index 1c2dfe7ab459a624044422bfd79d6a130beb4c19..0c3379b3a76d1cde4745b449777bb9e5cf834e4c 100644
---- c/packages/core/src/tool/registry.ts
-+++ i/packages/core/src/tool/registry.ts
+--- a/packages/core/src/tool/registry.ts
++++ b/packages/core/src/tool/registry.ts
 @@ -10,6 +10,7 @@ import { ToolOutputStore } from "../tool-output-store"
  import { Wildcard } from "../util/wildcard"
  import { ApplicationTools } from "./application-tools"
@@ -408,10 +408,10 @@ index 1c2dfe7ab459a624044422bfd79d6a130beb4c19..0c3379b3a76d1cde4745b449777bb9e5
 -  deps: [ApplicationTools.node, ToolOutputStore.node],
 +  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node],
  })
-diff --git c/packages/core/src/tool/tool.ts i/packages/core/src/tool/tool.ts
+diff --git a/packages/core/src/tool/tool.ts b/packages/core/src/tool/tool.ts
 index 1d9a82e9522deb2198a6e27af50ee35f682f76ec..5fd04b177e0814e70e3754aa0785e2958c445824 100644
---- c/packages/core/src/tool/tool.ts
-+++ i/packages/core/src/tool/tool.ts
+--- a/packages/core/src/tool/tool.ts
++++ b/packages/core/src/tool/tool.ts
 @@ -43,6 +43,9 @@ type Config<
    Structured extends SchemaType<any> = Output,
  > = {
@@ -453,10 +453,10 @@ index 1d9a82e9522deb2198a6e27af50ee35f682f76ec..5fd04b177e0814e70e3754aa0785e295
                content:
                  config.toModelOutput?.({ input, output }).map((part) =>
                    part.type === "text"
-diff --git c/packages/core/src/tool/tools.ts i/packages/core/src/tool/tools.ts
+diff --git a/packages/core/src/tool/tools.ts b/packages/core/src/tool/tools.ts
 index 0939ce957b45909896c24eb09389346922d85bf2..12f28458e3525158ab7256873a21c82e585e273e 100644
---- c/packages/core/src/tool/tools.ts
-+++ i/packages/core/src/tool/tools.ts
+--- a/packages/core/src/tool/tools.ts
++++ b/packages/core/src/tool/tools.ts
 @@ -6,6 +6,7 @@ import { Tool } from "./tool"
  export interface Interface {
    readonly register: (
@@ -465,10 +465,10 @@ index 0939ce957b45909896c24eb09389346922d85bf2..12f28458e3525158ab7256873a21c82e
    ) => Effect.Effect<void, Tool.RegistrationError, Scope.Scope>
  }
  
-diff --git c/packages/core/test/system-context/registry.test.ts i/packages/core/test/system-context/registry.test.ts
+diff --git a/packages/core/test/system-context/registry.test.ts b/packages/core/test/system-context/registry.test.ts
 index 3e684930786aef4dea26f998828e018f7e6d215a..7f1b3aaba6755d4219458ec73b83efcad032f3dc 100644
---- c/packages/core/test/system-context/registry.test.ts
-+++ i/packages/core/test/system-context/registry.test.ts
+--- a/packages/core/test/system-context/registry.test.ts
++++ b/packages/core/test/system-context/registry.test.ts
 @@ -112,3 +112,26 @@ describe("SystemContextRegistry", () => {
      }),
    )

@@ -149,3 +149,12 @@ Adds bounded lexical reference data to the current provider turn when globally e
 ```ts
 yield* recall.load(actor, latestUserText)
 ```
+
+
+### Proveniência e qualidade (0026)
+
+`origin.resolution=verified` identifica origem resolvida;
+`validity=valid` identifica evidência ativa. Não são verificação factual nem
+confiança linguística. A identidade persistida permanece compatível. Notas
+Journal inelegíveis por revisão são suprimidas duravelmente no outbox, com
+retração posterior da projeção anterior e recuperação após falha do backend.

@@ -2,6 +2,7 @@
 
 | Plano | Status | Fase |
 |---|---|---|
+| [Remediação das issues 0026–0028](./POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md) | em execução (2026-11-06): 0026 resolvida; 0027 aguarda runtime V2 com modelo autorizado; 0028 aguarda build Weather após falha HTTP 503/504 do snapshot Debian | Journal: qualidade/proveniência e erros; manutenção de imagens pelo agente OCI |
 | [Stage-2 S2-AP](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md) | execução corrente; registro técnico principal | remediação de código/CI/MCP e qualificação local; publicação adiada |
 | [POSITRONIC_F0_EXECUTION_PLAN.md](./closed/POSITRONIC_F0_EXECUTION_PLAN.md) | entregue | F0 — Skeleton + Sync Infra |
 | [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) | concluído (F1.1--F1.8); pendências delegadas para [planos específicos](#plans-por-capability) | F1 — Projects + Journal + Goals + Schedules + Permissive |

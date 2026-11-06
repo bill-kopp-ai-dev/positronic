@@ -811,7 +811,24 @@ export const layer = Layer.effect(
     })
     const syncSource: NonNullable<Dependencies["syncSource"]> = (target, noteId, principal, actor) =>
       Effect.gen(function* () {
-        const source = yield* journal.noteSource(target, noteId, principal)
+        const source = yield* journal.noteSource(target, noteId, principal).pipe(
+          Effect.catch((cause) =>
+            cause.code !== "journal-source-ineligible"
+              ? Effect.fail(cause)
+              : Effect.gen(function* () {
+                  const identity = yield* journal.noteIdentity(target, noteId, principal)
+                  // Suppression survives an unavailable Memory backend. Recovery
+                  // retracts the previous committed source using its durable receipt.
+                  yield* Effect.try({
+                    try: () => outbox.suppressSource(identity.sourceId, "journal source is ineligible"),
+                    catch: () => Note.fail("io", "journal-outbox-unavailable"),
+                  })
+                  yield* Effect.sync(scheduleRecovery)
+                  return undefined
+                }),
+          ),
+        )
+        if (!source) return
         yield* Effect.tryPromise({
           try: async () => {
             const queued = await outbox.enqueue({ source, authorizationRevision: principal.authorizationRevision })

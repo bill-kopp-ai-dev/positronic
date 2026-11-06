@@ -45,6 +45,62 @@ usa a mesma imagem do servidor e transmite o diretório do chamador.
 
 ## Verificação
 
+### Extensão de manutenção de projetos — 2026-11-05
+
+Bill autorizou executar o plano 0026–0028. Acrescenta-se a capacidade de
+manutenção da issue 0028, sem disponibilizar Engine/socket ou shell genérico
+ao agente. A policy de comandos existente conserva os MCPs atuais; um arquivo
+host privado separado, `POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE`, define
+receitas por projeto: paths host/OCI, servidor dono, Dockerfile, plataforma,
+argumentos fixos, limites de contexto/tempo e severidades de rejeição do scan.
+O arquivo não é montado no agente. Build é uma concessão explícita para
+executar instruções do projeto no builder; não equivale a conceder mounts ou
+execução arbitrária de containers no host.
+
+O cliente OCI usa `positronic mcp maintenance`: capabilities, submit, status,
+cancel, authorize e remove. A credencial autentica a ponte; a receita host
+autoriza o trabalho. `sessionID` é a origem declarada para auditoria do cliente
+CLI, não uma credencial nem uma ampliação dos grants. As permissões da sessão
+para executar o CLI continuam na tool de shell já existente. Nenhuma operação
+aceita shell, executável ou argv de build do chamador.
+
+Submit admite um job por identidade projeto/receita/sessão/requestId; retry
+exato consulta o mesmo trabalho. Só há um job ativo e no máximo 128 recibos.
+O snapshot registra SHA dos arquivos versionados/não ignorados pelo Git,
+incluindo dirty, exclui secrets/estado conhecido e recusa symlinks. Docker
+aplica também `.dockerignore`. O manifesto identifica os bytes congelados;
+commit sozinho não afirma que a árvore está limpa. A receita Weather traduz
+os mesmos argumentos do script canônico (VERSION/GIT_SHA/SOURCE_DATE_EPOCH,
+rewrite-timestamp e provenance=false). Novas opções precisam ser incorporadas
+explicitamente à receita, sem fallback silencioso.
+
+Logs públicos contêm apenas fases, timestamps e exit codes: saída arbitrária
+de compiladores é drenada. Scan JSON e SBOM CycloneDX ficam privados no host;
+o recibo expõe hashes e contagem. Severidades vazias significam **report-only**,
+não ausência de vulnerabilidades nem aceite de segurança. Timeout/cancelamento
+encerra o grupo do cliente; uma falha do executor registra resultado incerto
+após restart e nunca repete build/promoção/removal automaticamente. O builder
+Docker conserva seus limites de recursos do host; esta extensão não promete
+limite de CPU/RAM do daemon por job. Contexto, saída (64 MiB por fase), prazo,
+concorrência e número de recibos são limitados.
+
+Somente recibos de build+scan+SBOM concluídos sob a receita vigente autorizam
+imagens derivadas. Acquire continua comparando perfil salvo e template host;
+somente digest e label de identidade da configuração podem variar para o
+servidor da receita. Mounts, env, rede e recursos devem permanecer idênticos
+ao template aprovado. Alterar o perfil ou a policy da receita invalida essa
+derivação. Promoção/reconfiguração, validação funcional e rollback usam as
+APIs existentes do gestor com CAS; `authorize` não promove nem declara teste
+funcional aprovado. A imagem original do template continua disponível para
+rollback. Remove exige job explícito, imagem sem autorização vigente nem
+referência no inventário e remoção Docker sem force; não há prune, remoção de
+volumes ou adoção de recursos Percival.
+
+O estado dos jobs deve ficar fora de HOME/projetos montados e privado do UID
+host. A implementação não ativa receitas em instalações existentes por
+default. Qualificação e alteração da implantação são registradas no plano
+de remediação; somente resultados efetivamente executados fecham a issue.
+
 Testar rejeição de autenticação e argv arbitrário, limites do protocolo,
 handshake/discovery/call, perda de transporte, aquisição abandonada, recovery,
 recriação e persistência OCI, inferência e TUI. Evidência operacional e mapa de

@@ -56,6 +56,65 @@ async function fixture(options: Partial<Options> = {}) {
   }
 }
 describe("private OKF bundle", () => {
+  test("suspicion is durable, idempotent, indexed and blocks projection until operator review", async () => {
+    await using f = await fixture()
+    const handle = await run(f.store.request(target, agent))
+    const input = {
+      requestId: handle.requestId,
+      ifAbsent: true as const,
+      input: {
+        type: "JournalEntry:Agent",
+        description: "O teste dos servidores de clima confirmou respostas para todas as consultas realizadas 两条.",
+        body: "O teste de funcionamento confirmou o estado dos servidores de clima e mapas, com respostas válidas 两条 para as chamadas realizadas.",
+      },
+    }
+    const saved = await run(f.store.noteAppend(target, input, agent))
+    expect(saved.contentAssessment?.state).toBe("review-required")
+    expect(await run(f.store.noteAppend(target, input, agent))).toEqual(saved)
+    const detail = await run(f.store.noteRead(target, saved.noteId, agent))
+    expect(detail.summary.pendingReview).toBe(true)
+    expect(Okf.parse(detail.document).metadata.review).toHaveLength(1)
+    expect((await rejected(f.store.noteSource(target, saved.noteId, agent))).code).toBe("journal-source-ineligible")
+    const update = await run(f.store.request(target, agent))
+    const result = await run(
+      f.store.noteUpdate(
+        target,
+        saved.noteId,
+        {
+          requestId: update.requestId,
+          expectedRevision: saved.documentRevision,
+          input: {
+            type: "JournalEntry:Agent",
+            description: "Descrição corrigida",
+            body: "Conteúdo corrigido com base nos resultados registrados.",
+          },
+        },
+        agent,
+      ),
+    )
+    expect(result.contentAssessment?.state).toBe("no-signal")
+    // Editing the payload does not grant the author operator review powers.
+    expect((await run(f.store.noteRead(target, saved.noteId, agent))).summary.pendingReview).toBe(true)
+    const reviewer = { ...operator, review: true }
+    const request = await run(f.store.request(target, reviewer))
+    const review = (Okf.parse(detail.document).metadata.review as { id: string }[])[0]
+    await run(
+      f.store.resolveReview(
+        target,
+        saved.noteId,
+        {
+          requestId: request.requestId,
+          expectedRevision: result.documentRevision,
+          reviewId: review.id,
+          status: "resolved",
+          reason: "Correção conferida contra a evidência original",
+        },
+        reviewer,
+      ),
+    )
+    expect((await run(f.store.noteSource(target, saved.noteId, agent))).content).toContain("Conteúdo corrigido")
+    expect((await run(f.store.noteIndex(target, {}, agent))).markdown).toContain("Descrição corrigida")
+  })
   test("publication refuses a note ID collision introduced after durable intent", async () => {
     let collided = ""
     await using f = await fixture({

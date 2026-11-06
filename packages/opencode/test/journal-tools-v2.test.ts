@@ -95,8 +95,20 @@ it.live("V2 journal tools persist through the authority using session credential
       ifAbsent: true,
       input: { type: "JournalEntry:Agent", body: "tool evidence" },
     }
+    const invalid = yield* Effect.flip(call("journal_append", { ...input, requestId: "private-token.invalid" }))
+    expect(invalid.message).toContain("invalid-input (request-id)")
+    expect(invalid.message).not.toContain("private-token")
+    const envelope = yield* Effect.flip(call("journal_append", { target: "global", requestId: request.requestId, ifAbsent: true, type: "JournalEntry:Agent", body: "private-envelope-body" }))
+    expect(envelope.message).not.toContain("private-envelope-body")
+    expect(envelope.message).not.toContain(request.requestId)
     const saved = Schema.decodeUnknownSync(Note.Mutation)(extract(yield* call("journal_append", input)))
     expect(saved.committed).toBe(true)
+    expect(Schema.decodeUnknownSync(Note.Mutation)(extract(yield* call("journal_append", input)))).toEqual(saved)
+    const conflict = yield* Effect.flip(
+      call("journal_append", { ...input, input: { ...input.input, body: "changed private body" } }),
+    )
+    expect(conflict.message).toContain("conflict (idempotency-conflict)")
+    expect(conflict.message).not.toContain("changed private body")
     expect(saved.syncStatus).toBe("pending")
     const detail = Schema.decodeUnknownSync(Note.Detail)(
       extract(yield* call("journal_read", { target: "global", action: "read", noteId: saved.noteId })),

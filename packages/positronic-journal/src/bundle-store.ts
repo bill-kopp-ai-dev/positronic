@@ -7,6 +7,7 @@ import { Note } from "./note"
 import { Okf } from "./okf"
 import { NoteIndex } from "./note-index"
 import { Maintenance } from "./maintenance"
+import { JournalQuality } from "./quality"
 import { JournalDisk } from "./disk"
 import { Paths } from "./paths"
 import { JournalSource } from "./source"
@@ -1551,10 +1552,41 @@ export class BundleJournalStore {
         requestedNoteId ??
         `${at.slice(0, 10).replace(/-/g, "")}-${at.slice(11, 19).replace(/:/g, "")}-${slug}-${crypto.randomUUID().slice(0, 12)}`
       if (content?.occurred_at && !Okf.validDate(content.occurred_at)) throw Note.fail("invalid-input", "journal-date")
+      const suspicious = content && !internalImport ? JournalQuality.suspiciousFields(content) : []
+      const review = suspicious.length
+        ? Maintenance.createReview(
+            {
+              kind: "unsupported",
+              status: "pending",
+              confidence: 0.5,
+              reason: `Isolated Han text in predominantly Latin prose: ${suspicious.join(", ")}. Limited quality signal; factual correctness not assessed.`,
+              source: "positronic/journal-quality",
+              rule_version: JournalQuality.RULE_VERSION,
+              flagged_at: at,
+              related_actions: [],
+            },
+            id,
+          )
+        : undefined
+      // A new suspicious content revision must reopen this rule even if an
+      // operator accepted a previous revision. The intent stores it atomically.
+      const reviews = review
+        ? [
+            ...(Array.isArray(accepted?.metadata.review)
+              ? accepted.metadata.review.map(Maintenance.validateReview)
+              : []
+            ).filter((item) => item.id !== review.id),
+            review,
+          ]
+        : Array.isArray(accepted?.metadata.review)
+          ? accepted.metadata.review.map(Maintenance.validateReview)
+          : undefined
+      if (reviews && reviews.length > Maintenance.REVIEW_LIMIT) throw Note.fail("journal-full", "review-limit")
       const document = content
         ? Okf.serialize(
             {
               ...accepted?.metadata,
+              ...(reviews ? { review: reviews as unknown as Okf.Value } : {}),
               ...Object.fromEntries(Object.entries(content).filter(([key]) => key !== "body")),
               generated: {
                 by: principal.delegation?.task === "journalize-dream"
@@ -1625,6 +1657,16 @@ export class BundleJournalStore {
         reason: "reason" in input ? input.reason : "agent-content",
         reservedBytes: 0,
         result: {
+          ...(content && !internalImport
+            ? {
+                contentAssessment: {
+                  state: suspicious.length ? ("review-required" as const) : ("no-signal" as const),
+                  ruleVersion: JournalQuality.RULE_VERSION,
+                  fields: suspicious,
+                  factualVerification: "not-assessed" as const,
+                },
+              }
+            : {}),
           operationId: "",
           noteId: id,
           committed: false,

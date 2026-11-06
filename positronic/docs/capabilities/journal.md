@@ -175,3 +175,14 @@ contagens da consulta e saúde estruturada preservam autorização, paginação,
 CAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.
 Ver [guia de operação e keymap](../JOURNAL_MAINTENANCE.md#journal-navigator) e
 [evidências de UX](../plans/closed/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).
+
+
+### Qualidade limitada e erros (0026/0027)
+
+Append/update retornam `contentAssessment` opcional (compatível com registros
+antigos): `no-signal|review-required`, regra `journal-quality-v1`, campos
+`body|description` e `factualVerification=not-assessed`. Suspeitas geram revisão
+`unsupported/pending` atômica e bloqueiam projeção. Um update não resolve
+revisões automaticamente. Erros das tools mostram reason/código conhecido e
+orientação, sem payload/token. Handles são copiados literalmente; retries
+preservam o payload. Ver plano de remediação 0026–0028 para evidências.

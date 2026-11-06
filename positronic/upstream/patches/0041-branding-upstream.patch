@@ -1,7 +1,7 @@
-diff --git c/packages/tui/src/attention.ts i/packages/tui/src/attention.ts
+diff --git a/packages/tui/src/attention.ts b/packages/tui/src/attention.ts
 index b309edcd9dd95c9d267cc78ba13960e95a178b46..00caa2578c352d41038f58eb918192532edf7991 100644
---- c/packages/tui/src/attention.ts
-+++ i/packages/tui/src/attention.ts
+--- a/packages/tui/src/attention.ts
++++ b/packages/tui/src/attention.ts
 @@ -38,14 +38,14 @@ type TuiAttentionHost = TuiAttention & {
    dispose(): void
  }
@@ -19,10 +19,10 @@ index b309edcd9dd95c9d267cc78ba13960e95a178b46..00caa2578c352d41038f58eb91819253
    builtin: true,
    sounds: {
      default: defaultSoundPath,
-diff --git c/packages/tui/src/component/logo.tsx i/packages/tui/src/component/logo.tsx
+diff --git a/packages/tui/src/component/logo.tsx b/packages/tui/src/component/logo.tsx
 index db8e8dc71697dbf4fd5e8704dc1658276830b8da..967adc48c74e5ba270efcaac0544c15cc9b42861 100644
---- c/packages/tui/src/component/logo.tsx
-+++ i/packages/tui/src/component/logo.tsx
+--- a/packages/tui/src/component/logo.tsx
++++ b/packages/tui/src/component/logo.tsx
 @@ -1,61 +1,39 @@
 -import { RGBA, TextAttributes } from "@opentui/core"
 -import { For, type JSX } from "solid-js"
@@ -116,10 +116,10 @@ index db8e8dc71697dbf4fd5e8704dc1658276830b8da..967adc48c74e5ba270efcaac0544c15c
      </box>
    )
  }
-diff --git c/packages/tui/src/logo.ts i/packages/tui/src/logo.ts
+diff --git a/packages/tui/src/logo.ts b/packages/tui/src/logo.ts
 index a58a8cf995f7850ae86d3a3d7ca2612163680243..852130e636df02fe827f7a22ec6323bb6a55dc08 100644
---- c/packages/tui/src/logo.ts
-+++ i/packages/tui/src/logo.ts
+--- a/packages/tui/src/logo.ts
++++ b/packages/tui/src/logo.ts
 @@ -1,11 +1,29 @@
 -export const logo = {
 -  left: ["                   ", "█▀▀█ █▀▀█ █▀▀█ █▀▀▄", "█__█ █__█ █^^^ █__█", "▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀~~▀"],
@@ -157,10 +157,10 @@ index a58a8cf995f7850ae86d3a3d7ca2612163680243..852130e636df02fe827f7a22ec6323bb
 +// Retained for consumers of the previous logo module shape and background effect.
 +export const go = { left: wordmark, right: wordmark.map(() => "") }
  export const marks = "_^~,"
-diff --git c/packages/tui/src/util/presentation.ts i/packages/tui/src/util/presentation.ts
+diff --git a/packages/tui/src/util/presentation.ts b/packages/tui/src/util/presentation.ts
 index cf432bf967ebbd47300596943108d74be84cae0d..70ee201a8f35337569833d6528f29fe45c5ed07f 100644
---- c/packages/tui/src/util/presentation.ts
-+++ i/packages/tui/src/util/presentation.ts
+--- a/packages/tui/src/util/presentation.ts
++++ b/packages/tui/src/util/presentation.ts
 @@ -1,13 +1,10 @@
 -const logo = {
 -  left: ["                   ", "█▀▀█ █▀▀█ █▀▀█ █▀▀▄", "█__█ █__█ █^^^ █__█", "▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀~~▀"],
@@ -190,10 +190,10 @@ index cf432bf967ebbd47300596943108d74be84cae0d..70ee201a8f35337569833d6528f29fe4
    })
  }
  
-diff --git c/packages/tui/test/util/presentation.test.ts i/packages/tui/test/util/presentation.test.ts
+diff --git a/packages/tui/test/util/presentation.test.ts b/packages/tui/test/util/presentation.test.ts
 index d1aab4ea49b43d52c10d0dd67b14834fded17d96..c5d8ae8f27cfa07aec05d19265c867f295b927b9 100644
---- c/packages/tui/test/util/presentation.test.ts
-+++ i/packages/tui/test/util/presentation.test.ts
+--- a/packages/tui/test/util/presentation.test.ts
++++ b/packages/tui/test/util/presentation.test.ts
 @@ -1,8 +1,15 @@
  import { expect, test } from "bun:test"
 +import { wordmark } from "../../src/logo"

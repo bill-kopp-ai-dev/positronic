@@ -53,3 +53,18 @@ A cópia de geração restaura explicitamente modo 0700 nos diretórios e 0600 n
 arquivos antes de abrir leases. `fs.cp` em Bun 1.3.14 não preserva esses modos
 consistentemente. Os guards privados continuam exigidos; não há chmod na origem
 nem migração do HOME do operador. Evidência no plano Stage-2.
+# Remediação 0026/0027 — 2026-11-05
+
+Bill autorizou executar o plano de remediação 0026–0028. O Journal preserva
+handles assinados e expõe apenas reason e códigos conhecidos nas tools V1/V2.
+A avaliação `journal-quality-v1` sinaliza trechos Han isolados em prosa
+predominantemente latina (body/description), excluindo código, URLs e
+citações reconhecidas. Não valida idioma nem fatos: uma suspeita gera review
+`unsupported/pending` no mesmo documento e intent atômico. Revisão nova suspeita
+reabre o sinal; retry exato não duplica a nota. Resolê-lo continua sendo uma
+operação autorizada de operador. Nenhuma migração histórica é implícita.
+
+`resolution=verified` continua identificando proveniência resolvida, sem
+alterar IDs persistidos; `validity=valid` indica evidência ativa. Nenhum dos
+dois afirma correção factual. Notas pendentes ficam inelegíveis e o bridge
+deve suprimir/retrair projeções anteriores pela identidade estável da fonte.

@@ -1,8 +1,8 @@
-diff --git c/packages/opencode/src/tool/goal_block.ts i/packages/opencode/src/tool/goal_block.ts
+diff --git a/packages/opencode/src/tool/goal_block.ts b/packages/opencode/src/tool/goal_block.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..cca44d2c28a7cdd815c0833faafd19d40b513233
 --- /dev/null
-+++ i/packages/opencode/src/tool/goal_block.ts
++++ b/packages/opencode/src/tool/goal_block.ts
 @@ -0,0 +1,36 @@
 +import { Effect, Schema } from "effect"
 +import { Goal } from "@positronic/goal"
@@ -40,11 +40,11 @@ index 0000000000000000000000000000000000000000..cca44d2c28a7cdd815c0833faafd19d4
 +    }
 +  }),
 +)
-diff --git c/packages/opencode/src/tool/goal_complete.ts i/packages/opencode/src/tool/goal_complete.ts
+diff --git a/packages/opencode/src/tool/goal_complete.ts b/packages/opencode/src/tool/goal_complete.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7a0f0683b6af2e46b7de5ac81c3a701930b866ab
 --- /dev/null
-+++ i/packages/opencode/src/tool/goal_complete.ts
++++ b/packages/opencode/src/tool/goal_complete.ts
 @@ -0,0 +1,37 @@
 +import { Effect, Schema } from "effect"
 +import { Goal } from "@positronic/goal"
@@ -83,11 +83,11 @@ index 0000000000000000000000000000000000000000..7a0f0683b6af2e46b7de5ac81c3a7019
 +    }
 +  }),
 +)
-diff --git c/packages/opencode/src/tool/heartbeat_inspect.ts i/packages/opencode/src/tool/heartbeat_inspect.ts
+diff --git a/packages/opencode/src/tool/heartbeat_inspect.ts b/packages/opencode/src/tool/heartbeat_inspect.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..32fde3e3918ad0b4160db447132e7378e9856ffc
 --- /dev/null
-+++ i/packages/opencode/src/tool/heartbeat_inspect.ts
++++ b/packages/opencode/src/tool/heartbeat_inspect.ts
 @@ -0,0 +1,56 @@
 +import { Effect, Schema } from "effect"
 +import { Schedule } from "@positronic/schedule"
@@ -145,14 +145,15 @@ index 0000000000000000000000000000000000000000..32fde3e3918ad0b4160db447132e7378
 +      }))),
 +  }
 +}))
-diff --git c/packages/opencode/src/tool/journal.ts i/packages/opencode/src/tool/journal.ts
+diff --git a/packages/opencode/src/tool/journal.ts b/packages/opencode/src/tool/journal.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3b175f6514fe8a063a01e5e5a2bf24c12ee31155
+index 0000000000000000000000000000000000000000..5a854c21652ea61e32fb0012b68edfbdfeeec99e
 --- /dev/null
-+++ i/packages/opencode/src/tool/journal.ts
-@@ -0,0 +1,142 @@
++++ b/packages/opencode/src/tool/journal.ts
+@@ -0,0 +1,143 @@
 +import { Effect } from "effect"
 +import { Note } from "@positronic/journal"
++import { JournalErrorMessage } from "@positronic/journal/error-message"
 +import { JournalAccess } from "@/positronic/journal/access"
 +import { Agent } from "@/agent/agent"
 +import { Tool } from "./tool"
@@ -199,7 +200,7 @@ index 0000000000000000000000000000000000000000..3b175f6514fe8a063a01e5e5a2bf24c1
 +                  : access.noteList
 +            )(params.target, params.filter ?? {}, principal),
 +          )
-+        }).pipe(Effect.orDie),
++        }).pipe(Effect.catch((error) => Effect.die(new Error(JournalErrorMessage.message(error))))),
 +    }
 +  }),
 +)
@@ -210,7 +211,7 @@ index 0000000000000000000000000000000000000000..3b175f6514fe8a063a01e5e5a2bf24c1
 +    const agents = yield* Agent.Service
 +    return {
 +      description:
-+        "Obtain a server-signed journal requestId before append/update. Preserve and reuse this handle after timeout; query journal_operation instead of issuing another requestId for the same intended write. The handle is scoped to this session and target and expires after 30 days.",
++        "Obtain a server-signed journal requestId before append/update. Preserve and reuse this handle after timeout; query journal_operation instead of issuing another requestId for the same intended write. Copy the complete token verbatim; do not decode, reconstruct or edit it. A retry must preserve the identical payload; changed intent needs a distinct handle after reconciling any earlier write. The handle is scoped to this session and target and expires after 30 days.",
 +      parameters: Request,
 +      execute: (params: typeof Request.Type, ctx: Tool.Context) =>
 +        Effect.gen(function* () {
@@ -220,7 +221,7 @@ index 0000000000000000000000000000000000000000..3b175f6514fe8a063a01e5e5a2bf24c1
 +              yield* actor(ctx, agents, params.target, `journal_${params.operation}`),
 +            ),
 +          )
-+        }).pipe(Effect.orDie),
++        }).pipe(Effect.catch((error) => Effect.die(new Error(JournalErrorMessage.message(error))))),
 +    }
 +  }),
 +)
@@ -231,7 +232,7 @@ index 0000000000000000000000000000000000000000..3b175f6514fe8a063a01e5e5a2bf24c1
 +    const agents = yield* Agent.Service
 +    return {
 +      description:
-+        "Compose and append one bounded journal note with a requestId obtained from journal_request and ifAbsent=true. The server owns origin, generated metadata and access. Input cannot claim human verification or provide arbitrary sources. committed=true means the note exists even when Memory sync remains pending; never append it again under a new requestId.",
++        "Compose and append one bounded journal note with a requestId obtained from journal_request and ifAbsent=true. Use the envelope {target, requestId, ifAbsent:true, input:{type, title?, description?, body}}; body is nested in input. Copy requestId verbatim. Check contentAssessment: review-required is persisted but excluded from Memory until operator review. The server owns origin, generated metadata and access. Input cannot claim human verification or provide arbitrary sources. committed=true means the note exists even when Memory sync remains pending; never append it again under a new requestId.",
 +      parameters: Append,
 +      execute: (params: typeof Append.Type, ctx: Tool.Context) =>
 +        Effect.gen(function* () {
@@ -242,7 +243,7 @@ index 0000000000000000000000000000000000000000..3b175f6514fe8a063a01e5e5a2bf24c1
 +              yield* actor(ctx, agents, params.target, "journal_append"),
 +            ),
 +          )
-+        }).pipe(Effect.orDie),
++        }).pipe(Effect.catch((error) => Effect.die(new Error(JournalErrorMessage.message(error))))),
 +    }
 +  }),
 +)
@@ -265,7 +266,7 @@ index 0000000000000000000000000000000000000000..3b175f6514fe8a063a01e5e5a2bf24c1
 +              yield* actor(ctx, agents, params.target, "journal_update"),
 +            ),
 +          )
-+        }).pipe(Effect.orDie),
++        }).pipe(Effect.catch((error) => Effect.die(new Error(JournalErrorMessage.message(error))))),
 +    }
 +  }),
 +)
@@ -289,15 +290,15 @@ index 0000000000000000000000000000000000000000..3b175f6514fe8a063a01e5e5a2bf24c1
 +              yield* actor(ctx, agents, params.target),
 +            ),
 +          )
-+        }).pipe(Effect.orDie),
++        }).pipe(Effect.catch((error) => Effect.die(new Error(JournalErrorMessage.message(error))))),
 +    }
 +  }),
 +)
-diff --git c/packages/opencode/src/tool/managed-journal.ts i/packages/opencode/src/tool/managed-journal.ts
+diff --git a/packages/opencode/src/tool/managed-journal.ts b/packages/opencode/src/tool/managed-journal.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..9558edf7a0769a5eedb3f88a35bb26208936041c
 --- /dev/null
-+++ i/packages/opencode/src/tool/managed-journal.ts
++++ b/packages/opencode/src/tool/managed-journal.ts
 @@ -0,0 +1,15 @@
 +import { resolve, relative, sep } from "node:path"
 +import { Paths } from "@positronic/projects"
@@ -314,11 +315,11 @@ index 0000000000000000000000000000000000000000..9558edf7a0769a5eedb3f88a35bb2620
 +    "This journal bundle or state is managed by Positronic. Request writing with /journal-add or journal_append/journal_update; use authorized journal_read for reading. Do not edit managed files directly.",
 +  )
 +}
-diff --git c/packages/opencode/src/tool/memory.ts i/packages/opencode/src/tool/memory.ts
+diff --git a/packages/opencode/src/tool/memory.ts b/packages/opencode/src/tool/memory.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d0912fc21077e64b85d777d00f7614054831745d
 --- /dev/null
-+++ i/packages/opencode/src/tool/memory.ts
++++ b/packages/opencode/src/tool/memory.ts
 @@ -0,0 +1,161 @@
 +import { MemoryContracts } from "@/positronic/memory/contracts"
 +import { Effect, Schema } from "effect"

@@ -1,8 +1,8 @@
-diff --git c/packages/opencode/src/heartbeat/global-adapter.ts i/packages/opencode/src/heartbeat/global-adapter.ts
+diff --git a/packages/opencode/src/heartbeat/global-adapter.ts b/packages/opencode/src/heartbeat/global-adapter.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b912bbcea418483d9fa1b93d346340e1fd5fddb6
 --- /dev/null
-+++ i/packages/opencode/src/heartbeat/global-adapter.ts
++++ b/packages/opencode/src/heartbeat/global-adapter.ts
 @@ -0,0 +1,105 @@
 +import { mkdirSync } from "node:fs"
 +import { Effect, Exit, Option } from "effect"
@@ -109,11 +109,11 @@ index 0000000000000000000000000000000000000000..b912bbcea418483d9fa1b93d346340e1
 +    yield* heartbeat.skipAndPauseDue(now, "execution-unavailable", definition.revision).pipe(Effect.ignore)
 +  }
 +})
-diff --git c/packages/opencode/src/heartbeat/runtime.ts i/packages/opencode/src/heartbeat/runtime.ts
+diff --git a/packages/opencode/src/heartbeat/runtime.ts b/packages/opencode/src/heartbeat/runtime.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..0b2112b929606a541cc9e8c8eee66a4ee3827f33
 --- /dev/null
-+++ i/packages/opencode/src/heartbeat/runtime.ts
++++ b/packages/opencode/src/heartbeat/runtime.ts
 @@ -0,0 +1,17 @@
 +import { Effect, Layer } from "effect"
 +import { Heartbeat } from "@positronic/heartbeat"
@@ -132,11 +132,11 @@ index 0000000000000000000000000000000000000000..0b2112b929606a541cc9e8c8eee66a4e
 +    }
 +  }).pipe(Effect.forkScoped)
 +}))
-diff --git c/packages/opencode/src/heartbeat/task-store.ts i/packages/opencode/src/heartbeat/task-store.ts
+diff --git a/packages/opencode/src/heartbeat/task-store.ts b/packages/opencode/src/heartbeat/task-store.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1e7c7b7a130fd2d5c68589c16923eb65ab0a105b
 --- /dev/null
-+++ i/packages/opencode/src/heartbeat/task-store.ts
++++ b/packages/opencode/src/heartbeat/task-store.ts
 @@ -0,0 +1,507 @@
 +import { Database } from "bun:sqlite"
 +import { chmod, lstat, mkdir } from "node:fs/promises"
@@ -645,11 +645,11 @@ index 0000000000000000000000000000000000000000..1e7c7b7a130fd2d5c68589c16923eb65
 +  }
 +}
 +export * as HeartbeatTasks from "./task-store"
-diff --git c/packages/opencode/src/schedule/authorization-context.ts i/packages/opencode/src/schedule/authorization-context.ts
+diff --git a/packages/opencode/src/schedule/authorization-context.ts b/packages/opencode/src/schedule/authorization-context.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..aab76ef6b16c92ad800bacb66f7db772f5e9c47a
 --- /dev/null
-+++ i/packages/opencode/src/schedule/authorization-context.ts
++++ b/packages/opencode/src/schedule/authorization-context.ts
 @@ -0,0 +1,17 @@
 +import { Context } from "effect"
 +import type { Schedule } from "@positronic/schedule"
@@ -668,11 +668,11 @@ index 0000000000000000000000000000000000000000..aab76ef6b16c92ad800bacb66f7db772
 +export class ScheduleAuthorization extends Context.Service<ScheduleAuthorization, ScheduleAuthorizationContext>()(
 +  "@opencode/ScheduleAuthorization",
 +) {}
-diff --git c/packages/opencode/src/schedule/runtime.ts i/packages/opencode/src/schedule/runtime.ts
+diff --git a/packages/opencode/src/schedule/runtime.ts b/packages/opencode/src/schedule/runtime.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..18a25fb8c1a61854cb637658358b7cf5b4cbaba7
 --- /dev/null
-+++ i/packages/opencode/src/schedule/runtime.ts
++++ b/packages/opencode/src/schedule/runtime.ts
 @@ -0,0 +1,169 @@
 +import { isAbsolute, relative, sep } from "node:path"
 +import { Effect, Layer, Option, Scope } from "effect"
@@ -843,11 +843,11 @@ index 0000000000000000000000000000000000000000..18a25fb8c1a61854cb637658358b7cf5
 +    }
 +  }).pipe(Effect.forkScoped)
 +}))
-diff --git c/packages/opencode/test/session/goal-usage.test.ts i/packages/opencode/test/session/goal-usage.test.ts
+diff --git a/packages/opencode/test/session/goal-usage.test.ts b/packages/opencode/test/session/goal-usage.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e4195105df541573f721ea0bd0280dc3a2fd6c46
 --- /dev/null
-+++ i/packages/opencode/test/session/goal-usage.test.ts
++++ b/packages/opencode/test/session/goal-usage.test.ts
 @@ -0,0 +1,28 @@
 +import { describe, expect, test } from "bun:test"
 +import { goalUsage } from "../../src/session/processor"
@@ -877,11 +877,11 @@ index 0000000000000000000000000000000000000000..e4195105df541573f721ea0bd0280dc3
 +    expect(usage).toEqual({ turns: 1, tokens: 630 })
 +  })
 +})
-diff --git c/packages/opencode/test/tool/goal-tools.test.ts i/packages/opencode/test/tool/goal-tools.test.ts
+diff --git a/packages/opencode/test/tool/goal-tools.test.ts b/packages/opencode/test/tool/goal-tools.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..9c2ae97e7570c1bf5c942bbd1cbd1096a92fe91c
 --- /dev/null
-+++ i/packages/opencode/test/tool/goal-tools.test.ts
++++ b/packages/opencode/test/tool/goal-tools.test.ts
 @@ -0,0 +1,77 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdtemp, rm } from "node:fs/promises"
@@ -960,19 +960,19 @@ index 0000000000000000000000000000000000000000..9c2ae97e7570c1bf5c942bbd1cbd1096
 +    }
 +  })
 +})
-diff --git c/packages/positronic-goal/bunfig.toml i/packages/positronic-goal/bunfig.toml
+diff --git a/packages/positronic-goal/bunfig.toml b/packages/positronic-goal/bunfig.toml
 new file mode 100644
 index 0000000000000000000000000000000000000000..fe199858ad2f3dd636082869e67b15a6e4534e94
 --- /dev/null
-+++ i/packages/positronic-goal/bunfig.toml
++++ b/packages/positronic-goal/bunfig.toml
 @@ -0,0 +1,2 @@
 +[test]
 +root = "test"
-diff --git c/packages/positronic-goal/package.json i/packages/positronic-goal/package.json
+diff --git a/packages/positronic-goal/package.json b/packages/positronic-goal/package.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..6a94e48e2e8b9d143b220e61e9d3cb698fe34f67
 --- /dev/null
-+++ i/packages/positronic-goal/package.json
++++ b/packages/positronic-goal/package.json
 @@ -0,0 +1,28 @@
 +{
 +  "$schema": "https://json.schemastore.org/package.json",
@@ -1002,22 +1002,22 @@ index 0000000000000000000000000000000000000000..6a94e48e2e8b9d143b220e61e9d3cb69
 +    "@typescript/native-preview": "catalog:"
 +  }
 +}
-diff --git c/packages/positronic-goal/src/index.ts i/packages/positronic-goal/src/index.ts
+diff --git a/packages/positronic-goal/src/index.ts b/packages/positronic-goal/src/index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1a4bffec6c0371464d383031383320ddff9b8da5
 --- /dev/null
-+++ i/packages/positronic-goal/src/index.ts
++++ b/packages/positronic-goal/src/index.ts
 @@ -0,0 +1,5 @@
 +export * as Paths from "./paths"
 +export * as Schema from "./schema"
 +export * as Store from "./store"
 +export * from "./service"
 +export * as Goal from "."
-diff --git c/packages/positronic-goal/src/paths.ts i/packages/positronic-goal/src/paths.ts
+diff --git a/packages/positronic-goal/src/paths.ts b/packages/positronic-goal/src/paths.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..33689c17cc68b8760fab54fc37f164e941f0d5ce
 --- /dev/null
-+++ i/packages/positronic-goal/src/paths.ts
++++ b/packages/positronic-goal/src/paths.ts
 @@ -0,0 +1,20 @@
 +import { resolve } from "node:path"
 +import { GoalError } from "./schema"
@@ -1039,11 +1039,11 @@ index 0000000000000000000000000000000000000000..33689c17cc68b8760fab54fc37f164e9
 +}
 +
 +export * as Paths from "./paths"
-diff --git c/packages/positronic-goal/src/schema.ts i/packages/positronic-goal/src/schema.ts
+diff --git a/packages/positronic-goal/src/schema.ts b/packages/positronic-goal/src/schema.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..9e37c97168baa24f81b569794e40012d47eb3876
 --- /dev/null
-+++ i/packages/positronic-goal/src/schema.ts
++++ b/packages/positronic-goal/src/schema.ts
 @@ -0,0 +1,121 @@
 +import { Schema } from "effect"
 +
@@ -1166,11 +1166,11 @@ index 0000000000000000000000000000000000000000..9e37c97168baa24f81b569794e40012d
 +}
 +
 +export * as Schema from "./schema"
-diff --git c/packages/positronic-goal/src/service.ts i/packages/positronic-goal/src/service.ts
+diff --git a/packages/positronic-goal/src/service.ts b/packages/positronic-goal/src/service.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..186101a6ddfc9d2eb004f1232b88f2683c203f34
 --- /dev/null
-+++ i/packages/positronic-goal/src/service.ts
++++ b/packages/positronic-goal/src/service.ts
 @@ -0,0 +1,199 @@
 +import { Context, Effect, Layer } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
@@ -1371,11 +1371,11 @@ index 0000000000000000000000000000000000000000..186101a6ddfc9d2eb004f1232b88f268
 +export * from "./paths"
 +export * from "./schema"
 +export * from "./store"
-diff --git c/packages/positronic-goal/src/store.ts i/packages/positronic-goal/src/store.ts
+diff --git a/packages/positronic-goal/src/store.ts b/packages/positronic-goal/src/store.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..bb39beed1406886faddee1c286fb74912e933cba
 --- /dev/null
-+++ i/packages/positronic-goal/src/store.ts
++++ b/packages/positronic-goal/src/store.ts
 @@ -0,0 +1,398 @@
 +import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises"
 +import { basename, dirname, join } from "node:path"
@@ -1775,11 +1775,11 @@ index 0000000000000000000000000000000000000000..bb39beed1406886faddee1c286fb7491
 +}
 +
 +export * as Store from "./store"
-diff --git c/packages/positronic-goal/test/service.test.ts i/packages/positronic-goal/test/service.test.ts
+diff --git a/packages/positronic-goal/test/service.test.ts b/packages/positronic-goal/test/service.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c75136db7d93308ece493137e53627fd91363326
 --- /dev/null
-+++ i/packages/positronic-goal/test/service.test.ts
++++ b/packages/positronic-goal/test/service.test.ts
 @@ -0,0 +1,197 @@
 +/**
 + * Goal.Service.create fallback tests.
@@ -1979,11 +1979,11 @@ index 0000000000000000000000000000000000000000..c75136db7d93308ece493137e53627fd
 +  })
 +})
 \ No newline at end of file
-diff --git c/packages/positronic-goal/test/store.test.ts i/packages/positronic-goal/test/store.test.ts
+diff --git a/packages/positronic-goal/test/store.test.ts b/packages/positronic-goal/test/store.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..21d9fe4884004c6b8a3f13567d090669f0ac47f0
 --- /dev/null
-+++ i/packages/positronic-goal/test/store.test.ts
++++ b/packages/positronic-goal/test/store.test.ts
 @@ -0,0 +1,341 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdtemp } from "node:fs/promises"
@@ -2326,11 +2326,11 @@ index 0000000000000000000000000000000000000000..21d9fe4884004c6b8a3f13567d090669
 +    expect(await Effect.runPromise(goalStore.read("session-1"))).toBeUndefined()
 +  })
 +})
-diff --git c/packages/positronic-goal/tsconfig.json i/packages/positronic-goal/tsconfig.json
+diff --git a/packages/positronic-goal/tsconfig.json b/packages/positronic-goal/tsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..ba31eb99c22333186ea213260153323e24334508
 --- /dev/null
-+++ i/packages/positronic-goal/tsconfig.json
++++ b/packages/positronic-goal/tsconfig.json
 @@ -0,0 +1,8 @@
 +{
 +  "extends": "@tsconfig/bun/tsconfig.json",
@@ -2340,11 +2340,11 @@ index 0000000000000000000000000000000000000000..ba31eb99c22333186ea213260153323e
 +    "noUncheckedIndexedAccess": false
 +  }
 +}
-diff --git c/packages/positronic-heartbeat/package.json i/packages/positronic-heartbeat/package.json
+diff --git a/packages/positronic-heartbeat/package.json b/packages/positronic-heartbeat/package.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..cadf5616e54d9281de409b19c7b68d94ad32363b
 --- /dev/null
-+++ i/packages/positronic-heartbeat/package.json
++++ b/packages/positronic-heartbeat/package.json
 @@ -0,0 +1,25 @@
 +{
 +  "name": "@positronic/heartbeat",
@@ -2371,22 +2371,22 @@ index 0000000000000000000000000000000000000000..cadf5616e54d9281de409b19c7b68d94
 +    "@typescript/native-preview": "catalog:"
 +  }
 +}
-diff --git c/packages/positronic-heartbeat/src/index.ts i/packages/positronic-heartbeat/src/index.ts
+diff --git a/packages/positronic-heartbeat/src/index.ts b/packages/positronic-heartbeat/src/index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..789187e58e923ddd31cd8ab4cebbbec9dbc88a92
 --- /dev/null
-+++ i/packages/positronic-heartbeat/src/index.ts
++++ b/packages/positronic-heartbeat/src/index.ts
 @@ -0,0 +1,5 @@
 +export * as Paths from "./paths"
 +export * as Schema from "./schema"
 +export * as Store from "./store"
 +export * from "./service"
 +export * as Heartbeat from "."
-diff --git c/packages/positronic-heartbeat/src/paths.ts i/packages/positronic-heartbeat/src/paths.ts
+diff --git a/packages/positronic-heartbeat/src/paths.ts b/packages/positronic-heartbeat/src/paths.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4b38d1b5d00acf98d16493a341b5b3ed842126f5
 --- /dev/null
-+++ i/packages/positronic-heartbeat/src/paths.ts
++++ b/packages/positronic-heartbeat/src/paths.ts
 @@ -0,0 +1,27 @@
 +import { isAbsolute, resolve } from "node:path"
 +
@@ -2415,11 +2415,11 @@ index 0000000000000000000000000000000000000000..4b38d1b5d00acf98d16493a341b5b3ed
 +  if (!/^[A-Za-z0-9_-]+$/.test(sessionID)) throw new Error("invalid session ID")
 +  return resolve(sessions(home), `${sessionID}.md`)
 +}
-diff --git c/packages/positronic-heartbeat/src/schema.ts i/packages/positronic-heartbeat/src/schema.ts
+diff --git a/packages/positronic-heartbeat/src/schema.ts b/packages/positronic-heartbeat/src/schema.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..87fb4184242ba5843260a6d43b50689c9b13a59b
 --- /dev/null
-+++ i/packages/positronic-heartbeat/src/schema.ts
++++ b/packages/positronic-heartbeat/src/schema.ts
 @@ -0,0 +1,52 @@
 +import { Schema } from "effect"
 +
@@ -2473,11 +2473,11 @@ index 0000000000000000000000000000000000000000..87fb4184242ba5843260a6d43b50689c
 +  readonly everyMs: number
 +  readonly prompt: string
 +}
-diff --git c/packages/positronic-heartbeat/src/service.ts i/packages/positronic-heartbeat/src/service.ts
+diff --git a/packages/positronic-heartbeat/src/service.ts b/packages/positronic-heartbeat/src/service.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..0406123ca70a8a8d6487eeeb0e8be3e43e86344d
 --- /dev/null
-+++ i/packages/positronic-heartbeat/src/service.ts
++++ b/packages/positronic-heartbeat/src/service.ts
 @@ -0,0 +1,94 @@
 +import { Context, Effect, Layer } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
@@ -2573,11 +2573,11 @@ index 0000000000000000000000000000000000000000..0406123ca70a8a8d6487eeeb0e8be3e4
 +
 +export const layer = Layer.succeed(Service, make(Paths.resolvePositronicPaths()))
 +export const node = makeGlobalNode({ service: Service, layer, deps: [] })
-diff --git c/packages/positronic-heartbeat/src/store.ts i/packages/positronic-heartbeat/src/store.ts
+diff --git a/packages/positronic-heartbeat/src/store.ts b/packages/positronic-heartbeat/src/store.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7270fadf50253e77cf91ab33e8e60239ec90911e
 --- /dev/null
-+++ i/packages/positronic-heartbeat/src/store.ts
++++ b/packages/positronic-heartbeat/src/store.ts
 @@ -0,0 +1,385 @@
 +import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs"
 +import { join } from "node:path"
@@ -2964,11 +2964,11 @@ index 0000000000000000000000000000000000000000..7270fadf50253e77cf91ab33e8e60239
 +    })
 +  }
 +}
-diff --git c/packages/positronic-heartbeat/test/store.test.ts i/packages/positronic-heartbeat/test/store.test.ts
+diff --git a/packages/positronic-heartbeat/test/store.test.ts b/packages/positronic-heartbeat/test/store.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5da85d52cd03332771ac381f866660340f5c22ac
 --- /dev/null
-+++ i/packages/positronic-heartbeat/test/store.test.ts
++++ b/packages/positronic-heartbeat/test/store.test.ts
 @@ -0,0 +1,159 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -3129,29 +3129,29 @@ index 0000000000000000000000000000000000000000..5da85d52cd03332771ac381f86666034
 +    } finally { f.cleanup() }
 +  })
 +})
-diff --git c/packages/positronic-heartbeat/tsconfig.json i/packages/positronic-heartbeat/tsconfig.json
+diff --git a/packages/positronic-heartbeat/tsconfig.json b/packages/positronic-heartbeat/tsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..b3a11762d9143432943aa60629caf2d45cad3ebe
 --- /dev/null
-+++ i/packages/positronic-heartbeat/tsconfig.json
++++ b/packages/positronic-heartbeat/tsconfig.json
 @@ -0,0 +1,4 @@
 +{
 +  "extends": "@tsconfig/bun/tsconfig.json",
 +  "compilerOptions": { "lib": ["ESNext"], "types": ["bun"], "noUncheckedIndexedAccess": false }
 +}
-diff --git c/packages/positronic-schedule/bunfig.toml i/packages/positronic-schedule/bunfig.toml
+diff --git a/packages/positronic-schedule/bunfig.toml b/packages/positronic-schedule/bunfig.toml
 new file mode 100644
 index 0000000000000000000000000000000000000000..49211bd46e2d039d694e35899895e2309ecb728b
 --- /dev/null
-+++ i/packages/positronic-schedule/bunfig.toml
++++ b/packages/positronic-schedule/bunfig.toml
 @@ -0,0 +1,2 @@
 +[test]
 +root = "./test"
-diff --git c/packages/positronic-schedule/package.json i/packages/positronic-schedule/package.json
+diff --git a/packages/positronic-schedule/package.json b/packages/positronic-schedule/package.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..4eef8baf6b1d9bcb8f9cf8c6ba013e8c53529813
 --- /dev/null
-+++ i/packages/positronic-schedule/package.json
++++ b/packages/positronic-schedule/package.json
 @@ -0,0 +1,28 @@
 +{
 +  "$schema": "https://json.schemastore.org/package.json",
@@ -3181,11 +3181,11 @@ index 0000000000000000000000000000000000000000..4eef8baf6b1d9bcb8f9cf8c6ba013e8c
 +    "@typescript/native-preview": "catalog:"
 +  }
 +}
-diff --git c/packages/positronic-schedule/src/authorization.ts i/packages/positronic-schedule/src/authorization.ts
+diff --git a/packages/positronic-schedule/src/authorization.ts b/packages/positronic-schedule/src/authorization.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..fbbf8a101e35486bcd0d648cc03db8eaf8f5d229
 --- /dev/null
-+++ i/packages/positronic-schedule/src/authorization.ts
++++ b/packages/positronic-schedule/src/authorization.ts
 @@ -0,0 +1,37 @@
 +import type { Schedule } from "./schema"
 +
@@ -3224,11 +3224,11 @@ index 0000000000000000000000000000000000000000..fbbf8a101e35486bcd0d648cc03db8ea
 +}
 +
 +export * as Authorization from "./authorization"
-diff --git c/packages/positronic-schedule/src/cron.ts i/packages/positronic-schedule/src/cron.ts
+diff --git a/packages/positronic-schedule/src/cron.ts b/packages/positronic-schedule/src/cron.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d18041714961329055d2e57274e8d5529c4829d0
 --- /dev/null
-+++ i/packages/positronic-schedule/src/cron.ts
++++ b/packages/positronic-schedule/src/cron.ts
 @@ -0,0 +1,78 @@
 +import { ScheduleError } from "./schema"
 +
@@ -3308,11 +3308,11 @@ index 0000000000000000000000000000000000000000..d18041714961329055d2e57274e8d552
 +}
 +
 +export * as Cron from "./cron"
-diff --git c/packages/positronic-schedule/src/dispatcher.ts i/packages/positronic-schedule/src/dispatcher.ts
+diff --git a/packages/positronic-schedule/src/dispatcher.ts b/packages/positronic-schedule/src/dispatcher.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..09e36191df35be5f3dfe242000a754092d445e67
 --- /dev/null
-+++ i/packages/positronic-schedule/src/dispatcher.ts
++++ b/packages/positronic-schedule/src/dispatcher.ts
 @@ -0,0 +1,145 @@
 +import { Effect, Exit } from "effect"
 +import { ScheduleStore } from "./store"
@@ -3459,11 +3459,11 @@ index 0000000000000000000000000000000000000000..09e36191df35be5f3dfe242000a75409
 +export const DispatcherLive = (options: DispatcherOptions): Dispatcher => makeDispatcher(options)
 +
 +export * as Dispatcher from "./dispatcher"
-diff --git c/packages/positronic-schedule/src/index.ts i/packages/positronic-schedule/src/index.ts
+diff --git a/packages/positronic-schedule/src/index.ts b/packages/positronic-schedule/src/index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..cbb2813807b3aed2031e3f44ee51ad523ac093ab
 --- /dev/null
-+++ i/packages/positronic-schedule/src/index.ts
++++ b/packages/positronic-schedule/src/index.ts
 @@ -0,0 +1,10 @@
 +export * as Cron from "./cron"
 +export * as Authorization from "./authorization"
@@ -3475,11 +3475,11 @@ index 0000000000000000000000000000000000000000..cbb2813807b3aed2031e3f44ee51ad52
 +export * as Store from "./store"
 +export * from "./service"
 +export * as Schedule from "."
-diff --git c/packages/positronic-schedule/src/paths.ts i/packages/positronic-schedule/src/paths.ts
+diff --git a/packages/positronic-schedule/src/paths.ts b/packages/positronic-schedule/src/paths.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b08015b170508774e6dd8f41e2d99ba7c324a120
 --- /dev/null
-+++ i/packages/positronic-schedule/src/paths.ts
++++ b/packages/positronic-schedule/src/paths.ts
 @@ -0,0 +1,29 @@
 +import { isAbsolute, resolve } from "node:path"
 +
@@ -3510,11 +3510,11 @@ index 0000000000000000000000000000000000000000..b08015b170508774e6dd8f41e2d99ba7
 +}
 +
 +export * as Paths from "./paths"
-diff --git c/packages/positronic-schedule/src/policy-decision.ts i/packages/positronic-schedule/src/policy-decision.ts
+diff --git a/packages/positronic-schedule/src/policy-decision.ts b/packages/positronic-schedule/src/policy-decision.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..96fc6337e66b9acddf6688d17021542008f76503
 --- /dev/null
-+++ i/packages/positronic-schedule/src/policy-decision.ts
++++ b/packages/positronic-schedule/src/policy-decision.ts
 @@ -0,0 +1,64 @@
 +import { Effect } from "effect"
 +import type { AuthorizeInput, Decision, PolicyError } from "@positronic/policy-hierarchy"
@@ -3580,11 +3580,11 @@ index 0000000000000000000000000000000000000000..96fc6337e66b9acddf6688d170215420
 +}
 +
 +export * as Policy from "./policy-decision"
-diff --git c/packages/positronic-schedule/src/runtime-status.ts i/packages/positronic-schedule/src/runtime-status.ts
+diff --git a/packages/positronic-schedule/src/runtime-status.ts b/packages/positronic-schedule/src/runtime-status.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..95051c06c8a48c7f5d937a6605868ce06f1e8090
 --- /dev/null
-+++ i/packages/positronic-schedule/src/runtime-status.ts
++++ b/packages/positronic-schedule/src/runtime-status.ts
 @@ -0,0 +1,29 @@
 +import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 +import { dirname, join } from "node:path"
@@ -3615,11 +3615,11 @@ index 0000000000000000000000000000000000000000..95051c06c8a48c7f5d937a6605868ce0
 +  await writeFile(temporary, JSON.stringify({ lastTickAt: at }), { mode: 0o600 })
 +  await rename(temporary, path)
 +}
-diff --git c/packages/positronic-schedule/src/schema.ts i/packages/positronic-schedule/src/schema.ts
+diff --git a/packages/positronic-schedule/src/schema.ts b/packages/positronic-schedule/src/schema.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..cc477665e71700f8c052848f85b35450938e5db4
 --- /dev/null
-+++ i/packages/positronic-schedule/src/schema.ts
++++ b/packages/positronic-schedule/src/schema.ts
 @@ -0,0 +1,95 @@
 +import { Schema } from "effect"
 +
@@ -3716,11 +3716,11 @@ index 0000000000000000000000000000000000000000..cc477665e71700f8c052848f85b35450
 +}) {}
 +
 +export * as Schema from "./schema"
-diff --git c/packages/positronic-schedule/src/service.ts i/packages/positronic-schedule/src/service.ts
+diff --git a/packages/positronic-schedule/src/service.ts b/packages/positronic-schedule/src/service.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4b2fb16878fb7dab214ea4a5f31ff2ff12666d37
 --- /dev/null
-+++ i/packages/positronic-schedule/src/service.ts
++++ b/packages/positronic-schedule/src/service.ts
 @@ -0,0 +1,222 @@
 +import { Context, Effect, Layer } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
@@ -3944,11 +3944,11 @@ index 0000000000000000000000000000000000000000..4b2fb16878fb7dab214ea4a5f31ff2ff
 +export * from "./store"
 +export * from "./dispatcher"
 +export * from "./policy-decision"
-diff --git c/packages/positronic-schedule/src/store.ts i/packages/positronic-schedule/src/store.ts
+diff --git a/packages/positronic-schedule/src/store.ts b/packages/positronic-schedule/src/store.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215b6c6fa0c
 --- /dev/null
-+++ i/packages/positronic-schedule/src/store.ts
++++ b/packages/positronic-schedule/src/store.ts
 @@ -0,0 +1,977 @@
 +import { mkdirSync } from "node:fs"
 +import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
@@ -4927,11 +4927,11 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +}
 +
 +export * as Store from "./store"
-diff --git c/packages/positronic-schedule/test/cron.test.ts i/packages/positronic-schedule/test/cron.test.ts
+diff --git a/packages/positronic-schedule/test/cron.test.ts b/packages/positronic-schedule/test/cron.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6abfa43ed6ff6b0e0b55778bd5b4220566c9b0fd
 --- /dev/null
-+++ i/packages/positronic-schedule/test/cron.test.ts
++++ b/packages/positronic-schedule/test/cron.test.ts
 @@ -0,0 +1,29 @@
 +import { describe, expect, test } from "bun:test"
 +import { nextCronAt, validateCron } from "../src/cron"
@@ -4962,11 +4962,11 @@ index 0000000000000000000000000000000000000000..6abfa43ed6ff6b0e0b55778bd5b42205
 +    expect(() => validateCron("61 * * * *")).toThrow("between 0 and 59")
 +  })
 +})
-diff --git c/packages/positronic-schedule/test/dispatcher.test.ts i/packages/positronic-schedule/test/dispatcher.test.ts
+diff --git a/packages/positronic-schedule/test/dispatcher.test.ts b/packages/positronic-schedule/test/dispatcher.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..66906c01672c6a78fdb0e1fb822cd4e13c106dff
 --- /dev/null
-+++ i/packages/positronic-schedule/test/dispatcher.test.ts
++++ b/packages/positronic-schedule/test/dispatcher.test.ts
 @@ -0,0 +1,178 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdtemp, readFile } from "node:fs/promises"
@@ -5146,11 +5146,11 @@ index 0000000000000000000000000000000000000000..66906c01672c6a78fdb0e1fb822cd4e1
 +    expect(await Effect.runPromise(store.acquireDispatcherLease("second", 1_700_000_015_000))).toBe(true)
 +  })
 +})
-diff --git c/packages/positronic-schedule/test/policy-decision.test.ts i/packages/positronic-schedule/test/policy-decision.test.ts
+diff --git a/packages/positronic-schedule/test/policy-decision.test.ts b/packages/positronic-schedule/test/policy-decision.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..0192a963926ba7379aae57f7584f80cc0ced8f31
 --- /dev/null
-+++ i/packages/positronic-schedule/test/policy-decision.test.ts
++++ b/packages/positronic-schedule/test/policy-decision.test.ts
 @@ -0,0 +1,79 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect } from "effect"
@@ -5231,11 +5231,11 @@ index 0000000000000000000000000000000000000000..0192a963926ba7379aae57f7584f80cc
 +    expect(result.reason).toBe("policy denied: global/default")
 +  })
 +})
-diff --git c/packages/positronic-schedule/test/store.test.ts i/packages/positronic-schedule/test/store.test.ts
+diff --git a/packages/positronic-schedule/test/store.test.ts b/packages/positronic-schedule/test/store.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..2943cd01533aea44bb0397752c6332ff7c4d8b49
 --- /dev/null
-+++ i/packages/positronic-schedule/test/store.test.ts
++++ b/packages/positronic-schedule/test/store.test.ts
 @@ -0,0 +1,346 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
@@ -5583,11 +5583,11 @@ index 0000000000000000000000000000000000000000..2943cd01533aea44bb0397752c6332ff
 +    })
 +  })
 +})
-diff --git c/packages/positronic-schedule/tsconfig.json i/packages/positronic-schedule/tsconfig.json
+diff --git a/packages/positronic-schedule/tsconfig.json b/packages/positronic-schedule/tsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..f40a30fdf836a276aa2f77c7eeed272a774bfbb4
 --- /dev/null
-+++ i/packages/positronic-schedule/tsconfig.json
++++ b/packages/positronic-schedule/tsconfig.json
 @@ -0,0 +1,9 @@
 +{
 +  "$schema": "https://json.schemastore.org/tsconfig",

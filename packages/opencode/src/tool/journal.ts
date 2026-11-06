@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { Note } from "@positronic/journal"
+import { JournalErrorMessage } from "@positronic/journal/error-message"
 import { JournalAccess } from "@/positronic/journal/access"
 import { Agent } from "@/agent/agent"
 import { Tool } from "./tool"
@@ -46,7 +47,7 @@ export const JournalReadTool = Tool.define(
                   : access.noteList
             )(params.target, params.filter ?? {}, principal),
           )
-        }).pipe(Effect.orDie),
+        }).pipe(Effect.catch((error) => Effect.die(new Error(JournalErrorMessage.message(error))))),
     }
   }),
 )
@@ -57,7 +58,7 @@ export const JournalRequestTool = Tool.define(
     const agents = yield* Agent.Service
     return {
       description:
-        "Obtain a server-signed journal requestId before append/update. Preserve and reuse this handle after timeout; query journal_operation instead of issuing another requestId for the same intended write. The handle is scoped to this session and target and expires after 30 days.",
+        "Obtain a server-signed journal requestId before append/update. Preserve and reuse this handle after timeout; query journal_operation instead of issuing another requestId for the same intended write. Copy the complete token verbatim; do not decode, reconstruct or edit it. A retry must preserve the identical payload; changed intent needs a distinct handle after reconciling any earlier write. The handle is scoped to this session and target and expires after 30 days.",
       parameters: Request,
       execute: (params: typeof Request.Type, ctx: Tool.Context) =>
         Effect.gen(function* () {
@@ -67,7 +68,7 @@ export const JournalRequestTool = Tool.define(
               yield* actor(ctx, agents, params.target, `journal_${params.operation}`),
             ),
           )
-        }).pipe(Effect.orDie),
+        }).pipe(Effect.catch((error) => Effect.die(new Error(JournalErrorMessage.message(error))))),
     }
   }),
 )
@@ -78,7 +79,7 @@ export const JournalAppendTool = Tool.define(
     const agents = yield* Agent.Service
     return {
       description:
-        "Compose and append one bounded journal note with a requestId obtained from journal_request and ifAbsent=true. The server owns origin, generated metadata and access. Input cannot claim human verification or provide arbitrary sources. committed=true means the note exists even when Memory sync remains pending; never append it again under a new requestId.",
+        "Compose and append one bounded journal note with a requestId obtained from journal_request and ifAbsent=true. Use the envelope {target, requestId, ifAbsent:true, input:{type, title?, description?, body}}; body is nested in input. Copy requestId verbatim. Check contentAssessment: review-required is persisted but excluded from Memory until operator review. The server owns origin, generated metadata and access. Input cannot claim human verification or provide arbitrary sources. committed=true means the note exists even when Memory sync remains pending; never append it again under a new requestId.",
       parameters: Append,
       execute: (params: typeof Append.Type, ctx: Tool.Context) =>
         Effect.gen(function* () {
@@ -89,7 +90,7 @@ export const JournalAppendTool = Tool.define(
               yield* actor(ctx, agents, params.target, "journal_append"),
             ),
           )
-        }).pipe(Effect.orDie),
+        }).pipe(Effect.catch((error) => Effect.die(new Error(JournalErrorMessage.message(error))))),
     }
   }),
 )
@@ -112,7 +113,7 @@ export const JournalUpdateTool = Tool.define(
               yield* actor(ctx, agents, params.target, "journal_update"),
             ),
           )
-        }).pipe(Effect.orDie),
+        }).pipe(Effect.catch((error) => Effect.die(new Error(JournalErrorMessage.message(error))))),
     }
   }),
 )
@@ -136,7 +137,7 @@ export const JournalOperationTool = Tool.define(
               yield* actor(ctx, agents, params.target),
             ),
           )
-        }).pipe(Effect.orDie),
+        }).pipe(Effect.catch((error) => Effect.die(new Error(JournalErrorMessage.message(error))))),
     }
   }),
 )

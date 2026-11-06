@@ -84,3 +84,16 @@ Persists secret-free acquisition identities from the pinned approved index, with
 ```ts
 yield* mcpDocker.indexLock()
 ```
+
+
+### Manutenção OCI (0028)
+
+O CLI `positronic mcp maintenance` expõe capabilities, submit, status, cancel,
+authorize e remove pela ponte privada. Receitas host fixam projeto, paths,
+Dockerfile, plataforma, argumentos e limites. Jobs capturam snapshot, image ID
+e hashes de scan/SBOM; retry usa a mesma identidade e nunca repete mutação
+após restart incerto. O gestor preserva CAS e ownership para imagem, perfis,
+ativação e rollback. Imagens derivadas de recibos concluídos podem executar
+somente com o template host do servidor aprovado. Grants são opt-in; não há
+shell/argv genérico nem acesso ao socket Engine pelo agente. Contrato e
+limites em ADR 0054; resultados no plano de remediação 0026–0028.

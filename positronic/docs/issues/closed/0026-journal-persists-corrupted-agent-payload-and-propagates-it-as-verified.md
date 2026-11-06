@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — defeito reproduzido no runtime global; nota corrompida ainda ativa e indexada |
+| Status | **Resolvida em 2026-11-06** — nota preservada sob revisão explícita e evidência anterior retirada da Memory; o texto original não foi inferido nem reescrito |
 | Severidade | Média — conteúdo agent-authored corrompido persiste como registro durável e é reexibido como "verificado" em Memory, sem sinal de adulteração |
-| Componentes | [packages/positronic-journal/src/note.ts](../../../packages/positronic-journal/src/note.ts) (`Note.Content`, validação de conteúdo); [packages/positronic-journal/src/okf.ts](../../../packages/positronic-journal/src/okf.ts) (`validate`, `safe`); [packages/opencode/src/positronic/memory/access.ts](../../../packages/opencode/src/positronic/memory/access.ts) (`journalOrigin`, `resolution: "verified"`); [packages/positronic-journal/src/bundle-store.ts](../../../packages/positronic-journal/src/bundle-store.ts) (`mutate`, `reindex`) |
+| Componentes | [packages/positronic-journal/src/note.ts](../../../../packages/positronic-journal/src/note.ts) (`Note.Content`, validação de conteúdo); [packages/positronic-journal/src/okf.ts](../../../../packages/positronic-journal/src/okf.ts) (`validate`, `safe`); [packages/opencode/src/positronic/memory/access.ts](../../../../packages/opencode/src/positronic/memory/access.ts) (`journalOrigin`, `resolution: "verified"`); [packages/positronic-journal/src/bundle-store.ts](../../../../packages/positronic-journal/src/bundle-store.ts) (`mutate`, `reindex`) |
 | Origem | Campanha de smoke test dos MCP servers globais, 2026-11-04, sessão `ses_e56eea770ffe8xFrvZWN0R4M7m`; payload corrompido emitido pela tool `journal_append` |
 | Evidência | Nota `20261105-003514-smoke-test-dos-mcp-servers-weather-e-osm-89ef6d88-1b4`, revisão `ac6dd8a1…`; trecho CJK `两条` na linha 37 do `.md` em disco; `WeatherFully` na linha 2 (description); mesma corrupção propagada ao `index.md` e ao nó `observation-54a230269b84d1553a4657fe166fba72a8cd828a82b1f04884544af9a37be2c9` da Memory global, com `origin.resolution: "verified"` |
 | Aberto em | 2026-11-04 |
-| Relação | [0013](./0013-journal-memory-projection-stays-pending.md) (mesma capability de Journal), [ADR 0023](../decisions/0023-journal-okf-foundation.md) (fundação do Journal OKF), [ADR 0049](../decisions/0049-tui-project-indicator.md) (superfícies de UI que exibem notas) |
+| Relação | [ADR 0023](../../decisions/0023-journal-okf-foundation.md) (fundação do Journal OKF), [ADR 0049](../../decisions/0049-tui-project-indicator.md) (superfícies de UI que exibem notas) |
 
 ## TL;DR
 
@@ -75,7 +75,7 @@ degenerado antes de ele ganhar status de registro durável e verificado.
 
 ### Por que a validação atual não pega isso
 
-A validação de conteúdo em [okf.ts](../../../packages/positronic-journal/src/okf.ts)
+A validação de conteúdo em [okf.ts](../../../../packages/positronic-journal/src/okf.ts)
 é estrutural:
 
 ```ts
@@ -95,14 +95,14 @@ export function validate(metadata: Metadata): void {
 nesse sentido. `safe()` rejects surrogates isolados, não mistura de scripts.
 
 O `body` é serializado por
-[Okf.serialize](../../../packages/positronic-journal/src/okf.ts) e nunca passa
+[Okf.serialize](../../../../packages/positronic-journal/src/okf.ts) e nunca passa
 por validação semântica. Não há, em nenhum ponto do caminho
 `journal_append → mutate → persist → reindex → journalCommit`, uma checagem
 capaz de dizer "este texto não faz sentido".
 
 ### Por que a Memory propaga como verificada
 
-Em [memory/access.ts:320-329](../../../packages/opencode/src/positronic/memory/access.ts#L320-L329):
+Em [memory/access.ts:320-329](../../../../packages/opencode/src/positronic/memory/access.ts#L320-L329):
 
 ```ts
 const journalOrigin = (source: JournalSource.Identity): MemoryEvidence.Origin => ({
@@ -284,19 +284,19 @@ falso positivo, não falso negativo.
 
 ## Referências
 
-- [packages/positronic-journal/src/note.ts](../../../packages/positronic-journal/src/note.ts) —
+- [packages/positronic-journal/src/note.ts](../../../../packages/positronic-journal/src/note.ts) —
   `Note.Content`, `Note.Error` com `reason`/`code`.
-- [packages/positronic-journal/src/okf.ts](../../../packages/positronic-journal/src/okf.ts) —
+- [packages/positronic-journal/src/okf.ts](../../../../packages/positronic-journal/src/okf.ts) —
   `validate` e `safe`: validação estrutural, sem barreira semântica.
-- [packages/positronic-journal/src/bundle-store.ts](../../../packages/positronic-journal/src/bundle-store.ts) —
+- [packages/positronic-journal/src/bundle-store.ts](../../../../packages/positronic-journal/src/bundle-store.ts) —
   `mutate` (append, persistência, `reindex`).
-- [packages/opencode/src/positronic/memory/access.ts](../../../packages/opencode/src/positronic/memory/access.ts) —
+- [packages/opencode/src/positronic/memory/access.ts](../../../../packages/opencode/src/positronic/memory/access.ts) —
   `journalOrigin` com `resolution: "verified"`, `journalCommit`.
-- [packages/positronic-memory-graphify/src/evidence.ts](../../../packages/positronic-memory-graphify/src/evidence.ts) —
+- [packages/positronic-memory-graphify/src/evidence.ts](../../../../packages/positronic-memory-graphify/src/evidence.ts) —
   `Origin.resolution`, `Evidence.validity`, semântica de proveniência.
-- [packages/opencode/src/tool/journal.ts](../../../packages/opencode/src/tool/journal.ts) —
+- [packages/opencode/src/tool/journal.ts](../../../../packages/opencode/src/tool/journal.ts) —
   `journal_append` e `journal_update` (superfície de correção).
-- [ADR 0023 — Fundação do Journal OKF](../decisions/0023-journal-okf-foundation.md) —
+- [ADR 0023 — Fundação do Journal OKF](../../decisions/0023-journal-okf-foundation.md) —
   contrato de conteúdo e verificação do Journal.
 
 ## Histórico
@@ -308,3 +308,33 @@ falso positivo, não falso negativo.
 | 2026-11-04 | Corrupção detectada por inspeção do `.md` em disco; a nota é referenciada como suspeita na resposta ao operador. |
 | 2026-11-04 | Atribuição fechada por cruzamento com o histórico bruto da sessão: o payload já continha a corrupção antes do envio; o servidor não alterou o conteúdo. |
 | 2026-11-04 | Issue aberta com o diagnóstico, o impacto da propagação para Memory e a proposta de barreira de qualidade mais semântica explícita de proveniência. |
+
+## Política de resolução em execução — 2026-11-05
+
+Bill autorizou executar o plano de remediação 0026–0028. Para conciliar os
+critérios históricos de rejeição e sinalização: Unicode/estrutura inválidos
+continuam rejeitados; mistura de scripts ambígua é persistida com revisão
+pendente e excluída da Memory. Não se rejeita um idioma nem se afirma que uma
+heurística verifica fatos. Código, URLs e citações reconhecidas são excluídos
+da regra limitada. `resolution=verified` conserva o significado de origem
+resolvida, explicado nas superfícies, sem alterar IDs. O fechamento ainda
+depende da qualificação e do tratamento da nota real, registrados no
+[plano ativo](../../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).
+
+## Resolução — 2026-11-06
+
+A regra `journal-quality-v1` sinaliza a suspeita sem afirmar corrupção nem
+rejeitar conteúdo por idioma. No runtime implantado, a nota
+`20261105-003514-smoke-test-dos-mcp-servers-weather-e-osm-89ef6d88-1b4` foi
+marcada pelo operador como `unsupported`, com revisão
+`93d579718bbe01cc2e6ed638c2be4e1ff58f9a1923773da7c647dadbd315bf29` e
+`pendingReview=true`. O conteúdo original permaneceu intacto. A projeção
+Memory da revisão atual ficou `ineligible`, e o outbox registrou a fonte da
+revisão anterior como `suppressed` e retraída. Assim, os trechos não continuam
+ativos como evidência de Memory apresentada como origem resolvida. A revisão
+do conteúdo e eventual correção permanecem explícitas para o operador; nenhum
+significado foi adivinhado.
+
+A implantação usada nesta verificação passou health e manteve os seis MCPs
+ativados prontos. A execução completa e as evidências estão no
+[plano de remediação](../../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).

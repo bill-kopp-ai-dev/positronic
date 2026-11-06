@@ -1,31 +1,33 @@
-diff --git c/packages/opencode/src/cli/cmd/mcp.ts i/packages/opencode/src/cli/cmd/mcp.ts
-index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..a33adda46ec4e986508d00367c6088ad85cede90 100644
---- c/packages/opencode/src/cli/cmd/mcp.ts
-+++ i/packages/opencode/src/cli/cmd/mcp.ts
-@@ -20,6 +20,10 @@ import { Global } from "@opencode-ai/core/global"
+diff --git a/packages/opencode/src/cli/cmd/mcp.ts b/packages/opencode/src/cli/cmd/mcp.ts
+index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..18c98759ae23e72cd7df55947d456028984f9084 100644
+--- a/packages/opencode/src/cli/cmd/mcp.ts
++++ b/packages/opencode/src/cli/cmd/mcp.ts
+@@ -20,6 +20,11 @@ import { Global } from "@opencode-ai/core/global"
  import { modify, applyEdits } from "jsonc-parser"
  import { Filesystem } from "@/util/filesystem"
  import { Effect } from "effect"
 +import {
 +  PositronicMcpIndexCommand,
 +  PositronicMcpServerCommand,
++  PositronicMcpMaintenanceCommand,
 +} from "./positronic-mcp-docker"
  
  function getAuthStatusIcon(status: MCP.AuthStatus): string {
    switch (status) {
-@@ -102,6 +106,8 @@ export const McpCommand = cmd({
+@@ -102,6 +107,9 @@ export const McpCommand = cmd({
        .command(McpAuthCommand)
        .command(McpLogoutCommand)
        .command(McpDebugCommand)
 +      .command(PositronicMcpIndexCommand)
 +      .command(PositronicMcpServerCommand)
++      .command(PositronicMcpMaintenanceCommand)
        .demandCommand(),
    async handler() {},
  })
-diff --git c/packages/opencode/src/cli/cmd/run.ts i/packages/opencode/src/cli/cmd/run.ts
+diff --git a/packages/opencode/src/cli/cmd/run.ts b/packages/opencode/src/cli/cmd/run.ts
 index cccc2550179f87bb74763004910028f79ade60c9..df10792843eee84fc316fba16e0a881082702fa1 100644
---- c/packages/opencode/src/cli/cmd/run.ts
-+++ i/packages/opencode/src/cli/cmd/run.ts
+--- a/packages/opencode/src/cli/cmd/run.ts
++++ b/packages/opencode/src/cli/cmd/run.ts
 @@ -675,7 +675,10 @@ export const RunCommand = effectCmd({
          }
          const sessionID = sess.id
@@ -63,10 +65,10 @@ index cccc2550179f87bb74763004910028f79ade60c9..df10792843eee84fc316fba16e0a8810
        }) as typeof globalThis.fetch
        const sdk = createOpencodeClient({
          baseUrl: "http://opencode.internal",
-diff --git c/packages/opencode/src/cli/cmd/run/footer.permission.tsx i/packages/opencode/src/cli/cmd/run/footer.permission.tsx
+diff --git a/packages/opencode/src/cli/cmd/run/footer.permission.tsx b/packages/opencode/src/cli/cmd/run/footer.permission.tsx
 index 70cc2064fc06535c027f3ea60cec24e9842f337f..78e83d5f23ff0f3df6880a2a5fc13f854184df9b 100644
---- c/packages/opencode/src/cli/cmd/run/footer.permission.tsx
-+++ i/packages/opencode/src/cli/cmd/run/footer.permission.tsx
+--- a/packages/opencode/src/cli/cmd/run/footer.permission.tsx
++++ b/packages/opencode/src/cli/cmd/run/footer.permission.tsx
 @@ -100,7 +100,7 @@ export function RejectField(props: {
        minHeight={1}
        maxHeight={3}
@@ -85,10 +87,10 @@ index 70cc2064fc06535c027f3ea60cec24e9842f337f..78e83d5f23ff0f3df6880a2a5fc13f85
              </box>
            </Match>
          </Switch>
-diff --git c/packages/opencode/src/cli/cmd/run/footer.prompt.tsx i/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
+diff --git a/packages/opencode/src/cli/cmd/run/footer.prompt.tsx b/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
 index 0280982d50746a76419b63ad48064fdc1143726a..20b5c0d9cbebb3150f815109f29d2ac59799e640 100644
---- c/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
-+++ i/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
+--- a/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
++++ b/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
 @@ -417,7 +417,7 @@ export function createPromptState(input: PromptInput): PromptState {
          description: "compose in your external editor",
        } satisfies SlashOption,
@@ -98,10 +100,10 @@ index 0280982d50746a76419b63ad48064fdc1143726a..20b5c0d9cbebb3150f815109f29d2ac5
      ]
      const hidden = new Set(builtins.map((item) => item.name))
      const showSkillMenu = !shell() && skillCommands().length > 0 && !hasSkillsCommand()
-diff --git c/packages/opencode/src/cli/cmd/run/permission.shared.ts i/packages/opencode/src/cli/cmd/run/permission.shared.ts
+diff --git a/packages/opencode/src/cli/cmd/run/permission.shared.ts b/packages/opencode/src/cli/cmd/run/permission.shared.ts
 index 6ebdbd090c21415beaad6e9686fb256dd5bcc8a6..19e5cbe94a3af69e9d5d97fe31d4919d2b8b4798 100644
---- c/packages/opencode/src/cli/cmd/run/permission.shared.ts
-+++ i/packages/opencode/src/cli/cmd/run/permission.shared.ts
+--- a/packages/opencode/src/cli/cmd/run/permission.shared.ts
++++ b/packages/opencode/src/cli/cmd/run/permission.shared.ts
 @@ -125,11 +125,11 @@ export function permissionInfo(request: PermissionRequest): PermissionInfo {
  
  export function permissionAlwaysLines(request: PermissionRequest): string[] {
@@ -116,10 +118,10 @@ index 6ebdbd090c21415beaad6e9686fb256dd5bcc8a6..19e5cbe94a3af69e9d5d97fe31d4919d
      ...request.always.map((item) => `- ${item}`),
    ]
  }
-diff --git c/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts i/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts
+diff --git a/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts b/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts
 index 4644d3d036fa4994997d0209614f7ea6fcf77d90..4e23261c33070dd07c765dfd09dfa7fb7ee39274 100644
---- c/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts
-+++ i/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts
+--- a/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts
++++ b/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts
 @@ -264,12 +264,14 @@ export async function createRuntimeLifecycle(input: LifecycleInput): Promise<Lif
          detachSigint()
          process.on("SIGINT", ignore)
@@ -136,10 +138,10 @@ index 4644d3d036fa4994997d0209614f7ea6fcf77d90..4e23261c33070dd07c765dfd09dfa7fb
          } finally {
            process.off("SIGINT", ignore)
            attachSigint()
-diff --git c/packages/opencode/src/cli/cmd/run/splash.ts i/packages/opencode/src/cli/cmd/run/splash.ts
+diff --git a/packages/opencode/src/cli/cmd/run/splash.ts b/packages/opencode/src/cli/cmd/run/splash.ts
 index 141ff6fc5537b267d83d1fb8fee6b1684a296233..13d937267a600a776c1aa77f50a56ab5958cbe2f 100644
---- c/packages/opencode/src/cli/cmd/run/splash.ts
-+++ i/packages/opencode/src/cli/cmd/run/splash.ts
+--- a/packages/opencode/src/cli/cmd/run/splash.ts
++++ b/packages/opencode/src/cli/cmd/run/splash.ts
 @@ -18,7 +18,7 @@ import {
    type ScrollbackWriter,
  } from "@opentui/core"
@@ -241,10 +243,10 @@ index 141ff6fc5537b267d83d1fb8fee6b1684a296233..13d937267a600a776c1aa77f50a56ab5
    }
  
    const root = new BoxRenderable(ctx.renderContext, {
-diff --git c/packages/opencode/src/cli/cmd/serve.ts i/packages/opencode/src/cli/cmd/serve.ts
+diff --git a/packages/opencode/src/cli/cmd/serve.ts b/packages/opencode/src/cli/cmd/serve.ts
 index c0f62b3ca0714a74b6280f0f0197621ece8d9312..c4816fe294d918602915fab4eccdb040db6ccfa2 100644
---- c/packages/opencode/src/cli/cmd/serve.ts
-+++ i/packages/opencode/src/cli/cmd/serve.ts
+--- a/packages/opencode/src/cli/cmd/serve.ts
++++ b/packages/opencode/src/cli/cmd/serve.ts
 @@ -1,7 +1,12 @@
  import { Effect } from "effect"
 -import { effectCmd } from "../effect-cmd"
@@ -312,10 +314,10 @@ index c0f62b3ca0714a74b6280f0f0197621ece8d9312..c4816fe294d918602915fab4eccdb040
 +    )
    }),
  })
-diff --git c/packages/opencode/src/cli/cmd/tui.ts i/packages/opencode/src/cli/cmd/tui.ts
+diff --git a/packages/opencode/src/cli/cmd/tui.ts b/packages/opencode/src/cli/cmd/tui.ts
 index d5fa46bfb1158d9047c6f50f1433e784b92c89e0..3885886fca68b98c29457dbc8d3cc8a579f6da20 100644
---- c/packages/opencode/src/cli/cmd/tui.ts
-+++ i/packages/opencode/src/cli/cmd/tui.ts
+--- a/packages/opencode/src/cli/cmd/tui.ts
++++ b/packages/opencode/src/cli/cmd/tui.ts
 @@ -11,9 +11,9 @@ import { Filesystem } from "@/util/filesystem"
  import type { GlobalEvent } from "@opencode-ai/sdk/v2"
  import type { EventSource } from "@opencode-ai/tui/context/sdk"
@@ -394,10 +396,10 @@ index d5fa46bfb1158d9047c6f50f1433e784b92c89e0..3885886fca68b98c29457dbc8d3cc8a5
              events: transport.events,
              args: {
                continue: args.continue,
-diff --git c/packages/opencode/src/cli/cmd/uninstall.ts i/packages/opencode/src/cli/cmd/uninstall.ts
+diff --git a/packages/opencode/src/cli/cmd/uninstall.ts b/packages/opencode/src/cli/cmd/uninstall.ts
 index 0afdc518545d1084b0cca7ba945353fd54d38e07..4720d3ae800836dbe9663e2236d1a1313b47c22a 100644
---- c/packages/opencode/src/cli/cmd/uninstall.ts
-+++ i/packages/opencode/src/cli/cmd/uninstall.ts
+--- a/packages/opencode/src/cli/cmd/uninstall.ts
++++ b/packages/opencode/src/cli/cmd/uninstall.ts
 @@ -55,7 +55,7 @@ export const UninstallCommand = {
      UI.empty()
      UI.println(UI.logo("  "))
@@ -416,10 +418,10 @@ index 0afdc518545d1084b0cca7ba945353fd54d38e07..4720d3ae800836dbe9663e2236d1a131
  }
  
  async function getShellConfigFile(): Promise<string | null> {
-diff --git c/packages/opencode/src/cli/cmd/upgrade.ts i/packages/opencode/src/cli/cmd/upgrade.ts
+diff --git a/packages/opencode/src/cli/cmd/upgrade.ts b/packages/opencode/src/cli/cmd/upgrade.ts
 index 3c1604a0b8354c49fa06a93e825e4b11041cc5dd..17c8f3d4cec4cb5b6e19bd15ef984beb5bab128b 100644
---- c/packages/opencode/src/cli/cmd/upgrade.ts
-+++ i/packages/opencode/src/cli/cmd/upgrade.ts
+--- a/packages/opencode/src/cli/cmd/upgrade.ts
++++ b/packages/opencode/src/cli/cmd/upgrade.ts
 @@ -21,6 +21,11 @@ export const UpgradeCommand = {
        })
    },
@@ -432,10 +434,10 @@ index 3c1604a0b8354c49fa06a93e825e4b11041cc5dd..17c8f3d4cec4cb5b6e19bd15ef984beb
      UI.empty()
      UI.println(UI.logo("  "))
      UI.empty()
-diff --git c/packages/opencode/src/cli/tui/worker.ts i/packages/opencode/src/cli/tui/worker.ts
+diff --git a/packages/opencode/src/cli/tui/worker.ts b/packages/opencode/src/cli/tui/worker.ts
 index 4cf6b2d446b3c842c18b8567a7485a6aa7ed8ae9..ce1734b60a3f1f3a325a2c793715cd5479667640 100644
---- c/packages/opencode/src/cli/tui/worker.ts
-+++ i/packages/opencode/src/cli/tui/worker.ts
+--- a/packages/opencode/src/cli/tui/worker.ts
++++ b/packages/opencode/src/cli/tui/worker.ts
 @@ -4,7 +4,6 @@ import { Rpc } from "@/util/rpc"
  import { upgrade } from "@/cli/upgrade"
  import { Config } from "@/config/config"
@@ -464,10 +466,10 @@ index 4cf6b2d446b3c842c18b8567a7485a6aa7ed8ae9..ce1734b60a3f1f3a325a2c793715cd54
      const body = await response.text()
      return {
        status: response.status,
-diff --git c/packages/opencode/src/cli/ui.ts i/packages/opencode/src/cli/ui.ts
+diff --git a/packages/opencode/src/cli/ui.ts b/packages/opencode/src/cli/ui.ts
 index 6ad6495cf10bfe604bff172359d682b3fe9d4dee..c3ec3a597ed31057977e2df6657fc801c5683ee4 100644
---- c/packages/opencode/src/cli/ui.ts
-+++ i/packages/opencode/src/cli/ui.ts
+--- a/packages/opencode/src/cli/ui.ts
++++ b/packages/opencode/src/cli/ui.ts
 @@ -1,13 +1,6 @@
  import { EOL } from "os"
  import { Schema } from "effect"
@@ -483,10 +485,10 @@ index 6ad6495cf10bfe604bff172359d682b3fe9d4dee..c3ec3a597ed31057977e2df6657fc801
  
  export class CancelledError extends Schema.TaggedErrorClass<CancelledError>()("UICancelledError", {}) {}
  
-diff --git c/packages/opencode/src/cli/upgrade.ts i/packages/opencode/src/cli/upgrade.ts
+diff --git a/packages/opencode/src/cli/upgrade.ts b/packages/opencode/src/cli/upgrade.ts
 index 62b230a6336471aa735f82cfb24a4ae2b0c8c31a..a0e4a63f490d42b4b1e457821711b62d89388277 100644
---- c/packages/opencode/src/cli/upgrade.ts
-+++ i/packages/opencode/src/cli/upgrade.ts
+--- a/packages/opencode/src/cli/upgrade.ts
++++ b/packages/opencode/src/cli/upgrade.ts
 @@ -6,6 +6,7 @@ import { InstallationVersion } from "@opencode-ai/core/installation/version"
  import { GlobalBus } from "@/bus/global"
  
@@ -495,10 +497,10 @@ index 62b230a6336471aa735f82cfb24a4ae2b0c8c31a..a0e4a63f490d42b4b1e457821711b62d
    const config = await AppRuntime.runPromise(Config.Service.use((cfg) => cfg.getGlobal()))
    if (config.autoupdate === false || Flag.OPENCODE_DISABLE_AUTOUPDATE) return
    const method = await Installation.method()
-diff --git c/packages/opencode/src/command/index.ts i/packages/opencode/src/command/index.ts
+diff --git a/packages/opencode/src/command/index.ts b/packages/opencode/src/command/index.ts
 index 057754cd9ef879d18efb5934232eec079732d817..e0f9bb46e537bb883ec088f872564a0861242251 100644
---- c/packages/opencode/src/command/index.ts
-+++ i/packages/opencode/src/command/index.ts
+--- a/packages/opencode/src/command/index.ts
++++ b/packages/opencode/src/command/index.ts
 @@ -1,14 +1,37 @@
  import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 -import path from "path"
@@ -799,10 +801,10 @@ index 057754cd9ef879d18efb5934232eec079732d817..e0f9bb46e537bb883ec088f872564a08
 +export const node = LayerNode.make({ service: Service, layer: layer, deps: [Config.node, MCP.node] })
  
  export * as Command from "."
-diff --git c/packages/opencode/src/index.ts i/packages/opencode/src/index.ts
+diff --git a/packages/opencode/src/index.ts b/packages/opencode/src/index.ts
 index 13540a73a36fcb27f591011d9147c60073055b45..b69b152f12f14f525a100a6c01547f4a12d82c97 100644
---- c/packages/opencode/src/index.ts
-+++ i/packages/opencode/src/index.ts
+--- a/packages/opencode/src/index.ts
++++ b/packages/opencode/src/index.ts
 @@ -26,9 +26,21 @@ import { WebCommand } from "./cli/cmd/web"
  import { PrCommand } from "./cli/cmd/pr"
  import { SessionCommand } from "./cli/cmd/session"
@@ -866,10 +868,10 @@ index 13540a73a36fcb27f591011d9147c60073055b45..b69b152f12f14f525a100a6c01547f4a
  } finally {
    // Some subprocesses don't react properly to SIGTERM and similar signals.
    // Most notably, some docker-container-based MCP servers don't handle such signals unless
-diff --git c/packages/opencode/test/cli/cmd/tui/attention.test.ts i/packages/opencode/test/cli/cmd/tui/attention.test.ts
+diff --git a/packages/opencode/test/cli/cmd/tui/attention.test.ts b/packages/opencode/test/cli/cmd/tui/attention.test.ts
 index c8644385abc4ae06f8474683015df39db7255dc0..d8822eafd3208f5f58ea100724412052dee5b14e 100644
---- c/packages/opencode/test/cli/cmd/tui/attention.test.ts
-+++ i/packages/opencode/test/cli/cmd/tui/attention.test.ts
+--- a/packages/opencode/test/cli/cmd/tui/attention.test.ts
++++ b/packages/opencode/test/cli/cmd/tui/attention.test.ts
 @@ -161,7 +161,7 @@ describe("createTuiAttention", () => {
        notification: true,
        sound: false,
@@ -912,10 +914,10 @@ index c8644385abc4ae06f8474683015df39db7255dc0..d8822eafd3208f5f58ea100724412052
    })
  
    test("can disable notification per call while still playing sound", async () => {
-diff --git c/packages/opencode/test/cli/error.test.ts i/packages/opencode/test/cli/error.test.ts
+diff --git a/packages/opencode/test/cli/error.test.ts b/packages/opencode/test/cli/error.test.ts
 index b29ca2b3bae1961bdc3ce6f069d7124174d51ca2..bdc6fa81c03cc2e6e40e1d44e3ad13772c9a86e5 100644
---- c/packages/opencode/test/cli/error.test.ts
-+++ i/packages/opencode/test/cli/error.test.ts
+--- a/packages/opencode/test/cli/error.test.ts
++++ b/packages/opencode/test/cli/error.test.ts
 @@ -39,11 +39,10 @@ describe("cli.error", () => {
      }
    })
@@ -951,23 +953,35 @@ index b29ca2b3bae1961bdc3ce6f069d7124174d51ca2..bdc6fa81c03cc2e6e40e1d44e3ad1377
    test("formats account transport errors clearly", () => {
      const error = new AccountTransportError({
        method: "POST",
-diff --git c/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap i/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
-index e9d3ad233807e43ad0e40bc47fff247aaef6436e..d0965880d899c816776aa471e0a7a826e61e548a 100644
---- c/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
-+++ i/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
-@@ -32,6 +32,8 @@ Commands:
-   opencode mcp auth [name]    authenticate with an OAuth-enabled MCP server
-   opencode mcp logout [name]  remove OAuth credentials for an MCP server
-   opencode mcp debug <name>   debug OAuth connection for an MCP server
-+  opencode mcp index          inspect the curated PBLabs MCP index (read-only)
-+  opencode mcp server         manage Positronic MCP servers
+diff --git a/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap b/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
+index e9d3ad233807e43ad0e40bc47fff247aaef6436e..34e2ffb4bfc97910b54deef3689dcf289369f038 100644
+--- a/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
++++ b/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
+@@ -27,11 +27,15 @@ exports[`opencode CLI help-text snapshots every documented command emits stable
+ manage MCP (Model Context Protocol) servers
+ 
+ Commands:
+-  opencode mcp add [name]     add an MCP server
+-  opencode mcp list           list MCP servers and their status                        [aliases: ls]
+-  opencode mcp auth [name]    authenticate with an OAuth-enabled MCP server
+-  opencode mcp logout [name]  remove OAuth credentials for an MCP server
+-  opencode mcp debug <name>   debug OAuth connection for an MCP server
++  opencode mcp add [name]                  add an MCP server
++  opencode mcp list                        list MCP servers and their status           [aliases: ls]
++  opencode mcp auth [name]                 authenticate with an OAuth-enabled MCP server
++  opencode mcp logout [name]               remove OAuth credentials for an MCP server
++  opencode mcp debug <name>                debug OAuth connection for an MCP server
++  opencode mcp index                       inspect the curated PBLabs MCP index (read-only)
++  opencode mcp server                      manage Positronic MCP servers
++  opencode mcp maintenance <action> [job]  run host-authorized OCI image maintenance jobs; never
++                                           forwards shell or Docker argv
  
  Options:
    -h, --help        show help                                                              [boolean]
-diff --git c/packages/opencode/test/cli/run/permission.shared.test.ts i/packages/opencode/test/cli/run/permission.shared.test.ts
+diff --git a/packages/opencode/test/cli/run/permission.shared.test.ts b/packages/opencode/test/cli/run/permission.shared.test.ts
 index 03be4220f210332b978f3d0f4999b95349b5b272..8270fe6917df3321314e97049dacf4032ca7bb75 100644
---- c/packages/opencode/test/cli/run/permission.shared.test.ts
-+++ i/packages/opencode/test/cli/run/permission.shared.test.ts
+--- a/packages/opencode/test/cli/run/permission.shared.test.ts
++++ b/packages/opencode/test/cli/run/permission.shared.test.ts
 @@ -132,11 +132,11 @@ describe("run permission shared", () => {
  
    test("formats always-allow copy for wildcard and explicit patterns", () => {
@@ -982,10 +996,10 @@ index 03be4220f210332b978f3d0f4999b95349b5b272..8270fe6917df3321314e97049dacf403
        "- src/**/*.ts",
        "- src/**/*.tsx",
      ])
-diff --git c/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts i/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
+diff --git a/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts b/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
 index 3b6adeb30232495b242b70ba126b71cf37f110d4..4f154beac4bfa2f116c47c7c7bb128d7b4308aaf 100644
---- c/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
-+++ i/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
+--- a/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
++++ b/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
 @@ -308,7 +308,7 @@ test("does not use npm package main for tui entry", async () => {
      await TuiPluginRuntime.init({ api: createTuiPluginApi(), config })
      await expect(fs.readFile(tmp.extra.marker, "utf8")).rejects.toThrow()

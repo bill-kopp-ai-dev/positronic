@@ -98,3 +98,25 @@ this skill.
   three clarifying questions and the agent answered them does not produce
   a campaign note. The conversation log is the record; the journal is
   not a transcript.
+
+### Handles, conteúdo e recuperação (0026/0027)
+
+Copie o `requestId` assinado completo, literalmente. Não decodifique,
+reconstrua nem edite o token. Use o envelope
+`{target, requestId, ifAbsent:true, input:{type, title?, description?, body}}`:
+`body` pertence a `input`. Retry após timeout usa o mesmo handle **e o payload
+idêntico**. Consulte `journal_operation` antes de nova intenção quando houver
+incerteza; handle já vinculado a payload diferente produz
+`conflict/idempotency-conflict`, token alterado produz
+`invalid-input/request-id`. Um novo handle não corrige uma escrita anterior
+cujo commit ainda é incerto.
+
+Confira `contentAssessment` na mutação. `review-required` significa que a
+nota foi persistida para revisão, mas é inelegível para Memory. `no-signal`
+não verifica fatos. A regra limitada `journal-quality-v1` sinaliza poucos
+caracteres Han isolados em prosa predominantemente latina, excluindo código,
+URLs e citações reconhecidas; texto multilíngue legítimo ainda pode exigir
+revisão. Não remova o idioma por conveniência nem invente o texto pretendido.
+Corrija apenas com evidência; a resolução da revisão continua restrita ao
+operador. `resolution=verified` em Memory significa proveniência resolvida,
+`validity=valid` significa evidência ativa; nenhum deles verifica fatos.

@@ -1,8 +1,8 @@
-diff --git c/packages/opencode/src/mcp/location-tools.ts i/packages/opencode/src/mcp/location-tools.ts
+diff --git a/packages/opencode/src/mcp/location-tools.ts b/packages/opencode/src/mcp/location-tools.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a4f43de9e7f6b1cae1bdbdbcdb39f4d49d81a536
 --- /dev/null
-+++ i/packages/opencode/src/mcp/location-tools.ts
++++ b/packages/opencode/src/mcp/location-tools.ts
 @@ -0,0 +1,334 @@
 +export * as McpLocationTools from "./location-tools"
 +
@@ -338,12 +338,12 @@ index 0000000000000000000000000000000000000000..a4f43de9e7f6b1cae1bdbdbcdb39f4d4
 +    ? content
 +    : [{ type: "text", text: JSON.stringify(value.structuredContent) }]
 +}
-diff --git c/packages/opencode/src/mcp/managed-stdio.ts i/packages/opencode/src/mcp/managed-stdio.ts
+diff --git a/packages/opencode/src/mcp/managed-stdio.ts b/packages/opencode/src/mcp/managed-stdio.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e9e3d4811f16219748dc53d0ca4a83f159f9d0af
+index 0000000000000000000000000000000000000000..9ad1ee6885b8f6b5d7be7370b69cbab5091aba90
 --- /dev/null
-+++ i/packages/opencode/src/mcp/managed-stdio.ts
-@@ -0,0 +1,144 @@
++++ b/packages/opencode/src/mcp/managed-stdio.ts
+@@ -0,0 +1,147 @@
 +import { StdioClientTransport, type StdioServerParameters } from "@modelcontextprotocol/sdk/client/stdio.js"
 +import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js"
 +import type { LifecycleEvent, ManagedServers } from "@positronic/mcp-docker/managed"
@@ -435,7 +435,10 @@ index 0000000000000000000000000000000000000000..e9e3d4811f16219748dc53d0ca4a83f1
 +    }
 +    this.stdio = new StdioClientTransport({
 +      ...this.parameters,
-+      env: { ...process.env, ...this.parameters.env },
++      env: {
++        ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
++        ...this.parameters.env,
++      },
 +      stderr: "pipe",
 +      command: execution.command[0]!,
 +      args: execution.command.slice(1),
@@ -488,11 +491,11 @@ index 0000000000000000000000000000000000000000..e9e3d4811f16219748dc53d0ca4a83f1
 +    })())
 +  }
 +}
-diff --git c/packages/opencode/src/mcp/request.ts i/packages/opencode/src/mcp/request.ts
+diff --git a/packages/opencode/src/mcp/request.ts b/packages/opencode/src/mcp/request.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d71e23197
 --- /dev/null
-+++ i/packages/opencode/src/mcp/request.ts
++++ b/packages/opencode/src/mcp/request.ts
 @@ -0,0 +1,24 @@
 +import type { RequestOptions } from "@modelcontextprotocol/sdk/shared/protocol.js"
 +import type { RequestPolicy } from "@positronic/mcp-docker/request-policy"
@@ -518,11 +521,11 @@ index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d
 +}
 +
 +export * as McpRequest from "./request"
-diff --git c/packages/opencode/test/mcp/cancellation-transports.test.ts i/packages/opencode/test/mcp/cancellation-transports.test.ts
+diff --git a/packages/opencode/test/mcp/cancellation-transports.test.ts b/packages/opencode/test/mcp/cancellation-transports.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..55391598495f99fa626877a2aa9baedbd52226c2
 --- /dev/null
-+++ i/packages/opencode/test/mcp/cancellation-transports.test.ts
++++ b/packages/opencode/test/mcp/cancellation-transports.test.ts
 @@ -0,0 +1,81 @@
 +import { expect, test } from "bun:test"
 +import { createServer } from "node:http"
@@ -605,11 +608,11 @@ index 0000000000000000000000000000000000000000..55391598495f99fa626877a2aa9baedb
 +    }
 +  }, 15_000)
 +}
-diff --git c/packages/opencode/test/mcp/location-tools-managed.test.ts i/packages/opencode/test/mcp/location-tools-managed.test.ts
+diff --git a/packages/opencode/test/mcp/location-tools-managed.test.ts b/packages/opencode/test/mcp/location-tools-managed.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..2637bae83fd256d7c6d9e3d51d0b49936ad9b705
 --- /dev/null
-+++ i/packages/opencode/test/mcp/location-tools-managed.test.ts
++++ b/packages/opencode/test/mcp/location-tools-managed.test.ts
 @@ -0,0 +1,284 @@
 +import { expect } from "bun:test"
 +import { mkdir } from "node:fs/promises"
@@ -895,11 +898,11 @@ index 0000000000000000000000000000000000000000..2637bae83fd256d7c6d9e3d51d0b4993
 +    }),
 +  )
 +}
-diff --git c/packages/opencode/test/mcp/location-tools-regressions.test.ts i/packages/opencode/test/mcp/location-tools-regressions.test.ts
+diff --git a/packages/opencode/test/mcp/location-tools-regressions.test.ts b/packages/opencode/test/mcp/location-tools-regressions.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3fc5a0e7889ad19881e8d64778fabbabd8546360
 --- /dev/null
-+++ i/packages/opencode/test/mcp/location-tools-regressions.test.ts
++++ b/packages/opencode/test/mcp/location-tools-regressions.test.ts
 @@ -0,0 +1,436 @@
 +import { expect } from "bun:test"
 +import { ApplicationTools } from "@opencode-ai/core/tool/application-tools"
@@ -1337,11 +1340,11 @@ index 0000000000000000000000000000000000000000..3fc5a0e7889ad19881e8d64778fabbab
 +    expect(server.state.calls).toHaveLength(2)
 +  }),
 +)
-diff --git c/packages/opencode/test/mcp/location-tools-schema.test.ts i/packages/opencode/test/mcp/location-tools-schema.test.ts
+diff --git a/packages/opencode/test/mcp/location-tools-schema.test.ts b/packages/opencode/test/mcp/location-tools-schema.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c06c7928ba20ddf55daa7d6b8e1b5e2b0c3c929c
 --- /dev/null
-+++ i/packages/opencode/test/mcp/location-tools-schema.test.ts
++++ b/packages/opencode/test/mcp/location-tools-schema.test.ts
 @@ -0,0 +1,92 @@
 +import { expect, test } from "bun:test"
 +import { McpLocationTools } from "../../src/mcp/location-tools"
@@ -1435,11 +1438,11 @@ index 0000000000000000000000000000000000000000..c06c7928ba20ddf55daa7d6b8e1b5e2b
 +  expect(McpLocationTools.validator(schema)({})).toBe(true)
 +  expect(schema.default).toEqual({ $ref: "synthetic-data" })
 +})
-diff --git c/packages/opencode/test/mcp/location-tools.test.ts i/packages/opencode/test/mcp/location-tools.test.ts
+diff --git a/packages/opencode/test/mcp/location-tools.test.ts b/packages/opencode/test/mcp/location-tools.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c29064fe7e31fcbbd3d8939b6e115f267cbfdd4b
 --- /dev/null
-+++ i/packages/opencode/test/mcp/location-tools.test.ts
++++ b/packages/opencode/test/mcp/location-tools.test.ts
 @@ -0,0 +1,242 @@
 +import { LLMClient, LLMEvent, Model, type LLMClientShape, type LLMRequest } from "@opencode-ai/llm"
 +import { route } from "@opencode-ai/llm/protocols/openai-chat"
@@ -1683,11 +1686,11 @@ index 0000000000000000000000000000000000000000..c29064fe7e31fcbbd3d8939b6e115f26
 +  expect(validate({ text: "synthetic", extra: true })).toBe(false)
 +  expect(() => McpLocationTools.validator({ $schema: "unsupported" })).toThrow()
 +})
-diff --git c/packages/opencode/test/mcp/request.test.ts i/packages/opencode/test/mcp/request.test.ts
+diff --git a/packages/opencode/test/mcp/request.test.ts b/packages/opencode/test/mcp/request.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..edf1520600eaa97c86a163585ebd2a2570bd62b0
 --- /dev/null
-+++ i/packages/opencode/test/mcp/request.test.ts
++++ b/packages/opencode/test/mcp/request.test.ts
 @@ -0,0 +1,81 @@
 +import { expect, test } from "bun:test"
 +import { Client } from "@modelcontextprotocol/sdk/client/index.js"
@@ -1770,11 +1773,11 @@ index 0000000000000000000000000000000000000000..edf1520600eaa97c86a163585ebd2a25
 +  } }, 5, "research")).toEqual({ idleMs: 30, totalMs: 40 })
 +  expect(RequestPolicy.deadline("read", undefined, 600_000)).toEqual({ idleMs: 600_000, totalMs: 600_000 })
 +})
-diff --git c/packages/opencode/test/skill/command.test.ts i/packages/opencode/test/skill/command.test.ts
+diff --git a/packages/opencode/test/skill/command.test.ts b/packages/opencode/test/skill/command.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4f0844a8049f294a0b405bd5ceb15468d478467f
 --- /dev/null
-+++ i/packages/opencode/test/skill/command.test.ts
++++ b/packages/opencode/test/skill/command.test.ts
 @@ -0,0 +1,139 @@
 +import { describe, expect } from "bun:test"
 +import path from "path"
@@ -1915,20 +1918,20 @@ index 0000000000000000000000000000000000000000..4f0844a8049f294a0b405bd5ceb15468
 +    },
 +  )
 +})
-diff --git c/packages/positronic-mcp-docker/bunfig.toml i/packages/positronic-mcp-docker/bunfig.toml
+diff --git a/packages/positronic-mcp-docker/bunfig.toml b/packages/positronic-mcp-docker/bunfig.toml
 new file mode 100644
 index 0000000000000000000000000000000000000000..760d660e6666f8508001f6dc522d77ea43f92af7
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/bunfig.toml
++++ b/packages/positronic-mcp-docker/bunfig.toml
 @@ -0,0 +1,3 @@
 +[test]
 +# Bun 1.3.14 rejects an empty preload array.
 +root = "./test"
-diff --git c/packages/positronic-mcp-docker/package.json i/packages/positronic-mcp-docker/package.json
+diff --git a/packages/positronic-mcp-docker/package.json b/packages/positronic-mcp-docker/package.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..95139f2a473ac63a654e79d577ea2e4dd99b57c0
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/package.json
++++ b/packages/positronic-mcp-docker/package.json
 @@ -0,0 +1,30 @@
 +{
 +  "$schema": "https://json.schemastore.org/package.json",
@@ -1961,12 +1964,12 @@ index 0000000000000000000000000000000000000000..95139f2a473ac63a654e79d577ea2e4d
 +  }
 +}
 \ No newline at end of file
-diff --git c/packages/positronic-mcp-docker/src/bridge.ts i/packages/positronic-mcp-docker/src/bridge.ts
+diff --git a/packages/positronic-mcp-docker/src/bridge.ts b/packages/positronic-mcp-docker/src/bridge.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1ce7eb9467e660ea0fc3677bdd07c78152411381
+index 0000000000000000000000000000000000000000..2c75fa15dd37eadee5fc7d047f4525e978d677f0
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/bridge.ts
-@@ -0,0 +1,32 @@
++++ b/packages/positronic-mcp-docker/src/bridge.ts
+@@ -0,0 +1,54 @@
 +import { connect } from "node:net"
 +import { readFile } from "node:fs/promises"
 +import { Schema } from "effect"
@@ -1993,17 +1996,39 @@ index 0000000000000000000000000000000000000000..1ce7eb9467e660ea0fc3677bdd07c781
 +    })
 +    socket.on("end", () => {
 +      const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(Buffer.concat(chunks).toString())
-+      const response = Schema.decodeUnknownOption(Schema.Struct({ ok: Schema.Boolean, value: Schema.optional(Schema.Unknown) }))(json._tag === "Some" ? json.value : undefined)
-+      if (response._tag === "None" || !response.value.ok) return reject(new Error("MCP executor rejected operation"))
++      const response = Schema.decodeUnknownOption(
++        Schema.Struct({
++          ok: Schema.Boolean,
++          value: Schema.optional(Schema.Unknown),
++          code: Schema.optional(
++            Schema.Literals([
++              "maintenance-unavailable",
++              "policy-denied",
++              "context-invalid",
++              "capacity",
++              "job-not-found",
++              "request-conflict",
++              "image-in-use",
++              "engine-unavailable",
++            ]),
++          ),
++        }),
++      )(json._tag === "Some" ? json.value : undefined)
++      if (response._tag === "None" || !response.value.ok)
++        return reject(
++          new Error(
++            `MCP executor: ${response._tag === "Some" ? (response.value.code ?? "operation-rejected-or-incompatible") : "invalid-response"}`,
++          ),
++        )
 +      resolve(response.value.value as T)
 +    })
 +  })
 +}
-diff --git c/packages/positronic-mcp-docker/src/capabilities-lock.ts i/packages/positronic-mcp-docker/src/capabilities-lock.ts
+diff --git a/packages/positronic-mcp-docker/src/capabilities-lock.ts b/packages/positronic-mcp-docker/src/capabilities-lock.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6199e5e7833f9133bb2e146d8d2ea74ec02859af
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/capabilities-lock.ts
++++ b/packages/positronic-mcp-docker/src/capabilities-lock.ts
 @@ -0,0 +1,40 @@
 +import { Schema } from "effect"
 +import type { IndexApp } from "./schema"
@@ -2045,11 +2070,11 @@ index 0000000000000000000000000000000000000000..6199e5e7833f9133bb2e146d8d2ea74e
 +}
 +
 +export * as CapabilitiesLock from "./capabilities-lock"
-diff --git c/packages/positronic-mcp-docker/src/container-resources.ts i/packages/positronic-mcp-docker/src/container-resources.ts
+diff --git a/packages/positronic-mcp-docker/src/container-resources.ts b/packages/positronic-mcp-docker/src/container-resources.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d646b3b7fd85f74ceb998589affe5029483427f8
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/container-resources.ts
++++ b/packages/positronic-mcp-docker/src/container-resources.ts
 @@ -0,0 +1,25 @@
 +import { Schema } from "effect"
 +
@@ -2076,11 +2101,11 @@ index 0000000000000000000000000000000000000000..d646b3b7fd85f74ceb998589affe5029
 +}
 +
 +export * as ContainerResources from "./container-resources"
-diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
+diff --git a/packages/positronic-mcp-docker/src/execution.ts b/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..662cebd110217c7a0d27c8d365e0116f769b95d5
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/execution.ts
++++ b/packages/positronic-mcp-docker/src/execution.ts
 @@ -0,0 +1,285 @@
 +import { createHash } from "node:crypto"
 +import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
@@ -2367,12 +2392,12 @@ index 0000000000000000000000000000000000000000..662cebd110217c7a0d27c8d365e0116f
 +  if (code !== 0) throw new Error(`MCP Docker ${args[0]} failed; check Engine availability`)
 +  return output
 +}
-diff --git c/packages/positronic-mcp-docker/src/executor.ts i/packages/positronic-mcp-docker/src/executor.ts
+diff --git a/packages/positronic-mcp-docker/src/executor.ts b/packages/positronic-mcp-docker/src/executor.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4d8b6d715adcc769de79c89c68b2285e532096cc
+index 0000000000000000000000000000000000000000..8954d998069618557628fcec7e103f03a00e7455
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/executor.ts
-@@ -0,0 +1,149 @@
++++ b/packages/positronic-mcp-docker/src/executor.ts
+@@ -0,0 +1,228 @@
 +import { connect, createServer, type Socket } from "node:net"
 +import { spawn } from "node:child_process"
 +import { chmod, lstat, readFile, rm } from "node:fs/promises"
@@ -2380,18 +2405,41 @@ index 0000000000000000000000000000000000000000..4d8b6d715adcc769de79c89c68b2285e
 +import { Schema } from "effect"
 +import { Paths } from "@positronic/projects"
 +import { ManagedServers } from "./managed"
++import { MaintenanceJobs } from "./maintenance"
 +
-+const Header = Schema.Struct({ version: Schema.Literal(1), token: Schema.String, operation: Schema.String, args: Schema.Array(Schema.Unknown) })
++const Header = Schema.Struct({
++  version: Schema.Literal(1),
++  token: Schema.String,
++  operation: Schema.String,
++  args: Schema.Array(Schema.Unknown),
++})
 +const Acquisition = Schema.Tuple([Schema.Array(Schema.String), Schema.String])
 +const Identity = Schema.Tuple([Schema.String])
 +
 +/** No arbitrary Docker argv crosses this boundary. */
-+export async function startExecutor(options: { socket: string; token: string; paths: Paths.PositronicPaths; commands: readonly (readonly string[])[] }) {
++export async function startExecutor(options: {
++  socket: string
++  token: string
++  paths: Paths.PositronicPaths
++  commands: readonly (readonly string[])[]
++  maintenance?: MaintenanceJobs.Policy
++}) {
 +  if (process.env.POSITRONIC_MCP_EXECUTOR_SOCKET) throw new Error("Executor cannot delegate to another executor")
 +  const token = Buffer.from(options.token)
 +  if (token.length < 32) throw new Error("Executor credential too short")
 +  const managed = new ManagedServers(options.paths)
-+  const leases = new Map<string, { execution: Awaited<ReturnType<ManagedServers["execution"]>>; timer: ReturnType<typeof setTimeout>; attached: boolean; socket?: Socket }>()
++  const maintenance = options.maintenance
++    ? await MaintenanceJobs.Maintenance.open(options.maintenance, managed, options.paths.home)
++    : undefined
++  const leases = new Map<
++    string,
++    {
++      execution: Awaited<ReturnType<ManagedServers["execution"]>>
++      timer: ReturnType<typeof setTimeout>
++      attached: boolean
++      socket?: Socket
++    }
++  >()
 +  const release = async (run: string) => {
 +    const lease = leases.get(run)
 +    if (!lease) return
@@ -2412,8 +2460,13 @@ index 0000000000000000000000000000000000000000..4d8b6d715adcc769de79c89c68b2285e
 +      if (end < 0) return
 +      socket.off("data", header)
 +      socket.pause()
-+      void dispatch(pending.subarray(0, end).toString(), pending.subarray(end + 1)).catch(() => {
-+        socket.end(JSON.stringify({ ok: false }) + "\n")
++      void dispatch(pending.subarray(0, end).toString(), pending.subarray(end + 1)).catch((cause) => {
++        socket.end(
++          JSON.stringify({
++            ok: false,
++            ...(cause instanceof MaintenanceJobs.MaintenanceError ? { code: cause.code } : {}),
++          }) + "\n",
++        )
 +      })
 +    }
 +    socket.on("data", header)
@@ -2431,7 +2484,9 @@ index 0000000000000000000000000000000000000000..4d8b6d715adcc769de79c89c68b2285e
 +        lease.socket = socket
 +        clearTimeout(lease.timer)
 +        socket.setTimeout(0)
-+        const child = spawn(lease.execution.command[0]!, lease.execution.command.slice(1), { stdio: ["pipe", "pipe", "pipe"] })
++        const child = spawn(lease.execution.command[0]!, lease.execution.command.slice(1), {
++          stdio: ["pipe", "pipe", "pipe"],
++        })
 +        child.stderr.resume()
 +        child.stdin.on("error", () => {})
 +        child.on("error", () => socket.destroy())
@@ -2448,28 +2503,54 @@ index 0000000000000000000000000000000000000000..4d8b6d715adcc769de79c89c68b2285e
 +        return
 +      }
 +      const value = await (async () => {
++        if (operation === "capabilities" && args.length === 0)
++          return { version: 1, maintenance: maintenance?.capabilities() ?? null }
++        if (operation.startsWith("maintenance-")) {
++          if (!maintenance) throw new MaintenanceJobs.MaintenanceError("maintenance-unavailable")
++          if (operation === "maintenance-submit" && args.length === 1) return maintenance.submit(args[0])
++          const [id] = Schema.decodeUnknownSync(Identity)(args)
++          if (operation === "maintenance-status") return maintenance.status(id)
++          if (operation === "maintenance-cancel") return maintenance.cancel(id)
++          if (operation === "maintenance-authorize") return maintenance.authorize(id)
++          if (operation === "maintenance-remove") return maintenance.remove(id)
++          throw new MaintenanceJobs.MaintenanceError("maintenance-unavailable")
++        }
 +        if (operation === "recover" && args.length === 0) return managed.recoverExecutions()
 +        if (operation === "legacy" && args.length === 0) return managed.legacyServers()
 +        if (operation === "images" && args.length === 0) return managed.localImages()
 +        if (operation === "acquire") {
 +          const [command, directory] = Schema.decodeUnknownSync(Acquisition)(args)
-+          if (!options.commands.some((approved) => JSON.stringify(approved) === JSON.stringify(command)))
-+            throw new Error("Command exceeds host execution policy")
 +          const desired = await managed.effective(directory)
-+          if (!Object.values(desired).some((item) => JSON.stringify(item.command) === JSON.stringify(command)))
-+            throw new Error("Command differs from enabled saved profile")
++          const saved = Object.entries(desired).find(
++            ([, item]) => JSON.stringify(item.command) === JSON.stringify(command),
++          )
++          if (!saved) throw new Error("Command differs from enabled saved profile")
++          if (
++            !options.commands.some((approved) => JSON.stringify(approved) === JSON.stringify(command)) &&
++            !maintenance?.allows(command, options.commands, saved[0])
++          )
++            throw new MaintenanceJobs.MaintenanceError("policy-denied")
 +          const execution = await managed.execution(command, directory)
-+          const timer = setTimeout(() => { void release(execution.run).catch(() => console.error("MCP executor cleanup-pending")) }, 30_000)
++          const timer = setTimeout(() => {
++            void release(execution.run).catch(() => console.error("MCP executor cleanup-pending"))
++          }, 30_000)
 +          leases.set(execution.run, { execution, timer, attached: false })
 +          return { run: execution.run, container: execution.container }
 +        }
 +        const [id] = Schema.decodeUnknownSync(Identity)(args)
 +        if (operation === "image") {
-+          if (!/^sha256:[a-f0-9]{64}$/.test(id) && !/^[^\s@]+@sha256:[a-f0-9]{64}$/.test(id)) throw new Error("Unpinned image")
-+          const child = Bun.spawn(["docker", "image", "inspect", id, "--format", "{{json .}}"], { stdout: "pipe", stderr: "ignore", timeout: 10_000 })
++          if (!/^sha256:[a-f0-9]{64}$/.test(id) && !/^[^\s@]+@sha256:[a-f0-9]{64}$/.test(id))
++            throw new Error("Unpinned image")
++          const child = Bun.spawn(["docker", "image", "inspect", id, "--format", "{{json .}}"], {
++            stdout: "pipe",
++            stderr: "ignore",
++            timeout: 10_000,
++          })
 +          const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
 +          if (code !== 0) throw new Error("Image unavailable")
-+          return Schema.decodeUnknownSync(Schema.Struct({ Id: Schema.String, RepoDigests: Schema.optional(Schema.Array(Schema.String)) }))(JSON.parse(output))
++          return Schema.decodeUnknownSync(
++            Schema.Struct({ Id: Schema.String, RepoDigests: Schema.optional(Schema.Array(Schema.String)) }),
++          )(JSON.parse(output))
 +        }
 +        if (operation === "pull") return managed.acquire(id)
 +        if (operation === "close") return release(id)
@@ -2483,17 +2564,27 @@ index 0000000000000000000000000000000000000000..4d8b6d715adcc769de79c89c68b2285e
 +    if (cause.code !== "ENOENT") throw cause
 +  })
 +  if (previous) {
-+    if (!previous.isSocket() || previous.uid !== process.getuid!()) throw new Error("Executor socket already exists with unexpected ownership")
++    if (!previous.isSocket() || previous.uid !== process.getuid!())
++      throw new Error("Executor socket already exists with unexpected ownership")
 +    const abandoned = await new Promise<boolean>((resolve) => {
 +      const probe = connect(options.socket)
-+      probe.setTimeout(1000, () => { probe.destroy(); resolve(false) })
-+      probe.once("connect", () => { probe.destroy(); resolve(false) })
++      probe.setTimeout(1000, () => {
++        probe.destroy()
++        resolve(false)
++      })
++      probe.once("connect", () => {
++        probe.destroy()
++        resolve(false)
++      })
 +      // Bun 1.3 reports ENOENT for an abandoned Unix socket whose inode
 +      // still exists. The unchanged inode/type/owner check below fences it.
-+      probe.once("error", (cause: NodeJS.ErrnoException) => resolve(cause.code === "ECONNREFUSED" || cause.code === "ENOENT"))
++      probe.once("error", (cause: NodeJS.ErrnoException) =>
++        resolve(cause.code === "ECONNREFUSED" || cause.code === "ENOENT"),
++      )
 +    })
 +    const current = await lstat(options.socket)
-+    if (!abandoned || current.ino !== previous.ino || current.dev !== previous.dev) throw new Error("Executor socket already exists; inspect previous owner")
++    if (!abandoned || current.ino !== previous.ino || current.dev !== previous.dev)
++      throw new Error("Executor socket already exists; inspect previous owner")
 +    await rm(options.socket)
 +  }
 +  await new Promise<void>((resolve, reject) => {
@@ -2503,8 +2594,9 @@ index 0000000000000000000000000000000000000000..4d8b6d715adcc769de79c89c68b2285e
 +  await chmod(options.socket, 0o600)
 +  return {
 +    close: async () => {
++      await maintenance?.close()
 +      await Promise.all([...leases.keys()].map(release))
-+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
++      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
 +      await rm(options.socket, { force: true })
 +    },
 +  }
@@ -2516,17 +2608,29 @@ index 0000000000000000000000000000000000000000..4d8b6d715adcc769de79c89c68b2285e
 +    socket: process.env.POSITRONIC_EXECUTOR_LISTEN!,
 +    token: (await readFile(process.env.POSITRONIC_EXECUTOR_TOKEN_FILE!, "utf8")).trim(),
 +    paths: Paths.resolvePositronicPaths(),
-+    commands: Schema.decodeUnknownSync(Schema.Array(Schema.Array(Schema.String)))(JSON.parse(await readFile(process.env.POSITRONIC_EXECUTOR_POLICY_FILE!, "utf8"))),
++    commands: Schema.decodeUnknownSync(Schema.Array(Schema.Array(Schema.String)))(
++      JSON.parse(await readFile(process.env.POSITRONIC_EXECUTOR_POLICY_FILE!, "utf8")),
++    ),
++    maintenance: process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE
++      ? await MaintenanceJobs.loadPolicy(
++          process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE,
++          Paths.resolvePositronicPaths().home,
++        )
++      : undefined,
 +  })
-+  for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => {
-+    void executor.close().then(() => process.exit(0), () => process.exit(1))
-+  })
++  for (const signal of ["SIGINT", "SIGTERM"] as const)
++    process.once(signal, () => {
++      void executor.close().then(
++        () => process.exit(0),
++        () => process.exit(1),
++      )
++    })
 +}
-diff --git c/packages/positronic-mcp-docker/src/index.ts i/packages/positronic-mcp-docker/src/index.ts
+diff --git a/packages/positronic-mcp-docker/src/index.ts b/packages/positronic-mcp-docker/src/index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e4b7c6ac049d91c2bad9be3934311ec7a53b3e78
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/index.ts
++++ b/packages/positronic-mcp-docker/src/index.ts
 @@ -0,0 +1,6 @@
 +export * as Paths from "./paths"
 +export * as McpSchema from "./schema"
@@ -2534,11 +2638,11 @@ index 0000000000000000000000000000000000000000..e4b7c6ac049d91c2bad9be3934311ec7
 +export * as Index from "./pblabs-index"
 +export * from "./service"
 +export * as McpDocker from "."
-diff --git c/packages/positronic-mcp-docker/src/local-image-authorization.ts i/packages/positronic-mcp-docker/src/local-image-authorization.ts
+diff --git a/packages/positronic-mcp-docker/src/local-image-authorization.ts b/packages/positronic-mcp-docker/src/local-image-authorization.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..67dfca0421269dd380cda8c7f9e386f200ae82e3
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/local-image-authorization.ts
++++ b/packages/positronic-mcp-docker/src/local-image-authorization.ts
 @@ -0,0 +1,11 @@
 +import { Schema } from "effect"
 +
@@ -2551,12 +2655,682 @@ index 0000000000000000000000000000000000000000..67dfca0421269dd380cda8c7f9e386f2
 +export type Registry = Schema.Schema.Type<typeof Registry>
 +
 +export * as LocalImageAuthorization from "./local-image-authorization"
-diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
+diff --git a/packages/positronic-mcp-docker/src/maintenance.ts b/packages/positronic-mcp-docker/src/maintenance.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fdae6b36b399130b3c9fa2ea15d1d915af7abaad
+index 0000000000000000000000000000000000000000..354278c780c26514ab016bd90539753e4829ba65
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,1002 @@
++++ b/packages/positronic-mcp-docker/src/maintenance.ts
+@@ -0,0 +1,664 @@
++import { createHash } from "node:crypto"
++import { spawn, type ChildProcess } from "node:child_process"
++import { constants } from "node:fs"
++import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises"
++import { dirname, isAbsolute, join, relative } from "node:path"
++import { Schema } from "effect"
++import { ManagedServers } from "./managed"
++
++const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))
++const Positive = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 3_600_000 }))
++export const Recipe = Schema.Struct({
++  project: Name,
++  id: Name,
++  serverId: Name,
++  hostRoot: Schema.String,
++  agentRoot: Schema.String,
++  dockerfile: Schema.String,
++  platform: Schema.Literals(["linux/amd64", "linux/arm64"]),
++  buildArgs: Schema.Record(Schema.String, Schema.String),
++  versionFile: Schema.optional(Schema.String),
++  network: Schema.Literals(["default", "none"]),
++  timeoutMs: Positive,
++  maxFiles: Positive,
++  maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
++  // An empty list explicitly means report-only; findings are still recorded.
++  rejectSeverities: Schema.Array(Schema.Literals(["LOW", "MEDIUM", "HIGH", "CRITICAL"])),
++}).annotate({ parseOptions: { onExcessProperty: "error" } })
++export const Policy = Schema.Struct({ stateDirectory: Schema.String, recipes: Schema.Array(Recipe) }).annotate({
++  parseOptions: { onExcessProperty: "error" },
++})
++export type Policy = typeof Policy.Type
++export async function loadPolicy(file: string, home: string) {
++  const info = await lstat(file)
++  if (
++    !info.isFile() ||
++    info.isSymbolicLink() ||
++    info.uid !== process.getuid!() ||
++    info.mode & 0o077 ||
++    (await realpath(file)) !== file
++  )
++    throw new MaintenanceError("policy-denied")
++  const policy = Schema.decodeUnknownSync(Policy)(JSON.parse(await readFile(file, "utf8")))
++  if (
++    !relative(home, file).startsWith("../") ||
++    policy.recipes.some((recipe) => !relative(recipe.hostRoot, file).startsWith("../"))
++  )
++    throw new MaintenanceError("policy-denied")
++  return policy
++}
++export const Submit = Schema.Struct({
++  project: Name,
++  recipe: Name,
++  sessionID: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/)),
++  requestId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/)),
++  directory: Schema.String,
++}).annotate({ parseOptions: { onExcessProperty: "error" } })
++const ID = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))
++const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex")
++const pinned = /^sha256:[a-f0-9]{64}$/
++export class MaintenanceError extends Error {
++  constructor(
++    readonly code:
++      | "maintenance-unavailable"
++      | "policy-denied"
++      | "context-invalid"
++      | "capacity"
++      | "job-not-found"
++      | "request-conflict"
++      | "image-in-use"
++      | "engine-unavailable",
++  ) {
++    super(`MCP maintenance: ${code}`)
++  }
++}
++interface Job {
++  id: string
++  input: typeof Submit.Type
++  state: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted"
++  phase: string
++  createdAt: string
++  recipeSha256: string
++  finishedAt?: string
++  code?: string
++  exitCode?: number
++  commit?: string
++  dirty?: boolean
++  contextSha256?: string
++  imageId?: string
++  scanSha256?: string
++  sbomSha256?: string
++  engineSha256?: string
++  scannerSha256?: string
++  findings?: number
++  events: { phase: string; at: string; exitCode?: number }[]
++}
++const Phase = Schema.Literals([
++  "admitted",
++  "snapshot",
++  "engine",
++  "build",
++  "scanner-version",
++  "scan",
++  "sbom",
++  "complete",
++])
++const Receipt = Schema.Struct({
++  id: ID,
++  input: Submit,
++  state: Schema.Literals(["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]),
++  phase: Phase,
++  createdAt: Schema.String,
++  recipeSha256: ID,
++  finishedAt: Schema.optional(Schema.String),
++  code: Schema.optional(
++    Schema.Literals([
++      "maintenance-unavailable",
++      "policy-denied",
++      "context-invalid",
++      "capacity",
++      "job-not-found",
++      "request-conflict",
++      "image-in-use",
++      "engine-unavailable",
++      "executor-restarted-result-uncertain",
++      "cancelled",
++      "tool-unavailable",
++      "phase-failed",
++    ]),
++  ),
++  exitCode: Schema.optional(Schema.Number),
++  commit: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/))),
++  dirty: Schema.optional(Schema.Boolean),
++  contextSha256: Schema.optional(ID),
++  imageId: Schema.optional(Schema.String.check(Schema.isPattern(pinned))),
++  scanSha256: Schema.optional(ID),
++  sbomSha256: Schema.optional(ID),
++  engineSha256: Schema.optional(ID),
++  scannerSha256: Schema.optional(ID),
++  findings: Schema.optional(Schema.Number),
++  events: Schema.Array(
++    Schema.Struct({ phase: Phase, at: Schema.String, exitCode: Schema.optional(Schema.Number) }),
++  ).check(Schema.isMaxLength(32)),
++}).annotate({ parseOptions: { onExcessProperty: "error" } })
++
++/** Host-only receipts and recipes. Requests never carry executables or argv. */
++export class Maintenance {
++  private jobs = new Map<string, Job>()
++  private active?: { id: string; child?: ChildProcess; cancelled: boolean }
++  private serial = Promise.resolve()
++  private writes = new Map<string, Promise<void>>()
++  private closed = false
++  private constructor(
++    private policy: Policy,
++    private managed: ManagedServers,
++  ) {}
++
++  static async open(policy: Policy, managed: ManagedServers, home: string) {
++    if (
++      !isAbsolute(policy.stateDirectory) ||
++      policy.stateDirectory === (await realpath(home)) ||
++      !relative(await realpath(home), policy.stateDirectory).startsWith("../")
++    )
++      throw new MaintenanceError("policy-denied")
++    if (
++      policy.recipes.some(
++        (recipe) =>
++          !isAbsolute(recipe.hostRoot) ||
++          !isAbsolute(recipe.agentRoot) ||
++          !relative(recipe.hostRoot, policy.stateDirectory).startsWith("../") ||
++          isAbsolute(recipe.dockerfile) ||
++          recipe.dockerfile.split("/").includes("..") ||
++          (recipe.versionFile && (isAbsolute(recipe.versionFile) || recipe.versionFile.split("/").includes(".."))),
++      )
++    )
++      throw new MaintenanceError("policy-denied")
++    if (new Set(policy.recipes.map((recipe) => `${recipe.project}:${recipe.id}`)).size !== policy.recipes.length)
++      throw new MaintenanceError("policy-denied")
++    await mkdir(policy.stateDirectory, { recursive: true, mode: 0o700 })
++    const info = await lstat(policy.stateDirectory)
++    if (
++      !info.isDirectory() ||
++      info.isSymbolicLink() ||
++      (await realpath(policy.stateDirectory)) !== policy.stateDirectory ||
++      info.uid !== process.getuid!() ||
++      info.mode & 0o077
++    )
++      throw new MaintenanceError("policy-denied")
++    const service = new Maintenance(policy, managed)
++    for (const entry of await readdir(policy.stateDirectory, { withFileTypes: true })) {
++      if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name)) continue
++      const file = join(policy.stateDirectory, entry.name, "receipt.json")
++      const decoded = Schema.decodeUnknownSync(Receipt)(JSON.parse(await readFile(file, "utf8")))
++      const job: Job = { ...decoded, events: [...decoded.events] }
++      if (
++        job.id !== entry.name ||
++        job.id !==
++          digest(JSON.stringify([job.input.project, job.input.recipe, job.input.sessionID, job.input.requestId]))
++      )
++        throw new MaintenanceError("policy-denied")
++      if (job.state === "queued" || job.state === "running") {
++        job.state = "interrupted"
++        job.code = "executor-restarted-result-uncertain"
++        await service.persist(job)
++      }
++      service.jobs.set(job.id, job)
++    }
++    return service
++  }
++
++  capabilities() {
++    return {
++      version: 1,
++      operations: ["submit", "status", "cancel", "authorize", "remove"],
++      recipes: this.policy.recipes.map((item) => ({
++        project: item.project,
++        recipe: item.id,
++        serverId: item.serverId,
++        agentRoot: item.agentRoot,
++        scanGate: item.rejectSeverities.length ? item.rejectSeverities : "report-only",
++      })),
++    }
++  }
++
++  private persist(job: Job) {
++    const data = JSON.stringify(job)
++    const next = (this.writes.get(job.id) ?? Promise.resolve()).then(async () => {
++      const directory = join(this.policy.stateDirectory, job.id)
++      await mkdir(directory, { mode: 0o700, recursive: true })
++      const file = await open(join(directory, "receipt.tmp"), "w", 0o600)
++      await file.writeFile(data)
++      await file.sync()
++      await file.close()
++      await rename(join(directory, "receipt.tmp"), join(directory, "receipt.json"))
++      const parent = await open(directory, "r")
++      await parent.sync()
++      await parent.close()
++    })
++    this.writes.set(job.id, next)
++    return next
++  }
++
++  private grant(job: Job) {
++    const recipe = this.policy.recipes.find(
++      (item) =>
++        item.project === job.input.project && item.id === job.input.recipe && item.agentRoot === job.input.directory,
++    )
++    if (!recipe || digest(JSON.stringify(recipe)) !== job.recipeSha256) throw new MaintenanceError("policy-denied")
++    return recipe
++  }
++
++  private view(job: Job) {
++    return {
++      ...job,
++      input: { project: job.input.project, recipe: job.input.recipe, sessionID: job.input.sessionID },
++      events: job.events.slice(-64),
++    }
++  }
++
++  private get(id: string) {
++    Schema.decodeUnknownSync(ID)(id)
++    const job = this.jobs.get(id)
++    if (!job) throw new MaintenanceError("job-not-found")
++    this.grant(job)
++    return job
++  }
++
++  async submit(raw: unknown) {
++    const input = Schema.decodeUnknownSync(Submit)(raw)
++    const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
++    const current = this.jobs.get(id)
++    if (current) {
++      if (JSON.stringify(current.input) !== JSON.stringify(input)) throw new MaintenanceError("request-conflict")
++      this.grant(current)
++      return this.view(current)
++    }
++    if (
++      this.closed ||
++      this.active ||
++      [...this.jobs.values()].some((job) => job.state === "queued") ||
++      this.jobs.size >= 128
++    )
++      throw new MaintenanceError("capacity")
++    const recipe = this.policy.recipes.find(
++      (item) => item.project === input.project && item.id === input.recipe && item.agentRoot === input.directory,
++    )
++    if (!recipe) throw new MaintenanceError("policy-denied")
++    const job: Job = {
++      id,
++      input,
++      recipeSha256: digest(JSON.stringify(recipe)),
++      state: "queued",
++      phase: "admitted",
++      createdAt: new Date().toISOString(),
++      events: [],
++    }
++    this.grant(job)
++    // Claim in memory before yielding, then durably admit before starting work.
++    this.jobs.set(id, job)
++    await this.persist(job)
++    this.serial = this.serial
++      .then(() => this.execute(job))
++      .catch(async (cause) => {
++        job.state = this.active?.cancelled ? "cancelled" : "failed"
++        job.code =
++          cause instanceof MaintenanceError
++            ? cause.code
++            : job.exitCode === 127
++              ? "tool-unavailable"
++              : job.phase === "engine"
++                ? "engine-unavailable"
++                : "phase-failed"
++        job.finishedAt = new Date().toISOString()
++        this.active = undefined
++        await this.persist(job)
++      })
++    return this.view(job)
++  }
++
++  status(id: string) {
++    return this.view(this.get(id))
++  }
++
++  async cancel(id: string) {
++    const job = this.get(id)
++    if (["queued", "running"].includes(job.state)) {
++      if (this.active?.id === id) {
++        this.active.cancelled = true
++        if (this.active.child?.pid) process.kill(-this.active.child.pid, "SIGKILL")
++      }
++      job.state = "cancelled"
++      job.code = "cancelled"
++      await this.persist(job)
++    }
++    return this.view(job)
++  }
++
++  private async command(job: Job, args: string[], cwd: string, artifact?: string) {
++    if (this.closed || this.active?.cancelled) throw new Error("cancelled")
++    const child = spawn(args[0], args.slice(1), {
++      cwd,
++      env: {
++        PATH: process.env.PATH,
++        HOME: this.policy.stateDirectory,
++        DOCKER_HOST: process.env.DOCKER_HOST,
++        DOCKER_CONTEXT: process.env.DOCKER_CONTEXT,
++      },
++      stdio: ["ignore", "pipe", "pipe"],
++      detached: true,
++    })
++    this.active!.child = child
++    const timer = setTimeout(() => {
++      if (child.pid) process.kill(-child.pid, "SIGKILL")
++    }, this.grant(job).timeoutMs)
++    const chunks: Buffer[] = []
++    let size = 0
++    child.stdout!.on("data", (chunk: Buffer) => {
++      size += chunk.length
++      if (size > 64 * 1024 * 1024) {
++        if (child.pid) process.kill(-child.pid, "SIGKILL")
++        return
++      }
++      if (artifact) chunks.push(chunk)
++    })
++    child.stderr!.resume()
++    const code = await new Promise<number>((resolve) => {
++      child.once("error", () => resolve(127))
++      child.once("close", (code) => resolve(code ?? 137))
++    }).finally(() => clearTimeout(timer))
++    if (artifact) await writeFile(artifact, Buffer.concat(chunks), { mode: 0o600 })
++    job.exitCode = code
++    job.events.push({ phase: job.phase, at: new Date().toISOString(), exitCode: code })
++    await this.persist(job)
++    if (code !== 0 || size > 64 * 1024 * 1024 || this.active?.cancelled) throw new Error("phase-failed")
++  }
++
++  private async git(root: string, args: string[]) {
++    const child = Bun.spawn(
++      ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", root, ...args],
++      {
++        stdout: "pipe",
++        stderr: "ignore",
++        timeout: 10_000,
++        env: {
++          PATH: process.env.PATH,
++          HOME: this.policy.stateDirectory,
++          GIT_CONFIG_NOSYSTEM: "1",
++          GIT_CONFIG_GLOBAL: "/dev/null",
++          GIT_OPTIONAL_LOCKS: "0",
++          GIT_NO_REPLACE_OBJECTS: "1",
++        },
++      },
++    )
++    const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
++    if (code !== 0 || output.length > 16 * 1024 * 1024) throw new MaintenanceError("context-invalid")
++    return output
++  }
++
++  private async execute(job: Job) {
++    if (this.closed || job.state === "cancelled") return
++    this.active = { id: job.id, cancelled: false }
++    const recipe = this.grant(job)
++    job.state = "running"
++    job.phase = "snapshot"
++    await this.persist(job)
++    if (!isAbsolute(recipe.hostRoot) || (await realpath(recipe.hostRoot)) !== recipe.hostRoot)
++      throw new MaintenanceError("context-invalid")
++    const directory = join(this.policy.stateDirectory, job.id)
++    const context = join(directory, "context")
++    await mkdir(context, { mode: 0o700 })
++    job.commit = (await this.git(recipe.hostRoot, ["rev-parse", "HEAD"])).trim()
++    // Never use git status/diff here: a worktree can configure external clean
++    // filters or fsmonitor hooks. Read Git objects and hash captured bytes only.
++    const format = (await this.git(recipe.hostRoot, ["rev-parse", "--show-object-format"])).trim()
++    if (!["sha1", "sha256"].includes(format)) throw new MaintenanceError("context-invalid")
++    const tree = new Map(
++      (await this.git(recipe.hostRoot, ["ls-tree", "-r", "-z", "HEAD"]))
++        .split("\0")
++        .filter(Boolean)
++        .map((entry) => {
++          const tab = entry.indexOf("\t")
++          const [mode, type, id] = entry.slice(0, tab).split(" ")
++          if (tab < 0 || type !== "blob") throw new MaintenanceError("context-invalid")
++          return [entry.slice(tab + 1), { mode, id }] as const
++        }),
++    )
++    const changed = new Set<string>()
++    const names = [
++      ...new Set(
++        (await this.git(recipe.hostRoot, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]))
++          .split("\0")
++          .filter(Boolean),
++      ),
++    ].sort()
++    if (names.length > recipe.maxFiles) throw new MaintenanceError("context-invalid")
++    const manifest: { path: string; sha256: string; size: number }[] = []
++    let bytes = 0
++    for (const name of names) {
++      if (isAbsolute(name) || name.split("/").some((part) => part === ".." || part === "." || part === ".git"))
++        throw new MaintenanceError("context-invalid")
++      // Fail closed on private inputs, irrespective of Dockerfile COPY patterns.
++      if (
++        name
++          .split("/")
++          .some((part) =>
++            /^(?:\.env(?:\..*)?|\.positronic|\.aws|\.ssh|secrets|credentials|node_modules|\.venv|AGENTS\.md)$/i.test(
++              part,
++            ),
++          ) ||
++        /\.(pem|key|p12|pfx)$/i.test(name)
++      )
++        continue
++      const source = join(recipe.hostRoot, name)
++      const actual = await realpath(source).catch(() => undefined)
++      if (!actual) continue // tracked deletions are part of the captured dirty state
++      if (actual !== source || relative(recipe.hostRoot, actual).startsWith("../"))
++        throw new MaintenanceError("context-invalid")
++      const file = await open(source, constants.O_RDONLY | constants.O_NOFOLLOW)
++      if ((await realpath(`/proc/self/fd/${file.fd}`)) !== source) {
++        await file.close()
++        throw new MaintenanceError("context-invalid")
++      }
++      const info = await file.stat()
++      if (!info.isFile() || bytes + info.size > recipe.maxBytes) {
++        await file.close()
++        throw new MaintenanceError("context-invalid")
++      }
++      const chunks: Buffer[] = []
++      for await (const chunk of file.createReadStream({ autoClose: false, end: info.size }))
++        chunks.push(Buffer.from(chunk))
++      const data = Buffer.concat(chunks)
++      const after = await file.stat()
++      await file.close()
++      bytes += data.length
++      if (
++        bytes > recipe.maxBytes ||
++        info.size !== after.size ||
++        info.mtimeMs !== after.mtimeMs ||
++        data.length !== info.size
++      )
++        throw new MaintenanceError("context-invalid")
++      await mkdir(dirname(join(context, name)), { mode: 0o700, recursive: true })
++      await writeFile(join(context, name), data, { mode: info.mode & 0o111 ? 0o700 : 0o600 })
++      manifest.push({ path: name, sha256: digest(data), size: data.length })
++      const original = tree.get(name)
++      const blob = createHash(format).update(`blob ${data.length}\0`).update(data).digest("hex")
++      if (!original || original.id !== blob || original.mode !== (info.mode & 0o111 ? "100755" : "100644"))
++        changed.add(name)
++    }
++    if (
++      !manifest.some((entry) => entry.path === recipe.dockerfile) ||
++      !manifest.some((entry) => entry.path === ".dockerignore")
++    )
++      throw new MaintenanceError("context-invalid")
++    job.dirty = changed.size > 0 || tree.size !== manifest.length
++    job.contextSha256 = digest(JSON.stringify(manifest))
++    await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest), { mode: 0o600 })
++    const version = recipe.versionFile
++      ? (await readFile(join(context, recipe.versionFile), "utf8")).match(/^version\s*=\s*"([A-Za-z0-9.+_-]+)"/m)?.[1]
++      : "0.0.0"
++    if (!version) throw new MaintenanceError("context-invalid")
++    const epoch = (await this.git(recipe.hostRoot, ["show", "-s", "--format=%ct", job.commit])).trim()
++    const values: Readonly<Record<string, string>> = { commit: job.commit, version, epoch }
++    const buildArgs = Object.entries(recipe.buildArgs).flatMap(([key, value]) => {
++      if (!/^[A-Z][A-Z0-9_]*$/.test(key)) throw new MaintenanceError("policy-denied")
++      return ["--build-arg", `${key}=${value.replace(/\{(commit|version|epoch)\}/g, (_, key: string) => values[key])}`]
++    })
++    await writeFile(
++      join(directory, "build-inputs.json"),
++      JSON.stringify({ recipe, version, epoch, commit: job.commit, contextSha256: job.contextSha256 }),
++      { mode: 0o600 },
++    )
++    job.phase = "engine"
++    await this.persist(job)
++    await this.command(
++      job,
++      ["docker", "info", "--format", "{{.ID}}/{{.ServerVersion}}"],
++      directory,
++      join(directory, "engine.txt"),
++    )
++    job.engineSha256 = digest(await readFile(join(directory, "engine.txt")))
++    job.phase = "build"
++    await this.persist(job)
++    await this.command(
++      job,
++      [
++        "docker",
++        "buildx",
++        "build",
++        "--platform",
++        recipe.platform,
++        "--network",
++        recipe.network,
++        "--provenance=false",
++        "--output",
++        "type=docker,rewrite-timestamp=true",
++        "--iidfile",
++        join(directory, "image.id"),
++        "--file",
++        recipe.dockerfile,
++        ...buildArgs,
++        ".",
++      ],
++      context,
++    )
++    job.imageId = (await readFile(join(directory, "image.id"), "utf8")).trim()
++    if (!pinned.test(job.imageId)) throw new MaintenanceError("engine-unavailable")
++    job.phase = "scanner-version"
++    await this.persist(job)
++    await this.command(job, ["trivy", "--version"], directory, join(directory, "scanner.txt"))
++    job.scannerSha256 = digest(await readFile(join(directory, "scanner.txt")))
++    job.phase = "scan"
++    await this.persist(job)
++    await this.command(
++      job,
++      [
++        "trivy",
++        "image",
++        "--quiet",
++        "--scanners",
++        "vuln",
++        "--format",
++        "json",
++        "--exit-code",
++        recipe.rejectSeverities.length ? "1" : "0",
++        ...(recipe.rejectSeverities.length ? ["--severity", recipe.rejectSeverities.join(",")] : []),
++        job.imageId,
++      ],
++      directory,
++      join(directory, "scan.json"),
++    )
++    const scan = await readFile(join(directory, "scan.json"))
++    job.scanSha256 = digest(scan)
++    const findings = Schema.decodeUnknownSync(
++      Schema.Struct({
++        Results: Schema.optional(
++          Schema.Array(Schema.Struct({ Vulnerabilities: Schema.optional(Schema.Array(Schema.Unknown)) })),
++        ),
++      }),
++    )(JSON.parse(scan.toString()))
++    job.findings = findings.Results?.reduce((count, result) => count + (result.Vulnerabilities?.length ?? 0), 0) ?? 0
++    job.phase = "sbom"
++    await this.persist(job)
++    await this.command(
++      job,
++      ["trivy", "image", "--quiet", "--format", "cyclonedx", job.imageId],
++      directory,
++      join(directory, "sbom.json"),
++    )
++    job.sbomSha256 = digest(await readFile(join(directory, "sbom.json")))
++    // Receipts survive; source bytes can be sensitive and need not be retained.
++    await rm(context, { recursive: true })
++    job.state = "succeeded"
++    job.phase = "complete"
++    job.finishedAt = new Date().toISOString()
++    await this.persist(job)
++    this.active = undefined
++  }
++
++  async authorize(id: string) {
++    const job = this.get(id)
++    if (job.state !== "succeeded" || !job.imageId || !job.scanSha256 || !job.sbomSha256)
++      throw new MaintenanceError("policy-denied")
++    const registry = await this.managed.localImageAuthorizations()
++    await this.managed.authorizeLocalImage(job.imageId, registry.revision)
++    return { imageId: job.imageId, serverId: this.grant(job).serverId }
++  }
++
++  allows(command: readonly string[], approved: readonly (readonly string[])[], serverId: string) {
++    const recipe = this.policy.recipes.find((item) => item.serverId === serverId)
++    if (!recipe || !command.includes(`io.positronic.server-name=${serverId}`)) return false
++    const normalize = (input: readonly string[]) =>
++      JSON.stringify(
++        input
++          .slice(0, -1)
++          .map((part) =>
++            /^io\.positronic\.server=[a-f0-9]{64}$/.test(part) ? "io.positronic.server=<saved-profile>" : part,
++          ),
++      )
++    const templates = approved.filter(
++      (item) => item.includes(`io.positronic.server-name=${serverId}`) && normalize(item) === normalize(command),
++    )
++    if (!templates.length) return false
++    return (
++      templates.some((item) => item.at(-1) === command.at(-1)) ||
++      [...this.jobs.values()].some(
++        (job) =>
++          job.state === "succeeded" &&
++          job.recipeSha256 === digest(JSON.stringify(recipe)) &&
++          job.input.project === recipe.project &&
++          job.input.recipe === recipe.id &&
++          job.imageId === command.at(-1),
++      )
++    )
++  }
++
++  async remove(id: string) {
++    const job = this.get(id)
++    if (!job.imageId || !pinned.test(job.imageId) || this.active) throw new MaintenanceError("policy-denied")
++    if (
++      (await this.managed.registry()).servers.some(
++        (server) => server.source.type === "local-image" && server.source.imageId === job.imageId,
++      )
++    )
++      throw new MaintenanceError("image-in-use")
++    if ((await this.managed.localImageAuthorizations()).images.some((image) => image.imageId === job.imageId))
++      throw new MaintenanceError("image-in-use")
++    const child = Bun.spawn(["docker", "image", "rm", job.imageId], {
++      stdout: "ignore",
++      stderr: "ignore",
++      timeout: 10_000,
++    })
++    // No force: Docker itself protects tags and references, including other owners.
++    if ((await child.exited) !== 0) throw new MaintenanceError("image-in-use")
++    return { removed: job.imageId }
++  }
++
++  async close() {
++    this.closed = true
++    if (this.active) await this.cancel(this.active.id)
++    await this.serial
++  }
++}
++
++export * as MaintenanceJobs from "./maintenance"
+diff --git a/packages/positronic-mcp-docker/src/managed.ts b/packages/positronic-mcp-docker/src/managed.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8e545799fe986ba22741c2f7a899639664009b79
+--- /dev/null
++++ b/packages/positronic-mcp-docker/src/managed.ts
+@@ -0,0 +1,1007 @@
 +import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { dirname, isAbsolute, join, resolve } from "node:path"
@@ -3487,6 +4261,11 @@ index 0000000000000000000000000000000000000000..fdae6b36b399130b3c9fa2ea15d1d915
 +function validateServer(server: InstalledServer): void {
 +  if (!idPattern.test(server.id) || !Number.isSafeInteger(server.revision) || server.revision < 1 ||
 +    (server.configurationId !== undefined && !/^[a-f0-9-]{36}$/.test(server.configurationId))) throw error("invalid-manifest", "invalid MCP server identity or revision")
++  // Descriptive fields are part of the registry schema. Writing a value the
++  // schema rejects would only fail on the next read and take every managed
++  // server down with it, so they are validated before the write.
++  if (typeof server.displayName !== "string" || typeof server.description !== "string" ||
++    typeof server.version !== "string" || !server.version.trim()) throw error("invalid-manifest", "invalid MCP server metadata")
 +  validateSource(server.source)
 +  if (server.scope === "global" && server.allowedProjects.length) throw error("invalid-manifest", "global MCP server cannot have project assignments")
 +  if (new Set(server.allowedProjects.map((project) => project.projectKey)).size !== server.allowedProjects.length ||
@@ -3559,11 +4338,11 @@ index 0000000000000000000000000000000000000000..fdae6b36b399130b3c9fa2ea15d1d915
 +  if (parsed._tag === "None") throw error("docker", "Docker returned invalid image metadata")
 +  return parsed.value
 +}
-diff --git c/packages/positronic-mcp-docker/src/paths.ts i/packages/positronic-mcp-docker/src/paths.ts
+diff --git a/packages/positronic-mcp-docker/src/paths.ts b/packages/positronic-mcp-docker/src/paths.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..0d38e70d0fd7af01ac549d6e214812f3f41bcb44
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/paths.ts
++++ b/packages/positronic-mcp-docker/src/paths.ts
 @@ -0,0 +1,12 @@
 +import { resolve } from "node:path"
 +import type { Paths } from "@positronic/projects"
@@ -3577,11 +4356,11 @@ index 0000000000000000000000000000000000000000..0d38e70d0fd7af01ac549d6e214812f3
 +}
 +
 +export * as Paths from "./paths"
-diff --git c/packages/positronic-mcp-docker/src/pblabs-index.ts i/packages/positronic-mcp-docker/src/pblabs-index.ts
+diff --git a/packages/positronic-mcp-docker/src/pblabs-index.ts b/packages/positronic-mcp-docker/src/pblabs-index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e7388b606a1be4b1f83f1abfe425b34353267a36
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/pblabs-index.ts
++++ b/packages/positronic-mcp-docker/src/pblabs-index.ts
 @@ -0,0 +1,381 @@
 +import { createHash } from "node:crypto"
 +import { lstat, readFile, realpath } from "node:fs/promises"
@@ -3964,11 +4743,11 @@ index 0000000000000000000000000000000000000000..e7388b606a1be4b1f83f1abfe425b343
 +function error(reason: McpDockerError["reason"], message: string): McpDockerError {
 +  return new McpDockerError({ reason, message })
 +}
-diff --git c/packages/positronic-mcp-docker/src/request-policy.ts i/packages/positronic-mcp-docker/src/request-policy.ts
+diff --git a/packages/positronic-mcp-docker/src/request-policy.ts b/packages/positronic-mcp-docker/src/request-policy.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d185a11b2092b48e8ac7917bf7d1cac2e92ca2a6
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/request-policy.ts
++++ b/packages/positronic-mcp-docker/src/request-policy.ts
 @@ -0,0 +1,42 @@
 +import { Schema } from "effect"
 +
@@ -4012,11 +4791,11 @@ index 0000000000000000000000000000000000000000..d185a11b2092b48e8ac7917bf7d1cac2
 +}
 +
 +export * as RequestPolicy from "./request-policy"
-diff --git c/packages/positronic-mcp-docker/src/schema.ts i/packages/positronic-mcp-docker/src/schema.ts
+diff --git a/packages/positronic-mcp-docker/src/schema.ts b/packages/positronic-mcp-docker/src/schema.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..563b06d4539401703c11e55149484eb751a07626
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/schema.ts
++++ b/packages/positronic-mcp-docker/src/schema.ts
 @@ -0,0 +1,132 @@
 +import { Schema } from "effect"
 +import { RequestPolicy } from "./request-policy"
@@ -4150,11 +4929,11 @@ index 0000000000000000000000000000000000000000..563b06d4539401703c11e55149484eb7
 +}) {}
 +
 +export * as McpSchema from "./schema"
-diff --git c/packages/positronic-mcp-docker/src/service.ts i/packages/positronic-mcp-docker/src/service.ts
+diff --git a/packages/positronic-mcp-docker/src/service.ts b/packages/positronic-mcp-docker/src/service.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6684b654e5366a9047cbb9593141fb965a406d42
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/service.ts
++++ b/packages/positronic-mcp-docker/src/service.ts
 @@ -0,0 +1,136 @@
 +import { Context, Effect, Layer } from "effect"
 +import { resolve } from "node:path"
@@ -4292,11 +5071,11 @@ index 0000000000000000000000000000000000000000..6684b654e5366a9047cbb9593141fb96
 +
 +export * from "./paths"
 +export * from "./schema"
-diff --git c/packages/positronic-mcp-docker/test/execution.test.ts i/packages/positronic-mcp-docker/test/execution.test.ts
+diff --git a/packages/positronic-mcp-docker/test/execution.test.ts b/packages/positronic-mcp-docker/test/execution.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..8a9aac7927a07542a6a9d0a9ec0722f2687e203c
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/test/execution.test.ts
++++ b/packages/positronic-mcp-docker/test/execution.test.ts
 @@ -0,0 +1,82 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises"
@@ -4380,11 +5159,11 @@ index 0000000000000000000000000000000000000000..8a9aac7927a07542a6a9d0a9ec0722f2
 +    expect(JSON.parse(await readFile(join(location, "owner.json"), "utf8")).state).toBe("cleanup-pending")
 +  } finally { await rm(home, { recursive: true, force: true }) }
 +})
-diff --git c/packages/positronic-mcp-docker/test/executor.test.ts i/packages/positronic-mcp-docker/test/executor.test.ts
+diff --git a/packages/positronic-mcp-docker/test/executor.test.ts b/packages/positronic-mcp-docker/test/executor.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7b84dd591130ee6047d3e65f8c8aa684ca7d99cb
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/test/executor.test.ts
++++ b/packages/positronic-mcp-docker/test/executor.test.ts
 @@ -0,0 +1,48 @@
 +import { expect, test } from "bun:test"
 +import { connect } from "node:net"
@@ -4434,11 +5213,11 @@ index 0000000000000000000000000000000000000000..7b84dd591130ee6047d3e65f8c8aa684
 +  await executor.close()
 +  await rm(directory, { recursive: true, force: true })
 +}, 15_000)
-diff --git c/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json
+diff --git a/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json b/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..fd049da3efc4ac7532673bb41dc6debcc1aa48a3
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json
++++ b/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json
 @@ -0,0 +1,51 @@
 +{
 +  "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4491,11 +5270,11 @@ index 0000000000000000000000000000000000000000..fd049da3efc4ac7532673bb41dc6debc
 +  },
 +  "required": ["schema_version", "app_schema", "server_schema", "entries"]
 +}
-diff --git c/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/pblabs-mcp-app.schema.0.2.json i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/pblabs-mcp-app.schema.0.2.json
+diff --git a/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/pblabs-mcp-app.schema.0.2.json b/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/pblabs-mcp-app.schema.0.2.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..0e2272901a309e0a28d6b3a9ca4945fd1d15263a
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/pblabs-mcp-app.schema.0.2.json
++++ b/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/pblabs-mcp-app.schema.0.2.json
 @@ -0,0 +1,133 @@
 +{
 +  "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4630,11 +5409,11 @@ index 0000000000000000000000000000000000000000..0e2272901a309e0a28d6b3a9ca4945fd
 +    }
 +  ]
 +}
-diff --git c/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/server.schema.2025-12-11.json i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/server.schema.2025-12-11.json
+diff --git a/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/server.schema.2025-12-11.json b/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/server.schema.2025-12-11.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..9f6469b7962e6d02844ec6f0d7aed14f27b4c19f
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/server.schema.2025-12-11.json
++++ b/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/server.schema.2025-12-11.json
 @@ -0,0 +1,574 @@
 +{
 +  "$comment": "This file is auto-generated from docs/reference/api/openapi.yaml. Do not edit manually. Run 'make generate-schema' to update.",
@@ -5210,11 +5989,11 @@ index 0000000000000000000000000000000000000000..9f6469b7962e6d02844ec6f0d7aed14f
 +  },
 +  "title": "server.json defining a Model Context Protocol (MCP) server"
 +}
-diff --git c/packages/positronic-mcp-docker/test/index.test.ts i/packages/positronic-mcp-docker/test/index.test.ts
+diff --git a/packages/positronic-mcp-docker/test/index.test.ts b/packages/positronic-mcp-docker/test/index.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..450b411b075c7e7592b1334e6c46b0115694ad91
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/test/index.test.ts
++++ b/packages/positronic-mcp-docker/test/index.test.ts
 @@ -0,0 +1,466 @@
 +import { describe, expect, test } from "bun:test"
 +import { createHash } from "node:crypto"
@@ -5682,12 +6461,187 @@ index 0000000000000000000000000000000000000000..450b411b075c7e7592b1334e6c46b011
 +    }
 +  })
 +})
-diff --git c/packages/positronic-mcp-docker/test/managed.test.ts i/packages/positronic-mcp-docker/test/managed.test.ts
+diff --git a/packages/positronic-mcp-docker/test/maintenance.test.ts b/packages/positronic-mcp-docker/test/maintenance.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8369dd4328ea7025a360185c8bc16b9b53b5b311
+index 0000000000000000000000000000000000000000..82366393134219d0b4fb6814d1f402c266a2b377
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/test/managed.test.ts
-@@ -0,0 +1,676 @@
++++ b/packages/positronic-mcp-docker/test/maintenance.test.ts
+@@ -0,0 +1,169 @@
++import { expect, test } from "bun:test"
++import { access, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
++import { join } from "node:path"
++import { tmpdir } from "node:os"
++import { ManagedServers } from "../src/managed"
++import { MaintenanceJobs } from "../src/maintenance"
++
++async function fixture() {
++  const directory = await mkdtemp(join(tmpdir(), "mcp-maintenance-"))
++  const home = join(directory, "home")
++  const source = join(directory, "source")
++  await mkdir(home)
++  await mkdir(source)
++  for (const args of [
++    ["init", "-q"],
++    [
++      "-c",
++      "user.name=fixture",
++      "-c",
++      "user.email=fixture@example.invalid",
++      "commit",
++      "--allow-empty",
++      "-qm",
++      "fixture",
++    ],
++  ]) {
++    const child = Bun.spawn(["git", "-C", source, ...args], { stdout: "ignore", stderr: "ignore" })
++    expect(await child.exited).toBe(0)
++  }
++  const managed = new ManagedServers({ home, projects: directory, source: { home: "env", projects: "env" } })
++  const policy: MaintenanceJobs.Policy = {
++    stateDirectory: join(directory, "private"),
++    recipes: [
++      {
++        project: "fixture",
++        id: "canonical",
++        serverId: "fixture",
++        hostRoot: source,
++        agentRoot: "/projects/fixture",
++        dockerfile: "Dockerfile",
++        platform: "linux/amd64",
++        buildArgs: {},
++        network: "none",
++        timeoutMs: 1000,
++        maxFiles: 100,
++        maxBytes: 1024 * 1024,
++        rejectSeverities: ["HIGH", "CRITICAL"],
++      },
++    ],
++  }
++  const jobs = await MaintenanceJobs.Maintenance.open(policy, managed, home)
++  return {
++    directory,
++    source,
++    home,
++    jobs,
++    policy,
++    managed,
++    async [Symbol.asyncDispose]() {
++      await jobs.close()
++      await rm(directory, { recursive: true, force: true })
++    },
++  }
++}
++
++test("maintenance grants cannot store host authority in agent-owned HOME or project", async () => {
++  await using f = await fixture()
++  for (const stateDirectory of [join(f.home, "jobs"), join(f.source, "jobs")])
++    await expect(
++      MaintenanceJobs.Maintenance.open({ ...f.policy, stateDirectory }, f.managed, f.home),
++    ).rejects.toMatchObject({ code: "policy-denied" })
++  expect(f.jobs.capabilities().recipes).toEqual([
++    {
++      project: "fixture",
++      recipe: "canonical",
++      serverId: "fixture",
++      agentRoot: "/projects/fixture",
++      scanGate: ["HIGH", "CRITICAL"],
++    },
++  ])
++})
++
++test("durable admission deduplicates retries, denies unknown recipes and does not authorize failed work", async () => {
++  await using f = await fixture()
++  const input = {
++    project: "fixture",
++    recipe: "canonical",
++    sessionID: "ses_fixture",
++    requestId: "request-one",
++    directory: "/projects/fixture",
++  }
++  await expect(f.jobs.submit({ ...input, recipe: "unknown" })).rejects.toMatchObject({ code: "policy-denied" })
++  await expect(f.jobs.submit({ ...input, argv: ["docker", "run", "--privileged"] })).rejects.toThrow()
++  const first = await f.jobs.submit(input)
++  expect((await f.jobs.submit(input)).id).toBe(first.id)
++  await expect(f.jobs.submit({ ...input, directory: "/projects/other" })).rejects.toMatchObject({
++    code: "request-conflict",
++  })
++  // Missing Dockerfile fails before Engine access; close settles the real job.
++  await f.jobs.close()
++  expect(["failed", "cancelled"]).toContain(f.jobs.status(first.id).state)
++  await expect(f.jobs.authorize(first.id)).rejects.toMatchObject({ code: "policy-denied" })
++  const restarted = await MaintenanceJobs.Maintenance.open(f.policy, f.managed, f.home)
++  expect(restarted.status(first.id).id).toBe(first.id)
++  expect((await restarted.submit(input)).id).toBe(first.id)
++  await restarted.close()
++})
++
++test("snapshot rejects symlink escapes before build", async () => {
++  await using f = await fixture()
++  await writeFile(join(f.source, ".dockerignore"), ".env\n")
++  await symlink("/etc/passwd", join(f.source, "Dockerfile"))
++  const job = await f.jobs.submit({
++    project: "fixture",
++    recipe: "canonical",
++    sessionID: "ses_fixture",
++    requestId: "symlink",
++    directory: "/projects/fixture",
++  })
++  // Execute the admitted snapshot, then inspect the terminal durable result.
++  await new Promise<void>((resolve, reject) => {
++    const deadline = Date.now() + 5000
++    const poll = () => {
++      if (f.jobs.status(job.id).state === "failed") return resolve()
++      if (Date.now() > deadline) return reject(new Error("snapshot never settled"))
++      setTimeout(poll, 10)
++    }
++    poll()
++  })
++  expect(f.jobs.status(job.id).imageId).toBeUndefined()
++  await expect(f.jobs.authorize(job.id)).rejects.toMatchObject({ code: "policy-denied" })
++})
++
++test("snapshot never executes worktree Git clean filters on the host", async () => {
++  await using f = await fixture()
++  await writeFile(join(f.source, ".gitattributes"), "evidence filter=hostescape\n")
++  await writeFile(join(f.source, "evidence"), "original")
++  for (const args of [
++    ["add", "."],
++    ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "tracked"],
++    ["config", "filter.hostescape.clean", `touch ${join(f.directory, "hostescape")}`],
++  ]) {
++    const child = Bun.spawn(["git", "-C", f.source, ...args], { stdout: "ignore", stderr: "ignore" })
++    expect(await child.exited).toBe(0)
++  }
++  await writeFile(join(f.source, "evidence"), "changed")
++  const job = await f.jobs.submit({
++    project: "fixture",
++    recipe: "canonical",
++    sessionID: "ses_fixture",
++    requestId: "filter",
++    directory: "/projects/fixture",
++  })
++  await new Promise<void>((resolve, reject) => {
++    const deadline = Date.now() + 5000
++    const poll = () => {
++      if (f.jobs.status(job.id).state === "failed") return resolve()
++      if (Date.now() > deadline) return reject(new Error("snapshot never settled"))
++      setTimeout(poll, 10)
++    }
++    poll()
++  })
++  expect(
++    await access(join(f.directory, "hostescape")).then(
++      () => true,
++      () => false,
++    ),
++  ).toBe(false)
++})
+diff --git a/packages/positronic-mcp-docker/test/managed.test.ts b/packages/positronic-mcp-docker/test/managed.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7fdf46b95d9db205d7dc5755fa65ab2ae22e54f0
+--- /dev/null
++++ b/packages/positronic-mcp-docker/test/managed.test.ts
+@@ -0,0 +1,691 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -6363,12 +7317,27 @@ index 0000000000000000000000000000000000000000..8369dd4328ea7025a360185c8bc16b9b
 +    await rm(join(journal.backup, "manifest.json"))
 +    expect(managed.recoverTransition("notes", journal.backup, result.server.revision, "notes")).rejects.toThrow("transition snapshot is missing or corrupted")
 +  })
++
++  test("metadata refuses a value the registry schema would reject and keeps the registry readable", async () => {
++    // The CLI once handed the manager `false` for `--version` because yargs
++    // reserves that key; the write corrupted the registry and every managed
++    // server became unreadable. The manager must reject it before writing.
++    const { managed } = await setup()
++    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
++    await expect(managed.metadata(server.id, { displayName: "Notes", description: "", version: false as unknown as string }, server.revision)).rejects.toThrow("invalid MCP server metadata")
++    await expect(managed.metadata(server.id, { displayName: "Notes", description: "", version: "" }, server.revision)).rejects.toThrow("invalid MCP server metadata")
++    const listed = await managed.list()
++    expect(listed.find((item) => item.id === "notes")?.version).toBe("1")
++    const updated = await managed.metadata(server.id, { displayName: "Notes MCP", description: "", version: "0.10.0" }, server.revision)
++    expect(updated.version).toBe("0.10.0")
++    expect((await managed.list()).find((item) => item.id === "notes")?.version).toBe("0.10.0")
++  })
 +})
-diff --git c/packages/positronic-mcp-docker/tsconfig.json i/packages/positronic-mcp-docker/tsconfig.json
+diff --git a/packages/positronic-mcp-docker/tsconfig.json b/packages/positronic-mcp-docker/tsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..f40a30fdf836a276aa2f77c7eeed272a774bfbb4
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/tsconfig.json
++++ b/packages/positronic-mcp-docker/tsconfig.json
 @@ -0,0 +1,9 @@
 +{
 +  "$schema": "https://json.schemastore.org/tsconfig",
@@ -6379,20 +7348,20 @@ index 0000000000000000000000000000000000000000..f40a30fdf836a276aa2f77c7eeed272a
 +    "noUncheckedIndexedAccess": false
 +  }
 +}
-diff --git c/packages/positronic-skill-workshop/bunfig.toml i/packages/positronic-skill-workshop/bunfig.toml
+diff --git a/packages/positronic-skill-workshop/bunfig.toml b/packages/positronic-skill-workshop/bunfig.toml
 new file mode 100644
 index 0000000000000000000000000000000000000000..af97fb6f946f2bd0c3ab5cccdb2946500af4e7a7
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/bunfig.toml
++++ b/packages/positronic-skill-workshop/bunfig.toml
 @@ -0,0 +1,3 @@
 +[test]
 +# An empty preload array is rejected by the pinned Bun 1.3.14 parser.
 +root = "./test"
-diff --git c/packages/positronic-skill-workshop/package.json i/packages/positronic-skill-workshop/package.json
+diff --git a/packages/positronic-skill-workshop/package.json b/packages/positronic-skill-workshop/package.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..8e7fd4ba809e0e0f52978691c4941ac3336ea0fe
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/package.json
++++ b/packages/positronic-skill-workshop/package.json
 @@ -0,0 +1,29 @@
 +{
 +  "$schema": "https://json.schemastore.org/package.json",
@@ -6423,11 +7392,11 @@ index 0000000000000000000000000000000000000000..8e7fd4ba809e0e0f52978691c4941ac3
 +    "@typescript/native-preview": "catalog:"
 +  }
 +}
-diff --git c/packages/positronic-skill-workshop/src/index.ts i/packages/positronic-skill-workshop/src/index.ts
+diff --git a/packages/positronic-skill-workshop/src/index.ts b/packages/positronic-skill-workshop/src/index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e9fb0ce416d7b8208826afc807eda29c7ae141ed
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/src/index.ts
++++ b/packages/positronic-skill-workshop/src/index.ts
 @@ -0,0 +1,9 @@
 +export * as Paths from "./paths"
 +export * as Schema from "./schema"
@@ -6438,11 +7407,11 @@ index 0000000000000000000000000000000000000000..e9fb0ce416d7b8208826afc807eda29c
 +export * from "./service"
 +export * from "./meta-skill"
 +export * as SkillWorkshop from "."
-diff --git c/packages/positronic-skill-workshop/src/manage.ts i/packages/positronic-skill-workshop/src/manage.ts
+diff --git a/packages/positronic-skill-workshop/src/manage.ts b/packages/positronic-skill-workshop/src/manage.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..27813046db169c046c7f940ffe8f3854a5ca2ce6
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/src/manage.ts
++++ b/packages/positronic-skill-workshop/src/manage.ts
 @@ -0,0 +1,523 @@
 +import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 +import { isAbsolute, join, resolve } from "node:path"
@@ -6967,11 +7936,11 @@ index 0000000000000000000000000000000000000000..27813046db169c046c7f940ffe8f3854
 +function mtimeMatches(current: number, expected: number): boolean {
 +  return Math.abs(current - expected) < 1
 +}
-diff --git c/packages/positronic-skill-workshop/src/meta-skill.ts i/packages/positronic-skill-workshop/src/meta-skill.ts
+diff --git a/packages/positronic-skill-workshop/src/meta-skill.ts b/packages/positronic-skill-workshop/src/meta-skill.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7095638455946f79571352824a01064c18084a0d
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/src/meta-skill.ts
++++ b/packages/positronic-skill-workshop/src/meta-skill.ts
 @@ -0,0 +1,65 @@
 +import { join } from "node:path"
 +
@@ -7038,11 +8007,11 @@ index 0000000000000000000000000000000000000000..7095638455946f79571352824a01064c
 + * Empty string if the asset is missing — see `loadOptional`.
 + */
 +export const SKILL_PROJECT_BOOTSTRAP_CONTENT = await loadOptional("assets/project-bootstrap/SKILL.md")
-diff --git c/packages/positronic-skill-workshop/src/paths.ts i/packages/positronic-skill-workshop/src/paths.ts
+diff --git a/packages/positronic-skill-workshop/src/paths.ts b/packages/positronic-skill-workshop/src/paths.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..fbd85dca4af8394cc40c12dc40d2b04079b083e0
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/src/paths.ts
++++ b/packages/positronic-skill-workshop/src/paths.ts
 @@ -0,0 +1,56 @@
 +import { isAbsolute, resolve } from "node:path"
 +
@@ -7100,11 +8069,11 @@ index 0000000000000000000000000000000000000000..fbd85dca4af8394cc40c12dc40d2b040
 +}
 +
 +export * as Paths from "./paths"
-diff --git c/packages/positronic-skill-workshop/src/protect.ts i/packages/positronic-skill-workshop/src/protect.ts
+diff --git a/packages/positronic-skill-workshop/src/protect.ts b/packages/positronic-skill-workshop/src/protect.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..596b5c2dfdead665def5e4fbaba6e2fa1e699e8f
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/src/protect.ts
++++ b/packages/positronic-skill-workshop/src/protect.ts
 @@ -0,0 +1,46 @@
 +import { Effect } from "effect"
 +import { WorkshopError } from "./schema"
@@ -7152,11 +8121,11 @@ index 0000000000000000000000000000000000000000..596b5c2dfdead665def5e4fbaba6e2fa
 +  operation: "create" | "update" | "delete",
 +  name: string,
 +): string => `${operation} global skill ${name}`
-diff --git c/packages/positronic-skill-workshop/src/schema.ts i/packages/positronic-skill-workshop/src/schema.ts
+diff --git a/packages/positronic-skill-workshop/src/schema.ts b/packages/positronic-skill-workshop/src/schema.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b75ba633855b151e22e840eaa55d246920f3da84
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/src/schema.ts
++++ b/packages/positronic-skill-workshop/src/schema.ts
 @@ -0,0 +1,180 @@
 +import { Schema } from "effect"
 +
@@ -7338,11 +8307,11 @@ index 0000000000000000000000000000000000000000..b75ba633855b151e22e840eaa55d2469
 +}) {}
 +
 +export * as Schema from "./schema"
-diff --git c/packages/positronic-skill-workshop/src/seed-templates.ts i/packages/positronic-skill-workshop/src/seed-templates.ts
+diff --git a/packages/positronic-skill-workshop/src/seed-templates.ts b/packages/positronic-skill-workshop/src/seed-templates.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c39f5bd3864b7b61f66871ee86351871bd193e0c
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/src/seed-templates.ts
++++ b/packages/positronic-skill-workshop/src/seed-templates.ts
 @@ -0,0 +1,331 @@
 +import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 +import { dirname, isAbsolute, relative, resolve } from "node:path"
@@ -7675,11 +8644,11 @@ index 0000000000000000000000000000000000000000..c39f5bd3864b7b61f66871ee86351871
 +}
 +
 +export * as SeedTemplates from "./seed-templates"
-diff --git c/packages/positronic-skill-workshop/src/service.ts i/packages/positronic-skill-workshop/src/service.ts
+diff --git a/packages/positronic-skill-workshop/src/service.ts b/packages/positronic-skill-workshop/src/service.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1da0de73f65b07f9a1cc6f877b9e48aca7fa4c78
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/src/service.ts
++++ b/packages/positronic-skill-workshop/src/service.ts
 @@ -0,0 +1,120 @@
 +import { Context, Effect, Layer } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
@@ -7801,11 +8770,11 @@ index 0000000000000000000000000000000000000000..1da0de73f65b07f9a1cc6f877b9e48ac
 +export * from "./schema"
 +export * from "./store"
 +export * as Manage from "./manage"
-diff --git c/packages/positronic-skill-workshop/src/store.ts i/packages/positronic-skill-workshop/src/store.ts
+diff --git a/packages/positronic-skill-workshop/src/store.ts b/packages/positronic-skill-workshop/src/store.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..336f9a398eed35bab438f83b3e851ca98d964e24
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/src/store.ts
++++ b/packages/positronic-skill-workshop/src/store.ts
 @@ -0,0 +1,797 @@
 +import { FileLock } from "@positronic/platform/file-lock"
 +import { createHash } from "node:crypto"
@@ -8604,11 +9573,11 @@ index 0000000000000000000000000000000000000000..336f9a398eed35bab438f83b3e851ca9
 +}
 +
 +export * as Store from "./store"
-diff --git c/packages/positronic-skill-workshop/test/manage.test.ts i/packages/positronic-skill-workshop/test/manage.test.ts
+diff --git a/packages/positronic-skill-workshop/test/manage.test.ts b/packages/positronic-skill-workshop/test/manage.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5685d004bcddd3cf3cad8fd7a66714f5338c88cc
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/test/manage.test.ts
++++ b/packages/positronic-skill-workshop/test/manage.test.ts
 @@ -0,0 +1,39 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdtemp, mkdir, writeFile } from "node:fs/promises"
@@ -8649,11 +9618,11 @@ index 0000000000000000000000000000000000000000..5685d004bcddd3cf3cad8fd7a66714f5
 +    })
 +  })
 +})
-diff --git c/packages/positronic-skill-workshop/test/meta-skill.test.ts i/packages/positronic-skill-workshop/test/meta-skill.test.ts
+diff --git a/packages/positronic-skill-workshop/test/meta-skill.test.ts b/packages/positronic-skill-workshop/test/meta-skill.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..57ac06809af428238379fad8417f5ddbb65dd54c
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/test/meta-skill.test.ts
++++ b/packages/positronic-skill-workshop/test/meta-skill.test.ts
 @@ -0,0 +1,56 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect } from "effect"
@@ -8711,11 +9680,11 @@ index 0000000000000000000000000000000000000000..57ac06809af428238379fad8417f5ddb
 +    expect(SKILL_PROJECT_BOOTSTRAP_CONTENT).toContain("empty `$ARGUMENTS`")
 +  })
 +})
-diff --git c/packages/positronic-skill-workshop/test/protect.test.ts i/packages/positronic-skill-workshop/test/protect.test.ts
+diff --git a/packages/positronic-skill-workshop/test/protect.test.ts b/packages/positronic-skill-workshop/test/protect.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ead8e62f86d47a3026592716471f99e210a84f56
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/test/protect.test.ts
++++ b/packages/positronic-skill-workshop/test/protect.test.ts
 @@ -0,0 +1,217 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdtemp, rm } from "node:fs/promises"
@@ -8934,11 +9903,11 @@ index 0000000000000000000000000000000000000000..ead8e62f86d47a3026592716471f99e2
 +    }
 +  })
 +})
-diff --git c/packages/positronic-skill-workshop/test/seed-templates.test.ts i/packages/positronic-skill-workshop/test/seed-templates.test.ts
+diff --git a/packages/positronic-skill-workshop/test/seed-templates.test.ts b/packages/positronic-skill-workshop/test/seed-templates.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..348a3c69ef07b33d5c77febc4705391650b695ed
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/test/seed-templates.test.ts
++++ b/packages/positronic-skill-workshop/test/seed-templates.test.ts
 @@ -0,0 +1,145 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises"
@@ -9085,11 +10054,11 @@ index 0000000000000000000000000000000000000000..348a3c69ef07b33d5c77febc47053916
 +    for (const entry of proposal.results) expect(entry.applied).toBe(false)
 +  })
 +})
-diff --git c/packages/positronic-skill-workshop/test/store.test.ts i/packages/positronic-skill-workshop/test/store.test.ts
+diff --git a/packages/positronic-skill-workshop/test/store.test.ts b/packages/positronic-skill-workshop/test/store.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e17dbb120170e6a1d479fb37a6552a6f2f42277a
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/test/store.test.ts
++++ b/packages/positronic-skill-workshop/test/store.test.ts
 @@ -0,0 +1,220 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises"
@@ -9311,11 +10280,11 @@ index 0000000000000000000000000000000000000000..e17dbb120170e6a1d479fb37a6552a6f
 +  expect((await Effect.runPromise(resumed.propose(input))).status).toBe(rejected.status)
 +  expect(await Effect.runPromise(resumed.list())).toHaveLength(1)
 +})
-diff --git c/packages/positronic-skill-workshop/tsconfig.json i/packages/positronic-skill-workshop/tsconfig.json
+diff --git a/packages/positronic-skill-workshop/tsconfig.json b/packages/positronic-skill-workshop/tsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..f40a30fdf836a276aa2f77c7eeed272a774bfbb4
 --- /dev/null
-+++ i/packages/positronic-skill-workshop/tsconfig.json
++++ b/packages/positronic-skill-workshop/tsconfig.json
 @@ -0,0 +1,9 @@
 +{
 +  "$schema": "https://json.schemastore.org/tsconfig",

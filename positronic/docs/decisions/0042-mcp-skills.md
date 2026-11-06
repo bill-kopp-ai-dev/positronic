@@ -148,3 +148,9 @@ Engine nem transmite argv Docker arbitrário. Verificações ficam no plano ativ
 O transporte gerenciado transmite também o ambiente de conexão ao cliente
 stdio da ponte durante discovery administrativo, cujo chamador não fornece
 um ambiente explícito. Segredos não são adicionados ao argv nem ao protocolo.
+# Extensão 0028 (2026-11-05)
+
+O catálogo desta família inclui jobs de manutenção do executor OCI sob o
+contrato da ADR 0054. Bill autorizou executar o plano de remediação 0026–0028;
+receitas host delimitam os projetos e imagens derivadas. Não há proxy de
+shell/Docker arbitrário nem alteração de ownership de outros gestores.

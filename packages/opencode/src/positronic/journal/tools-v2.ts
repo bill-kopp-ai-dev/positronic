@@ -6,12 +6,23 @@ import { ToolRegistry } from "@positronic/opencode-core/tool/registry"
 import { AgentV2 } from "@positronic/opencode-core/agent"
 import { PermissionV2 } from "@positronic/opencode-core/permission"
 import { Note } from "@positronic/journal"
+import { JournalErrorMessage } from "@positronic/journal/error-message"
 import { JournalAccess } from "./access"
-import { Read, Request, Append, Update, Operation, Reinforce, FlagReview, SetLifecycle, Compact, CampaignAppend } from "./tool-contracts"
+import {
+  Read,
+  Request,
+  Append,
+  Update,
+  Operation,
+  Reinforce,
+  FlagReview,
+  SetLifecycle,
+  Compact,
+  CampaignAppend,
+} from "./tool-contracts"
 import { CampaignTool } from "@positronic/journal"
 
-const failure = (error: unknown) =>
-  new Tool.Failure({ message: error instanceof Note.Error ? `Journal: ${error.code}` : "Journal operation failed" })
+const failure = (error: unknown) => new Tool.Failure({ message: JournalErrorMessage.message(error) })
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
     if (process.env.POSITRONIC_JOURNAL_OKF !== "1") return
@@ -71,7 +82,7 @@ export const layer = Layer.effectDiscard(
         }),
         journal_request: Tool.make({
           description:
-            "Obtain a signed requestId before an authorized append, update, review, lifecycle change or reinforcement. Reuse it after timeout and inspect journal_operation; a new handle for the same uncertain write could duplicate work. Handles expire in 30 days and are bound to this session and target.",
+            "Obtain a signed requestId before an authorized append, update, review, lifecycle change or reinforcement. Reuse it after timeout and inspect journal_operation; a new handle for the same uncertain write could duplicate work. Copy the complete token verbatim; never decode, reconstruct or edit it. A retry must use the identical payload; reconcile earlier writes before a new intent. Handles expire in 30 days and are bound to this session and target.",
           input: Request,
           output: Schema.String,
           execute: (input, ctx) =>
@@ -83,7 +94,7 @@ export const layer = Layer.effectDiscard(
         }),
         journal_append: Tool.make({
           description:
-            "Append one composed journal note using journal_request requestId and ifAbsent=true. Origin/producer/access are server owned. Cannot fabricate verification or arbitrary sources. committed=true persists the note even while Memory projection is pending.",
+            "Append one composed journal note using journal_request requestId and ifAbsent=true. Use {target, requestId, ifAbsent:true, input:{type, title?, description?, body}}; body is nested in input. Copy requestId verbatim. Check contentAssessment: review-required notes are excluded from Memory until operator review. Origin/producer/access are server owned. Cannot fabricate verification or arbitrary sources. committed=true persists the note even while Memory projection is pending.",
           input: Append,
           output: Schema.String,
           execute: (input, ctx) =>

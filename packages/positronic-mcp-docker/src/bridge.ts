@@ -24,8 +24,30 @@ export async function request<T>(operation: string, args: readonly unknown[] = [
     })
     socket.on("end", () => {
       const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(Buffer.concat(chunks).toString())
-      const response = Schema.decodeUnknownOption(Schema.Struct({ ok: Schema.Boolean, value: Schema.optional(Schema.Unknown) }))(json._tag === "Some" ? json.value : undefined)
-      if (response._tag === "None" || !response.value.ok) return reject(new Error("MCP executor rejected operation"))
+      const response = Schema.decodeUnknownOption(
+        Schema.Struct({
+          ok: Schema.Boolean,
+          value: Schema.optional(Schema.Unknown),
+          code: Schema.optional(
+            Schema.Literals([
+              "maintenance-unavailable",
+              "policy-denied",
+              "context-invalid",
+              "capacity",
+              "job-not-found",
+              "request-conflict",
+              "image-in-use",
+              "engine-unavailable",
+            ]),
+          ),
+        }),
+      )(json._tag === "Some" ? json.value : undefined)
+      if (response._tag === "None" || !response.value.ok)
+        return reject(
+          new Error(
+            `MCP executor: ${response._tag === "Some" ? (response.value.code ?? "operation-rejected-or-incompatible") : "invalid-response"}`,
+          ),
+        )
       resolve(response.value.value as T)
     })
   })

@@ -235,3 +235,14 @@ novos para Graphify/SQLite. Fixtures ficam como evidência. Nenhum HOME real
 operar, atualizar ou retornar a instalação local, use o runbook do README e
 o plano de migração; estes exemplos descrevem contratos de imagem/fixture,
 não comandos de operação daquela instalação.
+
+### Manutenção autorizada de imagens
+
+A ausência de Docker CLI/Engine no core não impede o caminho suportado
+`positronic mcp maintenance` (ADR 0054). O executor anuncia receitas host;
+submissão devolve job consultável e recibo por snapshot/digest. O arquivo
+`POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE` e estado privado dos jobs ficam
+fora dos binds do agente. Instalações anteriores continuam sem manutenção até
+configuração deliberada. O template host continua restringindo execução das
+imagens derivadas. Scan report-only não concede aceite de segurança;
+promoção, teste funcional e rollback permanecem operações do gestor.

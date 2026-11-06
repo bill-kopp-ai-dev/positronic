@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — defeito de superfície de erro reproduzido no runtime MCP global |
+| Status | **Aberta** — implementação e regressões locais concluídas; falta confirmar a mensagem em resposta de modelo no runtime OCI implantado |
 | Severidade | Média — nenhuma escrita indevida ocorreu e o estado ficou íntegro, mas o diagnóstico exigiu ler código-fonte e cruzar histórico bruto da sessão |
 | Componentes | [packages/opencode/src/tool/journal.ts](../../../packages/opencode/src/tool/journal.ts) (`JournalAppendTool`, `Effect.orDie` sobre a falha); [packages/opencode/src/positronic/journal/tool-contracts.ts](../../../packages/opencode/src/positronic/journal/tool-contracts.ts) (`Append`); [packages/positronic-journal/src/note.ts](../../../packages/positronic-journal/src/note.ts) (`Note.Append`, `Note.Content`, `Note.Error`); [packages/positronic-journal/src/bundle-store.ts](../../../packages/positronic-journal/src/bundle-store.ts) (`validateRequest`, `mutate`) |
 | Origem | Campanha de smoke test dos MCP servers globais, 2026-11-04, sessão `ses_e56eea770ffe8xFrvZWN0R4M7m` |
 | Evidência | 13 chamadas `journal_append` inválidas: 11 com `SchemaError(Unexpected key ...)`, 2 com `JournalNoteError` sem `reason`/`code`. Causa das 2 últimas: nonce do `requestId` com **um caractere divergente** do emitido (`4c9d` vs `4c7d`) |
 | Aberto em | 2026-11-04 |
-| Relação | [0013](./0013-journal-memory-projection-stays-pending.md) (mesma capability de Journal), [0026](./0026-journal-persists-corrupted-agent-payload-and-propagates-it-as-verified.md) (payload corrompido aceito sem barreira), [ADR 0023](../decisions/0023-journal-okf-foundation.md) (fundação do Journal OKF) |
+| Relação | [0026](./closed/0026-journal-persists-corrupted-agent-payload-and-propagates-it-as-verified.md) (payload suspeito sob revisão), [ADR 0023](../decisions/0023-journal-okf-foundation.md) (fundação do Journal OKF) |
 
 ## TL;DR
 
@@ -290,3 +290,19 @@ idempotência, proveniência nem verificação.
 | 2026-11-04 | Diagnóstico por cruzamento do histórico bruto da sessão com o segredo HMAC do servidor: um caractere divergente no nonce do token (`4c9d` vs `4c7d`) invalida a assinatura. Reproduzido localmente contra cópia isolada do estado: `reason=invalid-input`, `code=request-id`. |
 | 2026-11-04 | Verificação de integridade: 150 notas e 150 arquivos `.md`, sem órfãos; nenhuma nota duplicada. |
 | 2026-11-04 | Issue aberta com a proposta de expor `reason`/`code`, tornar o token corrompido detectável e corrigir a description da tool. |
+
+## Execução parcial — 2026-11-06
+
+Tools Journal V1/V2 agora formatam falhas conhecidas com códigos permitidos
+e orientação de retry, sem ecoar token ou conteúdo. Envelope, handle assinado,
+idempotência e skill foram esclarecidos. Regressões de tool cobrem token
+inválido, conflito, sanitização e comportamento de retry; os testes relevantes
+e typecheck passaram. Evidências e comandos estão no
+[plano 0026–0028](../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).
+
+O runtime OCI atual está saudável, mas `/api/model` não lista modelos e a
+integração MiniMax tem zero conexões V2. A sessão controlada não executou
+ferramentas nem escreveu no Journal. Credenciais legadas não foram migradas
+automaticamente para V2. Assim, a regressão em código está entregue; o item
+de aceitação que exige observar uma rejeição real numa resposta de modelo
+segue aberto até existir conexão V2 autorizada.

@@ -1,8 +1,8 @@
-diff --git c/packages/core/src/file-lock.ts i/packages/core/src/file-lock.ts
+diff --git a/packages/core/src/file-lock.ts b/packages/core/src/file-lock.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d3e978727d659636765a15b416c2d34dc85a6a38
 --- /dev/null
-+++ i/packages/core/src/file-lock.ts
++++ b/packages/core/src/file-lock.ts
 @@ -0,0 +1,141 @@
 +import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 +import { hostname } from "node:os"
@@ -145,11 +145,11 @@ index 0000000000000000000000000000000000000000..d3e978727d659636765a15b416c2d34d
 +}
 +
 +export * as FileLock from "./file-lock"
-diff --git c/packages/opencode-core/CHANGELOG.md i/packages/opencode-core/CHANGELOG.md
+diff --git a/packages/opencode-core/CHANGELOG.md b/packages/opencode-core/CHANGELOG.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..44254a207a3354650b23b05ad27ee882ea830d60
 --- /dev/null
-+++ i/packages/opencode-core/CHANGELOG.md
++++ b/packages/opencode-core/CHANGELOG.md
 @@ -0,0 +1,6 @@
 +# Changelog
 +
@@ -157,11 +157,11 @@ index 0000000000000000000000000000000000000000..44254a207a3354650b23b05ad27ee882
 +
 +Initial F3.8 boundary. Upstream base `3dd1b3053979971d8eb03ef37b29de07b892d95c`.
 +Reexports preserve service identity and existing lock protocol. No HOME migration.
-diff --git c/packages/opencode-core/LICENSE i/packages/opencode-core/LICENSE
+diff --git a/packages/opencode-core/LICENSE b/packages/opencode-core/LICENSE
 new file mode 100644
 index 0000000000000000000000000000000000000000..c256fdfd4d8a483a168b7b42af92e8f9eebff55f
 --- /dev/null
-+++ i/packages/opencode-core/LICENSE
++++ b/packages/opencode-core/LICENSE
 @@ -0,0 +1,21 @@
 +MIT License
 +
@@ -184,11 +184,11 @@ index 0000000000000000000000000000000000000000..c256fdfd4d8a483a168b7b42af92e8f9
 +LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 +OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 +SOFTWARE.
-diff --git c/packages/opencode-core/README.md i/packages/opencode-core/README.md
+diff --git a/packages/opencode-core/README.md b/packages/opencode-core/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..21c481848bddc4c313246a1986c717557c45b6d2
 --- /dev/null
-+++ i/packages/opencode-core/README.md
++++ b/packages/opencode-core/README.md
 @@ -0,0 +1,9 @@
 +# @positronic/opencode-core
 +
@@ -199,19 +199,19 @@ index 0000000000000000000000000000000000000000..21c481848bddc4c313246a1986c71755
 +
 +Run `bun typecheck` and `bun test` from this directory. `bun pm pack --dry-run`
 +lists the distributable sources. This phase does not publish the package.
-diff --git c/packages/opencode-core/bunfig.toml i/packages/opencode-core/bunfig.toml
+diff --git a/packages/opencode-core/bunfig.toml b/packages/opencode-core/bunfig.toml
 new file mode 100644
 index 0000000000000000000000000000000000000000..fe199858ad2f3dd636082869e67b15a6e4534e94
 --- /dev/null
-+++ i/packages/opencode-core/bunfig.toml
++++ b/packages/opencode-core/bunfig.toml
 @@ -0,0 +1,2 @@
 +[test]
 +root = "test"
-diff --git c/packages/opencode-core/package.json i/packages/opencode-core/package.json
+diff --git a/packages/opencode-core/package.json b/packages/opencode-core/package.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..74f0381a6700bd60aafd2bb411ee0e6c916b4b2a
 --- /dev/null
-+++ i/packages/opencode-core/package.json
++++ b/packages/opencode-core/package.json
 @@ -0,0 +1,63 @@
 +{
 +  "name": "@positronic/opencode-core",
@@ -276,265 +276,265 @@ index 0000000000000000000000000000000000000000..74f0381a6700bd60aafd2bb411ee0e6c
 +    "effect": "catalog:"
 +  }
 +}
-diff --git c/packages/opencode-core/src/agent.ts i/packages/opencode-core/src/agent.ts
+diff --git a/packages/opencode-core/src/agent.ts b/packages/opencode-core/src/agent.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..199b961b2a16dd620564ad64dc095bfe5b20758b
 --- /dev/null
-+++ i/packages/opencode-core/src/agent.ts
++++ b/packages/opencode-core/src/agent.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/agent"
-diff --git c/packages/opencode-core/src/cross-spawn-spawner.ts i/packages/opencode-core/src/cross-spawn-spawner.ts
+diff --git a/packages/opencode-core/src/cross-spawn-spawner.ts b/packages/opencode-core/src/cross-spawn-spawner.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a999e4f648842e1ca1d3ff73d96de4aa95f79f9c
 --- /dev/null
-+++ i/packages/opencode-core/src/cross-spawn-spawner.ts
++++ b/packages/opencode-core/src/cross-spawn-spawner.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/cross-spawn-spawner"
-diff --git c/packages/opencode-core/src/effect/app-node-builder.ts i/packages/opencode-core/src/effect/app-node-builder.ts
+diff --git a/packages/opencode-core/src/effect/app-node-builder.ts b/packages/opencode-core/src/effect/app-node-builder.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5ad109713b180ddcb8414b375acb5ff0c7b49e99
 --- /dev/null
-+++ i/packages/opencode-core/src/effect/app-node-builder.ts
++++ b/packages/opencode-core/src/effect/app-node-builder.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/effect/app-node-builder"
-diff --git c/packages/opencode-core/src/effect/layer-node.ts i/packages/opencode-core/src/effect/layer-node.ts
+diff --git a/packages/opencode-core/src/effect/layer-node.ts b/packages/opencode-core/src/effect/layer-node.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..81e8708e0b96ab81d1af2a60d276b4e8d0223a22
 --- /dev/null
-+++ i/packages/opencode-core/src/effect/layer-node.ts
++++ b/packages/opencode-core/src/effect/layer-node.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/effect/layer-node"
-diff --git c/packages/opencode-core/src/flag/flag.ts i/packages/opencode-core/src/flag/flag.ts
+diff --git a/packages/opencode-core/src/flag/flag.ts b/packages/opencode-core/src/flag/flag.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6afa53ee0c3c68ee97aaa06d2da4624624e8652e
 --- /dev/null
-+++ i/packages/opencode-core/src/flag/flag.ts
++++ b/packages/opencode-core/src/flag/flag.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/flag/flag"
-diff --git c/packages/opencode-core/src/fs-util.ts i/packages/opencode-core/src/fs-util.ts
+diff --git a/packages/opencode-core/src/fs-util.ts b/packages/opencode-core/src/fs-util.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..75ddb8089e663f7e18af1b094e081d31bdf14514
 --- /dev/null
-+++ i/packages/opencode-core/src/fs-util.ts
++++ b/packages/opencode-core/src/fs-util.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/fs-util"
-diff --git c/packages/opencode-core/src/installation/version.ts i/packages/opencode-core/src/installation/version.ts
+diff --git a/packages/opencode-core/src/installation/version.ts b/packages/opencode-core/src/installation/version.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..30df4736a5d8757249b6274aabc3d1a2178434c1
 --- /dev/null
-+++ i/packages/opencode-core/src/installation/version.ts
++++ b/packages/opencode-core/src/installation/version.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/installation/version"
-diff --git c/packages/opencode-core/src/legacy-event.ts i/packages/opencode-core/src/legacy-event.ts
+diff --git a/packages/opencode-core/src/legacy-event.ts b/packages/opencode-core/src/legacy-event.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..113abfc4d7af27381f518f5f83a9fd46c52ada8e
 --- /dev/null
-+++ i/packages/opencode-core/src/legacy-event.ts
++++ b/packages/opencode-core/src/legacy-event.ts
 @@ -0,0 +1 @@
 +export * from "@opencode-ai/schema/legacy-event"
-diff --git c/packages/opencode-core/src/llm.ts i/packages/opencode-core/src/llm.ts
+diff --git a/packages/opencode-core/src/llm.ts b/packages/opencode-core/src/llm.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..338976f347323eefdf0bebe15b8e103ac3a0f52a
 --- /dev/null
-+++ i/packages/opencode-core/src/llm.ts
++++ b/packages/opencode-core/src/llm.ts
 @@ -0,0 +1 @@
 +export * from "@opencode-ai/llm"
-diff --git c/packages/opencode-core/src/location-service-map.ts i/packages/opencode-core/src/location-service-map.ts
+diff --git a/packages/opencode-core/src/location-service-map.ts b/packages/opencode-core/src/location-service-map.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..69dbb4b9532a8c014b3587f2143d14a057e30839
 --- /dev/null
-+++ i/packages/opencode-core/src/location-service-map.ts
++++ b/packages/opencode-core/src/location-service-map.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/location-service-map"
-diff --git c/packages/opencode-core/src/location-services.ts i/packages/opencode-core/src/location-services.ts
+diff --git a/packages/opencode-core/src/location-services.ts b/packages/opencode-core/src/location-services.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..cc2390320e1db89c22c3f097a450f2a66e5e1aab
 --- /dev/null
-+++ i/packages/opencode-core/src/location-services.ts
++++ b/packages/opencode-core/src/location-services.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/location-services"
-diff --git c/packages/opencode-core/src/location.ts i/packages/opencode-core/src/location.ts
+diff --git a/packages/opencode-core/src/location.ts b/packages/opencode-core/src/location.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c50d3cac01ef599e546ec5bbadf325e5f8edae49
 --- /dev/null
-+++ i/packages/opencode-core/src/location.ts
++++ b/packages/opencode-core/src/location.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/location"
-diff --git c/packages/opencode-core/src/permission.ts i/packages/opencode-core/src/permission.ts
+diff --git a/packages/opencode-core/src/permission.ts b/packages/opencode-core/src/permission.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..40a90ef3b87b8954ac5f8efa4e36e8be5aab13e2
 --- /dev/null
-+++ i/packages/opencode-core/src/permission.ts
++++ b/packages/opencode-core/src/permission.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/permission"
-diff --git c/packages/opencode-core/src/plugin.ts i/packages/opencode-core/src/plugin.ts
+diff --git a/packages/opencode-core/src/plugin.ts b/packages/opencode-core/src/plugin.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..2863abaf2bd3837351426ae45105ed33f7852485
 --- /dev/null
-+++ i/packages/opencode-core/src/plugin.ts
++++ b/packages/opencode-core/src/plugin.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/plugin"
-diff --git c/packages/opencode-core/src/project.ts i/packages/opencode-core/src/project.ts
+diff --git a/packages/opencode-core/src/project.ts b/packages/opencode-core/src/project.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4abd6957040adb15706f6522a9c2d062730c9e5e
 --- /dev/null
-+++ i/packages/opencode-core/src/project.ts
++++ b/packages/opencode-core/src/project.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/project"
-diff --git c/packages/opencode-core/src/reference.ts i/packages/opencode-core/src/reference.ts
+diff --git a/packages/opencode-core/src/reference.ts b/packages/opencode-core/src/reference.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a18bc249502e3e6eb4ef90819d2e62693539c0ad
 --- /dev/null
-+++ i/packages/opencode-core/src/reference.ts
++++ b/packages/opencode-core/src/reference.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/reference"
-diff --git c/packages/opencode-core/src/ripgrep.ts i/packages/opencode-core/src/ripgrep.ts
+diff --git a/packages/opencode-core/src/ripgrep.ts b/packages/opencode-core/src/ripgrep.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3a4d20375f3293e8c7176e44cc8ccd3b7d909f79
 --- /dev/null
-+++ i/packages/opencode-core/src/ripgrep.ts
++++ b/packages/opencode-core/src/ripgrep.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/ripgrep"
-diff --git c/packages/opencode-core/src/schema.ts i/packages/opencode-core/src/schema.ts
+diff --git a/packages/opencode-core/src/schema.ts b/packages/opencode-core/src/schema.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..936f4d4cde99bbb6a3a9b09f636247cd9ddbaee5
 --- /dev/null
-+++ i/packages/opencode-core/src/schema.ts
++++ b/packages/opencode-core/src/schema.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/schema"
-diff --git c/packages/opencode-core/src/session.ts i/packages/opencode-core/src/session.ts
+diff --git a/packages/opencode-core/src/session.ts b/packages/opencode-core/src/session.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7435ac17dea3de64a9895ffab5e5034b0d2926c7
 --- /dev/null
-+++ i/packages/opencode-core/src/session.ts
++++ b/packages/opencode-core/src/session.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/session"
-diff --git c/packages/opencode-core/src/session/execution.ts i/packages/opencode-core/src/session/execution.ts
+diff --git a/packages/opencode-core/src/session/execution.ts b/packages/opencode-core/src/session/execution.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a93bb4691317f4c7f3f3e1ddfb9ecd25f49bd54e
 --- /dev/null
-+++ i/packages/opencode-core/src/session/execution.ts
++++ b/packages/opencode-core/src/session/execution.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/session/execution"
-diff --git c/packages/opencode-core/src/session/message.ts i/packages/opencode-core/src/session/message.ts
+diff --git a/packages/opencode-core/src/session/message.ts b/packages/opencode-core/src/session/message.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..404410ba7ba77b1584b5e75c9a21f22722655e09
 --- /dev/null
-+++ i/packages/opencode-core/src/session/message.ts
++++ b/packages/opencode-core/src/session/message.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/session/message"
-diff --git c/packages/opencode-core/src/session/projector.ts i/packages/opencode-core/src/session/projector.ts
+diff --git a/packages/opencode-core/src/session/projector.ts b/packages/opencode-core/src/session/projector.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3d0ff804683e5889d1e22157d5a04c7e8b87b431
 --- /dev/null
-+++ i/packages/opencode-core/src/session/projector.ts
++++ b/packages/opencode-core/src/session/projector.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/session/projector"
-diff --git c/packages/opencode-core/src/session/schema.ts i/packages/opencode-core/src/session/schema.ts
+diff --git a/packages/opencode-core/src/session/schema.ts b/packages/opencode-core/src/session/schema.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..841a74404012599752580932105694b3b1dce8cd
 --- /dev/null
-+++ i/packages/opencode-core/src/session/schema.ts
++++ b/packages/opencode-core/src/session/schema.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/session/schema"
-diff --git c/packages/opencode-core/src/session/store.ts i/packages/opencode-core/src/session/store.ts
+diff --git a/packages/opencode-core/src/session/store.ts b/packages/opencode-core/src/session/store.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..fcbbef4d2102cb4e92c393d8026c5f5195c5d96b
 --- /dev/null
-+++ i/packages/opencode-core/src/session/store.ts
++++ b/packages/opencode-core/src/session/store.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/session/store"
-diff --git c/packages/opencode-core/src/system-context.ts i/packages/opencode-core/src/system-context.ts
+diff --git a/packages/opencode-core/src/system-context.ts b/packages/opencode-core/src/system-context.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..eabc184b0cb1641ec0a2945c106db3e2ae7b5a40
 --- /dev/null
-+++ i/packages/opencode-core/src/system-context.ts
++++ b/packages/opencode-core/src/system-context.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/system-context"
-diff --git c/packages/opencode-core/src/system-context/extension.ts i/packages/opencode-core/src/system-context/extension.ts
+diff --git a/packages/opencode-core/src/system-context/extension.ts b/packages/opencode-core/src/system-context/extension.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..71fc433be7eede13e5e4542a2f0a98a0fefe3f0a
 --- /dev/null
-+++ i/packages/opencode-core/src/system-context/extension.ts
++++ b/packages/opencode-core/src/system-context/extension.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/system-context/extension"
-diff --git c/packages/opencode-core/src/system-context/registry.ts i/packages/opencode-core/src/system-context/registry.ts
+diff --git a/packages/opencode-core/src/system-context/registry.ts b/packages/opencode-core/src/system-context/registry.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..83f2ce6f9a7e22e643e915ab77af09f0a0887d1c
 --- /dev/null
-+++ i/packages/opencode-core/src/system-context/registry.ts
++++ b/packages/opencode-core/src/system-context/registry.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/system-context/registry"
-diff --git c/packages/opencode-core/src/tool/registry.ts i/packages/opencode-core/src/tool/registry.ts
+diff --git a/packages/opencode-core/src/tool/registry.ts b/packages/opencode-core/src/tool/registry.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..fab622b67a3ac11f731a975dcb6241dd89ceaa18
 --- /dev/null
-+++ i/packages/opencode-core/src/tool/registry.ts
++++ b/packages/opencode-core/src/tool/registry.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/tool/registry"
-diff --git c/packages/opencode-core/src/tool/tool.ts i/packages/opencode-core/src/tool/tool.ts
+diff --git a/packages/opencode-core/src/tool/tool.ts b/packages/opencode-core/src/tool/tool.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3bcb97926e0ab11f4dd10ec44a343ccc5645dc21
 --- /dev/null
-+++ i/packages/opencode-core/src/tool/tool.ts
++++ b/packages/opencode-core/src/tool/tool.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/tool/tool"
-diff --git c/packages/opencode-core/src/tool/tools.ts i/packages/opencode-core/src/tool/tools.ts
+diff --git a/packages/opencode-core/src/tool/tools.ts b/packages/opencode-core/src/tool/tools.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1fb808a22893db6bb2048653057514b9c33223db
 --- /dev/null
-+++ i/packages/opencode-core/src/tool/tools.ts
++++ b/packages/opencode-core/src/tool/tools.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/tool/tools"
-diff --git c/packages/opencode-core/src/util/wildcard.ts i/packages/opencode-core/src/util/wildcard.ts
+diff --git a/packages/opencode-core/src/util/wildcard.ts b/packages/opencode-core/src/util/wildcard.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3e45785292572076ab076555aa53128cd8f8c948
 --- /dev/null
-+++ i/packages/opencode-core/src/util/wildcard.ts
++++ b/packages/opencode-core/src/util/wildcard.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/util/wildcard"
-diff --git c/packages/opencode-core/src/v1/permission.ts i/packages/opencode-core/src/v1/permission.ts
+diff --git a/packages/opencode-core/src/v1/permission.ts b/packages/opencode-core/src/v1/permission.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f219d00d2fa43cbdeee949f3f836f620d399f7cd
 --- /dev/null
-+++ i/packages/opencode-core/src/v1/permission.ts
++++ b/packages/opencode-core/src/v1/permission.ts
 @@ -0,0 +1,2 @@
 +// Preserve the upstream module identity; no replacement service or layer.
 +export * from "@opencode-ai/core/v1/permission"
-diff --git c/packages/opencode-core/test/exports.test.ts i/packages/opencode-core/test/exports.test.ts
+diff --git a/packages/opencode-core/test/exports.test.ts b/packages/opencode-core/test/exports.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7c71b4d43c878243cf96bf490b6f6b28ac07e609
 --- /dev/null
-+++ i/packages/opencode-core/test/exports.test.ts
++++ b/packages/opencode-core/test/exports.test.ts
 @@ -0,0 +1,14 @@
 +import { expect, test } from "bun:test"
 +import { FSUtil } from "../src/fs-util"
@@ -550,11 +550,11 @@ index 0000000000000000000000000000000000000000..7c71b4d43c878243cf96bf490b6f6b28
 +  expect(SystemContext.Key).toBe(context.SystemContext.Key)
 +  expect(SessionStore.Service).toBe(sessions.SessionStore.Service)
 +})
-diff --git c/packages/opencode-core/tsconfig.json i/packages/opencode-core/tsconfig.json
+diff --git a/packages/opencode-core/tsconfig.json b/packages/opencode-core/tsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..65d16b989dadf3a7244d7c278cd7590d8f25cae1
 --- /dev/null
-+++ i/packages/opencode-core/tsconfig.json
++++ b/packages/opencode-core/tsconfig.json
 @@ -0,0 +1,11 @@
 +{
 +  "extends": "../../tsconfig.json",
@@ -567,11 +567,11 @@ index 0000000000000000000000000000000000000000..65d16b989dadf3a7244d7c278cd7590d
 +    "test"
 +  ]
 +}
-diff --git c/packages/platform/CHANGELOG.md i/packages/platform/CHANGELOG.md
+diff --git a/packages/platform/CHANGELOG.md b/packages/platform/CHANGELOG.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..44254a207a3354650b23b05ad27ee882ea830d60
 --- /dev/null
-+++ i/packages/platform/CHANGELOG.md
++++ b/packages/platform/CHANGELOG.md
 @@ -0,0 +1,6 @@
 +# Changelog
 +
@@ -579,11 +579,11 @@ index 0000000000000000000000000000000000000000..44254a207a3354650b23b05ad27ee882
 +
 +Initial F3.8 boundary. Upstream base `3dd1b3053979971d8eb03ef37b29de07b892d95c`.
 +Reexports preserve service identity and existing lock protocol. No HOME migration.
-diff --git c/packages/platform/LICENSE i/packages/platform/LICENSE
+diff --git a/packages/platform/LICENSE b/packages/platform/LICENSE
 new file mode 100644
 index 0000000000000000000000000000000000000000..c256fdfd4d8a483a168b7b42af92e8f9eebff55f
 --- /dev/null
-+++ i/packages/platform/LICENSE
++++ b/packages/platform/LICENSE
 @@ -0,0 +1,21 @@
 +MIT License
 +
@@ -606,11 +606,11 @@ index 0000000000000000000000000000000000000000..c256fdfd4d8a483a168b7b42af92e8f9
 +LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 +OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 +SOFTWARE.
-diff --git c/packages/platform/README.md i/packages/platform/README.md
+diff --git a/packages/platform/README.md b/packages/platform/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..6734f0c31f7877a1d1e5eaf0c404469a852f7a5d
 --- /dev/null
-+++ i/packages/platform/README.md
++++ b/packages/platform/README.md
 @@ -0,0 +1,9 @@
 +# @positronic/platform
 +
@@ -621,19 +621,19 @@ index 0000000000000000000000000000000000000000..6734f0c31f7877a1d1e5eaf0c404469a
 +
 +Run `bun typecheck` and `bun test` from this directory. `bun pm pack --dry-run`
 +lists the distributable sources. This phase does not publish the package.
-diff --git c/packages/platform/bunfig.toml i/packages/platform/bunfig.toml
+diff --git a/packages/platform/bunfig.toml b/packages/platform/bunfig.toml
 new file mode 100644
 index 0000000000000000000000000000000000000000..fe199858ad2f3dd636082869e67b15a6e4534e94
 --- /dev/null
-+++ i/packages/platform/bunfig.toml
++++ b/packages/platform/bunfig.toml
 @@ -0,0 +1,2 @@
 +[test]
 +root = "test"
-diff --git c/packages/platform/package.json i/packages/platform/package.json
+diff --git a/packages/platform/package.json b/packages/platform/package.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..a23e0607d09b95afa50119926fadfa6135732e4d
 --- /dev/null
-+++ i/packages/platform/package.json
++++ b/packages/platform/package.json
 @@ -0,0 +1,30 @@
 +{
 +  "name": "@positronic/platform",
@@ -665,19 +665,19 @@ index 0000000000000000000000000000000000000000..a23e0607d09b95afa50119926fadfa61
 +    "effect": "catalog:"
 +  }
 +}
-diff --git c/packages/platform/src/file-lock.ts i/packages/platform/src/file-lock.ts
+diff --git a/packages/platform/src/file-lock.ts b/packages/platform/src/file-lock.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..62d1758d068cbaf6e7ac80d3dec4e2bd5497d07a
 --- /dev/null
-+++ i/packages/platform/src/file-lock.ts
++++ b/packages/platform/src/file-lock.ts
 @@ -0,0 +1,2 @@
 +// Same owner.json protocol, PID recovery, path and exclusion domain.
 +export { FileLock, Error, withLock } from "@opencode-ai/core/file-lock"
-diff --git c/packages/platform/test/file-lock.test.ts i/packages/platform/test/file-lock.test.ts
+diff --git a/packages/platform/test/file-lock.test.ts b/packages/platform/test/file-lock.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1cacd42963ec04308d5cdf06f901e4c57a187275
 --- /dev/null
-+++ i/packages/platform/test/file-lock.test.ts
++++ b/packages/platform/test/file-lock.test.ts
 @@ -0,0 +1,93 @@
 +import { expect, test } from "bun:test"
 +import { mkdir, mkdtemp, rm } from "node:fs/promises"
@@ -772,11 +772,11 @@ index 0000000000000000000000000000000000000000..1cacd42963ec04308d5cdf06f901e4c5
 +    }
 +  })
 +}
-diff --git c/packages/platform/test/lock-child.ts i/packages/platform/test/lock-child.ts
+diff --git a/packages/platform/test/lock-child.ts b/packages/platform/test/lock-child.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..fe9f67bd067983102900ae8bbb7a0e88621acfee
 --- /dev/null
-+++ i/packages/platform/test/lock-child.ts
++++ b/packages/platform/test/lock-child.ts
 @@ -0,0 +1,13 @@
 +import { Effect } from "effect"
 +import { FileLock } from "@opencode-ai/core/file-lock"
@@ -791,11 +791,11 @@ index 0000000000000000000000000000000000000000..fe9f67bd067983102900ae8bbb7a0e88
 +    }),
 +  ),
 +)
-diff --git c/packages/platform/tsconfig.json i/packages/platform/tsconfig.json
+diff --git a/packages/platform/tsconfig.json b/packages/platform/tsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..65d16b989dadf3a7244d7c278cd7590d8f25cae1
 --- /dev/null
-+++ i/packages/platform/tsconfig.json
++++ b/packages/platform/tsconfig.json
 @@ -0,0 +1,11 @@
 +{
 +  "extends": "../../tsconfig.json",
@@ -808,19 +808,19 @@ index 0000000000000000000000000000000000000000..65d16b989dadf3a7244d7c278cd7590d
 +    "test"
 +  ]
 +}
-diff --git c/packages/positronic-global-agent/bunfig.toml i/packages/positronic-global-agent/bunfig.toml
+diff --git a/packages/positronic-global-agent/bunfig.toml b/packages/positronic-global-agent/bunfig.toml
 new file mode 100644
 index 0000000000000000000000000000000000000000..fe199858ad2f3dd636082869e67b15a6e4534e94
 --- /dev/null
-+++ i/packages/positronic-global-agent/bunfig.toml
++++ b/packages/positronic-global-agent/bunfig.toml
 @@ -0,0 +1,2 @@
 +[test]
 +root = "test"
-diff --git c/packages/positronic-global-agent/package.json i/packages/positronic-global-agent/package.json
+diff --git a/packages/positronic-global-agent/package.json b/packages/positronic-global-agent/package.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..b363974d3ec12265b575ebdfb76f9b49247b5275
 --- /dev/null
-+++ i/packages/positronic-global-agent/package.json
++++ b/packages/positronic-global-agent/package.json
 @@ -0,0 +1,29 @@
 +{
 +  "$schema": "https://json.schemastore.org/package.json",
@@ -851,11 +851,11 @@ index 0000000000000000000000000000000000000000..b363974d3ec12265b575ebdfb76f9b49
 +    "@typescript/native-preview": "catalog:"
 +  }
 +}
-diff --git c/packages/positronic-global-agent/src/harness.ts i/packages/positronic-global-agent/src/harness.ts
+diff --git a/packages/positronic-global-agent/src/harness.ts b/packages/positronic-global-agent/src/harness.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..af1c3ef2f44b3cdade3d8a29280ff9433d2a722e
 --- /dev/null
-+++ i/packages/positronic-global-agent/src/harness.ts
++++ b/packages/positronic-global-agent/src/harness.ts
 @@ -0,0 +1,202 @@
 +import { constants } from "node:fs"
 +import { lstat, mkdir, open, realpath, rename, rm, writeFile } from "node:fs/promises"
@@ -1059,22 +1059,22 @@ index 0000000000000000000000000000000000000000..af1c3ef2f44b3cdade3d8a29280ff943
 +}
 +
 +export * as Harness from "./harness"
-diff --git c/packages/positronic-global-agent/src/index.ts i/packages/positronic-global-agent/src/index.ts
+diff --git a/packages/positronic-global-agent/src/index.ts b/packages/positronic-global-agent/src/index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..90366c0616043ee915ab223b69f879e4ee79ce6e
 --- /dev/null
-+++ i/packages/positronic-global-agent/src/index.ts
++++ b/packages/positronic-global-agent/src/index.ts
 @@ -0,0 +1,5 @@
 +export * as Paths from "./paths"
 +export * from "./service"
 +export * as Tokens from "./tokens"
 +export * as GlobalAgent from "."
 +export * as Harness from "./harness"
-diff --git c/packages/positronic-global-agent/src/paths.ts i/packages/positronic-global-agent/src/paths.ts
+diff --git a/packages/positronic-global-agent/src/paths.ts b/packages/positronic-global-agent/src/paths.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..2ab0edcf4531d5135fcc73a8c76a04d989313a4b
 --- /dev/null
-+++ i/packages/positronic-global-agent/src/paths.ts
++++ b/packages/positronic-global-agent/src/paths.ts
 @@ -0,0 +1,27 @@
 +import { resolve } from "node:path"
 +
@@ -1103,11 +1103,11 @@ index 0000000000000000000000000000000000000000..2ab0edcf4531d5135fcc73a8c76a04d9
 +}
 +
 +export * as Paths from "./paths"
-diff --git c/packages/positronic-global-agent/src/service.ts i/packages/positronic-global-agent/src/service.ts
+diff --git a/packages/positronic-global-agent/src/service.ts b/packages/positronic-global-agent/src/service.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b74691dbd1bc6051e834cd7675721ffc058ef0f7
 --- /dev/null
-+++ i/packages/positronic-global-agent/src/service.ts
++++ b/packages/positronic-global-agent/src/service.ts
 @@ -0,0 +1,223 @@
 +import { Context, Effect, Layer, Schema } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
@@ -1332,11 +1332,11 @@ index 0000000000000000000000000000000000000000..b74691dbd1bc6051e834cd7675721ffc
 +})
 +
 +export * from "./paths"
-diff --git c/packages/positronic-global-agent/src/tokens.ts i/packages/positronic-global-agent/src/tokens.ts
+diff --git a/packages/positronic-global-agent/src/tokens.ts b/packages/positronic-global-agent/src/tokens.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..40edb438c20edf68495b3418d5751bdeb513573a
 --- /dev/null
-+++ i/packages/positronic-global-agent/src/tokens.ts
++++ b/packages/positronic-global-agent/src/tokens.ts
 @@ -0,0 +1,256 @@
 +import { appendFile, chmod, mkdir, rename, rm, writeFile } from "node:fs/promises"
 +import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
@@ -1594,11 +1594,11 @@ index 0000000000000000000000000000000000000000..40edb438c20edf68495b3418d5751bde
 +export const node = makeGlobalNode({ service: Service, layer, deps: [] })
 +
 +export * as Tokens from "./tokens"
-diff --git c/packages/positronic-global-agent/test/harness.test.ts i/packages/positronic-global-agent/test/harness.test.ts
+diff --git a/packages/positronic-global-agent/test/harness.test.ts b/packages/positronic-global-agent/test/harness.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d9eab46eda63d4027d8aa6a453520c8674fd229f
 --- /dev/null
-+++ i/packages/positronic-global-agent/test/harness.test.ts
++++ b/packages/positronic-global-agent/test/harness.test.ts
 @@ -0,0 +1,339 @@
 +import { afterEach, describe, expect, test } from "bun:test"
 +import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises"
@@ -1939,11 +1939,11 @@ index 0000000000000000000000000000000000000000..d9eab46eda63d4027d8aa6a453520c86
 +      expect(await readFile(join(f.home, "identity", "versions", snapshots[0]!), "utf8")).toBe("original")
 +  })
 +}
-diff --git c/packages/positronic-global-agent/test/service.test.ts i/packages/positronic-global-agent/test/service.test.ts
+diff --git a/packages/positronic-global-agent/test/service.test.ts b/packages/positronic-global-agent/test/service.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..989df7623d3fbf1813edf84b2e6dfe19f80e97ea
 --- /dev/null
-+++ i/packages/positronic-global-agent/test/service.test.ts
++++ b/packages/positronic-global-agent/test/service.test.ts
 @@ -0,0 +1,365 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
@@ -2310,11 +2310,11 @@ index 0000000000000000000000000000000000000000..989df7623d3fbf1813edf84b2e6dfe19
 +    expect(await Effect.runPromise(tokens.authenticate({ token: token.token }))).toBe("allow")
 +  })().finally(() => rm(fixture.root, { recursive: true, force: true }))
 +})
-diff --git c/packages/positronic-global-agent/tsconfig.json i/packages/positronic-global-agent/tsconfig.json
+diff --git a/packages/positronic-global-agent/tsconfig.json b/packages/positronic-global-agent/tsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..f40a30fdf836a276aa2f77c7eeed272a774bfbb4
 --- /dev/null
-+++ i/packages/positronic-global-agent/tsconfig.json
++++ b/packages/positronic-global-agent/tsconfig.json
 @@ -0,0 +1,9 @@
 +{
 +  "$schema": "https://json.schemastore.org/tsconfig",
@@ -2325,20 +2325,20 @@ index 0000000000000000000000000000000000000000..f40a30fdf836a276aa2f77c7eeed272a
 +    "noUncheckedIndexedAccess": false
 +  }
 +}
-diff --git c/packages/positronic-projects/bunfig.toml i/packages/positronic-projects/bunfig.toml
+diff --git a/packages/positronic-projects/bunfig.toml b/packages/positronic-projects/bunfig.toml
 new file mode 100644
 index 0000000000000000000000000000000000000000..760d660e6666f8508001f6dc522d77ea43f92af7
 --- /dev/null
-+++ i/packages/positronic-projects/bunfig.toml
++++ b/packages/positronic-projects/bunfig.toml
 @@ -0,0 +1,3 @@
 +[test]
 +# Bun 1.3.14 rejects an empty preload array.
 +root = "./test"
-diff --git c/packages/positronic-projects/package.json i/packages/positronic-projects/package.json
+diff --git a/packages/positronic-projects/package.json b/packages/positronic-projects/package.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..48233c96a7a20407c1ebf6c083c7fb055905d782
 --- /dev/null
-+++ i/packages/positronic-projects/package.json
++++ b/packages/positronic-projects/package.json
 @@ -0,0 +1,27 @@
 +{
 +  "$schema": "https://json.schemastore.org/package.json",
@@ -2367,11 +2367,11 @@ index 0000000000000000000000000000000000000000..48233c96a7a20407c1ebf6c083c7fb05
 +    "@typescript/native-preview": "catalog:"
 +  }
 +}
-diff --git c/packages/positronic-projects/src/capsule.ts i/packages/positronic-projects/src/capsule.ts
+diff --git a/packages/positronic-projects/src/capsule.ts b/packages/positronic-projects/src/capsule.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..0405bbdb2e8f4f029c954c519b34aa0115c14b3e
 --- /dev/null
-+++ i/packages/positronic-projects/src/capsule.ts
++++ b/packages/positronic-projects/src/capsule.ts
 @@ -0,0 +1,391 @@
 +import { mkdir, writeFile, rename } from "node:fs/promises"
 +import { basename, dirname, join, resolve } from "node:path"
@@ -2764,11 +2764,11 @@ index 0000000000000000000000000000000000000000..0405bbdb2e8f4f029c954c519b34aa01
 +})
 +
 +export * as Capsule from "./capsule"
-diff --git c/packages/positronic-projects/src/clone.ts i/packages/positronic-projects/src/clone.ts
+diff --git a/packages/positronic-projects/src/clone.ts b/packages/positronic-projects/src/clone.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b5f531ff72d4b20972ac4cbf020d7bdccb880b07
 --- /dev/null
-+++ i/packages/positronic-projects/src/clone.ts
++++ b/packages/positronic-projects/src/clone.ts
 @@ -0,0 +1,418 @@
 +import { spawnSync } from "node:child_process"
 +import { Effect, Schema } from "effect"
@@ -3188,11 +3188,11 @@ index 0000000000000000000000000000000000000000..b5f531ff72d4b20972ac4cbf020d7bdc
 +export * as Clone from "./clone"
 +
 +export { Clone as default } from "./clone"
-diff --git c/packages/positronic-projects/src/git.ts i/packages/positronic-projects/src/git.ts
+diff --git a/packages/positronic-projects/src/git.ts b/packages/positronic-projects/src/git.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b5dab20a616608e1016b74bcb639d7613dcb7e02
 --- /dev/null
-+++ i/packages/positronic-projects/src/git.ts
++++ b/packages/positronic-projects/src/git.ts
 @@ -0,0 +1,339 @@
 +import { spawnSync } from "node:child_process"
 +import { Effect, Schema } from "effect"
@@ -3533,11 +3533,11 @@ index 0000000000000000000000000000000000000000..b5dab20a616608e1016b74bcb639d761
 +})
 +
 +export * as Git from "./git"
-diff --git c/packages/positronic-projects/src/index.ts i/packages/positronic-projects/src/index.ts
+diff --git a/packages/positronic-projects/src/index.ts b/packages/positronic-projects/src/index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..857ea7fe5aaad30db7d251b3df9fa3fc6c665a31
 --- /dev/null
-+++ i/packages/positronic-projects/src/index.ts
++++ b/packages/positronic-projects/src/index.ts
 @@ -0,0 +1,8 @@
 +export * as Capsule from "./capsule"
 +export * as Clone from "./clone"
@@ -3547,11 +3547,11 @@ index 0000000000000000000000000000000000000000..857ea7fe5aaad30db7d251b3df9fa3fc
 +export * as State from "./state"
 +export * from "./service"
 +export * as Projects from "."
-diff --git c/packages/positronic-projects/src/paths.ts i/packages/positronic-projects/src/paths.ts
+diff --git a/packages/positronic-projects/src/paths.ts b/packages/positronic-projects/src/paths.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..fcbdaab29fcc1dfa02ae58a90ee2c9dab353d153
 --- /dev/null
-+++ i/packages/positronic-projects/src/paths.ts
++++ b/packages/positronic-projects/src/paths.ts
 @@ -0,0 +1,139 @@
 +import { basename, isAbsolute, relative, resolve } from "node:path"
 +import { existsSync, statSync } from "node:fs"
@@ -3692,11 +3692,11 @@ index 0000000000000000000000000000000000000000..fcbdaab29fcc1dfa02ae58a90ee2c9da
 +}
 +
 +export * as Paths from "./paths"
-diff --git c/packages/positronic-projects/src/registry.ts i/packages/positronic-projects/src/registry.ts
+diff --git a/packages/positronic-projects/src/registry.ts b/packages/positronic-projects/src/registry.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd73d9565ee
 --- /dev/null
-+++ i/packages/positronic-projects/src/registry.ts
++++ b/packages/positronic-projects/src/registry.ts
 @@ -0,0 +1,1236 @@
 +import { Effect, Layer, Schema, Context } from "effect"
 +import { resolve, join, relative, sep, isAbsolute, dirname, basename } from "node:path"
@@ -4934,11 +4934,11 @@ index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd7
 +export const layer: Layer.Layer<Service, never, FSUtil.Service> = makeLayer(Paths.resolvePositronicPaths())
 +
 +export * as Registry from "./registry"
-diff --git c/packages/positronic-projects/src/service.ts i/packages/positronic-projects/src/service.ts
+diff --git a/packages/positronic-projects/src/service.ts b/packages/positronic-projects/src/service.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..619706688d482c13432ad10c955784a7eb037b5a
 --- /dev/null
-+++ i/packages/positronic-projects/src/service.ts
++++ b/packages/positronic-projects/src/service.ts
 @@ -0,0 +1,25 @@
 +import { Layer } from "effect"
 +import { FSUtil } from "@positronic/opencode-core/fs-util"
@@ -4965,11 +4965,11 @@ index 0000000000000000000000000000000000000000..619706688d482c13432ad10c955784a7
 +export * from "./state"
 +
 +export * as Projects from "."
-diff --git c/packages/positronic-projects/src/state.ts i/packages/positronic-projects/src/state.ts
+diff --git a/packages/positronic-projects/src/state.ts b/packages/positronic-projects/src/state.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1c50e651e9098907400db2fb257e596f69917b9a
 --- /dev/null
-+++ i/packages/positronic-projects/src/state.ts
++++ b/packages/positronic-projects/src/state.ts
 @@ -0,0 +1,48 @@
 +import { dirname, resolve } from "node:path"
 +import { mkdir, rename, writeFile } from "node:fs/promises"
@@ -5019,11 +5019,11 @@ index 0000000000000000000000000000000000000000..1c50e651e9098907400db2fb257e596f
 +})
 +
 +export * as State from "./state"
-diff --git c/packages/positronic-projects/src/stats.ts i/packages/positronic-projects/src/stats.ts
+diff --git a/packages/positronic-projects/src/stats.ts b/packages/positronic-projects/src/stats.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..8c5a14c280a7ce0aa36ec29a798ce17d041507ab
 --- /dev/null
-+++ i/packages/positronic-projects/src/stats.ts
++++ b/packages/positronic-projects/src/stats.ts
 @@ -0,0 +1,178 @@
 +import { Effect } from "effect"
 +import { lstat } from "node:fs/promises"
@@ -5203,11 +5203,11 @@ index 0000000000000000000000000000000000000000..8c5a14c280a7ce0aa36ec29a798ce17d
 +  const stat = await lstat(absolute)
 +  return { size: stat.size, mtime: Number(stat.mtimeMs), isDir: stat.isDirectory() }
 +}
-diff --git c/packages/positronic-projects/src/tree.ts i/packages/positronic-projects/src/tree.ts
+diff --git a/packages/positronic-projects/src/tree.ts b/packages/positronic-projects/src/tree.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f3a92c9f44c1ece93f6f78f4d2d456b4691ba152
 --- /dev/null
-+++ i/packages/positronic-projects/src/tree.ts
++++ b/packages/positronic-projects/src/tree.ts
 @@ -0,0 +1,360 @@
 +import { Effect, Schema } from "effect"
 +import { join, relative, sep } from "node:path"
@@ -5569,11 +5569,11 @@ index 0000000000000000000000000000000000000000..f3a92c9f44c1ece93f6f78f4d2d456b4
 +  // depth (including the root).
 +  return new RegExp(`(^|/)${body}(/.*)?$`)
 +}
-diff --git c/packages/positronic-projects/test/capsule.test.ts i/packages/positronic-projects/test/capsule.test.ts
+diff --git a/packages/positronic-projects/test/capsule.test.ts b/packages/positronic-projects/test/capsule.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e037735e731c29fa0d9087c999626913e00369c7
 --- /dev/null
-+++ i/packages/positronic-projects/test/capsule.test.ts
++++ b/packages/positronic-projects/test/capsule.test.ts
 @@ -0,0 +1,297 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
@@ -5872,11 +5872,11 @@ index 0000000000000000000000000000000000000000..e037735e731c29fa0d9087c999626913
 +    expect(error?.reason).toBe("absolute")
 +  })
 +})
-diff --git c/packages/positronic-projects/test/clone.test.ts i/packages/positronic-projects/test/clone.test.ts
+diff --git a/packages/positronic-projects/test/clone.test.ts b/packages/positronic-projects/test/clone.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..164558f12fa613d1342b48c44da087e5327dd4df
 --- /dev/null
-+++ i/packages/positronic-projects/test/clone.test.ts
++++ b/packages/positronic-projects/test/clone.test.ts
 @@ -0,0 +1,525 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
@@ -6403,11 +6403,11 @@ index 0000000000000000000000000000000000000000..164558f12fa613d1342b48c44da087e5
 +    expect(npmVerify).toContain("npm run lint")
 +  })
 +})
-diff --git c/packages/positronic-projects/test/git.test.ts i/packages/positronic-projects/test/git.test.ts
+diff --git a/packages/positronic-projects/test/git.test.ts b/packages/positronic-projects/test/git.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..633037636fb220369a2a760c800e1dd2ee16f6b8
 --- /dev/null
-+++ i/packages/positronic-projects/test/git.test.ts
++++ b/packages/positronic-projects/test/git.test.ts
 @@ -0,0 +1,244 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
@@ -6654,11 +6654,11 @@ index 0000000000000000000000000000000000000000..633037636fb220369a2a760c800e1dd2
 +  })
 +})
 \ No newline at end of file
-diff --git c/packages/positronic-projects/test/paths.test.ts i/packages/positronic-projects/test/paths.test.ts
+diff --git a/packages/positronic-projects/test/paths.test.ts b/packages/positronic-projects/test/paths.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d05e09aae11dcc09d37a2cea1df19b087e2608ae
 --- /dev/null
-+++ i/packages/positronic-projects/test/paths.test.ts
++++ b/packages/positronic-projects/test/paths.test.ts
 @@ -0,0 +1,126 @@
 +import { describe, expect, test } from "bun:test"
 +import { resolve } from "node:path"
@@ -6786,11 +6786,11 @@ index 0000000000000000000000000000000000000000..d05e09aae11dcc09d37a2cea1df19b08
 +    expect(isDirectChild("/home/positronic/Other", resolve("/home/positronic/Other", "foo"))).toBe(false)
 +  })
 +})
-diff --git c/packages/positronic-projects/test/registry.test.ts i/packages/positronic-projects/test/registry.test.ts
+diff --git a/packages/positronic-projects/test/registry.test.ts b/packages/positronic-projects/test/registry.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..53274ef5e984274e505a3af33ea13b3690769fc7
 --- /dev/null
-+++ i/packages/positronic-projects/test/registry.test.ts
++++ b/packages/positronic-projects/test/registry.test.ts
 @@ -0,0 +1,483 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
@@ -7275,11 +7275,11 @@ index 0000000000000000000000000000000000000000..53274ef5e984274e505a3af33ea13b36
 +  expect(reads).toEqual([setupResult.projectsRoot])
 +  await rm(setupResult.root, { recursive: true, force: true })
 +})
-diff --git c/packages/positronic-projects/test/selection.test.ts i/packages/positronic-projects/test/selection.test.ts
+diff --git a/packages/positronic-projects/test/selection.test.ts b/packages/positronic-projects/test/selection.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4fe209c61f3aa73ff07d5274c1ad7b40623a5425
 --- /dev/null
-+++ i/packages/positronic-projects/test/selection.test.ts
++++ b/packages/positronic-projects/test/selection.test.ts
 @@ -0,0 +1,201 @@
 +import { describe, expect, test } from "bun:test"
 +import { Deferred, Effect } from "effect"
@@ -7482,11 +7482,11 @@ index 0000000000000000000000000000000000000000..4fe209c61f3aa73ff07d5274c1ad7b40
 +    expect(await run(new RegistryImpl(f.paths, {}).restore())).toMatchObject([{ name: "beta" }])
 +  })
 +})
-diff --git c/packages/positronic-projects/test/stats.test.ts i/packages/positronic-projects/test/stats.test.ts
+diff --git a/packages/positronic-projects/test/stats.test.ts b/packages/positronic-projects/test/stats.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c4d8cde2d2985a9699757fc6d420d59ff52fa51a
 --- /dev/null
-+++ i/packages/positronic-projects/test/stats.test.ts
++++ b/packages/positronic-projects/test/stats.test.ts
 @@ -0,0 +1,194 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
@@ -7682,11 +7682,11 @@ index 0000000000000000000000000000000000000000..c4d8cde2d2985a9699757fc6d420d59f
 +  const s = await stat(join(root, name))
 +  return Number(s.mtimeMs)
 +}
-diff --git c/packages/positronic-projects/test/tree.test.ts i/packages/positronic-projects/test/tree.test.ts
+diff --git a/packages/positronic-projects/test/tree.test.ts b/packages/positronic-projects/test/tree.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..06cd4cb98b5a82528ab7a623f8f9e839a8b8261a
 --- /dev/null
-+++ i/packages/positronic-projects/test/tree.test.ts
++++ b/packages/positronic-projects/test/tree.test.ts
 @@ -0,0 +1,204 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
@@ -7892,11 +7892,11 @@ index 0000000000000000000000000000000000000000..06cd4cb98b5a82528ab7a623f8f9e839
 +    expect(matcher.match("docs/c.tmp")).toBe(false)
 +  })
 +})
-diff --git c/packages/positronic-projects/tsconfig.json i/packages/positronic-projects/tsconfig.json
+diff --git a/packages/positronic-projects/tsconfig.json b/packages/positronic-projects/tsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..f40a30fdf836a276aa2f77c7eeed272a774bfbb4
 --- /dev/null
-+++ i/packages/positronic-projects/tsconfig.json
++++ b/packages/positronic-projects/tsconfig.json
 @@ -0,0 +1,9 @@
 +{
 +  "$schema": "https://json.schemastore.org/tsconfig",
@@ -7907,11 +7907,11 @@ index 0000000000000000000000000000000000000000..f40a30fdf836a276aa2f77c7eeed272a
 +    "noUncheckedIndexedAccess": false
 +  }
 +}
-diff --git c/packages/runtime/CHANGELOG.md i/packages/runtime/CHANGELOG.md
+diff --git a/packages/runtime/CHANGELOG.md b/packages/runtime/CHANGELOG.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..44254a207a3354650b23b05ad27ee882ea830d60
 --- /dev/null
-+++ i/packages/runtime/CHANGELOG.md
++++ b/packages/runtime/CHANGELOG.md
 @@ -0,0 +1,6 @@
 +# Changelog
 +
@@ -7919,11 +7919,11 @@ index 0000000000000000000000000000000000000000..44254a207a3354650b23b05ad27ee882
 +
 +Initial F3.8 boundary. Upstream base `3dd1b3053979971d8eb03ef37b29de07b892d95c`.
 +Reexports preserve service identity and existing lock protocol. No HOME migration.
-diff --git c/packages/runtime/LICENSE i/packages/runtime/LICENSE
+diff --git a/packages/runtime/LICENSE b/packages/runtime/LICENSE
 new file mode 100644
 index 0000000000000000000000000000000000000000..c256fdfd4d8a483a168b7b42af92e8f9eebff55f
 --- /dev/null
-+++ i/packages/runtime/LICENSE
++++ b/packages/runtime/LICENSE
 @@ -0,0 +1,21 @@
 +MIT License
 +
@@ -7946,11 +7946,11 @@ index 0000000000000000000000000000000000000000..c256fdfd4d8a483a168b7b42af92e8f9
 +LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 +OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 +SOFTWARE.
-diff --git c/packages/runtime/README.md i/packages/runtime/README.md
+diff --git a/packages/runtime/README.md b/packages/runtime/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..d9615fe3cc9948fe9d00b0ec60c5e4457783d6e4
 --- /dev/null
-+++ i/packages/runtime/README.md
++++ b/packages/runtime/README.md
 @@ -0,0 +1,9 @@
 +# @positronic/runtime
 +
@@ -7961,19 +7961,19 @@ index 0000000000000000000000000000000000000000..d9615fe3cc9948fe9d00b0ec60c5e445
 +
 +Run `bun typecheck` and `bun test` from this directory. `bun pm pack --dry-run`
 +lists the distributable sources. This phase does not publish the package.
-diff --git c/packages/runtime/bunfig.toml i/packages/runtime/bunfig.toml
+diff --git a/packages/runtime/bunfig.toml b/packages/runtime/bunfig.toml
 new file mode 100644
 index 0000000000000000000000000000000000000000..fe199858ad2f3dd636082869e67b15a6e4534e94
 --- /dev/null
-+++ i/packages/runtime/bunfig.toml
++++ b/packages/runtime/bunfig.toml
 @@ -0,0 +1,2 @@
 +[test]
 +root = "test"
-diff --git c/packages/runtime/package.json i/packages/runtime/package.json
+diff --git a/packages/runtime/package.json b/packages/runtime/package.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..a43588bceaafba4ad572f7b981ff783bac20f30c
 --- /dev/null
-+++ i/packages/runtime/package.json
++++ b/packages/runtime/package.json
 @@ -0,0 +1,31 @@
 +{
 +  "name": "@positronic/runtime",
@@ -8006,26 +8006,26 @@ index 0000000000000000000000000000000000000000..a43588bceaafba4ad572f7b981ff783b
 +    "effect": "catalog:"
 +  }
 +}
-diff --git c/packages/runtime/src/app-node.ts i/packages/runtime/src/app-node.ts
+diff --git a/packages/runtime/src/app-node.ts b/packages/runtime/src/app-node.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4b1b6423f2024d437c07370704e76e82483fe574
 --- /dev/null
-+++ i/packages/runtime/src/app-node.ts
++++ b/packages/runtime/src/app-node.ts
 @@ -0,0 +1,2 @@
 +export { makeGlobalNode, makeLocationNode, tags, Node } from "@opencode-ai/core/effect/app-node"
 +export type { GlobalNode, LocationNode } from "@opencode-ai/core/effect/app-node"
-diff --git c/packages/runtime/src/layer-node.ts i/packages/runtime/src/layer-node.ts
+diff --git a/packages/runtime/src/layer-node.ts b/packages/runtime/src/layer-node.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..272012484320a3ed6aaabf75a5abd6553ad81a28
 --- /dev/null
-+++ i/packages/runtime/src/layer-node.ts
++++ b/packages/runtime/src/layer-node.ts
 @@ -0,0 +1 @@
 +export * from "@opencode-ai/core/effect/layer-node"
-diff --git c/packages/runtime/test/identity.test.ts i/packages/runtime/test/identity.test.ts
+diff --git a/packages/runtime/test/identity.test.ts b/packages/runtime/test/identity.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..2b6a0f839b2a46a8f4f0b2f6bab08bf27bed7e97
 --- /dev/null
-+++ i/packages/runtime/test/identity.test.ts
++++ b/packages/runtime/test/identity.test.ts
 @@ -0,0 +1,21 @@
 +import { expect, test } from "bun:test"
 +import { Context, Effect, Layer } from "effect"
@@ -8048,11 +8048,11 @@ index 0000000000000000000000000000000000000000..2b6a0f839b2a46a8f4f0b2f6bab08bf2
 +  )
 +  expect(result).toBe(42)
 +})
-diff --git c/packages/runtime/tsconfig.json i/packages/runtime/tsconfig.json
+diff --git a/packages/runtime/tsconfig.json b/packages/runtime/tsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..65d16b989dadf3a7244d7c278cd7590d8f25cae1
 --- /dev/null
-+++ i/packages/runtime/tsconfig.json
++++ b/packages/runtime/tsconfig.json
 @@ -0,0 +1,11 @@
 +{
 +  "extends": "../../tsconfig.json",

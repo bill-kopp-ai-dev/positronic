@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — causa diagnosticada; solução ainda não implementada |
+| Status | **Aberta** — manutenção host tipada implantada e qualificada em fixture; validação da candidata Weather bloqueada por HTTP 503/504 do Debian Snapshot |
 | Severidade | **Alta** — bloqueia entregas de manutenção que exigem construir, validar e substituir imagens, embora os MCPs existentes continuem funcionando |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-05, por solicitação explícita de Bill |
@@ -166,7 +166,58 @@ no host. O desenho técnico da solução permanece em aberto.
 2. Retomar R7/M4 de WX-RF e finalizar a tarefa Weather com evidência da imagem
    efetivamente testada.
 
-Bill é o único decisor. Não há prazo ou implementação escolhidos neste
-registro. A investigação foi somente de leitura; nenhum serviço, mount,
-permissão, policy ou pin foi alterado. O registro desta issue mantém a tarefa
-Weather bloqueada, sem declará-la concluída em produção.
+Bill é o único decisor. Na abertura, não havia implementação escolhida e a
+investigação foi somente de leitura. A execução posterior deste plano
+implantou a capacidade limitada descrita abaixo, preservando serviços,
+ownership e pins existentes. A tarefa Weather continua bloqueada, sem ser
+declarada concluída em produção.
+
+## Execução parcial — 2026-11-06
+
+A ponte tipada de manutenção, CLI do agente, policy limitada por projeto e
+integração de autorização com o gestor foram implementadas e implantadas na
+imagem `sha256:48c15b4621ddb43487179ce9e8e1b2feb10eb07ace434e346c48e4c4dd8c5e63`.
+Health passou e os seis MCPs ativados ficaram prontos. Uma fixture executada
+do CLI no agente completou build, scan/SBOM, chamada funcional, promoção,
+rollback A→B→A e remoção seletiva após revogar a autorização da fixture.
+
+A tentativa real Weather foi submetida pelo agente OCI como job
+`714fe825cf57484c7b5459803fa242cb70bf4823fe20f519fa53989f7b38a856`, para o
+commit `875fff909c4786baba87dbf3fad68ca71d566001`. O build falhou ao obter os
+índices do Debian Snapshot (HTTP 503/504), sem `imageId`, autorização ou
+promoção. O MCP Weather segue saudável na imagem anterior
+`sha256:680872039a8f530f7feb53610478087c5271d5a5aec451c1f668f799e0e8a0ee`.
+O fechamento da issue e R7/M4 ainda exigem build canônico recuperado ou fonte
+de pacotes deliberadamente atualizada, scan, chamada funcional e rollback.
+Consulte o [plano ativo](../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md)
+para o backup, política implantada, recibo e testes completos.
+
+## Build Weather recuperado — 2026-11-06
+
+A indisponibilidade do Debian Snapshot era transitória e por arquivo: as
+respostas em cache de borda (`x-cache: HIT`) retornavam 200 em ~80 ms, e as
+primeiras requisições ao origem (`MISS`) recebiam 504/503 após 10–30 s.
+Retentativas aqueceram o cache e os índices usados pelo `apt-get update`
+responderam em cache. As quatro primeiras submissões do agente OCI falharam
+na fase de build (`714fe825…`, `16162b15…`, `24a764d0…`, `5f679ae0…`); a
+quinta, `b9f2723b7660434bd232cb8694bafe380ef9f53a3830aa1af2825e0c4435fe60`,
+concluiu:
+
+| Campo | Valor |
+|---|---|
+| Commit | `875fff909c4786baba87dbf3fad68ca71d566001` (árvore limpa) |
+| Contexto | `f3138f4e6bbd54d6d1d8e643061c0e881255fc07a051f233891ce913bca0be63` |
+| Imagem | `sha256:40fa10fffabb0678fdbf584a3a2d4c6531f633b4f2282ab92b33fbc3568e3b25` |
+| Scan | 0 findings no gate LOW/MEDIUM/HIGH/CRITICAL (`7dc09118…`) |
+| SBOM | `b7811841…` |
+
+A imagem foi autorizada, pinada no Positronic e validada pelo agente
+conectado; o relatório está em
+[Weather WX-RF](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md).
+A imagem anterior `sha256:68087203…` permanece autorizada para rollback, e a
+sua remoção segue sujeita à autorização específica do runbook.
+
+Durante esse ciclo, a opção `--version` do comando `mcp server metadata`
+gravou `false` no registry e tornou o gestor inutilizável até um reparo
+cirúrgico. O defeito, sua correção e o reparo estão registrados na
+[issue 0029](./0029-mcp-metadata-version-flag-corrupts-the-registry.md).

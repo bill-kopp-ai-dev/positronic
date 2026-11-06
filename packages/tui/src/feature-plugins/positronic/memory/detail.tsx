@@ -107,6 +107,7 @@ export function NodeDetail(props: {
                       Origin: {clean(evidence().origin.projectKey ?? "Without project")} · {evidence().origin.kind} ·{" "}
                       {evidence().origin.resolution}
                     </text>
+                    <text>Resolved origin and active evidence do not verify factual correctness.</text>
                     <text>Origin ID: {clean(evidence().origin.id)}</text>
                     <text>
                       Session: {clean(evidence().origin.sessionID ?? "unavailable")} · message:{" "}

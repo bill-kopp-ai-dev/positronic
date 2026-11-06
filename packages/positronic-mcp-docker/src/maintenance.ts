@@ -1,0 +1,664 @@
+import { createHash } from "node:crypto"
+import { spawn, type ChildProcess } from "node:child_process"
+import { constants } from "node:fs"
+import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises"
+import { dirname, isAbsolute, join, relative } from "node:path"
+import { Schema } from "effect"
+import { ManagedServers } from "./managed"
+
+const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))
+const Positive = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 3_600_000 }))
+export const Recipe = Schema.Struct({
+  project: Name,
+  id: Name,
+  serverId: Name,
+  hostRoot: Schema.String,
+  agentRoot: Schema.String,
+  dockerfile: Schema.String,
+  platform: Schema.Literals(["linux/amd64", "linux/arm64"]),
+  buildArgs: Schema.Record(Schema.String, Schema.String),
+  versionFile: Schema.optional(Schema.String),
+  network: Schema.Literals(["default", "none"]),
+  timeoutMs: Positive,
+  maxFiles: Positive,
+  maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
+  // An empty list explicitly means report-only; findings are still recorded.
+  rejectSeverities: Schema.Array(Schema.Literals(["LOW", "MEDIUM", "HIGH", "CRITICAL"])),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export const Policy = Schema.Struct({ stateDirectory: Schema.String, recipes: Schema.Array(Recipe) }).annotate({
+  parseOptions: { onExcessProperty: "error" },
+})
+export type Policy = typeof Policy.Type
+export async function loadPolicy(file: string, home: string) {
+  const info = await lstat(file)
+  if (
+    !info.isFile() ||
+    info.isSymbolicLink() ||
+    info.uid !== process.getuid!() ||
+    info.mode & 0o077 ||
+    (await realpath(file)) !== file
+  )
+    throw new MaintenanceError("policy-denied")
+  const policy = Schema.decodeUnknownSync(Policy)(JSON.parse(await readFile(file, "utf8")))
+  if (
+    !relative(home, file).startsWith("../") ||
+    policy.recipes.some((recipe) => !relative(recipe.hostRoot, file).startsWith("../"))
+  )
+    throw new MaintenanceError("policy-denied")
+  return policy
+}
+export const Submit = Schema.Struct({
+  project: Name,
+  recipe: Name,
+  sessionID: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/)),
+  requestId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/)),
+  directory: Schema.String,
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+const ID = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))
+const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex")
+const pinned = /^sha256:[a-f0-9]{64}$/
+export class MaintenanceError extends Error {
+  constructor(
+    readonly code:
+      | "maintenance-unavailable"
+      | "policy-denied"
+      | "context-invalid"
+      | "capacity"
+      | "job-not-found"
+      | "request-conflict"
+      | "image-in-use"
+      | "engine-unavailable",
+  ) {
+    super(`MCP maintenance: ${code}`)
+  }
+}
+interface Job {
+  id: string
+  input: typeof Submit.Type
+  state: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted"
+  phase: string
+  createdAt: string
+  recipeSha256: string
+  finishedAt?: string
+  code?: string
+  exitCode?: number
+  commit?: string
+  dirty?: boolean
+  contextSha256?: string
+  imageId?: string
+  scanSha256?: string
+  sbomSha256?: string
+  engineSha256?: string
+  scannerSha256?: string
+  findings?: number
+  events: { phase: string; at: string; exitCode?: number }[]
+}
+const Phase = Schema.Literals([
+  "admitted",
+  "snapshot",
+  "engine",
+  "build",
+  "scanner-version",
+  "scan",
+  "sbom",
+  "complete",
+])
+const Receipt = Schema.Struct({
+  id: ID,
+  input: Submit,
+  state: Schema.Literals(["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]),
+  phase: Phase,
+  createdAt: Schema.String,
+  recipeSha256: ID,
+  finishedAt: Schema.optional(Schema.String),
+  code: Schema.optional(
+    Schema.Literals([
+      "maintenance-unavailable",
+      "policy-denied",
+      "context-invalid",
+      "capacity",
+      "job-not-found",
+      "request-conflict",
+      "image-in-use",
+      "engine-unavailable",
+      "executor-restarted-result-uncertain",
+      "cancelled",
+      "tool-unavailable",
+      "phase-failed",
+    ]),
+  ),
+  exitCode: Schema.optional(Schema.Number),
+  commit: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/))),
+  dirty: Schema.optional(Schema.Boolean),
+  contextSha256: Schema.optional(ID),
+  imageId: Schema.optional(Schema.String.check(Schema.isPattern(pinned))),
+  scanSha256: Schema.optional(ID),
+  sbomSha256: Schema.optional(ID),
+  engineSha256: Schema.optional(ID),
+  scannerSha256: Schema.optional(ID),
+  findings: Schema.optional(Schema.Number),
+  events: Schema.Array(
+    Schema.Struct({ phase: Phase, at: Schema.String, exitCode: Schema.optional(Schema.Number) }),
+  ).check(Schema.isMaxLength(32)),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+
+/** Host-only receipts and recipes. Requests never carry executables or argv. */
+export class Maintenance {
+  private jobs = new Map<string, Job>()
+  private active?: { id: string; child?: ChildProcess; cancelled: boolean }
+  private serial = Promise.resolve()
+  private writes = new Map<string, Promise<void>>()
+  private closed = false
+  private constructor(
+    private policy: Policy,
+    private managed: ManagedServers,
+  ) {}
+
+  static async open(policy: Policy, managed: ManagedServers, home: string) {
+    if (
+      !isAbsolute(policy.stateDirectory) ||
+      policy.stateDirectory === (await realpath(home)) ||
+      !relative(await realpath(home), policy.stateDirectory).startsWith("../")
+    )
+      throw new MaintenanceError("policy-denied")
+    if (
+      policy.recipes.some(
+        (recipe) =>
+          !isAbsolute(recipe.hostRoot) ||
+          !isAbsolute(recipe.agentRoot) ||
+          !relative(recipe.hostRoot, policy.stateDirectory).startsWith("../") ||
+          isAbsolute(recipe.dockerfile) ||
+          recipe.dockerfile.split("/").includes("..") ||
+          (recipe.versionFile && (isAbsolute(recipe.versionFile) || recipe.versionFile.split("/").includes(".."))),
+      )
+    )
+      throw new MaintenanceError("policy-denied")
+    if (new Set(policy.recipes.map((recipe) => `${recipe.project}:${recipe.id}`)).size !== policy.recipes.length)
+      throw new MaintenanceError("policy-denied")
+    await mkdir(policy.stateDirectory, { recursive: true, mode: 0o700 })
+    const info = await lstat(policy.stateDirectory)
+    if (
+      !info.isDirectory() ||
+      info.isSymbolicLink() ||
+      (await realpath(policy.stateDirectory)) !== policy.stateDirectory ||
+      info.uid !== process.getuid!() ||
+      info.mode & 0o077
+    )
+      throw new MaintenanceError("policy-denied")
+    const service = new Maintenance(policy, managed)
+    for (const entry of await readdir(policy.stateDirectory, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name)) continue
+      const file = join(policy.stateDirectory, entry.name, "receipt.json")
+      const decoded = Schema.decodeUnknownSync(Receipt)(JSON.parse(await readFile(file, "utf8")))
+      const job: Job = { ...decoded, events: [...decoded.events] }
+      if (
+        job.id !== entry.name ||
+        job.id !==
+          digest(JSON.stringify([job.input.project, job.input.recipe, job.input.sessionID, job.input.requestId]))
+      )
+        throw new MaintenanceError("policy-denied")
+      if (job.state === "queued" || job.state === "running") {
+        job.state = "interrupted"
+        job.code = "executor-restarted-result-uncertain"
+        await service.persist(job)
+      }
+      service.jobs.set(job.id, job)
+    }
+    return service
+  }
+
+  capabilities() {
+    return {
+      version: 1,
+      operations: ["submit", "status", "cancel", "authorize", "remove"],
+      recipes: this.policy.recipes.map((item) => ({
+        project: item.project,
+        recipe: item.id,
+        serverId: item.serverId,
+        agentRoot: item.agentRoot,
+        scanGate: item.rejectSeverities.length ? item.rejectSeverities : "report-only",
+      })),
+    }
+  }
+
+  private persist(job: Job) {
+    const data = JSON.stringify(job)
+    const next = (this.writes.get(job.id) ?? Promise.resolve()).then(async () => {
+      const directory = join(this.policy.stateDirectory, job.id)
+      await mkdir(directory, { mode: 0o700, recursive: true })
+      const file = await open(join(directory, "receipt.tmp"), "w", 0o600)
+      await file.writeFile(data)
+      await file.sync()
+      await file.close()
+      await rename(join(directory, "receipt.tmp"), join(directory, "receipt.json"))
+      const parent = await open(directory, "r")
+      await parent.sync()
+      await parent.close()
+    })
+    this.writes.set(job.id, next)
+    return next
+  }
+
+  private grant(job: Job) {
+    const recipe = this.policy.recipes.find(
+      (item) =>
+        item.project === job.input.project && item.id === job.input.recipe && item.agentRoot === job.input.directory,
+    )
+    if (!recipe || digest(JSON.stringify(recipe)) !== job.recipeSha256) throw new MaintenanceError("policy-denied")
+    return recipe
+  }
+
+  private view(job: Job) {
+    return {
+      ...job,
+      input: { project: job.input.project, recipe: job.input.recipe, sessionID: job.input.sessionID },
+      events: job.events.slice(-64),
+    }
+  }
+
+  private get(id: string) {
+    Schema.decodeUnknownSync(ID)(id)
+    const job = this.jobs.get(id)
+    if (!job) throw new MaintenanceError("job-not-found")
+    this.grant(job)
+    return job
+  }
+
+  async submit(raw: unknown) {
+    const input = Schema.decodeUnknownSync(Submit)(raw)
+    const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
+    const current = this.jobs.get(id)
+    if (current) {
+      if (JSON.stringify(current.input) !== JSON.stringify(input)) throw new MaintenanceError("request-conflict")
+      this.grant(current)
+      return this.view(current)
+    }
+    if (
+      this.closed ||
+      this.active ||
+      [...this.jobs.values()].some((job) => job.state === "queued") ||
+      this.jobs.size >= 128
+    )
+      throw new MaintenanceError("capacity")
+    const recipe = this.policy.recipes.find(
+      (item) => item.project === input.project && item.id === input.recipe && item.agentRoot === input.directory,
+    )
+    if (!recipe) throw new MaintenanceError("policy-denied")
+    const job: Job = {
+      id,
+      input,
+      recipeSha256: digest(JSON.stringify(recipe)),
+      state: "queued",
+      phase: "admitted",
+      createdAt: new Date().toISOString(),
+      events: [],
+    }
+    this.grant(job)
+    // Claim in memory before yielding, then durably admit before starting work.
+    this.jobs.set(id, job)
+    await this.persist(job)
+    this.serial = this.serial
+      .then(() => this.execute(job))
+      .catch(async (cause) => {
+        job.state = this.active?.cancelled ? "cancelled" : "failed"
+        job.code =
+          cause instanceof MaintenanceError
+            ? cause.code
+            : job.exitCode === 127
+              ? "tool-unavailable"
+              : job.phase === "engine"
+                ? "engine-unavailable"
+                : "phase-failed"
+        job.finishedAt = new Date().toISOString()
+        this.active = undefined
+        await this.persist(job)
+      })
+    return this.view(job)
+  }
+
+  status(id: string) {
+    return this.view(this.get(id))
+  }
+
+  async cancel(id: string) {
+    const job = this.get(id)
+    if (["queued", "running"].includes(job.state)) {
+      if (this.active?.id === id) {
+        this.active.cancelled = true
+        if (this.active.child?.pid) process.kill(-this.active.child.pid, "SIGKILL")
+      }
+      job.state = "cancelled"
+      job.code = "cancelled"
+      await this.persist(job)
+    }
+    return this.view(job)
+  }
+
+  private async command(job: Job, args: string[], cwd: string, artifact?: string) {
+    if (this.closed || this.active?.cancelled) throw new Error("cancelled")
+    const child = spawn(args[0], args.slice(1), {
+      cwd,
+      env: {
+        PATH: process.env.PATH,
+        HOME: this.policy.stateDirectory,
+        DOCKER_HOST: process.env.DOCKER_HOST,
+        DOCKER_CONTEXT: process.env.DOCKER_CONTEXT,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
+    })
+    this.active!.child = child
+    const timer = setTimeout(() => {
+      if (child.pid) process.kill(-child.pid, "SIGKILL")
+    }, this.grant(job).timeoutMs)
+    const chunks: Buffer[] = []
+    let size = 0
+    child.stdout!.on("data", (chunk: Buffer) => {
+      size += chunk.length
+      if (size > 64 * 1024 * 1024) {
+        if (child.pid) process.kill(-child.pid, "SIGKILL")
+        return
+      }
+      if (artifact) chunks.push(chunk)
+    })
+    child.stderr!.resume()
+    const code = await new Promise<number>((resolve) => {
+      child.once("error", () => resolve(127))
+      child.once("close", (code) => resolve(code ?? 137))
+    }).finally(() => clearTimeout(timer))
+    if (artifact) await writeFile(artifact, Buffer.concat(chunks), { mode: 0o600 })
+    job.exitCode = code
+    job.events.push({ phase: job.phase, at: new Date().toISOString(), exitCode: code })
+    await this.persist(job)
+    if (code !== 0 || size > 64 * 1024 * 1024 || this.active?.cancelled) throw new Error("phase-failed")
+  }
+
+  private async git(root: string, args: string[]) {
+    const child = Bun.spawn(
+      ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", root, ...args],
+      {
+        stdout: "pipe",
+        stderr: "ignore",
+        timeout: 10_000,
+        env: {
+          PATH: process.env.PATH,
+          HOME: this.policy.stateDirectory,
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_OPTIONAL_LOCKS: "0",
+          GIT_NO_REPLACE_OBJECTS: "1",
+        },
+      },
+    )
+    const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+    if (code !== 0 || output.length > 16 * 1024 * 1024) throw new MaintenanceError("context-invalid")
+    return output
+  }
+
+  private async execute(job: Job) {
+    if (this.closed || job.state === "cancelled") return
+    this.active = { id: job.id, cancelled: false }
+    const recipe = this.grant(job)
+    job.state = "running"
+    job.phase = "snapshot"
+    await this.persist(job)
+    if (!isAbsolute(recipe.hostRoot) || (await realpath(recipe.hostRoot)) !== recipe.hostRoot)
+      throw new MaintenanceError("context-invalid")
+    const directory = join(this.policy.stateDirectory, job.id)
+    const context = join(directory, "context")
+    await mkdir(context, { mode: 0o700 })
+    job.commit = (await this.git(recipe.hostRoot, ["rev-parse", "HEAD"])).trim()
+    // Never use git status/diff here: a worktree can configure external clean
+    // filters or fsmonitor hooks. Read Git objects and hash captured bytes only.
+    const format = (await this.git(recipe.hostRoot, ["rev-parse", "--show-object-format"])).trim()
+    if (!["sha1", "sha256"].includes(format)) throw new MaintenanceError("context-invalid")
+    const tree = new Map(
+      (await this.git(recipe.hostRoot, ["ls-tree", "-r", "-z", "HEAD"]))
+        .split("\0")
+        .filter(Boolean)
+        .map((entry) => {
+          const tab = entry.indexOf("\t")
+          const [mode, type, id] = entry.slice(0, tab).split(" ")
+          if (tab < 0 || type !== "blob") throw new MaintenanceError("context-invalid")
+          return [entry.slice(tab + 1), { mode, id }] as const
+        }),
+    )
+    const changed = new Set<string>()
+    const names = [
+      ...new Set(
+        (await this.git(recipe.hostRoot, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]))
+          .split("\0")
+          .filter(Boolean),
+      ),
+    ].sort()
+    if (names.length > recipe.maxFiles) throw new MaintenanceError("context-invalid")
+    const manifest: { path: string; sha256: string; size: number }[] = []
+    let bytes = 0
+    for (const name of names) {
+      if (isAbsolute(name) || name.split("/").some((part) => part === ".." || part === "." || part === ".git"))
+        throw new MaintenanceError("context-invalid")
+      // Fail closed on private inputs, irrespective of Dockerfile COPY patterns.
+      if (
+        name
+          .split("/")
+          .some((part) =>
+            /^(?:\.env(?:\..*)?|\.positronic|\.aws|\.ssh|secrets|credentials|node_modules|\.venv|AGENTS\.md)$/i.test(
+              part,
+            ),
+          ) ||
+        /\.(pem|key|p12|pfx)$/i.test(name)
+      )
+        continue
+      const source = join(recipe.hostRoot, name)
+      const actual = await realpath(source).catch(() => undefined)
+      if (!actual) continue // tracked deletions are part of the captured dirty state
+      if (actual !== source || relative(recipe.hostRoot, actual).startsWith("../"))
+        throw new MaintenanceError("context-invalid")
+      const file = await open(source, constants.O_RDONLY | constants.O_NOFOLLOW)
+      if ((await realpath(`/proc/self/fd/${file.fd}`)) !== source) {
+        await file.close()
+        throw new MaintenanceError("context-invalid")
+      }
+      const info = await file.stat()
+      if (!info.isFile() || bytes + info.size > recipe.maxBytes) {
+        await file.close()
+        throw new MaintenanceError("context-invalid")
+      }
+      const chunks: Buffer[] = []
+      for await (const chunk of file.createReadStream({ autoClose: false, end: info.size }))
+        chunks.push(Buffer.from(chunk))
+      const data = Buffer.concat(chunks)
+      const after = await file.stat()
+      await file.close()
+      bytes += data.length
+      if (
+        bytes > recipe.maxBytes ||
+        info.size !== after.size ||
+        info.mtimeMs !== after.mtimeMs ||
+        data.length !== info.size
+      )
+        throw new MaintenanceError("context-invalid")
+      await mkdir(dirname(join(context, name)), { mode: 0o700, recursive: true })
+      await writeFile(join(context, name), data, { mode: info.mode & 0o111 ? 0o700 : 0o600 })
+      manifest.push({ path: name, sha256: digest(data), size: data.length })
+      const original = tree.get(name)
+      const blob = createHash(format).update(`blob ${data.length}\0`).update(data).digest("hex")
+      if (!original || original.id !== blob || original.mode !== (info.mode & 0o111 ? "100755" : "100644"))
+        changed.add(name)
+    }
+    if (
+      !manifest.some((entry) => entry.path === recipe.dockerfile) ||
+      !manifest.some((entry) => entry.path === ".dockerignore")
+    )
+      throw new MaintenanceError("context-invalid")
+    job.dirty = changed.size > 0 || tree.size !== manifest.length
+    job.contextSha256 = digest(JSON.stringify(manifest))
+    await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest), { mode: 0o600 })
+    const version = recipe.versionFile
+      ? (await readFile(join(context, recipe.versionFile), "utf8")).match(/^version\s*=\s*"([A-Za-z0-9.+_-]+)"/m)?.[1]
+      : "0.0.0"
+    if (!version) throw new MaintenanceError("context-invalid")
+    const epoch = (await this.git(recipe.hostRoot, ["show", "-s", "--format=%ct", job.commit])).trim()
+    const values: Readonly<Record<string, string>> = { commit: job.commit, version, epoch }
+    const buildArgs = Object.entries(recipe.buildArgs).flatMap(([key, value]) => {
+      if (!/^[A-Z][A-Z0-9_]*$/.test(key)) throw new MaintenanceError("policy-denied")
+      return ["--build-arg", `${key}=${value.replace(/\{(commit|version|epoch)\}/g, (_, key: string) => values[key])}`]
+    })
+    await writeFile(
+      join(directory, "build-inputs.json"),
+      JSON.stringify({ recipe, version, epoch, commit: job.commit, contextSha256: job.contextSha256 }),
+      { mode: 0o600 },
+    )
+    job.phase = "engine"
+    await this.persist(job)
+    await this.command(
+      job,
+      ["docker", "info", "--format", "{{.ID}}/{{.ServerVersion}}"],
+      directory,
+      join(directory, "engine.txt"),
+    )
+    job.engineSha256 = digest(await readFile(join(directory, "engine.txt")))
+    job.phase = "build"
+    await this.persist(job)
+    await this.command(
+      job,
+      [
+        "docker",
+        "buildx",
+        "build",
+        "--platform",
+        recipe.platform,
+        "--network",
+        recipe.network,
+        "--provenance=false",
+        "--output",
+        "type=docker,rewrite-timestamp=true",
+        "--iidfile",
+        join(directory, "image.id"),
+        "--file",
+        recipe.dockerfile,
+        ...buildArgs,
+        ".",
+      ],
+      context,
+    )
+    job.imageId = (await readFile(join(directory, "image.id"), "utf8")).trim()
+    if (!pinned.test(job.imageId)) throw new MaintenanceError("engine-unavailable")
+    job.phase = "scanner-version"
+    await this.persist(job)
+    await this.command(job, ["trivy", "--version"], directory, join(directory, "scanner.txt"))
+    job.scannerSha256 = digest(await readFile(join(directory, "scanner.txt")))
+    job.phase = "scan"
+    await this.persist(job)
+    await this.command(
+      job,
+      [
+        "trivy",
+        "image",
+        "--quiet",
+        "--scanners",
+        "vuln",
+        "--format",
+        "json",
+        "--exit-code",
+        recipe.rejectSeverities.length ? "1" : "0",
+        ...(recipe.rejectSeverities.length ? ["--severity", recipe.rejectSeverities.join(",")] : []),
+        job.imageId,
+      ],
+      directory,
+      join(directory, "scan.json"),
+    )
+    const scan = await readFile(join(directory, "scan.json"))
+    job.scanSha256 = digest(scan)
+    const findings = Schema.decodeUnknownSync(
+      Schema.Struct({
+        Results: Schema.optional(
+          Schema.Array(Schema.Struct({ Vulnerabilities: Schema.optional(Schema.Array(Schema.Unknown)) })),
+        ),
+      }),
+    )(JSON.parse(scan.toString()))
+    job.findings = findings.Results?.reduce((count, result) => count + (result.Vulnerabilities?.length ?? 0), 0) ?? 0
+    job.phase = "sbom"
+    await this.persist(job)
+    await this.command(
+      job,
+      ["trivy", "image", "--quiet", "--format", "cyclonedx", job.imageId],
+      directory,
+      join(directory, "sbom.json"),
+    )
+    job.sbomSha256 = digest(await readFile(join(directory, "sbom.json")))
+    // Receipts survive; source bytes can be sensitive and need not be retained.
+    await rm(context, { recursive: true })
+    job.state = "succeeded"
+    job.phase = "complete"
+    job.finishedAt = new Date().toISOString()
+    await this.persist(job)
+    this.active = undefined
+  }
+
+  async authorize(id: string) {
+    const job = this.get(id)
+    if (job.state !== "succeeded" || !job.imageId || !job.scanSha256 || !job.sbomSha256)
+      throw new MaintenanceError("policy-denied")
+    const registry = await this.managed.localImageAuthorizations()
+    await this.managed.authorizeLocalImage(job.imageId, registry.revision)
+    return { imageId: job.imageId, serverId: this.grant(job).serverId }
+  }
+
+  allows(command: readonly string[], approved: readonly (readonly string[])[], serverId: string) {
+    const recipe = this.policy.recipes.find((item) => item.serverId === serverId)
+    if (!recipe || !command.includes(`io.positronic.server-name=${serverId}`)) return false
+    const normalize = (input: readonly string[]) =>
+      JSON.stringify(
+        input
+          .slice(0, -1)
+          .map((part) =>
+            /^io\.positronic\.server=[a-f0-9]{64}$/.test(part) ? "io.positronic.server=<saved-profile>" : part,
+          ),
+      )
+    const templates = approved.filter(
+      (item) => item.includes(`io.positronic.server-name=${serverId}`) && normalize(item) === normalize(command),
+    )
+    if (!templates.length) return false
+    return (
+      templates.some((item) => item.at(-1) === command.at(-1)) ||
+      [...this.jobs.values()].some(
+        (job) =>
+          job.state === "succeeded" &&
+          job.recipeSha256 === digest(JSON.stringify(recipe)) &&
+          job.input.project === recipe.project &&
+          job.input.recipe === recipe.id &&
+          job.imageId === command.at(-1),
+      )
+    )
+  }
+
+  async remove(id: string) {
+    const job = this.get(id)
+    if (!job.imageId || !pinned.test(job.imageId) || this.active) throw new MaintenanceError("policy-denied")
+    if (
+      (await this.managed.registry()).servers.some(
+        (server) => server.source.type === "local-image" && server.source.imageId === job.imageId,
+      )
+    )
+      throw new MaintenanceError("image-in-use")
+    if ((await this.managed.localImageAuthorizations()).images.some((image) => image.imageId === job.imageId))
+      throw new MaintenanceError("image-in-use")
+    const child = Bun.spawn(["docker", "image", "rm", job.imageId], {
+      stdout: "ignore",
+      stderr: "ignore",
+      timeout: 10_000,
+    })
+    // No force: Docker itself protects tags and references, including other owners.
+    if ((await child.exited) !== 0) throw new MaintenanceError("image-in-use")
+    return { removed: job.imageId }
+  }
+
+  async close() {
+    this.closed = true
+    if (this.active) await this.cancel(this.active.id)
+    await this.serial
+  }
+}
+
+export * as MaintenanceJobs from "./maintenance"

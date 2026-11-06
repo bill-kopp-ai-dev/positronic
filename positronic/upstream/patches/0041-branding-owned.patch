@@ -1,8 +1,8 @@
-diff --git c/packages/tui/test/component/logo.test.tsx i/packages/tui/test/component/logo.test.tsx
+diff --git a/packages/tui/test/component/logo.test.tsx b/packages/tui/test/component/logo.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..b564eec68a0fe7f794b40734f515a6a0ccfa223c
 --- /dev/null
-+++ i/packages/tui/test/component/logo.test.tsx
++++ b/packages/tui/test/component/logo.test.tsx
 @@ -0,0 +1,139 @@
 +import { afterEach, expect, test } from "bun:test"
 +import { testRender } from "@opentui/solid"

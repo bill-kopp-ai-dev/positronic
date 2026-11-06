@@ -1,8 +1,8 @@
-diff --git c/packages/opencode/src/cli/cmd/positronic-dream.ts i/packages/opencode/src/cli/cmd/positronic-dream.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-dream.ts b/packages/opencode/src/cli/cmd/positronic-dream.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..79e0fe7b95141f03ddf54b712185059c28f98147
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-dream.ts
++++ b/packages/opencode/src/cli/cmd/positronic-dream.ts
 @@ -0,0 +1,151 @@
 +import { DreamReview } from "@/positronic/memory/dream-review"
 +import { Effect } from "effect"
@@ -155,11 +155,11 @@ index 0000000000000000000000000000000000000000..79e0fe7b95141f03ddf54b712185059c
 +    )
 +  }),
 +})
-diff --git c/packages/opencode/src/cli/cmd/positronic-goal.ts i/packages/opencode/src/cli/cmd/positronic-goal.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-goal.ts b/packages/opencode/src/cli/cmd/positronic-goal.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..2d83a096ec260fa893edd34d2ef283f336174660
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-goal.ts
++++ b/packages/opencode/src/cli/cmd/positronic-goal.ts
 @@ -0,0 +1,266 @@
 +import type { Argv } from "yargs"
 +import { Effect, Schema } from "effect"
@@ -427,11 +427,11 @@ index 0000000000000000000000000000000000000000..2d83a096ec260fa893edd34d2ef283f3
 +    }
 +  }),
 +})
-diff --git c/packages/opencode/src/cli/cmd/positronic-heartbeat.ts i/packages/opencode/src/cli/cmd/positronic-heartbeat.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-heartbeat.ts b/packages/opencode/src/cli/cmd/positronic-heartbeat.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..63f372d62bf6e4d7e4531c144557fa2ca409a25f
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-heartbeat.ts
++++ b/packages/opencode/src/cli/cmd/positronic-heartbeat.ts
 @@ -0,0 +1,185 @@
 +import type { Argv } from "yargs"
 +import { Effect } from "effect"
@@ -618,11 +618,11 @@ index 0000000000000000000000000000000000000000..63f372d62bf6e4d7e4531c144557fa2c
 +    output(yield* service.status().pipe(Effect.mapError(error)), "json")
 +  }),
 +})
-diff --git c/packages/opencode/src/cli/cmd/positronic-journal-note.ts i/packages/opencode/src/cli/cmd/positronic-journal-note.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-journal-note.ts b/packages/opencode/src/cli/cmd/positronic-journal-note.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..32e78210bf4a8633bc1f09e5a830467db222bdf8
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-journal-note.ts
++++ b/packages/opencode/src/cli/cmd/positronic-journal-note.ts
 @@ -0,0 +1,368 @@
 +import { Schema } from "effect"
 +import type { Argv } from "yargs"
@@ -992,11 +992,11 @@ index 0000000000000000000000000000000000000000..32e78210bf4a8633bc1f09e5a830467d
 +      .demandCommand(),
 +  async handler() {},
 +})
-diff --git c/packages/opencode/src/cli/cmd/positronic-journal.ts i/packages/opencode/src/cli/cmd/positronic-journal.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-journal.ts b/packages/opencode/src/cli/cmd/positronic-journal.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5f5730812140e60d605831fdeae0d8b48284cd4d
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-journal.ts
++++ b/packages/opencode/src/cli/cmd/positronic-journal.ts
 @@ -0,0 +1,108 @@
 +import type { Argv } from "yargs"
 +import { Effect } from "effect"
@@ -1106,15 +1106,16 @@ index 0000000000000000000000000000000000000000..5f5730812140e60d605831fdeae0d8b4
 +  builder: (yargs: Argv) => yargs.strict().command(PositronicJournalNoteCommand).command(ProjectionRepairCommand).demandCommand(),
 +  async handler() {},
 +})
-diff --git c/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts i/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts b/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0e1cb7d3e837687f3961fa9916e185cbba4d503c
+index 0000000000000000000000000000000000000000..d222979da746e459e8dd0caaf0be1e0f809274c2
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
-@@ -0,0 +1,458 @@
++++ b/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
+@@ -0,0 +1,523 @@
 +import { Effect } from "effect"
 +import { McpDocker } from "@positronic/mcp-docker"
 +import type { Mount } from "@positronic/mcp-docker/schema"
++import { enabled, request } from "@positronic/mcp-docker/bridge"
 +import { Projects } from "@positronic/projects"
 +import { discoverManagedTools } from "@/server/routes/instance/httpapi/mcp-discovery"
 +import { cmd } from "./cmd"
@@ -1135,8 +1136,64 @@ index 0000000000000000000000000000000000000000..0e1cb7d3e837687f3961fa9916e185cb
 +    yargs
 +      .command(PositronicMcpIndexCommand)
 +      .command(PositronicMcpServerCommand)
++      .command(PositronicMcpMaintenanceCommand)
 +      .demandCommand(),
 +  async handler() {},
++})
++
++export const PositronicMcpMaintenanceCommand = effectCmd({
++  command: "maintenance <action> [job]",
++  describe: "run host-authorized OCI image maintenance jobs; never forwards shell or Docker argv",
++  instance: false,
++  builder: (yargs) =>
++    yargs
++      .positional("action", {
++        choices: ["capabilities", "submit", "status", "cancel", "authorize", "remove"] as const,
++        demandOption: true,
++      })
++      .positional("job", { type: "string" })
++      .option("project", { type: "string" })
++      .option("recipe", { type: "string" })
++      .option("session", {
++        type: "string",
++        describe: "originating session for the audit receipt; host recipe grants remain authoritative",
++      })
++      .option("request-id", { type: "string", describe: "stable operation identity; reuse after timeout" })
++      .option("directory", { type: "string", default: process.cwd() }),
++  handler: Effect.fn("Cli.positronic.mcp.maintenance")(function* (args) {
++    if (!enabled())
++      return yield* new CliError({
++        message: "MCP maintenance: executor-unavailable; this operation requires the configured OCI host bridge",
++      })
++    if (args.action === "capabilities") {
++      console.log(JSON.stringify(yield* managedCall(() => request("capabilities")), null, 2))
++      return
++    }
++    if (args.action === "submit") {
++      if (!args.project || !args.recipe || !args.session || !args.requestId)
++        return yield* new CliError({ message: "submit requires --project, --recipe, --session and --request-id" })
++      console.log(
++        JSON.stringify(
++          yield* managedCall(() =>
++            request("maintenance-submit", [
++              {
++                project: args.project,
++                recipe: args.recipe,
++                sessionID: args.session,
++                requestId: args.requestId,
++                directory: args.directory,
++              },
++            ]),
++          ),
++          null,
++          2,
++        ),
++      )
++      return
++    }
++    if (!args.job) return yield* new CliError({ message: "Supply the job ID returned by submit" })
++    console.log(JSON.stringify(yield* managedCall(() => request(`maintenance-${args.action}`, [args.job])), null, 2))
++  }),
 +})
 +
 +export const PositronicMcpIndexCommand = cmd({
@@ -1498,13 +1555,21 @@ index 0000000000000000000000000000000000000000..0e1cb7d3e837687f3961fa9916e185cb
 +  describe: "edit display name, description or version",
 +  instance: false,
 +  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("revision", { type: "number", demandOption: true })
-+    .option("name", { type: "string" }).option("description", { type: "string" }).option("version", { type: "string" }),
++    .option("name", { type: "string" }).option("description", { type: "string" })
++    // "version" is a reserved yargs key and the root command already owns it:
++    // the global handler consumed the value and the subcommand received
++    // `false`, which the manager would have written into the registry.
++    .option("server-version", { type: "string" }),
 +  handler: Effect.fn("Cli.positronic.mcp.server.metadata")(function* (args) {
 +    const docker = yield* McpDocker.Service
++    if (process.argv.some((value) => value === "--version" || value.startsWith("--version=")))
++      throw new CliError({ message: "use --server-version to set the managed server version" })
++    if (args.serverVersion !== undefined && typeof args.serverVersion !== "string")
++      throw new CliError({ message: "metadata version must be a string" })
 +    const current = yield* managedCall(() => docker.managedServers.inspect(args.id))
 +    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.metadata(args.id, {
 +      displayName: args.name ?? current.displayName, description: args.description ?? current.description,
-+      version: args.version ?? current.version,
++      version: args.serverVersion ?? current.version,
 +    }, args.revision)), null, 2))
 +  }),
 +})
@@ -1570,11 +1635,11 @@ index 0000000000000000000000000000000000000000..0e1cb7d3e837687f3961fa9916e185cb
 +    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.restore(args.backup)), null, 2))
 +  }),
 +})
-diff --git c/packages/opencode/src/cli/cmd/positronic-memory.ts i/packages/opencode/src/cli/cmd/positronic-memory.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-memory.ts b/packages/opencode/src/cli/cmd/positronic-memory.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e0400ebe13b3e67d36899cc1a973614f39387f21
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-memory.ts
++++ b/packages/opencode/src/cli/cmd/positronic-memory.ts
 @@ -0,0 +1,319 @@
 +import { Effect, Schema } from "effect"
 +import { MemoryEvidence } from "@positronic/memory-graphify"
@@ -1895,11 +1960,11 @@ index 0000000000000000000000000000000000000000..e0400ebe13b3e67d36899cc1a973614f
 +      .demandCommand(),
 +  async handler() {},
 +})
-diff --git c/packages/opencode/src/cli/cmd/positronic-projects.ts i/packages/opencode/src/cli/cmd/positronic-projects.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-projects.ts b/packages/opencode/src/cli/cmd/positronic-projects.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..522081b8fac6d1c32f78569c1d1a39a1df13f237
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-projects.ts
++++ b/packages/opencode/src/cli/cmd/positronic-projects.ts
 @@ -0,0 +1,707 @@
 +import type { Argv } from "yargs"
 +import { Effect, Schema } from "effect"
@@ -2608,11 +2673,11 @@ index 0000000000000000000000000000000000000000..522081b8fac6d1c32f78569c1d1a39a1
 +    console.log(JSON.stringify(result))
 +  }),
 +})
-diff --git c/packages/opencode/src/cli/cmd/positronic-schedule.ts i/packages/opencode/src/cli/cmd/positronic-schedule.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-schedule.ts b/packages/opencode/src/cli/cmd/positronic-schedule.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f5957e52c
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-schedule.ts
++++ b/packages/opencode/src/cli/cmd/positronic-schedule.ts
 @@ -0,0 +1,304 @@
 +import type { Argv } from "yargs"
 +import { Effect } from "effect"
@@ -2918,11 +2983,11 @@ index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f
 +    UI.println(`retry queued for ${run.id} (attempt ${run.attempts})`)
 +  }),
 +})
-diff --git c/packages/opencode/src/cli/cmd/positronic-skill.ts i/packages/opencode/src/cli/cmd/positronic-skill.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-skill.ts b/packages/opencode/src/cli/cmd/positronic-skill.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..eba6694ef6b6ddfc9d505c6e2203dab7fea775f8
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-skill.ts
++++ b/packages/opencode/src/cli/cmd/positronic-skill.ts
 @@ -0,0 +1,220 @@
 +import { Effect } from "effect"
 +import { SkillWorkshop, type SkillFile, type SkillSummary } from "@positronic/skill-workshop"
@@ -3144,11 +3209,11 @@ index 0000000000000000000000000000000000000000..eba6694ef6b6ddfc9d505c6e2203dab7
 +      }),
 +  })
 +}
-diff --git c/packages/opencode/src/cli/cmd/positronic-token.ts i/packages/opencode/src/cli/cmd/positronic-token.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-token.ts b/packages/opencode/src/cli/cmd/positronic-token.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..849eddf518b1fb159481279cbe67dddc2759f544
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-token.ts
++++ b/packages/opencode/src/cli/cmd/positronic-token.ts
 @@ -0,0 +1,53 @@
 +import { Effect } from "effect"
 +import { Tokens } from "@positronic/global-agent"
@@ -3203,11 +3268,11 @@ index 0000000000000000000000000000000000000000..849eddf518b1fb159481279cbe67dddc
 +    console.log(JSON.stringify({ id: args.id, revoked: true }, null, 2))
 +  }),
 +})
-diff --git c/packages/opencode/src/cli/cmd/positronic-workshop.ts i/packages/opencode/src/cli/cmd/positronic-workshop.ts
+diff --git a/packages/opencode/src/cli/cmd/positronic-workshop.ts b/packages/opencode/src/cli/cmd/positronic-workshop.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..42ac569b96420896c17ed98e2dbdab25470e611b
 --- /dev/null
-+++ i/packages/opencode/src/cli/cmd/positronic-workshop.ts
++++ b/packages/opencode/src/cli/cmd/positronic-workshop.ts
 @@ -0,0 +1,117 @@
 +import { Effect } from "effect"
 +import { SkillWorkshop } from "@positronic/skill-workshop"
@@ -3326,11 +3391,11 @@ index 0000000000000000000000000000000000000000..42ac569b96420896c17ed98e2dbdab25
 +    console.log([proposal.status, proposal.scopeLabel, proposal.name, proposal.agentID, proposal.createdAt].join("\t"))
 +  }
 +}
-diff --git c/packages/opencode/src/cli/tui/fetch.ts i/packages/opencode/src/cli/tui/fetch.ts
+diff --git a/packages/opencode/src/cli/tui/fetch.ts b/packages/opencode/src/cli/tui/fetch.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ed77c8f8ebfc9a35858d9615f94e1c452ec26085
 --- /dev/null
-+++ i/packages/opencode/src/cli/tui/fetch.ts
++++ b/packages/opencode/src/cli/tui/fetch.ts
 @@ -0,0 +1,25 @@
 +import type { rpc } from "./worker"
 +
@@ -3357,11 +3422,11 @@ index 0000000000000000000000000000000000000000..ed77c8f8ebfc9a35858d9615f94e1c45
 +  }
 +  return fn as typeof fetch
 +}
-diff --git c/packages/opencode/src/command/journal.ts i/packages/opencode/src/command/journal.ts
+diff --git a/packages/opencode/src/command/journal.ts b/packages/opencode/src/command/journal.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5b8c2769ddda6a9af7cf065b53c4c0633efa059a
 --- /dev/null
-+++ i/packages/opencode/src/command/journal.ts
++++ b/packages/opencode/src/command/journal.ts
 @@ -0,0 +1,62 @@
 +import { Schema } from "effect"
 +import { Note } from "@positronic/journal"
@@ -3425,11 +3490,11 @@ index 0000000000000000000000000000000000000000..5b8c2769ddda6a9af7cf065b53c4c063
 +}
 +
 +export * as JournalCommand from "./journal"
-diff --git c/packages/opencode/src/command/template/positronic/agent-harness.txt i/packages/opencode/src/command/template/positronic/agent-harness.txt
+diff --git a/packages/opencode/src/command/template/positronic/agent-harness.txt b/packages/opencode/src/command/template/positronic/agent-harness.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..29d7a5eaa50a0a10745d0bedf6b947bfc2113705
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/agent-harness.txt
++++ b/packages/opencode/src/command/template/positronic/agent-harness.txt
 @@ -0,0 +1,10 @@
 +/agent-harness
 +
@@ -3441,11 +3506,11 @@ index 0000000000000000000000000000000000000000..29d7a5eaa50a0a10745d0bedf6b947bf
 +Do not reproduce SOUL.md, USER.md, or PROJECT.md verbatim unless the operator
 +explicitly requests their contents. These documents are durable context and may
 +contain sensitive operator preferences.
-diff --git c/packages/opencode/src/command/template/positronic/goal.txt i/packages/opencode/src/command/template/positronic/goal.txt
+diff --git a/packages/opencode/src/command/template/positronic/goal.txt b/packages/opencode/src/command/template/positronic/goal.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..ce70113b98e1e2c9048343ca5b2e6e7037864347
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/goal.txt
++++ b/packages/opencode/src/command/template/positronic/goal.txt
 @@ -0,0 +1,71 @@
 +/goal $ARGUMENTS
 +
@@ -3518,11 +3583,11 @@ index 0000000000000000000000000000000000000000..ce70113b98e1e2c9048343ca5b2e6e70
 +If an external dependency prevents further progress, call `goal_block`
 +with a concrete reason. Do not mark a goal complete merely because a
 +response ended. If persistence fails, report the error and stop.
-diff --git c/packages/opencode/src/command/template/positronic/hb.txt i/packages/opencode/src/command/template/positronic/hb.txt
+diff --git a/packages/opencode/src/command/template/positronic/hb.txt b/packages/opencode/src/command/template/positronic/hb.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..a32d78a7a9699baa37af34626258b6d2cacd2316
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/hb.txt
++++ b/packages/opencode/src/command/template/positronic/hb.txt
 @@ -0,0 +1,7 @@
 +/hb $ARGUMENTS
 +
@@ -3531,11 +3596,11 @@ index 0000000000000000000000000000000000000000..a32d78a7a9699baa37af34626258b6d2
 +`pause`, `resume`, `clear`, `history`, or `set --every --prompt` according to
 +`$ARGUMENTS`. Quote prompt text safely and report the command result. Empty
 +arguments mean `status`. The current conversation is not configured.
-diff --git c/packages/opencode/src/command/template/positronic/heartbeat.txt i/packages/opencode/src/command/template/positronic/heartbeat.txt
+diff --git a/packages/opencode/src/command/template/positronic/heartbeat.txt b/packages/opencode/src/command/template/positronic/heartbeat.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..6c2794579b5131414b98f2d79dc96a08a8a26c2d
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/heartbeat.txt
++++ b/packages/opencode/src/command/template/positronic/heartbeat.txt
 @@ -0,0 +1,16 @@
 +/heartbeat $ARGUMENTS
 +
@@ -3553,11 +3618,11 @@ index 0000000000000000000000000000000000000000..6c2794579b5131414b98f2d79dc96a08
 +similar values of at least 60 seconds. Ask for a prompt if absent. This command
 +configures the host's global heartbeat, not the current conversation. Responses
 +from heartbeat turns remain in its internal session.
-diff --git c/packages/opencode/src/command/template/positronic/project-close.txt i/packages/opencode/src/command/template/positronic/project-close.txt
+diff --git a/packages/opencode/src/command/template/positronic/project-close.txt b/packages/opencode/src/command/template/positronic/project-close.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..1d6d98cddaa8ed040adfe7c1b4f344f858e77a48
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/project-close.txt
++++ b/packages/opencode/src/command/template/positronic/project-close.txt
 @@ -0,0 +1,10 @@
 +/project-close $ARGUMENTS
 +
@@ -3569,11 +3634,11 @@ index 0000000000000000000000000000000000000000..1d6d98cddaa8ed040adfe7c1b4f344f8
 +
 +If no argument was provided, close all currently opened projects and report the
 +list before/after.
-diff --git c/packages/opencode/src/command/template/positronic/project-create.txt i/packages/opencode/src/command/template/positronic/project-create.txt
+diff --git a/packages/opencode/src/command/template/positronic/project-create.txt b/packages/opencode/src/command/template/positronic/project-create.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..59a52423be29534d034e3ef60fa9870dee3e3e82
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/project-create.txt
++++ b/packages/opencode/src/command/template/positronic/project-create.txt
 @@ -0,0 +1,62 @@
 +/project-create $ARGUMENTS
 +
@@ -3637,11 +3702,11 @@ index 0000000000000000000000000000000000000000..59a52423be29534d034e3ef60fa9870d
 +After Phase B completes, suggest the operator run `/project-open <name>`
 +to switch into the project, or `/journal <name>` to read the freshly
 +initialised journal index.
-diff --git c/packages/opencode/src/command/template/positronic/project-delete.txt i/packages/opencode/src/command/template/positronic/project-delete.txt
+diff --git a/packages/opencode/src/command/template/positronic/project-delete.txt b/packages/opencode/src/command/template/positronic/project-delete.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..c35a3f0583e1418c699b843315c317b9e458f974
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/project-delete.txt
++++ b/packages/opencode/src/command/template/positronic/project-delete.txt
 @@ -0,0 +1,28 @@
 +/project-delete $ARGUMENTS
 +
@@ -3672,11 +3737,11 @@ index 0000000000000000000000000000000000000000..c35a3f0583e1418c699b843315c317b9
 +5. Remind the operator that the action cannot be undone and that
 +   restoring the directory requires a fresh clone or backup.
 \ No newline at end of file
-diff --git c/packages/opencode/src/command/template/positronic/project-open.txt i/packages/opencode/src/command/template/positronic/project-open.txt
+diff --git a/packages/opencode/src/command/template/positronic/project-open.txt b/packages/opencode/src/command/template/positronic/project-open.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..79e13d0a65dd37b94eb8b810511674d768b47bf4
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/project-open.txt
++++ b/packages/opencode/src/command/template/positronic/project-open.txt
 @@ -0,0 +1,19 @@
 +/project-open $ARGUMENTS
 +
@@ -3697,11 +3762,11 @@ index 0000000000000000000000000000000000000000..79e13d0a65dd37b94eb8b810511674d7
 +
 +Do not start a goal or journal automatically — the operator may invoke
 +`/journal`, `/goal`, or `/schedule` separately.
-diff --git c/packages/opencode/src/command/template/positronic/projects-clone.txt i/packages/opencode/src/command/template/positronic/projects-clone.txt
+diff --git a/packages/opencode/src/command/template/positronic/projects-clone.txt b/packages/opencode/src/command/template/positronic/projects-clone.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..477ee348a4b34a2b08ce42baf092c4986ae4dc5f
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/projects-clone.txt
++++ b/packages/opencode/src/command/template/positronic/projects-clone.txt
 @@ -0,0 +1,112 @@
 +Projects-clone workflow
 +
@@ -3815,11 +3880,11 @@ index 0000000000000000000000000000000000000000..477ee348a4b34a2b08ce42baf092c498
 +After Phase B completes, suggest the operator run
 +`/project-open <name>` to switch into the project, or
 +`/journal <name>` to read the freshly-initialised journal index.
-diff --git c/packages/opencode/src/command/template/positronic/projects-list.txt i/packages/opencode/src/command/template/positronic/projects-list.txt
+diff --git a/packages/opencode/src/command/template/positronic/projects-list.txt b/packages/opencode/src/command/template/positronic/projects-list.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..d812dc4208a7093012d5142992b03ee0e94312b9
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/projects-list.txt
++++ b/packages/opencode/src/command/template/positronic/projects-list.txt
 @@ -0,0 +1,13 @@
 +/projects-list $ARGUMENTS
 +
@@ -3834,11 +3899,11 @@ index 0000000000000000000000000000000000000000..d812dc4208a7093012d5142992b03ee0
 +created. After the table, briefly suggest what the operator can do next
 +(`/project-open <name>`, `/project-create <name>`,
 +`/journal-read --target <name>`, `/projects-clone <url>`).
-diff --git c/packages/opencode/src/command/template/positronic/projects-navigator.txt i/packages/opencode/src/command/template/positronic/projects-navigator.txt
+diff --git a/packages/opencode/src/command/template/positronic/projects-navigator.txt b/packages/opencode/src/command/template/positronic/projects-navigator.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..e53c78b62bc40088c59780c87cacb3ce8cfbc77f
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/projects-navigator.txt
++++ b/packages/opencode/src/command/template/positronic/projects-navigator.txt
 @@ -0,0 +1,26 @@
 +/projects-navigator $ARGUMENTS
 +
@@ -3867,11 +3932,11 @@ index 0000000000000000000000000000000000000000..e53c78b62bc40088c59780c87cacb3ce
 +the canonical command for in-agent markdown listing. Listing via the
 +HTTP API would render the data in the wrong surface.
 \ No newline at end of file
-diff --git c/packages/opencode/src/command/template/positronic/schedule-add.txt i/packages/opencode/src/command/template/positronic/schedule-add.txt
+diff --git a/packages/opencode/src/command/template/positronic/schedule-add.txt b/packages/opencode/src/command/template/positronic/schedule-add.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..83e02e947111c615b6415214cd2491c58bec176d
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/schedule-add.txt
++++ b/packages/opencode/src/command/template/positronic/schedule-add.txt
 @@ -0,0 +1,30 @@
 +/schedule-add $ARGUMENTS
 +
@@ -3903,11 +3968,11 @@ index 0000000000000000000000000000000000000000..83e02e947111c615b6415214cd2491c5
 +confirmation to invalidate the old approval, then have the operator review the
 +current definition and reauthorize the grants before the scheduled run. If a
 +run was already blocked, retry it only after reauthorization.
-diff --git c/packages/opencode/src/command/template/positronic/schedule-list.txt i/packages/opencode/src/command/template/positronic/schedule-list.txt
+diff --git a/packages/opencode/src/command/template/positronic/schedule-list.txt b/packages/opencode/src/command/template/positronic/schedule-list.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..5c46d3b058c4742ed2ef7d3905fbf239b421ae41
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/schedule-list.txt
++++ b/packages/opencode/src/command/template/positronic/schedule-list.txt
 @@ -0,0 +1,6 @@
 +/schedule-list
 +
@@ -3915,11 +3980,11 @@ index 0000000000000000000000000000000000000000..5c46d3b058c4742ed2ef7d3905fbf239
 +each definition, show its name, timing mode, enabled/paused state, trigger kind,
 +and next run time. Mention that the Markdown source lives under
 +`$POSITRONIC_HOME/schedules/` and run history is held in `schedules.sqlite`.
-diff --git c/packages/opencode/src/command/template/positronic/schedule-pause.txt i/packages/opencode/src/command/template/positronic/schedule-pause.txt
+diff --git a/packages/opencode/src/command/template/positronic/schedule-pause.txt b/packages/opencode/src/command/template/positronic/schedule-pause.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..a70004dc60b3801cb37828f99e738a6d13021087
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/schedule-pause.txt
++++ b/packages/opencode/src/command/template/positronic/schedule-pause.txt
 @@ -0,0 +1,6 @@
 +/schedule-pause $ARGUMENTS
 +
@@ -3927,11 +3992,11 @@ index 0000000000000000000000000000000000000000..a70004dc60b3801cb37828f99e738a6d
 +`experimental.positronic.schedule.pause`. Confirm the Markdown definition was
 +preserved and explain that `/schedule-list` can be used to inspect it or resume
 +it later. If no name was supplied, ask for one rather than guessing.
-diff --git c/packages/opencode/src/command/template/positronic/schedule-workshop.txt i/packages/opencode/src/command/template/positronic/schedule-workshop.txt
+diff --git a/packages/opencode/src/command/template/positronic/schedule-workshop.txt b/packages/opencode/src/command/template/positronic/schedule-workshop.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..ae66c6846db7d82dc5809b10c3a3029c8a35f01c
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/schedule-workshop.txt
++++ b/packages/opencode/src/command/template/positronic/schedule-workshop.txt
 @@ -0,0 +1,16 @@
 +/schedule-workshop $ARGUMENTS
 +
@@ -3949,11 +4014,11 @@ index 0000000000000000000000000000000000000000..ae66c6846db7d82dc5809b10c3a3029c
 +
 +For an in-agent list, use /schedule-list. For agent-led creation, use
 +/schedule-add. For other agent-led mutations, use /schedule-pause.
-diff --git c/packages/opencode/src/command/template/positronic/schedule.txt i/packages/opencode/src/command/template/positronic/schedule.txt
+diff --git a/packages/opencode/src/command/template/positronic/schedule.txt b/packages/opencode/src/command/template/positronic/schedule.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..58a909a1c38e17ab56df408dd5c6084bafa13b8e
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/schedule.txt
++++ b/packages/opencode/src/command/template/positronic/schedule.txt
 @@ -0,0 +1,13 @@
 +/schedule
 +
@@ -3969,11 +4034,11 @@ index 0000000000000000000000000000000000000000..58a909a1c38e17ab56df408dd5c6084b
 +`positronic schedule ...` CLI subcommands. Do not execute schedules from this
 +command.
 \ No newline at end of file
-diff --git c/packages/opencode/src/command/template/positronic/skill-create.txt i/packages/opencode/src/command/template/positronic/skill-create.txt
+diff --git a/packages/opencode/src/command/template/positronic/skill-create.txt b/packages/opencode/src/command/template/positronic/skill-create.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..e631c0b86949065f46a75bdc095f24d6032eac7b
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/skill-create.txt
++++ b/packages/opencode/src/command/template/positronic/skill-create.txt
 @@ -0,0 +1,9 @@
 +/skill-create $ARGUMENTS
 +
@@ -3984,11 +4049,11 @@ index 0000000000000000000000000000000000000000..e631c0b86949065f46a75bdc095f24d6
 +
 +For Local Skills, use `scope: "project"` and include the absolute `projectPath`.
 +For Global Skills, use `scope: "global"`. Never publish directly.
-diff --git c/packages/opencode/src/command/template/positronic/skill-delete.txt i/packages/opencode/src/command/template/positronic/skill-delete.txt
+diff --git a/packages/opencode/src/command/template/positronic/skill-delete.txt b/packages/opencode/src/command/template/positronic/skill-delete.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..ff2c1170b86b648fc52960f865ec50351b20bbcf
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/skill-delete.txt
++++ b/packages/opencode/src/command/template/positronic/skill-delete.txt
 @@ -0,0 +1,11 @@
 +/skill-delete $ARGUMENTS
 +
@@ -4001,11 +4066,11 @@ index 0000000000000000000000000000000000000000..ff2c1170b86b648fc52960f865ec5035
 +  `acknowledgeGlobal: true` so the operator confirms the global mutation.
 +
 +Always ask the operator to confirm the deletion before staging the proposal.
-diff --git c/packages/opencode/src/command/template/positronic/skill-edit.txt i/packages/opencode/src/command/template/positronic/skill-edit.txt
+diff --git a/packages/opencode/src/command/template/positronic/skill-edit.txt b/packages/opencode/src/command/template/positronic/skill-edit.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..59615baf31ccf71ed4066a53f579f56022966b2d
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/skill-edit.txt
++++ b/packages/opencode/src/command/template/positronic/skill-edit.txt
 @@ -0,0 +1,14 @@
 +/skill-edit $ARGUMENTS
 +
@@ -4021,11 +4086,11 @@ index 0000000000000000000000000000000000000000..59615baf31ccf71ed4066a53f579f560
 +
 +Always read the current SKILL.md with `/skill-show` first and only edit when the
 +operator confirms the change.
-diff --git c/packages/opencode/src/command/template/positronic/skill-list.txt i/packages/opencode/src/command/template/positronic/skill-list.txt
+diff --git a/packages/opencode/src/command/template/positronic/skill-list.txt b/packages/opencode/src/command/template/positronic/skill-list.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..a44f6c158fba53fd006c714ef2cd2a8f8668ffb0
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/skill-list.txt
++++ b/packages/opencode/src/command/template/positronic/skill-list.txt
 @@ -0,0 +1,12 @@
 +/skill-list $ARGUMENTS
 +
@@ -4039,11 +4104,11 @@ index 0000000000000000000000000000000000000000..a44f6c158fba53fd006c714ef2cd2a8f
 +
 +Use `experimental.positronic.skill.list` for the data and surface a clean table
 +in the session.
-diff --git c/packages/opencode/src/command/template/positronic/skill-show.txt i/packages/opencode/src/command/template/positronic/skill-show.txt
+diff --git a/packages/opencode/src/command/template/positronic/skill-show.txt b/packages/opencode/src/command/template/positronic/skill-show.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..01af754aab4c077c3bc760232e75c71a14bdba80
 --- /dev/null
-+++ i/packages/opencode/src/command/template/positronic/skill-show.txt
++++ b/packages/opencode/src/command/template/positronic/skill-show.txt
 @@ -0,0 +1,9 @@
 +/skill-show $ARGUMENTS
 +
@@ -4054,11 +4119,11 @@ index 0000000000000000000000000000000000000000..01af754aab4c077c3bc760232e75c71a
 +`scope` is `global` or `local`; for `local` pass the active project path. If the
 +skill is missing, surface a clear "not found" message and suggest running
 +`/skill-list` to discover available skills.
-diff --git c/packages/opencode/test/cli/exit-code-preservation.test.ts i/packages/opencode/test/cli/exit-code-preservation.test.ts
+diff --git a/packages/opencode/test/cli/exit-code-preservation.test.ts b/packages/opencode/test/cli/exit-code-preservation.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..79597d80f1856c447e6a3b42318ccbc50d23e54e
 --- /dev/null
-+++ i/packages/opencode/test/cli/exit-code-preservation.test.ts
++++ b/packages/opencode/test/cli/exit-code-preservation.test.ts
 @@ -0,0 +1,45 @@
 +import { describe, expect } from "bun:test"
 +import { Effect } from "effect"
@@ -4105,11 +4170,11 @@ index 0000000000000000000000000000000000000000..79597d80f1856c447e6a3b42318ccbc5
 +    }),
 +  )
 +})
-diff --git c/packages/opencode/test/cli/positronic-dream-journal.test.ts i/packages/opencode/test/cli/positronic-dream-journal.test.ts
+diff --git a/packages/opencode/test/cli/positronic-dream-journal.test.ts b/packages/opencode/test/cli/positronic-dream-journal.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5d6d3061f4e82d09cb6a21d256542e2a0c4872ef
 --- /dev/null
-+++ i/packages/opencode/test/cli/positronic-dream-journal.test.ts
++++ b/packages/opencode/test/cli/positronic-dream-journal.test.ts
 @@ -0,0 +1,146 @@
 +import { expect } from "bun:test"
 +import { mkdir, writeFile } from "node:fs/promises"
@@ -4257,11 +4322,11 @@ index 0000000000000000000000000000000000000000..5d6d3061f4e82d09cb6a21d256542e2a
 +    }),
 +  60_000,
 +)
-diff --git c/packages/opencode/test/cli/positronic-goal.test.ts i/packages/opencode/test/cli/positronic-goal.test.ts
+diff --git a/packages/opencode/test/cli/positronic-goal.test.ts b/packages/opencode/test/cli/positronic-goal.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c5a7eddf880483487c75b1933cb7f0c068ba85b2
 --- /dev/null
-+++ i/packages/opencode/test/cli/positronic-goal.test.ts
++++ b/packages/opencode/test/cli/positronic-goal.test.ts
 @@ -0,0 +1,192 @@
 +/**
 + * Tests for the `positronic goal edit` subcommand.
@@ -4455,11 +4520,11 @@ index 0000000000000000000000000000000000000000..c5a7eddf880483487c75b1933cb7f0c0
 +    }),
 +  )
 +})
-diff --git c/packages/opencode/test/cli/positronic-heartbeat.test.ts i/packages/opencode/test/cli/positronic-heartbeat.test.ts
+diff --git a/packages/opencode/test/cli/positronic-heartbeat.test.ts b/packages/opencode/test/cli/positronic-heartbeat.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..428e383d5121a8aa27db832794e82efa4e85f68f
 --- /dev/null
-+++ i/packages/opencode/test/cli/positronic-heartbeat.test.ts
++++ b/packages/opencode/test/cli/positronic-heartbeat.test.ts
 @@ -0,0 +1,37 @@
 +import { expect } from "bun:test"
 +import { Effect } from "effect"
@@ -4498,11 +4563,11 @@ index 0000000000000000000000000000000000000000..428e383d5121a8aa27db832794e82efa
 +    fixture.opencode.expectExit(cleared, 0, "heartbeat clear")
 +    expect(JSON.parse(cleared.stdout.trim())).toEqual({ cleared: true })
 +  }), 60_000)
-diff --git c/packages/opencode/test/cli/positronic-journal-integration.test.ts i/packages/opencode/test/cli/positronic-journal-integration.test.ts
+diff --git a/packages/opencode/test/cli/positronic-journal-integration.test.ts b/packages/opencode/test/cli/positronic-journal-integration.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4cbcc477bc26efbd35756fbdb93efb0e762f8b74
 --- /dev/null
-+++ i/packages/opencode/test/cli/positronic-journal-integration.test.ts
++++ b/packages/opencode/test/cli/positronic-journal-integration.test.ts
 @@ -0,0 +1,287 @@
 +import { expect } from "bun:test"
 +import { Database } from "bun:sqlite"
@@ -4791,11 +4856,11 @@ index 0000000000000000000000000000000000000000..4cbcc477bc26efbd35756fbdb93efb0e
 +    }),
 +  120000,
 +)
-diff --git c/packages/opencode/test/cli/positronic-journal-maintenance.test.ts i/packages/opencode/test/cli/positronic-journal-maintenance.test.ts
+diff --git a/packages/opencode/test/cli/positronic-journal-maintenance.test.ts b/packages/opencode/test/cli/positronic-journal-maintenance.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f48792dd4c0a45f222ecf2335c56fb3166256652
 --- /dev/null
-+++ i/packages/opencode/test/cli/positronic-journal-maintenance.test.ts
++++ b/packages/opencode/test/cli/positronic-journal-maintenance.test.ts
 @@ -0,0 +1,56 @@
 +import { expect } from "bun:test"
 +import { join } from "node:path"
@@ -4853,11 +4918,11 @@ index 0000000000000000000000000000000000000000..f48792dd4c0a45f222ecf2335c56fb31
 +    preservedDefinition: true, notDue: "skipped", nextDuePersisted: true, retracted: true, heartbeatStatus: "succeeded" })
 +  expect(JSON.stringify(yield* fixture.llm.hits)).not.toContain("SECRET_MAINTENANCE")
 +}), 60_000)
-diff --git c/packages/opencode/test/cli/positronic-journal.test.ts i/packages/opencode/test/cli/positronic-journal.test.ts
+diff --git a/packages/opencode/test/cli/positronic-journal.test.ts b/packages/opencode/test/cli/positronic-journal.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..05ea408a20a696c15a2564164a30f331a58989d3
 --- /dev/null
-+++ i/packages/opencode/test/cli/positronic-journal.test.ts
++++ b/packages/opencode/test/cli/positronic-journal.test.ts
 @@ -0,0 +1,117 @@
 +import { expect } from "bun:test"
 +import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -4976,11 +5041,11 @@ index 0000000000000000000000000000000000000000..05ea408a20a696c15a2564164a30f331
 +    }),
 +  30_000,
 +)
-diff --git c/packages/opencode/test/cli/positronic-memory-cli.test.ts i/packages/opencode/test/cli/positronic-memory-cli.test.ts
+diff --git a/packages/opencode/test/cli/positronic-memory-cli.test.ts b/packages/opencode/test/cli/positronic-memory-cli.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1cde9b28c9668b58bb15961713772a893476f1e8
 --- /dev/null
-+++ i/packages/opencode/test/cli/positronic-memory-cli.test.ts
++++ b/packages/opencode/test/cli/positronic-memory-cli.test.ts
 @@ -0,0 +1,134 @@
 +import { describe, expect } from "bun:test"
 +import { Effect } from "effect"
@@ -5116,11 +5181,11 @@ index 0000000000000000000000000000000000000000..1cde9b28c9668b58bb15961713772a89
 +      60000,
 +    )
 +  })
-diff --git c/packages/opencode/test/cli/positronic-projects-cli.test.ts i/packages/opencode/test/cli/positronic-projects-cli.test.ts
+diff --git a/packages/opencode/test/cli/positronic-projects-cli.test.ts b/packages/opencode/test/cli/positronic-projects-cli.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..574ac94725d12cdca98a3edceac3475d94bbdcd1
 --- /dev/null
-+++ i/packages/opencode/test/cli/positronic-projects-cli.test.ts
++++ b/packages/opencode/test/cli/positronic-projects-cli.test.ts
 @@ -0,0 +1,113 @@
 +import { describe, expect } from "bun:test"
 +import { Effect } from "effect"
@@ -5235,11 +5300,11 @@ index 0000000000000000000000000000000000000000..574ac94725d12cdca98a3edceac3475d
 +    30000,
 +  )
 +})
-diff --git c/packages/opencode/test/cli/positronic-skill-cli.test.ts i/packages/opencode/test/cli/positronic-skill-cli.test.ts
+diff --git a/packages/opencode/test/cli/positronic-skill-cli.test.ts b/packages/opencode/test/cli/positronic-skill-cli.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c8fac6dac4dbd3d274d598fa1affc3a69e9ec72e
 --- /dev/null
-+++ i/packages/opencode/test/cli/positronic-skill-cli.test.ts
++++ b/packages/opencode/test/cli/positronic-skill-cli.test.ts
 @@ -0,0 +1,417 @@
 +/**
 + * End-to-end CLI tests for the `skill` and `skill-workshop` subcommands.
@@ -5658,11 +5723,11 @@ index 0000000000000000000000000000000000000000..c8fac6dac4dbd3d274d598fa1affc3a6
 +    }),
 +  )
 +})
-diff --git c/packages/opencode/test/cli/tui/worker.test.ts i/packages/opencode/test/cli/tui/worker.test.ts
+diff --git a/packages/opencode/test/cli/tui/worker.test.ts b/packages/opencode/test/cli/tui/worker.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b62eb33f9732f86ce752854c4e03852f7f6f9fef
 --- /dev/null
-+++ i/packages/opencode/test/cli/tui/worker.test.ts
++++ b/packages/opencode/test/cli/tui/worker.test.ts
 @@ -0,0 +1,188 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect, Schema } from "effect"
@@ -5852,11 +5917,11 @@ index 0000000000000000000000000000000000000000..b62eb33f9732f86ce752854c4e03852f
 +    30_000,
 +  )
 +})
-diff --git c/packages/opencode/test/command/journal.test.ts i/packages/opencode/test/command/journal.test.ts
+diff --git a/packages/opencode/test/command/journal.test.ts b/packages/opencode/test/command/journal.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..66a2fd45998eb3eb92dd06236ce86f08f1853478
 --- /dev/null
-+++ i/packages/opencode/test/command/journal.test.ts
++++ b/packages/opencode/test/command/journal.test.ts
 @@ -0,0 +1,132 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"

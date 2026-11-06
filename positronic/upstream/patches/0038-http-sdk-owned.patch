@@ -1,8 +1,8 @@
-diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts
+diff --git a/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts b/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e1638207df291df1a601ad2993015dbae258ad05
 --- /dev/null
-+++ i/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts
++++ b/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts
 @@ -0,0 +1,69 @@
 +import { Schema } from "effect"
 +import { HttpApiEndpoint, OpenApi } from "effect/unstable/httpapi"
@@ -73,11 +73,11 @@ index 0000000000000000000000000000000000000000..e1638207df291df1a601ad2993015dba
 +    }),
 +  ),
 +] as const
-diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts
+diff --git a/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts b/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c42b3aafaf4f421f7e504eed8a5385e949fc35fe
 --- /dev/null
-+++ i/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts
++++ b/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts
 @@ -0,0 +1,268 @@
 +import { Schema } from "effect"
 +import { HttpApiEndpoint, OpenApi } from "effect/unstable/httpapi"
@@ -347,11 +347,11 @@ index 0000000000000000000000000000000000000000..c42b3aafaf4f421f7e504eed8a5385e9
 +    }),
 +  ),
 +] as const
-diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts
+diff --git a/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts b/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569cf8968f4d
 --- /dev/null
-+++ i/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts
++++ b/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts
 @@ -0,0 +1,268 @@
 +import { Schema } from "effect"
 +import { HttpApiEndpoint, OpenApi } from "effect/unstable/httpapi"
@@ -621,11 +621,11 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +    }),
 +  ),
 +] as const
-diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
+diff --git a/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts b/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e54aa15dafe6b23aa95fcbe6f1d6bd336ca2fe2b
 --- /dev/null
-+++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
++++ b/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 @@ -0,0 +1,1516 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
@@ -2143,11 +2143,11 @@ index 0000000000000000000000000000000000000000..e54aa15dafe6b23aa95fcbe6f1d6bd33
 +  )
 +
 +export const Positronic = { PositronicPaths } as const
-diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts
+diff --git a/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts b/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a1696ecec19f6e0fcc2ce0c51d5001ddb063e00f
 --- /dev/null
-+++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts
++++ b/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts
 @@ -0,0 +1,123 @@
 +import { IncomingMessage } from "node:http"
 +import { NodeStream } from "@effect/platform-node"
@@ -2272,11 +2272,11 @@ index 0000000000000000000000000000000000000000..a1696ecec19f6e0fcc2ce0c51d5001dd
 +    )
 +  })
 +}
-diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts
+diff --git a/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts b/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b348e5bce22
 --- /dev/null
-+++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts
++++ b/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts
 @@ -0,0 +1,110 @@
 +import { Effect, Schema } from "effect"
 +import { Note } from "@positronic/journal"
@@ -2388,11 +2388,11 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +      access.reconcile(ctx.params.keyOrName, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
 +  }
 +}
-diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
+diff --git a/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts b/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d0d0a99a76041ecf0a1406d5d11b21959af7e384
 --- /dev/null
-+++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
++++ b/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 @@ -0,0 +1,1618 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
@@ -4012,11 +4012,11 @@ index 0000000000000000000000000000000000000000..d0d0a99a76041ecf0a1406d5d11b2195
 +      .handle("tokenList", tokenList)
 +  }),
 +)
-diff --git c/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts i/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts
+diff --git a/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts b/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..8b6d0e27e155cdaf5eb79d02fde621a8a472b4c5
 --- /dev/null
-+++ i/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts
++++ b/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts
 @@ -0,0 +1,39 @@
 +import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 +import type { ManagedServers } from "@positronic/mcp-docker/managed"
@@ -4057,11 +4057,11 @@ index 0000000000000000000000000000000000000000..8b6d0e27e155cdaf5eb79d02fde621a8
 +  if (!cleanup) return { tools: [], error: "MCP cleanup-pending; inspect private execution records before retrying." }
 +  return result
 +}
-diff --git c/packages/opencode/test/server/httpapi-mcp-redaction.test.ts i/packages/opencode/test/server/httpapi-mcp-redaction.test.ts
+diff --git a/packages/opencode/test/server/httpapi-mcp-redaction.test.ts b/packages/opencode/test/server/httpapi-mcp-redaction.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..eed520f8f4bc1ba95d474d94ca88bd1f6619037e
 --- /dev/null
-+++ i/packages/opencode/test/server/httpapi-mcp-redaction.test.ts
++++ b/packages/opencode/test/server/httpapi-mcp-redaction.test.ts
 @@ -0,0 +1,72 @@
 +import { afterEach, expect, test } from "bun:test"
 +import { mkdir } from "node:fs/promises"
@@ -4135,11 +4135,11 @@ index 0000000000000000000000000000000000000000..eed520f8f4bc1ba95d474d94ca88bd1f
 +    await server.dispose()
 +  }
 +})
-diff --git c/packages/opencode/test/server/httpapi-positronic-goal.test.ts i/packages/opencode/test/server/httpapi-positronic-goal.test.ts
+diff --git a/packages/opencode/test/server/httpapi-positronic-goal.test.ts b/packages/opencode/test/server/httpapi-positronic-goal.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..80780635dcb5bd7504b54d711847f8b23a82381a
 --- /dev/null
-+++ i/packages/opencode/test/server/httpapi-positronic-goal.test.ts
++++ b/packages/opencode/test/server/httpapi-positronic-goal.test.ts
 @@ -0,0 +1,623 @@
 +/**
 + * Goal HTTP integration tests.
@@ -4764,11 +4764,11 @@ index 0000000000000000000000000000000000000000..80780635dcb5bd7504b54d711847f8b2
 +    60_000,
 +  )
 +})
-diff --git c/packages/opencode/test/server/httpapi-positronic-harness.test.ts i/packages/opencode/test/server/httpapi-positronic-harness.test.ts
+diff --git a/packages/opencode/test/server/httpapi-positronic-harness.test.ts b/packages/opencode/test/server/httpapi-positronic-harness.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d98190273473e29e2c8ddbe8325b3e2f8b4b1818
 --- /dev/null
-+++ i/packages/opencode/test/server/httpapi-positronic-harness.test.ts
++++ b/packages/opencode/test/server/httpapi-positronic-harness.test.ts
 @@ -0,0 +1,256 @@
 +import { describe, expect } from "bun:test"
 +import { CrossSpawnSpawner } from "@positronic/opencode-core/cross-spawn-spawner"
@@ -5026,11 +5026,11 @@ index 0000000000000000000000000000000000000000..d98190273473e29e2c8ddbe8325b3e2f
 +    }),
 +  )
 +})
-diff --git c/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts i/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts
+diff --git a/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts b/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a38f9a0fdcfef6b1412e6bd40ab3dbfeb9d2c7ac
 --- /dev/null
-+++ i/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts
++++ b/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts
 @@ -0,0 +1,67 @@
 +import { afterEach, expect, test } from "bun:test"
 +import { Context } from "effect"
@@ -5099,11 +5099,11 @@ index 0000000000000000000000000000000000000000..a38f9a0fdcfef6b1412e6bd40ab3dbfe
 +  expect(clear.status).toBe(200)
 +  expect((await clear.json()) as unknown).toEqual({ cleared: true })
 +})
-diff --git c/packages/opencode/test/server/httpapi-positronic-journal.test.ts i/packages/opencode/test/server/httpapi-positronic-journal.test.ts
+diff --git a/packages/opencode/test/server/httpapi-positronic-journal.test.ts b/packages/opencode/test/server/httpapi-positronic-journal.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c6263cc221c2ce1f78f9df2ef6cb2b2f3e034d76
 --- /dev/null
-+++ i/packages/opencode/test/server/httpapi-positronic-journal.test.ts
++++ b/packages/opencode/test/server/httpapi-positronic-journal.test.ts
 @@ -0,0 +1,709 @@
 +import { NodeHttpServer } from "@effect/platform-node"
 +import { describe, expect, spyOn } from "bun:test"
@@ -5814,11 +5814,11 @@ index 0000000000000000000000000000000000000000..c6263cc221c2ce1f78f9df2ef6cb2b2f
 +    }),
 +  )
 +})
-diff --git c/packages/opencode/test/server/httpapi-positronic-mcp.test.ts i/packages/opencode/test/server/httpapi-positronic-mcp.test.ts
+diff --git a/packages/opencode/test/server/httpapi-positronic-mcp.test.ts b/packages/opencode/test/server/httpapi-positronic-mcp.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..98b7b0b80cd35491c48d16e95cd022d7b13e34b0
 --- /dev/null
-+++ i/packages/opencode/test/server/httpapi-positronic-mcp.test.ts
++++ b/packages/opencode/test/server/httpapi-positronic-mcp.test.ts
 @@ -0,0 +1,47 @@
 +import { describe, expect, test } from "bun:test"
 +import { McpSchema } from "@positronic/mcp-docker"
@@ -5867,11 +5867,11 @@ index 0000000000000000000000000000000000000000..98b7b0b80cd35491c48d16e95cd022d7
 +    expect(PositronicPaths.mcpIndexVerify).not.toContain(":id")
 +  })
 +})
-diff --git c/packages/opencode/test/server/httpapi-positronic-memory.test.ts i/packages/opencode/test/server/httpapi-positronic-memory.test.ts
+diff --git a/packages/opencode/test/server/httpapi-positronic-memory.test.ts b/packages/opencode/test/server/httpapi-positronic-memory.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ef405b4cd8170d55ca7a9f1f572dc6df2d725097
 --- /dev/null
-+++ i/packages/opencode/test/server/httpapi-positronic-memory.test.ts
++++ b/packages/opencode/test/server/httpapi-positronic-memory.test.ts
 @@ -0,0 +1,485 @@
 +import { Tool } from "../../src/tool/tool"
 +import { MessageID } from "../../src/session/schema"
@@ -6358,11 +6358,11 @@ index 0000000000000000000000000000000000000000..ef405b4cd8170d55ca7a9f1f572dc6df
 +  expect((await (await request("memory/navigator/status", undefined, token.token)).json()).graphState).toBe("published")
 +  await Effect.runPromise(tokenService.revoke(token.id))
 +}, 20000)
-diff --git c/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts i/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts
+diff --git a/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts b/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d58e109efd23529d4cd942cb88631e5b00bf2f0e
 --- /dev/null
-+++ i/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts
++++ b/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts
 @@ -0,0 +1,96 @@
 +import { afterAll, beforeAll, expect, test } from "bun:test"
 +import { spawnSync } from "node:child_process"
@@ -6460,11 +6460,11 @@ index 0000000000000000000000000000000000000000..d58e109efd23529d4cd942cb88631e5b
 +  expect(denied.status).toBe(401)
 +
 +})
-diff --git c/packages/opencode/test/server/httpapi-positronic-schedule.test.ts i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
+diff --git a/packages/opencode/test/server/httpapi-positronic-schedule.test.ts b/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7da4edb951d100c56e1593f94a42ffea731e27ab
 --- /dev/null
-+++ i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
++++ b/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
 @@ -0,0 +1,424 @@
 +import { afterEach, expect, test } from "bun:test"
 +import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -6890,11 +6890,11 @@ index 0000000000000000000000000000000000000000..7da4edb951d100c56e1593f94a42ffea
 +    expect(finalHistory.runs[0]?.events.some((event) => event.status === "blocked" && event.reasonCode === "grants-absent")).toBe(true)
 +  }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
 +}, 45_000)
-diff --git c/packages/opencode/test/server/positronic-skill.test.ts i/packages/opencode/test/server/positronic-skill.test.ts
+diff --git a/packages/opencode/test/server/positronic-skill.test.ts b/packages/opencode/test/server/positronic-skill.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7ab1f56f44bd122f836588c81e8e93becd025ab9
 --- /dev/null
-+++ i/packages/opencode/test/server/positronic-skill.test.ts
++++ b/packages/opencode/test/server/positronic-skill.test.ts
 @@ -0,0 +1,735 @@
 +/**
 + * Integration tests for the 7 new positronic skill HTTP endpoints.
