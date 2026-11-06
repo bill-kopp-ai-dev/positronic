@@ -149,9 +149,9 @@ for the qualified artifact, private deployment and outstanding decisions.
 ## Host VCS publication (0031)
 
 `positronic mcp vcs` uses an independent, opt-in host grant. SSH keys stay on
-the host. This is experimental until the qualification recorded in the
+the host. The local OCI installation is qualified as recorded in the
 [0031 plan](../../positronic/docs/plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md)
-is complete. Bill approved exact internal CAS leases with independently
+(version `0.1.0-dev.a43725456da2`). Grants remain opt-in. Bill approved exact internal CAS leases with independently
 validated fast-forward and no history rewriting (D1, 2026-11-06).
 
 The host loads `POSITRONIC_EXECUTOR_VCS_POLICY_FILE` from an operator-owned

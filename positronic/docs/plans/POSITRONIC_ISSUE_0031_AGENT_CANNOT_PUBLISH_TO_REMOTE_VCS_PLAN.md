@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | --- | --- |
-| Issue | [0031 — agente OCI não consegue publicar código](../issues/0031-agent-cannot-publish-to-remote-vcs.md) |
-| Estado | **Em execução: D1 aprovada; testes de publicação/CAS passaram; qualificação OCI e implantação em preparação** |
+| Issue | [0031 — agente OCI não consegue publicar código](../issues/closed/0031-agent-cannot-publish-to-remote-vcs.md) |
+| Estado | **Concluído — C1–C9 atendidos; issue 0031 resolvida e implantação OCI verificada** |
 | Owner e único decisor | Bill Kopp |
 | Atualizado em | 2026-11-06 |
 | Base analisada | `535cdc74e79ff307ffa5d6e5683c64f8bf92d6a2`, checkout inicialmente limpo |
@@ -323,23 +323,23 @@ ficam no registro de execução abaixo.
 
 ## 6. Critérios de conclusão
 
-- [ ] C1 — Agente OCI publica commits existentes por operação tipada host,
+- [x] C1 — Agente OCI publica commits existentes por operação tipada host,
       sem intervenção por push dentro do grant já configurado.
-- [ ] C2 — Credenciais e execução de código do projeto ficam separadas;
+- [x] C2 — Credenciais e execução de código do projeto ficam separadas;
       nenhum secret atravessa mounts, protocolo, recibos ou logs públicos.
-- [ ] C3 — Destino/ref vêm da policy; nenhuma entrada livre de shell/argv,
+- [x] C3 — Destino/ref vêm da policy; nenhuma entrada livre de shell/argv,
       force/reescrita, tag, exclusão ou criação de ref pelo cliente.
-- [ ] C4 — Recibo terminal imutável liga intenção, faixa de commits, ator,
+- [x] C4 — Recibo terminal imutável liga intenção, faixa de commits, ator,
       policy, OIDs e timestamps; espelho de auditoria é reconciliável.
-- [ ] C5 — Retry exato é idempotente e falhas têm recuperação específica;
+- [x] C5 — Retry exato é idempotente e falhas têm recuperação específica;
       manutenção humana de credenciais é declarada quando indispensável.
-- [ ] C6 — CAS é comprovado contra escritor externo; FF e proibição de
+- [x] C6 — CAS é comprovado contra escritor externo; FF e proibição de
       reescrita permanecem obrigatórios. D1 resolvida sem ambiguidade.
-- [ ] C7 — Crash/resposta perdida não geram push automático nem atribuição
+- [x] C7 — Crash/resposta perdida não geram push automático nem atribuição
       falsa; estado já satisfeito e resultado incerto são explícitos.
-- [ ] C8 — Status/dry-run refletem observação real, limites e defasagem;
+- [x] C8 — Status/dry-run refletem observação real, limites e defasagem;
       checks existentes continuam exigidos para o OID publicado.
-- [ ] C9 — ADR 0054, capabilities geradas, catálogo e instruções refletem a
+- [x] C9 — ADR 0054, capabilities geradas, catálogo e instruções refletem a
       implementação; testes locais passam e smoke real em branch de teste
       é registrado antes de fechar a issue.
 
@@ -511,3 +511,93 @@ Não houve publicação pela API nessa tentativa. A correção separa o prazo
 VCS autenticado (dry-run 1 h, demais operações 60 s) da admissão do cabeçalho.
 Uma regressão com relógio/socket reais mantém a resposta por mais de 10 s.
 A candidata corrigida será reconstruída; a primeira imagem não será promovida.
+
+## 11. Encerramento e implantação verificada — 2026-11-06
+
+**C1–C9 atendidos.** A autorização de Bill e D1 estão em §10. As etapas
+P0–P5 foram concluídas; os estados pendentes anteriores são histórico da
+execução. A renovação de credenciais continua sendo responsabilidade do
+operador quando necessária; não há promessa de renovação automática.
+
+### Artefato implantado
+
+| Identidade | Valor |
+| --- | --- |
+| Fonte do build | `a43725456da2` (commit de correção após `2dc1debbab09`) |
+| Versão instalada | `0.1.0-dev.a43725456da2` |
+| Imagem OCI | `sha256:7a2aa8a9ee49fee03dc7cefa83dbd20a94890cceb80065ee3872db20104a6e21` |
+| Executor extraído da mesma imagem | SHA-256 `174849a493ad53b2141c454b17a0a40135f98bdab5bc504b8fc83b644304d77d` |
+| Build | `/tmp/positronic-0031-build-final`; registro/log/inspect copiados para `~/.local/share/positronic/docker-candidate/real-fa4c69797ff0/evidence/` |
+| Backup anterior à promoção | `~/.local/share/positronic/docker-candidate/real-fa4c69797ff0/backups/issue-0031-release-20261106T130705Z` |
+
+A regressão de socket passou: admissão do cabeçalho continua em 10 s, VCS
+autenticado tem seu prazo e a conexão volta a consumir EOF após a resposta,
+sem reter sockets pausados até o timeout. **20 testes / 101 assertions**
+passaram no Bun 1.3.14, incluindo essa espera real de mais de 10 s. Typechecks
+MCP/OpenCode passaram; o wrapper também confirmou os 22 pacotes. CLI/help,
+capabilities geradas e catálogo preservam os resultados válidos do delta.
+
+### Qualificação real por OCI sem rede e sem credenciais Git
+
+O CLI da candidata executou com `--network none`, rootfs read-only, UID do
+operador, capabilities removidas e apenas HOME de teste e ponte privada
+montados. O executor host usou a chave SSH existente, fora do container.
+
+- Branch exclusiva `vcs-smoke-20261106`, criada previamente no remoto a partir
+  de `535cdc74e79ff307ffa5d6e5683c64f8bf92d6a2`; três commits vazios de teste
+  não alteraram refs, índice ou worktree local do produto.
+- Capabilities, status e dry-run completos passaram. Publicado por FF o commit
+  `2c0a1ce446f4ab461cc6c0e338a695258e3562d8`.
+- Job `6c62426d62e2164c252aac6e8c4d7b89cac8dab016bf1392e4a79ded8af8295f`,
+  recibo SHA-256 `c34a4ce39adacecfbe50bf13488f3f5b7cac1ff5e754c10b0c1e01dd9c28fa30`.
+  Retry exato e reinício real do executor preservaram ID e hash do recibo.
+  Audit host contém o mesmo ID/hash.
+- Main foi recusada pelo grant isolado, que permitia somente a branch de teste.
+- Segundo pedido pretendia publicar `7450d1577c353c643a9335286b7d05b96831c472`.
+  Após observar o OID esperado e durante checks, outro escritor publicou
+  `0b6a0ed04c390f5a12c56e244f70ab051cde98a2`, ainda ancestral do target.
+  Job `d295de4a25c54a671608d73d1e496184b39a9cab291ebec6bb1896b57473e289`
+  terminou com `remote-ref-changed`; releitura SSH confirmou que a ref
+  permaneceu no commit do outro escritor. O primeiro recibo não mudou.
+- Branch de teste removida pelo preparo operacional após conferir OID final;
+  recibos, auditoria e `results.json` permanecem privados em
+  `~/.local/share/positronic/issues/0031/qualification/`.
+
+### Instalação atual
+
+Antes da parada, ambas as APIs de atividade retornaram vazio e todos os seis
+MCPs estavam prontos. Backup frio preservou MCP, dados do OpenCode, configuração,
+identidade, journals, memória e demais estados, excluindo caches/ferramentas
+inalterados. HOME, projetos, config OpenCode, opt-in Journal e startup policy
+continuaram os mesmos. Apenas imagem, executor e policy VCS opt-in mudaram.
+A primeira partida da unit retornou não-zero, e o restart existente completou
+o boot; a verificação final foi executada explicitamente após ficar saudável.
+
+- `positronic --version` pelo launcher habitual: `0.1.0-dev.a43725456da2`.
+- Servidor saudável; executor e stack ativos, nativo permanece inativo.
+- Inventário comparado à baseline sem alterações; AgentMail, Calendar,
+  Deep Research, Notes, Weather e OSM conectados/prontos. Containers Nanobot
+  e Percival alheios conservaram IDs, imagens e StartedAt.
+- Policy privada `vcs-policy.json` e estado `vcs-state` ficam ao lado da
+  implantação, fora de HOME/Projects/bridge montados. Drop-in systemd
+  `0031-vcs.conf` aponta para essa única policy.
+- Grants permanentes: projeto/repositório `alternative-positronic` e
+  projeto `weather` / repositório `percival-weather-mcp`, ambos somente
+  `refs/heads/main`. Primeiro exige o pre-push isolado; segundo foi
+  configurado explicitamente sem hook, sujeito à detecção de hook novo.
+- Status dos dois remotos pelo CLI OCI passou; main do produto permaneceu
+  em `535cdc74e79ff307ffa5d6e5683c64f8bf92d6a2`, sem publicação do código
+  do produto neste trabalho. Os commits de implementação/encerramento são locais.
+- Registro operacional privado: `evidence/issue-0031-deployment.json`,
+  build record vigente e `evidence/issue-0031-backup.json` no diretório da
+  implantação. `vcs-release-operations.py rollback` restaura imagem/executor
+  e remove o loader VCS ao voltar para versão antiga, exigindo sessões ociosas.
+  Não depende de `/tmp`, não restaura bancos implicitamente nem apaga recibos.
+
+O rollback não precisou ser acionado nesta promoção; o backup e o helper
+permanecem disponíveis. Não foi necessário reboot ou migração de HOME.
+
+Não há pendência técnica da issue 0031. Grafo ahead/behind indisponível, HTTPS,
+fontes shallow/linked worktrees, criação/exclusão de refs na API e recuperação
+de credenciais continuam fora do contrato inicial explicitado em §9. Isso
+não declara encerramento das fases gerais F5/F6 nem da issue 0030.

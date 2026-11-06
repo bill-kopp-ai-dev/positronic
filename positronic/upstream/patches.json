@@ -12076,7 +12076,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "owned",
       "path": "patches/0045-documentation-assets-owned.patch",
-      "sha256": "27a7d9456658f1f082b3321f0207f706b52fc5816dc884bf0f7a294a97ed9763",
+      "sha256": "a131f42622aedc328bf072a229c21da98424526c8cb77d41469fb16bd1063b83",
       "files": [
         {
           "path": "packages/positronic-global-agent/README.md",
@@ -12105,7 +12105,7 @@
         {
           "path": "packages/positronic-mcp-docker/README.md",
           "status": "A",
-          "sha256": "0fc244474e0bc08288486c4feb20d860f921345dcec48653fe8d6e2307be4ce2",
+          "sha256": "9c95c27b59a30fd40ee0b1d27ce25c65257dc92349447371ab3fa7728d5dda64",
           "mode": "100644"
         },
         {

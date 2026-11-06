@@ -192,6 +192,14 @@ git push origin main
 git ls-remote origin refs/heads/main
 ```
 
+No agente OCI, publicação autorizada usa `positronic mcp vcs`: consultar
+`capabilities` e `status`, fixar OIDs completos, submeter `publish` com
+`--project`, `--repository`, `--branch`, `--expected-remote`, `--commit`,
+`--session` e `--request-id` estável. Retry reutiliza o mesmo pedido e recibo;
+resultado incerto exige reconciliação. Chaves SSH permanecem no host. O
+[plano 0031](./docs/plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md)
+registra os grants e a qualificação, sem autorizar publicação não solicitada.
+
 Conferir o SHA remoto após push. O branch `fork-tracking-main` preserva
 histórico anterior; não recebe novas alterações do monorepo. Não fazer push
 de commits do produto para esse branch. O histórico original é alcançável

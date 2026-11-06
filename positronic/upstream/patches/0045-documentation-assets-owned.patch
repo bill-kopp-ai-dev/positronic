@@ -511,7 +511,7 @@ index 0000000000000000000000000000000000000000..e0b994db164f4b6a1b84881a2ecb3c48
 +isolated temporary HOME; enabling production remains an operator action.
 diff --git a/packages/positronic-mcp-docker/README.md b/packages/positronic-mcp-docker/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..1a79d4dea8d5aa0ef3c63c061a8f51d4c069eb4b
+index 0000000000000000000000000000000000000000..af443d6502fc87d68a1b874282ace0bffe2ccb78
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/README.md
 @@ -0,0 +1,248 @@
@@ -666,9 +666,9 @@ index 0000000000000000000000000000000000000000..1a79d4dea8d5aa0ef3c63c061a8f51d4
 +## Host VCS publication (0031)
 +
 +`positronic mcp vcs` uses an independent, opt-in host grant. SSH keys stay on
-+the host. This is experimental until the qualification recorded in the
++the host. The local OCI installation is qualified as recorded in the
 +[0031 plan](../../positronic/docs/plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md)
-+is complete. Bill approved exact internal CAS leases with independently
++(version `0.1.0-dev.a43725456da2`). Grants remain opt-in. Bill approved exact internal CAS leases with independently
 +validated fast-forward and no history rewriting (D1, 2026-11-06).
 +
 +The host loads `POSITRONIC_EXECUTOR_VCS_POLICY_FILE` from an operator-owned
