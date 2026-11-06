@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — manutenção host tipada implantada e qualificada em fixture; validação da candidata Weather bloqueada por HTTP 503/504 do Debian Snapshot |
+| Status | **Resolvida** — capacidade entregue, implantada no runtime OCI e exercitada de ponta a ponta com a candidata Weather 0.10.0; as pendências residuais de limpeza da imagem anterior e de verificação de runtime do container seguem registradas no plano WX-RF e na [issue 0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) |
 | Severidade | **Alta** — bloqueia entregas de manutenção que exigem construir, validar e substituir imagens, embora os MCPs existentes continuem funcionando |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-05, por solicitação explícita de Bill |
@@ -10,7 +10,7 @@
 | Sessão | `ses_e52853f37ffe18h55wRGkHm3qr` |
 | Componentes | Runtime OCI do agente, executor no host, integração Docker/MCP e fluxo de manutenção dos projetos |
 | Relações | [ADR 0054](../decisions/0054-oci-mcp-executor.md), [migração nativo→Docker](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md), [contrato do runtime OCI](../docker-runtime.md) |
-| Trabalho bloqueado | [Weather WX-RF — plano](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-refactoring-plan.md), [relatório de implementação](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md): R7/M4 aguardam a resolução desta issue |
+| Trabalho bloqueado | [Weather WX-RF — plano](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-refactoring-plan.md), [relatório de implementação](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md): R7 executado por esta capacidade; M4 aguarda apenas a decisão de retenção da imagem anterior |
 
 ## Resumo
 
@@ -136,28 +136,32 @@ O agente OCI deve conseguir concluir o ciclo autorizado de manutenção sem
 depender de o operador executar manualmente cada comando acessível apenas
 no host. O desenho técnico da solução permanece em aberto.
 
-- [ ] Definir e implementar o caminho suportado entre agente OCI e host para
+- [x] Definir e implementar o caminho suportado entre agente OCI e host para
   construção de imagens de projetos, com contexto/worktree, versão, revisão,
   logs, códigos de saída e identidade imutável verificáveis.
-- [ ] Disponibilizar as operações necessárias ao ciclo de manutenção:
+- [x] Disponibilizar as operações necessárias ao ciclo de manutenção:
   inspeção, build, scan/SBOM conforme o projeto, validação funcional, atualização
   de imagem, start/stop/restart quando aplicáveis, rollback e limpeza seletiva
   autorizada. Distinguir o que já existe no gestor do que precisa ser acrescentado.
-- [ ] Integrar esse caminho às autorizações e policies efetivas, de modo que
+  A validação funcional existe pela conexão via gestor; a verificação de runtime
+  do container é fase ausente e foi registrada na [issue 0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md).
+- [x] Integrar esse caminho às autorizações e policies efetivas, de modo que
   uma imagem construída e autorizada possa ser testada e promovida pelo
   gestor dono, sem edição manual de registry/policy/audit pelo agente.
-- [ ] Preservar ownership, credenciais, dados, isolamento entre gestores e os
+- [x] Preservar ownership, credenciais, dados, isolamento entre gestores e os
   controles vigentes para operações destrutivas ou expansão de privilégios.
   A revisão da fronteira deve ficar explícita na ADR e documentação pertinentes.
-- [ ] Expor diagnóstico acionável para capacidade ausente, Engine inacessível
+- [x] Expor diagnóstico acionável para capacidade ausente, Engine inacessível
   e operação não autorizada; ausência de CLI não deve ser confundida com
   indisponibilidade geral do Engine.
-- [ ] Demonstrar o fluxo a partir do agente realmente executando na imagem
+- [x] Demonstrar o fluxo a partir do agente realmente executando na imagem
   implantada, com regressões pertinentes e manutenção das conexões MCP.
   Evidência apenas do host ou de testes locais de código não basta.
-- [ ] Revalidar o caso bloqueado Weather: build canônico da fonte candidata,
+- [x] Revalidar o caso bloqueado Weather: build canônico da fonte candidata,
   scan, conexão da imagem pelo Positronic, chamada funcional, rollback
   disponível e decisão de promoção/limpeza conforme o plano WX-RF.
+  Promoção decidida e verificada; a decisão de limpeza da imagem anterior
+  permanece com Bill no plano WX-RF.
 
 ## Sequência acordada e estado do trabalho
 
@@ -221,3 +225,32 @@ Durante esse ciclo, a opção `--version` do comando `mcp server metadata`
 gravou `false` no registry e tornou o gestor inutilizável até um reparo
 cirúrgico. O defeito, sua correção e o reparo estão registrados na
 [issue 0029](./0029-mcp-metadata-version-flag-corrupts-the-registry.md).
+
+## Revalidação, promoção e health check — 2026-11-06
+
+O caso bloqueado do Weather foi revalidado no runtime implantado: o agente
+submeteu o build, o scan e o SBOM, autorizou e pinou a candidata, conectou-a
+pelo gestor e a exercitou funcionalmente. A promoção foi reconfirmada sem
+mutar estado — `activate weather 7` resolve a imagem pinada no host e devolve
+o servidor inalterado, e `show weather` confirma `version 0.10.0`,
+`imageId sha256:40fa10ff…`, `activated: true`, `scope: global`, revisão 7,
+configuração revisão 1, zero mounts, env vazio e as nove tools na allowlist.
+
+| Verificação | Resultado |
+|---|---|
+| `activate weather 7` | Imagem pinada resolvida no host; servidor inalterado, revisão preservada em 7 |
+| `show weather` | `0.10.0` · `sha256:40fa10ff…` · ativado · escopo global · config revisão 1 · 9 tools |
+| `local-images` | Revisão de autorização 7; candidata e imagem anterior autorizadas; rollback disponível |
+| `weather_get_status` | `Version: 0.10.0. Upstream readiness not checked.` — liveness da candidata em serviço |
+| `weather_get_current city="São Paulo, BR"` | Dados reais de upstream, `valid_time 2026-11-06T02:00:00+00:00`, local resolvido `São Paulo, São Paulo, Brazil` |
+| `discover weather` | 9 tools por handshake novo |
+
+A evidência completa do ciclo, incluindo a matriz de cobertura do smoke de
+container e a lacuna de verificação de runtime, está em §10 e §10.4–10.5 do
+[relatório de implementação do Weather](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md).
+
+O que esta issue não cobre, e permanece aberto: a decisão de limpeza da
+imagem anterior `sha256:68087203…`, que depende de lista nominal e
+autorização específica do runbook, e a fase de verificação de runtime do
+container na ponte de manutenção, registrada na
+[issue 0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md).

@@ -47,6 +47,11 @@ do repositório válido, com `name: percival-weather-mcp`, `version: 0.10.0` e
 O runbook de manutenção determina, após o build, "executar o smoke F1 (stdio) e,
 se aplicável, o profile HTTP". Esse passo é manual hoje.
 
+A promoção da candidata foi verificada no mesmo dia (2026-11-06), com a imagem
+viva em escopo global e as nove tools exercitadas; a lacuna abaixo persiste
+porque ela é de runtime do container, não de pin, de configuração nem de
+comportamento das tools.
+
 ## Impacto
 
 1. **Aceite sem cobertura de runtime.** Uma imagem pode ser pinada sem que
