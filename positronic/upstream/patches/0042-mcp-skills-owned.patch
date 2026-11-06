@@ -521,6 +521,834 @@ index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d
 +}
 +
 +export * as McpRequest from "./request"
+diff --git a/packages/opencode/src/positronic/runtime/access.ts b/packages/opencode/src/positronic/runtime/access.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6ca60baaa81c587e32a921c279eb50cd36318ea
+--- /dev/null
++++ b/packages/opencode/src/positronic/runtime/access.ts
+@@ -0,0 +1,542 @@
++import { Context, Effect, Layer, Option, Schema } from "effect"
++import { makeGlobalNode } from "@positronic/runtime/app-node"
++import { Policy } from "@positronic/policy-hierarchy"
++import { RuntimeClient } from "@positronic/mcp-docker/runtime-client"
++import { VcsSchema } from "@positronic/mcp-docker/vcs-schema"
++import { Projects } from "@positronic/projects"
++import { FSUtil } from "@positronic/opencode-core/fs-util"
++import { RuntimeContracts } from "./contracts"
++import { ScheduleAuthorization } from "@/schedule/authorization-context"
++
++export * as RuntimeAccess from "./access"
++
++export interface Actor {
++  sessionID: string
++  directory: string
++  rules: readonly Policy.Rule[]
++  messageID?: string
++  callID?: string
++  calls?: readonly RuntimeContracts.Call[]
++  signal?: AbortSignal
++  ask?: (
++    permission: string,
++    patterns: string[],
++    directory: string,
++    decision: "allow" | "ask",
++  ) => Effect.Effect<void, AccessError>
++}
++export class AccessError extends Schema.TaggedErrorClass<AccessError>()("RuntimeAccessError", {
++  code: Schema.String,
++  requestId: Schema.optional(Schema.String),
++}) {}
++const fail = (code: string, requestId?: string) => new AccessError({ code, requestId })
++const JobID = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))
++const VcsReceipt = Schema.Struct({
++  id: JobID,
++  input: VcsSchema.Publish,
++  state: Schema.Literals([
++    "admitted",
++    "validating",
++    "publishing",
++    "succeeded",
++    "failed",
++    "uncertain",
++    "already-satisfied",
++  ]),
++  createdAt: Schema.String,
++  finishedAt: Schema.optional(Schema.String),
++  code: Schema.optional(Schema.Literals(VcsSchema.Codes)),
++  observedBefore: Schema.optional(VcsSchema.Oid),
++  observedAfter: Schema.optional(VcsSchema.Oid),
++  checksSha256: Schema.optional(Schema.String),
++  receiptSha256: Schema.optional(Schema.String),
++})
++
++export function make(
++  authorize: Policy.Interface["authorize"],
++  projectDirectory: (project: string, alternative?: string) => Effect.Effect<string | undefined>,
++) {
++  const discover = RuntimeClient.discovery()
++  const directoryFor = (actor: Actor, name: RuntimeContracts.Name, target: string) =>
++    Effect.gen(function* () {
++      if (target === "*") return actor.directory
++      const [project, repository] = target.split("/")
++      if (name.startsWith("vcs_")) return yield* projectDirectory(project, repository)
++      const state = yield* Effect.promise(() => discover(actor.directory))
++      const root =
++        state.images.state === "available"
++          ? state.images.grants.recipes.find((recipe) => recipe.project === project && recipe.recipe === repository)
++              ?.agentRoot
++          : undefined
++      return yield* projectDirectory(project, root)
++    })
++  const decision = (actor: Actor, name: RuntimeContracts.Name, permission: string, pattern: string, target: string) =>
++    Effect.gen(function* () {
++      const directory = yield* directoryFor(actor, name, target)
++      if (!directory) return "deny" as const
++      const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
++      return yield* authorize({
++        permission,
++        pattern,
++        projectPath: schedule?.projectPath ?? directory,
++        sessionID: actor.sessionID,
++        ...(actor.callID ? { callID: actor.callID } : {}),
++        inheritedRules: actor.rules,
++        ...(schedule
++          ? {
++              scheduleID: schedule.scheduleID,
++              scheduleRunID: schedule.runID,
++              scheduleRules: schedule.grants.map((grant) => ({
++                permission: grant.permission,
++                pattern: grant.pattern,
++                action: "allow" as const,
++              })),
++            }
++          : {}),
++      }).pipe(
++        Effect.map((result) => result.action),
++        Effect.catch(() => Effect.succeed("deny" as const)),
++      )
++    })
++
++  // Canonical CLI resources retain the existing shell policy boundary. No command is executed.
++  const checks = (name: RuntimeContracts.Name, target: string, action?: string, shell?: readonly string[]) => [
++    { permission: name, pattern: target },
++    ...(shell
++      ? shell.map((pattern) => ({ permission: "bash", pattern }))
++      : name === "runtime_capabilities"
++        ? []
++        : [
++            {
++              permission: "bash",
++              pattern: `positronic mcp ${name.startsWith("vcs_") ? "vcs" : "maintenance"} ${
++                action ??
++                {
++                  vcs_status: "status",
++                  vcs_publish: "publish",
++                  vcs_operation: "status",
++                  image_build: "submit",
++                  image_job: "status",
++                  image_authorize: "authorize",
++                  image_remove: "remove",
++                }[name]
++              } --project ${target.split("/")[0]} ${
++                name.startsWith("vcs_")
++                  ? `--repository ${target.split("/")[1]} --branch ${target.split("/").slice(2).join("/")}`
++                  : `--recipe ${target.split("/")[1]}`
++              }`,
++            },
++          ]),
++  ]
++  const allowed = (actor: Actor, name: RuntimeContracts.Name, target: string, action?: string) =>
++    Effect.gen(function* () {
++      const entries = checks(name, target, action)
++      const states = yield* Effect.forEach(entries, (check) =>
++        decision(actor, name, check.permission, check.pattern, target),
++      )
++      const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
++      return states.includes("deny") ||
++        (schedule &&
++          states.some((state, index) => state === "ask" && entries[index]?.permission !== "bash"))
++        ? ("deny" as const)
++        : states.includes("ask")
++          ? ("ask" as const)
++          : ("allow" as const)
++    })
++  const requirePermission = (
++    actor: Actor,
++    name: RuntimeContracts.Name,
++    target: string,
++    action?: string,
++    shell?: readonly string[],
++  ) =>
++    Effect.gen(function* () {
++      for (const check of checks(name, target, action, shell)) {
++        const state = yield* decision(actor, name, check.permission, check.pattern, target)
++        const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
++        if (state === "deny" || (schedule && state === "ask" && check.permission !== "bash")) {
++          if (schedule) schedule.state.blocked = { action: "deny", permission: check.permission }
++          return yield* fail("permission-denied")
++        }
++        if (schedule && state === "ask" && check.permission === "bash") continue
++        if (!actor.ask) return yield* fail("permission-context-unavailable")
++        const directory = yield* directoryFor(actor, name, target)
++        if (!directory) return yield* fail("project-not-resolved")
++        yield* actor.ask(check.permission, [check.pattern], directory, state)
++        if (schedule) schedule.state.hadAuthorizedTool = true
++      }
++    })
++  const requests = (actor: Actor) =>
++    (actor.calls ?? []).flatMap((call) => {
++      if (call.rejected) return []
++      const command = Schema.decodeUnknownOption(RuntimeContracts.Command)({ name: call.name, input: call.input })
++      if (command._tag === "None" || (command.value.name !== "vcs_publish" && command.value.name !== "image_build"))
++        return []
++      if (command.value.input.retryOf || (command.value.name === "vcs_publish" && command.value.input.dryRun)) return []
++      return [{ ...call, command: command.value, requestId: RuntimeContracts.requestId(actor.sessionID, call) }]
++    })
++  const targetOf = (command: Extract<RuntimeContracts.Command, { name: "vcs_publish" | "image_build" }>) =>
++    command.name === "vcs_publish"
++      ? `${command.input.project}/${command.input.repository}/${command.input.ref}`
++      : `${command.input.project}/${command.input.recipe}`
++
++  const capabilities = (actor: Actor, refresh = false) =>
++    Effect.gen(function* () {
++      const state = yield* Effect.tryPromise({
++        try: () => discover(actor.directory, refresh),
++        catch: () => fail("executor-unavailable"),
++      })
++      const vcs =
++        state.vcs.state === "available"
++          ? {
++              ...state.vcs,
++              grants: {
++                ...state.vcs.grants,
++                repositories: yield* Effect.forEach(state.vcs.grants.repositories.slice(0, 24), (repo) =>
++                  Effect.gen(function* () {
++                    const refs = yield* Effect.forEach(repo.refs.slice(0, 24), (ref) =>
++                      Effect.gen(function* () {
++                        const target = `${repo.project}/${repo.repository}/${ref}`
++                        return {
++                          ref,
++                          status: yield* allowed(actor, "vcs_status", target),
++                          publish: yield* allowed(actor, "vcs_publish", target),
++                        }
++                      }),
++                    )
++                    return {
++                      project: repo.project,
++                      repository: repo.repository,
++                      refs,
++                      truncated: repo.refs.length > 24,
++                    }
++                  }),
++                ),
++                truncated: state.vcs.grants.repositories.length > 24,
++              },
++            }
++          : state.vcs
++      const images =
++        state.images.state === "available"
++          ? {
++              ...state.images,
++              grants: {
++                ...state.images.grants,
++                recipes: yield* Effect.forEach(state.images.grants.recipes.slice(0, 24), (recipe) =>
++                  Effect.gen(function* () {
++                    const target = `${recipe.project}/${recipe.recipe}`
++                    return {
++                      ...recipe,
++                      build: yield* allowed(actor, "image_build", target),
++                      authorize: yield* allowed(actor, "image_authorize", target),
++                      remove: yield* allowed(actor, "image_remove", target),
++                    }
++                  }),
++                ),
++                truncated: state.images.grants.recipes.length > 24,
++              },
++            }
++          : state.images
++      const recent = yield* Effect.forEach(requests(actor).slice(-20), (entry) =>
++        Effect.gen(function* () {
++          const permission = yield* allowed(
++            actor,
++            entry.command.name === "vcs_publish" ? "vcs_operation" : "image_job",
++            targetOf(entry.command),
++          )
++          return {
++            requestId: entry.requestId,
++            tool: entry.name,
++            target: targetOf(entry.command),
++            responseRecorded: entry.completed,
++            permission,
++            ...(permission === "deny" ? {} : { next: entry.name === "vcs_publish" ? "vcs_operation" : "image_job" }),
++          }
++        }),
++      )
++      return {
++        ...state,
++        vcs,
++        images,
++        requests: recent.filter((entry) => entry !== undefined),
++        note: "Host grants are announcements, not proof of remote/Engine health. Credentials and Engine remain on host. Recover uncertain effects by requestId; never blindly resubmit.",
++      }
++    })
++  const summary = (actor: Actor) =>
++    Effect.gen(function* () {
++      if ((yield* allowed(actor, "runtime_capabilities", "*")) === "deny") return undefined
++      const state = yield* capabilities(actor)
++      const vcs =
++        state.vcs.state === "available" &&
++        state.vcs.grants.repositories.some((repo) =>
++          repo.refs.some((ref) => ref.status !== "deny" || ref.publish !== "deny"),
++        )
++      const images =
++        state.images.state === "available" && state.images.grants.recipes.some((recipe) => recipe.build !== "deny")
++      if (!vcs && !images) return undefined
++      return `Host-mediated runtime capabilities announced: ${[vcs ? "Git publication" : "", images ? "Docker image build/scan/SBOM" : ""].filter(Boolean).join(", ")}. Consult runtime_capabilities for exact targets, permissions, availability and recovery handles. SSH credentials and Docker Engine remain on the host; missing container binaries do not establish unavailability. Use native tools for authorized operations. After lost responses inspect the earlier request; never blindly resubmit.`
++    }).pipe(
++      Effect.timeout("2 seconds"),
++      Effect.catch(() => Effect.succeed(undefined)),
++    )
++
++  const execute = (name: RuntimeContracts.Name, input: unknown, actor: Actor) =>
++    Effect.gen(function* () {
++      const invoke = <A>(operation: string, args: readonly unknown[], schema: Schema.Decoder<A>, requestId?: string) =>
++        bridgeCall(operation, args, schema, requestId, actor.signal)
++      const parsed = Schema.decodeUnknownOption(RuntimeContracts.Command)({ name, input })
++      if (parsed._tag === "None") return yield* fail("invalid-input")
++      const command = parsed.value
++      if (command.name === "runtime_capabilities") {
++        yield* requirePermission(actor, name, "*")
++        return yield* capabilities(actor, command.input.refresh)
++      }
++      const prior = requests(actor)
++      if (command.name === "vcs_status") {
++        yield* requirePermission(
++          actor,
++          name,
++          `${command.input.project}/${command.input.repository}/${command.input.ref}`,
++        )
++        return yield* invoke(
++          "vcs-observe",
++          [{ version: 1, ...command.input }],
++          Schema.Struct({
++            remoteOid: VcsSchema.Oid,
++            observedAt: Schema.String,
++            graph: Schema.Literal("unavailable"),
++            ahead: Schema.Null,
++            behind: Schema.Null,
++          }),
++        )
++      }
++      if (command.name === "vcs_publish" || command.name === "image_build") {
++        const target = targetOf(command)
++        const call = actor.calls?.find(
++          (entry) => entry.messageID === actor.messageID && entry.callID === actor.callID && entry.name === name,
++        )
++        if (!call) return yield* fail("durable-call-required")
++        const stored = Schema.decodeUnknownOption(RuntimeContracts.Command)({ name, input: call.input })
++        if (stored._tag === "None" || JSON.stringify(stored.value) !== JSON.stringify(command))
++          return yield* fail("request-conflict")
++        const state = yield* Effect.tryPromise({
++          try: () => discover(actor.directory, true),
++          catch: () => fail("executor-unavailable"),
++        })
++        const directory =
++          command.name === "image_build" && state.images.state === "available"
++            ? state.images.grants.recipes.find(
++                (recipe) => recipe.project === command.input.project && recipe.recipe === command.input.recipe,
++              )?.agentRoot
++            : actor.directory
++        if (!directory) return yield* fail("recipe-not-announced")
++        const payload = RuntimeContracts.payload(command, directory)!
++        const ownId = RuntimeContracts.requestId(actor.sessionID, call)
++        const retry = command.input.retryOf
++          ? prior.find((entry) => entry.requestId === command.input.retryOf)
++          : undefined
++        if (
++          command.input.retryOf &&
++          (!retry ||
++            retry.command.name !== command.name ||
++            JSON.stringify(RuntimeContracts.payload(retry.command, directory)) !== JSON.stringify(payload))
++        )
++          return yield* fail("request-conflict", command.input.retryOf)
++        const requestId = retry?.requestId ?? ownId
++        const job = RuntimeContracts.hash([
++          command.input.project,
++          command.name === "vcs_publish" ? command.input.repository : command.input.recipe,
++          actor.sessionID,
++          requestId,
++        ])
++        const shell =
++          command.name === "vcs_publish"
++            ? `positronic mcp vcs publish --project ${command.input.project} --repository ${command.input.repository} --branch ${command.input.ref} --expected-remote ${command.input.expectedRemoteOid} --commit ${command.input.targetOid} --session ${actor.sessionID} --request-id ${requestId}${command.input.dryRun ? " --dry-run" : ""}`
++            : `positronic mcp maintenance submit --project ${command.input.project} --recipe ${command.input.recipe} --session ${actor.sessionID} --request-id ${requestId} --directory ${quote(directory)}`
++        yield* requirePermission(actor, name, target, undefined, [shell])
++        const alias =
++          command.name === "vcs_publish"
++            ? `git push origin ${command.input.ref.slice("refs/heads/".length)}`
++            : `docker build ${quote(directory)}`
++        if ((yield* decision(actor, name, "bash", alias, target)) === "deny") return yield* fail("permission-denied")
++        const interrupted = prior.findLast((entry) => entry.requestId !== ownId && targetOf(entry.command) === target)
++        if (!retry && interrupted && !interrupted.completed && !command.input.newIntent)
++          return yield* fail("inspect-prior-request", interrupted.requestId)
++        if (!retry && interrupted) {
++          const old = interrupted.command.input
++          const id = RuntimeContracts.hash([
++            old.project,
++            "repository" in old ? old.repository : old.recipe,
++            actor.sessionID,
++            interrupted.requestId,
++          ])
++          const status =
++            interrupted.command.name === "vcs_publish"
++              ? yield* invoke("vcs-status", [id], VcsReceipt, interrupted.requestId)
++              : yield* invoke("maintenance-status", [id], RuntimeClient.ImageJob, interrupted.requestId)
++          if (!["succeeded", "failed", "cancelled", "already-satisfied"].includes(status.state))
++            return yield* fail("inspect-prior-request", interrupted.requestId)
++        }
++        if (retry)
++          return {
++            requestId,
++            resubmitted: false,
++            result:
++              command.name === "vcs_publish"
++                ? yield* invoke("vcs-status", [job], VcsReceipt, requestId)
++                : yield* invoke("maintenance-status", [job], RuntimeClient.ImageJob, requestId),
++          }
++        const request = { ...payload, sessionID: actor.sessionID, requestId }
++        if (command.name === "vcs_publish" && command.input.dryRun)
++          return {
++            requestId,
++            dryRun: true,
++            result: yield* invoke(
++              "vcs-dry-run",
++              [request],
++              Schema.Struct({
++                valid: Schema.Literal(true),
++                checksSha256: Schema.String,
++                reservesRef: Schema.Literal(false),
++                commits: Schema.Array(VcsSchema.Oid),
++              }),
++              requestId,
++            ),
++          }
++        return {
++          requestId,
++          result:
++            command.name === "vcs_publish"
++              ? yield* invoke("vcs-publish", [request], VcsReceipt, requestId)
++              : yield* invoke("maintenance-submit", [request], RuntimeClient.ImageJob, requestId),
++        }
++      }
++      const entry = prior.find((entry) => entry.requestId === command.input.requestId)
++      if (!entry || (command.name === "vcs_operation") !== (entry.command.name === "vcs_publish"))
++        return yield* fail("request-not-found")
++      const action =
++        command.name === "vcs_operation" || command.name === "image_job"
++          ? command.input.action
++          : command.name === "image_authorize"
++            ? "authorize"
++            : "remove"
++      const selection = entry.command.input
++      const id = RuntimeContracts.hash([
++        selection.project,
++        "repository" in selection ? selection.repository : selection.recipe,
++        actor.sessionID,
++        entry.requestId,
++      ])
++      yield* requirePermission(actor, name, targetOf(entry.command), action, [
++        command.name === "vcs_operation"
++          ? `positronic mcp vcs status --job ${id}${action === "reconcile" ? " --reconcile" : ""}`
++          : `positronic mcp maintenance ${action} ${id}`,
++      ])
++      if (command.name === "vcs_operation" && action === "reconcile")
++        return {
++          requestId: entry.requestId,
++          result: yield* invoke(
++            "vcs-reconcile",
++            [id],
++            Schema.Struct({
++              id: JobID,
++              attribution: Schema.String,
++              resubmitted: Schema.Literal(false),
++              safeToPublishFrom: Schema.NullOr(VcsSchema.Oid),
++            }),
++            entry.requestId,
++          ),
++        }
++      if (command.name === "image_authorize" || command.name === "image_remove")
++        return {
++          requestId: entry.requestId,
++          result:
++            command.name === "image_authorize"
++              ? yield* invoke(
++                  "maintenance-authorize",
++                  [id],
++                  Schema.Struct({ imageId: Schema.String, serverId: Schema.String }),
++                  entry.requestId,
++                )
++              : yield* invoke("maintenance-remove", [id], Schema.Struct({ removed: Schema.String }), entry.requestId),
++        }
++      return {
++        requestId: entry.requestId,
++        result:
++          command.name === "vcs_operation"
++            ? yield* invoke("vcs-status", [id], VcsReceipt, entry.requestId)
++            : yield* invoke(`maintenance-${action}`, [id], RuntimeClient.ImageJob, entry.requestId),
++      }
++    })
++  return { capabilities, summary, execute }
++}
++
++function bridgeCall<A>(
++  operation: string,
++  args: readonly unknown[],
++  schema: Schema.Decoder<A>,
++  requestId?: string,
++  signal?: AbortSignal,
++) {
++  return Effect.tryPromise({
++    try: (interruption) =>
++      RuntimeClient.call(operation, args, schema, signal ? AbortSignal.any([signal, interruption]) : interruption),
++    catch: (error) => fail(RuntimeClient.errorCode(error), requestId),
++  })
++}
++function quote(value: string) {
++  return /^[A-Za-z0-9_./-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'"
++}
++export interface Interface {
++  /**
++   * Discovers sanitized host grants, session policy and recoverable native requests without probing remote health.
++   * @capability experimental.positronic.mcp.runtime.discover
++   * @invoker agent, runtime
++   * @input authenticated Actor; refresh?: boolean
++   * @output bounded VCS/image announcements, effective permission states, timestamps and prior request handles
++   * @example yield* runtime.capabilities(actor, true)
++   * @adr 0054
++   */
++  readonly capabilities: ReturnType<typeof make>["capabilities"]
++  readonly summary: ReturnType<typeof make>["summary"]
++  /**
++   * Executes the eight native runtime tools over the existing authenticated host bridge, preserving session ownership and permissions.
++   * @capability experimental.positronic.mcp.runtime.tools
++   * @invoker agent
++   * @input strict native tool input and server-owned invocation/history Actor
++   * @output sanitized remote observation, host receipt or image job; recoverable requestId; no arbitrary argv
++   * @example yield* runtime.execute("image_job", { requestId, action: "status" }, actor)
++   * @adr 0054
++   */
++  readonly execute: ReturnType<typeof make>["execute"]
++}
++export class Service extends Context.Service<Service, Interface>()("@positronic/RuntimeAccess") {}
++const layer = Layer.effect(
++  Service,
++  Effect.gen(function* () {
++    const policy = yield* Policy.Service
++    const projects = yield* Projects.Service
++    const fs = yield* FSUtil.Service
++    return make(policy.authorize, (project, alternative) =>
++      Effect.gen(function* () {
++        yield* projects.restore()
++        const primary = yield* projects.info(project).pipe(
++          Effect.map((info) => info.projectRoot),
++          Effect.catch(() => Effect.succeed(undefined)),
++        )
++        const secondary = alternative
++          ? yield* projects.info(alternative).pipe(
++              Effect.map((info) => info.projectRoot),
++              Effect.catch(() => Effect.succeed(undefined)),
++            )
++          : undefined
++        if (primary && secondary && primary !== secondary) return undefined
++        return primary ?? secondary
++      }).pipe(
++        Effect.provideService(FSUtil.Service, fs),
++        Effect.catch(() => Effect.succeed(undefined)),
++      ),
++    )
++  }),
++)
++export const node = makeGlobalNode({ service: Service, layer, deps: [Policy.node, Projects.node, FSUtil.node] })
+diff --git a/packages/opencode/src/positronic/runtime/contracts.ts b/packages/opencode/src/positronic/runtime/contracts.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..845d9c7c1837684e4a03fd2c6e57827532c21dad
+--- /dev/null
++++ b/packages/opencode/src/positronic/runtime/contracts.ts
+@@ -0,0 +1,118 @@
++import { createHash } from "node:crypto"
++import { Schema } from "effect"
++import { VcsSchema } from "@positronic/mcp-docker/vcs-schema"
++
++export * as RuntimeContracts from "./contracts"
++
++const strict = VcsSchema.strict
++const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))
++const ID = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))
++const Retry = {
++  retryOf: Schema.optional(
++    ID.annotate({
++      description: "Prior requestId from runtime_capabilities. Recovery only: never resubmits an uncertain effect.",
++    }),
++  ),
++  newIntent: Schema.optional(
++    Schema.Boolean.annotate({
++      description:
++        "Explicitly start a distinct intent after inspecting an earlier interrupted call. Never use this to retry.",
++    }),
++  ),
++}
++export const inputs = {
++  runtime_capabilities: Schema.Struct({ refresh: Schema.optional(Schema.Boolean) }).annotate(strict),
++  vcs_status: Schema.Struct({ project: Name, repository: Name, ref: VcsSchema.Selection.fields.ref }).annotate(strict),
++  vcs_publish: Schema.Struct({
++    project: Name,
++    repository: Name,
++    ref: VcsSchema.Selection.fields.ref,
++    expectedRemoteOid: VcsSchema.Oid,
++    targetOid: VcsSchema.Oid,
++    dryRun: Schema.optional(Schema.Boolean),
++    ...Retry,
++  }).annotate(strict),
++  vcs_operation: Schema.Struct({ requestId: ID, action: Schema.Literals(["status", "reconcile"]) }).annotate(strict),
++  image_build: Schema.Struct({ project: Name, recipe: Name, ...Retry }).annotate(strict),
++  image_job: Schema.Struct({ requestId: ID, action: Schema.Literals(["status", "cancel"]) }).annotate(strict),
++  image_authorize: Schema.Struct({ requestId: ID }).annotate(strict),
++  image_remove: Schema.Struct({ requestId: ID }).annotate(strict),
++}
++export type Name = keyof typeof inputs
++export const descriptions: Record<Name, string> = {
++  runtime_capabilities:
++    "Discover this session's host-mediated Git publication and Docker image build capabilities, exact granted targets, effective permissions, and recoverable prior requests. No SSH key or Docker socket is needed inside the container. refresh bypasses the short cache. Announcements do not prove remote authentication or Engine health.",
++  vcs_status:
++    "Observe the remote OID of an existing granted Git branch. Use runtime_capabilities for project/repository/ref identifiers. Does not infer ahead/behind without a graph or publish anything.",
++  vcs_publish:
++    "Publish an existing immutable commit only when requested by the user. First observe the ref with vcs_status; supply complete expectedRemoteOid and targetOid. Host enforces checks, fast-forward and exact CAS. dryRun validates without reserving the ref. After timeout/interruption use runtime_capabilities and vcs_operation with the prior requestId; never blindly repeat or set newIntent to retry. retryOf only inspects the identical prior request.",
++  vcs_operation:
++    "Inspect or reconcile this session's earlier VCS request using requestId from runtime_capabilities or vcs_publish. Reconciliation observes the remote and never resubmits. job-not-found does not prove that a disconnected request cannot still be admitted.",
++  image_build:
++    "Submit a Docker image snapshot/build/scan/SBOM using an exact host-granted project and recipe. Directory comes from the granted recipe, not model input. Returns a requestId to inspect with image_job. No Docker CLI/socket in the container is required. After a lost response consult runtime_capabilities; retryOf only inspects and never rebuilds. Distinct builds require distinct user intent.",
++  image_job:
++    "Inspect or cancel this session's image build by requestId. Status includes immutable image identity and scan/SBOM hashes when available. Cancellation cannot undo completed effects. Interrupted jobs are not restarted automatically.",
++  image_authorize:
++    "Authorize only the eligible derived digest of this session's completed build+scan+SBOM job. Host checks current recipe/profile. This does not promote, activate an MCP, or approve functional testing.",
++  image_remove:
++    "Remove only a derived image identified by this session's build requestId, when the user explicitly requested removal. Host refuses authorized/referenced/in-use/rollback images; no force, prune, volumes or generic Docker operations.",
++}
++export const Command = Schema.Union([
++  Schema.Struct({ name: Schema.Literal("runtime_capabilities"), input: inputs.runtime_capabilities }),
++  Schema.Struct({ name: Schema.Literal("vcs_status"), input: inputs.vcs_status }),
++  Schema.Struct({ name: Schema.Literal("vcs_publish"), input: inputs.vcs_publish }),
++  Schema.Struct({ name: Schema.Literal("vcs_operation"), input: inputs.vcs_operation }),
++  Schema.Struct({ name: Schema.Literal("image_build"), input: inputs.image_build }),
++  Schema.Struct({ name: Schema.Literal("image_job"), input: inputs.image_job }),
++  Schema.Struct({ name: Schema.Literal("image_authorize"), input: inputs.image_authorize }),
++  Schema.Struct({ name: Schema.Literal("image_remove"), input: inputs.image_remove }),
++])
++export type Command = typeof Command.Type
++export interface Call {
++  messageID: string
++  callID: string
++  name: string
++  input: unknown
++  completed: boolean
++  rejected?: boolean
++}
++export const hash = (input: readonly unknown[]) => createHash("sha256").update(JSON.stringify(input)).digest("hex")
++export const requestId = (sessionID: string, call: Pick<Call, "messageID" | "callID">) =>
++  hash(["positronic-runtime-v1", sessionID, call.messageID, call.callID])
++
++/** A recorded pre-effect rejection is safe to correct with a new call; a transport failure is not. */
++export function safeFailure(message: string) {
++  const parsed = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(message)
++  const result = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }))(
++    parsed._tag === "Some" ? parsed.value : undefined,
++  )
++  return (
++    result._tag === "Some" &&
++    [
++      "permission-denied",
++      "invalid-input",
++      "durable-call-required",
++      "request-conflict",
++      "recipe-not-announced",
++      "inspect-prior-request",
++      "request-not-found",
++      "permission-context-unavailable",
++      "project-not-resolved",
++    ].includes(result.value.code)
++  )
++}
++
++/** Stable ordering binds exactly the frozen payload, excluding recovery controls. */
++export function payload(command: Command, directory: string) {
++  if (command.name === "vcs_publish")
++    return {
++      version: 1 as const,
++      project: command.input.project,
++      repository: command.input.repository,
++      ref: command.input.ref,
++      expectedRemoteOid: command.input.expectedRemoteOid,
++      targetOid: command.input.targetOid,
++    }
++  if (command.name === "image_build") return { project: command.input.project, recipe: command.input.recipe, directory }
++  return undefined
++}
+diff --git a/packages/opencode/src/positronic/runtime/tools-v2.ts b/packages/opencode/src/positronic/runtime/tools-v2.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..06e6de9d363239e32ae40a156d0255a12b098871
+--- /dev/null
++++ b/packages/opencode/src/positronic/runtime/tools-v2.ts
+@@ -0,0 +1,150 @@
++import { Effect, Layer, Schema } from "effect"
++import { makeLocationNode } from "@positronic/runtime/app-node"
++import { Tool } from "@positronic/opencode-core/tool/tool"
++import { Tools } from "@positronic/opencode-core/tool/tools"
++import { ToolRegistry } from "@positronic/opencode-core/tool/registry"
++import { AgentV2 } from "@positronic/opencode-core/agent"
++import { PermissionV2 } from "@positronic/opencode-core/permission"
++import { SessionStore } from "@positronic/opencode-core/session/store"
++import { Permission } from "@/permission"
++import { SessionID } from "@/session/schema"
++import { InstanceRef } from "@/effect/instance-ref"
++import { Project } from "@/project/project"
++import { RuntimeAccess } from "./access"
++import { RuntimeContracts } from "./contracts"
++
++export * as RuntimeToolsV2 from "./tools-v2"
++
++export const layer = Layer.effectDiscard(
++  Effect.gen(function* () {
++    const tools = yield* Tools.Service
++    const agents = yield* AgentV2.Service
++    const permissions = yield* PermissionV2.Service
++    const legacyPermissions = yield* Permission.Service
++    const sessions = yield* SessionStore.Service
++    const runtime = yield* RuntimeAccess.Service
++    const projects = yield* Project.Service
++    const define = <S extends Schema.Codec<object>>(name: RuntimeContracts.Name, input: S) =>
++      Tool.make({
++        description: RuntimeContracts.descriptions[name],
++        input,
++        output: Schema.String,
++        execute: (input, ctx) =>
++          Effect.gen(function* () {
++            const session = yield* sessions.get(ctx.sessionID)
++            if (!session) return yield* new Tool.Failure({ message: "runtime: session-not-found" })
++            const agent = yield* agents.get(ctx.agent)
++            const rules = (agent?.permissions ?? [{ action: "*", resource: "*", effect: "deny" as const }]).map(
++              (rule) => ({
++                permission: rule.action,
++                pattern: rule.resource,
++                action: rule.effect,
++              }),
++            )
++            const history = yield* sessions.context(ctx.sessionID)
++            const calls = history.flatMap((message) =>
++              message.type !== "assistant"
++                ? []
++                : message.content.flatMap((part) =>
++                    part.type !== "tool" || part.state.status === "pending"
++                      ? []
++                      : [
++                          {
++                            messageID: message.id,
++                            callID: part.id,
++                            name: part.name,
++                            input: part.state.input,
++                            completed: part.state.status === "completed",
++                            rejected:
++                              part.state.status === "error" && RuntimeContracts.safeFailure(part.state.error.message),
++                          },
++                        ],
++                  ),
++            )
++            const result = yield* runtime.execute(name, input, {
++              sessionID: ctx.sessionID,
++              directory: session.location.directory,
++              rules,
++              calls,
++              messageID: ctx.assistantMessageID,
++              callID: ctx.toolCallID,
++              ask: (permission, patterns, directory, decision) =>
++                Effect.gen(function* () {
++                  if (decision === "allow")
++                    return yield* permissions
++                      .assert({
++                        action: permission,
++                        resources: patterns,
++                        save: patterns,
++                        sessionID: ctx.sessionID,
++                        agent: ctx.agent,
++                        source: { type: "tool", messageID: ctx.assistantMessageID, callID: ctx.toolCallID },
++                      })
++                      .pipe(Effect.mapError(() => new RuntimeAccess.AccessError({ code: "permission-denied" })))
++                  const project = yield* projects.fromDirectory(directory)
++                  // A hierarchy ask uses the existing dispatcher once, at the actual target's scope.
++                  yield* legacyPermissions
++                    .ask({
++                      permission,
++                      patterns,
++                      always: patterns,
++                      metadata: {},
++                      sessionID: SessionID.make(ctx.sessionID),
++                      tool: { messageID: ctx.assistantMessageID, callID: ctx.toolCallID },
++                      ruleset: rules,
++                    })
++                    .pipe(
++                      Effect.provideService(InstanceRef, {
++                        directory,
++                        worktree: project.sandbox,
++                        project: project.project,
++                      }),
++                      Effect.mapError(() => new RuntimeAccess.AccessError({ code: "permission-denied" })),
++                    )
++                }),
++            })
++            return JSON.stringify(result)
++          }).pipe(
++            Effect.mapError(
++              (error) =>
++                new Tool.Failure({
++                  message:
++                    error instanceof RuntimeAccess.AccessError
++                      ? JSON.stringify({
++                          code: error.code,
++                          requestId: error.requestId,
++                          next: "Inspect runtime_capabilities and prior request; do not blindly resubmit.",
++                        })
++                      : "runtime: session-history-unavailable",
++                }),
++            ),
++          ),
++      })
++    yield* tools
++      .register({
++        runtime_capabilities: define("runtime_capabilities", RuntimeContracts.inputs.runtime_capabilities),
++        vcs_status: define("vcs_status", RuntimeContracts.inputs.vcs_status),
++        vcs_publish: define("vcs_publish", RuntimeContracts.inputs.vcs_publish),
++        vcs_operation: define("vcs_operation", RuntimeContracts.inputs.vcs_operation),
++        image_build: define("image_build", RuntimeContracts.inputs.image_build),
++        image_job: define("image_job", RuntimeContracts.inputs.image_job),
++        image_authorize: define("image_authorize", RuntimeContracts.inputs.image_authorize),
++        image_remove: define("image_remove", RuntimeContracts.inputs.image_remove),
++      })
++      .pipe(Effect.orDie)
++  }),
++)
++export const node = makeLocationNode({
++  name: "positronic-runtime-tools",
++  layer,
++  deps: [
++    ToolRegistry.node,
++    ToolRegistry.toolsNode,
++    AgentV2.node,
++    PermissionV2.node,
++    SessionStore.node,
++    RuntimeAccess.node,
++    Permission.node,
++    Project.node,
++  ],
++})
 diff --git a/packages/opencode/test/mcp/cancellation-transports.test.ts b/packages/opencode/test/mcp/cancellation-transports.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..55391598495f99fa626877a2aa9baedbd52226c2
@@ -1773,6 +2601,544 @@ index 0000000000000000000000000000000000000000..edf1520600eaa97c86a163585ebd2a25
 +  } }, 5, "research")).toEqual({ idleMs: 30, totalMs: 40 })
 +  expect(RequestPolicy.deadline("read", undefined, 600_000)).toEqual({ idleMs: 600_000, totalMs: 600_000 })
 +})
+diff --git a/packages/opencode/test/runtime-tools-legacy.test.ts b/packages/opencode/test/runtime-tools-legacy.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0d72f4fb86e1d7aa55ec6a57e3a374746450e482
+--- /dev/null
++++ b/packages/opencode/test/runtime-tools-legacy.test.ts
+@@ -0,0 +1,93 @@
++import { expect } from "bun:test"
++import { Effect, Layer } from "effect"
++import { SessionV1 } from "@opencode-ai/core/v1/session"
++import { Agent } from "@/agent/agent"
++import { Session } from "@/session/session"
++import { MessageID, SessionID } from "@/session/schema"
++import { Project } from "@/project/project"
++import { Permission } from "@/permission"
++import { Tool } from "@/tool/tool"
++import { Truncate } from "@/tool/truncate"
++import { VcsPublishTool } from "@/tool/runtime"
++import { RuntimeAccess } from "@/positronic/runtime/access"
++import { RuntimeContracts } from "@/positronic/runtime/contracts"
++import { testEffect } from "./lib/effect"
++
++const input = {
++  project: "fixture",
++  repository: "fixture",
++  ref: "refs/heads/qualification",
++  expectedRemoteOid: "a".repeat(40),
++  targetOid: "b".repeat(40),
++}
++const sessionID = SessionID.make("ses_legacy"),
++  messageID = MessageID.make("msg_legacy"),
++  callID = "call_publish"
++const admission = { recorded: false }
++const it = testEffect(
++  Layer.mergeAll(
++    Layer.mock(Session.Service, {
++      get: () => Effect.succeed({ id: sessionID, directory: "/fixture" } as Session.Info),
++      messages: () =>
++        Effect.sync(() => {
++          expect(admission.recorded).toBe(true)
++          return [
++            {
++              info: { id: messageID },
++              parts: [
++                {
++                  type: "tool",
++                  tool: "vcs_publish",
++                  callID,
++                  state: { status: "running", input: admission.recorded ? input : {} },
++                },
++              ],
++            },
++          ] as SessionV1.WithParts[]
++        }),
++    }),
++    Layer.mock(Agent.Service, {
++      get: () => Effect.succeed({ name: "build", mode: "primary" as const, permission: [], options: {} }),
++    }),
++    Layer.mock(Project.Service, {}),
++    Layer.mock(Permission.Service, {}),
++    Layer.mock(Truncate.Service, { output: (content) => Effect.succeed({ content, truncated: false }) }),
++    Layer.mock(RuntimeAccess.Service, {
++      execute: (_name, _input, actor) =>
++        Effect.sync(() => {
++          expect(admission.recorded).toBe(true)
++          expect(actor.calls?.[0].input).toEqual(input)
++          return {
++            requestId: RuntimeContracts.requestId(sessionID, { messageID, callID }),
++            result: {
++              id: "c".repeat(64),
++              input: { version: 1 as const, ...input, sessionID, requestId: "d".repeat(64) },
++              state: "admitted" as const,
++              createdAt: "2026-11-06T00:00:00Z",
++            },
++          }
++        }),
++    }),
++  ),
++)
++it.effect("legacy execution admits metadata/args before the stream's tool-call event or any bridge dispatch", () =>
++  Effect.gen(function* () {
++    admission.recorded = false
++    const definition = yield* Tool.init(yield* VcsPublishTool)
++    const result = yield* definition.execute(input, {
++      sessionID,
++      messageID,
++      callID,
++      agent: "build",
++      abort: new AbortController().signal,
++      messages: [],
++      ask: () => Effect.void,
++      metadata: (value) =>
++        Effect.sync(() => {
++          expect(value.metadata?.runtimeRequestId).toBe(RuntimeContracts.requestId(sessionID, { messageID, callID }))
++          admission.recorded = true
++        }),
++    })
++    expect(result.metadata.runtimeRequestId).toBe(RuntimeContracts.requestId(sessionID, { messageID, callID }))
++  }),
++)
+diff --git a/packages/opencode/test/runtime-tools-v2.test.ts b/packages/opencode/test/runtime-tools-v2.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e4bb89fefbf886510c3ed7f48bcd5a3ae5ba2a8
+--- /dev/null
++++ b/packages/opencode/test/runtime-tools-v2.test.ts
+@@ -0,0 +1,133 @@
++import { expect } from "bun:test"
++import { DateTime, Effect, Layer } from "effect"
++import { AppNodeBuilder } from "@positronic/opencode-core/effect/app-node-builder"
++import { LayerNode } from "@positronic/runtime/layer-node"
++import { ToolRegistry } from "@positronic/opencode-core/tool/registry"
++import { AgentV2 } from "@positronic/opencode-core/agent"
++import { PermissionV2 } from "@positronic/opencode-core/permission"
++import { SessionStore } from "@positronic/opencode-core/session/store"
++import { SessionSchema } from "@positronic/opencode-core/session/schema"
++import { SessionMessage } from "@positronic/opencode-core/session/message"
++import { ModelV2 } from "@opencode-ai/core/model"
++import { ProviderV2 } from "@opencode-ai/core/provider"
++import { ToolOutputStore } from "@opencode-ai/core/tool-output-store"
++import { Permission } from "@/permission"
++import { Project } from "@/project/project"
++import { RuntimeAccess } from "../src/positronic/runtime/access"
++import { RuntimeToolsV2 } from "../src/positronic/runtime/tools-v2"
++import { RuntimeContracts } from "../src/positronic/runtime/contracts"
++import { testEffect } from "./lib/effect"
++
++const permissionCalls: PermissionV2.AssertInput[] = []
++const session = {
++  id: SessionSchema.ID.make("ses_runtime_v2"),
++  location: { directory: "/actual-project" },
++} as SessionSchema.Info
++const history: SessionMessage.Message[] = [
++  {
++    id: SessionMessage.ID.make("msg_before_crash"),
++    type: "assistant",
++    agent: "build",
++    model: {
++      id: ModelV2.ID.make("fixture"),
++      providerID: ProviderV2.ID.make("fixture"),
++      variant: ModelV2.VariantID.make("default"),
++    },
++    time: { created: DateTime.makeUnsafe(0) },
++    content: [
++      {
++        type: "tool",
++        id: "call_before_crash",
++        name: "image_build",
++        time: { created: DateTime.makeUnsafe(0) },
++        state: { status: "running", input: { project: "fixture", recipe: "canonical" }, structured: {}, content: [] },
++      },
++    ],
++  },
++]
++const access = RuntimeAccess.make(
++  () => Effect.succeed({ action: "allow", scope: "global", trust: "full" }),
++  () => Effect.succeed("/actual-project"),
++)
++const it = testEffect(
++  AppNodeBuilder.build(LayerNode.group([RuntimeToolsV2.node, ToolRegistry.node]), [
++    [
++      ToolOutputStore.node,
++      Layer.mock(ToolOutputStore.Service, {
++        bound: (input) => Effect.succeed({ output: input.output, outputPaths: [] }),
++      }),
++    ],
++    [RuntimeAccess.node, Layer.succeed(RuntimeAccess.Service, access)],
++    [
++      AgentV2.node,
++      Layer.mock(AgentV2.Service, {
++        get: () =>
++          Effect.succeed({
++            ...AgentV2.Info.empty(AgentV2.ID.make("build")),
++            permissions: [{ action: "*", resource: "*", effect: "allow" }],
++          }),
++      }),
++    ],
++    [
++      PermissionV2.node,
++      Layer.mock(PermissionV2.Service, {
++        assert: (input) =>
++          Effect.sync(() => {
++            permissionCalls.push(input)
++          }),
++      }),
++    ],
++    [Permission.node, Layer.mock(Permission.Service, {})],
++    [Project.node, Layer.mock(Project.Service, {})],
++    [
++      SessionStore.node,
++      Layer.mock(SessionStore.Service, { get: () => Effect.succeed(session), context: () => Effect.succeed(history) }),
++    ],
++  ]),
++)
++
++it.live(
++  "V2 materializes native schemas, filters denied definitions and recovers prior persisted calls before a first reply",
++  () =>
++    Effect.gen(function* () {
++      const registry = yield* ToolRegistry.Service
++      const materialized = yield* registry.materialize()
++      expect(materialized.definitions.map((tool) => tool.name).toSorted()).toEqual(
++        Object.keys(RuntimeContracts.inputs).toSorted(),
++      )
++      expect(
++        (yield* registry.materialize([{ action: "vcs_publish", resource: "*", effect: "deny" }])).definitions.map(
++          (tool) => tool.name,
++        ),
++      ).not.toContain("vcs_publish")
++      const result = yield* materialized.settle({
++        sessionID: session.id,
++        agent: AgentV2.ID.make("build"),
++        assistantMessageID: SessionMessage.ID.make("msg_discover"),
++        call: { type: "tool-call", name: "runtime_capabilities", id: "call_discover", input: {} },
++      })
++      expect(result.result.type).toBe("text")
++      expect(JSON.stringify(result)).toContain(
++        RuntimeContracts.requestId(session.id, { messageID: "msg_before_crash", callID: "call_before_crash" }),
++      )
++      expect(permissionCalls).toContainEqual(
++        expect.objectContaining({
++          action: "runtime_capabilities",
++          sessionID: session.id,
++          source: { type: "tool", messageID: "msg_discover", callID: "call_discover" },
++        }),
++      )
++      const invalid = yield* materialized.settle({
++        sessionID: session.id,
++        agent: AgentV2.ID.make("build"),
++        assistantMessageID: SessionMessage.ID.make("msg_invalid"),
++        call: {
++          type: "tool-call",
++          name: "image_build",
++          id: "invalid",
++          input: { project: "fixture", recipe: "canonical", sessionID: "forged" },
++        },
++      })
++      expect(invalid.result.type).toBe("error")
++    }),
++)
+diff --git a/packages/opencode/test/runtime-tools.test.ts b/packages/opencode/test/runtime-tools.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f72376d445185c64a411d852d97ae1081cd4eea4
+--- /dev/null
++++ b/packages/opencode/test/runtime-tools.test.ts
+@@ -0,0 +1,294 @@
++import { expect, test } from "bun:test"
++import { Effect, Schema } from "effect"
++import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { startExecutor } from "@positronic/mcp-docker/executor"
++import { MaintenanceJobs } from "@positronic/mcp-docker/maintenance"
++import { Policy } from "@positronic/policy-hierarchy"
++import { RuntimeAccess } from "../src/positronic/runtime/access"
++import { RuntimeContracts } from "../src/positronic/runtime/contracts"
++import { ScheduleAuthorization } from "../src/schedule/authorization-context"
++
++async function git(directory: string, ...args: string[]) {
++  const child = Bun.spawn(["git", "-C", directory, ...args], {
++    env: {
++      PATH: process.env.PATH,
++      HOME: directory,
++      GIT_CONFIG_NOSYSTEM: "1",
++      GIT_CONFIG_GLOBAL: "/dev/null",
++      GIT_AUTHOR_NAME: "fixture",
++      GIT_AUTHOR_EMAIL: "fixture@example.invalid",
++      GIT_COMMITTER_NAME: "fixture",
++      GIT_COMMITTER_EMAIL: "fixture@example.invalid",
++    },
++    stdout: "pipe",
++    stderr: "pipe",
++  })
++  const [out, err, code] = await Promise.all([
++    new Response(child.stdout).text(),
++    new Response(child.stderr).text(),
++    child.exited,
++  ])
++  if (code) throw new Error(err)
++  return out.trim()
++}
++
++test("native runtime facade uses real authenticated executor, Git CAS, durable recovery and existing image jobs", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-native-runtime-"))
++  const home = join(directory, "home"),
++    source = join(directory, "source"),
++    remote = join(directory, "remote.git")
++  await Promise.all([mkdir(home), mkdir(source)])
++  await git(source, "init", "-q", "-b", "main")
++  await git(source, "commit", "--allow-empty", "-qm", "base")
++  const base = await git(source, "rev-parse", "HEAD")
++  await git(directory, "clone", "-q", "--bare", source, remote)
++  await git(source, "commit", "--allow-empty", "-qm", "target")
++  const target = await git(source, "rev-parse", "HEAD")
++  const socket = join(directory, "executor.sock"),
++    token = "fixture-secret-" + crypto.randomUUID()
++  const tokenFile = join(directory, "token")
++  await writeFile(tokenFile, token, { mode: 0o600 })
++  const paths = { home, projects: directory, source: { home: "env" as const, projects: "env" as const } }
++  const policy = Policy.make(paths)
++  const vcs = {
++    stateDirectory: join(directory, "vcs"),
++    maxReceipts: 32,
++    repositories: [
++      {
++        project: "fixture",
++        repository: "fixture",
++        hostRoot: source,
++        remote,
++        refs: ["refs/heads/main"],
++        objectFormat: "sha1" as const,
++        authentication: { type: "local" as const },
++        checks: { type: "none" as const },
++        timeoutMs: 5000,
++        maxBytes: 1_000_000,
++        maxFiles: 100,
++        maxCommits: 20,
++      },
++    ],
++  }
++  const maintenance: MaintenanceJobs.Policy = {
++    stateDirectory: join(directory, "images"),
++    recipes: [
++      {
++        project: "fixture",
++        id: "canonical",
++        serverId: "fixture",
++        hostRoot: source,
++        agentRoot: source,
++        dockerfile: "Dockerfile",
++        platform: "linux/amd64",
++        buildArgs: {},
++        network: "none" as const,
++        timeoutMs: 1000,
++        maxFiles: 100,
++        maxBytes: 1_000_000,
++        rejectSeverities: ["HIGH", "CRITICAL"],
++      },
++    ],
++  }
++  const previous = {
++    socket: process.env.POSITRONIC_MCP_EXECUTOR_SOCKET,
++    token: process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE,
++  }
++  delete process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
++  const executor = await startExecutor({ socket, token, paths, commands: [], vcs, maintenance })
++  process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = socket
++  process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = tokenFile
++  const access = RuntimeAccess.make(policy.authorize, (project) =>
++    Effect.succeed(project === "fixture" ? source : undefined),
++  )
++  const actor: RuntimeAccess.Actor = {
++    sessionID: "ses_fixture",
++    directory: source,
++    rules: [{ permission: "*", pattern: "*", action: "allow" }],
++    ask: () => Effect.void,
++    calls: [],
++  }
++  const calls: RuntimeContracts.Call[] = []
++  const run = (name: RuntimeContracts.Name, input: unknown, state = access, current = actor) =>
++    Effect.runPromise(state.execute(name, input, { ...current, calls }))
++  const admit = (name: string, input: unknown, callID = crypto.randomUUID()) => {
++    const call = {
++      messageID: `msg_${calls.length}`,
++      callID,
++      name,
++      input:
++        typeof input === "object" && input !== null ? Object.fromEntries(Object.entries(input).toReversed()) : input,
++      completed: false,
++    }
++    calls.push(call)
++    actor.messageID = call.messageID
++    actor.callID = call.callID
++    return RuntimeContracts.requestId(actor.sessionID, call)
++  }
++  try {
++    const capabilities = await Effect.runPromise(access.capabilities(actor))
++    expect(capabilities.vcs.state).toBe("available")
++    expect(capabilities.images.state).toBe("available")
++    expect(JSON.stringify(capabilities)).not.toContain(token)
++    expect(JSON.stringify(capabilities)).not.toContain(remote)
++    expect(JSON.stringify(capabilities)).not.toContain(tokenFile)
++    expect(await Effect.runPromise(access.summary(actor))).toContain("runtime_capabilities")
++    const denied = {
++      ...actor,
++      rules: [{ permission: "bash", pattern: "positronic mcp vcs publish *", action: "deny" as const }],
++    }
++    const filtered = await Effect.runPromise(access.capabilities(denied))
++    expect(filtered.vcs.state === "available" && filtered.vcs.grants.repositories[0].refs[0].publish).toBe("deny")
++    const selection = { project: "fixture", repository: "fixture", ref: "refs/heads/main" }
++    expect(await run("vcs_status", selection)).toMatchObject({ remoteOid: base, graph: "unavailable" })
++    const input = { ...selection, expectedRemoteOid: base, targetOid: target }
++    await expect(run("vcs_publish", input)).rejects.toMatchObject({ code: "durable-call-required" })
++    const requestId = admit("vcs_publish", input)
++    const blocked = await Effect.runPromise(
++      Effect.result(
++        access.execute("vcs_publish", input, {
++          ...denied,
++          ...{ calls, messageID: actor.messageID, callID: actor.callID },
++        }),
++      ),
++    )
++    expect(blocked._tag).toBe("Failure")
++    // Exact persisted input is required, not a caller-supplied session or rewritten payload.
++    expect(
++      (
++        await Effect.runPromise(
++          Effect.result(access.execute("vcs_publish", { ...input, targetOid: base }, { ...actor, calls })),
++        )
++      )._tag,
++    ).toBe("Failure")
++    const published = await run("vcs_publish", input)
++    expect(published).toMatchObject({ requestId, result: { input: { sessionID: actor.sessionID, targetOid: target } } })
++    const deadline = Date.now() + 10_000
++    while ((await git(remote, "rev-parse", "refs/heads/main")) !== target) {
++      if (Date.now() > deadline) throw new Error("publication did not complete")
++      await Bun.sleep(10)
++    }
++    // Simulate loss before the first response and a process restart: history alone recovers the same ID.
++    const restarted = RuntimeAccess.make(policy.authorize, () => Effect.succeed(source))
++    const recovered = await Effect.runPromise(restarted.capabilities({ ...actor, calls }))
++    expect(recovered.requests).toContainEqual(expect.objectContaining({ requestId, responseRecorded: false }))
++    // Remote update precedes receipt installation; wait on the actual durable host state.
++    while (
++      Schema.decodeUnknownSync(Schema.Struct({ result: Schema.Struct({ state: Schema.String }) }))(
++        await run("vcs_operation", { requestId, action: "status" }, restarted),
++      ).result.state !== "succeeded"
++    ) {
++      if (Date.now() > deadline) throw new Error("receipt did not complete")
++      await Bun.sleep(10)
++    }
++    expect(await run("vcs_operation", { requestId, action: "status" }, restarted)).toMatchObject({
++      requestId,
++      result: { state: "succeeded" },
++    })
++    const retryInput = { ...input, retryOf: requestId }
++    admit("vcs_publish", retryInput)
++    expect(await run("vcs_publish", retryInput, restarted)).toMatchObject({ requestId, resubmitted: false })
++    const altered = { ...input, targetOid: base, retryOf: requestId }
++    admit("vcs_publish", altered)
++    expect(
++      (await Effect.runPromise(Effect.result(restarted.execute("vcs_publish", altered, { ...actor, calls }))))._tag,
++    ).toBe("Failure")
++    // The same payload with a fresh call is held for inspection, rather than silently duplicated.
++    admit("vcs_publish", input)
++    expect(
++      (await Effect.runPromise(Effect.result(restarted.execute("vcs_publish", input, { ...actor, calls }))))._tag,
++    ).toBe("Failure")
++    expect(await run("vcs_operation", { requestId, action: "reconcile" })).toMatchObject({
++      result: { resubmitted: false },
++    })
++    const foreign = { ...actor, sessionID: "ses_foreign" }
++    expect(
++      (
++        await Effect.runPromise(
++          Effect.result(access.execute("vcs_operation", { requestId, action: "status" }, { ...foreign, calls })),
++        )
++      )._tag,
++    ).toBe("Failure")
++    // Missing Dockerfile fails at snapshot; real durable jobs are still admitted and recoverable.
++    const build = { project: "fixture", recipe: "canonical" }
++    const buildRequest = admit("image_build", build)
++    expect(await run("image_build", build)).toMatchObject({ requestId: buildRequest })
++    expect(await run("image_job", { requestId: buildRequest, action: "status" })).toMatchObject({
++      requestId: buildRequest,
++    })
++    expect(await run("image_job", { requestId: buildRequest, action: "cancel" })).toMatchObject({
++      requestId: buildRequest,
++    })
++    expect(
++      (
++        await Effect.runPromise(
++          Effect.result(access.execute("image_authorize", { requestId: buildRequest }, { ...actor, calls })),
++        )
++      )._tag,
++    ).toBe("Failure")
++    expect(
++      (
++        await Effect.runPromise(
++          Effect.result(access.execute("image_remove", { requestId: buildRequest }, { ...actor, calls })),
++        )
++      )._tag,
++    ).toBe("Failure")
++    const invalid = await Effect.runPromise(
++      Effect.result(access.execute("image_build", { ...build, sessionID: "forged", argv: ["docker", "run"] }, actor)),
++    )
++    expect(invalid._tag).toBe("Failure")
++    const deniedDiscovery = {
++      ...actor,
++      rules: [{ permission: "runtime_capabilities", pattern: "*", action: "deny" as const }],
++    }
++    expect(await Effect.runPromise(access.summary(deniedDiscovery))).toBeUndefined()
++  } finally {
++    delete process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
++    await executor.close()
++    if (previous.socket !== undefined) process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = previous.socket
++    if (previous.token === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE
++    else process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = previous.token
++    await rm(directory, { recursive: true, force: true })
++  }
++}, 30_000)
++
++test("native discovery preserves noninteractive schedule grants and does not inherit permissive interactive authority", async () => {
++  const home = await mkdtemp(join(tmpdir(), "runtime-schedule-"))
++  const policy = Policy.make({ home, projects: home, source: { home: "env", projects: "env" } })
++  const access = RuntimeAccess.make(policy.authorize, () => Effect.succeed(home))
++  const state: { hadAuthorizedTool: boolean; blocked?: { action: "ask" | "deny"; permission: string } } = {
++    hadAuthorizedTool: false,
++  }
++  const actor: RuntimeAccess.Actor = {
++    sessionID: "ses_schedule",
++    directory: home,
++    rules: [{ permission: "*", pattern: "*", action: "allow" }],
++    ask: () => Effect.void,
++  }
++  const scope = { scheduleID: "schedule", runID: "run", state, grants: [] }
++  try {
++    const denied = await Effect.runPromise(
++      Effect.result(
++        access.execute("runtime_capabilities", {}, actor).pipe(Effect.provideService(ScheduleAuthorization, scope)),
++      ),
++    )
++    expect(denied._tag).toBe("Failure")
++    expect(state.blocked?.permission).toBe("runtime_capabilities")
++    expect(state.hadAuthorizedTool).toBe(false)
++    await Effect.runPromise(
++      access
++        .execute("runtime_capabilities", {}, actor)
++        .pipe(
++          Effect.provideService(ScheduleAuthorization, {
++            ...scope,
++            grants: [{ permission: "runtime_capabilities", pattern: "*" }],
++          }),
++        ),
++    )
++    expect(state.hadAuthorizedTool).toBe(true)
++  } finally {
++    await rm(home, { recursive: true, force: true })
++  }
++})
 diff --git a/packages/opencode/test/skill/command.test.ts b/packages/opencode/test/skill/command.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4f0844a8049f294a0b405bd5ceb15468d478467f
@@ -1966,10 +3332,10 @@ index 0000000000000000000000000000000000000000..95139f2a473ac63a654e79d577ea2e4d
 \ No newline at end of file
 diff --git a/packages/positronic-mcp-docker/src/bridge.ts b/packages/positronic-mcp-docker/src/bridge.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b63a753c7cf86f857efbaf3751d64c4b64496875
+index 0000000000000000000000000000000000000000..418829e275e91387f19fbccb792a9842b73bc4bd
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/src/bridge.ts
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,67 @@
 +import { connect } from "node:net"
 +import { readFile } from "node:fs/promises"
 +import { Schema } from "effect"
@@ -1979,12 +3345,23 @@ index 0000000000000000000000000000000000000000..b63a753c7cf86f857efbaf3751d64c4b
 +  return !!process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
 +}
 +
-+export async function request<T>(operation: string, args: readonly unknown[] = []): Promise<T> {
++export async function request<T>(
++  operation: string,
++  args: readonly unknown[] = [],
++  options: { signal?: AbortSignal; timeoutMs?: number } = {},
++): Promise<T> {
++  options.signal?.throwIfAborted()
 +  const token = (await readFile(process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE!, "utf8")).trim()
 +  return new Promise<T>((resolve, reject) => {
 +    const socket = connect(process.env.POSITRONIC_MCP_EXECUTOR_SOCKET!)
 +    const chunks: Buffer[] = []
-+    socket.setTimeout(operation === "vcs-dry-run" ? 3_600_000 : 60_000, () => socket.destroy(new Error("MCP executor timeout")))
++    const abort = () => socket.destroy(new Error("MCP executor interrupted; inspect operation before retry"))
++    options.signal?.addEventListener("abort", abort, { once: true })
++    if (options.signal?.aborted) abort()
++    socket.once("close", () => options.signal?.removeEventListener("abort", abort))
++    socket.setTimeout(options.timeoutMs ?? (operation === "vcs-dry-run" ? 3_600_000 : 60_000), () =>
++      socket.destroy(new Error("MCP executor timeout")),
++    )
 +    socket.on("error", reject)
 +    socket.on("close", () => reject(new Error("MCP executor connection closed")))
 +    // Bun 1.3's Unix sockets can close before an asynchronous server replies
@@ -4824,6 +6201,140 @@ index 0000000000000000000000000000000000000000..d185a11b2092b48e8ac7917bf7d1cac2
 +}
 +
 +export * as RequestPolicy from "./request-policy"
+diff --git a/packages/positronic-mcp-docker/src/runtime-client.ts b/packages/positronic-mcp-docker/src/runtime-client.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..95b978303d512da4b10b76ad02a50a0e03aec69b
+--- /dev/null
++++ b/packages/positronic-mcp-docker/src/runtime-client.ts
+@@ -0,0 +1,128 @@
++import { Schema } from "effect"
++import { enabled, request } from "./bridge"
++import { VcsSchema } from "./vcs-schema"
++
++export * as RuntimeClient from "./runtime-client"
++
++const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))
++export const VcsCapabilities = Schema.Struct({
++  version: Schema.Literal(1),
++  operations: Schema.Array(Schema.String),
++  repositories: Schema.Array(Schema.Struct({ project: Name, repository: Name, refs: Schema.Array(Schema.String) })),
++})
++export const ImageCapabilities = Schema.Struct({
++  version: Schema.Literal(1),
++  operations: Schema.Array(Schema.String),
++  recipes: Schema.Array(
++    Schema.Struct({
++      project: Name,
++      recipe: Name,
++      serverId: Schema.String,
++      agentRoot: Schema.String,
++      scanGate: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
++    }),
++  ),
++})
++export const ImageJob = Schema.Struct({
++  id: Schema.String,
++  input: Schema.Struct({ project: Name, recipe: Name, sessionID: Schema.String }),
++  state: Schema.Literals(["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]),
++  phase: Schema.String,
++  createdAt: Schema.String,
++  finishedAt: Schema.optional(Schema.String),
++  code: Schema.optional(Schema.String),
++  imageId: Schema.optional(Schema.String),
++  contextSha256: Schema.optional(Schema.String),
++  scanSha256: Schema.optional(Schema.String),
++  sbomSha256: Schema.optional(Schema.String),
++  findings: Schema.optional(Schema.Number),
++  dirty: Schema.optional(Schema.Boolean),
++  commit: Schema.optional(Schema.String),
++})
++export class RuntimeError extends Error {
++  constructor(readonly code: string) {
++    super(code)
++  }
++}
++const codes = [
++  ...VcsSchema.Codes,
++  "maintenance-unavailable",
++  "context-invalid",
++  "image-in-use",
++  "engine-unavailable",
++  "operation-rejected-or-incompatible",
++  "invalid-response",
++]
++export function errorCode(error: unknown) {
++  if (error instanceof RuntimeError) return error.code
++  const message = error instanceof Error ? error.message : ""
++  if (message === "MCP executor interrupted; inspect operation before retry") return "interrupted"
++  return (
++    codes.find((code) => message === `MCP executor: ${code}`) ??
++    (message.includes("timeout") ? "timeout" : "executor-unavailable")
++  )
++}
++export async function call<A>(
++  operation: string,
++  args: readonly unknown[],
++  schema: Schema.Decoder<A>,
++  signal?: AbortSignal,
++) {
++  const raw = await request<unknown>(operation, args, { signal })
++  const parsed = Schema.decodeUnknownOption(schema)(raw)
++  if (parsed._tag === "None") throw new RuntimeError("incompatible-response")
++  return parsed.value
++}
++
++type Observed<A> =
++  | { state: "available"; observedAt: string; grants: A }
++  | {
++      state: "unconfigured" | "unavailable" | "incompatible"
++      observedAt: string
++      code: string
++    }
++async function observe<A>(operation: string, schema: Schema.Decoder<A>, images = false): Promise<Observed<A>> {
++  const observedAt = new Date().toISOString()
++  if (!enabled()) return { state: "unconfigured", observedAt, code: "bridge-not-configured" }
++  return request<unknown>(operation, [], { timeoutMs: 750, signal: AbortSignal.timeout(1000) })
++    .then((raw) => {
++      const envelope = images
++        ? Schema.decodeUnknownOption(
++            Schema.Struct({ version: Schema.Literal(1), maintenance: Schema.NullOr(Schema.Unknown) }),
++          )(raw)
++        : undefined
++      const value = images ? (envelope?._tag === "Some" ? envelope.value.maintenance : undefined) : raw
++      if (images && value === null)
++        return { state: "unavailable" as const, observedAt, code: "maintenance-unavailable" }
++      const parsed = Schema.decodeUnknownOption(schema)(value)
++      return parsed._tag === "Some"
++        ? { state: "available" as const, observedAt, grants: parsed.value }
++        : { state: "incompatible" as const, observedAt, code: "incompatible-response" }
++    })
++    .catch((error: unknown) => ({ state: "unavailable" as const, observedAt, code: errorCode(error) }))
++}
++
++/** Cache only host announcements. Session authorization is deliberately outside this cache. */
++export function discovery() {
++  const cache = new Map<string, { expires: number; value: ReturnType<typeof read> }>()
++  const read = async () => {
++    const [vcs, images] = await Promise.all([
++      observe("vcs-capabilities", VcsCapabilities),
++      observe("capabilities", ImageCapabilities, true),
++    ])
++    return { bridgeConfigured: enabled(), vcs, images, remoteHealth: "not-probed" as const }
++  }
++  return (directory: string, refresh = false) => {
++    const key = JSON.stringify([
++      process.env.POSITRONIC_MCP_EXECUTOR_SOCKET,
++      process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE,
++      directory,
++    ])
++    const current = cache.get(key)
++    if (!refresh && current && current.expires > Date.now()) return current.value
++    if (cache.size >= 32) cache.delete(cache.keys().next().value!)
++    const value = read()
++    cache.set(key, { expires: Date.now() + 15_000, value })
++    return value
++  }
++}
 diff --git a/packages/positronic-mcp-docker/src/schema.ts b/packages/positronic-mcp-docker/src/schema.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..563b06d4539401703c11e55149484eb751a07626
@@ -8552,6 +10063,118 @@ index 0000000000000000000000000000000000000000..7fdf46b95d9db205d7dc5755fa65ab2a
 +    expect((await managed.list()).find((item) => item.id === "notes")?.version).toBe("0.10.0")
 +  })
 +})
+diff --git a/packages/positronic-mcp-docker/test/runtime-client.test.ts b/packages/positronic-mcp-docker/test/runtime-client.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e928eb29c4e6364f4a383bdd584cf0e54c203fad
+--- /dev/null
++++ b/packages/positronic-mcp-docker/test/runtime-client.test.ts
+@@ -0,0 +1,106 @@
++import { expect, test } from "bun:test"
++import { createServer } from "node:net"
++import { mkdtemp, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { RuntimeClient } from "../src/runtime-client"
++
++test("runtime discovery isolates domains, strips private fields, caches announcements and refreshes", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "runtime-discovery-"))
++  const socket = join(directory, "socket"),
++    token = join(directory, "token")
++  await writeFile(token, "secret-token", { mode: 0o600 })
++  const original = {
++    socket: process.env.POSITRONIC_MCP_EXECUTOR_SOCKET,
++    token: process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE,
++  }
++  const calls: string[] = []
++  let mode = "vcs"
++  const server = createServer((client) =>
++    client.once("data", (chunk) => {
++      const { operation } = JSON.parse(chunk.toString())
++      calls.push(operation)
++      if (mode === "hang") return
++      const vcs = {
++        version: mode === "old" ? 2 : 1,
++        operations: ["status", "publish"],
++        repositories: [
++          {
++            project: "fixture",
++            repository: "fixture",
++            refs: ["refs/heads/main"],
++            authentication: { keyFile: "PRIVATE-KEY" },
++          },
++        ],
++        privateToken: "PRIVATE-TOKEN",
++      }
++      client.end(
++        JSON.stringify(
++          operation === "vcs-capabilities"
++            ? mode === "images"
++              ? { ok: false, code: "vcs-unavailable" }
++              : { ok: true, value: vcs }
++            : {
++                ok: true,
++                value: {
++                  version: 1,
++                  maintenance:
++                    mode === "images"
++                      ? {
++                          version: 1,
++                          operations: ["submit"],
++                          recipes: [
++                            {
++                              project: "fixture",
++                              recipe: "canonical",
++                              serverId: "fixture",
++                              agentRoot: "/projects/fixture",
++                              scanGate: "report-only",
++                              hostRoot: "PRIVATE-HOST-ROOT",
++                            },
++                          ],
++                        }
++                      : null,
++                  vcs,
++                },
++              },
++        ),
++      )
++    }),
++  )
++  await new Promise<void>((resolve) => server.listen(socket, resolve))
++  const client = RuntimeClient.discovery()
++  try {
++    delete process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
++    expect((await client("/project")).vcs.state).toBe("unconfigured")
++    process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = socket
++    process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = token
++    const first = await client("/project")
++    expect(first.vcs.state).toBe("available")
++    expect(first.images).toMatchObject({ state: "unavailable", code: "maintenance-unavailable" })
++    expect(JSON.stringify(first)).not.toContain("PRIVATE")
++    await Promise.all([client("/project"), client("/project")])
++    expect(calls.length).toBe(2)
++    mode = "images"
++    const refreshed = await client("/project", true)
++    expect(refreshed.vcs).toMatchObject({ state: "unavailable", code: "vcs-unavailable" })
++    expect(refreshed.images.state).toBe("available")
++    expect(JSON.stringify(refreshed)).not.toContain("PRIVATE")
++    await client("/other-project")
++    expect(calls.length).toBe(6)
++    mode = "old"
++    expect((await client("/project", true)).vcs.state).toBe("incompatible")
++    mode = "hang"
++    const started = Date.now()
++    expect((await client("/project", true)).vcs.state).toBe("unavailable")
++    expect(Date.now() - started).toBeLessThan(1800)
++    expect(RuntimeClient.errorCode(new Error("key=PRIVATE /host/authentication"))).toBe("executor-unavailable")
++  } finally {
++    if (original.socket === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
++    else process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = original.socket
++    if (original.token === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE
++    else process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = original.token
++    await new Promise<void>((resolve) => server.close(() => resolve()))
++    await rm(directory, { recursive: true, force: true })
++  }
++}, 10_000)
 diff --git a/packages/positronic-mcp-docker/test/vcs.test.ts b/packages/positronic-mcp-docker/test/vcs.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c5f52218e016145f8ec479d76b8a677758723180

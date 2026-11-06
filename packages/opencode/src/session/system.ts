@@ -1,6 +1,7 @@
 import { JournalAccess } from "@/positronic/journal/access"
 import { JournalContext } from "@/positronic/journal/context"
 import { MemoryRecall } from "@/positronic/memory/recall"
+import { RuntimeAccess } from "@/positronic/runtime/access"
 import { PositronicProjectContext } from "@/positronic/project-context"
 import { ProjectV2 } from "@positronic/opencode-core/project"
 import { LayerNode } from "@positronic/runtime/layer-node"
@@ -61,6 +62,7 @@ export function provider(model: Provider.Model) {
 }
 
 export interface Interface {
+  readonly runtime: (sessionID: string, rules: PermissionV1.Ruleset) => Effect.Effect<string | undefined>
   readonly recall: (
     sessionID: SessionID,
     text: string,
@@ -88,8 +90,11 @@ const layer = Layer.effect(
     const fs = yield* FSUtil.Service
     const projects = yield* Projects.Service
     const upstream = yield* ProjectV2.Service
+    const runtime = yield* RuntimeAccess.Service
 
     return Service.of({
+      runtime: (sessionID, rules) =>
+        InstanceState.directory.pipe(Effect.flatMap((directory) => runtime.summary({ sessionID, directory, rules }))),
       recall: (sessionID, text, rules) => recall.load({ invoker: "agent", sessionID, inheritedRules: rules }, text),
       environment: Effect.fn("SystemPrompt.environment")(function* (model: Provider.Model, sessionID: SessionID) {
         const ctx = yield* InstanceState.context
@@ -271,6 +276,7 @@ export const node = LayerNode.make({
   layer: layer,
   deps: [
     MemoryRecall.node,
+    RuntimeAccess.node,
     Skill.node,
     MCP.node,
     Goal.node,

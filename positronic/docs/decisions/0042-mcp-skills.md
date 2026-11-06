@@ -14,6 +14,14 @@ Broker local e raízes canônicas/legadas de skills precisam participar do runti
 
 Preservar broker e discovery; legado somente leitura; contratos de plugin permanecem públicos.
 
+A família inclui a fachada de descoberta/tools do executor host em
+`packages/opencode/src/positronic/runtime/` e suas regressões `runtime-tools*`,
+classificadas explicitamente pelo gerador. Essa superfície reutiliza VCS e
+manutenção sem expor `managedServers` ao agente. Skills orientam descoberta
+por intenção; contexto e permissões permanecem dinâmicos conforme a
+[ADR 0054](./0054-oci-mcp-executor.md) e o
+[plano de execução](../plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
+
 O diff mínimo e a distinção entre adições próprias e alterações upstream
 ficam no [catálogo versionado](../../upstream/patches.json), família `mcp-skills`.
 O inventário [audit.json](../../upstream/audit.json) preserva a revisão original;

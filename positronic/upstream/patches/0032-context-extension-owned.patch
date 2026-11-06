@@ -128,14 +128,15 @@ index 0000000000000000000000000000000000000000..0cb6682ff2f2937b170a92491ea3e01e
 +export * as PositronicProjectContext from "./project-context"
 diff --git a/packages/opencode/src/system-context/positronic.ts b/packages/opencode/src/system-context/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..198665eed4df0cb6db1e455bedafcd6694bbf7e5
+index 0000000000000000000000000000000000000000..fb3c7ca9872b448bede80a4c919581ec38457924
 --- /dev/null
 +++ b/packages/opencode/src/system-context/positronic.ts
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,102 @@
 +import { JournalAccess } from "@/positronic/journal/access"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { setActivity } from "@/positronic/memory/activity"
 +import { MemoryRecall } from "@/positronic/memory/recall"
++import { RuntimeAccess } from "@/positronic/runtime/access"
 +import { PositronicProjectContext } from "@/positronic/project-context"
 +export * as PositronicSystemContext from "./positronic"
 +
@@ -157,9 +158,23 @@ index 0000000000000000000000000000000000000000..198665eed4df0cb6db1e455bedafcd66
 +    const fs = yield* FSUtil.Service
 +    const projects = yield* Projects.Service
 +    const upstream = yield* ProjectV2.Service
++    const runtime = yield* RuntimeAccess.Service
 +    return SystemContextExtension.Service.of({
 +      install: (registry) =>
 +        Effect.gen(function* () {
++          yield* registry.registerTurn({
++            key: SystemContext.Key.make("positronic/runtime-capabilities"),
++            load: (input) =>
++              runtime.summary({
++                sessionID: input.sessionID,
++                directory: input.directory,
++                rules: input.permissions.map((rule) => ({
++                  permission: rule.action,
++                  pattern: rule.resource,
++                  action: rule.effect,
++                })),
++              }),
++          })
 +          yield* registry.registerActivity({
 +            key: SystemContext.Key.make("positronic/session-activity"),
 +            set: (input) => setActivity(input.sessionID, input.active).pipe(Effect.orDie),
@@ -209,7 +224,15 @@ index 0000000000000000000000000000000000000000..198665eed4df0cb6db1e455bedafcd66
 +export const node = makeGlobalNode({
 +  service: SystemContextExtension.Service,
 +  layer,
-+  deps: [JournalAccess.node, MemoryRecall.node, GlobalAgent.node, FSUtil.node, Projects.node, ProjectV2.node],
++  deps: [
++    JournalAccess.node,
++    MemoryRecall.node,
++    GlobalAgent.node,
++    FSUtil.node,
++    Projects.node,
++    ProjectV2.node,
++    RuntimeAccess.node,
++  ],
 +})
 diff --git a/packages/opencode/test/system-context/positronic-project.test.ts b/packages/opencode/test/system-context/positronic-project.test.ts
 new file mode 100644

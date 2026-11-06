@@ -3,7 +3,7 @@
 | Plano | Status | Fase |
 |---|---|---|
 | [Remediação das issues 0026–0028](./POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md) | em execução (2026-11-06): 0026 resolvida; 0027 aguarda runtime V2 com modelo autorizado; 0028 resolvida — candidata Weather 0.10.0 construída, escaneada, pinada, promovida e com health check verde | Journal: qualidade/proveniência e erros; manutenção de imagens pelo agente OCI |
-| [Issue 0031 — publicação de código pelo agente OCI](./POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md) | rascunho (2026-11-06): bloqueado na decisão D1 (caminho de correção); capacidade nova, ainda não implementada | Publicação de commits em repositório remoto allowlisted, sem credencial no container |
+| [Issue 0031 — publicação de código pelo agente OCI](./POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md) | concluído (2026-11-06): C1–C9 atendidos; issue resolvida e implantação OCI verificada | Publicação de commits em repositório remoto allowlisted, sem credencial no container |
 | [Stage-2 S2-AP](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md) | execução corrente; registro técnico principal | remediação de código/CI/MCP e qualificação local; publicação adiada |
 | [POSITRONIC_F0_EXECUTION_PLAN.md](./closed/POSITRONIC_F0_EXECUTION_PLAN.md) | entregue | F0 — Skeleton + Sync Infra |
 | [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) | concluído (F1.1--F1.8); pendências delegadas para [planos específicos](#plans-por-capability) | F1 — Projects + Journal + Goals + Schedules + Permissive |
@@ -34,6 +34,7 @@ rastreabilidade por feature sem poluir o plano de fase.
 
 | Plan | Capability | Status |
 |---|---|---|
+| [Descoberta de capacidades e tools nativas](./POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md) | Contexto dinâmico, descoberta, tools VCS e manutenção de imagens sobre o executor host existente | planejado em 2026-11-06; implementação não iniciada; inclui qualificação com modelo e implantação condicionada ao escopo operacional autorizado |
 | [POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md](./POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md) | `experimental.positronic.memory.*` + `experimental.positronic.dream.*`: plano histórico; superfície e storage atualizados pelo plano Memory Navigator | histórico; supersedido nos pontos conflitantes |
 | [POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md) | `experimental.positronic.memory.*` + `experimental.positronic.dream.*`: storage local, operações de grafo, HTTP e `/memory-navigator` | MN0–MN6 concluídos; issue 0012 corrigida no workspace; evidências e limites registrados |
 | [POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_UX_PLAN.md](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_UX_PLAN.md) | `/memory-navigator`: status compacto, List/Graph, inspeção progressiva, confirmações e responsividade | implementado; validação registrada no relatório de execução |

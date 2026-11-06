@@ -1626,10 +1626,10 @@ index 0000000000000000000000000000000000000000..afbf13ecfd63aad3b3d8b0ea11767b1f
 +   function next (er) {
 diff --git a/scripts/generate-capabilities-docs.ts b/scripts/generate-capabilities-docs.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3bea366766726614713341f331a51afa780dc817
+index 0000000000000000000000000000000000000000..1512233e3c28d412178e8b1d1d1ed2b1b223b82c
 --- /dev/null
 +++ b/scripts/generate-capabilities-docs.ts
-@@ -0,0 +1,347 @@
+@@ -0,0 +1,348 @@
 +import { join, relative, resolve } from "node:path"
 +
 +type Capability = {
@@ -1693,6 +1693,7 @@ index 0000000000000000000000000000000000000000..3bea366766726614713341f331a51afa
 +  },
 +  {
 +    file: "packages/positronic-mcp-docker/src/service.ts",
++    companions: ["packages/opencode/src/positronic/runtime/access.ts"],
 +    slug: "mcp-docker",
 +    owner: "@positronic/mcp-docker",
 +    title: "Positronic MCP capabilities",

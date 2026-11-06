@@ -45,6 +45,56 @@ usa a mesma imagem do servidor e transmite o diretório do chamador.
 
 ## Verificação
 
+### Descoberta e tools nativas — 2026-11-06
+
+Bill autorizou executar o [plano de descoberta](../plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
+A aplicação acrescenta `runtime_capabilities`, `vcs_status`, `vcs_publish`,
+`vcs_operation`, `image_build`, `image_job`, `image_authorize` e `image_remove`
+nos registros V2 e legado; a versão do SDK da TUI não identifica, por si só,
+o runner usado. O produtor de System Context permanece na extensão Positronic,
+com o mesmo serviço de descoberta usado pelas tools e pelo prompt legado.
+Nenhum endpoint público, daemon, storage ou namespace de execução novo é criado.
+
+As respostas públicas são projetadas por schemas. Descoberta separa ponte
+configurada, anúncio de grant, decisão da sessão e saúde remota não sondada;
+VCS e manutenção falham independentemente. Cache de anúncios em memória:
+15 segundos, até 32 chaves deployment/token-file/diretório; refresh explícito
+e mudanças de chave descartam a visão anterior. Permissões são reaplicadas
+depois do cache. Cada consulta tem timeout de socket de 750 ms e limite total
+de 1 s, e o resumo do turno tem orçamento de 2 s e texto fixo curto. Não há
+SSH/Engine health a cada turno nem cache de autoridade da sessão.
+
+As ações de permissão são os oito nomes das tools, com recurso `*` para
+descoberta, `projeto/repositório/ref` para VCS e `projeto/receita` para imagens,
+representadas pelas regras abertas `Permission.V1.Rule`. A operação conserva
+também a regra `bash` do CLI canônico correspondente; publicação/build respeitam
+negações explícitas de `git push origin <branch>`/`docker build <diretório>`.
+A descoberta é preliminar: o payload concreto é reavaliado antes de efeitos.
+O grant host continua final. A hierarquia é consultada no projeto alvo,
+resolvido pelo registro (nome do grant/repositório ou diretório anunciado da
+receita); resolução ausente ou ambígua nega a operação. V2 mantém o dispatcher
+V2 para decisões permitidas e usa uma única solicitação do dispatcher de
+hierarquia existente quando a policy exige ask, com origem canônica da chamada.
+Não se expõe `managedServers`, que continua operator-only.
+
+No V2, o runner persiste input e IDs da chamada antes da execução. No legado,
+o SDK pode iniciar a tool antes do consumo do evento `tool-call`: a tool usa
+o callback oficial `ctx.metadata` para persistir argumentos e identidade antes
+de carregar histórico ou despachar a ponte. O requestId é
+SHA-256 de versão, sessão, mensagem e callID; o ID host conserva a fórmula
+existente projeto/repositório-ou-receita/sessão/requestId. A tool exige a
+chamada persistida exata antes de submeter. Descoberta recupera os handles do
+histórico completo, inclusive após compaction/restart e sem primeira resposta.
+Não se deduplica intenção distinta apenas pelo payload. `retryOf` precisa
+referenciar chamada desta sessão e payload idêntico e faz somente status;
+nunca reenvia efeito. Uma nova intenção no mesmo alvo observa o job anterior;
+estado ativo/incerto/interrompido bloqueia nova submissão. Uma resposta perdida
+exige inspeção e intenção distinta explícita para continuar após estado
+terminal. Rejeições conhecidas anteriores a efeitos não viram jobs fantasmas.
+O ledger host permanece canônico; cancelar transporte não promete rollback
+nem cancelamento do job. Qualificação e implantação são estados registrados
+no plano, não inferidos da presença da implementação.
+
 ### Extensão VCS — issue 0031, 2026-11-06
 
 Bill autorizou executar o [plano 0031](../plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).

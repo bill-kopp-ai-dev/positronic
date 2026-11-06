@@ -69,6 +69,18 @@ import { McpCatalog } from "@/mcp/catalog"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { HeartbeatInspectTool } from "./heartbeat_inspect"
+import { RuntimeAccess } from "@/positronic/runtime/access"
+import { Project } from "@/project/project"
+import {
+  RuntimeCapabilitiesTool,
+  VcsStatusTool,
+  VcsPublishTool,
+  VcsOperationTool,
+  ImageBuildTool,
+  ImageJobTool,
+  ImageAuthorizeTool,
+  ImageRemoveTool,
+} from "./runtime"
 
 export function webSearchEnabled(providerID: ProviderV2.ID, flags = { exa: false, parallel: false }) {
   return (
@@ -140,6 +152,14 @@ const layer = Layer.effect(
     const goalCompleteTool = yield* GoalCompleteTool
     const goalBlockTool = yield* GoalBlockTool
     const heartbeatInspectTool = yield* HeartbeatInspectTool
+    const runtimeCapabilities = yield* RuntimeCapabilitiesTool
+    const vcsStatus = yield* VcsStatusTool
+    const vcsPublish = yield* VcsPublishTool
+    const vcsOperation = yield* VcsOperationTool
+    const imageBuild = yield* ImageBuildTool
+    const imageJob = yield* ImageJobTool
+    const imageAuthorize = yield* ImageAuthorizeTool
+    const imageRemove = yield* ImageRemoveTool
     const agent = yield* Agent.Service
     const codeMode = flags.experimentalCodeMode ? yield* Effect.promise(() => import("./code-mode")) : undefined
     const codeModeTool = codeMode ? yield* codeMode.CodeModeTool : undefined
@@ -256,6 +276,14 @@ const layer = Layer.effect(
           goal_complete: Tool.init(goalCompleteTool),
           goal_block: Tool.init(goalBlockTool),
           heartbeat_inspect: Tool.init(heartbeatInspectTool),
+          runtime_capabilities: Tool.init(runtimeCapabilities),
+          vcs_status: Tool.init(vcsStatus),
+          vcs_publish: Tool.init(vcsPublish),
+          vcs_operation: Tool.init(vcsOperation),
+          image_build: Tool.init(imageBuild),
+          image_job: Tool.init(imageJob),
+          image_authorize: Tool.init(imageAuthorize),
+          image_remove: Tool.init(imageRemove),
           patch: Tool.init(patchtool),
           question: Tool.init(question),
           lsp: Tool.init(lsptool),
@@ -294,6 +322,14 @@ const layer = Layer.effect(
             tool.goal_complete,
             tool.goal_block,
             tool.heartbeat_inspect,
+            tool.runtime_capabilities,
+            tool.vcs_status,
+            tool.vcs_publish,
+            tool.vcs_operation,
+            tool.image_build,
+            tool.image_job,
+            tool.image_authorize,
+            tool.image_remove,
             tool.patch,
             ...(tool.execute ? [tool.execute] : []),
             ...(flags.experimentalLspTool ? [tool.lsp] : []),
@@ -481,6 +517,9 @@ export const node = LayerNode.make({
   layer,
   deps: [
     MemoryAccess.node,
+    RuntimeAccess.node,
+    Permission.node,
+    Project.node,
     JournalAccess.node,
     Config.node,
     Plugin.node,

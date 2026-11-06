@@ -192,7 +192,15 @@ git push origin main
 git ls-remote origin refs/heads/main
 ```
 
-No agente OCI, publicação autorizada usa `positronic mcp vcs`: consultar
+No agente OCI, preferir `runtime_capabilities`, `vcs_status`, `vcs_publish`
+e `vcs_operation` para publicação autorizada. A descoberta informa alvos,
+permissões e handles recuperáveis da sessão; ausência de Docker CLI/SSH no
+container não determina ausência da ponte host. Builds usam `image_build`
+e `image_job`, com receita explícita. Autorizar digest não promove servidor;
+remoção exige intenção e policy aplicável. Após falha de transporte, consultar
+o pedido anterior sem reenviar efeitos. Ver o [plano de descoberta](./docs/plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
+
+O fallback suportado continua `positronic mcp vcs`: consultar
 `capabilities` e `status`, fixar OIDs completos, submeter `publish` com
 `--project`, `--repository`, `--branch`, `--expected-remote`, `--commit`,
 `--session` e `--request-id` estável. Retry reutiliza o mesmo pedido e recibo;

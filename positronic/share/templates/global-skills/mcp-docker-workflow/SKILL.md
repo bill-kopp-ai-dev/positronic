@@ -1,9 +1,29 @@
 ---
 name: mcp-docker-workflow
-description: Install and manage Positronic MCP servers from local Docker images, assign Global or Local scope, and configure tool access.
+description: Discover host Docker build capabilities, build and scan project images, recover image jobs, and manage Positronic MCP servers and tool access.
 ---
 
 # Positronic MCP workflow
+
+For an agent task, first use `runtime_capabilities` to discover host-granted
+projects/recipes and current session permissions. Prefer `image_build` for an
+authorized snapshot/build/scan/SBOM, then `image_job` with the returned
+`requestId` for status or cancellation. The directory is selected from the host
+recipe. A grant announcement does not prove Docker Engine health. Docker CLI
+and the Engine socket need not exist in the agent container.
+
+After a lost reply or restart, `runtime_capabilities` lists requests recovered
+from this session's durable calls. Inspect the original request with
+`image_job`; `image_build(retryOf=...)` also only inspects and never rebuilds.
+Do not invent another identity or set `newIntent` to retry an uncertain build.
+A distinct intentional build is held while an earlier job is active or
+interrupted. Cancellation cannot undo completed effects.
+
+`image_authorize` authorizes only an eligible derived digest; it does not
+promote or activate a server. `image_remove` requires an explicit removal task
+and refuses protected/in-use images. Both preserve host policy and existing
+permissions. Use the manager below for promotion, configuration and rollback.
+The supported `positronic mcp maintenance` CLI remains a fallback.
 
 Use `/mcp` in the TUI. Sections `1`–`5` show Overview, Installed, Global,
 Local and Discover. Use `a` for actions, `↑`/`↓` to select, `r` to

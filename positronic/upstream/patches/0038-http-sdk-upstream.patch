@@ -337,7 +337,7 @@ index 873abd834938ac1a03d705600a823b3836e06926..9cbc8608ec1ced56365c906ea358e9a8
      const workspaceID = url.pathname.startsWith("/api/")
        ? selectedV2WorkspaceID(url, session?.workspaceID)
 diff --git a/packages/opencode/src/server/routes/instance/httpapi/server.ts b/packages/opencode/src/server/routes/instance/httpapi/server.ts
-index fb9d2db65621540a514786f2061714f16b6c766c..f449e8557cd94d4f1234cb9352f3baa3f1ef43bf 100644
+index fb9d2db65621540a514786f2061714f16b6c766c..70a58fe53dc62fc02b1e577fd7e2e60d634399ec 100644
 --- a/packages/opencode/src/server/routes/instance/httpapi/server.ts
 +++ b/packages/opencode/src/server/routes/instance/httpapi/server.ts
 @@ -1,3 +1,6 @@
@@ -379,18 +379,19 @@ index fb9d2db65621540a514786f2061714f16b6c766c..f449e8557cd94d4f1234cb9352f3baa3
  import { Skill } from "@/skill"
  import { Discovery } from "@/skill/discovery"
  import { Snapshot } from "@/snapshot"
-@@ -70,6 +91,10 @@ import { lazy } from "@/util/lazy"
+@@ -70,6 +91,11 @@ import { lazy } from "@/util/lazy"
  import { CorsConfig, isAllowedCorsOrigin, type CorsOptions } from "@opencode-ai/server/cors"
  import { serveUIEffect } from "@/server/shared/ui"
  import { ServerAuth } from "@/server/auth"
 +import { MemoryToolsV2 } from "@/positronic/memory/tools-v2"
 +import { JournalToolsV2 } from "@/positronic/journal/tools-v2"
++import { RuntimeToolsV2 } from "@/positronic/runtime/tools-v2"
 +import { PositronicSystemContext } from "@/system-context/positronic"
 +import { SystemContextExtension } from "@opencode-ai/core/system-context/extension"
  import { InstanceHttpApi, RootHttpApi } from "./api"
  import { Api } from "@opencode-ai/server/api"
  import { PublicApi } from "./public"
-@@ -91,6 +116,7 @@ import { globalHandlers } from "./handlers/global"
+@@ -91,6 +117,7 @@ import { globalHandlers } from "./handlers/global"
  import { instanceHandlers } from "./handlers/instance"
  import { mcpHandlers } from "./handlers/mcp"
  import { permissionHandlers } from "./handlers/permission"
@@ -398,7 +399,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..f449e8557cd94d4f1234cb9352f3baa3
  import { projectHandlers } from "./handlers/project"
  import { projectCopyHandlers } from "./handlers/project-copy"
  import { providerHandlers } from "./handlers/provider"
-@@ -158,6 +184,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
+@@ -158,6 +185,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
      fileHandlers,
      instanceHandlers,
      mcpHandlers,
@@ -406,7 +407,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..f449e8557cd94d4f1234cb9352f3baa3
      projectHandlers,
      projectCopyHandlers,
      ptyHandlers,
-@@ -266,12 +293,49 @@ const app = LayerNode.group([
+@@ -266,12 +294,49 @@ const app = LayerNode.group([
    ProjectV2.node,
    ProjectCopy.node,
    PtyTicket.node,
@@ -448,7 +449,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..f449e8557cd94d4f1234cb9352f3baa3
 +            name: SystemContextExtension.installNode.name,
 +            tag: SystemContextExtension.installNode.tag,
 +            layer: Layer.empty,
-+            deps: [MemoryToolsV2.node, JournalToolsV2.node],
++            deps: [MemoryToolsV2.node, JournalToolsV2.node, RuntimeToolsV2.node],
 +          }),
 +        ],
 +      ])
@@ -457,7 +458,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..f449e8557cd94d4f1234cb9352f3baa3
  
    return Layer.mergeAll(
      rootApiRoutes,
-@@ -281,6 +345,8 @@ export function createRoutes(
+@@ -281,6 +346,8 @@ export function createRoutes(
      serverRoutes,
      docRoute,
      uiRoute,

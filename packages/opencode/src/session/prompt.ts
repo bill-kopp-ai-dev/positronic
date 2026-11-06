@@ -1278,7 +1278,7 @@ const layer = Layer.effect(
 
             yield* plugin.trigger("experimental.chat.messages.transform", {}, { messages: msgs })
 
-            const [skills, env, instructions, globalAgent, goal, mcpInstructions, recalled, modelMsgs] =
+            const [skills, env, instructions, globalAgent, goal, mcpInstructions, recalled, modelMsgs, runtimeContext] =
               yield* Effect.all([
                 sys.skills(agent),
                 sys.environment(model, sessionID),
@@ -1295,6 +1295,7 @@ const layer = Layer.effect(
                   Permission.merge(agent.permission, session.permission ?? []),
                 ),
                 MessageV2.toModelMessagesEffect(msgs, model),
+                sys.runtime(sessionID, Permission.merge(agent.permission, session.permission ?? [])),
               ])
             const system = [
               ...env,
@@ -1304,6 +1305,7 @@ const layer = Layer.effect(
               ...(mcpInstructions ? [mcpInstructions] : []),
               ...(skills ? [skills] : []),
               ...(recalled ? [recalled] : []),
+              ...(runtimeContext ? [runtimeContext] : []),
             ]
             const format = lastUser.format ?? { type: "text" as const }
             if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)

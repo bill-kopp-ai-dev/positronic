@@ -242,7 +242,7 @@ index 9f8530929c154a3718b135bd481d7e2e492cb7ff..29f0c3742c33f3df8b2ad5e5b98f7222
 +
  export * as SessionProcessor from "./processor"
 diff --git a/packages/opencode/src/session/prompt.ts b/packages/opencode/src/session/prompt.ts
-index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..18fb3fffa020edc6ab8f729167cce0002049dff1 100644
+index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d93f6cf76754ad6c17fb7ddb05876d17c55947e0 100644
 --- a/packages/opencode/src/session/prompt.ts
 +++ b/packages/opencode/src/session/prompt.ts
 @@ -25,6 +25,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
@@ -290,7 +290,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..18fb3fffa020edc6ab8f729167cce000
      const lastAssistant = Effect.fnUntraced(function* (sessionID: SessionID) {
        const match = yield* sessions.findMessage(sessionID, (m) => m.info.role !== "user").pipe(Effect.orDie)
        if (Option.isSome(match)) return match.value
-@@ -1254,18 +1278,32 @@ const layer = Layer.effect(
+@@ -1254,18 +1278,34 @@ const layer = Layer.effect(
  
              yield* plugin.trigger("experimental.chat.messages.transform", {}, { messages: msgs })
  
@@ -301,7 +301,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..18fb3fffa020edc6ab8f729167cce000
 -              sys.mcp(agent, session.permission),
 -              MessageV2.toModelMessagesEffect(msgs, model),
 -            ])
-+            const [skills, env, instructions, globalAgent, goal, mcpInstructions, recalled, modelMsgs] =
++            const [skills, env, instructions, globalAgent, goal, mcpInstructions, recalled, modelMsgs, runtimeContext] =
 +              yield* Effect.all([
 +                sys.skills(agent),
 +                sys.environment(model, sessionID),
@@ -318,6 +318,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..18fb3fffa020edc6ab8f729167cce000
 +                  Permission.merge(agent.permission, session.permission ?? []),
 +                ),
 +                MessageV2.toModelMessagesEffect(msgs, model),
++                sys.runtime(sessionID, Permission.merge(agent.permission, session.permission ?? [])),
 +              ])
              const system = [
                ...env,
@@ -327,10 +328,11 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..18fb3fffa020edc6ab8f729167cce000
                ...(mcpInstructions ? [mcpInstructions] : []),
                ...(skills ? [skills] : []),
 +              ...(recalled ? [recalled] : []),
++              ...(runtimeContext ? [runtimeContext] : []),
              ]
              const format = lastUser.format ?? { type: "text" as const }
              if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
-@@ -1372,6 +1410,9 @@ const layer = Layer.effect(
+@@ -1372,6 +1412,9 @@ const layer = Layer.effect(
        const raw = input.arguments.match(argsRegex) ?? []
        const args = raw.map((arg) => arg.replace(quoteTrimRegex, ""))
        const templateCommand = yield* Effect.promise(async () => cmd.template)
@@ -340,7 +342,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..18fb3fffa020edc6ab8f729167cce000
  
        const placeholders = templateCommand.match(placeholderRegex) ?? []
        let last = 0
-@@ -1388,13 +1429,14 @@ const layer = Layer.effect(
+@@ -1388,13 +1431,14 @@ const layer = Layer.effect(
          return args[argIndex]
        })
        const usesArgumentsPlaceholder = templateCommand.includes("$ARGUMENTS")
@@ -357,7 +359,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..18fb3fffa020edc6ab8f729167cce000
        if (shellMatches.length > 0) {
          const cfg = yield* config.get()
          const sh = Shell.preferred(cfg.shell)
-@@ -1429,7 +1471,10 @@ const layer = Layer.effect(
+@@ -1429,7 +1473,10 @@ const layer = Layer.effect(
          throw error
        }
  
@@ -369,7 +371,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..18fb3fffa020edc6ab8f729167cce000
        const inputFiles = new Set(
          input.parts?.filter((part) => new URL(part.url).protocol === "file:").map((part) => fileURLToPath(part.url)),
        )
-@@ -1483,6 +1528,7 @@ const layer = Layer.effect(
+@@ -1483,6 +1530,7 @@ const layer = Layer.effect(
      return Service.of({
        cancel,
        prompt,
@@ -548,21 +550,22 @@ index 11140acfeef55bfbc46ea342752f71dc353ecc96..dbbaaf309c546e5708b7cfb2b690b2c0
        if (status.type === "idle") {
          yield* events.publish(Event.Idle, { sessionID })
 diff --git a/packages/opencode/src/session/system.ts b/packages/opencode/src/session/system.ts
-index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..e598a52a18f41adfa789bef19f768303a0699540 100644
+index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..df95af549d0bf46b3f4f07cc9ceb896a26f3d448 100644
 --- a/packages/opencode/src/session/system.ts
 +++ b/packages/opencode/src/session/system.ts
-@@ -1,4 +1,9 @@
+@@ -1,4 +1,10 @@
 -import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 +import { JournalAccess } from "@/positronic/journal/access"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryRecall } from "@/positronic/memory/recall"
++import { RuntimeAccess } from "@/positronic/runtime/access"
 +import { PositronicProjectContext } from "@/positronic/project-context"
 +import { ProjectV2 } from "@positronic/opencode-core/project"
 +import { LayerNode } from "@positronic/runtime/layer-node"
  import { Context, Effect, Layer } from "effect"
  
  import { InstanceState } from "@/effect/instance-state"
-@@ -16,14 +21,19 @@ import PROMPT_CODEX from "./prompt/codex.txt"
+@@ -16,14 +22,19 @@ import PROMPT_CODEX from "./prompt/codex.txt"
  import PROMPT_TRINITY from "./prompt/trinity.txt"
  import type { Provider } from "@/provider/provider"
  import type { Agent } from "@/agent/agent"
@@ -587,11 +590,12 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..e598a52a18f41adfa789bef19f768303
  
  export function provider(model: Provider.Model) {
    if (model.api.id.includes("muse")) {
-@@ -51,9 +61,16 @@ export function provider(model: Provider.Model) {
+@@ -51,9 +62,17 @@ export function provider(model: Provider.Model) {
  }
  
  export interface Interface {
 -  readonly environment: (model: Provider.Model) => Effect.Effect<string[]>
++  readonly runtime: (sessionID: string, rules: PermissionV1.Ruleset) => Effect.Effect<string | undefined>
 +  readonly recall: (
 +    sessionID: SessionID,
 +    text: string,
@@ -605,7 +609,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..e598a52a18f41adfa789bef19f768303
  }
  
  export class Service extends Context.Service<Service, Interface>()("@opencode/SystemPrompt") {}
-@@ -61,16 +78,51 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Sy
+@@ -61,16 +80,54 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Sy
  const layer = Layer.effect(
    Service,
    Effect.gen(function* () {
@@ -619,9 +623,12 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..e598a52a18f41adfa789bef19f768303
 +    const fs = yield* FSUtil.Service
 +    const projects = yield* Projects.Service
 +    const upstream = yield* ProjectV2.Service
++    const runtime = yield* RuntimeAccess.Service
  
      return Service.of({
 -      environment: Effect.fn("SystemPrompt.environment")(function* (model: Provider.Model) {
++      runtime: (sessionID, rules) =>
++        InstanceState.directory.pipe(Effect.flatMap((directory) => runtime.summary({ sessionID, directory, rules }))),
 +      recall: (sessionID, text, rules) => recall.load({ invoker: "agent", sessionID, inheritedRules: rules }, text),
 +      environment: Effect.fn("SystemPrompt.environment")(function* (model: Provider.Model, sessionID: SessionID) {
          const ctx = yield* InstanceState.context
@@ -658,7 +665,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..e598a52a18f41adfa789bef19f768303
          return [
            [
              `You are powered by the model named ${model.api.id}. The exact model ID is ${model.providerID}/${model.api.id}`,
-@@ -81,7 +133,38 @@ const layer = Layer.effect(
+@@ -81,7 +138,38 @@ const layer = Layer.effect(
              `  Is directory a git repo: ${ctx.project.vcs === "git" ? "yes" : "no"}`,
              `  Platform: ${process.platform}`,
              `  Today's date: ${new Date().toDateString()}`,
@@ -697,7 +704,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..e598a52a18f41adfa789bef19f768303
            ].join("\n"),
            references.length === 0
              ? undefined
-@@ -135,6 +218,44 @@ const layer = Layer.effect(
+@@ -135,6 +223,44 @@ const layer = Layer.effect(
            "</mcp_instructions>",
          ].join("\n")
        }),
@@ -742,13 +749,14 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..e598a52a18f41adfa789bef19f768303
      })
    }),
  )
-@@ -148,7 +269,18 @@ const locationServiceMapNode = LayerNode.make({
+@@ -148,7 +274,19 @@ const locationServiceMapNode = LayerNode.make({
  export const node = LayerNode.make({
    service: Service,
    layer: layer,
 -  deps: [Skill.node, MCP.node, locationServiceMapNode],
 +  deps: [
 +    MemoryRecall.node,
++    RuntimeAccess.node,
 +    Skill.node,
 +    MCP.node,
 +    Goal.node,

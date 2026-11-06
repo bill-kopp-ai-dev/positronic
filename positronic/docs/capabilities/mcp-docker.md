@@ -98,6 +98,32 @@ Persists secret-free acquisition identities from the pinned approved index, with
 yield* mcpDocker.indexLock()
 ```
 
+## `experimental.positronic.mcp.runtime.discover`
+
+Discovers sanitized host grants, session policy and recoverable native requests without probing remote health.
+
+- **Quem invoca:** `agent`, `runtime`
+- **Schema de input:** `authenticated Actor; refresh?: boolean`
+- **Schema de output:** `bounded VCS/image announcements, effective permission states, timestamps and prior request handles`
+- **ADR:** [0054](../decisions/0054-oci-mcp-executor.md)
+
+```ts
+yield* runtime.capabilities(actor, true)
+```
+
+## `experimental.positronic.mcp.runtime.tools`
+
+Executes the eight native runtime tools over the existing authenticated host bridge, preserving session ownership and permissions.
+
+- **Quem invoca:** `agent`
+- **Schema de input:** `strict native tool input and server-owned invocation/history Actor`
+- **Schema de output:** `sanitized remote observation, host receipt or image job; recoverable requestId; no arbitrary argv`
+- **ADR:** [0054](../decisions/0054-oci-mcp-executor.md)
+
+```ts
+yield* runtime.execute("image_job", { requestId, action: "status" }, actor)
+```
+
 
 ### Manutenção OCI (0028)
 

@@ -2,6 +2,7 @@ import { JournalAccess } from "@/positronic/journal/access"
 import { JournalContext } from "@/positronic/journal/context"
 import { setActivity } from "@/positronic/memory/activity"
 import { MemoryRecall } from "@/positronic/memory/recall"
+import { RuntimeAccess } from "@/positronic/runtime/access"
 import { PositronicProjectContext } from "@/positronic/project-context"
 export * as PositronicSystemContext from "./positronic"
 
@@ -23,9 +24,23 @@ const layer = Layer.effect(
     const fs = yield* FSUtil.Service
     const projects = yield* Projects.Service
     const upstream = yield* ProjectV2.Service
+    const runtime = yield* RuntimeAccess.Service
     return SystemContextExtension.Service.of({
       install: (registry) =>
         Effect.gen(function* () {
+          yield* registry.registerTurn({
+            key: SystemContext.Key.make("positronic/runtime-capabilities"),
+            load: (input) =>
+              runtime.summary({
+                sessionID: input.sessionID,
+                directory: input.directory,
+                rules: input.permissions.map((rule) => ({
+                  permission: rule.action,
+                  pattern: rule.resource,
+                  action: rule.effect,
+                })),
+              }),
+          })
           yield* registry.registerActivity({
             key: SystemContext.Key.make("positronic/session-activity"),
             set: (input) => setActivity(input.sessionID, input.active).pipe(Effect.orDie),
@@ -75,5 +90,13 @@ const layer = Layer.effect(
 export const node = makeGlobalNode({
   service: SystemContextExtension.Service,
   layer,
-  deps: [JournalAccess.node, MemoryRecall.node, GlobalAgent.node, FSUtil.node, Projects.node, ProjectV2.node],
+  deps: [
+    JournalAccess.node,
+    MemoryRecall.node,
+    GlobalAgent.node,
+    FSUtil.node,
+    Projects.node,
+    ProjectV2.node,
+    RuntimeAccess.node,
+  ],
 })

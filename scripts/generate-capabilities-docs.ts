@@ -61,6 +61,7 @@ const sources = [
   },
   {
     file: "packages/positronic-mcp-docker/src/service.ts",
+    companions: ["packages/opencode/src/positronic/runtime/access.ts"],
     slug: "mcp-docker",
     owner: "@positronic/mcp-docker",
     title: "Positronic MCP capabilities",

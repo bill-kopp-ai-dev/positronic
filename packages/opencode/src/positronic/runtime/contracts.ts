@@ -1,0 +1,118 @@
+import { createHash } from "node:crypto"
+import { Schema } from "effect"
+import { VcsSchema } from "@positronic/mcp-docker/vcs-schema"
+
+export * as RuntimeContracts from "./contracts"
+
+const strict = VcsSchema.strict
+const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))
+const ID = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))
+const Retry = {
+  retryOf: Schema.optional(
+    ID.annotate({
+      description: "Prior requestId from runtime_capabilities. Recovery only: never resubmits an uncertain effect.",
+    }),
+  ),
+  newIntent: Schema.optional(
+    Schema.Boolean.annotate({
+      description:
+        "Explicitly start a distinct intent after inspecting an earlier interrupted call. Never use this to retry.",
+    }),
+  ),
+}
+export const inputs = {
+  runtime_capabilities: Schema.Struct({ refresh: Schema.optional(Schema.Boolean) }).annotate(strict),
+  vcs_status: Schema.Struct({ project: Name, repository: Name, ref: VcsSchema.Selection.fields.ref }).annotate(strict),
+  vcs_publish: Schema.Struct({
+    project: Name,
+    repository: Name,
+    ref: VcsSchema.Selection.fields.ref,
+    expectedRemoteOid: VcsSchema.Oid,
+    targetOid: VcsSchema.Oid,
+    dryRun: Schema.optional(Schema.Boolean),
+    ...Retry,
+  }).annotate(strict),
+  vcs_operation: Schema.Struct({ requestId: ID, action: Schema.Literals(["status", "reconcile"]) }).annotate(strict),
+  image_build: Schema.Struct({ project: Name, recipe: Name, ...Retry }).annotate(strict),
+  image_job: Schema.Struct({ requestId: ID, action: Schema.Literals(["status", "cancel"]) }).annotate(strict),
+  image_authorize: Schema.Struct({ requestId: ID }).annotate(strict),
+  image_remove: Schema.Struct({ requestId: ID }).annotate(strict),
+}
+export type Name = keyof typeof inputs
+export const descriptions: Record<Name, string> = {
+  runtime_capabilities:
+    "Discover this session's host-mediated Git publication and Docker image build capabilities, exact granted targets, effective permissions, and recoverable prior requests. No SSH key or Docker socket is needed inside the container. refresh bypasses the short cache. Announcements do not prove remote authentication or Engine health.",
+  vcs_status:
+    "Observe the remote OID of an existing granted Git branch. Use runtime_capabilities for project/repository/ref identifiers. Does not infer ahead/behind without a graph or publish anything.",
+  vcs_publish:
+    "Publish an existing immutable commit only when requested by the user. First observe the ref with vcs_status; supply complete expectedRemoteOid and targetOid. Host enforces checks, fast-forward and exact CAS. dryRun validates without reserving the ref. After timeout/interruption use runtime_capabilities and vcs_operation with the prior requestId; never blindly repeat or set newIntent to retry. retryOf only inspects the identical prior request.",
+  vcs_operation:
+    "Inspect or reconcile this session's earlier VCS request using requestId from runtime_capabilities or vcs_publish. Reconciliation observes the remote and never resubmits. job-not-found does not prove that a disconnected request cannot still be admitted.",
+  image_build:
+    "Submit a Docker image snapshot/build/scan/SBOM using an exact host-granted project and recipe. Directory comes from the granted recipe, not model input. Returns a requestId to inspect with image_job. No Docker CLI/socket in the container is required. After a lost response consult runtime_capabilities; retryOf only inspects and never rebuilds. Distinct builds require distinct user intent.",
+  image_job:
+    "Inspect or cancel this session's image build by requestId. Status includes immutable image identity and scan/SBOM hashes when available. Cancellation cannot undo completed effects. Interrupted jobs are not restarted automatically.",
+  image_authorize:
+    "Authorize only the eligible derived digest of this session's completed build+scan+SBOM job. Host checks current recipe/profile. This does not promote, activate an MCP, or approve functional testing.",
+  image_remove:
+    "Remove only a derived image identified by this session's build requestId, when the user explicitly requested removal. Host refuses authorized/referenced/in-use/rollback images; no force, prune, volumes or generic Docker operations.",
+}
+export const Command = Schema.Union([
+  Schema.Struct({ name: Schema.Literal("runtime_capabilities"), input: inputs.runtime_capabilities }),
+  Schema.Struct({ name: Schema.Literal("vcs_status"), input: inputs.vcs_status }),
+  Schema.Struct({ name: Schema.Literal("vcs_publish"), input: inputs.vcs_publish }),
+  Schema.Struct({ name: Schema.Literal("vcs_operation"), input: inputs.vcs_operation }),
+  Schema.Struct({ name: Schema.Literal("image_build"), input: inputs.image_build }),
+  Schema.Struct({ name: Schema.Literal("image_job"), input: inputs.image_job }),
+  Schema.Struct({ name: Schema.Literal("image_authorize"), input: inputs.image_authorize }),
+  Schema.Struct({ name: Schema.Literal("image_remove"), input: inputs.image_remove }),
+])
+export type Command = typeof Command.Type
+export interface Call {
+  messageID: string
+  callID: string
+  name: string
+  input: unknown
+  completed: boolean
+  rejected?: boolean
+}
+export const hash = (input: readonly unknown[]) => createHash("sha256").update(JSON.stringify(input)).digest("hex")
+export const requestId = (sessionID: string, call: Pick<Call, "messageID" | "callID">) =>
+  hash(["positronic-runtime-v1", sessionID, call.messageID, call.callID])
+
+/** A recorded pre-effect rejection is safe to correct with a new call; a transport failure is not. */
+export function safeFailure(message: string) {
+  const parsed = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(message)
+  const result = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }))(
+    parsed._tag === "Some" ? parsed.value : undefined,
+  )
+  return (
+    result._tag === "Some" &&
+    [
+      "permission-denied",
+      "invalid-input",
+      "durable-call-required",
+      "request-conflict",
+      "recipe-not-announced",
+      "inspect-prior-request",
+      "request-not-found",
+      "permission-context-unavailable",
+      "project-not-resolved",
+    ].includes(result.value.code)
+  )
+}
+
+/** Stable ordering binds exactly the frozen payload, excluding recovery controls. */
+export function payload(command: Command, directory: string) {
+  if (command.name === "vcs_publish")
+    return {
+      version: 1 as const,
+      project: command.input.project,
+      repository: command.input.repository,
+      ref: command.input.ref,
+      expectedRemoteOid: command.input.expectedRemoteOid,
+      targetOid: command.input.targetOid,
+    }
+  if (command.name === "image_build") return { project: command.input.project, recipe: command.input.recipe, directory }
+  return undefined
+}

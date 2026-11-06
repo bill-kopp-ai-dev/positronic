@@ -14,6 +14,14 @@ Journal, memória, goals e write guards precisam participar do registry de tools
 
 Manter arquivos próprios e pequenos registros/guards upstream com regras de autorização vigentes.
 
+O incremento de 2026-11-06 registra oito tools nativas para descoberta,
+publicação Git e jobs de imagens, sem shell genérico nem administração MCP.
+As folhas V1/V2 usam sessão e chamada autenticadas e a fachada compartilhada;
+a admissão do legado ocorre por `ctx.metadata` antes de despachar efeitos.
+Contratos de permissões, recuperação e ponte estão na [ADR 0054](./0054-oci-mcp-executor.md);
+o [plano ativo](../plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md)
+mantém as evidências e o estado de implantação.
+
 O diff mínimo e a distinção entre adições próprias e alterações upstream
 ficam no [catálogo versionado](../../upstream/patches.json), família `agent-tools`.
 O inventário [audit.json](../../upstream/audit.json) preserva a revisão original;

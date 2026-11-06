@@ -89,6 +89,8 @@ def family(path):
     if path.startswith("packages/sdk/") or "/server/" in path: return "http-sdk"
     if "/positronic/memory/" in path or "/positronic/journal/" in path or "/dream" in path or "/memory-" in path or "/journal-" in path:
         return "dream-memory"
+    if "/positronic/runtime/" in path or "/test/runtime-tools" in path:
+        return "mcp-skills"
     if "/schedule/" in path or "/heartbeat/" in path or "/goal-" in path: return "scheduled-dispatch"
     if "/system-context/" in path or path.endswith("/positronic/project-context.ts"): return "context-extension"
     if "/session/" in path: return "session-context"

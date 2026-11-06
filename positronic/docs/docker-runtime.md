@@ -37,6 +37,16 @@ Docker Engine/buildx e Python 3 são ferramentas do host de build.
 e versão. Guarda patches binários, hashes dos arquivos novos e status fora
 do contexto. A saída contém `build-record.json`, `build.log`, patches/status
 e `image-inspect.json`. Publicação e manifesto de release pertencem a F4.
+
+O agente recebe descoberta dinâmica e tools nativas para as concessões do
+executor host: `runtime_capabilities`, `vcs_status`, `vcs_publish`,
+`vcs_operation`, `image_build`, `image_job`, `image_authorize` e `image_remove`.
+Configuração da ponte, grants, permissões da sessão e saúde remota são estados
+distintos; Docker Engine e chaves SSH continuam no host. Não é necessário
+montar socket Engine ou copiar chaves para o container. A CLI continua
+suportada. Uma resposta perdida é recuperada pelo requestId da chamada
+persistida, sem reenviar publicação/build automaticamente. Contrato, provas e
+estado de implantação estão no [plano de descoberta](./plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
 `build/origin.json` fixa a base upstream observada; o script verifica sua
 ancestralidade e registra SHA-256 do delta base→fork, além dos hashes dos
 patches de dependências. Isso não substitui o catálogo/auditoria de F3.8.

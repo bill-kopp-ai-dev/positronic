@@ -1,0 +1,294 @@
+import { expect, test } from "bun:test"
+import { Effect, Schema } from "effect"
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { startExecutor } from "@positronic/mcp-docker/executor"
+import { MaintenanceJobs } from "@positronic/mcp-docker/maintenance"
+import { Policy } from "@positronic/policy-hierarchy"
+import { RuntimeAccess } from "../src/positronic/runtime/access"
+import { RuntimeContracts } from "../src/positronic/runtime/contracts"
+import { ScheduleAuthorization } from "../src/schedule/authorization-context"
+
+async function git(directory: string, ...args: string[]) {
+  const child = Bun.spawn(["git", "-C", directory, ...args], {
+    env: {
+      PATH: process.env.PATH,
+      HOME: directory,
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_AUTHOR_NAME: "fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+      GIT_COMMITTER_NAME: "fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ])
+  if (code) throw new Error(err)
+  return out.trim()
+}
+
+test("native runtime facade uses real authenticated executor, Git CAS, durable recovery and existing image jobs", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-native-runtime-"))
+  const home = join(directory, "home"),
+    source = join(directory, "source"),
+    remote = join(directory, "remote.git")
+  await Promise.all([mkdir(home), mkdir(source)])
+  await git(source, "init", "-q", "-b", "main")
+  await git(source, "commit", "--allow-empty", "-qm", "base")
+  const base = await git(source, "rev-parse", "HEAD")
+  await git(directory, "clone", "-q", "--bare", source, remote)
+  await git(source, "commit", "--allow-empty", "-qm", "target")
+  const target = await git(source, "rev-parse", "HEAD")
+  const socket = join(directory, "executor.sock"),
+    token = "fixture-secret-" + crypto.randomUUID()
+  const tokenFile = join(directory, "token")
+  await writeFile(tokenFile, token, { mode: 0o600 })
+  const paths = { home, projects: directory, source: { home: "env" as const, projects: "env" as const } }
+  const policy = Policy.make(paths)
+  const vcs = {
+    stateDirectory: join(directory, "vcs"),
+    maxReceipts: 32,
+    repositories: [
+      {
+        project: "fixture",
+        repository: "fixture",
+        hostRoot: source,
+        remote,
+        refs: ["refs/heads/main"],
+        objectFormat: "sha1" as const,
+        authentication: { type: "local" as const },
+        checks: { type: "none" as const },
+        timeoutMs: 5000,
+        maxBytes: 1_000_000,
+        maxFiles: 100,
+        maxCommits: 20,
+      },
+    ],
+  }
+  const maintenance: MaintenanceJobs.Policy = {
+    stateDirectory: join(directory, "images"),
+    recipes: [
+      {
+        project: "fixture",
+        id: "canonical",
+        serverId: "fixture",
+        hostRoot: source,
+        agentRoot: source,
+        dockerfile: "Dockerfile",
+        platform: "linux/amd64",
+        buildArgs: {},
+        network: "none" as const,
+        timeoutMs: 1000,
+        maxFiles: 100,
+        maxBytes: 1_000_000,
+        rejectSeverities: ["HIGH", "CRITICAL"],
+      },
+    ],
+  }
+  const previous = {
+    socket: process.env.POSITRONIC_MCP_EXECUTOR_SOCKET,
+    token: process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE,
+  }
+  delete process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
+  const executor = await startExecutor({ socket, token, paths, commands: [], vcs, maintenance })
+  process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = socket
+  process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = tokenFile
+  const access = RuntimeAccess.make(policy.authorize, (project) =>
+    Effect.succeed(project === "fixture" ? source : undefined),
+  )
+  const actor: RuntimeAccess.Actor = {
+    sessionID: "ses_fixture",
+    directory: source,
+    rules: [{ permission: "*", pattern: "*", action: "allow" }],
+    ask: () => Effect.void,
+    calls: [],
+  }
+  const calls: RuntimeContracts.Call[] = []
+  const run = (name: RuntimeContracts.Name, input: unknown, state = access, current = actor) =>
+    Effect.runPromise(state.execute(name, input, { ...current, calls }))
+  const admit = (name: string, input: unknown, callID = crypto.randomUUID()) => {
+    const call = {
+      messageID: `msg_${calls.length}`,
+      callID,
+      name,
+      input:
+        typeof input === "object" && input !== null ? Object.fromEntries(Object.entries(input).toReversed()) : input,
+      completed: false,
+    }
+    calls.push(call)
+    actor.messageID = call.messageID
+    actor.callID = call.callID
+    return RuntimeContracts.requestId(actor.sessionID, call)
+  }
+  try {
+    const capabilities = await Effect.runPromise(access.capabilities(actor))
+    expect(capabilities.vcs.state).toBe("available")
+    expect(capabilities.images.state).toBe("available")
+    expect(JSON.stringify(capabilities)).not.toContain(token)
+    expect(JSON.stringify(capabilities)).not.toContain(remote)
+    expect(JSON.stringify(capabilities)).not.toContain(tokenFile)
+    expect(await Effect.runPromise(access.summary(actor))).toContain("runtime_capabilities")
+    const denied = {
+      ...actor,
+      rules: [{ permission: "bash", pattern: "positronic mcp vcs publish *", action: "deny" as const }],
+    }
+    const filtered = await Effect.runPromise(access.capabilities(denied))
+    expect(filtered.vcs.state === "available" && filtered.vcs.grants.repositories[0].refs[0].publish).toBe("deny")
+    const selection = { project: "fixture", repository: "fixture", ref: "refs/heads/main" }
+    expect(await run("vcs_status", selection)).toMatchObject({ remoteOid: base, graph: "unavailable" })
+    const input = { ...selection, expectedRemoteOid: base, targetOid: target }
+    await expect(run("vcs_publish", input)).rejects.toMatchObject({ code: "durable-call-required" })
+    const requestId = admit("vcs_publish", input)
+    const blocked = await Effect.runPromise(
+      Effect.result(
+        access.execute("vcs_publish", input, {
+          ...denied,
+          ...{ calls, messageID: actor.messageID, callID: actor.callID },
+        }),
+      ),
+    )
+    expect(blocked._tag).toBe("Failure")
+    // Exact persisted input is required, not a caller-supplied session or rewritten payload.
+    expect(
+      (
+        await Effect.runPromise(
+          Effect.result(access.execute("vcs_publish", { ...input, targetOid: base }, { ...actor, calls })),
+        )
+      )._tag,
+    ).toBe("Failure")
+    const published = await run("vcs_publish", input)
+    expect(published).toMatchObject({ requestId, result: { input: { sessionID: actor.sessionID, targetOid: target } } })
+    const deadline = Date.now() + 10_000
+    while ((await git(remote, "rev-parse", "refs/heads/main")) !== target) {
+      if (Date.now() > deadline) throw new Error("publication did not complete")
+      await Bun.sleep(10)
+    }
+    // Simulate loss before the first response and a process restart: history alone recovers the same ID.
+    const restarted = RuntimeAccess.make(policy.authorize, () => Effect.succeed(source))
+    const recovered = await Effect.runPromise(restarted.capabilities({ ...actor, calls }))
+    expect(recovered.requests).toContainEqual(expect.objectContaining({ requestId, responseRecorded: false }))
+    // Remote update precedes receipt installation; wait on the actual durable host state.
+    while (
+      Schema.decodeUnknownSync(Schema.Struct({ result: Schema.Struct({ state: Schema.String }) }))(
+        await run("vcs_operation", { requestId, action: "status" }, restarted),
+      ).result.state !== "succeeded"
+    ) {
+      if (Date.now() > deadline) throw new Error("receipt did not complete")
+      await Bun.sleep(10)
+    }
+    expect(await run("vcs_operation", { requestId, action: "status" }, restarted)).toMatchObject({
+      requestId,
+      result: { state: "succeeded" },
+    })
+    const retryInput = { ...input, retryOf: requestId }
+    admit("vcs_publish", retryInput)
+    expect(await run("vcs_publish", retryInput, restarted)).toMatchObject({ requestId, resubmitted: false })
+    const altered = { ...input, targetOid: base, retryOf: requestId }
+    admit("vcs_publish", altered)
+    expect(
+      (await Effect.runPromise(Effect.result(restarted.execute("vcs_publish", altered, { ...actor, calls }))))._tag,
+    ).toBe("Failure")
+    // The same payload with a fresh call is held for inspection, rather than silently duplicated.
+    admit("vcs_publish", input)
+    expect(
+      (await Effect.runPromise(Effect.result(restarted.execute("vcs_publish", input, { ...actor, calls }))))._tag,
+    ).toBe("Failure")
+    expect(await run("vcs_operation", { requestId, action: "reconcile" })).toMatchObject({
+      result: { resubmitted: false },
+    })
+    const foreign = { ...actor, sessionID: "ses_foreign" }
+    expect(
+      (
+        await Effect.runPromise(
+          Effect.result(access.execute("vcs_operation", { requestId, action: "status" }, { ...foreign, calls })),
+        )
+      )._tag,
+    ).toBe("Failure")
+    // Missing Dockerfile fails at snapshot; real durable jobs are still admitted and recoverable.
+    const build = { project: "fixture", recipe: "canonical" }
+    const buildRequest = admit("image_build", build)
+    expect(await run("image_build", build)).toMatchObject({ requestId: buildRequest })
+    expect(await run("image_job", { requestId: buildRequest, action: "status" })).toMatchObject({
+      requestId: buildRequest,
+    })
+    expect(await run("image_job", { requestId: buildRequest, action: "cancel" })).toMatchObject({
+      requestId: buildRequest,
+    })
+    expect(
+      (
+        await Effect.runPromise(
+          Effect.result(access.execute("image_authorize", { requestId: buildRequest }, { ...actor, calls })),
+        )
+      )._tag,
+    ).toBe("Failure")
+    expect(
+      (
+        await Effect.runPromise(
+          Effect.result(access.execute("image_remove", { requestId: buildRequest }, { ...actor, calls })),
+        )
+      )._tag,
+    ).toBe("Failure")
+    const invalid = await Effect.runPromise(
+      Effect.result(access.execute("image_build", { ...build, sessionID: "forged", argv: ["docker", "run"] }, actor)),
+    )
+    expect(invalid._tag).toBe("Failure")
+    const deniedDiscovery = {
+      ...actor,
+      rules: [{ permission: "runtime_capabilities", pattern: "*", action: "deny" as const }],
+    }
+    expect(await Effect.runPromise(access.summary(deniedDiscovery))).toBeUndefined()
+  } finally {
+    delete process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
+    await executor.close()
+    if (previous.socket !== undefined) process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = previous.socket
+    if (previous.token === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE
+    else process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = previous.token
+    await rm(directory, { recursive: true, force: true })
+  }
+}, 30_000)
+
+test("native discovery preserves noninteractive schedule grants and does not inherit permissive interactive authority", async () => {
+  const home = await mkdtemp(join(tmpdir(), "runtime-schedule-"))
+  const policy = Policy.make({ home, projects: home, source: { home: "env", projects: "env" } })
+  const access = RuntimeAccess.make(policy.authorize, () => Effect.succeed(home))
+  const state: { hadAuthorizedTool: boolean; blocked?: { action: "ask" | "deny"; permission: string } } = {
+    hadAuthorizedTool: false,
+  }
+  const actor: RuntimeAccess.Actor = {
+    sessionID: "ses_schedule",
+    directory: home,
+    rules: [{ permission: "*", pattern: "*", action: "allow" }],
+    ask: () => Effect.void,
+  }
+  const scope = { scheduleID: "schedule", runID: "run", state, grants: [] }
+  try {
+    const denied = await Effect.runPromise(
+      Effect.result(
+        access.execute("runtime_capabilities", {}, actor).pipe(Effect.provideService(ScheduleAuthorization, scope)),
+      ),
+    )
+    expect(denied._tag).toBe("Failure")
+    expect(state.blocked?.permission).toBe("runtime_capabilities")
+    expect(state.hadAuthorizedTool).toBe(false)
+    await Effect.runPromise(
+      access
+        .execute("runtime_capabilities", {}, actor)
+        .pipe(
+          Effect.provideService(ScheduleAuthorization, {
+            ...scope,
+            grants: [{ permission: "runtime_capabilities", pattern: "*" }],
+          }),
+        ),
+    )
+    expect(state.hadAuthorizedTool).toBe(true)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})

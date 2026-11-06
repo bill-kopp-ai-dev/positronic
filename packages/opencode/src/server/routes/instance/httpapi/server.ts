@@ -93,6 +93,7 @@ import { serveUIEffect } from "@/server/shared/ui"
 import { ServerAuth } from "@/server/auth"
 import { MemoryToolsV2 } from "@/positronic/memory/tools-v2"
 import { JournalToolsV2 } from "@/positronic/journal/tools-v2"
+import { RuntimeToolsV2 } from "@/positronic/runtime/tools-v2"
 import { PositronicSystemContext } from "@/system-context/positronic"
 import { SystemContextExtension } from "@opencode-ai/core/system-context/extension"
 import { InstanceHttpApi, RootHttpApi } from "./api"
@@ -330,7 +331,7 @@ export function createRoutes(
             name: SystemContextExtension.installNode.name,
             tag: SystemContextExtension.installNode.tag,
             layer: Layer.empty,
-            deps: [MemoryToolsV2.node, JournalToolsV2.node],
+            deps: [MemoryToolsV2.node, JournalToolsV2.node, RuntimeToolsV2.node],
           }),
         ],
       ])
