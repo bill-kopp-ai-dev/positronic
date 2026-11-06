@@ -306,3 +306,9 @@ ferramentas nem escreveu no Journal. Credenciais legadas não foram migradas
 automaticamente para V2. Assim, a regressão em código está entregue; o item
 de aceitação que exige observar uma rejeição real numa resposta de modelo
 segue aberto até existir conexão V2 autorizada.
+
+Bill confirmou posteriormente que testou a nova imagem do agente Positronic,
+que executou comandos Docker e concluiu as refatorações previstas. Isso
+confirma o caminho de manutenção da issue 0028, mas não registra a rejeição
+específica de `requestId` inválido numa resposta do modelo V2; por isso esta
+issue permanece aberta até essa observação direcionada.

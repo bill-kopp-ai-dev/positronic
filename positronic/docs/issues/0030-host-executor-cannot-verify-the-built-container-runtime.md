@@ -7,7 +7,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-06, durante o levantamento de cobertura da candidata Weather 0.10.0 |
 | Componentes | [packages/positronic-mcp-docker/src/maintenance.ts](../../../packages/positronic-mcp-docker/src/maintenance.ts) (pipeline de fases), [packages/positronic-mcp-docker/src/executor.ts](../../../packages/positronic-mcp-docker/src/executor.ts) (operações do host), harness de verificação do projeto |
-| Relação | [0028](./0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — o critério "validação funcional" foi satisfeito pela conexão via gestor; falta a verificação de runtime do container. Campanha [Weather WX-RF §10.4](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md) |
+| Relação | [0028](./closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — o critério "validação funcional" foi satisfeito pela conexão via gestor; falta a verificação de runtime do container. Campanha [Weather WX-RF §10.4](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md) |
 
 ## Resumo
 

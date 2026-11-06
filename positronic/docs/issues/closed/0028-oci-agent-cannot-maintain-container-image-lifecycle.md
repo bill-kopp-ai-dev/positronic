@@ -2,15 +2,15 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Resolvida** — capacidade entregue, implantada no runtime OCI e exercitada de ponta a ponta com a candidata Weather 0.10.0; as pendências residuais de limpeza da imagem anterior e de verificação de runtime do container seguem registradas no plano WX-RF e na [issue 0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) |
+| Status | **Resolvida** — capacidade entregue, implantada no runtime OCI e exercitada de ponta a ponta com a candidata Weather 0.10.0; as pendências residuais de limpeza da imagem anterior e de verificação de runtime do container seguem registradas no plano WX-RF e na [issue 0030](../0030-host-executor-cannot-verify-the-built-container-runtime.md) |
 | Severidade | **Alta** — bloqueia entregas de manutenção que exigem construir, validar e substituir imagens, embora os MCPs existentes continuem funcionando |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-05, por solicitação explícita de Bill |
 | Origem | Execução do plano funcional Weather WX-RF, seguida de investigação da indisponibilidade de `docker` no shell do agente |
 | Sessão | `ses_e52853f37ffe18h55wRGkHm3qr` |
 | Componentes | Runtime OCI do agente, executor no host, integração Docker/MCP e fluxo de manutenção dos projetos |
-| Relações | [ADR 0054](../decisions/0054-oci-mcp-executor.md), [migração nativo→Docker](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md), [contrato do runtime OCI](../docker-runtime.md) |
-| Trabalho bloqueado | [Weather WX-RF — plano](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-refactoring-plan.md), [relatório de implementação](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md): R7 executado por esta capacidade; M4 aguarda apenas a decisão de retenção da imagem anterior |
+| Relações | [ADR 0054](../../decisions/0054-oci-mcp-executor.md), [migração nativo→Docker](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md), [contrato do runtime OCI](../../docker-runtime.md) |
+| Trabalho bloqueado | [Weather WX-RF — plano](../../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-refactoring-plan.md), [relatório de implementação](../../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md): R7 executado por esta capacidade; M4 aguarda apenas a decisão de retenção da imagem anterior |
 
 ## Resumo
 
@@ -47,7 +47,7 @@ agente OCI, o resultado foi:
 docker-build: docker is not available on PATH
 ```
 
-**Exit code: 1.** O [script de build](../../../../percival-weather-mcp/scripts/docker-build.sh#L36)
+**Exit code: 1.** O [script de build](../../../../../percival-weather-mcp/scripts/docker-build.sh#L36)
 termina no teste `command -v docker`, antes de tentar falar com o Engine ou
 executar qualquer instrução do Dockerfile do Weather. Nenhuma imagem candidata
 foi construída por essa tentativa.
@@ -67,7 +67,7 @@ foi construída por essa tentativa.
 | Chamada MCP `weather_get_status` | Sucesso; versão 0.9.0 |
 
 A inspeção somente de leitura usou o cliente público de
-[`bridge.ts`](../../../packages/positronic-mcp-docker/src/bridge.ts), operação
+[`bridge.ts`](../../../../packages/positronic-mcp-docker/src/bridge.ts), operação
 `image`, com estas identidades fixadas:
 
 - Positronic: `sha256:fa4c69797ff0fbfe6b4516ecae3de41823c7a6ed74c6bf0af205f944311cf760`.
@@ -90,13 +90,13 @@ Não foi necessário conceder acesso adicional nem executar uma mutação Docker
 
 ## Causa confirmada e lacuna de capacidade
 
-1. O [Dockerfile do agente](../../Dockerfile) não instala Docker CLI no runtime.
-   O [contrato OCI](../docker-runtime.md#L109) registra explicitamente que o
+1. O [Dockerfile do agente](../../../Dockerfile) não instala Docker CLI no runtime.
+   O [contrato OCI](../../docker-runtime.md#L109) registra explicitamente que o
    core não contém essa CLI e não recebe socket/API do Engine.
-2. A [ADR 0054](../decisions/0054-oci-mcp-executor.md#L9) separa o agente do
+2. A [ADR 0054](../../decisions/0054-oci-mcp-executor.md#L9) separa o agente do
    Engine: somente o executor host acessa Docker, por protocolo autenticado
    restrito, sem API de shell nem proxy genérico de argv Docker.
-3. O dispatcher de [`executor.ts`](../../../packages/positronic-mcp-docker/src/executor.ts)
+3. O dispatcher de [`executor.ts`](../../../../packages/positronic-mcp-docker/src/executor.ts)
    implementa `image`, `images`, `legacy`, `pull`, `recover`, `acquire`,
    `observe`, `close` e `attach`. Não oferece build, scan ou um caminho
    equivalente para completar a manutenção de imagens a partir do worktree.
@@ -144,7 +144,7 @@ no host. O desenho técnico da solução permanece em aberto.
   de imagem, start/stop/restart quando aplicáveis, rollback e limpeza seletiva
   autorizada. Distinguir o que já existe no gestor do que precisa ser acrescentado.
   A validação funcional existe pela conexão via gestor; a verificação de runtime
-  do container é fase ausente e foi registrada na [issue 0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md).
+  do container é fase ausente e foi registrada na [issue 0030](../0030-host-executor-cannot-verify-the-built-container-runtime.md).
 - [x] Integrar esse caminho às autorizações e policies efetivas, de modo que
   uma imagem construída e autorizada possa ser testada e promovida pelo
   gestor dono, sem edição manual de registry/policy/audit pelo agente.
@@ -173,8 +173,9 @@ no host. O desenho técnico da solução permanece em aberto.
 Bill é o único decisor. Na abertura, não havia implementação escolhida e a
 investigação foi somente de leitura. A execução posterior deste plano
 implantou a capacidade limitada descrita abaixo, preservando serviços,
-ownership e pins existentes. A tarefa Weather continua bloqueada, sem ser
-declarada concluída em produção.
+ownership e pins existentes. Naquele estágio, a tarefa Weather continuava
+bloqueada e não foi declarada concluída; a revalidação posterior e o
+fechamento estão registrados abaixo.
 
 ## Execução parcial — 2026-11-06
 
@@ -193,7 +194,7 @@ promoção. O MCP Weather segue saudável na imagem anterior
 `sha256:680872039a8f530f7feb53610478087c5271d5a5aec451c1f668f799e0e8a0ee`.
 O fechamento da issue e R7/M4 ainda exigem build canônico recuperado ou fonte
 de pacotes deliberadamente atualizada, scan, chamada funcional e rollback.
-Consulte o [plano ativo](../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md)
+Consulte o [plano ativo](../../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md)
 para o backup, política implantada, recibo e testes completos.
 
 ## Build Weather recuperado — 2026-11-06
@@ -217,14 +218,14 @@ concluiu:
 
 A imagem foi autorizada, pinada no Positronic e validada pelo agente
 conectado; o relatório está em
-[Weather WX-RF](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md).
+[Weather WX-RF](../../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md).
 A imagem anterior `sha256:68087203…` permanece autorizada para rollback, e a
 sua remoção segue sujeita à autorização específica do runbook.
 
 Durante esse ciclo, a opção `--version` do comando `mcp server metadata`
 gravou `false` no registry e tornou o gestor inutilizável até um reparo
 cirúrgico. O defeito, sua correção e o reparo estão registrados na
-[issue 0029](./0029-mcp-metadata-version-flag-corrupts-the-registry.md).
+[issue 0029](../0029-mcp-metadata-version-flag-corrupts-the-registry.md).
 
 ## Revalidação, promoção e health check — 2026-11-06
 
@@ -247,10 +248,18 @@ configuração revisão 1, zero mounts, env vazio e as nove tools na allowlist.
 
 A evidência completa do ciclo, incluindo a matriz de cobertura do smoke de
 container e a lacuna de verificação de runtime, está em §10 e §10.4–10.5 do
-[relatório de implementação do Weather](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md).
+[relatório de implementação do Weather](../../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md).
 
 O que esta issue não cobre, e permanece aberto: a decisão de limpeza da
 imagem anterior `sha256:68087203…`, que depende de lista nominal e
 autorização específica do runbook, e a fase de verificação de runtime do
 container na ponte de manutenção, registrada na
-[issue 0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md).
+[issue 0030](../0030-host-executor-cannot-verify-the-built-container-runtime.md).
+
+## Confirmação do operador — 2026-11-06
+
+Bill confirmou que testou a nova imagem do agente Positronic, que ela executou
+comandos Docker e que as refatorações foram bem-sucedidas. O teste é
+consistente com a revalidação acima, que registrou o build Weather 0.10.0,
+promoção pelo gestor e chamadas funcionais. Permanecem fora desta issue a
+decisão de remoção da imagem anterior e a fase adicional da issue 0030.

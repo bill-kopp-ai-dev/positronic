@@ -7,7 +7,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-06, durante o ciclo de imagem do Weather |
 | Componentes | [packages/opencode/src/cli/cmd/positronic-mcp-docker.ts](../../../packages/opencode/src/cli/cmd/positronic-mcp-docker.ts) (`PositronicMcpServerMetadataCommand`), [packages/positronic-mcp-docker/src/managed.ts](../../../packages/positronic-mcp-docker/src/managed.ts) (`metadata`, `validateServer`), [packages/opencode/src/index.ts](../../../packages/opencode/src/index.ts) (opção global `--version`) |
-| Relação | [0028](./0028-oci-agent-cannot-maintain-container-image-lifecycle.md) (a capacidade de manutenção foi exercida no mesmo ciclo) |
+| Relação | [0028](./closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) (a capacidade de manutenção foi exercida no mesmo ciclo) |
 
 ## Resumo
 

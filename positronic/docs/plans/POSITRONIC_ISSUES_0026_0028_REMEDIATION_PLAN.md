@@ -1,7 +1,7 @@
 # Remediação das issues 0026, 0027 e 0028
 
 - **Data:** 2026-11-05.
-- **Estado:** execução parcial; 0026 resolvida, 0027 e 0028 ainda abertas.
+- **Estado:** execução parcial; 0026 e 0028 resolvidas, 0027 aguarda confirmação da resposta do modelo no runtime V2.
 - **Owner e único decisor:** Bill Kopp.
 - **Autorização registrada:** após solicitar o diagnóstico e este plano, Bill instruiu explicitamente executar o plano para solucionar as issues (2026-11-05). Isso autoriza implementação, testes e os passos operacionais descritos, preservando dados, ownership, escopos de projeto e rollback; não autoriza acesso irrestrito ao host nem publicação geral.
 - **Base consultada:** checkout limpo em `21ee67468b`, antes desta edição documental.
@@ -17,7 +17,7 @@ conteúdo suspeito e manutenção autorizada de imagens pelo agente OCI.
 | --- | --- | --- |
 | [0027](../issues/0027-journal-append-opaque-error-and-corrupted-request-id-cost-13-calls.md) | Aberta; informação de erro existe no servidor, mas a tool ainda usa `Effect.orDie` | Agente distingue token inválido, conflito de idempotência e demais rejeições sem exposição de dados |
 | [0026](../issues/closed/0026-journal-persists-corrupted-agent-payload-and-propagates-it-as-verified.md) | Resolvida por revisão explícita; conteúdo original preservado e inelegível para Memory | Heurística limitada, proveniência explicada, revisão exata registrada e projeção anterior retraída |
-| [0028](../issues/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) | Aberta; executor MCP funciona, mas não oferece o ciclo de manutenção de projetos | Agente OCI constrói, valida, promove e consegue reverter imagens autorizadas pelo gestor responsável |
+| [0028](../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) | Resolvida em 2026-11-06 | Agente OCI construiu, escaneou, autorizou, promoveu e validou Weather 0.10.0; rollback segue disponível e imagem anterior preservada |
 | [0023](../issues/closed/0023-f402-cancelled-by-input-drift-and-reboot.md) | Resolvida e arquivada | Preservar fechamento e seus registros; nenhuma repetição de F4.0.2 é necessária |
 
 O escopo termina na correção destas issues e na retomada coordenada do caso
@@ -288,22 +288,22 @@ implantação são resultados distintos e devem estar indicados no registro.
 | --- | --- |
 | 0027 | Erros discrimináveis e sanitizados na tool, envelope/skill corrigidos, regressões aplicáveis verdes e comportamento confirmado no runtime usado |
 | 0026 | Política de suspeita conciliada, tratamento observável e compatível, proveniência inequívoca para consumidores, índice/Memory coerentes e nota real corrigida ou em revisão por decisão registrada |
-| 0028 | Manutenção completa autorizada pelo agente OCI implantado, sem edição manual por build nem ruptura de ownership; Weather R7/M4 revalidado com digest, chamada funcional e rollback |
+| 0028 | Satisfeita: manutenção autorizada pelo agente OCI implantado, sem ruptura de ownership; Weather R7 revalidado com digest, chamada funcional e rollback disponível. Retenção/remoção da imagem anterior e verificação do container estão acompanhadas separadamente em WX-RF e issue 0030. |
 | 0023 | Permanece fechada; somente registrar regressão concreta nova se surgir evidência |
 
-- [ ] Preencher a tabela de execução abaixo com referências e limitações reais.
-- [ ] Atualizar status/checklists das issues com links para este registro e mover as resolvidas para `issues/closed`, corrigindo links afetados.
-- [ ] Atualizar o índice de planos e referências operacionais afetadas. Não aproveitar este trabalho para reconstruir todos os links históricos do repositório.
-- [ ] Commit/push somente quando solicitados; não acrescentar PR, segundo aprovador ou assinatura sem exigência real de distribuição.
+- [x] Preencher a tabela de execução abaixo com referências e limitações reais.
+- [x] Atualizar status/checklists das issues com links para este registro e mover as resolvidas para `issues/closed`, corrigindo links afetados.
+- [x] Atualizar o índice de planos e referências operacionais afetadas. Não aproveitar este trabalho para reconstruir todos os links históricos do repositório.
+- [x] Commit/push solicitados por Bill; sem PR, segundo aprovador ou assinatura adicional.
 
 | Etapa | Estado inicial | Evidência / pendência |
 | --- | --- | --- |
 | P0 — contratos | Concluído | D1–D6 conciliadas; ADRs 0035, 0042 e 0054 atualizadas; risco host da construção documentado |
 | P1 — 0027 | Implementado; runtime pendente | Regressões da tool V2 e typecheck passaram. Runtime implantado sem modelo/conexão V2 (`/api/model` vazio; MiniMax com zero conexões); rejeição real em resposta de modelo não observada. Nenhuma credencial foi migrada ou exposta. |
 | P2 — 0026 | Concluído | Nota real marcada `unsupported` em revisão de operador; nova revisão `93d579718bbe01cc…`; outbox suprimiu/retraiu duravelmente a fonte anterior; Memory retorna `ineligible`. Issue arquivada em `issues/closed`. TUI da imagem implantada foi aberta de novo; Memory Navigator e detalhes carregaram no terminal. |
-| P3 — 0028 | Implementado; Weather pendente | Ponte host tipada, CLI e gestor implementados/implantados. Runtime saudável com seis MCPs prontos. Receita Weather executada pelo agente OCI, mas build falhou no Debian Snapshot (HTTP 503/504); sem digest, autorização ou promoção. |
+| P3 — 0028 | Concluído | Ponte host tipada, CLI e gestor implementados e implantados. Bill confirmou teste da nova imagem: execução de comandos Docker e refatorações bem-sucedidas. Weather 0.10.0 foi depois construída pelo agente OCI (job `b9f2723b…`), escaneada sem findings LOW/MEDIUM/HIGH/CRITICAL, autorizada, pinada e validada funcionalmente; digest `sha256:40fa10fffabb0678fdbf584a3a2d4c6531f633b4f2282ab92b33fbc3568e3b25`. Issue 0028 fechada; limpeza da imagem anterior permanece separada. |
 | P4 — candidata/fixture OCI | Qualificação concluída | Candidata Positronic `0.1.0-dev.21ee67468b09.dirty.c1061781aa30`, `sha256:48c15b4621dd…`; scan sem delta de findings contra imagem anterior. Fixture descartável concluiu build/scan/SBOM, chamada MCP, A→B→A, rollback e remoção após revogação da autorização da fixture. |
-| P5 — operação/Weather | Parcial | Deploy preservou backup e ownership; Journal real tratado. Job Weather `714fe825cf57484c7b5459803fa242cb70bf4823fe20f519fa53989f7b38a856` falhou (`phase=build`, exit 1, sem `imageId`); MCP continua na imagem anterior `sha256:680872…`. |
+| P5 — operação/Weather | Concluído para 0028 | Primeiro job `714fe825…` falhou por indisponibilidade transitória do snapshot; retentativas aqueceram o cache e o job `b9f2723b…` concluiu build, scan/SBOM, autorização e promoção. Weather 0.10.0 está ativo e funcional em `sha256:40fa10ff…`; imagem anterior `sha256:680872…` preservada para rollback. R7 foi revalidado; M4/limpeza e a verificação adicional de runtime estão fora do fechamento 0028 e registradas no WX-RF/issue 0030. |
 
 ## 11. Riscos e respostas previstas
 
@@ -437,8 +437,23 @@ teste não chamou ferramentas nem gravou Journal. Nenhuma credencial legada
 foi copiada para V2; portanto o critério de observar a rejeição numa resposta
 real do modelo permanece pendente.
 
-Fechamento individual: 0026 foi movida a `issues/closed` com a decisão de
-revisão e retirada da evidência anterior; 0027 permanece aberta até uma sessão
-com modelo V2 autorizado observar a rejeição real; 0028 permanece aberta até
-Weather R7/M4 construir, escanear, testar, promover e reverter uma imagem
-candidata. A issue 0023 segue fechada sem alterações.
+Fechamento individual naquele estágio: 0026 foi movida a `issues/closed` com a decisão de
+revisão e retirada da evidência anterior; 0027 permaneceu aberta até uma sessão
+com modelo V2 autorizado observar a rejeição real; 0028 ainda aguardava o build
+Weather. A revalidação subsequente de Weather 0.10.0 e o fechamento de 0028
+estão registrados abaixo e na issue; a issue 0023 segue fechada sem alterações.
+
+### Confirmação do teste e estado final — 2026-11-06
+
+Bill confirmou que testou a nova imagem do agente Positronic, que ela executou
+comandos Docker e que as refatorações foram bem-sucedidas. Isso confirma a
+capacidade operacional introduzida pela 0028 e é consistente com a
+revalidação documentada na issue: o agente construiu e promoveu Weather 0.10.0,
+fez chamada funcional e preservou a imagem anterior para rollback. A issue
+0028 foi fechada. Seu fechamento não encerra a issue 0030 nem decide a limpeza
+da imagem anterior.
+
+A única issue deste plano que continua aberta é a 0027. Os erros e retries
+passaram regressões de tool e a imagem foi exercitada, mas o teste específico
+de `requestId` adulterado ainda não foi observado numa resposta real do modelo
+V2; o runtime não tinha conexão V2 disponível durante aquela tentativa.

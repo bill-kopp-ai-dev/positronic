@@ -8,7 +8,7 @@
 | Aberta em | 2026-11-06, por solicitação explícita de Bill |
 | Origem | Sessão `ses_e52853f37ffe18h55wRGkHm3qr`, durante o push de `main` dos repositórios `percival-weather-mcp` e `alternative-positronic` |
 | Componentes | Runtime OCI do agente, executor host, [ADR 0054](../decisions/0054-oci-mcp-executor.md), política de manutenção por receita |
-| Relações | [0028](./0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — mesma fronteira agente↔host; [0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) — mesmo padrão de fase ausente no executor; [ADR 0054](../decisions/0054-oci-mcp-executor.md) — revisão de fronteira |
+| Relações | [0028](./closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — mesma fronteira agente↔host; [0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) — mesmo padrão de fase ausente no executor; [ADR 0054](../decisions/0054-oci-mcp-executor.md) — revisão de fronteira |
 
 ## Resumo
 
