@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | Concluído em 2026-11-06; release limpa implantada e smoke C9 aprovado |
+| Estado | Concluído em 2026-11-06; release limpa implantada e smoke C9 aprovado. Observação pós-implantação: a manutenção de imagens é concedida por projeto e o projeto `notes` não tem receita (ver “Limitação de cobertura por projeto observada após a implantação”) |
 | Data | 2026-11-06 |
 | Owner e único decisor | Bill Kopp |
 | Base analisada | `245aaa51568e5d43176d192f07bc2b473af2e324`, checkout inicialmente limpo |
@@ -134,6 +134,72 @@ autorização de Bill. O hash do corpo autoral preservado é
 `68d0f1d278da48fa1f2f8ee914bbc21f062d19142b73ca14fd8220764898b8ad` e o hash
 da skill publicada coincide com a proposta. As credenciais e grants host
 permanecem intactos. Não houve push.
+
+### Limitação de cobertura por projeto observada após a implantação — 2026-11-06
+
+**Contexto.** Na mesma data da implantação, uma sessão do agente global
+(`ses_e4cd1995cffev3Te8wv5RMwABW`, sem projeto ativo) foi solicitada a avaliar a
+cobertura de evidência de scan da imagem do produto Notes, que o próprio
+Positronic gerencia (`server id notes`). O levantamento expôs uma restrição de
+grant que não aparece nos critérios de conclusão deste plano: a capacidade
+entregue é **concedida por projeto**, e o projeto que precisa dela no caso
+observado não possui receita.
+
+**Observação.**
+
+| Verificação | Resultado observado |
+| --- | --- |
+| `runtime_capabilities` (refresh; `observedAt` 2026-11-06T23:27:12Z) | `bridgeConfigured: true`; domínios `vcs` e `images` em `state: available`; `images.grants.operations` = submit/status/cancel/authorize/remove; **um único grant de receita**: `{project: "weather", recipe: "canonical", serverId: "weather", agentRoot: "/home/bill/Projects/percival-weather-mcp", scanGate: [LOW, MEDIUM, HIGH, CRITICAL], build/authorize/remove: allow}`; `requests: []`; `remoteHealth: "not-probed"` |
+| Receita para o projeto `notes` | **inexistente** no conjunto anunciado; nenhum `agentRoot` sob `/home/bill/Projects/percival-notes-mcp` |
+| Ferramentas no container do agente | `which trivy docker` sem resultado: sem CLI de Docker e sem Trivy disponíveis |
+| Pin Notes ativo (`positronic mcp server show notes`) | `imageId sha256:c1f36791…`, revisão 20, `configurationId 9a622697…`, `activated: true`, `network: none`, vault isolado, allowlist `notes_get_stats`/`notes_get_status`; versão 0.1.5 |
+| Imagens autorizadas do servidor (`positronic mcp server local-images`) | 9 image IDs autorizados entre 2026-11-05 e 2026-11-06; a mais recente `sha256:e1b73fa5…` (2026-11-06T18:29:18Z) não está pinada; nenhum deles tem scan versionado nos artefatos consultados |
+| Scan versionado do projeto Notes | um artefato Trivy em `docs/issues/` do projeto Notes, 0 CVEs, cobrindo apenas `sha256:1572c6b…` — **image ID diferente do pin ativo** |
+| Regras do produto (AGENTS.md do projeto Notes, "Image lifecycle", passo 0) | build exige receita concedida pelo host para `project: notes`; sem receita, a submissão é `policy-denied`; o agente não se auto-concede receita nem constrói pela receita de outro projeto |
+
+**Leitura.** A superfície entregue por este plano funcionou como projetado:
+`runtime_capabilities` anunciou o conjunto real de grants, sanitizado, sem
+esconder a restrição, e nenhuma tool mutativa foi chamada na constatação. A
+restrição não é defeito de descoberta, cache ou permissão — o executor host
+decide por receita, e a receita é declarada por projeto na policy do executor.
+O que a observação expõe é a diferença entre **capacidade entregue** e
+**capacidade disponível para o projeto que precisa dela**: o produto Notes,
+gerenciado pelo Positronic, está no segundo caso hoje.
+
+**Consequência operacional.** O ciclo entregue (build → scan/SBOM →
+autorização → pin → validação pela superfície do gestor) está indisponível
+para o projeto Notes. Como o agente não tem Trivy nem Docker no container, e as
+regras do produto proíbem usar a receita de outro projeto, a evidência de scan
+por image ID do pin vivo (`sha256:c1f36791…`) e de qualquer candidata futura do
+Notes só pode vir de (a) grant de host para `project: notes` na policy do
+executor (`POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE`) ou (b) Trivy executado
+pelo operador na máquina host. Contraste de evidência: na candidata Weather
+0.10.0 o scan/SBOM ficou vinculado ao recibo do job de manutenção
+(`b9f2723b…`, scan `7dc09118…`, SBOM `b7811841…`); para o Notes não há job
+submetível, e a evidência existente é um JSON de Trivy local e versionado no
+repositório do produto, cobrindo outro image ID.
+
+**Efeito sobre o encerramento.** C1–C9 e P0–P5 permanecem válidos no escopo
+entregue: a prova de fechamento foi feita com a candidata Weather 0.10.0 e
+executada no release implantado. O fechamento **não** estabelece a
+disponibilidade da manutenção de imagens fora de projetos com receita — o
+critério de revalidação da [issue 0028](../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md)
+foi satisfeito com um único projeto. Bill é o decisor entre: (i) manter 0028
+encerrada e registrar esta limitação como item residual de grant por projeto;
+(ii) reabrir 0028 com o critério "manutenção de imagens disponível para cada
+produto Positronic gerenciado"; ou (iii) incorporar ao escopo da
+[issue 0030](../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md),
+que segue aberta — as duas não devem ser confundidas: 0030 trata da fase de
+verificação de runtime do container, esta observação trata de cobertura de
+receita por projeto.
+
+**Próximo passo (owner).** Decidir o caminho acima e, se optar por grant,
+declarar a receita `notes` na policy do executor com `agentRoot`
+`/home/bill/Projects/percival-notes-mcp`, `dockerfile: Dockerfile`,
+`versionFile: pyproject.toml` e `serverId: notes`, mantendo `rejectSeverities`
+coerente com o gate vigente; então o agente passa a produzir scan/SBOM por
+image ID do próprio job. Enquanto isso, o rescan do pin vivo permanece ação do
+operador na máquina host.
 
 ## 1. Problema e resultado pretendido
 
@@ -529,6 +595,12 @@ Não marcar C8 com teste de CLI nem C9 com resultado do checkout. Sem autorizaç
 operacional, P5/C9 permanecem pendentes; nesta execução, Bill autorizou a
 implantação e C9 passou na release servida.
 
+A observação pós-implantação sobre cobertura de receita por projeto está
+registrada em “Limitação de cobertura por projeto observada após a
+implantação”. Ela não altera C1–C9 e não reabre este plano: descreve
+disponibilidade da capacidade entregue, que é decisão de grant do operador por
+projeto.
+
 ## 10. Riscos e acompanhamento
 
 | Risco | Resposta prevista |
@@ -541,6 +613,7 @@ implantação e C9 passou na release servida.
 | Administração MCP virar autorização implícita do agente | Complemento separado na seção 7; respeitar contrato operator |
 | Template atualizado não chegar à instalação | Inspecionar skills efetivamente carregadas e aplicar fluxo suportado |
 | Checkouts passarem, agente instalado continuar sem tools | Build identificado, restart, sessão nova e verificação da release servida |
+| Capacidade entregue indisponível no projeto que precisa dela | Descoberta anunciar o grant real sem mascará-lo; receita declarada por projeto na policy do executor; nunca reaproveitar a receita de outro projeto |
 
 | Etapa | Estado inicial | Evidência/pendência |
 | --- | --- | --- |
