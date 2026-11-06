@@ -34,7 +34,7 @@ rastreabilidade por feature sem poluir o plano de fase.
 
 | Plan | Capability | Status |
 |---|---|---|
-| [Descoberta de capacidades e tools nativas](./POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md) | Contexto dinâmico, descoberta, tools VCS e manutenção de imagens sobre o executor host existente | planejado em 2026-11-06; implementação não iniciada; inclui qualificação com modelo e implantação condicionada ao escopo operacional autorizado |
+| [Descoberta de capacidades e tools nativas](./POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md) | Contexto dinâmico, descoberta, tools VCS e manutenção de imagens sobre o executor host existente | concluído em 2026-11-06; release limpa implantada e smoke C9 aprovado |
 | [POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md](./POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md) | `experimental.positronic.memory.*` + `experimental.positronic.dream.*`: plano histórico; superfície e storage atualizados pelo plano Memory Navigator | histórico; supersedido nos pontos conflitantes |
 | [POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md) | `experimental.positronic.memory.*` + `experimental.positronic.dream.*`: storage local, operações de grafo, HTTP e `/memory-navigator` | MN0–MN6 concluídos; issue 0012 corrigida no workspace; evidências e limites registrados |
 | [POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_UX_PLAN.md](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_UX_PLAN.md) | `/memory-navigator`: status compacto, List/Graph, inspeção progressiva, confirmações e responsividade | implementado; validação registrada no relatório de execução |

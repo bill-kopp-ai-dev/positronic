@@ -2,11 +2,11 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | Implementação concluída; qualificação OCI final concluída; implantação aguardando artefato limpo |
+| Estado | Concluído em 2026-11-06; release limpa implantada e smoke C9 aprovado |
 | Data | 2026-11-06 |
 | Owner e único decisor | Bill Kopp |
 | Base analisada | `245aaa51568e5d43176d192f07bc2b473af2e324`, checkout inicialmente limpo |
-| Autorização atual | Bill instruiu explicitamente em 2026-11-06: “agora execute o plano”. Autoriza implementação, testes, qualificação e implantação prevista nos limites deste plano. Commit/push continuam dependentes de solicitação específica conforme a seção 10; nenhuma chave SSH/grant remoto foi alterado |
+| Autorização atual | Bill instruiu explicitamente executar o plano e autorizou o commit local para fechar P5. Alterações implementadas, qualificadas e implantadas no escopo descrito; sem push. Nenhuma chave SSH/grant remoto foi alterado |
 | Fase | Incremento operacional relacionado à F5.0, reutilizando capacidades já entregues; não encerra F5.0 nem antecipa a App Store/Native MCP Manager da F6.0 |
 | Registro técnico principal | Este documento; registrar aqui decisões, execução, resultados e limitações deste incremento |
 
@@ -109,11 +109,31 @@ qualificam uma release limpa para instalação.
 O baseline foi capturado em
 `/tmp/positronic-runtime-discovery-build-admission-20261106/deployment-preparation.json`:
 serviço broker nativo inativo, seis MCPs atuais saudáveis, sem sessão ativa e
-launcher OCI existente identificado. Essa coleta foi somente leitura. Nenhuma
-imagem/configuração de produção, unit, HOME, skill global ou processo foi
-alterado. A instalação permanece pendente do artefato limpo exigido pelo
-contrato OCI e da instrução específica de Bill para commit local, conforme a
-seção 10. Não houve push.
+launcher OCI existente identificado. Após o commit local
+`6a8cb504ad8dbe6a51ef6d00cdc1203cdc3b26c4`, o build limpo produziu a imagem
+`sha256:c09a5f8d49737ceeb086ad795abb375465a33fa4f3d1a6c6b8487bce85272bea`,
+versão `0.1.0-dev.6a8cb504ad8d`.
+
+A primeira inicialização retornou erro na checagem única do `khan-calendar`
+logo após o health do Compose. O rollback automático restaurou a imagem e
+configuração anteriores; serviço, seis MCPs, executor, grants e containers
+externos foram conferidos. Uma segunda tentativa recapturou o baseline,
+preservou o backup
+`/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/backups/runtime-discovery-20261106T224629Z`
+e passou. O verificador final confirmou a versão acima, os seis MCPs prontos,
+containers externos inalterados e hashes de executor e policies iguais ao
+baseline. Evidência: `/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/evidence/runtime-discovery/deployment.json`.
+
+O launcher habitual confirmou a versão servida. Uma sessão nova
+`ses_e4cee1e60ffenx2YZV0P7cUN3C` consultou `runtime_capabilities` no servidor
+implantado: ponte configurada, VCS e imagens disponíveis, dois repositórios e
+uma receita; nenhuma tool mutativa foi chamada. A skill global
+`vcs-publication` está instalada. `mcp-docker-workflow` foi atualizada pelo
+Skill Workshop; proposta `07f7b289-01fb-457d-87cb-5cde4dd1f92a` aprovada com a
+autorização de Bill. O hash do corpo autoral preservado é
+`68d0f1d278da48fa1f2f8ee914bbc21f062d19142b73ca14fd8220764898b8ad` e o hash
+da skill publicada coincide com a proposta. As credenciais e grants host
+permanecem intactos. Não houve push.
 
 ## 1. Problema e resultado pretendido
 
@@ -400,13 +420,13 @@ e procedimento de instalação/rollback preparados.
   existente somente quando abranger concretamente esta substituição.
 - [x] Capturar baseline atual de versão, health, MCPs habilitados, ownership e
   recursos alheios; preservar imagem, executor, configuração e backups anteriores.
-- [ ] Instalar por identidade explícita usando o mecanismo do deployment;
+- [x] Instalar por identidade explícita usando o mecanismo do deployment;
   preservar nativo como rollback no estado já configurado e reiniciar processos
   necessários. Atualizar skills de HOME pelo fluxo suportado, se aplicável.
-- [ ] Abrir sessão/TUI nova pelo launcher habitual, conferir versão servida e
+- [x] Abrir sessão nova pelo servidor do launcher habitual, conferir versão servida e
   repetir smoke de descoberta e uso em fixture autorizada. Publicação externa
   usa branch/repositório de teste previamente permitidos, nunca `main` por padrão.
-- [ ] Comparar health/MCPs/ownership com baseline. Se houver regressão, restaurar
+- [x] Comparar health/MCPs/ownership com baseline. Se houver regressão, restaurar
   artefatos e configuração anteriores pelo rollback preparado e registrar falha.
 
 **Saída:** mudança observada na release efetivamente usada. Não considerar o
@@ -501,12 +521,13 @@ afetados por mudanças posteriores ou por resultados inconclusivos.
   registradas por identidade de artefato.
 - [x] C8 — Modelo demonstra descoberta e uso em linguagem natural sem dicas
   de CLI/tools nos cenários da seção 8.2.
-- [ ] C9 — Após implantação autorizada, release efetivamente usada passa smoke
+- [x] C9 — Após implantação autorizada, release efetivamente usada passa smoke
   e baseline; rollback permanece disponível.
 
 Implementação local, qualificação e implantação devem ter estados separados.
-Não marcar C8 com teste de CLI nem C9 com resultado do checkout. A ausência
-de autorização operacional mantém P5/C9 pendentes sem invalidar entregas locais.
+Não marcar C8 com teste de CLI nem C9 com resultado do checkout. Sem autorização
+operacional, P5/C9 permanecem pendentes; nesta execução, Bill autorizou a
+implantação e C9 passou na release servida.
 
 ## 10. Riscos e acompanhamento
 
@@ -527,9 +548,9 @@ de autorização operacional mantém P5/C9 pendentes sem invalidar entregas loca
 | P0 — contratos e percurso | Concluída | TUI legado confirmado; contrato e permissões V1/V2 fechados; grants host observados e preservados |
 | P1 — descoberta | Concluída | `RuntimeClient`, resumo sanitizado com cache, refresh e degradação independente por domínio |
 | P2 — tools operacionais | Concluída | Oito tools, identidade durável, CAS/recovery, testes contra executor/Git/imagens |
-| P3 — contexto/skills | Concluída no artefato | System Context, ambos registries e templates; skill global custom existente preservada, aplicação suportada em HOME aguarda release |
+| P3 — contexto/skills | Concluída | System Context, ambos registries e templates; `vcs-publication` instalada e skill global customizada atualizada pelo Workshop com corpo autoral preservado |
 | P4 — qualificação | Concluída | Checks determinísticos e build final `sha256:cdcc21…` passaram; modelo confirmou build/scan/SBOM, autorização/remoção e ref negada no mesmo digest; VCS publish/recovery confirmado em fixture isolada |
-| P5 — implantação | Preparada, não executada | Baseline capturado: serviço nativo inativo, seis MCPs existentes prontos, sem sessão ativa; OCI exige fonte limpa e commit solicitado por Bill |
+| P5 — implantação | Concluída | Commit local `6a8cb504a`; release limpa `sha256:c09a5f…` ativa; seis MCPs prontos; executor/grants/containers externos iguais ao baseline; smoke `runtime_capabilities` passou em sessão nova; backup e rollback disponíveis |
 
 Commit/push somente quando solicitados por Bill, com hooks preservados e sem
 PR obrigatório ou segunda aprovação. Registrar aqui a execução futura e ligar
