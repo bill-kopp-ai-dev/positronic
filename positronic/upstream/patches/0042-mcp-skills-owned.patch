@@ -2396,10 +2396,10 @@ index 0000000000000000000000000000000000000000..662cebd110217c7a0d27c8d365e0116f
 +}
 diff --git a/packages/positronic-mcp-docker/src/executor.ts b/packages/positronic-mcp-docker/src/executor.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..15510a1cc883115eb9c8fcd4a0eb8f115fd72dab
+index 0000000000000000000000000000000000000000..dfbd4a65130f1431d663d22726e22e876b8c5412
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/src/executor.ts
-@@ -0,0 +1,252 @@
+@@ -0,0 +1,259 @@
 +import { connect, createServer, type Socket } from "node:net"
 +import { spawn } from "node:child_process"
 +import { chmod, lstat, readFile, rm } from "node:fs/promises"
@@ -2473,6 +2473,7 @@ index 0000000000000000000000000000000000000000..15510a1cc883115eb9c8fcd4a0eb8f11
 +            ...(cause instanceof MaintenanceJobs.MaintenanceError || cause instanceof Vcs.VcsError ? { code: cause.code } : {}),
 +          }) + "\n",
 +        )
++        socket.resume()
 +      })
 +    }
 +    socket.on("data", header)
@@ -2482,6 +2483,9 @@ index 0000000000000000000000000000000000000000..15510a1cc883115eb9c8fcd4a0eb8f11
 +      if (supplied.length !== token.length || !timingSafeEqual(supplied, token)) throw new Error("Unauthorized")
 +      const operation = decoded.operation
 +      const args = decoded.args
++      // Header admission is bounded separately from authenticated VCS work.
++      // A dry-run includes isolated project checks and can exceed ten seconds.
++      if (operation.startsWith("vcs-")) socket.setTimeout(operation === "vcs-dry-run" ? 3_600_000 : 60_000)
 +      if (operation === "attach") {
 +        const [run] = Schema.decodeUnknownSync(Identity)(args)
 +        const lease = leases.get(run)
@@ -2576,6 +2580,9 @@ index 0000000000000000000000000000000000000000..15510a1cc883115eb9c8fcd4a0eb8f11
 +        throw new Error("Unsupported operation")
 +      })()
 +      socket.end(JSON.stringify({ ok: true, value }) + "\n")
++      // Consume the peer's EOF after the framed reply; a paused Unix socket
++      // otherwise retains its connection until the inactivity deadline.
++      socket.resume()
 +    }
 +  })
 +  const previous = await lstat(options.socket).catch((cause: NodeJS.ErrnoException) => {
@@ -6343,10 +6350,10 @@ index 0000000000000000000000000000000000000000..8a9aac7927a07542a6a9d0a9ec0722f2
 +})
 diff --git a/packages/positronic-mcp-docker/test/executor.test.ts b/packages/positronic-mcp-docker/test/executor.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0f462e03ad072ec0a04bff0cb36ca91763fc1a83
+index 0000000000000000000000000000000000000000..e4242193d42e3880da2ce13101b0fe5950a12961
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/test/executor.test.ts
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,78 @@
 +import { expect, test } from "bun:test"
 +import { connect } from "node:net"
 +import { mkdtemp, rm } from "node:fs/promises"
@@ -6397,6 +6404,34 @@ index 0000000000000000000000000000000000000000..0f462e03ad072ec0a04bff0cb36ca917
 +  await executor.close()
 +  await rm(directory, { recursive: true, force: true })
 +}, 15_000)
++
++test("authenticated VCS replies outlive the header admission timeout", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-executor-vcs-"))
++  const socket = join(directory, "executor.sock")
++  const token = crypto.randomUUID()
++  const policy = { stateDirectory: join(directory, "private"), maxReceipts: 4, repositories: [] }
++  const gate = Promise.withResolvers<typeof policy>()
++  const entered = Promise.withResolvers<void>()
++  const executor = await startExecutor({ socket, token, commands: [],
++    paths: { home: join(directory, "home"), projects: directory, source: { home: "env", projects: "env" } },
++    vcs: policy, vcsRefresh: () => { entered.resolve(); return gate.promise },
++  })
++  const reply = new Promise<unknown>((resolve, reject) => {
++    const client = connect(socket)
++    const chunks: Buffer[] = []
++    client.on("error", reject)
++    client.on("connect", () => client.write(JSON.stringify({ version: 1, token, operation: "vcs-capabilities", args: [] }) + "\n"))
++    client.on("data", (chunk) => chunks.push(chunk))
++    client.on("end", () => resolve(JSON.parse(Buffer.concat(chunks).toString())))
++  })
++  await entered.promise
++  // Exercise the real socket inactivity deadline, without replacing timers or services.
++  await Bun.sleep(10_500)
++  gate.resolve(policy)
++  await expect(reply).resolves.toMatchObject({ ok: true, value: { version: 1, repositories: [] } })
++  await executor.close()
++  await rm(directory, { recursive: true, force: true })
++}, 20_000)
 diff --git a/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json b/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..fd049da3efc4ac7532673bb41dc6debcc1aa48a3

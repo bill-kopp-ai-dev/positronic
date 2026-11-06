@@ -490,3 +490,24 @@ com backup, prova de daemon reiniciado e ausência de recurso/processo dono;
 build OCI por fonte identificada; branch GitHub de teste exclusiva; grants
 VCS explícitos para alternative-positronic e percival-weather-mcp. Resultados
 efetivos e identidades serão acrescentados aqui, sem presumir implantação.
+
+### Recuperação e primeiro smoke OCI
+
+O tombstone `8b2edbde-74f5-4287-a5ae-51f22027afb5` foi arquivado com backup
+em `~/.local/share/positronic/docker-candidate/real-fa4c69797ff0/backups/issue-0031-20261106T124726Z`.
+Conferidos machine/HOME/Engine, boot anterior, PID ausente, daemon do boot
+atual e ausência de CID/container por label antes e após a parada das units.
+Nenhum container alheio foi removido e os guards de recovery não mudaram.
+A primeira tentativa de start retornou não-zero, mas a política de restart
+existente recuperou as units; verificação posterior confirmou servidor saudável
+e os seis MCPs prontos na imagem anterior, sem mudança de startup policy.
+
+O build limpo `2dc1debbab099077a1281f1535fee016755e9e49` produziu
+`sha256:201b2456fe1df94a1c1dd967da19aae6cceda5f8807f6fcf2a26198537028e39`.
+O smoke isolado criou a branch `vcs-smoke-20261106` no OID remoto
+`535cdc74e79ff307ffa5d6e5683c64f8bf92d6a2` e detectou timeout da ponte: o
+prazo de admissão do cabeçalho (10 s) encerrava um dry-run legítimo longo.
+Não houve publicação pela API nessa tentativa. A correção separa o prazo
+VCS autenticado (dry-run 1 h, demais operações 60 s) da admissão do cabeçalho.
+Uma regressão com relógio/socket reais mantém a resposta por mais de 10 s.
+A candidata corrigida será reconstruída; a primeira imagem não será promovida.

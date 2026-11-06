@@ -71,6 +71,7 @@ export async function startExecutor(options: {
             ...(cause instanceof MaintenanceJobs.MaintenanceError || cause instanceof Vcs.VcsError ? { code: cause.code } : {}),
           }) + "\n",
         )
+        socket.resume()
       })
     }
     socket.on("data", header)
@@ -80,6 +81,9 @@ export async function startExecutor(options: {
       if (supplied.length !== token.length || !timingSafeEqual(supplied, token)) throw new Error("Unauthorized")
       const operation = decoded.operation
       const args = decoded.args
+      // Header admission is bounded separately from authenticated VCS work.
+      // A dry-run includes isolated project checks and can exceed ten seconds.
+      if (operation.startsWith("vcs-")) socket.setTimeout(operation === "vcs-dry-run" ? 3_600_000 : 60_000)
       if (operation === "attach") {
         const [run] = Schema.decodeUnknownSync(Identity)(args)
         const lease = leases.get(run)
@@ -174,6 +178,9 @@ export async function startExecutor(options: {
         throw new Error("Unsupported operation")
       })()
       socket.end(JSON.stringify({ ok: true, value }) + "\n")
+      // Consume the peer's EOF after the framed reply; a paused Unix socket
+      // otherwise retains its connection until the inactivity deadline.
+      socket.resume()
     }
   })
   const previous = await lstat(options.socket).catch((cause: NodeJS.ErrnoException) => {

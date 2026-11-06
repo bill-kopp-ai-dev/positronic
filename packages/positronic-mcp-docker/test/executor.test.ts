@@ -48,3 +48,31 @@ test("executor reclaims the unchanged socket inode after its listener is killed"
   await executor.close()
   await rm(directory, { recursive: true, force: true })
 }, 15_000)
+
+test("authenticated VCS replies outlive the header admission timeout", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-executor-vcs-"))
+  const socket = join(directory, "executor.sock")
+  const token = crypto.randomUUID()
+  const policy = { stateDirectory: join(directory, "private"), maxReceipts: 4, repositories: [] }
+  const gate = Promise.withResolvers<typeof policy>()
+  const entered = Promise.withResolvers<void>()
+  const executor = await startExecutor({ socket, token, commands: [],
+    paths: { home: join(directory, "home"), projects: directory, source: { home: "env", projects: "env" } },
+    vcs: policy, vcsRefresh: () => { entered.resolve(); return gate.promise },
+  })
+  const reply = new Promise<unknown>((resolve, reject) => {
+    const client = connect(socket)
+    const chunks: Buffer[] = []
+    client.on("error", reject)
+    client.on("connect", () => client.write(JSON.stringify({ version: 1, token, operation: "vcs-capabilities", args: [] }) + "\n"))
+    client.on("data", (chunk) => chunks.push(chunk))
+    client.on("end", () => resolve(JSON.parse(Buffer.concat(chunks).toString())))
+  })
+  await entered.promise
+  // Exercise the real socket inactivity deadline, without replacing timers or services.
+  await Bun.sleep(10_500)
+  gate.resolve(policy)
+  await expect(reply).resolves.toMatchObject({ ok: true, value: { version: 1, repositories: [] } })
+  await executor.close()
+  await rm(directory, { recursive: true, force: true })
+}, 20_000)
