@@ -1,185 +1,492 @@
-# Issue 0031 — plano de remediação: publicação de código pelo agente OCI
+# Issue 0031 — Publicação de código pelo executor host
 
 | Campo | Valor |
 | --- | --- |
-| Issue | [0031 — agente OCI não consegue publicar código em repositório remoto](../issues/0031-agent-cannot-publish-to-remote-vcs.md) |
-| Status | **rascunho** — desenho proposto, aguardando decisão de caminho |
-| Owner e decisor | Bill Kopp |
-| Criado em | 2026-11-06 |
-| Capacidade envolvida | `experimental.positronic.agent.*` — [documento de capability](../capabilities/agent.md) (gerado; não editar) |
-| ADR vigente | [0054 — executor MCP do OCI](../decisions/0054-oci-mcp-executor.md) |
+| Issue | [0031 — agente OCI não consegue publicar código](../issues/0031-agent-cannot-publish-to-remote-vcs.md) |
+| Estado | **Em execução: D1 aprovada; testes de publicação/CAS passaram; qualificação OCI e implantação em preparação** |
+| Owner e único decisor | Bill Kopp |
+| Atualizado em | 2026-11-06 |
+| Base analisada | `535cdc74e79ff307ffa5d6e5683c64f8bf92d6a2`, checkout inicialmente limpo |
+| Autorização | Bill solicitou executar este plano em 2026-11-06 e confirmou SSH GitHub já configurado no host. Implementação, testes e preparação operacional autorizados uma vez; decisão D1 foi apresentada separadamente por alterar a proibição literal da issue |
+| Registro técnico principal | Este documento; registrar aqui a execução futura e suas evidências |
 
-## 1. Contexto e motivação
+## 1. Resultado pretendido e recomendação
 
-O agente OCI entrega código, constrói e promove imagens pelo gestor, mas não
-publica o código. O bloqueio é de canal, não de repositório: faltam no
-container o cliente de transporte (`ssh`) e o material de credencial, e
-`openssh-client` não tem candidato de instalação nos sources do container.
-A medição por camada e o estado do bloqueio estão na issue 0031.
+Permitir que o agente OCI publique commits existentes em repositório e branch
+explicitamente permitidos, por uma operação tipada do executor host. As
+credenciais permanecem no host; o agente recebe diagnóstico e recibo que ligam
+os OIDs locais à atualização remota. Nenhum shell, caminho, URL ou argv de
+transporte é fornecido pelo cliente.
 
-A consequência é estrutural: **a perna final da entrega é sempre manual**. O
-agente produz commits corretos e informa que estão prontos; o operador
-precisa executar o push a partir de outro contexto. Além do esforço
-repetitivo, ficam duas consequências que o sistema não enxerga: o estado
-remoto não entra na trilha de auditoria do gestor, e nada sinaliza a
-defasagem entre o repositório local e o remoto.
+**Recomendação:** adotar o caminho 1 da issue, estendendo a ponte privada da
+[ADR 0054](../decisions/0054-oci-mcp-executor.md). Instalar SSH no container
+resolveria apenas uma camada; montar chaves ampliaria o acesso a credenciais.
+Um broker de tokens introduziria uma infraestrutura que esta correção não
+precisa. A adoção da proposta fica para a autorização de execução do plano,
+sem exigir novas aprovações para cada pacote ou teste já abrangido.
 
-Este plano existe para transformar o problema em uma decisão de desenho com
-aceite verificável. O agente já demonstrou capacidade de executar operações
-de manutenção com privilégio no host por uma ponte tipada, sem shell e sem
-argv livre — o mesmo padrão é a base natural da correção.
+Este é um incremento operacional da instalação OCI existente, relacionado à
+F5.0, sem encerrar distribuição geral ou F6.0. A issue 0030 trata de smoke de
+imagens e pode avançar independentemente. Não vincular publicação Git a uma
+receita Docker, servidor MCP ou existência de imagem construída.
 
-## 2. Estado atual
+## 2. Diagnóstico e base verificada
 
-| Elemento | Onde | Observação |
+A evidência da issue demonstra ausência de transporte SSH e de credencial no
+container. Rede e integridade local funcionaram no diagnóstico original. O
+push posterior pelo operador reforça que o bloqueio era o canal OCI→remoto;
+não comprova disponibilidade atual de uma credencial em um serviço systemd.
+Os SHAs e contagens de ahead/behind daquele momento são históricos. Esta
+análise não repetiu comandos remotos nem inspecionou secrets da instalação.
+
+| Evidência no checkout | Consequência para a solução |
+| --- | --- |
+| `packages/positronic-mcp-docker/src/executor.ts`: socket autenticado, dispatcher tipado, `capabilities`, operações de manutenção; nenhuma operação Git | Reutilizar autenticação e transporte, acrescentando um domínio VCS separado |
+| `packages/positronic-mcp-docker/src/maintenance.ts`: policy privada, receitas, jobs e identidade projeto/receita/sessão/requestId | Reutilizar padrões de validação e persistência; recibos atuais são mutáveis durante o job, não satisfazem sozinhos o recibo final imutável |
+| `Policy` atual contém somente `stateDirectory` e `recipes`, rejeitando campos extras | Um campo `publishes` não funciona hoje; definir compatibilidade explicitamente, sem exigir receitas de imagem para Git |
+| Snapshot de manutenção desativa hooks/fsmonitor e evita status/diff por filtros executáveis | Git sobre checkout gravável pelo OCI também é uma fronteira de execução no host |
+| `packages/opencode/src/cli/cmd/positronic-mcp-docker.ts` e `packages/positronic-mcp-docker/src/bridge.ts` | Há caminho CLI→ponte existente; não é necessário um novo servidor ou endpoint HttpApi |
+| `.githooks/pre-push` executa Bun e o wrapper de typecheck do projeto | Preservar os checks existentes sem executar código gravável pelo agente num processo com credenciais do host |
+| `packages/positronic-global-agent/src/service.ts` registra identidade/harness; gerador de capabilities já conhece `mcp-docker/src/service.ts` | Não inserir uma capability VCS fictícia no Global Agent apenas para gerar documentação |
+
+Referências locais: [manutenção 0026–0028](./POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md),
+[migração OCI](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md),
+[contrato Docker](../docker-runtime.md) e [instruções Positronic](../../AGENTS.md).
+
+### Correções em relação ao rascunho anterior
+
+- `ls-remote` seguido de `push` comum não demonstra comparação atômica com a
+  ref esperada pelo pedido; um escritor pode atuar entre as chamadas.
+- `origin/main` local pode estar desatualizado. Status deve observar a ref
+  remota autorizada e indicar timestamp, indisponibilidade ou resultado incerto.
+- Expiração/revogação de credencial e branch protection não são sempre
+  recuperáveis autonomamente. Expor a ação necessária sem prometer renovação
+  automática ou contornar a política do provedor.
+- Publicar um OID imutável não exige worktree limpo: arquivos dirty não entram
+  no push. Informar a distinção e nunca commitar, resetar ou limpar implicitamente.
+- Rollback de publicação não deve usar `reset --hard` e force push. Corrigir
+  conteúdo por novo commit de revert, dentro do escopo autorizado.
+- Testes devem rodar dos diretórios dos pacotes. A qualificação externa usa
+  branch de teste, não `main`.
+
+## 3. Contrato proposto
+
+### 3.1 Policy e identidade do repositório
+
+Criar policy VCS privada e opcional, carregada pelo executor host, independente
+estruturalmente da policy de manutenção. Proposta de variável:
+`POSITRONIC_EXECUTOR_VCS_POLICY_FILE`. Sem arquivo, operações VCS indisponíveis;
+as operações MCP e de imagens conservam seu comportamento.
+
+A policy contém `stateDirectory` e repositórios identificados por ID estável:
+`project`, `repository`, `hostRoot`, URL canônica do destino, refs completas
+permitidas, transporte e referência host ao perfil de autenticação, além dos
+limites de tempo, objetos/bytes, concorrência e retenção. Referências de
+credenciais nunca aparecem em capabilities ou recibos públicos. `main` só é
+permitida quando configurada explicitamente; não há wildcard ou grant implícito.
+
+O host ancora paths por realpath, ownership e permissões; policy, estado e
+área de transporte ficam fora dos binds acessíveis ao agente. Recusar symlinks
+ou metadados Git que escapem do root aprovado, incluindo gitdir/commondir e
+alternates não autorizados. Suporte a linked worktrees precisa de validação
+explícita; não seguir seus apontadores automaticamente. `origin` é apenas um
+rótulo de exibição: `pushurl`, `insteadOf`, configuração local ou alterações
+em `.git/config` não podem substituir o destino definido pelo host.
+
+### 3.2 Pedido e superfícies
+
+Envelope estrito proposto para `vcs-publish`:
+
+```text
+version, project, repository, ref (refs/heads/...),
+expectedRemoteOid, targetOid, sessionID, requestId
+```
+
+Somente OIDs completos do formato do repositório, sem resolver `HEAD` de novo
+após admissão. Rejeitar campos extras, paths, URLs, opções, tags, exclusão e
+criação de refs nesta primeira versão. As branches de teste serão criadas
+previamente no preparo autorizado. O host verifica existência do commit e
+ancestralidade `expectedRemoteOid → targetOid` sobre objetos congelados.
+
+`sessionID` é origem declarada, não autenticação nem autorização. O ator
+comprovado é a identidade da ponte/implantação, associada ao UID host; o
+recibo mantém separados esses dois conceitos. A policy limita a autoridade
+da ponte e a permissão de shell da sessão continua sendo aplicada no agente.
+
+CLI proposto, integrado ao grupo `positronic mcp` existente:
+
+```text
+positronic mcp vcs capabilities
+positronic mcp vcs status --project <id> --repository <id> --branch <branch>
+positronic mcp vcs publish --project <id> --repository <id> --branch <branch> \
+  --expected-remote <oid> --commit <oid> --session <id> --request-id <id> [--dry-run]
+positronic mcp vcs status --job <id>
+```
+
+`status` remoto retorna OIDs observados e ahead/behind quando ambos os grafos
+estão disponíveis; caso contrário, indica a limitação, sem inventar zero.
+`--dry-run` valida policy, objetos e acesso remoto, mas não reserva a ref nem
+garante sucesso futuro. Não cria admissão de publicação nem altera refs remotas.
+A consulta remota pode atualizar apenas o cache privado host.
+
+### 3.3 Concorrência: resolver antes do executor de produção
+
+O contrato exige **fast-forward e comparação atômica da ref esperada**.
+Um lock host serializa pedidos locais, mas não controla outros escritores.
+Mesmo que o remoto avance para um ancestral de `targetOid`, o pedido antigo
+precisa falhar com `remote-ref-changed`.
+
+A documentação de [git push](https://git-scm.com/docs/git-push) oferece lease
+com OID esperado explícito. Ela também permite atualizações não fast-forward;
+portanto, lease sozinho não satisfaz o contrato. A proposta prática é estudar
+lease exato **somado a ancestralidade obrigatória sobre objetos privados
+congelados**, sem opção de force para o cliente e sem possibilidade de
+reescrita. Porém, isso usa uma flag chamada `--force-with-lease`, conflitante
+com a proibição literal de “force de qualquer tipo” da issue.
+
+**D1 aprovada por Bill em 2026-11-06:** após a recomendação técnica, Bill
+solicitou seguir com ela e executar as ações necessárias para concluir o plano
+e fechar a issue. Permitir `--force-with-lease=<ref>:<OID esperado>` interno
+exclusivamente como CAS, com ancestralidade fast-forward obrigatória sobre
+objetos privados e sem force na API. Reescrita de histórico permanece proibida.
+Essa decisão autoriza a qualificação local/real e implantação previstas neste
+plano, sem nova aprovação por pacote ou push dentro do grant de teste.
+
+A saída de P0 deve incluir a primitiva escolhida e um teste com outro escritor
+entre observação e atualização. Sem essa prova, C6 permanece não atendido.
+
+### 3.4 Isolar objetos e transporte com credenciais
+
+Separar duas atividades: validar/congelar objetos locais sem credenciais e
+publicar a partir de um repositório bare privado do host. Não executar `git
+push` diretamente sobre o checkout gravável pelo OCI com o ambiente do
+operador. Copiar apenas objetos necessários, conferir integridade e guardar
+refs privadas por pedido para evitar GC durante a operação. Recusar fonte
+incompleta e limitar tamanho/tempo. Não copiar configurações, hooks, templates,
+alternates ou helpers do checkout para a área privada.
+
+O processo de transporte usa executáveis fixos, ambiente mínimo e configuração
+host confiável. SSH deve ser não interativo, com verificação de host key e
+sem forwarding de agente para o container; HTTPS só com helper host aprovado.
+Nenhum prompt interativo, token em URL/argv ou fallback para autenticação no OCI.
+A configuração Git permite selecionar executáveis, inclusive
+[core.sshCommand](https://git-scm.com/docs/git-config#Documentation/git-config.txt-coresshCommand);
+validar apenas o schema do pedido não elimina essa via de execução.
+
+Preservar os hooks e checks do projeto. Em P0 definir como executar o
+`pre-push` existente no ambiente sem secrets, vinculando resultado ao
+`targetOid`, e como a etapa de transporte exige essa evidência. Não usar
+`--no-verify` como atalho nem aceitar um booleano “checks passaram” do cliente.
+Reusar resultados válidos para os mesmos artefatos/ambiente. O processo com
+credenciais não executa scripts provenientes do checkout. Se o projeto exigir
+hook dependente de credencial, essa compatibilidade precisa de desenho explícito.
+
+### 3.5 Persistência, auditoria e resultado incerto
+
+Identidade durável: `(project, repository, sessionID, requestId)`. A admissão
+persiste payload canônico e hash da policy antes da escrita remota. Retry
+exato retorna o mesmo trabalho; mesma identidade com outro payload produz
+`request-conflict`. Serializar por repositório/ref, inclusive entre processos
+host, e revalidar policy vigente antes do efeito. Alteração de grant não pode
+reativar automaticamente um trabalho admitido sob policy anterior.
+
+Estados mínimos: `admitted → validating → publishing → succeeded/failed/uncertain`.
+Persistir intenção antes do push. Timeout, perda de resposta ou restart após
+o envio não significam falha remota. Consultar status/reconciliar antes de
+qualquer novo efeito; não reenviar automaticamente um push incerto.
+
+O recibo terminal é criado atomicamente uma única vez, fora dos mounts OCI,
+com ID/hash, projeto/repositório/ref, expected OID, target OID, OIDs observados,
+lista de commits (ou manifesto paginado com hash), identidade do ator,
+sessão declarada, policy hash, timestamps e resultado do transporte. Imutável
+significa não sobrescrito pela aplicação, não proteção contra root/owner host;
+não introduzir assinatura criptográfica sem contrato de distribuição.
+
+Remote já em `targetOid` sem recibo prévio significa **estado já satisfeito**,
+não prova de que este pedido publicou. Se o push respondeu sucesso e outro
+escritor avançou depois, registrar a observação posterior separadamente.
+Reconciliação de um resultado incerto gera evento/artefato adicional ligado
+ao original; não inventar atribuição do push com base apenas no OID atual.
+
+O log privado host é a fonte canônica. Espelhar um resumo por ID/hash na
+trilha `logs/audit.jsonl` do gestor com o mecanismo existente, prevendo falha
+e deduplicação desse espelho. Perder o espelho não pode causar novo push.
+Guardar somente metadados necessários; limitar saídas e não expor stderr,
+mensagens arbitrárias de hooks remotos ou subjects de commit por padrão.
+Ao atingir limite de retenção, recusar novas admissões ou arquivar explicitamente;
+não apagar a identidade de retries válidos silenciosamente.
+
+### 3.6 Diagnósticos e recuperação
+
+| Código proposto | Ação esperada |
+| --- | --- |
+| `unknown-repository`, `policy-denied` | Corrigir identificadores/grant; sem fallback para URL livre |
+| `remote-ref-changed` | Observar remoto e formar novo pedido após reconciliar commits |
+| `non-fast-forward` | Reconciliar histórico no fluxo normal de desenvolvimento; nunca forçar |
+| `request-conflict` | Reutilizar payload original ou uma nova identidade para outra intenção |
+| `authentication-failed` | Informar que o perfil host precisa de reparo; não inferir expiração só por exit code |
+| `credential-expired` | Emitir somente quando houver evidência específica; requer renovação host se não houver mecanismo existente |
+| `remote-rejected` | Explicar proteção/permissão quando identificável; não contornar regras remotas |
+| `transport-unavailable`, `timeout`, `result-uncertain` | Consultar estado durável e remoto; retry só conforme o estado confirmado |
+| `source-invalid`, `checks-failed`, `capacity` | Corrigir fonte/checks ou aguardar capacidade; sem alteração remota |
+
+## 4. Etapas de execução e entregáveis
+
+| Etapa | Trabalho | Saída verificável |
 | --- | --- | --- |
-| Runtime do agente | [ADR 0017](../decisions/0017-global-agent-runtime.md), [docker-runtime.md](../docker-runtime.md) | Container sem credenciais e sem cliente de transporte, por desenho |
-| Ponte de manutenção | [packages/positronic-mcp-docker/src/maintenance.ts](../../../packages/positronic-mcp-docker/src/maintenance.ts) | Operações tipadas `submit`/`status`/`cancel`/`authorize`/`remove`; receita fixa por projeto; recibo com fases |
-| Executor host | [packages/positronic-mcp-docker/src/executor.ts](../../../packages/positronic-mcp-docker/src/executor.ts) | Socket autenticado; operações `acquire`/`close`/`observe`/`image`/`pull` e despacho de manutenção. **Não expõe shell nem git** |
-| Policy de manutenção | `Policy = { stateDirectory, recipes[] }` | Arquivo no host, fora do HOME do agente, com permissão restrita; `onExcessProperty: "error"` |
-| Receita | `Recipe = { project, id, serverId, hostRoot, agentRoot, dockerfile, platform, buildArgs, … }` | `hostRoot` ancora o que o host pode tocar; `rejectSeverities` define o gate de scan |
-| Autorização local de imagem | [local-image-authorization.ts](../../../packages/positronic-mcp-docker/src/local-image-authorization.ts) | Revisão de autorização e image IDs liberados |
-| Superfície de CLI | [packages/opencode/src/cli/cmd/positronic-mcp-docker.ts](../../../packages/opencode/src/cli/cmd/positronic-mcp-docker.ts) | `mcp maintenance <action> [job]`; `mcp server …` |
-| Auditoria | `~/.positronic/logs/audit.jsonl` | Registra o ciclo de imagem; **não** registra publicação, porque o push não passa pelo gestor |
-| Precedente de falha por entrada reservada | [0029](../issues/0029-mcp-metadata-version-flag-corrupts-the-registry.md) | Lição aplicável: toda escrita no estado gerenciado precisa de validação de tipo antes do write |
+| P0 — fechar contrato | Resolver D1 e a execução dos checks sem secrets; validar compatibilidade de credenciais com serviço não interativo quando autorizado; escolher primitiva CAS com prova de corrida | Decisões registradas aqui, revisão da ADR 0054; nenhuma concessão implícita |
+| P1 — policy e protocolo | Criar módulo VCS no pacote existente, loader privado, schemas estritos, capabilities resumidas, cliente bridge e erros tipados no dispatcher | Instalações antigas continuam sem VCS; requests inválidos recusados antes de efeitos |
+| P2 — operação host | Congelar objetos, checks vinculados ao OID, isolamento do transporte, ancestralidade, CAS, locks, limites e journal de intenção | Publicação FF comprovada no bare local; divergência e concorrência recusadas |
+| P3 — recibo e CLI | Implementar idempotência/reconciliação, auditoria, status, dry-run e comandos propostos | Agente distingue sucesso, no-op e incerteza; retry exato conserva identidade |
+| P4 — regressões e documentação | Cobrir testes abaixo; atualizar ADR, contrato OCI, instruções de uso e fonte do gerador de capabilities | Checks do delta passam; catálogo de fontes incorporadas atualizado se aplicável |
+| P5 — qualificar e implantar | Quando autorizado, preparar branch real, verificar baseline, instalar candidato OCI e executor compatível, executar pelo agente e reler remoto | Evidência real e rollback da instalação; issue fechada só após os critérios |
 
-## 3. Escopo
+Arquivos previstos: `packages/positronic-mcp-docker/src/vcs.ts` (novo),
+`executor.ts`, `bridge.ts`, `service.ts`, testes do mesmo pacote,
+`packages/opencode/src/cli/cmd/positronic-mcp-docker.ts`, documentação OCI e
+ADR 0054. Confirmar integração com a interface do serviço antes de nomear a
+capability; preferir o domínio existente `experimental.positronic.mcp.*` se a
+API ficar nesse pacote. Não criar namespace `agent.vcs` sem produtor real.
+Atualizar `scripts/generate-capabilities-docs.ts` e gerar os documentos;
+nunca editar `docs/capabilities/` manualmente.
 
-**Entra:**
+Alterações em fontes incorporadas seguem `positronic/scripts/positronic-fork.py`,
+regeneração do catálogo e ADR na família pertinente. Preservar uma identidade
+Effect/lock domain e os limites Schema/Core/Protocol/Server. Esta solução
+via CLI/ponte não requer mudar HttpApi; caso isso mude, gerar o Client pelo
+comando prescrito em vez de editar código gerado.
 
-- Operação de publicação no host, com credencial do host e sem material de
-  credencial no container.
-- Allowlist por projeto, repositório e branch na policy do host.
-- Recibo imutável e ligação entre commit local e ref remota.
-- Detecção de defasagem entre repositórios locais e remotos.
-- Revisão explícita da fronteira na ADR 0054.
+## 5. Validação proporcional
 
-**Fica fora:**
+### Testes automatizados com Git real e remotos bare temporários
 
-- Publicação de artefatos de release, tags, registries de pacote e releases
-  do GitHub — escopo próprio, por analogia com o plano de distribuição
-  adiada.
-- Reescrita de histórico, `force` de qualquer tipo e alteração de branch
-  protegida.
-- Qualquer operação de escrita remota que não seja "publicar commits já
-  existentes em um repositório allowlisted".
-- Provisionamento de credencial no host: este plano **consome** o material de
-  credencial existente no host, não o cria.
+- Policy ausente/antiga; campos extras; repo/ref não permitidos; opções,
+  URLs e paths injetados; symlinks, gitdir externo e source inválida.
+- Primeiro FF em branch existente: remoto e recibo apontam ao OID solicitado;
+  worktree dirty não é incluída nem alterada. Nenhuma outra ref muda.
+- Remoto divergente e rollback de histórico recusados, inclusive quando a
+  primitiva CAS conseguiria tecnicamente fazê-los.
+- Escritor concorrente antes da negociação e durante o push: ref alterada
+  causa conflito, inclusive quando continua ancestral do target. Lock local
+  não substitui essa prova.
+- Retry após sucesso/restart; payload conflitante; remoto já em target por
+  outro ator; falha entre admissão/push/recibo/auditoria e resposta perdida.
+- Configuração maliciosa de hooks, helper, SSH, URL rewrite e remote helper:
+  usar sentinela inofensiva para provar que código do checkout não executa
+  no contexto com credenciais. Preservar a execução dos checks requeridos
+  no contexto sem secrets e provar que falha nesses checks impede publicar.
+- Limites de bytes/commits, timeout, lock entre processos, policy revogada,
+  ausência de ferramentas/credencial e saída remota contendo secret sintético.
+- Dry-run sem escrita remota/admissão; status observa remoto atualizado;
+  falha de auditoria não repete push; recibo final não é sobrescrito.
+- Regressões de autenticação/protocolo da ponte e manutenção MCP existente.
 
-## 4. Mudanças propostas
-
-Cada item referencia a issue 0031 e um critério da seção 8.
-
-| ID | Mudança | Onde | Critério |
-| --- | --- | --- | --- |
-| D1 | **Decidir o caminho** entre executor de push no host (recomendado), credencial efêmera via broker, chave montada no container ou status quo. A decisão fixa o desenho do resto | issue 0031 | C1 |
-| D2 | **Estender a policy do host** com uma seção `publishes`, no mesmo arquivo de policy e sob as mesmas restrições de permissão e localização — repositório, remote, branches permitidas, e o `hostRoot` que ancora o caminho do repositório | `maintenance.ts` → novo `Policy.publishes` | C3 |
-| D3 | **Implementar a operação tipada `publish` no executor host.** O pedido carrega apenas identificadores e a faixa de commits; nenhum executável, nenhum argv, nenhum caminho arbitrário. O host resolve o repositório pela policy, valida que a faixa é fast-forward e que a ref remota ainda é a esperada, e só então executa o push com a credencial do host | `executor.ts` + novo `publish.ts` | C2, C4, C6, C7 |
-| D4 | **Recibo imutável.** Registrar repositório, remote, branch, ref antes e depois, lista de commits com hash e mensagem, ator e timestamp; gravado no `stateDirectory` do host e resumido na trilha de auditoria do gestor | `publish.ts` + `audit` | C5 |
-| D5 | **Diagnóstico acionável.** Mapear as falhas para `policy-denied`, `non-fast-forward`, `credential-expired`, `unknown-repository`, `dirty-worktree`, com Orientação para o agente. Nenhuma mensagem pode conter material de credencial | `publish.ts` | C7 |
-| D6 | **Superfície de CLI.** `positronic mcp vcs publish <project> <branch>` e `positronic mcp vcs status [job]`, com `--dry-run` que valida e informa o que faria, sem escrever. O comando `status` também lista, por repositório allowlisted, a defasagem entre `main` local e `origin/main` | `packages/opencode/src/cli/cmd/positronic-mcp-docker.ts` | C1, C8 |
-| D7 | **Tabela de idempotência.** Uma faixa já publicada devolve o mesmo recibo, sem nova escrita na ref remota e sem erro | `publish.ts` | C9 |
-| D8 | **Revisão de fronteira na ADR 0054.** Registrar que o executor host executa escrita remota em nome do agente, o que **não** pode fazer, e como a credencial do host permanece no host | `docs/decisions/0054-oci-mcp-executor.md` | C10 |
-| D9 | **Registrar a capability.** Só depois de D3 existir: entrada `experimental.positronic.agent.vcs.publish` no registro de capabilities, com o gerador produzindo o documento. **Não editar `capabilities/agent.md` à mão** — é gerado por `bun scripts/generate-capabilities-docs.ts` | `packages/positronic-global-agent/src/service.ts` + gerador | C11 |
-
-## 5. Plano de testes
-
-**5.1 Unidade — pacote `positronic-mcp-docker`**
+Comandos a ajustar aos testes adicionados, sempre a partir dos pacotes:
 
 ```sh
-cd /home/bill/Projects/alternative-positronic
-bun test packages/positronic-mcp-docker/test
+cd /home/bill/Projects/alternative-positronic/packages/positronic-mcp-docker
+bun test test/vcs.test.ts test/executor.test.ts test/maintenance.test.ts
+bun typecheck
 ```
 
-Casos obrigatórios:
-
-- policy com `publishes` desconhecido → `policy-denied`, sem estado alterado;
-- repositório fora da allowlist → `policy-denied`;
-- branch fora da allowlist → `policy-denied`;
-- pedido carregando caminho absoluto, comando ou argv → recusado pelo schema;
-- faixa não fast-forward → `non-fast-forward`, sem escrita;
-- ref remota já movida → `non-fast-forward` por compare-and-swap, sem escrita;
-- worktree sujo → `dirty-worktree`, sem escrita;
-- faixa já publicada → recibo idêntico, sem escrita na ref;
-- mensagem de erro não contém token, chave ou caminho de credencial.
-
-**5.2 Integração — repositório bare local, sem escrita externa**
+Do diretório `packages/opencode`, executar os testes pertinentes de parsing/
+roteamento CLI que forem adicionados e `bun typecheck`. Da raiz, somente os
+checks de documentação/arquitetura e o script de catálogo pertinentes:
 
 ```sh
-# no host, sobre um diretório temporário
-git init --bare /tmp/publish-fixture.git
-git -C /tmp/publish-fixture.git config receive.denyCurrentBranch ignore
-# clonar, commitar, e publicar via a operação, com a policy apontando
-# hostRoot para o clone e o remote para o bare local
-```
-
-Verificar: ref remota movida para o commit esperado; recibo escrito com antes
-e depois; segunda publicação da mesma faixa é no-op; publicação de uma branch
-não allowlisted é recusada.
-
-**5.3 Cenário manual — repositório real**
-
-1. O agente commita em `main` do projeto.
-2. `positronic mcp vcs publish <project> main --dry-run` — deve descrever o
-   que faria, sem escrever.
-3. `positronic mcp vcs publish <project> main` — publicação efetiva.
-4. `git ls-remote` confirma a ref nova; `positronic mcp vcs status` mostra
-   defasagem zero.
-5. `positronic mcp vcs status` em um repositório com commits locais não
-   publicados mostra a defasagem — o detector do impacto 3.
-
-**5.4 Regressões**
-
-```sh
+bun run docs:capabilities
 bun run docs:capabilities:check
+python3 positronic/scripts/positronic-fork.py catalog
+python3 positronic/scripts/positronic-fork.py verify
 bun run check:arch
 ```
 
-## 6. Definition of Done
+Os comandos acima descrevem a validação de implementação; resultados efetivos
+ficam no registro de execução abaixo.
 
-- C1 — O agente publica uma faixa de commits em repositório e branch
-  allowlisted, sem ação do operador e sem publicação fora desses repositórios.
-- C2 — O material de credencial nunca entra no container; a escrita remota é
-  executada pelo host com o material do host.
-- C3 — A operação é limitada por policy: allowlist de repositórios, branch
-  explícita, `force` proibido, reescrita de histórico proibida e nenhum argv
-  livre.
-- C4 — O recibo é imutável e vincula a faixa publicada ao antes e depois da
-  ref remota, com o ator e o timestamp.
-- C5 — A trilha de auditoria liga o commit local à atualização da ref remota.
-- C6 — A operação é idempotente: publicar a mesma faixa de novo não escreve
-  nem falha.
-- C7 — A falha produz diagnóstico acionável entre `policy-denied`,
-  `non-fast-forward`, `credential-expired`, `unknown-repository` e
-  `dirty-worktree`, e é recuperável pelo agente.
-- C8 — `positronic mcp vcs status` expõe a defasagem entre repositórios
-  locais e remotos.
-- C9 — A operação é segura sob concorrência: comparação da ref esperada antes
-  de escrever, com falha explícita quando ela já mudou.
-- C10 — A ADR 0054 registra a nova operação e o que ela não pode fazer.
-- C11 — A capability `experimental.positronic.agent.vcs.publish` existe no
-  registro e o documento gerado está atualizado.
+### Qualificação real, somente no escopo operacional autorizado
 
-## 7. Rollback / plano B
+1. Reler serviços, imagem/digest, configuração e sessões ativas. Preservar
+   HOME/projetos, grants, credenciais e os seis MCPs da baseline; não aplicar
+   o procedimento de instalação nativa à implantação Docker atual.
+2. Preparar uma branch de teste existente em repositório explicitamente
+   permitido, a partir de baseline conhecida. Criar commit inofensivo e
+   registrar OIDs/checks. Não usar `main` para o smoke.
+3. Pelo agente OCI, consultar capabilities/status, executar dry-run e publicar
+   o OID exato. Conferir remotamente a ref, recibo e vínculo de auditoria.
+4. Repetir o mesmo pedido, exercitar rejeição de branch não permitida e uma
+   corrida controlada; não escrever fora do grant. Relançar o cliente/TUI
+   quando necessário para usar a nova imagem.
+5. Registrar candidato e executor usados, resultados e limites neste plano.
+   Limpeza da branch remota usa o preparo operacional autorizado, fora da
+   API de publicação, que não oferece exclusão de refs.
 
-A mudança é **aditiva**: um novo campo de policy, uma nova operação no
-executor, uma nova sub-rotina de CLI. Remover o campo `publishes` da policy
-desabilita a capacidade e devolve o sistema ao estado atual, sem migração de
-estado e sem tocar no material de credencial do host.
+## 6. Critérios de conclusão
 
-| Situação | Procedimento |
+- [ ] C1 — Agente OCI publica commits existentes por operação tipada host,
+      sem intervenção por push dentro do grant já configurado.
+- [ ] C2 — Credenciais e execução de código do projeto ficam separadas;
+      nenhum secret atravessa mounts, protocolo, recibos ou logs públicos.
+- [ ] C3 — Destino/ref vêm da policy; nenhuma entrada livre de shell/argv,
+      force/reescrita, tag, exclusão ou criação de ref pelo cliente.
+- [ ] C4 — Recibo terminal imutável liga intenção, faixa de commits, ator,
+      policy, OIDs e timestamps; espelho de auditoria é reconciliável.
+- [ ] C5 — Retry exato é idempotente e falhas têm recuperação específica;
+      manutenção humana de credenciais é declarada quando indispensável.
+- [ ] C6 — CAS é comprovado contra escritor externo; FF e proibição de
+      reescrita permanecem obrigatórios. D1 resolvida sem ambiguidade.
+- [ ] C7 — Crash/resposta perdida não geram push automático nem atribuição
+      falsa; estado já satisfeito e resultado incerto são explícitos.
+- [ ] C8 — Status/dry-run refletem observação real, limites e defasagem;
+      checks existentes continuam exigidos para o OID publicado.
+- [ ] C9 — ADR 0054, capabilities geradas, catálogo e instruções refletem a
+      implementação; testes locais passam e smoke real em branch de teste
+      é registrado antes de fechar a issue.
+
+Os nove critérios da issue estão cobertos por C1 (autonomia), C2 (secrets),
+C3 (policy), C4 (recibo/auditoria), C5 (diagnóstico), C6–C7 (concorrência e
+idempotência) e C9 (ADR e aceites local/real). D1 e a limitação de renovação
+de credenciais exigem conciliar a redação da issue durante a implementação.
+
+## 7. Desativação e recuperação
+
+Desabilitar o grant VCS impede novas admissões e novos efeitos ainda não
+iniciados. Um push em voo pode já ter sido aceito; consultar/reconciliar
+antes de declarar desativação concluída. Preservar recibos, identidades,
+objetos de trabalhos incertos e os demais serviços MCP.
+
+Reverter a instalação usa os artefatos/configurações anteriores preservados,
+com versões compatíveis de executor e cliente. Retirar o novo loader da
+configuração do serviço ao voltar para executor antigo; não deixar variável
+ignorada aparentando aplicar grants. Não apagar credenciais nem migrar HOME.
+
+Uma publicação concluída não é desfeita por rollback do software. Para corrigir
+conteúdo, preparar um commit de revert e publicar por FF quando autorizado.
+Não resetar a worktree do operador ou reescrever a ref remota.
+
+## 8. Registro desta análise
+
+| Data | Registro |
 | --- | --- |
-| Publicação indevida | O recibo traz a ref anterior; o operador restaura com `git reset --hard <antes>` no repositório e publica de novo. A trilha de auditoria preserva o registro |
-| Policy mal configurada | Remover a seção `publishes`; o executor volta a recusar toda publicação |
-| Exceção no executor | Desabilitar a operação no executor; o restante do ciclo de manutenção de imagens segue funcionando, porque as operações são independentes |
-| Caminho escolhido se mostrar-se inadequado | O plano B é o caminho 4 da issue 0031 — status quo com o operador publishing —, aceito sem custo de migração |
+| 2026-11-06 | Rascunho preexistente revisado após solicitação de Bill. Analisados issue, instruções, plano 0026–0028, migração OCI, ADR 0054, executor, manutenção, ponte, CLI, hooks e gerador de capabilities. Consultada documentação oficial Git sobre lease, configuração e protocolo de push. Nenhum comando remoto Git, teste de runtime, implementação ou publicação executado. |
 
-## 8. Status atual e histórico de mudanças
+## 9. Execução autorizada — 2026-11-06
 
-| Data | Mudança | Autor |
-| --- | --- | --- |
-| 2026-11-06 | Plano criado a partir da issue 0031, após o push bloqueado no container do agente. Decisão D1 pendente com Bill | agente `<positronic>` |
+Bill autorizou executar o plano e informou o acesso GitHub via SSH já existente.
+Nenhuma chave foi criada, copiada para OCI ou exposta em logs. Leitura real com
+`git ls-remote` em ambiente mínimo, `ssh -F /dev/null`, BatchMode,
+StrictHostKeyChecking e a identidade existente confirmou `origin/main` no
+OID da base analisada. O serviço não precisa de configuração SSH interativa.
 
-**Próximo passo:** D1 — Bill escolhe o caminho. A escolha fixa o desenho de
-D2 a D5; D6 a D9 são consequence e permanecem válidos sob qualquer das
-escolhas, com exceção de D9, que depende de D3 existir.
+### P0 — contrato e limites da implementação
+
+- **D1 continua pendente:** foi apresentada a pergunta para autorizar lease
+  interno exclusivamente como CAS com ancestralidade FF obrigatória.
+  Implementação da primitiva preparada; nenhuma publicação por ela nem teste
+  que a execute ocorreu enquanto a resposta está pendente.
+- Hooks rodam no host com bubblewrap (`/usr/bin/bwrap`), namespaces de usuário,
+  PID e rede isolados, capabilities removidas, novo HOME e ambiente mínimo.
+  Monta-se somente `/usr` para ferramentas/bibliotecas, Bun explicitamente
+  configurado, snapshot do commit e diretórios `node_modules` declarados,
+  estes somente para leitura, com descritores ancorados e `--ro-bind-fd`
+  para impedir troca por symlink entre validação e montagem. O hash do hook
+  é capturado antes da execução; não se lê seu path após código não confiável.
+  Não se monta HOME pessoal, SSH, socket da ponte,
+  Engine ou diretórios privados de transporte. Saída arbitrária é limitada e
+  descartada do protocolo público. O hook recebe os OIDs exatos via stdin.
+- Projetos sem hook podem ter `checks.type=none`, concessão host explícita.
+  Nesse caso a validação recusa `pre-push` presente, `core.hooksPath` ou
+  includes no config local; não desativa hooks existentes silenciosamente.
+- Transporte inicial: SSH GitHub usando key/known_hosts host e, opcionalmente,
+  socket do agente SSH referenciado na policy; local bare para fixtures.
+  HTTPS não foi implementado. Worktrees externos, shallow e alternates são
+  recusados. Status informa OID remoto e timestamp com grafo indisponível;
+  não calcula ahead/behind a partir de refs locais potencialmente antigas.
+- Staging copia somente arquivos regulares da base de objetos, sob quotas,
+  ignorando metadados auxiliares e temporários reconhecidos. Git fsck e
+  ancestralidade usam essa cópia sem configs/refs substitutas do checkout.
+  Apenas o pack alcançável pelo target segue para transporte e checks
+  independentes. Limites também conferem tamanho expandido da árvore.
+- Há um único owner VCS por stateDirectory com flock e um trabalho mutante
+  por vez. Cada operação remota toma flock por destino/ref; o kernel libera
+  locks de processos mortos. Comandos têm prazo e saída limitados. Recibos
+  têm limite de retenção sem descarte automático de identidades.
+  Recibos comportam até 10.000 commits e até 64 observações por job.
+- Reinício finaliza admissão/validação interrompida como falha e intenção de
+  publicação como incerta, sem reenviar. Recibo final é instalado por hardlink
+  create-if-absent e fsync; status nunca publica terminal antes desse arquivo.
+  Reconciliação adiciona observação, preserva recibo e não atribui autoria
+  pelo OID atual. Novo efeito na mesma ref exige observação de tip diferente
+  do expected original de cada job incerto e usa esse novo OID. Remoto ainda
+  igual ao expected mantém bloqueio para investigação; não autoriza resend. Espelho no audit.jsonl usa ID/hash para deduplicação em
+  eventual crash entre append e marcador; não oferece exactly-once no log.
+
+### P1–P4 — implementação e validação parcial
+
+Implementados módulos VCS/schema/cliente no pacote MCP, policy opcional
+`POSITRONIC_EXECUTOR_VCS_POLICY_FILE`, integração do executor, CLI
+`positronic mcp vcs`, fachada Effect e capability no domínio MCP existente.
+CLI não recebe URL, path, SSH argv, force, criação ou exclusão de ref.
+Nenhuma alteração de HttpApi ou dependência runtime foi necessária.
+
+Testes reais, sem mocks do Git, cobrem policy, source config maliciosa,
+isolamento, dirty worktree, dry-run, source inválida, quotas, grants revogados,
+recuperação sem replay e reconciliação imutável. Testes CLI exercitam a ponte
+Unix autenticada e rejeitam opções de transporte fornecidas pelo cliente.
+Foram executados:
+
+| Verificação | Resultado |
+| --- | --- |
+| VCS com Git real, sem invocar lease | 10 testes passaram, 3 testes de publicação/CAS deliberadamente não executados enquanto D1 está pendente |
+| Executor + manutenção existentes | 6 testes passaram; incluem autenticação, VCS ausente, recovery de socket, snapshots e manutenção |
+| CLI VCS + snapshots de help | 2 testes passaram; o snapshot muda somente as duas linhas do novo comando `mcp vcs` |
+| Typecheck | `bun typecheck` passou nos pacotes MCP e OpenCode |
+| Documentação e catálogo | `docs:capabilities:check`, `positronic-fork.py verify`, `check:arch`, links adicionados e `git diff --check` passaram; novos fontes adicionados ao índice para a verificação auditada, sem commit |
+| Bun OCI 1.3.14 | Os mesmos 10 testes VCS sem lease passaram fora do sandbox do Codex; dentro dele essa versão recebe EPERM ao escrever nos pipes. Nenhum teste externo usa GitHub ou push do executor |
+| Build do executor | Compilação de trabalho com Bun 1.3.14 passou: 213 módulos. Não é release instalada nem substitui a candidata OCI exigida em P5 |
+| Dry-run completo no repositório real | Passou em 65.015 ms, com leitura SSH GitHub, objetos completos, snapshot do OID `535cdc74e79ff307ffa5d6e5683c64f8bf92d6a2`, 51 binds de dependências e execução do pre-push/typecheck canônico sem credenciais. `checksSha256=9b9c9fc0d31076fb30a574ec9981574cb5aed8a373441beb869715c61a698098`, sem admissão nem escrita remota; fixture privada removida após o teste |
+
+Capacidades e ADRs 0037/0042/0054 atualizadas. Regeneração do catálogo precisa
+neutralizar somente preferências de apresentação Git do operador, sem editar
+sua configuração: `GIT_CONFIG_COUNT=3`, chaves `diff.mnemonicPrefix=false`,
+`diff.algorithm=myers`, `diff.noprefix=false` no ambiente do helper. Isso evita
+ruído em famílias não alteradas. Nenhum commit, push ou troca de runtime foi
+executado. As três provas de publicação/concorrência e o smoke em branch real
+continuam pendentes da decisão D1, não presumidos pelo sucesso do dry-run.
+
+### Baseline operacional anterior à alteração
+
+- Imagem ativa: `sha256:48c15b4621ddb43487179ce9e8e1b2feb10eb07ace434e346c48e4c4dd8c5e63`,
+  versão `0.1.0-dev.21ee67468b09.dirty.c1061781aa30`.
+- Docker é a autoridade; unit nativa não foi ativada. Nenhum serviço foi parado
+  ou substituído durante a preparação.
+- O servidor já estava em restart loop: `MCP cleanup-pending; run mcp server
+  recover-runs before starting`. O registro host
+  `8b2edbde-74f5-4287-a5ae-51f22027afb5` não tem CID nem processo vivo e
+  pertence ao boot anterior. O daemon Docker iniciou no boot atual e não
+  lista container com a label desse run. O recovery existente mantém
+  conservadoramente tombstones sem CID; nenhum registro foi apagado ou
+  desconsiderado para contornar essa proteção.
+- Reconciliador e seis MCPs Percival estavam presentes; a falha do servidor é
+  condição prévia, não regressão atribuída a esta implementação. A implantação
+  real depende de tratar esse registro preservando ownership e backup.
+
+**Próximos passos:** resposta D1; executar testes de publicação/CAS e
+qualificação isolada/real em branch de teste. Recuperação do runtime existente
+precisa ser resolvida antes da promoção, preservando a baseline acima.
+
+## 10. Conclusão de D1 e qualificação — 2026-11-06
+
+Bill aprovou a recomendação de lease exato interno com FF obrigatório e pediu
+executar as ações necessárias para concluir o plano e fechar a issue. A suíte
+completa passou no Bun OCI 1.3.14: **19 testes, 100 assertions**, incluindo
+publicação, retry/restart, corrida antes da negociação e corrida no servidor
+após a negociação. O remoto bare conserva a ref do escritor concorrente em
+ambos os casos, sem reescrita. As pendências de D1 registradas em §9 são
+históricas e ficam resolvidas por esta autorização.
+
+Preparação operacional: recuperação limitada do tombstone de boot anterior,
+com backup, prova de daemon reiniciado e ausência de recurso/processo dono;
+build OCI por fonte identificada; branch GitHub de teste exclusiva; grants
+VCS explícitos para alternative-positronic e percival-weather-mcp. Resultados
+efetivos e identidades serão acrescentados aqui, sem presumir implantação.

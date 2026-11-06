@@ -1,0 +1,997 @@
+import { createHash } from "node:crypto"
+import { spawn } from "node:child_process"
+import { constants } from "node:fs"
+import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm } from "node:fs/promises"
+import { dirname, isAbsolute, join, relative } from "node:path"
+import { Schema } from "effect"
+
+export * as Vcs from "./vcs"
+
+import { VcsSchema } from "./vcs-schema"
+
+export const Policy = VcsSchema.Policy
+export type Policy = VcsSchema.Policy
+export const Publish = VcsSchema.Publish
+export type Publish = VcsSchema.Publish
+export const Selection = VcsSchema.Selection
+export const VcsError = VcsSchema.VcsError
+type Grant = typeof VcsSchema.Repository.Type
+
+const Receipt = Schema.Struct({
+  id: Schema.String,
+  input: Publish,
+  policySha256: Schema.String,
+  actor: Schema.Struct({ bridge: Schema.String, uid: Schema.Number }),
+  createdAt: Schema.String,
+  state: Schema.Literals([
+    "admitted",
+    "validating",
+    "publishing",
+    "succeeded",
+    "failed",
+    "uncertain",
+    "already-satisfied",
+  ]),
+  finishedAt: Schema.optional(Schema.String),
+  code: Schema.optional(Schema.Literals(VcsSchema.Codes)),
+  observedBefore: Schema.optional(VcsSchema.Oid),
+  observedAfter: Schema.optional(VcsSchema.Oid),
+  commits: Schema.Array(VcsSchema.Oid),
+  checksSha256: Schema.optional(Schema.String),
+  transportExitCode: Schema.optional(Schema.Number),
+}).annotate(VcsSchema.strict)
+export type Receipt = { -readonly [K in keyof typeof Receipt.Type]: (typeof Receipt.Type)[K] }
+const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex")
+const inside = (parent: string, child: string) =>
+  relative(parent, child) === "" ||
+  (!relative(parent, child).startsWith("../") &&
+    relative(parent, child) !== ".." &&
+    !isAbsolute(relative(parent, child)))
+const terminal = (job: Receipt) => !["admitted", "validating", "publishing"].includes(job.state)
+const decode = <A>(schema: Schema.Decoder<A>, raw: unknown): A => {
+  const value = Schema.decodeUnknownOption(schema)(raw)
+  if (value._tag === "None") throw new VcsError("invalid-request")
+  return value.value
+}
+
+export async function loadPolicy(file: string, home: string, agentRoots: readonly string[] = []) {
+  await privatePath(file, false)
+  const policy = decode(Policy, decode(Schema.UnknownFromJsonString, await readFile(file, "utf8")))
+  if ([home, ...agentRoots, ...policy.repositories.map((repo) => repo.hostRoot)].some((root) => inside(root, file)))
+    throw new VcsError("policy-denied")
+  return policy
+}
+
+/** Host-only, opt-in service. A single owner serializes admission; every remote effect also takes a kernel lock. */
+export class Publisher {
+  private jobs = new Map<string, Receipt>()
+  private admissions = new Map<string, Promise<void>>()
+  private active = new Set<Promise<void>>()
+  private mirrors = new Map<string, Promise<void>>()
+  private busy = false
+  private observing = false
+  private reconciling = false
+  private closed = false
+  private constructor(
+    private policy: Policy,
+    private home: string,
+    private owner: Bun.Subprocess<"pipe", "pipe", "ignore">,
+    private refresh?: () => Promise<Policy>,
+    private agentRoots: readonly string[] = [],
+  ) {}
+
+  static async open(raw: Policy, home: string, refresh?: () => Promise<Policy>, agentRoots: readonly string[] = []) {
+    const policy = decode(Policy, raw)
+    validatePolicy(policy, [home, ...agentRoots])
+    await mkdir(policy.stateDirectory, { recursive: true, mode: 0o700 })
+    await privatePath(policy.stateDirectory, true)
+    const owner = Bun.spawn(
+      ["/usr/bin/flock", "--nonblock", join(policy.stateDirectory, "owner.lock"), "/usr/bin/cat"],
+      { stdin: "pipe", stdout: "pipe", stderr: "ignore" },
+    )
+    const deadline = setTimeout(() => owner.kill("SIGKILL"), 3000)
+    const reader = owner.stdout.getReader()
+    const ready = await Promise.resolve()
+      .then(async () => {
+        owner.stdin.write("ready\n")
+        await owner.stdin.flush()
+        return reader.read()
+      })
+      .catch(async () => {
+        if (owner.exitCode === null) owner.kill("SIGKILL")
+        await owner.exited
+        throw new VcsError("capacity")
+      })
+      .finally(() => clearTimeout(deadline))
+    reader.releaseLock()
+    if (ready.done) {
+      await owner.exited
+      throw new VcsError("capacity")
+    }
+    const service = new Publisher(policy, home, owner, refresh, agentRoots)
+    void owner.exited.then(() => {
+      service.closed = true
+    })
+    await service.recover().catch(async (cause) => {
+      await service.close()
+      throw cause
+    })
+    return service
+  }
+
+  async capabilities() {
+    await this.current()
+    return {
+      version: 1,
+      operations: ["status", "publish", "dry-run"],
+      maxActive: 1,
+      repositories: this.policy.repositories.map((repo) => ({
+        project: repo.project,
+        repository: repo.repository,
+        refs: repo.refs,
+      })),
+    }
+  }
+
+  private async current() {
+    if (this.closed) throw new VcsError("capacity")
+    if (this.refresh) {
+      const policy = await this.refresh()
+      validatePolicy(policy, [this.home, ...this.agentRoots])
+      if (policy.stateDirectory !== this.policy.stateDirectory) throw new VcsError("policy-denied")
+      this.policy = policy
+    }
+    return this.policy
+  }
+
+  private grant(input: typeof Selection.Type) {
+    const grant = this.policy.repositories.find(
+      (repo) => repo.project === input.project && repo.repository === input.repository,
+    )
+    if (!grant) throw new VcsError("unknown-repository")
+    if (!validRef(input.ref) || !grant.refs.includes(input.ref)) throw new VcsError("policy-denied")
+    return grant
+  }
+
+  async submit(raw: unknown) {
+    const input = decode(Publish, raw)
+    const id = digest(JSON.stringify([input.project, input.repository, input.sessionID, input.requestId]))
+    if (!this.jobs.has(id)) await this.current()
+    const existing = this.jobs.get(id)
+    if (existing) {
+      if (JSON.stringify(existing.input) !== JSON.stringify(input)) throw new VcsError("request-conflict")
+      return this.status(id)
+    }
+    const grant = this.grant(input)
+    if (
+      [input.expectedRemoteOid, input.targetOid].some(
+        (oid) => oid.length !== (grant.objectFormat === "sha1" ? 40 : 64) || /^0+$/.test(oid),
+      )
+    )
+      throw new VcsError("invalid-request")
+    if (this.busy || this.jobs.size >= this.policy.maxReceipts) throw new VcsError("capacity")
+    this.busy = true
+    const job: Receipt = {
+      id,
+      input,
+      policySha256: digest(JSON.stringify(grant)),
+      actor: { bridge: "authenticated-executor", uid: process.getuid!() },
+      createdAt: new Date().toISOString(),
+      state: "admitted",
+      commits: [],
+    }
+    this.jobs.set(id, job)
+    const admission = this.persist(job)
+    this.admissions.set(id, admission)
+    await admission.catch((cause) => {
+      this.closed = true
+      throw cause
+    })
+    this.admissions.delete(id)
+    const work = this.execute(job, grant).finally(() => {
+      this.busy = false
+    })
+    // Errors after remote intent remain durable and are recovered as uncertain; never replay the effect.
+    void this.track(work).catch(() => {
+      this.closed = true
+    })
+    return structuredClone(job)
+  }
+
+  async status(id: string) {
+    if (!/^[a-f0-9]{64}$/.test(id)) throw new VcsError("invalid-request")
+    const job = this.jobs.get(id)
+    if (!job) throw new VcsError("job-not-found")
+    await this.admissions.get(id)
+    if (!terminal(job)) return structuredClone(job)
+    const bytes = await readFile(join(this.policy.stateDirectory, id, "receipt.json")).catch(
+      (cause: NodeJS.ErrnoException) => {
+        if (cause.code !== "ENOENT") throw cause
+      },
+    )
+    if (!bytes)
+      return decode(
+        Receipt,
+        decode(Schema.UnknownFromJsonString, await readFile(join(this.policy.stateDirectory, id, "job.json"), "utf8")),
+      )
+    await this.mirror(job, digest(bytes)).catch(() => {})
+    return { ...structuredClone(job), receiptSha256: digest(bytes) }
+  }
+
+  async observe(raw: unknown) {
+    const input = decode(Selection, raw)
+    if (this.observing) throw new VcsError("capacity")
+    this.observing = true
+    return this.track(
+      (async () => {
+        await this.current()
+        const grant = this.grant(input)
+        const directory = join(this.policy.stateDirectory, `observe-${crypto.randomUUID()}`)
+        await mkdir(directory, { mode: 0o700 })
+        return this.remote(grant, input.ref, directory).then(
+          async (oid) => {
+            await rm(directory, { recursive: true, force: true })
+            return {
+              ...input,
+              remoteOid: oid,
+              observedAt: new Date().toISOString(),
+              graph: "unavailable",
+              ahead: null,
+              behind: null,
+            }
+          },
+          async (cause) => {
+            await rm(directory, { recursive: true, force: true })
+            throw cause
+          },
+        )
+      })().finally(() => {
+        this.observing = false
+      }),
+    )
+  }
+
+  async reconcile(id: string) {
+    if (this.reconciling) throw new VcsError("capacity")
+    this.reconciling = true
+    return this.track(
+      this.reconcileJob(id).finally(() => {
+        this.reconciling = false
+      }),
+    )
+  }
+
+  private async reconcileJob(id: string) {
+    const job = await this.status(id)
+    if (!terminal(job)) throw new VcsError("capacity")
+    if (
+      (await readdir(join(this.policy.stateDirectory, id))).filter((name) =>
+        /^observation-[a-f0-9]{64}\.json$/.test(name),
+      ).length >= 64
+    )
+      throw new VcsError("capacity")
+    const observation = await this.observe({
+      version: 1,
+      project: job.input.project,
+      repository: job.input.repository,
+      ref: job.input.ref,
+    })
+    const record = {
+      id,
+      receiptSha256: digest(await readFile(join(this.policy.stateDirectory, id, "receipt.json"))),
+      observation,
+      attribution: "not-established-by-observation",
+      resubmitted: false,
+      safeToPublishFrom: observation.remoteOid === job.input.expectedRemoteOid ? null : observation.remoteOid,
+    }
+    const data = JSON.stringify(record)
+    const file = join(this.policy.stateDirectory, id, `observation-${digest(data)}.json`)
+    const handle = await open(file, "wx", 0o600)
+    await handle.writeFile(data).finally(async () => {
+      await handle.sync()
+      await handle.close()
+    })
+    await syncDirectory(dirname(file))
+    if (record.safeToPublishFrom) {
+      await link(file, join(this.policy.stateDirectory, id, `safe-from-${record.safeToPublishFrom}`)).catch(
+        (cause: NodeJS.ErrnoException) => {
+          if (cause.code !== "EEXIST") throw cause
+        },
+      )
+      await syncDirectory(dirname(file))
+    }
+    return record
+  }
+
+  async dryRun(raw: unknown) {
+    const input = decode(Publish, raw)
+    await this.current()
+    const grant = this.grant(input)
+    if (this.busy) throw new VcsError("capacity")
+    this.busy = true
+    const directory = join(this.policy.stateDirectory, `dry-${crypto.randomUUID()}`)
+    const work = (async () => {
+      await mkdir(directory, { mode: 0o700 })
+      const observed = await this.remote(grant, input.ref, directory)
+      if (observed !== input.expectedRemoteOid) throw new VcsError("remote-ref-changed")
+      await this.requireReconciled(input)
+      const frozen = await this.freeze(grant, input, directory)
+      return { valid: true, input, observedRemoteOid: observed, ...frozen, reservesRef: false }
+    })()
+    return this.track(
+      work
+        .catch((cause) => {
+          throw cause instanceof VcsError ? cause : new VcsError("source-invalid")
+        })
+        .finally(async () => {
+          this.busy = false
+          await rm(directory, { recursive: true, force: true })
+        }),
+    )
+  }
+
+  private async execute(job: Receipt, grant: Grant) {
+    const directory = join(this.policy.stateDirectory, job.id)
+    await (async () => {
+      await this.requireReconciled(job.input)
+      job.state = "validating"
+      await this.persist(job)
+      job.observedBefore = await this.remote(grant, job.input.ref, directory)
+      if (job.observedBefore === job.input.targetOid) {
+        job.state = "already-satisfied"
+        return
+      }
+      if (job.observedBefore !== job.input.expectedRemoteOid) throw new VcsError("remote-ref-changed")
+      const frozen = await this.freeze(grant, job.input, directory)
+      job.commits = frozen.commits
+      job.checksSha256 = frozen.checksSha256
+      await this.current()
+      if (digest(JSON.stringify(this.grant(job.input))) !== job.policySha256) throw new VcsError("policy-denied")
+      job.state = "publishing"
+      await this.persist(job)
+      // Exact lease supplies CAS only. freeze has independently proved FF on immutable private objects.
+      const result = await this.transport(grant, job.input.ref, directory, [
+        "--git-dir=" + join(directory, "transport.git"),
+        "push",
+        "--porcelain",
+        "--no-follow-tags",
+        `--force-with-lease=${job.input.ref}:${job.input.expectedRemoteOid}`,
+        "--",
+        grant.remote,
+        `${job.input.targetOid}:${job.input.ref}`,
+      ])
+      job.transportExitCode = result.code
+      if (result.timedOut || result.overflow) throw new VcsError("result-uncertain")
+      if (result.code !== 0) {
+        // Porcelain and diagnostics are interpreted privately; no raw server text crosses the bridge.
+        if (
+          /stale info|cannot lock ref|is at [a-f0-9]+ but expected/.test(result.err.toString() + result.out.toString())
+        )
+          throw new VcsError("remote-ref-changed")
+        if (/Permission denied|Authentication failed/.test(result.err.toString()))
+          throw new VcsError("authentication-failed")
+        if (/\[remote rejected\]|\[rejected\]/.test(result.out.toString())) throw new VcsError("remote-rejected")
+        throw new VcsError("result-uncertain")
+      }
+      if (/^=\t/m.test(result.out.toString())) throw new VcsError("remote-ref-changed")
+      job.state = "succeeded"
+      job.observedAfter = await this.remote(grant, job.input.ref, directory).catch(() => undefined)
+    })().catch((cause) => {
+      job.code =
+        cause instanceof VcsError ? cause.code : job.state === "publishing" ? "result-uncertain" : "source-invalid"
+      job.state =
+        job.state === "publishing" && ["result-uncertain", "timeout"].includes(job.code) ? "uncertain" : "failed"
+    })
+    job.finishedAt = new Date().toISOString()
+    await this.finish(job)
+    // Uncertain publication objects are deliberately retained for operator reconciliation.
+    if (job.state !== "uncertain")
+      await Promise.all(
+        ["source.git", "transport.git", "checks"].map((name) =>
+          rm(join(directory, name), { recursive: true, force: true }),
+        ),
+      )
+  }
+
+  private async freeze(grant: Grant, input: Publish, directory: string) {
+    await sourceRoot(grant.hostRoot)
+    const source = join(directory, "source.git")
+    await command(
+      ["/usr/bin/git", "init", "--bare", `--object-format=${grant.objectFormat}`, "--template=", source],
+      directory,
+      grant,
+    )
+    // Read files, never source Git configuration. Gitdir pointers, alternates, refs/replace and grafts are not imported.
+    await copyObjects(join(grant.hostRoot, ".git", "objects"), join(source, "objects"), grant)
+    await git(source, ["cat-file", "-e", `${input.targetOid}^{commit}`], directory, grant)
+    await git(source, ["fsck", "--strict", "--no-reflogs", "--no-dangling", input.targetOid], directory, grant)
+    const tree = (await git(source, ["ls-tree", "-r", "-l", "-z", input.targetOid], directory, grant))
+      .toString()
+      .split("\0")
+      .filter(Boolean)
+    if (
+      tree.length > grant.maxFiles ||
+      tree.reduce((size, entry) => size + Number(entry.match(/^\d+ \w+ [a-f0-9]+\s+(\d+)\t/)?.[1] ?? 0), 0) >
+        grant.maxBytes
+    )
+      throw new VcsError("capacity")
+    const ancestor = await run(
+      ["/usr/bin/git", "--git-dir=" + source, "merge-base", "--is-ancestor", input.expectedRemoteOid, input.targetOid],
+      directory,
+      grant,
+    )
+    if (ancestor.code !== 0) throw new VcsError(ancestor.code === 1 ? "non-fast-forward" : "source-invalid")
+    const commits = (
+      await git(source, ["rev-list", "--reverse", `${input.expectedRemoteOid}..${input.targetOid}`], directory, grant)
+    )
+      .toString()
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+    if (commits.length > grant.maxCommits) throw new VcsError("capacity")
+    const pack = await git(
+      source,
+      ["pack-objects", "--stdout", "--revs"],
+      directory,
+      grant,
+      Buffer.from(`${input.targetOid}\n`),
+      grant.maxBytes,
+    )
+    const transport = join(directory, "transport.git")
+    await command(
+      ["/usr/bin/git", "init", "--bare", `--object-format=${grant.objectFormat}`, "--template=", transport],
+      directory,
+      grant,
+    )
+    await git(transport, ["index-pack", "--stdin", "--strict"], directory, grant, pack)
+    if (grant.checks.type === "none") {
+      // This host grant is only for projects without a pre-push hook. A newly added hook needs a hook grant.
+      const config = await run(
+        [
+          "/usr/bin/git",
+          "config",
+          "--file",
+          join(grant.hostRoot, ".git/config"),
+          "--no-includes",
+          "--get-regexp",
+          "^(core\\.hooks[Pp]ath|include.*\\.path)$",
+        ],
+        directory,
+        grant,
+      )
+      if (config.code !== 1 || (await Bun.file(join(grant.hostRoot, ".git/hooks/pre-push")).exists()))
+        throw new VcsError("policy-denied")
+      return {
+        commits,
+        checksSha256: digest(
+          JSON.stringify({
+            targetOid: input.targetOid,
+            grantSha256: digest(JSON.stringify(grant)),
+            checks: "no-project-hook",
+            validated: true,
+          }),
+        ),
+      }
+    }
+    const profile = grant.checks
+    const checks = join(directory, "checks")
+    await command(
+      ["/usr/bin/git", "init", `--object-format=${grant.objectFormat}`, "--template=", checks],
+      directory,
+      grant,
+    )
+    await git(join(checks, ".git"), ["index-pack", "--stdin", "--strict"], directory, grant, pack)
+    await command(["/usr/bin/git", "-C", checks, "checkout", "--detach", input.targetOid], directory, grant)
+    const hook = join(checks, profile.hook)
+    if ((await realpath(hook)) !== hook || !(await lstat(hook)).isFile()) throw new VcsError("checks-failed")
+    const hookSha256 = digest(await readFile(hook))
+    const dependencies: Awaited<ReturnType<typeof open>>[] = []
+    await (async () => {
+      for (const path of profile.dependencies) {
+        const actual = join(grant.hostRoot, path)
+        const handle = await open(actual, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+        dependencies.push(handle)
+        if ((await realpath(`/proc/self/fd/${handle.fd}`)) !== actual) throw new VcsError("checks-failed")
+      }
+    })().catch(async () => {
+      await Promise.all(dependencies.map((handle) => handle.close()))
+      throw new VcsError("checks-failed")
+    })
+    const bun = await open(profile.bun, constants.O_RDONLY | constants.O_NOFOLLOW).catch(async () => {
+      await Promise.all(dependencies.map((handle) => handle.close()))
+      throw new VcsError("checks-failed")
+    })
+    if (!(await bun.stat()).isFile() || (await realpath(`/proc/self/fd/${bun.fd}`)) !== profile.bun) {
+      await Promise.all([...dependencies, bun].map((handle) => handle.close()))
+      throw new VcsError("checks-failed")
+    }
+    const result = await run(
+      [
+        "/usr/bin/bwrap",
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        "--cap-drop",
+        "ALL",
+        "--ro-bind",
+        "/usr",
+        "/usr",
+        "--symlink",
+        "usr/bin",
+        "/bin",
+        "--symlink",
+        "usr/lib",
+        "/lib",
+        "--symlink",
+        "usr/lib",
+        "/lib64",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--tmpfs",
+        "/tmp",
+        "--dir",
+        "/home/checks",
+        "--dir",
+        "/tools",
+        "--ro-bind-fd",
+        String(3 + dependencies.length),
+        "/tools/bun",
+        "--bind",
+        checks,
+        "/workspace",
+        ...profile.dependencies.flatMap((path, index) => ["--ro-bind-fd", String(3 + index), join("/workspace", path)]),
+        "--chdir",
+        "/workspace",
+        "--clearenv",
+        "--setenv",
+        "HOME",
+        "/home/checks",
+        "--setenv",
+        "PATH",
+        "/tools:/usr/bin",
+        "--setenv",
+        "GIT_CONFIG_NOSYSTEM",
+        "1",
+        "--setenv",
+        "GIT_CONFIG_GLOBAL",
+        "/dev/null",
+        "--",
+        `/workspace/${profile.hook}`,
+        "policy",
+        grant.remote,
+      ],
+      directory,
+      grant,
+      Buffer.from(`${input.ref} ${input.targetOid} ${input.ref} ${input.expectedRemoteOid}\n`),
+      undefined,
+      {},
+      [...dependencies, bun].map((handle) => handle.fd),
+    ).finally(() => Promise.all([...dependencies, bun].map((handle) => handle.close())))
+    if (result.code !== 0 || result.timedOut || result.overflow) throw new VcsError("checks-failed")
+    return {
+      commits,
+      checksSha256: digest(
+        JSON.stringify({
+          targetOid: input.targetOid,
+          grantSha256: digest(JSON.stringify(grant)),
+          hookSha256,
+          exitCode: result.code,
+        }),
+      ),
+    }
+  }
+
+  private async transport(grant: Grant, ref: string, directory: string, args: string[]) {
+    const environment = await transportEnvironment(grant).catch((cause) => {
+      throw cause instanceof VcsError ? cause : new VcsError("authentication-failed")
+    })
+    const lock = join(this.policy.stateDirectory, `ref-${digest(JSON.stringify([grant.remote, ref]))}.lock`)
+    const result = await run(
+      ["/usr/bin/flock", "--nonblock", "--conflict-exit-code", "75", lock, "/usr/bin/git", ...args],
+      directory,
+      grant,
+      undefined,
+      1024 * 1024,
+      environment,
+    )
+    if (result.code === 75) throw new VcsError("capacity")
+    return result
+  }
+
+  private async remote(grant: Grant, ref: string, directory: string) {
+    const result = await this.transport(grant, ref, directory, [
+      "ls-remote",
+      "--exit-code",
+      "--refs",
+      "--",
+      grant.remote,
+      ref,
+    ])
+    if (result.timedOut) throw new VcsError("timeout")
+    if (result.code !== 0 || result.overflow) {
+      if (/Permission denied|Authentication failed/.test(result.err.toString()))
+        throw new VcsError("authentication-failed")
+      throw new VcsError(result.code === 2 ? "policy-denied" : "transport-unavailable")
+    }
+    const line = result.out.toString().trim().split("\t")
+    if (line[1] !== ref || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(line[0])) throw new VcsError("transport-unavailable")
+    return line[0]
+  }
+
+  private async persist(job: Receipt) {
+    const directory = join(this.policy.stateDirectory, job.id)
+    await mkdir(directory, { recursive: true, mode: 0o700 })
+    await durable(join(directory, "job.json"), JSON.stringify(job))
+    await syncDirectory(this.policy.stateDirectory)
+  }
+
+  private async requireReconciled(input: Publish) {
+    for (const previous of this.jobs.values()) {
+      if (
+        previous.state !== "uncertain" ||
+        previous.input.project !== input.project ||
+        previous.input.repository !== input.repository ||
+        previous.input.ref !== input.ref
+      )
+        continue
+      if (
+        !(await Bun.file(
+          join(this.policy.stateDirectory, previous.id, `safe-from-${input.expectedRemoteOid}`),
+        ).exists())
+      )
+        throw new VcsError("result-uncertain")
+    }
+  }
+
+  private async finish(job: Receipt) {
+    const directory = join(this.policy.stateDirectory, job.id)
+    const data = JSON.stringify(job)
+    const temporary = join(directory, "terminal.tmp")
+    await durable(temporary, data)
+    // link is create-if-absent, unlike rename: a terminal receipt is never overwritten.
+    await link(temporary, join(directory, "receipt.json"))
+    await syncDirectory(directory)
+    await rm(temporary)
+    await this.persist(job)
+    await this.mirror(job, digest(data)).catch(() => {})
+  }
+
+  private mirror(job: Receipt, receiptSha256: string) {
+    const current = this.mirrors.get(job.id)
+    if (current) return current
+    const pending = this.writeMirror(job, receiptSha256).finally(() => this.mirrors.delete(job.id))
+    this.mirrors.set(job.id, pending)
+    return pending
+  }
+
+  private async writeMirror(job: Receipt, receiptSha256: string) {
+    // A crash between append and marker may duplicate an event: consumers deduplicate by receipt ID/hash.
+    const marker = join(this.policy.stateDirectory, job.id, "audit-mirrored")
+    if (await Bun.file(marker).exists()) return
+    const event =
+      JSON.stringify({
+        ts: job.finishedAt,
+        capability: "experimental.positronic.mcp.vcs.publish",
+        id: job.id,
+        receiptSha256,
+        project: job.input.project,
+        repository: job.input.repository,
+        ref: job.input.ref,
+        expectedRemoteOid: job.input.expectedRemoteOid,
+        targetOid: job.input.targetOid,
+        result: job.state,
+        code: job.code,
+      }) + "\n"
+    // Immutable receipt is the canonical host audit; this is only the existing manager's summary stream.
+    const file = join(this.home, "logs", "audit.jsonl")
+    await mkdir(dirname(file), { recursive: true, mode: 0o700 })
+    const handle = await open(
+      file,
+      constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+      0o600,
+    )
+    await (async () => {
+      if (!(await handle.stat()).isFile() || (await realpath(`/proc/self/fd/${handle.fd}`)) !== file)
+        throw new VcsError("policy-denied")
+      await handle.writeFile(event)
+      await handle.sync()
+    })().finally(() => handle.close())
+    await durable(marker, receiptSha256)
+  }
+
+  private async recover() {
+    for (const entry of await readdir(this.policy.stateDirectory, { withFileTypes: true })) {
+      if (!/^[a-f0-9]{64}$/.test(entry.name)) continue
+      if (!entry.isDirectory() || entry.isSymbolicLink()) throw new VcsError("policy-denied")
+      const directory = join(this.policy.stateDirectory, entry.name)
+      const final = await Bun.file(join(directory, "receipt.json")).exists()
+      const job = decode(
+        Receipt,
+        decode(
+          Schema.UnknownFromJsonString,
+          await readFile(join(directory, final ? "receipt.json" : "job.json"), "utf8"),
+        ),
+      )
+      if (
+        job.id !== entry.name ||
+        job.id !==
+          digest(JSON.stringify([job.input.project, job.input.repository, job.input.sessionID, job.input.requestId]))
+      )
+        throw new VcsError("policy-denied")
+      this.jobs.set(job.id, job)
+      if (final) continue
+      const recovered: Receipt = {
+        ...job,
+        state: job.state === "publishing" ? "uncertain" : "failed",
+        code: job.state === "publishing" ? "result-uncertain" : "source-invalid",
+        finishedAt: new Date().toISOString(),
+      }
+      this.jobs.set(job.id, recovered)
+      await this.finish(recovered)
+    }
+  }
+
+  async close() {
+    this.closed = true
+    await Promise.allSettled([...this.active])
+    this.owner.stdin.end()
+    await this.owner.exited
+  }
+
+  private track<A>(work: Promise<A>) {
+    const settled = work
+      .then(
+        () => {},
+        () => {},
+      )
+      .finally(() => this.active.delete(settled))
+    this.active.add(settled)
+    return work
+  }
+}
+
+function validRelative(path: string) {
+  return !isAbsolute(path) && !path.split("/").some((part) => part === ".." || part === "" || part === ".")
+}
+function validRef(ref: string) {
+  return (
+    !ref.endsWith("/") &&
+    !ref.endsWith(".") &&
+    !ref.includes("..") &&
+    !ref.includes("//") &&
+    !ref.split("/").some((part) => part.startsWith(".") || part.endsWith(".lock"))
+  )
+}
+async function privatePath(path: string, directory: boolean) {
+  const info = await lstat(path)
+  if (
+    !isAbsolute(path) ||
+    (await realpath(path)) !== path ||
+    info.uid !== process.getuid!() ||
+    info.mode & 0o077 ||
+    (directory ? !info.isDirectory() : !info.isFile())
+  )
+    throw new VcsError("policy-denied")
+}
+async function sourceRoot(root: string) {
+  const info = await lstat(root)
+  if ((await realpath(root)) !== root || !info.isDirectory() || info.uid !== process.getuid!() || info.mode & 0o022)
+    throw new VcsError("source-invalid")
+  for (const name of [".git", ".git/objects", ".git/objects/info"]) {
+    const path = join(root, name)
+    const info = await lstat(path)
+    if ((await realpath(path)) !== path || !info.isDirectory() || info.uid !== process.getuid!())
+      throw new VcsError("source-invalid")
+  }
+  for (const name of [
+    ".git/objects/info/alternates",
+    ".git/objects/info/http-alternates",
+    ".git/commondir",
+    ".git/shallow",
+  ])
+    if (await Bun.file(join(root, name)).exists()) throw new VcsError("source-invalid")
+}
+function validatePolicy(policy: Policy, agentRoots: readonly string[]) {
+  const roots = [...agentRoots, ...policy.repositories.map((repo) => repo.hostRoot)]
+  if (
+    !isAbsolute(policy.stateDirectory) ||
+    roots.some((root) => inside(root, policy.stateDirectory)) ||
+    new Set(policy.repositories.map((repo) => `${repo.project}:${repo.repository}`)).size !== policy.repositories.length
+  )
+    throw new VcsError("policy-denied")
+  for (const repo of policy.repositories) {
+    if (
+      !isAbsolute(repo.hostRoot) ||
+      repo.refs.length === 0 ||
+      repo.refs.some((ref) => !validRef(ref)) ||
+      (repo.checks.type === "hook" &&
+        (!validRelative(repo.checks.hook) ||
+          repo.checks.dependencies.some((path) => !validRelative(path) || !path.endsWith("node_modules")))) ||
+      (repo.authentication.type === "ssh"
+        ? !/^git@github\.com:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\.git$/.test(repo.remote) ||
+          roots.some((root) => inside(root, repo.authentication.type === "ssh" ? repo.authentication.keyFile : ""))
+        : !isAbsolute(repo.remote))
+    )
+      throw new VcsError("policy-denied")
+  }
+}
+async function copyObjects(source: string, destination: string, grant: Grant) {
+  const total = { bytes: 0, files: 0 }
+  for (const entry of await readdir(source, { withFileTypes: true })) {
+    if (entry.name === "info") continue
+    if (!entry.isDirectory() || !/^(?:[a-f0-9]{2}|pack)$/.test(entry.name)) throw new VcsError("source-invalid")
+    const parent = join(source, entry.name)
+    if ((await realpath(parent)) !== parent) throw new VcsError("source-invalid")
+    await mkdir(join(destination, entry.name), { recursive: true, mode: 0o700 })
+    for (const file of await readdir(parent, { withFileTypes: true })) {
+      if (!file.isFile()) throw new VcsError("source-invalid")
+      if (
+        entry.name === "pack" &&
+        (/\.(rev|bitmap|keep|promisor|mtimes)$/.test(file.name) ||
+          file.name === "multi-pack-index" ||
+          file.name.startsWith("tmp_"))
+      )
+        continue
+      if (
+        !(entry.name === "pack"
+          ? /^pack-[a-f0-9]{40,64}\.(pack|idx)$/.test(file.name)
+          : /^[a-f0-9]{38}(?:[a-f0-9]{24})?$/.test(file.name))
+      )
+        throw new VcsError("source-invalid")
+      const path = join(parent, file.name)
+      const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+      await (async () => {
+        const info = await handle.stat()
+        if (!info.isFile() || (await realpath(`/proc/self/fd/${handle.fd}`)) !== path)
+          throw new VcsError("source-invalid")
+        total.bytes += info.size
+        total.files++
+        if (total.bytes > grant.maxBytes || total.files > grant.maxFiles) throw new VcsError("capacity")
+        const bytes = Buffer.alloc(info.size)
+        if ((await handle.read(bytes, 0, bytes.length, 0)).bytesRead !== info.size) throw new VcsError("source-invalid")
+        await Bun.write(join(destination, entry.name, file.name), bytes)
+      })().finally(() => handle.close())
+    }
+  }
+}
+async function transportEnvironment(grant: Grant) {
+  if (grant.authentication.type === "local") return { GIT_ALLOW_PROTOCOL: "file" }
+  await privatePath(grant.authentication.keyFile, false)
+  const hosts = await lstat(grant.authentication.knownHostsFile)
+  if (
+    !hosts.isFile() ||
+    hosts.uid !== process.getuid!() ||
+    hosts.mode & 0o022 ||
+    (await realpath(grant.authentication.knownHostsFile)) !== grant.authentication.knownHostsFile
+  )
+    throw new VcsError("policy-denied")
+  if (grant.authentication.agentSocket && !(await lstat(grant.authentication.agentSocket)).isSocket())
+    throw new VcsError("policy-denied")
+  const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'"
+  return {
+    GIT_ALLOW_PROTOCOL: "ssh",
+    GIT_SSH_COMMAND: [
+      "/usr/bin/ssh",
+      "-F",
+      "/dev/null",
+      "-oBatchMode=yes",
+      "-oStrictHostKeyChecking=yes",
+      "-oIdentitiesOnly=yes",
+      "-oForwardAgent=no",
+      "-oProxyCommand=none",
+      "-oControlMaster=no",
+      "-oControlPath=none",
+      `-oIdentityFile=${grant.authentication.keyFile}`,
+      `-oUserKnownHostsFile=${grant.authentication.knownHostsFile}`,
+    ]
+      .map(quote)
+      .join(" "),
+    ...(grant.authentication.agentSocket ? { SSH_AUTH_SOCK: grant.authentication.agentSocket } : {}),
+  }
+}
+async function git(directory: string, args: string[], cwd: string, grant: Grant, input?: Buffer, limit?: number) {
+  return command(["/usr/bin/git", "--git-dir=" + directory, ...args], cwd, grant, input, limit)
+}
+async function command(argv: string[], cwd: string, grant: Grant, input?: Buffer, limit?: number) {
+  const result = await run(argv, cwd, grant, input, limit)
+  if (result.timedOut) throw new VcsError("timeout")
+  if (result.overflow) throw new VcsError("capacity")
+  if (result.code !== 0) throw new VcsError("source-invalid")
+  return result.out
+}
+function run(
+  argv: string[],
+  cwd: string,
+  grant: Grant,
+  input?: Buffer,
+  limit = 1024 * 1024,
+  extra: Record<string, string> = {},
+  descriptors: readonly number[] = [],
+) {
+  return new Promise<{ code: number; out: Buffer; err: Buffer; timedOut: boolean; overflow: boolean }>(
+    (resolve, reject) => {
+      const child = spawn(argv[0], argv.slice(1), {
+        cwd,
+        detached: true,
+        stdio: ["pipe", "pipe", "pipe", ...descriptors],
+        env: {
+          PATH: "/usr/bin:/bin",
+          HOME: cwd,
+          LANG: "C",
+          LC_ALL: "C",
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_CEILING_DIRECTORIES: cwd,
+          GIT_TERMINAL_PROMPT: "0",
+          GIT_ASKPASS: "/usr/bin/false",
+          GIT_NO_REPLACE_OBJECTS: "1",
+          GIT_OPTIONAL_LOCKS: "0",
+          ...extra,
+        },
+      })
+      const output: Buffer[] = [],
+        error: Buffer[] = []
+      const state = { bytes: 0, timedOut: false, overflow: false }
+      const kill = () => {
+        if (child.pid)
+          void Promise.resolve()
+            .then(() => process.kill(-child.pid!, "SIGKILL"))
+            .catch(() => child.kill("SIGKILL"))
+      }
+      const timer = setTimeout(() => {
+        state.timedOut = true
+        kill()
+      }, grant.timeoutMs)
+      child.on("error", () => {
+        clearTimeout(timer)
+        reject(new VcsError("transport-unavailable"))
+      })
+      child.stdout!.on("data", (chunk: Buffer) => {
+        state.bytes += chunk.length
+        if (state.bytes > limit) {
+          state.overflow = true
+          kill()
+          return
+        }
+        output.push(chunk)
+      })
+      child.stderr!.on("data", (chunk: Buffer) => {
+        state.bytes += chunk.length
+        if (state.bytes > limit) {
+          state.overflow = true
+          kill()
+          return
+        }
+        error.push(chunk)
+      })
+      child.stdin!.on("error", () => {})
+      child.stdin!.end(input)
+      child.on("close", (code) => {
+        clearTimeout(timer)
+        resolve({
+          code: code ?? -1,
+          out: Buffer.concat(output),
+          err: Buffer.concat(error),
+          timedOut: state.timedOut,
+          overflow: state.overflow,
+        })
+      })
+    },
+  )
+}
+async function durable(path: string, value: string) {
+  const temporary = `${path}.${crypto.randomUUID()}.tmp`
+  const handle = await open(temporary, "wx", 0o600)
+  await handle.writeFile(value).finally(async () => {
+    await handle.sync()
+    await handle.close()
+  })
+  await rename(temporary, path)
+  await syncDirectory(dirname(path))
+}
+async function syncDirectory(path: string) {
+  const handle = await open(path, "r")
+  await handle.sync().finally(() => handle.close())
+}

@@ -2,10 +2,12 @@ import { connect, createServer, type Socket } from "node:net"
 import { spawn } from "node:child_process"
 import { chmod, lstat, readFile, rm } from "node:fs/promises"
 import { timingSafeEqual } from "node:crypto"
+import { join } from "node:path"
 import { Schema } from "effect"
 import { Paths } from "@positronic/projects"
 import { ManagedServers } from "./managed"
 import { MaintenanceJobs } from "./maintenance"
+import { Vcs } from "./vcs"
 
 const Header = Schema.Struct({
   version: Schema.Literal(1),
@@ -23,6 +25,8 @@ export async function startExecutor(options: {
   paths: Paths.PositronicPaths
   commands: readonly (readonly string[])[]
   maintenance?: MaintenanceJobs.Policy
+  vcs?: Vcs.Policy
+  vcsRefresh?: () => Promise<Vcs.Policy>
 }) {
   if (process.env.POSITRONIC_MCP_EXECUTOR_SOCKET) throw new Error("Executor cannot delegate to another executor")
   const token = Buffer.from(options.token)
@@ -64,7 +68,7 @@ export async function startExecutor(options: {
         socket.end(
           JSON.stringify({
             ok: false,
-            ...(cause instanceof MaintenanceJobs.MaintenanceError ? { code: cause.code } : {}),
+            ...(cause instanceof MaintenanceJobs.MaintenanceError || cause instanceof Vcs.VcsError ? { code: cause.code } : {}),
           }) + "\n",
         )
       })
@@ -104,7 +108,19 @@ export async function startExecutor(options: {
       }
       const value = await (async () => {
         if (operation === "capabilities" && args.length === 0)
-          return { version: 1, maintenance: maintenance?.capabilities() ?? null }
+          return { version: 1, maintenance: maintenance?.capabilities() ?? null, vcs: vcs ? await vcs.capabilities().catch(() => null) : null }
+        if (operation.startsWith("vcs-")) {
+          if (!vcs) throw new Vcs.VcsError("vcs-unavailable")
+          if (operation === "vcs-capabilities" && args.length === 0) return vcs.capabilities()
+          if (args.length !== 1) throw new Vcs.VcsError("invalid-request")
+          if (operation === "vcs-publish") return vcs.submit(args[0])
+          if (operation === "vcs-dry-run") return vcs.dryRun(args[0])
+          if (operation === "vcs-observe") return vcs.observe(args[0])
+          const [id] = Schema.decodeUnknownSync(Identity)(args)
+          if (operation === "vcs-status") return vcs.status(id)
+          if (operation === "vcs-reconcile") return vcs.reconcile(id)
+          throw new Vcs.VcsError("invalid-request")
+        }
         if (operation.startsWith("maintenance-")) {
           if (!maintenance) throw new MaintenanceJobs.MaintenanceError("maintenance-unavailable")
           if (operation === "maintenance-submit" && args.length === 1) return maintenance.submit(args[0])
@@ -187,14 +203,16 @@ export async function startExecutor(options: {
       throw new Error("Executor socket already exists; inspect previous owner")
     await rm(options.socket)
   }
+  const vcs = options.vcs ? await Vcs.Publisher.open(options.vcs, options.paths.home, options.vcsRefresh, [join(options.paths.projects, "Projects")]) : undefined
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject)
     server.listen(options.socket, resolve)
-  })
+  }).catch(async (cause) => { await vcs?.close(); throw cause })
   await chmod(options.socket, 0o600)
   return {
     close: async () => {
       await maintenance?.close()
+      await vcs?.close()
       await Promise.all([...leases.keys()].map(release))
       await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
       await rm(options.socket, { force: true })
@@ -216,6 +234,12 @@ if (import.meta.main) {
           process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE,
           Paths.resolvePositronicPaths().home,
         )
+      : undefined,
+    vcs: process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE
+      ? await Vcs.loadPolicy(process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE, Paths.resolvePositronicPaths().home, [join(Paths.resolvePositronicPaths().projects, "Projects")])
+      : undefined,
+    vcsRefresh: process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE
+      ? () => Vcs.loadPolicy(process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE!, Paths.resolvePositronicPaths().home, [join(Paths.resolvePositronicPaths().projects, "Projects")])
       : undefined,
   })
   for (const signal of ["SIGINT", "SIGTERM"] as const)

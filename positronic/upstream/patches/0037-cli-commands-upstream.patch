@@ -1,8 +1,8 @@
 diff --git a/packages/opencode/src/cli/cmd/mcp.ts b/packages/opencode/src/cli/cmd/mcp.ts
-index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..18c98759ae23e72cd7df55947d456028984f9084 100644
+index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..68462ba769eca41336c99fd4df02393759b0d8bf 100644
 --- a/packages/opencode/src/cli/cmd/mcp.ts
 +++ b/packages/opencode/src/cli/cmd/mcp.ts
-@@ -20,6 +20,11 @@ import { Global } from "@opencode-ai/core/global"
+@@ -20,6 +20,12 @@ import { Global } from "@opencode-ai/core/global"
  import { modify, applyEdits } from "jsonc-parser"
  import { Filesystem } from "@/util/filesystem"
  import { Effect } from "effect"
@@ -10,17 +10,19 @@ index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..18c98759ae23e72cd7df55947d456028
 +  PositronicMcpIndexCommand,
 +  PositronicMcpServerCommand,
 +  PositronicMcpMaintenanceCommand,
++  PositronicMcpVcsCommand,
 +} from "./positronic-mcp-docker"
  
  function getAuthStatusIcon(status: MCP.AuthStatus): string {
    switch (status) {
-@@ -102,6 +107,9 @@ export const McpCommand = cmd({
+@@ -102,6 +108,10 @@ export const McpCommand = cmd({
        .command(McpAuthCommand)
        .command(McpLogoutCommand)
        .command(McpDebugCommand)
 +      .command(PositronicMcpIndexCommand)
 +      .command(PositronicMcpServerCommand)
 +      .command(PositronicMcpMaintenanceCommand)
++      .command(PositronicMcpVcsCommand)
        .demandCommand(),
    async handler() {},
  })
@@ -954,10 +956,10 @@ index b29ca2b3bae1961bdc3ce6f069d7124174d51ca2..bdc6fa81c03cc2e6e40e1d44e3ad1377
      const error = new AccountTransportError({
        method: "POST",
 diff --git a/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap b/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
-index e9d3ad233807e43ad0e40bc47fff247aaef6436e..34e2ffb4bfc97910b54deef3689dcf289369f038 100644
+index e9d3ad233807e43ad0e40bc47fff247aaef6436e..f1c02a4b8e0afa2d9eedcc7001b682bb431bda79 100644
 --- a/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
 +++ b/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
-@@ -27,11 +27,15 @@ exports[`opencode CLI help-text snapshots every documented command emits stable
+@@ -27,11 +27,17 @@ exports[`opencode CLI help-text snapshots every documented command emits stable
  manage MCP (Model Context Protocol) servers
  
  Commands:
@@ -975,6 +977,8 @@ index e9d3ad233807e43ad0e40bc47fff247aaef6436e..34e2ffb4bfc97910b54deef3689dcf28
 +  opencode mcp server                      manage Positronic MCP servers
 +  opencode mcp maintenance <action> [job]  run host-authorized OCI image maintenance jobs; never
 +                                           forwards shell or Docker argv
++  opencode mcp vcs <action>                publish existing commits through the host's explicit
++                                           repository and branch grants
  
  Options:
    -h, --help        show help                                                              [boolean]

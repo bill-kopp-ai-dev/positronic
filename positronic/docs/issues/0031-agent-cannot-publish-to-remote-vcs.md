@@ -2,13 +2,15 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — problema reproduzido e diagnosticado por camada; o caminho de correção depende de decisão de desenho |
+| Status | **Em implementação** — execução autorizada por Bill; capacidade e testes locais preparados, D1 aprovada e testes de publicação/CAS passaram; qualificação real e implantação pendentes |
 | Severidade | **Média-alta** — não impede entrega de código, mas torna o operador elo obrigatório em toda publicação e deixa o estado remoto fora da trilha de auditoria do gestor |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-06, por solicitação explícita de Bill |
 | Origem | Sessão `ses_e52853f37ffe18h55wRGkHm3qr`, durante o push de `main` dos repositórios `percival-weather-mcp` e `alternative-positronic` |
 | Componentes | Runtime OCI do agente, executor host, [ADR 0054](../decisions/0054-oci-mcp-executor.md), política de manutenção por receita |
 | Relações | [0028](./closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — mesma fronteira agente↔host; [0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) — mesmo padrão de fase ausente no executor; [ADR 0054](../decisions/0054-oci-mcp-executor.md) — revisão de fronteira |
+
+A execução e as evidências ficam no [plano 0031](../plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md#9-execução-autorizada--2026-11-06). O dry-run real passou; isso não conclui os critérios de push, concorrência e implantação.
 
 ## Resumo
 
@@ -113,13 +115,12 @@ coerência com a arquitetura já implantada.
 - [ ] O material de credencial **nunca** entra no container; a escrita remota
       é executada pelo host com o material do host.
 - [ ] A operação é limitada por policy: allowlist de repositórios, branch
-      explícita, `force` proibido, reescrita de histórico proibida, e nenhum
+      explícita, force pelo cliente proibido; lease exato interno permitido somente como CAS com FF obrigatório (D1 aprovada), reescrita de histórico proibida, e nenhum
       argv livre.
 - [ ] O recibo é imutável e vincula a faixa publicada ao antes e depois da
       ref remota, com o ator e o timestamp.
 - [ ] A falha produz diagnóstico acionável — `policy-denied`,
-      `non-fast-forward`, `credential-expired`, `unknown-repository` — e é
-      recuperável pelo agente sem intervenção humana.
+      `non-fast-forward`, `credential-expired`, `unknown-repository` — e orienta a recuperação do agente; reparo de credenciais pode exigir intervenção do operador.
 - [ ] A operação é idempotente e segura sob concorrência: comparação da ref
       esperada antes de escrever, com falha explícita quando ela já mudou.
 - [ ] A trilha de auditoria liga o commit local à atualização da ref remota.

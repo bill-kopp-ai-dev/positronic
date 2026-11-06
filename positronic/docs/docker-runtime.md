@@ -9,6 +9,13 @@
 > build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<diretorio-unico>`
 > no monorepo, sem submódulo; MCP: [contrato atual](../../packages/positronic-mcp-docker/README.md).
 
+Publicação VCS do agente é uma concessão host independente das receitas de
+imagens: `positronic mcp vcs`, sob `POSITRONIC_EXECUTOR_VCS_POLICY_FILE`.
+Chaves SSH permanecem no host e hooks rodam em snapshot isolado sem secrets.
+Contrato/configuração em [MCP README](../../packages/positronic-mcp-docker/README.md#host-vcs-publication-0031),
+fronteira na ADR 0054 e qualificação no [plano 0031](./plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
+Não habilitar ou declarar implantação com base apenas na presença do código.
+
 
 Candidata `linux/amd64`, UID/GID `10001:10001`, Bun `1.3.14`, sem checkout
 no runtime. A origem ainda é o gitlink de `source/opencode`; F3.8 revalida

@@ -36,6 +36,8 @@ Commands:
   opencode mcp server                      manage Positronic MCP servers
   opencode mcp maintenance <action> [job]  run host-authorized OCI image maintenance jobs; never
                                            forwards shell or Docker argv
+  opencode mcp vcs <action>                publish existing commits through the host's explicit
+                                           repository and branch grants
 
 Options:
   -h, --help        show help                                                              [boolean]

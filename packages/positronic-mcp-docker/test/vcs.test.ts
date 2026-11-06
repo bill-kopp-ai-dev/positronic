@@ -1,0 +1,387 @@
+import { expect, test } from "bun:test"
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises"
+import { join } from "node:path"
+import { tmpdir } from "node:os"
+import { Vcs } from "../src/vcs"
+import { createHash } from "node:crypto"
+
+async function git(root: string, ...args: string[]) {
+  const child = Bun.spawn(["/usr/bin/git", "-C", root, ...args], {
+    stdout: "pipe",
+    stderr: "pipe",
+    env: {
+      PATH: "/usr/bin:/bin",
+      HOME: root,
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_AUTHOR_NAME: "fixture",
+      GIT_AUTHOR_EMAIL: "fixture@example.invalid",
+      GIT_COMMITTER_NAME: "fixture",
+      GIT_COMMITTER_EMAIL: "fixture@example.invalid",
+    },
+  })
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ])
+  if (code !== 0) throw new Error(`git ${args[0]}: ${err}`)
+  return out.trim()
+}
+
+async function fixture(hook = "#!/bin/sh\nexit 0\n") {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-vcs-"))
+  const source = join(directory, "source"),
+    home = join(directory, "home"),
+    remote = join(directory, "remote.git")
+  await Promise.all([mkdir(source), mkdir(home)])
+  await git(source, "init", "-q", "-b", "main")
+  await mkdir(join(source, ".githooks"))
+  await writeFile(join(source, ".githooks/pre-push"), hook, { mode: 0o755 })
+  await writeFile(join(source, "content"), "base\n")
+  await git(source, "add", ".")
+  await git(source, "commit", "-qm", "base")
+  const base = await git(source, "rev-parse", "HEAD")
+  await git(directory, "clone", "-q", "--bare", source, remote)
+  await writeFile(join(source, "content"), "middle\n")
+  await git(source, "commit", "-qam", "middle")
+  const middle = await git(source, "rev-parse", "HEAD")
+  await writeFile(join(source, "content"), "target\n")
+  await git(source, "commit", "-qam", "target")
+  const target = await git(source, "rev-parse", "HEAD")
+  const policy: Vcs.Policy = {
+    stateDirectory: join(directory, "private"),
+    maxReceipts: 16,
+    repositories: [
+      {
+        project: "fixture",
+        repository: "fixture",
+        hostRoot: source,
+        remote,
+        refs: ["refs/heads/main"],
+        objectFormat: "sha1",
+        authentication: { type: "local" },
+        checks: { type: "hook", hook: ".githooks/pre-push", bun: process.execPath, dependencies: [] },
+        timeoutMs: 10_000,
+        maxBytes: 16 * 1024 * 1024,
+        maxFiles: 1000,
+        maxCommits: 20,
+      },
+    ],
+  }
+  const publisher = await Vcs.Publisher.open(policy, home)
+  const input: Vcs.Publish = {
+    version: 1,
+    project: "fixture",
+    repository: "fixture",
+    ref: "refs/heads/main",
+    expectedRemoteOid: base,
+    targetOid: target,
+    sessionID: "ses_fixture",
+    requestId: "request-one",
+  }
+  return {
+    directory,
+    source,
+    remote,
+    home,
+    policy,
+    publisher,
+    input,
+    base,
+    middle,
+    target,
+    async [Symbol.asyncDispose]() {
+      await publisher.close()
+      await rm(directory, { recursive: true, force: true })
+    },
+  }
+}
+
+async function settled(publisher: Vcs.Publisher, id: string) {
+  for (let i = 0; i < 1000; i++) {
+    const job = await publisher.status(id)
+    if (!["admitted", "validating", "publishing"].includes(job.state)) return job
+    await Bun.sleep(10)
+  }
+  throw new Error("VCS job did not settle")
+}
+
+async function waitFile(file: string) {
+  for (let i = 0; i < 1000; i++) {
+    if (await Bun.file(file).exists()) return
+    await Bun.sleep(10)
+  }
+  throw new Error(`gate did not appear: ${file}`)
+}
+
+test("policy and admission reject ungranted authority, unknown fields, unsafe refs, and concurrent host owners", async () => {
+  await using f = await fixture()
+  for (const input of [
+    { ...f.input, argv: ["push", "--force"] },
+    { ...f.input, targetOid: "HEAD" },
+    { ...f.input, version: 2 },
+    { ...f.input, expectedRemoteOid: "0".repeat(40) },
+  ])
+    await expect(f.publisher.submit(input)).rejects.toMatchObject({ code: "invalid-request" })
+  await expect(f.publisher.submit({ ...f.input, repository: "unknown" })).rejects.toMatchObject({
+    code: "unknown-repository",
+  })
+  for (const ref of ["refs/heads/main..evil", "refs/heads/other", "refs/heads/main.lock"])
+    await expect(f.publisher.submit({ ...f.input, ref })).rejects.toMatchObject({ code: "policy-denied" })
+  await expect(Vcs.Publisher.open(f.policy, f.home)).rejects.toMatchObject({ code: "capacity" })
+  for (const stateDirectory of [join(f.home, "state"), join(f.source, "state")])
+    await expect(Vcs.Publisher.open({ ...f.policy, stateDirectory }, f.home)).rejects.toMatchObject({
+      code: "policy-denied",
+    })
+  expect(JSON.stringify(await f.publisher.capabilities())).not.toContain(f.source)
+  expect(JSON.stringify(await f.publisher.capabilities())).not.toContain(f.remote)
+})
+
+test("dry-run freezes the exact commit, runs isolated checks, leaves dirty worktrees and refs untouched", async () => {
+  await using f = await fixture(`#!/bin/sh
+set -eu
+test "$HOME" = /home/checks
+test -z "\u0024{SSH_AUTH_SOCK-}"
+test -z "\u0024{GIT_SSH_COMMAND-}"
+test ! -e /home/bill/.ssh/id_ed25519
+test ! -e /tmp/host-secret
+test "$(cat content)" = target
+test "$(git rev-parse HEAD)" != ""
+exit 0
+`)
+  await writeFile(join(f.source, "content"), "dirty\n")
+  await writeFile(join(f.source, "untracked"), "untracked\n")
+  const before = await git(f.source, "status", "--porcelain=v1")
+  const dry = await f.publisher.dryRun(f.input)
+  expect(dry.commits).toEqual([f.middle, f.target])
+  expect(dry.reservesRef).toBe(false)
+  expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
+  expect(await git(f.source, "status", "--porcelain=v1")).toBe(before)
+  expect((await readdir(f.policy.stateDirectory)).filter((name) => /^[a-f0-9]{64}$/.test(name))).toEqual([])
+  expect(
+    await f.publisher.observe({ version: 1, project: "fixture", repository: "fixture", ref: "refs/heads/main" }),
+  ).toMatchObject({ remoteOid: f.base, graph: "unavailable", ahead: null })
+}, 20_000)
+
+test("failed hooks, non-fast-forward, incomplete source and object limits prevent publication", async () => {
+  await using f = await fixture("#!/bin/sh\nexit 17\n")
+  await expect(f.publisher.dryRun(f.input)).rejects.toMatchObject({ code: "checks-failed" })
+  expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
+  await expect(f.publisher.dryRun({ ...f.input, expectedRemoteOid: f.middle })).rejects.toMatchObject({
+    code: "remote-ref-changed",
+  })
+  await git(f.source, "push", "-q", f.remote, `${f.target}:refs/heads/main`)
+  await expect(
+    f.publisher.dryRun({ ...f.input, expectedRemoteOid: f.target, targetOid: f.base }),
+  ).rejects.toMatchObject({ code: "non-fast-forward" })
+  await writeFile(join(f.source, ".git/objects/info/alternates"), "/tmp/elsewhere\n")
+  await expect(f.publisher.dryRun({ ...f.input, expectedRemoteOid: f.target })).rejects.toMatchObject({
+    code: "source-invalid",
+  })
+})
+
+test("source-controlled transport config and helpers cannot execute on the credential side", async () => {
+  await using f = await fixture()
+  const sentinel = join(f.directory, "host-code-executed")
+  const malicious = join(f.directory, "malicious")
+  await writeFile(malicious, `#!/bin/sh\ntouch '${sentinel}'\nexit 99\n`, { mode: 0o755 })
+  for (const [key, value] of [
+    ["core.hooksPath", f.directory],
+    ["core.fsmonitor", malicious],
+    ["core.sshCommand", malicious],
+    ["credential.helper", `!${malicious}`],
+    ["url.ext::malicious.insteadOf", f.remote],
+    ["remote.origin.pushurl", "ext::malicious"],
+  ])
+    await git(f.source, "config", key, value)
+  await f.publisher.dryRun(f.input)
+  expect(await Bun.file(sentinel).exists()).toBe(false)
+})
+
+test("publication is FF-only, exact retry survives restart and receipts and audit remain immutable", async () => {
+  await using f = await fixture()
+  await writeFile(join(f.source, "content"), "dirty\n")
+  const admitted = await f.publisher.submit(f.input)
+  const receipt = await settled(f.publisher, admitted.id)
+  expect(receipt.state).toBe("succeeded")
+  expect(receipt.commits).toEqual([f.middle, f.target])
+  expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.target)
+  expect(await readFile(join(f.source, "content"), "utf8")).toBe("dirty\n")
+  const bytes = await readFile(join(f.policy.stateDirectory, admitted.id, "receipt.json"), "utf8")
+  await expect(f.publisher.submit({ ...f.input, targetOid: f.middle })).rejects.toMatchObject({
+    code: "request-conflict",
+  })
+  expect((await f.publisher.submit(f.input)).id).toBe(admitted.id)
+  await f.publisher.close()
+  const reopened = await Vcs.Publisher.open(f.policy, f.home)
+  await (async () => {
+    expect((await reopened.submit(f.input)).state).toBe("succeeded")
+    expect(await readFile(join(f.policy.stateDirectory, admitted.id, "receipt.json"), "utf8")).toBe(bytes)
+    const reconciliation = await reopened.reconcile(admitted.id)
+    expect(reconciliation.attribution).toBe("not-established-by-observation")
+    expect(reconciliation.resubmitted).toBe(false)
+    const events = (await readFile(join(f.home, "logs/audit.jsonl"), "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+    expect(events.filter((event) => event.id === admitted.id)).toHaveLength(1)
+    expect(events[0].receiptSha256).toBe("receiptSha256" in receipt ? receipt.receiptSha256 : undefined)
+  })().finally(() => reopened.close())
+})
+
+test("remote already satisfied by another actor has no publication attribution", async () => {
+  await using f = await fixture()
+  await git(f.source, "push", "-q", f.remote, `${f.target}:refs/heads/main`)
+  const receipt = await settled(f.publisher, (await f.publisher.submit(f.input)).id)
+  expect(receipt.state).toBe("already-satisfied")
+  expect(receipt.transportExitCode).toBeUndefined()
+  expect(receipt.commits).toEqual([])
+})
+
+test("an external writer advancing to an ancestor of target after checks defeats the exact CAS", async () => {
+  await using f = await fixture("#!/bin/sh\ntouch gate.ready\nwhile test ! -f gate.go; do sleep 0.01; done\n")
+  const admitted = await f.publisher.submit(f.input)
+  const checks = join(f.policy.stateDirectory, admitted.id, "checks")
+  await waitFile(join(checks, "gate.ready"))
+  await git(f.source, "push", "-q", f.remote, `${f.middle}:refs/heads/main`)
+  await writeFile(join(checks, "gate.go"), "go")
+  const receipt = await settled(f.publisher, admitted.id)
+  expect(receipt).toMatchObject({ state: "failed", code: "remote-ref-changed" })
+  expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.middle)
+})
+
+test("server atomic old-OID validation detects a writer after push negotiation", async () => {
+  await using f = await fixture()
+  await git(f.source, "push", "-q", f.remote, `${f.middle}:refs/heads/unrelated`)
+  const ready = join(f.directory, "receive.ready"),
+    gate = join(f.directory, "receive.go")
+  await writeFile(
+    join(f.remote, "hooks/pre-receive"),
+    `#!/bin/sh\ntouch '${ready}'\nwhile test ! -f '${gate}'; do sleep 0.01; done\n`,
+    { mode: 0o755 },
+  )
+  const admitted = await f.publisher.submit(f.input)
+  await waitFile(ready)
+  // Middle is already available in the bare store. Advance the tested branch after negotiation.
+  await git(f.remote, "update-ref", "refs/heads/main", f.middle, f.base)
+  await writeFile(gate, "go")
+  expect(await settled(f.publisher, admitted.id)).toMatchObject({ state: "failed", code: "remote-ref-changed" })
+  expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.middle)
+})
+
+test("revoking a grant while checks run prevents the effect", async () => {
+  await using f = await fixture("#!/bin/sh\ntouch gate.ready\nwhile test ! -f gate.go; do sleep 0.01; done\n")
+  await f.publisher.close()
+  const policy = { value: f.policy }
+  const publisher = await Vcs.Publisher.open(f.policy, f.home, async () => policy.value)
+  await (async () => {
+    const admitted = await publisher.submit(f.input)
+    const checks = join(f.policy.stateDirectory, admitted.id, "checks")
+    await waitFile(join(checks, "gate.ready"))
+    policy.value = { ...f.policy, repositories: [] }
+    await writeFile(join(checks, "gate.go"), "go")
+    expect(await settled(publisher, admitted.id)).toMatchObject({ state: "failed", code: "unknown-repository" })
+    expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
+  })().finally(() => publisher.close())
+})
+
+test("restart never replays admitted or uncertain effects and terminal receipts stay unchanged", async () => {
+  await using f = await fixture()
+  await f.publisher.close()
+  const identity = (requestId: string) =>
+    createHash("sha256")
+      .update(JSON.stringify(["fixture", "fixture", "ses_fixture", requestId]))
+      .digest("hex")
+  const entries = ["admitted", "validating", "publishing"] as const
+  for (const state of entries) {
+    const id = identity(state)
+    await mkdir(join(f.policy.stateDirectory, id), { mode: 0o700 })
+    await writeFile(
+      join(f.policy.stateDirectory, id, "job.json"),
+      JSON.stringify({
+        id,
+        input: { ...f.input, requestId: state },
+        policySha256: "old-policy",
+        actor: { bridge: "authenticated-executor", uid: process.getuid!() },
+        createdAt: new Date().toISOString(),
+        state,
+        commits: [],
+      }),
+    )
+  }
+  const reopened = await Vcs.Publisher.open(f.policy, f.home)
+  await (async () => {
+    for (const state of entries) {
+      const receipt = await reopened.submit({ ...f.input, requestId: state })
+      expect(receipt.state).toBe(state === "publishing" ? "uncertain" : "failed")
+      expect(receipt.transportExitCode).toBeUndefined()
+    }
+    expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
+    const file = join(f.policy.stateDirectory, identity("publishing"), "receipt.json")
+    const before = await readFile(file, "utf8")
+    expect((await reopened.reconcile(identity("publishing"))).safeToPublishFrom).toBeNull()
+    await expect(reopened.dryRun({ ...f.input, requestId: "new-after-unknown" })).rejects.toMatchObject({
+      code: "result-uncertain",
+    })
+    await git(f.source, "push", "-q", f.remote, `${f.middle}:refs/heads/main`)
+    expect((await reopened.reconcile(identity("publishing"))).safeToPublishFrom).toBe(f.middle)
+    expect(
+      (await reopened.dryRun({ ...f.input, expectedRemoteOid: f.middle, requestId: "new-from-reconciled" })).valid,
+    ).toBe(true)
+    expect(await readFile(file, "utf8")).toBe(before)
+  })().finally(() => reopened.close())
+})
+
+test("source symlinks and excessive object bytes are refused before any remote write", async () => {
+  await using f = await fixture()
+  await f.publisher.close()
+  const limited = await Vcs.Publisher.open(
+    { ...f.policy, repositories: [{ ...f.policy.repositories[0], maxBytes: 1 }] },
+    f.home,
+  )
+  await expect(limited.dryRun(f.input)).rejects.toMatchObject({ code: "capacity" })
+  await limited.close()
+  const objects = join(f.source, ".git", "objects")
+  await rename(objects, join(f.directory, "objects"))
+  await symlink(join(f.directory, "objects"), objects)
+  const reopened = await Vcs.Publisher.open(f.policy, f.home)
+  await expect(reopened.dryRun(f.input)).rejects.toMatchObject({ code: "source-invalid" })
+  await reopened.close()
+})
+
+test("a no-hook host grant refuses to bypass a newly configured project hook", async () => {
+  await using f = await fixture()
+  await f.publisher.close()
+  const policy = { ...f.policy, repositories: [{ ...f.policy.repositories[0], checks: { type: "none" as const } }] }
+  const publisher = await Vcs.Publisher.open(policy, f.home)
+  await (async () => {
+    expect((await publisher.dryRun(f.input)).valid).toBe(true)
+    await git(f.source, "config", "core.hooksPath", ".githooks")
+    await expect(publisher.dryRun(f.input)).rejects.toMatchObject({ code: "policy-denied" })
+  })().finally(() => publisher.close())
+})
+
+test("dependency binds use anchored descriptors and untrusted hooks cannot redirect host reads after checks", async () => {
+  await using f = await fixture(
+    '#!/bin/sh\nset -eu\ntest "$(cat node_modules/value)" = dependency\nif touch node_modules/forbidden 2>/dev/null; then exit 9; fi\nln -sf /home/bill/.ssh/id_ed25519 .githooks/pre-push\n',
+  )
+  await f.publisher.close()
+  const dependencies = join(f.source, "node_modules")
+  await mkdir(dependencies)
+  await writeFile(join(dependencies, "value"), "dependency\n")
+  const profile = f.policy.repositories[0].checks
+  if (profile.type !== "hook") throw new Error("expected hook grant")
+  const policy = {
+    ...f.policy,
+    repositories: [{ ...f.policy.repositories[0], checks: { ...profile, dependencies: ["node_modules"] } }],
+  }
+  const publisher = await Vcs.Publisher.open(policy, f.home)
+  await (async () => {
+    expect((await publisher.dryRun(f.input)).valid).toBe(true)
+    expect(await Bun.file(join(dependencies, "forbidden")).exists()).toBe(false)
+    await rename(dependencies, join(f.directory, "dependencies"))
+    await symlink(f.directory, dependencies)
+    await expect(publisher.dryRun(f.input)).rejects.toMatchObject({ code: "checks-failed" })
+  })().finally(() => publisher.close())
+})

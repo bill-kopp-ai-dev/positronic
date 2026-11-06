@@ -7,6 +7,8 @@ import { McpDockerError, type IndexApp, type IndexCatalog } from "./schema"
 import type { RequestPolicy } from "./request-policy"
 import type { CapabilitiesLock } from "./capabilities-lock"
 import { ManagedServers, projectRootForDirectory } from "./managed"
+import { VcsClient } from "./vcs-client"
+import type { VcsSchema } from "./vcs-schema"
 
 export type LocalMcpConfig = {
   readonly type: "local"
@@ -17,6 +19,23 @@ export type LocalMcpConfig = {
 }
 
 export interface Interface {
+  /**
+   * Publishes an existing commit through host-only repository/ref grants; FF and exact remote CAS are mandatory.
+   * Includes capabilities, remote observation, dry-run, durable status and read-only reconciliation.
+   * Credentials remain on the host; project hooks run in a networkless credential-free snapshot.
+   * @capability experimental.positronic.mcp.vcs.publish
+   * @invoker agent, operator
+   * @input VcsSchema.Publish | VcsSchema.Selection | durable job ID
+   * @output Receipt | remote observation | validated dry-run | capability grants
+   * @example yield* mcpDocker.vcsPublish({ version: 1, project: "example", repository: "example", ref: "refs/heads/main", expectedRemoteOid, targetOid, sessionID, requestId })
+   * @adr 0054
+   */
+  readonly vcsPublish: (input: VcsSchema.Publish) => Effect.Effect<Awaited<ReturnType<typeof VcsClient.publish>>, McpDockerError>
+  readonly vcsCapabilities: () => Effect.Effect<Awaited<ReturnType<typeof VcsClient.capabilities>>, McpDockerError>
+  readonly vcsDryRun: (input: VcsSchema.Publish) => Effect.Effect<Awaited<ReturnType<typeof VcsClient.dryRun>>, McpDockerError>
+  readonly vcsStatus: (id: string) => Effect.Effect<Awaited<ReturnType<typeof VcsClient.status>>, McpDockerError>
+  readonly vcsObserve: (input: typeof VcsSchema.Selection.Type) => Effect.Effect<Awaited<ReturnType<typeof VcsClient.observe>>, McpDockerError>
+  readonly vcsReconcile: (id: string) => Effect.Effect<Awaited<ReturnType<typeof VcsClient.reconcile>>, McpDockerError>
   /**
    * Owns installed MCP servers, Global/Local configuration, project assignments,
    * tool gates and lifecycle management. New installs start disabled.
@@ -92,6 +111,12 @@ export const make = (paths: Paths.PositronicPaths, options: IndexOptions = optio
   const managedServers = new ManagedServers(paths)
   const index = new PblabsIndex(options)
   return {
+    vcsPublish: (input) => vcsCall(() => VcsClient.publish(input)),
+    vcsCapabilities: () => vcsCall(VcsClient.capabilities),
+    vcsDryRun: (input) => vcsCall(() => VcsClient.dryRun(input)),
+    vcsStatus: (id) => vcsCall(() => VcsClient.status(id)),
+    vcsObserve: (input) => vcsCall(() => VcsClient.observe(input)),
+    vcsReconcile: (id) => vcsCall(() => VcsClient.reconcile(id)),
     managedServers,
     indexApps: () => index.apps(),
     indexApp: (id) => index.app(id),
@@ -116,6 +141,11 @@ export const make = (paths: Paths.PositronicPaths, options: IndexOptions = optio
     }),
   }
 }
+
+const vcsCall = <A>(run: () => Promise<A>) => Effect.tryPromise({
+  try: run,
+  catch: (cause) => new McpDockerError({ reason: "io", message: message(cause) }),
+})
 
 export const makeLayer = (paths: Paths.PositronicPaths): Layer.Layer<Service> =>
   Layer.succeed(Service, make(paths))

@@ -23,8 +23,58 @@ export const PositronicMcpDockerCommand = cmd({
       .command(PositronicMcpIndexCommand)
       .command(PositronicMcpServerCommand)
       .command(PositronicMcpMaintenanceCommand)
+      .command(PositronicMcpVcsCommand)
       .demandCommand(),
   async handler() {},
+})
+
+export const PositronicMcpVcsCommand = effectCmd({
+  command: "vcs <action>",
+  describe: "publish existing commits through the host's explicit repository and branch grants",
+  instance: false,
+  builder: (yargs) => yargs
+    .strict()
+    .positional("action", { choices: ["capabilities", "status", "publish"] as const, demandOption: true })
+    .option("project", { type: "string" })
+    .option("repository", { type: "string" })
+    .option("branch", { type: "string", describe: "branch name or full refs/heads ref" })
+    .option("expected-remote", { type: "string", describe: "full observed remote commit OID" })
+    .option("commit", { type: "string", describe: "full immutable commit OID to publish" })
+    .option("session", { type: "string", describe: "declared originating session; does not grant authority" })
+    .option("request-id", { type: "string", describe: "stable identity; reuse exactly after a lost response" })
+    .option("job", { type: "string" })
+    .option("reconcile", { type: "boolean", default: false, describe: "append a remote observation; never resends publication" })
+    .option("dry-run", { type: "boolean", default: false }),
+  handler: Effect.fn("Cli.positronic.mcp.vcs")(function* (args) {
+    if ((args.dryRun && args.action !== "publish") || (args.reconcile && (args.action !== "status" || !args.job)) || (args.job && args.action !== "status"))
+      return yield* new CliError({ message: "Use --dry-run only with publish, and --job/--reconcile only with status" })
+    if ((args.action === "capabilities" || args.job) && (args.project || args.repository || args.branch))
+      return yield* new CliError({ message: "Repository selectors are only valid for remote status and publish" })
+    if (args.action !== "publish" && (args.expectedRemote || args.commit || args.session || args.requestId))
+      return yield* new CliError({ message: "Commit, expected OID and request identity are only valid for publish" })
+    if (!enabled()) return yield* new CliError({ message: "VCS: executor-unavailable; configure the OCI host bridge" })
+    if (args.action === "capabilities") {
+      console.log(JSON.stringify(yield* managedCall(() => request("vcs-capabilities")), null, 2))
+      return
+    }
+    if (args.action === "status" && args.job) {
+      console.log(JSON.stringify(yield* managedCall(() => request(args.reconcile ? "vcs-reconcile" : "vcs-status", [args.job])), null, 2))
+      return
+    }
+    if (!args.project || !args.repository || !args.branch)
+      return yield* new CliError({ message: "Supply --project, --repository and --branch (or status --job)" })
+    const selection = { version: 1, project: args.project, repository: args.repository,
+      ref: args.branch.startsWith("refs/") ? args.branch : `refs/heads/${args.branch}` }
+    if (args.action === "status") {
+      console.log(JSON.stringify(yield* managedCall(() => request("vcs-observe", [selection])), null, 2))
+      return
+    }
+    if (!args.expectedRemote || !args.commit || !args.session || !args.requestId)
+      return yield* new CliError({ message: "publish requires --expected-remote, --commit, --session and --request-id" })
+    console.log(JSON.stringify(yield* managedCall(() => request(args.dryRun ? "vcs-dry-run" : "vcs-publish", [{
+      ...selection, expectedRemoteOid: args.expectedRemote, targetOid: args.commit, sessionID: args.session, requestId: args.requestId,
+    }])), null, 2))
+  }),
 })
 
 export const PositronicMcpMaintenanceCommand = effectCmd({

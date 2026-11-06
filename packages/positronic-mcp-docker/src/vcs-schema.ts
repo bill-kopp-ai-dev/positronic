@@ -1,0 +1,82 @@
+import { Schema } from "effect"
+
+export * as VcsSchema from "./vcs-schema"
+
+export const strict = { parseOptions: { onExcessProperty: "error" as const } }
+const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))
+const Identity = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/))
+export const Oid = Schema.String.check(Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/))
+const Ref = Schema.String.check(Schema.isPattern(/^refs\/heads\/[A-Za-z0-9][A-Za-z0-9._/-]{0,180}$/))
+const Limit = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 3_600_000 }))
+const LocalPath = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.\/-]+$/))
+const Ssh = Schema.Struct({
+  type: Schema.Literal("ssh"),
+  keyFile: Schema.String,
+  knownHostsFile: Schema.String,
+  agentSocket: Schema.optional(Schema.String),
+}).annotate(strict)
+export const Repository = Schema.Struct({
+  project: Name,
+  repository: Name,
+  hostRoot: Schema.String,
+  remote: Schema.String,
+  refs: Schema.Array(Ref),
+  objectFormat: Schema.Literals(["sha1", "sha256"]),
+  authentication: Schema.Union([Ssh, Schema.Struct({ type: Schema.Literal("local") }).annotate(strict)]),
+  checks: Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("hook"),
+      hook: LocalPath,
+      bun: Schema.String,
+      dependencies: Schema.Array(LocalPath),
+    }).annotate(strict),
+    Schema.Struct({ type: Schema.Literal("none") }).annotate(strict),
+  ]),
+  timeoutMs: Limit,
+  maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
+  maxFiles: Limit,
+  maxCommits: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 10000 })),
+}).annotate(strict)
+export const Policy = Schema.Struct({
+  stateDirectory: Schema.String,
+  repositories: Schema.Array(Repository),
+  maxReceipts: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 4096 })),
+}).annotate(strict)
+export type Policy = typeof Policy.Type
+export const Selection = Schema.Struct({
+  version: Schema.Literal(1),
+  project: Name,
+  repository: Name,
+  ref: Ref,
+}).annotate(strict)
+export const Publish = Schema.Struct({
+  ...Selection.fields,
+  expectedRemoteOid: Oid,
+  targetOid: Oid,
+  sessionID: Identity,
+  requestId: Identity,
+}).annotate(strict)
+export type Publish = typeof Publish.Type
+export const Codes = [
+  "vcs-unavailable",
+  "invalid-request",
+  "unknown-repository",
+  "policy-denied",
+  "source-invalid",
+  "remote-ref-changed",
+  "non-fast-forward",
+  "request-conflict",
+  "job-not-found",
+  "capacity",
+  "checks-failed",
+  "authentication-failed",
+  "remote-rejected",
+  "transport-unavailable",
+  "timeout",
+  "result-uncertain",
+] as const
+export class VcsError extends Error {
+  constructor(readonly code: (typeof Codes)[number]) {
+    super(`VCS: ${code}`)
+  }
+}

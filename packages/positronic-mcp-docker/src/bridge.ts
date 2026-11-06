@@ -1,6 +1,7 @@
 import { connect } from "node:net"
 import { readFile } from "node:fs/promises"
 import { Schema } from "effect"
+import { VcsSchema } from "./vcs-schema"
 
 export function enabled() {
   return !!process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
@@ -11,7 +12,7 @@ export async function request<T>(operation: string, args: readonly unknown[] = [
   return new Promise<T>((resolve, reject) => {
     const socket = connect(process.env.POSITRONIC_MCP_EXECUTOR_SOCKET!)
     const chunks: Buffer[] = []
-    socket.setTimeout(60_000, () => socket.destroy(new Error("MCP executor timeout")))
+    socket.setTimeout(operation === "vcs-dry-run" ? 3_600_000 : 60_000, () => socket.destroy(new Error("MCP executor timeout")))
     socket.on("error", reject)
     socket.on("close", () => reject(new Error("MCP executor connection closed")))
     // Bun 1.3's Unix sockets can close before an asynchronous server replies
@@ -38,6 +39,7 @@ export async function request<T>(operation: string, args: readonly unknown[] = [
               "request-conflict",
               "image-in-use",
               "engine-unavailable",
+              ...VcsSchema.Codes,
             ]),
           ),
         }),

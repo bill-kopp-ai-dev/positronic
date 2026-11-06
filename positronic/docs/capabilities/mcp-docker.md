@@ -3,9 +3,22 @@
 
 Owner: `@positronic/mcp-docker`
 Registry namespace: `experimental.positronic.mcp.*`
-ADRs: [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md), [0053](../decisions/0053-trusted-vps-mcp-policy.md)
+ADRs: [0054](../decisions/0054-oci-mcp-executor.md), [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md), [0053](../decisions/0053-trusted-vps-mcp-policy.md)
 Source: [`packages/positronic-mcp-docker/src/service.ts`](../../../packages/positronic-mcp-docker/src/service.ts)
 Runtime status: The product server composes MCP discovery and execution through the canonical Session V2 registry, including durable error content. Automated regressions cover Location and Global/Local isolation, schema validation, permissions and revocation, lifecycle, cancellation, deadlines and durable continuation using real MCP fixtures and a simulated provider. The managed fixture substitutes image inspection and OCI launch; it does not qualify a container image. Required MCP tasks are refused. See [Stage-2 §31](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04) and [ADR 0042](../decisions/0042-mcp-skills.md). A real MiniMax-M2.5 Session V2 called the qualified Calendar image through managed stdio, persisted its status result and continued with that result; this qualifies khan_get_status only. FastMCP boolean result-envelope annotations are supported without relaxing unknown-keyword rejection. OCI execution can delegate to the authenticated Unix host executor with an external command policy, keeping the Engine socket outside the agent; the companion reconciles enabled contexts without a TUI. See [ADR 0054](../decisions/0054-oci-mcp-executor.md) and the [native-to-Docker migration record](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) for qualification and deployment limits. See [Stage-2 §32](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
+
+## `experimental.positronic.mcp.vcs.publish`
+
+Publishes an existing commit through host-only repository/ref grants; FF and exact remote CAS are mandatory. Includes capabilities, remote observation, dry-run, durable status and read-only reconciliation. Credentials remain on the host; project hooks run in a networkless credential-free snapshot.
+
+- **Quem invoca:** `agent`, `operator`
+- **Schema de input:** `VcsSchema.Publish | VcsSchema.Selection | durable job ID`
+- **Schema de output:** `Receipt | remote observation | validated dry-run | capability grants`
+- **ADR:** [0054](../decisions/0054-oci-mcp-executor.md)
+
+```ts
+yield* mcpDocker.vcsPublish({ version: 1, project: "example", repository: "example", ref: "refs/heads/main", expectedRemoteOid, targetOid, sessionID, requestId })
+```
 
 ## `experimental.positronic.mcp.server.manage`
 
@@ -97,3 +110,12 @@ ativação e rollback. Imagens derivadas de recibos concluídos podem executar
 somente com o template host do servidor aprovado. Grants são opt-in; não há
 shell/argv genérico nem acesso ao socket Engine pelo agente. Contrato e
 limites em ADR 0054; resultados no plano de remediação 0026–0028.
+
+### Publicação VCS (0031)
+
+O CLI `positronic mcp vcs` usa policy host independente de receitas Docker,
+com refs exatas existentes, commits FF, CAS, hooks isolados sem secrets e
+recibos duráveis imutáveis. Status observa o remoto; retries e reconciliação
+não repetem efeitos incertos. SSH fica no host. A implementação é opt-in e
+D1 foi aprovada com FF obrigatório; a qualificação está no [plano 0031](../plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md);
+a presença da API não afirma implantação. Contrato em ADR 0054.

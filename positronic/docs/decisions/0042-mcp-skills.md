@@ -154,3 +154,12 @@ O catálogo desta família inclui jobs de manutenção do executor OCI sob o
 contrato da ADR 0054. Bill autorizou executar o plano de remediação 0026–0028;
 receitas host delimitam os projetos e imagens derivadas. Não há proxy de
 shell/Docker arbitrário nem alteração de ownership de outros gestores.
+
+## Extensão 0031 — publicação pelo host, 2026-11-06
+
+O pacote MCP hospeda uma concessão VCS independente de receitas de imagem,
+usando a mesma ponte autenticada, policy host separada e fachada Effect.
+`experimental.positronic.mcp.vcs.publish` não registra uma nova ferramenta de
+shell nem altera permissões de sessão. A ADR 0054 define isolamento de hooks,
+credenciais, CAS/FF e recibos. Evidências e decisão D1 ficam no
+[plano 0031](../plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).

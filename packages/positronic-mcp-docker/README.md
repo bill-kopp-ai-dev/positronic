@@ -145,3 +145,104 @@ or run native and OCI servers over the same state concurrently.
 See [ADR 0054](../../positronic/docs/decisions/0054-oci-mcp-executor.md) and the
 [active migration record](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md)
 for the qualified artifact, private deployment and outstanding decisions.
+
+## Host VCS publication (0031)
+
+`positronic mcp vcs` uses an independent, opt-in host grant. SSH keys stay on
+the host. This is experimental until the qualification recorded in the
+[0031 plan](../../positronic/docs/plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md)
+is complete. Bill approved exact internal CAS leases with independently
+validated fast-forward and no history rewriting (D1, 2026-11-06).
+
+The host loads `POSITRONIC_EXECUTOR_VCS_POLICY_FILE` from an operator-owned
+0600 canonical path outside every agent mount. Its `stateDirectory` must be
+0700, host-private, outside the agent's HOME and Projects binds. Example
+(replace paths and explicitly enumerate all dependency directories needed by
+the repository's existing hook):
+
+```json
+{
+  "stateDirectory": "/srv/positronic-host/vcs",
+  "maxReceipts": 128,
+  "repositories": [{
+    "project": "example",
+    "repository": "example",
+    "hostRoot": "/home/operator/Projects/example",
+    "remote": "git@github.com:owner/example.git",
+    "refs": ["refs/heads/main"],
+    "objectFormat": "sha1",
+    "authentication": {
+      "type": "ssh",
+      "keyFile": "/home/operator/.ssh/id_ed25519",
+      "knownHostsFile": "/home/operator/.ssh/known_hosts"
+    },
+    "checks": {
+      "type": "hook",
+      "hook": ".githooks/pre-push",
+      "bun": "/home/operator/.bun/bin/bun",
+      "dependencies": ["node_modules"]
+    },
+    "timeoutMs": 300000,
+    "maxBytes": 536870912,
+    "maxFiles": 100000,
+    "maxCommits": 10000
+  }]
+}
+```
+
+Host requirements: Linux, `/usr/bin/git`, `ssh`, `flock`, `cat`, bubblewrap
+and the configured Bun. The existing key must work non-interactively with
+strict host-key checking. An encrypted key can refer to an existing private
+SSH agent with host-only `authentication.agentSocket`; forwarding is disabled.
+No secret file is mounted into OCI. Only SSH GitHub and local bare fixtures
+are supported initially. A local fixture uses an absolute `remote` path and
+`authentication: {"type":"local"}`. HTTPS, linked worktrees, alternates and
+shallow sources are not supported.
+
+The hook is executed from the exact target snapshot without network or host
+credentials. Dependency binds are read-only. A hook needing additional tools,
+network or credentials fails; it is not silently bypassed. For a repository
+without a hook, the host may explicitly choose `checks: {"type":"none"}`;
+local hooks/includes configuration then causes refusal. Time limits apply
+per command; object files, expanded tree, commit list, outputs and admission
+count have independent bounds. One publication/dry-run and one remote observation
+run at a time. There are at most 10,000 commits per receipt and 64 reconciliation
+observations per job.
+
+```sh
+positronic mcp vcs capabilities
+positronic mcp vcs status --project example --repository example --branch main
+positronic mcp vcs publish --project example --repository example --branch main \
+  --expected-remote <full-observed-oid> --commit <full-target-oid> \
+  --session <session-id> --request-id <stable-id> --dry-run
+positronic mcp vcs publish --project example --repository example --branch main \
+  --expected-remote <full-observed-oid> --commit <full-target-oid> \
+  --session <session-id> --request-id <same-stable-id>
+positronic mcp vcs status --job <returned-job-id>
+positronic mcp vcs status --job <returned-job-id> --reconcile
+```
+
+Publication returns a durable job, not a synchronous claim of remote success.
+Poll until terminal and inspect `state`, `code` and `receiptSha256`. Exact retry
+returns that job; another payload with the same identity fails. After a lost
+response, reuse the entire original request. Dry-run does not admit a job or
+reserve a ref. Status observes the real remote and reports unavailable graph
+counts explicitly. Dirty/untracked files remain untouched and are not pushed.
+
+Only existing allowlisted branches and FF commits are eligible. There is no
+ref creation/deletion, force flag or caller-provided URL/path/argv. A changed
+remote requires a new observation and deliberate new request. Already satisfied
+does not claim this job published; uncertain results need reconciliation before
+further action. Reconciliation appends an observation and never resends the push. An uncertain
+job blocks new effects on that ref until reconciliation observes a different
+remote tip from its original expected OID; the next request must use that
+observed OID. An unchanged remote remains uncertain and needs operator
+investigation rather than an automatic resend.
+Authentication failure may require the operator to repair the host credential.
+
+Receipts are application-immutable private host files. Audit summaries in the
+existing `logs/audit.jsonl` can be deduplicated by ID/hash; status repairs a
+missing mirror. Retention fills closed, without deleting retry identities.
+Revoking a grant prevents new effects after revalidation, but cannot retract a
+push already in flight. Preserve uncertain objects, receipts and prior executor
+configuration when rolling back. See [ADR 0054](../../positronic/docs/decisions/0054-oci-mcp-executor.md).

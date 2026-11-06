@@ -45,6 +45,78 @@ usa a mesma imagem do servidor e transmite o diretório do chamador.
 
 ## Verificação
 
+### Extensão VCS — issue 0031, 2026-11-06
+
+Bill autorizou executar o [plano 0031](../plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
+A extensão é opt-in por `POSITRONIC_EXECUTOR_VCS_POLICY_FILE`, separado das
+policies MCP e de manutenção. Ausência mantém VCS indisponível, sem mudar as
+concessões existentes. Bill aprovou D1: lease exato interno exclusivamente como CAS, com FF
+obrigatório e sem reescrita. A qualificação e implantação ficam no plano;
+a aprovação do contrato não substitui os resultados operacionais.
+
+Operações tipadas `vcs-capabilities`, `vcs-observe`, `vcs-dry-run`,
+`vcs-publish`, `vcs-status` e `vcs-reconcile` são autenticadas pela mesma ponte.
+Policy privada fixa projeto/repositório, root host, destino canônico, refs
+existentes exatas, formato dos objetos, perfil SSH, checks e limites. Não
+oferece paths, URLs, argv, criação/exclusão de refs, tags ou force ao cliente.
+Não vincula publicação a receita Docker. CLI: `positronic mcp vcs`.
+
+O pedido fixa expected OID e target OID completos, sessão declarada e
+requestId. Ancestralidade FF é obrigatória sobre objetos privados imutáveis;
+CAS precisa também detectar escritores externos. A implementação preparada
+usa lease exato interno, conforme D1 aprovada e registrada no plano; nunca
+há opção de reescrever histórico, mesmo que a primitiva de transporte a
+permitisse. Um resultado Git `up-to-date` após observação de outro OID não
+é atribuído à operação como publicação bem-sucedida.
+
+Somente arquivos regulares da base de objetos são copiados para staging sob
+limites. Não se importa configuração, hooks, alternates, grafts ou refs de
+substituição do checkout. Um pack alcançável pelo target validado alimenta
+separadamente checks e transporte. Dirty worktree não é incluída ou alterada.
+Linked worktrees e fontes shallow são recusadas inicialmente.
+
+Hook pre-push do snapshot roda via bubblewrap sem rede, HOME pessoal,
+credenciais, sockets host ou arquivos de transporte; apenas ferramentas,
+Bun, snapshot e dependências explicitamente declaradas entram no sandbox.
+Resultado é vinculado ao target e hash do grant, exigido antes do transporte.
+Uma policy `checks.type=none` é exclusiva de projeto sem hook configurado;
+pre-push presente ou configuração de hooks/includes local recusa publicação.
+Não há `--no-verify`. Esta separação preserva checks sem executar código do
+projeto no contexto que possui a chave do operador.
+
+Transporte inicial suporta SSH GitHub não interativo com key/known_hosts
+host, verificação estrita, sem forwarding e sem config SSH/Git do checkout;
+local bare serve à qualificação. HTTPS não está implementado. Capabilities e
+recibos não incluem perfis de autenticação. Status observa a ref remota com
+timestamp, declara grafo indisponível e não inventa ahead/behind.
+
+Admissão durável precede efeito. Identidade projeto/repositório/sessão/requestId
+deduplica retries exatos e recusa payload conflitante. Owner flock exclusivo
+do estado serializa admissão; locks kernel por destino/ref protegem cada
+efeito remoto também entre processos. Revogação é relida antes de efeitos.
+Não há descarte automático de identidades ao atingir a quota de recibos.
+
+Intenção `publishing` persiste antes do push. Crash/timeout depois dela pode
+terminar como `uncertain`; restart e reconciliação nunca reenviam publicação.
+Recibo terminal é instalado uma única vez, com fsync e hardlink exclusivo,
+ligando OIDs, commits, policy, checks, ator da ponte/UID, sessão e timestamps.
+Imutabilidade é da aplicação, sem proteção contra root nem assinatura de
+distribuição. Observação remota não prova autoria; já satisfeito tem estado
+próprio. Reconciliação adiciona artefato, sem alterar recibo original.
+
+Um resultado incerto bloqueia novos efeitos na mesma ref até reconciliação
+observar uma ref diferente do expected original; o novo pedido fixa esse OID
+observado. Remoto ainda igual ao expected não prova ausência de efeito pendente
+e permanece bloqueado para investigação. Há no máximo 64 observações por job
+e 10.000 commits por recibo, para respeitar o limite da ponte.
+
+Recibo privado é a trilha canônica; resumo em `logs/audit.jsonl` tem ID/hash
+deduplicável. Falha do espelho não causa novo push. Saída arbitrária de hooks,
+Git e servidores permanece privada/limitada e não entra no protocolo público.
+Recuperação de autenticação pode exigir manutenção humana da credencial;
+não se infere expiração de um exit code genérico. Nenhuma credencial é
+renovada ou copiada automaticamente para OCI.
+
 ### Extensão de manutenção de projetos — 2026-11-05
 
 Bill autorizou executar o plano 0026–0028. Acrescenta-se a capacidade de

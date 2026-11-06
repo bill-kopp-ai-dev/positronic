@@ -1108,10 +1108,10 @@ index 0000000000000000000000000000000000000000..5f5730812140e60d605831fdeae0d8b4
 +})
 diff --git a/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts b/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d222979da746e459e8dd0caaf0be1e0f809274c2
+index 0000000000000000000000000000000000000000..d61477890bee3962a2189e605fd63ff05c91c642
 --- /dev/null
 +++ b/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
-@@ -0,0 +1,523 @@
+@@ -0,0 +1,573 @@
 +import { Effect } from "effect"
 +import { McpDocker } from "@positronic/mcp-docker"
 +import type { Mount } from "@positronic/mcp-docker/schema"
@@ -1137,8 +1137,58 @@ index 0000000000000000000000000000000000000000..d222979da746e459e8dd0caaf0be1e0f
 +      .command(PositronicMcpIndexCommand)
 +      .command(PositronicMcpServerCommand)
 +      .command(PositronicMcpMaintenanceCommand)
++      .command(PositronicMcpVcsCommand)
 +      .demandCommand(),
 +  async handler() {},
++})
++
++export const PositronicMcpVcsCommand = effectCmd({
++  command: "vcs <action>",
++  describe: "publish existing commits through the host's explicit repository and branch grants",
++  instance: false,
++  builder: (yargs) => yargs
++    .strict()
++    .positional("action", { choices: ["capabilities", "status", "publish"] as const, demandOption: true })
++    .option("project", { type: "string" })
++    .option("repository", { type: "string" })
++    .option("branch", { type: "string", describe: "branch name or full refs/heads ref" })
++    .option("expected-remote", { type: "string", describe: "full observed remote commit OID" })
++    .option("commit", { type: "string", describe: "full immutable commit OID to publish" })
++    .option("session", { type: "string", describe: "declared originating session; does not grant authority" })
++    .option("request-id", { type: "string", describe: "stable identity; reuse exactly after a lost response" })
++    .option("job", { type: "string" })
++    .option("reconcile", { type: "boolean", default: false, describe: "append a remote observation; never resends publication" })
++    .option("dry-run", { type: "boolean", default: false }),
++  handler: Effect.fn("Cli.positronic.mcp.vcs")(function* (args) {
++    if ((args.dryRun && args.action !== "publish") || (args.reconcile && (args.action !== "status" || !args.job)) || (args.job && args.action !== "status"))
++      return yield* new CliError({ message: "Use --dry-run only with publish, and --job/--reconcile only with status" })
++    if ((args.action === "capabilities" || args.job) && (args.project || args.repository || args.branch))
++      return yield* new CliError({ message: "Repository selectors are only valid for remote status and publish" })
++    if (args.action !== "publish" && (args.expectedRemote || args.commit || args.session || args.requestId))
++      return yield* new CliError({ message: "Commit, expected OID and request identity are only valid for publish" })
++    if (!enabled()) return yield* new CliError({ message: "VCS: executor-unavailable; configure the OCI host bridge" })
++    if (args.action === "capabilities") {
++      console.log(JSON.stringify(yield* managedCall(() => request("vcs-capabilities")), null, 2))
++      return
++    }
++    if (args.action === "status" && args.job) {
++      console.log(JSON.stringify(yield* managedCall(() => request(args.reconcile ? "vcs-reconcile" : "vcs-status", [args.job])), null, 2))
++      return
++    }
++    if (!args.project || !args.repository || !args.branch)
++      return yield* new CliError({ message: "Supply --project, --repository and --branch (or status --job)" })
++    const selection = { version: 1, project: args.project, repository: args.repository,
++      ref: args.branch.startsWith("refs/") ? args.branch : `refs/heads/${args.branch}` }
++    if (args.action === "status") {
++      console.log(JSON.stringify(yield* managedCall(() => request("vcs-observe", [selection])), null, 2))
++      return
++    }
++    if (!args.expectedRemote || !args.commit || !args.session || !args.requestId)
++      return yield* new CliError({ message: "publish requires --expected-remote, --commit, --session and --request-id" })
++    console.log(JSON.stringify(yield* managedCall(() => request(args.dryRun ? "vcs-dry-run" : "vcs-publish", [{
++      ...selection, expectedRemoteOid: args.expectedRemote, targetOid: args.commit, sessionID: args.session, requestId: args.requestId,
++    }])), null, 2))
++  }),
 +})
 +
 +export const PositronicMcpMaintenanceCommand = effectCmd({
@@ -5723,6 +5773,98 @@ index 0000000000000000000000000000000000000000..c8fac6dac4dbd3d274d598fa1affc3a6
 +    }),
 +  )
 +})
+diff --git a/packages/opencode/test/cli/positronic-vcs.test.ts b/packages/opencode/test/cli/positronic-vcs.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2503e783b51f670601940749a389eadd455655a3
+--- /dev/null
++++ b/packages/opencode/test/cli/positronic-vcs.test.ts
+@@ -0,0 +1,86 @@
++import { expect } from "bun:test"
++import { Effect } from "effect"
++import { mkdir, writeFile } from "node:fs/promises"
++import { join } from "node:path"
++import { startExecutor } from "@positronic/mcp-docker/executor"
++import { cliIt } from "../lib/cli-process"
++
++cliIt.live(
++  "VCS CLI routes typed requests to the authenticated bridge and rejects caller-supplied transport options",
++  (fixture) =>
++    Effect.gen(function* () {
++      const socket = join(fixture.home, "executor.sock")
++      const token = crypto.randomUUID()
++      const tokenFile = join(fixture.home, "token")
++      yield* Effect.promise(() => writeFile(tokenFile, token, { mode: 0o600 }))
++      const home = join(fixture.home, "agent-home")
++      yield* Effect.promise(() => mkdir(home))
++      yield* Effect.acquireRelease(
++        Effect.promise(() =>
++          startExecutor({
++            socket,
++            token,
++            commands: [],
++            paths: { home, projects: fixture.home, source: { home: "env", projects: "env" } },
++            vcs: {
++              stateDirectory: join(fixture.home, "private"),
++              maxReceipts: 4,
++              repositories: [
++                {
++                  project: "demo",
++                  repository: "demo",
++                  hostRoot: join(fixture.home, "repo"),
++                  remote: join(fixture.home, "remote.git"),
++                  refs: ["refs/heads/main"],
++                  objectFormat: "sha1",
++                  authentication: { type: "local" },
++                  checks: { type: "hook", hook: ".githooks/pre-push", bun: process.execPath, dependencies: [] },
++                  timeoutMs: 1000,
++                  maxBytes: 1000,
++                  maxFiles: 100,
++                  maxCommits: 10,
++                },
++              ],
++            },
++          }),
++        ),
++        (executor) => Effect.promise(() => executor.close()),
++      )
++      const env = { POSITRONIC_MCP_EXECUTOR_SOCKET: socket, POSITRONIC_MCP_EXECUTOR_TOKEN_FILE: tokenFile }
++      const capabilities = yield* fixture.opencode.spawn(["mcp", "vcs", "capabilities"], { env })
++      fixture.opencode.expectExit(capabilities, 0)
++      expect(JSON.parse(capabilities.stdout)).toMatchObject({
++        repositories: [{ project: "demo", repository: "demo", refs: ["refs/heads/main"] }],
++      })
++      expect(capabilities.stdout).not.toContain(fixture.home)
++      for (const args of [
++        ["publish", "--force"],
++        ["publish", "--remote", "git@github.com:evil/evil.git"],
++        ["publish", "--project", "demo", "--repository", "demo", "--branch", "main"],
++        [
++          "publish",
++          "--project",
++          "demo",
++          "--repository",
++          "demo",
++          "--branch",
++          "main",
++          "--expected-remote",
++          "HEAD",
++          "--commit",
++          "HEAD",
++          "--session",
++          "ses_demo",
++          "--request-id",
++          "one",
++        ],
++      ]) {
++        const result = yield* fixture.opencode.spawn(["mcp", "vcs", ...args], { env })
++        expect(result.exitCode).not.toBe(0)
++      }
++      const missing = yield* fixture.opencode.spawn(["mcp", "vcs", "status", "--job", "a".repeat(64)], { env })
++      expect(missing.exitCode).not.toBe(0)
++      expect(missing.stderr).toContain("job-not-found")
++    }).pipe(Effect.scoped),
++  30_000,
++)
 diff --git a/packages/opencode/test/cli/tui/worker.test.ts b/packages/opencode/test/cli/tui/worker.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b62eb33f9732f86ce752854c4e03852f7f6f9fef
