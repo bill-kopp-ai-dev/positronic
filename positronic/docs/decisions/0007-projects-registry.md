@@ -50,6 +50,31 @@ HTTP. Escritas CAS são serializadas entre instâncias do registry no mesmo
 processo; editores externos e outros processos não participam do semáforo.
 Metadados técnicos e diagnóstico de capacidades continuam no plano ativo.
 
+### Contrato técnico de capacidades — P0, 2026-11-07
+
+`project.json` schema v1 pode receber opcionalmente `operations` schema v1,
+restrito a Dockerfile/contexto relativos, plataforma suportada e uma indicação
+de servidor managed. A indicação não prova ownership. O host valida containment,
+symlinks e associação antes de qualquer uso. Remote Git, identidade, checks,
+build args, limites, rede, mounts, secrets e comandos continuam fora da cápsula;
+ausência de metadados usa defaults da policy host. Campos/versões desconhecidos
+falham fechados, sem invalidar cápsulas v1 existentes.
+
+Clone autenticado resolve o perfil host pelo owner da URL antes de acessar o
+remote; se o placement não oferece esse adapter ou não há perfil compatível,
+recusa antes da rede com ação local acionável. Não herda implicitamente a
+identidade Git do ambiente do executor.
+
+O diagnóstico é calculado, versionado e por operação; indisponibilidade do
+executor resulta em estado desconhecido, não em grant ausente. Adapters de
+configuração usam CAS pelo hash do conteúdo, lock entre processos e substituição
+atômica. O adapter atual baseado em mtime segue compatível durante migração,
+mas não é qualificação multiprocesso. Exceção de perfil só pode ser ajustada
+por comando administrativo local no host com identidade/revisão conferidas e
+CAS da policy privada. Navigator apenas encaminha para esse canal enquanto não
+houver transporte local confiável; HTTP, bearer e cápsula não podem alterar
+policy host.
+
 ## Context
 
 O OS agent precisa manter uma noção de "projeto ativo" e permitir que o

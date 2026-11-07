@@ -442,24 +442,132 @@ necessários; configuração do projeto não é nova allowlist de grant.
 
 ### P0 — Fechar contratos e inventariar a cobertura
 
-- [ ] Mapear o registro efetivamente usado pelo Navigator e o correspondente
+- [x] Mapear o registro efetivamente usado pelo Navigator e o correspondente
   host: paths, cápsulas, nomes, keys, Git, remotos, Dockerfiles, versões e
   relação com servidores MCP. Não coletar conteúdo de credenciais.
-- [ ] Comparar os projetos registrados com grants VCS/imagens atuais e registrar
+- [x] Comparar os projetos registrados com grants VCS/imagens atuais e registrar
   a diferença neste plano; separar órfãos e operações não aplicáveis.
-- [ ] Conferir criação/clone, trust, denies, schedules, sessões globais e os
+- [x] Conferir criação/clone, trust, denies, schedules, sessões globais e os
   percursos reais V1/V2; registrar a consequência de cadastro como concessão.
-- [ ] Definir defaults de build/VCS, tradução host/OCI, associação MCP e
+- [x] Definir defaults de build/VCS, tradução host/OCI, associação MCP e
   compatibilidade de protocolo/policy. Decisões rotineiras cabem à implementação;
   registrar conflito material com a decisão de Bill se algum aparecer.
-- [ ] Fechar schemas versionados de configuração operacional e diagnóstico de
+- [x] Fechar schemas versionados de configuração operacional e diagnóstico de
   §4.7, incluindo precedência, campos técnicos editáveis, CAS e restrições host.
-- [ ] Mapear adapters e permissões de criação/clone/manutenção no placement
+- [x] Mapear adapters e permissões de criação/clone/manutenção no placement
   real do launcher; especificar o canal local confiável para exceções de perfil,
   sem ampliar implicitamente o acesso HTTP ou o poder da cápsula.
-- [ ] Atualizar ADRs 0007/0054 e contratos afetados antes das mudanças estruturais.
+- [x] Atualizar ADRs 0007/0054 e contratos afetados antes das mudanças estruturais.
 
 **Saída:** contrato verificável, inventário sanitizado e mapa de migração.
+
+#### Decisões fechadas em P0 — 2026-11-07
+
+- **Registro e identidade:** o Navigator e o resolvedor usam o mesmo registro
+  de diretórios diretos sob `$POSITRONIC_PROJECTS/Projects`. Projeto elegível
+  exige cápsula válida; `projectKey` continua sendo derivado do path canônico.
+  Diretório órfão, symlink, path externo ou cápsula inválida não recebe grant.
+  `trust`, regras e denies ficam em `policy.json` e continuam avaliados por
+  sessão/alvo; cadastro não converte `ask` em `allow`. Criação e clone são
+  operações de operador dos adapters Projects; nenhum schedule ganha grant
+  implícito. V1 e V2 reavaliam permissão e alvo antes da tool/efeito.
+- **Configuração de VCS:** remote, owner, branch e HEAD são lidos do Git, nunca
+  copiados para a cápsula. Defaults de destino/ref e limites vêm da policy host;
+  perfil nomeado host seleciona autenticação por owner, com override de projeto
+  somente em policy host e sem fallback entre identidades. Owner sem perfil ou
+  remote/protocolo sem suporte deixa VCS sem grant aplicável. Checks não são
+  inferidos do conteúdo: `checks: none` só é aceito sem hook/configuração de
+  hook; hooks existentes exigem o perfil host de checks isolado. `main` pode
+  ser publicado diretamente com FF/CAS quando a policy permite; force-push não
+  é introduzido. `/projects-clone` trata a URL explicitamente fornecida como
+  destino de leitura; para transporte autenticado, a execução resolve o mesmo
+  perfil host pelo owner antes de acessar o remote. Se o placement não dispõe
+  desse adapter host ou não há perfil compatível, não tenta `git` com identidade
+  implícita/fallback; informa a ação local necessária. Clones públicos continuam
+  sem credencial.
+- **Build e scan:** policy host fornece uma receita comum com Dockerfile
+  `Dockerfile`, contexto igual à raiz do projeto, plataforma explícita do perfil
+  (o perfil atual é `linux/amd64`), rede, timeouts, limites e gate de scan.
+  Builds dinâmicos não exigem servidor MCP. Projeto sem Dockerfile tem build
+  não aplicável, mas ainda pode escanear imagem existente se houver ID imutável
+  e vínculo host verificável. Args, mounts, rede, secrets, comandos e limites
+  não são editáveis na cápsula. A associação `project`/`serverId` é apenas
+  referência técnica: só o inventário managed host pode confirmá-la; igualdade
+  de nome não prova ownership. Root translation é policy do deployment; sem
+  mapeamento explícito vale a igualdade host/OCI já configurada.
+- **Cápsula operacional versionada:** manter `project.json` schema v1 e
+  acrescentar, quando necessário, `operations: { schemaVersion: 1, image?:
+  { dockerfile?: string, context?: string, platform?: "linux/amd64" |
+  "linux/arm64" }, managedServerId?: string }`. É um patch estrito e opcional;
+  ausente equivale aos defaults host. Paths são relativos POSIX, sem `..`,
+  resolvidos pelo host sob a raiz canônica e recusados se escaparem ou usarem
+  symlink. `managedServerId` é só uma indicação sujeita à verificação host.
+  Não há overrides de remoto, auth/profile, checks, build args, comandos,
+  network, mounts, secrets, recurso, timeout, severidade, endpoint ou identidade.
+  Campos desconhecidos/versões desconhecidas falham fechados, mas não tornam
+  inválidas cápsulas v1 sem `operations`.
+- **Diagnóstico versionado:** resposta compartilhada `diagnosticVersion: 1`,
+  calculada (não persistida) e por operação. Cada item contém `state`
+  (`ready`, `not_applicable`, `needs_configuration`, `denied`, `unknown`),
+  `reason`, `sources`/revisions, `missingInputs`, permissões efetivas e
+  timestamp. `unknown` é obrigatório para bridge/policy indisponível e não pode
+  ser apresentado como grant ausente. O resumo pode ser cacheado/paginado, mas
+  não inclui dados de sessão em cache global; efeito sempre recarrega os
+  resolvedores host e a permissão atual.
+- **CAS e edição:** adapters recebem `expectedHash` SHA-256 do conteúdo exato
+  lido; escrita usa lock host entre processos, compara hash dentro do lock,
+  grava temporário privado, fsync e rename atômico. O adapter de mtime atual
+  permanece compatível durante migração, mas não qualifica CAS multiprocesso.
+  Preservar campos não envolvidos e conteúdo autoral. `policy.json` continua
+  em adapter separado de permissões; nunca editar policy host por arquivo da
+  cápsula.
+- **Canal de exceção de perfil:** somente comando administrativo executado
+  localmente no host, sob o UID dono e a policy privada já selecionada pelo
+  executor, com IDs de projeto/perfil, owner validado e `expectedHash` da policy.
+  Ele altera apenas a referência de perfil e registra revisão/auditoria. HTTP,
+  bearer, ferramenta do modelo, shell dentro do projeto e editores de arquivos
+  da cápsula não são esse canal. Navigator exibe o perfil/causa; sem integração
+  confiável local disponível, aponta a ação host exata.
+- **Placement observado:** deployment Docker declara agente e executor,
+  monta Projects no mesmo caminho host/OCI e mantém HOME separado; os adapters
+  criam/analisam projetos via serviço Projects no agente. O mapeamento atual
+  tem roots iguais, portanto não requer tradução. Não foi possível consultar o
+  barramento `systemd --user` neste sandbox; esta leitura não afirma liveness
+  das units. A configuração privada de deployment e Compose foi lida sem
+  conteúdo de credenciais.
+
+#### Cobertura observada em P0 — 2026-11-07
+
+- O registro contém **15 diretórios**: **14 cápsulas válidas** consumidas pelo
+  Navigator e um órfão (`pblabs-mcp-index`) sem `project.json`. Os projectKeys
+  seguem derivados dos paths; `project.json` não guarda um campo key.
+- Dos 14 projetos válidos, **12 têm repositório Git com branch local**: 11
+  remotes GitHub sob `bill-kopp-ai-dev`, um sob `fabiopolli`; dois não têm
+  remote origin utilizável (`cevap-unesp` e `positronic-bean-IaC`). **Sete**
+  têm Dockerfile e `.dockerignore`; os demais sete não têm Dockerfile. Nenhum
+  diretório fora do registro deve virar grant por semelhança de nome.
+- A policy host atual continua no formato legado: **dois** grants VCS estáticos
+  (`alternative-positronic`, com hook `pre-push`, e `weather`) e **uma** receita
+  estática `weather`. Não declara `registeredProjects` nem perfis nomeados.
+  Portanto apenas 2/14 aparecem em VCS e 1/14 em build/scan por essa policy;
+  o inventário já contém imagens managed para os servidores MCP ativos, mas a
+  policy de manutenção não associa Notes a `percival-notes-mcp`. A associação
+  temporária e receipt `image_scan` de Notes qualificados anteriormente não
+  alteraram essa cobertura do deployment.
+- Placement privado observado: imagem/deployment Docker `0.1.0-dev.6a8cb504ad8d`,
+  Projects montado no caminho correspondente do host/agent, executor separado
+  e seis servidores MCP globais habilitados. O checkout atual não muda esse
+  executor. Root translation permanece desnecessária para este deployment;
+  suporte a roots divergentes já está coberto por fixture.
+- Inventário de identidade sanitizado: a chave privada local não foi lida nesta
+  etapa. A evidência anterior de fingerprint/handshake e o perfil público de
+  `bill-kopp-ai-dev` permanecem registradas abaixo; `fabiopolli` continua sem
+  perfil compatível e sem grant, sem decidir aqui que identidade usar.
+
+O mapa acima compara os arquivos privados atuais com o registro e a configuração
+de deployment disponíveis. A liveness das units, estado de sessões e MCPs será
+conferida novamente junto à baseline de P5/P6, imediatamente antes de qualquer
+implantação. P0 não altera runtime nem migra policies.
 
 ### P1 — Implementar seleção e grants derivados
 
@@ -722,7 +830,7 @@ registrar implementação/qualificação prontas e implantação pendente.
 | Revisão de ciclo de vida | Aprovada em 2026-11-07; implementação parcial | Bill aprovou as propostas de configuração operacional em criação/clone e gestão pelo Navigator. §4.7/4.8, P4a/P4b, matriz e C14–C17 incorporam o delta; a ADR 0007 e o bootstrap agora registram/apresentam a leitura de grants. Metadados descritivos e sua edição no Navigator implementados; diagnóstico compartilhado, metadados técnicos e qualificação operacional seguem pendentes. |
 | P4a — configuração em criação/clone | Parcial em 2026-11-07 | Templates `/project-create` e `/projects-clone` consultam `runtime_capabilities` depois do cadastro mesmo com bootstrap pulado; skill `project-bootstrap` documenta diagnóstico, estados desconhecidos, limites host e retomada sem recriar/clonar. Adapter de metadados descritivos implementado com CAS; faltam metadados técnicos, diagnóstico estruturado, resultado operacional determinístico na CLI com bootstrap pulado e qualificação de launcher/sessão nova. |
 | P4b — gestão no Navigator | Parcial em 2026-11-07 | Aba `project.json`/tecla 4 consulta e edita metadados descritivos pelo mesmo endpoint validado/CAS. Visão Capacidades, retomada assistida e canal de exceções host ainda pendentes. |
-| P0 — contratos/inventário | Parcial em 2026-11-06; mapa revisto em 2026-11-07 | `$POSITRONIC_PROJECTS=/home/bill`, registry `/home/bill/Projects`, 14 cápsulas válidas. A policy migrada em dry-run deriva 11 grants para remotes `bill-kopp-ai-dev`; há um remoto SSH sob `fabiopolli`, que exige perfil/exceção próprios, e dois projetos sem remote utilizável. Sete projetos têm Dockerfile e `.dockerignore`; sete não têm Dockerfile. `alternative-positronic` mantém exceção estática com `.githooks/pre-push`; os demais elegíveis usam `checks: none` conforme o perfil legado. Bill identificou `bill-kopp-ai-dev` como identidade GitHub padrão. A referência `/home/bill/.ssh/id_ed25519` existe como arquivo ED25519 mode 0600 e `known_hosts` existe mode 0600; nenhum conteúdo privado foi lido. O fingerprint local coincide com uma chave pública do perfil e o handshake SSH somente leitura confirmou `bill-kopp-ai-dev`. No deployment observado, roots host/agent coincidem; translation para roots diferentes e perfil/exceção para `fabiopolli` continuam sem qualificação. |
+| P0 — contratos/inventário | Concluída em 2026-11-07 | Ver §5 “Decisões fechadas em P0” e “Cobertura observada”: registro validado = 14 cápsulas/15 diretórios com um órfão; policy ativa observada continua legado (dois roots VCS, uma receita de manutenção), 12 projetos Git, 11 owners Bill, um owner `fabiopolli`, dois sem remote e sete Dockerfiles. Defaults/schema/canal host definidos; ADRs 0007/0054 atualizadas. Placement Docker configurado com roots host/agent iguais. Liveness systemd não foi afirmada porque acesso ao user bus está bloqueado pelo sandbox; será reconferida na baseline P5/P6. Nenhum segredo foi lido e nenhuma policy/serviço/imagem foi alterada. |
 | P1 — resolução/grants | Parcial | `ProjectRegistry.owners()` valida a mesma lista do Navigator; alias host deriva do basename normalizado, colisões são omitidas/negadas; discovery aceita `project` + `offset`. Dry-run compara raízes e mostra cobertura 12/14 VCS + 7/14 imagens, com não aplicabilidade explicada. Políticas VCS aceitam perfis host nomeados, seleção por owner, override por projeto e revisão no grant sem fallback entre namespaces. Receitas de imagem agora aceitam tradução de prefixo host/OCI validada, coberta em fixture com roots distintos; o deployment atual continua usando roots iguais. |
 | P2 — VCS | Parcial | `registeredProjects` expande grants por owner válido com remote origin compatível, branches locais e defaults host; recarrega em capabilities e cada admissão. Suítes em fixtures publicam em três remotes bare, incluindo projeto cadastrado após abrir o executor, e cobrem dois perfis para o mesmo owner, override por projeto, owner desconhecido sem fallback e rotação de revisão que invalida job antes do push. A unit ativa aponta para `vcs-policy.json`, mas o arquivo ainda contém apenas dois grants legados (`alternative-positronic` e `weather`) e autenticação SSH direta. A policy dinâmica de perfis ainda não foi aplicada nem provada pelo launcher. |
 | P3 — imagens/scan existente | Parcial | `serverId` opcional e `image_scan` implementados; scan exige associação exata por projeto permitido ou `serverId` explícito + ID da imagem no inventário managed; autorização/remoção recusam scan-only. Receita dinâmica para projeto com Dockerfile e refresh por chamada. Fixture testa scan sem rebuild e rejeição de imagem não associada. O pin atual relido no inventário managed foi `sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`. Uma policy temporária em `/tmp` associou `percival-notes-mcp` a `notes` e emitiu receipt `image_scan` com Trivy 0.76.1, DB v2 atualizado em 2026-11-07, gate LOW/MEDIUM/HIGH/CRITICAL, zero findings e hashes de scan/SBOM. Receipt: `/tmp/positronic-notes-image-scan-qualified-Jcp2o4/receipts/e1f70a7f3d82ab226a8ebd03e4d858bac17bee02e99856cb5f436ba4ac2b3537/receipt.json`. Não alterou a policy ativa nem a imagem; falta repetir pelo launcher após migração. |

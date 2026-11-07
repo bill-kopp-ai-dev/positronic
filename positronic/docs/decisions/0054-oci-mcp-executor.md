@@ -296,3 +296,31 @@ um único mapeamento de prefixo `hostRoot` para `agentRoot`. O host valida o
 prefixo canônico contra todos os projetos registrados e deriva cada caminho OCI
 somente pelo sufixo relativo; sem mapeamento explícito, preserva a igualdade
 histórica host/OCI. O modelo continua sem autoridade para enviar paths de host.
+
+### Contrato de grants por projeto registrado — P0, 2026-11-07
+
+O registry Projects validado é a fonte dos grants dinâmicos, sem duplicar
+projetos em allowlists host. O executor relê elegibilidade, Git remoto/refs,
+policy e permissões antes de admitir efeitos. Configurações legadas permanecem
+legíveis até migração deliberada; policy nova é estrita e versionada. Perfil VCS
+vem de profile host por owner/override explicitamente configurado, sem fallback
+de identidade. Paths de credencial e secrets permanecem no host.
+Esse resolvedor também governa o `git clone` autenticado solicitado por
+`/projects-clone`; o adapter valida owner/profile antes de rede e recusa se não
+estiver disponível no placement. Clones públicos não precisam de perfil.
+
+Defaults de build vêm integralmente do perfil privado do executor: Dockerfile
+`Dockerfile`, contexto na raiz registrada, plataforma explicitada pelo perfil
+(atualmente `linux/amd64`), rede/limites/gate e demais parâmetros host. A
+receita não precisa de associação MCP para build/scan. Projeto pode indicar
+Dockerfile/contexto/plataforma relativa em `operations` v1, sempre subordinada
+à contenção, symlink checks e limites host; managed server é somente uma
+referência sujeita a prova pelo inventory host. Scan exige image ID imutável e
+receipt/associação verificável, mas não exige Dockerfile nem rebuild. Ausência
+de configuração produz estado por operação, sem confundir não aplicável,
+permissão negada, grant indisponível e bridge desconhecida.
+
+Policy de exceção é alterada apenas por comando administrativo local host-side,
+com owner/perfil/revisão conferidos e CAS. Não há mutação de policy por HTTP,
+bearer ou cápsula. O plano de grants mantém a diferença entre contratos,
+implementação em fixtures e qualificação/promoção do deployment.
