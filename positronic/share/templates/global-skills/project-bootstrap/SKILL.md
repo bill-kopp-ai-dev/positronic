@@ -28,7 +28,7 @@ in this order: the absolute path in `$POSITRONIC_CLI`, then `positronic` from
 | `experimental.positronic.project.create` | `projects create <name> ... --format json` | Create a fresh project capsule. |
 | `experimental.positronic.project.clone.analyze` | `projects clone-analyze <keyOrName> --format json` | Read-only introspection of a freshly cloned tree (used only on `/projects-clone`). |
 | `runtime_capabilities` | native runtime tool | Read the host's current VCS and image grants and effective session permissions for one registered project. |
-| Project metadata | `projects read-metadata <keyOrName>` then `projects update-metadata <keyOrName> --file <path> --expected-mtime <mtime>` | Read JSON content/mtime, then atomically patch confirmed display name/description. |
+| Project metadata | `projects read-metadata <keyOrName>` then `projects update-metadata <keyOrName> --file <path> --expected-mtime <mtime>` | Read JSON content/mtime, then atomically patch confirmed display name, description, or bounded operational metadata. |
 | `experimental.positronic.project.instructions.update` | `projects update-instructions <keyOrName> --file <path>` | Rewrite `PROJECT.md` atomically. |
 | `experimental.positronic.project.policy.update` | `projects update-policy <keyOrName> --file <path>` | Validate and rewrite `policy.json`. |
 | `experimental.positronic.project.git.init` | `projects git-init <keyOrName> ...` | Idempotent `.git/` initialization. |
@@ -55,6 +55,15 @@ send `{path, content, expectedMtime: <read-response.mtime>}` in the POST body.
 A 409 conflict means the file changed; read it again and merge the confirmed
 edits before retrying. If neither a local executable nor a reachable HTTP
 runtime is available, stop and explain how to expose one.
+
+Host-mediated VCS and image operations are separate from bootstrap. When a
+later operator request needs one, use the native runtime tools and query
+`runtime_capabilities` for the exact registered project first. In a global
+session, name that project explicitly; never infer it from the working
+directory, repository name, or OCI recipe root. Treat unconfigured,
+unavailable, incompatible, and denied as distinct diagnostics. A listed grant
+does not prove remote authentication or Docker Engine health, and bootstrap
+must not publish, build, scan, authorize, or remove resources.
 
 The shorthand `<keyOrName>` accepts the project's `name`, `projectKey`, or
 absolute `<projectRoot>` path; pick whichever is in scope.
@@ -333,9 +342,20 @@ Do not ask these by default when they do not help the project:
   practice or an operator-confirmed choice; do not invent a tool.
 - Record computational tests or scientific validation under `Verification`.
   Verification is evidence, not limited to shell commands.
-- If integrations are requested, this build has no MCP write capability.
-  Record confirmed requests under `## MCPs` and clearly mark manual setup;
-  never invent an integration.
+- When useful and confirmed, configure only the bounded technical fields in
+  `project.json`: project-relative `operations.image.dockerfile`, `context`,
+  supported `platform`, and an optional `managedServerId` hint. Read metadata,
+  merge the confirmed fields, then update through `projects update-metadata`
+  with the current expected mtime. Paths must remain inside the project and
+  reject symlinks. The server verifies any managed association against its
+  inventory. Never add authentication profiles, endpoints, commands, build
+  arguments, network, mounts, secrets, resource limits, or host powers to the
+  capsule. Missing or uncertain values keep host defaults.
+- If MCP integrations are requested, this bootstrap workflow has no MCP
+  installation/write capability. Record confirmed requests under `## MCPs`
+  and clearly mark manual setup; never invent an integration. This does not
+  replace the separate, host-mediated runtime tools for explicitly requested
+  VCS publication or image operations.
 - If a repeatable project-specific procedure would benefit from a Local Skill,
   offer it only after the core setup. Submit confirmed drafts through
   `experimental.positronic.skill.workshop.propose` with `scope: "project"`

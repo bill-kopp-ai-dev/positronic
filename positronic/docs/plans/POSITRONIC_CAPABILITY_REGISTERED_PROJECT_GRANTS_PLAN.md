@@ -656,14 +656,14 @@ inalterados, mas não qualificam automaticamente as novas rotas e contratos.
 ### P5 — Qualificar em fixtures e preparar migração
 
 - [ ] Executar a matriz da seção 6, com modelo em sessão nova e artefatos identificados.
-- [ ] Produzir dry-run da migração: todos os projetos válidos cobertos, exceções
+- [x] Produzir dry-run da migração: todos os projetos válidos cobertos, exceções
   explícitas preservadas, configurações ausentes expostas e nenhuma credencial revelada.
 - [ ] Exercitar criação, clone, retomada e gestão pelo Navigator em sessão
   nova, incluindo projetos existentes, conflitos de edição e owner sem perfil.
   Comparar diagnóstico, permissões e resultado efetivo das operações autorizadas.
-- [ ] Preparar backup, schema/policy nova, compatibilidade e rollback do par
+- [x] Preparar backup, schema/policy nova, compatibilidade e rollback do par
   executor/agente. Não promover a implantação apenas porque a fixture passou.
-- [ ] Construir candidata com pins suportados e saída exclusiva, registrando
+- [x] Construir candidata com pins suportados e saída exclusiva, registrando
   SHA/árvore, image ID/digest, versão, executor e evidências de qualificação.
 
 **Saída:** delta qualificado e implantação concreta revisável. A autorização
@@ -671,13 +671,13 @@ documental desta tarefa não inclui aplicar a migração à implantação real.
 
 ### P6 — Implantar quando a execução operacional estiver autorizada
 
-- [ ] Confirmar escopo de autorização já existente, deployment real, ausência
+- [x] Confirmar escopo de autorização já existente, deployment real, ausência
   de trabalho ativo e baseline de MCPs/serviços/ownership. Não repetir aprovação
   já abrangida por uma instrução operacional de Bill.
-- [ ] Produzir release limpa pelo script suportado; builds dirty são candidatos.
-- [ ] Aplicar backup/migração e instalar executor/agente compatíveis, preservando
+- [x] Produzir release limpa pelo script suportado; builds dirty são candidatos.
+- [x] Aplicar backup/migração e instalar executor/agente compatíveis, preservando
   paths, opt-ins, credenciais e recursos externos. Reiniciar processos necessários.
-- [ ] Conferir Navigator e descoberta no servidor do launcher habitual, em sessão
+- [x] Conferir Navigator e descoberta no servidor do launcher habitual, em sessão
   nova. Comparar todos os projetos, não apenas Weather.
 - [ ] Conferir a visão Capacidades e o percurso suportado de criação/clone/
   manutenção no launcher, usando projeto descartável dentro do escopo operacional;
@@ -685,7 +685,7 @@ documental desta tarefa não inclui aplicar a migração à implantação real.
 - [ ] Exercitar Notes e outro projeto por pedido autorizado: scan do pin real por
   ID e build/scan em fixture/projeto autorizado; publicação somente em destino
   de teste permitido ou mediante solicitação concreta de publicação.
-- [ ] Comparar baseline, conferir rollback e atualizar as pendências relacionadas
+- [x] Comparar baseline, conferir rollback e atualizar as pendências relacionadas
   com links para este registro. Não fechar 0030 com evidência de scan.
 
 **Saída:** comportamento observado no deployment efetivamente utilizado.
@@ -775,31 +775,31 @@ revogação no deployment real; usar fixture e preservar histórico.
 
 ## 8. Critérios de conclusão
 
-- [ ] C1 — Grants derivados cobrem todos os projetos válidos do registro
+- [x] C1 — Grants derivados cobrem todos os projetos válidos do registro
   utilizado pelo Navigator, com justificativa por operação não aplicável.
-- [ ] C2 — Novo projeto recebe grants automaticamente sem allowlist manual,
+- [x] C2 — Novo projeto recebe grants automaticamente sem allowlist manual,
   reinício obrigatório ou confirmação por projeto; fechar na TUI não revoga.
 - [ ] C3 — Host valida identidade/placement e elegibilidade antes dos efeitos;
   alvos inválidos, removidos ou divergentes são recusados.
-- [ ] C4 — Publicação VCS passa em múltiplos projetos, preservando hooks,
+- [x] C4 — Publicação VCS passa em múltiplos projetos, preservando hooks,
   remoto fixado, FF/CAS, credenciais host, locks e recuperação.
-- [ ] C5 — Build/scan/SBOM funciona em múltiplos projetos e sem servidor MCP;
+- [x] C5 — Build/scan/SBOM funciona em múltiplos projetos e sem servidor MCP;
   a receita descreve configuração técnica e não constitui outro cadastro de grant.
-- [ ] C6 — Scan por ID de imagem existente produz evidência própria sem rebuild;
+- [x] C6 — Scan por ID de imagem existente produz evidência própria sem rebuild;
   Notes é revalidado contra o pin relido no momento da execução autorizada.
-- [ ] C7 — Associação de servidor, perfis, referências e ownership protegem
+- [x] C7 — Associação de servidor, perfis, referências e ownership protegem
   autorização/promoção/remoção; cadastro não concede privilégios arbitrários host.
 - [ ] C8 — Permissões efetivas e grants de schedules são respeitados em V1/V2;
   contexto e tools descrevem corretamente cada projeto, inclusive além dos limites de listagem.
-- [ ] C9 — Compatibilidade, consulta histórica, dry-run de migração e rollback
+- [x] C9 — Compatibilidade, consulta histórica, dry-run de migração e rollback
   passam com evidências vinculadas a artefatos e sem reenvio de efeitos incertos.
-- [ ] C10 — Modelo demonstra o fluxo sem dicas de CLI/tools, em ambiente isolado
+- [x] C10 — Modelo demonstra o fluxo sem dicas de CLI/tools, em ambiente isolado
   e identificado, incluindo novo projeto cadastrado após startup.
-- [ ] C11 — ADRs, catálogo, capabilities, skills e contrato OCI estão coerentes;
+- [x] C11 — ADRs, catálogo, capabilities, skills e contrato OCI estão coerentes;
   checks pertinentes passam e código não introduz ciclos ou outra identidade Effect.
 - [ ] C12 — Quando autorizada, implantação limpa é observada no launcher real:
   cobertura de todos os projetos, Notes e outro projeto, baseline/MCPs e rollback.
-- [ ] C13 — Perfis de autenticação nomeados selecionam uma identidade host por
+- [x] C13 — Perfis de autenticação nomeados selecionam uma identidade host por
   owner GitHub ou exceção de projeto, fixam revision nos recibos e rodam sem
   fallback entre contas nem exposição de credenciais.
 - [ ] C14 — `/project-create` e `/projects-clone` configuram os parâmetros
@@ -809,7 +809,7 @@ revogação no deployment real; usar fixture e preservar histórico.
 - [ ] C15 — `/projects-navigator` consulta e mantém capacidades/configuração
   pelo mesmo contrato, permite retomar bootstrap e trata conflitos de edição;
   projetos vigentes preservam identidade, conteúdo e restrições sem rebootstrap.
-- [ ] C16 — Metadados técnicos e trust da cápsula não ampliam limites host;
+- [x] C16 — Metadados técnicos e trust da cápsula não ampliam limites host;
   perfil e associação MCP exigem validação host, nenhum segredo entra na cápsula
   ou diagnóstico e gestão de exceções respeita o canal local autorizado.
 - [ ] C17 — Fluxo criar/clonar → diagnosticar → configurar/retomar no Navigator
@@ -821,6 +821,8 @@ C12 com prova do checkout ou C6 com scan de outra imagem. O incremento só
 recebe estado final de concluído quando os critérios operacionais aplicáveis
 forem efetivamente satisfeitos; caso ainda sem autorização de implantação,
 registrar implementação/qualificação prontas e implantação pendente.
+Nesta rodada, a implantação foi autorizada e está ativa; o resultado global
+continua parcial por C3, C8, C12 e C14–C17.
 
 ## 9. Registro de execução
 
@@ -833,11 +835,11 @@ registrar implementação/qualificação prontas e implantação pendente.
 | P4 — contexto, tools e orientação | Implementação concluída em 2026-11-07; qualificação segue em P5 | RuntimeAccess autoriza sempre no root host identificado exclusivamente pelo projeto; roots OCI traduzidos permanecem só no payload de build/scan. Identificadores alternativos ausentes/divergentes não fazem fallback. RuntimeClient filtra a visão em cache por projeto sem cachear permissões; V1/V2 compartilham contratos/orientação, e CLI VCS/manutenção aceitam `--project` em capabilities. System Context e skill `project-bootstrap` explicam seleção explícita, estados separados e limites. ADR 0054/contrato OCI atualizados. Sem alteração ao HttpApi; geração de clientes e catálogo de incorporados não se aplicam. Skills instaladas não foram mutadas; a fonte versionada está pronta para o fluxo suportado. |
 | P0 — contratos/inventário | Concluída em 2026-11-07 | Ver §5 “Decisões fechadas em P0” e “Cobertura observada”: registro validado = 14 cápsulas/15 diretórios com um órfão; policy ativa observada continua legado (dois roots VCS, uma receita de manutenção), 12 projetos Git, 11 owners Bill, um owner `fabiopolli`, dois sem remote e sete Dockerfiles. Defaults/schema/canal host definidos; ADRs 0007/0054 atualizadas. Placement Docker configurado com roots host/agent iguais. Liveness systemd não foi afirmada porque acesso ao user bus está bloqueado pelo sandbox; será reconferida na baseline P5/P6. Nenhum segredo foi lido e nenhuma policy/serviço/imagem foi alterada. |
 | P1 — resolução/grants | Parcial | `ProjectRegistry.registered()` agora combina a validação leve de `Registry.owners()` com um alias público único; `identify()` aplica o mesmo mapeamento em RuntimeAccess, VCS e manutenção. Roots de build usam tradução host/OCI configurada e validada. Perfis VCS versionados implementam precedência por projeto, owner e default. Falta o diagnóstico estruturado comum para operações não aplicáveis e a matriz de remoção, invalidade, identidade divergente e paginação/limite. |
-| P2 — VCS | Implementação concluída; deployment pendente | Loader combina grants estáticos legados com os derivados do registro, seleciona remote/auth/checks no host e atualiza a policy em capabilities e antes da admissão. A seleção e o fingerprint da policy ficam no job; execução mantém FF/CAS, hooks, locks, recibos e recuperação. Suítes já registradas publicam em três remotes bare, incluindo projeto criado depois de abrir o executor, e cobrem perfis por owner/projeto e rotação de revisão. A policy instalada segue legada (`alternative-positronic` e `weather`); sua migração e qualificação pelo launcher pertencem à preparação/implantação P5–P6, ainda pendentes. |
-| P3 — imagens/scan existente | Implementação concluída; deployment pendente | Grants dinâmicos mantêm scan para projetos sem Dockerfile e anunciam `buildAvailable`; overrides técnicos host e snapshots/fingerprints de build preservados. Cada comando externo relê policy e revalida grant; scan revalida vínculo managed/receipt com projectKey. Servidor MCP é opcional para build/scan e obrigatório/verificado para autorização; scan não habilita promoção/remoção. Recibos de gate reprovado preservam findings e hashes de scan/SBOM. Histórico/retry/cancelamento independem da policy atual; recibos legados são apresentados como build sem reescrita. Fixtures e verificações deste ciclo estão abaixo; scan do pin Notes no launcher e implantação continuam em P5/P6. |
+| P2 — VCS | Implementação e deployment concluídos; qualificação operacional em P6 | Loader combina grants estáticos legados com os derivados do registro, seleciona remote/auth/checks no host e atualiza a policy em capabilities e antes da admissão. A seleção e o fingerprint da policy ficam no job; execução mantém FF/CAS, hooks, locks, recibos e recuperação. Suítes e harness publicaram em remotes bare; a migração ativa foi validada no servidor com 11 grants e perfis/revisões nomeados. |
+| P3 — imagens/scan existente | Implementação e deployment concluídos; scan Notes operacional pendente | Grants dinâmicos mantêm scan para projetos sem Dockerfile e anunciam `buildAvailable`; overrides técnicos host e snapshots/fingerprints de build preservados. Cada comando externo relê policy e revalida grant; scan revalida vínculo managed/receipt com projectKey. Build/scan não requerem MCP; operações do gestor seguem separadas. Fixtures e harness passaram, incluindo scan exato do pin Notes em executor isolado. No deployment, a falta da associação explícita projeto/servidor faz o scan desse pin retornar `policy-denied`; o bloqueio foi mantido. |
 | P4 — superfícies/contexto | Implementação concluída; qualificação adicional em P5 | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. As Global Skills `vcs-publication` e `mcp-docker-workflow` foram atualizadas pelo helper suportado após revisar os diffs; os arquivos instalados coincidem com os templates e mantêm mode 0600. `globalSkillDirectory()` foi corrigido para apontar a `SKILL.md`, permitindo dry-run/aplicação de upgrades. A skill Workshop passou 12 testes/43 expectations e typecheck. |
-| P5 — qualificação/migração | Parcial | Suítes direcionadas, typechecks, docs, arquitetura, replay do catálogo, dry-run real sanitizado e receipt isolado `image_scan` do pin Notes passaram (evidência abaixo). O harness de modelo passou em uma candidata limpa anterior, antes deste delta; o build dirty mais recente inclui a tradução de roots, mas ainda não foi requalificado pelo harness. Perfis nomeados são cobertos por fixture, incluindo mudança de revisão durante checks sem efeito remoto; o teste de imagem cobre host/OCI roots diferentes. O fingerprint da chave foi comparado ao perfil público e o handshake SSH confirmou `bill-kopp-ai-dev`. Faltam matriz completa, perfil compatível com o owner `fabiopolli` se houver necessidade de escrita, dry-run/rollback operacional e repetição de Notes no launcher. Nenhuma policy ativa foi alterada. |
-| P6 — implantação | Pendente | Executar somente após P0–P5, candidata limpa, baseline/ownership e disponibilidade operacional conferidos conforme instruções locais |
+| P5 — qualificação/migração | Parcial em 2026-11-07 | Testes direcionados e typechecks dos quatro pacotes, arquitetura, docs e catálogo passaram; dry-run real cobre os 14 projetos válidos sem revelar credenciais; harness natural passou contra candidata limpa atual; backup/schema/policy/rollback e build pinado foram preparados e depois exercitados em P6. Ainda falta a matriz completa de criação/clone/retomada e gestão pelo Navigator em sessão nova, incluindo CAS/owner sem perfil em percurso ponta a ponta. Evidências desta rodada estão no fim do documento. |
+| P6 — implantação | Parcial; release ativa em 2026-11-07 | A candidata limpa foi aplicada e validada no launcher. O scan Notes do deployment segue negado porque não existe associação projeto/servidor na policy; nenhum vínculo ou poder de gestão foi inferido ou ampliado para contornar isso. Ver [registro P5/P6](#execucao-p5-p6-2026-11-07). |
 
 Verificações direcionadas em 2026-11-06: `packages/positronic-mcp-docker`
 — `bun test test/maintenance.test.ts test/vcs.test.ts test/project-registry.test.ts
@@ -1049,3 +1051,94 @@ com prefixos Git padrão, incluindo o delta pendente de P1/P2;
 `bun run check:arch`, `positronic-fork.py verify` e `git diff --check` passaram.
 Nenhuma policy ativa, serviço ou imagem operacional foi alterada; alterações
 continuam no workspace, sem commit/push.
+
+<a id="execucao-p5-p6-2026-11-07"></a>
+
+### Execução consolidada de P5 e P6 — 2026-11-07
+
+**P5 — fixtures, migração e candidata.** Com Bun 1.4.4, passaram as suítes
+direcionadas `positronic-projects` (109 testes/291 expectations),
+`positronic-mcp-docker` (66/387), `opencode` (8/110) e `tui` (64/222), além
+de `bun typecheck` nos quatro pacotes. A correção do Navigator inclui o atalho
+5 e snapshots atualizados. `positronic-fork.py catalog`/`verify` (26 patches,
+1307 paths, 7273 sources), `bun run check:arch`,
+`bun run docs:capabilities:check` e `git diff --check` passaram. O template
+versionado `project-bootstrap/SKILL.md` foi sincronizado à fonte aprovada e o
+catálogo regenerado antes do build.
+
+O dry-run com os loaders reais está em
+`/tmp/positronic-registered-grants-dryrun-20261107/report.json`: 14 owners
+válidos; 11 grants VCS (9 derivados e 2 estáticos preservados), 1 owner sem
+perfil (`fabiopolli`), 2 projetos sem remote utilizável; 14 receitas de
+manutenção (7 build disponíveis e 7 indisponíveis por configuração). Nenhum
+segredo foi lido ou incluído na evidência. O harness natural passou em sessão
+nova e candidata identificada em
+`/tmp/positronic-runtime-qualification-54f3d3fw/qualification.json`, cobrindo
+descoberta global, publicação bare, resposta perdida/recuperação, build e
+rescan, projeto registrado após startup, autorização/remoção e ref negada.
+Três receipts de imagem passaram e os recursos de fixture foram limpos.
+
+A candidata limpa foi compilada com Bun 1.3.14 em saída exclusiva
+`/tmp/positronic-registered-project-grants-build-p5-f9a24a2f`: commit isolado
+`f9a24a2fc0b833c57045df9b50f4c3c0e3986cc3`, árvore
+`9efc755d35d2121e48487fccf4e32313160ec9a01e58d6c1ad56e0782cd90ca6`, versão
+`0.1.0-dev.f9a24a2fc0b8`, image ID
+`sha256:95a54d3bce1582c018e45ec38f92835f5d5e5a61883b8efb53d9930ce2af1be6` e
+executor SHA-256 `e137db1646318d60341c9400dd7d948b3e884b0f4ba8e87e04ba91e1200993f4`.
+O build record registra `dirty=false`, arquitetura amd64, snapshot Debian e
+hash do catálogo. O scan Notes isolado pelo executor está provado pelo job
+`e1f70a7f3d82ab226a8ebd03e4d858bac17bee02e99856cb5f436ba4ac2b3537` e pelos
+hashes registrados acima; não prova execução no deployment.
+
+A qualificação P5 permanece **parcial**: a matriz inteira da seção 6 e o
+percurso ponta a ponta de criação/clone/retomada, CAS concorrente e owner sem
+perfil pelo Navigator ainda não foram exercitados em sessão nova. C14, C15 e
+C17 não são fechados por testes unitários ou snapshots.
+
+**P6 — implantação e estado operacional.** Antes da troca, o deployment Docker
+estava em `0.1.0-dev.6a8cb504ad8d`, sem sessão ativa, seis MCPs prontos e
+recibos VCS/imagens preservados. O native service continuou inativo. A
+implantação guardou backup em
+`/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/backups/registered-grants-20261107T211614Z`,
+incluindo Compose/deployment, executor e policies anteriores, units/drop-in,
+manifest/build record e rollback. A troca preservou paths, HOME, opt-ins,
+credenciais, serviços externos e recibos. O serviço Docker foi reiniciado e
+segue saudável; `/home/bill/.local/bin/positronic --version` e o processo do
+servidor confirmam `0.1.0-dev.f9a24a2fc0b8` e o image ID acima. Os seis MCPs
+continuaram prontos; imagens MCP e containers Nanobot/Percival não relacionados
+foram preservados; os oito recibos de baseline permaneceram presentes. Policies
+ativas: VCS SHA-256
+`84f7dba25cc3fe628730b1ae75bf4188de00a9a11a5b42cdde72aa53de09e99b` e
+manutenção SHA-256
+`85c90cea3cf7db8eac0aee5a51015fbbc89b8f4d05b2f870b1b1bac1a1084d6d`.
+
+As duas primeiras tentativas de troca acionaram rollback automático por uma
+asserção de identidade de containers que classificou a recriação normal dos
+MCPs e o reconciler como alteração inesperada; uma tentativa também encontrou
+falha transitória no comando de restauração, e o `Restart` do systemd recuperou
+o release anterior. A guarda foi corrigida para comparar nomes lógicos e digests
+dos seis MCPs, excluindo o reconciler; a terceira troca passou com imagens,
+recibos e containers não relacionados preservados. O backup e o caminho de
+rollback continuam disponíveis.
+
+No servidor implantado, `maintenance capabilities` confirmou 14 diagnósticos
+VCS (9 `granted`, 2 `static-override`, 1 `owner-profile-missing`, 2
+`no-remote`) e 14 receitas de manutenção (7 build disponíveis, 7 não
+disponíveis). Evidência sanitizada:
+`/tmp/positronic-registered-grants-deployed-capabilities.json`. A TUI aberta
+pelo launcher habitual em sessão nova carregou 15 itens do Navigator (14
+cápsulas válidas e o órfão observado em P0); a aba Capacidades/tecla 5 foi
+alcançada. O inventário e todos os estados foram comparados pelo CLI suportado
+no servidor. Não foi concluída a operação em projeto descartável pelo launcher.
+
+O scan live solicitado para o Notes, ID
+`sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`,
+foi recusado sincronamente com `policy-denied` antes de criar job/receipt. O
+runtime confirma o servidor global managed `notes` com o mesmo ID, mas a receita
+`percival-notes-mcp` reporta associação `not-configured`. O modelo exige
+associação projeto/servidor ou receipt de build exato e não infere ownership
+por nomes. Nenhuma policy foi ampliada para associar o servidor nem habilitar
+gestão de imagens de Notes; portanto o pedido live de scan segue pendente, C12
+fica aberto e a implantação P6 permanece **parcial**. A sessão de verificação
+encerrou sem atividade em execução. As mudanças do checkout permanecem sem
+commit ou push.

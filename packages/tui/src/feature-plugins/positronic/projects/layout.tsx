@@ -1149,7 +1149,7 @@ export function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean)
   if (mode === "edit-structured" || mode === "edit-arbitrary") {
     return "$EDITOR owns terminal · Vim: i edit · Esc · :wq save · :cq cancel"
   }
-  if (mode === "tabs") return `1/2/3/4 switch · e edit · h back · q close · ${PROJECT_TABS.join(" · ")}`
+  if (mode === "tabs") return `1/2/3/4/5 switch · e edit · h back · q close · ${PROJECT_TABS.join(" · ")}`
   return ""
 }
 

@@ -68,7 +68,7 @@ test("metadata tab renders captured content and explains editable fields", async
     await app.renderOnce()
     const frame = app.captureCharFrame()
     expect(frame).toContain("▸ project.json")
-    expect(frame).toContain("Edit displayName and description")
+    expect(frame).toContain("Edit display metadata and bounded image/server hints")
     expect(frame).toContain("Confirmed title")
     expect(frame).toContain("createdAt")
   } finally {

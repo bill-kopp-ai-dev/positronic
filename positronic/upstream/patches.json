@@ -9570,7 +9570,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "2fa24dc459b3df2434b77a3d1b663485d885291f24d8c0f9d9c614b04d180c28",
+      "sha256": "94d60eed76a042318fa7ae882efd5b0fbe1890de5249692b8646ca37c1819eb1",
       "files": [
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-harness/api.ts",
@@ -9929,7 +9929,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/projects/layout.tsx",
           "status": "A",
-          "sha256": "af97074ea4b951005a3b21ae8ee7febe9c79c959ae58f17037bb584d6fd8407b",
+          "sha256": "0700741b4f247a2b946901c4a37b622c85272fa3dba5441b05291870778d6de9",
           "mode": "100644"
         },
         {
@@ -10199,7 +10199,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap",
           "status": "A",
-          "sha256": "5663725425873b2dfd1e6339ab354223e2a865580a15e76179fe10fd4abb9675",
+          "sha256": "33e465cdb5003020e67c4a7e6ad4cfbfb23f6183630acd8d2a0fb53e13d23790",
           "mode": "100644"
         },
         {
@@ -10217,7 +10217,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap",
           "status": "A",
-          "sha256": "288ed623dbb48f0f78d50f02c05bd1542044a1ffe1b4541567956c59538f210c",
+          "sha256": "a1baf156f7a4f619771ed96695606d81bb9949e841d061773ae502698c0e6f7a",
           "mode": "100644"
         },
         {
@@ -10493,7 +10493,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts",
           "status": "A",
-          "sha256": "a6aadd562bb54010a85775d793eef8a4ab01ddd943ec1d01511a09b0b5702ce5",
+          "sha256": "d93c6fddd4a8b463edcdfe4d5e8a91a348350c2f62a45ec48e3a922f4fb966ad",
           "mode": "100644"
         },
         {
@@ -10523,7 +10523,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/projects-tabs.test.tsx",
           "status": "A",
-          "sha256": "08ed4e561c0e6a8753c3f108c93e86894e18a44cf16f618407ba02b98d83e71d",
+          "sha256": "32b32d33dbb2f0decd4ed7f6d7d620467e12400c5573ccb3c270174df5999241",
           "mode": "100644"
         },
         {

@@ -60,6 +60,7 @@ const ALL_KEYS: ReadonlyArray<Key> = [
   { keystroke: "2", label: "2", action: "tab2" },
   { keystroke: "3", label: "3", action: "tab3" },
   { keystroke: "4", label: "4", action: "tab4" },
+  { keystroke: "5", label: "5", action: "tab5" },
 ]
 
 function findBinding(keystroke: string, mode: "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete") {
@@ -97,7 +98,7 @@ describe("footer keymap strings match the layout's footer() output", () => {
   })
 
   test("tabs footer advertises tab-switch keys", () => {
-    expect(TABS_FOOTER).toContain("1/2/3/4 switch")
+    expect(TABS_FOOTER).toContain("1/2/3/4/5 switch")
     expect(TABS_FOOTER).toContain("e edit")
     expect(TABS_FOOTER).toContain("h back")
     expect(TABS_FOOTER).toContain("q close")
@@ -141,6 +142,7 @@ const ACTION_MODE: Record<string, "browse" | "filter" | "tabs" | "confirm-close"
   tab2: "tabs",
   tab3: "tabs",
   tab4: "tabs",
+  tab5: "tabs",
   // confirm-close-mode keys
   confirmClose: "confirm-close",
   // confirm-delete-mode keys

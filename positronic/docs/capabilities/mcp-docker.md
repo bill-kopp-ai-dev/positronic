@@ -104,7 +104,7 @@ Discovers sanitized host grants, session policy and recoverable native requests 
 
 - **Quem invoca:** `agent`, `runtime`
 - **Schema de input:** `authenticated Actor; refresh?: boolean`
-- **Schema de output:** `bounded VCS/image announcements, effective permission states, timestamps and prior request handles`
+- **Schema de output:** `bounded VCS/image announcements, selected-project announcement/applicability diagnostics, effective permission states, timestamps and prior request handles`
 - **ADR:** [0054](../decisions/0054-oci-mcp-executor.md)
 
 ```ts
