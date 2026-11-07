@@ -143,7 +143,9 @@ refatoração e a revalidação de Notes passam a ser acompanhadas pelo
 [plano de grants automáticos](./POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
 As alternativas de decisão abaixo preservam o histórico da observação; a
 direção escolhida é derivar grants do registro, sem cadastro manual por projeto.
-Este registro não afirma que essa melhoria já foi implementada ou implantada.
+Na data desta observação, a melhoria ainda não estava implementada nem implantada;
+o resultado posterior está registrado abaixo e no
+[plano ativo de grants registrados](./POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md#execucao-p5-p6-2026-11-07).
 
 **Contexto.** Na mesma data da implantação, uma sessão do agente global
 (`ses_e4cd1995cffev3Te8wv5RMwABW`, sem projeto ativo) foi solicitada a avaliar a
@@ -201,13 +203,22 @@ que segue aberta — as duas não devem ser confundidas: 0030 trata da fase de
 verificação de runtime do container, esta observação trata de cobertura de
 receita por projeto.
 
-**Próximo passo (owner).** Decidir o caminho acima e, se optar por grant,
+**Próximo passo (owner, registrado em 2026-11-06).** Decidir o caminho acima e, se optar por grant,
 declarar a receita `notes` na policy do executor com `agentRoot`
 `/home/bill/Projects/percival-notes-mcp`, `dockerfile: Dockerfile`,
 `versionFile: pyproject.toml` e `serverId: notes`, mantendo `rejectSeverities`
 coerente com o gate vigente; então o agente passa a produzir scan/SBOM por
 image ID do próprio job. Enquanto isso, o rescan do pin vivo permanece ação do
 operador na máquina host.
+
+**Atualização operacional — 2026-11-07.** Bill autorizou explicitamente e a
+policy host agora associa o projeto registrado `percival-notes-mcp` ao servidor
+global `notes`; o executor confirmou a associação e um scan/SBOM somente leitura
+do pin ativo terminou com sucesso. O backup, hashes da policy e recibo estão no
+[registro ativo de grants](./POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md#execucao-p5-p6-2026-11-07).
+Isso resolve a pendência de cobertura do scan descrita aqui. Não satisfaz os
+critérios da [issue 0030](../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md):
+scan/SBOM não executa smoke do container, então a issue 0030 permanece aberta.
 
 ## 1. Problema e resultado pretendido
 

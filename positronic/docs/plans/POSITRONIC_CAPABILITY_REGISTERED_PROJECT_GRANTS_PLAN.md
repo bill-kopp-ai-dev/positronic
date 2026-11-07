@@ -536,7 +536,7 @@ necessários; configuração do projeto não é nova allowlist de grant.
   das units. A configuração privada de deployment e Compose foi lida sem
   conteúdo de credenciais.
 
-#### Cobertura observada em P0 — 2026-11-07
+#### Cobertura observada na baseline P0 — 2026-11-07
 
 - O registro contém **15 diretórios**: **14 cápsulas válidas** consumidas pelo
   Navigator e um órfão (`pblabs-mcp-index`) sem `project.json`. Os projectKeys
@@ -546,14 +546,15 @@ necessários; configuração do projeto não é nova allowlist de grant.
   remote origin utilizável (`cevap-unesp` e `positronic-bean-IaC`). **Sete**
   têm Dockerfile e `.dockerignore`; os demais sete não têm Dockerfile. Nenhum
   diretório fora do registro deve virar grant por semelhança de nome.
-- A policy host atual continua no formato legado: **dois** grants VCS estáticos
+- Na baseline P0, a policy host ainda estava no formato legado: **dois** grants VCS estáticos
   (`alternative-positronic`, com hook `pre-push`, e `weather`) e **uma** receita
   estática `weather`. Não declara `registeredProjects` nem perfis nomeados.
   Portanto apenas 2/14 aparecem em VCS e 1/14 em build/scan por essa policy;
   o inventário já contém imagens managed para os servidores MCP ativos, mas a
   policy de manutenção não associa Notes a `percival-notes-mcp`. A associação
   temporária e receipt `image_scan` de Notes qualificados anteriormente não
-  alteraram essa cobertura do deployment.
+  alteraram essa cobertura do deployment. A associação host persistente Notes foi
+  autorizada e aplicada depois, durante P6; veja a execução abaixo.
 - Placement privado observado: imagem/deployment Docker `0.1.0-dev.6a8cb504ad8d`,
   Projects montado no caminho correspondente do host/agent, executor separado
   e seis servidores MCP globais habilitados. O checkout atual não muda esse
@@ -564,10 +565,10 @@ necessários; configuração do projeto não é nova allowlist de grant.
   `bill-kopp-ai-dev` permanecem registradas abaixo; `fabiopolli` continua sem
   perfil compatível e sem grant, sem decidir aqui que identidade usar.
 
-O mapa acima compara os arquivos privados atuais com o registro e a configuração
-de deployment disponíveis. A liveness das units, estado de sessões e MCPs será
-conferida novamente junto à baseline de P5/P6, imediatamente antes de qualquer
-implantação. P0 não altera runtime nem migra policies.
+O mapa acima registra os arquivos privados observados na baseline P0. A liveness
+das units, o estado de sessões e MCPs foram conferidos novamente antes e depois
+da implantação P6; veja o registro de execução. P0 não alterou runtime nem
+migrou policies.
 
 ### P1 — Implementar seleção e grants derivados
 
@@ -679,12 +680,15 @@ documental desta tarefa não inclui aplicar a migração à implantação real.
   paths, opt-ins, credenciais e recursos externos. Reiniciar processos necessários.
 - [x] Conferir Navigator e descoberta no servidor do launcher habitual, em sessão
   nova. Comparar todos os projetos, não apenas Weather.
-- [ ] Conferir a visão Capacidades e o percurso suportado de criação/clone/
-  manutenção no launcher, usando projeto descartável dentro do escopo operacional;
-  preservar configurações dos projetos reais e não repetir seu bootstrap.
-- [ ] Exercitar Notes e outro projeto por pedido autorizado: scan do pin real por
-  ID e build/scan em fixture/projeto autorizado; publicação somente em destino
-  de teste permitido ou mediante solicitação concreta de publicação.
+- [x] Conferir a visão Capacidades no launcher habitual, em sessão nova.
+- [ ] Exercitar criação/clone/retomada e manutenção pelo percurso suportado no
+  launcher, usando projeto descartável; preservar configurações dos projetos
+  reais e não repetir seu bootstrap.
+- [x] Associar explicitamente `percival-notes-mcp` ao servidor global `notes`
+  na policy host, conforme autorização operacional de Bill, e confirmar scan
+  somente leitura do pin Notes por ID.
+- [ ] Exercitar build/scan em outro projeto ou fixture autorizado; publicação
+  somente em destino de teste permitido ou mediante solicitação concreta.
 - [x] Comparar baseline, conferir rollback e atualizar as pendências relacionadas
   com links para este registro. Não fechar 0030 com evidência de scan.
 
@@ -833,13 +837,13 @@ continua parcial por C3, C8, C12 e C14–C17.
 | P4a — configuração em criação/clone | Implementada em 2026-11-07; qualificação em P5 | `project.json` aceita metadados técnicos validados em create/clone e update CAS. Os templates executam `runtime_capabilities` após sucesso mesmo com bootstrap pulado; bootstrap compara grants com Git/Dockerfile, distingue desconhecido e retomada usa cápsula existente. A skill global `project-bootstrap` foi atualizada pelo helper atômico e comparada byte a byte com a fonte (mode 0600). Paths não confiáveis não elevam poderes host. |
 | P4b — gestão no Navigator | Implementada em 2026-11-07; qualificação em P5 | Aba `capabilities`/tecla 5 tem diagnóstico e refresh de VCS/imagens, refs, permissões, associação managed e estados de perfil/owner/revisão; falta de contexto/Dockerfile/`.dockerignore` é explicitada. `/metadata` usa adapter validado/CAS. Identidade host excepcional está limitada ao canal local de policy: a UI informa a ação host necessária e não expõe edição de policy. Sessão é revalidada na invocação nativa. |
 | P4 — contexto, tools e orientação | Implementação concluída em 2026-11-07; qualificação segue em P5 | RuntimeAccess autoriza sempre no root host identificado exclusivamente pelo projeto; roots OCI traduzidos permanecem só no payload de build/scan. Identificadores alternativos ausentes/divergentes não fazem fallback. RuntimeClient filtra a visão em cache por projeto sem cachear permissões; V1/V2 compartilham contratos/orientação, e CLI VCS/manutenção aceitam `--project` em capabilities. System Context e skill `project-bootstrap` explicam seleção explícita, estados separados e limites. ADR 0054/contrato OCI atualizados. Sem alteração ao HttpApi; geração de clientes e catálogo de incorporados não se aplicam. Skills instaladas não foram mutadas; a fonte versionada está pronta para o fluxo suportado. |
-| P0 — contratos/inventário | Concluída em 2026-11-07 | Ver §5 “Decisões fechadas em P0” e “Cobertura observada”: registro validado = 14 cápsulas/15 diretórios com um órfão; policy ativa observada continua legado (dois roots VCS, uma receita de manutenção), 12 projetos Git, 11 owners Bill, um owner `fabiopolli`, dois sem remote e sete Dockerfiles. Defaults/schema/canal host definidos; ADRs 0007/0054 atualizadas. Placement Docker configurado com roots host/agent iguais. Liveness systemd não foi afirmada porque acesso ao user bus está bloqueado pelo sandbox; será reconferida na baseline P5/P6. Nenhum segredo foi lido e nenhuma policy/serviço/imagem foi alterada. |
+| P0 — contratos/inventário | Concluída em 2026-11-07 | Ver §5 “Decisões fechadas em P0” e “Cobertura observada”: registro validado = 14 cápsulas/15 diretórios com um órfão; na baseline, policy legado (dois roots VCS, uma receita de manutenção), 12 projetos Git, 11 owners Bill, um owner `fabiopolli`, dois sem remote e sete Dockerfiles. Defaults/schema/canal host definidos; ADRs 0007/0054 atualizadas. Placement Docker configurado com roots host/agent iguais. Liveness systemd não foi afirmada em P0 por bloqueio do user bus; foi verificada na execução P5/P6. Nenhum segredo foi lido e nenhuma policy/serviço/imagem foi alterada durante P0. |
 | P1 — resolução/grants | Parcial | `ProjectRegistry.registered()` agora combina a validação leve de `Registry.owners()` com um alias público único; `identify()` aplica o mesmo mapeamento em RuntimeAccess, VCS e manutenção. Roots de build usam tradução host/OCI configurada e validada. Perfis VCS versionados implementam precedência por projeto, owner e default. Falta o diagnóstico estruturado comum para operações não aplicáveis e a matriz de remoção, invalidade, identidade divergente e paginação/limite. |
 | P2 — VCS | Implementação e deployment concluídos; qualificação operacional em P6 | Loader combina grants estáticos legados com os derivados do registro, seleciona remote/auth/checks no host e atualiza a policy em capabilities e antes da admissão. A seleção e o fingerprint da policy ficam no job; execução mantém FF/CAS, hooks, locks, recibos e recuperação. Suítes e harness publicaram em remotes bare; a migração ativa foi validada no servidor com 11 grants e perfis/revisões nomeados. |
-| P3 — imagens/scan existente | Implementação e deployment concluídos; scan Notes operacional pendente | Grants dinâmicos mantêm scan para projetos sem Dockerfile e anunciam `buildAvailable`; overrides técnicos host e snapshots/fingerprints de build preservados. Cada comando externo relê policy e revalida grant; scan revalida vínculo managed/receipt com projectKey. Build/scan não requerem MCP; operações do gestor seguem separadas. Fixtures e harness passaram, incluindo scan exato do pin Notes em executor isolado. No deployment, a falta da associação explícita projeto/servidor faz o scan desse pin retornar `policy-denied`; o bloqueio foi mantido. |
+| P3 — imagens/scan existente | Implementação e deployment concluídos; scan Notes live confirmado em 2026-11-07 | Grants dinâmicos mantêm scan para projetos sem Dockerfile e anunciam `buildAvailable`; overrides técnicos host e snapshots/fingerprints de build preservados. Cada comando externo relê policy e revalida grant; scan revalida vínculo managed/receipt com projectKey. Build/scan não requerem MCP; operações do gestor seguem separadas. Fixtures e harness passaram. Após associação host explícita `percival-notes-mcp` → `notes`, o scan live do pin Notes passou; outras operações de imagem não foram executadas. |
 | P4 — superfícies/contexto | Implementação concluída; qualificação adicional em P5 | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. As Global Skills `vcs-publication` e `mcp-docker-workflow` foram atualizadas pelo helper suportado após revisar os diffs; os arquivos instalados coincidem com os templates e mantêm mode 0600. `globalSkillDirectory()` foi corrigido para apontar a `SKILL.md`, permitindo dry-run/aplicação de upgrades. A skill Workshop passou 12 testes/43 expectations e typecheck. |
 | P5 — qualificação/migração | Parcial em 2026-11-07 | Testes direcionados e typechecks dos quatro pacotes, arquitetura, docs e catálogo passaram; dry-run real cobre os 14 projetos válidos sem revelar credenciais; harness natural passou contra candidata limpa atual; backup/schema/policy/rollback e build pinado foram preparados e depois exercitados em P6. Ainda falta a matriz completa de criação/clone/retomada e gestão pelo Navigator em sessão nova, incluindo CAS/owner sem perfil em percurso ponta a ponta. Evidências desta rodada estão no fim do documento. |
-| P6 — implantação | Parcial; release ativa em 2026-11-07 | A candidata limpa foi aplicada e validada no launcher. O scan Notes do deployment segue negado porque não existe associação projeto/servidor na policy; nenhum vínculo ou poder de gestão foi inferido ou ampliado para contornar isso. Ver [registro P5/P6](#execucao-p5-p6-2026-11-07). |
+| P6 — implantação | Parcial; release ativa em 2026-11-07 | A candidata limpa foi aplicada e validada no launcher. A associação Notes foi autorizada explicitamente e o scan live por ID teve sucesso. Ainda faltam o percurso de criação/clone/manutenção em projeto descartável pelo launcher e build/scan em outro projeto ou fixture autorizada. Ver [registro P5/P6](#execucao-p5-p6-2026-11-07). |
 
 Verificações direcionadas em 2026-11-06: `packages/positronic-mcp-docker`
 — `bun test test/maintenance.test.ts test/vcs.test.ts test/project-registry.test.ts
@@ -1131,14 +1135,41 @@ cápsulas válidas e o órfão observado em P0); a aba Capacidades/tecla 5 foi
 alcançada. O inventário e todos os estados foram comparados pelo CLI suportado
 no servidor. Não foi concluída a operação em projeto descartável pelo launcher.
 
-O scan live solicitado para o Notes, ID
-`sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`,
-foi recusado sincronamente com `policy-denied` antes de criar job/receipt. O
-runtime confirma o servidor global managed `notes` com o mesmo ID, mas a receita
-`percival-notes-mcp` reporta associação `not-configured`. O modelo exige
-associação projeto/servidor ou receipt de build exato e não infere ownership
-por nomes. Nenhuma policy foi ampliada para associar o servidor nem habilitar
-gestão de imagens de Notes; portanto o pedido live de scan segue pendente, C12
-fica aberto e a implantação P6 permanece **parcial**. A sessão de verificação
-encerrou sem atividade em execução. As mudanças do checkout permanecem sem
-commit ou push.
+**Atualização operacional — associação Notes e scan live (2026-11-07).** Bill
+autorizou explicitamente a associação do projeto registrado
+`percival-notes-mcp` ao servidor MCP global `notes`, cuja imagem local continua
+com o ID `sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`.
+A policy host de manutenção agora contém a receita `canonical` para esse projeto
+com `serverId: notes`; os defaults técnicos foram preservados (`Dockerfile`,
+`linux/amd64`, rede `none`, 120 s, 1000 arquivos, 16 MiB, report-only). A
+associação permite autorização de imagem sob o contrato existente, inclusive
+para builds; nesta execução só foi solicitado e executado um scan somente leitura.
+
+Antes da gravação, deployment saudável em `0.1.0-dev.f9a24a2fc0b8`, zero sessões
+ativas e pin conferido no inventário managed. Backup da policy:
+`/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/backups/notes-server-association-20261107T224047Z`.
+SHA-256 anterior `85c90cea3cf7db8eac0aee5a51015fbbc89b8f4d05b2f870b1b1bac1a1084d6d`;
+novo SHA-256 `31cad700b018cbba2b7ccee3024d9009270ae21ddb9c15c5112a2cfca61ea2c1`.
+O executor confirmou associação `verified`, manteve 14 receitas e
+`buildAvailable: true`; serviços não foram reiniciados.
+
+Em sessão operacional nova, `runtime_capabilities` expôs a associação verificada
+e o scan pelo pin exato terminou no job
+`7f58130638730befa4c070341dde89af860c942dad4ccb81c03153e8f448df21` (`scan`,
+projeto `percival-notes-mcp`, receita `canonical`, `succeeded`, exit 0). O recibo
+persistido contém `recipeSha256`
+`b98957d6bf0d146a9e53cfc9d12217455ee183f56f70d3e5a8731f140d8194a7`, `scanSha256`
+`6f5378db9632bed566b3f50f9eea1e650e5510c78036f7ab04e5645959adad63`,
+`sbomSha256` `f5ff768e176ba35864faae992355f82c4adb4db998cd9cc4a822731ab25809f2`,
+Trivy 0.76.1 (`scannerSha256`
+`7689b4dacbf7f73c3182005654b07aa84c7f63e060201f09de748b31610c739f`), DB v2,
+gate report-only e zero findings. Nenhum rebuild, authorize, promote ou activate
+foi executado. O recibo está em
+`/home/bill/.local/share/positronic/docker-maintenance/7f58130638730befa4c070341dde89af860c942dad4ccb81c03153e8f448df21/receipt.json`.
+
+P6 continua **parcial**: falta o percurso suportado de criação/clone/retomada e
+manutenção pelo launcher em projeto descartável e build/scan em outro projeto
+ou fixture autorizada. C12 permanece aberto até essas verificações. A sessão de
+verificação encerrou sem atividade em execução. As alterações de implementação
+foram enviadas a `origin/main` no commit `484ffdccdc`; esta atualização documental
+pós-commit ainda está somente no checkout.
