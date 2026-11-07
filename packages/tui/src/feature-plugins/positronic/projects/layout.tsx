@@ -57,14 +57,11 @@ async function writeProjectFile(
   projectKey: string,
   payload: WriteFileRequest,
 ): Promise<FileResponse> {
-  const response = await api.request(
-    `/experimental/positronic/projects/${encodeURIComponent(projectKey)}/file`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    },
-  )
+  const response = await api.request(`/experimental/positronic/projects/${encodeURIComponent(projectKey)}/file`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  })
   if (response.status === 409) {
     // The server returns the *current* file in the conflict body so the
     // TUI can show a diff or prompt the operator to reload. When the
@@ -113,7 +110,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
   const [editRelpath, setEditRelpath] = createSignal<string | undefined>()
   const [confirmEditRelpath, setConfirmEditRelpath] = createSignal<string | undefined>()
   const [confirmEditSensitive, setConfirmEditSensitive] = createSignal(false)
-  const [editTarget, setEditTarget] = createSignal<"instructions" | "policy" | undefined>()
+  const [editTarget, setEditTarget] = createSignal<"instructions" | "policy" | "metadata" | undefined>()
   // A rejected Solid resource throws when read during TUI rendering. Keep
   // failures as values so each pane can show its own error and retry action.
   const [data, { refetch }] = createResource(() =>
@@ -154,6 +151,10 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
   const [policyFile, { refetch: refetchPolicy }] = createResource(
     () => selectedKey(),
     (key) => (key ? settle(readProjectFile(props.api, key, ".positronic/policy.json")) : undefined),
+  )
+  const [metadataFile, { refetch: refetchMetadata }] = createResource(
+    () => selectedKey(),
+    (key) => (key ? settle(readProjectFile(props.api, key, ".positronic/project.json")) : undefined),
   )
   const [showHidden, setShowHidden] = createSignal(false)
   const [showIgnored, setShowIgnored] = createSignal(false)
@@ -222,11 +223,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
       optimistic.set(key, true)
       setOptimisticOpenStates(optimistic)
       try {
-        await requestNoContent(
-          props.api,
-          `/experimental/positronic/projects/${encodeURIComponent(key)}/open`,
-          { method: "POST" },
-        )
+        await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/open`, {
+          method: "POST",
+        })
         props.onProjectChange?.()
       } catch (error) {
         const restored = new Map(optimisticOpenStates())
@@ -276,11 +275,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     optimistic.set(key, false)
     setOptimisticOpenStates(optimistic)
     try {
-      await requestNoContent(
-        props.api,
-        `/experimental/positronic/projects/${encodeURIComponent(key)}/open`,
-        { method: "DELETE" },
-      )
+      await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/open`, {
+        method: "DELETE",
+      })
       props.onProjectChange?.()
       const refreshed = await refetch()
       if (refreshed?.error) throw new Error(refreshed.error)
@@ -327,11 +324,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
       setActionError(undefined)
     })
     try {
-      await requestNoContent(
-        props.api,
-        `/experimental/positronic/projects/${encodeURIComponent(key)}/delete`,
-        { method: "DELETE" },
-      )
+      await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/delete`, {
+        method: "DELETE",
+      })
       const refreshed = await refetch()
       if (refreshed?.error) throw new Error(refreshed.error)
       batch(() => {
@@ -353,13 +348,13 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
   }
 
   function showCreateHint() {
-    setHint(
-      "To create a project, run /project-create from the agent prompt (or open it via the command palette).",
-    )
+    setHint("To create a project, run /project-create from the agent prompt (or open it via the command palette).")
   }
 
   function showHelpHint() {
-    setHint("↑↓ select · Enter open/expand · / search · Tab files · e edit · c close · r refresh · H hidden · I ignored")
+    setHint(
+      "↑↓ select · Enter open/expand · / search · Tab files · e edit · c close · r refresh · H hidden · I ignored",
+    )
   }
 
   function showTabs() {
@@ -370,7 +365,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     })
   }
 
-  function startStructuredEdit(target: "instructions" | "policy") {
+  function startStructuredEdit(target: "instructions" | "policy" | "metadata") {
     const key = selectedKey()
     if (!key) return
     setEditTarget(target)
@@ -379,8 +374,13 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     void runStructuredEdit(key, target)
   }
 
-  async function runStructuredEdit(projectKey: string, target: "instructions" | "policy") {
-    const relpath = target === "instructions" ? ".positronic/PROJECT.md" : ".positronic/policy.json"
+  async function runStructuredEdit(projectKey: string, target: "instructions" | "policy" | "metadata") {
+    const relpath =
+      target === "instructions"
+        ? ".positronic/PROJECT.md"
+        : target === "metadata"
+          ? ".positronic/project.json"
+          : ".positronic/policy.json"
     const extension = target === "instructions" ? "md" : "json"
     let original: FileResponse
     try {
@@ -413,7 +413,13 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
         content: result.value,
         expectedMtime: original.mtime,
       })
-      const refreshed = await Promise.all([refetch(), refetchTree(), refetchInstructions(), refetchPolicy()])
+      const refreshed = await Promise.all([
+        refetch(),
+        refetchTree(),
+        refetchInstructions(),
+        refetchPolicy(),
+        refetchMetadata(),
+      ])
       const failed = refreshed.find((result) => result?.error)
       if (failed?.error) throw new Error(`unable to refresh: ${failed.error}`)
       setEditStatus({ _tag: "ok" })
@@ -430,7 +436,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
   function startArbitraryEdit(relpath: string) {
     const summary = selectedSummary()
     if (!summary) return
-    const sensitive = (tree()?.value?.nodes.find((n) => n.path === relpath)?.sensitive) ?? false
+    const sensitive = tree()?.value?.nodes.find((n) => n.path === relpath)?.sensitive ?? false
     const action = actionFor({ trust: summary.trust, sensitive })
     if (action._tag === "block") {
       setHint(`editing ${relpath} is blocked by trust (${describeAction(action)})`)
@@ -449,7 +455,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
   }
 
   async function runArbitraryEdit(projectKey: string, relpath: string) {
-    const extension = relpath.includes(".") ? relpath.split(".").pop() ?? "txt" : "txt"
+    const extension = relpath.includes(".") ? (relpath.split(".").pop() ?? "txt") : "txt"
     let original: FileResponse
     try {
       original = await readProjectFile(props.api, projectKey, relpath)
@@ -498,7 +504,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     }
   }
 
-  function showEditHint(target: "instructions" | "policy" | "file") {
+  function showEditHint(target: "instructions" | "policy" | "metadata" | "file") {
     setHint(
       target === "instructions"
         ? "Editing PROJECT.md opens $EDITOR on .positronic/PROJECT.md."
@@ -513,6 +519,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
       const tab = activeTab()
       if (tab === "PROJECT.md") startStructuredEdit("instructions")
       else if (tab === "policy.json") startStructuredEdit("policy")
+      else if (tab === "project.json") startStructuredEdit("metadata")
       else setHint("Journal is read-only in v1.")
       return
     }
@@ -724,6 +731,10 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
       setMode("tabs")
       setActiveTab("policy.json")
     },
+    tab4: () => {
+      setMode("tabs")
+      setActiveTab("project.json")
+    },
     tab3: () => {
       setMode("tabs")
       setActiveTab("journal")
@@ -802,20 +813,14 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
               >
                 <text
                   attributes={TextAttributes.BOLD}
-                  fg={
-                    tab === activeTab()
-                      ? props.api.theme.current.primary
-                      : props.api.theme.current.textMuted
-                  }
+                  fg={tab === activeTab() ? props.api.theme.current.primary : props.api.theme.current.textMuted}
                 >
                   {`${tab === activeTab() ? "▸" : " "} ${tab}`}
                 </text>
               </box>
             )}
           </For>
-          <text fg={props.api.theme.current.textMuted}>
-            {"  "}1/2/3 view · e edit
-          </text>
+          <text fg={props.api.theme.current.textMuted}>{"  "}1/2/3 view · e edit</text>
         </box>
         <box
           data-testid="right-pane-tree"
@@ -1001,6 +1006,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
                 instructions={instructionsFile()?.value?.content}
                 instructionsLoading={instructionsFile.loading}
                 instructionsError={instructionsFile()?.error}
+                metadataContent={metadataFile()?.value?.content}
+                metadataLoading={metadataFile.loading}
+                metadataError={metadataFile()?.error}
                 policyContent={policyFile()?.value?.content}
                 policyLoading={policyFile.loading}
                 policyError={policyFile()?.error}
@@ -1079,8 +1087,7 @@ export function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean)
   if (mode === "edit-structured" || mode === "edit-arbitrary") {
     return "$EDITOR owns terminal · Vim: i edit · Esc · :wq save · :cq cancel"
   }
-  if (mode === "tabs")
-    return `1/2/3 switch · e edit · h back · q close · ${PROJECT_TABS.join(" · ")}`
+  if (mode === "tabs") return `1/2/3/4 switch · e edit · h back · q close · ${PROJECT_TABS.join(" · ")}`
   return ""
 }
 

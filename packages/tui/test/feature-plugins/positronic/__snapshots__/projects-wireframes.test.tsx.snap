@@ -108,7 +108,7 @@ e edit"
 
 exports[`projects wireframes (80x24) 7. journal — sub-tab entries 1`] = `
 "
-    PROJECT.md     policy.json   ▸ journal
+    PROJECT.md     policy.json   ▸ journal     project.json
 
 ────────────────────────────────────────────────────────────────────────────────
 
@@ -129,12 +129,12 @@ Alternative Positronic · 3 entries
 
 
 
-e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
+e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata"
 `;
 
 exports[`projects wireframes (80x24) 8a. loading — pending state for the journal tab 1`] = `
 "
-    PROJECT.md     policy.json   ▸ journal
+    PROJECT.md     policy.json   ▸ journal     project.json
 
 ────────────────────────────────────────────────────────────────────────────────
 
@@ -155,7 +155,7 @@ exports[`projects wireframes (80x24) 8a. loading — pending state for the journ
 
 
 
-e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
+e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata"
 `;
 
 exports[`projects wireframes (80x24) 8b. error — failed state for the projects list 1`] = `

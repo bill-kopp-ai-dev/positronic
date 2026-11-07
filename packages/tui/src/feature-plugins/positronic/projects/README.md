@@ -64,6 +64,16 @@ The full ASCII preview (state `browse + project selected`) lives in
   through the shared `<Loading>` / `<ErrorView>` components (see
   [`loading.tsx`](./loading.tsx)).
 
+## Descriptive metadata
+
+Press `4` in the tabs view to inspect `project.json`, then `e` to edit display
+name and description. The server validates the capsule and preserves identity,
+creation timestamp and other author fields. The editor uses the captured mtime;
+a conflict requires reloading before saving. This changes descriptive metadata;
+credentials and execution policy remain on the host. The equivalent CLI is
+`projects read-metadata <name>` followed by
+`projects update-metadata <name> --file <patch.json> --expected-mtime <mtime>`.
+
 ## Source map
 
 | File | Responsibility |

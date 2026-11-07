@@ -2,7 +2,7 @@
 
 exports[`ProjectTabs renders the active PROJECT.md tab with a markdown preview 1`] = `
 "
-  ▸ PROJECT.md     policy.json     journal
+  ▸ PROJECT.md     policy.json     journal     project.json
 
 ────────────────────────────────────────────────────────────────────────────────
 
@@ -23,12 +23,12 @@ exports[`ProjectTabs renders the active PROJECT.md tab with a markdown preview 1
 
 
 
-e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
+e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata"
 `;
 
 exports[`ProjectTabs renders the policy.json tab with a JSON code block 1`] = `
 "
-    PROJECT.md   ▸ policy.json     journal
+    PROJECT.md   ▸ policy.json     journal     project.json
 
 ────────────────────────────────────────────────────────────────────────────────
 
@@ -49,12 +49,12 @@ exports[`ProjectTabs renders the policy.json tab with a JSON code block 1`] = `
 
 
 
-e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
+e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata"
 `;
 
 exports[`ProjectTabs renders the journal tab reusing the journal payload 1`] = `
 "
-    PROJECT.md     policy.json   ▸ journal
+    PROJECT.md     policy.json   ▸ journal     project.json
 
 ────────────────────────────────────────────────────────────────────────────────
 
@@ -75,5 +75,5 @@ Alternative Positronic · 1 entries
 
 
 
-e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
+e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata"
 `;

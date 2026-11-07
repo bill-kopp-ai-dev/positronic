@@ -46,6 +46,13 @@ export const ProjectConfig = Schema.Struct({
 })
 export interface ProjectConfig extends Schema.Schema.Type<typeof ProjectConfig> {}
 
+/** Only descriptive metadata is editable; host authority is never capsule metadata. */
+export const ProjectMetadata = Schema.Struct({
+  displayName: Schema.optional(ProjectConfig.fields.displayName),
+  description: Schema.optional(Schema.Union([Schema.String, Schema.Null])),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export interface ProjectMetadata extends Schema.Schema.Type<typeof ProjectMetadata> {}
+
 export const ProjectPolicy = Schema.Struct({
   schemaVersion: Schema.optional(Schema.Literal(1)),
   trust: Schema.optional(Schema.Literals(["full", "minimal", "default"])),
@@ -277,12 +284,23 @@ export const createCapsule = Effect.fn("Projects.createCapsule")(function* (inpu
   }
 
   yield* fs.ensureDir(join(projectRoot, ".positronic"))
-  yield* fs.writeWithDirs(join(projectRoot, ".positronic", "project.json"), JSON.stringify(config, null, 2) + "\n", 0o600)
+  yield* fs.writeWithDirs(
+    join(projectRoot, ".positronic", "project.json"),
+    JSON.stringify(config, null, 2) + "\n",
+    0o600,
+  )
   yield* fs.writeWithDirs(join(projectRoot, ".positronic", "PROJECT.md"), instructions, 0o600)
-  yield* fs.writeWithDirs(join(projectRoot, ".positronic", "policy.json"), JSON.stringify(policy, null, 2) + "\n", 0o600)
+  yield* fs.writeWithDirs(
+    join(projectRoot, ".positronic", "policy.json"),
+    JSON.stringify(policy, null, 2) + "\n",
+    0o600,
+  )
   // Cloned repositories may already provide either canonical or upstream
   // lowercase instructions. Preserve them; seed only a missing local file.
-  if (!(yield* fs.existsSafe(join(projectRoot, "AGENTS.md"))) && !(yield* fs.existsSafe(join(projectRoot, "agents.md")))) {
+  if (
+    !(yield* fs.existsSafe(join(projectRoot, "AGENTS.md"))) &&
+    !(yield* fs.existsSafe(join(projectRoot, "agents.md")))
+  ) {
     const agents = yield* Effect.tryPromise({
       try: () => loadProjectTemplate("AGENTS.template.md", substitutions),
       catch: (cause) =>

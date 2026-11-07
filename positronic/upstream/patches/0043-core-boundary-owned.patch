@@ -2369,10 +2369,10 @@ index 0000000000000000000000000000000000000000..48233c96a7a20407c1ebf6c083c7fb05
 +}
 diff --git a/packages/positronic-projects/src/capsule.ts b/packages/positronic-projects/src/capsule.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0405bbdb2e8f4f029c954c519b34aa0115c14b3e
+index 0000000000000000000000000000000000000000..0a2939674c4e7d885533ac018903877f1b816404
 --- /dev/null
 +++ b/packages/positronic-projects/src/capsule.ts
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,409 @@
 +import { mkdir, writeFile, rename } from "node:fs/promises"
 +import { basename, dirname, join, resolve } from "node:path"
 +import { existsSync, statSync } from "node:fs"
@@ -2420,6 +2420,13 @@ index 0000000000000000000000000000000000000000..0405bbdb2e8f4f029c954c519b34aa01
 +  description: Schema.optional(Schema.String),
 +})
 +export interface ProjectConfig extends Schema.Schema.Type<typeof ProjectConfig> {}
++
++/** Only descriptive metadata is editable; host authority is never capsule metadata. */
++export const ProjectMetadata = Schema.Struct({
++  displayName: Schema.optional(ProjectConfig.fields.displayName),
++  description: Schema.optional(Schema.Union([Schema.String, Schema.Null])),
++}).annotate({ parseOptions: { onExcessProperty: "error" } })
++export interface ProjectMetadata extends Schema.Schema.Type<typeof ProjectMetadata> {}
 +
 +export const ProjectPolicy = Schema.Struct({
 +  schemaVersion: Schema.optional(Schema.Literal(1)),
@@ -2652,12 +2659,23 @@ index 0000000000000000000000000000000000000000..0405bbdb2e8f4f029c954c519b34aa01
 +  }
 +
 +  yield* fs.ensureDir(join(projectRoot, ".positronic"))
-+  yield* fs.writeWithDirs(join(projectRoot, ".positronic", "project.json"), JSON.stringify(config, null, 2) + "\n", 0o600)
++  yield* fs.writeWithDirs(
++    join(projectRoot, ".positronic", "project.json"),
++    JSON.stringify(config, null, 2) + "\n",
++    0o600,
++  )
 +  yield* fs.writeWithDirs(join(projectRoot, ".positronic", "PROJECT.md"), instructions, 0o600)
-+  yield* fs.writeWithDirs(join(projectRoot, ".positronic", "policy.json"), JSON.stringify(policy, null, 2) + "\n", 0o600)
++  yield* fs.writeWithDirs(
++    join(projectRoot, ".positronic", "policy.json"),
++    JSON.stringify(policy, null, 2) + "\n",
++    0o600,
++  )
 +  // Cloned repositories may already provide either canonical or upstream
 +  // lowercase instructions. Preserve them; seed only a missing local file.
-+  if (!(yield* fs.existsSafe(join(projectRoot, "AGENTS.md"))) && !(yield* fs.existsSafe(join(projectRoot, "agents.md")))) {
++  if (
++    !(yield* fs.existsSafe(join(projectRoot, "AGENTS.md"))) &&
++    !(yield* fs.existsSafe(join(projectRoot, "agents.md")))
++  ) {
 +    const agents = yield* Effect.tryPromise({
 +      try: () => loadProjectTemplate("AGENTS.template.md", substitutions),
 +      catch: (cause) =>
@@ -3694,13 +3712,14 @@ index 0000000000000000000000000000000000000000..fcbdaab29fcc1dfa02ae58a90ee2c9da
 +export * as Paths from "./paths"
 diff --git a/packages/positronic-projects/src/registry.ts b/packages/positronic-projects/src/registry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd73d9565ee
+index 0000000000000000000000000000000000000000..615cf1d779bc673762216d3a0470d6bf4ffe45fa
 --- /dev/null
 +++ b/packages/positronic-projects/src/registry.ts
-@@ -0,0 +1,1236 @@
-+import { Effect, Layer, Schema, Context } from "effect"
+@@ -0,0 +1,1302 @@
++import { Effect, Layer, Schema, Context, Semaphore } from "effect"
 +import { resolve, join, relative, sep, isAbsolute, dirname, basename } from "node:path"
 +import { lstat, realpath, rename, writeFile as fsWriteFile } from "node:fs/promises"
++import { isDeepStrictEqual } from "node:util"
 +import { FSUtil } from "@positronic/opencode-core/fs-util"
 +import * as Capsule from "./capsule"
 +import * as Clone from "./clone"
@@ -3770,6 +3789,9 @@ index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd7
 +export type TreeResult = Tree.TreeResponse
 +export type TreeOptions = Tree.WalkOptions
 +export type FileResponse = Tree.FileResponse
++
++// Serialize CAS admissions across registry instances in this server process.
++const fileWrites = Semaphore.makeUnsafe(1)
 +
 +export class RegistryError extends Schema.TaggedErrorClass<RegistryError>()("ProjectRegistryError", {
 +  reason: Schema.Literals(["outside-root", "already-exists", "not-found", "io"]),
@@ -3843,7 +3865,11 @@ index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd7
 +   * @example const orphans = yield* registry.orphans()
 +   * @adr 0007
 +   */
-+  readonly orphans: () => Effect.Effect<readonly { projectRoot: string; issue: string }[], RegistryErrorOrFs, Requirements>
++  readonly orphans: () => Effect.Effect<
++    readonly { projectRoot: string; issue: string }[],
++    RegistryErrorOrFs,
++    Requirements
++  >
 +  /**
 +   * Resolves a project name, key, or absolute path and returns its capsule summary.
 +   *
@@ -3995,6 +4021,10 @@ index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd7
 +    projectKeyOrName: string,
 +    instructions: string,
 +  ) => Effect.Effect<void, RegistryErrorOrFs, Requirements>
++  readonly updateMetadata: (
++    projectKeyOrName: string,
++    input: { metadata: Capsule.ProjectMetadata; expectedMtime: number },
++  ) => Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements>
 +  readonly updatePolicy: (
 +    projectKeyOrName: string,
 +    policy: Capsule.ProjectPolicy,
@@ -4039,7 +4069,10 @@ index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd7
 +  /**
 +   * Writes a single file under the project root. Compares
 +   * `expectedMtime` before the atomic rename and surfaces a 409
-+   * conflict when the file changed in the meantime.
++   * conflict when the file changed in the meantime. Structured project.json
++   * edits validate the capsule and permit only displayName/description changes,
++   * preserving identity, timestamps and author fields. CAS writers in the same
++   * server process are serialized; external editors do not share that lock.
 +   *
 +   * @capability experimental.positronic.project.file.write
 +   * @invoker operator, agent
@@ -4127,7 +4160,9 @@ index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd7
 +  orphans(): Effect.Effect<readonly { projectRoot: string; issue: string }[], RegistryErrorOrFs, Requirements> {
 +    return this.list().pipe(
 +      Effect.map((items) =>
-+        items.flatMap((item) => (item.issue !== undefined ? [{ projectRoot: item.projectRoot, issue: item.issue }] : [])),
++        items.flatMap((item) =>
++          item.issue !== undefined ? [{ projectRoot: item.projectRoot, issue: item.issue }] : [],
++        ),
 +      ),
 +    )
 +  }
@@ -4392,11 +4427,19 @@ index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd7
 +        try: async () => {
 +          const stat = await lstat(projectRoot)
 +          if (stat.isSymbolicLink()) {
-+            throw new RegistryError({ reason: "outside-root", path: projectRoot, message: "symlink paths are rejected" })
++            throw new RegistryError({
++              reason: "outside-root",
++              path: projectRoot,
++              message: "symlink paths are rejected",
++            })
 +          }
 +          const [root, target] = await Promise.all([realpath(projectsRoot), realpath(projectRoot)])
 +          if (!Paths.isDirectChild(root, target)) {
-+            throw new RegistryError({ reason: "outside-root", path: projectRoot, message: "path is outside project root" })
++            throw new RegistryError({
++              reason: "outside-root",
++              path: projectRoot,
++              message: "path is outside project root",
++            })
 +          }
 +          return target
 +        },
@@ -4772,6 +4815,29 @@ index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd7
 +    })
 +  }
 +
++  updateMetadata(
++    projectKeyOrName: string,
++    input: { metadata: Capsule.ProjectMetadata; expectedMtime: number },
++  ): Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements> {
++    const self = this
++    return Effect.gen(function* () {
++      const metadata = yield* Schema.decodeUnknownEffect(Capsule.ProjectMetadata)(input.metadata).pipe(
++        Effect.mapError((cause) => ioError(projectKeyOrName, cause)),
++      )
++      const file = yield* self.readFile(projectKeyOrName, ".positronic/project.json")
++      const current = yield* Schema.decodeUnknownEffect(
++        Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
++      )(file.content).pipe(Effect.mapError((cause) => ioError(projectKeyOrName, cause)))
++      const next = { ...current, ...metadata }
++      if (metadata.description === null) delete next.description
++      return yield* self.writeFile(projectKeyOrName, {
++        relpath: ".positronic/project.json",
++        content: JSON.stringify(next, null, 2) + "\n",
++        expectedMtime: input.expectedMtime,
++      })
++    })
++  }
++
 +  writeFile(
 +    projectKeyOrName: string,
 +    input: { relpath: string; content: string; expectedMtime: number },
@@ -4813,6 +4879,24 @@ index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd7
 +          return yield* new RegistryError({ reason: "io", path: absolute, message: invalidPattern.message })
 +        }
 +        yield* Capsule.updatePolicy({ projectRoot, policy }).pipe(Effect.mapError((cause) => ioError(absolute, cause)))
++      } else if (safeRel === ".positronic/project.json") {
++        const record = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
++        const current = yield* self.readFile(projectKeyOrName, safeRel)
++        const before = yield* Schema.decodeUnknownEffect(record)(current.content).pipe(
++          Effect.mapError((cause) => ioError(absolute, cause)),
++        )
++        const next = yield* Schema.decodeUnknownEffect(record)(input.content).pipe(
++          Effect.mapError((cause) => ioError(absolute, cause)),
++        )
++        yield* Schema.decodeUnknownEffect(Capsule.ProjectConfig)(next).pipe(
++          Effect.mapError((cause) => ioError(absolute, cause)),
++        )
++        const protectedFields = (value: Record<string, unknown>) =>
++          Object.fromEntries(Object.entries(value).filter(([key]) => key !== "displayName" && key !== "description"))
++        if (!isDeepStrictEqual(protectedFields(before), protectedFields(next))) {
++          return yield* ioError(absolute, "only displayName and description may be edited")
++        }
++        yield* self.writeRegularFileAtomically(absolute, input.content)
 +      } else {
 +        yield* self.writeRegularFileAtomically(absolute, input.content)
 +      }
@@ -4826,7 +4910,7 @@ index 0000000000000000000000000000000000000000..195b13faf7d4d57eecf6b5edf7398cd7
 +        size: Number(finalStat.size),
 +        mtime: Number(finalStat.mtimeMs),
 +      } satisfies FileResponse
-+    })
++    }).pipe(fileWrites.withPermits(1))
 +  }
 +
 +  private existingRegularFile(
@@ -6788,10 +6872,10 @@ index 0000000000000000000000000000000000000000..d05e09aae11dcc09d37a2cea1df19b08
 +})
 diff --git a/packages/positronic-projects/test/registry.test.ts b/packages/positronic-projects/test/registry.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..53274ef5e984274e505a3af33ea13b3690769fc7
+index 0000000000000000000000000000000000000000..84c1b809b04e1007cf6b9cd2c3d0b999f8d3f762
 --- /dev/null
 +++ b/packages/positronic-projects/test/registry.test.ts
-@@ -0,0 +1,483 @@
+@@ -0,0 +1,552 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
 +import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises"
@@ -6823,6 +6907,77 @@ index 0000000000000000000000000000000000000000..53274ef5e984274e505a3af33ea13b36
 +  Effect.runPromise(effect.pipe(Effect.provide(fsLayer)))
 +
 +describe("registry", () => {
++  test("metadata edits preserve author fields, reject host settings and serialize stale CAS writes", async () => {
++    const env = await setup()
++    try {
++      const registry = new RegistryImpl(env.paths)
++      const project = await run(registry.create({ name: "metadata", git: { enabled: false } }))
++      const filename = join(project.projectRoot, ".positronic", "project.json")
++      const original = JSON.parse(await readFile(filename, "utf8"))
++      await writeFile(filename, JSON.stringify({ ...original, authorNotes: { keep: "unchanged" } }))
++      const before = await run(registry.readFile(project.name, ".positronic/project.json"))
++      const results = await Promise.allSettled([
++        run(
++          registry.updateMetadata(project.name, {
++            metadata: { displayName: "Confirmed title", description: "Confirmed purpose" },
++            expectedMtime: before.mtime,
++          }),
++        ),
++        run(
++          new RegistryImpl(env.paths).updateMetadata(project.name, {
++            metadata: { displayName: "Concurrent title" },
++            expectedMtime: before.mtime,
++          }),
++        ),
++      ])
++      expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
++      expect(results.filter((result) => result.status === "rejected")).toHaveLength(1)
++      const current = await run(registry.readFile(project.name, ".positronic/project.json"))
++      expect(JSON.parse(current.content)).toMatchObject({
++        schemaVersion: original.schemaVersion,
++        createdAt: original.createdAt,
++        authorNotes: { keep: "unchanged" },
++      })
++      const invalid = { displayName: "Allowed", authProfile: "unauthorized" }
++      expect(
++        (
++          await run(
++            registry
++              .updateMetadata(project.name, {
++                metadata: invalid,
++                expectedMtime: current.mtime,
++              })
++              .pipe(Effect.exit),
++          )
++        )._tag,
++      ).toBe("Failure")
++      expect(
++        (
++          await run(
++            registry
++              .writeFile(project.name, {
++                relpath: ".positronic/project.json",
++                expectedMtime: current.mtime,
++                content: JSON.stringify({ ...JSON.parse(current.content), createdAt: 0, authProfile: "unauthorized" }),
++              })
++              .pipe(Effect.exit),
++          )
++        )._tag,
++      ).toBe("Failure")
++      expect((await run(registry.readFile(project.name, ".positronic/project.json"))).content).toBe(current.content)
++      const cleared = await run(
++        registry.updateMetadata(project.name, {
++          metadata: { description: null },
++          expectedMtime: current.mtime,
++        }),
++      )
++      expect(JSON.parse(cleared.content)).not.toHaveProperty("description")
++      expect((await run(registry.info(project.name))).projectKey).toBe(project.projectKey)
++    } finally {
++      await rm(env.root, { recursive: true, force: true })
++    }
++  })
++
 +  test.each(["runtime", "lancador-dev"])("%s cria em HOME/Projects sem duplicacao", async (mode) => {
 +    const home = await mkdtemp(join(tmpdir(), "positronic-default-home-"))
 +    try {
@@ -6871,9 +7026,7 @@ index 0000000000000000000000000000000000000000..53274ef5e984274e505a3af33ea13b36
 +    const broken = join(projectsRoot, "broken")
 +    await mkdir(broken)
 +
-+    expect(await run(registry.orphans())).toEqual([
-+      { projectRoot: broken, issue: expect.any(String) },
-+    ])
++    expect(await run(registry.orphans())).toEqual([{ projectRoot: broken, issue: expect.any(String) }])
 +  })
 +
 +  test("analyzeClone() confines existing paths and preserves fallback for missing registry children", async () => {

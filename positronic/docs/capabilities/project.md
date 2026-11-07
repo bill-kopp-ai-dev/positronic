@@ -141,7 +141,7 @@ const file = yield* registry.readFile("demo", "README.md")
 
 ## `experimental.positronic.project.file.write`
 
-Writes a single file under the project root. Compares `expectedMtime` before the atomic rename and surfaces a 409 conflict when the file changed in the meantime.
+Writes a single file under the project root. Compares `expectedMtime` before the atomic rename and surfaces a 409 conflict when the file changed in the meantime. Structured project.json edits validate the capsule and permit only displayName/description changes, preserving identity, timestamps and author fields. CAS writers in the same server process are serialized; external editors do not share that lock.
 
 - **Quem invoca:** `operator`, `agent`
 - **Schema de input:** `{ projectKeyOrName: string, input: { relpath: string, content: string, expectedMtime: number } }`

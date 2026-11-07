@@ -38,6 +38,18 @@ qualificação progressivas estão registradas no [plano de grants](../plans/POS
 - **Deciders:** operador + agente
 - **Companions:** positronic-dev [ADR 0007](https://github.com/bill-kopp-ai-dev/positronic-dev/blob/main/positronic/docs/decisions/0007-project-identity.md) (referência), [ADR 0008](https://github.com/bill-kopp-ai-dev/positronic-dev/blob/main/positronic/docs/decisions/0008-storage-partition.md), [ADR 0010](https://github.com/bill-kopp-ai-dev/positronic-dev/blob/main/positronic/docs/decisions/0010-journal-location.md); ADR 0005 (próprio, projeto + storage partition)
 
+## Adapter de metadados descritivos — 2026-11-07
+
+`projects read-metadata` retorna conteúdo e mtime; `projects update-metadata`
+aceita patch estrito de `displayName`/`description` com `expectedMtime`.
+`description: null` remove somente a descrição. O adapter preserva os demais
+campos. A rota de arquivos existente valida `project.json`, protege versão,
+createdAt e campos autorais e permite a mesma edição no Navigator (aba
+`project.json`, tecla 4). Não há mudança no schema v1 da cápsula nem na API
+HTTP. Escritas CAS são serializadas entre instâncias do registry no mesmo
+processo; editores externos e outros processos não participam do semáforo.
+Metadados técnicos e diagnóstico de capacidades continuam no plano ativo.
+
 ## Context
 
 O OS agent precisa manter uma noção de "projeto ativo" e permitir que o

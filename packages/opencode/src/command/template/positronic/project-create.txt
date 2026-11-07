@@ -44,9 +44,9 @@ skipped; it is read-only and makes no implied changes to the project.
 
 The git init step runs as part of Fase A and is **fail-open**: if
 `git` is missing from `PATH` or any step fails, the project is
-still created and `summary.git` reports `false`. Do not retry, do
-not surface an error to the operator — Fase B will offer to fix
-the git state through the `project-bootstrap` skill when relevant.
+still created and `summary.git` reports `false`. Report Git as not ready
+without treating registration as failed. Do not retry automatically; Fase B
+may offer the idempotent Git adapter when relevant.
 
 **Phase B (interactive, default).** Unless `--skip-bootstrap` was set,
 hand off to the `project-bootstrap` skill shipped at the bottom of
@@ -59,8 +59,7 @@ block completion. Use the adapters listed in the skill
 (`projects update-instructions`, `projects update-policy`, and
 `skill create --scope local`) to
 persist each answer. Never write directly to
-`<projectRoot>/.positronic/*` (except the narrow project-metadata
-exception documented in the skill) and never invoke `/goal`,
+`<projectRoot>/.positronic/*` and never invoke `/goal`,
 `/schedule`, `/journal`, or `/memory` from this flow.
 
 When `<name>` is absent, the skill drives Phase A from its first

@@ -29,6 +29,77 @@ const run = <A, E>(effect: Effect.Effect<A, E, FSUtil.Service>): Promise<A> =>
   Effect.runPromise(effect.pipe(Effect.provide(fsLayer)))
 
 describe("registry", () => {
+  test("metadata edits preserve author fields, reject host settings and serialize stale CAS writes", async () => {
+    const env = await setup()
+    try {
+      const registry = new RegistryImpl(env.paths)
+      const project = await run(registry.create({ name: "metadata", git: { enabled: false } }))
+      const filename = join(project.projectRoot, ".positronic", "project.json")
+      const original = JSON.parse(await readFile(filename, "utf8"))
+      await writeFile(filename, JSON.stringify({ ...original, authorNotes: { keep: "unchanged" } }))
+      const before = await run(registry.readFile(project.name, ".positronic/project.json"))
+      const results = await Promise.allSettled([
+        run(
+          registry.updateMetadata(project.name, {
+            metadata: { displayName: "Confirmed title", description: "Confirmed purpose" },
+            expectedMtime: before.mtime,
+          }),
+        ),
+        run(
+          new RegistryImpl(env.paths).updateMetadata(project.name, {
+            metadata: { displayName: "Concurrent title" },
+            expectedMtime: before.mtime,
+          }),
+        ),
+      ])
+      expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
+      expect(results.filter((result) => result.status === "rejected")).toHaveLength(1)
+      const current = await run(registry.readFile(project.name, ".positronic/project.json"))
+      expect(JSON.parse(current.content)).toMatchObject({
+        schemaVersion: original.schemaVersion,
+        createdAt: original.createdAt,
+        authorNotes: { keep: "unchanged" },
+      })
+      const invalid = { displayName: "Allowed", authProfile: "unauthorized" }
+      expect(
+        (
+          await run(
+            registry
+              .updateMetadata(project.name, {
+                metadata: invalid,
+                expectedMtime: current.mtime,
+              })
+              .pipe(Effect.exit),
+          )
+        )._tag,
+      ).toBe("Failure")
+      expect(
+        (
+          await run(
+            registry
+              .writeFile(project.name, {
+                relpath: ".positronic/project.json",
+                expectedMtime: current.mtime,
+                content: JSON.stringify({ ...JSON.parse(current.content), createdAt: 0, authProfile: "unauthorized" }),
+              })
+              .pipe(Effect.exit),
+          )
+        )._tag,
+      ).toBe("Failure")
+      expect((await run(registry.readFile(project.name, ".positronic/project.json"))).content).toBe(current.content)
+      const cleared = await run(
+        registry.updateMetadata(project.name, {
+          metadata: { description: null },
+          expectedMtime: current.mtime,
+        }),
+      )
+      expect(JSON.parse(cleared.content)).not.toHaveProperty("description")
+      expect((await run(registry.info(project.name))).projectKey).toBe(project.projectKey)
+    } finally {
+      await rm(env.root, { recursive: true, force: true })
+    }
+  })
+
   test.each(["runtime", "lancador-dev"])("%s cria em HOME/Projects sem duplicacao", async (mode) => {
     const home = await mkdtemp(join(tmpdir(), "positronic-default-home-"))
     try {
@@ -77,9 +148,7 @@ describe("registry", () => {
     const broken = join(projectsRoot, "broken")
     await mkdir(broken)
 
-    expect(await run(registry.orphans())).toEqual([
-      { projectRoot: broken, issue: expect.any(String) },
-    ])
+    expect(await run(registry.orphans())).toEqual([{ projectRoot: broken, issue: expect.any(String) }])
   })
 
   test("analyzeClone() confines existing paths and preserves fallback for missing registry children", async () => {

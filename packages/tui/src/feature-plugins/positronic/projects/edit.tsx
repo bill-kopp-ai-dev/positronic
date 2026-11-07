@@ -7,7 +7,7 @@ import type { FileResponse, ProjectSummary } from "./types"
 import { Card, StatusBadge } from "./chrome"
 
 export type EditorTarget =
-  | { readonly _tag: "structured"; readonly kind: "instructions" | "policy" }
+  | { readonly _tag: "structured"; readonly kind: "instructions" | "policy" | "metadata" }
   | { readonly _tag: "arbitrary"; readonly relpath: string }
 
 /**
@@ -57,9 +57,8 @@ export function EditArbitrary(props: EditArbitraryProps) {
       <Show when={props.status._tag === "loading"}>
         <Card api={props.api} tone="muted" title="$EDITOR">
           <text fg={props.api.theme.current.text}>
-            waiting for editor exit{props.status._tag === "loading" && props.status.tmpfile
-              ? ` on ${props.status.tmpfile}`
-              : ""}
+            waiting for editor exit
+            {props.status._tag === "loading" && props.status.tmpfile ? ` on ${props.status.tmpfile}` : ""}
           </text>
           <text fg={props.api.theme.current.textMuted}>{EDITOR_HINTS}</text>
           <text fg={props.api.theme.current.textMuted}>{EDITOR_ACTIONS}</text>
@@ -73,13 +72,18 @@ export function EditArbitrary(props: EditArbitraryProps) {
 export type EditStructuredProps = {
   api: TuiPluginApi
   projectKey: string
-  target: "instructions" | "policy"
+  target: "instructions" | "policy" | "metadata"
   summary: ProjectSummary
   status: EditStatus
 }
 
 export function EditStructured(props: EditStructuredProps) {
-  const label = props.target === "instructions" ? ".positronic/PROJECT.md" : ".positronic/policy.json"
+  const label =
+    props.target === "instructions"
+      ? ".positronic/PROJECT.md"
+      : props.target === "metadata"
+        ? ".positronic/project.json"
+        : ".positronic/policy.json"
   return (
     <box data-testid="edit-structured" flexGrow={1} minHeight={0} flexDirection="column">
       <Card api={props.api} tone="info" title="Edit capsule">
@@ -90,9 +94,8 @@ export function EditStructured(props: EditStructuredProps) {
       <Show when={props.status._tag === "loading"}>
         <Card api={props.api} tone="muted" title="$EDITOR">
           <text fg={props.api.theme.current.text}>
-            waiting for editor exit{props.status._tag === "loading" && props.status.tmpfile
-              ? ` on ${props.status.tmpfile}`
-              : ""}
+            waiting for editor exit
+            {props.status._tag === "loading" && props.status.tmpfile ? ` on ${props.status.tmpfile}` : ""}
           </text>
           <text fg={props.api.theme.current.textMuted}>{EDITOR_HINTS}</text>
           <text fg={props.api.theme.current.textMuted}>{EDITOR_ACTIONS}</text>

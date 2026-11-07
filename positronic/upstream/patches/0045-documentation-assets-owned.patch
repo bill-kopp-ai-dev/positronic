@@ -1483,10 +1483,10 @@ index 0000000000000000000000000000000000000000..242e60f665743ed7320f34b2a2e8e8dc
 +  exact `expectedRevision` after reconciling conflicts.
 diff --git a/packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md b/packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..682c4aff092eaabba434d8d9e556fb6d88eaae50
+index 0000000000000000000000000000000000000000..042a76c301d9a20ad09ef9e80c7ac5e427297c7d
 --- /dev/null
 +++ b/packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md
-@@ -0,0 +1,383 @@
+@@ -0,0 +1,389 @@
 +---
 +name: project-bootstrap
 +description: Configure a new or freshly cloned Positronic R&D project through a short, adaptive conversation and persist the confirmed project brief, success criteria, constraints, working practices, and permissions.
@@ -1517,6 +1517,7 @@ index 0000000000000000000000000000000000000000..682c4aff092eaabba434d8d9e556fb6d
 +| `experimental.positronic.project.create` | `projects create <name> ... --format json` | Create a fresh project capsule. |
 +| `experimental.positronic.project.clone.analyze` | `projects clone-analyze <keyOrName> --format json` | Read-only introspection of a freshly cloned tree (used only on `/projects-clone`). |
 +| `runtime_capabilities` | native runtime tool | Read the host's current VCS and image grants and effective session permissions for one registered project. |
++| Project metadata | `projects read-metadata <keyOrName>` then `projects update-metadata <keyOrName> --file <path> --expected-mtime <mtime>` | Read JSON content/mtime, then atomically patch confirmed display name/description. |
 +| `experimental.positronic.project.instructions.update` | `projects update-instructions <keyOrName> --file <path>` | Rewrite `PROJECT.md` atomically. |
 +| `experimental.positronic.project.policy.update` | `projects update-policy <keyOrName> --file <path>` | Validate and rewrite `policy.json`. |
 +| `experimental.positronic.project.git.init` | `projects git-init <keyOrName> ...` | Idempotent `.git/` initialization. |
@@ -1526,8 +1527,7 @@ index 0000000000000000000000000000000000000000..682c4aff092eaabba434d8d9e556fb6d
 +mode-0600 input file in a temporary directory, pass it with `--file` (or
 +`--gitignore-file`), and remove the temporary directory after the command.
 +Never interpolate operator content into shell syntax. These input files are
-+not project state; use adapters for the capsule files except the narrow
-+`project.json` metadata exception below.
++not project state; use adapters for all capsule files.
 +
 +A remote-only agent may bootstrap an existing capsule through the HTTP
 +project info and file routes under `/experimental/positronic/...`. Creation,
@@ -1536,7 +1536,8 @@ index 0000000000000000000000000000000000000000..682c4aff092eaabba434d8d9e556fb6d
 +Prefer `$POSITRONIC_URL`; otherwise use
 +an explicitly configured server URL. Reuse the authorization used for
 +`GET /api/health`, send JSON bodies, and surface any 4xx error verbatim.
-+The current HTTP surface writes `PROJECT.md` and `policy.json` through
++The current HTTP surface writes `PROJECT.md`, `policy.json`, and descriptive
++`project.json` fields through
 +`POST /experimental/positronic/projects/:keyOrName/file`. First read each
 +file with `GET` on the same route and `?path=<encoded-relative-path>`, then
 +send `{path, content, expectedMtime: <read-response.mtime>}` in the POST body.
@@ -1638,7 +1639,8 @@ index 0000000000000000000000000000000000000000..682c4aff092eaabba434d8d9e556fb6d
 +After resolving or creating the project, call `runtime_capabilities` with
 +`{ project: <project name>, refresh: true }` when the native tool is available.
 +Do this for both create and clone, even when `--skip-bootstrap` skips the
-+conversation. Summarize the returned VCS repositories/refs, image recipes, and
++conversation. Reuse a diagnostic already obtained this turn unless configuration
++has changed. Summarize the returned VCS repositories/refs, image recipes, and
 +effective permission states. This is the authoritative current grant view; do
 +not infer grants from `PROJECT.md`, the clone URL, GitHub owner, or trust.
 +
@@ -1793,12 +1795,16 @@ index 0000000000000000000000000000000000000000..682c4aff092eaabba434d8d9e556fb6d
 +Persistence mapping:
 +
 +- **Display name:** limit it to 256 characters. Update
-+  `project.json.displayName` and the leading `PROJECT.md` heading to the
-+  same confirmed value. The instructions adapter only changes `PROJECT.md`.
++  `project.json.displayName` using the metadata adapter and the leading
++  `PROJECT.md` heading using the instructions adapter to the same confirmed value.
 +- **Description:** update `project.json.description` and mirror it in
-+  `## Purpose and intended outcome`. There is no metadata adapter yet. For
-+  these two confirmed metadata fields only, read and rewrite `project.json`
-+  as valid JSON while preserving every other key.
++  `## Purpose and intended outcome`. Read metadata first to capture `mtime`,
++  then pass a JSON patch containing only `displayName` and/or `description`
++  to `update-metadata --expected-mtime`. Use `description: null` only to remove
++  a confirmed description. A conflict requires rereading and merging before
++  retrying. Other fields, identity, and timestamps remain protected. The HTTP
++  file adapter accepts the full preserved document with the same mtime check;
++  only display name and description may change.
 +- **Trust:** call `experimental.positronic.project.policy.update` with the
 +  confirmed policy (`{ trust, default?, rules?, sensitivePaths? }`). The
 +  adapter re-validates `sensitivePaths` patterns and rejects traversal
@@ -1836,7 +1842,7 @@ index 0000000000000000000000000000000000000000..682c4aff092eaabba434d8d9e556fb6d
 +## Boundaries
 +
 +- **Never** write directly to `<projectRoot>/.positronic/*` with a generic
-+  write tool except for the two confirmed `project.json` metadata fields above.
++  write tool. Use the metadata adapter for display name and description.
 +  Use
 +  `experimental.positronic.project.instructions.update`,
 +  `experimental.positronic.project.policy.update`, and
@@ -2121,10 +2127,10 @@ index 0000000000000000000000000000000000000000..a53ce08a6387581c03cce1162d158ec3
 +  workshop is the operator-directed surface.
 diff --git a/packages/tui/src/feature-plugins/positronic/projects/README.md b/packages/tui/src/feature-plugins/positronic/projects/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..9bcd1382c98adf2974ba95b14287c4f485e15115
+index 0000000000000000000000000000000000000000..97af9386dd4290684e7c19df174bb40ca4226b79
 --- /dev/null
 +++ b/packages/tui/src/feature-plugins/positronic/projects/README.md
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,240 @@
 +# Positronic Projects TUI
 +
 +The Projects Navigator is a split-pane TUI for managing Positronic
@@ -2190,6 +2196,16 @@ index 0000000000000000000000000000000000000000..9bcd1382c98adf2974ba95b14287c4f4
 +- **Loading and error states** — every async resource is rendered
 +  through the shared `<Loading>` / `<ErrorView>` components (see
 +  [`loading.tsx`](./loading.tsx)).
++
++## Descriptive metadata
++
++Press `4` in the tabs view to inspect `project.json`, then `e` to edit display
++name and description. The server validates the capsule and preserves identity,
++creation timestamp and other author fields. The editor uses the captured mtime;
++a conflict requires reloading before saving. This changes descriptive metadata;
++credentials and execution policy remain on the host. The equivalent CLI is
++`projects read-metadata <name>` followed by
++`projects update-metadata <name> --file <patch.json> --expected-mtime <mtime>`.
 +
 +## Source map
 +

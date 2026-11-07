@@ -59,12 +59,10 @@ const ALL_KEYS: ReadonlyArray<Key> = [
   { keystroke: "1", label: "1", action: "tab1" },
   { keystroke: "2", label: "2", action: "tab2" },
   { keystroke: "3", label: "3", action: "tab3" },
+  { keystroke: "4", label: "4", action: "tab4" },
 ]
 
-function findBinding(
-  keystroke: string,
-  mode: "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete",
-) {
+function findBinding(keystroke: string, mode: "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete") {
   return projectsBindings(mode).find((b) => b.key === keystroke || b.key.split(",").includes(keystroke))
 }
 
@@ -99,7 +97,7 @@ describe("footer keymap strings match the layout's footer() output", () => {
   })
 
   test("tabs footer advertises tab-switch keys", () => {
-    expect(TABS_FOOTER).toContain("1/2/3 switch")
+    expect(TABS_FOOTER).toContain("1/2/3/4 switch")
     expect(TABS_FOOTER).toContain("e edit")
     expect(TABS_FOOTER).toContain("h back")
     expect(TABS_FOOTER).toContain("q close")
@@ -142,6 +140,7 @@ const ACTION_MODE: Record<string, "browse" | "filter" | "tabs" | "confirm-close"
   tab1: "tabs",
   tab2: "tabs",
   tab3: "tabs",
+  tab4: "tabs",
   // confirm-close-mode keys
   confirmClose: "confirm-close",
   // confirm-delete-mode keys
@@ -176,21 +175,15 @@ describe("keystrokes are unambiguous across the active modes", () => {
   test("tabs-mode bindings do not collide with browse-mode keys (excluding shared modals)", () => {
     // 1/2/3 and e are only meaningful in `tabs`; q is shared with the
     // route-level "close" — both are intentional.
-    const tabsKeys = new Set(
-      projectsBindings("tabs").flatMap((b) => b.key.split(",").map((k) => k.trim())),
-    )
+    const tabsKeys = new Set(projectsBindings("tabs").flatMap((b) => b.key.split(",").map((k) => k.trim())))
     for (const k of ["1", "2", "3", "e"]) {
       expect(tabsKeys.has(k)).toBe(true)
     }
   })
 
   test("filter mode keys are a strict subset of well-known modal-only keys", () => {
-    const browseKeys = new Set(
-      projectsBindings("browse").flatMap((b) => b.key.split(",").map((k) => k.trim())),
-    )
-    const filterKeys = new Set(
-      projectsBindings("filter").flatMap((b) => b.key.split(",").map((k) => k.trim())),
-    )
+    const browseKeys = new Set(projectsBindings("browse").flatMap((b) => b.key.split(",").map((k) => k.trim())))
+    const filterKeys = new Set(projectsBindings("filter").flatMap((b) => b.key.split(",").map((k) => k.trim())))
     // `q`, `escape`, and `return` are modal-only — the dispatcher
     // routes them by `mode()`, so the same key name living in two
     // modes is intentional and unambiguous.

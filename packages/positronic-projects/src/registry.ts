@@ -1,6 +1,7 @@
-import { Effect, Layer, Schema, Context } from "effect"
+import { Effect, Layer, Schema, Context, Semaphore } from "effect"
 import { resolve, join, relative, sep, isAbsolute, dirname, basename } from "node:path"
 import { lstat, realpath, rename, writeFile as fsWriteFile } from "node:fs/promises"
+import { isDeepStrictEqual } from "node:util"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import * as Capsule from "./capsule"
 import * as Clone from "./clone"
@@ -70,6 +71,9 @@ export const TreeNode = Tree.TreeNode
 export type TreeResult = Tree.TreeResponse
 export type TreeOptions = Tree.WalkOptions
 export type FileResponse = Tree.FileResponse
+
+// Serialize CAS admissions across registry instances in this server process.
+const fileWrites = Semaphore.makeUnsafe(1)
 
 export class RegistryError extends Schema.TaggedErrorClass<RegistryError>()("ProjectRegistryError", {
   reason: Schema.Literals(["outside-root", "already-exists", "not-found", "io"]),
@@ -143,7 +147,11 @@ export interface Interface {
    * @example const orphans = yield* registry.orphans()
    * @adr 0007
    */
-  readonly orphans: () => Effect.Effect<readonly { projectRoot: string; issue: string }[], RegistryErrorOrFs, Requirements>
+  readonly orphans: () => Effect.Effect<
+    readonly { projectRoot: string; issue: string }[],
+    RegistryErrorOrFs,
+    Requirements
+  >
   /**
    * Resolves a project name, key, or absolute path and returns its capsule summary.
    *
@@ -295,6 +303,10 @@ export interface Interface {
     projectKeyOrName: string,
     instructions: string,
   ) => Effect.Effect<void, RegistryErrorOrFs, Requirements>
+  readonly updateMetadata: (
+    projectKeyOrName: string,
+    input: { metadata: Capsule.ProjectMetadata; expectedMtime: number },
+  ) => Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements>
   readonly updatePolicy: (
     projectKeyOrName: string,
     policy: Capsule.ProjectPolicy,
@@ -339,7 +351,10 @@ export interface Interface {
   /**
    * Writes a single file under the project root. Compares
    * `expectedMtime` before the atomic rename and surfaces a 409
-   * conflict when the file changed in the meantime.
+   * conflict when the file changed in the meantime. Structured project.json
+   * edits validate the capsule and permit only displayName/description changes,
+   * preserving identity, timestamps and author fields. CAS writers in the same
+   * server process are serialized; external editors do not share that lock.
    *
    * @capability experimental.positronic.project.file.write
    * @invoker operator, agent
@@ -427,7 +442,9 @@ export class RegistryImpl implements Interface {
   orphans(): Effect.Effect<readonly { projectRoot: string; issue: string }[], RegistryErrorOrFs, Requirements> {
     return this.list().pipe(
       Effect.map((items) =>
-        items.flatMap((item) => (item.issue !== undefined ? [{ projectRoot: item.projectRoot, issue: item.issue }] : [])),
+        items.flatMap((item) =>
+          item.issue !== undefined ? [{ projectRoot: item.projectRoot, issue: item.issue }] : [],
+        ),
       ),
     )
   }
@@ -692,11 +709,19 @@ export class RegistryImpl implements Interface {
         try: async () => {
           const stat = await lstat(projectRoot)
           if (stat.isSymbolicLink()) {
-            throw new RegistryError({ reason: "outside-root", path: projectRoot, message: "symlink paths are rejected" })
+            throw new RegistryError({
+              reason: "outside-root",
+              path: projectRoot,
+              message: "symlink paths are rejected",
+            })
           }
           const [root, target] = await Promise.all([realpath(projectsRoot), realpath(projectRoot)])
           if (!Paths.isDirectChild(root, target)) {
-            throw new RegistryError({ reason: "outside-root", path: projectRoot, message: "path is outside project root" })
+            throw new RegistryError({
+              reason: "outside-root",
+              path: projectRoot,
+              message: "path is outside project root",
+            })
           }
           return target
         },
@@ -1072,6 +1097,29 @@ export class RegistryImpl implements Interface {
     })
   }
 
+  updateMetadata(
+    projectKeyOrName: string,
+    input: { metadata: Capsule.ProjectMetadata; expectedMtime: number },
+  ): Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const metadata = yield* Schema.decodeUnknownEffect(Capsule.ProjectMetadata)(input.metadata).pipe(
+        Effect.mapError((cause) => ioError(projectKeyOrName, cause)),
+      )
+      const file = yield* self.readFile(projectKeyOrName, ".positronic/project.json")
+      const current = yield* Schema.decodeUnknownEffect(
+        Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+      )(file.content).pipe(Effect.mapError((cause) => ioError(projectKeyOrName, cause)))
+      const next = { ...current, ...metadata }
+      if (metadata.description === null) delete next.description
+      return yield* self.writeFile(projectKeyOrName, {
+        relpath: ".positronic/project.json",
+        content: JSON.stringify(next, null, 2) + "\n",
+        expectedMtime: input.expectedMtime,
+      })
+    })
+  }
+
   writeFile(
     projectKeyOrName: string,
     input: { relpath: string; content: string; expectedMtime: number },
@@ -1113,6 +1161,24 @@ export class RegistryImpl implements Interface {
           return yield* new RegistryError({ reason: "io", path: absolute, message: invalidPattern.message })
         }
         yield* Capsule.updatePolicy({ projectRoot, policy }).pipe(Effect.mapError((cause) => ioError(absolute, cause)))
+      } else if (safeRel === ".positronic/project.json") {
+        const record = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
+        const current = yield* self.readFile(projectKeyOrName, safeRel)
+        const before = yield* Schema.decodeUnknownEffect(record)(current.content).pipe(
+          Effect.mapError((cause) => ioError(absolute, cause)),
+        )
+        const next = yield* Schema.decodeUnknownEffect(record)(input.content).pipe(
+          Effect.mapError((cause) => ioError(absolute, cause)),
+        )
+        yield* Schema.decodeUnknownEffect(Capsule.ProjectConfig)(next).pipe(
+          Effect.mapError((cause) => ioError(absolute, cause)),
+        )
+        const protectedFields = (value: Record<string, unknown>) =>
+          Object.fromEntries(Object.entries(value).filter(([key]) => key !== "displayName" && key !== "description"))
+        if (!isDeepStrictEqual(protectedFields(before), protectedFields(next))) {
+          return yield* ioError(absolute, "only displayName and description may be edited")
+        }
+        yield* self.writeRegularFileAtomically(absolute, input.content)
       } else {
         yield* self.writeRegularFileAtomically(absolute, input.content)
       }
@@ -1126,7 +1192,7 @@ export class RegistryImpl implements Interface {
         size: Number(finalStat.size),
         mtime: Number(finalStat.mtimeMs),
       } satisfies FileResponse
-    })
+    }).pipe(fileWrites.withPermits(1))
   }
 
   private existingRegularFile(

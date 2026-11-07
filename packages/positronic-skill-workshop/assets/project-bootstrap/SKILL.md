@@ -28,6 +28,7 @@ in this order: the absolute path in `$POSITRONIC_CLI`, then `positronic` from
 | `experimental.positronic.project.create` | `projects create <name> ... --format json` | Create a fresh project capsule. |
 | `experimental.positronic.project.clone.analyze` | `projects clone-analyze <keyOrName> --format json` | Read-only introspection of a freshly cloned tree (used only on `/projects-clone`). |
 | `runtime_capabilities` | native runtime tool | Read the host's current VCS and image grants and effective session permissions for one registered project. |
+| Project metadata | `projects read-metadata <keyOrName>` then `projects update-metadata <keyOrName> --file <path> --expected-mtime <mtime>` | Read JSON content/mtime, then atomically patch confirmed display name/description. |
 | `experimental.positronic.project.instructions.update` | `projects update-instructions <keyOrName> --file <path>` | Rewrite `PROJECT.md` atomically. |
 | `experimental.positronic.project.policy.update` | `projects update-policy <keyOrName> --file <path>` | Validate and rewrite `policy.json`. |
 | `experimental.positronic.project.git.init` | `projects git-init <keyOrName> ...` | Idempotent `.git/` initialization. |
@@ -37,8 +38,7 @@ For multiline instructions, policy JSON, `.gitignore`, or `SKILL.md`, create a
 mode-0600 input file in a temporary directory, pass it with `--file` (or
 `--gitignore-file`), and remove the temporary directory after the command.
 Never interpolate operator content into shell syntax. These input files are
-not project state; use adapters for the capsule files except the narrow
-`project.json` metadata exception below.
+not project state; use adapters for all capsule files.
 
 A remote-only agent may bootstrap an existing capsule through the HTTP
 project info and file routes under `/experimental/positronic/...`. Creation,
@@ -47,7 +47,8 @@ project host in this build; explain the limitation if it is unavailable.
 Prefer `$POSITRONIC_URL`; otherwise use
 an explicitly configured server URL. Reuse the authorization used for
 `GET /api/health`, send JSON bodies, and surface any 4xx error verbatim.
-The current HTTP surface writes `PROJECT.md` and `policy.json` through
+The current HTTP surface writes `PROJECT.md`, `policy.json`, and descriptive
+`project.json` fields through
 `POST /experimental/positronic/projects/:keyOrName/file`. First read each
 file with `GET` on the same route and `?path=<encoded-relative-path>`, then
 send `{path, content, expectedMtime: <read-response.mtime>}` in the POST body.
@@ -149,7 +150,8 @@ operator the same questions you would in a non-cloned bootstrap).
 After resolving or creating the project, call `runtime_capabilities` with
 `{ project: <project name>, refresh: true }` when the native tool is available.
 Do this for both create and clone, even when `--skip-bootstrap` skips the
-conversation. Summarize the returned VCS repositories/refs, image recipes, and
+conversation. Reuse a diagnostic already obtained this turn unless configuration
+has changed. Summarize the returned VCS repositories/refs, image recipes, and
 effective permission states. This is the authoritative current grant view; do
 not infer grants from `PROJECT.md`, the clone URL, GitHub owner, or trust.
 
@@ -304,12 +306,16 @@ and unresolved, decision-relevant items under `Open questions`.
 Persistence mapping:
 
 - **Display name:** limit it to 256 characters. Update
-  `project.json.displayName` and the leading `PROJECT.md` heading to the
-  same confirmed value. The instructions adapter only changes `PROJECT.md`.
+  `project.json.displayName` using the metadata adapter and the leading
+  `PROJECT.md` heading using the instructions adapter to the same confirmed value.
 - **Description:** update `project.json.description` and mirror it in
-  `## Purpose and intended outcome`. There is no metadata adapter yet. For
-  these two confirmed metadata fields only, read and rewrite `project.json`
-  as valid JSON while preserving every other key.
+  `## Purpose and intended outcome`. Read metadata first to capture `mtime`,
+  then pass a JSON patch containing only `displayName` and/or `description`
+  to `update-metadata --expected-mtime`. Use `description: null` only to remove
+  a confirmed description. A conflict requires rereading and merging before
+  retrying. Other fields, identity, and timestamps remain protected. The HTTP
+  file adapter accepts the full preserved document with the same mtime check;
+  only display name and description may change.
 - **Trust:** call `experimental.positronic.project.policy.update` with the
   confirmed policy (`{ trust, default?, rules?, sensitivePaths? }`). The
   adapter re-validates `sensitivePaths` patterns and rejects traversal
@@ -347,7 +353,7 @@ Do not ask these by default when they do not help the project:
 ## Boundaries
 
 - **Never** write directly to `<projectRoot>/.positronic/*` with a generic
-  write tool except for the two confirmed `project.json` metadata fields above.
+  write tool. Use the metadata adapter for display name and description.
   Use
   `experimental.positronic.project.instructions.update`,
   `experimental.positronic.project.policy.update`, and

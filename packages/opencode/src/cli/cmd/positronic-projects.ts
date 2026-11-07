@@ -23,6 +23,8 @@ export const PositronicProjectsCommand = cmd({
       .command(PositronicProjectsCloneAnalyzeCommand)
       .command(PositronicProjectsUpdateInstructionsCommand)
       .command(PositronicProjectsUpdatePolicyCommand)
+      .command(PositronicProjectsReadMetadataCommand)
+      .command(PositronicProjectsUpdateMetadataCommand)
       .command(PositronicProjectsGitInitCommand)
       .demandCommand(),
   async handler() {},
@@ -666,6 +668,50 @@ export const PositronicProjectsUpdatePolicyCommand = effectCmd({
       }),
     )
     console.log(`updated policy for ${args.name}`)
+  }),
+})
+
+export const PositronicProjectsReadMetadataCommand = effectCmd({
+  command: "read-metadata <name>",
+  describe: "read project metadata and its CAS mtime as JSON",
+  instance: false,
+  builder: (yargs) => yargs.positional("name", { type: "string", demandOption: true }),
+  handler: Effect.fn("Cli.positronic.projects.readMetadata")(function* (args) {
+    const svc = yield* Projects.Service
+    console.log(JSON.stringify(yield* withCliError(svc.readFile(args.name, ".positronic/project.json"))))
+  }),
+})
+
+export const PositronicProjectsUpdateMetadataCommand = effectCmd({
+  command: "update-metadata <name>",
+  describe: "update displayName/description while preserving other metadata (CAS)",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .positional("name", { type: "string", demandOption: true })
+      .option("file", { type: "string", demandOption: true, describe: "JSON metadata patch; null removes description" })
+      .option("expected-mtime", { type: "number", demandOption: true }),
+  handler: Effect.fn("Cli.positronic.projects.updateMetadata")(function* (args) {
+    const content = yield* withCliError(
+      Effect.tryPromise({
+        try: () => Bun.file(args.file).text(),
+        catch: asCliError,
+      }),
+    )
+    const metadata = yield* withCliError(
+      Schema.decodeUnknownEffect(Schema.fromJsonString(Projects.ProjectMetadata))(content),
+    )
+    const svc = yield* Projects.Service
+    console.log(
+      JSON.stringify(
+        yield* withCliError(
+          svc.updateMetadata(args.name, {
+            metadata,
+            expectedMtime: args.expectedMtime,
+          }),
+        ),
+      ),
+    )
   }),
 })
 

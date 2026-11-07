@@ -19,9 +19,7 @@ const summary: ProjectSummary = makeSummary({
 
 const journal: JournalResponse = {
   header: { displayName: "Alternative Positronic" },
-  entries: [
-    { timestamp: 1_700_000_000_000, author: "agent", preview: "first entry" },
-  ],
+  entries: [{ timestamp: 1_700_000_000_000, author: "agent", preview: "first entry" }],
 }
 
 test("ProjectTabs renders the active PROJECT.md tab with a markdown preview", async () => {
@@ -36,13 +34,43 @@ test("ProjectTabs renders the active PROJECT.md tab with a markdown preview", as
 
   try {
     await app.renderOnce()
-    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    const frame = app
+      .captureCharFrame()
+      .replaceAll(/[ \t]+$/gm, "")
+      .trimEnd()
     expect(frame).toMatchSnapshot()
     // Active tab marker is now `▸ PROJECT.md` (instead of `[ PROJECT.md ]`).
     expect(frame).toContain("▸ PROJECT.md")
     // Note: captureCharFrame() does not always rasterize <markdown> blocks
     // in the headless TTY; the snapshot asserts the tab bar + footer are
     // correct, and the markdown render is covered by manual TUI smoke.
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("metadata tab renders captured content and explains editable fields", async () => {
+  const app = await testRender(
+    () => (
+      <box width={100} height={24}>
+        <ProjectTabs
+          api={api}
+          summary={summary}
+          active="project.json"
+          onSelect={() => {}}
+          metadataContent={'{ "displayName": "Confirmed title", "createdAt": 42 }'}
+        />
+      </box>
+    ),
+    { width: 100, height: 24 },
+  )
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("▸ project.json")
+    expect(frame).toContain("Edit displayName and description")
+    expect(frame).toContain("Confirmed title")
+    expect(frame).toContain("createdAt")
   } finally {
     app.renderer.destroy()
   }
@@ -60,7 +88,10 @@ test("ProjectTabs renders the policy.json tab with a JSON code block", async () 
 
   try {
     await app.renderOnce()
-    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    const frame = app
+      .captureCharFrame()
+      .replaceAll(/[ \t]+$/gm, "")
+      .trimEnd()
     expect(frame).toMatchSnapshot()
     expect(frame).toContain("▸ policy.json")
     expect(frame).toContain('"trust"')
@@ -88,7 +119,10 @@ test("ProjectTabs uses endpoint-backed capsule content instead of summary-derive
 
   try {
     await app.renderOnce()
-    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    const frame = app
+      .captureCharFrame()
+      .replaceAll(/[ \t]+$/gm, "")
+      .trimEnd()
     expect(frame).toContain('"full"')
     expect(frame).toContain('"custom"')
     expect(frame).not.toContain('"minimal"')
@@ -109,7 +143,10 @@ test("ProjectTabs renders the journal tab reusing the journal payload", async ()
 
   try {
     await app.renderOnce()
-    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    const frame = app
+      .captureCharFrame()
+      .replaceAll(/[ \t]+$/gm, "")
+      .trimEnd()
     expect(frame).toMatchSnapshot()
     expect(frame).toContain("▸ journal")
     expect(frame).toContain("first entry")
@@ -137,7 +174,10 @@ test("ProjectTabs surfaces the journal error message when loading fails", async 
 
   try {
     await app.renderOnce()
-    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    const frame = app
+      .captureCharFrame()
+      .replaceAll(/[ \t]+$/gm, "")
+      .trimEnd()
     expect(frame).toContain("unable to load journal: 500 Internal Server Error")
     expect(frame).toContain("[r retry]")
   } finally {

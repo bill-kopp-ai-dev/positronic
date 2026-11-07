@@ -9230,10 +9230,10 @@ index 0000000000000000000000000000000000000000..884bd8bcae4db814130b4db516f42a69
 +}
 diff --git a/packages/tui/src/feature-plugins/positronic/projects/bindings.ts b/packages/tui/src/feature-plugins/positronic/projects/bindings.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f896508177ee7283953e3417efb908cf68dde1e8
+index 0000000000000000000000000000000000000000..ba4c9a7ab37a636198a0fcb9e5efbe4d4fef9ea0
 --- /dev/null
 +++ b/packages/tui/src/feature-plugins/positronic/projects/bindings.ts
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,148 @@
 +import type { Accessor } from "solid-js"
 +import { useBindings } from "../../../keymap"
 +import type { Mode } from "./types"
@@ -9266,6 +9266,7 @@ index 0000000000000000000000000000000000000000..f896508177ee7283953e3417efb908cf
 +  | "tab1"
 +  | "tab2"
 +  | "tab3"
++  | "tab4"
 +
 +export type ProjectsBindingActions = Record<ProjectsBindingAction, () => void>
 +
@@ -9320,6 +9321,7 @@ index 0000000000000000000000000000000000000000..f896508177ee7283953e3417efb908cf
 +    { key: "1", action: "tab1", desc: "Show PROJECT.md" },
 +    { key: "2", action: "tab2", desc: "Show policy.json" },
 +    { key: "3", action: "tab3", desc: "Show journal" },
++    { key: "4", action: "tab4", desc: "Show metadata" },
 +    { key: "e", action: "edit", desc: "Edit current tab" },
 +    { key: "h,escape", action: "collapse", desc: "Back to detail" },
 +    { key: "q", action: "closeRoute", desc: "Close Projects Navigator" },
@@ -10378,10 +10380,10 @@ index 0000000000000000000000000000000000000000..ac3dd1adf889f36b6316b54fe2bf4cd6
 +}
 diff --git a/packages/tui/src/feature-plugins/positronic/projects/edit.tsx b/packages/tui/src/feature-plugins/positronic/projects/edit.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..cba329cd86a90fb51ba508eed65e1300a069cc90
+index 0000000000000000000000000000000000000000..4a1004e8c7c8c52454c3aa015eb9c1c68d5cc22e
 --- /dev/null
 +++ b/packages/tui/src/feature-plugins/positronic/projects/edit.tsx
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,187 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -10391,7 +10393,7 @@ index 0000000000000000000000000000000000000000..cba329cd86a90fb51ba508eed65e1300
 +import { Card, StatusBadge } from "./chrome"
 +
 +export type EditorTarget =
-+  | { readonly _tag: "structured"; readonly kind: "instructions" | "policy" }
++  | { readonly _tag: "structured"; readonly kind: "instructions" | "policy" | "metadata" }
 +  | { readonly _tag: "arbitrary"; readonly relpath: string }
 +
 +/**
@@ -10441,9 +10443,8 @@ index 0000000000000000000000000000000000000000..cba329cd86a90fb51ba508eed65e1300
 +      <Show when={props.status._tag === "loading"}>
 +        <Card api={props.api} tone="muted" title="$EDITOR">
 +          <text fg={props.api.theme.current.text}>
-+            waiting for editor exit{props.status._tag === "loading" && props.status.tmpfile
-+              ? ` on ${props.status.tmpfile}`
-+              : ""}
++            waiting for editor exit
++            {props.status._tag === "loading" && props.status.tmpfile ? ` on ${props.status.tmpfile}` : ""}
 +          </text>
 +          <text fg={props.api.theme.current.textMuted}>{EDITOR_HINTS}</text>
 +          <text fg={props.api.theme.current.textMuted}>{EDITOR_ACTIONS}</text>
@@ -10457,13 +10458,18 @@ index 0000000000000000000000000000000000000000..cba329cd86a90fb51ba508eed65e1300
 +export type EditStructuredProps = {
 +  api: TuiPluginApi
 +  projectKey: string
-+  target: "instructions" | "policy"
++  target: "instructions" | "policy" | "metadata"
 +  summary: ProjectSummary
 +  status: EditStatus
 +}
 +
 +export function EditStructured(props: EditStructuredProps) {
-+  const label = props.target === "instructions" ? ".positronic/PROJECT.md" : ".positronic/policy.json"
++  const label =
++    props.target === "instructions"
++      ? ".positronic/PROJECT.md"
++      : props.target === "metadata"
++        ? ".positronic/project.json"
++        : ".positronic/policy.json"
 +  return (
 +    <box data-testid="edit-structured" flexGrow={1} minHeight={0} flexDirection="column">
 +      <Card api={props.api} tone="info" title="Edit capsule">
@@ -10474,9 +10480,8 @@ index 0000000000000000000000000000000000000000..cba329cd86a90fb51ba508eed65e1300
 +      <Show when={props.status._tag === "loading"}>
 +        <Card api={props.api} tone="muted" title="$EDITOR">
 +          <text fg={props.api.theme.current.text}>
-+            waiting for editor exit{props.status._tag === "loading" && props.status.tmpfile
-+              ? ` on ${props.status.tmpfile}`
-+              : ""}
++            waiting for editor exit
++            {props.status._tag === "loading" && props.status.tmpfile ? ` on ${props.status.tmpfile}` : ""}
 +          </text>
 +          <text fg={props.api.theme.current.textMuted}>{EDITOR_HINTS}</text>
 +          <text fg={props.api.theme.current.textMuted}>{EDITOR_ACTIONS}</text>
@@ -10776,10 +10781,10 @@ index 0000000000000000000000000000000000000000..c72d5b75b120a60a4463356f1132f693
 +}
 diff --git a/packages/tui/src/feature-plugins/positronic/projects/layout.tsx b/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdbde12cece
+index 0000000000000000000000000000000000000000..7b424204d154ecc440089ae0b30d6ac1b7b4675b
 --- /dev/null
 +++ b/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
-@@ -0,0 +1,1090 @@
+@@ -0,0 +1,1097 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -10839,14 +10844,11 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +  projectKey: string,
 +  payload: WriteFileRequest,
 +): Promise<FileResponse> {
-+  const response = await api.request(
-+    `/experimental/positronic/projects/${encodeURIComponent(projectKey)}/file`,
-+    {
-+      method: "POST",
-+      headers: { "content-type": "application/json" },
-+      body: JSON.stringify(payload),
-+    },
-+  )
++  const response = await api.request(`/experimental/positronic/projects/${encodeURIComponent(projectKey)}/file`, {
++    method: "POST",
++    headers: { "content-type": "application/json" },
++    body: JSON.stringify(payload),
++  })
 +  if (response.status === 409) {
 +    // The server returns the *current* file in the conflict body so the
 +    // TUI can show a diff or prompt the operator to reload. When the
@@ -10895,7 +10897,7 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +  const [editRelpath, setEditRelpath] = createSignal<string | undefined>()
 +  const [confirmEditRelpath, setConfirmEditRelpath] = createSignal<string | undefined>()
 +  const [confirmEditSensitive, setConfirmEditSensitive] = createSignal(false)
-+  const [editTarget, setEditTarget] = createSignal<"instructions" | "policy" | undefined>()
++  const [editTarget, setEditTarget] = createSignal<"instructions" | "policy" | "metadata" | undefined>()
 +  // A rejected Solid resource throws when read during TUI rendering. Keep
 +  // failures as values so each pane can show its own error and retry action.
 +  const [data, { refetch }] = createResource(() =>
@@ -10936,6 +10938,10 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +  const [policyFile, { refetch: refetchPolicy }] = createResource(
 +    () => selectedKey(),
 +    (key) => (key ? settle(readProjectFile(props.api, key, ".positronic/policy.json")) : undefined),
++  )
++  const [metadataFile, { refetch: refetchMetadata }] = createResource(
++    () => selectedKey(),
++    (key) => (key ? settle(readProjectFile(props.api, key, ".positronic/project.json")) : undefined),
 +  )
 +  const [showHidden, setShowHidden] = createSignal(false)
 +  const [showIgnored, setShowIgnored] = createSignal(false)
@@ -11004,11 +11010,9 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +      optimistic.set(key, true)
 +      setOptimisticOpenStates(optimistic)
 +      try {
-+        await requestNoContent(
-+          props.api,
-+          `/experimental/positronic/projects/${encodeURIComponent(key)}/open`,
-+          { method: "POST" },
-+        )
++        await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/open`, {
++          method: "POST",
++        })
 +        props.onProjectChange?.()
 +      } catch (error) {
 +        const restored = new Map(optimisticOpenStates())
@@ -11058,11 +11062,9 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +    optimistic.set(key, false)
 +    setOptimisticOpenStates(optimistic)
 +    try {
-+      await requestNoContent(
-+        props.api,
-+        `/experimental/positronic/projects/${encodeURIComponent(key)}/open`,
-+        { method: "DELETE" },
-+      )
++      await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/open`, {
++        method: "DELETE",
++      })
 +      props.onProjectChange?.()
 +      const refreshed = await refetch()
 +      if (refreshed?.error) throw new Error(refreshed.error)
@@ -11109,11 +11111,9 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +      setActionError(undefined)
 +    })
 +    try {
-+      await requestNoContent(
-+        props.api,
-+        `/experimental/positronic/projects/${encodeURIComponent(key)}/delete`,
-+        { method: "DELETE" },
-+      )
++      await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/delete`, {
++        method: "DELETE",
++      })
 +      const refreshed = await refetch()
 +      if (refreshed?.error) throw new Error(refreshed.error)
 +      batch(() => {
@@ -11135,13 +11135,13 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +  }
 +
 +  function showCreateHint() {
-+    setHint(
-+      "To create a project, run /project-create from the agent prompt (or open it via the command palette).",
-+    )
++    setHint("To create a project, run /project-create from the agent prompt (or open it via the command palette).")
 +  }
 +
 +  function showHelpHint() {
-+    setHint("↑↓ select · Enter open/expand · / search · Tab files · e edit · c close · r refresh · H hidden · I ignored")
++    setHint(
++      "↑↓ select · Enter open/expand · / search · Tab files · e edit · c close · r refresh · H hidden · I ignored",
++    )
 +  }
 +
 +  function showTabs() {
@@ -11152,7 +11152,7 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +    })
 +  }
 +
-+  function startStructuredEdit(target: "instructions" | "policy") {
++  function startStructuredEdit(target: "instructions" | "policy" | "metadata") {
 +    const key = selectedKey()
 +    if (!key) return
 +    setEditTarget(target)
@@ -11161,8 +11161,13 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +    void runStructuredEdit(key, target)
 +  }
 +
-+  async function runStructuredEdit(projectKey: string, target: "instructions" | "policy") {
-+    const relpath = target === "instructions" ? ".positronic/PROJECT.md" : ".positronic/policy.json"
++  async function runStructuredEdit(projectKey: string, target: "instructions" | "policy" | "metadata") {
++    const relpath =
++      target === "instructions"
++        ? ".positronic/PROJECT.md"
++        : target === "metadata"
++          ? ".positronic/project.json"
++          : ".positronic/policy.json"
 +    const extension = target === "instructions" ? "md" : "json"
 +    let original: FileResponse
 +    try {
@@ -11195,7 +11200,13 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +        content: result.value,
 +        expectedMtime: original.mtime,
 +      })
-+      const refreshed = await Promise.all([refetch(), refetchTree(), refetchInstructions(), refetchPolicy()])
++      const refreshed = await Promise.all([
++        refetch(),
++        refetchTree(),
++        refetchInstructions(),
++        refetchPolicy(),
++        refetchMetadata(),
++      ])
 +      const failed = refreshed.find((result) => result?.error)
 +      if (failed?.error) throw new Error(`unable to refresh: ${failed.error}`)
 +      setEditStatus({ _tag: "ok" })
@@ -11212,7 +11223,7 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +  function startArbitraryEdit(relpath: string) {
 +    const summary = selectedSummary()
 +    if (!summary) return
-+    const sensitive = (tree()?.value?.nodes.find((n) => n.path === relpath)?.sensitive) ?? false
++    const sensitive = tree()?.value?.nodes.find((n) => n.path === relpath)?.sensitive ?? false
 +    const action = actionFor({ trust: summary.trust, sensitive })
 +    if (action._tag === "block") {
 +      setHint(`editing ${relpath} is blocked by trust (${describeAction(action)})`)
@@ -11231,7 +11242,7 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +  }
 +
 +  async function runArbitraryEdit(projectKey: string, relpath: string) {
-+    const extension = relpath.includes(".") ? relpath.split(".").pop() ?? "txt" : "txt"
++    const extension = relpath.includes(".") ? (relpath.split(".").pop() ?? "txt") : "txt"
 +    let original: FileResponse
 +    try {
 +      original = await readProjectFile(props.api, projectKey, relpath)
@@ -11280,7 +11291,7 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +    }
 +  }
 +
-+  function showEditHint(target: "instructions" | "policy" | "file") {
++  function showEditHint(target: "instructions" | "policy" | "metadata" | "file") {
 +    setHint(
 +      target === "instructions"
 +        ? "Editing PROJECT.md opens $EDITOR on .positronic/PROJECT.md."
@@ -11295,6 +11306,7 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +      const tab = activeTab()
 +      if (tab === "PROJECT.md") startStructuredEdit("instructions")
 +      else if (tab === "policy.json") startStructuredEdit("policy")
++      else if (tab === "project.json") startStructuredEdit("metadata")
 +      else setHint("Journal is read-only in v1.")
 +      return
 +    }
@@ -11506,6 +11518,10 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +      setMode("tabs")
 +      setActiveTab("policy.json")
 +    },
++    tab4: () => {
++      setMode("tabs")
++      setActiveTab("project.json")
++    },
 +    tab3: () => {
 +      setMode("tabs")
 +      setActiveTab("journal")
@@ -11584,20 +11600,14 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +              >
 +                <text
 +                  attributes={TextAttributes.BOLD}
-+                  fg={
-+                    tab === activeTab()
-+                      ? props.api.theme.current.primary
-+                      : props.api.theme.current.textMuted
-+                  }
++                  fg={tab === activeTab() ? props.api.theme.current.primary : props.api.theme.current.textMuted}
 +                >
 +                  {`${tab === activeTab() ? "▸" : " "} ${tab}`}
 +                </text>
 +              </box>
 +            )}
 +          </For>
-+          <text fg={props.api.theme.current.textMuted}>
-+            {"  "}1/2/3 view · e edit
-+          </text>
++          <text fg={props.api.theme.current.textMuted}>{"  "}1/2/3 view · e edit</text>
 +        </box>
 +        <box
 +          data-testid="right-pane-tree"
@@ -11783,6 +11793,9 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +                instructions={instructionsFile()?.value?.content}
 +                instructionsLoading={instructionsFile.loading}
 +                instructionsError={instructionsFile()?.error}
++                metadataContent={metadataFile()?.value?.content}
++                metadataLoading={metadataFile.loading}
++                metadataError={metadataFile()?.error}
 +                policyContent={policyFile()?.value?.content}
 +                policyLoading={policyFile.loading}
 +                policyError={policyFile()?.error}
@@ -11861,8 +11874,7 @@ index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdb
 +  if (mode === "edit-structured" || mode === "edit-arbitrary") {
 +    return "$EDITOR owns terminal · Vim: i edit · Esc · :wq save · :cq cancel"
 +  }
-+  if (mode === "tabs")
-+    return `1/2/3 switch · e edit · h back · q close · ${PROJECT_TABS.join(" · ")}`
++  if (mode === "tabs") return `1/2/3/4 switch · e edit · h back · q close · ${PROJECT_TABS.join(" · ")}`
 +  return ""
 +}
 +
@@ -11951,10 +11963,10 @@ index 0000000000000000000000000000000000000000..09aae214f574a6ae2ed77e712332d875
 +}
 diff --git a/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx b/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..dbc35e7159f14ce02834b9e2e0615bbb822ecf1c
+index 0000000000000000000000000000000000000000..aebc5be6371b6a9374d8001482f41113c738f009
 --- /dev/null
 +++ b/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,224 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { SyntaxStyle, TextAttributes } from "@opentui/core"
@@ -11966,7 +11978,7 @@ index 0000000000000000000000000000000000000000..dbc35e7159f14ce02834b9e2e0615bbb
 +// markdown / code blocks never overlap with the editor buffer.
 +const NEUTRAL_SYNTAX = SyntaxStyle.create()
 +
-+export const PROJECT_TABS = ["PROJECT.md", "policy.json", "journal"] as const
++export const PROJECT_TABS = ["PROJECT.md", "policy.json", "journal", "project.json"] as const
 +export type ProjectTab = (typeof PROJECT_TABS)[number]
 +
 +export type ProjectTabsProps = {
@@ -11982,6 +11994,9 @@ index 0000000000000000000000000000000000000000..dbc35e7159f14ce02834b9e2e0615bbb
 +  instructions?: string
 +  instructionsLoading?: boolean
 +  instructionsError?: string
++  metadataContent?: string
++  metadataLoading?: boolean
++  metadataError?: string
 +  policyContent?: string
 +  policyLoading?: boolean
 +  policyError?: string
@@ -12049,6 +12064,22 @@ index 0000000000000000000000000000000000000000..dbc35e7159f14ce02834b9e2e0615bbb
 +              error={props.policyError}
 +            />
 +          </Match>
++          <Match when={props.active === "project.json"}>
++            <text fg={props.api.theme.current.textMuted}>
++              Edit displayName and description; other fields are preserved.
++            </text>
++            <Switch>
++              <Match when={props.metadataError !== undefined}>
++                <ErrorView api={props.api} error={props.metadataError!} label="project.json" />
++              </Match>
++              <Match when={props.metadataLoading}>
++                <Loading api={props.api} label="project.json" />
++              </Match>
++              <Match when={props.metadataContent !== undefined}>
++                <code syntaxStyle={NEUTRAL_SYNTAX} content={props.metadataContent!} filetype="json" />
++              </Match>
++            </Switch>
++          </Match>
 +          <Match when={props.active === "journal"}>
 +            <JournalTab
 +              api={props.api}
@@ -12060,13 +12091,8 @@ index 0000000000000000000000000000000000000000..dbc35e7159f14ce02834b9e2e0615bbb
 +          </Match>
 +        </Switch>
 +      </box>
-+      <text
-+        data-testid="project-tabs-footer"
-+        flexShrink={0}
-+        fg={props.api.theme.current.textMuted}
-+        paddingTop={1}
-+      >
-+        e edit · 1 PROJECT.md · 2 policy.json · 3 journal
++      <text data-testid="project-tabs-footer" flexShrink={0} fg={props.api.theme.current.textMuted} paddingTop={1}>
++        e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata
 +      </text>
 +    </box>
 +  )
@@ -18902,7 +18928,7 @@ index 0000000000000000000000000000000000000000..dd01f26d99bca17c0ae016923844731d
 +`;
 diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..49e7a9e9ec58e856ac3f116a0d3ac1615e35eed1
+index 0000000000000000000000000000000000000000..b3faaeffd4e8c3a2e2e39af10308ffce7793297d
 --- /dev/null
 +++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap
 @@ -0,0 +1,79 @@
@@ -18910,7 +18936,7 @@ index 0000000000000000000000000000000000000000..49e7a9e9ec58e856ac3f116a0d3ac161
 +
 +exports[`ProjectTabs renders the active PROJECT.md tab with a markdown preview 1`] = `
 +"
-+  ▸ PROJECT.md     policy.json     journal
++  ▸ PROJECT.md     policy.json     journal     project.json
 +
 +────────────────────────────────────────────────────────────────────────────────
 +
@@ -18931,12 +18957,12 @@ index 0000000000000000000000000000000000000000..49e7a9e9ec58e856ac3f116a0d3ac161
 +
 +
 +
-+e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
++e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata"
 +`;
 +
 +exports[`ProjectTabs renders the policy.json tab with a JSON code block 1`] = `
 +"
-+    PROJECT.md   ▸ policy.json     journal
++    PROJECT.md   ▸ policy.json     journal     project.json
 +
 +────────────────────────────────────────────────────────────────────────────────
 +
@@ -18957,12 +18983,12 @@ index 0000000000000000000000000000000000000000..49e7a9e9ec58e856ac3f116a0d3ac161
 +
 +
 +
-+e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
++e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata"
 +`;
 +
 +exports[`ProjectTabs renders the journal tab reusing the journal payload 1`] = `
 +"
-+    PROJECT.md     policy.json   ▸ journal
++    PROJECT.md     policy.json   ▸ journal     project.json
 +
 +────────────────────────────────────────────────────────────────────────────────
 +
@@ -18983,7 +19009,7 @@ index 0000000000000000000000000000000000000000..49e7a9e9ec58e856ac3f116a0d3ac161
 +
 +
 +
-+e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
++e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata"
 +`;
 diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap
 new file mode 100644
@@ -19166,7 +19192,7 @@ index 0000000000000000000000000000000000000000..87c1bc98d9d2f4407934fc27d3236950
 +`;
 diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..86d786dbc716ea82c5ee7946eb512ed04f76bf7a
+index 0000000000000000000000000000000000000000..89eaf609ca4ed9f13d2afa59d6ba5c4a7d935c75
 --- /dev/null
 +++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap
 @@ -0,0 +1,211 @@
@@ -19280,7 +19306,7 @@ index 0000000000000000000000000000000000000000..86d786dbc716ea82c5ee7946eb512ed0
 +
 +exports[`projects wireframes (80x24) 7. journal — sub-tab entries 1`] = `
 +"
-+    PROJECT.md     policy.json   ▸ journal
++    PROJECT.md     policy.json   ▸ journal     project.json
 +
 +────────────────────────────────────────────────────────────────────────────────
 +
@@ -19301,12 +19327,12 @@ index 0000000000000000000000000000000000000000..86d786dbc716ea82c5ee7946eb512ed0
 +
 +
 +
-+e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
++e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata"
 +`;
 +
 +exports[`projects wireframes (80x24) 8a. loading — pending state for the journal tab 1`] = `
 +"
-+    PROJECT.md     policy.json   ▸ journal
++    PROJECT.md     policy.json   ▸ journal     project.json
 +
 +────────────────────────────────────────────────────────────────────────────────
 +
@@ -19327,7 +19353,7 @@ index 0000000000000000000000000000000000000000..86d786dbc716ea82c5ee7946eb512ed0
 +
 +
 +
-+e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
++e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata"
 +`;
 +
 +exports[`projects wireframes (80x24) 8b. error — failed state for the projects list 1`] = `
@@ -27057,10 +27083,10 @@ index 0000000000000000000000000000000000000000..9375b2b1537bd3b0f40713112deff479
 +})
 diff --git a/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts b/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f6fb58f8212eb0bca04d56c658e0516344cc505b
+index 0000000000000000000000000000000000000000..5dc926ea8fb2bd146c7b6f339b3565cab05d5266
 --- /dev/null
 +++ b/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,232 @@
 +/**
 + * Interactive keymap smoke test for the Positronic Projects Navigator.
 + *
@@ -27122,12 +27148,10 @@ index 0000000000000000000000000000000000000000..f6fb58f8212eb0bca04d56c658e05163
 +  { keystroke: "1", label: "1", action: "tab1" },
 +  { keystroke: "2", label: "2", action: "tab2" },
 +  { keystroke: "3", label: "3", action: "tab3" },
++  { keystroke: "4", label: "4", action: "tab4" },
 +]
 +
-+function findBinding(
-+  keystroke: string,
-+  mode: "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete",
-+) {
++function findBinding(keystroke: string, mode: "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete") {
 +  return projectsBindings(mode).find((b) => b.key === keystroke || b.key.split(",").includes(keystroke))
 +}
 +
@@ -27162,7 +27186,7 @@ index 0000000000000000000000000000000000000000..f6fb58f8212eb0bca04d56c658e05163
 +  })
 +
 +  test("tabs footer advertises tab-switch keys", () => {
-+    expect(TABS_FOOTER).toContain("1/2/3 switch")
++    expect(TABS_FOOTER).toContain("1/2/3/4 switch")
 +    expect(TABS_FOOTER).toContain("e edit")
 +    expect(TABS_FOOTER).toContain("h back")
 +    expect(TABS_FOOTER).toContain("q close")
@@ -27205,6 +27229,7 @@ index 0000000000000000000000000000000000000000..f6fb58f8212eb0bca04d56c658e05163
 +  tab1: "tabs",
 +  tab2: "tabs",
 +  tab3: "tabs",
++  tab4: "tabs",
 +  // confirm-close-mode keys
 +  confirmClose: "confirm-close",
 +  // confirm-delete-mode keys
@@ -27239,21 +27264,15 @@ index 0000000000000000000000000000000000000000..f6fb58f8212eb0bca04d56c658e05163
 +  test("tabs-mode bindings do not collide with browse-mode keys (excluding shared modals)", () => {
 +    // 1/2/3 and e are only meaningful in `tabs`; q is shared with the
 +    // route-level "close" — both are intentional.
-+    const tabsKeys = new Set(
-+      projectsBindings("tabs").flatMap((b) => b.key.split(",").map((k) => k.trim())),
-+    )
++    const tabsKeys = new Set(projectsBindings("tabs").flatMap((b) => b.key.split(",").map((k) => k.trim())))
 +    for (const k of ["1", "2", "3", "e"]) {
 +      expect(tabsKeys.has(k)).toBe(true)
 +    }
 +  })
 +
 +  test("filter mode keys are a strict subset of well-known modal-only keys", () => {
-+    const browseKeys = new Set(
-+      projectsBindings("browse").flatMap((b) => b.key.split(",").map((k) => k.trim())),
-+    )
-+    const filterKeys = new Set(
-+      projectsBindings("filter").flatMap((b) => b.key.split(",").map((k) => k.trim())),
-+    )
++    const browseKeys = new Set(projectsBindings("browse").flatMap((b) => b.key.split(",").map((k) => k.trim())))
++    const filterKeys = new Set(projectsBindings("filter").flatMap((b) => b.key.split(",").map((k) => k.trim())))
 +    // `q`, `escape`, and `return` are modal-only — the dispatcher
 +    // routes them by `mode()`, so the same key name living in two
 +    // modes is intentional and unambiguous.
@@ -27919,10 +27938,10 @@ index 0000000000000000000000000000000000000000..e924696081c5df6902675bf0c0c81373
 +})
 diff --git a/packages/tui/test/feature-plugins/positronic/projects-tabs.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-tabs.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..4d78cd5e47649ecd8c7bebe08564bbe44d713802
+index 0000000000000000000000000000000000000000..371b4adcd759081e92b3a0f02f43e082b8522755
 --- /dev/null
 +++ b/packages/tui/test/feature-plugins/positronic/projects-tabs.test.tsx
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,186 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import { testRender } from "@opentui/solid"
@@ -27944,9 +27963,7 @@ index 0000000000000000000000000000000000000000..4d78cd5e47649ecd8c7bebe08564bbe4
 +
 +const journal: JournalResponse = {
 +  header: { displayName: "Alternative Positronic" },
-+  entries: [
-+    { timestamp: 1_700_000_000_000, author: "agent", preview: "first entry" },
-+  ],
++  entries: [{ timestamp: 1_700_000_000_000, author: "agent", preview: "first entry" }],
 +}
 +
 +test("ProjectTabs renders the active PROJECT.md tab with a markdown preview", async () => {
@@ -27961,13 +27978,43 @@ index 0000000000000000000000000000000000000000..4d78cd5e47649ecd8c7bebe08564bbe4
 +
 +  try {
 +    await app.renderOnce()
-+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
++    const frame = app
++      .captureCharFrame()
++      .replaceAll(/[ \t]+$/gm, "")
++      .trimEnd()
 +    expect(frame).toMatchSnapshot()
 +    // Active tab marker is now `▸ PROJECT.md` (instead of `[ PROJECT.md ]`).
 +    expect(frame).toContain("▸ PROJECT.md")
 +    // Note: captureCharFrame() does not always rasterize <markdown> blocks
 +    // in the headless TTY; the snapshot asserts the tab bar + footer are
 +    // correct, and the markdown render is covered by manual TUI smoke.
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("metadata tab renders captured content and explains editable fields", async () => {
++  const app = await testRender(
++    () => (
++      <box width={100} height={24}>
++        <ProjectTabs
++          api={api}
++          summary={summary}
++          active="project.json"
++          onSelect={() => {}}
++          metadataContent={'{ "displayName": "Confirmed title", "createdAt": 42 }'}
++        />
++      </box>
++    ),
++    { width: 100, height: 24 },
++  )
++  try {
++    await app.renderOnce()
++    const frame = app.captureCharFrame()
++    expect(frame).toContain("▸ project.json")
++    expect(frame).toContain("Edit displayName and description")
++    expect(frame).toContain("Confirmed title")
++    expect(frame).toContain("createdAt")
 +  } finally {
 +    app.renderer.destroy()
 +  }
@@ -27985,7 +28032,10 @@ index 0000000000000000000000000000000000000000..4d78cd5e47649ecd8c7bebe08564bbe4
 +
 +  try {
 +    await app.renderOnce()
-+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
++    const frame = app
++      .captureCharFrame()
++      .replaceAll(/[ \t]+$/gm, "")
++      .trimEnd()
 +    expect(frame).toMatchSnapshot()
 +    expect(frame).toContain("▸ policy.json")
 +    expect(frame).toContain('"trust"')
@@ -28013,7 +28063,10 @@ index 0000000000000000000000000000000000000000..4d78cd5e47649ecd8c7bebe08564bbe4
 +
 +  try {
 +    await app.renderOnce()
-+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
++    const frame = app
++      .captureCharFrame()
++      .replaceAll(/[ \t]+$/gm, "")
++      .trimEnd()
 +    expect(frame).toContain('"full"')
 +    expect(frame).toContain('"custom"')
 +    expect(frame).not.toContain('"minimal"')
@@ -28034,7 +28087,10 @@ index 0000000000000000000000000000000000000000..4d78cd5e47649ecd8c7bebe08564bbe4
 +
 +  try {
 +    await app.renderOnce()
-+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
++    const frame = app
++      .captureCharFrame()
++      .replaceAll(/[ \t]+$/gm, "")
++      .trimEnd()
 +    expect(frame).toMatchSnapshot()
 +    expect(frame).toContain("▸ journal")
 +    expect(frame).toContain("first entry")
@@ -28062,7 +28118,10 @@ index 0000000000000000000000000000000000000000..4d78cd5e47649ecd8c7bebe08564bbe4
 +
 +  try {
 +    await app.renderOnce()
-+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
++    const frame = app
++      .captureCharFrame()
++      .replaceAll(/[ \t]+$/gm, "")
++      .trimEnd()
 +    expect(frame).toContain("unable to load journal: 500 Internal Server Error")
 +    expect(frame).toContain("[r retry]")
 +  } finally {

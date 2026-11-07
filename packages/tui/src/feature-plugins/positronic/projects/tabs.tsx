@@ -9,7 +9,7 @@ import { Loading, ErrorView } from "./loading"
 // markdown / code blocks never overlap with the editor buffer.
 const NEUTRAL_SYNTAX = SyntaxStyle.create()
 
-export const PROJECT_TABS = ["PROJECT.md", "policy.json", "journal"] as const
+export const PROJECT_TABS = ["PROJECT.md", "policy.json", "journal", "project.json"] as const
 export type ProjectTab = (typeof PROJECT_TABS)[number]
 
 export type ProjectTabsProps = {
@@ -25,6 +25,9 @@ export type ProjectTabsProps = {
   instructions?: string
   instructionsLoading?: boolean
   instructionsError?: string
+  metadataContent?: string
+  metadataLoading?: boolean
+  metadataError?: string
   policyContent?: string
   policyLoading?: boolean
   policyError?: string
@@ -92,6 +95,22 @@ export function ProjectTabs(props: ProjectTabsProps) {
               error={props.policyError}
             />
           </Match>
+          <Match when={props.active === "project.json"}>
+            <text fg={props.api.theme.current.textMuted}>
+              Edit displayName and description; other fields are preserved.
+            </text>
+            <Switch>
+              <Match when={props.metadataError !== undefined}>
+                <ErrorView api={props.api} error={props.metadataError!} label="project.json" />
+              </Match>
+              <Match when={props.metadataLoading}>
+                <Loading api={props.api} label="project.json" />
+              </Match>
+              <Match when={props.metadataContent !== undefined}>
+                <code syntaxStyle={NEUTRAL_SYNTAX} content={props.metadataContent!} filetype="json" />
+              </Match>
+            </Switch>
+          </Match>
           <Match when={props.active === "journal"}>
             <JournalTab
               api={props.api}
@@ -103,13 +122,8 @@ export function ProjectTabs(props: ProjectTabsProps) {
           </Match>
         </Switch>
       </box>
-      <text
-        data-testid="project-tabs-footer"
-        flexShrink={0}
-        fg={props.api.theme.current.textMuted}
-        paddingTop={1}
-      >
-        e edit · 1 PROJECT.md · 2 policy.json · 3 journal
+      <text data-testid="project-tabs-footer" flexShrink={0} fg={props.api.theme.current.textMuted} paddingTop={1}>
+        e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata
       </text>
     </box>
   )

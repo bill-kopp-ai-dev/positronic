@@ -2035,10 +2035,10 @@ index 0000000000000000000000000000000000000000..e0400ebe13b3e67d36899cc1a973614f
 +})
 diff --git a/packages/opencode/src/cli/cmd/positronic-projects.ts b/packages/opencode/src/cli/cmd/positronic-projects.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..522081b8fac6d1c32f78569c1d1a39a1df13f237
+index 0000000000000000000000000000000000000000..9ceab94c3e8cf315a99d1b78638afef9f4f4cb68
 --- /dev/null
 +++ b/packages/opencode/src/cli/cmd/positronic-projects.ts
-@@ -0,0 +1,707 @@
+@@ -0,0 +1,753 @@
 +import type { Argv } from "yargs"
 +import { Effect, Schema } from "effect"
 +import * as prompts from "@clack/prompts"
@@ -2064,6 +2064,8 @@ index 0000000000000000000000000000000000000000..522081b8fac6d1c32f78569c1d1a39a1
 +      .command(PositronicProjectsCloneAnalyzeCommand)
 +      .command(PositronicProjectsUpdateInstructionsCommand)
 +      .command(PositronicProjectsUpdatePolicyCommand)
++      .command(PositronicProjectsReadMetadataCommand)
++      .command(PositronicProjectsUpdateMetadataCommand)
 +      .command(PositronicProjectsGitInitCommand)
 +      .demandCommand(),
 +  async handler() {},
@@ -2707,6 +2709,50 @@ index 0000000000000000000000000000000000000000..522081b8fac6d1c32f78569c1d1a39a1
 +      }),
 +    )
 +    console.log(`updated policy for ${args.name}`)
++  }),
++})
++
++export const PositronicProjectsReadMetadataCommand = effectCmd({
++  command: "read-metadata <name>",
++  describe: "read project metadata and its CAS mtime as JSON",
++  instance: false,
++  builder: (yargs) => yargs.positional("name", { type: "string", demandOption: true }),
++  handler: Effect.fn("Cli.positronic.projects.readMetadata")(function* (args) {
++    const svc = yield* Projects.Service
++    console.log(JSON.stringify(yield* withCliError(svc.readFile(args.name, ".positronic/project.json"))))
++  }),
++})
++
++export const PositronicProjectsUpdateMetadataCommand = effectCmd({
++  command: "update-metadata <name>",
++  describe: "update displayName/description while preserving other metadata (CAS)",
++  instance: false,
++  builder: (yargs) =>
++    yargs
++      .positional("name", { type: "string", demandOption: true })
++      .option("file", { type: "string", demandOption: true, describe: "JSON metadata patch; null removes description" })
++      .option("expected-mtime", { type: "number", demandOption: true }),
++  handler: Effect.fn("Cli.positronic.projects.updateMetadata")(function* (args) {
++    const content = yield* withCliError(
++      Effect.tryPromise({
++        try: () => Bun.file(args.file).text(),
++        catch: asCliError,
++      }),
++    )
++    const metadata = yield* withCliError(
++      Schema.decodeUnknownEffect(Schema.fromJsonString(Projects.ProjectMetadata))(content),
++    )
++    const svc = yield* Projects.Service
++    console.log(
++      JSON.stringify(
++        yield* withCliError(
++          svc.updateMetadata(args.name, {
++            metadata,
++            expectedMtime: args.expectedMtime,
++          }),
++        ),
++      ),
++    )
 +  }),
 +})
 +
@@ -3709,10 +3755,10 @@ index 0000000000000000000000000000000000000000..1d6d98cddaa8ed040adfe7c1b4f344f8
 +list before/after.
 diff --git a/packages/opencode/src/command/template/positronic/project-create.txt b/packages/opencode/src/command/template/positronic/project-create.txt
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9574c8bc7bf8c95cb43d9108ae135f475cbaa93
+index 0000000000000000000000000000000000000000..755886b1a209b4858367ccff870f714eb37ce6ae
 --- /dev/null
 +++ b/packages/opencode/src/command/template/positronic/project-create.txt
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,71 @@
 +/project-create $ARGUMENTS
 +
 +The operator invoked `/project-create`. Parse the arguments:
@@ -3759,9 +3805,9 @@ index 0000000000000000000000000000000000000000..c9574c8bc7bf8c95cb43d9108ae135f4
 +
 +The git init step runs as part of Fase A and is **fail-open**: if
 +`git` is missing from `PATH` or any step fails, the project is
-+still created and `summary.git` reports `false`. Do not retry, do
-+not surface an error to the operator — Fase B will offer to fix
-+the git state through the `project-bootstrap` skill when relevant.
++still created and `summary.git` reports `false`. Report Git as not ready
++without treating registration as failed. Do not retry automatically; Fase B
++may offer the idempotent Git adapter when relevant.
 +
 +**Phase B (interactive, default).** Unless `--skip-bootstrap` was set,
 +hand off to the `project-bootstrap` skill shipped at the bottom of
@@ -3774,8 +3820,7 @@ index 0000000000000000000000000000000000000000..c9574c8bc7bf8c95cb43d9108ae135f4
 +(`projects update-instructions`, `projects update-policy`, and
 +`skill create --scope local`) to
 +persist each answer. Never write directly to
-+`<projectRoot>/.positronic/*` (except the narrow project-metadata
-+exception documented in the skill) and never invoke `/goal`,
++`<projectRoot>/.positronic/*` and never invoke `/goal`,
 +`/schedule`, `/journal`, or `/memory` from this flow.
 +
 +When `<name>` is absent, the skill drives Phase A from its first
@@ -3847,7 +3892,7 @@ index 0000000000000000000000000000000000000000..79e13d0a65dd37b94eb8b810511674d7
 +`/journal`, `/goal`, or `/schedule` separately.
 diff --git a/packages/opencode/src/command/template/positronic/projects-clone.txt b/packages/opencode/src/command/template/positronic/projects-clone.txt
 new file mode 100644
-index 0000000000000000000000000000000000000000..e54ef0bdf13a94fcf834ffd51d157ebc76891811
+index 0000000000000000000000000000000000000000..78d8ff940eaf40cc2f9598bccc2e7b2b9156e844
 --- /dev/null
 +++ b/packages/opencode/src/command/template/positronic/projects-clone.txt
 @@ -0,0 +1,123 @@
@@ -3928,7 +3973,8 @@ index 0000000000000000000000000000000000000000..e54ef0bdf13a94fcf834ffd51d157ebc
 +observed origin/owner, branch, and Dockerfile. A clone whose owner has no
 +compatible host identity remains cloned and usable for other applicable
 +operations; explain the VCS limitation without falling back to another
-+identity. A missing Dockerfile makes image build/scan not applicable. A denied
++identity. A missing Dockerfile makes image build not applicable; scanning an existing
++image instead requires a validated association or prior build receipt. A denied
 +or unavailable diagnostic means readiness is unknown, not that the host grant
 +is absent. Perform this diagnostic even when bootstrap is skipped. Never edit
 +host policy or run push/build/scan/authorize/remove as part of cloning.
@@ -3966,8 +4012,7 @@ index 0000000000000000000000000000000000000000..e54ef0bdf13a94fcf834ffd51d157ebc
 +- Ask about conventions, integrations, Local Skills, or Git only when
 +  relevant; optional setup must not block bootstrap.
 +
-+Never write directly to `<projectRoot>/.positronic/*` (except the
-+narrow project-metadata exception documented in the skill) and never
++Never write directly to `<projectRoot>/.positronic/*` and never
 +invoke `/goal`, `/schedule`, `/journal`, or `/memory` from this
 +flow.
 +

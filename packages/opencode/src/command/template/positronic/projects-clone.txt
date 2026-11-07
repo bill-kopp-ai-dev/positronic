@@ -75,7 +75,8 @@ image grants plus effective session permissions. Compare these with the
 observed origin/owner, branch, and Dockerfile. A clone whose owner has no
 compatible host identity remains cloned and usable for other applicable
 operations; explain the VCS limitation without falling back to another
-identity. A missing Dockerfile makes image build/scan not applicable. A denied
+identity. A missing Dockerfile makes image build not applicable; scanning an existing
+image instead requires a validated association or prior build receipt. A denied
 or unavailable diagnostic means readiness is unknown, not that the host grant
 is absent. Perform this diagnostic even when bootstrap is skipped. Never edit
 host policy or run push/build/scan/authorize/remove as part of cloning.
@@ -113,8 +114,7 @@ following overrides:
 - Ask about conventions, integrations, Local Skills, or Git only when
   relevant; optional setup must not block bootstrap.
 
-Never write directly to `<projectRoot>/.positronic/*` (except the
-narrow project-metadata exception documented in the skill) and never
+Never write directly to `<projectRoot>/.positronic/*` and never
 invoke `/goal`, `/schedule`, `/journal`, or `/memory` from this
 flow.
 
