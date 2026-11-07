@@ -4131,15 +4131,15 @@ index 0000000000000000000000000000000000000000..67dfca0421269dd380cda8c7f9e386f2
 +export * as LocalImageAuthorization from "./local-image-authorization"
 diff --git a/packages/positronic-mcp-docker/src/maintenance.ts b/packages/positronic-mcp-docker/src/maintenance.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c2b7ba8b5f8d83dc6b0bc1141220291184d875e1
+index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d96ca9c6c
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/src/maintenance.ts
-@@ -0,0 +1,839 @@
+@@ -0,0 +1,879 @@
 +import { createHash } from "node:crypto"
 +import { spawn, type ChildProcess } from "node:child_process"
 +import { constants } from "node:fs"
 +import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises"
-+import { basename, dirname, isAbsolute, join, relative } from "node:path"
++import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 +import { Schema } from "effect"
 +import { Paths } from "@positronic/projects"
 +import { ManagedServers } from "./managed"
@@ -4168,6 +4168,9 @@ index 0000000000000000000000000000000000000000..c2b7ba8b5f8d83dc6b0bc11412202911
 +}).annotate({ parseOptions: { onExcessProperty: "error" } })
 +const RegisteredProjectDefaults = Schema.Struct({
 +  dockerfile: Schema.String,
++  projectRootTranslation: Schema.optional(
++    Schema.Struct({ hostRoot: Schema.String, agentRoot: Schema.String }),
++  ),
 +  platform: Schema.Literals(["linux/amd64", "linux/arm64"]),
 +  buildArgs: Schema.Record(Schema.String, Schema.String),
 +  network: Schema.Literals(["default", "none"]),
@@ -4204,6 +4207,20 @@ index 0000000000000000000000000000000000000000..c2b7ba8b5f8d83dc6b0bc11412202911
 +  if (isAbsolute(defaults.dockerfile) || defaults.dockerfile.split("/").some((part) => part === ".." || part === "."))
 +    throw new MaintenanceError("policy-denied")
 +  const owners = await ProjectRegistry.owners(projectsPaths)
++  const translation = defaults.projectRootTranslation
++  if (
++    translation &&
++    (!isAbsolute(translation.hostRoot) ||
++      resolve(translation.hostRoot) !== translation.hostRoot ||
++      !isAbsolute(translation.agentRoot) ||
++      resolve(translation.agentRoot) !== translation.agentRoot ||
++      (await realpath(translation.hostRoot).catch(() => undefined)) !== translation.hostRoot ||
++      owners.some((owner) => {
++        const path = relative(translation.hostRoot, owner.projectRoot)
++        return path === ".." || path.startsWith("../") || isAbsolute(path)
++      }))
++  )
++    throw new MaintenanceError("policy-denied")
 +  const recipes = await Promise.all(
 +    owners.map(async (owner) => {
 +      if (relative(owner.projectRoot, file).startsWith("../") === false)
@@ -4216,7 +4233,9 @@ index 0000000000000000000000000000000000000000..c2b7ba8b5f8d83dc6b0bc11412202911
 +        project: name,
 +        id: "canonical",
 +        hostRoot: owner.projectRoot,
-+        agentRoot: owner.projectRoot,
++        agentRoot: translation
++          ? join(translation.agentRoot, relative(translation.hostRoot, owner.projectRoot))
++          : owner.projectRoot,
 +        dockerfile: defaults.dockerfile,
 +        platform: defaults.platform,
 +        buildArgs: defaults.buildArgs,
@@ -4317,6 +4336,12 @@ index 0000000000000000000000000000000000000000..c2b7ba8b5f8d83dc6b0bc11412202911
 +  sbomSha256?: string
 +  engineSha256?: string
 +  scannerSha256?: string
++  scannerVersion?: string
++  vulnerabilityDbVersion?: number
++  vulnerabilityDbUpdatedAt?: string
++  vulnerabilityDbNextUpdate?: string
++  vulnerabilityDbDownloadedAt?: string
++  gate?: readonly ("LOW" | "MEDIUM" | "HIGH" | "CRITICAL")[]
 +  findings?: number
 +  events: { phase: string; at: string; exitCode?: number }[]
 +}
@@ -4364,6 +4389,12 @@ index 0000000000000000000000000000000000000000..c2b7ba8b5f8d83dc6b0bc11412202911
 +  sbomSha256: Schema.optional(ID),
 +  engineSha256: Schema.optional(ID),
 +  scannerSha256: Schema.optional(ID),
++  scannerVersion: Schema.optional(Schema.String),
++  vulnerabilityDbVersion: Schema.optional(Schema.Number),
++  vulnerabilityDbUpdatedAt: Schema.optional(Schema.String),
++  vulnerabilityDbNextUpdate: Schema.optional(Schema.String),
++  vulnerabilityDbDownloadedAt: Schema.optional(Schema.String),
++  gate: Schema.optional(Recipe.fields.rejectSeverities),
 +  findings: Schema.optional(Schema.Number),
 +  events: Schema.Array(
 +    Schema.Struct({ phase: Phase, at: Schema.String, exitCode: Schema.optional(Schema.Number) }),
@@ -4856,10 +4887,19 @@ index 0000000000000000000000000000000000000000..c2b7ba8b5f8d83dc6b0bc11412202911
 +  private async scan(job: Job, directory: string, recipe: typeof Recipe.Type) {
 +    if (!job.imageId) throw new MaintenanceError("policy-denied")
 +    const imageId = job.imageId
++    job.gate = recipe.rejectSeverities
 +    job.phase = "scanner-version"
 +    await this.persist(job)
 +    await this.command(job, ["trivy", "--version"], directory, join(directory, "scanner.txt"))
-+    job.scannerSha256 = digest(await readFile(join(directory, "scanner.txt")))
++    const scannerOutput = (await readFile(join(directory, "scanner.txt"))).toString()
++    job.scannerSha256 = digest(scannerOutput)
++    job.scannerVersion = scannerOutput.match(/^Version:\s*(\S+)/m)?.[1]
++    const vulnerabilityDbVersion = scannerOutput.match(/Vulnerability DB:\s*\n\s*Version:\s*(\d+)/m)?.[1]
++    if (vulnerabilityDbVersion) job.vulnerabilityDbVersion = Number(vulnerabilityDbVersion)
++    job.vulnerabilityDbUpdatedAt = scannerOutput.match(/^\s*UpdatedAt:\s*(.+)$/m)?.[1]?.trim()
++    job.vulnerabilityDbNextUpdate = scannerOutput.match(/^\s*NextUpdate:\s*(.+)$/m)?.[1]?.trim()
++    job.vulnerabilityDbDownloadedAt = scannerOutput.match(/^\s*DownloadedAt:\s*(.+)$/m)?.[1]?.trim()
++    await this.persist(job)
 +    job.phase = "scan"
 +    await this.persist(job)
 +    await this.command(
@@ -6466,10 +6506,10 @@ index 0000000000000000000000000000000000000000..d185a11b2092b48e8ac7917bf7d1cac2
 +export * as RequestPolicy from "./request-policy"
 diff --git a/packages/positronic-mcp-docker/src/runtime-client.ts b/packages/positronic-mcp-docker/src/runtime-client.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..798d9bac97ad5e708f45178892021d2fd473de8e
+index 0000000000000000000000000000000000000000..7cb8659d7115551c1a1c77015bd78462f9e06abd
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/src/runtime-client.ts
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,135 @@
 +import { Schema } from "effect"
 +import { enabled, request } from "./bridge"
 +import { VcsSchema } from "./vcs-schema"
@@ -6507,6 +6547,13 @@ index 0000000000000000000000000000000000000000..798d9bac97ad5e708f45178892021d2f
 +  contextSha256: Schema.optional(Schema.String),
 +  scanSha256: Schema.optional(Schema.String),
 +  sbomSha256: Schema.optional(Schema.String),
++  scannerSha256: Schema.optional(Schema.String),
++  scannerVersion: Schema.optional(Schema.String),
++  vulnerabilityDbVersion: Schema.optional(Schema.Number),
++  vulnerabilityDbUpdatedAt: Schema.optional(Schema.String),
++  vulnerabilityDbNextUpdate: Schema.optional(Schema.String),
++  vulnerabilityDbDownloadedAt: Schema.optional(Schema.String),
++  gate: Schema.optional(Schema.Array(Schema.Literals(["LOW", "MEDIUM", "HIGH", "CRITICAL"]))),
 +  findings: Schema.optional(Schema.Number),
 +  dirty: Schema.optional(Schema.Boolean),
 +  commit: Schema.optional(Schema.String),
@@ -6945,10 +6992,10 @@ index 0000000000000000000000000000000000000000..31aa21ee345fc9c8e71d00f637d78e41
 +  }>("vcs-reconcile", [id])
 diff --git a/packages/positronic-mcp-docker/src/vcs-schema.ts b/packages/positronic-mcp-docker/src/vcs-schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9bbe51e334d705cf47bf3ca62bf044061a20e290
+index 0000000000000000000000000000000000000000..b9f4f735eed9077cb92630a53feb807846f0996b
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/src/vcs-schema.ts
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,130 @@
 +import { Schema } from "effect"
 +
 +export * as VcsSchema from "./vcs-schema"
@@ -6960,6 +7007,7 @@ index 0000000000000000000000000000000000000000..9bbe51e334d705cf47bf3ca62bf04406
 +const Ref = Schema.String.check(Schema.isPattern(/^refs\/heads\/[A-Za-z0-9][A-Za-z0-9._/-]{0,180}$/))
 +const Limit = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 3_600_000 }))
 +const LocalPath = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.\/-]+$/))
++const GithubOwner = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/))
 +const Ssh = Schema.Struct({
 +  type: Schema.Literal("ssh"),
 +  keyFile: Schema.String,
@@ -6967,6 +7015,14 @@ index 0000000000000000000000000000000000000000..9bbe51e334d705cf47bf3ca62bf04406
 +  agentSocket: Schema.optional(Schema.String),
 +}).annotate(strict)
 +export const Authentication = Schema.Union([Ssh, Schema.Struct({ type: Schema.Literal("local") }).annotate(strict)])
++const Profile = Schema.Struct({ type: Schema.Literal("profile"), id: Name }).annotate(strict)
++export const AuthenticationSetting = Schema.Union([Authentication, Profile])
++export const AuthenticationProfile = Schema.Struct({
++  id: Name,
++  revision: Name,
++  githubOwners: Schema.Array(GithubOwner),
++  authentication: Authentication,
++}).annotate(strict)
 +export const Checks = Schema.Union([
 +  Schema.Struct({
 +    type: Schema.Literal("hook"),
@@ -6976,14 +7032,32 @@ index 0000000000000000000000000000000000000000..9bbe51e334d705cf47bf3ca62bf04406
 +  }).annotate(strict),
 +  Schema.Struct({ type: Schema.Literal("none") }).annotate(strict),
 +])
-+export const Repository = Schema.Struct({
++const RepositoryFields = {
 +  project: Name,
 +  repository: Name,
 +  hostRoot: Schema.String,
 +  remote: Schema.String,
 +  refs: Schema.Array(Ref),
 +  objectFormat: Schema.Literals(["sha1", "sha256"]),
++  checks: Checks,
++  timeoutMs: Limit,
++  maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
++  maxFiles: Limit,
++  maxCommits: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 10000 })),
++}
++export const Repository = Schema.Struct({
++  ...RepositoryFields,
 +  authentication: Authentication,
++  authenticationProfile: Schema.optional(Name),
++  authenticationRevision: Schema.optional(Name),
++}).annotate(strict)
++const RepositoryInput = Schema.Struct({ ...RepositoryFields, authentication: AuthenticationSetting }).annotate(strict)
++const OwnerAuthentication = Schema.Record(GithubOwner, Name)
++const ProjectAuthentication = Schema.Record(Name, Name)
++const RegisteredProjectDefaultsInput = Schema.Struct({
++  authentication: AuthenticationSetting,
++  authenticationByOwner: Schema.optional(OwnerAuthentication),
++  authenticationByProject: Schema.optional(ProjectAuthentication),
 +  checks: Checks,
 +  timeoutMs: Limit,
 +  maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
@@ -7005,7 +7079,15 @@ index 0000000000000000000000000000000000000000..9bbe51e334d705cf47bf3ca62bf04406
 +  ),
 +  maxReceipts: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 4096 })),
 +}).annotate(strict)
++export const PolicyFile = Schema.Struct({
++  stateDirectory: Schema.String,
++  repositories: Schema.Array(RepositoryInput),
++  authenticationProfiles: Schema.optional(Schema.Array(AuthenticationProfile)),
++  registeredProjects: Schema.optional(RegisteredProjectDefaultsInput),
++  maxReceipts: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 4096 })),
++}).annotate(strict)
 +export type Policy = typeof Policy.Type
++export type PolicyFile = typeof PolicyFile.Type
 +export type RegisteredProjectDefaults = NonNullable<Policy["registeredProjects"]>
 +export const Selection = Schema.Struct({
 +  version: Schema.Literal(1),
@@ -7046,10 +7128,10 @@ index 0000000000000000000000000000000000000000..9bbe51e334d705cf47bf3ca62bf04406
 +}
 diff --git a/packages/positronic-mcp-docker/src/vcs.ts b/packages/positronic-mcp-docker/src/vcs.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..93a2b0f73fa65e608f06212812d6580dd1dea5bc
+index 0000000000000000000000000000000000000000..f7f38bf689abcbf42b9c081a93a483dd44f0eb65
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/src/vcs.ts
-@@ -0,0 +1,1077 @@
+@@ -0,0 +1,1141 @@
 +import { createHash } from "node:crypto"
 +import { spawn } from "node:child_process"
 +import { constants } from "node:fs"
@@ -7115,17 +7197,41 @@ index 0000000000000000000000000000000000000000..93a2b0f73fa65e608f06212812d6580d
 +  projectsPaths?: Paths.PositronicPaths,
 +) {
 +  await privatePath(file, false)
-+  const policy = decode(Policy, decode(Schema.UnknownFromJsonString, await readFile(file, "utf8")))
-+  if ([home, ...agentRoots, ...policy.repositories.map((repo) => repo.hostRoot)].some((root) => inside(root, file)))
++  const input = decode(VcsSchema.PolicyFile, decode(Schema.UnknownFromJsonString, await readFile(file, "utf8")))
++  if ([home, ...agentRoots, ...input.repositories.map((repo) => repo.hostRoot)].some((root) => inside(root, file)))
 +    throw new VcsError("policy-denied")
-+  if (!policy.registeredProjects) return policy
-+  if (!projectsPaths) throw new VcsError("policy-denied")
-+  const defaults = policy.registeredProjects
-+  const owners = await ProjectRegistry.owners(projectsPaths)
-+  const dynamic = await Promise.all(
++  const profiles = new Map<string, typeof VcsSchema.AuthenticationProfile.Type>()
++  for (const profile of input.authenticationProfiles ?? []) {
++    if (
++      profiles.has(profile.id) ||
++      profile.githubOwners.some((owner) => owner !== owner.toLowerCase()) ||
++      new Set(profile.githubOwners).size !== profile.githubOwners.length ||
++      (profile.authentication.type === "ssh" && profile.githubOwners.length === 0) ||
++      (profile.authentication.type === "local" && profile.githubOwners.length > 0)
++    )
++      throw new VcsError("policy-denied")
++    profiles.set(profile.id, profile)
++  }
++  const defaults = input.registeredProjects
++  if (defaults?.authentication.type === "profile" && !profiles.has(defaults.authentication.id))
++    throw new VcsError("policy-denied")
++  for (const [owner, profileId] of Object.entries(defaults?.authenticationByOwner ?? {})) {
++    const profile = profiles.get(profileId)
++    if (owner !== owner.toLowerCase() || !profile?.githubOwners.includes(owner)) throw new VcsError("policy-denied")
++  }
++  if (Object.values(defaults?.authenticationByProject ?? {}).some((profileId) => !profiles.has(profileId)))
++    throw new VcsError("policy-denied")
++  if (defaults && !projectsPaths) throw new VcsError("policy-denied")
++  const owners = defaults && projectsPaths ? await ProjectRegistry.owners(projectsPaths) : []
++  const staticRepositories = input.repositories.map((repo) => {
++    const selected = resolveAuthentication(repo.authentication, repo.remote, profiles)
++    if (!selected) throw new VcsError("policy-denied")
++    return { ...repo, ...selected }
++  })
++  const dynamic = defaults ? await Promise.all(
 +    owners.map(async (owner) => {
 +      if (inside(owner.projectRoot, file)) throw new VcsError("policy-denied")
-+      if (policy.repositories.some((repo) => inside(repo.hostRoot, owner.projectRoot) || inside(owner.projectRoot, repo.hostRoot)))
++      if (staticRepositories.some((repo) => inside(repo.hostRoot, owner.projectRoot) || inside(owner.projectRoot, repo.hostRoot)))
 +        return undefined
 +      const name = ProjectRegistry.nameForRoot(basename(owner.projectRoot))
 +      if (!name || !(await inspectGit(owner.projectRoot, ["rev-parse", "--is-inside-work-tree"]).then((value) => value === "true").catch(() => false)))
@@ -7135,7 +7241,24 @@ index 0000000000000000000000000000000000000000..93a2b0f73fa65e608f06212812d6580d
 +      if (!gitInfo?.isDirectory() || gitInfo.isSymbolicLink() || (await realpath(gitDirectory)) !== gitDirectory)
 +        return undefined
 +      const remote = await inspectGit(owner.projectRoot, ["config", "--local", "--get", "remote.origin.url"]).catch(() => undefined)
-+      if (!remote || !registeredRemoteAllowed(remote, defaults.authentication)) return undefined
++      if (!remote) return undefined
++      const githubOwner = registeredGithubOwner(remote)
++      const projectProfile = defaults.authenticationByProject?.[name]
++      const ownerProfile = githubOwner ? defaults.authenticationByOwner?.[githubOwner] : undefined
++      if (
++        !projectProfile &&
++        githubOwner &&
++        defaults.authenticationByOwner &&
++        Object.keys(defaults.authenticationByOwner).length > 0 &&
++        !ownerProfile
++      )
++        return undefined
++      const selected = resolveAuthentication(
++        projectProfile ? { type: "profile", id: projectProfile } : ownerProfile ? { type: "profile", id: ownerProfile } : defaults.authentication,
++        remote,
++        profiles,
++      )
++      if (!selected || !registeredRemoteAllowed(remote, selected.authentication)) return undefined
 +      const refs = (await inspectGit(owner.projectRoot, ["for-each-ref", "--format=%(refname)", "refs/heads/"]))
 +        .split("\n")
 +        .filter((ref) => validRef(ref))
@@ -7150,7 +7273,7 @@ index 0000000000000000000000000000000000000000..93a2b0f73fa65e608f06212812d6580d
 +        remote,
 +        refs,
 +        objectFormat,
-+        authentication: defaults.authentication,
++        ...selected,
 +        checks: defaults.checks,
 +        timeoutMs: defaults.timeoutMs,
 +        maxBytes: defaults.maxBytes,
@@ -7158,17 +7281,40 @@ index 0000000000000000000000000000000000000000..93a2b0f73fa65e608f06212812d6580d
 +        maxCommits: defaults.maxCommits,
 +      } satisfies Grant
 +    }),
-+  )
++  ) : []
 +  const counts = new Map<string, number>()
 +  for (const repo of dynamic) if (repo) counts.set(repo.project, (counts.get(repo.project) ?? 0) + 1)
-+  const staticProjects = new Set(policy.repositories.map((repo) => repo.project))
++  const staticProjects = new Set(staticRepositories.map((repo) => repo.project))
 +  return decode(Policy, {
-+    ...policy,
++    stateDirectory: input.stateDirectory,
++    maxReceipts: input.maxReceipts,
 +    repositories: [
-+      ...policy.repositories,
++      ...staticRepositories,
 +      ...dynamic.filter((repo) => repo && counts.get(repo.project) === 1 && !staticProjects.has(repo.project)),
 +    ],
 +  })
++}
++
++function resolveAuthentication(
++  setting: typeof VcsSchema.AuthenticationSetting.Type,
++  remote: string,
++  profiles: ReadonlyMap<string, typeof VcsSchema.AuthenticationProfile.Type>,
++) {
++  if (setting.type !== "profile") return { authentication: setting }
++  const profile = profiles.get(setting.id)
++  if (!profile) return undefined
++  const owner = registeredGithubOwner(remote)
++  if (profile.authentication.type === "ssh" && (!owner || !profile.githubOwners.includes(owner))) return undefined
++  if (profile.authentication.type === "local" && !isAbsolute(remote)) return undefined
++  return {
++    authentication: profile.authentication,
++    authenticationProfile: profile.id,
++    authenticationRevision: profile.revision,
++  }
++}
++
++function registeredGithubOwner(remote: string) {
++  return /^git@github\.com:([A-Za-z0-9][A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]+\.git$/.exec(remote)?.[1]?.toLowerCase()
 +}
 +
 +function registeredRemoteAllowed(remote: string, authentication: typeof VcsSchema.Authentication.Type) {
@@ -9549,10 +9695,10 @@ index 0000000000000000000000000000000000000000..450b411b075c7e7592b1334e6c46b011
 +})
 diff --git a/packages/positronic-mcp-docker/test/maintenance.test.ts b/packages/positronic-mcp-docker/test/maintenance.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1ac72308eb1b20401b489c9886c91648bc89cdd6
+index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391341d0070
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/test/maintenance.test.ts
-@@ -0,0 +1,318 @@
+@@ -0,0 +1,335 @@
 +import { expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
 +import { access, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
@@ -9680,6 +9826,7 @@ index 0000000000000000000000000000000000000000..1ac72308eb1b20401b489c9886c91648
 +      recipes: [],
 +      registeredProjects: {
 +        dockerfile: "Dockerfile",
++        projectRootTranslation: { hostRoot: projects, agentRoot: "/workspace/Projects" },
 +        platform: "linux/amd64",
 +        buildArgs: {},
 +        network: "none",
@@ -9693,6 +9840,7 @@ index 0000000000000000000000000000000000000000..1ac72308eb1b20401b489c9886c91648
 +  )
 +  const first = await MaintenanceJobs.loadPolicy(policyFile, f.home, paths)
 +  expect(first.recipes.map((recipe) => recipe.project)).toEqual(["registered"])
++  expect(first.recipes[0]?.agentRoot).toBe("/workspace/Projects/registered")
 +  const jobs = await MaintenanceJobs.Maintenance.open(first, f.managed, f.home, () =>
 +    MaintenanceJobs.loadPolicy(policyFile, f.home, paths),
 +  )
@@ -9702,6 +9850,9 @@ index 0000000000000000000000000000000000000000..1ac72308eb1b20401b489c9886c91648
 +  await writeFile(join(secondRoot, ".dockerignore"), ".env\n")
 +  const refreshed = await jobs.capabilities()
 +  expect(refreshed.recipes.map((recipe) => recipe.project).toSorted()).toEqual(["registered", "registered-later"])
++  expect(refreshed.recipes.find((recipe) => recipe.project === "registered-later")?.agentRoot).toBe(
++    "/workspace/Projects/registered-later",
++  )
 +  expect(refreshed.recipes.every((recipe) => recipe.serverId === undefined)).toBe(true)
 +  await jobs.close()
 +})
@@ -9737,7 +9888,7 @@ index 0000000000000000000000000000000000000000..1ac72308eb1b20401b489c9886c91648
 +  await mkdir(bin)
 +  await writeFile(
 +    join(bin, "trivy"),
-+    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "Trivy fixture"; exit 0; fi\nif [ "$1" = "image" ]; then case "$*" in *"--format json"*) echo \'{"Results":[]}\' ;; *) echo \'{"bomFormat":"CycloneDX"}\' ;; esac; exit 0; fi\nexit 2\n',
++    '#!/bin/sh\nif [ "$1" = "--version" ]; then printf "%s\\n" "Version: 0.76.1" "Vulnerability DB:" "  Version: 2" "  UpdatedAt: 2026-11-07T06:54:25Z" "  NextUpdate: 2026-11-08T06:54:25Z" "  DownloadedAt: 2026-11-07T13:20:54Z"; exit 0; fi\nif [ "$1" = "image" ]; then case "$*" in *"--format json"*) echo \'{"Results":[]}\' ;; *) echo \'{"bomFormat":"CycloneDX"}\' ;; esac; exit 0; fi\nexit 2\n',
 +    { mode: 0o700 },
 +  )
 +  const previousPath = process.env.PATH
@@ -9770,13 +9921,25 @@ index 0000000000000000000000000000000000000000..1ac72308eb1b20401b489c9886c91648
 +      state: "succeeded",
 +      imageId,
 +      findings: 0,
++      gate: ["HIGH", "CRITICAL"],
++      scannerVersion: "0.76.1",
++      vulnerabilityDbVersion: 2,
++      vulnerabilityDbUpdatedAt: "2026-11-07T06:54:25Z",
++      vulnerabilityDbNextUpdate: "2026-11-08T06:54:25Z",
 +      scanSha256: expect.any(String),
 +      sbomSha256: expect.any(String),
 +    })
 +    await expect(f.jobs.authorize(job.id)).rejects.toMatchObject({ code: "policy-denied" })
 +    await expect(f.jobs.remove(job.id)).rejects.toMatchObject({ code: "policy-denied" })
 +    const restarted = await MaintenanceJobs.Maintenance.open(f.policy, f.managed, f.home)
-+    expect(restarted.status(job.id)).toMatchObject({ operation: "scan", imageId })
++    expect(restarted.status(job.id)).toMatchObject({
++      operation: "scan",
++      imageId,
++      gate: ["HIGH", "CRITICAL"],
++      scannerVersion: "0.76.1",
++      vulnerabilityDbVersion: 2,
++      vulnerabilityDbUpdatedAt: "2026-11-07T06:54:25Z",
++    })
 +    await restarted.close()
 +  } finally {
 +    if (previousPath === undefined) delete process.env.PATH
@@ -10718,10 +10881,10 @@ index 0000000000000000000000000000000000000000..e928eb29c4e6364f4a383bdd584cf0e5
 +}, 10_000)
 diff --git a/packages/positronic-mcp-docker/test/vcs.test.ts b/packages/positronic-mcp-docker/test/vcs.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6722549208c77ffeb3bcb435cffb178282850861
+index 0000000000000000000000000000000000000000..cc399bca8ff939a29efbb3df681339a5e14d47a6
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/test/vcs.test.ts
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,580 @@
 +import { expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -10842,10 +11005,17 @@ index 0000000000000000000000000000000000000000..6722549208c77ffeb3bcb435cffb1782
 +    await writeFile(join(root, "tracked.txt"), name)
 +    await git(root, "add", "tracked.txt")
 +    await git(root, "commit", "-qm", "initial")
-+    await git(root, "remote", "add", "origin", join(directory, `${name}.git`))
-+    return root
++    const base = await git(root, "rev-parse", "HEAD")
++    const remote = join(directory, `${name}.git`)
++    await git(directory, "clone", "-q", "--bare", root, remote)
++    await git(root, "remote", "add", "origin", remote)
++    await writeFile(join(root, "published.txt"), name)
++    await git(root, "add", "published.txt")
++    await git(root, "commit", "-qm", "authorized target")
++    return { root, base, target: await git(root, "rev-parse", "HEAD") }
 +  }
-+  await createProject("first")
++  const firstProject = await createProject("first")
++  const secondProject = await createProject("second")
 +  const policyFile = join(directory, "vcs-policy.json")
 +  const rawPolicy = {
 +    stateDirectory: join(directory, "vcs-state"),
@@ -10864,15 +11034,124 @@ index 0000000000000000000000000000000000000000..6722549208c77ffeb3bcb435cffb1782
 +  const first = await Vcs.loadPolicy(policyFile, home, [projects], paths)
 +  const publisher = await Vcs.Publisher.open(first, home, () => Vcs.loadPolicy(policyFile, home, [projects], paths), [projects])
 +  try {
-+    expect((await publisher.capabilities()).repositories.map((repo) => repo.project)).toEqual(["first"])
-+    await createProject("second")
++    expect((await publisher.capabilities()).repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "second"])
++    const lateProject = await createProject("late")
 +    const refreshed = await publisher.capabilities()
-+    expect(refreshed.repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "second"])
++    expect(refreshed.repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "late", "second"])
 +    expect(refreshed.repositories.every((repo) => repo.refs.includes("refs/heads/main"))).toBe(true)
++    for (const [project, value] of [
++      ["first", firstProject],
++      ["second", secondProject],
++      ["late", lateProject],
++    ] as const) {
++      const admitted = await publisher.submit({
++        version: 1,
++        project,
++        repository: project,
++        ref: "refs/heads/main",
++        expectedRemoteOid: value.base,
++        targetOid: value.target,
++        sessionID: "ses_registered_projects",
++        requestId: `publish_${project}`,
++      })
++      expect((await settled(publisher, admitted.id)).state).toBe("succeeded")
++    }
 +  } finally {
 +    await publisher.close()
 +    await rm(directory, { recursive: true, force: true })
 +  }
++})
++
++test("registered projects select versioned host authentication profiles by GitHub owner and project override", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-vcs-auth-profiles-"))
++  const home = join(directory, "home")
++  const projects = join(directory, "Projects")
++  await Promise.all([mkdir(home), mkdir(projects)])
++  const paths = Paths.resolvePositronicPaths({ HOME: directory, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: directory })
++  const createProject = async (name: string, owner: string) => {
++    const root = join(projects, name)
++    await Effect.runPromise(Capsule.createCapsule({ projectRoot: root }).pipe(Effect.provide(filesystem)))
++    await mkdir(root, { recursive: true })
++    await git(root, "init", "-q", "-b", "main")
++    await writeFile(join(root, "tracked.txt"), name)
++    await git(root, "add", "tracked.txt")
++    await git(root, "commit", "-qm", "initial")
++    await git(root, "remote", "add", "origin", `git@github.com:${owner}/${name}.git`)
++  }
++  await createProject("first", "bill-kopp-ai-dev")
++  await createProject("second", "bill-kopp-ai-dev")
++  await createProject("unmapped", "another-owner")
++  const policyFile = join(directory, "vcs-policy.json")
++  const policy = {
++    stateDirectory: join(directory, "vcs-state"),
++    repositories: [
++      {
++        project: "static",
++        repository: "static",
++        hostRoot: join(directory, "static"),
++        remote: "git@github.com:bill-kopp-ai-dev/static.git",
++        refs: ["refs/heads/main"],
++        objectFormat: "sha1",
++        authentication: { type: "profile", id: "github-bill-kopp-ai-dev" },
++        checks: { type: "none" },
++        timeoutMs: 10_000,
++        maxBytes: 1_000_000,
++        maxFiles: 1000,
++        maxCommits: 20,
++      },
++    ],
++    authenticationProfiles: [
++      {
++        id: "github-bill-kopp-ai-dev",
++        revision: "key-r1",
++        githubOwners: ["bill-kopp-ai-dev"],
++        authentication: { type: "ssh", keyFile: join(directory, "ssh", "primary"), knownHostsFile: join(directory, "ssh", "known_hosts") },
++      },
++      {
++        id: "github-bill-kopp-ai-dev-secondary",
++        revision: "key-r1",
++        githubOwners: ["bill-kopp-ai-dev"],
++        authentication: { type: "ssh", keyFile: join(directory, "ssh", "secondary"), knownHostsFile: join(directory, "ssh", "known_hosts") },
++      },
++    ],
++    registeredProjects: {
++      authentication: { type: "profile", id: "github-bill-kopp-ai-dev" },
++      authenticationByOwner: { "bill-kopp-ai-dev": "github-bill-kopp-ai-dev" },
++      authenticationByProject: { second: "github-bill-kopp-ai-dev-secondary" },
++      checks: { type: "none" },
++      timeoutMs: 10_000,
++      maxBytes: 1_000_000,
++      maxFiles: 1000,
++      maxCommits: 20,
++    },
++    maxReceipts: 32,
++  }
++  await writeFile(policyFile, JSON.stringify(policy), { mode: 0o600 })
++  const first = await Vcs.loadPolicy(policyFile, home, [projects], paths)
++  expect(first.repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "second", "static"])
++  expect(first.repositories.find((repo) => repo.project === "static")?.authenticationProfile).toBe("github-bill-kopp-ai-dev")
++  expect(first.repositories.map((repo) => [repo.project, repo.authenticationProfile, repo.authenticationRevision])
++    .toSorted((left, right) => String(left[0]).localeCompare(String(right[0])))).toEqual([
++    ["first", "github-bill-kopp-ai-dev", "key-r1"],
++    ["second", "github-bill-kopp-ai-dev-secondary", "key-r1"],
++    ["static", "github-bill-kopp-ai-dev", "key-r1"],
++  ])
++  const publisher = await Vcs.Publisher.open(first, home)
++  try {
++    expect(JSON.stringify(await publisher.capabilities())).not.toContain(join(directory, "ssh"))
++  } finally {
++    await publisher.close()
++  }
++  const rotated = {
++    ...policy,
++    authenticationProfiles: policy.authenticationProfiles.map((profile) =>
++      profile.id === "github-bill-kopp-ai-dev" ? { ...profile, revision: "key-r2" } : profile,
++    ),
++  }
++  await writeFile(policyFile, JSON.stringify(rotated), { mode: 0o600 })
++  const refreshed = await Vcs.loadPolicy(policyFile, home, [projects], paths)
++  expect(refreshed.repositories.find((repo) => repo.project === "first")?.authenticationRevision).toBe("key-r2")
++  await rm(directory, { recursive: true, force: true })
 +})
 +
 +async function settled(publisher: Vcs.Publisher, id: string) {
@@ -11059,6 +11338,30 @@ index 0000000000000000000000000000000000000000..6722549208c77ffeb3bcb435cffb1782
 +    policy.value = { ...f.policy, repositories: [] }
 +    await writeFile(join(checks, "gate.go"), "go")
 +    expect(await settled(publisher, admitted.id)).toMatchObject({ state: "failed", code: "unknown-repository" })
++    expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
++  })().finally(() => publisher.close())
++})
++
++test("rotating an authentication profile revision while checks run invalidates the admitted grant", async () => {
++  await using f = await fixture("#!/bin/sh\ntouch gate.ready\nwhile test ! -f gate.go; do sleep 0.01; done\n")
++  await f.publisher.close()
++  const withRevision = (revision: string) => ({
++    ...f.policy,
++    repositories: f.policy.repositories.map((repo) => ({
++      ...repo,
++      authenticationProfile: "github-bill-kopp-ai-dev",
++      authenticationRevision: revision,
++    })),
++  })
++  const policy = { value: withRevision("key-r1") }
++  const publisher = await Vcs.Publisher.open(policy.value, f.home, async () => policy.value)
++  await (async () => {
++    const admitted = await publisher.submit(f.input)
++    const checks = join(f.policy.stateDirectory, admitted.id, "checks")
++    await waitFile(join(checks, "gate.ready"))
++    policy.value = withRevision("key-r2")
++    await writeFile(join(checks, "gate.go"), "go")
++    expect(await settled(publisher, admitted.id)).toMatchObject({ state: "failed", code: "policy-denied" })
 +    expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
 +  })().finally(() => publisher.close())
 +})
@@ -11838,7 +12141,7 @@ index 0000000000000000000000000000000000000000..7095638455946f79571352824a01064c
 +export const SKILL_PROJECT_BOOTSTRAP_CONTENT = await loadOptional("assets/project-bootstrap/SKILL.md")
 diff --git a/packages/positronic-skill-workshop/src/paths.ts b/packages/positronic-skill-workshop/src/paths.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fbd85dca4af8394cc40c12dc40d2b04079b083e0
+index 0000000000000000000000000000000000000000..1dd47f8337d5acb4ec4d5ebbd9ceeb195489e380
 --- /dev/null
 +++ b/packages/positronic-skill-workshop/src/paths.ts
 @@ -0,0 +1,56 @@
@@ -11877,7 +12180,7 @@ index 0000000000000000000000000000000000000000..fbd85dca4af8394cc40c12dc40d2b040
 +}
 +
 +export function globalSkillDirectory(home: string, name: string): string {
-+  return resolve(globalSkillsRoot(home), assertSkillName(name))
++  return resolve(globalSkillsRoot(home), assertSkillName(name), "SKILL.md")
 +}
 +
 +export function globalSkillsRoot(home: string): string {

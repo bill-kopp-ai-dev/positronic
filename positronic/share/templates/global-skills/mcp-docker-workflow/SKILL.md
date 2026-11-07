@@ -30,6 +30,9 @@ Do not invent another identity or set `newIntent` to retry an uncertain build.
 A distinct intentional build is held while an earlier job is active or
 interrupted. Cancellation cannot undo completed effects.
 
+For Git publication OIDs, CAS and retry rules, use the `vcs-publication` skill;
+host grants and effective session permissions still apply.
+
 `image_authorize` authorizes only an eligible derived digest; it does not
 promote or activate a server. `image_remove` requires an explicit removal task
 and refuses protected/in-use images. Both preserve host policy and existing

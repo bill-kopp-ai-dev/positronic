@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { spawn, type ChildProcess } from "node:child_process"
 import { constants } from "node:fs"
 import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises"
-import { basename, dirname, isAbsolute, join, relative } from "node:path"
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { Schema } from "effect"
 import { Paths } from "@positronic/projects"
 import { ManagedServers } from "./managed"
@@ -31,6 +31,9 @@ export const Recipe = Schema.Struct({
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
 const RegisteredProjectDefaults = Schema.Struct({
   dockerfile: Schema.String,
+  projectRootTranslation: Schema.optional(
+    Schema.Struct({ hostRoot: Schema.String, agentRoot: Schema.String }),
+  ),
   platform: Schema.Literals(["linux/amd64", "linux/arm64"]),
   buildArgs: Schema.Record(Schema.String, Schema.String),
   network: Schema.Literals(["default", "none"]),
@@ -67,6 +70,20 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
   if (isAbsolute(defaults.dockerfile) || defaults.dockerfile.split("/").some((part) => part === ".." || part === "."))
     throw new MaintenanceError("policy-denied")
   const owners = await ProjectRegistry.owners(projectsPaths)
+  const translation = defaults.projectRootTranslation
+  if (
+    translation &&
+    (!isAbsolute(translation.hostRoot) ||
+      resolve(translation.hostRoot) !== translation.hostRoot ||
+      !isAbsolute(translation.agentRoot) ||
+      resolve(translation.agentRoot) !== translation.agentRoot ||
+      (await realpath(translation.hostRoot).catch(() => undefined)) !== translation.hostRoot ||
+      owners.some((owner) => {
+        const path = relative(translation.hostRoot, owner.projectRoot)
+        return path === ".." || path.startsWith("../") || isAbsolute(path)
+      }))
+  )
+    throw new MaintenanceError("policy-denied")
   const recipes = await Promise.all(
     owners.map(async (owner) => {
       if (relative(owner.projectRoot, file).startsWith("../") === false)
@@ -79,7 +96,9 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
         project: name,
         id: "canonical",
         hostRoot: owner.projectRoot,
-        agentRoot: owner.projectRoot,
+        agentRoot: translation
+          ? join(translation.agentRoot, relative(translation.hostRoot, owner.projectRoot))
+          : owner.projectRoot,
         dockerfile: defaults.dockerfile,
         platform: defaults.platform,
         buildArgs: defaults.buildArgs,
@@ -180,6 +199,12 @@ interface Job {
   sbomSha256?: string
   engineSha256?: string
   scannerSha256?: string
+  scannerVersion?: string
+  vulnerabilityDbVersion?: number
+  vulnerabilityDbUpdatedAt?: string
+  vulnerabilityDbNextUpdate?: string
+  vulnerabilityDbDownloadedAt?: string
+  gate?: readonly ("LOW" | "MEDIUM" | "HIGH" | "CRITICAL")[]
   findings?: number
   events: { phase: string; at: string; exitCode?: number }[]
 }
@@ -227,6 +252,12 @@ const Receipt = Schema.Struct({
   sbomSha256: Schema.optional(ID),
   engineSha256: Schema.optional(ID),
   scannerSha256: Schema.optional(ID),
+  scannerVersion: Schema.optional(Schema.String),
+  vulnerabilityDbVersion: Schema.optional(Schema.Number),
+  vulnerabilityDbUpdatedAt: Schema.optional(Schema.String),
+  vulnerabilityDbNextUpdate: Schema.optional(Schema.String),
+  vulnerabilityDbDownloadedAt: Schema.optional(Schema.String),
+  gate: Schema.optional(Recipe.fields.rejectSeverities),
   findings: Schema.optional(Schema.Number),
   events: Schema.Array(
     Schema.Struct({ phase: Phase, at: Schema.String, exitCode: Schema.optional(Schema.Number) }),
@@ -719,10 +750,19 @@ export class Maintenance {
   private async scan(job: Job, directory: string, recipe: typeof Recipe.Type) {
     if (!job.imageId) throw new MaintenanceError("policy-denied")
     const imageId = job.imageId
+    job.gate = recipe.rejectSeverities
     job.phase = "scanner-version"
     await this.persist(job)
     await this.command(job, ["trivy", "--version"], directory, join(directory, "scanner.txt"))
-    job.scannerSha256 = digest(await readFile(join(directory, "scanner.txt")))
+    const scannerOutput = (await readFile(join(directory, "scanner.txt"))).toString()
+    job.scannerSha256 = digest(scannerOutput)
+    job.scannerVersion = scannerOutput.match(/^Version:\s*(\S+)/m)?.[1]
+    const vulnerabilityDbVersion = scannerOutput.match(/Vulnerability DB:\s*\n\s*Version:\s*(\d+)/m)?.[1]
+    if (vulnerabilityDbVersion) job.vulnerabilityDbVersion = Number(vulnerabilityDbVersion)
+    job.vulnerabilityDbUpdatedAt = scannerOutput.match(/^\s*UpdatedAt:\s*(.+)$/m)?.[1]?.trim()
+    job.vulnerabilityDbNextUpdate = scannerOutput.match(/^\s*NextUpdate:\s*(.+)$/m)?.[1]?.trim()
+    job.vulnerabilityDbDownloadedAt = scannerOutput.match(/^\s*DownloadedAt:\s*(.+)$/m)?.[1]?.trim()
+    await this.persist(job)
     job.phase = "scan"
     await this.persist(job)
     await this.command(

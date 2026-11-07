@@ -33,7 +33,7 @@ export function proposalDirectory(home: string, agentID: string, proposalID: str
 }
 
 export function globalSkillDirectory(home: string, name: string): string {
-  return resolve(globalSkillsRoot(home), assertSkillName(name))
+  return resolve(globalSkillsRoot(home), assertSkillName(name), "SKILL.md")
 }
 
 export function globalSkillsRoot(home: string): string {

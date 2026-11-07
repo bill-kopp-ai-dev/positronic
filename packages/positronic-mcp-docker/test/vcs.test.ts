@@ -118,10 +118,17 @@ test("registered projects receive refreshed VCS grants from the Projects owner r
     await writeFile(join(root, "tracked.txt"), name)
     await git(root, "add", "tracked.txt")
     await git(root, "commit", "-qm", "initial")
-    await git(root, "remote", "add", "origin", join(directory, `${name}.git`))
-    return root
+    const base = await git(root, "rev-parse", "HEAD")
+    const remote = join(directory, `${name}.git`)
+    await git(directory, "clone", "-q", "--bare", root, remote)
+    await git(root, "remote", "add", "origin", remote)
+    await writeFile(join(root, "published.txt"), name)
+    await git(root, "add", "published.txt")
+    await git(root, "commit", "-qm", "authorized target")
+    return { root, base, target: await git(root, "rev-parse", "HEAD") }
   }
-  await createProject("first")
+  const firstProject = await createProject("first")
+  const secondProject = await createProject("second")
   const policyFile = join(directory, "vcs-policy.json")
   const rawPolicy = {
     stateDirectory: join(directory, "vcs-state"),
@@ -140,15 +147,124 @@ test("registered projects receive refreshed VCS grants from the Projects owner r
   const first = await Vcs.loadPolicy(policyFile, home, [projects], paths)
   const publisher = await Vcs.Publisher.open(first, home, () => Vcs.loadPolicy(policyFile, home, [projects], paths), [projects])
   try {
-    expect((await publisher.capabilities()).repositories.map((repo) => repo.project)).toEqual(["first"])
-    await createProject("second")
+    expect((await publisher.capabilities()).repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "second"])
+    const lateProject = await createProject("late")
     const refreshed = await publisher.capabilities()
-    expect(refreshed.repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "second"])
+    expect(refreshed.repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "late", "second"])
     expect(refreshed.repositories.every((repo) => repo.refs.includes("refs/heads/main"))).toBe(true)
+    for (const [project, value] of [
+      ["first", firstProject],
+      ["second", secondProject],
+      ["late", lateProject],
+    ] as const) {
+      const admitted = await publisher.submit({
+        version: 1,
+        project,
+        repository: project,
+        ref: "refs/heads/main",
+        expectedRemoteOid: value.base,
+        targetOid: value.target,
+        sessionID: "ses_registered_projects",
+        requestId: `publish_${project}`,
+      })
+      expect((await settled(publisher, admitted.id)).state).toBe("succeeded")
+    }
   } finally {
     await publisher.close()
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+test("registered projects select versioned host authentication profiles by GitHub owner and project override", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-vcs-auth-profiles-"))
+  const home = join(directory, "home")
+  const projects = join(directory, "Projects")
+  await Promise.all([mkdir(home), mkdir(projects)])
+  const paths = Paths.resolvePositronicPaths({ HOME: directory, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: directory })
+  const createProject = async (name: string, owner: string) => {
+    const root = join(projects, name)
+    await Effect.runPromise(Capsule.createCapsule({ projectRoot: root }).pipe(Effect.provide(filesystem)))
+    await mkdir(root, { recursive: true })
+    await git(root, "init", "-q", "-b", "main")
+    await writeFile(join(root, "tracked.txt"), name)
+    await git(root, "add", "tracked.txt")
+    await git(root, "commit", "-qm", "initial")
+    await git(root, "remote", "add", "origin", `git@github.com:${owner}/${name}.git`)
+  }
+  await createProject("first", "bill-kopp-ai-dev")
+  await createProject("second", "bill-kopp-ai-dev")
+  await createProject("unmapped", "another-owner")
+  const policyFile = join(directory, "vcs-policy.json")
+  const policy = {
+    stateDirectory: join(directory, "vcs-state"),
+    repositories: [
+      {
+        project: "static",
+        repository: "static",
+        hostRoot: join(directory, "static"),
+        remote: "git@github.com:bill-kopp-ai-dev/static.git",
+        refs: ["refs/heads/main"],
+        objectFormat: "sha1",
+        authentication: { type: "profile", id: "github-bill-kopp-ai-dev" },
+        checks: { type: "none" },
+        timeoutMs: 10_000,
+        maxBytes: 1_000_000,
+        maxFiles: 1000,
+        maxCommits: 20,
+      },
+    ],
+    authenticationProfiles: [
+      {
+        id: "github-bill-kopp-ai-dev",
+        revision: "key-r1",
+        githubOwners: ["bill-kopp-ai-dev"],
+        authentication: { type: "ssh", keyFile: join(directory, "ssh", "primary"), knownHostsFile: join(directory, "ssh", "known_hosts") },
+      },
+      {
+        id: "github-bill-kopp-ai-dev-secondary",
+        revision: "key-r1",
+        githubOwners: ["bill-kopp-ai-dev"],
+        authentication: { type: "ssh", keyFile: join(directory, "ssh", "secondary"), knownHostsFile: join(directory, "ssh", "known_hosts") },
+      },
+    ],
+    registeredProjects: {
+      authentication: { type: "profile", id: "github-bill-kopp-ai-dev" },
+      authenticationByOwner: { "bill-kopp-ai-dev": "github-bill-kopp-ai-dev" },
+      authenticationByProject: { second: "github-bill-kopp-ai-dev-secondary" },
+      checks: { type: "none" },
+      timeoutMs: 10_000,
+      maxBytes: 1_000_000,
+      maxFiles: 1000,
+      maxCommits: 20,
+    },
+    maxReceipts: 32,
+  }
+  await writeFile(policyFile, JSON.stringify(policy), { mode: 0o600 })
+  const first = await Vcs.loadPolicy(policyFile, home, [projects], paths)
+  expect(first.repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "second", "static"])
+  expect(first.repositories.find((repo) => repo.project === "static")?.authenticationProfile).toBe("github-bill-kopp-ai-dev")
+  expect(first.repositories.map((repo) => [repo.project, repo.authenticationProfile, repo.authenticationRevision])
+    .toSorted((left, right) => String(left[0]).localeCompare(String(right[0])))).toEqual([
+    ["first", "github-bill-kopp-ai-dev", "key-r1"],
+    ["second", "github-bill-kopp-ai-dev-secondary", "key-r1"],
+    ["static", "github-bill-kopp-ai-dev", "key-r1"],
+  ])
+  const publisher = await Vcs.Publisher.open(first, home)
+  try {
+    expect(JSON.stringify(await publisher.capabilities())).not.toContain(join(directory, "ssh"))
+  } finally {
+    await publisher.close()
+  }
+  const rotated = {
+    ...policy,
+    authenticationProfiles: policy.authenticationProfiles.map((profile) =>
+      profile.id === "github-bill-kopp-ai-dev" ? { ...profile, revision: "key-r2" } : profile,
+    ),
+  }
+  await writeFile(policyFile, JSON.stringify(rotated), { mode: 0o600 })
+  const refreshed = await Vcs.loadPolicy(policyFile, home, [projects], paths)
+  expect(refreshed.repositories.find((repo) => repo.project === "first")?.authenticationRevision).toBe("key-r2")
+  await rm(directory, { recursive: true, force: true })
 })
 
 async function settled(publisher: Vcs.Publisher, id: string) {
@@ -335,6 +451,30 @@ test("revoking a grant while checks run prevents the effect", async () => {
     policy.value = { ...f.policy, repositories: [] }
     await writeFile(join(checks, "gate.go"), "go")
     expect(await settled(publisher, admitted.id)).toMatchObject({ state: "failed", code: "unknown-repository" })
+    expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
+  })().finally(() => publisher.close())
+})
+
+test("rotating an authentication profile revision while checks run invalidates the admitted grant", async () => {
+  await using f = await fixture("#!/bin/sh\ntouch gate.ready\nwhile test ! -f gate.go; do sleep 0.01; done\n")
+  await f.publisher.close()
+  const withRevision = (revision: string) => ({
+    ...f.policy,
+    repositories: f.policy.repositories.map((repo) => ({
+      ...repo,
+      authenticationProfile: "github-bill-kopp-ai-dev",
+      authenticationRevision: revision,
+    })),
+  })
+  const policy = { value: withRevision("key-r1") }
+  const publisher = await Vcs.Publisher.open(policy.value, f.home, async () => policy.value)
+  await (async () => {
+    const admitted = await publisher.submit(f.input)
+    const checks = join(f.policy.stateDirectory, admitted.id, "checks")
+    await waitFile(join(checks, "gate.ready"))
+    policy.value = withRevision("key-r2")
+    await writeFile(join(checks, "gate.go"), "go")
+    expect(await settled(publisher, admitted.id)).toMatchObject({ state: "failed", code: "policy-denied" })
     expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
   })().finally(() => publisher.close())
 })

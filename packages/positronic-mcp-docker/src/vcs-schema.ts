@@ -9,6 +9,7 @@ export const Oid = Schema.String.check(Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-
 const Ref = Schema.String.check(Schema.isPattern(/^refs\/heads\/[A-Za-z0-9][A-Za-z0-9._/-]{0,180}$/))
 const Limit = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 3_600_000 }))
 const LocalPath = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.\/-]+$/))
+const GithubOwner = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/))
 const Ssh = Schema.Struct({
   type: Schema.Literal("ssh"),
   keyFile: Schema.String,
@@ -16,6 +17,14 @@ const Ssh = Schema.Struct({
   agentSocket: Schema.optional(Schema.String),
 }).annotate(strict)
 export const Authentication = Schema.Union([Ssh, Schema.Struct({ type: Schema.Literal("local") }).annotate(strict)])
+const Profile = Schema.Struct({ type: Schema.Literal("profile"), id: Name }).annotate(strict)
+export const AuthenticationSetting = Schema.Union([Authentication, Profile])
+export const AuthenticationProfile = Schema.Struct({
+  id: Name,
+  revision: Name,
+  githubOwners: Schema.Array(GithubOwner),
+  authentication: Authentication,
+}).annotate(strict)
 export const Checks = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("hook"),
@@ -25,14 +34,32 @@ export const Checks = Schema.Union([
   }).annotate(strict),
   Schema.Struct({ type: Schema.Literal("none") }).annotate(strict),
 ])
-export const Repository = Schema.Struct({
+const RepositoryFields = {
   project: Name,
   repository: Name,
   hostRoot: Schema.String,
   remote: Schema.String,
   refs: Schema.Array(Ref),
   objectFormat: Schema.Literals(["sha1", "sha256"]),
+  checks: Checks,
+  timeoutMs: Limit,
+  maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
+  maxFiles: Limit,
+  maxCommits: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 10000 })),
+}
+export const Repository = Schema.Struct({
+  ...RepositoryFields,
   authentication: Authentication,
+  authenticationProfile: Schema.optional(Name),
+  authenticationRevision: Schema.optional(Name),
+}).annotate(strict)
+const RepositoryInput = Schema.Struct({ ...RepositoryFields, authentication: AuthenticationSetting }).annotate(strict)
+const OwnerAuthentication = Schema.Record(GithubOwner, Name)
+const ProjectAuthentication = Schema.Record(Name, Name)
+const RegisteredProjectDefaultsInput = Schema.Struct({
+  authentication: AuthenticationSetting,
+  authenticationByOwner: Schema.optional(OwnerAuthentication),
+  authenticationByProject: Schema.optional(ProjectAuthentication),
   checks: Checks,
   timeoutMs: Limit,
   maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
@@ -54,7 +81,15 @@ export const Policy = Schema.Struct({
   ),
   maxReceipts: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 4096 })),
 }).annotate(strict)
+export const PolicyFile = Schema.Struct({
+  stateDirectory: Schema.String,
+  repositories: Schema.Array(RepositoryInput),
+  authenticationProfiles: Schema.optional(Schema.Array(AuthenticationProfile)),
+  registeredProjects: Schema.optional(RegisteredProjectDefaultsInput),
+  maxReceipts: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 4096 })),
+}).annotate(strict)
 export type Policy = typeof Policy.Type
+export type PolicyFile = typeof PolicyFile.Type
 export type RegisteredProjectDefaults = NonNullable<Policy["registeredProjects"]>
 export const Selection = Schema.Struct({
   version: Schema.Literal(1),

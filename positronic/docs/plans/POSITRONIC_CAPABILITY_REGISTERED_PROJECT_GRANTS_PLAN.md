@@ -136,6 +136,11 @@ mudança em um projeto não deve invalidar jobs históricos de todos os outros.
   atual deriva do path, roots diferentes no host e OCI não têm necessariamente
   o mesmo hash. A configuração do deployment deve declarar uma tradução de
   raízes inequívoca, validada pelo host, sem reidentificar projetos existentes.
+- Para receitas dinâmicas de imagem, `registeredProjects.projectRootTranslation`
+  mapeia um prefixo canônico `hostRoot` para um prefixo OCI absoluto `agentRoot`.
+  Todos os projetos registrados devem estar sob o prefixo host; sem tradução,
+  mantém-se a igualdade histórica dos roots. O resolvedor compõe o sufixo do
+  projeto no host e não aceita roots fornecidos pelo modelo.
 - Validar concordância entre key, nome e raiz quando mais de um é informado.
   Nome de repositório, recipe ID e `serverId` não substituem identidade de projeto.
 - Recusar symlinks nas raízes, escapes, ambiguidades, cápsulas inválidas e
@@ -158,6 +163,84 @@ autenticação e limites. Domínios existentes podem continuar em arquivos
 separados, mas compartilham o resolvedor e não enumeram novamente todos os
 projetos. Evitar novo daemon ou arquivo com valores duplicados.
 
+#### Perfis nomeados de autenticação GitHub
+
+Autenticação é identidade de transporte Git no host, distinta da autoria já
+gravada nos commits. O executor não cria commits. O perfil padrão solicitado
+para remotes sob `github.com/bill-kopp-ai-dev` é `github-bill-kopp-ai-dev`;
+esse handle seleciona uma configuração SSH local, não uma chave ou segredo.
+
+A policy VCS aceita uma coleção host-only de perfis nomeados `{ id, revision,
+githubOwners, authentication }`. `authentication` contém somente o tipo e
+referências privadas de arquivo/socket já suportadas (`keyFile`,
+`knownHostsFile`, `agentSocket`); valores de chave não são lidos para a policy,
+registrados em recibos/logs, enviados ao agente ou copiados para OCI. O selector
+`{ type: "profile", id }` pode ser usado no default de projetos registrados e
+em entradas estáticas legadas durante a migração.
+
+Seleção efetiva, em ordem única:
+
+1. `authenticationByProject[project]`, somente como exceção explícita;
+2. `authenticationByOwner[githubOwner]`, derivado do remote origin fixado;
+3. o `authentication` default. Se esse valor for um perfil, seu conjunto
+   `githubOwners` também precisa conter o owner normalizado do remoto.
+
+Quando `authenticationByOwner` contém entradas, owner desconhecido não cai no
+perfil default; o projeto não recebe grant VCS. Um override de projeto também
+precisa referenciar um perfil que permita o owner real. Configurações antigas
+com `authentication` SSH direta permanecem legíveis; não habilitam seleção de
+perfis e conservam a compatibilidade anterior até migração deliberada.
+
+Forma da configuração nova (paths são referências host-only; valores ilustram
+o contrato e não representam paths instalados):
+
+```jsonc
+{
+  "authenticationProfiles": [
+    {
+      "id": "github-bill-kopp-ai-dev",
+      "revision": "key-r1",
+      "githubOwners": ["bill-kopp-ai-dev"],
+      "authentication": {
+        "type": "ssh",
+        "keyFile": "/host-private/ssh/key-reference",
+        "knownHostsFile": "/host-private/ssh/known_hosts"
+      }
+    },
+    {
+      "id": "github-company",
+      "revision": "key-r1",
+      "githubOwners": ["company-github-owner"],
+      "authentication": {
+        "type": "ssh",
+        "keyFile": "/host-private/ssh/company-key-reference",
+        "knownHostsFile": "/host-private/ssh/known_hosts"
+      }
+    }
+  ],
+  "registeredProjects": {
+    "authentication": { "type": "profile", "id": "github-bill-kopp-ai-dev" },
+    "authenticationByOwner": { "bill-kopp-ai-dev": "github-bill-kopp-ai-dev" },
+    "authenticationByProject": { "special-project": "github-company" }
+  }
+}
+```
+
+Os outros campos técnicos obrigatórios de `registeredProjects` continuam
+presentes na policy completa. Para rotacionar a identidade do owner sem editar
+projetos, instalar o perfil novo e trocar apenas o valor do mapeamento de owner;
+para rotacionar a chave da mesma conta, atualizar o arquivo/revisão do perfil.
+
+`revision` nomeia a versão operacional do vínculo entre identidade e refs de
+credencial. Mudança de chave, conta ou paths exige atualização explícita dessa
+revisão. O grant resolvido fixa `id` e `revision`; ambos entram no hash de
+policy do recibo. Uma mudança enquanto um job aguarda invalida o grant antigo
+antes do próximo efeito. Rotação: instalar um novo profile/revision no host,
+confirmar identidade e acesso com operações somente de leitura, trocar o
+mapeamento de owner atomicamente, manter a versão anterior durante a janela de
+rollback e removê-la quando os jobs antigos tiverem terminado. Nunca fazer
+fallback automático para outra conta.
+
 Instalações antigas permanecem no modo legado até migração deliberada do
 deployment. No modo novo, todos os projetos válidos recebem defaults sem
 edição de policy por inclusão de projeto. Overrides preservam exceções e
@@ -172,13 +255,14 @@ dentro de limites host; não alteram esses limites.
 ### 4.4 VCS para qualquer repositório registrado
 
 Derivar automaticamente o repositório da raiz do projeto. Selecionar remoto
-e perfil de autenticação host pelos defaults do deployment, com escopo de
-destinos permitido pelo owner. Esse escopo deve aceitar novos repositórios
+e perfil de autenticação host pelo owner GitHub do remote e pelos overrides
+explícitos de projeto, com escopo de destinos permitido pelo owner. Esse escopo deve aceitar novos repositórios
 registrados compatíveis sem acrescentar entradas por projeto. Não exigir uma
 lista host de cada URL para recriar o bloqueio atual.
 
-Fixar URL normalizada, ref, OIDs e fingerprint da seleção na admissão. Alterar
-`origin` não redireciona um pedido já admitido. Recusar transportes/protocolos
+Fixar URL normalizada, ref, OIDs, perfil e revisão na admissão. Alterar
+`origin` ou trocar o mapeamento não redireciona um pedido já admitido; mudança
+de grant invalida o job ainda não iniciado. Recusar transportes/protocolos
 não suportados e endpoints fora do escopo de credencial. Não copiar secrets,
 renovar credenciais automaticamente ou aceitar opções Git livres.
 
@@ -349,6 +433,7 @@ documental desta tarefa não inclui aplicar a migração à implantação real.
 | --- | --- |
 | Cobertura | Dois projetos válidos, um sem Git, órfão, terceiro registrado após startup, mais alvos que o limite do resumo; diferença entre conjunto elegível do Projects e grants derivados deve ser vazia |
 | Identidade | Host/OCI com roots distintos; key/nome/path divergentes; symlink/escape; renomeação/substituição de diretório; projeto fechado continua concedido; inválido/removido não inicia novo efeito |
+| Identidade SSH | Owner GitHub seleciona perfil único; override de projeto só escolhe perfil que permite o owner; owner desconhecido falha sem fallback; rotação de revision invalida grant ainda não executado; handles e recibos não revelam valores de credencial |
 | Sessões | Global atua em alvo explícito; sessão comum obedece a denies; nenhuma transferência de permissões entre sessões; schedule sem grant explícito é negado |
 | VCS | Status/dry-run/publish em múltiplos remotos bare descartáveis; checks obrigatórios; ref concorrente, non-FF, remoto alterado, endpoint não permitido, credencial ausente, resposta perdida e reconciliação sem segundo push |
 | Build | Múltiplos projetos com defaults/overrides; projeto sem MCP; Dockerfile ausente; argumentos/versionamento corretos; snapshot, limites, cancelamento e timeout |
@@ -439,6 +524,9 @@ revogação no deployment real; usar fixture e preservar histórico.
   checks pertinentes passam e código não introduz ciclos ou outra identidade Effect.
 - [ ] C12 — Quando autorizada, implantação limpa é observada no launcher real:
   cobertura de todos os projetos, Notes e outro projeto, baseline/MCPs e rollback.
+- [ ] C13 — Perfis de autenticação nomeados selecionam uma identidade host por
+  owner GitHub ou exceção de projeto, fixam revision nos recibos e rodam sem
+  fallback entre contas nem exposição de credenciais.
 
 Implementação, qualificação e implantação têm estados próprios. Não marcar
 C12 com prova do checkout ou C6 com scan de outra imagem. O incremento só
@@ -451,12 +539,12 @@ registrar implementação/qualificação prontas e implantação pendente.
 | Etapa | Estado | Evidência |
 | --- | --- | --- |
 | Preparação documental | Concluída em 2026-11-06 | Decisão registrada; plano criado e indexado |
-| P0 — contratos/inventário | Parcial em 2026-11-06 | `$POSITRONIC_PROJECTS=/home/bill`, registry `/home/bill/Projects`, 14 cápsulas válidas e todas com Git. Dry-run de migração com os perfis de VCS/imagem existentes como defaults deriva 12 grants VCS e 7 receitas de imagem sem revelar credenciais; os dois sem VCS não têm remoto compatível/branch aplicável e os sete sem imagem não têm Dockerfile. Todos os sete Dockerfiles têm `.dockerignore`. O mapa de checks ainda precisa revisão por projeto. |
-| P1 — resolução/grants | Parcial | `ProjectRegistry.owners()` valida a mesma lista do Navigator; alias host deriva do basename normalizado, colisões são omitidas/negadas; discovery aceita `project` + `offset`. Dry-run compara raízes e mostra cobertura 12/14 VCS + 7/14 imagens, com não aplicabilidade explicada. Testes cobrem projeto registrado após startup e paginação 24+6. Host/OCI usa roots iguais no deployment atual; translation explícita para roots divergentes continua sem implementação. |
-| P2 — VCS | Parcial | `registeredProjects` expande grants por owner válido com remote origin compatível, branches locais e defaults host; recarrega em capabilities e cada admissão. Testes cobrem refresh, CAS, concorrência e revogação durante checks. Faltam defaults no arquivo real e prova multi-projeto na policy dinâmica. |
-| P3 — imagens/scan existente | Parcial | `serverId` opcional e `image_scan` implementados; scan exige associação exata por projeto permitido ou `serverId` explícito + ID da imagem no inventário managed; autorização/remoção recusam scan-only. Receita dinâmica para projeto com Dockerfile e refresh por chamada. Fixture testa scan sem rebuild e rejeição de imagem não associada. O registry atual associa Notes ao servidor global `notes`, imagem `sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`; Trivy 0.76.1 escaneou esse ID em 2026-11-06 com DB atualizado em 2026-11-07 (zero vulnerabilidades no relatório). A policy nova ainda precisa declarar a associação host `percival-notes-mcp` ↔ `notes` e qualificar `image_scan` emitindo recibo para esse pin. |
-| P4 — superfícies/contexto | Parcial | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. Skills instaladas não foram alteradas; exigem operação fora do workspace com preservação do texto local. |
-| P5 — qualificação/migração | Parcial | Suítes direcionadas, typechecks, docs, arquitetura, replay do catálogo, dry-run real sanitizado, scan Trivy do pin Notes e harness de modelo em candidata limpa passaram (evidência abaixo). Build multi-projeto e scan sem rebuild foram observados com grants derivados; faltam matriz completa, migração/rollback operacional e a prova Notes via recibo novo `image_scan`. Dry-run não altera policy/deployment. |
+| P0 — contratos/inventário | Parcial em 2026-11-06; mapa revisto em 2026-11-07 | `$POSITRONIC_PROJECTS=/home/bill`, registry `/home/bill/Projects`, 14 cápsulas válidas. A policy migrada em dry-run deriva 11 grants para remotes `bill-kopp-ai-dev`; há um remoto SSH sob `fabiopolli`, que exige perfil/exceção próprios, e dois projetos sem remote utilizável. Sete projetos têm Dockerfile e `.dockerignore`; sete não têm Dockerfile. `alternative-positronic` mantém exceção estática com `.githooks/pre-push`; os demais elegíveis usam `checks: none` conforme o perfil legado. Bill identificou `bill-kopp-ai-dev` como identidade GitHub padrão. A referência `/home/bill/.ssh/id_ed25519` existe como arquivo ED25519 mode 0600 e `known_hosts` existe mode 0600; nenhum conteúdo privado foi lido. O fingerprint local coincide com uma chave pública do perfil e o handshake SSH somente leitura confirmou `bill-kopp-ai-dev`. No deployment observado, roots host/agent coincidem; translation para roots diferentes e perfil/exceção para `fabiopolli` continuam sem qualificação. |
+| P1 — resolução/grants | Parcial | `ProjectRegistry.owners()` valida a mesma lista do Navigator; alias host deriva do basename normalizado, colisões são omitidas/negadas; discovery aceita `project` + `offset`. Dry-run compara raízes e mostra cobertura 12/14 VCS + 7/14 imagens, com não aplicabilidade explicada. Políticas VCS aceitam perfis host nomeados, seleção por owner, override por projeto e revisão no grant sem fallback entre namespaces. Receitas de imagem agora aceitam tradução de prefixo host/OCI validada, coberta em fixture com roots distintos; o deployment atual continua usando roots iguais. |
+| P2 — VCS | Parcial | `registeredProjects` expande grants por owner válido com remote origin compatível, branches locais e defaults host; recarrega em capabilities e cada admissão. Suítes em fixtures publicam em três remotes bare, incluindo projeto cadastrado após abrir o executor, e cobrem dois perfis para o mesmo owner, override por projeto, owner desconhecido sem fallback e rotação de revisão que invalida job antes do push. A unit ativa aponta para `vcs-policy.json`, mas o arquivo ainda contém apenas dois grants legados (`alternative-positronic` e `weather`) e autenticação SSH direta. A policy dinâmica de perfis ainda não foi aplicada nem provada pelo launcher. |
+| P3 — imagens/scan existente | Parcial | `serverId` opcional e `image_scan` implementados; scan exige associação exata por projeto permitido ou `serverId` explícito + ID da imagem no inventário managed; autorização/remoção recusam scan-only. Receita dinâmica para projeto com Dockerfile e refresh por chamada. Fixture testa scan sem rebuild e rejeição de imagem não associada. O pin atual relido no inventário managed foi `sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`. Uma policy temporária em `/tmp` associou `percival-notes-mcp` a `notes` e emitiu receipt `image_scan` com Trivy 0.76.1, DB v2 atualizado em 2026-11-07, gate LOW/MEDIUM/HIGH/CRITICAL, zero findings e hashes de scan/SBOM. Receipt: `/tmp/positronic-notes-image-scan-qualified-Jcp2o4/receipts/e1f70a7f3d82ab226a8ebd03e4d858bac17bee02e99856cb5f436ba4ac2b3537/receipt.json`. Não alterou a policy ativa nem a imagem; falta repetir pelo launcher após migração. |
+| P4 — superfícies/contexto | Parcial | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. As Global Skills `vcs-publication` e `mcp-docker-workflow` foram atualizadas pelo helper suportado após revisar os diffs; os arquivos instalados coincidem com os templates e mantêm mode 0600. `globalSkillDirectory()` foi corrigido para apontar a `SKILL.md`, permitindo dry-run/aplicação de upgrades. A skill Workshop passou 12 testes/43 expectations e typecheck. |
+| P5 — qualificação/migração | Parcial | Suítes direcionadas, typechecks, docs, arquitetura, replay do catálogo, dry-run real sanitizado e receipt isolado `image_scan` do pin Notes passaram (evidência abaixo). O harness de modelo passou em uma candidata limpa anterior, antes deste delta; o build dirty mais recente inclui a tradução de roots, mas ainda não foi requalificado pelo harness. Perfis nomeados são cobertos por fixture, incluindo mudança de revisão durante checks sem efeito remoto; o teste de imagem cobre host/OCI roots diferentes. O fingerprint da chave foi comparado ao perfil público e o handshake SSH confirmou `bill-kopp-ai-dev`. Faltam matriz completa, perfil compatível com o owner `fabiopolli` se houver necessidade de escrita, dry-run/rollback operacional e repetição de Notes no launcher. Nenhuma policy ativa foi alterada. |
 | P6 — implantação | Pendente | Executar somente após P0–P5, candidata limpa, baseline/ownership e disponibilidade operacional conferidos conforme instruções locais |
 
 Verificações direcionadas em 2026-11-06: `packages/positronic-mcp-docker`
@@ -497,6 +585,98 @@ banco atualizado em 2026-11-07 produziu `/tmp/positronic-notes-pinned-image-scan
 (SHA-256 `21ee95932d9cbb725ac9a67fabc6dc5f430d3954d51c51a04611e92d15e5fac8`, 2
 results, 0 vulnerabilidades). Este resultado confirma o pin e a imagem, mas
 não substitui recibo do `image_scan` novo nem prova no launcher.
+
+Requalificação direcionada em 2026-11-07, Bun 1.4.4: em
+`packages/positronic-mcp-docker`, `bun test test/vcs.test.ts
+test/maintenance.test.ts` passou (23 testes, 118 expectativas) e `bun typecheck`
+passou; em `packages/positronic-projects`, `bun test test/registry.test.ts
+test/paths.test.ts` passou (50 testes, 117 expectativas) e `bun typecheck`
+passou; em `packages/opencode`, `bun test test/runtime-tools.test.ts
+test/cli/positronic-vcs.test.ts` passou (3 testes, 44 expectativas) e
+`bun typecheck` passou. O teste VCS expandido publica em três remotes bare,
+incluindo um projeto cadastrado após startup, sem editar policy. A nova fixture
+seleciona duas identidades para o mesmo owner por default/override, recusa owner
+não mapeado e invalida um job quando a revisão muda durante checks. As suítes
+confirmam seleção dinâmica, atualização de grants, scan independente de build,
+autorização de sessão e CLI; não provam a publicação pelo launcher real.
+`positronic-fork.py catalog` regenerou 26 patches/1307 paths com o prefixo Git
+padrão e `positronic-fork.py verify` passou; `bun run check:arch`,
+`bun run docs:capabilities:check` e `git diff --check` passaram.
+
+Atualização de recibos em 2026-11-07: `maintenance.test.ts` e
+`runtime-client.test.ts` passaram (8 testes, 53 expectativas) e o typecheck do
+package passou após incluir no recibo o gate, versão Trivy e metadados da base
+quando retornados por `trivy --version`. O receipt Notes acima confirmou os
+campos no fluxo real do executor em processo isolado.
+
+Tradução de roots em 2026-11-07: `registeredProjects.projectRootTranslation`
+agora mapeia um prefixo host canônico para OCI e falha fechado se algum projeto
+registrado ficar fora do prefixo. A fixture confirma dois roots distintos e
+descoberta do terceiro projeto após startup; `bun test test/maintenance.test.ts
+test/runtime-client.test.ts` passou (8 testes, 55 expectativas) e o typecheck do
+executor passou. O deployment corrente segue sem tradução porque os paths
+host/agent são iguais.
+
+Skill Workshop em 2026-11-07: corrigido `globalSkillDirectory()` para resolver
+`global-skills/<name>/SKILL.md`; `bun test test/seed-templates.test.ts` passou
+(12 testes, 43 expectativas) e `bun typecheck` passou em
+`packages/positronic-skill-workshop`. Os diffs revisados atualizaram as Global
+Skills `vcs-publication` e `mcp-docker-workflow` via `upgradeSkill`; ambos os
+arquivos em `$POSITRONIC_HOME/global-skills` agora coincidem byte a byte com os
+templates e estão mode 0600. O template MCP mantém o encaminhamento da política
+OID/CAS para a skill VCS dedicada.
+
+Build de trabalho mais recente em 2026-11-07 pelo comando suportado
+`python3 positronic/scripts/positronic-docker-build.py --allow-dirty
+--output /tmp/positronic-registered-project-grants-build-20261107T1406Z`:
+commit-base `ba761b884bbfab13943d958736b7e35b1cdb98c8`, árvore source
+`bce4476da4130bdf0ae78634a79056edcdbc306a750714f161eb9fd1cada7746`, versão
+`0.1.0-dev.ba761b884bbf.dirty.bce4476da413`, tag
+`positronic:dev-ba761b884bbf-dirty-bce4476da413`, image ID
+`sha256:3bee77de06b2c7d079bf7f6aa66bfbbdca3fce392c877e73a5efbbfbddba66c7`.
+Build usa Bun 1.3.14 no container, Debian snapshot `20261102T000000Z` e os
+digests pinados no script; o record completo está em
+`/tmp/positronic-registered-project-grants-build-20261107T1406Z/build-record.json`.
+É imagem local de trabalho marcada dirty, não release limpa nem promoção; o
+build não instalou nem reiniciou serviço. As imagens dirty anteriores
+`sha256:49f3cd8bd84053f2f5fe5fb3da54e88cb3d312af064ce21993466d7be4f25819` e
+`sha256:9497e3142ba926d5687e3b1f2bc78675443a3ebb3a25b0c00c215c3547aab67a`
+também permanecem locais. Ainda faltam a matriz restante, perfil/decisão de
+acesso para o remoto `fabiopolli`, dry-run/rollback completo e qualificação no
+launcher.
+
+Observação operacional somente de leitura em 2026-11-07: `positronic-docker.service`
+e `positronic-docker-executor.service` ativos; `positronic-broker-native.service`
+inativo; seis containers MCP Positronic ativos. A unit tem drop-in para
+`POSITRONIC_EXECUTOR_VCS_POLICY_FILE` e também referencia a policy de manutenção.
+O arquivo VCS ativo continua legado, com entradas diretas para
+`alternative-positronic` e `weather`; não foi editado para esta execução. Nenhuma
+policy ou serviço foi alterado; a imagem dirty recém-construída permanece local
+e fora do deployment ativo. P6 segue pendente até P0–P5, candidata limpa e
+baseline operacional completo.
+
+Qualificação do recibo `image_scan` em 2026-11-07: o pin Notes foi relido do
+inventário managed e o loader de policy real resolveu uma associação temporária
+`percival-notes-mcp` → `notes`, fora do deployment. Com Trivy 0.76.1 e DB v2
+atualizado em 2026-11-07, o job `e1f70a7f3d82ab226a8ebd03e4d858bac17bee02e99856cb5f436ba4ac2b3537`
+terminou `succeeded`, zero findings, gate LOW/MEDIUM/HIGH/CRITICAL, scanner hash
+`91769eafd085df37ae46ba540a6431c7b5dc6928fa527710c146c2a2db395581`, scan hash
+`f9a80c6a35fd6c9b69f1d47da19289dc614e66e8208a18f507c1931f76730a45` e SBOM hash
+`57ee22c89fc994edf5892b59ff7852b1ebd45eae077e2d37e7cdcc5d6d7483fd`. O receipt
+privado está em `/tmp/positronic-notes-image-scan-qualified-Jcp2o4/receipts/`.
+`maintenance.ts` agora persiste gate, versão do scanner e versão/datas da DB
+quando informadas pelo Trivy; `runtime-client.ts` propaga esses campos e testes
+cobrem sua persistência/reabertura. Nenhuma imagem ou policy ativa foi alterada.
+
+Dry-run de migração adicional em 2026-11-07 usou os loaders reais com uma cópia
+temporária das policies e o perfil `github-bill-kopp-ai-dev` apontando para as
+referências locais existentes, sem ler chave privada. Resultado: 11 grants VCS
+para remotes do owner Bill, com a exceção `.githooks/pre-push` preservada para
+`alternative-positronic`; um projeto com remote `fabiopolli` ficou sem grant por
+falta de perfil compatível, dois sem remote utilizável ficaram não aplicáveis,
+e sete receitas de build foram derivadas. A fixture não alterou o executor, a
+policy real nem a imagem. Evidência temporária sanitizada:
+`/tmp/positronic-grants-migration-dryrun-SANUHL`.
 
 Harness atualizado executado em 2026-11-06 contra a candidata limpa `bce6afa42`
 (versão `0.1.0-dev.bce6afa42bf2`, image ID

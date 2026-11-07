@@ -125,6 +125,7 @@ test("registered project recipes refresh from the Projects registry without an M
       recipes: [],
       registeredProjects: {
         dockerfile: "Dockerfile",
+        projectRootTranslation: { hostRoot: projects, agentRoot: "/workspace/Projects" },
         platform: "linux/amd64",
         buildArgs: {},
         network: "none",
@@ -138,6 +139,7 @@ test("registered project recipes refresh from the Projects registry without an M
   )
   const first = await MaintenanceJobs.loadPolicy(policyFile, f.home, paths)
   expect(first.recipes.map((recipe) => recipe.project)).toEqual(["registered"])
+  expect(first.recipes[0]?.agentRoot).toBe("/workspace/Projects/registered")
   const jobs = await MaintenanceJobs.Maintenance.open(first, f.managed, f.home, () =>
     MaintenanceJobs.loadPolicy(policyFile, f.home, paths),
   )
@@ -147,6 +149,9 @@ test("registered project recipes refresh from the Projects registry without an M
   await writeFile(join(secondRoot, ".dockerignore"), ".env\n")
   const refreshed = await jobs.capabilities()
   expect(refreshed.recipes.map((recipe) => recipe.project).toSorted()).toEqual(["registered", "registered-later"])
+  expect(refreshed.recipes.find((recipe) => recipe.project === "registered-later")?.agentRoot).toBe(
+    "/workspace/Projects/registered-later",
+  )
   expect(refreshed.recipes.every((recipe) => recipe.serverId === undefined)).toBe(true)
   await jobs.close()
 })
@@ -182,7 +187,7 @@ test("scan existing images requires an exact managed server or project associati
   await mkdir(bin)
   await writeFile(
     join(bin, "trivy"),
-    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "Trivy fixture"; exit 0; fi\nif [ "$1" = "image" ]; then case "$*" in *"--format json"*) echo \'{"Results":[]}\' ;; *) echo \'{"bomFormat":"CycloneDX"}\' ;; esac; exit 0; fi\nexit 2\n',
+    '#!/bin/sh\nif [ "$1" = "--version" ]; then printf "%s\\n" "Version: 0.76.1" "Vulnerability DB:" "  Version: 2" "  UpdatedAt: 2026-11-07T06:54:25Z" "  NextUpdate: 2026-11-08T06:54:25Z" "  DownloadedAt: 2026-11-07T13:20:54Z"; exit 0; fi\nif [ "$1" = "image" ]; then case "$*" in *"--format json"*) echo \'{"Results":[]}\' ;; *) echo \'{"bomFormat":"CycloneDX"}\' ;; esac; exit 0; fi\nexit 2\n',
     { mode: 0o700 },
   )
   const previousPath = process.env.PATH
@@ -215,13 +220,25 @@ test("scan existing images requires an exact managed server or project associati
       state: "succeeded",
       imageId,
       findings: 0,
+      gate: ["HIGH", "CRITICAL"],
+      scannerVersion: "0.76.1",
+      vulnerabilityDbVersion: 2,
+      vulnerabilityDbUpdatedAt: "2026-11-07T06:54:25Z",
+      vulnerabilityDbNextUpdate: "2026-11-08T06:54:25Z",
       scanSha256: expect.any(String),
       sbomSha256: expect.any(String),
     })
     await expect(f.jobs.authorize(job.id)).rejects.toMatchObject({ code: "policy-denied" })
     await expect(f.jobs.remove(job.id)).rejects.toMatchObject({ code: "policy-denied" })
     const restarted = await MaintenanceJobs.Maintenance.open(f.policy, f.managed, f.home)
-    expect(restarted.status(job.id)).toMatchObject({ operation: "scan", imageId })
+    expect(restarted.status(job.id)).toMatchObject({
+      operation: "scan",
+      imageId,
+      gate: ["HIGH", "CRITICAL"],
+      scannerVersion: "0.76.1",
+      vulnerabilityDbVersion: 2,
+      vulnerabilityDbUpdatedAt: "2026-11-07T06:54:25Z",
+    })
     await restarted.close()
   } finally {
     if (previousPath === undefined) delete process.env.PATH

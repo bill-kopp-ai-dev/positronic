@@ -94,6 +94,9 @@ Quatro decisões compõem a F4:
 - TUI robusta com a mesma ergonomia da `/projects`, três abas e ações
   por escopo.
 - Schema v2 compatível v1 — staging existente continua legível.
+- Helpers de seed/upgrade resolvem o destino Global como o arquivo
+  `$POSITRONIC_HOME/global-skills/<name>/SKILL.md`; upgrades retornam o diff
+  antes de qualquer escrita e preservam o modo privado do arquivo.
 
 ## Alternatives Considered
 

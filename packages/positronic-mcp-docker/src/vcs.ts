@@ -63,17 +63,41 @@ export async function loadPolicy(
   projectsPaths?: Paths.PositronicPaths,
 ) {
   await privatePath(file, false)
-  const policy = decode(Policy, decode(Schema.UnknownFromJsonString, await readFile(file, "utf8")))
-  if ([home, ...agentRoots, ...policy.repositories.map((repo) => repo.hostRoot)].some((root) => inside(root, file)))
+  const input = decode(VcsSchema.PolicyFile, decode(Schema.UnknownFromJsonString, await readFile(file, "utf8")))
+  if ([home, ...agentRoots, ...input.repositories.map((repo) => repo.hostRoot)].some((root) => inside(root, file)))
     throw new VcsError("policy-denied")
-  if (!policy.registeredProjects) return policy
-  if (!projectsPaths) throw new VcsError("policy-denied")
-  const defaults = policy.registeredProjects
-  const owners = await ProjectRegistry.owners(projectsPaths)
-  const dynamic = await Promise.all(
+  const profiles = new Map<string, typeof VcsSchema.AuthenticationProfile.Type>()
+  for (const profile of input.authenticationProfiles ?? []) {
+    if (
+      profiles.has(profile.id) ||
+      profile.githubOwners.some((owner) => owner !== owner.toLowerCase()) ||
+      new Set(profile.githubOwners).size !== profile.githubOwners.length ||
+      (profile.authentication.type === "ssh" && profile.githubOwners.length === 0) ||
+      (profile.authentication.type === "local" && profile.githubOwners.length > 0)
+    )
+      throw new VcsError("policy-denied")
+    profiles.set(profile.id, profile)
+  }
+  const defaults = input.registeredProjects
+  if (defaults?.authentication.type === "profile" && !profiles.has(defaults.authentication.id))
+    throw new VcsError("policy-denied")
+  for (const [owner, profileId] of Object.entries(defaults?.authenticationByOwner ?? {})) {
+    const profile = profiles.get(profileId)
+    if (owner !== owner.toLowerCase() || !profile?.githubOwners.includes(owner)) throw new VcsError("policy-denied")
+  }
+  if (Object.values(defaults?.authenticationByProject ?? {}).some((profileId) => !profiles.has(profileId)))
+    throw new VcsError("policy-denied")
+  if (defaults && !projectsPaths) throw new VcsError("policy-denied")
+  const owners = defaults && projectsPaths ? await ProjectRegistry.owners(projectsPaths) : []
+  const staticRepositories = input.repositories.map((repo) => {
+    const selected = resolveAuthentication(repo.authentication, repo.remote, profiles)
+    if (!selected) throw new VcsError("policy-denied")
+    return { ...repo, ...selected }
+  })
+  const dynamic = defaults ? await Promise.all(
     owners.map(async (owner) => {
       if (inside(owner.projectRoot, file)) throw new VcsError("policy-denied")
-      if (policy.repositories.some((repo) => inside(repo.hostRoot, owner.projectRoot) || inside(owner.projectRoot, repo.hostRoot)))
+      if (staticRepositories.some((repo) => inside(repo.hostRoot, owner.projectRoot) || inside(owner.projectRoot, repo.hostRoot)))
         return undefined
       const name = ProjectRegistry.nameForRoot(basename(owner.projectRoot))
       if (!name || !(await inspectGit(owner.projectRoot, ["rev-parse", "--is-inside-work-tree"]).then((value) => value === "true").catch(() => false)))
@@ -83,7 +107,24 @@ export async function loadPolicy(
       if (!gitInfo?.isDirectory() || gitInfo.isSymbolicLink() || (await realpath(gitDirectory)) !== gitDirectory)
         return undefined
       const remote = await inspectGit(owner.projectRoot, ["config", "--local", "--get", "remote.origin.url"]).catch(() => undefined)
-      if (!remote || !registeredRemoteAllowed(remote, defaults.authentication)) return undefined
+      if (!remote) return undefined
+      const githubOwner = registeredGithubOwner(remote)
+      const projectProfile = defaults.authenticationByProject?.[name]
+      const ownerProfile = githubOwner ? defaults.authenticationByOwner?.[githubOwner] : undefined
+      if (
+        !projectProfile &&
+        githubOwner &&
+        defaults.authenticationByOwner &&
+        Object.keys(defaults.authenticationByOwner).length > 0 &&
+        !ownerProfile
+      )
+        return undefined
+      const selected = resolveAuthentication(
+        projectProfile ? { type: "profile", id: projectProfile } : ownerProfile ? { type: "profile", id: ownerProfile } : defaults.authentication,
+        remote,
+        profiles,
+      )
+      if (!selected || !registeredRemoteAllowed(remote, selected.authentication)) return undefined
       const refs = (await inspectGit(owner.projectRoot, ["for-each-ref", "--format=%(refname)", "refs/heads/"]))
         .split("\n")
         .filter((ref) => validRef(ref))
@@ -98,7 +139,7 @@ export async function loadPolicy(
         remote,
         refs,
         objectFormat,
-        authentication: defaults.authentication,
+        ...selected,
         checks: defaults.checks,
         timeoutMs: defaults.timeoutMs,
         maxBytes: defaults.maxBytes,
@@ -106,17 +147,40 @@ export async function loadPolicy(
         maxCommits: defaults.maxCommits,
       } satisfies Grant
     }),
-  )
+  ) : []
   const counts = new Map<string, number>()
   for (const repo of dynamic) if (repo) counts.set(repo.project, (counts.get(repo.project) ?? 0) + 1)
-  const staticProjects = new Set(policy.repositories.map((repo) => repo.project))
+  const staticProjects = new Set(staticRepositories.map((repo) => repo.project))
   return decode(Policy, {
-    ...policy,
+    stateDirectory: input.stateDirectory,
+    maxReceipts: input.maxReceipts,
     repositories: [
-      ...policy.repositories,
+      ...staticRepositories,
       ...dynamic.filter((repo) => repo && counts.get(repo.project) === 1 && !staticProjects.has(repo.project)),
     ],
   })
+}
+
+function resolveAuthentication(
+  setting: typeof VcsSchema.AuthenticationSetting.Type,
+  remote: string,
+  profiles: ReadonlyMap<string, typeof VcsSchema.AuthenticationProfile.Type>,
+) {
+  if (setting.type !== "profile") return { authentication: setting }
+  const profile = profiles.get(setting.id)
+  if (!profile) return undefined
+  const owner = registeredGithubOwner(remote)
+  if (profile.authentication.type === "ssh" && (!owner || !profile.githubOwners.includes(owner))) return undefined
+  if (profile.authentication.type === "local" && !isAbsolute(remote)) return undefined
+  return {
+    authentication: profile.authentication,
+    authenticationProfile: profile.id,
+    authenticationRevision: profile.revision,
+  }
+}
+
+function registeredGithubOwner(remote: string) {
+  return /^git@github\.com:([A-Za-z0-9][A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]+\.git$/.exec(remote)?.[1]?.toLowerCase()
 }
 
 function registeredRemoteAllowed(remote: string, authentication: typeof VcsSchema.Authentication.Type) {

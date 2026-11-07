@@ -266,3 +266,33 @@ riscos residuais precisam de disposição própria para o image ID candidato.
 Retries externos contra falhas 503 do snapshot usam um processo APT novo e
 `apt-get clean` antes da tentativa seguinte, descartando archives/partial e
 seus hardlinks; o retry interno continua desabilitado em cada download.
+
+### Grants VCS de projetos registrados — qualificação em fixtures, 2026-11-07
+
+O teste do resolvedor agora publica em três remotes bare descartáveis, incluindo
+um projeto registrado depois da abertura do executor, sem editar a policy.
+Isso qualifica grants dinâmicos e CAS em fixture; configuração e publicação
+pelo launcher real continuam pendentes no [plano de grants](../plans/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
+
+### Perfis nomeados de autenticação — 2026-11-07
+
+Policy VCS pode declarar perfis host-only identificados por ID e revisão, com
+owners GitHub permitidos e referências locais à credencial SSH. Projetos
+registrados selecionam perfil por owner do remote ou override host por projeto;
+o override ainda precisa autorizar o owner efetivo. Com mapeamento de owners
+configurado, namespace ausente é negado sem fallback. Entrada estática também
+pode referenciar perfil. O grant resolvido fixa perfil/revisão no hash de policy,
+para que rotação invalide jobs admitidos mas ainda sem efeito. Configuração
+legada com autenticação SSH direta segue compatível. Testes e estado do deployment
+estão no [plano de grants](../plans/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
+
+Recibos de scan carregam também o gate de severidades, findings, versão do
+scanner e, quando o scanner os informa, versão e datas da base de vulnerabilidades.
+Os hashes do scan e SBOM identificam os artefatos privados retidos no host. Esse
+recibo não autoriza nem promove imagem; scan sem gate continua report-only.
+
+Receitas de imagens derivadas do registro podem declarar em `registeredProjects`
+um único mapeamento de prefixo `hostRoot` para `agentRoot`. O host valida o
+prefixo canônico contra todos os projetos registrados e deriva cada caminho OCI
+somente pelo sufixo relativo; sem mapeamento explícito, preserva a igualdade
+histórica host/OCI. O modelo continua sem autoridade para enviar paths de host.
