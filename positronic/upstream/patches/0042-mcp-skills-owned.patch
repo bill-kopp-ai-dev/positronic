@@ -4131,10 +4131,10 @@ index 0000000000000000000000000000000000000000..67dfca0421269dd380cda8c7f9e386f2
 +export * as LocalImageAuthorization from "./local-image-authorization"
 diff --git a/packages/positronic-mcp-docker/src/maintenance.ts b/packages/positronic-mcp-docker/src/maintenance.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d08783b907f8af81629813741075c7104e6595af
+index 0000000000000000000000000000000000000000..c2b7ba8b5f8d83dc6b0bc1141220291184d875e1
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/src/maintenance.ts
-@@ -0,0 +1,838 @@
+@@ -0,0 +1,839 @@
 +import { createHash } from "node:crypto"
 +import { spawn, type ChildProcess } from "node:child_process"
 +import { constants } from "node:fs"
@@ -4476,7 +4476,8 @@ index 0000000000000000000000000000000000000000..d08783b907f8af81629813741075c710
 +      (server) =>
 +        server.source.type === "local-image" &&
 +        server.source.imageId === imageId &&
-+        server.allowedProjects.some((item) => item.projectKey === key && item.projectRoot === recipe.hostRoot),
++        ((recipe.serverId !== undefined && server.id === recipe.serverId) ||
++          server.allowedProjects.some((item) => item.projectKey === key && item.projectRoot === recipe.hostRoot)),
 +    )
 +    return (
 +      associated ||
@@ -9548,7 +9549,7 @@ index 0000000000000000000000000000000000000000..450b411b075c7e7592b1334e6c46b011
 +})
 diff --git a/packages/positronic-mcp-docker/test/maintenance.test.ts b/packages/positronic-mcp-docker/test/maintenance.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..18ed002a95b6d7ff3605c30de32c74da0a89070f
+index 0000000000000000000000000000000000000000..1ac72308eb1b20401b489c9886c91648bc89cdd6
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/test/maintenance.test.ts
 @@ -0,0 +1,318 @@
@@ -9705,7 +9706,7 @@ index 0000000000000000000000000000000000000000..18ed002a95b6d7ff3605c30de32c74da
 +  await jobs.close()
 +})
 +
-+test("scan existing images requires a managed project association and keeps authorization build-only", async () => {
++test("scan existing images requires an exact managed server or project association and keeps authorization build-only", async () => {
 +  await using f = await fixture()
 +  const imageId = `sha256:${"c".repeat(64)}`
 +  const projectKey = Paths.projectKeyForPath(f.source)
@@ -9717,15 +9718,15 @@ index 0000000000000000000000000000000000000000..18ed002a95b6d7ff3605c30de32c74da
 +      schemaVersion: 2,
 +      servers: [
 +        {
-+          id: "fixture-server",
++          id: "fixture",
 +          displayName: "Fixture",
 +          description: "",
 +          version: "1",
 +          source: { type: "local-image", imageId },
 +          transport: "stdio",
 +          activated: false,
-+          scope: "local",
-+          allowedProjects: [{ projectKey, projectRoot: f.source }],
++          scope: "global",
++          allowedProjects: [],
 +          revision: 1,
 +        },
 +      ],

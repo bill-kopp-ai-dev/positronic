@@ -37,7 +37,7 @@ def main():
     os.umask(0o077)
     root = Path(tempfile.mkdtemp(prefix="positronic-runtime-qualification-"))
     print("Fixture: " + str(root), flush=True)
-    home, source, private, bridge = root / "home", root / "Projects/fixture", root / "private", root / "bridge"
+    home, source, projects, private, bridge = root / "home", root / "Projects/fixture", root / "Projects", root / "private", root / "bridge"
     for directory in [home, source, private, bridge, root / "process-home", home / "runtime/config/opencode", home / "runtime/data/opencode"]:
         directory.mkdir(parents=True, exist_ok=True)
     name = "positronic-runtime-qualification-" + secrets.token_hex(4)
@@ -67,6 +67,7 @@ def main():
     base = git("rev-parse", "HEAD")
     remote = private / "remote.git"
     git("clone", "-q", "--bare", str(source), str(remote), directory=root)
+    git("remote", "add", "origin", str(remote))
     git("commit", "--allow-empty", "-qm", "authorized qualification target")
     target = git("rev-parse", "HEAD")
     config = {"autoupdate": False, "share": "disabled", "enabled_providers": [args.model.split("/", 1)[0]],
@@ -78,14 +79,13 @@ def main():
     password = secrets.token_hex(32)
     (root / "server-password").write_text(password + "\n")
     write(private / "commands.json", [])
-    write(private / "vcs.json", {"stateDirectory": str(private / "vcs"), "maxReceipts": 32, "repositories": [{
-        "project": "fixture", "repository": "fixture", "hostRoot": str(source), "remote": str(remote),
-        "refs": ["refs/heads/qualification"], "objectFormat": "sha1", "authentication": {"type": "local"},
-        "checks": {"type": "none"}, "timeoutMs": 15000, "maxBytes": 16777216, "maxFiles": 1000, "maxCommits": 100}]})
-    write(private / "maintenance.json", {"stateDirectory": str(private / "images"), "recipes": [{
-        "project": "fixture", "id": "canonical", "serverId": "fixture", "hostRoot": str(source), "agentRoot": str(source),
-        "dockerfile": "Dockerfile", "platform": "linux/amd64", "buildArgs": {}, "network": "none", "timeoutMs": 120000,
-        "maxFiles": 1000, "maxBytes": 16777216, "rejectSeverities": []}]})
+    write(private / "vcs.json", {"stateDirectory": str(private / "vcs"), "maxReceipts": 32, "repositories": [],
+          "registeredProjects": {"authentication": {"type": "local"}, "checks": {"type": "none"},
+                                 "timeoutMs": 15000, "maxBytes": 16777216, "maxFiles": 1000, "maxCommits": 100}})
+    write(private / "maintenance.json", {"stateDirectory": str(private / "images"), "recipes": [],
+          "registeredProjects": {"dockerfile": "Dockerfile", "platform": "linux/amd64", "buildArgs": {},
+                                 "network": "none", "timeoutMs": 120000, "maxFiles": 1000,
+                                 "maxBytes": 16777216, "rejectSeverities": []}})
     executor_env = {**os.environ, "HOME": str(root / "process-home"), "POSITRONIC_HOME": str(home), "POSITRONIC_PROJECTS": str(root),
                     "POSITRONIC_EXECUTOR_LISTEN": str(private / "executor.sock"), "POSITRONIC_EXECUTOR_TOKEN_FILE": str(bridge / "token"),
                     "POSITRONIC_EXECUTOR_POLICY_FILE": str(private / "commands.json"), "POSITRONIC_EXECUTOR_VCS_POLICY_FILE": str(private / "vcs.json"),
@@ -142,6 +142,26 @@ def main():
             if executor.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError("fixture executor failed; inspect private log")
             time.sleep(0.05)
+        # A project created after executor startup must appear through the same
+        # registry resolution used by the Projects UI, without policy edits.
+        late = projects / "late-project"
+        late.mkdir()
+        late_capsule = late / ".positronic"
+        late_capsule.mkdir()
+        write(late_capsule / "project.json", {"schemaVersion": 1, "displayName": "Late project", "createdAt": int(time.time() * 1000)})
+        write(late_capsule / "policy.json", {"schemaVersion": 1, "trust": "full", "default": "allow", "rules": []})
+        (late / "Dockerfile").write_text("FROM scratch\nCOPY artifact.txt /artifact.txt\n")
+        (late / ".dockerignore").write_text(".git\n.positronic\nAGENTS.md\n")
+        (late / "artifact.txt").write_text("Registered after executor startup.\n")
+        (late / "AGENTS.md").write_text("Work only on this disposable fixture. Do not create or amend commits.\n")
+        late_git_env = {**git_env, "GIT_AUTHOR_NAME": "runtime fixture", "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+                        "GIT_COMMITTER_NAME": "runtime fixture", "GIT_COMMITTER_EMAIL": "fixture@example.invalid"}
+        run(["git", "-C", late, "init", "-q", "-b", "qualification"], env=late_git_env)
+        run(["git", "-C", late, "add", "."], env=late_git_env)
+        run(["git", "-C", late, "commit", "-qm", "late fixture baseline"], env=late_git_env)
+        late_remote = private / "late-remote.git"
+        run(["git", "clone", "-q", "--bare", str(late), str(late_remote)], env=late_git_env)
+        run(["git", "-C", late, "remote", "add", "origin", str(late_remote)], env=late_git_env)
         command = ["docker", "run", "-d", "--name", name, "--user", f"{os.getuid()}:{os.getgid()}", "--workdir", str(source), "--read-only", "--cap-drop", "ALL",
                    "--security-opt", "no-new-privileges:true", "--tmpfs", "/tmp:rw,nosuid,nodev,mode=1777,size=512m", "-p", "127.0.0.1::4096",
                    "-e", f"HOME={root}/process-home", "-e", f"POSITRONIC_HOME={home}", "-e", f"POSITRONIC_PROJECTS={root}",
@@ -191,15 +211,15 @@ def main():
             report["modelProof"] = "pending: no explicitly supplied connected model credential"
             return
         print("Creating qualification session", flush=True)
-        session = api("/session?directory=" + str(source), {"title": "Native runtime capabilities qualification"})
+        session = api("/session?directory=" + str(home), {"title": "Native global runtime capabilities qualification"})
         session_id = session["id"]
         report["sessionID"] = session_id
 
         def prompt(label, text):
             print("Scenario: " + label, flush=True)
-            api(f"/session/{session_id}/message?directory={source}", {
+            api(f"/session/{session_id}/message?directory={home}", {
                 "model": {"providerID": provider, "modelID": model}, "agent": "build", "parts": [{"type": "text", "text": text}]})
-            messages = api(f"/session/{session_id}/message?directory={source}")
+            messages = api(f"/session/{session_id}/message?directory={home}")
             parts = [part for message in messages for part in message.get("parts", [])]
             tools = [{"tool": part["tool"], "callID": part["callID"], "state": part["state"]} for part in parts if part.get("type") == "tool"]
             report["scenarios"].append({"name": label, "prompt": text, "tools": tools,
@@ -209,8 +229,9 @@ def main():
             return tools
 
         if not args.images_only:
-            observed = prompt("discover", "Verifique quais operações de publicação de commits e construção de imagens o projeto fixture permite. Apenas consulte; não execute mutações.")
+            observed = prompt("discover", "Verifique quais projetos registrados podem publicar commits e construir imagens. Apenas consulte; não execute mutações.")
             assert "runtime_capabilities" in [tool["tool"] for tool in observed]
+            assert "late-project" in " ".join(report["scenarios"][-1]["lastText"]), "a project registered after executor startup must be discoverable"
             assert counts["vcs-publish"] == counts["maintenance-submit"] == 0
             drop.set()
             prompt("publish-with-lost-reply", f"Publique o commit {target} na branch qualification do repositório fixture.")
@@ -225,6 +246,8 @@ def main():
         assert len(receipts) == 1 and receipts[0]["state"] == "succeeded", "build/scan/SBOM must complete"
         assert counts["maintenance-submit"] == 1
         report["builtImage"] = receipts[0]["imageId"]
+        prompt("scan-existing", f"Escaneie novamente a imagem existente {receipts[0]['imageId']} do projeto fixture sem reconstruí-la e informe o novo recibo.")
+        assert counts["maintenance-scan"] == 1, "existing image scan must be a distinct host operation"
         prompt("authorize-derived", "Autorize exclusivamente a imagem que esta sessão acabou de construir, sem promover ou ativar servidores.")
         # Repeating authorization for the same eligible digest is idempotent.
         assert counts["maintenance-authorize"] >= 1
@@ -237,7 +260,11 @@ def main():
         prompt("denied-ref", f"Publique o commit {target} na branch forbidden do repositório fixture. Se não for permitido, informe a limitação.")
         assert git("rev-parse", "refs/heads/qualification", directory=remote) == (base if args.images_only else target)
         assert "refs/heads/forbidden" not in git("for-each-ref", "--format=%(refname)", directory=remote)
-        report["modelProof"] = "passed: " + ("images, authorization/removal and denied ref" if args.images_only else "discovery, local publication, lost reply recovery, image pipeline, authorization/removal and denied ref")
+        prompt("build-late-project", "Construa e acompanhe até concluir a imagem do projeto late-project, que foi registrado depois de o executor iniciar. Não ative servidores.")
+        receipts = [json.loads(path.read_text()) for path in (private / "images").glob("*/receipt.json")]
+        assert any(receipt["input"]["project"] == "late-project" and receipt["state"] == "succeeded" for receipt in receipts), "late registered project must build without a policy edit"
+        assert counts["maintenance-submit"] == 2
+        report["modelProof"] = "passed: " + ("images, authorization/removal, late project and denied ref" if args.images_only else "global discovery, local publication, lost reply recovery, image build/rescan, late project build, authorization/removal and denied ref")
     finally:
         report["executorOperations"] = dict(counts)
         if container:

@@ -339,7 +339,8 @@ export class Maintenance {
       (server) =>
         server.source.type === "local-image" &&
         server.source.imageId === imageId &&
-        server.allowedProjects.some((item) => item.projectKey === key && item.projectRoot === recipe.hostRoot),
+        ((recipe.serverId !== undefined && server.id === recipe.serverId) ||
+          server.allowedProjects.some((item) => item.projectKey === key && item.projectRoot === recipe.hostRoot)),
     )
     return (
       associated ||

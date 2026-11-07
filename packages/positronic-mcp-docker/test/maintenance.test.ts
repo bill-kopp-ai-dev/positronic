@@ -151,7 +151,7 @@ test("registered project recipes refresh from the Projects registry without an M
   await jobs.close()
 })
 
-test("scan existing images requires a managed project association and keeps authorization build-only", async () => {
+test("scan existing images requires an exact managed server or project association and keeps authorization build-only", async () => {
   await using f = await fixture()
   const imageId = `sha256:${"c".repeat(64)}`
   const projectKey = Paths.projectKeyForPath(f.source)
@@ -163,15 +163,15 @@ test("scan existing images requires a managed project association and keeps auth
       schemaVersion: 2,
       servers: [
         {
-          id: "fixture-server",
+          id: "fixture",
           displayName: "Fixture",
           description: "",
           version: "1",
           source: { type: "local-image", imageId },
           transport: "stdio",
           activated: false,
-          scope: "local",
-          allowedProjects: [{ projectKey, projectRoot: f.source }],
+          scope: "global",
+          allowedProjects: [],
           revision: 1,
         },
       ],

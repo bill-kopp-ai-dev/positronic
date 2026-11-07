@@ -451,12 +451,12 @@ registrar implementação/qualificação prontas e implantação pendente.
 | Etapa | Estado | Evidência |
 | --- | --- | --- |
 | Preparação documental | Concluída em 2026-11-06 | Decisão registrada; plano criado e indexado |
-| P0 — contratos/inventário | Parcial em 2026-11-06 | Confirmado `$POSITRONIC_PROJECTS=/home/bill`, registry `/home/bill/Projects`, 14 cápsulas válidas: 12 com origin SSH GitHub e 2 sem origin; todas têm Git. Policies atuais anunciam 2 grants VCS (`alternative-positronic`, `weather`) e 1 receita de imagem (`weather`). Dockerfile presente em 6 dos 14 projetos. Dados sanitizados levantados de `positronic-docker-executor.service.d/0031-vcs.conf` e policies host; sem valores de credenciais. Faltam mapa de checks por projeto, confirmar `.dockerignore`, e reler o pin/associação real de Notes. |
-| P1 — resolução/grants | Parcial | `ProjectRegistry.owners()` valida a mesma lista do Navigator; alias host deriva do basename normalizado, colisões são omitidas/negadas; discovery aceita `project` + `offset`. Testes cobrem projeto registrado após startup e paginação 24+6. Falta prova de cobertura completa no deployment e tradução/validação host/OCI especificada em §4.2. |
+| P0 — contratos/inventário | Parcial em 2026-11-06 | `$POSITRONIC_PROJECTS=/home/bill`, registry `/home/bill/Projects`, 14 cápsulas válidas e todas com Git. Dry-run de migração com os perfis de VCS/imagem existentes como defaults deriva 12 grants VCS e 7 receitas de imagem sem revelar credenciais; os dois sem VCS não têm remoto compatível/branch aplicável e os sete sem imagem não têm Dockerfile. Todos os sete Dockerfiles têm `.dockerignore`. O mapa de checks ainda precisa revisão por projeto. |
+| P1 — resolução/grants | Parcial | `ProjectRegistry.owners()` valida a mesma lista do Navigator; alias host deriva do basename normalizado, colisões são omitidas/negadas; discovery aceita `project` + `offset`. Dry-run compara raízes e mostra cobertura 12/14 VCS + 7/14 imagens, com não aplicabilidade explicada. Testes cobrem projeto registrado após startup e paginação 24+6. Host/OCI usa roots iguais no deployment atual; translation explícita para roots divergentes continua sem implementação. |
 | P2 — VCS | Parcial | `registeredProjects` expande grants por owner válido com remote origin compatível, branches locais e defaults host; recarrega em capabilities e cada admissão. Testes cobrem refresh, CAS, concorrência e revogação durante checks. Faltam defaults no arquivo real e prova multi-projeto na policy dinâmica. |
-| P3 — imagens/scan existente | Parcial | `serverId` opcional e `image_scan` implementados; scan exige associação projeto/imagem no inventário managed ou recibo de build bem-sucedido; autorização/remoção recusam scan-only. Receita dinâmica para projeto com Dockerfile e refresh por chamada. Fixture testa scan sem rebuild e rejeição de imagem não associada. Falta qualificar builds dinâmicos multi-projeto e revalidar o pin Notes real. |
+| P3 — imagens/scan existente | Parcial | `serverId` opcional e `image_scan` implementados; scan exige associação exata por projeto permitido ou `serverId` explícito + ID da imagem no inventário managed; autorização/remoção recusam scan-only. Receita dinâmica para projeto com Dockerfile e refresh por chamada. Fixture testa scan sem rebuild e rejeição de imagem não associada. O registry atual associa Notes ao servidor global `notes`, imagem `sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`; Trivy 0.76.1 escaneou esse ID em 2026-11-06 com DB atualizado em 2026-11-07 (zero vulnerabilidades no relatório). A policy nova ainda precisa declarar a associação host `percival-notes-mcp` ↔ `notes` e qualificar `image_scan` emitindo recibo para esse pin. |
 | P4 — superfícies/contexto | Parcial | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. Skills instaladas não foram alteradas; exigem operação fora do workspace com preservação do texto local. |
-| P5 — qualificação/migração | Parcial | Suítes direcionadas, typechecks, docs, arquitetura e replay do catálogo passam (evidência abaixo). Harness existente ainda usa policies estáticas e não qualifica derivação multi-projeto nem `image_scan`; faltam atualizar/executar o harness, dry-run da migração e prova de modelo. |
+| P5 — qualificação/migração | Parcial | Suítes direcionadas, typechecks, docs, arquitetura, replay do catálogo, dry-run real sanitizado e scan Trivy direto do pin Notes passam (evidência abaixo). Harness foi atualizado para policies dinâmicas, sessão global, projeto criado após startup, rescan e build multi-projeto; falta executá-lo com candidata limpa e credencial de modelo. Dry-run não altera policy/deployment. |
 | P6 — implantação | Pendente | Executar somente após P0–P5, candidata limpa, baseline/ownership e disponibilidade operacional conferidos conforme instruções locais |
 
 Verificações direcionadas em 2026-11-06: `packages/positronic-mcp-docker`
@@ -473,10 +473,30 @@ isolado em `/tmp/positronic-registered-project-grants-replay` aplicou os 26
 patches sem conflitos: base `3dd1b3053979971d8eb03ef37b29de07b892d95c`,
 resultado `79364f9d973a0c72dbc55e2a033ab1a61dcee386`, catálogo
 `023d9d55e88417eb01b3f6f65d3a17975115a982a0b37765b0ad8ab267a2e3c9`.
-`git diff --check` ainda aponta whitespace em linhas preservadas dos patches
-gerados 0040 e 0044. Teste de paginação usou 30 grants e confirmou páginas de
+As linhas de whitespace nos patches 0040/0044 são prefixos de contexto de
+unified diff aninhados; `positronic/upstream/patches/.gitattributes` configura
+essa exceção somente para artefatos `.patch`, e `git diff --check` passa. Teste
+de paginação usou 30 grants e confirmou páginas de
 24 e 6. Scan do fixture provou recibo/hash com scanner stub; não qualifica o
 pin Notes nem scanner/Engine reais. Não declarar C1–C12 concluídos.
+
+Dry-run adicional em 2026-11-06 leu somente policies sanitizadas de
+`/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0`, copiou
+para `/tmp` defaults de autenticação/checks de uma entrada existente e chamou
+os loaders reais com `$POSITRONIC_PROJECTS=/home/bill`. Resultado: 14 owners,
+12 raízes cobertas por grants VCS, duas sem remoto compatível/branch local;
+sete receitas para roots com Dockerfile e `.dockerignore`, sete sem Dockerfile.
+Nenhuma policy real foi escrita. A lista completa não reproduzida aqui é a
+saída sanitizada da cobertura registrada nesta execução.
+
+Pin Notes relido em `/home/bill/.positronic/mcp/registry.json`: servidor global
+ativo `notes`, imagem local e autorização já existentes; ID
+`sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`, tag
+`percival-notes-mcp:0.1.5-5d761f7`. Scan somente leitura via Trivy 0.76.1 com
+banco atualizado em 2026-11-07 produziu `/tmp/positronic-notes-pinned-image-scan.json`
+(SHA-256 `21ee95932d9cbb725ac9a67fabc6dc5f430d3954d51c51a04611e92d15e5fac8`, 2
+results, 0 vulnerabilidades). Este resultado confirma o pin e a imagem, mas
+não substitui recibo do `image_scan` novo nem prova no launcher.
 
 Registrar aqui datas, commits, comandos/resultados, versões, fingerprints,
 IDs de jobs, image IDs/digests e caminhos de evidência sanitizada. Não copiar
