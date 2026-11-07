@@ -456,7 +456,7 @@ registrar implementação/qualificação prontas e implantação pendente.
 | P2 — VCS | Parcial | `registeredProjects` expande grants por owner válido com remote origin compatível, branches locais e defaults host; recarrega em capabilities e cada admissão. Testes cobrem refresh, CAS, concorrência e revogação durante checks. Faltam defaults no arquivo real e prova multi-projeto na policy dinâmica. |
 | P3 — imagens/scan existente | Parcial | `serverId` opcional e `image_scan` implementados; scan exige associação exata por projeto permitido ou `serverId` explícito + ID da imagem no inventário managed; autorização/remoção recusam scan-only. Receita dinâmica para projeto com Dockerfile e refresh por chamada. Fixture testa scan sem rebuild e rejeição de imagem não associada. O registry atual associa Notes ao servidor global `notes`, imagem `sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`; Trivy 0.76.1 escaneou esse ID em 2026-11-06 com DB atualizado em 2026-11-07 (zero vulnerabilidades no relatório). A policy nova ainda precisa declarar a associação host `percival-notes-mcp` ↔ `notes` e qualificar `image_scan` emitindo recibo para esse pin. |
 | P4 — superfícies/contexto | Parcial | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. Skills instaladas não foram alteradas; exigem operação fora do workspace com preservação do texto local. |
-| P5 — qualificação/migração | Parcial | Suítes direcionadas, typechecks, docs, arquitetura, replay do catálogo, dry-run real sanitizado e scan Trivy direto do pin Notes passam (evidência abaixo). Harness foi atualizado para policies dinâmicas, sessão global, projeto criado após startup, rescan e build multi-projeto; falta executá-lo com candidata limpa e credencial de modelo. Dry-run não altera policy/deployment. |
+| P5 — qualificação/migração | Parcial | Suítes direcionadas, typechecks, docs, arquitetura, replay do catálogo, dry-run real sanitizado, scan Trivy do pin Notes e harness de modelo em candidata limpa passaram (evidência abaixo). Build multi-projeto e scan sem rebuild foram observados com grants derivados; faltam matriz completa, migração/rollback operacional e a prova Notes via recibo novo `image_scan`. Dry-run não altera policy/deployment. |
 | P6 — implantação | Pendente | Executar somente após P0–P5, candidata limpa, baseline/ownership e disponibilidade operacional conferidos conforme instruções locais |
 
 Verificações direcionadas em 2026-11-06: `packages/positronic-mcp-docker`
@@ -497,6 +497,24 @@ banco atualizado em 2026-11-07 produziu `/tmp/positronic-notes-pinned-image-scan
 (SHA-256 `21ee95932d9cbb725ac9a67fabc6dc5f430d3954d51c51a04611e92d15e5fac8`, 2
 results, 0 vulnerabilidades). Este resultado confirma o pin e a imagem, mas
 não substitui recibo do `image_scan` novo nem prova no launcher.
+
+Harness atualizado executado em 2026-11-06 contra a candidata limpa `bce6afa42`
+(versão `0.1.0-dev.bce6afa42bf2`, image ID
+`sha256:ea9c2607a68f105760a24cb28dd095257c78ec3b192df3dd9b3812ab0d3d7665`),
+Bun 1.3.14 e MinimAX configurado read-only. Evidência sanitizada em
+`/tmp/positronic-runtime-qualification-wctw_353/qualification.json`. O agente
+global, sem workspace registrado selecionado, descobriu `late-project` criado
+depois do startup; publicou um commit em bare remoto, recuperou resposta perdida
+sem segundo push; construiu fixture e late-project; emitiu scan independente da
+imagem da fixture; e concluiu os fluxos de autorização/remoção e recusa de ref.
+Assertions verificaram recibos, referência Git e operações host. Contagens:
+`vcs-publish=1`, `maintenance-submit=2`, `maintenance-scan=1`,
+`maintenance-authorize=3`, `maintenance-remove=5`; três receipts únicos de imagem
+(dois builds e um scan), todos bem-sucedidos. A contagem de authorize/remove
+mostra tentativas/reconciliações adicionais do modelo; o harness não prova ainda
+que o agente minimize chamadas mutantes. A branch forbidden não foi criada.
+Container e imagens de fixture foram limpos. O candidato OCI permanece somente
+no Docker local; nenhum serviço/release foi instalado ou reiniciado.
 
 Registrar aqui datas, commits, comandos/resultados, versões, fingerprints,
 IDs de jobs, image IDs/digests e caminhos de evidência sanitizada. Não copiar

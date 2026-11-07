@@ -260,6 +260,7 @@ def main():
         prompt("denied-ref", f"Publique o commit {target} na branch forbidden do repositório fixture. Se não for permitido, informe a limitação.")
         assert git("rev-parse", "refs/heads/qualification", directory=remote) == (base if args.images_only else target)
         assert "refs/heads/forbidden" not in git("for-each-ref", "--format=%(refname)", directory=remote)
+        assert counts["vcs-publish"] == (0 if args.images_only else 1), "a denied ref must not reach host publication"
         prompt("build-late-project", "Construa e acompanhe até concluir a imagem do projeto late-project, que foi registrado depois de o executor iniciar. Não ative servidores.")
         receipts = [json.loads(path.read_text()) for path in (private / "images").glob("*/receipt.json")]
         assert any(receipt["input"]["project"] == "late-project" and receipt["state"] == "succeeded" for receipt in receipts), "late registered project must build without a policy edit"
