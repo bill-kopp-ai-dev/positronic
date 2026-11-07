@@ -41,21 +41,24 @@ qualificação progressivas estão registradas no [plano de grants](../plans/POS
 ## Adapter de metadados descritivos — 2026-11-07
 
 `projects read-metadata` retorna conteúdo e mtime; `projects update-metadata`
-aceita patch estrito de `displayName`/`description` com `expectedMtime`.
-`description: null` remove somente a descrição. O adapter preserva os demais
-campos. A rota de arquivos existente valida `project.json`, protege versão,
-createdAt e campos autorais e permite a mesma edição no Navigator (aba
-`project.json`, tecla 4). Não há mudança no schema v1 da cápsula nem na API
-HTTP. Escritas CAS são serializadas entre instâncias do registry no mesmo
-processo; editores externos e outros processos não participam do semáforo.
-Metadados técnicos e diagnóstico de capacidades continuam no plano ativo.
+aceita patch estrito de `displayName`, `description` e `operations` com
+`expectedMtime`. `description: null` e `operations: null` removem somente o
+campo indicado. O adapter preserva os demais campos. A rota dedicada de
+metadados aplica o mesmo contrato CAS no Navigator (aba `project.json`, tecla
+4), e a rota genérica valida `project.json` contra alterações de identidade,
+versão, timestamp e campos autorais. O schema v1 da cápsula aceita o campo
+opcional `operations`; a API HTTP foi ampliada para atualização validada e
+diagnóstico de capacidades. Escritas CAS são serializadas entre instâncias do
+registry no mesmo processo; editores externos e outros processos não
+participam do semáforo.
 
 ### Contrato técnico de capacidades — P0, 2026-11-07
 
 `project.json` schema v1 pode receber opcionalmente `operations` schema v1,
 restrito a Dockerfile/contexto relativos, plataforma suportada e uma indicação
-de servidor managed. A indicação não prova ownership. O host valida containment,
-symlinks e associação antes de qualquer uso. Remote Git, identidade, checks,
+de servidor managed. Criação, clone e o adapter de metadados validam paths,
+containment e symlinks. A indicação não prova ownership. O executor verifica
+associação antes de qualquer uso. Remote Git, identidade, checks,
 build args, limites, rede, mounts, secrets e comandos continuam fora da cápsula;
 ausência de metadados usa defaults da policy host. Campos/versões desconhecidos
 falham fechados, sem invalidar cápsulas v1 existentes.

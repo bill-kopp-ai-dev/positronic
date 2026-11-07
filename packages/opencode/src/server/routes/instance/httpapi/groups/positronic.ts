@@ -27,7 +27,9 @@ export const PositronicPaths = {
   cloneProject: "/experimental/positronic/projects/clone",
   cloneProjectAnalyze: "/experimental/positronic/projects/clone/analyze",
   projectTree: "/experimental/positronic/projects/:keyOrName/tree",
+  projectCapabilities: "/experimental/positronic/projects/:keyOrName/capabilities",
   projectFile: "/experimental/positronic/projects/:keyOrName/file",
+  projectMetadata: "/experimental/positronic/projects/:keyOrName/metadata",
   context: "/experimental/positronic/context",
   identity: "/experimental/positronic/agent/identity",
   journal: "/experimental/positronic/journal/:keyOrName",
@@ -151,6 +153,78 @@ const ProjectTreeResponseSchema = Schema.Struct({
   truncated: Schema.Boolean,
 }).annotate({ identifier: "PositronicTreeResponse" })
 
+const ProjectCapabilitiesResponseSchema = Schema.Struct({
+  project: Schema.Struct({ name: Schema.String, projectKey: Schema.String, registered: Schema.Boolean }),
+  observedAt: Schema.String,
+  vcs: Schema.Struct({
+    state: Schema.Literals(["available", "unconfigured", "unavailable", "incompatible"]),
+    observedAt: Schema.String,
+    code: Schema.optional(Schema.String),
+    repositories: Schema.Array(
+      Schema.Struct({
+        repository: Schema.String,
+        refs: Schema.Array(
+          Schema.Struct({ ref: Schema.String, status: Schema.Literals(["allow", "ask", "deny"]), publish: Schema.Literals(["allow", "ask", "deny"]) }),
+        ),
+        truncated: Schema.Boolean,
+      }),
+    ),
+    projectDiagnostics: Schema.Array(
+      Schema.Struct({
+        state: Schema.Literals([
+          "granted",
+          "static-override",
+          "no-git",
+          "no-remote",
+          "unsupported-remote",
+          "owner-profile-missing",
+          "authentication-incompatible",
+          "no-refs",
+          "invalid-repository",
+        ]),
+        githubOwner: Schema.optional(Schema.String),
+        authenticationProfile: Schema.optional(Schema.String),
+        authenticationRevision: Schema.optional(Schema.String),
+      }),
+    ),
+    truncated: Schema.Boolean,
+  }),
+  images: Schema.Struct({
+    state: Schema.Literals(["available", "unconfigured", "unavailable", "incompatible"]),
+    observedAt: Schema.String,
+    code: Schema.optional(Schema.String),
+    recipes: Schema.Array(
+      Schema.Struct({
+        recipe: Schema.String,
+        serverId: Schema.optional(Schema.String),
+        association: Schema.optional(
+          Schema.Union([
+            Schema.Struct({ state: Schema.Literal("verified"), serverId: Schema.String }),
+            Schema.Struct({ state: Schema.Literal("unverified"), serverId: Schema.String }),
+            Schema.Struct({ state: Schema.Literal("not-configured") }),
+          ]),
+        ),
+        buildAvailable: Schema.Boolean,
+        buildIssue: Schema.optional(
+          Schema.Literals([
+            "context-unavailable",
+            "dockerfile-unavailable",
+            "dockerignore-unavailable",
+            "dockerfile-outside-context",
+          ]),
+        ),
+        scanGate: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
+        build: Schema.Literals(["allow", "ask", "deny"]),
+        scan: Schema.Literals(["allow", "ask", "deny"]),
+        authorize: Schema.Literals(["allow", "ask", "deny"]),
+        remove: Schema.Literals(["allow", "ask", "deny"]),
+      }),
+    ),
+    truncated: Schema.Boolean,
+  }),
+  sessionAuthorization: Schema.Literal("rechecked-at-tool-call"),
+}).annotate({ identifier: "PositronicProjectCapabilities" })
+
 const TreeQuery = Schema.Struct({
   depth: Schema.optional(Schema.NumberFromString.check(Schema.isBetween({ minimum: 1, maximum: 8 }))),
   includeHidden: Schema.optional(Schema.Literals(["true", "false"])),
@@ -173,6 +247,11 @@ const WriteFileRequestSchema = Schema.Struct({
   content: Schema.String,
   expectedMtime: Schema.Number,
 }).annotate({ identifier: "PositronicWriteFileRequest" })
+
+const UpdateProjectMetadataSchema = Schema.Struct({
+  metadata: Projects.Capsule.ProjectMetadata,
+  expectedMtime: Schema.Number,
+}).annotate({ identifier: "PositronicUpdateProjectMetadata" })
 
 const ContextResponse = Schema.Struct({
   payload: Schema.String,
@@ -861,6 +940,18 @@ export const PositronicApi = HttpApi.make("positronic")
               "Recursively list files and dirs under the projectRoot up to a depth, applying gitignore and policy.sensitivePaths.",
           }),
         ),
+        HttpApiEndpoint.get("projectCapabilities", PositronicPaths.projectCapabilities, {
+          params: ProjectKeyOrNamePath,
+          success: described(ProjectCapabilitiesResponseSchema, "Read-only project operational capabilities"),
+          error: [HttpApiError.NotFound, HttpApiError.InternalServerError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.project.capabilities",
+            summary: "Inspect registered project capabilities",
+            description:
+              "Return sanitized host VCS/image announcements and project-policy decisions for one registered project. Session authorization is rechecked by native tools at invocation.",
+          }),
+        ),
         HttpApiEndpoint.get("readProjectFile", PositronicPaths.projectFile, {
           params: ProjectKeyOrNamePath,
           query: FileQuery,
@@ -885,6 +976,19 @@ export const PositronicApi = HttpApi.make("positronic")
             summary: "Write Positronic project file",
             description:
               "Writes a single file under the projectRoot with atomic rename and `expectedMtime` check. Returns 409 on conflict.",
+          }),
+        ),
+        HttpApiEndpoint.post("updateProjectMetadata", PositronicPaths.projectMetadata, {
+          params: ProjectKeyOrNamePath,
+          payload: UpdateProjectMetadataSchema,
+          success: described(FileResponseSchema, "Positronic project metadata after validated update"),
+          error: [HttpApiError.Conflict, HttpApiError.NotFound, HttpApiError.InternalServerError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.project.metadata.update",
+            summary: "Update project metadata",
+            description:
+              "Update display name, description, or bounded operational hints through the validated project adapter. Uses expectedMtime compare-and-swap and preserves identity and unrelated metadata.",
           }),
         ),
         HttpApiEndpoint.get("globalContext", PositronicPaths.context, {

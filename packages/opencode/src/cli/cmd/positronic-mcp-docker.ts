@@ -35,7 +35,7 @@ export const PositronicMcpVcsCommand = effectCmd({
   builder: (yargs) => yargs
     .strict()
     .positional("action", { choices: ["capabilities", "status", "publish"] as const, demandOption: true })
-    .option("project", { type: "string" })
+    .option("project", { type: "string", describe: "registered project selector; filters capabilities or selects an operation target" })
     .option("repository", { type: "string" })
     .option("branch", { type: "string", describe: "branch name or full refs/heads ref" })
     .option("expected-remote", { type: "string", describe: "full observed remote commit OID" })
@@ -48,13 +48,30 @@ export const PositronicMcpVcsCommand = effectCmd({
   handler: Effect.fn("Cli.positronic.mcp.vcs")(function* (args) {
     if ((args.dryRun && args.action !== "publish") || (args.reconcile && (args.action !== "status" || !args.job)) || (args.job && args.action !== "status"))
       return yield* new CliError({ message: "Use --dry-run only with publish, and --job/--reconcile only with status" })
-    if ((args.action === "capabilities" || args.job) && (args.project || args.repository || args.branch))
-      return yield* new CliError({ message: "Repository selectors are only valid for remote status and publish" })
+    if (
+      (args.action === "capabilities" && (args.repository || args.branch)) ||
+      (args.job && (args.project || args.repository || args.branch))
+    )
+      return yield* new CliError({ message: "Repository and branch selectors are only valid for remote status and publish" })
     if (args.action !== "publish" && (args.expectedRemote || args.commit || args.session || args.requestId))
       return yield* new CliError({ message: "Commit, expected OID and request identity are only valid for publish" })
     if (!enabled()) return yield* new CliError({ message: "VCS: executor-unavailable; configure the OCI host bridge" })
     if (args.action === "capabilities") {
-      console.log(JSON.stringify(yield* managedCall(() => request("vcs-capabilities")), null, 2))
+      const capabilities = yield* managedCall(() =>
+        request<{ repositories: { project: string }[] }>("vcs-capabilities"),
+      )
+      console.log(
+        JSON.stringify(
+          args.project
+            ? {
+                ...capabilities,
+                repositories: capabilities.repositories.filter((repository) => repository.project === args.project),
+              }
+            : capabilities,
+          null,
+          2,
+        ),
+      )
       return
     }
     if (args.action === "status" && args.job) {
@@ -88,7 +105,7 @@ export const PositronicMcpMaintenanceCommand = effectCmd({
         demandOption: true,
       })
       .positional("job", { type: "string" })
-      .option("project", { type: "string" })
+      .option("project", { type: "string", describe: "registered project selector; filters capabilities or selects an operation target" })
       .option("recipe", { type: "string" })
       .option("image-id", { type: "string", describe: "immutable sha256 image ID for a registered project scan" })
       .option("session", {
@@ -103,7 +120,37 @@ export const PositronicMcpMaintenanceCommand = effectCmd({
         message: "MCP maintenance: executor-unavailable; this operation requires the configured OCI host bridge",
       })
     if (args.action === "capabilities") {
-      console.log(JSON.stringify(yield* managedCall(() => request("capabilities")), null, 2))
+      const capabilities = yield* managedCall(() =>
+        request<{
+          maintenance: { recipes: { project: string }[] } | null
+          vcs: { repositories: { project: string }[] } | null
+        }>("capabilities"),
+      )
+      console.log(
+        JSON.stringify(
+          args.project
+            ? {
+                ...capabilities,
+                maintenance: capabilities.maintenance
+                  ? {
+                      ...capabilities.maintenance,
+                      recipes: capabilities.maintenance.recipes.filter((recipe) => recipe.project === args.project),
+                    }
+                  : capabilities.maintenance,
+                vcs: capabilities.vcs
+                  ? {
+                      ...capabilities.vcs,
+                      repositories: capabilities.vcs.repositories.filter(
+                        (repository) => repository.project === args.project,
+                      ),
+                    }
+                  : capabilities.vcs,
+              }
+            : capabilities,
+          null,
+          2,
+        ),
+      )
       return
     }
     if (args.action === "submit") {

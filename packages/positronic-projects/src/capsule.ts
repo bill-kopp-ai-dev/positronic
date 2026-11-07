@@ -38,18 +38,37 @@ export function projectTemplatesDir(): string | undefined {
   return undefined
 }
 
+const RelativeOperationPath = Schema.String.check(
+  Schema.isPattern(/^(?!\/)(?![A-Za-z]:)(?!.*(?:^|\/)\.\.(?:\/|$))(?!.*\/\/)(?!.*\/$)(?!.*\\)(?!.*\u0000).+$/),
+)
+
+export const ProjectOperations = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
+  image: Schema.optional(
+    Schema.Struct({
+      dockerfile: Schema.optional(RelativeOperationPath),
+      context: Schema.optional(RelativeOperationPath),
+      platform: Schema.optional(Schema.Literals(["linux/amd64", "linux/arm64"])),
+    }).annotate({ parseOptions: { onExcessProperty: "error" } }),
+  ),
+  managedServerId: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export interface ProjectOperations extends Schema.Schema.Type<typeof ProjectOperations> {}
+
 export const ProjectConfig = Schema.Struct({
   schemaVersion: Schema.Literal(CAPSULE_SCHEMA_VERSION),
   displayName: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
   createdAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
   description: Schema.optional(Schema.String),
+  operations: Schema.optional(ProjectOperations),
 })
 export interface ProjectConfig extends Schema.Schema.Type<typeof ProjectConfig> {}
 
-/** Only descriptive metadata is editable; host authority is never capsule metadata. */
+/** Only descriptive and bounded technical metadata is editable; host authority remains host-side. */
 export const ProjectMetadata = Schema.Struct({
   displayName: Schema.optional(ProjectConfig.fields.displayName),
   description: Schema.optional(Schema.Union([Schema.String, Schema.Null])),
+  operations: Schema.optional(Schema.Union([ProjectOperations, Schema.Null])),
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
 export interface ProjectMetadata extends Schema.Schema.Type<typeof ProjectMetadata> {}
 
@@ -207,6 +226,7 @@ export interface CreateOptions {
   readonly displayName?: string
   readonly instructions?: string
   readonly policy?: ProjectPolicy
+  readonly operations?: ProjectOperations
   readonly now?: () => number
 }
 
@@ -221,6 +241,17 @@ export const createCapsule = Effect.fn("Projects.createCapsule")(function* (inpu
   const displayName = options.displayName ?? name
   const substitutions = { name, displayName, projectRoot }
   const now = options.now?.() ?? Date.now()
+  const operations = options.operations
+    ? yield* Schema.decodeUnknownEffect(ProjectOperations)(options.operations).pipe(
+        Effect.mapError((cause) =>
+          new CapsuleError({
+            reason: "invalid-config",
+            path: join(projectRoot, ".positronic", "project.json"),
+            message: String(cause),
+          }),
+        ),
+      )
+    : undefined
 
   // 1) Resolve PROJECT.md: caller override > template > hard-coded literal.
   const instructionsFromTemplate = yield* Effect.tryPromise({
@@ -258,14 +289,16 @@ export const createCapsule = Effect.fn("Projects.createCapsule")(function* (inpu
   const configFromTemplate = yield* Effect.tryPromise({
     try: async () => {
       const text = await loadProjectTemplate("project.json", substitutions)
-      if (!text) return undefined as { description?: string } | undefined
+      if (!text) return undefined as { description?: string; operations?: ProjectOperations } | undefined
       try {
-        const raw = JSON.parse(text) as { description?: unknown }
+        const raw = JSON.parse(text) as { description?: unknown; operations?: unknown }
+        const operations = Schema.decodeUnknownOption(ProjectOperations)(raw.operations)
         return {
           ...(typeof raw.description === "string" ? { description: raw.description } : {}),
+          ...(operations._tag === "Some" ? { operations: operations.value } : {}),
         }
       } catch {
-        return undefined as { description?: string } | undefined
+        return undefined as { description?: string; operations?: ProjectOperations } | undefined
       }
     },
     catch: (cause) =>
@@ -281,6 +314,11 @@ export const createCapsule = Effect.fn("Projects.createCapsule")(function* (inpu
     displayName,
     createdAt: now,
     ...(configFromTemplate?.description !== undefined ? { description: configFromTemplate.description } : {}),
+    ...(operations !== undefined
+      ? { operations }
+      : configFromTemplate?.operations !== undefined
+        ? { operations: configFromTemplate.operations }
+        : {}),
   }
 
   yield* fs.ensureDir(join(projectRoot, ".positronic"))

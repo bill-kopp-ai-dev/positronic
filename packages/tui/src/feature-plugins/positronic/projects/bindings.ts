@@ -31,6 +31,7 @@ export type ProjectsBindingAction =
   | "tab2"
   | "tab3"
   | "tab4"
+  | "tab5"
 
 export type ProjectsBindingActions = Record<ProjectsBindingAction, () => void>
 
@@ -86,6 +87,8 @@ const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
     { key: "2", action: "tab2", desc: "Show policy.json" },
     { key: "3", action: "tab3", desc: "Show journal" },
     { key: "4", action: "tab4", desc: "Show metadata" },
+    { key: "5", action: "tab5", desc: "Show project capabilities" },
+    { key: "r", action: "refresh", desc: "Refresh project capabilities" },
     { key: "e", action: "edit", desc: "Edit current tab" },
     { key: "h,escape", action: "collapse", desc: "Back to detail" },
     { key: "q", action: "closeRoute", desc: "Close Projects Navigator" },

@@ -1,16 +1,16 @@
-diff --git a/packages/positronic-policy-hierarchy/bunfig.toml b/packages/positronic-policy-hierarchy/bunfig.toml
+diff --git c/packages/positronic-policy-hierarchy/bunfig.toml i/packages/positronic-policy-hierarchy/bunfig.toml
 new file mode 100644
 index 0000000000000000000000000000000000000000..49211bd46e2d039d694e35899895e2309ecb728b
 --- /dev/null
-+++ b/packages/positronic-policy-hierarchy/bunfig.toml
++++ i/packages/positronic-policy-hierarchy/bunfig.toml
 @@ -0,0 +1,2 @@
 +[test]
 +root = "./test"
-diff --git a/packages/positronic-policy-hierarchy/package.json b/packages/positronic-policy-hierarchy/package.json
+diff --git c/packages/positronic-policy-hierarchy/package.json i/packages/positronic-policy-hierarchy/package.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..691e07ca80641e0b9ac40fe4dd2522c45c605dfc
 --- /dev/null
-+++ b/packages/positronic-policy-hierarchy/package.json
++++ i/packages/positronic-policy-hierarchy/package.json
 @@ -0,0 +1,28 @@
 +{
 +  "$schema": "https://json.schemastore.org/package.json",
@@ -40,22 +40,22 @@ index 0000000000000000000000000000000000000000..691e07ca80641e0b9ac40fe4dd2522c4
 +    "@typescript/native-preview": "catalog:"
 +  }
 +}
-diff --git a/packages/positronic-policy-hierarchy/src/index.ts b/packages/positronic-policy-hierarchy/src/index.ts
+diff --git c/packages/positronic-policy-hierarchy/src/index.ts i/packages/positronic-policy-hierarchy/src/index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..72a8ce2e5e667a9d13baf632387effffacd97453
 --- /dev/null
-+++ b/packages/positronic-policy-hierarchy/src/index.ts
++++ i/packages/positronic-policy-hierarchy/src/index.ts
 @@ -0,0 +1,5 @@
 +export * as Paths from "./paths"
 +export * as Schema from "./schema"
 +export * as Store from "./store"
 +export * from "./service"
 +export * as Policy from "."
-diff --git a/packages/positronic-policy-hierarchy/src/paths.ts b/packages/positronic-policy-hierarchy/src/paths.ts
+diff --git c/packages/positronic-policy-hierarchy/src/paths.ts i/packages/positronic-policy-hierarchy/src/paths.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7d5c6f5b73a824e9d96f8d082c9c5cf606bf11bb
 --- /dev/null
-+++ b/packages/positronic-policy-hierarchy/src/paths.ts
++++ i/packages/positronic-policy-hierarchy/src/paths.ts
 @@ -0,0 +1,20 @@
 +import { resolve } from "node:path"
 +
@@ -77,11 +77,11 @@ index 0000000000000000000000000000000000000000..7d5c6f5b73a824e9d96f8d082c9c5cf6
 +}
 +
 +export * as Paths from "./paths"
-diff --git a/packages/positronic-policy-hierarchy/src/schema.ts b/packages/positronic-policy-hierarchy/src/schema.ts
+diff --git c/packages/positronic-policy-hierarchy/src/schema.ts i/packages/positronic-policy-hierarchy/src/schema.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..397301573e5999da8d5a05d4aac6868b68152685
 --- /dev/null
-+++ b/packages/positronic-policy-hierarchy/src/schema.ts
++++ i/packages/positronic-policy-hierarchy/src/schema.ts
 @@ -0,0 +1,79 @@
 +import { Schema } from "effect"
 +
@@ -162,11 +162,11 @@ index 0000000000000000000000000000000000000000..397301573e5999da8d5a05d4aac6868b
 +}) {}
 +
 +export * as Schema from "./schema"
-diff --git a/packages/positronic-policy-hierarchy/src/service.ts b/packages/positronic-policy-hierarchy/src/service.ts
+diff --git c/packages/positronic-policy-hierarchy/src/service.ts i/packages/positronic-policy-hierarchy/src/service.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5c2d28615af0655cae33b951668797673503c4d1
 --- /dev/null
-+++ b/packages/positronic-policy-hierarchy/src/service.ts
++++ i/packages/positronic-policy-hierarchy/src/service.ts
 @@ -0,0 +1,86 @@
 +import { Context, Effect, Layer } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
@@ -254,11 +254,11 @@ index 0000000000000000000000000000000000000000..5c2d28615af0655cae33b95166879767
 +export * from "./paths"
 +export * from "./schema"
 +export * from "./store"
-diff --git a/packages/positronic-policy-hierarchy/src/store.ts b/packages/positronic-policy-hierarchy/src/store.ts
+diff --git c/packages/positronic-policy-hierarchy/src/store.ts i/packages/positronic-policy-hierarchy/src/store.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..9cd054145b2f08e0bc6c1ec3ba98b39b5a4661cd
 --- /dev/null
-+++ b/packages/positronic-policy-hierarchy/src/store.ts
++++ i/packages/positronic-policy-hierarchy/src/store.ts
 @@ -0,0 +1,276 @@
 +import { appendFile, mkdir } from "node:fs/promises"
 +import { dirname } from "node:path"
@@ -536,11 +536,11 @@ index 0000000000000000000000000000000000000000..9cd054145b2f08e0bc6c1ec3ba98b39b
 +}
 +
 +export * as Store from "./store"
-diff --git a/packages/positronic-policy-hierarchy/test/store.test.ts b/packages/positronic-policy-hierarchy/test/store.test.ts
+diff --git c/packages/positronic-policy-hierarchy/test/store.test.ts i/packages/positronic-policy-hierarchy/test/store.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6cd5b497edd63813d9a2a0fab1de03092565f08a
 --- /dev/null
-+++ b/packages/positronic-policy-hierarchy/test/store.test.ts
++++ i/packages/positronic-policy-hierarchy/test/store.test.ts
 @@ -0,0 +1,205 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
@@ -747,11 +747,11 @@ index 0000000000000000000000000000000000000000..6cd5b497edd63813d9a2a0fab1de0309
 +    await expect(Effect.runPromise(store.trustedCatalog({ projectPath: project, reference: "ghcr.io/example/catalog:v1", digest: `sha256:${"a".repeat(64)}` }))).rejects.toMatchObject({ reason: "corrupt-policy" })
 +  })
 +})
-diff --git a/packages/positronic-policy-hierarchy/tsconfig.json b/packages/positronic-policy-hierarchy/tsconfig.json
+diff --git c/packages/positronic-policy-hierarchy/tsconfig.json i/packages/positronic-policy-hierarchy/tsconfig.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..f40a30fdf836a276aa2f77c7eeed272a774bfbb4
 --- /dev/null
-+++ b/packages/positronic-policy-hierarchy/tsconfig.json
++++ i/packages/positronic-policy-hierarchy/tsconfig.json
 @@ -0,0 +1,9 @@
 +{
 +  "$schema": "https://json.schemastore.org/tsconfig",

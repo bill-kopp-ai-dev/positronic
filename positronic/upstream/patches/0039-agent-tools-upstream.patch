@@ -1,7 +1,7 @@
-diff --git a/packages/opencode/src/tool/apply_patch.ts b/packages/opencode/src/tool/apply_patch.ts
+diff --git c/packages/opencode/src/tool/apply_patch.ts i/packages/opencode/src/tool/apply_patch.ts
 index 3f89a63974b0d1927ac698d5001f7fd04fc79392..94e96490d66dc4c378223e808aa43b692ebfae8f 100644
---- a/packages/opencode/src/tool/apply_patch.ts
-+++ b/packages/opencode/src/tool/apply_patch.ts
+--- c/packages/opencode/src/tool/apply_patch.ts
++++ i/packages/opencode/src/tool/apply_patch.ts
 @@ -14,6 +14,7 @@ import DESCRIPTION from "./apply_patch.txt"
  import { FileSystem } from "@opencode-ai/core/filesystem"
  import { Format } from "../format"
@@ -26,10 +26,10 @@ index 3f89a63974b0d1927ac698d5001f7fd04fc79392..94e96490d66dc4c378223e808aa43b69
              yield* assertExternalDirectoryEffect(ctx, movePath)
  
              fileChanges.push({
-diff --git a/packages/opencode/src/tool/code-mode.ts b/packages/opencode/src/tool/code-mode.ts
+diff --git c/packages/opencode/src/tool/code-mode.ts i/packages/opencode/src/tool/code-mode.ts
 index 332d4b43f150dcf9047ac70bb5313ecd4e187121..a07b281b186df8d11cafcb8f8d3d35850b4bdb5f 100644
---- a/packages/opencode/src/tool/code-mode.ts
-+++ b/packages/opencode/src/tool/code-mode.ts
+--- c/packages/opencode/src/tool/code-mode.ts
++++ i/packages/opencode/src/tool/code-mode.ts
 @@ -1,5 +1,6 @@
 +import { RequestPolicy } from "@positronic/mcp-docker/request-policy"
  import * as Tool from "./tool"
@@ -63,10 +63,10 @@ index 332d4b43f150dcf9047ac70bb5313ecd4e187121..a07b281b186df8d11cafcb8f8d3d3585
        )
        if (raw.isError)
          throw new Error(
-diff --git a/packages/opencode/src/tool/edit.ts b/packages/opencode/src/tool/edit.ts
+diff --git c/packages/opencode/src/tool/edit.ts i/packages/opencode/src/tool/edit.ts
 index a92e4720c0fccbc162ae0ac0a33e9b121fa9fd5a..88b859aba0c8bc9e7d13b6925193c0c73b266114 100644
---- a/packages/opencode/src/tool/edit.ts
-+++ b/packages/opencode/src/tool/edit.ts
+--- c/packages/opencode/src/tool/edit.ts
++++ i/packages/opencode/src/tool/edit.ts
 @@ -18,6 +18,7 @@ import { Snapshot } from "@/snapshot"
  import { assertExternalDirectoryEffect } from "./external-directory"
  import { FSUtil } from "@opencode-ai/core/fs-util"
@@ -83,10 +83,10 @@ index a92e4720c0fccbc162ae0ac0a33e9b121fa9fd5a..88b859aba0c8bc9e7d13b6925193c0c7
            yield* assertExternalDirectoryEffect(ctx, filePath)
  
            let diff = ""
-diff --git a/packages/opencode/src/tool/registry.ts b/packages/opencode/src/tool/registry.ts
+diff --git c/packages/opencode/src/tool/registry.ts i/packages/opencode/src/tool/registry.ts
 index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9dbd509806 100644
---- a/packages/opencode/src/tool/registry.ts
-+++ b/packages/opencode/src/tool/registry.ts
+--- c/packages/opencode/src/tool/registry.ts
++++ i/packages/opencode/src/tool/registry.ts
 @@ -1,3 +1,13 @@
 +import { MemoryRetrieveTool, MemoryUpsertTool, MemoryTraverseTool } from "./memory"
 +import {
@@ -238,10 +238,10 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9d
      Session.node,
      BackgroundJob.node,
      Provider.node,
-diff --git a/packages/opencode/src/tool/shell.ts b/packages/opencode/src/tool/shell.ts
+diff --git c/packages/opencode/src/tool/shell.ts i/packages/opencode/src/tool/shell.ts
 index 1e4423e017740617bc6e0df36ad9dcdb0197bccb..ade398149809339c0b4d4ba71a73b46f89fface4 100644
---- a/packages/opencode/src/tool/shell.ts
-+++ b/packages/opencode/src/tool/shell.ts
+--- c/packages/opencode/src/tool/shell.ts
++++ i/packages/opencode/src/tool/shell.ts
 @@ -124,6 +124,12 @@ function commands(node: Node) {
    return node.descendantsOfType("command").filter((child): child is Node => Boolean(child))
  }
@@ -283,10 +283,10 @@ index 1e4423e017740617bc6e0df36ad9dcdb0197bccb..ade398149809339c0b4d4ba71a73b46f
                  if (Buffer.byteLength(full, "utf-8") > limits.maxBytes) {
                    return trunc.write(full).pipe(
                      Effect.andThen((next) =>
-diff --git a/packages/opencode/src/tool/write.ts b/packages/opencode/src/tool/write.ts
+diff --git c/packages/opencode/src/tool/write.ts i/packages/opencode/src/tool/write.ts
 index 37be6d8c47bcec6ecc6c768b2c990e3597333500..4d0dfc786cc06c1c4015688ef443e44a4836ec03 100644
---- a/packages/opencode/src/tool/write.ts
-+++ b/packages/opencode/src/tool/write.ts
+--- c/packages/opencode/src/tool/write.ts
++++ i/packages/opencode/src/tool/write.ts
 @@ -14,6 +14,7 @@ import { InstanceState } from "@/effect/instance-state"
  import { trimDiff } from "./edit"
  import { assertExternalDirectoryEffect } from "./external-directory"
@@ -303,10 +303,10 @@ index 37be6d8c47bcec6ecc6c768b2c990e3597333500..4d0dfc786cc06c1c4015688ef443e44a
            yield* assertExternalDirectoryEffect(ctx, filepath)
  
            const exists = yield* fs.existsSafe(filepath)
-diff --git a/packages/opencode/test/tool/code-mode-integration.test.ts b/packages/opencode/test/tool/code-mode-integration.test.ts
+diff --git c/packages/opencode/test/tool/code-mode-integration.test.ts i/packages/opencode/test/tool/code-mode-integration.test.ts
 index 671acd896222d7f5fcc99e6a104a9c09bab21761..713754c5d197948683501e85a71cccfa06674f86 100644
---- a/packages/opencode/test/tool/code-mode-integration.test.ts
-+++ b/packages/opencode/test/tool/code-mode-integration.test.ts
+--- c/packages/opencode/test/tool/code-mode-integration.test.ts
++++ i/packages/opencode/test/tool/code-mode-integration.test.ts
 @@ -22,6 +22,8 @@ import { Cause, Effect, Exit, Layer } from "effect"
  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
  
@@ -352,10 +352,10 @@ index 671acd896222d7f5fcc99e6a104a9c09bab21761..713754c5d197948683501e85a71cccfa
    test("the appended catalog inlines full signatures with real MCP schemas", () => {
      expect(description).toContain("Available tools (COMPLETE list")
      expect(description).toContain("- fixtures (4 tools)")
-diff --git a/packages/opencode/test/tool/registry.test.ts b/packages/opencode/test/tool/registry.test.ts
+diff --git c/packages/opencode/test/tool/registry.test.ts i/packages/opencode/test/tool/registry.test.ts
 index c8c5fac59559983e7bb4e95b10b2fb4cae7f21e9..5189faf7e9f6e2071619595db351058faa09eb98 100644
---- a/packages/opencode/test/tool/registry.test.ts
-+++ b/packages/opencode/test/tool/registry.test.ts
+--- c/packages/opencode/test/tool/registry.test.ts
++++ i/packages/opencode/test/tool/registry.test.ts
 @@ -1,3 +1,4 @@
 +import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
  import { afterEach, describe, expect } from "bun:test"
@@ -406,10 +406,10 @@ index c8c5fac59559983e7bb4e95b10b2fb4cae7f21e9..5189faf7e9f6e2071619595db351058f
    it.instance("does not expose task_status", () =>
      Effect.gen(function* () {
        const registry = yield* ToolRegistry.Service
-diff --git a/packages/opencode/test/tool/shell.test.ts b/packages/opencode/test/tool/shell.test.ts
+diff --git c/packages/opencode/test/tool/shell.test.ts i/packages/opencode/test/tool/shell.test.ts
 index a970f85d468f412b3f8fa972324245edd7456caf..bd779dcd02f540438967a970bafa0bcb63406ff4 100644
---- a/packages/opencode/test/tool/shell.test.ts
-+++ b/packages/opencode/test/tool/shell.test.ts
+--- c/packages/opencode/test/tool/shell.test.ts
++++ i/packages/opencode/test/tool/shell.test.ts
 @@ -194,6 +194,21 @@ describe("tool.shell", () => {
      ),
    )
@@ -432,10 +432,10 @@ index a970f85d468f412b3f8fa972324245edd7456caf..bd779dcd02f540438967a970bafa0bcb
    it.live("falls back from terminal-only configured shell", () =>
      Effect.gen(function* () {
        const tmp = yield* tmpdirScoped({ config: { shell: "fish" } })
-diff --git a/packages/opencode/test/tool/skill.test.ts b/packages/opencode/test/tool/skill.test.ts
+diff --git c/packages/opencode/test/tool/skill.test.ts i/packages/opencode/test/tool/skill.test.ts
 index 1c25b253cd5620d6f679b2e7d380b77b520c7ae5..9d108d38fbeefe4cdaf10724fb57b3b3fdfc4448 100644
---- a/packages/opencode/test/tool/skill.test.ts
-+++ b/packages/opencode/test/tool/skill.test.ts
+--- c/packages/opencode/test/tool/skill.test.ts
++++ i/packages/opencode/test/tool/skill.test.ts
 @@ -1,3 +1,4 @@
 +import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
  import { PermissionV1 } from "@opencode-ai/core/v1/permission"
@@ -450,10 +450,10 @@ index 1c25b253cd5620d6f679b2e7d380b77b520c7ae5..9d108d38fbeefe4cdaf10724fb57b3b3
  
  describe("tool.skill", () => {
    it.instance("execute returns skill content block with files", () =>
-diff --git a/packages/opencode/test/tool/task.test.ts b/packages/opencode/test/tool/task.test.ts
+diff --git c/packages/opencode/test/tool/task.test.ts i/packages/opencode/test/tool/task.test.ts
 index 42f46fd35d7e856d1a300dc7f09a536570404963..1e152e8fadac7eb42898af15a628ed000568342d 100644
---- a/packages/opencode/test/tool/task.test.ts
-+++ b/packages/opencode/test/tool/task.test.ts
+--- c/packages/opencode/test/tool/task.test.ts
++++ i/packages/opencode/test/tool/task.test.ts
 @@ -1,3 +1,4 @@
 +import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
  import { afterEach, describe, expect } from "bun:test"

@@ -1,7 +1,7 @@
-diff --git a/packages/opencode/src/effect/app-runtime.ts b/packages/opencode/src/effect/app-runtime.ts
+diff --git c/packages/opencode/src/effect/app-runtime.ts i/packages/opencode/src/effect/app-runtime.ts
 index d17326966f92a808bd5112f3dfb326f9b2da3dff..98e90fc6cbf06dd2bd9a0521e53d7b822d2d5b39 100644
---- a/packages/opencode/src/effect/app-runtime.ts
-+++ b/packages/opencode/src/effect/app-runtime.ts
+--- c/packages/opencode/src/effect/app-runtime.ts
++++ i/packages/opencode/src/effect/app-runtime.ts
 @@ -1,3 +1,4 @@
 +import { positronicRuntimeNodes } from "./positronic-runtime-nodes"
  import { Layer, ManagedRuntime } from "effect"
@@ -15,10 +15,10 @@ index d17326966f92a808bd5112f3dfb326f9b2da3dff..98e90fc6cbf06dd2bd9a0521e53d7b82
    ]),
  ).pipe(Layer.provideMerge(AppNodeBuilderV1.build(Ripgrep.node)), Layer.provideMerge(Observability.layer))
  
-diff --git a/packages/opencode/src/effect/runner.ts b/packages/opencode/src/effect/runner.ts
+diff --git c/packages/opencode/src/effect/runner.ts i/packages/opencode/src/effect/runner.ts
 index f21a61c97e5713e8d173cc271ad2fa50475a9ac7..3077eeedc171546beb348c87c564d9ceefde46a9 100644
---- a/packages/opencode/src/effect/runner.ts
-+++ b/packages/opencode/src/effect/runner.ts
+--- c/packages/opencode/src/effect/runner.ts
++++ i/packages/opencode/src/effect/runner.ts
 @@ -4,6 +4,7 @@ export interface Runner<A, E = never> {
    readonly state: State<A, E>
    readonly busy: boolean
@@ -57,10 +57,10 @@ index f21a61c97e5713e8d173cc271ad2fa50475a9ac7..3077eeedc171546beb348c87c564d9ce
      startShell,
      cancel,
    }
-diff --git a/packages/opencode/src/project/bootstrap.ts b/packages/opencode/src/project/bootstrap.ts
+diff --git c/packages/opencode/src/project/bootstrap.ts i/packages/opencode/src/project/bootstrap.ts
 index acf0caed3cdf05c7af0a8d1dbaa994a70a172c51..17bb617d71f0f8bb3afdc10f2bf269a50062c5da 100644
---- a/packages/opencode/src/project/bootstrap.ts
-+++ b/packages/opencode/src/project/bootstrap.ts
+--- c/packages/opencode/src/project/bootstrap.ts
++++ i/packages/opencode/src/project/bootstrap.ts
 @@ -10,6 +10,7 @@ import { ShareNext } from "@/share/share-next"
  import { Effect, Layer } from "effect"
  import { Config } from "@/config/config"
@@ -95,10 +95,10 @@ index acf0caed3cdf05c7af0a8d1dbaa994a70a172c51..17bb617d71f0f8bb3afdc10f2bf269a5
  })
  
  export * as InstanceBootstrap from "./bootstrap"
-diff --git a/packages/opencode/test/effect/runner.test.ts b/packages/opencode/test/effect/runner.test.ts
+diff --git c/packages/opencode/test/effect/runner.test.ts i/packages/opencode/test/effect/runner.test.ts
 index 27fe9e02542ecdc846e59113eec71a397197cdd8..766a4480d43c9567b671ae1333696d7534beb9b9 100644
---- a/packages/opencode/test/effect/runner.test.ts
-+++ b/packages/opencode/test/effect/runner.test.ts
+--- c/packages/opencode/test/effect/runner.test.ts
++++ i/packages/opencode/test/effect/runner.test.ts
 @@ -9,6 +9,32 @@ const waitForState = <A, E>(runner: Runner.Runner<A, E>, tag: Runner.State<A, E>
    }).pipe(Effect.timeout("1 second"))
  

@@ -53,6 +53,23 @@ export const Repository = Schema.Struct({
   authenticationProfile: Schema.optional(Name),
   authenticationRevision: Schema.optional(Name),
 }).annotate(strict)
+export const ProjectDiagnostic = Schema.Struct({
+  project: Name,
+  state: Schema.Literals([
+    "granted",
+    "static-override",
+    "no-git",
+    "no-remote",
+    "unsupported-remote",
+    "owner-profile-missing",
+    "authentication-incompatible",
+    "no-refs",
+    "invalid-repository",
+  ]),
+  githubOwner: Schema.optional(GithubOwner),
+  authenticationProfile: Schema.optional(Name),
+  authenticationRevision: Schema.optional(Name),
+}).annotate(strict)
 const RepositoryInput = Schema.Struct({ ...RepositoryFields, authentication: AuthenticationSetting }).annotate(strict)
 const OwnerAuthentication = Schema.Record(GithubOwner, Name)
 const ProjectAuthentication = Schema.Record(Name, Name)
@@ -69,6 +86,7 @@ const RegisteredProjectDefaultsInput = Schema.Struct({
 export const Policy = Schema.Struct({
   stateDirectory: Schema.String,
   repositories: Schema.Array(Repository),
+  projectDiagnostics: Schema.optional(Schema.Array(ProjectDiagnostic)),
   registeredProjects: Schema.optional(
     Schema.Struct({
       authentication: Authentication,

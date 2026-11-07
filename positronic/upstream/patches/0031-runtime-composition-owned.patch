@@ -1,8 +1,8 @@
-diff --git a/packages/opencode/src/effect/positronic-runtime-nodes.ts b/packages/opencode/src/effect/positronic-runtime-nodes.ts
+diff --git c/packages/opencode/src/effect/positronic-runtime-nodes.ts i/packages/opencode/src/effect/positronic-runtime-nodes.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4d760daa61814e469f641af70c05b2787a4ea378
 --- /dev/null
-+++ b/packages/opencode/src/effect/positronic-runtime-nodes.ts
++++ i/packages/opencode/src/effect/positronic-runtime-nodes.ts
 @@ -0,0 +1,40 @@
 +import { MemoryAccess } from "@/positronic/memory/access"
 +import { MemoryRecall } from "@/positronic/memory/recall"

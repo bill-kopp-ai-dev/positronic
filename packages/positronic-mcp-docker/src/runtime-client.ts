@@ -9,6 +9,7 @@ export const VcsCapabilities = Schema.Struct({
   version: Schema.Literal(1),
   operations: Schema.Array(Schema.String),
   repositories: Schema.Array(Schema.Struct({ project: Name, repository: Name, refs: Schema.Array(Schema.String) })),
+  projectDiagnostics: Schema.optional(Schema.Array(VcsSchema.ProjectDiagnostic)),
 })
 export const ImageCapabilities = Schema.Struct({
   version: Schema.Literal(1),
@@ -18,8 +19,23 @@ export const ImageCapabilities = Schema.Struct({
       project: Name,
       recipe: Name,
       serverId: Schema.optional(Schema.String),
+      association: Schema.optional(
+        Schema.Union([
+          Schema.Struct({ state: Schema.Literal("verified"), serverId: Schema.String }),
+          Schema.Struct({ state: Schema.Literal("unverified"), serverId: Schema.String }),
+          Schema.Struct({ state: Schema.Literal("not-configured") }),
+        ]),
+      ),
       agentRoot: Schema.String,
       buildAvailable: Schema.optional(Schema.Boolean),
+      buildIssue: Schema.optional(
+        Schema.Literals([
+          "context-unavailable",
+          "dockerfile-unavailable",
+          "dockerignore-unavailable",
+          "dockerfile-outside-context",
+        ]),
+      ),
       scanGate: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
     }),
   ),
@@ -121,17 +137,45 @@ export function discovery() {
     ])
     return { bridgeConfigured: enabled(), vcs, images, remoteHealth: "not-probed" as const }
   }
-  return (directory: string, refresh = false) => {
+  return async (directory: string, refresh = false, project?: string) => {
     const key = JSON.stringify([
       process.env.POSITRONIC_MCP_EXECUTOR_SOCKET,
       process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE,
       directory,
     ])
     const current = cache.get(key)
-    if (!refresh && current && current.expires > Date.now()) return current.value
-    if (cache.size >= 32) cache.delete(cache.keys().next().value!)
-    const value = read()
-    cache.set(key, { expires: Date.now() + 15_000, value })
-    return value
+    const value = !refresh && current && current.expires > Date.now() ? current.value : read()
+    if (value !== current?.value) {
+      if (cache.size >= 32) cache.delete(cache.keys().next().value!)
+      cache.set(key, { expires: Date.now() + 15_000, value })
+    }
+    const state = await value
+    if (!project) return state
+    const vcs =
+      state.vcs.state === "available"
+        ? {
+            ...state.vcs,
+            grants: {
+              ...state.vcs.grants,
+              repositories: state.vcs.grants.repositories.filter((item) => item.project === project),
+              projectDiagnostics: state.vcs.grants.projectDiagnostics?.filter((item) => item.project === project),
+            },
+          }
+        : state.vcs
+    const images =
+      state.images.state === "available"
+        ? {
+            ...state.images,
+            grants: {
+              ...state.images.grants,
+              recipes: state.images.grants.recipes.filter((item) => item.project === project),
+            },
+          }
+        : state.images
+    return {
+      ...state,
+      vcs,
+      images,
+    }
   }
 }

@@ -2,14 +2,14 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { SyntaxStyle, TextAttributes } from "@opentui/core"
 import { For, Match, Show, Switch } from "solid-js"
-import type { JournalResponse, ProjectSummary } from "./types"
+import type { JournalResponse, ProjectCapabilitiesResponse, ProjectSummary } from "./types"
 import { Loading, ErrorView } from "./loading"
 
 // A neutral syntax style is enough for the right-pane previews; the
 // markdown / code blocks never overlap with the editor buffer.
 const NEUTRAL_SYNTAX = SyntaxStyle.create()
 
-export const PROJECT_TABS = ["PROJECT.md", "policy.json", "journal", "project.json"] as const
+export const PROJECT_TABS = ["PROJECT.md", "policy.json", "journal", "project.json", "capabilities"] as const
 export type ProjectTab = (typeof PROJECT_TABS)[number]
 
 export type ProjectTabsProps = {
@@ -28,6 +28,10 @@ export type ProjectTabsProps = {
   metadataContent?: string
   metadataLoading?: boolean
   metadataError?: string
+  capabilities?: ProjectCapabilitiesResponse
+  capabilitiesLoading?: boolean
+  capabilitiesError?: string
+  onCapabilitiesRetry?: () => void
   policyContent?: string
   policyLoading?: boolean
   policyError?: string
@@ -97,7 +101,7 @@ export function ProjectTabs(props: ProjectTabsProps) {
           </Match>
           <Match when={props.active === "project.json"}>
             <text fg={props.api.theme.current.textMuted}>
-              Edit displayName and description; other fields are preserved.
+              Edit display metadata and bounded image/server hints; host verifies every path and association.
             </text>
             <Switch>
               <Match when={props.metadataError !== undefined}>
@@ -120,13 +124,107 @@ export function ProjectTabs(props: ProjectTabsProps) {
               onRetry={props.onJournalRetry}
             />
           </Match>
+          <Match when={props.active === "capabilities"}>
+            <CapabilitiesTab
+              api={props.api}
+              value={props.capabilities}
+              pending={props.capabilitiesLoading}
+              error={props.capabilitiesError}
+              onRetry={props.onCapabilitiesRetry}
+            />
+          </Match>
         </Switch>
       </box>
       <text data-testid="project-tabs-footer" flexShrink={0} fg={props.api.theme.current.textMuted} paddingTop={1}>
-        e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata
+        e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata · 5 capabilities · r refresh
       </text>
     </box>
   )
+}
+
+function CapabilitiesTab(props: {
+  api: TuiPluginApi
+  value?: ProjectCapabilitiesResponse
+  pending?: boolean
+  error?: string
+  onRetry?: () => void
+}) {
+  if (props.error !== undefined)
+    return <ErrorView api={props.api} error={props.error} label="capabilities" retry={props.onRetry} />
+  if (props.pending || !props.value) return <Loading api={props.api} label="capabilities" />
+  return (
+    <box flexGrow={1} minHeight={0} flexDirection="column" paddingLeft={1} paddingRight={1}>
+      <text fg={props.api.theme.current.primary}>
+        {props.value.project.name} · {props.value.project.registered ? "registered" : "unresolved"} · observed {props.value.observedAt}
+      </text>
+      <text fg={props.api.theme.current.textMuted}>
+        Host/project policy view. Session rules and agent permissions are rechecked when a native tool is invoked.
+      </text>
+      <text fg={props.api.theme.current.primary}>VCS · {props.value.vcs.state}{props.value.vcs.code ? ` (${props.value.vcs.code})` : ""}</text>
+      <For each={props.value.vcs.repositories}>
+        {(repository) => (
+          <box flexDirection="column" paddingLeft={2}>
+            <text>{repository.repository}</text>
+            <For each={repository.refs}>
+              {(ref) => <text fg={props.api.theme.current.textMuted}>{ref.ref} · status {ref.status} · publish {ref.publish}</text>}
+            </For>
+            <Show when={repository.truncated}><text fg={props.api.theme.current.textMuted}>Refs truncated.</text></Show>
+          </box>
+        )}
+      </For>
+      <For each={props.value.vcs.projectDiagnostics}>
+        {(diagnostic) => (
+          <box flexDirection="column" paddingLeft={2}>
+            <text>VCS diagnosis · {diagnostic.state}{diagnostic.githubOwner ? ` · GitHub owner ${diagnostic.githubOwner}` : ""}</text>
+            <text fg={props.api.theme.current.textMuted}>{vcsAction(diagnostic.state)}</text>
+            <Show when={diagnostic.authenticationProfile}>
+              <text fg={props.api.theme.current.textMuted}>
+                Authentication profile {diagnostic.authenticationProfile} · revision {diagnostic.authenticationRevision ?? "unknown"}
+              </text>
+            </Show>
+          </box>
+        )}
+      </For>
+      <Show when={props.value.vcs.truncated}><text fg={props.api.theme.current.textMuted}>Repositories truncated.</text></Show>
+      <text fg={props.api.theme.current.primary}>Images · {props.value.images.state}{props.value.images.code ? ` (${props.value.images.code})` : ""}</text>
+      <For each={props.value.images.recipes}>
+        {(recipe) => (
+          <box flexDirection="column" paddingLeft={2}>
+            <text>{recipe.recipe} · build {recipe.buildAvailable ? recipe.build : "not applicable"} · scan {recipe.scan}</text>
+            <Show when={recipe.buildIssue}>
+              <text fg={props.api.theme.current.textMuted}>Build input: {recipe.buildIssue}</text>
+            </Show>
+            <text fg={props.api.theme.current.textMuted}>
+              gate {Array.isArray(recipe.scanGate) ? recipe.scanGate.join(", ") || "report-only" : recipe.scanGate}
+            </text>
+            <text fg={props.api.theme.current.textMuted}>
+              managed association {recipe.association?.state ?? "not reported"}{recipe.association?.serverId ? ` · ${recipe.association.serverId}` : ""}
+            </text>
+            <text fg={props.api.theme.current.textMuted}>authorize {recipe.authorize} · remove {recipe.remove}</text>
+          </box>
+        )}
+      </For>
+      <Show when={props.value.images.truncated}><text fg={props.api.theme.current.textMuted}>Recipes truncated.</text></Show>
+      <Show when={props.value.vcs.repositories.length === 0 && props.value.vcs.state === "available"}>
+        <text fg={props.api.theme.current.textMuted}>No VCS target is announced; see the diagnosis above for the registration or authentication requirement.</text>
+      </Show>
+      <Show when={props.value.images.recipes.length === 0 && props.value.images.state === "available"}>
+        <text fg={props.api.theme.current.textMuted}>No image recipe is announced; host defaults or build inputs may be unavailable.</text>
+      </Show>
+    </box>
+  )
+}
+
+function vcsAction(state: ProjectCapabilitiesResponse["vcs"]["projectDiagnostics"][number]["state"]) {
+  if (state === "granted") return "Host VCS grant resolved for this project."
+  if (state === "static-override") return "A static host repository policy owns this project; change that policy through the host administration channel."
+  if (state === "no-git") return "Initialize or repair Git in the project, then refresh."
+  if (state === "no-remote") return "Add remote.origin.url, then refresh."
+  if (state === "unsupported-remote") return "The remote format is unsupported by the configured authentication method; ask the host operator to review it."
+  if (state === "owner-profile-missing") return "No host identity profile is mapped for this GitHub owner; ask the host operator to configure one."
+  if (state === "authentication-incompatible") return "The selected host identity profile does not support this remote; ask the host operator to review the profile mapping."
+  if (state === "no-refs") return "Create a local branch before requesting VCS publication."
+  return "The host could not resolve a valid repository grant; ask the host operator to inspect the VCS policy."
 }
 
 function ProjectMarkdown(props: {

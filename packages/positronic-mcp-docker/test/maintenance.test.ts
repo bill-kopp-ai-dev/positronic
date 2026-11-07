@@ -81,6 +81,7 @@ test("maintenance grants cannot store host authority in agent-owned HOME or proj
       project: "fixture",
       recipe: "canonical",
       serverId: "fixture",
+      association: { state: "verified", serverId: "fixture" },
       agentRoot: "/projects/fixture",
       buildAvailable: true,
       scanGate: ["HIGH", "CRITICAL"],
@@ -99,6 +100,7 @@ test("generic project recipes announce build and scan without an MCP server asso
     {
       project: "fixture",
       recipe: "canonical",
+      association: { state: "not-configured" },
       agentRoot: "/projects/fixture",
       buildAvailable: true,
       scanGate: ["HIGH", "CRITICAL"],

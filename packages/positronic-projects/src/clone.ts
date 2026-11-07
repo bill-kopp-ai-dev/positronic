@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import { Effect, Schema } from "effect"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import { join } from "node:path"
+import { ProjectOperations } from "./capsule"
 
 export const CloneInput = Schema.Struct({
   url: Schema.String.check(Schema.isMinLength(1)),
@@ -9,6 +10,7 @@ export const CloneInput = Schema.Struct({
   displayName: Schema.optional(Schema.String),
   instructions: Schema.optional(Schema.String),
   trust: Schema.optional(Schema.Literals(["full", "minimal", "default"])),
+  operations: Schema.optional(ProjectOperations),
   git: Schema.optional(
     Schema.Struct({
       enabled: Schema.optional(Schema.Boolean),

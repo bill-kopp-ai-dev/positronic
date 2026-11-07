@@ -1,8 +1,8 @@
-diff --git a/packages/core/src/system-context/extension.ts b/packages/core/src/system-context/extension.ts
+diff --git c/packages/core/src/system-context/extension.ts i/packages/core/src/system-context/extension.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..09f8ca0293bef38de23408432632d85a48c23c0b
 --- /dev/null
-+++ b/packages/core/src/system-context/extension.ts
++++ i/packages/core/src/system-context/extension.ts
 @@ -0,0 +1,29 @@
 +export * as SystemContextExtension from "./extension"
 +
@@ -33,11 +33,11 @@ index 0000000000000000000000000000000000000000..09f8ca0293bef38de23408432632d85a
 +  layer: installLayer,
 +  deps: [node, SystemContextRegistry.node],
 +})
-diff --git a/packages/core/src/tool/registration-extension.ts b/packages/core/src/tool/registration-extension.ts
+diff --git c/packages/core/src/tool/registration-extension.ts i/packages/core/src/tool/registration-extension.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..639283f3755a5638c03bbe9304e99347d6e8720b
 --- /dev/null
-+++ b/packages/core/src/tool/registration-extension.ts
++++ i/packages/core/src/tool/registration-extension.ts
 @@ -0,0 +1,17 @@
 +export * as ToolRegistrationExtension from "./registration-extension"
 +
@@ -56,11 +56,11 @@ index 0000000000000000000000000000000000000000..639283f3755a5638c03bbe9304e99347
 +  layer: Layer.succeed(Service, Service.of({ install: () => Effect.succeed(Effect.void) })),
 +  deps: [],
 +})
-diff --git a/packages/core/test/location-map-extension.test.ts b/packages/core/test/location-map-extension.test.ts
+diff --git c/packages/core/test/location-map-extension.test.ts i/packages/core/test/location-map-extension.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..05ec8f86e9ffafc3b590388d2d9b2d9619e9b7b6
 --- /dev/null
-+++ b/packages/core/test/location-map-extension.test.ts
++++ i/packages/core/test/location-map-extension.test.ts
 @@ -0,0 +1,39 @@
 +import { expect } from "bun:test"
 +import { Context, Effect, Layer, Ref } from "effect"
@@ -101,11 +101,11 @@ index 0000000000000000000000000000000000000000..05ec8f86e9ffafc3b590388d2d9b2d96
 +    expect(registry).toBeDefined()
 +  }),
 +)
-diff --git a/packages/opencode/src/positronic/project-context.ts b/packages/opencode/src/positronic/project-context.ts
+diff --git c/packages/opencode/src/positronic/project-context.ts i/packages/opencode/src/positronic/project-context.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..0cb6682ff2f2937b170a92491ea3e01ef4d105d2
 --- /dev/null
-+++ b/packages/opencode/src/positronic/project-context.ts
++++ i/packages/opencode/src/positronic/project-context.ts
 @@ -0,0 +1,19 @@
 +import { Effect } from "effect"
 +import { AbsolutePath } from "@positronic/opencode-core/schema"
@@ -126,11 +126,11 @@ index 0000000000000000000000000000000000000000..0cb6682ff2f2937b170a92491ea3e01e
 +}
 +
 +export * as PositronicProjectContext from "./project-context"
-diff --git a/packages/opencode/src/system-context/positronic.ts b/packages/opencode/src/system-context/positronic.ts
+diff --git c/packages/opencode/src/system-context/positronic.ts i/packages/opencode/src/system-context/positronic.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..fb3c7ca9872b448bede80a4c919581ec38457924
 --- /dev/null
-+++ b/packages/opencode/src/system-context/positronic.ts
++++ i/packages/opencode/src/system-context/positronic.ts
 @@ -0,0 +1,102 @@
 +import { JournalAccess } from "@/positronic/journal/access"
 +import { JournalContext } from "@/positronic/journal/context"
@@ -234,11 +234,11 @@ index 0000000000000000000000000000000000000000..fb3c7ca9872b448bede80a4c919581ec
 +    RuntimeAccess.node,
 +  ],
 +})
-diff --git a/packages/opencode/test/system-context/positronic-project.test.ts b/packages/opencode/test/system-context/positronic-project.test.ts
+diff --git c/packages/opencode/test/system-context/positronic-project.test.ts i/packages/opencode/test/system-context/positronic-project.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..2e99d0de03c12358eca6e146e81000e685ddf5fc
 --- /dev/null
-+++ b/packages/opencode/test/system-context/positronic-project.test.ts
++++ i/packages/opencode/test/system-context/positronic-project.test.ts
 @@ -0,0 +1,235 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdtemp, readFile, rm } from "node:fs/promises"
@@ -475,11 +475,11 @@ index 0000000000000000000000000000000000000000..2e99d0de03c12358eca6e146e81000e6
 +    expect(await f.state()).toBe(before)
 +  })
 +})
-diff --git a/packages/opencode/test/system-context/positronic.test.ts b/packages/opencode/test/system-context/positronic.test.ts
+diff --git c/packages/opencode/test/system-context/positronic.test.ts i/packages/opencode/test/system-context/positronic.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e43b8b45ed141cbb3370998014b7eeec871c84b8
 --- /dev/null
-+++ b/packages/opencode/test/system-context/positronic.test.ts
++++ i/packages/opencode/test/system-context/positronic.test.ts
 @@ -0,0 +1,101 @@
 +import { JournalAccess } from "../../src/positronic/journal/access"
 +import { MemoryRecall } from "../../src/positronic/memory/recall"

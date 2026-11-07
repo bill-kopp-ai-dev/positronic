@@ -1,7 +1,7 @@
-diff --git a/packages/plugin/src/tui.ts b/packages/plugin/src/tui.ts
+diff --git c/packages/plugin/src/tui.ts i/packages/plugin/src/tui.ts
 index 67812169475b372d67ff1629c122501ae57706c3..a50e1e6984a275175efb441357a552b6e2d57292 100644
---- a/packages/plugin/src/tui.ts
-+++ b/packages/plugin/src/tui.ts
+--- c/packages/plugin/src/tui.ts
++++ i/packages/plugin/src/tui.ts
 @@ -581,6 +581,13 @@ export type TuiWorkspace = {
  export type TuiPluginApi = {
    app: TuiApp
@@ -16,10 +16,10 @@ index 67812169475b372d67ff1629c122501ae57706c3..a50e1e6984a275175efb441357a552b6
    /**
     * Legacy `api.command` API kept so v1 plugins can initialize. Remove in v2.
     *
-diff --git a/packages/tui/package.json b/packages/tui/package.json
+diff --git c/packages/tui/package.json i/packages/tui/package.json
 index bc8c1181e9e5cc7cabcad5ca14b6ec7166415e72..ca39346c287beecd1af1f26e5730194ee4617743 100644
---- a/packages/tui/package.json
-+++ b/packages/tui/package.json
+--- c/packages/tui/package.json
++++ i/packages/tui/package.json
 @@ -52,6 +52,9 @@
      "@opencode-ai/plugin": "workspace:*",
      "@opencode-ai/sdk": "workspace:*",
@@ -38,10 +38,10 @@ index bc8c1181e9e5cc7cabcad5ca14b6ec7166415e72..ca39346c287beecd1af1f26e5730194e
      "open": "10.1.2",
      "opentui-spinner": "catalog:",
      "remeda": "catalog:",
-diff --git a/packages/tui/src/app.tsx b/packages/tui/src/app.tsx
+diff --git c/packages/tui/src/app.tsx i/packages/tui/src/app.tsx
 index 6852311f9e845639027804d8d18c7b3c23475b6e..05929e3a29e05321244d8ce17080a3b7755c4e24 100644
---- a/packages/tui/src/app.tsx
-+++ b/packages/tui/src/app.tsx
+--- c/packages/tui/src/app.tsx
++++ i/packages/tui/src/app.tsx
 @@ -456,24 +456,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      if (!terminalTitleEnabled() || Flag.OPENCODE_DISABLE_TERMINAL_TITLE) return
  
@@ -80,10 +80,10 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..05929e3a29e05321244d8ce17080a3b7
      )
  
      void exit()
-diff --git a/packages/tui/src/component/dialog-provider.tsx b/packages/tui/src/component/dialog-provider.tsx
+diff --git c/packages/tui/src/component/dialog-provider.tsx i/packages/tui/src/component/dialog-provider.tsx
 index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..a727595ee9cff09ba63ce1a2de01ba08eb75ae67 100644
---- a/packages/tui/src/component/dialog-provider.tsx
-+++ b/packages/tui/src/component/dialog-provider.tsx
+--- c/packages/tui/src/component/dialog-provider.tsx
++++ i/packages/tui/src/component/dialog-provider.tsx
 @@ -371,8 +371,7 @@ function ApiMethod(props: ApiMethodProps) {
            opencode: (
              <box gap={1}>
@@ -108,10 +108,10 @@ index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..a727595ee9cff09ba63ce1a2de01ba08
                </text>
              </box>
            ),
-diff --git a/packages/tui/src/component/error-component.tsx b/packages/tui/src/component/error-component.tsx
+diff --git c/packages/tui/src/component/error-component.tsx i/packages/tui/src/component/error-component.tsx
 index 48f5f93309fb09568f3859e4a6ec154be0c28e8d..2a60ffc7f7e3a73a82f9ed6e89c564ffcdb1b83f 100644
---- a/packages/tui/src/component/error-component.tsx
-+++ b/packages/tui/src/component/error-component.tsx
+--- c/packages/tui/src/component/error-component.tsx
++++ i/packages/tui/src/component/error-component.tsx
 @@ -192,7 +192,7 @@ export function ErrorComponent(props: { error: Error; reset: () => void; mode?:
                  ? "Report copied — paste it into a new GitHub issue."
                  : "Copy the report and open a GitHub issue to help us fix this."}
@@ -121,10 +121,10 @@ index 48f5f93309fb09568f3859e4a6ec154be0c28e8d..2a60ffc7f7e3a73a82f9ed6e89c564ff
            </box>
          </Show>
        </box>
-diff --git a/packages/tui/src/component/prompt/autocomplete.tsx b/packages/tui/src/component/prompt/autocomplete.tsx
+diff --git c/packages/tui/src/component/prompt/autocomplete.tsx i/packages/tui/src/component/prompt/autocomplete.tsx
 index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b6f60d79a 100644
---- a/packages/tui/src/component/prompt/autocomplete.tsx
-+++ b/packages/tui/src/component/prompt/autocomplete.tsx
+--- c/packages/tui/src/component/prompt/autocomplete.tsx
++++ i/packages/tui/src/component/prompt/autocomplete.tsx
 @@ -20,7 +20,7 @@ import { useTerminalDimensions } from "@opentui/solid"
  import { Locale } from "../../util/locale"
  import type { PromptInfo } from "../../prompt/history"
@@ -150,10 +150,10 @@ index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b
          description: serverCommand.description,
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
-diff --git a/packages/tui/src/component/prompt/index.tsx b/packages/tui/src/component/prompt/index.tsx
+diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
 index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8ee07d68aabfb4ee85989bd5df57ccd3a25cba1e 100644
---- a/packages/tui/src/component/prompt/index.tsx
-+++ b/packages/tui/src/component/prompt/index.tsx
+--- c/packages/tui/src/component/prompt/index.tsx
++++ i/packages/tui/src/component/prompt/index.tsx
 @@ -51,7 +51,7 @@ import { createFadeIn } from "../../util/signal"
  import { DialogSkill } from "../dialog-skill"
  import { DialogWorkspaceUnavailable } from "../dialog-workspace-unavailable"
@@ -209,10 +209,10 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8ee07d68aabfb4ee85989bd5df57ccd3
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-diff --git a/packages/tui/src/config/keybind.ts b/packages/tui/src/config/keybind.ts
+diff --git c/packages/tui/src/config/keybind.ts i/packages/tui/src/config/keybind.ts
 index 5dd7e4b5aafe91a13d033839025b3be836f5e448..6c382fa2a824fa170d5ea759c4fde5ee429df200 100644
---- a/packages/tui/src/config/keybind.ts
-+++ b/packages/tui/src/config/keybind.ts
+--- c/packages/tui/src/config/keybind.ts
++++ i/packages/tui/src/config/keybind.ts
 @@ -226,6 +226,16 @@ export const Definitions = {
    plugin_manager: keybind("none", "Open plugin manager dialog"),
    plugin_install: keybind("none", "Install plugin"),
@@ -246,10 +246,10 @@ index 5dd7e4b5aafe91a13d033839025b3be836f5e448..6c382fa2a824fa170d5ea759c4fde5ee
    which_key_toggle: "which-key.toggle",
    which_key_layout_toggle: "which-key.layout.toggle",
    which_key_pending_toggle: "which-key.pending.toggle",
-diff --git a/packages/tui/src/context/route.tsx b/packages/tui/src/context/route.tsx
+diff --git c/packages/tui/src/context/route.tsx i/packages/tui/src/context/route.tsx
 index 7355fe54d7dc7be76600cba82f5a51ecbbfdbb03..846d2a23232dd1ea334c76a694a71e6facab837e 100644
---- a/packages/tui/src/context/route.tsx
-+++ b/packages/tui/src/context/route.tsx
+--- c/packages/tui/src/context/route.tsx
++++ i/packages/tui/src/context/route.tsx
 @@ -22,6 +22,21 @@ export type PluginRoute = {
  
  export type Route = HomeRoute | SessionRoute | PluginRoute
@@ -288,10 +288,10 @@ index 7355fe54d7dc7be76600cba82f5a51ecbbfdbb03..846d2a23232dd1ea334c76a694a71e6f
        },
      }
    },
-diff --git a/packages/tui/src/context/sdk.tsx b/packages/tui/src/context/sdk.tsx
+diff --git c/packages/tui/src/context/sdk.tsx i/packages/tui/src/context/sdk.tsx
 index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3c8073c4e 100644
---- a/packages/tui/src/context/sdk.tsx
-+++ b/packages/tui/src/context/sdk.tsx
+--- c/packages/tui/src/context/sdk.tsx
++++ i/packages/tui/src/context/sdk.tsx
 @@ -32,6 +32,16 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
  
      let sdk = createSDK()
@@ -317,10 +317,10 @@ index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3
        directory: props.directory,
        event: emitter,
        fetch: props.fetch ?? fetch,
-diff --git a/packages/tui/src/context/theme.tsx b/packages/tui/src/context/theme.tsx
+diff --git c/packages/tui/src/context/theme.tsx i/packages/tui/src/context/theme.tsx
 index 909dd69ac2493cb0554520e25c3a0ecbebad6252..97377a01119ed054d753018abcd7d953adcb3383 100644
---- a/packages/tui/src/context/theme.tsx
-+++ b/packages/tui/src/context/theme.tsx
+--- c/packages/tui/src/context/theme.tsx
++++ i/packages/tui/src/context/theme.tsx
 @@ -93,7 +93,7 @@ const [store, setStore] = createStore<State>({
    themes: allThemes(),
    mode: "dark",
@@ -377,10 +377,10 @@ index 909dd69ac2493cb0554520e25c3a0ecbebad6252..97377a01119ed054d753018abcd7d953
      })
  
      createEffect(() => renderer.setBackgroundColor(values().background))
-diff --git a/packages/tui/src/editor.ts b/packages/tui/src/editor.ts
+diff --git c/packages/tui/src/editor.ts i/packages/tui/src/editor.ts
 index 68afba6751b60ef1520b8e580ce94a7f8dc0ffd2..66fae98c867d6d0f0cd8a1439c12ad009a0aa44c 100644
---- a/packages/tui/src/editor.ts
-+++ b/packages/tui/src/editor.ts
+--- c/packages/tui/src/editor.ts
++++ i/packages/tui/src/editor.ts
 @@ -1,6 +1,6 @@
  import type { CliRenderer } from "@opentui/core"
 -import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
@@ -609,10 +609,10 @@ index 68afba6751b60ef1520b8e580ce94a7f8dc0ffd2..66fae98c867d6d0f0cd8a1439c12ad00
  export function discoverEditorConnection(directory: string) {
    const root = path.join(os.homedir(), ".claude", "ide")
    const contains = (parent: string) => {
-diff --git a/packages/tui/src/feature-plugins/builtins.ts b/packages/tui/src/feature-plugins/builtins.ts
+diff --git c/packages/tui/src/feature-plugins/builtins.ts i/packages/tui/src/feature-plugins/builtins.ts
 index b67923f3c5d1646826ee66b8b314563beea16714..bc9457d4c3cd0c70a8e6a610c7c10cc4c7b3449f 100644
---- a/packages/tui/src/feature-plugins/builtins.ts
-+++ b/packages/tui/src/feature-plugins/builtins.ts
+--- c/packages/tui/src/feature-plugins/builtins.ts
++++ i/packages/tui/src/feature-plugins/builtins.ts
 @@ -11,6 +11,8 @@ import DiffViewer from "./system/diff-viewer"
  import Notifications from "./system/notifications"
  import PluginManager from "./system/plugins"
@@ -630,10 +630,10 @@ index b67923f3c5d1646826ee66b8b314563beea16714..bc9457d4c3cd0c70a8e6a610c7c10cc4
 +    PositronicRoutes,
    ]
  }
-diff --git a/packages/tui/src/feature-plugins/home/tips-view.tsx b/packages/tui/src/feature-plugins/home/tips-view.tsx
+diff --git c/packages/tui/src/feature-plugins/home/tips-view.tsx i/packages/tui/src/feature-plugins/home/tips-view.tsx
 index d9ef81e40ccaf6238d065de30525995830901fda..ef6e395190c35f52ad7c66dca0ac78729c2f7c4f 100644
---- a/packages/tui/src/feature-plugins/home/tips-view.tsx
-+++ b/packages/tui/src/feature-plugins/home/tips-view.tsx
+--- c/packages/tui/src/feature-plugins/home/tips-view.tsx
++++ i/packages/tui/src/feature-plugins/home/tips-view.tsx
 @@ -233,12 +233,12 @@ const TIPS: Tip[] = [
    "Tool definitions can invoke scripts written in Python, Go, etc",
    "Add {highlight}.ts{/highlight} files to {highlight}.opencode/plugins/{/highlight} for event hooks",
@@ -658,10 +658,10 @@ index d9ef81e40ccaf6238d065de30525995830901fda..ef6e395190c35f52ad7c66dca0ac7872
    "Commit your project's {highlight}AGENTS.md{/highlight} file to Git for team sharing",
    "Use {highlight}/review{/highlight} to review uncommitted changes, branches, or PRs",
    (shortcuts) => `Use ${commandText("/help", shortcuts.helpShow())} to show the help dialog`,
-diff --git a/packages/tui/src/feature-plugins/sidebar/footer.tsx b/packages/tui/src/feature-plugins/sidebar/footer.tsx
+diff --git c/packages/tui/src/feature-plugins/sidebar/footer.tsx i/packages/tui/src/feature-plugins/sidebar/footer.tsx
 index c59046a01722d985e71bc17346995f30c673e0ea..80c007e6fff6a02c61966cdccb142233e30808a4 100644
---- a/packages/tui/src/feature-plugins/sidebar/footer.tsx
-+++ b/packages/tui/src/feature-plugins/sidebar/footer.tsx
+--- c/packages/tui/src/feature-plugins/sidebar/footer.tsx
++++ i/packages/tui/src/feature-plugins/sidebar/footer.tsx
 @@ -53,7 +53,7 @@ function View(props: { api: TuiPluginApi; sessionID: string }) {
                  ✕
                </text>
@@ -671,10 +671,10 @@ index c59046a01722d985e71bc17346995f30c673e0ea..80c007e6fff6a02c61966cdccb142233
              <text fg={theme().textMuted}>
                Connect from 75+ providers to use other models, including Claude, GPT, Gemini etc
              </text>
-diff --git a/packages/tui/src/keymap.tsx b/packages/tui/src/keymap.tsx
+diff --git c/packages/tui/src/keymap.tsx i/packages/tui/src/keymap.tsx
 index 8d0aefc8f5dcc9f9800c3668b629a11ddd14a99c..cc379297fe2862e60f1e809eb843a9fb975d6b72 100644
---- a/packages/tui/src/keymap.tsx
-+++ b/packages/tui/src/keymap.tsx
+--- c/packages/tui/src/keymap.tsx
++++ i/packages/tui/src/keymap.tsx
 @@ -257,6 +257,12 @@ export function useCommandShortcut(command: string): Accessor<string> {
    )
  }
@@ -688,10 +688,10 @@ index 8d0aefc8f5dcc9f9800c3668b629a11ddd14a99c..cc379297fe2862e60f1e809eb843a9fb
  export function useCommandSlashes(): Accessor<readonly CommandSlashEntry[]> {
    const keymap = useOpencodeKeymap()
    const entries = useKeymapSelector((keymap: OpenTuiKeymap) =>
-diff --git a/packages/tui/src/plugin/adapters.tsx b/packages/tui/src/plugin/adapters.tsx
+diff --git c/packages/tui/src/plugin/adapters.tsx i/packages/tui/src/plugin/adapters.tsx
 index fef0ec8eb8ddc7c5f269668cc5200452fd6c8ceb..235bfe4b04b263b4de1a16aeda724b560fcfd1a1 100644
---- a/packages/tui/src/plugin/adapters.tsx
-+++ b/packages/tui/src/plugin/adapters.tsx
+--- c/packages/tui/src/plugin/adapters.tsx
++++ i/packages/tui/src/plugin/adapters.tsx
 @@ -1,5 +1,6 @@
  import type { TuiDialogSelectOption, TuiPluginApi, TuiSlotProps } from "@opencode-ai/plugin/tui"
  import type { TuiConfig } from "../config"
@@ -738,10 +738,10 @@ index fef0ec8eb8ddc7c5f269668cc5200452fd6c8ceb..235bfe4b04b263b4de1a16aeda724b56
      // Keep deprecated `api.command` working for v1 plugins; remove in v2.
      command: createCommandShim(input.keymap, input.dialog, input.tuiConfig.keybinds),
      keys: {
-diff --git a/packages/tui/src/routes/home.tsx b/packages/tui/src/routes/home.tsx
+diff --git c/packages/tui/src/routes/home.tsx i/packages/tui/src/routes/home.tsx
 index d4145e2d87be4d36a645e18226824b7bbcf321a6..1e425284ed117db6c247c5ac1368dc68fef9626d 100644
---- a/packages/tui/src/routes/home.tsx
-+++ b/packages/tui/src/routes/home.tsx
+--- c/packages/tui/src/routes/home.tsx
++++ i/packages/tui/src/routes/home.tsx
 @@ -44,12 +44,12 @@ export function Home() {
    const bind = (r: PromptRef | undefined) => {
      setRef(r)
@@ -757,10 +757,10 @@ index d4145e2d87be4d36a645e18226824b7bbcf321a6..1e425284ed117db6c247c5ac1368dc68
      if (!args.prompt) return
      r.set({ input: args.prompt, parts: [] })
      once = true
-diff --git a/packages/tui/src/routes/session/index.tsx b/packages/tui/src/routes/session/index.tsx
+diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
 index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..e7f0645f1be49edbec9a5d78dba408940053096e 100644
---- a/packages/tui/src/routes/session/index.tsx
-+++ b/packages/tui/src/routes/session/index.tsx
+--- c/packages/tui/src/routes/session/index.tsx
++++ i/packages/tui/src/routes/session/index.tsx
 @@ -982,7 +982,7 @@ export function Session() {
  
            if (options.openWithoutSaving) {
@@ -790,10 +790,10 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..e7f0645f1be49edbec9a5d78dba40894
              }
  
              toast.show({ message: `Session exported to ${filename}`, variant: "success" })
-diff --git a/packages/tui/src/routes/session/permission.tsx b/packages/tui/src/routes/session/permission.tsx
+diff --git c/packages/tui/src/routes/session/permission.tsx i/packages/tui/src/routes/session/permission.tsx
 index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..c4c545cd3aa7076c1246fcb1bc5fe7fb65a20685 100644
---- a/packages/tui/src/routes/session/permission.tsx
-+++ b/packages/tui/src/routes/session/permission.tsx
+--- c/packages/tui/src/routes/session/permission.tsx
++++ i/packages/tui/src/routes/session/permission.tsx
 @@ -141,11 +141,11 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
            body={
              <Switch>
@@ -817,10 +817,10 @@ index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..c4c545cd3aa7076c1246fcb1bc5fe7fb
          </box>
        </box>
        <box
-diff --git a/packages/tui/src/theme/index.ts b/packages/tui/src/theme/index.ts
+diff --git c/packages/tui/src/theme/index.ts i/packages/tui/src/theme/index.ts
 index e8a5f2c5a97384f95219a9e95d5d491beeb294ec..dcd5a23c3e8e499a6958e3427fc823819f327659 100644
---- a/packages/tui/src/theme/index.ts
-+++ b/packages/tui/src/theme/index.ts
+--- c/packages/tui/src/theme/index.ts
++++ i/packages/tui/src/theme/index.ts
 @@ -149,6 +149,7 @@ export const DEFAULT_THEMES: Record<string, ThemeJson> = {
    nord,
    ["one-dark"]: onedark,
@@ -829,10 +829,10 @@ index e8a5f2c5a97384f95219a9e95d5d491beeb294ec..dcd5a23c3e8e499a6958e3427fc82381
    opencode,
    orng,
    ["lucent-orng"]: lucentOrng,
-diff --git a/packages/tui/test/config.test.tsx b/packages/tui/test/config.test.tsx
+diff --git c/packages/tui/test/config.test.tsx i/packages/tui/test/config.test.tsx
 index 37fc0033e56103b08e26db853fac522347a5c938..2929e04c86614bd1de8b6383cbccc7208f343320 100644
---- a/packages/tui/test/config.test.tsx
-+++ b/packages/tui/test/config.test.tsx
+--- c/packages/tui/test/config.test.tsx
++++ i/packages/tui/test/config.test.tsx
 @@ -63,6 +63,8 @@ test("resolves host-neutral defaults", () => {
    expect(config.mouse).toBe(true)
    expect(config.keybinds.has("terminal.suspend")).toBe(true)
@@ -842,10 +842,10 @@ index 37fc0033e56103b08e26db853fac522347a5c938..2929e04c86614bd1de8b6383cbccc720
    expect(config.cursor).toBeUndefined()
  })
  
-diff --git a/packages/tui/test/editor.test.ts b/packages/tui/test/editor.test.ts
+diff --git c/packages/tui/test/editor.test.ts i/packages/tui/test/editor.test.ts
 index 9ad33a8766ca3e2dc475fe29e01019e6bfea3b05..1bf010ebb2bcb9f68c8f7521b955e5be4a70b52d 100644
---- a/packages/tui/test/editor.test.ts
-+++ b/packages/tui/test/editor.test.ts
+--- c/packages/tui/test/editor.test.ts
++++ i/packages/tui/test/editor.test.ts
 @@ -1,25 +1,243 @@
  import { afterEach, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises"

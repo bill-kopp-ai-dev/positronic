@@ -1,8 +1,8 @@
-diff --git a/packages/opencode/script/stage2-mcp-smoke.ts b/packages/opencode/script/stage2-mcp-smoke.ts
+diff --git c/packages/opencode/script/stage2-mcp-smoke.ts i/packages/opencode/script/stage2-mcp-smoke.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1deee232f887be14abdba0854635465029bc13b7
 --- /dev/null
-+++ b/packages/opencode/script/stage2-mcp-smoke.ts
++++ i/packages/opencode/script/stage2-mcp-smoke.ts
 @@ -0,0 +1,74 @@
 +import { mkdtemp, rm } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -78,11 +78,11 @@ index 0000000000000000000000000000000000000000..1deee232f887be14abdba08546354650
 +  if (await remove.exited !== 0) throw new Error("Fixture image remains")
 +  await rm(root, { recursive: true, force: true })
 +}
-diff --git a/packages/opencode/script/stage2-sbom.ts b/packages/opencode/script/stage2-sbom.ts
+diff --git c/packages/opencode/script/stage2-sbom.ts i/packages/opencode/script/stage2-sbom.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6ad4efccd8fe21b85c6f7d31c12e833af57d4e4a
 --- /dev/null
-+++ b/packages/opencode/script/stage2-sbom.ts
++++ i/packages/opencode/script/stage2-sbom.ts
 @@ -0,0 +1,56 @@
 +import { createHash } from "node:crypto"
 +import { join, resolve } from "node:path"
@@ -140,11 +140,11 @@ index 0000000000000000000000000000000000000000..6ad4efccd8fe21b85c6f7d31c12e833a
 +  packages: inventory,
 +}, null, 2) + "\n")
 +console.log(JSON.stringify({ bundledPackages: components.length, lockedBuildPackages: inventory.length, imageId: record.imageId }))
-diff --git a/packages/opencode/script/test-isolated.ts b/packages/opencode/script/test-isolated.ts
+diff --git c/packages/opencode/script/test-isolated.ts i/packages/opencode/script/test-isolated.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..38d17c37d37f01ba568be59fac5d86a79855cb17
 --- /dev/null
-+++ b/packages/opencode/script/test-isolated.ts
++++ i/packages/opencode/script/test-isolated.ts
 @@ -0,0 +1,51 @@
 +import { mkdtemp, open } from "node:fs/promises"
 +import { availableParallelism, tmpdir } from "node:os"
@@ -197,11 +197,11 @@ index 0000000000000000000000000000000000000000..38d17c37d37f01ba568be59fac5d86a7
 +  console.error(`Failed files: ${failures.join(", ")}`)
 +  process.exitCode = 1
 +}
-diff --git a/packages/opencode/test/f1-v2-integration.test.ts b/packages/opencode/test/f1-v2-integration.test.ts
+diff --git c/packages/opencode/test/f1-v2-integration.test.ts i/packages/opencode/test/f1-v2-integration.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..55d9fa1f5f71e3226983b95a21e9c71de13feaf0
 --- /dev/null
-+++ b/packages/opencode/test/f1-v2-integration.test.ts
++++ i/packages/opencode/test/f1-v2-integration.test.ts
 @@ -0,0 +1,278 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -481,11 +481,11 @@ index 0000000000000000000000000000000000000000..55d9fa1f5f71e3226983b95a21e9c71d
 +    }
 +  })
 +})
-diff --git a/packages/opencode/test/fixture/mcp-cancellation.ts b/packages/opencode/test/fixture/mcp-cancellation.ts
+diff --git c/packages/opencode/test/fixture/mcp-cancellation.ts i/packages/opencode/test/fixture/mcp-cancellation.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..14ed6943b7bcb285fa8166106856c363c9ae800d
 --- /dev/null
-+++ b/packages/opencode/test/fixture/mcp-cancellation.ts
++++ i/packages/opencode/test/fixture/mcp-cancellation.ts
 @@ -0,0 +1,13 @@
 +import { Server } from "@modelcontextprotocol/sdk/server/index.js"
 +import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
@@ -500,11 +500,11 @@ index 0000000000000000000000000000000000000000..14ed6943b7bcb285fa8166106856c363
 +  return { content: [] }
 +})
 +await server.connect(new StdioServerTransport())
-diff --git a/packages/opencode/test/fixture/mcp-v2-controlled-stdio.ts b/packages/opencode/test/fixture/mcp-v2-controlled-stdio.ts
+diff --git c/packages/opencode/test/fixture/mcp-v2-controlled-stdio.ts i/packages/opencode/test/fixture/mcp-v2-controlled-stdio.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..0aae88eb3f06a38043bd1d065b7aafe785202550
 --- /dev/null
-+++ b/packages/opencode/test/fixture/mcp-v2-controlled-stdio.ts
++++ i/packages/opencode/test/fixture/mcp-v2-controlled-stdio.ts
 @@ -0,0 +1,63 @@
 +import { appendFile } from "node:fs/promises"
 +import { Server } from "@modelcontextprotocol/sdk/server/index.js"
@@ -569,11 +569,11 @@ index 0000000000000000000000000000000000000000..0aae88eb3f06a38043bd1d065b7aafe7
 +  return { content: [{ type: "text", text: String(text) }], structuredContent: { text: String(text) } }
 +})
 +await server.connect(new StdioServerTransport())
-diff --git a/packages/opencode/test/fixture/mcp-v2-stdio.ts b/packages/opencode/test/fixture/mcp-v2-stdio.ts
+diff --git c/packages/opencode/test/fixture/mcp-v2-stdio.ts i/packages/opencode/test/fixture/mcp-v2-stdio.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3c6e0c3606691b8bff1ead9e40f24162a3cc02bd
 --- /dev/null
-+++ b/packages/opencode/test/fixture/mcp-v2-stdio.ts
++++ i/packages/opencode/test/fixture/mcp-v2-stdio.ts
 @@ -0,0 +1,32 @@
 +import { Server } from "@modelcontextprotocol/sdk/server/index.js"
 +import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
@@ -607,11 +607,11 @@ index 0000000000000000000000000000000000000000..3c6e0c3606691b8bff1ead9e40f24162
 +  structuredContent: { text: String(request.params.arguments?.text) },
 +}))
 +await server.connect(new StdioServerTransport())
-diff --git a/packages/opencode/test/fixture/mcp-v2.ts b/packages/opencode/test/fixture/mcp-v2.ts
+diff --git c/packages/opencode/test/fixture/mcp-v2.ts i/packages/opencode/test/fixture/mcp-v2.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7b52a78d9213300e22a263d2bd7e64f3551399a2
 --- /dev/null
-+++ b/packages/opencode/test/fixture/mcp-v2.ts
++++ i/packages/opencode/test/fixture/mcp-v2.ts
 @@ -0,0 +1,196 @@
 +import { expect } from "bun:test"
 +import { Server } from "@modelcontextprotocol/sdk/server/index.js"
@@ -809,20 +809,20 @@ index 0000000000000000000000000000000000000000..7b52a78d9213300e22a263d2bd7e64f3
 +    }
 +  })
 +}
-diff --git a/packages/opencode/test/fixture/tui-worker.ts b/packages/opencode/test/fixture/tui-worker.ts
+diff --git c/packages/opencode/test/fixture/tui-worker.ts i/packages/opencode/test/fixture/tui-worker.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..352fdaa08c5f69a9f4f8e3c8468a2586159721f7
 --- /dev/null
-+++ b/packages/opencode/test/fixture/tui-worker.ts
++++ i/packages/opencode/test/fixture/tui-worker.ts
 @@ -0,0 +1,3 @@
 +await import("../../src/cli/tui/worker")
 +
 +postMessage(JSON.stringify({ type: "rpc.event", event: "ready", data: null }))
-diff --git a/patches/@electron%2Fasar@3.4.1.patch b/patches/@electron%2Fasar@3.4.1.patch
+diff --git c/patches/@electron%2Fasar@3.4.1.patch i/patches/@electron%2Fasar@3.4.1.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..a79970d4d7c71431551a53d0e75319c4f24d9b3d
 --- /dev/null
-+++ b/patches/@electron%2Fasar@3.4.1.patch
++++ i/patches/@electron%2Fasar@3.4.1.patch
 @@ -0,0 +1,46 @@
 +diff --git a/lib/asar.js b/lib/asar.js
 +--- a/lib/asar.js
@@ -870,11 +870,11 @@ index 0000000000000000000000000000000000000000..a79970d4d7c71431551a53d0e75319c4
 + async function determineFileType(filename) {
 +     const stat = await wrapped_fs_1.default.lstat(filename);
 +     if (stat.isFile()) {
-diff --git a/patches/@modelcontextprotocol%2Fsdk@1.32.1.patch b/patches/@modelcontextprotocol%2Fsdk@1.32.1.patch
+diff --git c/patches/@modelcontextprotocol%2Fsdk@1.32.1.patch i/patches/@modelcontextprotocol%2Fsdk@1.32.1.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..3294b766e732da6e84ea7905756e41a9a938f2f7
 --- /dev/null
-+++ b/patches/@modelcontextprotocol%2Fsdk@1.32.1.patch
++++ i/patches/@modelcontextprotocol%2Fsdk@1.32.1.patch
 @@ -0,0 +1,650 @@
 +diff --git a/dist/cjs/client/auth.d.ts b/dist/cjs/client/auth.d.ts
 +index 520d8b6..d04ba5f 100644
@@ -1526,11 +1526,11 @@ index 0000000000000000000000000000000000000000..3294b766e732da6e84ea7905756e41a9
 +                     this._cleanupTimeout(messageId);
 +                     reject(error);
 +                 });
-diff --git a/patches/babel-plugin-module-resolver@5.0.2.patch b/patches/babel-plugin-module-resolver@5.0.2.patch
+diff --git c/patches/babel-plugin-module-resolver@5.0.2.patch i/patches/babel-plugin-module-resolver@5.0.2.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..0ad3a93a34b3b1ead41ba236067c79fdf5a00099
 --- /dev/null
-+++ b/patches/babel-plugin-module-resolver@5.0.2.patch
++++ i/patches/babel-plugin-module-resolver@5.0.2.patch
 @@ -0,0 +1,23 @@
 +diff --git a/lib/normalizeOptions.js b/lib/normalizeOptions.js
 +--- a/lib/normalizeOptions.js
@@ -1555,11 +1555,11 @@ index 0000000000000000000000000000000000000000..0ad3a93a34b3b1ead41ba236067c79fd
 +       return [...resolvedDirs, ...roots];
 +     }
 +     return [...resolvedDirs, absDirPath];
-diff --git a/patches/dir-compare@4.2.0.patch b/patches/dir-compare@4.2.0.patch
+diff --git c/patches/dir-compare@4.2.0.patch i/patches/dir-compare@4.2.0.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..7e3ed5ffb71ba26be4363e19b65ce574e53700c1
 --- /dev/null
-+++ b/patches/dir-compare@4.2.0.patch
++++ i/patches/dir-compare@4.2.0.patch
 @@ -0,0 +1,21 @@
 +diff --git a/build/src/FilterHandler/defaultFilterHandler.js b/build/src/FilterHandler/defaultFilterHandler.js
 +--- a/build/src/FilterHandler/defaultFilterHandler.js
@@ -1582,11 +1582,11 @@ index 0000000000000000000000000000000000000000..7e3ed5ffb71ba26be4363e19b65ce574
 +             return true;
 +         }
 +     }
-diff --git a/patches/pacote@21.5.1.patch b/patches/pacote@21.5.1.patch
+diff --git c/patches/pacote@21.5.1.patch i/patches/pacote@21.5.1.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..a681e1c2a938452a5de0baffc9809d641fbf0e55
 --- /dev/null
-+++ b/patches/pacote@21.5.1.patch
++++ i/patches/pacote@21.5.1.patch
 @@ -0,0 +1,18 @@
 +diff --git a/lib/git.js b/lib/git.js
 +index 000ee9fc..a2a6cbb7 100644
@@ -1606,11 +1606,11 @@ index 0000000000000000000000000000000000000000..a681e1c2a938452a5de0baffc9809d64
 +             return this.#clone(handler, false)
 +           } else {
 +             throw er
-diff --git a/patches/rimraf@2.6.3.patch b/patches/rimraf@2.6.3.patch
+diff --git c/patches/rimraf@2.6.3.patch i/patches/rimraf@2.6.3.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..afbf13ecfd63aad3b3d8b0ea11767b1f7c826693
 --- /dev/null
-+++ b/patches/rimraf@2.6.3.patch
++++ i/patches/rimraf@2.6.3.patch
 @@ -0,0 +1,12 @@
 +diff --git a/rimraf.js b/rimraf.js
 +--- a/rimraf.js
@@ -1624,11 +1624,11 @@ index 0000000000000000000000000000000000000000..afbf13ecfd63aad3b3d8b0ea11767b1f
 +   })
 + 
 +   function next (er) {
-diff --git a/scripts/generate-capabilities-docs.ts b/scripts/generate-capabilities-docs.ts
+diff --git c/scripts/generate-capabilities-docs.ts i/scripts/generate-capabilities-docs.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1512233e3c28d412178e8b1d1d1ed2b1b223b82c
 --- /dev/null
-+++ b/scripts/generate-capabilities-docs.ts
++++ i/scripts/generate-capabilities-docs.ts
 @@ -0,0 +1,348 @@
 +import { join, relative, resolve } from "node:path"
 +
@@ -1978,11 +1978,11 @@ index 0000000000000000000000000000000000000000..1512233e3c28d412178e8b1d1d1ed2b1
 +    })()
 +  )
 +}
-diff --git a/scripts/generate-skills-capabilities-docs.ts b/scripts/generate-skills-capabilities-docs.ts
+diff --git c/scripts/generate-skills-capabilities-docs.ts i/scripts/generate-skills-capabilities-docs.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3c8cdec58a98277d9d0d0c2cd591ee1d5a312bda
 --- /dev/null
-+++ b/scripts/generate-skills-capabilities-docs.ts
++++ i/scripts/generate-skills-capabilities-docs.ts
 @@ -0,0 +1,131 @@
 +import { join, relative, resolve } from "node:path"
 +
@@ -2115,21 +2115,21 @@ index 0000000000000000000000000000000000000000..3c8cdec58a98277d9d0d0c2cd591ee1d
 +    })()
 +  )
 +}
-diff --git a/tests/integration/mcp-local-image-smoke/Dockerfile b/tests/integration/mcp-local-image-smoke/Dockerfile
+diff --git c/tests/integration/mcp-local-image-smoke/Dockerfile i/tests/integration/mcp-local-image-smoke/Dockerfile
 new file mode 100644
 index 0000000000000000000000000000000000000000..930000033068f5aeee2fd05017be1f159ecd837f
 --- /dev/null
-+++ b/tests/integration/mcp-local-image-smoke/Dockerfile
++++ i/tests/integration/mcp-local-image-smoke/Dockerfile
 @@ -0,0 +1,4 @@
 +FROM alpine:3.20
 +COPY server.sh /server.sh
 +RUN chmod 755 /server.sh
 +ENTRYPOINT ["/server.sh"]
-diff --git a/tests/integration/mcp-local-image-smoke/percival-v2.ts b/tests/integration/mcp-local-image-smoke/percival-v2.ts
+diff --git c/tests/integration/mcp-local-image-smoke/percival-v2.ts i/tests/integration/mcp-local-image-smoke/percival-v2.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..bd11b3cef553e1c5b8c9c8e92d431949396381bc
 --- /dev/null
-+++ b/tests/integration/mcp-local-image-smoke/percival-v2.ts
++++ i/tests/integration/mcp-local-image-smoke/percival-v2.ts
 @@ -0,0 +1,287 @@
 +import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 +import { createServer } from "node:net"
@@ -2418,11 +2418,11 @@ index 0000000000000000000000000000000000000000..bd11b3cef553e1c5b8c9c8e92d431949
 +    }),
 +  )
 +}
-diff --git a/tests/integration/mcp-local-image-smoke/percival.ts b/tests/integration/mcp-local-image-smoke/percival.ts
+diff --git c/tests/integration/mcp-local-image-smoke/percival.ts i/tests/integration/mcp-local-image-smoke/percival.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a2b30d52c38099da6a45150434a6efcd9fcb68f1
 --- /dev/null
-+++ b/tests/integration/mcp-local-image-smoke/percival.ts
++++ i/tests/integration/mcp-local-image-smoke/percival.ts
 @@ -0,0 +1,59 @@
 +import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -2483,11 +2483,11 @@ index 0000000000000000000000000000000000000000..a2b30d52c38099da6a45150434a6efcd
 +  } finally { await client.close() }
 +}
 +console.log(JSON.stringify({ migrationBackup: migration.backup, results }))
-diff --git a/tests/integration/mcp-local-image-smoke/run.ts b/tests/integration/mcp-local-image-smoke/run.ts
+diff --git c/tests/integration/mcp-local-image-smoke/run.ts i/tests/integration/mcp-local-image-smoke/run.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..9d5cc3c57d6b70fe8b1224e04aa59ad4baf71ae5
 --- /dev/null
-+++ b/tests/integration/mcp-local-image-smoke/run.ts
++++ i/tests/integration/mcp-local-image-smoke/run.ts
 @@ -0,0 +1,105 @@
 +import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -2594,11 +2594,11 @@ index 0000000000000000000000000000000000000000..9d5cc3c57d6b70fe8b1224e04aa59ad4
 +  await managed.delete(installed.id, current.revision, installed.id)
 +  console.log(JSON.stringify({ cleanup: await assertFixtureClean(managed, home) }))
 +}
-diff --git a/tests/integration/mcp-local-image-smoke/server.sh b/tests/integration/mcp-local-image-smoke/server.sh
+diff --git c/tests/integration/mcp-local-image-smoke/server.sh i/tests/integration/mcp-local-image-smoke/server.sh
 new file mode 100644
 index 0000000000000000000000000000000000000000..07c9b8e4eed1ea833577d81790ca2d1e57764289
 --- /dev/null
-+++ b/tests/integration/mcp-local-image-smoke/server.sh
++++ i/tests/integration/mcp-local-image-smoke/server.sh
 @@ -0,0 +1,66 @@
 +#!/bin/sh
 +#

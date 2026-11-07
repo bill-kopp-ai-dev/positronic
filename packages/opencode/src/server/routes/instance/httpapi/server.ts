@@ -1,4 +1,5 @@
 import { MemoryAccess } from "@/positronic/memory/access"
+import { RuntimeAccess } from "@/positronic/runtime/access"
 import { DreamReview } from "@/positronic/memory/dream-review"
 import { MemoryRuntime } from "@/positronic/memory/runtime"
 import { Config as EffectConfig, Context, Effect, Layer } from "effect"
@@ -312,6 +313,7 @@ const app = LayerNode.group([
   Dream.node,
   MemoryAccess.node,
   DreamReview.node,
+  RuntimeAccess.node,
 ])
 
 export function createRoutes(

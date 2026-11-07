@@ -1,7 +1,7 @@
-diff --git a/packages/core/src/v1/config/config.ts b/packages/core/src/v1/config/config.ts
+diff --git c/packages/core/src/v1/config/config.ts i/packages/core/src/v1/config/config.ts
 index 7ebb4b69b023a252e1234a02c420e03b30bdbcde..dc92294c778cc083d50cf0ed887710f0b49308e3 100644
---- a/packages/core/src/v1/config/config.ts
-+++ b/packages/core/src/v1/config/config.ts
+--- c/packages/core/src/v1/config/config.ts
++++ i/packages/core/src/v1/config/config.ts
 @@ -29,6 +29,41 @@ const LogLevelRef = Schema.Literals(["DEBUG", "INFO", "WARN", "ERROR"]).annotate
    description: "Log level",
  })
@@ -54,10 +54,10 @@ index 7ebb4b69b023a252e1234a02c420e03b30bdbcde..dc92294c778cc083d50cf0ed887710f0
      }),
    ),
  }).annotate({ identifier: "Config" })
-diff --git a/packages/core/src/v1/config/permission.ts b/packages/core/src/v1/config/permission.ts
+diff --git c/packages/core/src/v1/config/permission.ts i/packages/core/src/v1/config/permission.ts
 index 475dc7bbf3f243e8d731bcd8b7fe3004a44b2294..b972b8b3e7f86f509e1dd8c800ad85d6b9dc799c 100644
---- a/packages/core/src/v1/config/permission.ts
-+++ b/packages/core/src/v1/config/permission.ts
+--- c/packages/core/src/v1/config/permission.ts
++++ i/packages/core/src/v1/config/permission.ts
 @@ -31,6 +31,18 @@ const InputObject = Schema.StructWithRest(
      lsp: Schema.optional(Rule),
      doom_loop: Schema.optional(Action),
@@ -77,10 +77,10 @@ index 475dc7bbf3f243e8d731bcd8b7fe3004a44b2294..b972b8b3e7f86f509e1dd8c800ad85d6
    }),
    [Schema.Record(Schema.String, Rule)],
  )
-diff --git a/packages/opencode/src/config/config.ts b/packages/opencode/src/config/config.ts
+diff --git c/packages/opencode/src/config/config.ts i/packages/opencode/src/config/config.ts
 index 9e10b67fe703609a3ccf243ebe1801bf338961d3..632d45cdcba3b72848aa005e993343c80de6f084 100644
---- a/packages/opencode/src/config/config.ts
-+++ b/packages/opencode/src/config/config.ts
+--- c/packages/opencode/src/config/config.ts
++++ i/packages/opencode/src/config/config.ts
 @@ -125,6 +125,7 @@ type State = {
  export interface Interface {
    readonly get: () => Effect.Effect<Info>
@@ -97,10 +97,10 @@ index 9e10b67fe703609a3ccf243ebe1801bf338961d3..632d45cdcba3b72848aa005e993343c8
        getConsoleState,
        update,
        updateGlobal,
-diff --git a/packages/opencode/src/config/parse.ts b/packages/opencode/src/config/parse.ts
+diff --git c/packages/opencode/src/config/parse.ts i/packages/opencode/src/config/parse.ts
 index 538f51131184eb4aaeccaffa216edcc377064a99..c222073a447d6286c8761ce673eb908994657b59 100644
---- a/packages/opencode/src/config/parse.ts
-+++ b/packages/opencode/src/config/parse.ts
+--- c/packages/opencode/src/config/parse.ts
++++ i/packages/opencode/src/config/parse.ts
 @@ -9,23 +9,18 @@ export function jsonc(text: string, filepath: string): unknown {
    const errors: JsoncParseError[] = []
    const data = parseJsoncImpl(text, errors, { allowTrailingComma: true })
@@ -127,10 +127,10 @@ index 538f51131184eb4aaeccaffa216edcc377064a99..c222073a447d6286c8761ce673eb9089
      })
    }
  
-diff --git a/packages/opencode/src/config/v2-compat.ts b/packages/opencode/src/config/v2-compat.ts
+diff --git c/packages/opencode/src/config/v2-compat.ts i/packages/opencode/src/config/v2-compat.ts
 index 9e4e0bf54089af28bf96db7e8825c12c92bec723..41ea3abecd992fd5dc8b5ac3b87a15ac1730106b 100644
---- a/packages/opencode/src/config/v2-compat.ts
-+++ b/packages/opencode/src/config/v2-compat.ts
+--- c/packages/opencode/src/config/v2-compat.ts
++++ i/packages/opencode/src/config/v2-compat.ts
 @@ -108,7 +108,7 @@ export function lower(input: unknown, source = "configuration"): Result {
        path: source,
        issues: permissions.map((path) => ({
@@ -140,10 +140,10 @@ index 9e4e0bf54089af28bf96db7e8825c12c92bec723..41ea3abecd992fd5dc8b5ac3b87a15ac
        })),
      })
  
-diff --git a/packages/opencode/src/permission/index.ts b/packages/opencode/src/permission/index.ts
+diff --git c/packages/opencode/src/permission/index.ts i/packages/opencode/src/permission/index.ts
 index 2e27ff2424dbb000ea9ed7f73471769716ba40a1..3f2da69bf6d913913917286bc382d954395b33be 100644
---- a/packages/opencode/src/permission/index.ts
-+++ b/packages/opencode/src/permission/index.ts
+--- c/packages/opencode/src/permission/index.ts
++++ i/packages/opencode/src/permission/index.ts
 @@ -2,10 +2,12 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
  import { ConfigPermissionV1 } from "@opencode-ai/core/v1/config/permission"
  import { InstanceState } from "@/effect/instance-state"

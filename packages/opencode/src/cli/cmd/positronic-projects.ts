@@ -273,6 +273,10 @@ export const PositronicProjectsCreateCommand = effectCmd({
           "directory name under $POSITRONIC_PROJECTS/Projects (defaults to the project-bootstrap skill's first question)",
       })
       .option("display-name", { type: "string", describe: "human-readable name (defaults to <name>)" })
+      .option("dockerfile", { type: "string", describe: "project-relative Dockerfile override" })
+      .option("build-context", { type: "string", describe: "project-relative Docker build context override" })
+      .option("build-platform", { type: "string", choices: ["linux/amd64", "linux/arm64"] as const })
+      .option("managed-server-id", { type: "string", describe: "technical MCP association hint; host ownership is still verified" })
       .option("format", { type: "string", choices: ["table", "json"], default: "table" })
       .option("trust", {
         type: "string",
@@ -377,12 +381,28 @@ export const PositronicProjectsCreateCommand = effectCmd({
     }
     // The yargs `.check()` above guarantees `args.name` is a non-empty string here.
     const name = args.name as string
+    const operations = args.dockerfile || args.buildContext || args.buildPlatform || args.managedServerId
+      ? {
+          schemaVersion: 1 as const,
+          ...(args.dockerfile || args.buildContext || args.buildPlatform
+            ? {
+                image: {
+                  ...(args.dockerfile ? { dockerfile: args.dockerfile } : {}),
+                  ...(args.buildContext ? { context: args.buildContext } : {}),
+                  ...(args.buildPlatform ? { platform: args.buildPlatform as "linux/amd64" | "linux/arm64" } : {}),
+                },
+              }
+            : {}),
+          ...(args.managedServerId ? { managedServerId: args.managedServerId } : {}),
+        }
+      : undefined
     const summary = yield* withCliError(
       Effect.gen(function* () {
         const svc = yield* Projects.Service
         return yield* svc.create({
           name,
           ...(args.displayName !== undefined ? { displayName: args.displayName } : {}),
+          ...(operations ? { operations } : {}),
           trust: args.trust,
           git: {
             enabled: !args["skip-git"],
@@ -432,6 +452,10 @@ export const PositronicProjectsCloneCommand = effectCmd({
         type: "string",
         describe: "human-readable name (defaults to the URL-derived slug)",
       })
+      .option("dockerfile", { type: "string", describe: "project-relative Dockerfile override" })
+      .option("build-context", { type: "string", describe: "project-relative Docker build context override" })
+      .option("build-platform", { type: "string", choices: ["linux/amd64", "linux/arm64"] as const })
+      .option("managed-server-id", { type: "string", describe: "technical MCP association hint; host ownership is still verified" })
       .option("format", { type: "string", choices: ["table", "json"], default: "table" })
       .option("trust", {
         type: "string",
@@ -537,6 +561,21 @@ export const PositronicProjectsCloneCommand = effectCmd({
         return true
       }),
   handler: Effect.fn("Cli.positronic.projects.clone")(function* (args) {
+    const operations = args.dockerfile || args.buildContext || args.buildPlatform || args.managedServerId
+      ? {
+          schemaVersion: 1 as const,
+          ...(args.dockerfile || args.buildContext || args.buildPlatform
+            ? {
+                image: {
+                  ...(args.dockerfile ? { dockerfile: args.dockerfile } : {}),
+                  ...(args.buildContext ? { context: args.buildContext } : {}),
+                  ...(args.buildPlatform ? { platform: args.buildPlatform as "linux/amd64" | "linux/arm64" } : {}),
+                },
+              }
+            : {}),
+          ...(args.managedServerId ? { managedServerId: args.managedServerId } : {}),
+        }
+      : undefined
     const result = yield* withCliError(
       Effect.gen(function* () {
         const svc = yield* Projects.Service
@@ -544,6 +583,7 @@ export const PositronicProjectsCloneCommand = effectCmd({
           url: args.url,
           ...(typeof args.name === "string" && args.name.length > 0 ? { name: args.name } : {}),
           ...(args["display-name"] !== undefined ? { displayName: args["display-name"] } : {}),
+          ...(operations ? { operations } : {}),
           trust: args.trust,
           git: {
             enabled: !args["skip-git"],

@@ -1,8 +1,8 @@
-diff --git a/packages/positronic-global-agent/README.md b/packages/positronic-global-agent/README.md
+diff --git c/packages/positronic-global-agent/README.md i/packages/positronic-global-agent/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..4b2d6993873648110566f30225ddec8f132ab6ce
 --- /dev/null
-+++ b/packages/positronic-global-agent/README.md
++++ i/packages/positronic-global-agent/README.md
 @@ -0,0 +1,36 @@
 +# @positronic/global-agent
 +
@@ -40,11 +40,11 @@ index 0000000000000000000000000000000000000000..4b2d6993873648110566f30225ddec8f
 +The installer never overwrites existing identity — see
 +[`POSITRONIC_F3_EXECUTION_PLAN.md`](../../positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md)
 +for the scaffold contract.
-diff --git a/packages/positronic-goal/README.md b/packages/positronic-goal/README.md
+diff --git c/packages/positronic-goal/README.md i/packages/positronic-goal/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..edceb423dc5a814577463b2a8f16ad73e0a0d08f
 --- /dev/null
-+++ b/packages/positronic-goal/README.md
++++ i/packages/positronic-goal/README.md
 @@ -0,0 +1,16 @@
 +# @positronic/goal
 +
@@ -62,11 +62,11 @@ index 0000000000000000000000000000000000000000..edceb423dc5a814577463b2a8f16ad73
 +The design adapts MIT-licensed goal-plugin patterns from
 +[`prevalentWare/opencode-goal-plugin`](https://github.com/prevalentWare/opencode-goal-plugin)
 +and [`william-ricchiuti/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin).
-diff --git a/packages/positronic-heartbeat/README.md b/packages/positronic-heartbeat/README.md
+diff --git c/packages/positronic-heartbeat/README.md i/packages/positronic-heartbeat/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..ca0e6c4ed57889bd0015af65de5049711ac570dd
 --- /dev/null
-+++ b/packages/positronic-heartbeat/README.md
++++ i/packages/positronic-heartbeat/README.md
 @@ -0,0 +1,53 @@
 +# @positronic/heartbeat
 +
@@ -121,11 +121,11 @@ index 0000000000000000000000000000000000000000..ca0e6c4ed57889bd0015af65de504971
 +upgrades, Heartbeat session replacement, crashes and restart. The dispatcher
 +alone completes Heartbeat runs; the skill exposes no Heartbeat control tool.
 +See [ADR 0025](../../positronic/docs/decisions/0025-dream-journal-dispatch.md).
-diff --git a/packages/positronic-journal/README.md b/packages/positronic-journal/README.md
+diff --git c/packages/positronic-journal/README.md i/packages/positronic-journal/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..e0b994db164f4b6a1b84881a2ecb3c48aa6dcf97
 --- /dev/null
-+++ b/packages/positronic-journal/README.md
++++ i/packages/positronic-journal/README.md
 @@ -0,0 +1,382 @@
 +# @positronic/journal
 +
@@ -509,11 +509,11 @@ index 0000000000000000000000000000000000000000..e0b994db164f4b6a1b84881a2ecb3c48
 +.git, and archive does not promise physical savings. See ADR 0027 and the J-16
 +execution report in the parent repository. All runtime verification uses an
 +isolated temporary HOME; enabling production remains an operator action.
-diff --git a/packages/positronic-mcp-docker/README.md b/packages/positronic-mcp-docker/README.md
+diff --git c/packages/positronic-mcp-docker/README.md i/packages/positronic-mcp-docker/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..af443d6502fc87d68a1b874282ace0bffe2ccb78
 --- /dev/null
-+++ b/packages/positronic-mcp-docker/README.md
++++ i/packages/positronic-mcp-docker/README.md
 @@ -0,0 +1,248 @@
 +# @positronic/mcp-docker
 +
@@ -763,11 +763,11 @@ index 0000000000000000000000000000000000000000..af443d6502fc87d68a1b874282ace0bf
 +Revoking a grant prevents new effects after revalidation, but cannot retract a
 +push already in flight. Preserve uncertain objects, receipts and prior executor
 +configuration when rolling back. See [ADR 0054](../../positronic/docs/decisions/0054-oci-mcp-executor.md).
-diff --git a/packages/positronic-memory-explorer/README.md b/packages/positronic-memory-explorer/README.md
+diff --git c/packages/positronic-memory-explorer/README.md i/packages/positronic-memory-explorer/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..de00e0246ef08b5388f6803df475a50563d38db2
 --- /dev/null
-+++ b/packages/positronic-memory-explorer/README.md
++++ i/packages/positronic-memory-explorer/README.md
 @@ -0,0 +1,9 @@
 +# @positronic/memory-explorer
 +
@@ -778,11 +778,11 @@ index 0000000000000000000000000000000000000000..de00e0246ef08b5388f6803df475a505
 +The built-in TUI route is `/memory`: it opens the current project context and
 +can switch to global or current-session memory. Use `v` for Graph/List/Timeline,
 +`/` to search, `l` to expand neighbors, and `a` to seed a new agent prompt.
-diff --git a/packages/positronic-memory-graphify/README.md b/packages/positronic-memory-graphify/README.md
+diff --git c/packages/positronic-memory-graphify/README.md i/packages/positronic-memory-graphify/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..c6637b3bd49a853e23abfb91285cf29a26bd1a1d
 --- /dev/null
-+++ b/packages/positronic-memory-graphify/README.md
++++ i/packages/positronic-memory-graphify/README.md
 @@ -0,0 +1,8 @@
 +# @positronic/memory-graphify
 +
@@ -792,11 +792,11 @@ index 0000000000000000000000000000000000000000..c6637b3bd49a853e23abfb91285cf29a
 +
 +Set `experimental.positronic.memory.backend` to `"sqlite"` for the local FTS5
 +fallback. `GRAPHIFY_MAX_CONTEXTS` defaults to 16 and limits non-global graphs.
-diff --git a/packages/positronic-policy-hierarchy/README.md b/packages/positronic-policy-hierarchy/README.md
+diff --git c/packages/positronic-policy-hierarchy/README.md i/packages/positronic-policy-hierarchy/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..a869b190f476e0ea04e743982daea7b3d1112555
 --- /dev/null
-+++ b/packages/positronic-policy-hierarchy/README.md
++++ i/packages/positronic-policy-hierarchy/README.md
 @@ -0,0 +1,21 @@
 +# @positronic/policy-hierarchy
 +
@@ -819,11 +819,11 @@ index 0000000000000000000000000000000000000000..a869b190f476e0ea04e743982daea7b3
 +explicit deny rules on that path. `opencode serve` uses `PermissionV2`, whose
 +integration is pending F1.8. See
 +[ADR 0011](../../positronic/docs/decisions/0011-policy-hierarchy.md).
-diff --git a/packages/positronic-projects/README.md b/packages/positronic-projects/README.md
+diff --git c/packages/positronic-projects/README.md i/packages/positronic-projects/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..130a2bb4a6653ea1456918f3b4ba1673361af847
 --- /dev/null
-+++ b/packages/positronic-projects/README.md
++++ i/packages/positronic-projects/README.md
 @@ -0,0 +1,64 @@
 +# @positronic/projects
 +
@@ -889,11 +889,11 @@ index 0000000000000000000000000000000000000000..130a2bb4a6653ea1456918f3b4ba1673
 +session or env choices to `state.json`; explicit `open()`/`close()` still
 +update the operator's selection. Existing Journal authorization remains
 +required for the selected target.
-diff --git a/packages/positronic-schedule/README.md b/packages/positronic-schedule/README.md
+diff --git c/packages/positronic-schedule/README.md i/packages/positronic-schedule/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..5821951160d3cd4d47db3028d19f77f60e38e7b9
 --- /dev/null
-+++ b/packages/positronic-schedule/README.md
++++ i/packages/positronic-schedule/README.md
 @@ -0,0 +1,10 @@
 +# @positronic/schedule
 +
@@ -905,11 +905,11 @@ index 0000000000000000000000000000000000000000..5821951160d3cd4d47db3028d19f77f6
 +is deliberately delegated to the OpenCode server/policy layer and is not yet
 +implemented; F1.8 must wire it through `PermissionV2`. See
 +[ADR 0010](../../positronic/docs/decisions/0010-schedules.md).
-diff --git a/packages/positronic-skill-workshop/README.md b/packages/positronic-skill-workshop/README.md
+diff --git c/packages/positronic-skill-workshop/README.md i/packages/positronic-skill-workshop/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..ce38357d4483f5b21e19aa45e9c698bfd1116679
 --- /dev/null
-+++ b/packages/positronic-skill-workshop/README.md
++++ i/packages/positronic-skill-workshop/README.md
 @@ -0,0 +1,202 @@
 +# @positronic/skill-workshop
 +
@@ -1113,11 +1113,11 @@ index 0000000000000000000000000000000000000000..ce38357d4483f5b21e19aa45e9c698bf
 +  Global sem/com `acknowledgeGlobal`; decoder v1→v2.
 +
 +Resultados típicos: 23 testes passam, 0 falhas.
-diff --git a/packages/positronic-skill-workshop/assets/journaling-dream-worker/SKILL.md b/packages/positronic-skill-workshop/assets/journaling-dream-worker/SKILL.md
+diff --git c/packages/positronic-skill-workshop/assets/journaling-dream-worker/SKILL.md i/packages/positronic-skill-workshop/assets/journaling-dream-worker/SKILL.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..c5d568cc00d3438258619d16d00372d186388ba2
 --- /dev/null
-+++ b/packages/positronic-skill-workshop/assets/journaling-dream-worker/SKILL.md
++++ i/packages/positronic-skill-workshop/assets/journaling-dream-worker/SKILL.md
 @@ -0,0 +1,46 @@
 +---
 +name: journaling-dream-worker
@@ -1165,11 +1165,11 @@ index 0000000000000000000000000000000000000000..c5d568cc00d3438258619d16d00372d1
 +the backlog and other Heartbeat work. A full reserved backlog blocks new Dream
 +operation admission until delivery or an explicit operator resolution; do not
 +delete private state to bypass it.
-diff --git a/packages/positronic-skill-workshop/assets/journaling-workflow/SKILL.md b/packages/positronic-skill-workshop/assets/journaling-workflow/SKILL.md
+diff --git c/packages/positronic-skill-workshop/assets/journaling-workflow/SKILL.md i/packages/positronic-skill-workshop/assets/journaling-workflow/SKILL.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..5895cacb99261031edbb120cc969368e19207ee7
 --- /dev/null
-+++ b/packages/positronic-skill-workshop/assets/journaling-workflow/SKILL.md
++++ i/packages/positronic-skill-workshop/assets/journaling-workflow/SKILL.md
 @@ -0,0 +1,122 @@
 +---
 +name: journaling-workflow
@@ -1293,11 +1293,11 @@ index 0000000000000000000000000000000000000000..5895cacb99261031edbb120cc969368e
 +Corrija apenas com evidência; a resolução da revisão continua restrita ao
 +operador. `resolution=verified` em Memory significa proveniência resolvida,
 +`validity=valid` significa evidência ativa; nenhum deles verifica fatos.
-diff --git a/packages/positronic-skill-workshop/assets/memory-care/SKILL.md b/packages/positronic-skill-workshop/assets/memory-care/SKILL.md
+diff --git c/packages/positronic-skill-workshop/assets/memory-care/SKILL.md i/packages/positronic-skill-workshop/assets/memory-care/SKILL.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..802fd40107fd0c3f1ef0683e6846724fc77a17d5
 --- /dev/null
-+++ b/packages/positronic-skill-workshop/assets/memory-care/SKILL.md
++++ i/packages/positronic-skill-workshop/assets/memory-care/SKILL.md
 @@ -0,0 +1,34 @@
 +---
 +name: memory-care
@@ -1333,11 +1333,11 @@ index 0000000000000000000000000000000000000000..802fd40107fd0c3f1ef0683e6846724f
 +interval, budgets and exact delegated actions for operator CLI review. Defaults
 +are opt-in and dry-run only. Reuse the existing Heartbeat and preserve its
 +prompt/cadence; never introduce a second scheduler or silently reduce everyMs.
-diff --git a/packages/positronic-skill-workshop/assets/memory-maintenance/SKILL.md b/packages/positronic-skill-workshop/assets/memory-maintenance/SKILL.md
+diff --git c/packages/positronic-skill-workshop/assets/memory-maintenance/SKILL.md i/packages/positronic-skill-workshop/assets/memory-maintenance/SKILL.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..ec3b61c37d95f63d69eaa98b7f5bf88f5e4f357e
 --- /dev/null
-+++ b/packages/positronic-skill-workshop/assets/memory-maintenance/SKILL.md
++++ i/packages/positronic-skill-workshop/assets/memory-maintenance/SKILL.md
 @@ -0,0 +1,36 @@
 +---
 +name: memory-maintenance
@@ -1375,11 +1375,11 @@ index 0000000000000000000000000000000000000000..ec3b61c37d95f63d69eaa98b7f5bf88f
 +Retain archives, backups, logs, tombstones and generations until an operational
 +retention policy is approved. Memory owns generation collection and leases.
 +Do not run VACUUM, git gc, prune or create .git as housekeeping.
-diff --git a/packages/positronic-skill-workshop/assets/memory-navigation-workflow/SKILL.md b/packages/positronic-skill-workshop/assets/memory-navigation-workflow/SKILL.md
+diff --git c/packages/positronic-skill-workshop/assets/memory-navigation-workflow/SKILL.md i/packages/positronic-skill-workshop/assets/memory-navigation-workflow/SKILL.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..242e60f665743ed7320f34b2a2e8e8dc5ce5524b
 --- /dev/null
-+++ b/packages/positronic-skill-workshop/assets/memory-navigation-workflow/SKILL.md
++++ i/packages/positronic-skill-workshop/assets/memory-navigation-workflow/SKILL.md
 @@ -0,0 +1,100 @@
 +---
 +name: memory-navigation-workflow
@@ -1481,12 +1481,12 @@ index 0000000000000000000000000000000000000000..242e60f665743ed7320f34b2a2e8e8dc
 +- **After work:** Save a durable contribution only when useful and authorized;
 +  choose `originScope` deliberately, create with `ifAbsent`, and update with the
 +  exact `expectedRevision` after reconciling conflicts.
-diff --git a/packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md b/packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md
+diff --git c/packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md i/packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..042a76c301d9a20ad09ef9e80c7ac5e427297c7d
+index 0000000000000000000000000000000000000000..0b6490a14c9d2344d6551481c26f6bb0fe96b777
 --- /dev/null
-+++ b/packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md
-@@ -0,0 +1,389 @@
++++ i/packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md
+@@ -0,0 +1,409 @@
 +---
 +name: project-bootstrap
 +description: Configure a new or freshly cloned Positronic R&D project through a short, adaptive conversation and persist the confirmed project brief, success criteria, constraints, working practices, and permissions.
@@ -1517,7 +1517,7 @@ index 0000000000000000000000000000000000000000..042a76c301d9a20ad09ef9e80c7ac5e4
 +| `experimental.positronic.project.create` | `projects create <name> ... --format json` | Create a fresh project capsule. |
 +| `experimental.positronic.project.clone.analyze` | `projects clone-analyze <keyOrName> --format json` | Read-only introspection of a freshly cloned tree (used only on `/projects-clone`). |
 +| `runtime_capabilities` | native runtime tool | Read the host's current VCS and image grants and effective session permissions for one registered project. |
-+| Project metadata | `projects read-metadata <keyOrName>` then `projects update-metadata <keyOrName> --file <path> --expected-mtime <mtime>` | Read JSON content/mtime, then atomically patch confirmed display name/description. |
++| Project metadata | `projects read-metadata <keyOrName>` then `projects update-metadata <keyOrName> --file <path> --expected-mtime <mtime>` | Read JSON content/mtime, then atomically patch confirmed display name, description, or bounded operational metadata. |
 +| `experimental.positronic.project.instructions.update` | `projects update-instructions <keyOrName> --file <path>` | Rewrite `PROJECT.md` atomically. |
 +| `experimental.positronic.project.policy.update` | `projects update-policy <keyOrName> --file <path>` | Validate and rewrite `policy.json`. |
 +| `experimental.positronic.project.git.init` | `projects git-init <keyOrName> ...` | Idempotent `.git/` initialization. |
@@ -1544,6 +1544,15 @@ index 0000000000000000000000000000000000000000..042a76c301d9a20ad09ef9e80c7ac5e4
 +A 409 conflict means the file changed; read it again and merge the confirmed
 +edits before retrying. If neither a local executable nor a reachable HTTP
 +runtime is available, stop and explain how to expose one.
++
++Host-mediated VCS and image operations are separate from bootstrap. When a
++later operator request needs one, use the native runtime tools and query
++`runtime_capabilities` for the exact registered project first. In a global
++session, name that project explicitly; never infer it from the working
++directory, repository name, or OCI recipe root. Treat unconfigured,
++unavailable, incompatible, and denied as distinct diagnostics. A listed grant
++does not prove remote authentication or Docker Engine health, and bootstrap
++must not publish, build, scan, authorize, or remove resources.
 +
 +The shorthand `<keyOrName>` accepts the project's `name`, `projectKey`, or
 +absolute `<projectRoot>` path; pick whichever is in scope.
@@ -1822,9 +1831,20 @@ index 0000000000000000000000000000000000000000..042a76c301d9a20ad09ef9e80c7ac5e4
 +  practice or an operator-confirmed choice; do not invent a tool.
 +- Record computational tests or scientific validation under `Verification`.
 +  Verification is evidence, not limited to shell commands.
-+- If integrations are requested, this build has no MCP write capability.
-+  Record confirmed requests under `## MCPs` and clearly mark manual setup;
-+  never invent an integration.
++- When useful and confirmed, configure only the bounded technical fields in
++  `project.json`: project-relative `operations.image.dockerfile`, `context`,
++  supported `platform`, and an optional `managedServerId` hint. Read metadata,
++  merge the confirmed fields, then update through `projects update-metadata`
++  with the current expected mtime. Paths must remain inside the project and
++  reject symlinks. The server verifies any managed association against its
++  inventory. Never add authentication profiles, endpoints, commands, build
++  arguments, network, mounts, secrets, resource limits, or host powers to the
++  capsule. Missing or uncertain values keep host defaults.
++- If MCP integrations are requested, this bootstrap workflow has no MCP
++  installation/write capability. Record confirmed requests under `## MCPs`
++  and clearly mark manual setup; never invent an integration. This does not
++  replace the separate, host-mediated runtime tools for explicitly requested
++  VCS publication or image operations.
 +- If a repeatable project-specific procedure would benefit from a Local Skill,
 +  offer it only after the core setup. Submit confirmed drafts through
 +  `experimental.positronic.skill.workshop.propose` with `scope: "project"`
@@ -1876,11 +1896,11 @@ index 0000000000000000000000000000000000000000..042a76c301d9a20ad09ef9e80c7ac5e4
 +`/project-open <name>`, followed by creating the first goal when the operator
 +is ready. Optional fields may remain open; a valid, truthful minimum project
 +brief is enough to complete bootstrap.
-diff --git a/packages/positronic-skill-workshop/assets/skill-creator/SKILL.md b/packages/positronic-skill-workshop/assets/skill-creator/SKILL.md
+diff --git c/packages/positronic-skill-workshop/assets/skill-creator/SKILL.md i/packages/positronic-skill-workshop/assets/skill-creator/SKILL.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..478bb437dde47e42e53856315670ceb947faeb87
 --- /dev/null
-+++ b/packages/positronic-skill-workshop/assets/skill-creator/SKILL.md
++++ i/packages/positronic-skill-workshop/assets/skill-creator/SKILL.md
 @@ -0,0 +1,88 @@
 +---
 +name: skill-creator
@@ -1970,11 +1990,11 @@ index 0000000000000000000000000000000000000000..478bb437dde47e42e53856315670ceb9
 +Do not create files in an approved destination. Do not approve your own
 +proposal. The required flow is: operator request → agent proposal in staging →
 +operator inspection and approval in `/skill-workshop`.
-diff --git a/packages/tui/src/feature-plugins/positronic/agent-harness/README.md b/packages/tui/src/feature-plugins/positronic/agent-harness/README.md
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/README.md i/packages/tui/src/feature-plugins/positronic/agent-harness/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..1a818a05d12285cae78ebdd1dbcccf3655ec9050
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/agent-harness/README.md
++++ i/packages/tui/src/feature-plugins/positronic/agent-harness/README.md
 @@ -0,0 +1,54 @@
 +# Agent Harness
 +
@@ -2030,11 +2050,11 @@ index 0000000000000000000000000000000000000000..1a818a05d12285cae78ebdd1dbcccf36
 +Os blocos de texto mantêm o estilo inicial imediato, sem depender de um
 +highlight assíncrono de Tree-sitter. Limites, storage, autorização, snapshots,
 +confirmação de criação e reconciliação manual continuam no contrato existente.
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/README.md b/packages/tui/src/feature-plugins/positronic/goals/README.md
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/README.md i/packages/tui/src/feature-plugins/positronic/goals/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..a53ce08a6387581c03cce1162d158ec34f853bd3
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/README.md
++++ i/packages/tui/src/feature-plugins/positronic/goals/README.md
 @@ -0,0 +1,89 @@
 +# Goal Workshop
 +
@@ -2125,11 +2145,11 @@ index 0000000000000000000000000000000000000000..a53ce08a6387581c03cce1162d158ec3
 +  counterpart and is the only new subcommand; `create`, `status`,
 +  `pause`, `resume`, and `clear` remain available for parity but the
 +  workshop is the operator-directed surface.
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/README.md b/packages/tui/src/feature-plugins/positronic/projects/README.md
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/README.md i/packages/tui/src/feature-plugins/positronic/projects/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..97af9386dd4290684e7c19df174bb40ca4226b79
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/README.md
++++ i/packages/tui/src/feature-plugins/positronic/projects/README.md
 @@ -0,0 +1,240 @@
 +# Positronic Projects TUI
 +
@@ -2371,11 +2391,11 @@ index 0000000000000000000000000000000000000000..97af9386dd4290684e7c19df174bb40c
 +- [Capability document](file:///home/bill/Projects/alternative-positronic/positronic/docs/capabilities/project.md)
 +- [ADR 0007 — Projects registry](file:///home/bill/Projects/alternative-positronic/positronic/docs/decisions/0007-projects-registry.md)
 +- [TEST-GUIDE §TUI de projetos](file:///home/bill/Projects/alternative-positronic/TEST-GUIDE.md#tui-de-projetos)
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/README.md b/packages/tui/src/feature-plugins/positronic/skills/README.md
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/README.md i/packages/tui/src/feature-plugins/positronic/skills/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..fcc74302c947154227ced684c748173f75d219aa
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/README.md
++++ i/packages/tui/src/feature-plugins/positronic/skills/README.md
 @@ -0,0 +1,188 @@
 +# Positronic Skills Navigator TUI
 +

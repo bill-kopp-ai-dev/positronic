@@ -13,6 +13,9 @@ arguments from `$ARGUMENTS`:
   match `^[a-z0-9][a-z0-9-]{0,62}$`). Defaults to the URL's last path
   segment with `.git` stripped, lowercased, and slugified.
 - optional `--display-name <text>`
+- optional `--dockerfile <relative-path>`, `--build-context <relative-path>`,
+  `--build-platform <linux/amd64|linux/arm64>`, and `--managed-server-id <id>`
+  (only confirmed technical hints; omit unknown values)
 - optional `--trust <full|minimal|default>` (default: `full`)
 - optional `--skip-bootstrap`: skip Fase B
 - optional `--skip-git`: do not add the bootstrap commit and do not
@@ -49,6 +52,11 @@ The input shape is:
   name?: string,
   displayName?: string,
   trust?: "full" | "minimal" | "default",
+  operations?: {
+    schemaVersion: 1,
+    image?: { dockerfile?: string, context?: string, platform?: "linux/amd64" | "linux/arm64" },
+    managedServerId?: string,
+  },
   git?: {
     enabled?: boolean,
     commitInitial?: boolean,

@@ -55,31 +55,26 @@ const VcsReceipt = Schema.Struct({
 
 export function make(
   authorize: Policy.Interface["authorize"],
-  projectDirectory: (project: string, alternative?: string) => Effect.Effect<string | undefined>,
+  projectDirectory: (project: string) => Effect.Effect<string | undefined>,
 ) {
   const discover = RuntimeClient.discovery()
-  const directoryFor = (actor: Actor, name: RuntimeContracts.Name, target: string) =>
+  const directoryFor = (actor: Actor, target: string) =>
     Effect.gen(function* () {
       if (target === "*") return actor.directory
-      const [project, repository] = target.split("/")
-      if (name.startsWith("vcs_")) return yield* projectDirectory(project, repository)
-      const state = yield* Effect.promise(() => discover(actor.directory))
-      const root =
-        state.images.state === "available"
-          ? state.images.grants.recipes.find((recipe) => recipe.project === project && recipe.recipe === repository)
-              ?.agentRoot
-          : undefined
-      return yield* projectDirectory(project, root)
+      const [project] = target.split("/")
+      // Permission scope is always the registered host project. OCI recipe roots
+      // are execution inputs and may differ because of the deployment mapping.
+      return yield* projectDirectory(project)
     })
   const decision = (actor: Actor, name: RuntimeContracts.Name, permission: string, pattern: string, target: string) =>
     Effect.gen(function* () {
-      const directory = yield* directoryFor(actor, name, target)
+      const directory = yield* directoryFor(actor, target)
       if (!directory) return "deny" as const
       const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
       return yield* authorize({
         permission,
         pattern,
-        projectPath: schedule?.projectPath ?? directory,
+        projectPath: directory,
         sessionID: actor.sessionID,
         ...(actor.callID ? { callID: actor.callID } : {}),
         inheritedRules: actor.rules,
@@ -162,7 +157,7 @@ export function make(
         }
         if (schedule && state === "ask" && check.permission === "bash") continue
         if (!actor.ask) return yield* fail("permission-context-unavailable")
-        const directory = yield* directoryFor(actor, name, target)
+        const directory = yield* directoryFor(actor, target)
         if (!directory) return yield* fail("project-not-resolved")
         yield* actor.ask(check.permission, [check.pattern], directory, state)
         if (schedule) schedule.state.hadAuthorizedTool = true
@@ -188,17 +183,11 @@ export function make(
   const capabilities = (actor: Actor, refresh = false, project?: string, offset = 0) =>
     Effect.gen(function* () {
       const state = yield* Effect.tryPromise({
-        try: () => discover(actor.directory, refresh),
+        try: () => discover(actor.directory, refresh, project),
         catch: () => fail("executor-unavailable"),
       })
-      const repositories =
-        state.vcs.state === "available"
-          ? state.vcs.grants.repositories.filter((repo) => !project || repo.project === project)
-          : []
-      const recipes =
-        state.images.state === "available"
-          ? state.images.grants.recipes.filter((recipe) => !project || recipe.project === project)
-          : []
+      const repositories = state.vcs.state === "available" ? state.vcs.grants.repositories : []
+      const recipes = state.images.state === "available" ? state.images.grants.recipes : []
       const vcs =
         state.vcs.state === "available"
           ? {
@@ -274,10 +263,38 @@ export function make(
           }
         }),
       )
+      const registeredProject = project ? yield* projectDirectory(project) : undefined
+      const selectedProject = project
+        ? {
+            project,
+            registered: registeredProject !== undefined,
+            vcs:
+              state.vcs.state === "available"
+                ? {
+                    state: repositories.length ? "announced" : "no-target-announced",
+                    observedAt: state.vcs.observedAt,
+                  }
+                : state.vcs,
+            images:
+              state.images.state === "available"
+                ? {
+                    state: recipes.length ? "announced" : "no-target-announced",
+                    observedAt: state.images.observedAt,
+                    recipes: recipes.map((recipe) => ({
+                      recipe: recipe.recipe,
+                      buildAvailable: recipe.buildAvailable,
+                      buildIssue: recipe.buildIssue,
+                      scanGate: recipe.scanGate,
+                    })),
+                  }
+                : state.images,
+          }
+        : undefined
       return {
         ...state,
         vcs,
         images,
+        ...(selectedProject ? { selectedProject } : {}),
         requests: recent.filter((entry) => entry !== undefined),
         note: "Host grants are announcements, not proof of remote/Engine health. Credentials and Engine remain on host. Recover uncertain effects by requestId; never blindly resubmit.",
       }
@@ -295,7 +312,7 @@ export function make(
         state.images.state === "available" &&
         state.images.grants.recipes.some((recipe) => recipe.build !== "deny" || recipe.scan !== "deny")
       if (!vcs && !images) return undefined
-      return `Host-mediated runtime capabilities announced: ${[vcs ? "Git publication" : "", images ? "Docker image build/scan/SBOM" : ""].filter(Boolean).join(", ")}. Consult runtime_capabilities for exact targets, permissions, availability and recovery handles. SSH credentials and Docker Engine remain on the host; missing container binaries do not establish unavailability. Use native tools for authorized operations. After lost responses inspect the earlier request; never blindly resubmit.`
+      return `Host-mediated runtime capabilities announced: ${[vcs ? "Git publication" : "", images ? "Docker image build/scan/SBOM" : ""].filter(Boolean).join(", ")}. Consult runtime_capabilities for exact registered project targets, applicability, effective session permissions, availability and recovery handles. In a global session, select a registered project explicitly; the active directory, repository name and OCI recipe root do not substitute for project identity. Host project paths define permission scope while mapped OCI roots define image execution context. SSH credentials and Docker Engine remain on the host; missing container binaries do not establish unavailability. Use native tools for authorized operations. After lost responses inspect the earlier request; never blindly resubmit.`
     }).pipe(
       Effect.timeout("2 seconds"),
       Effect.catch(() => Effect.succeed(undefined)),
@@ -341,7 +358,7 @@ export function make(
         if (stored._tag === "None" || JSON.stringify(stored.value) !== JSON.stringify(command))
           return yield* fail("request-conflict")
         const state = yield* Effect.tryPromise({
-          try: () => discover(actor.directory, true),
+          try: () => discover(actor.directory, true, command.input.project),
           catch: () => fail("executor-unavailable"),
         })
         const directory =
@@ -522,7 +539,7 @@ export interface Interface {
    * @capability experimental.positronic.mcp.runtime.discover
    * @invoker agent, runtime
    * @input authenticated Actor; refresh?: boolean
-   * @output bounded VCS/image announcements, effective permission states, timestamps and prior request handles
+   * @output bounded VCS/image announcements, selected-project announcement/applicability diagnostics, effective permission states, timestamps and prior request handles
    * @example yield* runtime.capabilities(actor, true)
    * @adr 0054
    */
@@ -546,22 +563,15 @@ const layer = Layer.effect(
     const policy = yield* Policy.Service
     const projects = yield* Projects.Service
     const fs = yield* FSUtil.Service
-    return make(policy.authorize, (project, alternative) =>
+    return make(policy.authorize, (project) =>
       Effect.gen(function* () {
         const listed = yield* projects.owners().pipe(Effect.catch(() => Effect.succeed([])))
         const owners = ProjectRegistry.identify(listed)
-        const resolve = (value: string) => {
-          const keyed = owners.filter((owner) => owner.projectKey === value)
-          if (keyed.length === 1) return keyed[0]?.projectRoot
-          if (keyed.length > 1) return undefined
-          return owners.find((owner) => owner.project === value)?.projectRoot
-        }
-        const primary = resolve(project)
-        const secondary = alternative
-          ? resolve(alternative) ?? owners.find((owner) => owner.projectRoot === alternative)?.projectRoot
-          : undefined
-        if (primary && secondary && primary !== secondary) return undefined
-        return primary ?? secondary
+        const keyed = owners.filter((owner) => owner.projectKey === project)
+        if (keyed.length === 1) return keyed[0]?.projectRoot
+        if (keyed.length > 1) return undefined
+        const named = owners.filter((owner) => owner.project === project)
+        return named.length === 1 ? named[0]?.projectRoot : undefined
       }).pipe(
         Effect.provideService(FSUtil.Service, fs),
         Effect.catch(() => Effect.succeed(undefined)),

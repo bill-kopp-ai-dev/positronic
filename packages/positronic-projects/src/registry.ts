@@ -86,6 +86,7 @@ export interface CreateInput {
   readonly displayName?: string
   readonly instructions?: string
   readonly trust?: "full" | "minimal" | "default"
+  readonly operations?: Capsule.ProjectOperations
   readonly git?: Git.GitInitOptions
 }
 
@@ -352,8 +353,8 @@ export interface Interface {
    * Writes a single file under the project root. Compares
    * `expectedMtime` before the atomic rename and surfaces a 409
    * conflict when the file changed in the meantime. Structured project.json
-   * edits validate the capsule and permit only displayName/description changes,
-   * preserving identity, timestamps and author fields. CAS writers in the same
+   * edits validate the capsule and permit only displayName/description/operations
+   * changes, preserving identity, timestamps and author fields. CAS writers in the same
    * server process are serialized; external editors do not share that lock.
    *
    * @capability experimental.positronic.project.file.write
@@ -556,12 +557,14 @@ export class RegistryImpl implements Interface {
         })
       }
       yield* fs.ensureDir(canonical)
+      yield* validateOperationPaths(canonical, input.operations)
       yield* Capsule.createCapsule({
         projectRoot: canonical,
         options: {
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
           ...(input.trust !== undefined ? { policy: { trust: input.trust } } : {}),
+          ...(input.operations !== undefined ? { operations: input.operations } : {}),
         },
       }).pipe(Effect.mapError((cause) => ioError(canonical, cause)))
       // `initGit` is fail-open (`Effect<_, never, FSUtil.Service>`);
@@ -648,6 +651,7 @@ export class RegistryImpl implements Interface {
           ? { branch: validatedInput.git.branch }
           : {}),
       })
+      yield* validateOperationPaths(canonical, validatedInput.operations)
 
       // 2) Scaffold the capsule on top of the cloned tree. We do
       // **not** call `Git.initGit` here — `.git/` is already
@@ -662,6 +666,7 @@ export class RegistryImpl implements Interface {
           ...(validatedInput.displayName !== undefined ? { displayName: validatedInput.displayName } : {}),
           ...(validatedInput.instructions !== undefined ? { instructions: validatedInput.instructions } : {}),
           ...(validatedInput.trust !== undefined ? { policy: { trust: validatedInput.trust } } : {}),
+          ...(validatedInput.operations !== undefined ? { operations: validatedInput.operations } : {}),
         },
       }).pipe(Effect.mapError((cause) => ioError(canonical, cause)))
 
@@ -1112,6 +1117,7 @@ export class RegistryImpl implements Interface {
       )(file.content).pipe(Effect.mapError((cause) => ioError(projectKeyOrName, cause)))
       const next = { ...current, ...metadata }
       if (metadata.description === null) delete next.description
+      if (metadata.operations === null) delete next.operations
       return yield* self.writeFile(projectKeyOrName, {
         relpath: ".positronic/project.json",
         content: JSON.stringify(next, null, 2) + "\n",
@@ -1170,13 +1176,16 @@ export class RegistryImpl implements Interface {
         const next = yield* Schema.decodeUnknownEffect(record)(input.content).pipe(
           Effect.mapError((cause) => ioError(absolute, cause)),
         )
-        yield* Schema.decodeUnknownEffect(Capsule.ProjectConfig)(next).pipe(
+        const config = yield* Schema.decodeUnknownEffect(Capsule.ProjectConfig)(next).pipe(
           Effect.mapError((cause) => ioError(absolute, cause)),
         )
+        yield* validateOperationPaths(projectRoot, config.operations)
         const protectedFields = (value: Record<string, unknown>) =>
-          Object.fromEntries(Object.entries(value).filter(([key]) => key !== "displayName" && key !== "description"))
+          Object.fromEntries(
+            Object.entries(value).filter(([key]) => !["displayName", "description", "operations"].includes(key)),
+          )
         if (!isDeepStrictEqual(protectedFields(before), protectedFields(next))) {
-          return yield* ioError(absolute, "only displayName and description may be edited")
+          return yield* ioError(absolute, "only displayName, description and validated operations may be edited")
         }
         yield* self.writeRegularFileAtomically(absolute, input.content)
       } else {
@@ -1260,6 +1269,57 @@ export class RegistryImpl implements Interface {
       )
     })
   }
+}
+
+function validateOperationPaths(
+  projectRoot: string,
+  operations: Capsule.ProjectOperations | undefined,
+): Effect.Effect<void, RegistryError> {
+  const image = operations?.image
+  if (!image) return Effect.void
+  const paths = [
+    ...(image.dockerfile ? [{ value: image.dockerfile, kind: "file" as const }] : []),
+    ...(image.context ? [{ value: image.context, kind: "directory" as const }] : []),
+  ]
+  return Effect.tryPromise({
+    try: async () => {
+      const root = await realpath(projectRoot)
+      for (const path of paths) {
+        let current = root
+        let missing = false
+        for (const [index, segment] of path.value.split("/").entries()) {
+          if (segment !== ".") current = join(current, segment)
+          let entry
+          try {
+            entry = await lstat(current)
+          } catch (cause) {
+            if (cause && typeof cause === "object" && "code" in cause && cause.code === "ENOENT") {
+              missing = true
+              break
+            }
+            throw cause
+          }
+          if (entry.isSymbolicLink()) {
+            throw new RegistryError({ reason: "outside-root", path: current, message: "operation paths reject symlinks" })
+          }
+          if (index === path.value.split("/").length - 1 && (path.kind === "file" ? !entry.isFile() : !entry.isDirectory())) {
+            throw new RegistryError({ reason: "io", path: current, message: `configured ${path.kind} has the wrong type` })
+          }
+        }
+        if (!missing) {
+          const target = await realpath(current)
+          const rel = relative(root, target)
+          if (rel.startsWith("..") || isAbsolute(rel)) {
+            throw new RegistryError({ reason: "outside-root", path: current, message: "operation path escapes project root" })
+          }
+        }
+      }
+    },
+    catch: (cause) =>
+      cause instanceof RegistryError
+        ? cause
+        : new RegistryError({ reason: "io", path: projectRoot, message: toMessage(cause) }),
+  })
 }
 
 function sanitizedRelpath(relpath: string): Effect.Effect<string, RegistryError> {

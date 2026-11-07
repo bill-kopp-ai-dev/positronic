@@ -31,6 +31,7 @@ import { Tokens } from "@positronic/global-agent/tokens"
 import { ServerAuth } from "@/server/auth"
 import { McpDocker, McpSchema } from "@positronic/mcp-docker"
 import { MCP } from "@/mcp"
+import { RuntimeAccess } from "@/positronic/runtime/access"
 import { SkillWorkshop } from "@positronic/skill-workshop"
 import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 import { Dream } from "@/dream"
@@ -376,6 +377,7 @@ const asSkillWriteError = (
 export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positronic", (handlers) =>
   Effect.gen(function* () {
     const projects = yield* Projects.Service
+    const runtimeAccess = yield* RuntimeAccess.Service
     const journalAccess = yield* JournalAccess.Service
     const journalHttp = makeJournalHandlers(journalAccess)
     const goal = yield* Goal.Service
@@ -494,6 +496,78 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         .pipe(Effect.mapError(asInternal))
     })
 
+    const projectCapabilities = Effect.fn("PositronicHttpApi.projectCapabilities")(function* (ctx: {
+      params: { keyOrName: string }
+    }) {
+      yield* projects.restore()
+      const project = yield* projects.info(ctx.params.keyOrName).pipe(Effect.mapError(asNotFoundOrInternal))
+      const result = yield* runtimeAccess.capabilities(
+        { sessionID: "", directory: project.projectRoot, rules: [] },
+        true,
+        project.name,
+      ).pipe(Effect.mapError(asInternal))
+      const vcs =
+        result.vcs.state === "available"
+          ? {
+              state: result.vcs.state,
+              observedAt: result.vcs.observedAt,
+              repositories: result.vcs.grants.repositories.map((repository) => ({
+                repository: repository.repository,
+                refs: repository.refs,
+                truncated: repository.truncated,
+              })),
+              projectDiagnostics: (result.vcs.grants.projectDiagnostics ?? [])
+                .filter((diagnostic) => diagnostic.project === project.name)
+                .map(({ project: _project, ...diagnostic }) => diagnostic),
+              truncated: result.vcs.grants.truncated,
+            }
+          : {
+              state: result.vcs.state,
+              observedAt: result.vcs.observedAt,
+              code: result.vcs.code,
+              repositories: [],
+              projectDiagnostics: [],
+              truncated: false,
+            }
+      const images =
+        result.images.state === "available"
+          ? {
+              state: result.images.state,
+              observedAt: result.images.observedAt,
+              recipes: result.images.grants.recipes.map((recipe) => ({
+                recipe: recipe.recipe,
+                ...(recipe.serverId ? { serverId: recipe.serverId } : {}),
+                ...(recipe.association ? { association: recipe.association } : {}),
+                buildAvailable: recipe.buildAvailable !== false,
+                ...(recipe.buildIssue ? { buildIssue: recipe.buildIssue } : {}),
+                scanGate: recipe.scanGate,
+                build: recipe.build,
+                scan: recipe.scan,
+                authorize: recipe.authorize,
+                remove: recipe.remove,
+              })),
+              truncated: result.images.grants.truncated,
+            }
+          : {
+              state: result.images.state,
+              observedAt: result.images.observedAt,
+              code: result.images.code,
+              recipes: [],
+              truncated: false,
+            }
+      return {
+        project: {
+          name: project.name,
+          projectKey: project.projectKey,
+          registered: result.selectedProject?.registered ?? false,
+        },
+        observedAt: new Date().toISOString(),
+        vcs,
+        images,
+        sessionAuthorization: "rechecked-at-tool-call" as const,
+      }
+    })
+
     const readProjectFile = Effect.fn("PositronicHttpApi.readProjectFile")(function* (ctx: {
       params: { keyOrName: string }
       query: { path: string }
@@ -513,6 +587,16 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           content: ctx.payload.content,
           expectedMtime: ctx.payload.expectedMtime,
         })
+        .pipe(Effect.mapError(asConflictOrInternal))
+    })
+
+    const updateProjectMetadata = Effect.fn("PositronicHttpApi.updateProjectMetadata")(function* (ctx: {
+      params: { keyOrName: string }
+      payload: { metadata: Projects.Capsule.ProjectMetadata; expectedMtime: number }
+    }) {
+      yield* projects.restore()
+      return yield* projects
+        .updateMetadata(ctx.params.keyOrName, ctx.payload)
         .pipe(Effect.mapError(asConflictOrInternal))
     })
 
@@ -1377,8 +1461,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("cloneProject", cloneProject)
       .handle("cloneProjectAnalyze", cloneProjectAnalyze)
       .handle("projectTree", projectTree)
+      .handle("projectCapabilities", projectCapabilities)
       .handle("readProjectFile", readProjectFile)
       .handle("writeProjectFile", writeProjectFile)
+      .handle("updateProjectMetadata", updateProjectMetadata)
       .handle("globalContext", globalContext)
       .handle("identity", identity)
       .handleRaw("updateIdentity", harness.legacy)

@@ -18,6 +18,7 @@ export type Publish = VcsSchema.Publish
 export const Selection = VcsSchema.Selection
 export const VcsError = VcsSchema.VcsError
 type Grant = typeof VcsSchema.Repository.Type
+type ProjectDiagnostic = { -readonly [Key in keyof typeof VcsSchema.ProjectDiagnostic.Type]: (typeof VcsSchema.ProjectDiagnostic.Type)[Key] }
 
 const Receipt = Schema.Struct({
   id: Schema.String,
@@ -94,66 +95,117 @@ export async function loadPolicy(
     if (!selected) throw new VcsError("policy-denied")
     return { ...repo, ...selected }
   })
-  const dynamic = defaults ? await Promise.all(
-    owners.map(async (owner) => {
-      if (inside(owner.projectRoot, file)) throw new VcsError("policy-denied")
-      if (staticRepositories.some((repo) => inside(repo.hostRoot, owner.projectRoot) || inside(owner.projectRoot, repo.hostRoot)))
-        return undefined
-      if (!(await inspectGit(owner.projectRoot, ["rev-parse", "--is-inside-work-tree"]).then((value) => value === "true").catch(() => false)))
-        return undefined
-      const gitDirectory = join(owner.projectRoot, ".git")
-      const gitInfo = await lstat(gitDirectory).catch(() => undefined)
-      if (!gitInfo?.isDirectory() || gitInfo.isSymbolicLink() || (await realpath(gitDirectory)) !== gitDirectory)
-        return undefined
-      const remote = await inspectGit(owner.projectRoot, ["config", "--local", "--get", "remote.origin.url"]).catch(() => undefined)
-      if (!remote) return undefined
-      const githubOwner = registeredGithubOwner(remote)
-      const projectProfile = defaults.authenticationByProject?.[owner.project]
-      const ownerProfile = githubOwner ? defaults.authenticationByOwner?.[githubOwner] : undefined
-      if (
-        !projectProfile &&
-        githubOwner &&
-        defaults.authenticationByOwner &&
-        Object.keys(defaults.authenticationByOwner).length > 0 &&
-        !ownerProfile
+  const dynamic = defaults
+    ? await Promise.all(
+        owners.map(async (owner) => {
+          const diagnostic: ProjectDiagnostic = { project: owner.project, state: "invalid-repository" }
+          if (inside(owner.projectRoot, file)) throw new VcsError("policy-denied")
+          if (
+            staticRepositories.some(
+              (repo) => inside(repo.hostRoot, owner.projectRoot) || inside(owner.projectRoot, repo.hostRoot),
+            )
+          ) {
+            diagnostic.state = "static-override"
+            return { diagnostic }
+          }
+          if (
+            !(await inspectGit(owner.projectRoot, ["rev-parse", "--is-inside-work-tree"])
+              .then((value) => value === "true")
+              .catch(() => false))
+          ) {
+            diagnostic.state = "no-git"
+            return { diagnostic }
+          }
+          const gitDirectory = join(owner.projectRoot, ".git")
+          const gitInfo = await lstat(gitDirectory).catch(() => undefined)
+          if (!gitInfo?.isDirectory() || gitInfo.isSymbolicLink() || (await realpath(gitDirectory)) !== gitDirectory) {
+            diagnostic.state = "no-git"
+            return { diagnostic }
+          }
+          const remote = await inspectGit(owner.projectRoot, ["config", "--local", "--get", "remote.origin.url"]).catch(() => undefined)
+          if (!remote) {
+            diagnostic.state = "no-remote"
+            return { diagnostic }
+          }
+          const githubOwner = registeredGithubOwner(remote)
+          if (githubOwner) diagnostic.githubOwner = githubOwner
+          const projectProfile = defaults.authenticationByProject?.[owner.project]
+          const ownerProfile = githubOwner ? defaults.authenticationByOwner?.[githubOwner] : undefined
+          if (
+            !projectProfile &&
+            githubOwner &&
+            defaults.authenticationByOwner &&
+            Object.keys(defaults.authenticationByOwner).length > 0 &&
+            !ownerProfile
+          ) {
+            diagnostic.state = "owner-profile-missing"
+            return { diagnostic }
+          }
+          const setting = projectProfile
+            ? { type: "profile" as const, id: projectProfile }
+            : ownerProfile
+              ? { type: "profile" as const, id: ownerProfile }
+              : defaults.authentication
+          if (
+            !registeredRemoteAllowed(
+              remote,
+              setting.type === "profile" ? { type: "ssh", keyFile: "", knownHostsFile: "" } : setting,
+            )
+          ) {
+            diagnostic.state = "unsupported-remote"
+            return { diagnostic }
+          }
+          if (setting.type === "profile") diagnostic.authenticationProfile = setting.id
+          const selected = resolveAuthentication(setting, remote, profiles)
+          if (!selected) {
+            diagnostic.state = "authentication-incompatible"
+            return { diagnostic }
+          }
+          if (selected.authenticationProfile) diagnostic.authenticationProfile = selected.authenticationProfile
+          if (selected.authenticationRevision) diagnostic.authenticationRevision = selected.authenticationRevision
+          const refs = (await inspectGit(owner.projectRoot, ["for-each-ref", "--format=%(refname)", "refs/heads/"]))
+            .split("\n")
+            .filter((ref) => validRef(ref))
+            .toSorted()
+          if (refs.length === 0) {
+            diagnostic.state = "no-refs"
+            return { diagnostic }
+          }
+          const objectFormat = await inspectGit(owner.projectRoot, ["rev-parse", "--show-object-format"])
+          if (objectFormat !== "sha1" && objectFormat !== "sha256") {
+            return { diagnostic }
+          }
+          diagnostic.state = "granted"
+          return {
+            diagnostic,
+            repository: {
+              project: owner.project,
+              repository: owner.project,
+              hostRoot: owner.projectRoot,
+              remote,
+              refs,
+              objectFormat,
+              ...selected,
+              checks: defaults.checks,
+              timeoutMs: defaults.timeoutMs,
+              maxBytes: defaults.maxBytes,
+              maxFiles: defaults.maxFiles,
+              maxCommits: defaults.maxCommits,
+            } satisfies Grant,
+          }
+        }),
       )
-        return undefined
-      const selected = resolveAuthentication(
-        projectProfile ? { type: "profile", id: projectProfile } : ownerProfile ? { type: "profile", id: ownerProfile } : defaults.authentication,
-        remote,
-        profiles,
-      )
-      if (!selected || !registeredRemoteAllowed(remote, selected.authentication)) return undefined
-      const refs = (await inspectGit(owner.projectRoot, ["for-each-ref", "--format=%(refname)", "refs/heads/"]))
-        .split("\n")
-        .filter((ref) => validRef(ref))
-        .toSorted()
-      if (refs.length === 0) return undefined
-      const objectFormat = await inspectGit(owner.projectRoot, ["rev-parse", "--show-object-format"])
-      if (objectFormat !== "sha1" && objectFormat !== "sha256") return undefined
-      return {
-        project: owner.project,
-        repository: owner.project,
-        hostRoot: owner.projectRoot,
-        remote,
-        refs,
-        objectFormat,
-        ...selected,
-        checks: defaults.checks,
-        timeoutMs: defaults.timeoutMs,
-        maxBytes: defaults.maxBytes,
-        maxFiles: defaults.maxFiles,
-        maxCommits: defaults.maxCommits,
-      } satisfies Grant
-    }),
-  ) : []
+    : []
   const staticProjects = new Set(staticRepositories.map((repo) => repo.project))
   return decode(Policy, {
     stateDirectory: input.stateDirectory,
     maxReceipts: input.maxReceipts,
+    ...(defaults ? { projectDiagnostics: dynamic.map((entry) => entry.diagnostic) } : {}),
     repositories: [
       ...staticRepositories,
-      ...dynamic.filter((repo) => repo && !staticProjects.has(repo.project)),
+      ...dynamic.flatMap((entry) =>
+        entry.repository && !staticProjects.has(entry.repository.project) ? [entry.repository] : [],
+      ),
     ],
   })
 }
@@ -271,6 +323,7 @@ export class Publisher {
         repository: repo.repository,
         refs: repo.refs,
       })),
+      projectDiagnostics: this.policy.projectDiagnostics ?? [],
     }
   }
 

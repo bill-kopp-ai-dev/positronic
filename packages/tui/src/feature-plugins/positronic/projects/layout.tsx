@@ -17,6 +17,7 @@ import { actionFor, describeAction } from "./trust"
 import type {
   FileResponse,
   JournalResponse,
+  ProjectCapabilitiesResponse,
   Mode,
   ProjectListItem,
   ProjectsResponse,
@@ -76,6 +77,22 @@ async function writeProjectFile(
     }
     throw error
   }
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+  return (await response.json()) as FileResponse
+}
+
+async function updateProjectMetadata(
+  api: TuiPluginApi,
+  projectKey: string,
+  metadata: Record<string, unknown>,
+  expectedMtime: number,
+): Promise<FileResponse> {
+  const response = await api.request(`/experimental/positronic/projects/${encodeURIComponent(projectKey)}/metadata`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ metadata, expectedMtime }),
+  })
+  if (response.status === 409) throw new Error("project metadata changed concurrently; refresh and retry")
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
   return (await response.json()) as FileResponse
 }
@@ -155,6 +172,18 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
   const [metadataFile, { refetch: refetchMetadata }] = createResource(
     () => selectedKey(),
     (key) => (key ? settle(readProjectFile(props.api, key, ".positronic/project.json")) : undefined),
+  )
+  const [capabilities, { refetch: refetchCapabilities }] = createResource(
+    () => selectedKey(),
+    (key) =>
+      key
+        ? settle(
+            request<ProjectCapabilitiesResponse>(
+              props.api,
+              `/experimental/positronic/projects/${encodeURIComponent(key)}/capabilities`,
+            ),
+          )
+        : undefined,
   )
   const [showHidden, setShowHidden] = createSignal(false)
   const [showIgnored, setShowIgnored] = createSignal(false)
@@ -408,17 +437,33 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
       return
     }
     try {
-      await writeProjectFile(props.api, projectKey, {
-        path: relpath,
-        content: result.value,
-        expectedMtime: original.mtime,
-      })
+      if (target === "metadata") {
+        const draft: unknown = JSON.parse(result.value)
+        if (typeof draft !== "object" || draft === null || Array.isArray(draft))
+          throw new Error("project.json must be a JSON object")
+        const value = draft as Record<string, unknown>
+        await updateProjectMetadata(
+          props.api,
+          projectKey,
+          Object.fromEntries(["displayName", "description", "operations"].flatMap((key) =>
+            Object.hasOwn(value, key) ? [[key, value[key]]] : [],
+          )),
+          original.mtime,
+        )
+      } else {
+        await writeProjectFile(props.api, projectKey, {
+          path: relpath,
+          content: result.value,
+          expectedMtime: original.mtime,
+        })
+      }
       const refreshed = await Promise.all([
         refetch(),
         refetchTree(),
         refetchInstructions(),
         refetchPolicy(),
         refetchMetadata(),
+        refetchCapabilities(),
       ])
       const failed = refreshed.find((result) => result?.error)
       if (failed?.error) throw new Error(`unable to refresh: ${failed.error}`)
@@ -668,6 +713,15 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     },
     create: showCreateHint,
     refresh: () => {
+      if (mode() === "tabs") {
+        if (activeTab() === "capabilities") void refetchCapabilities()
+        else if (activeTab() === "project.json") void refetchMetadata()
+        else if (activeTab() === "policy.json") void refetchPolicy()
+        else if (activeTab() === "PROJECT.md") void refetchInstructions()
+        else void refetchJournal()
+        setHint(undefined)
+        return
+      }
       if (isTreeFocused()) {
         refreshTree()
         setHint(undefined)
@@ -734,6 +788,10 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     tab4: () => {
       setMode("tabs")
       setActiveTab("project.json")
+    },
+    tab5: () => {
+      setMode("tabs")
+      setActiveTab("capabilities")
     },
     tab3: () => {
       setMode("tabs")
@@ -1009,6 +1067,10 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
                 metadataContent={metadataFile()?.value?.content}
                 metadataLoading={metadataFile.loading}
                 metadataError={metadataFile()?.error}
+                capabilities={capabilities()?.value}
+                capabilitiesLoading={capabilities.loading}
+                capabilitiesError={capabilities()?.error}
+                onCapabilitiesRetry={() => void refetchCapabilities()}
                 policyContent={policyFile()?.value?.content}
                 policyLoading={policyFile.loading}
                 policyError={policyFile()?.error}

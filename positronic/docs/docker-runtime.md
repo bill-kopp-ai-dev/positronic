@@ -47,6 +47,11 @@ montar socket Engine ou copiar chaves para o container. A CLI continua
 suportada. Uma resposta perdida é recuperada pelo requestId da chamada
 persistida, sem reenviar publicação/build automaticamente. Contrato, provas e
 estado de implantação estão no [plano de descoberta](./plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
+Nas operações registradas, selecione explicitamente o projeto para consultar
+capabilities, sobretudo em sessão global. O registro do projeto resolve o root
+host e seu escopo de permissão; a receita resolve separadamente o root OCI de
+execução. Repositório, receita e diretório ativo não são fallbacks para a
+identidade do projeto.
 `build/origin.json` fixa a base upstream observada; o script verifica sua
 ancestralidade e registra SHA-256 do delta base→fork, além dos hashes dos
 patches de dependências. Isso não substitui o catálogo/auditoria de F3.8.

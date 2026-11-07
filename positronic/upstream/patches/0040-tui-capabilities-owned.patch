@@ -1,8 +1,8 @@
-diff --git a/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts b/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts i/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e4ec56529e7e978725e70888927517b75dabaf03
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts
++++ i/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts
 @@ -0,0 +1,78 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +
@@ -82,11 +82,11 @@ index 0000000000000000000000000000000000000000..e4ec56529e7e978725e70888927517b7
 +export const readDocument = (api: TuiPluginApi, id: DocumentId) => request(api, id)
 +export const writeDocument = (api: TuiPluginApi, id: DocumentId, content: string, expectedRevision: string | null) =>
 +  request(api, id, { content, expectedRevision })
-diff --git a/packages/tui/src/feature-plugins/positronic/agent-harness/bindings.ts b/packages/tui/src/feature-plugins/positronic/agent-harness/bindings.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/bindings.ts i/packages/tui/src/feature-plugins/positronic/agent-harness/bindings.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f2e25df2e75fbae0edb369eea6e796b7aa935fcb
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/agent-harness/bindings.ts
++++ i/packages/tui/src/feature-plugins/positronic/agent-harness/bindings.ts
 @@ -0,0 +1,69 @@
 +import type { Accessor } from "solid-js"
 +import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
@@ -157,11 +157,11 @@ index 0000000000000000000000000000000000000000..f2e25df2e75fbae0edb369eea6e796b7
 +    })),
 +  }))
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/agent-harness/layout.tsx b/packages/tui/src/feature-plugins/positronic/agent-harness/layout.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/layout.tsx i/packages/tui/src/feature-plugins/positronic/agent-harness/layout.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..6367e603e5b017a2ed3b6ad1409bb3b8c48795eb
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/agent-harness/layout.tsx
++++ i/packages/tui/src/feature-plugins/positronic/agent-harness/layout.tsx
 @@ -0,0 +1,269 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -432,11 +432,11 @@ index 0000000000000000000000000000000000000000..6367e603e5b017a2ed3b6ad1409bb3b8
 +    clearSearch: () => reader.query(""),
 +  })
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/agent-harness/presentation.ts b/packages/tui/src/feature-plugins/positronic/agent-harness/presentation.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/presentation.ts i/packages/tui/src/feature-plugins/positronic/agent-harness/presentation.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ce1ab874d1e071e24e9d55ccc594204db540497d
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/agent-harness/presentation.ts
++++ i/packages/tui/src/feature-plugins/positronic/agent-harness/presentation.ts
 @@ -0,0 +1,178 @@
 +import { Lexer, type Token, type Tokens } from "marked"
 +import type { HarnessDocument } from "./api"
@@ -616,11 +616,11 @@ index 0000000000000000000000000000000000000000..ce1ab874d1e071e24e9d55ccc594204d
 +      write > 100 ? `Over write limit · ${write}%` : runtime ? "Context will be truncated" : `Within limit · ${write}%`,
 +  }
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/agent-harness/reader.ts b/packages/tui/src/feature-plugins/positronic/agent-harness/reader.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/reader.ts i/packages/tui/src/feature-plugins/positronic/agent-harness/reader.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6c14bc48c1ea4805a964e48ba09aaf292635fe83
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/agent-harness/reader.ts
++++ i/packages/tui/src/feature-plugins/positronic/agent-harness/reader.ts
 @@ -0,0 +1,125 @@
 +import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core"
 +import { createEffect, createMemo, createSignal, untrack } from "solid-js"
@@ -747,11 +747,11 @@ index 0000000000000000000000000000000000000000..6c14bc48c1ea4805a964e48ba09aaf29
 +    },
 +  }
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/agent-harness/screen.tsx b/packages/tui/src/feature-plugins/positronic/agent-harness/screen.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/screen.tsx i/packages/tui/src/feature-plugins/positronic/agent-harness/screen.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..48c1e4ccc9cc82f1fae529c9aca4fdb427af9216
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/agent-harness/screen.tsx
++++ i/packages/tui/src/feature-plugins/positronic/agent-harness/screen.tsx
 @@ -0,0 +1,309 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -1062,11 +1062,11 @@ index 0000000000000000000000000000000000000000..48c1e4ccc9cc82f1fae529c9aca4fdb4
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx b/packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx i/packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..13c0dead943f40c56bb9228c819f86b7164c855f
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx
++++ i/packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx
 @@ -0,0 +1,225 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -1293,11 +1293,11 @@ index 0000000000000000000000000000000000000000..13c0dead943f40c56bb9228c819f86b7
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/actions.ts b/packages/tui/src/feature-plugins/positronic/goals/actions.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/actions.ts i/packages/tui/src/feature-plugins/positronic/goals/actions.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f97c44c63405ed9bdce14d08d7bbfd188eb68cd7
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/actions.ts
++++ i/packages/tui/src/feature-plugins/positronic/goals/actions.ts
 @@ -0,0 +1,87 @@
 +/**
 + * Goal Workshop — pure action table.
@@ -1386,11 +1386,11 @@ index 0000000000000000000000000000000000000000..f97c44c63405ed9bdce14d08d7bbfd18
 +  DISABLED_TERMINAL,
 +  TERMINAL_NOTICE,
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/bindings.ts b/packages/tui/src/feature-plugins/positronic/goals/bindings.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/bindings.ts i/packages/tui/src/feature-plugins/positronic/goals/bindings.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f63307450144245d0a9ee4fb896225663eb3b7a2
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/bindings.ts
++++ i/packages/tui/src/feature-plugins/positronic/goals/bindings.ts
 @@ -0,0 +1,147 @@
 +/**
 + * Goal Workshop — key bindings.
@@ -1539,11 +1539,11 @@ index 0000000000000000000000000000000000000000..f63307450144245d0a9ee4fb89622566
 +}
 +
 +export const __test = { BROWSE, HELP, CONFIRM, EDIT_LIMITS }
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/browse.tsx b/packages/tui/src/feature-plugins/positronic/goals/browse.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/browse.tsx i/packages/tui/src/feature-plugins/positronic/goals/browse.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..05955ac33cb099d088f8d0e98748ecdc125b269a
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/browse.tsx
++++ i/packages/tui/src/feature-plugins/positronic/goals/browse.tsx
 @@ -0,0 +1,54 @@
 +/** @jsxImportSource @opentui/solid */
 +import { Show } from "solid-js"
@@ -1599,11 +1599,11 @@ index 0000000000000000000000000000000000000000..05955ac33cb099d088f8d0e98748ecdc
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/confirm.tsx b/packages/tui/src/feature-plugins/positronic/goals/confirm.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/confirm.tsx i/packages/tui/src/feature-plugins/positronic/goals/confirm.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..976bfafc27ed35c3e2106498311199125ccd7dce
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/confirm.tsx
++++ i/packages/tui/src/feature-plugins/positronic/goals/confirm.tsx
 @@ -0,0 +1,94 @@
 +/** @jsxImportSource @opentui/solid */
 +import { TextAttributes } from "@opentui/core"
@@ -1699,11 +1699,11 @@ index 0000000000000000000000000000000000000000..976bfafc27ed35c3e210649831119912
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/detail.tsx b/packages/tui/src/feature-plugins/positronic/goals/detail.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/detail.tsx i/packages/tui/src/feature-plugins/positronic/goals/detail.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..8cbd44d0eb3f4f04f202a8cb2daf555e4baedfec
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/detail.tsx
++++ i/packages/tui/src/feature-plugins/positronic/goals/detail.tsx
 @@ -0,0 +1,154 @@
 +/** @jsxImportSource @opentui/solid */
 +import { For, Match, Show, Switch } from "solid-js"
@@ -1859,11 +1859,11 @@ index 0000000000000000000000000000000000000000..8cbd44d0eb3f4f04f202a8cb2daf555e
 +    </scrollbox>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/layout.tsx b/packages/tui/src/feature-plugins/positronic/goals/layout.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/layout.tsx i/packages/tui/src/feature-plugins/positronic/goals/layout.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..d28bb10ceeb2415db36c843590ced8e251efc372
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/layout.tsx
++++ i/packages/tui/src/feature-plugins/positronic/goals/layout.tsx
 @@ -0,0 +1,453 @@
 +/** @jsxImportSource @opentui/solid */
 +import { useTerminalDimensions } from "@opentui/solid"
@@ -2318,11 +2318,11 @@ index 0000000000000000000000000000000000000000..d28bb10ceeb2415db36c843590ced8e2
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/limits.tsx b/packages/tui/src/feature-plugins/positronic/goals/limits.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/limits.tsx i/packages/tui/src/feature-plugins/positronic/goals/limits.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..79d65c0f3910c86f41badfc13bb761d46e464209
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/limits.tsx
++++ i/packages/tui/src/feature-plugins/positronic/goals/limits.tsx
 @@ -0,0 +1,145 @@
 +/** @jsxImportSource @opentui/solid */
 +import { TextAttributes } from "@opentui/core"
@@ -2469,11 +2469,11 @@ index 0000000000000000000000000000000000000000..79d65c0f3910c86f41badfc13bb761d4
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/loading.tsx b/packages/tui/src/feature-plugins/positronic/goals/loading.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/loading.tsx i/packages/tui/src/feature-plugins/positronic/goals/loading.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..c39257527d1ac8488e52ef1e7dc4a135a0d9b1af
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/loading.tsx
++++ i/packages/tui/src/feature-plugins/positronic/goals/loading.tsx
 @@ -0,0 +1,52 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -2527,11 +2527,11 @@ index 0000000000000000000000000000000000000000..c39257527d1ac8488e52ef1e7dc4a135
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/presentation.ts b/packages/tui/src/feature-plugins/positronic/goals/presentation.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/presentation.ts i/packages/tui/src/feature-plugins/positronic/goals/presentation.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b97860b3c93a1ca44e6d99c1f49f6eb8d0d617bc
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/presentation.ts
++++ i/packages/tui/src/feature-plugins/positronic/goals/presentation.ts
 @@ -0,0 +1,40 @@
 +import { evaluate } from "./actions"
 +import type { GoalRecord, GoalStatus } from "./types"
@@ -2573,11 +2573,11 @@ index 0000000000000000000000000000000000000000..b97860b3c93a1ca44e6d99c1f49f6eb8
 +  if (seconds % 60 === 0) return `${seconds / 60} min`
 +  return `${seconds} sec`
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/tabs.tsx b/packages/tui/src/feature-plugins/positronic/goals/tabs.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/tabs.tsx i/packages/tui/src/feature-plugins/positronic/goals/tabs.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..e177e50b4a467cc412e61818a2f7d2db149a8fe5
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/tabs.tsx
++++ i/packages/tui/src/feature-plugins/positronic/goals/tabs.tsx
 @@ -0,0 +1,51 @@
 +/** @jsxImportSource @opentui/solid */
 +import { TextAttributes } from "@opentui/core"
@@ -2630,11 +2630,11 @@ index 0000000000000000000000000000000000000000..e177e50b4a467cc412e61818a2f7d2db
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/goals/types.ts b/packages/tui/src/feature-plugins/positronic/goals/types.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/goals/types.ts i/packages/tui/src/feature-plugins/positronic/goals/types.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6c87bbe37d61b846014f193cc3c4caf5efc40b47
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/goals/types.ts
++++ i/packages/tui/src/feature-plugins/positronic/goals/types.ts
 @@ -0,0 +1,84 @@
 +/**
 + * Goal Workshop — pure types.
@@ -2720,11 +2720,11 @@ index 0000000000000000000000000000000000000000..6c87bbe37d61b846014f193cc3c4caf5
 +  readonly mutation: MutationState
 +  readonly mutationError?: string
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/heartbeat/layout.tsx b/packages/tui/src/feature-plugins/positronic/heartbeat/layout.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/heartbeat/layout.tsx i/packages/tui/src/feature-plugins/positronic/heartbeat/layout.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..73aecbb0242f3224572d6fab5b57c48d6fb33a24
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/heartbeat/layout.tsx
++++ i/packages/tui/src/feature-plugins/positronic/heartbeat/layout.tsx
 @@ -0,0 +1,164 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -2890,11 +2890,11 @@ index 0000000000000000000000000000000000000000..73aecbb0242f3224572d6fab5b57c48d
 +      <Show when={notice()}><text fg="red">{notice()}</text></Show>
 +  </box>
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/heartbeat/presets.ts b/packages/tui/src/feature-plugins/positronic/heartbeat/presets.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/heartbeat/presets.ts i/packages/tui/src/feature-plugins/positronic/heartbeat/presets.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a55f9916c3deb2336b65e13b3ffe0dc60c59b7e6
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/heartbeat/presets.ts
++++ i/packages/tui/src/feature-plugins/positronic/heartbeat/presets.ts
 @@ -0,0 +1,31 @@
 +export const heartbeatPresets = [
 +  {
@@ -2927,11 +2927,11 @@ index 0000000000000000000000000000000000000000..a55f9916c3deb2336b65e13b3ffe0dc6
 +  if (everyMs % 1_000 === 0) return `${everyMs / 1_000}s`
 +  return `${everyMs}ms`
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/journal/actions.ts b/packages/tui/src/feature-plugins/positronic/journal/actions.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/journal/actions.ts i/packages/tui/src/feature-plugins/positronic/journal/actions.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..06beeefb58d6f4d5a59fc2620941c5d2a49ddb99
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/journal/actions.ts
++++ i/packages/tui/src/feature-plugins/positronic/journal/actions.ts
 @@ -0,0 +1,468 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Note } from "@positronic/journal/note"
@@ -3401,11 +3401,11 @@ index 0000000000000000000000000000000000000000..06beeefb58d6f4d5a59fc2620941c5d2
 +    },
 +  }
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/journal/api.ts b/packages/tui/src/feature-plugins/positronic/journal/api.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/journal/api.ts i/packages/tui/src/feature-plugins/positronic/journal/api.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f82e5872779fd7ebeeff0c7554479f211a636a4d
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/journal/api.ts
++++ i/packages/tui/src/feature-plugins/positronic/journal/api.ts
 @@ -0,0 +1,158 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +// Import schemas directly: the package entrypoint also exports server services.
@@ -3565,11 +3565,11 @@ index 0000000000000000000000000000000000000000..f82e5872779fd7ebeeff0c7554479f21
 +    })
 +  },
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/journal/form.tsx b/packages/tui/src/feature-plugins/positronic/journal/form.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/journal/form.tsx i/packages/tui/src/feature-plugins/positronic/journal/form.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..446c7aacf5bc2b465c31a9339890b18a9429eabe
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/journal/form.tsx
++++ i/packages/tui/src/feature-plugins/positronic/journal/form.tsx
 @@ -0,0 +1,85 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -3656,11 +3656,11 @@ index 0000000000000000000000000000000000000000..446c7aacf5bc2b465c31a9339890b18a
 +export function cycle(value: number, amount: number, length: number) {
 +  return (value + amount + length) % length
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/journal/inspection.ts b/packages/tui/src/feature-plugins/positronic/journal/inspection.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/journal/inspection.ts i/packages/tui/src/feature-plugins/positronic/journal/inspection.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1a208a9957ee70487fab330451d414105b74d8ee
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/journal/inspection.ts
++++ i/packages/tui/src/feature-plugins/positronic/journal/inspection.ts
 @@ -0,0 +1,167 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import type { Note } from "@positronic/journal/note"
@@ -3829,11 +3829,11 @@ index 0000000000000000000000000000000000000000..1a208a9957ee70487fab330451d41410
 +    },
 +  }
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/journal/move-panel.tsx b/packages/tui/src/feature-plugins/positronic/journal/move-panel.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/journal/move-panel.tsx i/packages/tui/src/feature-plugins/positronic/journal/move-panel.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..c4f04e47e8d35627d7103c57532b9acaf30f76f3
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/journal/move-panel.tsx
++++ i/packages/tui/src/feature-plugins/positronic/journal/move-panel.tsx
 @@ -0,0 +1,353 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { ScrollBoxRenderable } from "@opentui/core"
@@ -4188,11 +4188,11 @@ index 0000000000000000000000000000000000000000..c4f04e47e8d35627d7103c57532b9aca
 +  if (step.kind === "FlagReview") return "Flag for review; choose kind and confidence next"
 +  return "Archive; retain document and history"
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/journal/navigation.ts b/packages/tui/src/feature-plugins/positronic/journal/navigation.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/journal/navigation.ts i/packages/tui/src/feature-plugins/positronic/journal/navigation.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f90f2418d457a55e5c0a5b50978dbe19143348a9
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/journal/navigation.ts
++++ i/packages/tui/src/feature-plugins/positronic/journal/navigation.ts
 @@ -0,0 +1,263 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Note } from "@positronic/journal/note"
@@ -4457,11 +4457,11 @@ index 0000000000000000000000000000000000000000..f90f2418d457a55e5c0a5b50978dbe19
 +    hasPrevious: () => history().length > 1,
 +  }
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/journal/panels.tsx b/packages/tui/src/feature-plugins/positronic/journal/panels.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/journal/panels.tsx i/packages/tui/src/feature-plugins/positronic/journal/panels.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..e987d490437689709b0af7fb8f68d02cf0154766
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/journal/panels.tsx
++++ i/packages/tui/src/feature-plugins/positronic/journal/panels.tsx
 @@ -0,0 +1,418 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -4881,11 +4881,11 @@ index 0000000000000000000000000000000000000000..e987d490437689709b0af7fb8f68d02c
 +    </scrollbox>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/journal/presentation.ts b/packages/tui/src/feature-plugins/positronic/journal/presentation.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/journal/presentation.ts i/packages/tui/src/feature-plugins/positronic/journal/presentation.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1000dbb66f698f9225e00a8cfed7a3b79250d33f
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/journal/presentation.ts
++++ i/packages/tui/src/feature-plugins/positronic/journal/presentation.ts
 @@ -0,0 +1,78 @@
 +import type { Note } from "@positronic/journal/note"
 +import stripAnsi from "strip-ansi"
@@ -4965,11 +4965,11 @@ index 0000000000000000000000000000000000000000..1000dbb66f698f9225e00a8cfed7a3b7
 +    (value.available === false && value.state !== "unavailable" ? " Global Memory unavailable." : "") +
 +    (value.state === "unavailable" && value.retryable ? " Automatic retry remains scheduled." : "")
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/journal/reading.tsx b/packages/tui/src/feature-plugins/positronic/journal/reading.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/journal/reading.tsx i/packages/tui/src/feature-plugins/positronic/journal/reading.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..511a8d189c4e1fd9bbc84c320ac1cd89fd8e9edf
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/journal/reading.tsx
++++ i/packages/tui/src/feature-plugins/positronic/journal/reading.tsx
 @@ -0,0 +1,157 @@
 +/** @jsxImportSource @opentui/solid */
 +import { useRenderer } from "@opentui/solid"
@@ -5128,11 +5128,11 @@ index 0000000000000000000000000000000000000000..511a8d189c4e1fd9bbc84c320ac1cd89
 +    node.content = node.content.map((row) => row.map((cell) => (cell ? withoutLinks(cell) : cell)))
 +  node.getChildren().forEach(inertMarkdown)
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/journal/workspace.tsx b/packages/tui/src/feature-plugins/positronic/journal/workspace.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/journal/workspace.tsx i/packages/tui/src/feature-plugins/positronic/journal/workspace.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..85545e5880cfcc0e9b75e97010d65f8d4ffe877a
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/journal/workspace.tsx
++++ i/packages/tui/src/feature-plugins/positronic/journal/workspace.tsx
 @@ -0,0 +1,710 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -5844,11 +5844,11 @@ index 0000000000000000000000000000000000000000..85545e5880cfcc0e9b75e97010d65f8d
 +    </Frame>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/mcp/layout.tsx b/packages/tui/src/feature-plugins/positronic/mcp/layout.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/mcp/layout.tsx i/packages/tui/src/feature-plugins/positronic/mcp/layout.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..f63dec8ad6af947b948903ac94aae1feb076a04c
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/mcp/layout.tsx
++++ i/packages/tui/src/feature-plugins/positronic/mcp/layout.tsx
 @@ -0,0 +1,7 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -5857,11 +5857,11 @@ index 0000000000000000000000000000000000000000..f63dec8ad6af947b948903ac94aae1fe
 +export function McpLayout(props: { api: TuiPluginApi }) {
 +  return <McpManagedLayout api={props.api} />
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx b/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..b72472d2951a2bd83f2c8f630c990e7d2f29425b
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
++++ i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
 @@ -0,0 +1,1029 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -6892,11 +6892,11 @@ index 0000000000000000000000000000000000000000..b72472d2951a2bd83f2c8f630c990e7d
 +    </Frame>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts b/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts i/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e17d32ff5374e30e195fc51da1190ee0ff44bfe0
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts
++++ i/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts
 @@ -0,0 +1,105 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Paths } from "@positronic/projects"
@@ -7003,11 +7003,11 @@ index 0000000000000000000000000000000000000000..e17d32ff5374e30e195fc51da1190ee0
 +    return (await Bun.file(file).exists()) ? (await Bun.file(file).text()).trim() : undefined
 +  },
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/memory-navigator.tsx b/packages/tui/src/feature-plugins/positronic/memory-navigator.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/memory-navigator.tsx i/packages/tui/src/feature-plugins/positronic/memory-navigator.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..788ffd806b29871643fdec630bcba5e2aec44ef8
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/memory-navigator.tsx
++++ i/packages/tui/src/feature-plugins/positronic/memory-navigator.tsx
 @@ -0,0 +1,31 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPlugin } from "@opencode-ai/plugin/tui"
@@ -7040,11 +7040,11 @@ index 0000000000000000000000000000000000000000..788ffd806b29871643fdec630bcba5e2
 +}
 +const plugin: BuiltinTuiPlugin = { id: "internal:positronic-memory-explorer", tui }
 +export default plugin
-diff --git a/packages/tui/src/feature-plugins/positronic/memory/api.ts b/packages/tui/src/feature-plugins/positronic/memory/api.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/memory/api.ts i/packages/tui/src/feature-plugins/positronic/memory/api.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4df64fe0b74b2242c5dda6697cd212ff798d3ec0
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/memory/api.ts
++++ i/packages/tui/src/feature-plugins/positronic/memory/api.ts
 @@ -0,0 +1,62 @@
 +import type { MemoryEvidence } from "@positronic/memory-graphify/evidence"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -7108,11 +7108,11 @@ index 0000000000000000000000000000000000000000..4df64fe0b74b2242c5dda6697cd212ff
 +  adminArchive: (api: TuiPluginApi) =>
 +    request<{ archive: string; renamed: string[] }>(api, "memory/admin/archive", {}),
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/memory/detail.tsx b/packages/tui/src/feature-plugins/positronic/memory/detail.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/memory/detail.tsx i/packages/tui/src/feature-plugins/positronic/memory/detail.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..74a13b02a3db3bfae4785afeea4ac32d191cd0b0
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/memory/detail.tsx
++++ i/packages/tui/src/feature-plugins/positronic/memory/detail.tsx
 @@ -0,0 +1,150 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -7264,11 +7264,11 @@ index 0000000000000000000000000000000000000000..74a13b02a3db3bfae4785afeea4ac32d
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/memory/diagram.tsx b/packages/tui/src/feature-plugins/positronic/memory/diagram.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/memory/diagram.tsx i/packages/tui/src/feature-plugins/positronic/memory/diagram.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..9792b6aefc8a2ea6088709e9db5ea5a7b83bb6e2
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/memory/diagram.tsx
++++ i/packages/tui/src/feature-plugins/positronic/memory/diagram.tsx
 @@ -0,0 +1,42 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -7312,11 +7312,11 @@ index 0000000000000000000000000000000000000000..9792b6aefc8a2ea6088709e9db5ea5a7
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/memory/dialogs.tsx b/packages/tui/src/feature-plugins/positronic/memory/dialogs.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/memory/dialogs.tsx i/packages/tui/src/feature-plugins/positronic/memory/dialogs.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..1629390d6662d4284b3ec065193faf99f408be0f
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/memory/dialogs.tsx
++++ i/packages/tui/src/feature-plugins/positronic/memory/dialogs.tsx
 @@ -0,0 +1,87 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -7405,11 +7405,11 @@ index 0000000000000000000000000000000000000000..1629390d6662d4284b3ec065193faf99
 +    ),
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/memory/layout.ts b/packages/tui/src/feature-plugins/positronic/memory/layout.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/memory/layout.ts i/packages/tui/src/feature-plugins/positronic/memory/layout.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3e716dc845e1eb7752875b8305ae5b641a7aae46
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/memory/layout.ts
++++ i/packages/tui/src/feature-plugins/positronic/memory/layout.ts
 @@ -0,0 +1,69 @@
 +import type { MemoryNode, MemoryEdge } from "./types"
 +import { clip } from "./presentation"
@@ -7480,11 +7480,11 @@ index 0000000000000000000000000000000000000000..3e716dc845e1eb7752875b8305ae5b64
 +      incoming.some((edge) => outgoing.some((other) => other.targetID === edge.sourceID)),
 +  }
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/memory/presentation.ts b/packages/tui/src/feature-plugins/positronic/memory/presentation.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/memory/presentation.ts i/packages/tui/src/feature-plugins/positronic/memory/presentation.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..45f0fbc9cc9a338a344298b8eed8f4b55d3ac3d7
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/memory/presentation.ts
++++ i/packages/tui/src/feature-plugins/positronic/memory/presentation.ts
 @@ -0,0 +1,25 @@
 +import { clean } from "@positronic/memory-graphify/presentation"
 +
@@ -7511,11 +7511,11 @@ index 0000000000000000000000000000000000000000..45f0fbc9cc9a338a344298b8eed8f4b5
 +export function duration(ms: number) {
 +  return ms >= 60000 ? `${Math.ceil(ms / 60000)} min` : `${Math.ceil(ms / 1000)} sec`
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/memory/projects.tsx b/packages/tui/src/feature-plugins/positronic/memory/projects.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/memory/projects.tsx i/packages/tui/src/feature-plugins/positronic/memory/projects.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..245cf4978ae0cc547803f7a91d066b064d906c99
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/memory/projects.tsx
++++ i/packages/tui/src/feature-plugins/positronic/memory/projects.tsx
 @@ -0,0 +1,91 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -7608,11 +7608,11 @@ index 0000000000000000000000000000000000000000..245cf4978ae0cc547803f7a91d066b06
 +    ),
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/memory/requests.ts b/packages/tui/src/feature-plugins/positronic/memory/requests.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/memory/requests.ts i/packages/tui/src/feature-plugins/positronic/memory/requests.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ae73476ab21ae12bf3aa8766f4c1cf7062b243dd
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/memory/requests.ts
++++ i/packages/tui/src/feature-plugins/positronic/memory/requests.ts
 @@ -0,0 +1,11 @@
 +/** Share an outstanding read; release it on both success and failure. */
 +export function singleFlight<T>(read: () => Promise<T>) {
@@ -7625,11 +7625,11 @@ index 0000000000000000000000000000000000000000..ae73476ab21ae12bf3aa8766f4c1cf70
 +    return pending
 +  }
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/memory/types.ts b/packages/tui/src/feature-plugins/positronic/memory/types.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/memory/types.ts i/packages/tui/src/feature-plugins/positronic/memory/types.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..9c34960c2b72587df1dda0afc94fa021f23e03d9
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/memory/types.ts
++++ i/packages/tui/src/feature-plugins/positronic/memory/types.ts
 @@ -0,0 +1,27 @@
 +import type { MemoryEdge } from "@positronic/memory-graphify/schema"
 +import type { MemoryEvidence } from "@positronic/memory-graphify/evidence"
@@ -7658,11 +7658,11 @@ index 0000000000000000000000000000000000000000..9c34960c2b72587df1dda0afc94fa021
 +  readonly revision: string
 +  readonly nextCursor?: string
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/memory/workspace.tsx b/packages/tui/src/feature-plugins/positronic/memory/workspace.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/memory/workspace.tsx i/packages/tui/src/feature-plugins/positronic/memory/workspace.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..b191e7f5021c47dc77d8109700863737f6d02cb0
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/memory/workspace.tsx
++++ i/packages/tui/src/feature-plugins/positronic/memory/workspace.tsx
 @@ -0,0 +1,1037 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { MemoryEvidence } from "@positronic/memory-graphify/evidence"
@@ -8701,11 +8701,11 @@ index 0000000000000000000000000000000000000000..b191e7f5021c47dc77d8109700863737
 +          : error.message
 +  return `${explanation}${error.code ? ` · ${error.code}` : ""}${error.reason ? ` · ${error.reason}` : ""}`
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx b/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..17e1dd22ab55deabde7c9b669f600796e6ace961
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx
 @@ -0,0 +1,93 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import type { BoxRenderable } from "@opentui/core"
@@ -8800,11 +8800,11 @@ index 0000000000000000000000000000000000000000..17e1dd22ab55deabde7c9b669f600796
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/project-indicator/format.ts b/packages/tui/src/feature-plugins/positronic/project-indicator/format.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/format.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/format.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..62d243fcd914b459f4d6a2f17f35f263c0fd4431
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/project-indicator/format.ts
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/format.ts
 @@ -0,0 +1,17 @@
 +import { abbreviateHome } from "../../../runtime"
 +import { clip } from "../memory/presentation"
@@ -8823,11 +8823,11 @@ index 0000000000000000000000000000000000000000..62d243fcd914b459f4d6a2f17f35f263
 +  const branch = safeStats(project).branch
 +  return fit(abbreviateHome(project.projectRoot, home) + (branch ? `:${branch}` : ""), Infinity)
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx b/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..6a42720d8019d8394cb70505fec27b6ed7c459ef
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx
 @@ -0,0 +1,111 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import type { BoxRenderable } from "@opentui/core"
@@ -8940,11 +8940,11 @@ index 0000000000000000000000000000000000000000..6a42720d8019d8394cb70505fec27b6e
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts b/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..36c4272d7825c8841e3438bc15e5c2df2b0886d1
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
 @@ -0,0 +1,33 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createComponent } from "solid-js"
@@ -8979,11 +8979,11 @@ index 0000000000000000000000000000000000000000..36c4272d7825c8841e3438bc15e5c2df
 +  })
 +  return indicator.refresh
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx b/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..61ecdeb8d68105743cc45294f19ffd5917b3e377
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx
 @@ -0,0 +1,54 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import type { BoxRenderable } from "@opentui/core"
@@ -9039,11 +9039,11 @@ index 0000000000000000000000000000000000000000..61ecdeb8d68105743cc45294f19ffd59
 +    </Show>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts b/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666a3ee33b4
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
 @@ -0,0 +1,165 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Option, Schema } from "effect"
@@ -9210,11 +9210,11 @@ index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666
 +    return { state, refresh, dispose }
 +  })
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx b/packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..884bd8bcae4db814130b4db516f42a6941c01468
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx
 @@ -0,0 +1,12 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +
@@ -9228,12 +9228,12 @@ index 0000000000000000000000000000000000000000..884bd8bcae4db814130b4db516f42a69
 +    </>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/bindings.ts b/packages/tui/src/feature-plugins/positronic/projects/bindings.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/bindings.ts i/packages/tui/src/feature-plugins/positronic/projects/bindings.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ba4c9a7ab37a636198a0fcb9e5efbe4d4fef9ea0
+index 0000000000000000000000000000000000000000..ae6cd340ea783c19d93251d11d7ea77feafa6e46
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/bindings.ts
-@@ -0,0 +1,148 @@
++++ i/packages/tui/src/feature-plugins/positronic/projects/bindings.ts
+@@ -0,0 +1,151 @@
 +import type { Accessor } from "solid-js"
 +import { useBindings } from "../../../keymap"
 +import type { Mode } from "./types"
@@ -9267,6 +9267,7 @@ index 0000000000000000000000000000000000000000..ba4c9a7ab37a636198a0fcb9e5efbe4d
 +  | "tab2"
 +  | "tab3"
 +  | "tab4"
++  | "tab5"
 +
 +export type ProjectsBindingActions = Record<ProjectsBindingAction, () => void>
 +
@@ -9322,6 +9323,8 @@ index 0000000000000000000000000000000000000000..ba4c9a7ab37a636198a0fcb9e5efbe4d
 +    { key: "2", action: "tab2", desc: "Show policy.json" },
 +    { key: "3", action: "tab3", desc: "Show journal" },
 +    { key: "4", action: "tab4", desc: "Show metadata" },
++    { key: "5", action: "tab5", desc: "Show project capabilities" },
++    { key: "r", action: "refresh", desc: "Refresh project capabilities" },
 +    { key: "e", action: "edit", desc: "Edit current tab" },
 +    { key: "h,escape", action: "collapse", desc: "Back to detail" },
 +    { key: "q", action: "closeRoute", desc: "Close Projects Navigator" },
@@ -9382,11 +9385,11 @@ index 0000000000000000000000000000000000000000..ba4c9a7ab37a636198a0fcb9e5efbe4d
 +    }
 +  })
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/browse.tsx b/packages/tui/src/feature-plugins/positronic/projects/browse.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/browse.tsx i/packages/tui/src/feature-plugins/positronic/projects/browse.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..09144f4b93b0b213346a492393161dcd0ffe589b
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/browse.tsx
++++ i/packages/tui/src/feature-plugins/positronic/projects/browse.tsx
 @@ -0,0 +1,223 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -9611,11 +9614,11 @@ index 0000000000000000000000000000000000000000..09144f4b93b0b213346a492393161dcd
 +  if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)}h ago`
 +  return `${Math.floor(elapsed / 86_400_000)}d ago`
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/chrome.tsx b/packages/tui/src/feature-plugins/positronic/projects/chrome.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/chrome.tsx i/packages/tui/src/feature-plugins/positronic/projects/chrome.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..7169338076b83c607f02e951830f265e6ab7063a
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/chrome.tsx
++++ i/packages/tui/src/feature-plugins/positronic/projects/chrome.tsx
 @@ -0,0 +1,185 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { RGBA } from "@opentui/core"
@@ -9802,11 +9805,11 @@ index 0000000000000000000000000000000000000000..7169338076b83c607f02e951830f265e
 +    </text>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/confirm.tsx b/packages/tui/src/feature-plugins/positronic/projects/confirm.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/confirm.tsx i/packages/tui/src/feature-plugins/positronic/projects/confirm.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..9062765691236f2555f0da2496827e963a2db661
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/confirm.tsx
++++ i/packages/tui/src/feature-plugins/positronic/projects/confirm.tsx
 @@ -0,0 +1,296 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -10104,11 +10107,11 @@ index 0000000000000000000000000000000000000000..9062765691236f2555f0da2496827e96
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/detail.tsx b/packages/tui/src/feature-plugins/positronic/projects/detail.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/detail.tsx i/packages/tui/src/feature-plugins/positronic/projects/detail.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..ac3dd1adf889f36b6316b54fe2bf4cd61258da8e
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/detail.tsx
++++ i/packages/tui/src/feature-plugins/positronic/projects/detail.tsx
 @@ -0,0 +1,268 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -10378,11 +10381,11 @@ index 0000000000000000000000000000000000000000..ac3dd1adf889f36b6316b54fe2bf4cd6
 +  const days = Math.floor(hours / 24)
 +  return `${days}d ago`
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/edit.tsx b/packages/tui/src/feature-plugins/positronic/projects/edit.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/edit.tsx i/packages/tui/src/feature-plugins/positronic/projects/edit.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..4a1004e8c7c8c52454c3aa015eb9c1c68d5cc22e
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/edit.tsx
++++ i/packages/tui/src/feature-plugins/positronic/projects/edit.tsx
 @@ -0,0 +1,187 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -10571,11 +10574,11 @@ index 0000000000000000000000000000000000000000..4a1004e8c7c8c52454c3aa015eb9c1c6
 +    filename: input.filename,
 +  })
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/filter.tsx b/packages/tui/src/feature-plugins/positronic/projects/filter.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/filter.tsx i/packages/tui/src/feature-plugins/positronic/projects/filter.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..92b51180bc9cb5fb973053302d597121801d59f3
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/filter.tsx
++++ i/packages/tui/src/feature-plugins/positronic/projects/filter.tsx
 @@ -0,0 +1,67 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -10644,11 +10647,11 @@ index 0000000000000000000000000000000000000000..92b51180bc9cb5fb973053302d597121
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/frame.tsx b/packages/tui/src/feature-plugins/positronic/projects/frame.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/frame.tsx i/packages/tui/src/feature-plugins/positronic/projects/frame.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..c72d5b75b120a60a4463356f1132f6931e059b7f
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/frame.tsx
++++ i/packages/tui/src/feature-plugins/positronic/projects/frame.tsx
 @@ -0,0 +1,129 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi, TuiRouteCurrent } from "@opencode-ai/plugin/tui"
@@ -10779,12 +10782,12 @@ index 0000000000000000000000000000000000000000..c72d5b75b120a60a4463356f1132f693
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/layout.tsx b/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/layout.tsx i/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..7b424204d154ecc440089ae0b30d6ac1b7b4675b
+index 0000000000000000000000000000000000000000..ae4ed4aecc14958efa1e224f917daf46b1fc109b
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
-@@ -0,0 +1,1097 @@
++++ i/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
+@@ -0,0 +1,1159 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -10804,6 +10807,7 @@ index 0000000000000000000000000000000000000000..7b424204d154ecc440089ae0b30d6ac1
 +import type {
 +  FileResponse,
 +  JournalResponse,
++  ProjectCapabilitiesResponse,
 +  Mode,
 +  ProjectListItem,
 +  ProjectsResponse,
@@ -10863,6 +10867,22 @@ index 0000000000000000000000000000000000000000..7b424204d154ecc440089ae0b30d6ac1
 +    }
 +    throw error
 +  }
++  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
++  return (await response.json()) as FileResponse
++}
++
++async function updateProjectMetadata(
++  api: TuiPluginApi,
++  projectKey: string,
++  metadata: Record<string, unknown>,
++  expectedMtime: number,
++): Promise<FileResponse> {
++  const response = await api.request(`/experimental/positronic/projects/${encodeURIComponent(projectKey)}/metadata`, {
++    method: "POST",
++    headers: { "content-type": "application/json" },
++    body: JSON.stringify({ metadata, expectedMtime }),
++  })
++  if (response.status === 409) throw new Error("project metadata changed concurrently; refresh and retry")
 +  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
 +  return (await response.json()) as FileResponse
 +}
@@ -10942,6 +10962,18 @@ index 0000000000000000000000000000000000000000..7b424204d154ecc440089ae0b30d6ac1
 +  const [metadataFile, { refetch: refetchMetadata }] = createResource(
 +    () => selectedKey(),
 +    (key) => (key ? settle(readProjectFile(props.api, key, ".positronic/project.json")) : undefined),
++  )
++  const [capabilities, { refetch: refetchCapabilities }] = createResource(
++    () => selectedKey(),
++    (key) =>
++      key
++        ? settle(
++            request<ProjectCapabilitiesResponse>(
++              props.api,
++              `/experimental/positronic/projects/${encodeURIComponent(key)}/capabilities`,
++            ),
++          )
++        : undefined,
 +  )
 +  const [showHidden, setShowHidden] = createSignal(false)
 +  const [showIgnored, setShowIgnored] = createSignal(false)
@@ -11195,17 +11227,33 @@ index 0000000000000000000000000000000000000000..7b424204d154ecc440089ae0b30d6ac1
 +      return
 +    }
 +    try {
-+      await writeProjectFile(props.api, projectKey, {
-+        path: relpath,
-+        content: result.value,
-+        expectedMtime: original.mtime,
-+      })
++      if (target === "metadata") {
++        const draft: unknown = JSON.parse(result.value)
++        if (typeof draft !== "object" || draft === null || Array.isArray(draft))
++          throw new Error("project.json must be a JSON object")
++        const value = draft as Record<string, unknown>
++        await updateProjectMetadata(
++          props.api,
++          projectKey,
++          Object.fromEntries(["displayName", "description", "operations"].flatMap((key) =>
++            Object.hasOwn(value, key) ? [[key, value[key]]] : [],
++          )),
++          original.mtime,
++        )
++      } else {
++        await writeProjectFile(props.api, projectKey, {
++          path: relpath,
++          content: result.value,
++          expectedMtime: original.mtime,
++        })
++      }
 +      const refreshed = await Promise.all([
 +        refetch(),
 +        refetchTree(),
 +        refetchInstructions(),
 +        refetchPolicy(),
 +        refetchMetadata(),
++        refetchCapabilities(),
 +      ])
 +      const failed = refreshed.find((result) => result?.error)
 +      if (failed?.error) throw new Error(`unable to refresh: ${failed.error}`)
@@ -11455,6 +11503,15 @@ index 0000000000000000000000000000000000000000..7b424204d154ecc440089ae0b30d6ac1
 +    },
 +    create: showCreateHint,
 +    refresh: () => {
++      if (mode() === "tabs") {
++        if (activeTab() === "capabilities") void refetchCapabilities()
++        else if (activeTab() === "project.json") void refetchMetadata()
++        else if (activeTab() === "policy.json") void refetchPolicy()
++        else if (activeTab() === "PROJECT.md") void refetchInstructions()
++        else void refetchJournal()
++        setHint(undefined)
++        return
++      }
 +      if (isTreeFocused()) {
 +        refreshTree()
 +        setHint(undefined)
@@ -11521,6 +11578,10 @@ index 0000000000000000000000000000000000000000..7b424204d154ecc440089ae0b30d6ac1
 +    tab4: () => {
 +      setMode("tabs")
 +      setActiveTab("project.json")
++    },
++    tab5: () => {
++      setMode("tabs")
++      setActiveTab("capabilities")
 +    },
 +    tab3: () => {
 +      setMode("tabs")
@@ -11796,6 +11857,10 @@ index 0000000000000000000000000000000000000000..7b424204d154ecc440089ae0b30d6ac1
 +                metadataContent={metadataFile()?.value?.content}
 +                metadataLoading={metadataFile.loading}
 +                metadataError={metadataFile()?.error}
++                capabilities={capabilities()?.value}
++                capabilitiesLoading={capabilities.loading}
++                capabilitiesError={capabilities()?.error}
++                onCapabilitiesRetry={() => void refetchCapabilities()}
 +                policyContent={policyFile()?.value?.content}
 +                policyLoading={policyFile.loading}
 +                policyError={policyFile()?.error}
@@ -11882,11 +11947,11 @@ index 0000000000000000000000000000000000000000..7b424204d154ecc440089ae0b30d6ac1
 +  if (error instanceof Error) return error.message
 +  return String(error)
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/loading.tsx b/packages/tui/src/feature-plugins/positronic/projects/loading.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/loading.tsx i/packages/tui/src/feature-plugins/positronic/projects/loading.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..09aae214f574a6ae2ed77e712332d8755e830634
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/loading.tsx
++++ i/packages/tui/src/feature-plugins/positronic/projects/loading.tsx
 @@ -0,0 +1,73 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -11961,24 +12026,24 @@ index 0000000000000000000000000000000000000000..09aae214f574a6ae2ed77e712332d875
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx b/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx i/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..aebc5be6371b6a9374d8001482f41113c738f009
+index 0000000000000000000000000000000000000000..5e24ddca5a25d0cb2e0b69c22d7882ed10a55790
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx
-@@ -0,0 +1,224 @@
++++ i/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx
+@@ -0,0 +1,322 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { SyntaxStyle, TextAttributes } from "@opentui/core"
 +import { For, Match, Show, Switch } from "solid-js"
-+import type { JournalResponse, ProjectSummary } from "./types"
++import type { JournalResponse, ProjectCapabilitiesResponse, ProjectSummary } from "./types"
 +import { Loading, ErrorView } from "./loading"
 +
 +// A neutral syntax style is enough for the right-pane previews; the
 +// markdown / code blocks never overlap with the editor buffer.
 +const NEUTRAL_SYNTAX = SyntaxStyle.create()
 +
-+export const PROJECT_TABS = ["PROJECT.md", "policy.json", "journal", "project.json"] as const
++export const PROJECT_TABS = ["PROJECT.md", "policy.json", "journal", "project.json", "capabilities"] as const
 +export type ProjectTab = (typeof PROJECT_TABS)[number]
 +
 +export type ProjectTabsProps = {
@@ -11997,6 +12062,10 @@ index 0000000000000000000000000000000000000000..aebc5be6371b6a9374d8001482f41113
 +  metadataContent?: string
 +  metadataLoading?: boolean
 +  metadataError?: string
++  capabilities?: ProjectCapabilitiesResponse
++  capabilitiesLoading?: boolean
++  capabilitiesError?: string
++  onCapabilitiesRetry?: () => void
 +  policyContent?: string
 +  policyLoading?: boolean
 +  policyError?: string
@@ -12066,7 +12135,7 @@ index 0000000000000000000000000000000000000000..aebc5be6371b6a9374d8001482f41113
 +          </Match>
 +          <Match when={props.active === "project.json"}>
 +            <text fg={props.api.theme.current.textMuted}>
-+              Edit displayName and description; other fields are preserved.
++              Edit display metadata and bounded image/server hints; host verifies every path and association.
 +            </text>
 +            <Switch>
 +              <Match when={props.metadataError !== undefined}>
@@ -12089,13 +12158,107 @@ index 0000000000000000000000000000000000000000..aebc5be6371b6a9374d8001482f41113
 +              onRetry={props.onJournalRetry}
 +            />
 +          </Match>
++          <Match when={props.active === "capabilities"}>
++            <CapabilitiesTab
++              api={props.api}
++              value={props.capabilities}
++              pending={props.capabilitiesLoading}
++              error={props.capabilitiesError}
++              onRetry={props.onCapabilitiesRetry}
++            />
++          </Match>
 +        </Switch>
 +      </box>
 +      <text data-testid="project-tabs-footer" flexShrink={0} fg={props.api.theme.current.textMuted} paddingTop={1}>
-+        e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata
++        e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata · 5 capabilities · r refresh
 +      </text>
 +    </box>
 +  )
++}
++
++function CapabilitiesTab(props: {
++  api: TuiPluginApi
++  value?: ProjectCapabilitiesResponse
++  pending?: boolean
++  error?: string
++  onRetry?: () => void
++}) {
++  if (props.error !== undefined)
++    return <ErrorView api={props.api} error={props.error} label="capabilities" retry={props.onRetry} />
++  if (props.pending || !props.value) return <Loading api={props.api} label="capabilities" />
++  return (
++    <box flexGrow={1} minHeight={0} flexDirection="column" paddingLeft={1} paddingRight={1}>
++      <text fg={props.api.theme.current.primary}>
++        {props.value.project.name} · {props.value.project.registered ? "registered" : "unresolved"} · observed {props.value.observedAt}
++      </text>
++      <text fg={props.api.theme.current.textMuted}>
++        Host/project policy view. Session rules and agent permissions are rechecked when a native tool is invoked.
++      </text>
++      <text fg={props.api.theme.current.primary}>VCS · {props.value.vcs.state}{props.value.vcs.code ? ` (${props.value.vcs.code})` : ""}</text>
++      <For each={props.value.vcs.repositories}>
++        {(repository) => (
++          <box flexDirection="column" paddingLeft={2}>
++            <text>{repository.repository}</text>
++            <For each={repository.refs}>
++              {(ref) => <text fg={props.api.theme.current.textMuted}>{ref.ref} · status {ref.status} · publish {ref.publish}</text>}
++            </For>
++            <Show when={repository.truncated}><text fg={props.api.theme.current.textMuted}>Refs truncated.</text></Show>
++          </box>
++        )}
++      </For>
++      <For each={props.value.vcs.projectDiagnostics}>
++        {(diagnostic) => (
++          <box flexDirection="column" paddingLeft={2}>
++            <text>VCS diagnosis · {diagnostic.state}{diagnostic.githubOwner ? ` · GitHub owner ${diagnostic.githubOwner}` : ""}</text>
++            <text fg={props.api.theme.current.textMuted}>{vcsAction(diagnostic.state)}</text>
++            <Show when={diagnostic.authenticationProfile}>
++              <text fg={props.api.theme.current.textMuted}>
++                Authentication profile {diagnostic.authenticationProfile} · revision {diagnostic.authenticationRevision ?? "unknown"}
++              </text>
++            </Show>
++          </box>
++        )}
++      </For>
++      <Show when={props.value.vcs.truncated}><text fg={props.api.theme.current.textMuted}>Repositories truncated.</text></Show>
++      <text fg={props.api.theme.current.primary}>Images · {props.value.images.state}{props.value.images.code ? ` (${props.value.images.code})` : ""}</text>
++      <For each={props.value.images.recipes}>
++        {(recipe) => (
++          <box flexDirection="column" paddingLeft={2}>
++            <text>{recipe.recipe} · build {recipe.buildAvailable ? recipe.build : "not applicable"} · scan {recipe.scan}</text>
++            <Show when={recipe.buildIssue}>
++              <text fg={props.api.theme.current.textMuted}>Build input: {recipe.buildIssue}</text>
++            </Show>
++            <text fg={props.api.theme.current.textMuted}>
++              gate {Array.isArray(recipe.scanGate) ? recipe.scanGate.join(", ") || "report-only" : recipe.scanGate}
++            </text>
++            <text fg={props.api.theme.current.textMuted}>
++              managed association {recipe.association?.state ?? "not reported"}{recipe.association?.serverId ? ` · ${recipe.association.serverId}` : ""}
++            </text>
++            <text fg={props.api.theme.current.textMuted}>authorize {recipe.authorize} · remove {recipe.remove}</text>
++          </box>
++        )}
++      </For>
++      <Show when={props.value.images.truncated}><text fg={props.api.theme.current.textMuted}>Recipes truncated.</text></Show>
++      <Show when={props.value.vcs.repositories.length === 0 && props.value.vcs.state === "available"}>
++        <text fg={props.api.theme.current.textMuted}>No VCS target is announced; see the diagnosis above for the registration or authentication requirement.</text>
++      </Show>
++      <Show when={props.value.images.recipes.length === 0 && props.value.images.state === "available"}>
++        <text fg={props.api.theme.current.textMuted}>No image recipe is announced; host defaults or build inputs may be unavailable.</text>
++      </Show>
++    </box>
++  )
++}
++
++function vcsAction(state: ProjectCapabilitiesResponse["vcs"]["projectDiagnostics"][number]["state"]) {
++  if (state === "granted") return "Host VCS grant resolved for this project."
++  if (state === "static-override") return "A static host repository policy owns this project; change that policy through the host administration channel."
++  if (state === "no-git") return "Initialize or repair Git in the project, then refresh."
++  if (state === "no-remote") return "Add remote.origin.url, then refresh."
++  if (state === "unsupported-remote") return "The remote format is unsupported by the configured authentication method; ask the host operator to review it."
++  if (state === "owner-profile-missing") return "No host identity profile is mapped for this GitHub owner; ask the host operator to configure one."
++  if (state === "authentication-incompatible") return "The selected host identity profile does not support this remote; ask the host operator to review the profile mapping."
++  if (state === "no-refs") return "Create a local branch before requesting VCS publication."
++  return "The host could not resolve a valid repository grant; ask the host operator to inspect the VCS policy."
 +}
 +
 +function ProjectMarkdown(props: {
@@ -12191,11 +12354,11 @@ index 0000000000000000000000000000000000000000..aebc5be6371b6a9374d8001482f41113
 +  if (trust === "default") return [".env", ".env.*"]
 +  return []
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/tree.tsx b/packages/tui/src/feature-plugins/positronic/projects/tree.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/tree.tsx i/packages/tui/src/feature-plugins/positronic/projects/tree.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..55b145e85be7db2b5fd3b1a994ded48bd192889a
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/tree.tsx
++++ i/packages/tui/src/feature-plugins/positronic/projects/tree.tsx
 @@ -0,0 +1,305 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -12502,11 +12665,11 @@ index 0000000000000000000000000000000000000000..55b145e85be7db2b5fd3b1a994ded48b
 +  if (!prev) return false
 +  return prev.size !== node.size || prev.mtime !== node.mtime
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/trust.ts b/packages/tui/src/feature-plugins/positronic/projects/trust.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/trust.ts i/packages/tui/src/feature-plugins/positronic/projects/trust.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4fb16f4c4bf7e8c15cb645cb0be59859d64b478b
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/trust.ts
++++ i/packages/tui/src/feature-plugins/positronic/projects/trust.ts
 @@ -0,0 +1,83 @@
 +/**
 + * Trust-gating UX rules for the Projects Navigator. The TUI uses these
@@ -12591,12 +12754,12 @@ index 0000000000000000000000000000000000000000..4fb16f4c4bf7e8c15cb645cb0be59859
 +      return "blocked (trust-gated)"
 +  }
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/projects/types.ts b/packages/tui/src/feature-plugins/positronic/projects/types.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/projects/types.ts i/packages/tui/src/feature-plugins/positronic/projects/types.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d1a878b5e29ef5fb21778000d4494b3effea7ebe
+index 0000000000000000000000000000000000000000..d52b53dd6026869bbdb20c4a6298afc3655be6b4
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/projects/types.ts
-@@ -0,0 +1,101 @@
++++ i/packages/tui/src/feature-plugins/positronic/projects/types.ts
+@@ -0,0 +1,142 @@
 +export type ProjectStats = {
 +  lastActivityAt?: number
 +  entryCount?: number
@@ -12680,6 +12843,47 @@ index 0000000000000000000000000000000000000000..d1a878b5e29ef5fb21778000d4494b3e
 +  mtime: number
 +}
 +
++export type ProjectCapabilitiesResponse = {
++  project: { name: string; projectKey: string; registered: boolean }
++  observedAt: string
++  vcs: {
++    state: "available" | "unconfigured" | "unavailable" | "incompatible"
++    observedAt: string
++    code?: string
++    repositories: {
++      repository: string
++      refs: { ref: string; status: "allow" | "ask" | "deny"; publish: "allow" | "ask" | "deny" }[]
++      truncated: boolean
++    }[]
++    projectDiagnostics: {
++      state: "granted" | "static-override" | "no-git" | "no-remote" | "unsupported-remote" | "owner-profile-missing" | "authentication-incompatible" | "no-refs" | "invalid-repository"
++      githubOwner?: string
++      authenticationProfile?: string
++      authenticationRevision?: string
++    }[]
++    truncated: boolean
++  }
++  images: {
++    state: "available" | "unconfigured" | "unavailable" | "incompatible"
++    observedAt: string
++    code?: string
++    recipes: {
++      recipe: string
++      serverId?: string
++      association?: { state: "verified" | "unverified" | "not-configured"; serverId?: string }
++      buildAvailable: boolean
++      buildIssue?: "context-unavailable" | "dockerfile-unavailable" | "dockerignore-unavailable" | "dockerfile-outside-context"
++      scanGate: string | string[]
++      build: "allow" | "ask" | "deny"
++      scan: "allow" | "ask" | "deny"
++      authorize: "allow" | "ask" | "deny"
++      remove: "allow" | "ask" | "deny"
++    }[]
++    truncated: boolean
++  }
++  sessionAuthorization: "rechecked-at-tool-call"
++}
++
 +export type WriteFileRequest = {
 +  path: string
 +  content: string
@@ -12698,11 +12902,11 @@ index 0000000000000000000000000000000000000000..d1a878b5e29ef5fb21778000d4494b3e
 +  | "journal"
 +  | "loading"
 +  | "error"
-diff --git a/packages/tui/src/feature-plugins/positronic/routes.tsx b/packages/tui/src/feature-plugins/positronic/routes.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/routes.tsx i/packages/tui/src/feature-plugins/positronic/routes.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..984dee83e35d097aa63b25b11510ada0873cc203
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/routes.tsx
++++ i/packages/tui/src/feature-plugins/positronic/routes.tsx
 @@ -0,0 +1,151 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -12855,11 +13059,11 @@ index 0000000000000000000000000000000000000000..984dee83e35d097aa63b25b11510ada0
 +const plugin: BuiltinTuiPlugin = { id: "internal:positronic-routes", tui }
 +
 +export default plugin
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/api.ts b/packages/tui/src/feature-plugins/positronic/schedules/api.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/api.ts i/packages/tui/src/feature-plugins/positronic/schedules/api.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b3b721ee43f42bae60f0004f8f64ec4594210e32
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/api.ts
++++ i/packages/tui/src/feature-plugins/positronic/schedules/api.ts
 @@ -0,0 +1,44 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import type { ScheduleRead, ScheduleRun, ScheduleSummary } from "./types"
@@ -12905,11 +13109,11 @@ index 0000000000000000000000000000000000000000..b3b721ee43f42bae60f0004f8f64ec45
 +  retry: (api: TuiPluginApi, name: string, runID: string, confirmPossibleDuplicate = false) =>
 +    request<{ run: ScheduleRun }>(api, `${item(name)}/runs/${encodeURIComponent(runID)}/retry`, json("POST", { confirmPossibleDuplicate })),
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/bindings.ts b/packages/tui/src/feature-plugins/positronic/schedules/bindings.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/bindings.ts i/packages/tui/src/feature-plugins/positronic/schedules/bindings.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d8224ba38fbab8fe6eca2fd12abd81bf9b14e020
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/bindings.ts
++++ i/packages/tui/src/feature-plugins/positronic/schedules/bindings.ts
 @@ -0,0 +1,63 @@
 +import type { Accessor } from "solid-js"
 +import { useBindings } from "../../../keymap"
@@ -12974,11 +13178,11 @@ index 0000000000000000000000000000000000000000..d8224ba38fbab8fe6eca2fd12abd81bf
 +    bindings: scheduleBindings(mode(), tab()),
 +  }))
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/browse.tsx b/packages/tui/src/feature-plugins/positronic/schedules/browse.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/browse.tsx i/packages/tui/src/feature-plugins/positronic/schedules/browse.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..f429ddac5cea4f1a131c9e0b3b703d9caba86feb
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/browse.tsx
++++ i/packages/tui/src/feature-plugins/positronic/schedules/browse.tsx
 @@ -0,0 +1,60 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -13040,11 +13244,11 @@ index 0000000000000000000000000000000000000000..f429ddac5cea4f1a131c9e0b3b703d9c
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/confirm-delete.tsx b/packages/tui/src/feature-plugins/positronic/schedules/confirm-delete.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/confirm-delete.tsx i/packages/tui/src/feature-plugins/positronic/schedules/confirm-delete.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..46e1ad735bfc412a7628dfdfd11c142b57cc5eb9
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/confirm-delete.tsx
++++ i/packages/tui/src/feature-plugins/positronic/schedules/confirm-delete.tsx
 @@ -0,0 +1,122 @@
 +/** @jsxImportSource @opentui/solid */
 +import { TextAttributes, type RGBA } from "@opentui/core"
@@ -13169,11 +13373,11 @@ index 0000000000000000000000000000000000000000..46e1ad735bfc412a7628dfdfd11c142b
 +  )
 +}
 \ No newline at end of file
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/confirm.tsx b/packages/tui/src/feature-plugins/positronic/schedules/confirm.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/confirm.tsx i/packages/tui/src/feature-plugins/positronic/schedules/confirm.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..e45bbcba4428fc51839e04284c72caa8a9d096cb
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/confirm.tsx
++++ i/packages/tui/src/feature-plugins/positronic/schedules/confirm.tsx
 @@ -0,0 +1,24 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -13199,11 +13403,11 @@ index 0000000000000000000000000000000000000000..e45bbcba4428fc51839e04284c72caa8
 +    ),
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx b/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx i/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..61b455822ffcaa8fb80a752fef31c0c809d594fa
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx
++++ i/packages/tui/src/feature-plugins/positronic/schedules/detail.tsx
 @@ -0,0 +1,110 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -13315,11 +13519,11 @@ index 0000000000000000000000000000000000000000..61b455822ffcaa8fb80a752fef31c0c8
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/edit.ts b/packages/tui/src/feature-plugins/positronic/schedules/edit.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/edit.ts i/packages/tui/src/feature-plugins/positronic/schedules/edit.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4b456bb5c349b9943b9970189111be2680b6d60d
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/edit.ts
++++ i/packages/tui/src/feature-plugins/positronic/schedules/edit.ts
 @@ -0,0 +1,6 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { openEditor } from "../../../editor"
@@ -13327,11 +13531,11 @@ index 0000000000000000000000000000000000000000..4b456bb5c349b9943b9970189111be26
 +export function editSchedulePrompt(api: TuiPluginApi, name: string, prompt: string) {
 +  return openEditor({ renderer: api.renderer, value: prompt, extension: "md", filename: `${name || "schedule"}.md` })
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/grants-view.tsx b/packages/tui/src/feature-plugins/positronic/schedules/grants-view.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/grants-view.tsx i/packages/tui/src/feature-plugins/positronic/schedules/grants-view.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..b008da7f0d3bdeb4e73a237ad7899a571f0e63a4
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/grants-view.tsx
++++ i/packages/tui/src/feature-plugins/positronic/schedules/grants-view.tsx
 @@ -0,0 +1,83 @@
 +/** @jsxImportSource @opentui/solid */
 +import { TextAttributes } from "@opentui/core"
@@ -13416,11 +13620,11 @@ index 0000000000000000000000000000000000000000..b008da7f0d3bdeb4e73a237ad7899a57
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/layout.tsx b/packages/tui/src/feature-plugins/positronic/schedules/layout.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/layout.tsx i/packages/tui/src/feature-plugins/positronic/schedules/layout.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..dbe4e20235b19b4d5d7c57c73fdd78ba564cab62
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/layout.tsx
++++ i/packages/tui/src/feature-plugins/positronic/schedules/layout.tsx
 @@ -0,0 +1,410 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -13832,11 +14036,11 @@ index 0000000000000000000000000000000000000000..dbe4e20235b19b4d5d7c57c73fdd78ba
 +    </Frame>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/presentation.ts b/packages/tui/src/feature-plugins/positronic/schedules/presentation.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/presentation.ts i/packages/tui/src/feature-plugins/positronic/schedules/presentation.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7d6ae6be6c24f212730669da6bcfa55aa6794c17
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/presentation.ts
++++ i/packages/tui/src/feature-plugins/positronic/schedules/presentation.ts
 @@ -0,0 +1,7 @@
 +export function errorMessage(cause: unknown): string {
 +  return cause instanceof Error ? cause.message : String(cause)
@@ -13845,11 +14049,11 @@ index 0000000000000000000000000000000000000000..7d6ae6be6c24f212730669da6bcfa55a
 +export function date(value: number | undefined): string {
 +  return value === undefined ? "—" : new Date(value).toLocaleString()
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/reconcile.ts b/packages/tui/src/feature-plugins/positronic/schedules/reconcile.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/reconcile.ts i/packages/tui/src/feature-plugins/positronic/schedules/reconcile.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b9d220e358bc0e633885245fdaac86fc87c1d2b3
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/reconcile.ts
++++ i/packages/tui/src/feature-plugins/positronic/schedules/reconcile.ts
 @@ -0,0 +1,11 @@
 +import type { ScheduleSummary } from "./types"
 +
@@ -13862,11 +14066,11 @@ index 0000000000000000000000000000000000000000..b9d220e358bc0e633885245fdaac86fc
 +    items[Math.min(Math.max(index, 0), items.length - 1)]
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/tabs.tsx b/packages/tui/src/feature-plugins/positronic/schedules/tabs.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/tabs.tsx i/packages/tui/src/feature-plugins/positronic/schedules/tabs.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..d2be799efe37ffccd6747bfd2ee56b840190b9b3
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/tabs.tsx
++++ i/packages/tui/src/feature-plugins/positronic/schedules/tabs.tsx
 @@ -0,0 +1,29 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -13897,11 +14101,11 @@ index 0000000000000000000000000000000000000000..d2be799efe37ffccd6747bfd2ee56b84
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/schedules/types.ts b/packages/tui/src/feature-plugins/positronic/schedules/types.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/schedules/types.ts i/packages/tui/src/feature-plugins/positronic/schedules/types.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6a4ea2e442249f8b3f869d815a917a99eb9ea4ea
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/schedules/types.ts
++++ i/packages/tui/src/feature-plugins/positronic/schedules/types.ts
 @@ -0,0 +1,44 @@
 +export type Schedule = {
 +  schemaVersion: 1
@@ -13947,11 +14151,11 @@ index 0000000000000000000000000000000000000000..6a4ea2e442249f8b3f869d815a917a99
 +  events?: { at: number; status: string; attempt: number; detail?: string; reasonCode?: string }[]
 +}
 +export type Mode = "browse" | "dialog" | "edit" | "help" | "confirm-delete" | "grants-view"
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/actions.ts b/packages/tui/src/feature-plugins/positronic/skills/actions.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/actions.ts i/packages/tui/src/feature-plugins/positronic/skills/actions.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4f9cfee3812dccadb0cb168a060f2681248a949b
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/actions.ts
++++ i/packages/tui/src/feature-plugins/positronic/skills/actions.ts
 @@ -0,0 +1,101 @@
 +/**
 + * Pure decision table for the Skills Navigator confirmation gate.
@@ -14054,11 +14258,11 @@ index 0000000000000000000000000000000000000000..4f9cfee3812dccadb0cb168a060f2681
 +  if (intent.kind === "delete-local") return intent.name
 +  return `${intent.operation} global skill ${intent.name}`
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/bindings.ts b/packages/tui/src/feature-plugins/positronic/skills/bindings.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/bindings.ts i/packages/tui/src/feature-plugins/positronic/skills/bindings.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..9f65bea963fde795b3c7dc5b1268648d91b16b25
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/bindings.ts
++++ i/packages/tui/src/feature-plugins/positronic/skills/bindings.ts
 @@ -0,0 +1,200 @@
 +import type { Accessor } from "solid-js"
 +import { useBindings } from "../../../keymap"
@@ -14260,11 +14464,11 @@ index 0000000000000000000000000000000000000000..9f65bea963fde795b3c7dc5b1268648d
 +// Re-export the layout-facing types so renderer consumers don't have
 +// to import `./types` twice.
 +export type { Mode, Pane }
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/browse.tsx b/packages/tui/src/feature-plugins/positronic/skills/browse.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/browse.tsx i/packages/tui/src/feature-plugins/positronic/skills/browse.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..ebce351c4b0a1fd7518413a08ea1ca60a9cb4f67
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/browse.tsx
++++ i/packages/tui/src/feature-plugins/positronic/skills/browse.tsx
 @@ -0,0 +1,216 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -14482,11 +14686,11 @@ index 0000000000000000000000000000000000000000..ebce351c4b0a1fd7518413a08ea1ca60
 +
 +/** Re-export helper so unit tests can pin group ordering. */
 +export const _isProposal = isProposal
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/chrome.tsx b/packages/tui/src/feature-plugins/positronic/skills/chrome.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/chrome.tsx i/packages/tui/src/feature-plugins/positronic/skills/chrome.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..77edf24186ddaf15770ef6b1c551781a9e8f42e9
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/chrome.tsx
++++ i/packages/tui/src/feature-plugins/positronic/skills/chrome.tsx
 @@ -0,0 +1,97 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { RGBA } from "@opentui/core"
@@ -14585,11 +14789,11 @@ index 0000000000000000000000000000000000000000..77edf24186ddaf15770ef6b1c551781a
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/confirm.tsx b/packages/tui/src/feature-plugins/positronic/skills/confirm.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/confirm.tsx i/packages/tui/src/feature-plugins/positronic/skills/confirm.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..5f672cefa9e0c8801802675b11b5e90618989a58
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/confirm.tsx
++++ i/packages/tui/src/feature-plugins/positronic/skills/confirm.tsx
 @@ -0,0 +1,151 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -14742,11 +14946,11 @@ index 0000000000000000000000000000000000000000..5f672cefa9e0c8801802675b11b5e906
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/detail.tsx b/packages/tui/src/feature-plugins/positronic/skills/detail.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/detail.tsx i/packages/tui/src/feature-plugins/positronic/skills/detail.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..bd61dc629844d8ff61046fbdff3a1ba7c8a2eee0
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/detail.tsx
++++ i/packages/tui/src/feature-plugins/positronic/skills/detail.tsx
 @@ -0,0 +1,376 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -15124,11 +15328,11 @@ index 0000000000000000000000000000000000000000..bd61dc629844d8ff61046fbdff3a1ba7
 +  const body = remainder.slice(close.index + close[0].length).replace(/^\r?\n/, "")
 +  return { kind: "ok", yaml, body }
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/edit.tsx b/packages/tui/src/feature-plugins/positronic/skills/edit.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/edit.tsx i/packages/tui/src/feature-plugins/positronic/skills/edit.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..3bcd09bfddc7f2c5d4b1f72463aa50ea62c202bc
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/edit.tsx
++++ i/packages/tui/src/feature-plugins/positronic/skills/edit.tsx
 @@ -0,0 +1,253 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -15383,11 +15587,11 @@ index 0000000000000000000000000000000000000000..3bcd09bfddc7f2c5d4b1f72463aa50ea
 + * @deprecated use {@link EditInstalledSkill}.
 + */
 +export const EditSkill = EditInstalledSkill
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/filter.tsx b/packages/tui/src/feature-plugins/positronic/skills/filter.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/filter.tsx i/packages/tui/src/feature-plugins/positronic/skills/filter.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..d4f564072f9356c73e09be4a0b3f6571beb8acb2
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/filter.tsx
++++ i/packages/tui/src/feature-plugins/positronic/skills/filter.tsx
 @@ -0,0 +1,58 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -15447,11 +15651,11 @@ index 0000000000000000000000000000000000000000..d4f564072f9356c73e09be4a0b3f6571
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/layout.tsx b/packages/tui/src/feature-plugins/positronic/skills/layout.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/layout.tsx i/packages/tui/src/feature-plugins/positronic/skills/layout.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..bf73e2799340bca413e57fba74fa811e1a79fa18
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/layout.tsx
++++ i/packages/tui/src/feature-plugins/positronic/skills/layout.tsx
 @@ -0,0 +1,1229 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -16682,11 +16886,11 @@ index 0000000000000000000000000000000000000000..bf73e2799340bca413e57fba74fa811e
 +    lines: ["? toggle help · esc cancel/close · q close"],
 +  },
 +]
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/loading.tsx b/packages/tui/src/feature-plugins/positronic/skills/loading.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/loading.tsx i/packages/tui/src/feature-plugins/positronic/skills/loading.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..ddd553b761604096e5931edba05309e5eecfd290
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/loading.tsx
++++ i/packages/tui/src/feature-plugins/positronic/skills/loading.tsx
 @@ -0,0 +1,58 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -16746,11 +16950,11 @@ index 0000000000000000000000000000000000000000..ddd553b761604096e5931edba05309e5
 +    </box>
 +  )
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/reconcile.ts b/packages/tui/src/feature-plugins/positronic/skills/reconcile.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/reconcile.ts i/packages/tui/src/feature-plugins/positronic/skills/reconcile.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d850065cf5054532f7e6fc9ad66a013d945de1a1
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/reconcile.ts
++++ i/packages/tui/src/feature-plugins/positronic/skills/reconcile.ts
 @@ -0,0 +1,33 @@
 +/**
 + * Reconcile a cursor against a freshly fetched list of skills or
@@ -16785,11 +16989,11 @@ index 0000000000000000000000000000000000000000..d850065cf5054532f7e6fc9ad66a013d
 +  if (surviving >= 0) return surviving
 +  return Math.min(Math.max(currentIndex, 0), visible.length - 1)
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/tabs.tsx b/packages/tui/src/feature-plugins/positronic/skills/tabs.tsx
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/tabs.tsx i/packages/tui/src/feature-plugins/positronic/skills/tabs.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..ac90682e15fabb5eff29e7f6490c040c2f386423
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/tabs.tsx
++++ i/packages/tui/src/feature-plugins/positronic/skills/tabs.tsx
 @@ -0,0 +1,72 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -16863,11 +17067,11 @@ index 0000000000000000000000000000000000000000..ac90682e15fabb5eff29e7f6490c040c
 +  }
 +  return props.api.theme.current.textMuted
 +}
-diff --git a/packages/tui/src/feature-plugins/positronic/skills/types.ts b/packages/tui/src/feature-plugins/positronic/skills/types.ts
+diff --git c/packages/tui/src/feature-plugins/positronic/skills/types.ts i/packages/tui/src/feature-plugins/positronic/skills/types.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1ec6534412d33261d0b5f3bfafd2ed4432134ac0
 --- /dev/null
-+++ b/packages/tui/src/feature-plugins/positronic/skills/types.ts
++++ i/packages/tui/src/feature-plugins/positronic/skills/types.ts
 @@ -0,0 +1,84 @@
 +export type SkillScope = "global" | "local"
 +
@@ -16953,11 +17157,11 @@ index 0000000000000000000000000000000000000000..1ec6534412d33261d0b5f3bfafd2ed44
 +export type Pane = "list" | "detail"
 +
 +export type DetailTab = "skill-md" | "frontmatter" | "meta"
-diff --git a/packages/tui/test/cli/tui/sdk-request.test.tsx b/packages/tui/test/cli/tui/sdk-request.test.tsx
+diff --git c/packages/tui/test/cli/tui/sdk-request.test.tsx i/packages/tui/test/cli/tui/sdk-request.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..5e1a61275a785d55f72a162c7125c5578a51d4f5
 --- /dev/null
-+++ b/packages/tui/test/cli/tui/sdk-request.test.tsx
++++ i/packages/tui/test/cli/tui/sdk-request.test.tsx
 @@ -0,0 +1,86 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -17045,11 +17249,11 @@ index 0000000000000000000000000000000000000000..5e1a61275a785d55f72a162c7125c557
 +    global.app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/__fixtures__.ts b/packages/tui/test/feature-plugins/positronic/__fixtures__.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/__fixtures__.ts i/packages/tui/test/feature-plugins/positronic/__fixtures__.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ee3a89533296653dbf6580f0e7a9a04278ecc5ed
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__fixtures__.ts
++++ i/packages/tui/test/feature-plugins/positronic/__fixtures__.ts
 @@ -0,0 +1,78 @@
 +/** Shared test fixtures for the Positronic projects TUI tests.
 + *
@@ -17129,11 +17333,11 @@ index 0000000000000000000000000000000000000000..ee3a89533296653dbf6580f0e7a9a042
 +}
 +
 +export * as Fixtures from "./__fixtures__"
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/agent-harness-wireframes.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/agent-harness-wireframes.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/agent-harness-wireframes.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/agent-harness-wireframes.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..f1f3c729f0746079278462fe48aa1616e93ad56f
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/agent-harness-wireframes.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/agent-harness-wireframes.test.tsx.snap
 @@ -0,0 +1,151 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -17286,11 +17490,11 @@ index 0000000000000000000000000000000000000000..f1f3c729f0746079278462fe48aa1616
 +│ 1–3 Tabs · / Search · n/N Matches · [ ] Sections · v Source · R Refresh · ? Help · Esc                                                                                           │
 +"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-maintenance.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-maintenance.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-maintenance.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-maintenance.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26daa2fb4963
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-maintenance.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-maintenance.test.tsx.snap
 @@ -0,0 +1,921 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -18213,11 +18417,11 @@ index 0000000000000000000000000000000000000000..361e19f64cd61c096013db04386c26da
 +│                                                                       Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc cancel · F5 │
 +"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-ux.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-ux.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-ux.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-ux.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..4b28ff1c4b8761f0af7ec7ecfd38aa0dc00834e1
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-ux.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/journal-ux.test.tsx.snap
 @@ -0,0 +1,463 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -18682,11 +18886,11 @@ index 0000000000000000000000000000000000000000..4b28ff1c4b8761f0af7ec7ecfd38aa0d
 +│                                                                                                              ↑↓ destination · Enter review · Esc return · F5 │
 +"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/memory-workspace.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/memory-workspace.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/memory-workspace.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/memory-workspace.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..d2f99bdffef911a7799b65af3e3796b00f286c8b
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/memory-workspace.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/memory-workspace.test.tsx.snap
 @@ -0,0 +1,73 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -18761,11 +18965,11 @@ index 0000000000000000000000000000000000000000..d2f99bdffef911a7799b65af3e3796b0
 +                                                                                
 +"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-browse.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-browse.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-browse.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-browse.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..e2f6e5ea08d3ef184f2867a089e16bd1bb11479a
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-browse.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-browse.test.tsx.snap
 @@ -0,0 +1,25 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -18792,11 +18996,11 @@ index 0000000000000000000000000000000000000000..e2f6e5ea08d3ef184f2867a089e16bd1
 + ┃ ● Alternative Positronic
 +     ⎇ git  ·  open · no recent activity"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-confirm.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-confirm.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-confirm.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-confirm.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..c80bd8a7ec5d77b9f211d04800f9047832657943
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-confirm.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-confirm.test.tsx.snap
 @@ -0,0 +1,25 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -18823,11 +19027,11 @@ index 0000000000000000000000000000000000000000..c80bd8a7ec5d77b9f211d04800f90478
 +             │                                                    │
 +             ╰────────────────────────────────────────────────────╯"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-detail.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-detail.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-detail.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-detail.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..69379bad92c2d747b1c926d6ff167e0bd2784df6
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-detail.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-detail.test.tsx.snap
 @@ -0,0 +1,22 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -18851,11 +19055,11 @@ index 0000000000000000000000000000000000000000..69379bad92c2d747b1c926d6ff167e0b
 +│  last activity  5m ago
 +│"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-filter.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-filter.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-filter.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-filter.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..af9d9a1cdd122416ff7d8f640e82e40c3f242461
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-filter.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-filter.test.tsx.snap
 @@ -0,0 +1,14 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -18871,11 +19075,11 @@ index 0000000000000000000000000000000000000000..af9d9a1cdd122416ff7d8f640e82e40c
 + ┃ ● Alternative Positronic
 +     ⎇ git  ·  open · no recent activity"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-frame.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-frame.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-frame.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-frame.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..112de9a74f94bb56537c35131a421749cd1bac01
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-frame.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-frame.test.tsx.snap
 @@ -0,0 +1,14 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -18891,11 +19095,11 @@ index 0000000000000000000000000000000000000000..112de9a74f94bb56537c35131a421749
 +│   hint-zone          status-zone           keymap-zone   │
 +│                                                          │"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-loading.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-loading.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-loading.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-loading.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..dd01f26d99bca17c0ae016923844731d9747e723
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-loading.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-loading.test.tsx.snap
 @@ -0,0 +1,29 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -18926,11 +19130,11 @@ index 0000000000000000000000000000000000000000..dd01f26d99bca17c0ae016923844731d
 +                                                                                
 +"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..b3faaeffd4e8c3a2e2e39af10308ffce7793297d
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap
 @@ -0,0 +1,79 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -19011,11 +19215,11 @@ index 0000000000000000000000000000000000000000..b3faaeffd4e8c3a2e2e39af10308ffce
 +
 +e edit · 1 PROJECT.md · 2 policy.json · 3 journal · 4 metadata"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..1dd2c6db1c0400f28605f82f3a200c7f3c5c7085
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap
 @@ -0,0 +1,82 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -19099,11 +19303,11 @@ index 0000000000000000000000000000000000000000..1dd2c6db1c0400f28605f82f3a200c7f
 +
 +e edit"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-unified-layout.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-unified-layout.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-unified-layout.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-unified-layout.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..87c1bc98d9d2f4407934fc27d323695018a8ae1f
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-unified-layout.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-unified-layout.test.tsx.snap
 @@ -0,0 +1,85 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -19190,11 +19394,11 @@ index 0000000000000000000000000000000000000000..87c1bc98d9d2f4407934fc27d3236950
 +                                                   │  last activity  1043d ago
 +                                                   │"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..89eaf609ca4ed9f13d2afa59d6ba5c4a7d935c75
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap
 @@ -0,0 +1,211 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -19407,11 +19611,11 @@ index 0000000000000000000000000000000000000000..89eaf609ca4ed9f13d2afa59d6ba5c4a
 +│  [Y/n] confirm
 +│"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/__snapshots__/skills-wireframes.test.tsx.snap b/packages/tui/test/feature-plugins/positronic/__snapshots__/skills-wireframes.test.tsx.snap
+diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/skills-wireframes.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/skills-wireframes.test.tsx.snap
 new file mode 100644
 index 0000000000000000000000000000000000000000..f4ada751f2d65313e3411d7edc10cec31f6ecf12
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/__snapshots__/skills-wireframes.test.tsx.snap
++++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/skills-wireframes.test.tsx.snap
 @@ -0,0 +1,288 @@
 +// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 +
@@ -19701,11 +19905,11 @@ index 0000000000000000000000000000000000000000..f4ada751f2d65313e3411d7edc10cec3
 +                                         │
 +                                         │  [a approve] [x reject] [esc back]"
 +`;
-diff --git a/packages/tui/test/feature-plugins/positronic/agent-harness-bindings.test.ts b/packages/tui/test/feature-plugins/positronic/agent-harness-bindings.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-harness-bindings.test.ts i/packages/tui/test/feature-plugins/positronic/agent-harness-bindings.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..dceb4b4aa38db4b6b70a8caca43e620656ae2b07
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/agent-harness-bindings.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/agent-harness-bindings.test.ts
 @@ -0,0 +1,33 @@
 +import { expect, test } from "bun:test"
 +import { harnessBindings } from "../../../src/feature-plugins/positronic/agent-harness/bindings"
@@ -19740,11 +19944,11 @@ index 0000000000000000000000000000000000000000..dceb4b4aa38db4b6b70a8caca43e6206
 +    ])
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/agent-harness-http.test.tsx b/packages/tui/test/feature-plugins/positronic/agent-harness-http.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-harness-http.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-harness-http.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..da23cb83cf74c479a070825d7217c601458d797c
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/agent-harness-http.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/agent-harness-http.test.tsx
 @@ -0,0 +1,266 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -20012,11 +20216,11 @@ index 0000000000000000000000000000000000000000..da23cb83cf74c479a070825d7217c601
 +  expect(state.draft()).toBeUndefined()
 +  expect(state.entries.agents.document?.content).toBe("draft")
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/agent-harness-modal.test.tsx b/packages/tui/test/feature-plugins/positronic/agent-harness-modal.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-harness-modal.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-harness-modal.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..72a9636d1bb0d60ed91e70a27e5ad07606155f52
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/agent-harness-modal.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/agent-harness-modal.test.tsx
 @@ -0,0 +1,75 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -20093,11 +20297,11 @@ index 0000000000000000000000000000000000000000..72a9636d1bb0d60ed91e70a27e5ad076
 +    app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/agent-harness-presentation.test.ts b/packages/tui/test/feature-plugins/positronic/agent-harness-presentation.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-harness-presentation.test.ts i/packages/tui/test/feature-plugins/positronic/agent-harness-presentation.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a7583f424531dcf025f28e70ae4b195bb06e5ecd
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/agent-harness-presentation.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/agent-harness-presentation.test.ts
 @@ -0,0 +1,86 @@
 +import { expect, test } from "bun:test"
 +import {
@@ -20185,11 +20389,11 @@ index 0000000000000000000000000000000000000000..a7583f424531dcf025f28e70ae4b195b
 +    "Context will be truncated",
 +  )
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/agent-harness-reader.test.tsx b/packages/tui/test/feature-plugins/positronic/agent-harness-reader.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-harness-reader.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-harness-reader.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..1a0c695244b4c7f3e7715803c3e1e127571c3786
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/agent-harness-reader.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/agent-harness-reader.test.tsx
 @@ -0,0 +1,233 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -20424,11 +20628,11 @@ index 0000000000000000000000000000000000000000..1a0c695244b4c7f3e7715803c3e1e127
 +    view.dispose()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts b/packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts i/packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..2d068952359d8de0308cd407d2faf394d41717ef
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts
 @@ -0,0 +1,67 @@
 +import { expect, test } from "bun:test"
 +import { stubPluginApi } from "./plugin-api-fixtures"
@@ -20497,11 +20701,11 @@ index 0000000000000000000000000000000000000000..2d068952359d8de0308cd407d2faf394
 +  expect(matchCommandSlash([local], "/agent-harness explain")).toBeUndefined()
 +  expect(matchCommandSlash([local], "/agent-harness\nprivate content")).toBeUndefined()
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/agent-harness-wireframes.test.tsx b/packages/tui/test/feature-plugins/positronic/agent-harness-wireframes.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-harness-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-harness-wireframes.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..446b777bb189733b4ced1ea079dfbb5b15f5f5b7
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/agent-harness-wireframes.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/agent-harness-wireframes.test.tsx
 @@ -0,0 +1,142 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -20645,11 +20849,11 @@ index 0000000000000000000000000000000000000000..446b777bb189733b4ced1ea079dfbb5b
 +    }
 +  })
 +}
-diff --git a/packages/tui/test/feature-plugins/positronic/goals-actions-bridge.test.ts b/packages/tui/test/feature-plugins/positronic/goals-actions-bridge.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/goals-actions-bridge.test.ts i/packages/tui/test/feature-plugins/positronic/goals-actions-bridge.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..191622c9393ee60cfc5c93cf75b1c2fbeb239649
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/goals-actions-bridge.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/goals-actions-bridge.test.ts
 @@ -0,0 +1,101 @@
 +/**
 + * Goal Workshop — bindings/actions bridge test.
@@ -20752,11 +20956,11 @@ index 0000000000000000000000000000000000000000..191622c9393ee60cfc5c93cf75b1c2fb
 +    expect(a).toBe(bind.CONFIRM)
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/goals-actions.test.ts b/packages/tui/test/feature-plugins/positronic/goals-actions.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/goals-actions.test.ts i/packages/tui/test/feature-plugins/positronic/goals-actions.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c17b27181b9e2a8462915d4be4505b7a0755a93c
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/goals-actions.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/goals-actions.test.ts
 @@ -0,0 +1,193 @@
 +import { describe, expect, test } from "bun:test"
 +import { evaluate, __test as act } from "../../../src/feature-plugins/positronic/goals/actions"
@@ -20951,11 +21155,11 @@ index 0000000000000000000000000000000000000000..c17b27181b9e2a8462915d4be4505b7a
 +    expect(lookupBindings("edit-limits").map((binding) => binding.action)).toContain("limits.nextField")
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/goals-http.test.ts b/packages/tui/test/feature-plugins/positronic/goals-http.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/goals-http.test.ts i/packages/tui/test/feature-plugins/positronic/goals-http.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6cdd99999e7a105eefd6b9b7e2f829516f114c72
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/goals-http.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/goals-http.test.ts
 @@ -0,0 +1,134 @@
 +/**
 + * Goal Workshop — HTTP dispatcher smoke tests.
@@ -21091,11 +21295,11 @@ index 0000000000000000000000000000000000000000..6cdd99999e7a105eefd6b9b7e2f82951
 +    expect(response.status).toBe(500)
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/goals-render.test.tsx b/packages/tui/test/feature-plugins/positronic/goals-render.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/goals-render.test.tsx i/packages/tui/test/feature-plugins/positronic/goals-render.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..edb5172a46d89f463f32db822f1554593cc9b97c
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/goals-render.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/goals-render.test.tsx
 @@ -0,0 +1,210 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -21307,11 +21511,11 @@ index 0000000000000000000000000000000000000000..edb5172a46d89f463f32db822f155459
 +    app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/goals-route.test.ts b/packages/tui/test/feature-plugins/positronic/goals-route.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/goals-route.test.ts i/packages/tui/test/feature-plugins/positronic/goals-route.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..143e1095435c8c91b007e0e2c32afa2768cb131f
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/goals-route.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/goals-route.test.ts
 @@ -0,0 +1,117 @@
 +import { describe, expect, test } from "bun:test"
 +import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
@@ -21430,11 +21634,11 @@ index 0000000000000000000000000000000000000000..143e1095435c8c91b007e0e2c32afa27
 +    expect(env.markCleared()).toBe(true)
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/goals-text-shapes.test.ts b/packages/tui/test/feature-plugins/positronic/goals-text-shapes.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/goals-text-shapes.test.ts i/packages/tui/test/feature-plugins/positronic/goals-text-shapes.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..adb3550079cb2d31c4bb7a85b33b91f5258f007a
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/goals-text-shapes.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/goals-text-shapes.test.ts
 @@ -0,0 +1,206 @@
 +/**
 + * Static analysis guard for the Goal Workshop text-node shapes.
@@ -21642,11 +21846,11 @@ index 0000000000000000000000000000000000000000..adb3550079cb2d31c4bb7a85b33b91f5
 +    })
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/goals-wireframes.test.ts b/packages/tui/test/feature-plugins/positronic/goals-wireframes.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/goals-wireframes.test.ts i/packages/tui/test/feature-plugins/positronic/goals-wireframes.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..9abd676b697484d965cd107b7dfa3cf8510e588f
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/goals-wireframes.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/goals-wireframes.test.ts
 @@ -0,0 +1,41 @@
 +/**
 + * Goal Workshop — layout dimensions for wireframes.
@@ -21689,11 +21893,11 @@ index 0000000000000000000000000000000000000000..9abd676b697484d965cd107b7dfa3cf8
 +    expect(goalsNavigationWidth(200)).toBe(34)
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/heartbeat-presets.test.tsx b/packages/tui/test/feature-plugins/positronic/heartbeat-presets.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/heartbeat-presets.test.tsx i/packages/tui/test/feature-plugins/positronic/heartbeat-presets.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..c43324727e7db3c347e3dd7a2fc95cf301934010
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/heartbeat-presets.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/heartbeat-presets.test.tsx
 @@ -0,0 +1,229 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -21924,11 +22128,11 @@ index 0000000000000000000000000000000000000000..c43324727e7db3c347e3dd7a2fc95cf3
 +    app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts b/packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts i/packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..26e4a58ba71f8bb95692962dbe64784811861265
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts
 @@ -0,0 +1,40 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
@@ -21970,11 +22174,11 @@ index 0000000000000000000000000000000000000000..26e4a58ba71f8bb95692962dbe647848
 +  }])
 +  expect(defaultValue("positronic_heartbeat")).toBe("ctrl+shift+h")
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/journal-actions.test.tsx b/packages/tui/test/feature-plugins/positronic/journal-actions.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/journal-actions.test.tsx i/packages/tui/test/feature-plugins/positronic/journal-actions.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..1282f15406f4cc621c1d44dcab797e4729eaa6e6
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/journal-actions.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/journal-actions.test.tsx
 @@ -0,0 +1,355 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -22331,11 +22535,11 @@ index 0000000000000000000000000000000000000000..1282f15406f4cc621c1d44dcab797e47
 +    expect(view.calls.every((call) => !call.method || call.method === "GET")).toBeTrue()
 +  } finally { view.app.renderer.destroy() }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/journal-fixtures.ts b/packages/tui/test/feature-plugins/positronic/journal-fixtures.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/journal-fixtures.ts i/packages/tui/test/feature-plugins/positronic/journal-fixtures.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1bce024cec4097a0275fc04f697e7242e4aa82ee
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/journal-fixtures.ts
++++ i/packages/tui/test/feature-plugins/positronic/journal-fixtures.ts
 @@ -0,0 +1,158 @@
 +import type { Note } from "@positronic/journal/note"
 +import type { Detail } from "../../../src/feature-plugins/positronic/journal/api"
@@ -22495,11 +22699,11 @@ index 0000000000000000000000000000000000000000..1bce024cec4097a0275fc04f697e7242
 +}
 +
 +export * as JournalFixtures from "./journal-fixtures"
-diff --git a/packages/tui/test/feature-plugins/positronic/journal-harness.tsx b/packages/tui/test/feature-plugins/positronic/journal-harness.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/journal-harness.tsx i/packages/tui/test/feature-plugins/positronic/journal-harness.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..033eee8615d916fb42d7562748264edf40c020f0
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/journal-harness.tsx
++++ i/packages/tui/test/feature-plugins/positronic/journal-harness.tsx
 @@ -0,0 +1,67 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -22568,11 +22772,11 @@ index 0000000000000000000000000000000000000000..033eee8615d916fb42d7562748264edf
 +}
 +
 +export * as JournalHarness from "./journal-harness"
-diff --git a/packages/tui/test/feature-plugins/positronic/journal-inspection.test.tsx b/packages/tui/test/feature-plugins/positronic/journal-inspection.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/journal-inspection.test.tsx i/packages/tui/test/feature-plugins/positronic/journal-inspection.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..e5663a4cc16665bfcf52e6d6fe3fef2f2e20ce72
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/journal-inspection.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/journal-inspection.test.tsx
 @@ -0,0 +1,143 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -22717,11 +22921,11 @@ index 0000000000000000000000000000000000000000..e5663a4cc16665bfcf52e6d6fe3fef2f
 +    expect(samples).toBe(hidden)
 +  } finally { app.renderer.destroy() }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/journal-maintenance.test.tsx b/packages/tui/test/feature-plugins/positronic/journal-maintenance.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/journal-maintenance.test.tsx i/packages/tui/test/feature-plugins/positronic/journal-maintenance.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..f785fd2c84571bd1459b2ee0627bb93f542c2ad8
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/journal-maintenance.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/journal-maintenance.test.tsx
 @@ -0,0 +1,117 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -22840,11 +23044,11 @@ index 0000000000000000000000000000000000000000..f785fd2c84571bd1459b2ee0627bb93f
 +    view.app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/journal-navigation.test.tsx b/packages/tui/test/feature-plugins/positronic/journal-navigation.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/journal-navigation.test.tsx i/packages/tui/test/feature-plugins/positronic/journal-navigation.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..cd532ac60e9aecc957ff6b66e09986dea33b13f7
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/journal-navigation.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/journal-navigation.test.tsx
 @@ -0,0 +1,280 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -23126,11 +23330,11 @@ index 0000000000000000000000000000000000000000..cd532ac60e9aecc957ff6b66e09986de
 +  expect(signal?.aborted).toBeTrue()
 +  release?.(Response.json(JournalFixtures.managedDetail()))
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/journal-projection.test.tsx b/packages/tui/test/feature-plugins/positronic/journal-projection.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/journal-projection.test.tsx i/packages/tui/test/feature-plugins/positronic/journal-projection.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..abcd07ed2f03a69cd76d76c489fc4753d3e26df2
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/journal-projection.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/journal-projection.test.tsx
 @@ -0,0 +1,55 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -23187,11 +23391,11 @@ index 0000000000000000000000000000000000000000..abcd07ed2f03a69cd76d76c489fc4753
 +    view.app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx b/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx i/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..4c13729a42507d8adea9305f642076d20b8289e2
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx
 @@ -0,0 +1,159 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -23352,11 +23556,11 @@ index 0000000000000000000000000000000000000000..4c13729a42507d8adea9305f642076d2
 +    app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/journal-ux.test.tsx b/packages/tui/test/feature-plugins/positronic/journal-ux.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/journal-ux.test.tsx i/packages/tui/test/feature-plugins/positronic/journal-ux.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..8d68acf436c0f2a225f19276b9fd353d75bd562d
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/journal-ux.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/journal-ux.test.tsx
 @@ -0,0 +1,252 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -23610,11 +23814,11 @@ index 0000000000000000000000000000000000000000..8d68acf436c0f2a225f19276b9fd353d
 +    view.app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/journal-workspace.test.tsx b/packages/tui/test/feature-plugins/positronic/journal-workspace.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/journal-workspace.test.tsx i/packages/tui/test/feature-plugins/positronic/journal-workspace.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..01e9fa60822c5b63ea75a43431872bc24e7efbd6
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/journal-workspace.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/journal-workspace.test.tsx
 @@ -0,0 +1,200 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -23816,11 +24020,11 @@ index 0000000000000000000000000000000000000000..01e9fa60822c5b63ea75a43431872bc2
 +    view.app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/mcp-managed-api.test.ts b/packages/tui/test/feature-plugins/positronic/mcp-managed-api.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/mcp-managed-api.test.ts i/packages/tui/test/feature-plugins/positronic/mcp-managed-api.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f4befbd9f2e3ef1aa1e60924103ed039cd1e73ea
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/mcp-managed-api.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/mcp-managed-api.test.ts
 @@ -0,0 +1,34 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -23856,11 +24060,11 @@ index 0000000000000000000000000000000000000000..f4befbd9f2e3ef1aa1e60924103ed039
 +  expect(managedDisplayState("ready", true, { status: "ready" }, false)).toBe("runtime-unobserved")
 +  expect(managedDisplayState("pending-tools", true, { status: "ready" }, true)).toBe("pending-tools")
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts b/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts i/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a570d869dfd51f13f00709a47126beee9f80e982
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts
 @@ -0,0 +1,47 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
@@ -23909,11 +24113,11 @@ index 0000000000000000000000000000000000000000..a570d869dfd51f13f00709a47126beee
 +    expect(commands.some((item) => item.slashName === retired)).toBe(false)
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx b/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx i/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..3c0c8ab39c183c8c11d4fafd8681e5402b864c41
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx
 @@ -0,0 +1,164 @@
 +/** @jsxImportSource @opentui/solid */
 +import { InputRenderable } from "@opentui/core"
@@ -24079,11 +24283,11 @@ index 0000000000000000000000000000000000000000..3c0c8ab39c183c8c11d4fafd8681e540
 +    expect(saved).toEqual([{ network: "bridge", mounts: [], allowedTools: ["read", "write"] }])
 +  } finally { app.renderer.destroy() }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/memory-api.test.ts b/packages/tui/test/feature-plugins/positronic/memory-api.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/memory-api.test.ts i/packages/tui/test/feature-plugins/positronic/memory-api.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..07495c632814c2f7f093b510dd17a98f52f72bbd
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/memory-api.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/memory-api.test.ts
 @@ -0,0 +1,78 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -24163,11 +24367,11 @@ index 0000000000000000000000000000000000000000..07495c632814c2f7f093b510dd17a98f
 +    await expect(memoryApi.navigator(api)).rejects.toMatchObject({ status: 500, message: "500: Internal Server Error" })
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/memory-context.test.tsx b/packages/tui/test/feature-plugins/positronic/memory-context.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/memory-context.test.tsx i/packages/tui/test/feature-plugins/positronic/memory-context.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..23adbbc9c493105c787adbd1e755efda2dadd083
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/memory-context.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/memory-context.test.tsx
 @@ -0,0 +1,188 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -24357,11 +24561,11 @@ index 0000000000000000000000000000000000000000..23adbbc9c493105c787adbd1e755efda
 +  expect(view.calls.every((call) => call.init?.signal?.aborted)).toBeTrue()
 +  response.resolve(Response.json(navigator))
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/memory-flows.test.tsx b/packages/tui/test/feature-plugins/positronic/memory-flows.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/memory-flows.test.tsx i/packages/tui/test/feature-plugins/positronic/memory-flows.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..b52d0447d5ebc6ea0a425e037bc2f10c7c56ddd0
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/memory-flows.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/memory-flows.test.tsx
 @@ -0,0 +1,46 @@
 +import { expect, test } from "bun:test"
 +import { graphComponents } from "../../../src/feature-plugins/positronic/memory/workspace"
@@ -24409,11 +24613,11 @@ index 0000000000000000000000000000000000000000..b52d0447d5ebc6ea0a425e037bc2f10c
 +  expect(result).toHaveLength(1)
 +  expect(result[0].edges).toHaveLength(1)
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx b/packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx i/packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093572bfb3c
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx
 @@ -0,0 +1,988 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -25403,11 +25607,11 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +    empty.app.renderer.destroy()
 +  })
 +}
-diff --git a/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts b/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts i/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..1224c2fe10d49b32221972159c9669b6f6d169ea
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts
 @@ -0,0 +1,60 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
@@ -25469,11 +25673,11 @@ index 0000000000000000000000000000000000000000..1224c2fe10d49b32221972159c9669b6
 +  await fixture.dispose()
 +  expect(calls).toEqual(["disposed"])
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts b/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts i/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..9033e7bc7334722f665e78d11cf5638e15c38a39
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts
++++ i/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts
 @@ -0,0 +1,34 @@
 +import type { TuiDispose, TuiPluginApi } from "@opencode-ai/plugin/tui"
 +
@@ -25509,11 +25713,11 @@ index 0000000000000000000000000000000000000000..9033e7bc7334722f665e78d11cf5638e
 +
 +  return { api, disposers, dispose, [Symbol.asyncDispose]: dispose }
 +}
-diff --git a/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts b/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts i/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ec97d44d48d67113b080e211859624a51676aa28
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
 @@ -0,0 +1,242 @@
 +import { afterEach, describe, expect, test } from "bun:test"
 +import { createSignal } from "solid-js"
@@ -25757,11 +25961,11 @@ index 0000000000000000000000000000000000000000..ec97d44d48d67113b080e211859624a5
 +    expect(second.jobs.size).toBe(1)
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx b/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..224154f26c98248750c823ed66706d3fba2569aa
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
 @@ -0,0 +1,390 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
@@ -26153,11 +26357,11 @@ index 0000000000000000000000000000000000000000..224154f26c98248750c823ed66706d3f
 +test("Navigator mutation completing after unmount still invalidates", async () => {
 +  expect(await navigator("POST", false, true)).toEqual(["POST", "invalidate", "refetch"])
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts b/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts i/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..51985f9235c2411da552996bab2590f9d62b0209
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts
 @@ -0,0 +1,90 @@
 +import { expect, test } from "bun:test"
 +import { projectBindingCommand, projectsBindings } from "../../../src/feature-plugins/positronic/projects/bindings"
@@ -26249,11 +26453,11 @@ index 0000000000000000000000000000000000000000..51985f9235c2411da552996bab2590f9
 +    expect(projectsBindings(mode)).toEqual([])
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-browse.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-browse.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-browse.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-browse.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..2fcd24d08d9bd81055db3f8bd1ca45c4002ee853
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-browse.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-browse.test.tsx
 @@ -0,0 +1,170 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -26425,11 +26629,11 @@ index 0000000000000000000000000000000000000000..2fcd24d08d9bd81055db3f8bd1ca45c4
 +    app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-confirm.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-confirm.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-confirm.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-confirm.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..fd9d80aeab21f16c0b7fc4a4167cb62f794774fc
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-confirm.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-confirm.test.tsx
 @@ -0,0 +1,81 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -26512,11 +26716,11 @@ index 0000000000000000000000000000000000000000..fd9d80aeab21f16c0b7fc4a4167cb62f
 +    app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-detail.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-detail.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-detail.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-detail.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..d3f5320069c894c199982166e9fe183362827cbf
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-detail.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-detail.test.tsx
 @@ -0,0 +1,168 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -26686,11 +26890,11 @@ index 0000000000000000000000000000000000000000..d3f5320069c894c199982166e9fe1833
 +    app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..614a4f5261d732d67290bddecf63d72e5bb8f5b5
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx
 @@ -0,0 +1,238 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -26930,11 +27134,11 @@ index 0000000000000000000000000000000000000000..614a4f5261d732d67290bddecf63d72e
 +    process.env.VISUAL = originalVisual
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-filter.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-filter.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-filter.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-filter.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..64f3cdcc0e58d637d952372e585f35dae18c8e92
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-filter.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-filter.test.tsx
 @@ -0,0 +1,82 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -27018,11 +27222,11 @@ index 0000000000000000000000000000000000000000..64f3cdcc0e58d637d952372e585f35da
 +    app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-frame.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-frame.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-frame.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-frame.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..9375b2b1537bd3b0f40713112deff479c34db5a6
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-frame.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-frame.test.tsx
 @@ -0,0 +1,57 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -27081,11 +27285,11 @@ index 0000000000000000000000000000000000000000..9375b2b1537bd3b0f40713112deff479
 +
 +  expect(navigations).toEqual([{ name: "session", params: { sessionID: "ses_123" } }])
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts b/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts i/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5dc926ea8fb2bd146c7b6f339b3565cab05d5266
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts
 @@ -0,0 +1,232 @@
 +/**
 + * Interactive keymap smoke test for the Positronic Projects Navigator.
@@ -27319,11 +27523,11 @@ index 0000000000000000000000000000000000000000..5dc926ea8fb2bd146c7b6f339b3565ca
 +    })
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-layout-filter.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-layout-filter.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-layout-filter.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-layout-filter.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..1bc3b1b8d84bb05f1fea8c36160dee11e76643d2
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-layout-filter.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-layout-filter.test.tsx
 @@ -0,0 +1,129 @@
 +/** @jsxImportSource @opentui/solid */
 +import { describe, expect, test } from "bun:test"
@@ -27455,11 +27659,11 @@ index 0000000000000000000000000000000000000000..1bc3b1b8d84bb05f1fea8c36160dee11
 +  })
 +})
 \ No newline at end of file
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-loading-integration.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-loading-integration.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-loading-integration.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-loading-integration.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..5f8bb3e5bc07ca3847ce4678881b78465b88c39c
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-loading-integration.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-loading-integration.test.tsx
 @@ -0,0 +1,222 @@
 +/** @jsxImportSource @opentui/solid */
 +import { describe, expect, test } from "bun:test"
@@ -27683,11 +27887,11 @@ index 0000000000000000000000000000000000000000..5f8bb3e5bc07ca3847ce4678881b7846
 +    }
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-loading.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-loading.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-loading.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-loading.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..ab20f3c3440a57b2be9dab922e9025d26595dfd9
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-loading.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-loading.test.tsx
 @@ -0,0 +1,169 @@
 +/** @jsxImportSource @opentui/solid */
 +import { describe, expect, test } from "bun:test"
@@ -27858,11 +28062,11 @@ index 0000000000000000000000000000000000000000..ab20f3c3440a57b2be9dab922e9025d2
 +    }
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-route.test.ts b/packages/tui/test/feature-plugins/positronic/projects-route.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-route.test.ts i/packages/tui/test/feature-plugins/positronic/projects-route.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e924696081c5df6902675bf0c0c8137330683fe7
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-route.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/projects-route.test.ts
 @@ -0,0 +1,72 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
@@ -27936,11 +28140,11 @@ index 0000000000000000000000000000000000000000..e924696081c5df6902675bf0c0c81373
 +  expect(navigations).toEqual([{ name: "projects", params: { sessionID: undefined, returnRoute: { name: "home" } } }])
 +  expect(cleared).toBe(true)
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-tabs.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-tabs.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-tabs.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-tabs.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..371b4adcd759081e92b3a0f02f43e082b8522755
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-tabs.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-tabs.test.tsx
 @@ -0,0 +1,186 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -28128,11 +28332,11 @@ index 0000000000000000000000000000000000000000..371b4adcd759081e92b3a0f02f43e082
 +    app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-tree.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-tree.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-tree.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-tree.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..44db6f2a2a5ce023778056979e8fe2beced87bf4
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-tree.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-tree.test.tsx
 @@ -0,0 +1,235 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -28369,11 +28573,11 @@ index 0000000000000000000000000000000000000000..44db6f2a2a5ce023778056979e8fe2be
 +    app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-trust.test.ts b/packages/tui/test/feature-plugins/positronic/projects-trust.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-trust.test.ts i/packages/tui/test/feature-plugins/positronic/projects-trust.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..9e94d93ac8ae703fe4ce2d1a57da662148903183
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-trust.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/projects-trust.test.ts
 @@ -0,0 +1,59 @@
 +import { describe, expect, test } from "bun:test"
 +import {
@@ -28434,11 +28638,11 @@ index 0000000000000000000000000000000000000000..9e94d93ac8ae703fe4ce2d1a57da6621
 +    })
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-unified-layout.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-unified-layout.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-unified-layout.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-unified-layout.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..d7c919580ba86d4673efc01dd60f65706d725809
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-unified-layout.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-unified-layout.test.tsx
 @@ -0,0 +1,243 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test"
@@ -28683,11 +28887,11 @@ index 0000000000000000000000000000000000000000..d7c919580ba86d4673efc01dd60f6570
 +    }
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/projects-wireframes.test.tsx b/packages/tui/test/feature-plugins/positronic/projects-wireframes.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/projects-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-wireframes.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..19d2afad704af02e4b2c1cc3310094fe80f932d3
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/projects-wireframes.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/projects-wireframes.test.tsx
 @@ -0,0 +1,474 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test"
@@ -29163,11 +29367,11 @@ index 0000000000000000000000000000000000000000..19d2afad704af02e4b2c1cc3310094fe
 +    }
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx b/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx i/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..f5828cd8056d06f4ff96efbcaff06d401ae63f1b
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx
 @@ -0,0 +1,564 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
@@ -29733,11 +29937,11 @@ index 0000000000000000000000000000000000000000..f5828cd8056d06f4ff96efbcaff06d40
 +    app.renderer.destroy()
 +  }
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/skills-actions.test.ts b/packages/tui/test/feature-plugins/positronic/skills-actions.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/skills-actions.test.ts i/packages/tui/test/feature-plugins/positronic/skills-actions.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..cf71e61a65d5508ac19c99f9e6f451fb8918a6e8
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/skills-actions.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/skills-actions.test.ts
 @@ -0,0 +1,105 @@
 +import { describe, expect, test } from "bun:test"
 +import {
@@ -29844,11 +30048,11 @@ index 0000000000000000000000000000000000000000..cf71e61a65d5508ac19c99f9e6f451fb
 +    ).toBe("create global skill agent-of-the-week")
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/skills-browse.test.tsx b/packages/tui/test/feature-plugins/positronic/skills-browse.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/skills-browse.test.tsx i/packages/tui/test/feature-plugins/positronic/skills-browse.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..aa930f082dbe1ec9b252006cf0e37586247f4673
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/skills-browse.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/skills-browse.test.tsx
 @@ -0,0 +1,74 @@
 +import { describe, expect, test } from "bun:test"
 +import { flattenRows } from "../../../src/feature-plugins/positronic/skills/browse"
@@ -29924,11 +30128,11 @@ index 0000000000000000000000000000000000000000..aa930f082dbe1ec9b252006cf0e37586
 +    expect(rows.every((r) => r.kind === "item")).toBe(true)
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/skills-frontmatter.test.ts b/packages/tui/test/feature-plugins/positronic/skills-frontmatter.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/skills-frontmatter.test.ts i/packages/tui/test/feature-plugins/positronic/skills-frontmatter.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4da3eec8954eeae85e9275f400160b650872eb20
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/skills-frontmatter.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/skills-frontmatter.test.ts
 @@ -0,0 +1,39 @@
 +import { describe, expect, test } from "bun:test"
 +import { splitFrontmatter } from "../../../src/feature-plugins/positronic/skills/detail"
@@ -29969,11 +30173,11 @@ index 0000000000000000000000000000000000000000..4da3eec8954eeae85e9275f400160b65
 +    expect(r.kind).toBe("none")
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/skills-keymap.test.ts b/packages/tui/test/feature-plugins/positronic/skills-keymap.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/skills-keymap.test.ts i/packages/tui/test/feature-plugins/positronic/skills-keymap.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e3a3063d968c5f21188df0d9a3fcf96b77fc4b79
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/skills-keymap.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/skills-keymap.test.ts
 @@ -0,0 +1,110 @@
 +import { describe, expect, test } from "bun:test"
 +import { skillsBindings } from "../../../src/feature-plugins/positronic/skills/bindings"
@@ -30085,11 +30289,11 @@ index 0000000000000000000000000000000000000000..e3a3063d968c5f21188df0d9a3fcf96b
 +    expect(bindings.find((b) => b.key === "escape")?.action).toBe("closeRoute")
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/skills-reconcile.test.ts b/packages/tui/test/feature-plugins/positronic/skills-reconcile.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/skills-reconcile.test.ts i/packages/tui/test/feature-plugins/positronic/skills-reconcile.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..96b16ae07436d6071652b25b983f8fa278e7e7ef
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/skills-reconcile.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/skills-reconcile.test.ts
 @@ -0,0 +1,44 @@
 +import { describe, expect, test } from "bun:test"
 +import { reconcileIndex } from "../../../src/feature-plugins/positronic/skills/reconcile"
@@ -30135,11 +30339,11 @@ index 0000000000000000000000000000000000000000..96b16ae07436d6071652b25b983f8fa2
 +    expect(reconcileIndex(after, before, 999)).toBe(1)
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/skills-responsive.test.ts b/packages/tui/test/feature-plugins/positronic/skills-responsive.test.ts
+diff --git c/packages/tui/test/feature-plugins/positronic/skills-responsive.test.ts i/packages/tui/test/feature-plugins/positronic/skills-responsive.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a7468af04d86bc6983f1c2875c450e53399e85f3
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/skills-responsive.test.ts
++++ i/packages/tui/test/feature-plugins/positronic/skills-responsive.test.ts
 @@ -0,0 +1,20 @@
 +import { describe, expect, test } from "bun:test"
 +import { skillsLayoutForWidth, skillsNavigationWidth } from "../../../src/feature-plugins/positronic/skills/layout"
@@ -30161,11 +30365,11 @@ index 0000000000000000000000000000000000000000..a7468af04d86bc6983f1c2875c450e53
 +    expect(skillsNavigationWidth(189)).toBe(42)
 +  })
 +})
-diff --git a/packages/tui/test/feature-plugins/positronic/skills-wireframes.test.tsx b/packages/tui/test/feature-plugins/positronic/skills-wireframes.test.tsx
+diff --git c/packages/tui/test/feature-plugins/positronic/skills-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/skills-wireframes.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..84cdc7e971af79385274dd5d8bbc4ebb9b279ea9
 --- /dev/null
-+++ b/packages/tui/test/feature-plugins/positronic/skills-wireframes.test.tsx
++++ i/packages/tui/test/feature-plugins/positronic/skills-wireframes.test.tsx
 @@ -0,0 +1,392 @@
 +/** @jsxImportSource @opentui/solid */
 +import { describe, expect, test } from "bun:test"
@@ -30559,11 +30763,11 @@ index 0000000000000000000000000000000000000000..84cdc7e971af79385274dd5d8bbc4ebb
 +    expect(frame).toContain("phrase: update global skill release-notes")
 +  })
 +})
-diff --git a/packages/tui/test/fixture/journal-publication-remote.tsx b/packages/tui/test/fixture/journal-publication-remote.tsx
+diff --git c/packages/tui/test/fixture/journal-publication-remote.tsx i/packages/tui/test/fixture/journal-publication-remote.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..63f38b5805e5516d8cd6f953c06424090e35a032
 --- /dev/null
-+++ b/packages/tui/test/fixture/journal-publication-remote.tsx
++++ i/packages/tui/test/fixture/journal-publication-remote.tsx
 @@ -0,0 +1,74 @@
 +/** @jsxImportSource @opentui/solid */
 +// Isolated runtime smoke: observe the actual recovery worker through authenticated HTTP.
@@ -30639,11 +30843,11 @@ index 0000000000000000000000000000000000000000..63f38b5805e5516d8cd6f953c0642409
 +} finally {
 +  app.renderer.destroy()
 +}
-diff --git a/packages/tui/test/fixture/journal-remote.tsx b/packages/tui/test/fixture/journal-remote.tsx
+diff --git c/packages/tui/test/fixture/journal-remote.tsx i/packages/tui/test/fixture/journal-remote.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..3068bcb5777d1316d2196fe0a841f9da4ec950db
 --- /dev/null
-+++ b/packages/tui/test/fixture/journal-remote.tsx
++++ i/packages/tui/test/fixture/journal-remote.tsx
 @@ -0,0 +1,192 @@
 +/** @jsxImportSource @opentui/solid */
 +// Invoked by the host's real HttpApi test. All durable state belongs to its temporary HOME.
@@ -30837,11 +31041,11 @@ index 0000000000000000000000000000000000000000..3068bcb5777d1316d2196fe0a841f9da
 +} finally {
 +  app.renderer.destroy()
 +}
-diff --git a/packages/tui/test/fixture/memory-remote-smoke.tsx b/packages/tui/test/fixture/memory-remote-smoke.tsx
+diff --git c/packages/tui/test/fixture/memory-remote-smoke.tsx i/packages/tui/test/fixture/memory-remote-smoke.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..31afe2037b4563b92030fbcd901e7531520bdfde
 --- /dev/null
-+++ b/packages/tui/test/fixture/memory-remote-smoke.tsx
++++ i/packages/tui/test/fixture/memory-remote-smoke.tsx
 @@ -0,0 +1,130 @@
 +/** @jsxImportSource @opentui/solid */
 +// Spawned by the memory HTTP suite against its real listener and isolated HOME.

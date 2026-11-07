@@ -81,6 +81,47 @@ export type FileResponse = {
   mtime: number
 }
 
+export type ProjectCapabilitiesResponse = {
+  project: { name: string; projectKey: string; registered: boolean }
+  observedAt: string
+  vcs: {
+    state: "available" | "unconfigured" | "unavailable" | "incompatible"
+    observedAt: string
+    code?: string
+    repositories: {
+      repository: string
+      refs: { ref: string; status: "allow" | "ask" | "deny"; publish: "allow" | "ask" | "deny" }[]
+      truncated: boolean
+    }[]
+    projectDiagnostics: {
+      state: "granted" | "static-override" | "no-git" | "no-remote" | "unsupported-remote" | "owner-profile-missing" | "authentication-incompatible" | "no-refs" | "invalid-repository"
+      githubOwner?: string
+      authenticationProfile?: string
+      authenticationRevision?: string
+    }[]
+    truncated: boolean
+  }
+  images: {
+    state: "available" | "unconfigured" | "unavailable" | "incompatible"
+    observedAt: string
+    code?: string
+    recipes: {
+      recipe: string
+      serverId?: string
+      association?: { state: "verified" | "unverified" | "not-configured"; serverId?: string }
+      buildAvailable: boolean
+      buildIssue?: "context-unavailable" | "dockerfile-unavailable" | "dockerignore-unavailable" | "dockerfile-outside-context"
+      scanGate: string | string[]
+      build: "allow" | "ask" | "deny"
+      scan: "allow" | "ask" | "deny"
+      authorize: "allow" | "ask" | "deny"
+      remove: "allow" | "ask" | "deny"
+    }[]
+    truncated: boolean
+  }
+  sessionAuthorization: "rechecked-at-tool-call"
+}
+
 export type WriteFileRequest = {
   path: string
   content: string

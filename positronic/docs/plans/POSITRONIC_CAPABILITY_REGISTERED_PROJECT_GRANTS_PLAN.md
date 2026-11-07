@@ -606,29 +606,29 @@ implantação. P0 não altera runtime nem migra policies.
 
 ### P4 — Integrar contexto, tools e orientação
 
-- [ ] Adaptar RuntimeAccess, RuntimeClient, tools nativas V1/V2 e CLI.
-- [ ] Preservar regras herdadas/sessão e grants de schedules; proibir fallback
+- [x] Adaptar RuntimeAccess, RuntimeClient, tools nativas V1/V2 e CLI.
+- [x] Preservar regras herdadas/sessão e grants de schedules; proibir fallback
   entre alvos divergentes e aceitar alvo registrado explícito em sessão global.
-- [ ] Atualizar descoberta, diagnósticos, consulta direcionada e System Context.
-- [ ] Atualizar skills/templates e preparar atualização suportada de skills
+- [x] Atualizar descoberta, diagnósticos, consulta direcionada e System Context.
+- [x] Atualizar skills/templates e preparar atualização suportada de skills
   instaladas, preservando texto autoral pelo Skill Workshop.
-- [ ] Atualizar documentação de capabilities, contrato OCI e clientes gerados
+- [x] Atualizar documentação de capabilities, contrato OCI e clientes gerados
   se a API pública mudar; regenerar catálogo de fontes incorporadas.
 
 **Saída:** o modelo seleciona o projeto e a operação sem instrução manual de CLI.
 
 ### P4a — Integrar configuração operacional a criação e clone
 
-- [ ] Implementar metadados opcionais e adapters validados de atualização,
+- [x] Implementar metadados opcionais e adapters validados de atualização,
   incluindo display name/description, CAS e preservação de conteúdo existente.
-- [ ] Refatorar os percursos de `/project-create` e `/projects-clone` para
+- [x] Refatorar os percursos de `/project-create` e `/projects-clone` para
   configurar parâmetros admitidos e retornar o diagnóstico de §4.7, inclusive
   com bootstrap pulado e Git/perfil/Dockerfile indisponíveis.
-- [ ] Reusar `clone-analyze` e bootstrap sem executar comandos inferidos como
+- [x] Reusar `clone-analyze` e bootstrap sem executar comandos inferidos como
   checks host, sem copiar credenciais e sem duplicar a autoridade de remoto.
-- [ ] Implementar retomada em cápsula existente após falha/interrupção, sem
+- [x] Implementar retomada em cápsula existente após falha/interrupção, sem
   repetir criação, clone ou efeitos já concluídos.
-- [ ] Atualizar `project-bootstrap`, templates, adapters CLI e superfícies
+- [x] Atualizar `project-bootstrap`, templates, adapters CLI e superfícies
   disponíveis no launcher; atualizar skills instaladas pelo caminho suportado.
 
 **Saída:** cadastro válido com resultado operacional verdadeiro e pendências
@@ -636,14 +636,14 @@ acionáveis; configuração opcional ausente não impede concluir o bootstrap.
 
 ### P4b — Gerir configuração e capacidades pelo Navigator
 
-- [ ] Implementar visão Capacidades, diagnóstico direcionado/refresh e resumo
+- [x] Implementar visão Capacidades, diagnóstico direcionado/refresh e resumo
   de pendências para projetos novos e existentes, preservando as vistas atuais.
-- [ ] Oferecer edição estruturada e retomada de configuração pelos mesmos
+- [x] Oferecer edição estruturada e retomada de configuração pelos mesmos
   adapters, com validação, CAS e preservação de regras/texto autoral.
-- [ ] Mostrar perfil de identidade resolvido e incompatibilidades. Implementar
+- [x] Mostrar perfil de identidade resolvido e incompatibilidades. Implementar
   seleção excepcional de referência host somente pelo canal confiável definido
   em P0; em clientes sem esse canal, apresentar a ação host necessária.
-- [ ] Validar isolamento do alvo selecionado, permissões de sessão e ausência
+- [x] Validar isolamento do alvo selecionado, permissões de sessão e ausência
   de poderes host nos campos editáveis da cápsula e rotas de arquivos.
 
 **Saída:** Navigator permite diagnosticar e manter a configuração durante a
@@ -827,14 +827,15 @@ registrar implementação/qualificação prontas e implantação pendente.
 | Etapa | Estado | Evidência |
 | --- | --- | --- |
 | Preparação documental | Concluída em 2026-11-06 | Decisão registrada; plano criado e indexado |
-| Revisão de ciclo de vida | Aprovada em 2026-11-07; implementação parcial | Bill aprovou as propostas de configuração operacional em criação/clone e gestão pelo Navigator. §4.7/4.8, P4a/P4b, matriz e C14–C17 incorporam o delta; a ADR 0007 e o bootstrap agora registram/apresentam a leitura de grants. Metadados descritivos e sua edição no Navigator implementados; diagnóstico compartilhado, metadados técnicos e qualificação operacional seguem pendentes. |
-| P4a — configuração em criação/clone | Parcial em 2026-11-07 | Templates `/project-create` e `/projects-clone` consultam `runtime_capabilities` depois do cadastro mesmo com bootstrap pulado; skill `project-bootstrap` documenta diagnóstico, estados desconhecidos, limites host e retomada sem recriar/clonar. Adapter de metadados descritivos implementado com CAS; faltam metadados técnicos, diagnóstico estruturado, resultado operacional determinístico na CLI com bootstrap pulado e qualificação de launcher/sessão nova. |
-| P4b — gestão no Navigator | Parcial em 2026-11-07 | Aba `project.json`/tecla 4 consulta e edita metadados descritivos pelo mesmo endpoint validado/CAS. Visão Capacidades, retomada assistida e canal de exceções host ainda pendentes. |
+| Revisão de ciclo de vida | Aprovada em 2026-11-07; implementação P4a/P4b concluída | Bill aprovou as propostas de configuração operacional em criação/clone e gestão pelo Navigator. §4.7/4.8, P4a/P4b, matriz e C14–C17 incorporam o delta; ADR 0007, bootstrap, adapters e Navigator registram configuração limitada, diagnóstico e retomada. Qualificação permanece em P5. |
+| P4a — configuração em criação/clone | Implementada em 2026-11-07; qualificação em P5 | `project.json` aceita metadados técnicos validados em create/clone e update CAS. Os templates executam `runtime_capabilities` após sucesso mesmo com bootstrap pulado; bootstrap compara grants com Git/Dockerfile, distingue desconhecido e retomada usa cápsula existente. A skill global `project-bootstrap` foi atualizada pelo helper atômico e comparada byte a byte com a fonte (mode 0600). Paths não confiáveis não elevam poderes host. |
+| P4b — gestão no Navigator | Implementada em 2026-11-07; qualificação em P5 | Aba `capabilities`/tecla 5 tem diagnóstico e refresh de VCS/imagens, refs, permissões, associação managed e estados de perfil/owner/revisão; falta de contexto/Dockerfile/`.dockerignore` é explicitada. `/metadata` usa adapter validado/CAS. Identidade host excepcional está limitada ao canal local de policy: a UI informa a ação host necessária e não expõe edição de policy. Sessão é revalidada na invocação nativa. |
+| P4 — contexto, tools e orientação | Implementação concluída em 2026-11-07; qualificação segue em P5 | RuntimeAccess autoriza sempre no root host identificado exclusivamente pelo projeto; roots OCI traduzidos permanecem só no payload de build/scan. Identificadores alternativos ausentes/divergentes não fazem fallback. RuntimeClient filtra a visão em cache por projeto sem cachear permissões; V1/V2 compartilham contratos/orientação, e CLI VCS/manutenção aceitam `--project` em capabilities. System Context e skill `project-bootstrap` explicam seleção explícita, estados separados e limites. ADR 0054/contrato OCI atualizados. Sem alteração ao HttpApi; geração de clientes e catálogo de incorporados não se aplicam. Skills instaladas não foram mutadas; a fonte versionada está pronta para o fluxo suportado. |
 | P0 — contratos/inventário | Concluída em 2026-11-07 | Ver §5 “Decisões fechadas em P0” e “Cobertura observada”: registro validado = 14 cápsulas/15 diretórios com um órfão; policy ativa observada continua legado (dois roots VCS, uma receita de manutenção), 12 projetos Git, 11 owners Bill, um owner `fabiopolli`, dois sem remote e sete Dockerfiles. Defaults/schema/canal host definidos; ADRs 0007/0054 atualizadas. Placement Docker configurado com roots host/agent iguais. Liveness systemd não foi afirmada porque acesso ao user bus está bloqueado pelo sandbox; será reconferida na baseline P5/P6. Nenhum segredo foi lido e nenhuma policy/serviço/imagem foi alterada. |
 | P1 — resolução/grants | Parcial | `ProjectRegistry.registered()` agora combina a validação leve de `Registry.owners()` com um alias público único; `identify()` aplica o mesmo mapeamento em RuntimeAccess, VCS e manutenção. Roots de build usam tradução host/OCI configurada e validada. Perfis VCS versionados implementam precedência por projeto, owner e default. Falta o diagnóstico estruturado comum para operações não aplicáveis e a matriz de remoção, invalidade, identidade divergente e paginação/limite. |
 | P2 — VCS | Implementação concluída; deployment pendente | Loader combina grants estáticos legados com os derivados do registro, seleciona remote/auth/checks no host e atualiza a policy em capabilities e antes da admissão. A seleção e o fingerprint da policy ficam no job; execução mantém FF/CAS, hooks, locks, recibos e recuperação. Suítes já registradas publicam em três remotes bare, incluindo projeto criado depois de abrir o executor, e cobrem perfis por owner/projeto e rotação de revisão. A policy instalada segue legada (`alternative-positronic` e `weather`); sua migração e qualificação pelo launcher pertencem à preparação/implantação P5–P6, ainda pendentes. |
 | P3 — imagens/scan existente | Implementação concluída; deployment pendente | Grants dinâmicos mantêm scan para projetos sem Dockerfile e anunciam `buildAvailable`; overrides técnicos host e snapshots/fingerprints de build preservados. Cada comando externo relê policy e revalida grant; scan revalida vínculo managed/receipt com projectKey. Servidor MCP é opcional para build/scan e obrigatório/verificado para autorização; scan não habilita promoção/remoção. Recibos de gate reprovado preservam findings e hashes de scan/SBOM. Histórico/retry/cancelamento independem da policy atual; recibos legados são apresentados como build sem reescrita. Fixtures e verificações deste ciclo estão abaixo; scan do pin Notes no launcher e implantação continuam em P5/P6. |
-| P4 — superfícies/contexto | Parcial | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. As Global Skills `vcs-publication` e `mcp-docker-workflow` foram atualizadas pelo helper suportado após revisar os diffs; os arquivos instalados coincidem com os templates e mantêm mode 0600. `globalSkillDirectory()` foi corrigido para apontar a `SKILL.md`, permitindo dry-run/aplicação de upgrades. A skill Workshop passou 12 testes/43 expectations e typecheck. |
+| P4 — superfícies/contexto | Implementação concluída; qualificação adicional em P5 | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. As Global Skills `vcs-publication` e `mcp-docker-workflow` foram atualizadas pelo helper suportado após revisar os diffs; os arquivos instalados coincidem com os templates e mantêm mode 0600. `globalSkillDirectory()` foi corrigido para apontar a `SKILL.md`, permitindo dry-run/aplicação de upgrades. A skill Workshop passou 12 testes/43 expectations e typecheck. |
 | P5 — qualificação/migração | Parcial | Suítes direcionadas, typechecks, docs, arquitetura, replay do catálogo, dry-run real sanitizado e receipt isolado `image_scan` do pin Notes passaram (evidência abaixo). O harness de modelo passou em uma candidata limpa anterior, antes deste delta; o build dirty mais recente inclui a tradução de roots, mas ainda não foi requalificado pelo harness. Perfis nomeados são cobertos por fixture, incluindo mudança de revisão durante checks sem efeito remoto; o teste de imagem cobre host/OCI roots diferentes. O fingerprint da chave foi comparado ao perfil público e o handshake SSH confirmou `bill-kopp-ai-dev`. Faltam matriz completa, perfil compatível com o owner `fabiopolli` se houver necessidade de escrita, dry-run/rollback operacional e repetição de Notes no launcher. Nenhuma policy ativa foi alterada. |
 | P6 — implantação | Pendente | Executar somente após P0–P5, candidata limpa, baseline/ownership e disponibilidade operacional conferidos conforme instruções locais |
 

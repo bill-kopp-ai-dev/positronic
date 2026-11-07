@@ -5,7 +5,7 @@ import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile 
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { Schema } from "effect"
 import { isDeepStrictEqual } from "node:util"
-import { Paths } from "@positronic/projects"
+import { Capsule, Paths } from "@positronic/projects"
 import { ManagedServers } from "./managed"
 import { ProjectRegistry } from "./project-registry"
 
@@ -17,10 +17,20 @@ export const Recipe = Schema.Struct({
   // Generic project builds and scans do not need to belong to an MCP server.
   // Management operations require a separately verified server association.
   serverId: Schema.optional(Name),
+  associationHint: Schema.optional(Name),
   buildAvailable: Schema.optional(Schema.Boolean),
+  buildIssue: Schema.optional(
+    Schema.Literals([
+      "context-unavailable",
+      "dockerfile-unavailable",
+      "dockerignore-unavailable",
+      "dockerfile-outside-context",
+    ]),
+  ),
   hostRoot: Schema.String,
   agentRoot: Schema.String,
   dockerfile: Schema.String,
+  context: Schema.optional(Schema.String),
   platform: Schema.Literals(["linux/amd64", "linux/arm64"]),
   buildArgs: Schema.Record(Schema.String, Schema.String),
   versionFile: Schema.optional(Schema.String),
@@ -92,17 +102,38 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
       if (relative(owner.projectRoot, file).startsWith("../") === false)
         throw new MaintenanceError("policy-denied")
       if (policy.recipes.some((recipe) => recipe.hostRoot === owner.projectRoot)) return undefined
+      const operations = await readProjectOperations(owner.projectRoot)
+      const dockerfile = operations?.image?.dockerfile ?? defaults.dockerfile
+      const context = operations?.image?.context ?? "."
+      const platform = operations?.image?.platform ?? defaults.platform
+      const safeContext = await isProjectPath(owner.projectRoot, context, "directory")
+      const safeDockerfile = await isProjectPath(owner.projectRoot, dockerfile, "file")
+      const dockerfileInContext = relative(context, dockerfile)
+      const safeIgnore = await isProjectPath(owner.projectRoot, join(context, ".dockerignore"), "file")
+      const buildIssue = !safeContext
+        ? "context-unavailable"
+        : !safeDockerfile
+          ? "dockerfile-unavailable"
+          : !safeIgnore
+            ? "dockerignore-unavailable"
+            : dockerfileInContext === ".." || dockerfileInContext.startsWith("../") || isAbsolute(dockerfileInContext)
+              ? "dockerfile-outside-context"
+              : undefined
       return {
         project: owner.project,
         id: "canonical",
-        buildAvailable: await lstat(join(owner.projectRoot, defaults.dockerfile)).then((info) => info.isFile() && !info.isSymbolicLink()).catch(() => false),
+        buildAvailable:
+          buildIssue === undefined,
+        ...(buildIssue ? { buildIssue } : {}),
         hostRoot: owner.projectRoot,
         agentRoot: translation
           ? join(translation.agentRoot, relative(translation.hostRoot, owner.projectRoot))
           : owner.projectRoot,
-        dockerfile: defaults.dockerfile,
+        dockerfile: dockerfileInContext,
+        context,
+        ...(operations?.managedServerId ? { associationHint: operations.managedServerId } : {}),
         ...(defaults.versionFile ? { versionFile: defaults.versionFile } : {}),
-        platform: defaults.platform,
+        platform,
         buildArgs: defaults.buildArgs,
         network: defaults.network,
         timeoutMs: defaults.timeoutMs,
@@ -122,6 +153,45 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
   })
 }
 
+async function readProjectOperations(projectRoot: string) {
+  const path = join(projectRoot, ".positronic", "project.json")
+  const info = await lstat(path).catch((cause: unknown) => {
+    if (cause && typeof cause === "object" && "code" in cause && cause.code === "ENOENT") return undefined
+    throw new MaintenanceError("policy-denied")
+  })
+  if (!info?.isFile() || info.isSymbolicLink() || (await realpath(path)) !== path)
+    throw new MaintenanceError("policy-denied")
+  const config = Schema.decodeUnknownSync(Capsule.ProjectConfig)(JSON.parse(await readFile(path, "utf8")))
+  return config.operations
+}
+
+async function isProjectPath(projectRoot: string, path: string, kind: "file" | "directory") {
+  if (
+    isAbsolute(path) ||
+    path.includes("\\") ||
+    path.includes("\0") ||
+    path.split("/").some((part) => part === ".." || (part === "" && path !== "."))
+  )
+    return false
+  const root = await realpath(projectRoot)
+  let current = root
+  const segments = path.split("/")
+  for (const [index, segment] of segments.entries()) {
+    if (segment !== ".") current = join(current, segment)
+    const info = await lstat(current).catch((cause: unknown) => {
+      if (cause && typeof cause === "object" && "code" in cause && cause.code === "ENOENT") return undefined
+      throw new MaintenanceError("policy-denied")
+    })
+    if (!info) return false
+    if (info.isSymbolicLink()) throw new MaintenanceError("policy-denied")
+    if (index < segments.length - 1 && !info.isDirectory()) return false
+    if (index === segments.length - 1 && (kind === "file" ? !info.isFile() : !info.isDirectory())) return false
+  }
+  const target = await realpath(current)
+  const rel = relative(root, target)
+  return !rel.startsWith("..") && !isAbsolute(rel)
+}
+
 async function validatePolicy(policy: Policy, home: string) {
   const canonicalHome = await realpath(home)
   if (
@@ -138,6 +208,10 @@ async function validatePolicy(policy: Policy, home: string) {
         !relative(recipe.hostRoot, policy.stateDirectory).startsWith("../") ||
         isAbsolute(recipe.dockerfile) ||
         recipe.dockerfile.split("/").includes("..") ||
+        (recipe.context &&
+          (isAbsolute(recipe.context) ||
+            recipe.context.includes("\\") ||
+            recipe.context.split("/").some((part) => part === ".."))) ||
         (recipe.versionFile && (isAbsolute(recipe.versionFile) || recipe.versionFile.split("/").includes(".."))),
     )
   )
@@ -323,20 +397,47 @@ export class Maintenance {
         project: item.project,
         recipe: item.id,
         ...(item.serverId ? { serverId: item.serverId } : {}),
+        association: item.serverId
+          ? { state: "verified" as const, serverId: item.serverId }
+          : item.associationHint
+            ? { state: "unverified" as const, serverId: item.associationHint }
+            : { state: "not-configured" as const },
         agentRoot: item.agentRoot,
         buildAvailable: item.buildAvailable !== false,
+        ...(item.buildIssue ? { buildIssue: item.buildIssue } : {}),
         scanGate: item.rejectSeverities.length ? item.rejectSeverities : "report-only",
       })),
     }
   }
 
   private async current() {
-    if (!this.refresh || this.closed) return this.policy
-    const policy = Schema.decodeUnknownSync(Policy)(await this.refresh())
-    await validatePolicy(policy, this.home)
-    if (policy.stateDirectory !== this.policy.stateDirectory) throw new MaintenanceError("policy-denied")
-    this.policy = policy
-    return policy
+    if (this.closed) return this.policy
+    const policy = this.refresh ? Schema.decodeUnknownSync(Policy)(await this.refresh()) : this.policy
+    if (this.refresh) {
+      await validatePolicy(policy, this.home)
+      if (policy.stateDirectory !== this.policy.stateDirectory) throw new MaintenanceError("policy-denied")
+    }
+    const hasAssociationHints = policy.recipes.some((recipe) => recipe.associationHint)
+    const servers = hasAssociationHints ? (await this.managed.registry()).servers : []
+    this.policy = {
+      ...policy,
+      recipes: policy.recipes.map((recipe) => {
+        if (!recipe.associationHint) return recipe
+        const server = servers.find(
+          (entry) =>
+            entry.id === recipe.associationHint &&
+            entry.source.type === "local-image" &&
+            entry.scope === "local" &&
+            entry.allowedProjects.some(
+              (project) =>
+                project.projectKey === Paths.projectKeyForPath(recipe.hostRoot) &&
+                project.projectRoot === recipe.hostRoot,
+            ),
+        )
+        return server ? { ...recipe, serverId: server.id } : { ...recipe, serverId: undefined }
+      }),
+    }
+    return this.policy
   }
 
   private persist(job: Job) {
@@ -611,21 +712,29 @@ export class Maintenance {
     if (!isAbsolute(recipe.hostRoot) || (await realpath(recipe.hostRoot)) !== recipe.hostRoot)
       throw new MaintenanceError("context-invalid")
     const context = join(directory, "context")
+    const contextPath = recipe.context ?? "."
     await mkdir(context, { mode: 0o700 })
     job.commit = (await this.git(recipe.hostRoot, ["rev-parse", "HEAD"])).trim()
     // Never use git status/diff here: a worktree can configure external clean
     // filters or fsmonitor hooks. Read Git objects and hash captured bytes only.
     const format = (await this.git(recipe.hostRoot, ["rev-parse", "--show-object-format"])).trim()
     if (!["sha1", "sha256"].includes(format)) throw new MaintenanceError("context-invalid")
+    const scopedName = (name: string) =>
+      contextPath === "."
+        ? name
+        : name.startsWith(`${contextPath}/`)
+          ? name.slice(contextPath.length + 1)
+          : undefined
     const tree = new Map(
       (await this.git(recipe.hostRoot, ["ls-tree", "-r", "-z", "HEAD"]))
         .split("\0")
         .filter(Boolean)
-        .map((entry) => {
+        .flatMap((entry) => {
           const tab = entry.indexOf("\t")
           const [mode, type, id] = entry.slice(0, tab).split(" ")
           if (tab < 0 || type !== "blob") throw new MaintenanceError("context-invalid")
-          return [entry.slice(tab + 1), { mode, id }] as const
+          const name = scopedName(entry.slice(tab + 1))
+          return name ? [[name, { mode, id }] as const] : []
         }),
     )
     const changed = new Set<string>()
@@ -635,26 +744,31 @@ export class Maintenance {
           .split("\0")
           .filter(Boolean),
       ),
-    ].sort()
+    ].flatMap((source) => {
+      const path = scopedName(source)
+      return path ? [{ source, path }] : []
+    }).sort((left, right) => left.path.localeCompare(right.path))
     if (names.length > recipe.maxFiles) throw new MaintenanceError("context-invalid")
     const manifest: { path: string; sha256: string; size: number }[] = []
     let bytes = 0
     for (const name of names) {
-      if (isAbsolute(name) || name.split("/").some((part) => part === ".." || part === "." || part === ".git"))
+      const sourceName = name.source
+      const relativeName = name.path
+      if (isAbsolute(relativeName) || relativeName.split("/").some((part) => part === ".." || part === "." || part === ".git"))
         throw new MaintenanceError("context-invalid")
       // Fail closed on private inputs, irrespective of Dockerfile COPY patterns.
       if (
-        name
+        relativeName
           .split("/")
           .some((part) =>
             /^(?:\.env(?:\..*)?|\.positronic|\.aws|\.ssh|secrets|credentials|node_modules|\.venv|AGENTS\.md)$/i.test(
               part,
             ),
           ) ||
-        /\.(pem|key|p12|pfx)$/i.test(name)
+        /\.(pem|key|p12|pfx)$/i.test(relativeName)
       )
         continue
-      const source = join(recipe.hostRoot, name)
+      const source = join(recipe.hostRoot, sourceName)
       const actual = await realpath(source).catch(() => undefined)
       if (!actual) continue // tracked deletions are part of the captured dirty state
       if (actual !== source || relative(recipe.hostRoot, actual).startsWith("../"))
@@ -683,13 +797,13 @@ export class Maintenance {
         data.length !== info.size
       )
         throw new MaintenanceError("context-invalid")
-      await mkdir(dirname(join(context, name)), { mode: 0o700, recursive: true })
-      await writeFile(join(context, name), data, { mode: info.mode & 0o111 ? 0o700 : 0o600 })
-      manifest.push({ path: name, sha256: digest(data), size: data.length })
-      const original = tree.get(name)
+      await mkdir(dirname(join(context, relativeName)), { mode: 0o700, recursive: true })
+      await writeFile(join(context, relativeName), data, { mode: info.mode & 0o111 ? 0o700 : 0o600 })
+      manifest.push({ path: relativeName, sha256: digest(data), size: data.length })
+      const original = tree.get(relativeName)
       const blob = createHash(format).update(`blob ${data.length}\0`).update(data).digest("hex")
       if (!original || original.id !== blob || original.mode !== (info.mode & 0o111 ? "100755" : "100644"))
-        changed.add(name)
+        changed.add(relativeName)
     }
     if (
       !manifest.some((entry) => entry.path === recipe.dockerfile) ||
@@ -699,8 +813,11 @@ export class Maintenance {
     job.dirty = changed.size > 0 || tree.size !== manifest.length
     job.contextSha256 = digest(JSON.stringify(manifest))
     await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest), { mode: 0o600 })
-    const version = recipe.versionFile
-      ? (await readFile(join(context, recipe.versionFile), "utf8")).match(/^version\s*=\s*"([A-Za-z0-9.+_-]+)"/m)?.[1]
+    const versionPath = recipe.versionFile ? relative(contextPath, recipe.versionFile) : undefined
+    if (versionPath && (isAbsolute(versionPath) || versionPath === ".." || versionPath.startsWith("../")))
+      throw new MaintenanceError("context-invalid")
+    const version = versionPath
+      ? (await readFile(join(context, versionPath), "utf8")).match(/^version\s*=\s*"([A-Za-z0-9.+_-]+)"/m)?.[1]
       : "0.0.0"
     if (!version) throw new MaintenanceError("context-invalid")
     const epoch = (await this.git(recipe.hostRoot, ["show", "-s", "--format=%ct", job.commit])).trim()

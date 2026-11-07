@@ -1,7 +1,7 @@
-diff --git a/packages/opencode/src/server/auth.ts b/packages/opencode/src/server/auth.ts
+diff --git c/packages/opencode/src/server/auth.ts i/packages/opencode/src/server/auth.ts
 index 9630ddbe20ed28944037de56363c672666931964..c28d00f7e3eacb0bee6ca23c08da556a3b72a904 100644
---- a/packages/opencode/src/server/auth.ts
-+++ b/packages/opencode/src/server/auth.ts
+--- c/packages/opencode/src/server/auth.ts
++++ i/packages/opencode/src/server/auth.ts
 @@ -21,6 +21,9 @@ export class Config extends ConfigService.Service<Config>()("@opencode/ServerAut
  
  export type Info = Context.Service.Shape<typeof Config>
@@ -12,10 +12,10 @@ index 9630ddbe20ed28944037de56363c672666931964..c28d00f7e3eacb0bee6ca23c08da556a
  export function required(config: Info) {
    return Option.isSome(config.password) && config.password.value !== ""
  }
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/api.ts b/packages/opencode/src/server/routes/instance/httpapi/api.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/api.ts i/packages/opencode/src/server/routes/instance/httpapi/api.ts
 index f5076ad080823c7a7b4d19ff98b6b57a877607a6..771a1f66a2998df02a87dd596af3f1e4322f6533 100644
---- a/packages/opencode/src/server/routes/instance/httpapi/api.ts
-+++ b/packages/opencode/src/server/routes/instance/httpapi/api.ts
+--- c/packages/opencode/src/server/routes/instance/httpapi/api.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/api.ts
 @@ -16,6 +16,7 @@ import { FileApi } from "./groups/file"
  import { InstanceApi } from "./groups/instance"
  import { McpApi } from "./groups/mcp"
@@ -32,10 +32,10 @@ index f5076ad080823c7a7b4d19ff98b6b57a877607a6..771a1f66a2998df02a87dd596af3f1e4
    .addHttpApi(ProjectApi)
    .addHttpApi(ProjectCopyApi)
    .addHttpApi(PtyApi)
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts b/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
 index ac909032f90bf1f372a58cd39badb7f0ff62427c..9780bfb9703f5a90e59f8b1f17bb450d2cdc123f 100644
---- a/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
-+++ b/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
+--- c/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
 @@ -87,6 +87,12 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
      })
  
@@ -49,10 +49,10 @@ index ac909032f90bf1f372a58cd39badb7f0ff62427c..9780bfb9703f5a90e59f8b1f17bb450d
        const method = yield* installation.method()
        if (method === "unknown") {
          return HttpServerResponse.jsonUnsafe(
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts b/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts i/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts
 index 61ce39ad39e0643758861e82220953399bb6c824..b44a27c6fd6f568dadee53c93f9283c4347fa23d 100644
---- a/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts
-+++ b/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts
+--- c/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts
 @@ -1,17 +1,52 @@
  import { ServerAuth } from "@/server/auth"
 +import { Tokens } from "@positronic/global-agent"
@@ -297,10 +297,10 @@ index 61ce39ad39e0643758861e82220953399bb6c824..b44a27c6fd6f568dadee53c93f9283c4
 +    )
 +  }),
 +)
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/middleware/schema-error.ts b/packages/opencode/src/server/routes/instance/httpapi/middleware/schema-error.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/middleware/schema-error.ts i/packages/opencode/src/server/routes/instance/httpapi/middleware/schema-error.ts
 index 9d0cc5f0e51ae14fddc72cef285d8f3e2c93f56b..df80763ac564bdb1bf31db33d54905547ffc89e9 100644
---- a/packages/opencode/src/server/routes/instance/httpapi/middleware/schema-error.ts
-+++ b/packages/opencode/src/server/routes/instance/httpapi/middleware/schema-error.ts
+--- c/packages/opencode/src/server/routes/instance/httpapi/middleware/schema-error.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/middleware/schema-error.ts
 @@ -23,6 +23,13 @@ export class SchemaErrorMiddleware extends HttpApiMiddleware.Service<SchemaError
  ) {}
  
@@ -315,10 +315,10 @@ index 9d0cc5f0e51ae14fddc72cef285d8f3e2c93f56b..df80763ac564bdb1bf31db33d5490554
    const reason = truncateReason(error.cause.message)
    const response = context.endpoint.path.startsWith("/api/")
      ? Effect.fail(
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/middleware/workspace-routing.ts b/packages/opencode/src/server/routes/instance/httpapi/middleware/workspace-routing.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/middleware/workspace-routing.ts i/packages/opencode/src/server/routes/instance/httpapi/middleware/workspace-routing.ts
 index 873abd834938ac1a03d705600a823b3836e06926..9cbc8608ec1ced56365c906ea358e9a821228f9a 100644
---- a/packages/opencode/src/server/routes/instance/httpapi/middleware/workspace-routing.ts
-+++ b/packages/opencode/src/server/routes/instance/httpapi/middleware/workspace-routing.ts
+--- c/packages/opencode/src/server/routes/instance/httpapi/middleware/workspace-routing.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/middleware/workspace-routing.ts
 @@ -6,6 +6,7 @@ import { Session } from "@/session/session"
  import { HttpApiProxy } from "./proxy"
  import * as Fence from "@/server/shared/fence"
@@ -338,18 +338,19 @@ index 873abd834938ac1a03d705600a823b3836e06926..9cbc8608ec1ced56365c906ea358e9a8
      const envWorkspaceID = configuredWorkspaceID()
      const workspaceID = url.pathname.startsWith("/api/")
        ? selectedV2WorkspaceID(url, session?.workspaceID)
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/server.ts b/packages/opencode/src/server/routes/instance/httpapi/server.ts
-index fb9d2db65621540a514786f2061714f16b6c766c..70a58fe53dc62fc02b1e577fd7e2e60d634399ec 100644
---- a/packages/opencode/src/server/routes/instance/httpapi/server.ts
-+++ b/packages/opencode/src/server/routes/instance/httpapi/server.ts
-@@ -1,3 +1,6 @@
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/server.ts i/packages/opencode/src/server/routes/instance/httpapi/server.ts
+index fb9d2db65621540a514786f2061714f16b6c766c..7828752ca4329c6a5e245cd87c233f72b77a1162 100644
+--- c/packages/opencode/src/server/routes/instance/httpapi/server.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/server.ts
+@@ -1,3 +1,7 @@
 +import { MemoryAccess } from "@/positronic/memory/access"
++import { RuntimeAccess } from "@/positronic/runtime/access"
 +import { DreamReview } from "@/positronic/memory/dream-review"
 +import { MemoryRuntime } from "@/positronic/memory/runtime"
  import { Config as EffectConfig, Context, Effect, Layer } from "effect"
  import { HttpApiBuilder, OpenApi } from "effect/unstable/httpapi"
  import { HttpClient, HttpMiddleware, HttpRouter, HttpServer, HttpServerResponse } from "effect/unstable/http"
-@@ -17,6 +20,8 @@ import { Format } from "@/format"
+@@ -17,6 +21,8 @@ import { Format } from "@/format"
  import { Git } from "@/git"
  import { Installation } from "@/installation"
  import { LSP } from "@/lsp/lsp"
@@ -358,7 +359,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..70a58fe53dc62fc02b1e577fd7e2e60d
  import { MCP } from "@/mcp"
  import { McpAuth } from "@/mcp/auth"
  import { Permission } from "@/permission"
-@@ -41,6 +46,22 @@ import { SessionSummary } from "@/session/summary"
+@@ -41,6 +47,22 @@ import { SessionSummary } from "@/session/summary"
  import { Todo } from "@/session/todo"
  import { SessionShare } from "@/share/session"
  import { ShareNext } from "@/share/share-next"
@@ -381,7 +382,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..70a58fe53dc62fc02b1e577fd7e2e60d
  import { Skill } from "@/skill"
  import { Discovery } from "@/skill/discovery"
  import { Snapshot } from "@/snapshot"
-@@ -70,6 +91,11 @@ import { lazy } from "@/util/lazy"
+@@ -70,6 +92,11 @@ import { lazy } from "@/util/lazy"
  import { CorsConfig, isAllowedCorsOrigin, type CorsOptions } from "@opencode-ai/server/cors"
  import { serveUIEffect } from "@/server/shared/ui"
  import { ServerAuth } from "@/server/auth"
@@ -393,7 +394,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..70a58fe53dc62fc02b1e577fd7e2e60d
  import { InstanceHttpApi, RootHttpApi } from "./api"
  import { Api } from "@opencode-ai/server/api"
  import { PublicApi } from "./public"
-@@ -91,6 +117,7 @@ import { globalHandlers } from "./handlers/global"
+@@ -91,6 +118,7 @@ import { globalHandlers } from "./handlers/global"
  import { instanceHandlers } from "./handlers/instance"
  import { mcpHandlers } from "./handlers/mcp"
  import { permissionHandlers } from "./handlers/permission"
@@ -401,7 +402,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..70a58fe53dc62fc02b1e577fd7e2e60d
  import { projectHandlers } from "./handlers/project"
  import { projectCopyHandlers } from "./handlers/project-copy"
  import { providerHandlers } from "./handlers/provider"
-@@ -158,6 +185,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
+@@ -158,6 +186,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
      fileHandlers,
      instanceHandlers,
      mcpHandlers,
@@ -409,7 +410,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..70a58fe53dc62fc02b1e577fd7e2e60d
      projectHandlers,
      projectCopyHandlers,
      ptyHandlers,
-@@ -266,12 +294,49 @@ const app = LayerNode.group([
+@@ -266,12 +295,50 @@ const app = LayerNode.group([
    ProjectV2.node,
    ProjectCopy.node,
    PtyTicket.node,
@@ -431,6 +432,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..70a58fe53dc62fc02b1e577fd7e2e60d
 +  Dream.node,
 +  MemoryAccess.node,
 +  DreamReview.node,
++  RuntimeAccess.node,
  ])
  
  export function createRoutes(
@@ -460,7 +462,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..70a58fe53dc62fc02b1e577fd7e2e60d
  
    return Layer.mergeAll(
      rootApiRoutes,
-@@ -281,6 +346,8 @@ export function createRoutes(
+@@ -281,6 +348,8 @@ export function createRoutes(
      serverRoutes,
      docRoute,
      uiRoute,
@@ -469,10 +471,10 @@ index fb9d2db65621540a514786f2061714f16b6c766c..70a58fe53dc62fc02b1e577fd7e2e60d
    ).pipe(
      Layer.provide([
        errorLayer,
-diff --git a/packages/opencode/src/server/server.ts b/packages/opencode/src/server/server.ts
+diff --git c/packages/opencode/src/server/server.ts i/packages/opencode/src/server/server.ts
 index 440b992c155774c9611dd01b3de2f400a522e71b..ad32fe53ab5bb33d19ea1d6a18640c76d649f03a 100644
---- a/packages/opencode/src/server/server.ts
-+++ b/packages/opencode/src/server/server.ts
+--- c/packages/opencode/src/server/server.ts
++++ i/packages/opencode/src/server/server.ts
 @@ -13,6 +13,7 @@ import { WebSocketTracker } from "./routes/instance/httpapi/websocket-tracker"
  import { PublicApi } from "./routes/instance/httpapi/public"
  import type { CorsOptions } from "@opencode-ai/server/cors"
@@ -493,10 +495,10 @@ index 440b992c155774c9611dd01b3de2f400a522e71b..ad32fe53ab5bb33d19ea1d6a18640c76
  export async function openapi() {
    return OpenApi.fromApi(PublicApi)
  }
-diff --git a/packages/opencode/src/server/shared/workspace-routing.ts b/packages/opencode/src/server/shared/workspace-routing.ts
+diff --git c/packages/opencode/src/server/shared/workspace-routing.ts i/packages/opencode/src/server/shared/workspace-routing.ts
 index de4dc672031ed0b58073ed32997a021a78f52f01..435d80a83180ed4480e6cce37dda412811e58568 100644
---- a/packages/opencode/src/server/shared/workspace-routing.ts
-+++ b/packages/opencode/src/server/shared/workspace-routing.ts
+--- c/packages/opencode/src/server/shared/workspace-routing.ts
++++ i/packages/opencode/src/server/shared/workspace-routing.ts
 @@ -4,6 +4,7 @@ type Rule = { method?: string; path: string; exact?: boolean; action: "local" |
  
  const RULES: Array<Rule> = [
@@ -505,10 +507,10 @@ index de4dc672031ed0b58073ed32997a021a78f52f01..435d80a83180ed4480e6cce37dda4128
    { path: "/session/status", action: "forward" },
    { method: "GET", path: "/session", action: "local" },
  ]
-diff --git a/packages/opencode/test/server/httpapi-authorization.test.ts b/packages/opencode/test/server/httpapi-authorization.test.ts
+diff --git c/packages/opencode/test/server/httpapi-authorization.test.ts i/packages/opencode/test/server/httpapi-authorization.test.ts
 index 211b2e188472cd926c8daf86b876cb111f31a25e..cabc83b1d5963bb84edc4127bce27705d44a35da 100644
---- a/packages/opencode/test/server/httpapi-authorization.test.ts
-+++ b/packages/opencode/test/server/httpapi-authorization.test.ts
+--- c/packages/opencode/test/server/httpapi-authorization.test.ts
++++ i/packages/opencode/test/server/httpapi-authorization.test.ts
 @@ -1,14 +1,20 @@
  import { NodeHttpServer } from "@effect/platform-node"
 +import { mkdtemp } from "node:fs/promises"
@@ -658,10 +660,10 @@ index 211b2e188472cd926c8daf86b876cb111f31a25e..cabc83b1d5963bb84edc4127bce27705
 +    }),
 +  )
  })
-diff --git a/packages/opencode/test/server/httpapi-control-plane.test.ts b/packages/opencode/test/server/httpapi-control-plane.test.ts
+diff --git c/packages/opencode/test/server/httpapi-control-plane.test.ts i/packages/opencode/test/server/httpapi-control-plane.test.ts
 index b837bf7556daf7a8fe436535d7605816fa8d2618..ef4c9f855df58276b6c1ae0db77672f7c91fc6aa 100644
---- a/packages/opencode/test/server/httpapi-control-plane.test.ts
-+++ b/packages/opencode/test/server/httpapi-control-plane.test.ts
+--- c/packages/opencode/test/server/httpapi-control-plane.test.ts
++++ i/packages/opencode/test/server/httpapi-control-plane.test.ts
 @@ -10,6 +10,7 @@ import { Auth } from "../../src/auth"
  import { Config } from "../../src/config/config"
  import { Installation } from "../../src/installation"
@@ -680,10 +682,10 @@ index b837bf7556daf7a8fe436535d7605816fa8d2618..ef4c9f855df58276b6c1ae0db77672f7
  )
  const it = testEffect(apiLayer)
  
-diff --git a/packages/opencode/test/server/httpapi-error-middleware.test.ts b/packages/opencode/test/server/httpapi-error-middleware.test.ts
+diff --git c/packages/opencode/test/server/httpapi-error-middleware.test.ts i/packages/opencode/test/server/httpapi-error-middleware.test.ts
 index 525bf34e205f4651c459e381df93dca2906e33fd..cc2577778fcd2b6575f9c1d1280b5538ea3562fd 100644
---- a/packages/opencode/test/server/httpapi-error-middleware.test.ts
-+++ b/packages/opencode/test/server/httpapi-error-middleware.test.ts
+--- c/packages/opencode/test/server/httpapi-error-middleware.test.ts
++++ i/packages/opencode/test/server/httpapi-error-middleware.test.ts
 @@ -2,6 +2,7 @@ import { NodeHttpServer, NodeServices } from "@effect/platform-node"
  import { NamedError } from "@opencode-ai/core/util/error"
  import { describe, expect } from "bun:test"
@@ -723,10 +725,10 @@ index 525bf34e205f4651c459e381df93dca2906e33fd..cc2577778fcd2b6575f9c1d1280b5538
    it.live("returns remote auth defects as structured client errors", () =>
      Effect.gen(function* () {
        const configError = new ConfigErrorV1.RemoteAuthError({
-diff --git a/packages/opencode/test/server/httpapi-exercise/index.ts b/packages/opencode/test/server/httpapi-exercise/index.ts
+diff --git c/packages/opencode/test/server/httpapi-exercise/index.ts i/packages/opencode/test/server/httpapi-exercise/index.ts
 index c8e11ea8451b84c674a650ab01e004dd958cf96c..bb4508f31c73ec4828bde2a3fff516db4a3f778b 100644
---- a/packages/opencode/test/server/httpapi-exercise/index.ts
-+++ b/packages/opencode/test/server/httpapi-exercise/index.ts
+--- c/packages/opencode/test/server/httpapi-exercise/index.ts
++++ i/packages/opencode/test/server/httpapi-exercise/index.ts
 @@ -372,6 +372,19 @@ const scenarios: Scenario[] = [
        "status",
      ),
@@ -747,10 +749,10 @@ index c8e11ea8451b84c674a650ab01e004dd958cf96c..bb4508f31c73ec4828bde2a3fff516db
    http.protected
      .post("/mcp", "mcp.add")
      .mutating()
-diff --git a/packages/opencode/test/server/httpapi-global.test.ts b/packages/opencode/test/server/httpapi-global.test.ts
+diff --git c/packages/opencode/test/server/httpapi-global.test.ts i/packages/opencode/test/server/httpapi-global.test.ts
 index 55bdcff4f59fbac80b0df6e4191c2e97a45d8633..b0ba9ee0e4f86cdedfa7da8a30ac89506f3159e7 100644
---- a/packages/opencode/test/server/httpapi-global.test.ts
-+++ b/packages/opencode/test/server/httpapi-global.test.ts
+--- c/packages/opencode/test/server/httpapi-global.test.ts
++++ i/packages/opencode/test/server/httpapi-global.test.ts
 @@ -8,6 +8,7 @@ import { Config } from "../../src/config/config"
  import { Installation } from "../../src/installation"
  import { MoveSession } from "@opencode-ai/core/control-plane/move-session"
@@ -769,10 +771,10 @@ index 55bdcff4f59fbac80b0df6e4191c2e97a45d8633..b0ba9ee0e4f86cdedfa7da8a30ac8950
  )
  const it = testEffect(apiLayer)
  
-diff --git a/packages/opencode/test/server/httpapi-sdk.test.ts b/packages/opencode/test/server/httpapi-sdk.test.ts
+diff --git c/packages/opencode/test/server/httpapi-sdk.test.ts i/packages/opencode/test/server/httpapi-sdk.test.ts
 index c81b3b771b2400ffa7191b67330f1e03a4fea01d..f94abcd3d7b94096731ea809ab5fdda68d3b8ad3 100644
---- a/packages/opencode/test/server/httpapi-sdk.test.ts
-+++ b/packages/opencode/test/server/httpapi-sdk.test.ts
+--- c/packages/opencode/test/server/httpapi-sdk.test.ts
++++ i/packages/opencode/test/server/httpapi-sdk.test.ts
 @@ -806,9 +806,16 @@ describe("HttpApi SDK", () => {
    )
  
@@ -791,10 +793,10 @@ index c81b3b771b2400ffa7191b67330f1e03a4fea01d..f94abcd3d7b94096731ea809ab5fdda6
          yield* llm.text("skill context ok", { usage: { input: 11, output: 7 } })
          const session = yield* capture(() =>
            sdk.session.create({
-diff --git a/packages/opencode/test/server/httpapi-ui.test.ts b/packages/opencode/test/server/httpapi-ui.test.ts
+diff --git c/packages/opencode/test/server/httpapi-ui.test.ts i/packages/opencode/test/server/httpapi-ui.test.ts
 index 1a7ccc60dab28f70143d1c6fc9c83f8346218bf6..1ceb70bad66db1643af19eb9f18eeb694b107ee9 100644
---- a/packages/opencode/test/server/httpapi-ui.test.ts
-+++ b/packages/opencode/test/server/httpapi-ui.test.ts
+--- c/packages/opencode/test/server/httpapi-ui.test.ts
++++ i/packages/opencode/test/server/httpapi-ui.test.ts
 @@ -16,6 +16,7 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
  import { RuntimeFlags } from "../../src/effect/runtime-flags"
  import { ServerAuth } from "../../src/server/auth"
@@ -820,10 +822,10 @@ index 1a7ccc60dab28f70143d1c6fc9c83f8346218bf6..1ceb70bad66db1643af19eb9f18eeb69
      }),
    )
  
-diff --git a/packages/opencode/test/server/workspace-routing.test.ts b/packages/opencode/test/server/workspace-routing.test.ts
+diff --git c/packages/opencode/test/server/workspace-routing.test.ts i/packages/opencode/test/server/workspace-routing.test.ts
 index 29c22038c3b6aaf7f4c26a38a4b8f95e0a819375..d9d3f70417e4364a8878894cf257ec532ef8b53a 100644
---- a/packages/opencode/test/server/workspace-routing.test.ts
-+++ b/packages/opencode/test/server/workspace-routing.test.ts
+--- c/packages/opencode/test/server/workspace-routing.test.ts
++++ i/packages/opencode/test/server/workspace-routing.test.ts
 @@ -24,6 +24,11 @@ describe("isLocalWorkspaceRoute", () => {
      expect(isLocalWorkspaceRoute("POST", "/session/status")).toBe(false)
    })
@@ -850,10 +852,10 @@ index 29c22038c3b6aaf7f4c26a38a4b8f95e0a819375..d9d3f70417e4364a8878894cf257ec53
    test("returns null for /session/status", () => {
      const url = new URL("http://localhost/session/status")
      expect(getWorkspaceRouteSessionID(url)).toBeNull()
-diff --git a/packages/sdk/js/src/v2/gen/sdk.gen.ts b/packages/sdk/js/src/v2/gen/sdk.gen.ts
+diff --git c/packages/sdk/js/src/v2/gen/sdk.gen.ts i/packages/sdk/js/src/v2/gen/sdk.gen.ts
 index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab729f2032b 100644
---- a/packages/sdk/js/src/v2/gen/sdk.gen.ts
-+++ b/packages/sdk/js/src/v2/gen/sdk.gen.ts
+--- c/packages/sdk/js/src/v2/gen/sdk.gen.ts
++++ i/packages/sdk/js/src/v2/gen/sdk.gen.ts
 @@ -38,6 +38,230 @@ import type {
    ExperimentalConsoleSwitchOrgResponses,
    ExperimentalControlPlaneMoveSessionErrors,
@@ -5252,10 +5254,10 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
    }
  
    private _pty?: Pty
-diff --git a/packages/sdk/js/src/v2/gen/types.gen.ts b/packages/sdk/js/src/v2/gen/types.gen.ts
+diff --git c/packages/sdk/js/src/v2/gen/types.gen.ts i/packages/sdk/js/src/v2/gen/types.gen.ts
 index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea56549ba8eec 100644
---- a/packages/sdk/js/src/v2/gen/types.gen.ts
-+++ b/packages/sdk/js/src/v2/gen/types.gen.ts
+--- c/packages/sdk/js/src/v2/gen/types.gen.ts
++++ i/packages/sdk/js/src/v2/gen/types.gen.ts
 @@ -1680,6 +1680,18 @@ export type PermissionConfig =
        lsp?: PermissionRuleConfig
        doom_loop?: PermissionActionConfig

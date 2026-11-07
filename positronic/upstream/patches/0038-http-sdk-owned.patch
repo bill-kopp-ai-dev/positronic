@@ -1,8 +1,8 @@
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts b/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e1638207df291df1a601ad2993015dbae258ad05
 --- /dev/null
-+++ b/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts
 @@ -0,0 +1,69 @@
 +import { Schema } from "effect"
 +import { HttpApiEndpoint, OpenApi } from "effect/unstable/httpapi"
@@ -73,11 +73,11 @@ index 0000000000000000000000000000000000000000..e1638207df291df1a601ad2993015dba
 +    }),
 +  ),
 +] as const
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts b/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c42b3aafaf4f421f7e504eed8a5385e949fc35fe
 --- /dev/null
-+++ b/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts
 @@ -0,0 +1,268 @@
 +import { Schema } from "effect"
 +import { HttpApiEndpoint, OpenApi } from "effect/unstable/httpapi"
@@ -347,11 +347,11 @@ index 0000000000000000000000000000000000000000..c42b3aafaf4f421f7e504eed8a5385e9
 +    }),
 +  ),
 +] as const
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts b/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569cf8968f4d
 --- /dev/null
-+++ b/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts
 @@ -0,0 +1,268 @@
 +import { Schema } from "effect"
 +import { HttpApiEndpoint, OpenApi } from "effect/unstable/httpapi"
@@ -621,12 +621,12 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +    }),
 +  ),
 +] as const
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts b/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e54aa15dafe6b23aa95fcbe6f1d6bd336ca2fe2b
+index 0000000000000000000000000000000000000000..90840a0e310638346946c62555991e8bef5c8985
 --- /dev/null
-+++ b/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1516 @@
++++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
+@@ -0,0 +1,1620 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -656,7 +656,9 @@ index 0000000000000000000000000000000000000000..e54aa15dafe6b23aa95fcbe6f1d6bd33
 +  cloneProject: "/experimental/positronic/projects/clone",
 +  cloneProjectAnalyze: "/experimental/positronic/projects/clone/analyze",
 +  projectTree: "/experimental/positronic/projects/:keyOrName/tree",
++  projectCapabilities: "/experimental/positronic/projects/:keyOrName/capabilities",
 +  projectFile: "/experimental/positronic/projects/:keyOrName/file",
++  projectMetadata: "/experimental/positronic/projects/:keyOrName/metadata",
 +  context: "/experimental/positronic/context",
 +  identity: "/experimental/positronic/agent/identity",
 +  journal: "/experimental/positronic/journal/:keyOrName",
@@ -780,6 +782,78 @@ index 0000000000000000000000000000000000000000..e54aa15dafe6b23aa95fcbe6f1d6bd33
 +  truncated: Schema.Boolean,
 +}).annotate({ identifier: "PositronicTreeResponse" })
 +
++const ProjectCapabilitiesResponseSchema = Schema.Struct({
++  project: Schema.Struct({ name: Schema.String, projectKey: Schema.String, registered: Schema.Boolean }),
++  observedAt: Schema.String,
++  vcs: Schema.Struct({
++    state: Schema.Literals(["available", "unconfigured", "unavailable", "incompatible"]),
++    observedAt: Schema.String,
++    code: Schema.optional(Schema.String),
++    repositories: Schema.Array(
++      Schema.Struct({
++        repository: Schema.String,
++        refs: Schema.Array(
++          Schema.Struct({ ref: Schema.String, status: Schema.Literals(["allow", "ask", "deny"]), publish: Schema.Literals(["allow", "ask", "deny"]) }),
++        ),
++        truncated: Schema.Boolean,
++      }),
++    ),
++    projectDiagnostics: Schema.Array(
++      Schema.Struct({
++        state: Schema.Literals([
++          "granted",
++          "static-override",
++          "no-git",
++          "no-remote",
++          "unsupported-remote",
++          "owner-profile-missing",
++          "authentication-incompatible",
++          "no-refs",
++          "invalid-repository",
++        ]),
++        githubOwner: Schema.optional(Schema.String),
++        authenticationProfile: Schema.optional(Schema.String),
++        authenticationRevision: Schema.optional(Schema.String),
++      }),
++    ),
++    truncated: Schema.Boolean,
++  }),
++  images: Schema.Struct({
++    state: Schema.Literals(["available", "unconfigured", "unavailable", "incompatible"]),
++    observedAt: Schema.String,
++    code: Schema.optional(Schema.String),
++    recipes: Schema.Array(
++      Schema.Struct({
++        recipe: Schema.String,
++        serverId: Schema.optional(Schema.String),
++        association: Schema.optional(
++          Schema.Union([
++            Schema.Struct({ state: Schema.Literal("verified"), serverId: Schema.String }),
++            Schema.Struct({ state: Schema.Literal("unverified"), serverId: Schema.String }),
++            Schema.Struct({ state: Schema.Literal("not-configured") }),
++          ]),
++        ),
++        buildAvailable: Schema.Boolean,
++        buildIssue: Schema.optional(
++          Schema.Literals([
++            "context-unavailable",
++            "dockerfile-unavailable",
++            "dockerignore-unavailable",
++            "dockerfile-outside-context",
++          ]),
++        ),
++        scanGate: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
++        build: Schema.Literals(["allow", "ask", "deny"]),
++        scan: Schema.Literals(["allow", "ask", "deny"]),
++        authorize: Schema.Literals(["allow", "ask", "deny"]),
++        remove: Schema.Literals(["allow", "ask", "deny"]),
++      }),
++    ),
++    truncated: Schema.Boolean,
++  }),
++  sessionAuthorization: Schema.Literal("rechecked-at-tool-call"),
++}).annotate({ identifier: "PositronicProjectCapabilities" })
++
 +const TreeQuery = Schema.Struct({
 +  depth: Schema.optional(Schema.NumberFromString.check(Schema.isBetween({ minimum: 1, maximum: 8 }))),
 +  includeHidden: Schema.optional(Schema.Literals(["true", "false"])),
@@ -802,6 +876,11 @@ index 0000000000000000000000000000000000000000..e54aa15dafe6b23aa95fcbe6f1d6bd33
 +  content: Schema.String,
 +  expectedMtime: Schema.Number,
 +}).annotate({ identifier: "PositronicWriteFileRequest" })
++
++const UpdateProjectMetadataSchema = Schema.Struct({
++  metadata: Projects.Capsule.ProjectMetadata,
++  expectedMtime: Schema.Number,
++}).annotate({ identifier: "PositronicUpdateProjectMetadata" })
 +
 +const ContextResponse = Schema.Struct({
 +  payload: Schema.String,
@@ -1490,6 +1569,18 @@ index 0000000000000000000000000000000000000000..e54aa15dafe6b23aa95fcbe6f1d6bd33
 +              "Recursively list files and dirs under the projectRoot up to a depth, applying gitignore and policy.sensitivePaths.",
 +          }),
 +        ),
++        HttpApiEndpoint.get("projectCapabilities", PositronicPaths.projectCapabilities, {
++          params: ProjectKeyOrNamePath,
++          success: described(ProjectCapabilitiesResponseSchema, "Read-only project operational capabilities"),
++          error: [HttpApiError.NotFound, HttpApiError.InternalServerError],
++        }).annotateMerge(
++          OpenApi.annotations({
++            identifier: "experimental.positronic.project.capabilities",
++            summary: "Inspect registered project capabilities",
++            description:
++              "Return sanitized host VCS/image announcements and project-policy decisions for one registered project. Session authorization is rechecked by native tools at invocation.",
++          }),
++        ),
 +        HttpApiEndpoint.get("readProjectFile", PositronicPaths.projectFile, {
 +          params: ProjectKeyOrNamePath,
 +          query: FileQuery,
@@ -1514,6 +1605,19 @@ index 0000000000000000000000000000000000000000..e54aa15dafe6b23aa95fcbe6f1d6bd33
 +            summary: "Write Positronic project file",
 +            description:
 +              "Writes a single file under the projectRoot with atomic rename and `expectedMtime` check. Returns 409 on conflict.",
++          }),
++        ),
++        HttpApiEndpoint.post("updateProjectMetadata", PositronicPaths.projectMetadata, {
++          params: ProjectKeyOrNamePath,
++          payload: UpdateProjectMetadataSchema,
++          success: described(FileResponseSchema, "Positronic project metadata after validated update"),
++          error: [HttpApiError.Conflict, HttpApiError.NotFound, HttpApiError.InternalServerError],
++        }).annotateMerge(
++          OpenApi.annotations({
++            identifier: "experimental.positronic.project.metadata.update",
++            summary: "Update project metadata",
++            description:
++              "Update display name, description, or bounded operational hints through the validated project adapter. Uses expectedMtime compare-and-swap and preserves identity and unrelated metadata.",
 +          }),
 +        ),
 +        HttpApiEndpoint.get("globalContext", PositronicPaths.context, {
@@ -2143,11 +2247,11 @@ index 0000000000000000000000000000000000000000..e54aa15dafe6b23aa95fcbe6f1d6bd33
 +  )
 +
 +export const Positronic = { PositronicPaths } as const
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts b/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a1696ecec19f6e0fcc2ce0c51d5001ddb063e00f
 --- /dev/null
-+++ b/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts
 @@ -0,0 +1,123 @@
 +import { IncomingMessage } from "node:http"
 +import { NodeStream } from "@effect/platform-node"
@@ -2272,11 +2376,11 @@ index 0000000000000000000000000000000000000000..a1696ecec19f6e0fcc2ce0c51d5001dd
 +    )
 +  })
 +}
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts b/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b348e5bce22
 --- /dev/null
-+++ b/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts
 @@ -0,0 +1,110 @@
 +import { Effect, Schema } from "effect"
 +import { Note } from "@positronic/journal"
@@ -2388,12 +2492,12 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +      access.reconcile(ctx.params.keyOrName, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
 +  }
 +}
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts b/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d0d0a99a76041ecf0a1406d5d11b21959af7e384
+index 0000000000000000000000000000000000000000..e225f7869f47564bc989d4981748bd72b323e3b2
 --- /dev/null
-+++ b/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1618 @@
++++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
+@@ -0,0 +1,1704 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -2427,6 +2531,7 @@ index 0000000000000000000000000000000000000000..d0d0a99a76041ecf0a1406d5d11b2195
 +import { ServerAuth } from "@/server/auth"
 +import { McpDocker, McpSchema } from "@positronic/mcp-docker"
 +import { MCP } from "@/mcp"
++import { RuntimeAccess } from "@/positronic/runtime/access"
 +import { SkillWorkshop } from "@positronic/skill-workshop"
 +import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 +import { Dream } from "@/dream"
@@ -2772,6 +2877,7 @@ index 0000000000000000000000000000000000000000..d0d0a99a76041ecf0a1406d5d11b2195
 +export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positronic", (handlers) =>
 +  Effect.gen(function* () {
 +    const projects = yield* Projects.Service
++    const runtimeAccess = yield* RuntimeAccess.Service
 +    const journalAccess = yield* JournalAccess.Service
 +    const journalHttp = makeJournalHandlers(journalAccess)
 +    const goal = yield* Goal.Service
@@ -2890,6 +2996,78 @@ index 0000000000000000000000000000000000000000..d0d0a99a76041ecf0a1406d5d11b2195
 +        .pipe(Effect.mapError(asInternal))
 +    })
 +
++    const projectCapabilities = Effect.fn("PositronicHttpApi.projectCapabilities")(function* (ctx: {
++      params: { keyOrName: string }
++    }) {
++      yield* projects.restore()
++      const project = yield* projects.info(ctx.params.keyOrName).pipe(Effect.mapError(asNotFoundOrInternal))
++      const result = yield* runtimeAccess.capabilities(
++        { sessionID: "", directory: project.projectRoot, rules: [] },
++        true,
++        project.name,
++      ).pipe(Effect.mapError(asInternal))
++      const vcs =
++        result.vcs.state === "available"
++          ? {
++              state: result.vcs.state,
++              observedAt: result.vcs.observedAt,
++              repositories: result.vcs.grants.repositories.map((repository) => ({
++                repository: repository.repository,
++                refs: repository.refs,
++                truncated: repository.truncated,
++              })),
++              projectDiagnostics: (result.vcs.grants.projectDiagnostics ?? [])
++                .filter((diagnostic) => diagnostic.project === project.name)
++                .map(({ project: _project, ...diagnostic }) => diagnostic),
++              truncated: result.vcs.grants.truncated,
++            }
++          : {
++              state: result.vcs.state,
++              observedAt: result.vcs.observedAt,
++              code: result.vcs.code,
++              repositories: [],
++              projectDiagnostics: [],
++              truncated: false,
++            }
++      const images =
++        result.images.state === "available"
++          ? {
++              state: result.images.state,
++              observedAt: result.images.observedAt,
++              recipes: result.images.grants.recipes.map((recipe) => ({
++                recipe: recipe.recipe,
++                ...(recipe.serverId ? { serverId: recipe.serverId } : {}),
++                ...(recipe.association ? { association: recipe.association } : {}),
++                buildAvailable: recipe.buildAvailable !== false,
++                ...(recipe.buildIssue ? { buildIssue: recipe.buildIssue } : {}),
++                scanGate: recipe.scanGate,
++                build: recipe.build,
++                scan: recipe.scan,
++                authorize: recipe.authorize,
++                remove: recipe.remove,
++              })),
++              truncated: result.images.grants.truncated,
++            }
++          : {
++              state: result.images.state,
++              observedAt: result.images.observedAt,
++              code: result.images.code,
++              recipes: [],
++              truncated: false,
++            }
++      return {
++        project: {
++          name: project.name,
++          projectKey: project.projectKey,
++          registered: result.selectedProject?.registered ?? false,
++        },
++        observedAt: new Date().toISOString(),
++        vcs,
++        images,
++        sessionAuthorization: "rechecked-at-tool-call" as const,
++      }
++    })
++
 +    const readProjectFile = Effect.fn("PositronicHttpApi.readProjectFile")(function* (ctx: {
 +      params: { keyOrName: string }
 +      query: { path: string }
@@ -2909,6 +3087,16 @@ index 0000000000000000000000000000000000000000..d0d0a99a76041ecf0a1406d5d11b2195
 +          content: ctx.payload.content,
 +          expectedMtime: ctx.payload.expectedMtime,
 +        })
++        .pipe(Effect.mapError(asConflictOrInternal))
++    })
++
++    const updateProjectMetadata = Effect.fn("PositronicHttpApi.updateProjectMetadata")(function* (ctx: {
++      params: { keyOrName: string }
++      payload: { metadata: Projects.Capsule.ProjectMetadata; expectedMtime: number }
++    }) {
++      yield* projects.restore()
++      return yield* projects
++        .updateMetadata(ctx.params.keyOrName, ctx.payload)
 +        .pipe(Effect.mapError(asConflictOrInternal))
 +    })
 +
@@ -3773,8 +3961,10 @@ index 0000000000000000000000000000000000000000..d0d0a99a76041ecf0a1406d5d11b2195
 +      .handle("cloneProject", cloneProject)
 +      .handle("cloneProjectAnalyze", cloneProjectAnalyze)
 +      .handle("projectTree", projectTree)
++      .handle("projectCapabilities", projectCapabilities)
 +      .handle("readProjectFile", readProjectFile)
 +      .handle("writeProjectFile", writeProjectFile)
++      .handle("updateProjectMetadata", updateProjectMetadata)
 +      .handle("globalContext", globalContext)
 +      .handle("identity", identity)
 +      .handleRaw("updateIdentity", harness.legacy)
@@ -4012,11 +4202,11 @@ index 0000000000000000000000000000000000000000..d0d0a99a76041ecf0a1406d5d11b2195
 +      .handle("tokenList", tokenList)
 +  }),
 +)
-diff --git a/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts b/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts i/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..8b6d0e27e155cdaf5eb79d02fde621a8a472b4c5
 --- /dev/null
-+++ b/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts
 @@ -0,0 +1,39 @@
 +import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 +import type { ManagedServers } from "@positronic/mcp-docker/managed"
@@ -4057,11 +4247,11 @@ index 0000000000000000000000000000000000000000..8b6d0e27e155cdaf5eb79d02fde621a8
 +  if (!cleanup) return { tools: [], error: "MCP cleanup-pending; inspect private execution records before retrying." }
 +  return result
 +}
-diff --git a/packages/opencode/test/server/httpapi-mcp-redaction.test.ts b/packages/opencode/test/server/httpapi-mcp-redaction.test.ts
+diff --git c/packages/opencode/test/server/httpapi-mcp-redaction.test.ts i/packages/opencode/test/server/httpapi-mcp-redaction.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..eed520f8f4bc1ba95d474d94ca88bd1f6619037e
 --- /dev/null
-+++ b/packages/opencode/test/server/httpapi-mcp-redaction.test.ts
++++ i/packages/opencode/test/server/httpapi-mcp-redaction.test.ts
 @@ -0,0 +1,72 @@
 +import { afterEach, expect, test } from "bun:test"
 +import { mkdir } from "node:fs/promises"
@@ -4135,11 +4325,11 @@ index 0000000000000000000000000000000000000000..eed520f8f4bc1ba95d474d94ca88bd1f
 +    await server.dispose()
 +  }
 +})
-diff --git a/packages/opencode/test/server/httpapi-positronic-goal.test.ts b/packages/opencode/test/server/httpapi-positronic-goal.test.ts
+diff --git c/packages/opencode/test/server/httpapi-positronic-goal.test.ts i/packages/opencode/test/server/httpapi-positronic-goal.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..80780635dcb5bd7504b54d711847f8b23a82381a
 --- /dev/null
-+++ b/packages/opencode/test/server/httpapi-positronic-goal.test.ts
++++ i/packages/opencode/test/server/httpapi-positronic-goal.test.ts
 @@ -0,0 +1,623 @@
 +/**
 + * Goal HTTP integration tests.
@@ -4764,11 +4954,11 @@ index 0000000000000000000000000000000000000000..80780635dcb5bd7504b54d711847f8b2
 +    60_000,
 +  )
 +})
-diff --git a/packages/opencode/test/server/httpapi-positronic-harness.test.ts b/packages/opencode/test/server/httpapi-positronic-harness.test.ts
+diff --git c/packages/opencode/test/server/httpapi-positronic-harness.test.ts i/packages/opencode/test/server/httpapi-positronic-harness.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d98190273473e29e2c8ddbe8325b3e2f8b4b1818
 --- /dev/null
-+++ b/packages/opencode/test/server/httpapi-positronic-harness.test.ts
++++ i/packages/opencode/test/server/httpapi-positronic-harness.test.ts
 @@ -0,0 +1,256 @@
 +import { describe, expect } from "bun:test"
 +import { CrossSpawnSpawner } from "@positronic/opencode-core/cross-spawn-spawner"
@@ -5026,11 +5216,11 @@ index 0000000000000000000000000000000000000000..d98190273473e29e2c8ddbe8325b3e2f
 +    }),
 +  )
 +})
-diff --git a/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts b/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts
+diff --git c/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts i/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a38f9a0fdcfef6b1412e6bd40ab3dbfeb9d2c7ac
 --- /dev/null
-+++ b/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts
++++ i/packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts
 @@ -0,0 +1,67 @@
 +import { afterEach, expect, test } from "bun:test"
 +import { Context } from "effect"
@@ -5099,11 +5289,11 @@ index 0000000000000000000000000000000000000000..a38f9a0fdcfef6b1412e6bd40ab3dbfe
 +  expect(clear.status).toBe(200)
 +  expect((await clear.json()) as unknown).toEqual({ cleared: true })
 +})
-diff --git a/packages/opencode/test/server/httpapi-positronic-journal.test.ts b/packages/opencode/test/server/httpapi-positronic-journal.test.ts
+diff --git c/packages/opencode/test/server/httpapi-positronic-journal.test.ts i/packages/opencode/test/server/httpapi-positronic-journal.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c6263cc221c2ce1f78f9df2ef6cb2b2f3e034d76
 --- /dev/null
-+++ b/packages/opencode/test/server/httpapi-positronic-journal.test.ts
++++ i/packages/opencode/test/server/httpapi-positronic-journal.test.ts
 @@ -0,0 +1,709 @@
 +import { NodeHttpServer } from "@effect/platform-node"
 +import { describe, expect, spyOn } from "bun:test"
@@ -5814,11 +6004,11 @@ index 0000000000000000000000000000000000000000..c6263cc221c2ce1f78f9df2ef6cb2b2f
 +    }),
 +  )
 +})
-diff --git a/packages/opencode/test/server/httpapi-positronic-mcp.test.ts b/packages/opencode/test/server/httpapi-positronic-mcp.test.ts
+diff --git c/packages/opencode/test/server/httpapi-positronic-mcp.test.ts i/packages/opencode/test/server/httpapi-positronic-mcp.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..98b7b0b80cd35491c48d16e95cd022d7b13e34b0
 --- /dev/null
-+++ b/packages/opencode/test/server/httpapi-positronic-mcp.test.ts
++++ i/packages/opencode/test/server/httpapi-positronic-mcp.test.ts
 @@ -0,0 +1,47 @@
 +import { describe, expect, test } from "bun:test"
 +import { McpSchema } from "@positronic/mcp-docker"
@@ -5867,11 +6057,11 @@ index 0000000000000000000000000000000000000000..98b7b0b80cd35491c48d16e95cd022d7
 +    expect(PositronicPaths.mcpIndexVerify).not.toContain(":id")
 +  })
 +})
-diff --git a/packages/opencode/test/server/httpapi-positronic-memory.test.ts b/packages/opencode/test/server/httpapi-positronic-memory.test.ts
+diff --git c/packages/opencode/test/server/httpapi-positronic-memory.test.ts i/packages/opencode/test/server/httpapi-positronic-memory.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ef405b4cd8170d55ca7a9f1f572dc6df2d725097
 --- /dev/null
-+++ b/packages/opencode/test/server/httpapi-positronic-memory.test.ts
++++ i/packages/opencode/test/server/httpapi-positronic-memory.test.ts
 @@ -0,0 +1,485 @@
 +import { Tool } from "../../src/tool/tool"
 +import { MessageID } from "../../src/session/schema"
@@ -6358,11 +6548,11 @@ index 0000000000000000000000000000000000000000..ef405b4cd8170d55ca7a9f1f572dc6df
 +  expect((await (await request("memory/navigator/status", undefined, token.token)).json()).graphState).toBe("published")
 +  await Effect.runPromise(tokenService.revoke(token.id))
 +}, 20000)
-diff --git a/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts b/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts
+diff --git c/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts i/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d58e109efd23529d4cd942cb88631e5b00bf2f0e
 --- /dev/null
-+++ b/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts
++++ i/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts
 @@ -0,0 +1,96 @@
 +import { afterAll, beforeAll, expect, test } from "bun:test"
 +import { spawnSync } from "node:child_process"
@@ -6460,11 +6650,11 @@ index 0000000000000000000000000000000000000000..d58e109efd23529d4cd942cb88631e5b
 +  expect(denied.status).toBe(401)
 +
 +})
-diff --git a/packages/opencode/test/server/httpapi-positronic-schedule.test.ts b/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
+diff --git c/packages/opencode/test/server/httpapi-positronic-schedule.test.ts i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7da4edb951d100c56e1593f94a42ffea731e27ab
 --- /dev/null
-+++ b/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
++++ i/packages/opencode/test/server/httpapi-positronic-schedule.test.ts
 @@ -0,0 +1,424 @@
 +import { afterEach, expect, test } from "bun:test"
 +import { mkdir, readFile, writeFile } from "node:fs/promises"
@@ -6890,11 +7080,11 @@ index 0000000000000000000000000000000000000000..7da4edb951d100c56e1593f94a42ffea
 +    expect(finalHistory.runs[0]?.events.some((event) => event.status === "blocked" && event.reasonCode === "grants-absent")).toBe(true)
 +  }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
 +}, 45_000)
-diff --git a/packages/opencode/test/server/positronic-skill.test.ts b/packages/opencode/test/server/positronic-skill.test.ts
+diff --git c/packages/opencode/test/server/positronic-skill.test.ts i/packages/opencode/test/server/positronic-skill.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..7ab1f56f44bd122f836588c81e8e93becd025ab9
 --- /dev/null
-+++ b/packages/opencode/test/server/positronic-skill.test.ts
++++ i/packages/opencode/test/server/positronic-skill.test.ts
 @@ -0,0 +1,735 @@
 +/**
 + * Integration tests for the 7 new positronic skill HTTP endpoints.

@@ -519,8 +519,9 @@ uso em cada modo estão documentados em
 - **Arquivos editáveis na v1**: **`PROJECT.md`** + **`policy.json`**
   + **qualquer arquivo do `projectRoot`** (sujeito a `policy.trust`,
   ver tabela §4.1 do arquivo de layout).
-  `project.json` (displayName/description) e `.gitignore` ficam
-  fora — continuam sendo editados via slash/CLI/skill.
+  `project.json` pode ser editado como metadados validados via tecla `e` na aba
+  4; capacidades e pendências do host ficam na aba 5. `.gitignore` permanece
+  gerenciado pelo runtime.
 - **File tree**: painel esquerdo vira **tree do `projectRoot`** quando
   um projeto é selecionado (estilo LazyVim neo-tree + NvimTree).
   Indicadores `+`/`-` (pasta), `*` (modified), `(sense)`
@@ -587,7 +588,7 @@ três arquivos canônicos + um `.gitignore`:
 |---|---|---|---|
 | `PROJECT.md` (instructions) | texto livre, 8 KiB hard-cap | `Capsule.updateInstructions` (atomic, 0o600) | **Sim** (`POST .../file`) |
 | `policy.json` | `ProjectPolicy` (`trust`, `default`, `rules[]`, `sensitivePaths[]`) | `Capsule.updatePolicy` (atomic, 0o600, valida via `Schema.fromJsonString`) | **Sim** (`POST .../file`) |
-| `project.json` | `ProjectConfig` (`schemaVersion`, `displayName`, `createdAt`, `description`) | nenhuma na TUI | Não (slash/CLI/skill) |
+| `project.json` | `ProjectConfig` (`schemaVersion`, `displayName`, `createdAt`, `description`, `operations?`) | adapter CAS validado; identidade/timestamps preservados | Sim (aba 4) |
 | `.gitignore` | texto livre | gerenciado pelo `Git.writeGitignore` | Não |
 
 ### 13.1 Helper compartilhado `openEditor`
@@ -685,8 +686,10 @@ OpenTUI. A v1 não usa `<textarea>` inline; toda edição delega ao
 
 - Não há modal de "edit em progresso" (comportamento é transparente).
 - Não há edição inline com `<textarea>`.
-- Não há `project.json` (displayName/description) editável na TUI —
-  fica via slash/CLI/skill `project-bootstrap`.
+- Diagnóstico de capabilities do host na aba 5 é uma observação; permissões
+  da sessão continuam sendo reavaliadas no momento de invocar uma tool nativa.
+- Metadados de `project.json` são escritos pelo adapter validado/CAS, sem
+  canal para editar policy VCS ou identidade host.
 - Não há `.gitignore` editável na TUI (gerenciado pelo runtime no
   `create`).
 - Não há polling automático da tree; refresh via `R`.

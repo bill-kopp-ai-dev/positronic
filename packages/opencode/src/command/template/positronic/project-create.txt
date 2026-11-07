@@ -3,6 +3,9 @@
 The operator invoked `/project-create`. Parse the arguments:
 - positional `<name>` is the directory name under `$POSITRONIC_PROJECTS/Projects/`
 - optional `--display-name <text>`
+- optional `--dockerfile <relative-path>`, `--build-context <relative-path>`,
+  `--build-platform <linux/amd64|linux/arm64>`, and `--managed-server-id <id>`
+  (only confirmed technical hints; omit unknown values)
 - optional `--trust <full|minimal|default>`
 - optional `--skip-bootstrap` (suppresses the interactive Fase B)
 - optional `--bootstrap-only` (skip Fase A; the skill drives the create call)
@@ -25,7 +28,8 @@ The bundled `project-bootstrap` skill uses local adapters for Phase B.
 
 **Phase A (deterministic).** If a positional `<name>` was provided
 (plus any optional flags), call the local CLI adapter with the parsed input. The
-input shape is `{ name, displayName?, trust?, git?: { enabled,
+input shape is `{ name, displayName?, trust?, operations?: { schemaVersion: 1,
+image?: { dockerfile?, context?, platform? }, managedServerId? }, git?: { enabled,
 commitInitial, authorName, authorEmail, gitignore, branch } }`.
 On success, echo the returned summary (name, display name, trust,
 project key, absolute path, `git: true|false`). On failure, surface

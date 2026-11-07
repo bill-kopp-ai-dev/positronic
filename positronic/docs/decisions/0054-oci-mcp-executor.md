@@ -67,6 +67,15 @@ o runner usado. O produtor de System Context permanece na extensão Positronic,
 com o mesmo serviço de descoberta usado pelas tools e pelo prompt legado.
 Nenhum endpoint público, daemon, storage ou namespace de execução novo é criado.
 
+Para operações de projetos registrados, o identificador explícito do projeto
+resolve somente o root host validado pelo registro e define o escopo da
+hierarquia de permissões. Nome de repositório, ID de receita ou root OCI não
+substituem essa identidade nem servem como fallback. A raiz OCI mapeada da
+receita é usada apenas como contexto de execução de imagem. Uma sessão global
+pode selecionar explicitamente um projeto registrado, sujeita às regras
+herdadas/sessão e aos grants explícitos do schedule; alvos ausentes, ambíguos
+ou divergentes são negados.
+
 As respostas públicas são projetadas por schemas. Descoberta separa ponte
 configurada, anúncio de grant, decisão da sessão e saúde remota não sondada;
 VCS e manutenção falham independentemente. Cache de anúncios em memória:
@@ -82,9 +91,14 @@ representadas pelas regras abertas `Permission.V1.Rule`. A operação conserva
 também a regra `bash` do CLI canônico correspondente; publicação/build respeitam
 negações explícitas de `git push origin <branch>`/`docker build <diretório>`.
 A descoberta é preliminar: o payload concreto é reavaliado antes de efeitos.
-O grant host continua final. A hierarquia é consultada no projeto alvo,
-resolvido pelo registro (nome do grant/repositório ou diretório anunciado da
-receita); resolução ausente ou ambígua nega a operação. V2 mantém o dispatcher
+O grant host continua final. A hierarquia é consultada pelo identificador
+explícito do projeto registrado e resolve somente o root host validado pelo
+registro; nome de repositório, ID de receita e root OCI não substituem essa
+identidade nem servem como fallback. A raiz OCI mapeada da receita fica restrita
+ao contexto de execução do build/scan. Uma sessão global pode selecionar um
+projeto registrado explicitamente e continua sujeita às regras de sessão e aos
+grants explícitos de schedules. Resolução ausente, ambígua ou com seletores
+divergentes nega a operação. V2 mantém o dispatcher
 V2 para decisões permitidas e usa uma única solicitação do dispatcher de
 hierarquia existente quando a policy exige ask, com origem canônica da chamada.
 Não se expõe `managedServers`, que continua operator-only.
