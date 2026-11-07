@@ -1,9 +1,16 @@
 import { expect, test } from "bun:test"
+import { Effect, Layer } from "effect"
 import { access, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+import { FSUtil } from "@positronic/opencode-core/fs-util"
+import { Capsule, Paths } from "@positronic/projects"
+import { LayerNode } from "@positronic/runtime/layer-node"
 import { ManagedServers } from "../src/managed"
 import { MaintenanceJobs } from "../src/maintenance"
+import { registryPath } from "../src/paths"
+
+const filesystem: Layer.Layer<FSUtil.Service, never, never> = LayerNode.compile(FSUtil.node)
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), "mcp-maintenance-"))
@@ -69,7 +76,7 @@ test("maintenance grants cannot store host authority in agent-owned HOME or proj
     await expect(
       MaintenanceJobs.Maintenance.open({ ...f.policy, stateDirectory }, f.managed, f.home),
     ).rejects.toMatchObject({ code: "policy-denied" })
-  expect(f.jobs.capabilities().recipes).toEqual([
+  expect((await f.jobs.capabilities()).recipes).toEqual([
     {
       project: "fixture",
       recipe: "canonical",
@@ -78,6 +85,148 @@ test("maintenance grants cannot store host authority in agent-owned HOME or proj
       scanGate: ["HIGH", "CRITICAL"],
     },
   ])
+})
+
+test("generic project recipes announce build and scan without an MCP server association", async () => {
+  await using f = await fixture()
+  const policy: MaintenanceJobs.Policy = {
+    ...f.policy,
+    recipes: f.policy.recipes.map(({ serverId: _, ...recipe }) => recipe),
+  }
+  const jobs = await MaintenanceJobs.Maintenance.open(policy, f.managed, f.home)
+  expect((await jobs.capabilities()).recipes).toEqual([
+    {
+      project: "fixture",
+      recipe: "canonical",
+      agentRoot: "/projects/fixture",
+      scanGate: ["HIGH", "CRITICAL"],
+    },
+  ])
+  await jobs.close()
+})
+
+test("registered project recipes refresh from the Projects registry without an MCP association", async () => {
+  await using f = await fixture()
+  const projects = join(f.directory, "Projects")
+  const root = join(projects, "registered")
+  const paths = Paths.resolvePositronicPaths({
+    HOME: f.directory,
+    POSITRONIC_HOME: f.home,
+    POSITRONIC_PROJECTS: f.directory,
+  })
+  await Effect.runPromise(Capsule.createCapsule({ projectRoot: root }).pipe(Effect.provide(filesystem)))
+  await writeFile(join(root, "Dockerfile"), "FROM scratch\n")
+  await writeFile(join(root, ".dockerignore"), ".env\n")
+  const policyFile = join(f.directory, "maintenance-policy.json")
+  await writeFile(
+    policyFile,
+    JSON.stringify({
+      stateDirectory: join(f.directory, "dynamic-images"),
+      recipes: [],
+      registeredProjects: {
+        dockerfile: "Dockerfile",
+        platform: "linux/amd64",
+        buildArgs: {},
+        network: "none",
+        timeoutMs: 10_000,
+        maxFiles: 100,
+        maxBytes: 1_000_000,
+        rejectSeverities: ["HIGH", "CRITICAL"],
+      },
+    }),
+    { mode: 0o600 },
+  )
+  const first = await MaintenanceJobs.loadPolicy(policyFile, f.home, paths)
+  expect(first.recipes.map((recipe) => recipe.project)).toEqual(["registered"])
+  const jobs = await MaintenanceJobs.Maintenance.open(first, f.managed, f.home, () =>
+    MaintenanceJobs.loadPolicy(policyFile, f.home, paths),
+  )
+  const secondRoot = join(projects, "registered-later")
+  await Effect.runPromise(Capsule.createCapsule({ projectRoot: secondRoot }).pipe(Effect.provide(filesystem)))
+  await writeFile(join(secondRoot, "Dockerfile"), "FROM scratch\n")
+  await writeFile(join(secondRoot, ".dockerignore"), ".env\n")
+  const refreshed = await jobs.capabilities()
+  expect(refreshed.recipes.map((recipe) => recipe.project).toSorted()).toEqual(["registered", "registered-later"])
+  expect(refreshed.recipes.every((recipe) => recipe.serverId === undefined)).toBe(true)
+  await jobs.close()
+})
+
+test("scan existing images requires a managed project association and keeps authorization build-only", async () => {
+  await using f = await fixture()
+  const imageId = `sha256:${"c".repeat(64)}`
+  const projectKey = Paths.projectKeyForPath(f.source)
+  await Effect.runPromise(Capsule.createCapsule({ projectRoot: f.source }).pipe(Effect.provide(filesystem)))
+  await mkdir(join(f.home, "mcp"), { recursive: true })
+  await writeFile(
+    registryPath({ home: f.home, projects: f.directory, source: { home: "env", projects: "env" } }),
+    JSON.stringify({
+      schemaVersion: 2,
+      servers: [
+        {
+          id: "fixture-server",
+          displayName: "Fixture",
+          description: "",
+          version: "1",
+          source: { type: "local-image", imageId },
+          transport: "stdio",
+          activated: false,
+          scope: "local",
+          allowedProjects: [{ projectKey, projectRoot: f.source }],
+          revision: 1,
+        },
+      ],
+    }),
+    { mode: 0o600 },
+  )
+  const bin = join(f.directory, "bin")
+  await mkdir(bin)
+  await writeFile(
+    join(bin, "trivy"),
+    '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "Trivy fixture"; exit 0; fi\nif [ "$1" = "image" ]; then case "$*" in *"--format json"*) echo \'{"Results":[]}\' ;; *) echo \'{"bomFormat":"CycloneDX"}\' ;; esac; exit 0; fi\nexit 2\n',
+    { mode: 0o700 },
+  )
+  const previousPath = process.env.PATH
+  process.env.PATH = `${bin}:${previousPath}`
+  try {
+    await expect(
+      f.jobs.scanExisting({
+        project: "fixture",
+        recipe: "canonical",
+        imageId: `sha256:${"b".repeat(64)}`,
+        sessionID: "ses_fixture",
+        requestId: "scan-unassociated",
+      }),
+    ).rejects.toMatchObject({ code: "policy-denied" })
+    const requestId = "scan-existing-image"
+    const job = await f.jobs.scanExisting({
+      project: "fixture",
+      recipe: "canonical",
+      imageId,
+      sessionID: "ses_fixture",
+      requestId,
+    })
+    const deadline = Date.now() + 5_000
+    while (!["succeeded", "failed", "cancelled", "interrupted"].includes(f.jobs.status(job.id).state)) {
+      if (Date.now() > deadline) throw new Error("existing image scan did not settle")
+      await Bun.sleep(10)
+    }
+    expect(f.jobs.status(job.id)).toMatchObject({
+      operation: "scan",
+      state: "succeeded",
+      imageId,
+      findings: 0,
+      scanSha256: expect.any(String),
+      sbomSha256: expect.any(String),
+    })
+    await expect(f.jobs.authorize(job.id)).rejects.toMatchObject({ code: "policy-denied" })
+    await expect(f.jobs.remove(job.id)).rejects.toMatchObject({ code: "policy-denied" })
+    const restarted = await MaintenanceJobs.Maintenance.open(f.policy, f.managed, f.home)
+    expect(restarted.status(job.id)).toMatchObject({ operation: "scan", imageId })
+    await restarted.close()
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH
+    else process.env.PATH = previousPath
+  }
 })
 
 test("durable admission deduplicates retries, denies unknown recipes and does not authorize failed work", async () => {

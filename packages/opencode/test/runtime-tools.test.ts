@@ -55,10 +55,9 @@ test("native runtime facade uses real authenticated executor, Git CAS, durable r
   const vcs = {
     stateDirectory: join(directory, "vcs"),
     maxReceipts: 32,
-    repositories: [
-      {
+    repositories: Array.from({ length: 30 }, (_, index) => ({
         project: "fixture",
-        repository: "fixture",
+        repository: index === 0 ? "fixture" : `repo-${index}`,
         hostRoot: source,
         remote,
         refs: ["refs/heads/main"],
@@ -69,8 +68,7 @@ test("native runtime facade uses real authenticated executor, Git CAS, durable r
         maxBytes: 1_000_000,
         maxFiles: 100,
         maxCommits: 20,
-      },
-    ],
+      })),
   }
   const maintenance: MaintenanceJobs.Policy = {
     stateDirectory: join(directory, "images"),
@@ -130,6 +128,13 @@ test("native runtime facade uses real authenticated executor, Git CAS, durable r
   try {
     const capabilities = await Effect.runPromise(access.capabilities(actor))
     expect(capabilities.vcs.state).toBe("available")
+    expect(capabilities.vcs.state === "available" && capabilities.vcs.grants.truncated).toBe(true)
+    const projectCapabilities = await Effect.runPromise(access.capabilities(actor, false, "fixture"))
+    expect(projectCapabilities.vcs.state === "available" && projectCapabilities.vcs.grants.repositories).toHaveLength(24)
+    expect(projectCapabilities.vcs.state === "available" && projectCapabilities.vcs.grants.truncated).toBe(true)
+    const secondPage = await Effect.runPromise(access.capabilities(actor, false, "fixture", 24))
+    expect(secondPage.vcs.state === "available" && secondPage.vcs.grants.repositories).toHaveLength(6)
+    expect(secondPage.vcs.state === "available" && secondPage.vcs.grants.truncated).toBe(false)
     expect(capabilities.images.state).toBe("available")
     expect(JSON.stringify(capabilities)).not.toContain(token)
     expect(JSON.stringify(capabilities)).not.toContain(remote)

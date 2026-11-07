@@ -34,6 +34,7 @@ rastreabilidade por feature sem poluir o plano de fase.
 
 | Plan | Capability | Status |
 |---|---|---|
+| [Grants automáticos para projetos registrados](./POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md) | Registro do Projects como fonte dos grants VCS/imagens; defaults host, resolução canônica e scan de imagem existente | em execução desde 2026-11-06; resolução host dinâmica VCS/build e `image_scan` por ID implementados em fixture; migração das policies, qualificação real, release e implantação pendentes |
 | [Descoberta de capacidades e tools nativas](./POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md) | Contexto dinâmico, descoberta, tools VCS e manutenção de imagens sobre o executor host existente | concluído em 2026-11-06; release limpa implantada e smoke C9 aprovado; observação de 2026-11-06: manutenção de imagens é concedida por projeto e o projeto `notes` não tem receita |
 | [POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md](./POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md) | `experimental.positronic.memory.*` + `experimental.positronic.dream.*`: plano histórico; superfície e storage atualizados pelo plano Memory Navigator | histórico; supersedido nos pontos conflitantes |
 | [POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md) | `experimental.positronic.memory.*` + `experimental.positronic.dream.*`: storage local, operações de grafo, HTTP e `/memory-navigator` | MN0–MN6 concluídos; issue 0012 corrigida no workspace; evidências e limites registrados |

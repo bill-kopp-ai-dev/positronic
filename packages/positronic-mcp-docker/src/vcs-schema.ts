@@ -15,6 +15,16 @@ const Ssh = Schema.Struct({
   knownHostsFile: Schema.String,
   agentSocket: Schema.optional(Schema.String),
 }).annotate(strict)
+export const Authentication = Schema.Union([Ssh, Schema.Struct({ type: Schema.Literal("local") }).annotate(strict)])
+export const Checks = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("hook"),
+    hook: LocalPath,
+    bun: Schema.String,
+    dependencies: Schema.Array(LocalPath),
+  }).annotate(strict),
+  Schema.Struct({ type: Schema.Literal("none") }).annotate(strict),
+])
 export const Repository = Schema.Struct({
   project: Name,
   repository: Name,
@@ -22,16 +32,8 @@ export const Repository = Schema.Struct({
   remote: Schema.String,
   refs: Schema.Array(Ref),
   objectFormat: Schema.Literals(["sha1", "sha256"]),
-  authentication: Schema.Union([Ssh, Schema.Struct({ type: Schema.Literal("local") }).annotate(strict)]),
-  checks: Schema.Union([
-    Schema.Struct({
-      type: Schema.Literal("hook"),
-      hook: LocalPath,
-      bun: Schema.String,
-      dependencies: Schema.Array(LocalPath),
-    }).annotate(strict),
-    Schema.Struct({ type: Schema.Literal("none") }).annotate(strict),
-  ]),
+  authentication: Authentication,
+  checks: Checks,
   timeoutMs: Limit,
   maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
   maxFiles: Limit,
@@ -40,9 +42,20 @@ export const Repository = Schema.Struct({
 export const Policy = Schema.Struct({
   stateDirectory: Schema.String,
   repositories: Schema.Array(Repository),
+  registeredProjects: Schema.optional(
+    Schema.Struct({
+      authentication: Authentication,
+      checks: Checks,
+      timeoutMs: Limit,
+      maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
+      maxFiles: Limit,
+      maxCommits: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 10000 })),
+    }).annotate(strict),
+  ),
   maxReceipts: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 4096 })),
 }).annotate(strict)
 export type Policy = typeof Policy.Type
+export type RegisteredProjectDefaults = NonNullable<Policy["registeredProjects"]>
 export const Selection = Schema.Struct({
   version: Schema.Literal(1),
   project: Name,

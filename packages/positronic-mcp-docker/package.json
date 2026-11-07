@@ -15,6 +15,7 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
+    "@positronic/opencode-core": "workspace:*",
     "@positronic/projects": "workspace:*",
     "effect": "catalog:",
     "@positronic/runtime": "workspace:*",

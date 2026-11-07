@@ -113,7 +113,7 @@ yield* runtime.capabilities(actor, true)
 
 ## `experimental.positronic.mcp.runtime.tools`
 
-Executes the eight native runtime tools over the existing authenticated host bridge, preserving session ownership and permissions.
+Executes the nine native runtime tools over the existing authenticated host bridge, preserving session ownership and permissions.
 
 - **Quem invoca:** `agent`
 - **Schema de input:** `strict native tool input and server-owned invocation/history Actor`

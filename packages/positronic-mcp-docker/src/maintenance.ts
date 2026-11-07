@@ -2,16 +2,20 @@ import { createHash } from "node:crypto"
 import { spawn, type ChildProcess } from "node:child_process"
 import { constants } from "node:fs"
 import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises"
-import { dirname, isAbsolute, join, relative } from "node:path"
+import { basename, dirname, isAbsolute, join, relative } from "node:path"
 import { Schema } from "effect"
+import { Paths } from "@positronic/projects"
 import { ManagedServers } from "./managed"
+import { ProjectRegistry } from "./project-registry"
 
 const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))
 const Positive = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 3_600_000 }))
 export const Recipe = Schema.Struct({
   project: Name,
   id: Name,
-  serverId: Name,
+  // Generic project builds and scans do not need to belong to an MCP server.
+  // Management operations require a separately verified server association.
+  serverId: Schema.optional(Name),
   hostRoot: Schema.String,
   agentRoot: Schema.String,
   dockerfile: Schema.String,
@@ -25,11 +29,23 @@ export const Recipe = Schema.Struct({
   // An empty list explicitly means report-only; findings are still recorded.
   rejectSeverities: Schema.Array(Schema.Literals(["LOW", "MEDIUM", "HIGH", "CRITICAL"])),
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
-export const Policy = Schema.Struct({ stateDirectory: Schema.String, recipes: Schema.Array(Recipe) }).annotate({
-  parseOptions: { onExcessProperty: "error" },
+const RegisteredProjectDefaults = Schema.Struct({
+  dockerfile: Schema.String,
+  platform: Schema.Literals(["linux/amd64", "linux/arm64"]),
+  buildArgs: Schema.Record(Schema.String, Schema.String),
+  network: Schema.Literals(["default", "none"]),
+  timeoutMs: Positive,
+  maxFiles: Positive,
+  maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
+  rejectSeverities: Schema.Array(Schema.Literals(["LOW", "MEDIUM", "HIGH", "CRITICAL"])),
 })
+export const Policy = Schema.Struct({
+  stateDirectory: Schema.String,
+  recipes: Schema.Array(Recipe),
+  registeredProjects: Schema.optional(RegisteredProjectDefaults),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
 export type Policy = typeof Policy.Type
-export async function loadPolicy(file: string, home: string) {
+export async function loadPolicy(file: string, home: string, projectsPaths?: Paths.PositronicPaths) {
   const info = await lstat(file)
   if (
     !info.isFile() ||
@@ -45,18 +61,91 @@ export async function loadPolicy(file: string, home: string) {
     policy.recipes.some((recipe) => !relative(recipe.hostRoot, file).startsWith("../"))
   )
     throw new MaintenanceError("policy-denied")
-  return policy
+  if (!policy.registeredProjects) return policy
+  if (!projectsPaths) throw new MaintenanceError("policy-denied")
+  const defaults = policy.registeredProjects
+  if (isAbsolute(defaults.dockerfile) || defaults.dockerfile.split("/").some((part) => part === ".." || part === "."))
+    throw new MaintenanceError("policy-denied")
+  const owners = await ProjectRegistry.owners(projectsPaths)
+  const recipes = await Promise.all(
+    owners.map(async (owner) => {
+      if (relative(owner.projectRoot, file).startsWith("../") === false)
+        throw new MaintenanceError("policy-denied")
+      if (policy.recipes.some((recipe) => recipe.hostRoot === owner.projectRoot)) return undefined
+      const name = ProjectRegistry.nameForRoot(basename(owner.projectRoot))
+      if (!name || !(await lstat(join(owner.projectRoot, defaults.dockerfile)).then((info) => info.isFile() && !info.isSymbolicLink()).catch(() => false)))
+        return undefined
+      return {
+        project: name,
+        id: "canonical",
+        hostRoot: owner.projectRoot,
+        agentRoot: owner.projectRoot,
+        dockerfile: defaults.dockerfile,
+        platform: defaults.platform,
+        buildArgs: defaults.buildArgs,
+        network: defaults.network,
+        timeoutMs: defaults.timeoutMs,
+        maxFiles: defaults.maxFiles,
+        maxBytes: defaults.maxBytes,
+        rejectSeverities: defaults.rejectSeverities,
+      } satisfies typeof Recipe.Type
+    }),
+  )
+  const counts = new Map<string, number>()
+  for (const recipe of recipes) if (recipe) counts.set(recipe.project, (counts.get(recipe.project) ?? 0) + 1)
+  const staticProjects = new Set(policy.recipes.map((recipe) => recipe.project))
+  return Schema.decodeUnknownSync(Policy)({
+    ...policy,
+    recipes: [
+      ...policy.recipes,
+      ...recipes.filter((recipe) => recipe && counts.get(recipe.project) === 1 && !staticProjects.has(recipe.project)),
+    ],
+  })
 }
+
+async function validatePolicy(policy: Policy, home: string) {
+  const canonicalHome = await realpath(home)
+  if (
+    !isAbsolute(policy.stateDirectory) ||
+    policy.stateDirectory === canonicalHome ||
+    !relative(canonicalHome, policy.stateDirectory).startsWith("../")
+  )
+    throw new MaintenanceError("policy-denied")
+  if (
+    policy.recipes.some(
+      (recipe) =>
+        !isAbsolute(recipe.hostRoot) ||
+        !isAbsolute(recipe.agentRoot) ||
+        !relative(recipe.hostRoot, policy.stateDirectory).startsWith("../") ||
+        isAbsolute(recipe.dockerfile) ||
+        recipe.dockerfile.split("/").includes("..") ||
+        (recipe.versionFile && (isAbsolute(recipe.versionFile) || recipe.versionFile.split("/").includes(".."))),
+    )
+  )
+    throw new MaintenanceError("policy-denied")
+  if (new Set(policy.recipes.map((recipe) => `${recipe.project}:${recipe.id}`)).size !== policy.recipes.length)
+    throw new MaintenanceError("policy-denied")
+}
+
+const pinned = /^sha256:[a-f0-9]{64}$/
 export const Submit = Schema.Struct({
   project: Name,
   recipe: Name,
   sessionID: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/)),
   requestId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/)),
   directory: Schema.String,
+  imageId: Schema.optional(Schema.String.check(Schema.isPattern(pinned))),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export const Scan = Schema.Struct({
+  project: Name,
+  recipe: Name,
+  imageId: Schema.String.check(Schema.isPattern(pinned)),
+  sessionID: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/)),
+  requestId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/)),
+  directory: Schema.optional(Schema.String),
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
 const ID = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex")
-const pinned = /^sha256:[a-f0-9]{64}$/
 export class MaintenanceError extends Error {
   constructor(
     readonly code:
@@ -75,6 +164,7 @@ export class MaintenanceError extends Error {
 interface Job {
   id: string
   input: typeof Submit.Type
+  operation?: "build" | "scan"
   state: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted"
   phase: string
   createdAt: string
@@ -106,6 +196,7 @@ const Phase = Schema.Literals([
 const Receipt = Schema.Struct({
   id: ID,
   input: Submit,
+  operation: Schema.optional(Schema.Literals(["build", "scan"])),
   state: Schema.Literals(["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]),
   phase: Phase,
   createdAt: Schema.String,
@@ -152,29 +243,12 @@ export class Maintenance {
   private constructor(
     private policy: Policy,
     private managed: ManagedServers,
+    private home: string,
+    private refresh?: () => Promise<Policy>,
   ) {}
 
-  static async open(policy: Policy, managed: ManagedServers, home: string) {
-    if (
-      !isAbsolute(policy.stateDirectory) ||
-      policy.stateDirectory === (await realpath(home)) ||
-      !relative(await realpath(home), policy.stateDirectory).startsWith("../")
-    )
-      throw new MaintenanceError("policy-denied")
-    if (
-      policy.recipes.some(
-        (recipe) =>
-          !isAbsolute(recipe.hostRoot) ||
-          !isAbsolute(recipe.agentRoot) ||
-          !relative(recipe.hostRoot, policy.stateDirectory).startsWith("../") ||
-          isAbsolute(recipe.dockerfile) ||
-          recipe.dockerfile.split("/").includes("..") ||
-          (recipe.versionFile && (isAbsolute(recipe.versionFile) || recipe.versionFile.split("/").includes(".."))),
-      )
-    )
-      throw new MaintenanceError("policy-denied")
-    if (new Set(policy.recipes.map((recipe) => `${recipe.project}:${recipe.id}`)).size !== policy.recipes.length)
-      throw new MaintenanceError("policy-denied")
+  static async open(policy: Policy, managed: ManagedServers, home: string, refresh?: () => Promise<Policy>) {
+    await validatePolicy(policy, home)
     await mkdir(policy.stateDirectory, { recursive: true, mode: 0o700 })
     const info = await lstat(policy.stateDirectory)
     if (
@@ -185,7 +259,7 @@ export class Maintenance {
       info.mode & 0o077
     )
       throw new MaintenanceError("policy-denied")
-    const service = new Maintenance(policy, managed)
+    const service = new Maintenance(policy, managed, home, refresh)
     for (const entry of await readdir(policy.stateDirectory, { withFileTypes: true })) {
       if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name)) continue
       const file = join(policy.stateDirectory, entry.name, "receipt.json")
@@ -207,18 +281,28 @@ export class Maintenance {
     return service
   }
 
-  capabilities() {
+  async capabilities() {
+    await this.current()
     return {
       version: 1,
-      operations: ["submit", "status", "cancel", "authorize", "remove"],
+      operations: ["submit", "scan", "status", "cancel", "authorize", "remove"],
       recipes: this.policy.recipes.map((item) => ({
         project: item.project,
         recipe: item.id,
-        serverId: item.serverId,
+        ...(item.serverId ? { serverId: item.serverId } : {}),
         agentRoot: item.agentRoot,
         scanGate: item.rejectSeverities.length ? item.rejectSeverities : "report-only",
       })),
     }
+  }
+
+  private async current() {
+    if (!this.refresh || this.closed) return this.policy
+    const policy = Schema.decodeUnknownSync(Policy)(await this.refresh())
+    await validatePolicy(policy, this.home)
+    if (policy.stateDirectory !== this.policy.stateDirectory) throw new MaintenanceError("policy-denied")
+    this.policy = policy
+    return policy
   }
 
   private persist(job: Job) {
@@ -248,6 +332,27 @@ export class Maintenance {
     return recipe
   }
 
+  private async scanAllowed(project: string, imageId: string, recipe: typeof Recipe.Type) {
+    const key = Paths.projectKeyForPath(recipe.hostRoot)
+    const registry = await this.managed.registry()
+    const associated = registry.servers.some(
+      (server) =>
+        server.source.type === "local-image" &&
+        server.source.imageId === imageId &&
+        server.allowedProjects.some((item) => item.projectKey === key && item.projectRoot === recipe.hostRoot),
+    )
+    return (
+      associated ||
+      [...this.jobs.values()].some(
+        (job) =>
+          job.operation !== "scan" &&
+          job.state === "succeeded" &&
+          job.input.project === project &&
+          job.imageId === imageId,
+      )
+    )
+  }
+
   private view(job: Job) {
     return {
       ...job,
@@ -260,12 +365,13 @@ export class Maintenance {
     Schema.decodeUnknownSync(ID)(id)
     const job = this.jobs.get(id)
     if (!job) throw new MaintenanceError("job-not-found")
-    this.grant(job)
     return job
   }
 
   async submit(raw: unknown) {
+    await this.current()
     const input = Schema.decodeUnknownSync(Submit)(raw)
+    if (input.imageId) throw new MaintenanceError("policy-denied")
     const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
     const current = this.jobs.get(id)
     if (current) {
@@ -287,6 +393,7 @@ export class Maintenance {
     const job: Job = {
       id,
       input,
+      operation: "build",
       recipeSha256: digest(JSON.stringify(recipe)),
       state: "queued",
       phase: "admitted",
@@ -316,11 +423,54 @@ export class Maintenance {
     return this.view(job)
   }
 
+  async scanExisting(raw: unknown) {
+    await this.current()
+    const input = Schema.decodeUnknownSync(Scan)(raw)
+    const recipe = this.policy.recipes.find((item) => item.project === input.project && item.id === input.recipe)
+    if (!recipe || (input.directory && input.directory !== recipe.agentRoot)) throw new MaintenanceError("policy-denied")
+    if (!(await this.scanAllowed(input.project, input.imageId, recipe))) throw new MaintenanceError("policy-denied")
+    const jobInput = { ...input, directory: recipe.agentRoot }
+    const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
+    const current = this.jobs.get(id)
+    if (current) {
+      if (JSON.stringify(current.input) !== JSON.stringify(jobInput)) throw new MaintenanceError("request-conflict")
+      this.grant(current)
+      return this.view(current)
+    }
+    if (this.closed || this.active || [...this.jobs.values()].some((job) => job.state === "queued") || this.jobs.size >= 128)
+      throw new MaintenanceError("capacity")
+    const job: Job = {
+      id,
+      input: jobInput,
+      operation: "scan",
+      recipeSha256: digest(JSON.stringify(recipe)),
+      state: "queued",
+      phase: "admitted",
+      createdAt: new Date().toISOString(),
+      imageId: input.imageId,
+      events: [],
+    }
+    this.grant(job)
+    this.jobs.set(id, job)
+    await this.persist(job)
+    this.serial = this.serial
+      .then(() => this.execute(job))
+      .catch(async (cause) => {
+        job.state = this.active?.cancelled ? "cancelled" : "failed"
+        job.code = cause instanceof MaintenanceError ? cause.code : job.phase === "engine" ? "engine-unavailable" : "phase-failed"
+        job.finishedAt = new Date().toISOString()
+        this.active = undefined
+        await this.persist(job)
+      })
+    return this.view(job)
+  }
+
   status(id: string) {
     return this.view(this.get(id))
   }
 
   async cancel(id: string) {
+    await this.current()
     const job = this.get(id)
     if (["queued", "running"].includes(job.state)) {
       if (this.active?.id === id) {
@@ -400,11 +550,22 @@ export class Maintenance {
     this.active = { id: job.id, cancelled: false }
     const recipe = this.grant(job)
     job.state = "running"
-    job.phase = "snapshot"
+    job.phase = job.operation === "scan" ? "scanner-version" : "snapshot"
     await this.persist(job)
+    const directory = join(this.policy.stateDirectory, job.id)
+    if (job.operation === "scan") {
+      if (!job.imageId) throw new MaintenanceError("policy-denied")
+      if (!(await this.scanAllowed(job.input.project, job.imageId, recipe))) throw new MaintenanceError("policy-denied")
+      await this.scan(job, directory, recipe)
+      job.state = "succeeded"
+      job.phase = "complete"
+      job.finishedAt = new Date().toISOString()
+      await this.persist(job)
+      this.active = undefined
+      return
+    }
     if (!isAbsolute(recipe.hostRoot) || (await realpath(recipe.hostRoot)) !== recipe.hostRoot)
       throw new MaintenanceError("context-invalid")
-    const directory = join(this.policy.stateDirectory, job.id)
     const context = join(directory, "context")
     await mkdir(context, { mode: 0o700 })
     job.commit = (await this.git(recipe.hostRoot, ["rev-parse", "HEAD"])).trim()
@@ -544,6 +705,19 @@ export class Maintenance {
     )
     job.imageId = (await readFile(join(directory, "image.id"), "utf8")).trim()
     if (!pinned.test(job.imageId)) throw new MaintenanceError("engine-unavailable")
+    await this.scan(job, directory, recipe)
+    // Receipts survive; source bytes can be sensitive and need not be retained.
+    await rm(context, { recursive: true })
+    job.state = "succeeded"
+    job.phase = "complete"
+    job.finishedAt = new Date().toISOString()
+    await this.persist(job)
+    this.active = undefined
+  }
+
+  private async scan(job: Job, directory: string, recipe: typeof Recipe.Type) {
+    if (!job.imageId) throw new MaintenanceError("policy-denied")
+    const imageId = job.imageId
     job.phase = "scanner-version"
     await this.persist(job)
     await this.command(job, ["trivy", "--version"], directory, join(directory, "scanner.txt"))
@@ -563,7 +737,7 @@ export class Maintenance {
         "--exit-code",
         recipe.rejectSeverities.length ? "1" : "0",
         ...(recipe.rejectSeverities.length ? ["--severity", recipe.rejectSeverities.join(",")] : []),
-        job.imageId,
+        imageId,
       ],
       directory,
       join(directory, "scan.json"),
@@ -582,27 +756,24 @@ export class Maintenance {
     await this.persist(job)
     await this.command(
       job,
-      ["trivy", "image", "--quiet", "--format", "cyclonedx", job.imageId],
+      ["trivy", "image", "--quiet", "--format", "cyclonedx", imageId],
       directory,
       join(directory, "sbom.json"),
     )
     job.sbomSha256 = digest(await readFile(join(directory, "sbom.json")))
-    // Receipts survive; source bytes can be sensitive and need not be retained.
-    await rm(context, { recursive: true })
-    job.state = "succeeded"
-    job.phase = "complete"
-    job.finishedAt = new Date().toISOString()
     await this.persist(job)
-    this.active = undefined
   }
 
   async authorize(id: string) {
+    await this.current()
     const job = this.get(id)
-    if (job.state !== "succeeded" || !job.imageId || !job.scanSha256 || !job.sbomSha256)
+    if (job.operation === "scan" || job.state !== "succeeded" || !job.imageId || !job.scanSha256 || !job.sbomSha256)
       throw new MaintenanceError("policy-denied")
+    const serverId = this.grant(job).serverId
+    if (!serverId) throw new MaintenanceError("policy-denied")
     const registry = await this.managed.localImageAuthorizations()
     await this.managed.authorizeLocalImage(job.imageId, registry.revision)
-    return { imageId: job.imageId, serverId: this.grant(job).serverId }
+    return { imageId: job.imageId, serverId }
   }
 
   allows(command: readonly string[], approved: readonly (readonly string[])[], serverId: string) {
@@ -634,8 +805,11 @@ export class Maintenance {
   }
 
   async remove(id: string) {
+    await this.current()
     const job = this.get(id)
-    if (!job.imageId || !pinned.test(job.imageId) || this.active) throw new MaintenanceError("policy-denied")
+    this.grant(job)
+    if (job.operation === "scan" || !job.imageId || !pinned.test(job.imageId) || this.active)
+      throw new MaintenanceError("policy-denied")
     if (
       (await this.managed.registry()).servers.some(
         (server) => server.source.type === "local-image" && server.source.imageId === job.imageId,

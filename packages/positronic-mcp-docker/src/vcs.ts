@@ -2,8 +2,10 @@ import { createHash } from "node:crypto"
 import { spawn } from "node:child_process"
 import { constants } from "node:fs"
 import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm } from "node:fs/promises"
-import { dirname, isAbsolute, join, relative } from "node:path"
+import { basename, dirname, isAbsolute, join, relative } from "node:path"
 import { Schema } from "effect"
+import { Paths } from "@positronic/projects"
+import { ProjectRegistry } from "./project-registry"
 
 export * as Vcs from "./vcs"
 
@@ -54,12 +56,90 @@ const decode = <A>(schema: Schema.Decoder<A>, raw: unknown): A => {
   return value.value
 }
 
-export async function loadPolicy(file: string, home: string, agentRoots: readonly string[] = []) {
+export async function loadPolicy(
+  file: string,
+  home: string,
+  agentRoots: readonly string[] = [],
+  projectsPaths?: Paths.PositronicPaths,
+) {
   await privatePath(file, false)
   const policy = decode(Policy, decode(Schema.UnknownFromJsonString, await readFile(file, "utf8")))
   if ([home, ...agentRoots, ...policy.repositories.map((repo) => repo.hostRoot)].some((root) => inside(root, file)))
     throw new VcsError("policy-denied")
-  return policy
+  if (!policy.registeredProjects) return policy
+  if (!projectsPaths) throw new VcsError("policy-denied")
+  const defaults = policy.registeredProjects
+  const owners = await ProjectRegistry.owners(projectsPaths)
+  const dynamic = await Promise.all(
+    owners.map(async (owner) => {
+      if (inside(owner.projectRoot, file)) throw new VcsError("policy-denied")
+      if (policy.repositories.some((repo) => inside(repo.hostRoot, owner.projectRoot) || inside(owner.projectRoot, repo.hostRoot)))
+        return undefined
+      const name = ProjectRegistry.nameForRoot(basename(owner.projectRoot))
+      if (!name || !(await inspectGit(owner.projectRoot, ["rev-parse", "--is-inside-work-tree"]).then((value) => value === "true").catch(() => false)))
+        return undefined
+      const gitDirectory = join(owner.projectRoot, ".git")
+      const gitInfo = await lstat(gitDirectory).catch(() => undefined)
+      if (!gitInfo?.isDirectory() || gitInfo.isSymbolicLink() || (await realpath(gitDirectory)) !== gitDirectory)
+        return undefined
+      const remote = await inspectGit(owner.projectRoot, ["config", "--local", "--get", "remote.origin.url"]).catch(() => undefined)
+      if (!remote || !registeredRemoteAllowed(remote, defaults.authentication)) return undefined
+      const refs = (await inspectGit(owner.projectRoot, ["for-each-ref", "--format=%(refname)", "refs/heads/"]))
+        .split("\n")
+        .filter((ref) => validRef(ref))
+        .toSorted()
+      if (refs.length === 0) return undefined
+      const objectFormat = await inspectGit(owner.projectRoot, ["rev-parse", "--show-object-format"])
+      if (objectFormat !== "sha1" && objectFormat !== "sha256") return undefined
+      return {
+        project: name,
+        repository: name,
+        hostRoot: owner.projectRoot,
+        remote,
+        refs,
+        objectFormat,
+        authentication: defaults.authentication,
+        checks: defaults.checks,
+        timeoutMs: defaults.timeoutMs,
+        maxBytes: defaults.maxBytes,
+        maxFiles: defaults.maxFiles,
+        maxCommits: defaults.maxCommits,
+      } satisfies Grant
+    }),
+  )
+  const counts = new Map<string, number>()
+  for (const repo of dynamic) if (repo) counts.set(repo.project, (counts.get(repo.project) ?? 0) + 1)
+  const staticProjects = new Set(policy.repositories.map((repo) => repo.project))
+  return decode(Policy, {
+    ...policy,
+    repositories: [
+      ...policy.repositories,
+      ...dynamic.filter((repo) => repo && counts.get(repo.project) === 1 && !staticProjects.has(repo.project)),
+    ],
+  })
+}
+
+function registeredRemoteAllowed(remote: string, authentication: typeof VcsSchema.Authentication.Type) {
+  if (authentication.type === "ssh") return /^git@github\.com:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\.git$/.test(remote)
+  return isAbsolute(remote)
+}
+
+async function inspectGit(root: string, args: string[]) {
+  const child = Bun.spawn(["git", "-c", "core.fsmonitor=false", "-C", root, ...args], {
+    stdout: "pipe",
+    stderr: "ignore",
+    timeout: 10_000,
+    env: {
+      PATH: process.env.PATH,
+      HOME: "/nonexistent",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_OPTIONAL_LOCKS: "0",
+    },
+  })
+  const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+  if (code !== 0 || output.length > 16 * 1024) throw new VcsError("source-invalid")
+  return output.trim()
 }
 
 /** Host-only, opt-in service. A single owner serializes admission; every remote effect also takes a kernel lock. */

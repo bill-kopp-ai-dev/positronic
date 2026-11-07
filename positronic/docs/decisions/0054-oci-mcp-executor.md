@@ -1,5 +1,17 @@
 # ADR 0054 — Executor MCP restrito para o agente OCI
 
+## Elegibilidade por projeto registrado — 2026-11-06
+
+As policies do executor devem resolver grants VCS e de build a partir dos
+projetos válidos no registry de `@positronic/projects`, sem repetir uma lista
+de nomes por projeto. O executor valida novamente identidade e raiz host em
+cada admissão; cache de descoberta e TUI não são autoridade. Policies legadas
+continuam legíveis durante a migração. Perfil de operação, credenciais, checks,
+receitas técnicas e associação a servidor MCP permanecem explicitamente
+separados do grant. Build/scan pode atender projeto sem servidor MCP; promoção
+e remoção continuam exigindo associação e ownership verificados. O contrato e
+a execução estão registrados no [plano de grants](../plans/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
+
 - Data: 2026-11-05.
 - Status: Accepted para implementação e qualificação local.
 - Autorização: Bill solicitou executar a etapa 3 do plano de migração nativo/Docker.
@@ -49,7 +61,7 @@ usa a mesma imagem do servidor e transmite o diretório do chamador.
 
 Bill autorizou executar o [plano de descoberta](../plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
 A aplicação acrescenta `runtime_capabilities`, `vcs_status`, `vcs_publish`,
-`vcs_operation`, `image_build`, `image_job`, `image_authorize` e `image_remove`
+`vcs_operation`, `image_build`, `image_scan`, `image_job`, `image_authorize` e `image_remove`
 nos registros V2 e legado; a versão do SDK da TUI não identifica, por si só,
 o runner usado. O produtor de System Context permanece na extensão Positronic,
 com o mesmo serviço de descoberta usado pelas tools e pelo prompt legado.
@@ -64,7 +76,7 @@ depois do cache. Cada consulta tem timeout de socket de 750 ms e limite total
 de 1 s, e o resumo do turno tem orçamento de 2 s e texto fixo curto. Não há
 SSH/Engine health a cada turno nem cache de autoridade da sessão.
 
-As ações de permissão são os oito nomes das tools, com recurso `*` para
+As ações de permissão são os nove nomes das tools, com recurso `*` para
 descoberta, `projeto/repositório/ref` para VCS e `projeto/receita` para imagens,
 representadas pelas regras abertas `Permission.V1.Rule`. A operação conserva
 também a regra `bash` do CLI canônico correspondente; publicação/build respeitam

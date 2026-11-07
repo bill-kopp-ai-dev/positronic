@@ -6,11 +6,22 @@ description: Discover host Docker build capabilities, build and scan project ima
 # Positronic MCP workflow
 
 For an agent task, first use `runtime_capabilities` to discover host-granted
-projects/recipes and current session permissions. Prefer `image_build` for an
+projects/recipes and current session permissions. If the bounded list is
+truncated, query a project with `project=...` and page with `offset` in steps
+of 24. A registered project with a supported Dockerfile can receive a generic
+build/scan recipe without being an MCP server; `image_authorize` still requires
+a separately verified server association. Missing Dockerfile or build inputs
+are configuration/applicability issues, not a request to register the project
+again. Prefer `image_build` for an
 authorized snapshot/build/scan/SBOM, then `image_job` with the returned
 `requestId` for status or cancellation. The directory is selected from the host
 recipe. A grant announcement does not prove Docker Engine health. Docker CLI
 and the Engine socket need not exist in the agent container.
+
+Use `image_scan` for an existing pinned image only when its exact ID is already
+associated with the selected project by managed inventory or a completed build
+receipt. It creates scan/SBOM evidence without rebuilding and never authorizes
+or promotes that image.
 
 After a lost reply or restart, `runtime_capabilities` lists requests recovered
 from this session's durable calls. Inspect the original request with

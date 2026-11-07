@@ -25,6 +25,7 @@ export async function startExecutor(options: {
   paths: Paths.PositronicPaths
   commands: readonly (readonly string[])[]
   maintenance?: MaintenanceJobs.Policy
+  maintenanceRefresh?: () => Promise<MaintenanceJobs.Policy>
   vcs?: Vcs.Policy
   vcsRefresh?: () => Promise<Vcs.Policy>
 }) {
@@ -33,7 +34,7 @@ export async function startExecutor(options: {
   if (token.length < 32) throw new Error("Executor credential too short")
   const managed = new ManagedServers(options.paths)
   const maintenance = options.maintenance
-    ? await MaintenanceJobs.Maintenance.open(options.maintenance, managed, options.paths.home)
+    ? await MaintenanceJobs.Maintenance.open(options.maintenance, managed, options.paths.home, options.maintenanceRefresh)
     : undefined
   const leases = new Map<
     string,
@@ -112,7 +113,7 @@ export async function startExecutor(options: {
       }
       const value = await (async () => {
         if (operation === "capabilities" && args.length === 0)
-          return { version: 1, maintenance: maintenance?.capabilities() ?? null, vcs: vcs ? await vcs.capabilities().catch(() => null) : null }
+          return { version: 1, maintenance: maintenance ? await maintenance.capabilities().catch(() => null) : null, vcs: vcs ? await vcs.capabilities().catch(() => null) : null }
         if (operation.startsWith("vcs-")) {
           if (!vcs) throw new Vcs.VcsError("vcs-unavailable")
           if (operation === "vcs-capabilities" && args.length === 0) return vcs.capabilities()
@@ -128,6 +129,7 @@ export async function startExecutor(options: {
         if (operation.startsWith("maintenance-")) {
           if (!maintenance) throw new MaintenanceJobs.MaintenanceError("maintenance-unavailable")
           if (operation === "maintenance-submit" && args.length === 1) return maintenance.submit(args[0])
+          if (operation === "maintenance-scan" && args.length === 1) return maintenance.scanExisting(args[0])
           const [id] = Schema.decodeUnknownSync(Identity)(args)
           if (operation === "maintenance-status") return maintenance.status(id)
           if (operation === "maintenance-cancel") return maintenance.cancel(id)
@@ -229,24 +231,30 @@ export async function startExecutor(options: {
 
 if (import.meta.main) {
   process.umask(0o077)
+  const paths = Paths.resolvePositronicPaths()
+  const projectsRoot = join(paths.projects, "Projects")
   const executor = await startExecutor({
     socket: process.env.POSITRONIC_EXECUTOR_LISTEN!,
     token: (await readFile(process.env.POSITRONIC_EXECUTOR_TOKEN_FILE!, "utf8")).trim(),
-    paths: Paths.resolvePositronicPaths(),
+    paths,
     commands: Schema.decodeUnknownSync(Schema.Array(Schema.Array(Schema.String)))(
       JSON.parse(await readFile(process.env.POSITRONIC_EXECUTOR_POLICY_FILE!, "utf8")),
     ),
     maintenance: process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE
       ? await MaintenanceJobs.loadPolicy(
           process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE,
-          Paths.resolvePositronicPaths().home,
+          paths.home,
+          paths,
         )
       : undefined,
+    maintenanceRefresh: process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE
+      ? () => MaintenanceJobs.loadPolicy(process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE!, paths.home, paths)
+      : undefined,
     vcs: process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE
-      ? await Vcs.loadPolicy(process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE, Paths.resolvePositronicPaths().home, [join(Paths.resolvePositronicPaths().projects, "Projects")])
+      ? await Vcs.loadPolicy(process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE, paths.home, [projectsRoot], paths)
       : undefined,
     vcsRefresh: process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE
-      ? () => Vcs.loadPolicy(process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE!, Paths.resolvePositronicPaths().home, [join(Paths.resolvePositronicPaths().projects, "Projects")])
+      ? () => Vcs.loadPolicy(process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE!, paths.home, [projectsRoot], paths)
       : undefined,
   })
   for (const signal of ["SIGINT", "SIGTERM"] as const)

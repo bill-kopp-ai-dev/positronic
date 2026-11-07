@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { startExecutor } from "@positronic/mcp-docker/executor"
+import { MaintenanceJobs } from "@positronic/mcp-docker/maintenance"
 import { cliIt } from "../lib/cli-process"
 
 cliIt.live(
@@ -42,6 +43,25 @@ cliIt.live(
                 },
               ],
             },
+            maintenance: {
+              stateDirectory: join(fixture.home, "images"),
+              recipes: [
+                {
+                  project: "demo",
+                  id: "canonical",
+                  hostRoot: join(fixture.home, "repo"),
+                  agentRoot: join(fixture.home, "repo"),
+                  dockerfile: "Dockerfile",
+                  platform: "linux/amd64",
+                  buildArgs: {},
+                  network: "none",
+                  timeoutMs: 1000,
+                  maxFiles: 100,
+                  maxBytes: 1000,
+                  rejectSeverities: ["HIGH", "CRITICAL"],
+                },
+              ],
+            } satisfies MaintenanceJobs.Policy,
           }),
         ),
         (executor) => Effect.promise(() => executor.close()),
@@ -81,6 +101,26 @@ cliIt.live(
       const missing = yield* fixture.opencode.spawn(["mcp", "vcs", "status", "--job", "a".repeat(64)], { env })
       expect(missing.exitCode).not.toBe(0)
       expect(missing.stderr).toContain("job-not-found")
+      const scan = yield* fixture.opencode.spawn(
+        [
+          "mcp",
+          "maintenance",
+          "scan",
+          "--project",
+          "demo",
+          "--recipe",
+          "canonical",
+          "--image-id",
+          `sha256:${"a".repeat(64)}`,
+          "--session",
+          "ses_demo",
+          "--request-id",
+          "scan-one",
+        ],
+        { env },
+      )
+      fixture.opencode.expectExit(scan, 1)
+      expect(scan.stderr).toContain("policy-denied")
     }).pipe(Effect.scoped),
   30_000,
 )

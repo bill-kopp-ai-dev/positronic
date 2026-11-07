@@ -2,8 +2,14 @@ import { expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+import { Effect, Layer } from "effect"
+import { FSUtil } from "@positronic/opencode-core/fs-util"
+import { Capsule, Paths } from "@positronic/projects"
+import { LayerNode } from "@positronic/runtime/layer-node"
 import { Vcs } from "../src/vcs"
 import { createHash } from "node:crypto"
+
+const filesystem: Layer.Layer<FSUtil.Service, never, never> = LayerNode.compile(FSUtil.node)
 
 async function git(root: string, ...args: string[]) {
   const child = Bun.spawn(["/usr/bin/git", "-C", root, ...args], {
@@ -97,6 +103,53 @@ async function fixture(hook = "#!/bin/sh\nexit 0\n") {
     },
   }
 }
+
+test("registered projects receive refreshed VCS grants from the Projects owner registry", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-registered-vcs-"))
+  const home = join(directory, "home")
+  const projects = join(directory, "Projects")
+  await Promise.all([mkdir(home), mkdir(projects)])
+  const paths = Paths.resolvePositronicPaths({ HOME: directory, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: directory })
+  const createProject = async (name: string) => {
+    const root = join(projects, name)
+    await Effect.runPromise(Capsule.createCapsule({ projectRoot: root }).pipe(Effect.provide(filesystem)))
+    await mkdir(root, { recursive: true })
+    await git(root, "init", "-q", "-b", "main")
+    await writeFile(join(root, "tracked.txt"), name)
+    await git(root, "add", "tracked.txt")
+    await git(root, "commit", "-qm", "initial")
+    await git(root, "remote", "add", "origin", join(directory, `${name}.git`))
+    return root
+  }
+  await createProject("first")
+  const policyFile = join(directory, "vcs-policy.json")
+  const rawPolicy = {
+    stateDirectory: join(directory, "vcs-state"),
+    repositories: [],
+    registeredProjects: {
+      authentication: { type: "local" },
+      checks: { type: "none" },
+      timeoutMs: 10_000,
+      maxBytes: 1_000_000,
+      maxFiles: 1000,
+      maxCommits: 20,
+    },
+    maxReceipts: 32,
+  }
+  await writeFile(policyFile, JSON.stringify(rawPolicy), { mode: 0o600 })
+  const first = await Vcs.loadPolicy(policyFile, home, [projects], paths)
+  const publisher = await Vcs.Publisher.open(first, home, () => Vcs.loadPolicy(policyFile, home, [projects], paths), [projects])
+  try {
+    expect((await publisher.capabilities()).repositories.map((repo) => repo.project)).toEqual(["first"])
+    await createProject("second")
+    const refreshed = await publisher.capabilities()
+    expect(refreshed.repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "second"])
+    expect(refreshed.repositories.every((repo) => repo.refs.includes("refs/heads/main"))).toBe(true)
+  } finally {
+    await publisher.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
 
 async function settled(publisher: Vcs.Publisher, id: string) {
   for (let i = 0; i < 1000; i++) {

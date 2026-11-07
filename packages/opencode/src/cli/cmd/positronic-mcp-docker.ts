@@ -84,12 +84,13 @@ export const PositronicMcpMaintenanceCommand = effectCmd({
   builder: (yargs) =>
     yargs
       .positional("action", {
-        choices: ["capabilities", "submit", "status", "cancel", "authorize", "remove"] as const,
+        choices: ["capabilities", "submit", "scan", "status", "cancel", "authorize", "remove"] as const,
         demandOption: true,
       })
       .positional("job", { type: "string" })
       .option("project", { type: "string" })
       .option("recipe", { type: "string" })
+      .option("image-id", { type: "string", describe: "immutable sha256 image ID for a registered project scan" })
       .option("session", {
         type: "string",
         describe: "originating session for the audit receipt; host recipe grants remain authoritative",
@@ -118,6 +119,28 @@ export const PositronicMcpMaintenanceCommand = effectCmd({
                 sessionID: args.session,
                 requestId: args.requestId,
                 directory: args.directory,
+              },
+            ]),
+          ),
+          null,
+          2,
+        ),
+      )
+      return
+    }
+    if (args.action === "scan") {
+      if (!args.project || !args.recipe || !args.imageId || !args.session || !args.requestId)
+        return yield* new CliError({ message: "scan requires --project, --recipe, --image-id, --session and --request-id" })
+      console.log(
+        JSON.stringify(
+          yield* managedCall(() =>
+            request("maintenance-scan", [
+              {
+                project: args.project,
+                recipe: args.recipe,
+                imageId: args.imageId,
+                sessionID: args.session,
+                requestId: args.requestId,
               },
             ]),
           ),

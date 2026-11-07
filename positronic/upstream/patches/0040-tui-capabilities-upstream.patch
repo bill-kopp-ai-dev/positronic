@@ -900,8 +900,10 @@ index 9ad33a8766ca3e2dc475fe29e01019e6bfea3b05..1bf010ebb2bcb9f68c8f7521b955e5be
      resume() {},
      requestRender() {},
      currentRenderBuffer: { clear() {} },
+-  }
 +  }) as never
-+
+ 
+-  await expect(openEditor({ value: "original", renderer: renderer as never })).rejects.toThrow()
 +test("returns no-editor when neither VISUAL nor EDITOR is configured", async () => {
 +  delete process.env.VISUAL
 +  delete process.env.EDITOR
@@ -1054,10 +1056,9 @@ index 9ad33a8766ca3e2dc475fe29e01019e6bfea3b05..1bf010ebb2bcb9f68c8f7521b955e5be
 +    expect(result._tag).toBe("read-error")
 +  } finally {
 +    await rm(dir, { recursive: true, force: true }).catch(() => {})
-   }
++  }
 +})
- 
--  await expect(openEditor({ value: "original", renderer: renderer as never })).rejects.toThrow()
++
 +test("the renderer is always resumed (finally path) even when persistence fails", async () => {
 +  let suspendCount = 0
 +  let resumeCount = 0

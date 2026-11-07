@@ -1,0 +1,484 @@
+# Grants automáticos para projetos registrados
+
+| Campo | Valor |
+| --- | --- |
+| Estado | Em execução desde 2026-11-06; implementação parcial e qualificação direcionada em andamento |
+| Owner e único decisor | Bill Kopp |
+| Base documental | `e2c5dd3219c400caa0292d0466060937c90b865b`; checkout limpo antes desta alteração documental |
+| Decisão registrada | Bill determinou que o agente tenha grants para atuar em qualquer repositório registrado como projeto, conforme o registro consumido pelo `/projects-navigator` |
+| Autorização desta tarefa | Bill autorizou executar este plano. A decisão funcional abrange os projetos registrados sem aprovação por projeto; publicação, promoção e remoção reais continuam condicionadas à intenção concreta exigida por cada operação |
+| Fase | Incremento operacional relacionado à F5.0; não encerra F5.0 nem antecipa o gestor geral da F6.0 |
+| Registro técnico principal | Este documento; registrar execução, decisões de implementação, evidências e pendências aqui |
+
+## 1. Problema e resultado esperado
+
+O registro de Projects e as policies do executor host descrevem conjuntos
+diferentes. O Navigator encontra projetos por suas cápsulas válidas, mas VCS
+e manutenção de imagens exigem entradas adicionais em arquivos host privados.
+O operador pode registrar um projeto e o agente continuar incapaz de publicar
+ou construir sua imagem porque a segunda lista não foi atualizada.
+
+O caso concreto é Notes: a descoberta anunciou apenas a receita Weather. O
+scan consultado cobria uma imagem diferente do pin ativo de Notes. O agente
+identificou corretamente o limite, mas não tinha um caminho para produzir a
+evidência solicitada. A observação está no
+[plano de descoberta e tools](./POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md#limitação-de-cobertura-por-projeto-observada-após-a-implantação--2026-11-06).
+Essas identidades são evidência histórica; reler o pin e os grants antes da
+execução, sem assumir que continuam iguais.
+
+**Contrato pretendido:** todo projeto válido do registro usado pelo Navigator
+recebe automaticamente os grants padrão de VCS e manutenção de imagens. O
+cadastro constitui a concessão de alcance; não há segunda autorização manual
+nem cópia da lista de projetos em policies de domínio. Permissões efetivas da
+sessão, grants explícitos de schedules e restrições sobre recursos continuam
+sendo aplicados a cada operação.
+
+Uma operação pode exigir insumos técnicos: um repositório Git, um remoto
+compatível, uma credencial host disponível ou um Dockerfile. Ausência desses
+insumos deve produzir diagnóstico de configuração ou operação não aplicável,
+sem alegar que falta conceder novamente o projeto. Projetos sem Git continuam
+válidos no Navigator; operações VCS ficam não aplicáveis nesses projetos.
+
+O agente global deve operar sobre qualquer projeto registrado explicitamente
+selecionado na chamada, sem exigir abrir esse projeto na TUI. Uma sessão de
+projeto também pode selecionar outro projeto quando suas permissões permitem.
+Projeto aberto, diretório corrente e projeto autorizado são conceitos distintos.
+
+## 2. Base técnica e dependências
+
+| Fonte | Estado relevante e mudança planejada |
+| --- | --- |
+| [`registry.ts`](../../../packages/positronic-projects/src/registry.ts), `owners()`/`owner()` | Introspecção de identidades sem estatísticas de apresentação; ponto inicial para seleção compartilhada |
+| [`paths.ts`](../../../packages/positronic-projects/src/paths.ts) e `capsule.ts` | Registry em `$POSITRONIC_PROJECTS/Projects`, validação da cápsula e identidade derivada do path; preservar contratos e identidades existentes |
+| [`access.ts`](../../../packages/opencode/src/positronic/runtime/access.ts) | Resolve projetos e filtra permissões, mas imagens dependem da lista de receitas e há fallback entre identificadores; unificar a resolução e eliminar aceitação de identidade divergente |
+| [`runtime-client.ts`](../../../packages/positronic-mcp-docker/src/runtime-client.ts) | Descoberta com cache e schema tipado; acrescentar grants derivados e aplicabilidade por alvo |
+| [`vcs-schema.ts`](../../../packages/positronic-mcp-docker/src/vcs-schema.ts), `vcs.ts` | Policy enumera repositórios, remotos, refs, autenticação e checks; derivar repositórios do registro e preservar CAS/recibos |
+| [`maintenance.ts`](../../../packages/positronic-mcp-docker/src/maintenance.ts) | Receita mistura grant, parâmetros de build, paths e `serverId` obrigatório; separar os conceitos e adicionar scan de imagem existente |
+| [`executor.ts`](../../../packages/positronic-mcp-docker/src/executor.ts), `bridge.ts` | Autoridade host e protocolo autenticado; validar seleção antes de efeitos e versionar mudanças incompatíveis |
+| [`managed.ts`](../../../packages/positronic-mcp-docker/src/managed.ts) | Ownership, inventário, autorização de imagens e perfis de execução; resolver relação projeto/servidor sem inferência por nome |
+| [`runtime.ts`](../../../packages/opencode/src/tool/runtime.ts), `positronic/runtime/tools-v2.ts` | Percursos nativos legado e V2; ambos precisam de paridade |
+| [`qualify.py`](../../../tests/integration/runtime-capabilities/qualify.py) | Harness existente; estender para múltiplos projetos, cadastro dinâmico e scan independente de build |
+
+Referências: [ADR 0007 — Projects](../decisions/0007-projects-registry.md),
+[ADR 0054 — executor OCI](../decisions/0054-oci-mcp-executor.md),
+[ADR 0043 — fronteiras](../decisions/0043-core-boundary.md),
+[contrato OCI](../docker-runtime.md),
+[issue 0028](../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md),
+[issue 0030](../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md) e
+[plano 0031](./POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
+
+Atualizar ADRs 0007/0054 e a família pertinente antes de mudar seus contratos,
+sem criar um novo aceite humano para a decisão funcional registrada acima.
+`@positronic/mcp-docker` já depende de `@positronic/projects`; reutilizar essa
+direção, sem importar aplicação/TUI no executor nem criar outro domínio Effect.
+
+## 3. Escopo e invariantes
+
+Inclui resolução compartilhada de projetos; grants derivados para todos os
+projetos válidos; VCS e imagens; scan/SBOM de imagem existente vinculada ao
+projeto; descoberta/contexto/tools/CLI; migração compatível; evidência com
+múltiplos projetos e preparo de implantação/rollback.
+
+As nove tools nativas devem ser preservadas quando compatíveis. `image_scan`
+usa o mesmo sistema de jobs e recuperação para scan de imagem existente. Não
+disfarçar rebuild como rescan:
+imagem nova não comprova o estado de vulnerabilidades do pin anterior.
+
+Continuam fora deste incremento o shell/argv Docker genérico, acesso ao socket
+Engine pelo agente, cópia de credenciais para OCI, deploy arbitrário de apps,
+gerência geral GitHub, force-push implícito, prune/remoção de volumes e migração
+de HOME. O harness de execução de containers da issue 0030 é um trabalho
+separado: scan e SBOM não equivalem a verificação funcional de runtime.
+
+### 3.1 Concessão, configuração e permissão
+
+| Dimensão | Autoridade e contrato |
+| --- | --- |
+| Pertencimento ao registro | Mesma semântica do Projects: diretório válido, cápsula válida e path canônico dentro da raiz configurada; órfãos são diagnosticados, sem grants |
+| Grant de domínio | Perfil padrão host aplicável automaticamente aos projetos registrados; overrides apenas para exceções necessárias, sem allowlist duplicada |
+| Parâmetros de operação | Defaults suportados e metadados técnicos do projeto; não podem conceder novos mounts, secrets, privilégios ou endpoints de autenticação |
+| Permissão de sessão | Política efetiva atual, incluindo denies; cadastro não converte `ask` em `allow` nem sobrescreve regras restritivas |
+| Schedule | Somente os grants explícitos do run; registro do projeto não autoriza operações adicionais da automação |
+| Recurso gerenciado | Ownership, referências, revisões e perfis host continuam necessários para autorização de imagem, pin, promoção e remoção |
+| Intenção do operador | Grant torna a ação possível; publicação/deploy/removal continuam dependentes da solicitação e dos contratos vigentes |
+
+O registro atual é uma descoberta por diretório/cápsula, não um ledger de
+aprovação criptográfica. Documentar essa realidade: com a regra solicitada,
+tornar um diretório um projeto válido dentro da raiz concedida passa a
+habilitar os grants padrão. Não inventar um segundo cadastro privado para
+reintroduzir aprovação por projeto. P0 deve verificar todos os caminhos de
+criação/clone/edição de cápsulas e suas permissões para tornar essa consequência
+explícita, mantendo as restrições existentes sobre cadastro e acesso ao disco.
+
+## 4. Arquitetura proposta
+
+### 4.1 Resolvedor de projetos e grants
+
+Implementar uma seleção leve em `@positronic/projects`, reutilizando
+`owner()`/`owners()` e a validação existente. Se esses métodos já satisfizerem
+o contrato, estendê-los apenas no necessário. Nenhuma descoberta de grant
+deve percorrer tree/journal/stats da apresentação do Navigator.
+
+O resolvedor de grants no executor compõe essa seleção com defaults host e
+configuração da operação. VCS, manutenção, descoberta e a camada RuntimeAccess
+usam o mesmo contrato de identidade, cada qual no seu placement. Não manter
+um snapshot independente de projetos como autoridade permanente.
+
+Internamente, separar: identidade do projeto, seleção do repositório, perfil
+de operação resolvido, grant efetivo e revisão/fingerprint das entradas. Uma
+mudança em um projeto não deve invalidar jobs históricos de todos os outros.
+
+### 4.2 Identidade e tradução host/OCI
+
+- Receber identidade do projeto e identificadores de operação; resolver roots
+  no servidor. Nunca aceitar `hostRoot` arbitrário vindo do modelo.
+- Preservar os `projectKey` atuais, journals, memória e cápsulas. Como o key
+  atual deriva do path, roots diferentes no host e OCI não têm necessariamente
+  o mesmo hash. A configuração do deployment deve declarar uma tradução de
+  raízes inequívoca, validada pelo host, sem reidentificar projetos existentes.
+- Validar concordância entre key, nome e raiz quando mais de um é informado.
+  Nome de repositório, recipe ID e `serverId` não substituem identidade de projeto.
+- Recusar symlinks nas raízes, escapes, ambiguidades, cápsulas inválidas e
+  repositórios externos. P0 deve definir suporte explícito a worktrees e
+  repositórios aninhados; o caso base é o repositório da raiz do projeto.
+- Reler elegibilidade antes de admitir e antes de iniciar efeitos. Congelar
+  contexto de build e objeto Git conforme os contratos atuais. Detectar
+  substituição de diretório entre validação e uso; definir checks de identidade
+  do filesystem e limites dessa proteção na implementação.
+
+Registro novo deve ser reconhecido automaticamente na próxima resolução;
+remoção ou invalidação bloqueia novos efeitos. Fechar o projeto na TUI não
+revoga seus grants. Trocar o projeto ativo não muda o alvo de um job admitido.
+
+### 4.3 Policy host: defaults e exceções
+
+Introduzir uma versão explícita de policy para grants de projetos registrados.
+Ela contém raízes/tradução do deployment, defaults de operações, perfis de
+autenticação e limites. Domínios existentes podem continuar em arquivos
+separados, mas compartilham o resolvedor e não enumeram novamente todos os
+projetos. Evitar novo daemon ou arquivo com valores duplicados.
+
+Instalações antigas permanecem no modo legado até migração deliberada do
+deployment. No modo novo, todos os projetos válidos recebem defaults sem
+edição de policy por inclusão de projeto. Overrides preservam exceções e
+denies reais; a migração deve mostrar quais restrições antigas eram apenas
+seleção estática de projeto e quais são restrições explícitas de operação.
+Entrada antiga omitida não vira um deny implícito no modelo novo.
+
+Não gravar credenciais ou poderes host em cápsulas editáveis pelo agente.
+Metadados técnicos do repositório podem parametrizar uma operação já concedida
+dentro de limites host; não alteram esses limites.
+
+### 4.4 VCS para qualquer repositório registrado
+
+Derivar automaticamente o repositório da raiz do projeto. Selecionar remoto
+e perfil de autenticação host pelos defaults do deployment, com escopo de
+destinos permitido pelo owner. Esse escopo deve aceitar novos repositórios
+registrados compatíveis sem acrescentar entradas por projeto. Não exigir uma
+lista host de cada URL para recriar o bloqueio atual.
+
+Fixar URL normalizada, ref, OIDs e fingerprint da seleção na admissão. Alterar
+`origin` não redireciona um pedido já admitido. Recusar transportes/protocolos
+não suportados e endpoints fora do escopo de credencial. Não copiar secrets,
+renovar credenciais automaticamente ou aceitar opções Git livres.
+
+Preservar checks/pre-push aplicáveis e a precedência das regras de branches.
+Defaults não devem negar `main` apenas para impor um PR: Bill usa publicação
+direta autorizada com hooks e FF/CAS. Branches protegidas por regra explícita
+continuam protegidas; force-push e alterações destrutivas não são inferidos.
+Preservar deduplicação, locks, recibos e reconciliação sem reenvio.
+
+### 4.5 Imagens e receitas técnicas
+
+Separar `ProjectGrant` de receita de build. Aplicar perfil padrão a qualquer
+projeto registrado com Dockerfile suportado; overrides descrevem somente
+necessidades técnicas como versão, build args e plataforma. Levantar os
+projetos reais em P0 para definir defaults que não construam artefatos com
+versão ou argumentos incorretos. Campo obrigatório ausente deve ser explicado
+como configuração de build, não ausência de grant.
+
+Build/scan/SBOM não precisam de `serverId`. Tornar a associação MCP opcional
+nessas fases. Projetos que não são servidores MCP também devem construir e
+acompanhar imagens. Para autorizar uso pelo gestor, exigir associação
+verificada entre projeto, servidor e perfil existente; nunca inferir ownership
+porque dois nomes coincidem. Preservar as operações atuais de promoção e CAS.
+
+Adicionar scan/SBOM por image ID imutável já existente, vinculado ao projeto
+por recibo de build ou associação verificada com o inventário gerenciado.
+Permitir o pin existente sem recibo de build novo quando essa associação for
+comprovada. Não aceitar tags mutáveis como identidade final nem inspecionar
+imagens arbitrárias de outros owners. Inventário global atual pode exigir
+explicitar a relação projeto/servidor; levantar e modelar isso em P0.
+
+O recibo de scan registra image ID, versão do scanner, identidade/data da base
+de vulnerabilidades quando fornecidas pelo scanner, gate, findings, hashes de
+scan/SBOM e timestamps. Resultados repetidos não sobrescrevem scans anteriores;
+scan novo usa nova intenção, retry consulta o mesmo job. Zero findings vale
+para aquela imagem e aquela execução. Novo scan não autoriza nem promove a
+imagem automaticamente.
+
+Manter contexto limitado, exclusão de secrets/estado, recusa de symlinks,
+timeouts, concorrência, cancelamento, logs privados e recibos atuais. Remoção
+exige identidade atribuída ao projeto, autorização/intenção aplicável e ausência
+de referências, inclusive de outros projetos; Docker continua sem `force`.
+
+### 4.6 Descoberta, recuperação e interface
+
+Anunciar por projeto: registro válido, grants, aplicabilidade/configuração,
+permissão efetiva e saúde observada, com timestamp. `available` do domínio
+não substitui o estado do alvo. Para Notes, o diagnóstico precisa mostrar se
+pode construir e se pode escanear o pin, identificando um insumo ausente.
+
+O limite atual de receitas anunciadas não pode tornar projetos além do limite
+inoperáveis. Usar consulta direcionada/paginação ou seleção equivalente;
+resumo de contexto permanece limitado e a tool informa truncamento/continuação.
+Não consultar remotos/Engine a cada projeto só para listar grants.
+
+Cache não é autoridade para efeitos. Revogação é verificada pelo host, mesmo
+com anúncio em cache. O resolvedor é compartilhado, mas permissões de sessões
+não entram em cache comum. Preservar disponibilidade de turnos sem a ponte.
+
+Histórico e recibos anteriores continuam consultáveis para auditoria após
+remoção do projeto ou mudança de perfil, com autorização adequada; consultar
+histórico não concede novo efeito. Separar cancelamento seguro de trabalho
+existente da concessão de novos trabalhos. Não reenviar operações incertas.
+
+O Navigator deve continuar usando o Projects real; exibir estado de capacidade
+somente se isso ajudar a identificar configuração ausente, sem botão de
+aprovação por projeto. As tools nativas, CLI e V1/V2 precisam concordar. Se o
+HttpApi público mudar, gerar clientes; não editar diretórios gerados à mão.
+
+## 5. Etapas de execução
+
+### P0 — Fechar contratos e inventariar a cobertura
+
+- [ ] Mapear o registro efetivamente usado pelo Navigator e o correspondente
+  host: paths, cápsulas, nomes, keys, Git, remotos, Dockerfiles, versões e
+  relação com servidores MCP. Não coletar conteúdo de credenciais.
+- [ ] Comparar os projetos registrados com grants VCS/imagens atuais e registrar
+  a diferença neste plano; separar órfãos e operações não aplicáveis.
+- [ ] Conferir criação/clone, trust, denies, schedules, sessões globais e os
+  percursos reais V1/V2; registrar a consequência de cadastro como concessão.
+- [ ] Definir defaults de build/VCS, tradução host/OCI, associação MCP e
+  compatibilidade de protocolo/policy. Decisões rotineiras cabem à implementação;
+  registrar conflito material com a decisão de Bill se algum aparecer.
+- [ ] Atualizar ADRs 0007/0054 e contratos afetados antes das mudanças estruturais.
+
+**Saída:** contrato verificável, inventário sanitizado e mapa de migração.
+
+### P1 — Implementar seleção e grants derivados
+
+- [ ] Reusar/extrair a validação leve de Projects, sem duplicar scanner de cápsulas.
+- [ ] Implementar resolvedor host de identidade, placement e perfil efetivo.
+- [ ] Implementar defaults e overrides com precedência única e versionamento.
+- [ ] Cobrir inclusão dinâmica, remoção, invalidade, divergência de identidade,
+  mais projetos que o limite de anúncio e roots host/OCI diferentes.
+
+**Saída:** projeto válido novo recebe grants sem edição de allowlist de domínio.
+
+### P2 — Integrar VCS
+
+- [ ] Substituir enumeração estática pelo resolvedor, com compatibilidade legada.
+- [ ] Resolver remoto/autenticação/checks; fixar seleção e política por pedido.
+- [ ] Preservar FF/CAS, hooks, locks, recibos e recuperação de resposta perdida.
+- [ ] Exercitar dois repositórios registrados e um terceiro cadastrado depois
+  de iniciar o executor, sem editar policy nem reiniciar o serviço.
+
+**Saída:** publicação autorizada funciona para novos projetos compatíveis.
+
+### P3 — Integrar build e scan independente
+
+- [ ] Separar receita técnica/grant e tornar servidor MCP opcional no build.
+- [ ] Resolver defaults e overrides com snapshot e identidade de build atuais.
+- [ ] Implementar scan existente e recuperação pelo sistema de jobs, com
+  recibo vinculado ao image ID e à proveniência do scanner.
+- [ ] Resolver associação projeto/servidor para autorizar imagens derivadas,
+  preservando templates host, ownership e restrições de remoção.
+- [ ] Migrar leitura de recibos antigos sem reescrita e distinguir novos tipos
+  de jobs; política alterada não deve destruir a capacidade de consultar histórico.
+
+**Saída:** múltiplos projetos constroem; pin existente pode ser escaneado sem rebuild.
+
+### P4 — Integrar contexto, tools e orientação
+
+- [ ] Adaptar RuntimeAccess, RuntimeClient, tools nativas V1/V2 e CLI.
+- [ ] Preservar regras herdadas/sessão e grants de schedules; proibir fallback
+  entre alvos divergentes e aceitar alvo registrado explícito em sessão global.
+- [ ] Atualizar descoberta, diagnósticos, consulta direcionada e System Context.
+- [ ] Atualizar skills/templates e preparar atualização suportada de skills
+  instaladas, preservando texto autoral pelo Skill Workshop.
+- [ ] Atualizar documentação de capabilities, contrato OCI e clientes gerados
+  se a API pública mudar; regenerar catálogo de fontes incorporadas.
+
+**Saída:** o modelo seleciona o projeto e a operação sem instrução manual de CLI.
+
+### P5 — Qualificar em fixtures e preparar migração
+
+- [ ] Executar a matriz da seção 6, com modelo em sessão nova e artefatos identificados.
+- [ ] Produzir dry-run da migração: todos os projetos válidos cobertos, exceções
+  explícitas preservadas, configurações ausentes expostas e nenhuma credencial revelada.
+- [ ] Preparar backup, schema/policy nova, compatibilidade e rollback do par
+  executor/agente. Não promover a implantação apenas porque a fixture passou.
+- [ ] Construir candidata com pins suportados e saída exclusiva, registrando
+  SHA/árvore, image ID/digest, versão, executor e evidências de qualificação.
+
+**Saída:** delta qualificado e implantação concreta revisável. A autorização
+documental desta tarefa não inclui aplicar a migração à implantação real.
+
+### P6 — Implantar quando a execução operacional estiver autorizada
+
+- [ ] Confirmar escopo de autorização já existente, deployment real, ausência
+  de trabalho ativo e baseline de MCPs/serviços/ownership. Não repetir aprovação
+  já abrangida por uma instrução operacional de Bill.
+- [ ] Produzir release limpa pelo script suportado; builds dirty são candidatos.
+- [ ] Aplicar backup/migração e instalar executor/agente compatíveis, preservando
+  paths, opt-ins, credenciais e recursos externos. Reiniciar processos necessários.
+- [ ] Conferir Navigator e descoberta no servidor do launcher habitual, em sessão
+  nova. Comparar todos os projetos, não apenas Weather.
+- [ ] Exercitar Notes e outro projeto por pedido autorizado: scan do pin real por
+  ID e build/scan em fixture/projeto autorizado; publicação somente em destino
+  de teste permitido ou mediante solicitação concreta de publicação.
+- [ ] Comparar baseline, conferir rollback e atualizar as pendências relacionadas
+  com links para este registro. Não fechar 0030 com evidência de scan.
+
+**Saída:** comportamento observado no deployment efetivamente utilizado.
+
+## 6. Validação e evidências
+
+| Área | Cenários obrigatórios |
+| --- | --- |
+| Cobertura | Dois projetos válidos, um sem Git, órfão, terceiro registrado após startup, mais alvos que o limite do resumo; diferença entre conjunto elegível do Projects e grants derivados deve ser vazia |
+| Identidade | Host/OCI com roots distintos; key/nome/path divergentes; symlink/escape; renomeação/substituição de diretório; projeto fechado continua concedido; inválido/removido não inicia novo efeito |
+| Sessões | Global atua em alvo explícito; sessão comum obedece a denies; nenhuma transferência de permissões entre sessões; schedule sem grant explícito é negado |
+| VCS | Status/dry-run/publish em múltiplos remotos bare descartáveis; checks obrigatórios; ref concorrente, non-FF, remoto alterado, endpoint não permitido, credencial ausente, resposta perdida e reconciliação sem segundo push |
+| Build | Múltiplos projetos com defaults/overrides; projeto sem MCP; Dockerfile ausente; argumentos/versionamento corretos; snapshot, limites, cancelamento e timeout |
+| Scan existente | ID do pin diferente de scan histórico; rescan sem rebuild; scanner/base identificados; falha de scan não autoriza; imagem sem vínculo ao projeto recusada |
+| Gestor | Associação projeto/servidor verificada; imagem compartilhada/referenciada protegida; perfil host preservado; ausência de associação não bloqueia build genérico |
+| Persistência | Recibos antigos consultáveis; policy e alvo fixados por pedido; mudanças de configuração não reaproveitam silenciosamente intenção antiga; restart não duplica efeitos |
+| Compatibilidade | Modo legado preservado, pares de versões incompatíveis diagnosticados, migração/rollback sem restaurar efeitos externos nem apagar recibos novos |
+| Modelo | Pedidos naturais sem citar tools/CLI; descobrir projetos, publicar em destino permitido, construir segundo projeto, escanear pin existente, explicar configuração ausente e recuperar resposta perdida |
+
+Executar testes dos pacotes afetados com Bun suportado pelo checkout e build;
+verificar a versão efetiva. Os comandos abaixo partem de cada diretório indicado.
+Na implementação, registrar a lista final de testes novos/direcionados e seus
+resultados; não repetir suítes completas depois de resultados válidos sem delta.
+
+```sh
+# cwd: packages/positronic-projects
+bun test test/registry.test.ts test/paths.test.ts
+bun typecheck
+
+# cwd: packages/positronic-mcp-docker
+bun test test/runtime-client.test.ts test/maintenance.test.ts test/vcs.test.ts test/executor.test.ts test/managed.test.ts
+bun typecheck
+
+# cwd: packages/opencode
+bun test test/runtime-tools.test.ts test/cli/positronic-vcs.test.ts
+bun typecheck
+
+# cwd: raiz do checkout; estes comandos não são testes de pacote
+python3 positronic/scripts/positronic-fork.py catalog
+bun run check:arch
+bun run docs:capabilities:check
+git diff --check
+```
+
+Adicionar testes de seleção/derivação e V1/V2 nos diretórios dos pacotes;
+acrescentar os caminhos definitivos ao registro de execução. Se TUI mudar,
+executar seus testes direcionados/typecheck a partir de `packages/tui`. Se
+Protocol/Server HttpApi mudar, executar `bun run generate` em `packages/client`
+e verificar consumidores afetados. Estender o harness existente de qualificação
+e registrar seu comando exato após definir as opções novas.
+
+A prova natural deve incluir um projeto registrado depois da inicialização,
+sem editar policy; em fixtures, confirmar efeitos e identidade fora da resposta
+do modelo. Publicação externa, promoção e remoção reais dependem de escopo
+operacional, não são pré-requisitos para os testes em ambiente descartável.
+
+## 7. Migração e rollback
+
+1. Capturar versões de agente/executor, schema, mapping de roots, policies,
+   fingerprints e referências aos recibos, sem conteúdo de credenciais.
+2. Gerar configuração nova em dry-run a partir do registro real e dos defaults.
+   Distinguir grants, parâmetros técnicos e exceções; expor ambiguidades.
+3. Aplicar a configuração uma vez no deployment autorizado. Inclusões futuras
+   de projetos não exigem regeneração de allowlist nem nova aprovação.
+4. Usar troca coordenada de executor/agente e compatibilidade explícita. Guardar
+   configuração e binários anteriores; não habilitar parcialmente um protocolo.
+5. Em falha, restaurar versões/configuração compatíveis e saúde do serviço.
+   Manter recibos novos preservados em storage apropriado. Push, imagem criada
+   e outros efeitos já concluídos não são desfeitos pela restauração da policy.
+
+Revogação bloqueia efeitos futuros e não implica remoção de containers,
+imagens, dados ou commits já publicados. Não apagar o projeto para testar
+revogação no deployment real; usar fixture e preservar histórico.
+
+## 8. Critérios de conclusão
+
+- [ ] C1 — Grants derivados cobrem todos os projetos válidos do registro
+  utilizado pelo Navigator, com justificativa por operação não aplicável.
+- [ ] C2 — Novo projeto recebe grants automaticamente sem allowlist manual,
+  reinício obrigatório ou confirmação por projeto; fechar na TUI não revoga.
+- [ ] C3 — Host valida identidade/placement e elegibilidade antes dos efeitos;
+  alvos inválidos, removidos ou divergentes são recusados.
+- [ ] C4 — Publicação VCS passa em múltiplos projetos, preservando hooks,
+  remoto fixado, FF/CAS, credenciais host, locks e recuperação.
+- [ ] C5 — Build/scan/SBOM funciona em múltiplos projetos e sem servidor MCP;
+  a receita descreve configuração técnica e não constitui outro cadastro de grant.
+- [ ] C6 — Scan por ID de imagem existente produz evidência própria sem rebuild;
+  Notes é revalidado contra o pin relido no momento da execução autorizada.
+- [ ] C7 — Associação de servidor, perfis, referências e ownership protegem
+  autorização/promoção/remoção; cadastro não concede privilégios arbitrários host.
+- [ ] C8 — Permissões efetivas e grants de schedules são respeitados em V1/V2;
+  contexto e tools descrevem corretamente cada projeto, inclusive além dos limites de listagem.
+- [ ] C9 — Compatibilidade, consulta histórica, dry-run de migração e rollback
+  passam com evidências vinculadas a artefatos e sem reenvio de efeitos incertos.
+- [ ] C10 — Modelo demonstra o fluxo sem dicas de CLI/tools, em ambiente isolado
+  e identificado, incluindo novo projeto cadastrado após startup.
+- [ ] C11 — ADRs, catálogo, capabilities, skills e contrato OCI estão coerentes;
+  checks pertinentes passam e código não introduz ciclos ou outra identidade Effect.
+- [ ] C12 — Quando autorizada, implantação limpa é observada no launcher real:
+  cobertura de todos os projetos, Notes e outro projeto, baseline/MCPs e rollback.
+
+Implementação, qualificação e implantação têm estados próprios. Não marcar
+C12 com prova do checkout ou C6 com scan de outra imagem. O incremento só
+recebe estado final de concluído quando os critérios operacionais aplicáveis
+forem efetivamente satisfeitos; caso ainda sem autorização de implantação,
+registrar implementação/qualificação prontas e implantação pendente.
+
+## 9. Registro de execução
+
+| Etapa | Estado | Evidência |
+| --- | --- | --- |
+| Preparação documental | Concluída em 2026-11-06 | Decisão registrada; plano criado e indexado |
+| P0 — contratos/inventário | Parcial em 2026-11-06 | Confirmado `$POSITRONIC_PROJECTS=/home/bill`, registry `/home/bill/Projects`, 14 cápsulas válidas: 12 com origin SSH GitHub e 2 sem origin; todas têm Git. Policies atuais anunciam 2 grants VCS (`alternative-positronic`, `weather`) e 1 receita de imagem (`weather`). Dockerfile presente em 6 dos 14 projetos. Dados sanitizados levantados de `positronic-docker-executor.service.d/0031-vcs.conf` e policies host; sem valores de credenciais. Faltam mapa de checks por projeto, confirmar `.dockerignore`, e reler o pin/associação real de Notes. |
+| P1 — resolução/grants | Parcial | `ProjectRegistry.owners()` valida a mesma lista do Navigator; alias host deriva do basename normalizado, colisões são omitidas/negadas; discovery aceita `project` + `offset`. Testes cobrem projeto registrado após startup e paginação 24+6. Falta prova de cobertura completa no deployment e tradução/validação host/OCI especificada em §4.2. |
+| P2 — VCS | Parcial | `registeredProjects` expande grants por owner válido com remote origin compatível, branches locais e defaults host; recarrega em capabilities e cada admissão. Testes cobrem refresh, CAS, concorrência e revogação durante checks. Faltam defaults no arquivo real e prova multi-projeto na policy dinâmica. |
+| P3 — imagens/scan existente | Parcial | `serverId` opcional e `image_scan` implementados; scan exige associação projeto/imagem no inventário managed ou recibo de build bem-sucedido; autorização/remoção recusam scan-only. Receita dinâmica para projeto com Dockerfile e refresh por chamada. Fixture testa scan sem rebuild e rejeição de imagem não associada. Falta qualificar builds dinâmicos multi-projeto e revalidar o pin Notes real. |
+| P4 — superfícies/contexto | Parcial | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. Skills instaladas não foram alteradas; exigem operação fora do workspace com preservação do texto local. |
+| P5 — qualificação/migração | Parcial | Suítes direcionadas, typechecks, docs, arquitetura e replay do catálogo passam (evidência abaixo). Harness existente ainda usa policies estáticas e não qualifica derivação multi-projeto nem `image_scan`; faltam atualizar/executar o harness, dry-run da migração e prova de modelo. |
+| P6 — implantação | Pendente | Executar somente após P0–P5, candidata limpa, baseline/ownership e disponibilidade operacional conferidos conforme instruções locais |
+
+Verificações direcionadas em 2026-11-06: `packages/positronic-mcp-docker`
+— `bun test test/maintenance.test.ts test/vcs.test.ts test/project-registry.test.ts
+test/runtime-client.test.ts test/executor.test.ts` (25 pass, 0 fail) e
+`bun typecheck` passaram antes de `image_scan`; `bun test
+test/maintenance.test.ts` depois de `image_scan` passou (7 pass, 0 fail).
+`packages/opencode` — `bun test test/runtime-tools.test.ts` passou; V2 passou
+após registrar a tool. Ao final, Docker passou 26 testes/134 expectativas e
+OpenCode passou 4 testes/50 expectativas; os dois typechecks passaram.
+`bun run docs:capabilities:check`, `bun run check:arch` e
+`python3 positronic/scripts/positronic-fork.py verify` passaram. O replay
+isolado em `/tmp/positronic-registered-project-grants-replay` aplicou os 26
+patches sem conflitos: base `3dd1b3053979971d8eb03ef37b29de07b892d95c`,
+resultado `79364f9d973a0c72dbc55e2a033ab1a61dcee386`, catálogo
+`023d9d55e88417eb01b3f6f65d3a17975115a982a0b37765b0ad8ab267a2e3c9`.
+`git diff --check` ainda aponta whitespace em linhas preservadas dos patches
+gerados 0040 e 0044. Teste de paginação usou 30 grants e confirmou páginas de
+24 e 6. Scan do fixture provou recibo/hash com scanner stub; não qualifica o
+pin Notes nem scanner/Engine reais. Não declarar C1–C12 concluídos.
+
+Registrar aqui datas, commits, comandos/resultados, versões, fingerprints,
+IDs de jobs, image IDs/digests e caminhos de evidência sanitizada. Não copiar
+tokens, chaves, payloads sensíveis ou logs arbitrários. Commit e push somente
+quando solicitados, com hooks preservados e sem PR ou segundo owner obrigatório.

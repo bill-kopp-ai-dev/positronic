@@ -1108,10 +1108,10 @@ index 0000000000000000000000000000000000000000..5f5730812140e60d605831fdeae0d8b4
 +})
 diff --git a/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts b/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d61477890bee3962a2189e605fd63ff05c91c642
+index 0000000000000000000000000000000000000000..e7f6938385b92ed276cb5331ab2d14dfd8ded631
 --- /dev/null
 +++ b/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
-@@ -0,0 +1,573 @@
+@@ -0,0 +1,596 @@
 +import { Effect } from "effect"
 +import { McpDocker } from "@positronic/mcp-docker"
 +import type { Mount } from "@positronic/mcp-docker/schema"
@@ -1198,12 +1198,13 @@ index 0000000000000000000000000000000000000000..d61477890bee3962a2189e605fd63ff0
 +  builder: (yargs) =>
 +    yargs
 +      .positional("action", {
-+        choices: ["capabilities", "submit", "status", "cancel", "authorize", "remove"] as const,
++        choices: ["capabilities", "submit", "scan", "status", "cancel", "authorize", "remove"] as const,
 +        demandOption: true,
 +      })
 +      .positional("job", { type: "string" })
 +      .option("project", { type: "string" })
 +      .option("recipe", { type: "string" })
++      .option("image-id", { type: "string", describe: "immutable sha256 image ID for a registered project scan" })
 +      .option("session", {
 +        type: "string",
 +        describe: "originating session for the audit receipt; host recipe grants remain authoritative",
@@ -1232,6 +1233,28 @@ index 0000000000000000000000000000000000000000..d61477890bee3962a2189e605fd63ff0
 +                sessionID: args.session,
 +                requestId: args.requestId,
 +                directory: args.directory,
++              },
++            ]),
++          ),
++          null,
++          2,
++        ),
++      )
++      return
++    }
++    if (args.action === "scan") {
++      if (!args.project || !args.recipe || !args.imageId || !args.session || !args.requestId)
++        return yield* new CliError({ message: "scan requires --project, --recipe, --image-id, --session and --request-id" })
++      console.log(
++        JSON.stringify(
++          yield* managedCall(() =>
++            request("maintenance-scan", [
++              {
++                project: args.project,
++                recipe: args.recipe,
++                imageId: args.imageId,
++                sessionID: args.session,
++                requestId: args.requestId,
 +              },
 +            ]),
 +          ),
@@ -5775,15 +5798,16 @@ index 0000000000000000000000000000000000000000..c8fac6dac4dbd3d274d598fa1affc3a6
 +})
 diff --git a/packages/opencode/test/cli/positronic-vcs.test.ts b/packages/opencode/test/cli/positronic-vcs.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2503e783b51f670601940749a389eadd455655a3
+index 0000000000000000000000000000000000000000..3b302537ade342b4499c0ebdbd92a7d01f41d208
 --- /dev/null
 +++ b/packages/opencode/test/cli/positronic-vcs.test.ts
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,126 @@
 +import { expect } from "bun:test"
 +import { Effect } from "effect"
 +import { mkdir, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
 +import { startExecutor } from "@positronic/mcp-docker/executor"
++import { MaintenanceJobs } from "@positronic/mcp-docker/maintenance"
 +import { cliIt } from "../lib/cli-process"
 +
 +cliIt.live(
@@ -5823,6 +5847,25 @@ index 0000000000000000000000000000000000000000..2503e783b51f670601940749a389eadd
 +                },
 +              ],
 +            },
++            maintenance: {
++              stateDirectory: join(fixture.home, "images"),
++              recipes: [
++                {
++                  project: "demo",
++                  id: "canonical",
++                  hostRoot: join(fixture.home, "repo"),
++                  agentRoot: join(fixture.home, "repo"),
++                  dockerfile: "Dockerfile",
++                  platform: "linux/amd64",
++                  buildArgs: {},
++                  network: "none",
++                  timeoutMs: 1000,
++                  maxFiles: 100,
++                  maxBytes: 1000,
++                  rejectSeverities: ["HIGH", "CRITICAL"],
++                },
++              ],
++            } satisfies MaintenanceJobs.Policy,
 +          }),
 +        ),
 +        (executor) => Effect.promise(() => executor.close()),
@@ -5862,6 +5905,26 @@ index 0000000000000000000000000000000000000000..2503e783b51f670601940749a389eadd
 +      const missing = yield* fixture.opencode.spawn(["mcp", "vcs", "status", "--job", "a".repeat(64)], { env })
 +      expect(missing.exitCode).not.toBe(0)
 +      expect(missing.stderr).toContain("job-not-found")
++      const scan = yield* fixture.opencode.spawn(
++        [
++          "mcp",
++          "maintenance",
++          "scan",
++          "--project",
++          "demo",
++          "--recipe",
++          "canonical",
++          "--image-id",
++          `sha256:${"a".repeat(64)}`,
++          "--session",
++          "ses_demo",
++          "--request-id",
++          "scan-one",
++        ],
++        { env },
++      )
++      fixture.opencode.expectExit(scan, 1)
++      expect(scan.stderr).toContain("policy-denied")
 +    }).pipe(Effect.scoped),
 +  30_000,
 +)

@@ -1,9 +1,11 @@
 import { Context, Effect, Layer, Option, Schema } from "effect"
+import { basename } from "node:path"
 import { makeGlobalNode } from "@positronic/runtime/app-node"
 import { Policy } from "@positronic/policy-hierarchy"
 import { RuntimeClient } from "@positronic/mcp-docker/runtime-client"
 import { VcsSchema } from "@positronic/mcp-docker/vcs-schema"
 import { Projects } from "@positronic/projects"
+import { ProjectRegistry } from "@positronic/mcp-docker/project-registry"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import { RuntimeContracts } from "./contracts"
 import { ScheduleAuthorization } from "@/schedule/authorization-context"
@@ -116,6 +118,7 @@ export function make(
                   vcs_publish: "publish",
                   vcs_operation: "status",
                   image_build: "submit",
+                  image_scan: "scan",
                   image_job: "status",
                   image_authorize: "authorize",
                   image_remove: "remove",
@@ -170,49 +173,63 @@ export function make(
     (actor.calls ?? []).flatMap((call) => {
       if (call.rejected) return []
       const command = Schema.decodeUnknownOption(RuntimeContracts.Command)({ name: call.name, input: call.input })
-      if (command._tag === "None" || (command.value.name !== "vcs_publish" && command.value.name !== "image_build"))
+      if (
+        command._tag === "None" ||
+        (command.value.name !== "vcs_publish" && command.value.name !== "image_build" && command.value.name !== "image_scan")
+      )
         return []
       if (command.value.input.retryOf || (command.value.name === "vcs_publish" && command.value.input.dryRun)) return []
       return [{ ...call, command: command.value, requestId: RuntimeContracts.requestId(actor.sessionID, call) }]
     })
-  const targetOf = (command: Extract<RuntimeContracts.Command, { name: "vcs_publish" | "image_build" }>) =>
+  const targetOf = (command: Extract<RuntimeContracts.Command, { name: "vcs_publish" | "image_build" | "image_scan" }>) =>
     command.name === "vcs_publish"
       ? `${command.input.project}/${command.input.repository}/${command.input.ref}`
       : `${command.input.project}/${command.input.recipe}`
 
-  const capabilities = (actor: Actor, refresh = false) =>
+  const capabilities = (actor: Actor, refresh = false, project?: string, offset = 0) =>
     Effect.gen(function* () {
       const state = yield* Effect.tryPromise({
         try: () => discover(actor.directory, refresh),
         catch: () => fail("executor-unavailable"),
       })
+      const repositories =
+        state.vcs.state === "available"
+          ? state.vcs.grants.repositories.filter((repo) => !project || repo.project === project)
+          : []
+      const recipes =
+        state.images.state === "available"
+          ? state.images.grants.recipes.filter((recipe) => !project || recipe.project === project)
+          : []
       const vcs =
         state.vcs.state === "available"
           ? {
               ...state.vcs,
               grants: {
                 ...state.vcs.grants,
-                repositories: yield* Effect.forEach(state.vcs.grants.repositories.slice(0, 24), (repo) =>
-                  Effect.gen(function* () {
-                    const refs = yield* Effect.forEach(repo.refs.slice(0, 24), (ref) =>
-                      Effect.gen(function* () {
-                        const target = `${repo.project}/${repo.repository}/${ref}`
-                        return {
-                          ref,
-                          status: yield* allowed(actor, "vcs_status", target),
-                          publish: yield* allowed(actor, "vcs_publish", target),
-                        }
-                      }),
-                    )
-                    return {
-                      project: repo.project,
-                      repository: repo.repository,
-                      refs,
-                      truncated: repo.refs.length > 24,
-                    }
-                  }),
+                repositories: yield* Effect.forEach(
+                  repositories.slice(offset, offset + 24),
+                  (repo) =>
+                    Effect.gen(function* () {
+                      const refs = yield* Effect.forEach(repo.refs.slice(0, 24), (ref) =>
+                        Effect.gen(function* () {
+                          const target = `${repo.project}/${repo.repository}/${ref}`
+                          return {
+                            ref,
+                            status: yield* allowed(actor, "vcs_status", target),
+                            publish: yield* allowed(actor, "vcs_publish", target),
+                          }
+                        }),
+                      )
+                      return {
+                        project: repo.project,
+                        repository: repo.repository,
+                        refs,
+                        truncated: repo.refs.length > 24,
+                      }
+                    }),
                 ),
-                truncated: state.vcs.grants.repositories.length > 24,
+                offset,
+                truncated: offset + 24 < repositories.length,
               },
             }
           : state.vcs
@@ -222,18 +239,22 @@ export function make(
               ...state.images,
               grants: {
                 ...state.images.grants,
-                recipes: yield* Effect.forEach(state.images.grants.recipes.slice(0, 24), (recipe) =>
-                  Effect.gen(function* () {
-                    const target = `${recipe.project}/${recipe.recipe}`
-                    return {
-                      ...recipe,
-                      build: yield* allowed(actor, "image_build", target),
-                      authorize: yield* allowed(actor, "image_authorize", target),
-                      remove: yield* allowed(actor, "image_remove", target),
-                    }
-                  }),
+                recipes: yield* Effect.forEach(
+                  recipes.slice(offset, offset + 24),
+                  (recipe) =>
+                    Effect.gen(function* () {
+                      const target = `${recipe.project}/${recipe.recipe}`
+                      return {
+                        ...recipe,
+                        build: yield* allowed(actor, "image_build", target),
+                        scan: yield* allowed(actor, "image_scan", target),
+                        authorize: yield* allowed(actor, "image_authorize", target),
+                        remove: yield* allowed(actor, "image_remove", target),
+                      }
+                    }),
                 ),
-                truncated: state.images.grants.recipes.length > 24,
+                offset,
+                truncated: offset + 24 < recipes.length,
               },
             }
           : state.images
@@ -272,7 +293,8 @@ export function make(
           repo.refs.some((ref) => ref.status !== "deny" || ref.publish !== "deny"),
         )
       const images =
-        state.images.state === "available" && state.images.grants.recipes.some((recipe) => recipe.build !== "deny")
+        state.images.state === "available" &&
+        state.images.grants.recipes.some((recipe) => recipe.build !== "deny" || recipe.scan !== "deny")
       if (!vcs && !images) return undefined
       return `Host-mediated runtime capabilities announced: ${[vcs ? "Git publication" : "", images ? "Docker image build/scan/SBOM" : ""].filter(Boolean).join(", ")}. Consult runtime_capabilities for exact targets, permissions, availability and recovery handles. SSH credentials and Docker Engine remain on the host; missing container binaries do not establish unavailability. Use native tools for authorized operations. After lost responses inspect the earlier request; never blindly resubmit.`
     }).pipe(
@@ -289,7 +311,7 @@ export function make(
       const command = parsed.value
       if (command.name === "runtime_capabilities") {
         yield* requirePermission(actor, name, "*")
-        return yield* capabilities(actor, command.input.refresh)
+        return yield* capabilities(actor, command.input.refresh, command.input.project, command.input.offset)
       }
       const prior = requests(actor)
       if (command.name === "vcs_status") {
@@ -310,7 +332,7 @@ export function make(
           }),
         )
       }
-      if (command.name === "vcs_publish" || command.name === "image_build") {
+      if (command.name === "vcs_publish" || command.name === "image_build" || command.name === "image_scan") {
         const target = targetOf(command)
         const call = actor.calls?.find(
           (entry) => entry.messageID === actor.messageID && entry.callID === actor.callID && entry.name === name,
@@ -324,7 +346,7 @@ export function make(
           catch: () => fail("executor-unavailable"),
         })
         const directory =
-          command.name === "image_build" && state.images.state === "available"
+          command.name !== "vcs_publish" && state.images.state === "available"
             ? state.images.grants.recipes.find(
                 (recipe) => recipe.project === command.input.project && recipe.recipe === command.input.recipe,
               )?.agentRoot
@@ -352,12 +374,16 @@ export function make(
         const shell =
           command.name === "vcs_publish"
             ? `positronic mcp vcs publish --project ${command.input.project} --repository ${command.input.repository} --branch ${command.input.ref} --expected-remote ${command.input.expectedRemoteOid} --commit ${command.input.targetOid} --session ${actor.sessionID} --request-id ${requestId}${command.input.dryRun ? " --dry-run" : ""}`
-            : `positronic mcp maintenance submit --project ${command.input.project} --recipe ${command.input.recipe} --session ${actor.sessionID} --request-id ${requestId} --directory ${quote(directory)}`
+            : command.name === "image_build"
+              ? `positronic mcp maintenance submit --project ${command.input.project} --recipe ${command.input.recipe} --session ${actor.sessionID} --request-id ${requestId} --directory ${quote(directory)}`
+              : `positronic mcp maintenance scan --project ${command.input.project} --recipe ${command.input.recipe} --image-id ${command.input.imageId} --session ${actor.sessionID} --request-id ${requestId}`
         yield* requirePermission(actor, name, target, undefined, [shell])
         const alias =
           command.name === "vcs_publish"
             ? `git push origin ${command.input.ref.slice("refs/heads/".length)}`
-            : `docker build ${quote(directory)}`
+            : command.name === "image_build"
+              ? `docker build ${quote(directory)}`
+              : `trivy image ${command.input.imageId}`
         if ((yield* decision(actor, name, "bash", alias, target)) === "deny") return yield* fail("permission-denied")
         const interrupted = prior.findLast((entry) => entry.requestId !== ownId && targetOf(entry.command) === target)
         if (!retry && interrupted && !interrupted.completed && !command.input.newIntent)
@@ -408,11 +434,15 @@ export function make(
           result:
             command.name === "vcs_publish"
               ? yield* invoke("vcs-publish", [request], VcsReceipt, requestId)
-              : yield* invoke("maintenance-submit", [request], RuntimeClient.ImageJob, requestId),
+              : command.name === "image_build"
+                ? yield* invoke("maintenance-submit", [request], RuntimeClient.ImageJob, requestId)
+                : yield* invoke("maintenance-scan", [request], RuntimeClient.ImageJob, requestId),
         }
       }
       const entry = prior.find((entry) => entry.requestId === command.input.requestId)
       if (!entry || (command.name === "vcs_operation") !== (entry.command.name === "vcs_publish"))
+        return yield* fail("request-not-found")
+      if ((command.name === "image_authorize" || command.name === "image_remove") && entry.command.name !== "image_build")
         return yield* fail("request-not-found")
       const action =
         command.name === "vcs_operation" || command.name === "image_job"
@@ -500,7 +530,7 @@ export interface Interface {
   readonly capabilities: ReturnType<typeof make>["capabilities"]
   readonly summary: ReturnType<typeof make>["summary"]
   /**
-   * Executes the eight native runtime tools over the existing authenticated host bridge, preserving session ownership and permissions.
+   * Executes the nine native runtime tools over the existing authenticated host bridge, preserving session ownership and permissions.
    * @capability experimental.positronic.mcp.runtime.tools
    * @invoker agent
    * @input strict native tool input and server-owned invocation/history Actor
@@ -519,16 +549,19 @@ const layer = Layer.effect(
     const fs = yield* FSUtil.Service
     return make(policy.authorize, (project, alternative) =>
       Effect.gen(function* () {
-        yield* projects.restore()
-        const primary = yield* projects.info(project).pipe(
-          Effect.map((info) => info.projectRoot),
-          Effect.catch(() => Effect.succeed(undefined)),
-        )
+        const owners = yield* projects.owners().pipe(Effect.catch(() => Effect.succeed([])))
+        const resolve = (value: string) => {
+          const keyed = owners.filter((owner) => owner.projectKey === value)
+          if (keyed.length === 1) return keyed[0]?.projectRoot
+          if (keyed.length > 1) return undefined
+          const matches = owners.filter(
+            (owner) => ProjectRegistry.nameForRoot(basename(owner.projectRoot)) === value,
+          )
+          return matches.length === 1 ? matches[0]?.projectRoot : undefined
+        }
+        const primary = resolve(project)
         const secondary = alternative
-          ? yield* projects.info(alternative).pipe(
-              Effect.map((info) => info.projectRoot),
-              Effect.catch(() => Effect.succeed(undefined)),
-            )
+          ? resolve(alternative) ?? owners.find((owner) => owner.projectRoot === alternative)?.projectRoot
           : undefined
         if (primary && secondary && primary !== secondary) return undefined
         return primary ?? secondary

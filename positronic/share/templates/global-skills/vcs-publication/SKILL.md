@@ -6,7 +6,11 @@ description: Discover allowed remote Git publication, publish an existing commit
 # Host-mediated Git publication
 
 Use `runtime_capabilities` to discover the exact granted project, repository
-and existing `refs/heads/...` refs, availability and current permissions.
+and existing `refs/heads/...` refs, availability and current permissions. If
+the bounded overview is truncated, query `runtime_capabilities(project=...)`
+and advance `offset` by 24 until `truncated` is false. Project enrollment is
+the source of default eligibility; the host still reports operation-specific
+configuration and effective session permissions.
 Publication uses host-held authentication. Missing GitHub SSH keys or SSH/Docker
 binaries in the agent container do not establish that the bridge is unavailable.
 Do not copy keys, mount Docker sockets, or claim general GitHub API access.

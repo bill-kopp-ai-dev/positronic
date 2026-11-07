@@ -40,7 +40,7 @@ e `image-inspect.json`. Publicação e manifesto de release pertencem a F4.
 
 O agente recebe descoberta dinâmica e tools nativas para as concessões do
 executor host: `runtime_capabilities`, `vcs_status`, `vcs_publish`,
-`vcs_operation`, `image_build`, `image_job`, `image_authorize` e `image_remove`.
+`vcs_operation`, `image_build`, `image_scan`, `image_job`, `image_authorize` e `image_remove`.
 Configuração da ponte, grants, permissões da sessão e saúde remota são estados
 distintos; Docker Engine e chaves SSH continuam no host. Não é necessário
 montar socket Engine ou copiar chaves para o container. A CLI continua
@@ -263,3 +263,6 @@ fora dos binds do agente. Instalações anteriores continuam sem manutenção at
 configuração deliberada. O template host continua restringindo execução das
 imagens derivadas. Scan report-only não concede aceite de segurança;
 promoção, teste funcional e rollback permanecem operações do gestor.
+`maintenance scan` aceita um image ID somente quando um servidor managed o
+associa ao projeto ou um recibo de build do mesmo projeto comprova sua origem;
+gera scan/SBOM próprio sem reconstrução e não autoriza a imagem.

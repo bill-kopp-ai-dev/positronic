@@ -21,7 +21,11 @@ const Retry = {
   ),
 }
 export const inputs = {
-  runtime_capabilities: Schema.Struct({ refresh: Schema.optional(Schema.Boolean) }).annotate(strict),
+  runtime_capabilities: Schema.Struct({
+    refresh: Schema.optional(Schema.Boolean),
+    project: Schema.optional(Name),
+    offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))),
+  }).annotate(strict),
   vcs_status: Schema.Struct({ project: Name, repository: Name, ref: VcsSchema.Selection.fields.ref }).annotate(strict),
   vcs_publish: Schema.Struct({
     project: Name,
@@ -34,6 +38,12 @@ export const inputs = {
   }).annotate(strict),
   vcs_operation: Schema.Struct({ requestId: ID, action: Schema.Literals(["status", "reconcile"]) }).annotate(strict),
   image_build: Schema.Struct({ project: Name, recipe: Name, ...Retry }).annotate(strict),
+  image_scan: Schema.Struct({
+    project: Name,
+    recipe: Name,
+    imageId: Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/)),
+    ...Retry,
+  }).annotate(strict),
   image_job: Schema.Struct({ requestId: ID, action: Schema.Literals(["status", "cancel"]) }).annotate(strict),
   image_authorize: Schema.Struct({ requestId: ID }).annotate(strict),
   image_remove: Schema.Struct({ requestId: ID }).annotate(strict),
@@ -41,7 +51,7 @@ export const inputs = {
 export type Name = keyof typeof inputs
 export const descriptions: Record<Name, string> = {
   runtime_capabilities:
-    "Discover this session's host-mediated Git publication and Docker image build capabilities, exact granted targets, effective permissions, and recoverable prior requests. No SSH key or Docker socket is needed inside the container. refresh bypasses the short cache. Announcements do not prove remote authentication or Engine health.",
+    "Discover this session's host-mediated Git publication and Docker image build capabilities, exact granted targets, effective permissions, and recoverable prior requests. Set project to inspect one registered project and offset to page through its targets when the bounded overview is truncated. No SSH key or Docker socket is needed inside the container. refresh bypasses the short cache. Announcements do not prove remote authentication or Engine health.",
   vcs_status:
     "Observe the remote OID of an existing granted Git branch. Use runtime_capabilities for project/repository/ref identifiers. Does not infer ahead/behind without a graph or publish anything.",
   vcs_publish:
@@ -50,6 +60,8 @@ export const descriptions: Record<Name, string> = {
     "Inspect or reconcile this session's earlier VCS request using requestId from runtime_capabilities or vcs_publish. Reconciliation observes the remote and never resubmits. job-not-found does not prove that a disconnected request cannot still be admitted.",
   image_build:
     "Submit a Docker image snapshot/build/scan/SBOM using an exact host-granted project and recipe. Directory comes from the granted recipe, not model input. Returns a requestId to inspect with image_job. No Docker CLI/socket in the container is required. After a lost response consult runtime_capabilities; retryOf only inspects and never rebuilds. Distinct builds require distinct user intent.",
+  image_scan:
+    "Scan an existing immutable image ID for a registered project without rebuilding it. The host requires a managed server association or a completed build receipt for that exact project/image. Returns a requestId to inspect with image_job. This does not authorize or promote the image. After a lost response consult runtime_capabilities; retryOf only inspects and never rescans.",
   image_job:
     "Inspect or cancel this session's image build by requestId. Status includes immutable image identity and scan/SBOM hashes when available. Cancellation cannot undo completed effects. Interrupted jobs are not restarted automatically.",
   image_authorize:
@@ -63,6 +75,7 @@ export const Command = Schema.Union([
   Schema.Struct({ name: Schema.Literal("vcs_publish"), input: inputs.vcs_publish }),
   Schema.Struct({ name: Schema.Literal("vcs_operation"), input: inputs.vcs_operation }),
   Schema.Struct({ name: Schema.Literal("image_build"), input: inputs.image_build }),
+  Schema.Struct({ name: Schema.Literal("image_scan"), input: inputs.image_scan }),
   Schema.Struct({ name: Schema.Literal("image_job"), input: inputs.image_job }),
   Schema.Struct({ name: Schema.Literal("image_authorize"), input: inputs.image_authorize }),
   Schema.Struct({ name: Schema.Literal("image_remove"), input: inputs.image_remove }),
@@ -93,6 +106,8 @@ export function safeFailure(message: string) {
       "invalid-input",
       "durable-call-required",
       "request-conflict",
+      "policy-denied",
+      "unknown-repository",
       "recipe-not-announced",
       "inspect-prior-request",
       "request-not-found",
@@ -114,5 +129,7 @@ export function payload(command: Command, directory: string) {
       targetOid: command.input.targetOid,
     }
   if (command.name === "image_build") return { project: command.input.project, recipe: command.input.recipe, directory }
+  if (command.name === "image_scan")
+    return { project: command.input.project, recipe: command.input.recipe, imageId: command.input.imageId, directory }
   return undefined
 }

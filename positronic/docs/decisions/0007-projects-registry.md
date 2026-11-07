@@ -1,5 +1,17 @@
 # ADR 0007 — Projects registry (`@positronic/projects`)
 
+## Grants de capabilities por cadastro — 2026-11-06
+
+Um projeto válido no registry compartilhado pelo `/projects-navigator` é
+elegível automaticamente aos grants host suportados para seu repositório.
+Abrir ou fechar o projeto é estado de navegação e não concede nem revoga o
+grant. Remover ou invalidar a cápsula impede novas operações; recibos e
+histórico existentes permanecem auditáveis. A elegibilidade não configura
+remotes, autenticação, branches, checks ou receitas de build: esses são
+parâmetros do perfil host e continuam sujeitos à policy efetiva da sessão.
+Associação a servidor MCP exige prova própria e não deriva da coincidência de
+nomes. Implementação e qualificação: [plano de grants](../plans/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
+
 - **Status:** Accepted (F1)
 - **Date:** 2026-09-18
 - **Phase:** F1.1

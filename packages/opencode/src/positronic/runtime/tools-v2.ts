@@ -127,6 +127,7 @@ export const layer = Layer.effectDiscard(
         vcs_publish: define("vcs_publish", RuntimeContracts.inputs.vcs_publish),
         vcs_operation: define("vcs_operation", RuntimeContracts.inputs.vcs_operation),
         image_build: define("image_build", RuntimeContracts.inputs.image_build),
+        image_scan: define("image_scan", RuntimeContracts.inputs.image_scan),
         image_job: define("image_job", RuntimeContracts.inputs.image_job),
         image_authorize: define("image_authorize", RuntimeContracts.inputs.image_authorize),
         image_remove: define("image_remove", RuntimeContracts.inputs.image_remove),

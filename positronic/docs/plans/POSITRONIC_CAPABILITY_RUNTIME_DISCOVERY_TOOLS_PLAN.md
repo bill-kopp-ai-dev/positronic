@@ -137,6 +137,14 @@ permanecem intactos. Não houve push.
 
 ### Limitação de cobertura por projeto observada após a implantação — 2026-11-06
 
+**Decisão posterior de Bill — 2026-11-06.** O agente deve receber grants para
+qualquer repositório registrado como projeto no registro do Navigator. A
+refatoração e a revalidação de Notes passam a ser acompanhadas pelo
+[plano de grants automáticos](./POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
+As alternativas de decisão abaixo preservam o histórico da observação; a
+direção escolhida é derivar grants do registro, sem cadastro manual por projeto.
+Este registro não afirma que essa melhoria já foi implementada ou implantada.
+
 **Contexto.** Na mesma data da implantação, uma sessão do agente global
 (`ses_e4cd1995cffev3Te8wv5RMwABW`, sem projeto ativo) foi solicitada a avaliar a
 cobertura de evidência de scan da imagem do produto Notes, que o próprio

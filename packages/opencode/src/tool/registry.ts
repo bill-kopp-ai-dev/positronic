@@ -77,6 +77,7 @@ import {
   VcsPublishTool,
   VcsOperationTool,
   ImageBuildTool,
+  ImageScanTool,
   ImageJobTool,
   ImageAuthorizeTool,
   ImageRemoveTool,
@@ -157,6 +158,7 @@ const layer = Layer.effect(
     const vcsPublish = yield* VcsPublishTool
     const vcsOperation = yield* VcsOperationTool
     const imageBuild = yield* ImageBuildTool
+    const imageScan = yield* ImageScanTool
     const imageJob = yield* ImageJobTool
     const imageAuthorize = yield* ImageAuthorizeTool
     const imageRemove = yield* ImageRemoveTool
@@ -281,6 +283,7 @@ const layer = Layer.effect(
           vcs_publish: Tool.init(vcsPublish),
           vcs_operation: Tool.init(vcsOperation),
           image_build: Tool.init(imageBuild),
+          image_scan: Tool.init(imageScan),
           image_job: Tool.init(imageJob),
           image_authorize: Tool.init(imageAuthorize),
           image_remove: Tool.init(imageRemove),

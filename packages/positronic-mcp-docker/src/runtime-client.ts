@@ -17,7 +17,7 @@ export const ImageCapabilities = Schema.Struct({
     Schema.Struct({
       project: Name,
       recipe: Name,
-      serverId: Schema.String,
+      serverId: Schema.optional(Schema.String),
       agentRoot: Schema.String,
       scanGate: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
     }),

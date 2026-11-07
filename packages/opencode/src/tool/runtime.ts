@@ -24,7 +24,7 @@ function define<S extends Schema.Decoder<object>>(name: RuntimeContracts.Name, p
         execute: (input: Schema.Schema.Type<S>, ctx: Tool.Context) =>
           Effect.gen(function* () {
             const requestId =
-              ctx.callID && (name === "vcs_publish" || name === "image_build")
+              ctx.callID && (name === "vcs_publish" || name === "image_build" || name === "image_scan")
                 ? RuntimeContracts.requestId(ctx.sessionID, { messageID: ctx.messageID, callID: ctx.callID })
                 : undefined
             // The AI SDK can start execution before the legacy stream consumes tool-call.
@@ -107,6 +107,7 @@ export const VcsStatusTool = define("vcs_status", RuntimeContracts.inputs.vcs_st
 export const VcsPublishTool = define("vcs_publish", RuntimeContracts.inputs.vcs_publish)
 export const VcsOperationTool = define("vcs_operation", RuntimeContracts.inputs.vcs_operation)
 export const ImageBuildTool = define("image_build", RuntimeContracts.inputs.image_build)
+export const ImageScanTool = define("image_scan", RuntimeContracts.inputs.image_scan)
 export const ImageJobTool = define("image_job", RuntimeContracts.inputs.image_job)
 export const ImageAuthorizeTool = define("image_authorize", RuntimeContracts.inputs.image_authorize)
 export const ImageRemoveTool = define("image_remove", RuntimeContracts.inputs.image_remove)
