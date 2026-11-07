@@ -19,12 +19,14 @@ export const ImageCapabilities = Schema.Struct({
       recipe: Name,
       serverId: Schema.optional(Schema.String),
       agentRoot: Schema.String,
+      buildAvailable: Schema.optional(Schema.Boolean),
       scanGate: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
     }),
   ),
 })
 export const ImageJob = Schema.Struct({
   id: Schema.String,
+  operation: Schema.optional(Schema.Literals(["build", "scan"])),
   input: Schema.Struct({ project: Name, recipe: Name, sessionID: Schema.String }),
   state: Schema.Literals(["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]),
   phase: Schema.String,

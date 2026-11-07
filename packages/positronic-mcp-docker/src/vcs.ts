@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { spawn } from "node:child_process"
 import { constants } from "node:fs"
 import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm } from "node:fs/promises"
-import { basename, dirname, isAbsolute, join, relative } from "node:path"
+import { dirname, isAbsolute, join, relative } from "node:path"
 import { Schema } from "effect"
 import { Paths } from "@positronic/projects"
 import { ProjectRegistry } from "./project-registry"
@@ -88,7 +88,7 @@ export async function loadPolicy(
   if (Object.values(defaults?.authenticationByProject ?? {}).some((profileId) => !profiles.has(profileId)))
     throw new VcsError("policy-denied")
   if (defaults && !projectsPaths) throw new VcsError("policy-denied")
-  const owners = defaults && projectsPaths ? await ProjectRegistry.owners(projectsPaths) : []
+  const owners = defaults && projectsPaths ? await ProjectRegistry.registered(projectsPaths) : []
   const staticRepositories = input.repositories.map((repo) => {
     const selected = resolveAuthentication(repo.authentication, repo.remote, profiles)
     if (!selected) throw new VcsError("policy-denied")
@@ -99,8 +99,7 @@ export async function loadPolicy(
       if (inside(owner.projectRoot, file)) throw new VcsError("policy-denied")
       if (staticRepositories.some((repo) => inside(repo.hostRoot, owner.projectRoot) || inside(owner.projectRoot, repo.hostRoot)))
         return undefined
-      const name = ProjectRegistry.nameForRoot(basename(owner.projectRoot))
-      if (!name || !(await inspectGit(owner.projectRoot, ["rev-parse", "--is-inside-work-tree"]).then((value) => value === "true").catch(() => false)))
+      if (!(await inspectGit(owner.projectRoot, ["rev-parse", "--is-inside-work-tree"]).then((value) => value === "true").catch(() => false)))
         return undefined
       const gitDirectory = join(owner.projectRoot, ".git")
       const gitInfo = await lstat(gitDirectory).catch(() => undefined)
@@ -109,7 +108,7 @@ export async function loadPolicy(
       const remote = await inspectGit(owner.projectRoot, ["config", "--local", "--get", "remote.origin.url"]).catch(() => undefined)
       if (!remote) return undefined
       const githubOwner = registeredGithubOwner(remote)
-      const projectProfile = defaults.authenticationByProject?.[name]
+      const projectProfile = defaults.authenticationByProject?.[owner.project]
       const ownerProfile = githubOwner ? defaults.authenticationByOwner?.[githubOwner] : undefined
       if (
         !projectProfile &&
@@ -133,8 +132,8 @@ export async function loadPolicy(
       const objectFormat = await inspectGit(owner.projectRoot, ["rev-parse", "--show-object-format"])
       if (objectFormat !== "sha1" && objectFormat !== "sha256") return undefined
       return {
-        project: name,
-        repository: name,
+        project: owner.project,
+        repository: owner.project,
         hostRoot: owner.projectRoot,
         remote,
         refs,
@@ -148,15 +147,13 @@ export async function loadPolicy(
       } satisfies Grant
     }),
   ) : []
-  const counts = new Map<string, number>()
-  for (const repo of dynamic) if (repo) counts.set(repo.project, (counts.get(repo.project) ?? 0) + 1)
   const staticProjects = new Set(staticRepositories.map((repo) => repo.project))
   return decode(Policy, {
     stateDirectory: input.stateDirectory,
     maxReceipts: input.maxReceipts,
     repositories: [
       ...staticRepositories,
-      ...dynamic.filter((repo) => repo && counts.get(repo.project) === 1 && !staticProjects.has(repo.project)),
+      ...dynamic.filter((repo) => repo && !staticProjects.has(repo.project)),
     ],
   })
 }

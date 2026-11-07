@@ -523,12 +523,11 @@ index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d
 +export * as McpRequest from "./request"
 diff --git a/packages/opencode/src/positronic/runtime/access.ts b/packages/opencode/src/positronic/runtime/access.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..725426a9218cc153b46df42124313337901a6f5f
+index 0000000000000000000000000000000000000000..8f8653b2b0412fd429ba03c4847113f7796bb73c
 --- /dev/null
 +++ b/packages/opencode/src/positronic/runtime/access.ts
-@@ -0,0 +1,575 @@
+@@ -0,0 +1,572 @@
 +import { Context, Effect, Layer, Option, Schema } from "effect"
-+import { basename } from "node:path"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { Policy } from "@positronic/policy-hierarchy"
 +import { RuntimeClient } from "@positronic/mcp-docker/runtime-client"
@@ -1078,15 +1077,13 @@ index 0000000000000000000000000000000000000000..725426a9218cc153b46df42124313337
 +    const fs = yield* FSUtil.Service
 +    return make(policy.authorize, (project, alternative) =>
 +      Effect.gen(function* () {
-+        const owners = yield* projects.owners().pipe(Effect.catch(() => Effect.succeed([])))
++        const listed = yield* projects.owners().pipe(Effect.catch(() => Effect.succeed([])))
++        const owners = ProjectRegistry.identify(listed)
 +        const resolve = (value: string) => {
 +          const keyed = owners.filter((owner) => owner.projectKey === value)
 +          if (keyed.length === 1) return keyed[0]?.projectRoot
 +          if (keyed.length > 1) return undefined
-+          const matches = owners.filter(
-+            (owner) => ProjectRegistry.nameForRoot(basename(owner.projectRoot)) === value,
-+          )
-+          return matches.length === 1 ? matches[0]?.projectRoot : undefined
++          return owners.find((owner) => owner.project === value)?.projectRoot
 +        }
 +        const primary = resolve(project)
 +        const secondary = alternative
@@ -4131,16 +4128,17 @@ index 0000000000000000000000000000000000000000..67dfca0421269dd380cda8c7f9e386f2
 +export * as LocalImageAuthorization from "./local-image-authorization"
 diff --git a/packages/positronic-mcp-docker/src/maintenance.ts b/packages/positronic-mcp-docker/src/maintenance.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d96ca9c6c
+index 0000000000000000000000000000000000000000..a85552157c7e347cc80f3d553f64c1e14abe14fe
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/src/maintenance.ts
-@@ -0,0 +1,879 @@
+@@ -0,0 +1,905 @@
 +import { createHash } from "node:crypto"
 +import { spawn, type ChildProcess } from "node:child_process"
 +import { constants } from "node:fs"
 +import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises"
-+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
++import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 +import { Schema } from "effect"
++import { isDeepStrictEqual } from "node:util"
 +import { Paths } from "@positronic/projects"
 +import { ManagedServers } from "./managed"
 +import { ProjectRegistry } from "./project-registry"
@@ -4153,6 +4151,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +  // Generic project builds and scans do not need to belong to an MCP server.
 +  // Management operations require a separately verified server association.
 +  serverId: Schema.optional(Name),
++  buildAvailable: Schema.optional(Schema.Boolean),
 +  hostRoot: Schema.String,
 +  agentRoot: Schema.String,
 +  dockerfile: Schema.String,
@@ -4168,6 +4167,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +}).annotate({ parseOptions: { onExcessProperty: "error" } })
 +const RegisteredProjectDefaults = Schema.Struct({
 +  dockerfile: Schema.String,
++  versionFile: Schema.optional(Schema.String),
 +  projectRootTranslation: Schema.optional(
 +    Schema.Struct({ hostRoot: Schema.String, agentRoot: Schema.String }),
 +  ),
@@ -4206,7 +4206,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +  const defaults = policy.registeredProjects
 +  if (isAbsolute(defaults.dockerfile) || defaults.dockerfile.split("/").some((part) => part === ".." || part === "."))
 +    throw new MaintenanceError("policy-denied")
-+  const owners = await ProjectRegistry.owners(projectsPaths)
++  const owners = await ProjectRegistry.registered(projectsPaths)
 +  const translation = defaults.projectRootTranslation
 +  if (
 +    translation &&
@@ -4226,17 +4226,16 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +      if (relative(owner.projectRoot, file).startsWith("../") === false)
 +        throw new MaintenanceError("policy-denied")
 +      if (policy.recipes.some((recipe) => recipe.hostRoot === owner.projectRoot)) return undefined
-+      const name = ProjectRegistry.nameForRoot(basename(owner.projectRoot))
-+      if (!name || !(await lstat(join(owner.projectRoot, defaults.dockerfile)).then((info) => info.isFile() && !info.isSymbolicLink()).catch(() => false)))
-+        return undefined
 +      return {
-+        project: name,
++        project: owner.project,
 +        id: "canonical",
++        buildAvailable: await lstat(join(owner.projectRoot, defaults.dockerfile)).then((info) => info.isFile() && !info.isSymbolicLink()).catch(() => false),
 +        hostRoot: owner.projectRoot,
 +        agentRoot: translation
 +          ? join(translation.agentRoot, relative(translation.hostRoot, owner.projectRoot))
 +          : owner.projectRoot,
 +        dockerfile: defaults.dockerfile,
++        ...(defaults.versionFile ? { versionFile: defaults.versionFile } : {}),
 +        platform: defaults.platform,
 +        buildArgs: defaults.buildArgs,
 +        network: defaults.network,
@@ -4247,14 +4246,12 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +      } satisfies typeof Recipe.Type
 +    }),
 +  )
-+  const counts = new Map<string, number>()
-+  for (const recipe of recipes) if (recipe) counts.set(recipe.project, (counts.get(recipe.project) ?? 0) + 1)
 +  const staticProjects = new Set(policy.recipes.map((recipe) => recipe.project))
 +  return Schema.decodeUnknownSync(Policy)({
 +    ...policy,
 +    recipes: [
 +      ...policy.recipes,
-+      ...recipes.filter((recipe) => recipe && counts.get(recipe.project) === 1 && !staticProjects.has(recipe.project)),
++      ...recipes.filter((recipe) => recipe && !staticProjects.has(recipe.project)),
 +    ],
 +  })
 +}
@@ -4321,6 +4318,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +  id: string
 +  input: typeof Submit.Type
 +  operation?: "build" | "scan"
++  projectKey?: string
 +  state: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted"
 +  phase: string
 +  createdAt: string
@@ -4359,6 +4357,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +  id: ID,
 +  input: Submit,
 +  operation: Schema.optional(Schema.Literals(["build", "scan"])),
++  projectKey: Schema.optional(Schema.String),
 +  state: Schema.Literals(["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]),
 +  phase: Phase,
 +  createdAt: Schema.String,
@@ -4459,6 +4458,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +        recipe: item.id,
 +        ...(item.serverId ? { serverId: item.serverId } : {}),
 +        agentRoot: item.agentRoot,
++        buildAvailable: item.buildAvailable !== false,
 +        scanGate: item.rejectSeverities.length ? item.rejectSeverities : "report-only",
 +      })),
 +    }
@@ -4507,7 +4507,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +      (server) =>
 +        server.source.type === "local-image" &&
 +        server.source.imageId === imageId &&
-+        ((recipe.serverId !== undefined && server.id === recipe.serverId) ||
++        ((recipe.serverId !== undefined && server.id === recipe.serverId && server.scope === "global") ||
 +          server.allowedProjects.some((item) => item.projectKey === key && item.projectRoot === recipe.hostRoot)),
 +    )
 +    return (
@@ -4515,8 +4515,10 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +      [...this.jobs.values()].some(
 +        (job) =>
 +          job.operation !== "scan" &&
-+          job.state === "succeeded" &&
++          ["succeeded", "failed"].includes(job.state) &&
++          job.contextSha256 !== undefined &&
 +          job.input.project === project &&
++          (job.projectKey === key || (!job.projectKey && job.recipeSha256 === digest(JSON.stringify(recipe)))) &&
 +          job.imageId === imageId,
 +      )
 +    )
@@ -4525,6 +4527,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +  private view(job: Job) {
 +    return {
 +      ...job,
++      operation: job.operation ?? "build",
 +      input: { project: job.input.project, recipe: job.input.recipe, sessionID: job.input.sessionID },
 +      events: job.events.slice(-64),
 +    }
@@ -4538,16 +4541,15 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +  }
 +
 +  async submit(raw: unknown) {
-+    await this.current()
 +    const input = Schema.decodeUnknownSync(Submit)(raw)
 +    if (input.imageId) throw new MaintenanceError("policy-denied")
 +    const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
 +    const current = this.jobs.get(id)
 +    if (current) {
-+      if (JSON.stringify(current.input) !== JSON.stringify(input)) throw new MaintenanceError("request-conflict")
-+      this.grant(current)
++      if (!isDeepStrictEqual(current.input, input)) throw new MaintenanceError("request-conflict")
 +      return this.view(current)
 +    }
++    await this.current()
 +    if (
 +      this.closed ||
 +      this.active ||
@@ -4558,11 +4560,12 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +    const recipe = this.policy.recipes.find(
 +      (item) => item.project === input.project && item.id === input.recipe && item.agentRoot === input.directory,
 +    )
-+    if (!recipe) throw new MaintenanceError("policy-denied")
++    if (!recipe || recipe.buildAvailable === false) throw new MaintenanceError("policy-denied")
 +    const job: Job = {
 +      id,
 +      input,
 +      operation: "build",
++      projectKey: Paths.projectKeyForPath(recipe.hostRoot),
 +      recipeSha256: digest(JSON.stringify(recipe)),
 +      state: "queued",
 +      phase: "admitted",
@@ -4593,25 +4596,27 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +  }
 +
 +  async scanExisting(raw: unknown) {
-+    await this.current()
 +    const input = Schema.decodeUnknownSync(Scan)(raw)
++    const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
++    const current = this.jobs.get(id)
++    if (current) {
++      const retry = { ...input, directory: input.directory ?? current.input.directory }
++      if (current.operation !== "scan" || !isDeepStrictEqual(current.input, retry))
++        throw new MaintenanceError("request-conflict")
++      return this.view(current)
++    }
++    await this.current()
 +    const recipe = this.policy.recipes.find((item) => item.project === input.project && item.id === input.recipe)
 +    if (!recipe || (input.directory && input.directory !== recipe.agentRoot)) throw new MaintenanceError("policy-denied")
 +    if (!(await this.scanAllowed(input.project, input.imageId, recipe))) throw new MaintenanceError("policy-denied")
 +    const jobInput = { ...input, directory: recipe.agentRoot }
-+    const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
-+    const current = this.jobs.get(id)
-+    if (current) {
-+      if (JSON.stringify(current.input) !== JSON.stringify(jobInput)) throw new MaintenanceError("request-conflict")
-+      this.grant(current)
-+      return this.view(current)
-+    }
 +    if (this.closed || this.active || [...this.jobs.values()].some((job) => job.state === "queued") || this.jobs.size >= 128)
 +      throw new MaintenanceError("capacity")
 +    const job: Job = {
 +      id,
 +      input: jobInput,
 +      operation: "scan",
++      projectKey: Paths.projectKeyForPath(recipe.hostRoot),
 +      recipeSha256: digest(JSON.stringify(recipe)),
 +      state: "queued",
 +      phase: "admitted",
@@ -4639,7 +4644,6 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +  }
 +
 +  async cancel(id: string) {
-+    await this.current()
 +    const job = this.get(id)
 +    if (["queued", "running"].includes(job.state)) {
 +      if (this.active?.id === id) {
@@ -4653,7 +4657,11 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +    return this.view(job)
 +  }
 +
-+  private async command(job: Job, args: string[], cwd: string, artifact?: string) {
++  private async command(job: Job, args: string[], cwd: string, artifact?: string, acceptedExitCodes = [0]) {
++    await this.current()
++    const recipe = this.grant(job)
++    if (job.operation === "scan" && (!job.imageId || !(await this.scanAllowed(job.input.project, job.imageId, recipe))))
++      throw new MaintenanceError("policy-denied")
 +    if (this.closed || this.active?.cancelled) throw new Error("cancelled")
 +    const child = spawn(args[0], args.slice(1), {
 +      cwd,
@@ -4669,7 +4677,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +    this.active!.child = child
 +    const timer = setTimeout(() => {
 +      if (child.pid) process.kill(-child.pid, "SIGKILL")
-+    }, this.grant(job).timeoutMs)
++    }, recipe.timeoutMs)
 +    const chunks: Buffer[] = []
 +    let size = 0
 +    child.stdout!.on("data", (chunk: Buffer) => {
@@ -4689,7 +4697,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +    job.exitCode = code
 +    job.events.push({ phase: job.phase, at: new Date().toISOString(), exitCode: code })
 +    await this.persist(job)
-+    if (code !== 0 || size > 64 * 1024 * 1024 || this.active?.cancelled) throw new Error("phase-failed")
++    if (!acceptedExitCodes.includes(code) || size > 64 * 1024 * 1024 || this.active?.cancelled) throw new Error("phase-failed")
 +  }
 +
 +  private async git(root: string, args: string[]) {
@@ -4717,6 +4725,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +  private async execute(job: Job) {
 +    if (this.closed || job.state === "cancelled") return
 +    this.active = { id: job.id, cancelled: false }
++    await this.current()
 +    const recipe = this.grant(job)
 +    job.state = "running"
 +    job.phase = job.operation === "scan" ? "scanner-version" : "snapshot"
@@ -4919,7 +4928,9 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +      ],
 +      directory,
 +      join(directory, "scan.json"),
++      [0, 1],
 +    )
++    const gateRejected = job.exitCode === 1
 +    const scan = await readFile(join(directory, "scan.json"))
 +    job.scanSha256 = digest(scan)
 +    const findings = Schema.decodeUnknownSync(
@@ -4940,6 +4951,11 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +    )
 +    job.sbomSha256 = digest(await readFile(join(directory, "sbom.json")))
 +    await this.persist(job)
++    if (gateRejected) {
++      job.phase = "scan"
++      job.exitCode = 1
++      throw new Error("scan-gate-rejected")
++    }
 +  }
 +
 +  async authorize(id: string) {
@@ -4947,8 +4963,14 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +    const job = this.get(id)
 +    if (job.operation === "scan" || job.state !== "succeeded" || !job.imageId || !job.scanSha256 || !job.sbomSha256)
 +      throw new MaintenanceError("policy-denied")
-+    const serverId = this.grant(job).serverId
++    const recipe = this.grant(job)
++    const serverId = recipe.serverId
 +    if (!serverId) throw new MaintenanceError("policy-denied")
++    if (!(await this.managed.registry()).servers.some((server) =>
++      server.id === serverId && server.source.type === "local-image" &&
++      (server.scope === "global" || server.allowedProjects.some((project) =>
++        project.projectKey === Paths.projectKeyForPath(recipe.hostRoot) && project.projectRoot === recipe.hostRoot))))
++      throw new MaintenanceError("policy-denied")
 +    const registry = await this.managed.localImageAuthorizations()
 +    await this.managed.authorizeLocalImage(job.imageId, registry.revision)
 +    return { imageId: job.imageId, serverId }
@@ -4973,6 +4995,7 @@ index 0000000000000000000000000000000000000000..442fe6decf01c9ef2e797145f7eff75d
 +      templates.some((item) => item.at(-1) === command.at(-1)) ||
 +      [...this.jobs.values()].some(
 +        (job) =>
++          job.operation !== "scan" &&
 +          job.state === "succeeded" &&
 +          job.recipeSha256 === digest(JSON.stringify(recipe)) &&
 +          job.input.project === recipe.project &&
@@ -6434,11 +6457,12 @@ index 0000000000000000000000000000000000000000..e7388b606a1be4b1f83f1abfe425b343
 +}
 diff --git a/packages/positronic-mcp-docker/src/project-registry.ts b/packages/positronic-mcp-docker/src/project-registry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3ee8ef54c0971e16218ae1b9925bdd1220deeeb9
+index 0000000000000000000000000000000000000000..4692ba0c19288bf6d64a4bf48aa3721368a8b1c4
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/src/project-registry.ts
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,35 @@
 +import { Effect } from "effect"
++import { basename } from "node:path"
 +import { FSUtil } from "@positronic/opencode-core/fs-util"
 +import { Paths, Registry } from "@positronic/projects"
 +import { LayerNode } from "@positronic/runtime/layer-node"
@@ -6450,6 +6474,22 @@ index 0000000000000000000000000000000000000000..3ee8ef54c0971e16218ae1b9925bdd12
 +/** Read the same validated project-owner set consumed by the Projects UI. */
 +export function owners(paths: Paths.PositronicPaths) {
 +  return Effect.runPromise(Registry.make(paths).owners().pipe(Effect.provide(filesystem)))
++}
++
++/** Resolve one unambiguous public project identity for each validated capsule owner. */
++export async function registered(paths: Paths.PositronicPaths) {
++  return identify(await owners(paths))
++}
++
++/** Apply the same collision-safe public identity mapping to any registry read. */
++export function identify(entries: readonly { projectKey: string; projectRoot: string }[]) {
++  const named = entries.flatMap((owner) => {
++    const project = nameForRoot(basename(owner.projectRoot))
++    return project ? [{ ...owner, project }] : []
++  })
++  const counts = new Map<string, number>()
++  for (const entry of named) counts.set(entry.project, (counts.get(entry.project) ?? 0) + 1)
++  return named.filter((entry) => counts.get(entry.project) === 1)
 +}
 +
 +export function nameForRoot(value: string) {
@@ -6506,10 +6546,10 @@ index 0000000000000000000000000000000000000000..d185a11b2092b48e8ac7917bf7d1cac2
 +export * as RequestPolicy from "./request-policy"
 diff --git a/packages/positronic-mcp-docker/src/runtime-client.ts b/packages/positronic-mcp-docker/src/runtime-client.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7cb8659d7115551c1a1c77015bd78462f9e06abd
+index 0000000000000000000000000000000000000000..45a041c5e47bf77710ba7bdf4e40c11630648ab2
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/src/runtime-client.ts
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,137 @@
 +import { Schema } from "effect"
 +import { enabled, request } from "./bridge"
 +import { VcsSchema } from "./vcs-schema"
@@ -6531,12 +6571,14 @@ index 0000000000000000000000000000000000000000..7cb8659d7115551c1a1c77015bd78462
 +      recipe: Name,
 +      serverId: Schema.optional(Schema.String),
 +      agentRoot: Schema.String,
++      buildAvailable: Schema.optional(Schema.Boolean),
 +      scanGate: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
 +    }),
 +  ),
 +})
 +export const ImageJob = Schema.Struct({
 +  id: Schema.String,
++  operation: Schema.optional(Schema.Literals(["build", "scan"])),
 +  input: Schema.Struct({ project: Name, recipe: Name, sessionID: Schema.String }),
 +  state: Schema.Literals(["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]),
 +  phase: Schema.String,
@@ -7128,15 +7170,15 @@ index 0000000000000000000000000000000000000000..b9f4f735eed9077cb92630a53feb8078
 +}
 diff --git a/packages/positronic-mcp-docker/src/vcs.ts b/packages/positronic-mcp-docker/src/vcs.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7f38bf689abcbf42b9c081a93a483dd44f0eb65
+index 0000000000000000000000000000000000000000..0c9248ca593f74ab6dc9f2a1a4a5ca2e27419f16
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/src/vcs.ts
-@@ -0,0 +1,1141 @@
+@@ -0,0 +1,1138 @@
 +import { createHash } from "node:crypto"
 +import { spawn } from "node:child_process"
 +import { constants } from "node:fs"
 +import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm } from "node:fs/promises"
-+import { basename, dirname, isAbsolute, join, relative } from "node:path"
++import { dirname, isAbsolute, join, relative } from "node:path"
 +import { Schema } from "effect"
 +import { Paths } from "@positronic/projects"
 +import { ProjectRegistry } from "./project-registry"
@@ -7222,7 +7264,7 @@ index 0000000000000000000000000000000000000000..f7f38bf689abcbf42b9c081a93a483dd
 +  if (Object.values(defaults?.authenticationByProject ?? {}).some((profileId) => !profiles.has(profileId)))
 +    throw new VcsError("policy-denied")
 +  if (defaults && !projectsPaths) throw new VcsError("policy-denied")
-+  const owners = defaults && projectsPaths ? await ProjectRegistry.owners(projectsPaths) : []
++  const owners = defaults && projectsPaths ? await ProjectRegistry.registered(projectsPaths) : []
 +  const staticRepositories = input.repositories.map((repo) => {
 +    const selected = resolveAuthentication(repo.authentication, repo.remote, profiles)
 +    if (!selected) throw new VcsError("policy-denied")
@@ -7233,8 +7275,7 @@ index 0000000000000000000000000000000000000000..f7f38bf689abcbf42b9c081a93a483dd
 +      if (inside(owner.projectRoot, file)) throw new VcsError("policy-denied")
 +      if (staticRepositories.some((repo) => inside(repo.hostRoot, owner.projectRoot) || inside(owner.projectRoot, repo.hostRoot)))
 +        return undefined
-+      const name = ProjectRegistry.nameForRoot(basename(owner.projectRoot))
-+      if (!name || !(await inspectGit(owner.projectRoot, ["rev-parse", "--is-inside-work-tree"]).then((value) => value === "true").catch(() => false)))
++      if (!(await inspectGit(owner.projectRoot, ["rev-parse", "--is-inside-work-tree"]).then((value) => value === "true").catch(() => false)))
 +        return undefined
 +      const gitDirectory = join(owner.projectRoot, ".git")
 +      const gitInfo = await lstat(gitDirectory).catch(() => undefined)
@@ -7243,7 +7284,7 @@ index 0000000000000000000000000000000000000000..f7f38bf689abcbf42b9c081a93a483dd
 +      const remote = await inspectGit(owner.projectRoot, ["config", "--local", "--get", "remote.origin.url"]).catch(() => undefined)
 +      if (!remote) return undefined
 +      const githubOwner = registeredGithubOwner(remote)
-+      const projectProfile = defaults.authenticationByProject?.[name]
++      const projectProfile = defaults.authenticationByProject?.[owner.project]
 +      const ownerProfile = githubOwner ? defaults.authenticationByOwner?.[githubOwner] : undefined
 +      if (
 +        !projectProfile &&
@@ -7267,8 +7308,8 @@ index 0000000000000000000000000000000000000000..f7f38bf689abcbf42b9c081a93a483dd
 +      const objectFormat = await inspectGit(owner.projectRoot, ["rev-parse", "--show-object-format"])
 +      if (objectFormat !== "sha1" && objectFormat !== "sha256") return undefined
 +      return {
-+        project: name,
-+        repository: name,
++        project: owner.project,
++        repository: owner.project,
 +        hostRoot: owner.projectRoot,
 +        remote,
 +        refs,
@@ -7282,15 +7323,13 @@ index 0000000000000000000000000000000000000000..f7f38bf689abcbf42b9c081a93a483dd
 +      } satisfies Grant
 +    }),
 +  ) : []
-+  const counts = new Map<string, number>()
-+  for (const repo of dynamic) if (repo) counts.set(repo.project, (counts.get(repo.project) ?? 0) + 1)
 +  const staticProjects = new Set(staticRepositories.map((repo) => repo.project))
 +  return decode(Policy, {
 +    stateDirectory: input.stateDirectory,
 +    maxReceipts: input.maxReceipts,
 +    repositories: [
 +      ...staticRepositories,
-+      ...dynamic.filter((repo) => repo && counts.get(repo.project) === 1 && !staticProjects.has(repo.project)),
++      ...dynamic.filter((repo) => repo && !staticProjects.has(repo.project)),
 +    ],
 +  })
 +}
@@ -9695,13 +9734,13 @@ index 0000000000000000000000000000000000000000..450b411b075c7e7592b1334e6c46b011
 +})
 diff --git a/packages/positronic-mcp-docker/test/maintenance.test.ts b/packages/positronic-mcp-docker/test/maintenance.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391341d0070
+index 0000000000000000000000000000000000000000..eb9a7263bc50f75d3798a7e08847af40bb3d340b
 --- /dev/null
 +++ b/packages/positronic-mcp-docker/test/maintenance.test.ts
-@@ -0,0 +1,335 @@
+@@ -0,0 +1,446 @@
 +import { expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
-+import { access, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
++import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
 +import { tmpdir } from "node:os"
 +import { FSUtil } from "@positronic/opencode-core/fs-util"
@@ -9783,6 +9822,7 @@ index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391
 +      recipe: "canonical",
 +      serverId: "fixture",
 +      agentRoot: "/projects/fixture",
++      buildAvailable: true,
 +      scanGate: ["HIGH", "CRITICAL"],
 +    },
 +  ])
@@ -9800,6 +9840,7 @@ index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391
 +      project: "fixture",
 +      recipe: "canonical",
 +      agentRoot: "/projects/fixture",
++      buildAvailable: true,
 +      scanGate: ["HIGH", "CRITICAL"],
 +    },
 +  ])
@@ -9854,6 +9895,11 @@ index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391
 +    "/workspace/Projects/registered-later",
 +  )
 +  expect(refreshed.recipes.every((recipe) => recipe.serverId === undefined)).toBe(true)
++  await rm(join(secondRoot, "Dockerfile"))
++  expect((await jobs.capabilities()).recipes.find((recipe) => recipe.project === "registered-later"))
++    .toMatchObject({ buildAvailable: false })
++  await expect(jobs.submit({ project: "registered-later", recipe: "canonical", directory: "/workspace/Projects/registered-later", sessionID: "ses_fixture", requestId: "no-build" }))
++    .rejects.toMatchObject({ code: "policy-denied" })
 +  await jobs.close()
 +})
 +
@@ -9894,6 +9940,7 @@ index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391
 +  const previousPath = process.env.PATH
 +  process.env.PATH = `${bin}:${previousPath}`
 +  try {
++    const scanOnly = await MaintenanceJobs.Maintenance.open({ ...f.policy, recipes: f.policy.recipes.map((recipe) => ({ ...recipe, buildAvailable: false })) }, f.managed, f.home)
 +    await expect(
 +      f.jobs.scanExisting({
 +        project: "fixture",
@@ -9904,7 +9951,7 @@ index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391
 +      }),
 +    ).rejects.toMatchObject({ code: "policy-denied" })
 +    const requestId = "scan-existing-image"
-+    const job = await f.jobs.scanExisting({
++    const job = await scanOnly.scanExisting({
 +      project: "fixture",
 +      recipe: "canonical",
 +      imageId,
@@ -9912,11 +9959,11 @@ index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391
 +      requestId,
 +    })
 +    const deadline = Date.now() + 5_000
-+    while (!["succeeded", "failed", "cancelled", "interrupted"].includes(f.jobs.status(job.id).state)) {
++    while (!["succeeded", "failed", "cancelled", "interrupted"].includes(scanOnly.status(job.id).state)) {
 +      if (Date.now() > deadline) throw new Error("existing image scan did not settle")
 +      await Bun.sleep(10)
 +    }
-+    expect(f.jobs.status(job.id)).toMatchObject({
++    expect(scanOnly.status(job.id)).toMatchObject({
 +      operation: "scan",
 +      state: "succeeded",
 +      imageId,
@@ -9929,8 +9976,9 @@ index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391
 +      scanSha256: expect.any(String),
 +      sbomSha256: expect.any(String),
 +    })
-+    await expect(f.jobs.authorize(job.id)).rejects.toMatchObject({ code: "policy-denied" })
-+    await expect(f.jobs.remove(job.id)).rejects.toMatchObject({ code: "policy-denied" })
++    await expect(scanOnly.authorize(job.id)).rejects.toMatchObject({ code: "policy-denied" })
++    await expect(scanOnly.remove(job.id)).rejects.toMatchObject({ code: "policy-denied" })
++    await scanOnly.close()
 +    const restarted = await MaintenanceJobs.Maintenance.open(f.policy, f.managed, f.home)
 +    expect(restarted.status(job.id)).toMatchObject({
 +      operation: "scan",
@@ -9941,6 +9989,12 @@ index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391
 +      vulnerabilityDbUpdatedAt: "2026-11-07T06:54:25Z",
 +    })
 +    await restarted.close()
++    const history = await MaintenanceJobs.Maintenance.open({ ...f.policy, recipes: [] }, f.managed, f.home, async () => {
++      throw new Error("policy unavailable")
++    })
++    expect((await history.scanExisting({ project: "fixture", recipe: "canonical", imageId, sessionID: "ses_fixture", requestId })).id).toBe(job.id)
++    expect((await history.cancel(job.id)).state).toBe("succeeded")
++    await history.close()
 +  } finally {
 +    if (previousPath === undefined) delete process.env.PATH
 +    else process.env.PATH = previousPath
@@ -9971,6 +10025,17 @@ index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391
 +  expect(restarted.status(first.id).id).toBe(first.id)
 +  expect((await restarted.submit(input)).id).toBe(first.id)
 +  await restarted.close()
++  const receiptFile = join(f.policy.stateDirectory, first.id, "receipt.json")
++  const legacy = await Bun.file(receiptFile).json()
++  delete legacy.operation
++  delete legacy.projectKey
++  await writeFile(receiptFile, JSON.stringify(legacy), { mode: 0o600 })
++  const original = await readFile(receiptFile, "utf8")
++  const history = await MaintenanceJobs.Maintenance.open({ ...f.policy, recipes: [] }, f.managed, f.home)
++  expect(history.status(first.id).operation).toBe("build")
++  expect((await history.submit(input)).id).toBe(first.id)
++  expect(await readFile(receiptFile, "utf8")).toBe(original)
++  await history.close()
 +})
 +
 +test("snapshot rejects symlink escapes before build", async () => {
@@ -9996,6 +10061,68 @@ index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391
 +  })
 +  expect(f.jobs.status(job.id).imageId).toBeUndefined()
 +  await expect(f.jobs.authorize(job.id)).rejects.toMatchObject({ code: "policy-denied" })
++})
++
++test("two generic projects build snapshots and retain failed scan evidence without rebuilding", async () => {
++  await using first = await fixture()
++  await using second = await fixture()
++  const bin = join(first.directory, "bin")
++  await mkdir(bin)
++  await writeFile(join(bin, "docker"), `#!/bin/sh
++if [ "$1" = info ]; then echo fixture-engine; exit 0; fi
++while [ "$#" -gt 0 ]; do
++  if [ "$1" = --iidfile ]; then shift; printf '%s' 'sha256:${"d".repeat(64)}' > "$1"; exit 0; fi
++  shift
++done
++exit 2
++`, { mode: 0o700 })
++  const scanner = join(bin, "trivy")
++  await writeFile(scanner, `#!/bin/sh
++if [ "$1" = --version ]; then echo 'Version: fixture'; exit 0; fi
++case "$*" in
++  *'--format json'*) echo '{"Results":[]}' ;;
++  *) echo '{"bomFormat":"CycloneDX"}' ;;
++esac
++`, { mode: 0o700 })
++  for (const source of [first.source, second.source]) {
++    await writeFile(join(source, "Dockerfile"), "FROM scratch\n")
++    await writeFile(join(source, ".dockerignore"), ".env\n")
++  }
++  const policy: MaintenanceJobs.Policy = {
++    stateDirectory: join(first.directory, "multi"),
++    recipes: [first, second].flatMap((f, index) => f.policy.recipes.map(({ serverId: _, ...recipe }) => ({ ...recipe, project: `project-${index}` }))),
++  }
++  const jobs = await MaintenanceJobs.Maintenance.open(policy, first.managed, first.home)
++  const previousPath = process.env.PATH
++  process.env.PATH = `${bin}:${previousPath}`
++  const settled = async (id: string) => {
++    const deadline = Date.now() + 5000
++    while (["queued", "running"].includes(jobs.status(id).state)) {
++      if (Date.now() > deadline) throw new Error("image job did not settle")
++      await Bun.sleep(10)
++    }
++    return jobs.status(id)
++  }
++  try {
++    for (const recipe of policy.recipes) {
++      const job = await jobs.submit({ project: recipe.project, recipe: recipe.id, directory: recipe.agentRoot, sessionID: "ses_build", requestId: "build" })
++      expect(await settled(job.id)).toMatchObject({ operation: "build", state: "succeeded", contextSha256: expect.any(String), imageId: `sha256:${"d".repeat(64)}` })
++      await expect(jobs.authorize(job.id)).rejects.toMatchObject({ code: "policy-denied" })
++    }
++    await writeFile(scanner, `#!/bin/sh
++if [ "$1" = --version ]; then echo 'Version: fixture'; exit 0; fi
++case "$*" in
++  *'--format json'*) echo '{"Results":[{"Vulnerabilities":[{"Severity":"HIGH"}]}]}'; exit 1 ;;
++  *) echo '{"bomFormat":"CycloneDX"}' ;;
++esac
++`, { mode: 0o700 })
++    const scan = await jobs.scanExisting({ project: "project-0", recipe: "canonical", imageId: `sha256:${"d".repeat(64)}`, sessionID: "ses_build", requestId: "rescan" })
++    expect(await settled(scan.id)).toMatchObject({ operation: "scan", state: "failed", findings: 1, scanSha256: expect.any(String), sbomSha256: expect.any(String) })
++  } finally {
++    await jobs.close()
++    if (previousPath === undefined) delete process.env.PATH
++    else process.env.PATH = previousPath
++  }
 +})
 +
 +test("snapshot never executes worktree Git clean filters on the host", async () => {
@@ -10033,6 +10160,29 @@ index 0000000000000000000000000000000000000000..c76c608f545f8fdf0ba71f26fb6e0391
 +      () => false,
 +    ),
 +  ).toBe(false)
++})
++
++test("a changed recipe after snapshot blocks the first Engine effect", async () => {
++  await using f = await fixture()
++  await writeFile(join(f.source, "Dockerfile"), "FROM scratch\n")
++  await writeFile(join(f.source, ".dockerignore"), ".env\n")
++  let reads = 0
++  const jobs = await MaintenanceJobs.Maintenance.open(f.policy, f.managed, f.home, async () => {
++    reads += 1
++    return reads < 3 ? f.policy : { ...f.policy, recipes: [] }
++  })
++  try {
++    const job = await jobs.submit({ project: "fixture", recipe: "canonical", directory: "/projects/fixture", sessionID: "ses_fixture", requestId: "revoke" })
++    const deadline = Date.now() + 5000
++    while (["queued", "running"].includes(jobs.status(job.id).state)) {
++      if (Date.now() > deadline) throw new Error("revoked job did not settle")
++      await Bun.sleep(10)
++    }
++    expect(jobs.status(job.id)).toMatchObject({ state: "failed", code: "policy-denied", phase: "engine", events: [] })
++    expect(jobs.status(job.id).imageId).toBeUndefined()
++  } finally {
++    await jobs.close()
++  }
 +})
 diff --git a/packages/positronic-mcp-docker/test/managed.test.ts b/packages/positronic-mcp-docker/test/managed.test.ts
 new file mode 100644

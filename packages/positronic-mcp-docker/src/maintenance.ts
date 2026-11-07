@@ -2,8 +2,9 @@ import { createHash } from "node:crypto"
 import { spawn, type ChildProcess } from "node:child_process"
 import { constants } from "node:fs"
 import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises"
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { Schema } from "effect"
+import { isDeepStrictEqual } from "node:util"
 import { Paths } from "@positronic/projects"
 import { ManagedServers } from "./managed"
 import { ProjectRegistry } from "./project-registry"
@@ -16,6 +17,7 @@ export const Recipe = Schema.Struct({
   // Generic project builds and scans do not need to belong to an MCP server.
   // Management operations require a separately verified server association.
   serverId: Schema.optional(Name),
+  buildAvailable: Schema.optional(Schema.Boolean),
   hostRoot: Schema.String,
   agentRoot: Schema.String,
   dockerfile: Schema.String,
@@ -31,6 +33,7 @@ export const Recipe = Schema.Struct({
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
 const RegisteredProjectDefaults = Schema.Struct({
   dockerfile: Schema.String,
+  versionFile: Schema.optional(Schema.String),
   projectRootTranslation: Schema.optional(
     Schema.Struct({ hostRoot: Schema.String, agentRoot: Schema.String }),
   ),
@@ -69,7 +72,7 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
   const defaults = policy.registeredProjects
   if (isAbsolute(defaults.dockerfile) || defaults.dockerfile.split("/").some((part) => part === ".." || part === "."))
     throw new MaintenanceError("policy-denied")
-  const owners = await ProjectRegistry.owners(projectsPaths)
+  const owners = await ProjectRegistry.registered(projectsPaths)
   const translation = defaults.projectRootTranslation
   if (
     translation &&
@@ -89,17 +92,16 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
       if (relative(owner.projectRoot, file).startsWith("../") === false)
         throw new MaintenanceError("policy-denied")
       if (policy.recipes.some((recipe) => recipe.hostRoot === owner.projectRoot)) return undefined
-      const name = ProjectRegistry.nameForRoot(basename(owner.projectRoot))
-      if (!name || !(await lstat(join(owner.projectRoot, defaults.dockerfile)).then((info) => info.isFile() && !info.isSymbolicLink()).catch(() => false)))
-        return undefined
       return {
-        project: name,
+        project: owner.project,
         id: "canonical",
+        buildAvailable: await lstat(join(owner.projectRoot, defaults.dockerfile)).then((info) => info.isFile() && !info.isSymbolicLink()).catch(() => false),
         hostRoot: owner.projectRoot,
         agentRoot: translation
           ? join(translation.agentRoot, relative(translation.hostRoot, owner.projectRoot))
           : owner.projectRoot,
         dockerfile: defaults.dockerfile,
+        ...(defaults.versionFile ? { versionFile: defaults.versionFile } : {}),
         platform: defaults.platform,
         buildArgs: defaults.buildArgs,
         network: defaults.network,
@@ -110,14 +112,12 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
       } satisfies typeof Recipe.Type
     }),
   )
-  const counts = new Map<string, number>()
-  for (const recipe of recipes) if (recipe) counts.set(recipe.project, (counts.get(recipe.project) ?? 0) + 1)
   const staticProjects = new Set(policy.recipes.map((recipe) => recipe.project))
   return Schema.decodeUnknownSync(Policy)({
     ...policy,
     recipes: [
       ...policy.recipes,
-      ...recipes.filter((recipe) => recipe && counts.get(recipe.project) === 1 && !staticProjects.has(recipe.project)),
+      ...recipes.filter((recipe) => recipe && !staticProjects.has(recipe.project)),
     ],
   })
 }
@@ -184,6 +184,7 @@ interface Job {
   id: string
   input: typeof Submit.Type
   operation?: "build" | "scan"
+  projectKey?: string
   state: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted"
   phase: string
   createdAt: string
@@ -222,6 +223,7 @@ const Receipt = Schema.Struct({
   id: ID,
   input: Submit,
   operation: Schema.optional(Schema.Literals(["build", "scan"])),
+  projectKey: Schema.optional(Schema.String),
   state: Schema.Literals(["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]),
   phase: Phase,
   createdAt: Schema.String,
@@ -322,6 +324,7 @@ export class Maintenance {
         recipe: item.id,
         ...(item.serverId ? { serverId: item.serverId } : {}),
         agentRoot: item.agentRoot,
+        buildAvailable: item.buildAvailable !== false,
         scanGate: item.rejectSeverities.length ? item.rejectSeverities : "report-only",
       })),
     }
@@ -370,7 +373,7 @@ export class Maintenance {
       (server) =>
         server.source.type === "local-image" &&
         server.source.imageId === imageId &&
-        ((recipe.serverId !== undefined && server.id === recipe.serverId) ||
+        ((recipe.serverId !== undefined && server.id === recipe.serverId && server.scope === "global") ||
           server.allowedProjects.some((item) => item.projectKey === key && item.projectRoot === recipe.hostRoot)),
     )
     return (
@@ -378,8 +381,10 @@ export class Maintenance {
       [...this.jobs.values()].some(
         (job) =>
           job.operation !== "scan" &&
-          job.state === "succeeded" &&
+          ["succeeded", "failed"].includes(job.state) &&
+          job.contextSha256 !== undefined &&
           job.input.project === project &&
+          (job.projectKey === key || (!job.projectKey && job.recipeSha256 === digest(JSON.stringify(recipe)))) &&
           job.imageId === imageId,
       )
     )
@@ -388,6 +393,7 @@ export class Maintenance {
   private view(job: Job) {
     return {
       ...job,
+      operation: job.operation ?? "build",
       input: { project: job.input.project, recipe: job.input.recipe, sessionID: job.input.sessionID },
       events: job.events.slice(-64),
     }
@@ -401,16 +407,15 @@ export class Maintenance {
   }
 
   async submit(raw: unknown) {
-    await this.current()
     const input = Schema.decodeUnknownSync(Submit)(raw)
     if (input.imageId) throw new MaintenanceError("policy-denied")
     const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
     const current = this.jobs.get(id)
     if (current) {
-      if (JSON.stringify(current.input) !== JSON.stringify(input)) throw new MaintenanceError("request-conflict")
-      this.grant(current)
+      if (!isDeepStrictEqual(current.input, input)) throw new MaintenanceError("request-conflict")
       return this.view(current)
     }
+    await this.current()
     if (
       this.closed ||
       this.active ||
@@ -421,11 +426,12 @@ export class Maintenance {
     const recipe = this.policy.recipes.find(
       (item) => item.project === input.project && item.id === input.recipe && item.agentRoot === input.directory,
     )
-    if (!recipe) throw new MaintenanceError("policy-denied")
+    if (!recipe || recipe.buildAvailable === false) throw new MaintenanceError("policy-denied")
     const job: Job = {
       id,
       input,
       operation: "build",
+      projectKey: Paths.projectKeyForPath(recipe.hostRoot),
       recipeSha256: digest(JSON.stringify(recipe)),
       state: "queued",
       phase: "admitted",
@@ -456,25 +462,27 @@ export class Maintenance {
   }
 
   async scanExisting(raw: unknown) {
-    await this.current()
     const input = Schema.decodeUnknownSync(Scan)(raw)
+    const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
+    const current = this.jobs.get(id)
+    if (current) {
+      const retry = { ...input, directory: input.directory ?? current.input.directory }
+      if (current.operation !== "scan" || !isDeepStrictEqual(current.input, retry))
+        throw new MaintenanceError("request-conflict")
+      return this.view(current)
+    }
+    await this.current()
     const recipe = this.policy.recipes.find((item) => item.project === input.project && item.id === input.recipe)
     if (!recipe || (input.directory && input.directory !== recipe.agentRoot)) throw new MaintenanceError("policy-denied")
     if (!(await this.scanAllowed(input.project, input.imageId, recipe))) throw new MaintenanceError("policy-denied")
     const jobInput = { ...input, directory: recipe.agentRoot }
-    const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
-    const current = this.jobs.get(id)
-    if (current) {
-      if (JSON.stringify(current.input) !== JSON.stringify(jobInput)) throw new MaintenanceError("request-conflict")
-      this.grant(current)
-      return this.view(current)
-    }
     if (this.closed || this.active || [...this.jobs.values()].some((job) => job.state === "queued") || this.jobs.size >= 128)
       throw new MaintenanceError("capacity")
     const job: Job = {
       id,
       input: jobInput,
       operation: "scan",
+      projectKey: Paths.projectKeyForPath(recipe.hostRoot),
       recipeSha256: digest(JSON.stringify(recipe)),
       state: "queued",
       phase: "admitted",
@@ -502,7 +510,6 @@ export class Maintenance {
   }
 
   async cancel(id: string) {
-    await this.current()
     const job = this.get(id)
     if (["queued", "running"].includes(job.state)) {
       if (this.active?.id === id) {
@@ -516,7 +523,11 @@ export class Maintenance {
     return this.view(job)
   }
 
-  private async command(job: Job, args: string[], cwd: string, artifact?: string) {
+  private async command(job: Job, args: string[], cwd: string, artifact?: string, acceptedExitCodes = [0]) {
+    await this.current()
+    const recipe = this.grant(job)
+    if (job.operation === "scan" && (!job.imageId || !(await this.scanAllowed(job.input.project, job.imageId, recipe))))
+      throw new MaintenanceError("policy-denied")
     if (this.closed || this.active?.cancelled) throw new Error("cancelled")
     const child = spawn(args[0], args.slice(1), {
       cwd,
@@ -532,7 +543,7 @@ export class Maintenance {
     this.active!.child = child
     const timer = setTimeout(() => {
       if (child.pid) process.kill(-child.pid, "SIGKILL")
-    }, this.grant(job).timeoutMs)
+    }, recipe.timeoutMs)
     const chunks: Buffer[] = []
     let size = 0
     child.stdout!.on("data", (chunk: Buffer) => {
@@ -552,7 +563,7 @@ export class Maintenance {
     job.exitCode = code
     job.events.push({ phase: job.phase, at: new Date().toISOString(), exitCode: code })
     await this.persist(job)
-    if (code !== 0 || size > 64 * 1024 * 1024 || this.active?.cancelled) throw new Error("phase-failed")
+    if (!acceptedExitCodes.includes(code) || size > 64 * 1024 * 1024 || this.active?.cancelled) throw new Error("phase-failed")
   }
 
   private async git(root: string, args: string[]) {
@@ -580,6 +591,7 @@ export class Maintenance {
   private async execute(job: Job) {
     if (this.closed || job.state === "cancelled") return
     this.active = { id: job.id, cancelled: false }
+    await this.current()
     const recipe = this.grant(job)
     job.state = "running"
     job.phase = job.operation === "scan" ? "scanner-version" : "snapshot"
@@ -782,7 +794,9 @@ export class Maintenance {
       ],
       directory,
       join(directory, "scan.json"),
+      [0, 1],
     )
+    const gateRejected = job.exitCode === 1
     const scan = await readFile(join(directory, "scan.json"))
     job.scanSha256 = digest(scan)
     const findings = Schema.decodeUnknownSync(
@@ -803,6 +817,11 @@ export class Maintenance {
     )
     job.sbomSha256 = digest(await readFile(join(directory, "sbom.json")))
     await this.persist(job)
+    if (gateRejected) {
+      job.phase = "scan"
+      job.exitCode = 1
+      throw new Error("scan-gate-rejected")
+    }
   }
 
   async authorize(id: string) {
@@ -810,8 +829,14 @@ export class Maintenance {
     const job = this.get(id)
     if (job.operation === "scan" || job.state !== "succeeded" || !job.imageId || !job.scanSha256 || !job.sbomSha256)
       throw new MaintenanceError("policy-denied")
-    const serverId = this.grant(job).serverId
+    const recipe = this.grant(job)
+    const serverId = recipe.serverId
     if (!serverId) throw new MaintenanceError("policy-denied")
+    if (!(await this.managed.registry()).servers.some((server) =>
+      server.id === serverId && server.source.type === "local-image" &&
+      (server.scope === "global" || server.allowedProjects.some((project) =>
+        project.projectKey === Paths.projectKeyForPath(recipe.hostRoot) && project.projectRoot === recipe.hostRoot))))
+      throw new MaintenanceError("policy-denied")
     const registry = await this.managed.localImageAuthorizations()
     await this.managed.authorizeLocalImage(job.imageId, registry.revision)
     return { imageId: job.imageId, serverId }
@@ -836,6 +861,7 @@ export class Maintenance {
       templates.some((item) => item.at(-1) === command.at(-1)) ||
       [...this.jobs.values()].some(
         (job) =>
+          job.operation !== "scan" &&
           job.state === "succeeded" &&
           job.recipeSha256 === digest(JSON.stringify(recipe)) &&
           job.input.project === recipe.project &&

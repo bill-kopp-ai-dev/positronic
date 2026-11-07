@@ -571,9 +571,9 @@ implantação. P0 não altera runtime nem migra policies.
 
 ### P1 — Implementar seleção e grants derivados
 
-- [ ] Reusar/extrair a validação leve de Projects, sem duplicar scanner de cápsulas.
-- [ ] Implementar resolvedor host de identidade, placement e perfil efetivo.
-- [ ] Implementar defaults e overrides com precedência única e versionamento.
+- [x] Reusar/extrair a validação leve de Projects, sem duplicar scanner de cápsulas.
+- [x] Implementar resolvedor host de identidade, placement e perfil efetivo.
+- [x] Implementar defaults e overrides com precedência única e versionamento.
 - [ ] Compor diagnóstico por operação a partir dos mesmos resolvedores, com
   aplicabilidade, fontes/revisões, insumos faltantes, permissões e saúde.
 - [ ] Cobrir inclusão dinâmica, remoção, invalidade, divergência de identidade,
@@ -583,23 +583,23 @@ implantação. P0 não altera runtime nem migra policies.
 
 ### P2 — Integrar VCS
 
-- [ ] Substituir enumeração estática pelo resolvedor, com compatibilidade legada.
-- [ ] Resolver remoto/autenticação/checks; fixar seleção e política por pedido.
-- [ ] Preservar FF/CAS, hooks, locks, recibos e recuperação de resposta perdida.
-- [ ] Exercitar dois repositórios registrados e um terceiro cadastrado depois
+- [x] Substituir enumeração estática pelo resolvedor, com compatibilidade legada.
+- [x] Resolver remoto/autenticação/checks; fixar seleção e política por pedido.
+- [x] Preservar FF/CAS, hooks, locks, recibos e recuperação de resposta perdida.
+- [x] Exercitar dois repositórios registrados e um terceiro cadastrado depois
   de iniciar o executor, sem editar policy nem reiniciar o serviço.
 
 **Saída:** publicação autorizada funciona para novos projetos compatíveis.
 
 ### P3 — Integrar build e scan independente
 
-- [ ] Separar receita técnica/grant e tornar servidor MCP opcional no build.
-- [ ] Resolver defaults e overrides com snapshot e identidade de build atuais.
-- [ ] Implementar scan existente e recuperação pelo sistema de jobs, com
+- [x] Separar receita técnica/grant e tornar servidor MCP opcional no build.
+- [x] Resolver defaults e overrides com snapshot e identidade de build atuais.
+- [x] Implementar scan existente e recuperação pelo sistema de jobs, com
   recibo vinculado ao image ID e à proveniência do scanner.
-- [ ] Resolver associação projeto/servidor para autorizar imagens derivadas,
+- [x] Resolver associação projeto/servidor para autorizar imagens derivadas,
   preservando templates host, ownership e restrições de remoção.
-- [ ] Migrar leitura de recibos antigos sem reescrita e distinguir novos tipos
+- [x] Migrar leitura de recibos antigos sem reescrita e distinguir novos tipos
   de jobs; política alterada não deve destruir a capacidade de consultar histórico.
 
 **Saída:** múltiplos projetos constroem; pin existente pode ser escaneado sem rebuild.
@@ -831,9 +831,9 @@ registrar implementação/qualificação prontas e implantação pendente.
 | P4a — configuração em criação/clone | Parcial em 2026-11-07 | Templates `/project-create` e `/projects-clone` consultam `runtime_capabilities` depois do cadastro mesmo com bootstrap pulado; skill `project-bootstrap` documenta diagnóstico, estados desconhecidos, limites host e retomada sem recriar/clonar. Adapter de metadados descritivos implementado com CAS; faltam metadados técnicos, diagnóstico estruturado, resultado operacional determinístico na CLI com bootstrap pulado e qualificação de launcher/sessão nova. |
 | P4b — gestão no Navigator | Parcial em 2026-11-07 | Aba `project.json`/tecla 4 consulta e edita metadados descritivos pelo mesmo endpoint validado/CAS. Visão Capacidades, retomada assistida e canal de exceções host ainda pendentes. |
 | P0 — contratos/inventário | Concluída em 2026-11-07 | Ver §5 “Decisões fechadas em P0” e “Cobertura observada”: registro validado = 14 cápsulas/15 diretórios com um órfão; policy ativa observada continua legado (dois roots VCS, uma receita de manutenção), 12 projetos Git, 11 owners Bill, um owner `fabiopolli`, dois sem remote e sete Dockerfiles. Defaults/schema/canal host definidos; ADRs 0007/0054 atualizadas. Placement Docker configurado com roots host/agent iguais. Liveness systemd não foi afirmada porque acesso ao user bus está bloqueado pelo sandbox; será reconferida na baseline P5/P6. Nenhum segredo foi lido e nenhuma policy/serviço/imagem foi alterada. |
-| P1 — resolução/grants | Parcial | `ProjectRegistry.owners()` valida a mesma lista do Navigator; alias host deriva do basename normalizado, colisões são omitidas/negadas; discovery aceita `project` + `offset`. Dry-run compara raízes e mostra cobertura 12/14 VCS + 7/14 imagens, com não aplicabilidade explicada. Políticas VCS aceitam perfis host nomeados, seleção por owner, override por projeto e revisão no grant sem fallback entre namespaces. Receitas de imagem agora aceitam tradução de prefixo host/OCI validada, coberta em fixture com roots distintos; o deployment atual continua usando roots iguais. |
-| P2 — VCS | Parcial | `registeredProjects` expande grants por owner válido com remote origin compatível, branches locais e defaults host; recarrega em capabilities e cada admissão. Suítes em fixtures publicam em três remotes bare, incluindo projeto cadastrado após abrir o executor, e cobrem dois perfis para o mesmo owner, override por projeto, owner desconhecido sem fallback e rotação de revisão que invalida job antes do push. A unit ativa aponta para `vcs-policy.json`, mas o arquivo ainda contém apenas dois grants legados (`alternative-positronic` e `weather`) e autenticação SSH direta. A policy dinâmica de perfis ainda não foi aplicada nem provada pelo launcher. |
-| P3 — imagens/scan existente | Parcial | `serverId` opcional e `image_scan` implementados; scan exige associação exata por projeto permitido ou `serverId` explícito + ID da imagem no inventário managed; autorização/remoção recusam scan-only. Receita dinâmica para projeto com Dockerfile e refresh por chamada. Fixture testa scan sem rebuild e rejeição de imagem não associada. O pin atual relido no inventário managed foi `sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`. Uma policy temporária em `/tmp` associou `percival-notes-mcp` a `notes` e emitiu receipt `image_scan` com Trivy 0.76.1, DB v2 atualizado em 2026-11-07, gate LOW/MEDIUM/HIGH/CRITICAL, zero findings e hashes de scan/SBOM. Receipt: `/tmp/positronic-notes-image-scan-qualified-Jcp2o4/receipts/e1f70a7f3d82ab226a8ebd03e4d858bac17bee02e99856cb5f436ba4ac2b3537/receipt.json`. Não alterou a policy ativa nem a imagem; falta repetir pelo launcher após migração. |
+| P1 — resolução/grants | Parcial | `ProjectRegistry.registered()` agora combina a validação leve de `Registry.owners()` com um alias público único; `identify()` aplica o mesmo mapeamento em RuntimeAccess, VCS e manutenção. Roots de build usam tradução host/OCI configurada e validada. Perfis VCS versionados implementam precedência por projeto, owner e default. Falta o diagnóstico estruturado comum para operações não aplicáveis e a matriz de remoção, invalidade, identidade divergente e paginação/limite. |
+| P2 — VCS | Implementação concluída; deployment pendente | Loader combina grants estáticos legados com os derivados do registro, seleciona remote/auth/checks no host e atualiza a policy em capabilities e antes da admissão. A seleção e o fingerprint da policy ficam no job; execução mantém FF/CAS, hooks, locks, recibos e recuperação. Suítes já registradas publicam em três remotes bare, incluindo projeto criado depois de abrir o executor, e cobrem perfis por owner/projeto e rotação de revisão. A policy instalada segue legada (`alternative-positronic` e `weather`); sua migração e qualificação pelo launcher pertencem à preparação/implantação P5–P6, ainda pendentes. |
+| P3 — imagens/scan existente | Implementação concluída; deployment pendente | Grants dinâmicos mantêm scan para projetos sem Dockerfile e anunciam `buildAvailable`; overrides técnicos host e snapshots/fingerprints de build preservados. Cada comando externo relê policy e revalida grant; scan revalida vínculo managed/receipt com projectKey. Servidor MCP é opcional para build/scan e obrigatório/verificado para autorização; scan não habilita promoção/remoção. Recibos de gate reprovado preservam findings e hashes de scan/SBOM. Histórico/retry/cancelamento independem da policy atual; recibos legados são apresentados como build sem reescrita. Fixtures e verificações deste ciclo estão abaixo; scan do pin Notes no launcher e implantação continuam em P5/P6. |
 | P4 — superfícies/contexto | Parcial | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. As Global Skills `vcs-publication` e `mcp-docker-workflow` foram atualizadas pelo helper suportado após revisar os diffs; os arquivos instalados coincidem com os templates e mantêm mode 0600. `globalSkillDirectory()` foi corrigido para apontar a `SKILL.md`, permitindo dry-run/aplicação de upgrades. A skill Workshop passou 12 testes/43 expectations e typecheck. |
 | P5 — qualificação/migração | Parcial | Suítes direcionadas, typechecks, docs, arquitetura, replay do catálogo, dry-run real sanitizado e receipt isolado `image_scan` do pin Notes passaram (evidência abaixo). O harness de modelo passou em uma candidata limpa anterior, antes deste delta; o build dirty mais recente inclui a tradução de roots, mas ainda não foi requalificado pelo harness. Perfis nomeados são cobertos por fixture, incluindo mudança de revisão durante checks sem efeito remoto; o teste de imagem cobre host/OCI roots diferentes. O fingerprint da chave foi comparado ao perfil público e o handshake SSH confirmou `bill-kopp-ai-dev`. Faltam matriz completa, perfil compatível com o owner `fabiopolli` se houver necessidade de escrita, dry-run/rollback operacional e repetição de Notes no launcher. Nenhuma policy ativa foi alterada. |
 | P6 — implantação | Pendente | Executar somente após P0–P5, candidata limpa, baseline/ownership e disponibilidade operacional conferidos conforme instruções locais |
@@ -1019,3 +1019,32 @@ regenerado com prefixo Git padrão (26 patches/1307 paths/7273 sources);
 `bun run check:arch`, `bun run docs:capabilities:check` e `git diff --check`
 passaram. Não há prova de execução no launcher instalado; o incremento não
 fecha P4a/P4b nem autoriza implantação P6.
+
+
+Execução de P3 — 2026-11-07: implementada a independência entre aplicabilidade
+do build e grant de scan (`buildAvailable` opcional, legado assume build).
+Defaults dinâmicos aceitam `versionFile` host opcional; receitas estáticas
+continuam como overrides completos e prevalecem sobre a derivação automática.
+Imagem é associada por inventário managed exato ou recibo de build com contexto
+e identidade do projeto; recibo legado exige fingerprint exato. Servidor local
+exige vínculo key/root, inclusive quando seu ID aparece na receita host.
+A policy é relida antes de cada comando externo. Retry de intenção existente,
+consulta e cancelamento seguro não exigem reativar grants revogados.
+
+Fixtures executam snapshot real de dois projetos e comandos Engine/Trivy
+controlados, sem acesso ao Engine operacional. Cobrem build genérico sem MCP,
+scan sem Dockerfile, imagem não associada, scan reprovado com evidência,
+revogação após snapshot antes do primeiro comando Engine, retry com policy
+indisponível e leitura de recibo legado sem modificar bytes. Essa evidência
+não substitui qualificação pelo launcher nem altera o pin Notes.
+
+Verificações deste delta com Bun 1.4.4: `packages/positronic-mcp-docker` —
+`bun test test/maintenance.test.ts test/runtime-client.test.ts
+test/project-registry.test.ts` passou (11 testes, 77 expectativas), e
+`bun typecheck` passou. A suíte `test/executor.test.ts` também passou neste
+ciclo (três testes); não precisou ser repetida após ajustes restritos à
+manutenção e seus testes. `positronic-fork.py catalog` regenerou os 26 patches
+com prefixos Git padrão, incluindo o delta pendente de P1/P2;
+`bun run check:arch`, `positronic-fork.py verify` e `git diff --check` passaram.
+Nenhuma policy ativa, serviço ou imagem operacional foi alterada; alterações
+continuam no workspace, sem commit/push.

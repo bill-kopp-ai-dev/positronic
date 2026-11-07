@@ -320,6 +320,17 @@ receipt/associação verificável, mas não exige Dockerfile nem rebuild. Ausên
 de configuração produz estado por operação, sem confundir não aplicável,
 permissão negada, grant indisponível e bridge desconhecida.
 
+P3 preserva um grant de scan para projetos sem Dockerfile; `buildAvailable`
+indica a aplicabilidade do build na receita resolvida. Overrides técnicos host
+continuam explícitos e seu fingerprint fixa o job. O executor relê a policy
+antes de cada comando externo; revogação bloqueia novos efeitos, preservando
+consulta, retry de intenção já admitida e cancelamento seguro sem exigir a
+policy vigente. Recibos novos registram `operation` e o projectKey host; recibos
+legados sem esses campos são lidos como build sem reescrita. Vínculo por recibo
+de build exige a identidade do projeto (ou fingerprint exato no legado).
+Scan não concede autorização/promoção/remoção. Findings e hashes de scan/SBOM
+são preservados também quando o gate reprova a imagem.
+
 Policy de exceção é alterada apenas por comando administrativo local host-side,
 com owner/perfil/revisão conferidos e CAS. Não há mutação de policy por HTTP,
 bearer ou cápsula. O plano de grants mantém a diferença entre contratos,

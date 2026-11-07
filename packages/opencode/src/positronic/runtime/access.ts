@@ -1,5 +1,4 @@
 import { Context, Effect, Layer, Option, Schema } from "effect"
-import { basename } from "node:path"
 import { makeGlobalNode } from "@positronic/runtime/app-node"
 import { Policy } from "@positronic/policy-hierarchy"
 import { RuntimeClient } from "@positronic/mcp-docker/runtime-client"
@@ -549,15 +548,13 @@ const layer = Layer.effect(
     const fs = yield* FSUtil.Service
     return make(policy.authorize, (project, alternative) =>
       Effect.gen(function* () {
-        const owners = yield* projects.owners().pipe(Effect.catch(() => Effect.succeed([])))
+        const listed = yield* projects.owners().pipe(Effect.catch(() => Effect.succeed([])))
+        const owners = ProjectRegistry.identify(listed)
         const resolve = (value: string) => {
           const keyed = owners.filter((owner) => owner.projectKey === value)
           if (keyed.length === 1) return keyed[0]?.projectRoot
           if (keyed.length > 1) return undefined
-          const matches = owners.filter(
-            (owner) => ProjectRegistry.nameForRoot(basename(owner.projectRoot)) === value,
-          )
-          return matches.length === 1 ? matches[0]?.projectRoot : undefined
+          return owners.find((owner) => owner.project === value)?.projectRoot
         }
         const primary = resolve(project)
         const secondary = alternative
