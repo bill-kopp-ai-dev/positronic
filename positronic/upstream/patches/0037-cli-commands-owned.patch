@@ -3709,10 +3709,10 @@ index 0000000000000000000000000000000000000000..1d6d98cddaa8ed040adfe7c1b4f344f8
 +list before/after.
 diff --git a/packages/opencode/src/command/template/positronic/project-create.txt b/packages/opencode/src/command/template/positronic/project-create.txt
 new file mode 100644
-index 0000000000000000000000000000000000000000..59a52423be29534d034e3ef60fa9870dee3e3e82
+index 0000000000000000000000000000000000000000..c9574c8bc7bf8c95cb43d9108ae135f475cbaa93
 --- /dev/null
 +++ b/packages/opencode/src/command/template/positronic/project-create.txt
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,72 @@
 +/project-create $ARGUMENTS
 +
 +The operator invoked `/project-create`. Parse the arguments:
@@ -3746,6 +3746,16 @@ index 0000000000000000000000000000000000000000..59a52423be29534d034e3ef60fa9870d
 +project key, absolute path, `git: true|false`). On failure, surface
 +the registry error message verbatim and stop — never proceed to
 +Phase B.
++
++After a successful create, call the native `runtime_capabilities` tool with
++`{ project: <returned name>, refresh: true }` and summarize the current VCS and
++image grants plus effective session permissions. Compare them with observed
++Git/Dockerfile facts. A missing remote or Dockerfile is not a creation failure;
++report the operation as not applicable. If the tool is denied or unavailable,
++report readiness as unknown, not as a missing grant. Do not edit host policy,
++select an authentication identity, or run push/build/scan/authorize/remove as
++part of project creation. Perform this diagnostic even when bootstrap is
++skipped; it is read-only and makes no implied changes to the project.
 +
 +The git init step runs as part of Fase A and is **fail-open**: if
 +`git` is missing from `PATH` or any step fails, the project is
@@ -3837,10 +3847,10 @@ index 0000000000000000000000000000000000000000..79e13d0a65dd37b94eb8b810511674d7
 +`/journal`, `/goal`, or `/schedule` separately.
 diff --git a/packages/opencode/src/command/template/positronic/projects-clone.txt b/packages/opencode/src/command/template/positronic/projects-clone.txt
 new file mode 100644
-index 0000000000000000000000000000000000000000..477ee348a4b34a2b08ce42baf092c4986ae4dc5f
+index 0000000000000000000000000000000000000000..e54ef0bdf13a94fcf834ffd51d157ebc76891811
 --- /dev/null
 +++ b/packages/opencode/src/command/template/positronic/projects-clone.txt
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,123 @@
 +Projects-clone workflow
 +
 +Use this workflow for `/projects-clone <url>`. Parse the clone-specific
@@ -3911,6 +3921,17 @@ index 0000000000000000000000000000000000000000..477ee348a4b34a2b08ce42baf092c498
 +was supplied, then call `projects clone-analyze <name> --format json`
 +and include `defaultBranch`, `headCommit` short SHA, `inferredStack[]`,
 +`inferredVerify[]`, `hasGitignore`, `hasReadme`, and `hasLicense`.
++
++After a successful clone, call the native `runtime_capabilities` tool with
++`{ project: <returned name>, refresh: true }` and summarize the current VCS and
++image grants plus effective session permissions. Compare these with the
++observed origin/owner, branch, and Dockerfile. A clone whose owner has no
++compatible host identity remains cloned and usable for other applicable
++operations; explain the VCS limitation without falling back to another
++identity. A missing Dockerfile makes image build/scan not applicable. A denied
++or unavailable diagnostic means readiness is unknown, not that the host grant
++is absent. Perform this diagnostic even when bootstrap is skipped. Never edit
++host policy or run push/build/scan/authorize/remove as part of cloning.
 +
 +On failure, surface the `ProjectCloneError` / `ProjectRegistryError`
 +message verbatim and **stop** — never proceed to Phase B on a

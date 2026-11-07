@@ -2,11 +2,12 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | Em execução desde 2026-11-06; implementação parcial e qualificação direcionada em andamento |
+| Estado | Em execução desde 2026-11-06; grants/runtime parciais; configuração de ciclo de vida aprovada e em implementação parcial desde 2026-11-07 |
 | Owner e único decisor | Bill Kopp |
 | Base documental | `e2c5dd3219c400caa0292d0466060937c90b865b`; checkout limpo antes desta alteração documental |
 | Decisão registrada | Bill determinou que o agente tenha grants para atuar em qualquer repositório registrado como projeto, conforme o registro consumido pelo `/projects-navigator` |
 | Autorização desta tarefa | Bill autorizou executar este plano. A decisão funcional abrange os projetos registrados sem aprovação por projeto; publicação, promoção e remoção reais continuam condicionadas à intenção concreta exigida por cada operação |
+| Ampliação aprovada em 2026-11-07 | Bill aprovou integrar configuração operacional ao `/project-create` e `/projects-clone`, gestão pelo `/projects-navigator`, diagnóstico compartilhado e qualificação do ciclo completo; esta revisão registra o delta aprovado |
 | Fase | Incremento operacional relacionado à F5.0; não encerra F5.0 nem antecipa o gestor geral da F6.0 |
 | Registro técnico principal | Este documento; registrar execução, decisões de implementação, evidências e pendências aqui |
 
@@ -44,6 +45,14 @@ selecionado na chamada, sem exigir abrir esse projeto na TUI. Uma sessão de
 projeto também pode selecionar outro projeto quando suas permissões permitem.
 Projeto aberto, diretório corrente e projeto autorizado são conceitos distintos.
 
+**Ampliação do resultado esperado:** criação, clone e manutenção devem usar o
+mesmo contrato de configuração operacional. `/project-create` e
+`/projects-clone` deixam o projeto válido e apresentam as operações prontas e
+os insumos ausentes; `/projects-navigator` permite consultar e corrigir sua
+configuração durante toda a vida do projeto. Projetos existentes recebem o
+mesmo diagnóstico, preservando seus dados e exceções. Configuração incompleta
+de uma operação não impede o cadastro nem exige novo aceite de grant.
+
 ## 2. Base técnica e dependências
 
 | Fonte | Estado relevante e mudança planejada |
@@ -58,6 +67,10 @@ Projeto aberto, diretório corrente e projeto autorizado são conceitos distinto
 | [`managed.ts`](../../../packages/positronic-mcp-docker/src/managed.ts) | Ownership, inventário, autorização de imagens e perfis de execução; resolver relação projeto/servidor sem inferência por nome |
 | [`runtime.ts`](../../../packages/opencode/src/tool/runtime.ts), `positronic/runtime/tools-v2.ts` | Percursos nativos legado e V2; ambos precisam de paridade |
 | [`qualify.py`](../../../tests/integration/runtime-capabilities/qualify.py) | Harness existente; estender para múltiplos projetos, cadastro dinâmico e scan independente de build |
+| [`capsule.ts`](../../../packages/positronic-projects/src/capsule.ts), `registry.ts` e `clone.ts` | Reusar schemas, criação/clone, análise somente leitura e adapters de atualização; acrescentar metadados técnicos e diagnóstico sem duplicar remoto, grant ou credenciais |
+| [`positronic-projects.ts`](../../../packages/opencode/src/cli/cmd/positronic-projects.ts) e templates `project-create.txt`/`projects-clone.txt` | Reusar fase determinística e bootstrap; incluir configuração operacional e resultado por capacidade no percurso realmente disponível ao agente |
+| [`project-bootstrap`](../../../packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md) | Preservar propósito, restrições e texto autoral; integrar configuração operacional, retomada e diagnóstico de insumos ausentes |
+| [`projects/layout.tsx`](../../../packages/tui/src/feature-plugins/positronic/projects/layout.tsx) | Reusar Navigator Solid/OpenTUI, seleção, leitura/edição da cápsula e controle de conflitos; acrescentar visão Capacidades e ações estruturadas |
 
 Referências: [ADR 0007 — Projects](../decisions/0007-projects-registry.md),
 [ADR 0054 — executor OCI](../decisions/0054-oci-mcp-executor.md),
@@ -78,6 +91,8 @@ Inclui resolução compartilhada de projetos; grants derivados para todos os
 projetos válidos; VCS e imagens; scan/SBOM de imagem existente vinculada ao
 projeto; descoberta/contexto/tools/CLI; migração compatível; evidência com
 múltiplos projetos e preparo de implantação/rollback.
+Inclui também a configuração operacional nas rotas de criação/clone e a
+gestão dos projetos existentes pelo Navigator, dentro dos mesmos limites host.
 
 As nove tools nativas devem ser preservadas quando compatíveis. `image_scan`
 usa o mesmo sistema de jobs e recuperação para scan de imagem existente. Não
@@ -327,10 +342,101 @@ remoção do projeto ou mudança de perfil, com autorização adequada; consulta
 histórico não concede novo efeito. Separar cancelamento seguro de trabalho
 existente da concessão de novos trabalhos. Não reenviar operações incertas.
 
-O Navigator deve continuar usando o Projects real; exibir estado de capacidade
-somente se isso ajudar a identificar configuração ausente, sem botão de
-aprovação por projeto. As tools nativas, CLI e V1/V2 precisam concordar. Se o
-HttpApi público mudar, gerar clientes; não editar diretórios gerados à mão.
+O Navigator continua usando o Projects real e passa a oferecer a visão
+Capacidades e a gestão descritas em §4.8, sem botão de aprovação por projeto.
+As tools nativas, CLI e V1/V2 precisam concordar. Se o HttpApi público mudar,
+gerar clientes; não editar diretórios gerados à mão.
+
+### 4.7 Configuração operacional em criação, clone e manutenção
+
+Reusar as duas fases existentes: operação determinística no serviço Projects
+e bootstrap adaptativo pela skill `project-bootstrap`. A regra de grants
+automáticos vale assim que a cápsula é válida no registro; não introduzir
+estado de ativação ou cadastro de aprovação adicional.
+
+O contrato de configuração distingue:
+
+| Informação | Fonte e uso |
+| --- | --- |
+| Identidade, propósito, trust e regras do projeto | Cápsula existente, atualizada pelos adapters; preservar a hierarquia de permissões e denies |
+| Remoto origin, owner GitHub, branch e HEAD | Estado Git observado; não manter uma cópia configurável como autoridade na cápsula |
+| Parâmetros técnicos de build | Defaults host e metadados opcionais validados do projeto, como Dockerfile relativo, versão e argumentos admitidos pelo perfil; precedência e limites definidos em P0 |
+| Associação MCP | Referência técnica opcional no projeto, confirmada contra ownership e inventário host antes de autorizar scan/gestão; coincidência de nomes não comprova vínculo |
+| Perfil de autenticação e limites de execução | Policy host; expor somente identidade pública/handle e revisão necessários ao diagnóstico, sem paths privados de credenciais |
+| Prontidão por operação | Resultado calculado do registro, configuração, policy host, permissão efetiva e saúde observada; não persistir como novo grant |
+
+Reusar e estender os schemas da cápsula somente no necessário. P0 define a
+forma versionada mínima dos metadados técnicos, sua precedência em relação
+a defaults/exceções host e quais campos cada adapter aceita. Projeto não
+pode ampliar rede, mounts, secrets, endpoints, privilégios ou limites host.
+Não interpretar comandos inferidos do repositório como checks host aprovados.
+Metadados ausentes conservam os defaults suportados e a compatibilidade das
+cápsulas atuais. Acrescentar adapter de metadados para eliminar a escrita
+direta de `project.json` hoje permitida à skill para display name/description.
+Atualizações validadas devem ser atômicas, detectar conflitos por revisão/CAS
+e preservar campos e texto autoral não envolvidos na alteração.
+
+Compor um diagnóstico compartilhado a partir dos resolvedores existentes,
+sem dependência de Projects sobre o executor ou a TUI. Por operação, informar
+registro válido, grant disponível, aplicabilidade, configuração faltante,
+permissão efetiva e saúde, com fonte/revisão e timestamp. Distinguir falta de
+remoto/Dockerfile, perfil host incompatível, deny da sessão e ponte indisponível;
+indisponibilidade não comprova ausência de grant. Diagnósticos de sessão não
+entram em cache global e o host sempre revalida antes de efeitos.
+
+Comportamento das rotas:
+
+- `/project-create`: preservar a criação da cápsula e o contrato atual de Git
+  fail-open, mas informar quando Git não ficou pronto. Sem origin ou Dockerfile,
+  concluir o cadastro e indicar a operação não configurada/não aplicável.
+  Configurar apenas parâmetros úteis ao projeto, reutilizando respostas e
+  defaults conhecidos; não criar remoto, Dockerfile ou integração por inferência.
+- `/projects-clone`: preservar validação, falhas e limpeza existentes; reusar
+  `clone-analyze` e acrescentar diagnóstico operacional após o clone. Anunciar
+  remoto/owner, perfil compatível e configuração de imagens. Owner sem perfil,
+  como o caso observado `fabiopolli`, mantém VCS indisponível com causa explícita,
+  sem fallback de identidade e sem bloquear as demais operações aplicáveis.
+  Conteúdo clonado e comandos inferidos não autorizam efeitos nem ampliam trust.
+- Ambas: fornecer resultado determinístico também quando o bootstrap interativo
+  for pulado; manter sugestões inferidas identificadas e confirmar escolhas
+  materiais ainda desconhecidas conforme o contrato da skill. Ausência de insumo
+  operacional não desfaz cadastro concluído. Falha ou interrupção do bootstrap
+  permite retomar na cápsula existente, sem recriar/clonar nem repetir commits.
+
+Configurar ou inspecionar não executa push, build, scan, promoção ou remoção.
+Esses efeitos continuam nos fluxos específicos e sob intenção autorizada.
+Preservar os canais suportados: hoje criação/clone/análise exigem CLI local no
+host do projeto; os templates devem reconhecer o placement OCI real e não
+inventar endpoint HTTP ou acesso ao host. A implementação deve qualificar esse
+percurso no launcher e fornecer erro acionável quando o adapter faltar.
+
+### 4.8 Navigator como superfície de gestão de capacidades
+
+Adicionar visão **Capacidades** ao projeto selecionado, preservando árvore,
+instruções, policy e journal. Mostrar VCS, build/scan e associação gerenciada
+por operação, consumindo o mesmo diagnóstico de §4.7. A lista pode resumir
+pendências; detalhes e refresh são direcionados, sem sondar remoto/Engine para
+todos os projetos a cada navegação. Operações não aplicáveis são estados válidos.
+
+Oferecer ações para revisar configuração técnica, editar parâmetros admitidos,
+consultar trust/regras, atualizar diagnóstico e retomar bootstrap. Usar os mesmos
+adapters de criação/clone, com validação e tratamento de conflitos; o editor
+existente continua disponível para conteúdo autoral. A UI explica o impacto
+de uma alteração de permissão ou configuração sem exigir confirmação adicional
+para ajustes comuns já autorizados. Projeto selecionado é o alvo da gestão;
+abrir/fechar outro projeto não transfere permissões nem altera jobs admitidos.
+
+Para autenticação, mostrar o perfil resolvido pelo owner e o motivo de uma
+incompatibilidade. Seleção excepcional de perfil existente, quando necessária,
+altera somente a referência na policy host por canal local confiável, validando
+owner, revisão e autorização do operador. Não disponibilizar gravação genérica
+de policy host ao modelo ou às rotas HTTP de arquivos do projeto. Se esse canal
+não estiver disponível, indicar a ação host exata; edição da cápsula não supre
+essa autorização. Instalação/rotação de credenciais segue §4.3.
+
+Aplicar o diagnóstico aos projetos vigentes sem rebootstrap obrigatório,
+reescrita em massa ou mudança de keys. Reparos são direcionados aos campos
+necessários; configuração do projeto não é nova allowlist de grant.
 
 ## 5. Etapas de execução
 
@@ -346,6 +452,11 @@ HttpApi público mudar, gerar clientes; não editar diretórios gerados à mão.
 - [ ] Definir defaults de build/VCS, tradução host/OCI, associação MCP e
   compatibilidade de protocolo/policy. Decisões rotineiras cabem à implementação;
   registrar conflito material com a decisão de Bill se algum aparecer.
+- [ ] Fechar schemas versionados de configuração operacional e diagnóstico de
+  §4.7, incluindo precedência, campos técnicos editáveis, CAS e restrições host.
+- [ ] Mapear adapters e permissões de criação/clone/manutenção no placement
+  real do launcher; especificar o canal local confiável para exceções de perfil,
+  sem ampliar implicitamente o acesso HTTP ou o poder da cápsula.
 - [ ] Atualizar ADRs 0007/0054 e contratos afetados antes das mudanças estruturais.
 
 **Saída:** contrato verificável, inventário sanitizado e mapa de migração.
@@ -355,6 +466,8 @@ HttpApi público mudar, gerar clientes; não editar diretórios gerados à mão.
 - [ ] Reusar/extrair a validação leve de Projects, sem duplicar scanner de cápsulas.
 - [ ] Implementar resolvedor host de identidade, placement e perfil efetivo.
 - [ ] Implementar defaults e overrides com precedência única e versionamento.
+- [ ] Compor diagnóstico por operação a partir dos mesmos resolvedores, com
+  aplicabilidade, fontes/revisões, insumos faltantes, permissões e saúde.
 - [ ] Cobrir inclusão dinâmica, remoção, invalidade, divergência de identidade,
   mais projetos que o limite de anúncio e roots host/OCI diferentes.
 
@@ -396,11 +509,50 @@ HttpApi público mudar, gerar clientes; não editar diretórios gerados à mão.
 
 **Saída:** o modelo seleciona o projeto e a operação sem instrução manual de CLI.
 
+### P4a — Integrar configuração operacional a criação e clone
+
+- [ ] Implementar metadados opcionais e adapters validados de atualização,
+  incluindo display name/description, CAS e preservação de conteúdo existente.
+- [ ] Refatorar os percursos de `/project-create` e `/projects-clone` para
+  configurar parâmetros admitidos e retornar o diagnóstico de §4.7, inclusive
+  com bootstrap pulado e Git/perfil/Dockerfile indisponíveis.
+- [ ] Reusar `clone-analyze` e bootstrap sem executar comandos inferidos como
+  checks host, sem copiar credenciais e sem duplicar a autoridade de remoto.
+- [ ] Implementar retomada em cápsula existente após falha/interrupção, sem
+  repetir criação, clone ou efeitos já concluídos.
+- [ ] Atualizar `project-bootstrap`, templates, adapters CLI e superfícies
+  disponíveis no launcher; atualizar skills instaladas pelo caminho suportado.
+
+**Saída:** cadastro válido com resultado operacional verdadeiro e pendências
+acionáveis; configuração opcional ausente não impede concluir o bootstrap.
+
+### P4b — Gerir configuração e capacidades pelo Navigator
+
+- [ ] Implementar visão Capacidades, diagnóstico direcionado/refresh e resumo
+  de pendências para projetos novos e existentes, preservando as vistas atuais.
+- [ ] Oferecer edição estruturada e retomada de configuração pelos mesmos
+  adapters, com validação, CAS e preservação de regras/texto autoral.
+- [ ] Mostrar perfil de identidade resolvido e incompatibilidades. Implementar
+  seleção excepcional de referência host somente pelo canal confiável definido
+  em P0; em clientes sem esse canal, apresentar a ação host necessária.
+- [ ] Validar isolamento do alvo selecionado, permissões de sessão e ausência
+  de poderes host nos campos editáveis da cápsula e rotas de arquivos.
+
+**Saída:** Navigator permite diagnosticar e manter a configuração durante a
+vida do projeto, sem aprovação adicional de grant por projeto.
+
+P4a/P4b são o delta aprovado em 2026-11-07. Reusam P1–P4 e precedem a
+qualificação final P5; evidências anteriores continuam válidas para artefatos
+inalterados, mas não qualificam automaticamente as novas rotas e contratos.
+
 ### P5 — Qualificar em fixtures e preparar migração
 
 - [ ] Executar a matriz da seção 6, com modelo em sessão nova e artefatos identificados.
 - [ ] Produzir dry-run da migração: todos os projetos válidos cobertos, exceções
   explícitas preservadas, configurações ausentes expostas e nenhuma credencial revelada.
+- [ ] Exercitar criação, clone, retomada e gestão pelo Navigator em sessão
+  nova, incluindo projetos existentes, conflitos de edição e owner sem perfil.
+  Comparar diagnóstico, permissões e resultado efetivo das operações autorizadas.
 - [ ] Preparar backup, schema/policy nova, compatibilidade e rollback do par
   executor/agente. Não promover a implantação apenas porque a fixture passou.
 - [ ] Construir candidata com pins suportados e saída exclusiva, registrando
@@ -419,6 +571,9 @@ documental desta tarefa não inclui aplicar a migração à implantação real.
   paths, opt-ins, credenciais e recursos externos. Reiniciar processos necessários.
 - [ ] Conferir Navigator e descoberta no servidor do launcher habitual, em sessão
   nova. Comparar todos os projetos, não apenas Weather.
+- [ ] Conferir a visão Capacidades e o percurso suportado de criação/clone/
+  manutenção no launcher, usando projeto descartável dentro do escopo operacional;
+  preservar configurações dos projetos reais e não repetir seu bootstrap.
 - [ ] Exercitar Notes e outro projeto por pedido autorizado: scan do pin real por
   ID e build/scan em fixture/projeto autorizado; publicação somente em destino
   de teste permitido ou mediante solicitação concreta de publicação.
@@ -441,6 +596,11 @@ documental desta tarefa não inclui aplicar a migração à implantação real.
 | Gestor | Associação projeto/servidor verificada; imagem compartilhada/referenciada protegida; perfil host preservado; ausência de associação não bloqueia build genérico |
 | Persistência | Recibos antigos consultáveis; policy e alvo fixados por pedido; mudanças de configuração não reaproveitam silenciosamente intenção antiga; restart não duplica efeitos |
 | Compatibilidade | Modo legado preservado, pares de versões incompatíveis diagnosticados, migração/rollback sem restaurar efeitos externos nem apagar recibos novos |
+| Criação | Nome informado e interativo; bootstrap pulado; Git ausente/falha/skip; origin e Dockerfile ausentes; cadastro válido sem segunda aprovação; diagnóstico distingue operação não aplicável, configuração ausente e ponte indisponível |
+| Clone | Owner com e sem perfil host; HTTPS aceito para clone mas transporte VCS não suportado diagnosticado; Dockerfile presente/ausente; inferências identificadas; falha de clone mantém contrato de limpeza; falha posterior permite retomada sem novo clone/commit |
+| Configuração | Defaults sem metadados novos; precedência de campos técnicos e exceções host; inputs inválidos, symlink/escape, CAS concorrente, texto/campos autorais preservados; tentativa de inserir credencial, endpoint, mount ou privilégio host recusada |
+| Navigator | Consultar, configurar, retomar e atualizar diagnóstico do alvo selecionado; projetos vigentes sem rebootstrap; deny de sessão mantido; alteração de metadados, origin ou perfil aparece na próxima resolução e segue revalidação de jobs |
+| Fronteira de gestão | Trust da cápsula não concede poder host; associação MCP declarada sem prova não autoriza imagem; referência de perfil só muda por canal host autorizado, sem acesso genérico via HTTP/arquivo de projeto nem exposição de credenciais |
 | Modelo | Pedidos naturais sem citar tools/CLI; descobrir projetos, publicar em destino permitido, construir segundo projeto, escanear pin existente, explicar configuração ausente e recuperar resposta perdida |
 
 Executar testes dos pacotes afetados com Bun suportado pelo checkout e build;
@@ -469,8 +629,10 @@ git diff --check
 ```
 
 Adicionar testes de seleção/derivação e V1/V2 nos diretórios dos pacotes;
-acrescentar os caminhos definitivos ao registro de execução. Se TUI mudar,
-executar seus testes direcionados/typecheck a partir de `packages/tui`. Se
+acrescentar os caminhos definitivos ao registro de execução. Para P4a, estender
+testes existentes de cápsula, registry, clone, CLI Projects e bootstrap nos
+pacotes correspondentes. Para P4b, estender testes de Projects Navigator e
+executar testes direcionados/typecheck a partir de `packages/tui`. Se
 Protocol/Server HttpApi mudar, executar `bun run generate` em `packages/client`
 e verificar consumidores afetados. Estender o harness existente de qualificação
 e registrar seu comando exato após definir as opções novas.
@@ -486,10 +648,15 @@ operacional, não são pré-requisitos para os testes em ambiente descartável.
    fingerprints e referências aos recibos, sem conteúdo de credenciais.
 2. Gerar configuração nova em dry-run a partir do registro real e dos defaults.
    Distinguir grants, parâmetros técnicos e exceções; expor ambiguidades.
+   Incluir diagnóstico dos projetos vigentes; metadados novos são opcionais,
+   sem rebootstrap obrigatório. Inventariar os campos a corrigir, preservar keys,
+   regras e conteúdo autoral e não sobrescrever configurações em massa.
 3. Aplicar a configuração uma vez no deployment autorizado. Inclusões futuras
    de projetos não exigem regeneração de allowlist nem nova aprovação.
 4. Usar troca coordenada de executor/agente e compatibilidade explícita. Guardar
    configuração e binários anteriores; não habilitar parcialmente um protocolo.
+   Incluir versões de schemas da cápsula, adapters e skills; registrar o caminho
+   compatível de leitura/restauração dos metadados novos antes da instalação.
 5. Em falha, restaurar versões/configuração compatíveis e saúde do serviço.
    Manter recibos novos preservados em storage apropriado. Push, imagem criada
    e outros efeitos já concluídos não são desfeitos pela restauração da policy.
@@ -527,6 +694,19 @@ revogação no deployment real; usar fixture e preservar histórico.
 - [ ] C13 — Perfis de autenticação nomeados selecionam uma identidade host por
   owner GitHub ou exceção de projeto, fixam revision nos recibos e rodam sem
   fallback entre contas nem exposição de credenciais.
+- [ ] C14 — `/project-create` e `/projects-clone` configuram os parâmetros
+  admitidos e retornam diagnóstico operacional compartilhado, inclusive sem
+  bootstrap interativo; faltas de Git/remoto/Dockerfile/perfil são explicadas
+  sem segunda aprovação de grant e sem efeitos externos implícitos.
+- [ ] C15 — `/projects-navigator` consulta e mantém capacidades/configuração
+  pelo mesmo contrato, permite retomar bootstrap e trata conflitos de edição;
+  projetos vigentes preservam identidade, conteúdo e restrições sem rebootstrap.
+- [ ] C16 — Metadados técnicos e trust da cápsula não ampliam limites host;
+  perfil e associação MCP exigem validação host, nenhum segredo entra na cápsula
+  ou diagnóstico e gestão de exceções respeita o canal local autorizado.
+- [ ] C17 — Fluxo criar/clonar → diagnosticar → configurar/retomar no Navigator
+  → operar sob autorização passa em fixtures e sessão nova, incluindo owner sem
+  perfil, deny, configuração alterada e preservação de efeitos já concluídos.
 
 Implementação, qualificação e implantação têm estados próprios. Não marcar
 C12 com prova do checkout ou C6 com scan de outra imagem. O incremento só
@@ -539,11 +719,15 @@ registrar implementação/qualificação prontas e implantação pendente.
 | Etapa | Estado | Evidência |
 | --- | --- | --- |
 | Preparação documental | Concluída em 2026-11-06 | Decisão registrada; plano criado e indexado |
+| Revisão de ciclo de vida | Aprovada em 2026-11-07; implementação parcial | Bill aprovou as propostas de configuração operacional em criação/clone e gestão pelo Navigator. §4.7/4.8, P4a/P4b, matriz e C14–C17 incorporam o delta; a ADR 0007 e o bootstrap agora registram/apresentam a leitura de grants. Navigator, adapters estruturados e qualificação seguem pendentes. |
+| P4a — configuração em criação/clone | Parcial em 2026-11-07 | Templates `/project-create` e `/projects-clone` consultam `runtime_capabilities` depois do cadastro mesmo com bootstrap pulado; skill `project-bootstrap` documenta diagnóstico, estados desconhecidos, limites host e retomada sem recriar/clonar. Falta adapter de metadados/diagnóstico estruturado, resultados determinísticos na CLI com bootstrap pulado e qualificação de launcher/sessão nova. |
+| P4b — gestão no Navigator | Pendente | Novo escopo aprovado; implementar visão Capacidades e manutenção estruturada conforme §4.8, antes da qualificação final P5. |
 | P0 — contratos/inventário | Parcial em 2026-11-06; mapa revisto em 2026-11-07 | `$POSITRONIC_PROJECTS=/home/bill`, registry `/home/bill/Projects`, 14 cápsulas válidas. A policy migrada em dry-run deriva 11 grants para remotes `bill-kopp-ai-dev`; há um remoto SSH sob `fabiopolli`, que exige perfil/exceção próprios, e dois projetos sem remote utilizável. Sete projetos têm Dockerfile e `.dockerignore`; sete não têm Dockerfile. `alternative-positronic` mantém exceção estática com `.githooks/pre-push`; os demais elegíveis usam `checks: none` conforme o perfil legado. Bill identificou `bill-kopp-ai-dev` como identidade GitHub padrão. A referência `/home/bill/.ssh/id_ed25519` existe como arquivo ED25519 mode 0600 e `known_hosts` existe mode 0600; nenhum conteúdo privado foi lido. O fingerprint local coincide com uma chave pública do perfil e o handshake SSH somente leitura confirmou `bill-kopp-ai-dev`. No deployment observado, roots host/agent coincidem; translation para roots diferentes e perfil/exceção para `fabiopolli` continuam sem qualificação. |
 | P1 — resolução/grants | Parcial | `ProjectRegistry.owners()` valida a mesma lista do Navigator; alias host deriva do basename normalizado, colisões são omitidas/negadas; discovery aceita `project` + `offset`. Dry-run compara raízes e mostra cobertura 12/14 VCS + 7/14 imagens, com não aplicabilidade explicada. Políticas VCS aceitam perfis host nomeados, seleção por owner, override por projeto e revisão no grant sem fallback entre namespaces. Receitas de imagem agora aceitam tradução de prefixo host/OCI validada, coberta em fixture com roots distintos; o deployment atual continua usando roots iguais. |
 | P2 — VCS | Parcial | `registeredProjects` expande grants por owner válido com remote origin compatível, branches locais e defaults host; recarrega em capabilities e cada admissão. Suítes em fixtures publicam em três remotes bare, incluindo projeto cadastrado após abrir o executor, e cobrem dois perfis para o mesmo owner, override por projeto, owner desconhecido sem fallback e rotação de revisão que invalida job antes do push. A unit ativa aponta para `vcs-policy.json`, mas o arquivo ainda contém apenas dois grants legados (`alternative-positronic` e `weather`) e autenticação SSH direta. A policy dinâmica de perfis ainda não foi aplicada nem provada pelo launcher. |
 | P3 — imagens/scan existente | Parcial | `serverId` opcional e `image_scan` implementados; scan exige associação exata por projeto permitido ou `serverId` explícito + ID da imagem no inventário managed; autorização/remoção recusam scan-only. Receita dinâmica para projeto com Dockerfile e refresh por chamada. Fixture testa scan sem rebuild e rejeição de imagem não associada. O pin atual relido no inventário managed foi `sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`. Uma policy temporária em `/tmp` associou `percival-notes-mcp` a `notes` e emitiu receipt `image_scan` com Trivy 0.76.1, DB v2 atualizado em 2026-11-07, gate LOW/MEDIUM/HIGH/CRITICAL, zero findings e hashes de scan/SBOM. Receipt: `/tmp/positronic-notes-image-scan-qualified-Jcp2o4/receipts/e1f70a7f3d82ab226a8ebd03e4d858bac17bee02e99856cb5f436ba4ac2b3537/receipt.json`. Não alterou a policy ativa nem a imagem; falta repetir pelo launcher após migração. |
 | P4 — superfícies/contexto | Parcial | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. As Global Skills `vcs-publication` e `mcp-docker-workflow` foram atualizadas pelo helper suportado após revisar os diffs; os arquivos instalados coincidem com os templates e mantêm mode 0600. `globalSkillDirectory()` foi corrigido para apontar a `SKILL.md`, permitindo dry-run/aplicação de upgrades. A skill Workshop passou 12 testes/43 expectations e typecheck. |
+| P4a — configuração operacional | Parcial em 2026-11-07 | Templates de create/clone chamam `runtime_capabilities` com projeto e refresh após cadastro, inclusive com bootstrap pulado; resumem grants/permissões sem executar efeitos ou trocar identidade. A skill de bootstrap e seu template canônico descrevem readiness, ausência de grant versus indisponibilidade e retomada. Catálogo regenerado em 26 patches/1307 paths/7273 managed sources. ADR 0007 registra o contrato. Não há ainda schema/adapters de metadados, visão TUI de capacidades, canal de exceção host, nem qualificação em sessão nova/launcher. |
 | P5 — qualificação/migração | Parcial | Suítes direcionadas, typechecks, docs, arquitetura, replay do catálogo, dry-run real sanitizado e receipt isolado `image_scan` do pin Notes passaram (evidência abaixo). O harness de modelo passou em uma candidata limpa anterior, antes deste delta; o build dirty mais recente inclui a tradução de roots, mas ainda não foi requalificado pelo harness. Perfis nomeados são cobertos por fixture, incluindo mudança de revisão durante checks sem efeito remoto; o teste de imagem cobre host/OCI roots diferentes. O fingerprint da chave foi comparado ao perfil público e o handshake SSH confirmou `bill-kopp-ai-dev`. Faltam matriz completa, perfil compatível com o owner `fabiopolli` se houver necessidade de escrita, dry-run/rollback operacional e repetição de Notes no launcher. Nenhuma policy ativa foi alterada. |
 | P6 — implantação | Pendente | Executar somente após P0–P5, candidata limpa, baseline/ownership e disponibilidade operacional conferidos conforme instruções locais |
 

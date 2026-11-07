@@ -12,6 +12,26 @@ parâmetros do perfil host e continuam sujeitos à policy efetiva da sessão.
 Associação a servidor MCP exige prova própria e não deriva da coincidência de
 nomes. Implementação e qualificação: [plano de grants](../plans/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
 
+## Configuração operacional no ciclo de vida — 2026-11-07
+
+Criação e clone mantêm suas fases determinísticas e bootstrap adaptativo. Após
+o cadastro, os fluxos consultam `runtime_capabilities` para apresentar grants
+e permissões efetivas do projeto; um resultado indisponível ou negado significa
+estado desconhecido, não ausência de grant. Git remoto/owner e Dockerfile são
+observações do repositório, enquanto autenticação, limites host e associação a
+servidores MCP permanecem sob autoridade host. A cápsula e seu trust não podem
+alterar essas policies. Diagnóstico não executa push, build, scan, promoção ou
+remoção. Bootstrap interrompido retoma na cápsula existente sem repetir
+criação, clone ou efeitos concluídos.
+
+O Projects Navigator é a superfície aprovada para consultar e manter a
+configuração durante a vida do projeto, incluindo diagnóstico direcionado e
+retomada, sem exigir nova aprovação de grant por projeto. Exceções de perfil
+podem mudar somente por canal local confiável que valide owner e revisão; não
+há escrita genérica de policy host por cápsula ou rota de arquivos. Projetos
+existentes não exigem rebootstrap nem mudança de identidade. A implementação e
+qualificação progressivas estão registradas no [plano de grants](../plans/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
+
 - **Status:** Accepted (F1)
 - **Date:** 2026-09-18
 - **Phase:** F1.1

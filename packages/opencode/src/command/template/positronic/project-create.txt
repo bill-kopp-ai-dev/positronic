@@ -32,6 +32,16 @@ project key, absolute path, `git: true|false`). On failure, surface
 the registry error message verbatim and stop — never proceed to
 Phase B.
 
+After a successful create, call the native `runtime_capabilities` tool with
+`{ project: <returned name>, refresh: true }` and summarize the current VCS and
+image grants plus effective session permissions. Compare them with observed
+Git/Dockerfile facts. A missing remote or Dockerfile is not a creation failure;
+report the operation as not applicable. If the tool is denied or unavailable,
+report readiness as unknown, not as a missing grant. Do not edit host policy,
+select an authentication identity, or run push/build/scan/authorize/remove as
+part of project creation. Perform this diagnostic even when bootstrap is
+skipped; it is read-only and makes no implied changes to the project.
+
 The git init step runs as part of Fase A and is **fail-open**: if
 `git` is missing from `PATH` or any step fails, the project is
 still created and `summary.git` reports `false`. Do not retry, do

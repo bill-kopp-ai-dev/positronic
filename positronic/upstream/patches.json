@@ -8772,7 +8772,7 @@
       "adr": "positronic/docs/decisions/0037-cli-commands.md",
       "kind": "owned",
       "path": "patches/0037-cli-commands-owned.patch",
-      "sha256": "e7865c674248f31b60a23c85a70631f0d6a73cdf54b97afb121106971753b215",
+      "sha256": "5cca101da6a258bc23917b1e0e4b78173ff6b71b01502eba3c7b6333a56573c5",
       "files": [
         {
           "path": "packages/opencode/src/cli/cmd/positronic-dream.ts",
@@ -8891,7 +8891,7 @@
         {
           "path": "packages/opencode/src/command/template/positronic/project-create.txt",
           "status": "A",
-          "sha256": "84dc90588565de85ecebff656eacb36d80d5a3bba360820f1e9bca27e8218c0c",
+          "sha256": "ed59d5bfb4f0a4004f5f123ed781c5951d7d6a089b7ce2e2dba2465a51a005eb",
           "mode": "100644"
         },
         {
@@ -8909,7 +8909,7 @@
         {
           "path": "packages/opencode/src/command/template/positronic/projects-clone.txt",
           "status": "A",
-          "sha256": "8d85b71fcfe3e65a738dce9a31b1feb9a3059e92ff704d110df79c4ae20bc2ad",
+          "sha256": "969c56093ccab66b8fe93b51d7865bdc03441167740d908afa8ce24fd83075c6",
           "mode": "100644"
         },
         {
@@ -12153,7 +12153,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "owned",
       "path": "patches/0045-documentation-assets-owned.patch",
-      "sha256": "a131f42622aedc328bf072a229c21da98424526c8cb77d41469fb16bd1063b83",
+      "sha256": "255a623c8d5969f5d0ce030745ad5ba558611c9fb85d34bb7aaf94d2d6f90fd6",
       "files": [
         {
           "path": "packages/positronic-global-agent/README.md",
@@ -12254,7 +12254,7 @@
         {
           "path": "packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md",
           "status": "A",
-          "sha256": "58ac44752426d223a2888a189656b5585ae956c10900b7371f05cf4de1630d7e",
+          "sha256": "5195a6dc5af1771c5a7b4abe2972e130292d5118241a77877962487d4da42f61",
           "mode": "100644"
         },
         {

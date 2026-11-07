@@ -27,6 +27,7 @@ in this order: the absolute path in `$POSITRONIC_CLI`, then `positronic` from
 | `experimental.positronic.project.info` | `projects info <keyOrName> --format json` | Resolve `<projectRoot>` and current summary. |
 | `experimental.positronic.project.create` | `projects create <name> ... --format json` | Create a fresh project capsule. |
 | `experimental.positronic.project.clone.analyze` | `projects clone-analyze <keyOrName> --format json` | Read-only introspection of a freshly cloned tree (used only on `/projects-clone`). |
+| `runtime_capabilities` | native runtime tool | Read the host's current VCS and image grants and effective session permissions for one registered project. |
 | `experimental.positronic.project.instructions.update` | `projects update-instructions <keyOrName> --file <path>` | Rewrite `PROJECT.md` atomically. |
 | `experimental.positronic.project.policy.update` | `projects update-policy <keyOrName> --file <path>` | Validate and rewrite `policy.json`. |
 | `experimental.positronic.project.git.init` | `projects git-init <keyOrName> ...` | Idempotent `.git/` initialization. |
@@ -142,6 +143,31 @@ Only invoke the analyzer after `/projects-clone`; never invoke the
 analyzer on a `/project-create` flow, and never depend on it (analysis is a
 hint, not a contract; if it returns empty or fails, fall back to asking the
 operator the same questions you would in a non-cloned bootstrap).
+
+## Operational readiness
+
+After resolving or creating the project, call `runtime_capabilities` with
+`{ project: <project name>, refresh: true }` when the native tool is available.
+Do this for both create and clone, even when `--skip-bootstrap` skips the
+conversation. Summarize the returned VCS repositories/refs, image recipes, and
+effective permission states. This is the authoritative current grant view; do
+not infer grants from `PROJECT.md`, the clone URL, GitHub owner, or trust.
+
+Compare those grants with observed project facts from `projects info`,
+`clone-analyze` (clone only), and read-only repository inspection. Explain
+which operations are ready, not applicable (for example, no remote or no
+Dockerfile), or missing an input/profile. A grant announcement does not prove
+remote authentication, Docker Engine health, or permission for the current
+session. If the runtime tool is denied or unavailable, report readiness as
+unknown and give the operator the exact limitation; do not treat that as a
+missing grant.
+
+Never change host VCS/image policy, choose a different authentication identity,
+push, build, scan, authorize, promote, or remove resources during bootstrap.
+Do not turn inferred verification commands into host checks. Persist only
+confirmed project content through the existing adapters. If bootstrap is
+interrupted, resume against the existing capsule and refresh the diagnostic;
+never recreate or reclone to resume it.
 
 ## Conversation contract
 

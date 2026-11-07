@@ -69,6 +69,17 @@ was supplied, then call `projects clone-analyze <name> --format json`
 and include `defaultBranch`, `headCommit` short SHA, `inferredStack[]`,
 `inferredVerify[]`, `hasGitignore`, `hasReadme`, and `hasLicense`.
 
+After a successful clone, call the native `runtime_capabilities` tool with
+`{ project: <returned name>, refresh: true }` and summarize the current VCS and
+image grants plus effective session permissions. Compare these with the
+observed origin/owner, branch, and Dockerfile. A clone whose owner has no
+compatible host identity remains cloned and usable for other applicable
+operations; explain the VCS limitation without falling back to another
+identity. A missing Dockerfile makes image build/scan not applicable. A denied
+or unavailable diagnostic means readiness is unknown, not that the host grant
+is absent. Perform this diagnostic even when bootstrap is skipped. Never edit
+host policy or run push/build/scan/authorize/remove as part of cloning.
+
 On failure, surface the `ProjectCloneError` / `ProjectRegistryError`
 message verbatim and **stop** — never proceed to Phase B on a
 failed clone. Common failure modes:
