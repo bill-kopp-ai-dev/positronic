@@ -53,7 +53,7 @@ nativos ou versões no build ampliaria a fronteira sem necessidade.
 
 ## References
 
-- [Plano e evidências de execução](../plans/POSITRONIC_CAPABILITY_TUI_PROJECT_INDICATOR_PLAN.md)
+- [Plano e evidências de execução](../plans/closed/POSITRONIC_CAPABILITY_TUI_PROJECT_INDICATOR_PLAN.md)
 - [ADR 0040](./0040-tui-capabilities.md)
 - [ADR 0041](./0041-branding.md)
 
@@ -61,10 +61,16 @@ nativos ou versões no build ampliaria a fronteira sem necessidade.
 
 Implementação autorizada entregue com 60 testes selecionados e typecheck
 aprovados; catálogo verificado e reproduzido sem conflitos. Evidências no
-[relatório](../reports/POSITRONIC_TUI_PROJECT_INDICATOR_2026-10-22.md).
+[relatório](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/d63d22c515ca4527c25115841981fd2a87d3db8c/positronic/docs/reports/POSITRONIC_TUI_PROJECT_INDICATOR_2026-10-22.md).
 
-O aceite humano de §6.3 do plano fica pendente por aplicação da ADR 0047:
+Em 2026-10-22, o aceite humano de §6.3 do plano ficou pendente por aplicação da ADR 0047:
 validar terminal real, temas e seleção mutável exigiria ambiente de ensaio
 adicional ou intervenção no runtime/HOME do operador. O harness existente
 cobriu layout e interações sem essas mutações. Não se declara cobertura
 manual, contraste certificado ou convergência de fechamento entre processos.
+
+## Aceite visual — 2026-11-08
+
+Bill confirmou as verificações manuais realizadas anteriormente e o fechamento
+do plano. O [registro do aceite](../plans/closed/POSITRONIC_CAPABILITY_TUI_PROJECT_INDICATOR_PLAN.md#112-aceite-e-encerramento--2026-11-08)
+preserva os limites das informações disponíveis.

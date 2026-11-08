@@ -1,12 +1,12 @@
 # TUI — projeto ativo e identidade `<positronic>` nas telas Home e Chat
 
-- **Status:** implementado, verificado e instalado no runtime nativo em 2026-10-22; Home conferida em PTY real, matriz visual do operador pendente.
-- **Evidência:** [relatório de execução](../reports/POSITRONIC_TUI_PROJECT_INDICATOR_2026-10-22.md) e [ADR 0049](../decisions/0049-tui-project-indicator.md).
+- **Status:** concluído e arquivado em 2026-11-08; aceite visual confirmado pelo operador após verificações manuais anteriores.
+- **Evidência:** [relatório de execução](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/d63d22c515ca4527c25115841981fd2a87d3db8c/positronic/docs/reports/POSITRONIC_TUI_PROJECT_INDICATOR_2026-10-22.md) e [ADR 0049](../../decisions/0049-tui-project-indicator.md).
 - **Data:** 2026-10-22
 - **Fase:** F3.x (superfícies de operador já entregues) — manutenção visual
 - **Capability:** `experimental.positronic.project.opened` (consulta existente) — sem capability nova
 - **Origem:** capturas do operador em 2026-10-22 (Home, `/projects-navigator`, chat e rodapé da sidebar)
-- **Base:** [contrato de projects](../capabilities/project.md), ADRs [0007](../decisions/0007-projects-registry.md) §6, [0040](../decisions/0040-tui-capabilities.md), [0041](../decisions/0041-branding.md), [0043](../decisions/0043-core-boundary.md), [0047](../decisions/0047-abandon-rule.md)
+- **Base:** [contrato de projects](../../capabilities/project.md), ADRs [0007](../../decisions/0007-projects-registry.md) §6, [0040](../../decisions/0040-tui-capabilities.md), [0041](../../decisions/0041-branding.md), [0043](../../decisions/0043-core-boundary.md), [0047](../../decisions/0047-abandon-rule.md)
 - **Decisões do operador registradas na elaboração:** indicador na Home e no Chat; em divergência entre projeto ativo e diretório da sessão, mostrar **somente o projeto ativo**; versão no rodapé do chat mostra **somente `major.minor.patch`**; ADR e regeneração do catálogo fazem parte da entrega.
 
 ## 1. Contexto e objetivo
@@ -550,7 +550,7 @@ GET já possui. Rollback não reverte escolhas feitas pelo operador no Navigator
 - `verify` aprovado; replay em `/tmp/positronic-project-indicator-replay`
   aprovado em 4,995 s, sem conflitos ou ajustes. Catálogo SHA-256
   `68f48da4bf6b9f9331eec7cb4a57748ada6c8e1a0d428c89c3a2937ac104c80a`.
-  O [recibo persistido](../reports/POSITRONIC_TUI_PROJECT_INDICATOR_REPLAY_2026-10-22.json)
+  O [recibo persistido](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/d63d22c515ca4527c25115841981fd2a87d3db8c/positronic/docs/reports/POSITRONIC_TUI_PROJECT_INDICATOR_REPLAY_2026-10-22.json)
   identifica a revisão reproduzida; o HEAD de base é
   `5692b65f201148f55aad079ed22ce498c92851ba` com o diff da implementação.
 - Aceite visual humano de §6.3 **pendente**, registrado na ADR 0049 conforme
@@ -560,7 +560,7 @@ GET já possui. Rollback não reverte escolhas feitas pelo operador no Navigator
   escuras não certificam contraste no terminal real.
 - Checklist de §7 atendido, incluindo o registro explícito do aceite visual
   pendente; isso não equivale à aprovação humana de §6.3. Detalhes e limites
-  no [relatório](../reports/POSITRONIC_TUI_PROJECT_INDICATOR_2026-10-22.md).
+  no [relatório](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/d63d22c515ca4527c25115841981fd2a87d3db8c/positronic/docs/reports/POSITRONIC_TUI_PROJECT_INDICATOR_2026-10-22.md).
 
 ### 11.1 Instalação nativa após retorno do operador
 
@@ -573,6 +573,16 @@ seis MCPs reconectados. Home conferida pelo próprio launcher em PTY 80×24,
 com projeto `cevap-unesp`, caminho, MCPs e wordmark novos; saída sem prompt
 nem mutação de projetos. Isso complementa a etapa inicial limitada ao harness.
 
-[Adendo e recibos de instalação](../reports/POSITRONIC_TUI_PROJECT_INDICATOR_2026-10-22.md#adendo--instalação-nativa-após-as-capturas-do-operador).
-A matriz visual humana completa continua pendente. TUI já aberta requer
+[Adendo e recibos de instalação](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/d63d22c515ca4527c25115841981fd2a87d3db8c/positronic/docs/reports/POSITRONIC_TUI_PROJECT_INDICATOR_2026-10-22.md#adendo--instalação-nativa-após-as-capturas-do-operador).
+À época, a matriz visual humana completa continuava pendente. TUI já aberta requer
 fechamento e nova invocação de `positronic` para carregar o binário atualizado.
+
+### 11.2 Aceite e encerramento — 2026-11-08
+
+Bill informou que realizou, alguns dias antes deste registro, as verificações
+manuais da matriz visual em TUI real e determinou o fechamento do plano. O
+aceite abrange Home e Chat, abertura e fechamento pelo Navigator, larguras
+de terminal, sidebar e temas claro e escuro. A data exata, o build, o endpoint
+e o HOME usados nessa conferência não foram informados. O relato do operador
+é a evidência do aceite; o PTY de 2026-10-22 continua sendo uma verificação
+separada e limitada. O plano está concluído e arquivado.
