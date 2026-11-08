@@ -1,8 +1,8 @@
 # Issue 0023 — Ciclo de vida da prova F4.0.2 e divergência de inputs
 
-> **Arquivada em 2026-10-25:** resolução de 22/10 preservada. Boot MCP e
-> reconciliação/complemento humano W.b da 0015 seguem exclusivamente no
-> [plano consolidado](../../plans/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md).
+> **Arquivada em 2026-10-25:** resolução de 22/10 preservada. O [plano consolidado](../../plans/closed/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md)
+> foi encerrado em 2026-11-08 como substituído pela operação Docker; W.b
+> humano 4/4 permanece sem comprovação.
 
 | Campo | Valor |
 | --- | --- |
@@ -10,7 +10,7 @@
 | Aberta em / revisão | 2026-10-22 |
 | Componentes | Helper, bundle e pause/resume da prova, unit de sistema e runbook F4.0 |
 | Plano / decisão / evidência | [Plano aprovado](../../plans/closed/POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md), [ADR 0048](../../decisions/0048-proof-lifecycle.md), [relatório](../../reports/POSITRONIC_ISSUE_0023_2026-10-22.md) |
-| Relação | [0015](../0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md): boot com MCP e W.b continuam como aceites próprios |
+| Relação | [0015](./0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md): encerrada com limites registrados; W.b segue em F5.0 |
 
 ## Diagnóstico corrigido — 2026-10-22
 

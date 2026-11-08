@@ -1,19 +1,29 @@
 # Plano consolidado — Aceite operacional do broker nativo e MCP
 
+> **Encerramento — 2026-11-08:** Bill decidiu encerrar este plano como
+> substituído pela operação Docker. A [migração local](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md)
+> documenta boot real, agente e executor ativos e seis MCPs prontos, além de
+> handshake, descoberta e chamadas diagnósticas em ensaio isolado da imagem.
+> N2–N4 não foram executados neste plano; a prova Docker não é prova de boot
+> nativo nem de W.b humano 4/4. O aceite herdado F3.0.1 continua em F5.0.
+> A [issue 0015](../../issues/closed/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md)
+> foi encerrada com este limite. As etapas abaixo são histórico, não pendências
+> operacionais ativas deste plano.
+
 > Atualização de 2026-11-02: a remediação corrente e suas decisões/evidências
-> são mantidas no [Stage-2 S2-AP](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
+> são mantidas no [Stage-2 S2-AP](../../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 > Docker Hub foi adiado; supervisor separado não bloqueia esta fase. Os aceites
 > históricos deste documento não qualificam o novo artefato nem autorizam deploy
 > ou reboot. N2 e demais operações nativas mantêm seu escopo próprio.
 
 
 - **Data:** 2026-10-25.
-- **Status:** planejado; consolidação documental concluída, execução operacional pendente.
-- **Origem:** issues [0015](../issues/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md), [0023](../issues/closed/0023-f402-cancelled-by-input-drift-and-reboot.md), [0024](../issues/closed/0024-tui-route-tests-missing-plugin-lifecycle.md) e [0025](../issues/closed/0025-file-lock-pid-recycle-false-live-owner.md).
+- **Status:** encerrado em 2026-11-08 como substituído pela operação Docker, por decisão de Bill; N2–N4 nativos não foram executados por este plano.
+- **Origem:** issues [0015](../../issues/closed/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md), [0023](../../issues/closed/0023-f402-cancelled-by-input-drift-and-reboot.md), [0024](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/d63d22c515ca4527c25115841981fd2a87d3db8c/positronic/docs/issues/closed/0024-tui-route-tests-missing-plugin-lifecycle.md) e [0025](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/d63d22c515ca4527c25115841981fd2a87d3db8c/positronic/docs/issues/closed/0025-file-lock-pid-recycle-false-live-owner.md).
 - **Responsáveis:** agente prepara/reconcilia evidências; operador coordena a janela de boot e fornece o aceite humano TUI.
 - **Escopo:** pendências das issues que estavam fora de `issues/closed/`. Os registros já arquivados continuam históricos, com seus encaminhamentos vigentes.
 - **Ambiente de execução:** instalação local existente. Provisionamento, deploy e testes do agente em VPS estão excluídos das etapas, dependências e critérios de conclusão deste plano.
-- **Substitui:** acompanhamento residual do [plano 0015](./closed/POSITRONIC_ISSUE_0015_BROKER_BOOT_AND_MCP_LIFECYCLE_PLAN.md) e etapa 6 do [plano 0023](./closed/POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md). Preserva suas implementações e evidências.
+- **Substitui:** acompanhamento residual do [plano 0015](POSITRONIC_ISSUE_0015_BROKER_BOOT_AND_MCP_LIFECYCLE_PLAN.md) e etapa 6 do [plano 0023](POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md). Preserva suas implementações e evidências.
 
 ## 1. Análise e destino das atividades
 
@@ -24,21 +34,21 @@ trilha de implementação repetiria trabalho concluído.
 
 | Origem / atividade | Relação identificada | Destino e estado em 25/10 |
 | --- | --- | --- |
-| 0015 I15.0–I15.3: ownership, cleanup, recuperação e fixtures MCP | Base compartilhada pelas verificações de boot e TUI | Entregue segundo o [relatório 0015](../reports/POSITRONIC_ISSUE_0015_2026-10-20.md); reusar, sem implementar novamente |
+| 0015 I15.0–I15.3: ownership, cleanup, recuperação e fixtures MCP | Base compartilhada pelas verificações de boot e TUI | Entregue segundo o [relatório 0015](../../reports/POSITRONIC_ISSUE_0015_2026-10-20.md); reusar, sem implementar novamente |
 | 0015 I15.4/I15.6 e checklist: boot nativo sem login, com MCP | Mesmo aceite repetido na etapa 6 da 0023 | Uma execução e um recibo em N3; antecedidos por N1/N2 |
 | 0015 I15.3/I15.6 e 0023 etapa 6: percurso humano W.b | Redundância de acompanhamento e conflito entre relatórios | Reconciliar em N1; executar em N4 somente os critérios humanos que continuarem sem comprovação |
 | 0015 I15.5: Compose e core OCI | Complementar, mas não demonstra invocação MCP nativa | Evidência histórica preservada; instalação/distribuição em F5.0 e executor MCP OCI em F6.0 |
-| 0023 etapas 1–5: auditoria P1–P7, estados, bundle selado, upgrade e devolução | Pré-requisito de exclusividade; já concluído | Arquivar plano e issue; [relatório 0023](../reports/POSITRONIC_ISSUE_0023_2026-10-22.md) e ADR 0048 são a base de N2 |
+| 0023 etapas 1–5: auditoria P1–P7, estados, bundle selado, upgrade e devolução | Pré-requisito de exclusividade; já concluído | Arquivar plano e issue; [relatório 0023](../../reports/POSITRONIC_ISSUE_0023_2026-10-22.md) e ADR 0048 são a base de N2 |
 | 0024: fixture compartilhada de `TuiPluginApi.lifecycle` e sete arquivos de rota | Correção de testes complementar ao aceite TUI; não é o aceite humano | Resolvida; arquivar issue e reusar sua cobertura se houver mudança nos testes/rotas |
-| 0025: identidade `boot`/`start` de FileLock e installer, regressões, build e instalação | Corrige um bloqueador de boot da mesma autoridade da 0015 | Resolvida e implantada segundo o [relatório 0025](../reports/POSITRONIC_ISSUE_0025_2026-10-23.md); conferir release em N2 e comportamento no boot em N3 |
-| 0025: diagnóstico de lock órfão em `doctor` | Complementar à operação; já pertence a F5.F5 | Encaminhamento explícito a [F5.F5](./POSITRONIC_F5_0_EXECUTION_PLAN.md#f5f5--operações-doctor-backuprestore-audit); não bloqueia a resolução da 0025 nem exige outra implementação neste plano |
+| 0025: identidade `boot`/`start` de FileLock e installer, regressões, build e instalação | Corrige um bloqueador de boot da mesma autoridade da 0015 | Resolvida e implantada segundo o [relatório 0025](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/d63d22c515ca4527c25115841981fd2a87d3db8c/positronic/docs/reports/POSITRONIC_ISSUE_0025_2026-10-23.md); conferir release em N2 e comportamento no boot em N3 |
+| 0025: diagnóstico de lock órfão em `doctor` | Complementar à operação; já pertence a F5.F5 | Encaminhamento explícito a [F5.F5](../POSITRONIC_F5_0_EXECUTION_PLAN.md#f5f5--operações-doctor-backuprestore-audit); não bloqueia a resolução da 0025 nem exige outra implementação neste plano |
 
 ### Conflito de evidências W.b
 
-O [runbook, §12](./closed/POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md#12-fechamento-do-runbook-2026-10-20-atualizado-2026-10-21-utc)
-e o [smoke F3.0.1, §4](../reports/POSITRONIC_F3_MCP_SMOKE_2026-10-20.md#4-critério-de-aceite-f301)
+O [runbook, §12](POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md#12-fechamento-do-runbook-2026-10-20-atualizado-2026-10-21-utc)
+e o [smoke F3.0.1, §4](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/d63d22c515ca4527c25115841981fd2a87d3db8c/positronic/docs/reports/POSITRONIC_F3_MCP_SMOKE_2026-10-20.md#4-critério-de-aceite-f301)
 declaram aprovação W.b em 4/4 após a remediação de `notes`. Entretanto,
-o [relatório 0017, limites restantes](../reports/POSITRONIC_ISSUE_0017_2026-10-20.md#limites-restantes)
+o [relatório 0017, limites restantes](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/d63d22c515ca4527c25115841981fd2a87d3db8c/positronic/docs/reports/POSITRONIC_ISSUE_0017_2026-10-20.md#limites-restantes)
 descreve a quarta chamada como probe gerenciada direta e ressalva que ela
 não concede aceite humano TUI. Os registros 0015 e 0023 continuam tratando
 W.b como pendente. Além disso, o smoke conserva trechos antigos de 3/4.
@@ -49,6 +59,32 @@ execução. Uma chamada direta bem-sucedida comprova MCP, mas não demonstra
 por si só o percurso humano. Preservar as dispensas D1–D6 e seu alcance
 histórico; install/delete cancelados por D1 não viram tarefas na HOME real.
 
+### Reconciliação parcial N1 — 2026-11-08
+
+O recibo privado citado no runbook está acessível: contém 48 eventos de
+2026-10-20T17:53:23Z a 23:01:55Z, incluindo configuração, transições e
+chamadas permitidas e bem-sucedidas. Ele não identifica a modalidade humana
+da interação. O arquivo consultado não contém a chamada posterior de Notes;
+seu conteúdo privado não é reproduzido aqui.
+
+| Critério | Evidência e limite |
+| --- | --- |
+| Allowlist e configuração | O runbook e o relatório histórico descrevem a revisão e a configuração; o recibo contém quatro configurações comitadas, sem atestado humano individual. |
+| Global ↔ Local e estado final | O recibo contém 12 transições comitadas; o relatório histórico descreve retorno ao escopo Global. Os eventos, isoladamente, não comprovam a interação humana nem o estado atual. |
+| Chamadas seguras | O recibo registra sucesso de AgentMail, Khan e Deep Research em 20/10. O relatório 0017 registra Notes em probe gerenciada em 21/10, na release `0.1.0-native.2546acbe5ea7.dirty.dbc585d12abf`, não em um novo percurso humano TUI. Assim, 4/4 chamadas técnicas e 3/4 chamadas no smoke histórico não são resultados equivalentes de aceite humano. |
+| Attach | O [relatório 0015](../../reports/POSITRONIC_ISSUE_0015_2026-10-20.md) registra attach técnico em PTY; não comprova revisão humana da allowlist ou W.b. |
+| Exclusão/install e preservação | D1 cancelou a exclusão na HOME real; não inferir sua execução. A preservação descrita no runbook é histórica. |
+
+Os relatórios de smoke e 0017 não estão no checkout atual. A issue 0015
+também estava ausente quando esta análise começou e foi recuperada do histórico
+Git para encerramento. As versões anteriores à remoção, em `0abfb28ec8^`,
+foram consultadas para esta reconciliação.
+O relato do runbook de 4/4 não elimina a ressalva explícita do relatório 0017.
+Sem outro atestado verificável, permanece sem comprovação a chamada humana
+de Notes e a associação individual dos demais critérios ao operador. O aceite
+de boot nativo e a escolha entre executá-lo ou encerrar o escopo como
+substituído pela implantação Docker são questões separadas.
+
 ## 2. Dependências e limites
 
 Sequência: **N1 reconciliar evidências → N2 preparar baseline → N3 observar
@@ -56,11 +92,11 @@ boot nativo → N4 completar aceite humano, se necessário → N5 encerrar**.
 N1 pode reconhecer evidência humana suficiente e dispensar repetição em N4;
 isso não dispensa o boot nativo com MCP de N3.
 
-Valem [ADR 0003](../decisions/0003-server-mode.md),
-[ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md),
-[ADR 0046](../decisions/0046-mcp-execution-ownership.md),
-[ADR 0048](../decisions/0048-proof-lifecycle.md) e
-[ADR 0051](../decisions/0051-file-lock-process-identity.md).
+Valem [ADR 0003](../../decisions/0003-server-mode.md),
+[ADR 0004-ter](../../decisions/0004-ter-mcp-local-broker.md),
+[ADR 0046](../../decisions/0046-mcp-execution-ownership.md),
+[ADR 0048](../../decisions/0048-proof-lifecycle.md) e
+[ADR 0051](../../decisions/0051-file-lock-process-identity.md).
 `opencode serve` permanece a única autoridade da HOME; identidade de processo
 e domínio de exclusão continuam compartilhados entre FileLock e consumidores.
 
@@ -180,7 +216,7 @@ Fontes incorporadas exigem fluxo auditado `positronic-fork.py`, ADR da família
 e catálogo. Alterações públicas de Protocol/HttpApi exigem geração em
 `packages/client`. Mudança nativa só chega à instalação por build novo com o
 Bun fixado pelo script (atualmente 1.4.2), diretório único fora do checkout,
-installer e reinício conforme o [AGENTS.md da raiz](../../../AGENTS.md).
+installer e reinício conforme o [AGENTS.md da raiz](../../../../AGENTS.md).
 
 Interromper o aceite em caso de dupla autoridade, ownership ambíguo, perda de
 conectividade ou alteração inesperada de configuração/dados. Preservar recibos;
@@ -199,3 +235,21 @@ registra resoluções anteriores; não concede estes aceites pendentes.
 | --- | --- |
 | 2026-10-25 | Consolidação documental; redundâncias e conflito W.b identificados, sequência N1–N5 definida, encaminhamentos F5/F6 preservados. Sem execução operacional ou novo aceite. |
 | 2026-10-25 | Escopo de curto/médio prazo explicitamente local, sem atividades ou aceites de deploy/testes do agente em VPS. |
+
+## 6. Decisão e encerramento — 2026-11-08
+
+Bill decidiu: “encerrá-lo como substituído pela operação Docker”. A implantação
+local de 2026-11-05 é a autoridade operacional: após reboot real, as units do
+agente e executor iniciaram, os seis MCPs habilitados ficaram prontos, e Bill
+confirmou a abertura habitual da TUI. O ensaio isolado da mesma imagem registrou
+initialize, tools/list e chamadas diagnósticas dos seis MCPs. Fontes e limites
+constam do [plano de migração](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+
+N1 foi reconciliado na seção 1 com as evidências acessíveis; não foi localizado
+atestado humano que transforme a probe Notes em chamada TUI. N2, N3 e N4
+originais deixam de ser critérios deste plano por mudança expressa de escopo,
+sem serem declarados executados. N5 consiste neste registro, no encerramento
+da issue 0015 e na atualização das referências. F5.0 continua acompanhando o
+aceite herdado F3.0.1 e seus demais critérios; não há novo aceite humano W.b
+ou qualificação de boot nativo aqui. Nenhuma troca de autoridade ou reboot
+foi realizada para este encerramento documental.

@@ -1,7 +1,7 @@
 # Issue 0023 — Análise e plano para o ciclo de vida da prova F4.0.2
 
 > **Arquivado em 2026-10-25:** etapas 1–5 concluídas em 22/10 e issue resolvida.
-> A etapa 6 passa ao [plano consolidado de aceite nativo/MCP](../POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md),
+> A etapa 6 passa ao [plano consolidado de aceite nativo/MCP](./POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md),
 > incluindo reconciliação da evidência W.b antes de qualquer repetição.
 > O conteúdo abaixo preserva o plano e a execução históricos; não há nova
 > prova F4.0 autorizada ou necessária por esta consolidação.
@@ -211,4 +211,4 @@ installer F5.0 ou do executor MCP F6.0.
 - [Relatório histórico](../../reports/POSITRONIC_F40_2026-10-21.md).
 - [Runbook e recuperação](../../guides/f40-core-host-proof.md).
 - [ADR 0046](../../decisions/0046-mcp-execution-ownership.md).
-- [Issue 0015](../../issues/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md).
+- [Issue 0015](../../issues/closed/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md).

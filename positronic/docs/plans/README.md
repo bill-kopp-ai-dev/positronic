@@ -13,13 +13,13 @@
 | [POSITRONIC_F5_0_EXECUTION_PLAN.md](./POSITRONIC_F5_0_EXECUTION_PLAN.md) | novo em 19/10/2026 como F4; renumerado para F5.0 em 21/10/2026; absorve release pipeline (F3.3), boot (F3.2), install/upgrade (F3.C), operação (F3.7), remoto (F3.5) e doc site (F3.6) | F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação |
 | [POSITRONIC_F6_0_EXECUTION_PLAN.md](./POSITRONIC_F6_0_EXECUTION_PLAN.md) | novo em 19/10/2026 como F5; renumerado para F6.0 em 21/10/2026; absorve MCP App Store aberta (F3.D); referência arquivada em [closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | F6.0 — MCP App Store aberta |
 | [POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | histórico; substituído pela capability MCP com broker Positronic e pelo F6.0 atual | arquivado |
-| [POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md](./POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md) | novo em 25/10/2026; consolida pendências das issues 0015/0023 e reusa as correções 0024/0025; N1 reconcilia conflito W.b, N2–N5 ordenam baseline, boot nativo, complemento humano e fechamento | Aceite operacional nativo/MCP |
+| [POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md](./closed/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md) | encerrado em 2026-11-08 como substituído pela operação Docker; limites da prova nativa e de W.b preservados | Aceite operacional nativo/MCP |
 | [POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md](./closed/POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md) | arquivado em 25/10/2026; issue resolvida em 22/10, etapas 1–5 concluídas; etapa 6 absorvida pelo plano consolidado | Manutenção F4.0 — histórico |
 
 Reorganização das issues em 25/10/2026: ver [índice de issues](../issues/)
 e a matriz de atividades do plano consolidado. As issues resolvidas 0023,
-0024 e 0025 foram arquivadas; 0015 permanece em validação. Nenhum gate
-operacional foi fechado nesta revisão.
+0024 e 0025 foram arquivadas. Em 2026-11-08, a 0015 foi encerrada
+com os limites registrados no plano consolidado arquivado.
 
 Escopo de execução revisto em 25/10/2026: o plano consolidado e os planos
 F5.0/F6.0 usam CI, fixtures e hosts locais. Provisionamento, deploy e testes

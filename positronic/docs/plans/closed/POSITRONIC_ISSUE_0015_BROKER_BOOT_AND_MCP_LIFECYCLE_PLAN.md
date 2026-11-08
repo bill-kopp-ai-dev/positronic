@@ -3,13 +3,14 @@
 > **Acompanhamento substituído em 2026-10-25:** este plano já arquivado preserva
 > implementação, desenho e evidências de 20/10, inclusive a numeração de fases
 > usada à época. Boot nativo com MCP e reconciliação/complemento humano W.b
-> passam ao [plano consolidado](../POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md).
-> A [issue 0015](../../issues/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md)
-> continua aberta; os checklists históricos abaixo não constituem outra fila.
+> passam ao [plano consolidado](./POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md).
+> A [issue 0015](../../issues/closed/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md)
+> foi encerrada em 2026-11-08 após a substituição do aceite nativo pela
+> operação Docker; os checklists abaixo são históricos.
 
-- **Status:** implementado e implantado como ponte nativa; stop/start, crash/recovery e attach aprovados no host. Reboot real e gate humano W.b pendentes. Ver [relatório de execução](../reports/POSITRONIC_ISSUE_0015_2026-10-20.md).
+- **Status:** implementado e implantado como ponte nativa; stop/start, crash/recovery e attach aprovados no host. Reboot real e gate humano W.b pendentes. Ver [relatório de execução](../../reports/POSITRONIC_ISSUE_0015_2026-10-20.md).
 - **Data:** 2026-10-20.
-- **Issue:** [0015 — broker ausente no boot e containers Percival avulsos](../issues/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md).
+- **Issue:** [0015 — broker ausente no boot e containers Percival avulsos](../../issues/closed/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md).
 - **Base investigada:** `8d2955ff15a94fbca1a50c6783e685c98c4e4072`, branch de produto `main`, checkout inicialmente limpo.
 - **Fases:** correção de lifecycle/fixtures em F3; boot/distribuição em F4.F3; transporte MCP do core OCI continua em F5.
 - **Autorização:** investigação inicial limitada ao plano; em seguida o operador pediu executar o plano. ADR 0046 aceita, instalação opt-in autorizada nesta sessão. Reboot real requer janela coordenada por afetar outros produtos. Nenhuma migração de HOME foi autorizada ou executada.

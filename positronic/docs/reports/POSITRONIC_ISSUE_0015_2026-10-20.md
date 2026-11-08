@@ -1,5 +1,7 @@
 # Issue 0015 — execução e validação
 
+> **Atualização de 2026-11-08:** a issue foi [encerrada](../issues/closed/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md) após a decisão de substituir o aceite nativo pela operação Docker. O [plano arquivado](../plans/closed/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md) registra o escopo e os limites; o texto abaixo preserva o estado de 2026-10-20.
+
 - **Data:** 2026-10-20 UTC.
 - **Base:** `8d2955ff15a94fbca1a50c6783e685c98c4e4072`, produto `main`.
 - **Estado:** correções implementadas e implantadas; stop/start, crash/recovery e attach aprovados no host. Reboot real

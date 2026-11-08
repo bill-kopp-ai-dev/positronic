@@ -1259,9 +1259,11 @@ resumo abaixo é o **aceite global de release** que combina as sete.
 
 - [ ] **F3.0.1 / R9 — MCP:** fixture sem credenciais, TUI dos quatro servidores,
       allowlists revisadas e `TEST-GUIDE.md` com evidências sanitizadas.
-      Reconciliar a evidência W.b pelo [plano consolidado nativo/MCP](./POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md),
-      N1/N4, antes de repetir o percurso. O aceite de boot nativo da 0015
-      fica em N3; não substitui gates de CI, distribuição ou installer.
+      A [reconciliação W.b](./closed/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md)
+      distingue as três chamadas do smoke da probe direta de Notes; o aceite
+      humano 4/4 permanece sem comprovação. O plano nativo foi substituído
+      pela operação Docker; seus testes não qualificam boot nativo, CI,
+      distribuição ou installer.
 - [ ] **F3.0.2 / R10 — Schedules:** corrida integrada, relatório e três planos
       de origem atualizados com os critérios comprovados.
 - [ ] **F3.0.3 / R11.4 — Journal:** cinco entradas e replay 3→1→5→2→4 com
