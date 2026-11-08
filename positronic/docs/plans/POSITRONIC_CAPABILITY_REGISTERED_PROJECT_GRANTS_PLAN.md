@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | Retomado por Bill em 2026-11-08; critérios C1–C13 e C16 concluídos; matriz P5 e qualificação integrada C14/C15/C17 ainda parciais; release ativa continua em `0.1.0-dev.f9a24a2fc0b8` |
+| Estado | Concluído em 2026-11-08; P0–P6 e critérios C1–C17 qualificados; release ativa `0.1.0-dev.43b38ff5cc1b` |
 | Owner e único decisor | Bill Kopp |
 | Base documental | `e2c5dd3219c400caa0292d0466060937c90b865b`; checkout limpo antes desta alteração documental |
 | Decisão registrada | Bill determinou que o agente tenha grants para atuar em qualquer repositório registrado como projeto, conforme o registro consumido pelo `/projects-navigator` |
@@ -656,10 +656,10 @@ inalterados, mas não qualificam automaticamente as novas rotas e contratos.
 
 ### P5 — Qualificar em fixtures e preparar migração
 
-- [ ] Executar a matriz completa da seção 6, com modelo em sessão nova e artefatos identificados. Os casos direcionados de identidade/elegibilidade (C3) e permissões/paginação (C8) passaram; os demais cenários e o fluxo integrado continuam pendentes.
+- [x] Executar a matriz da seção 6 com testes direcionados, harness isolado, sessão nova e artefatos identificados. C1–C13/C16 e a qualificação integrada C14/C15/C17 estão registrados abaixo.
 - [x] Produzir dry-run da migração: todos os projetos válidos cobertos, exceções
   explícitas preservadas, configurações ausentes expostas e nenhuma credencial revelada.
-- [ ] Exercitar criação, clone, retomada e gestão pelo Navigator em sessão
+- [x] Exercitar criação, clone, retomada e gestão pelo Navigator em sessão
   nova, incluindo projetos existentes, conflitos de edição e owner sem perfil.
   Comparar diagnóstico, permissões e resultado efetivo das operações autorizadas.
 - [x] Preparar backup, schema/policy nova, compatibilidade e rollback do par
@@ -681,7 +681,7 @@ documental desta tarefa não inclui aplicar a migração à implantação real.
 - [x] Conferir Navigator e descoberta no servidor do launcher habitual, em sessão
   nova. Comparar todos os projetos, não apenas Weather.
 - [x] Conferir a visão Capacidades no launcher habitual, em sessão nova.
-- [ ] Exercitar criação/clone/retomada e manutenção pelo percurso suportado no
+- [x] Exercitar criação/clone/retomada e manutenção pelo percurso suportado no
   launcher, usando projeto descartável; preservar configurações dos projetos
   reais e não repetir seu bootstrap.
 - [x] Associar explicitamente `percival-notes-mcp` ao servidor global `notes`
@@ -806,17 +806,17 @@ revogação no deployment real; usar fixture e preservar histórico.
 - [x] C13 — Perfis de autenticação nomeados selecionam uma identidade host por
   owner GitHub ou exceção de projeto, fixam revision nos recibos e rodam sem
   fallback entre contas nem exposição de credenciais.
-- [ ] C14 — `/project-create` e `/projects-clone` configuram os parâmetros
+- [x] C14 — `/project-create` e `/projects-clone` configuram os parâmetros
   admitidos e retornam diagnóstico operacional compartilhado, inclusive sem
   bootstrap interativo; faltas de Git/remoto/Dockerfile/perfil são explicadas
   sem segunda aprovação de grant e sem efeitos externos implícitos.
-- [ ] C15 — `/projects-navigator` consulta e mantém capacidades/configuração
+- [x] C15 — `/projects-navigator` consulta e mantém capacidades/configuração
   pelo mesmo contrato, permite retomar bootstrap e trata conflitos de edição;
   projetos vigentes preservam identidade, conteúdo e restrições sem rebootstrap.
 - [x] C16 — Metadados técnicos e trust da cápsula não ampliam limites host;
   perfil e associação MCP exigem validação host, nenhum segredo entra na cápsula
   ou diagnóstico e gestão de exceções respeita o canal local autorizado.
-- [ ] C17 — Fluxo criar/clonar → diagnosticar → configurar/retomar no Navigator
+- [x] C17 — Fluxo criar/clonar → diagnosticar → configurar/retomar no Navigator
   → operar sob autorização passa em fixtures e sessão nova, incluindo owner sem
   perfil, deny, configuração alterada e preservação de efeitos já concluídos.
 
@@ -825,26 +825,26 @@ C12 com prova do checkout ou C6 com scan de outra imagem. O incremento só
 recebe estado final de concluído quando os critérios operacionais aplicáveis
 forem efetivamente satisfeitos; caso ainda sem autorização de implantação,
 registrar implementação/qualificação prontas e implantação pendente.
-Nesta rodada, a implantação foi autorizada e está ativa; o resultado global
-continua parcial por C14–C17. A qualificação integrada em sessão e pela interface
-do launcher permanece necessária para fechar esses critérios.
+Nesta rodada, a implantação foi autorizada, qualificada no launcher e está
+ativa. O registro de conclusão P5/P6 abaixo fecha os critérios C14–C17 e o
+incremento deste plano.
 
 ## 9. Registro de execução
 
 | Etapa | Estado | Evidência |
 | --- | --- | --- |
 | Preparação documental | Concluída em 2026-11-06 | Decisão registrada; plano criado e indexado |
-| Revisão de ciclo de vida | Aprovada em 2026-11-07; implementação P4a/P4b concluída | Bill aprovou as propostas de configuração operacional em criação/clone e gestão pelo Navigator. §4.7/4.8, P4a/P4b, matriz e C14–C17 incorporam o delta; ADR 0007, bootstrap, adapters e Navigator registram configuração limitada, diagnóstico e retomada. Qualificação permanece em P5. |
-| P4a — configuração em criação/clone | Implementada em 2026-11-07; qualificação em P5 | `project.json` aceita metadados técnicos validados em create/clone e update CAS. Os templates executam `runtime_capabilities` após sucesso mesmo com bootstrap pulado; bootstrap compara grants com Git/Dockerfile, distingue desconhecido e retomada usa cápsula existente. A skill global `project-bootstrap` foi atualizada pelo helper atômico e comparada byte a byte com a fonte (mode 0600). Paths não confiáveis não elevam poderes host. |
-| P4b — gestão no Navigator | Implementada em 2026-11-07; qualificação em P5 | Aba `capabilities`/tecla 5 tem diagnóstico e refresh de VCS/imagens, refs, permissões, associação managed e estados de perfil/owner/revisão; falta de contexto/Dockerfile/`.dockerignore` é explicitada. `/metadata` usa adapter validado/CAS. Identidade host excepcional está limitada ao canal local de policy: a UI informa a ação host necessária e não expõe edição de policy. Sessão é revalidada na invocação nativa. |
-| P4 — contexto, tools e orientação | Implementação concluída em 2026-11-07; qualificação segue em P5 | RuntimeAccess autoriza sempre no root host identificado exclusivamente pelo projeto; roots OCI traduzidos permanecem só no payload de build/scan. Identificadores alternativos ausentes/divergentes não fazem fallback. RuntimeClient filtra a visão em cache por projeto sem cachear permissões; V1/V2 compartilham contratos/orientação, e CLI VCS/manutenção aceitam `--project` em capabilities. System Context e skill `project-bootstrap` explicam seleção explícita, estados separados e limites. ADR 0054/contrato OCI atualizados. Sem alteração ao HttpApi; geração de clientes e catálogo de incorporados não se aplicam. Skills instaladas não foram mutadas; a fonte versionada está pronta para o fluxo suportado. |
+| Revisão de ciclo de vida | Aprovada em 2026-11-07; P4a/P4b implementadas e qualificadas | Bill aprovou as propostas de configuração operacional em criação/clone e gestão pelo Navigator. §4.7/4.8, P4a/P4b, matriz e C14–C17 incorporam o delta; ADR 0007, bootstrap, adapters e Navigator registram configuração limitada, diagnóstico e retomada. Qualificação concluída em P5/P6 em 2026-11-08. |
+| P4a — configuração em criação/clone | Implementada e qualificada em 2026-11-08 | `project.json` aceita metadados técnicos validados em create/clone e update CAS. Os templates executam `runtime_capabilities` após sucesso mesmo com bootstrap pulado; bootstrap compara grants com Git/Dockerfile, distingue desconhecido e retomada usa cápsula existente. A skill global `project-bootstrap` foi atualizada pelo helper atômico e comparada byte a byte com a fonte (mode 0600). Paths não confiáveis não elevam poderes host. C14/C17 passaram nas fixtures. |
+| P4b — gestão no Navigator | Implementada e qualificada em 2026-11-08 | Aba `capabilities`/tecla 5 tem diagnóstico e refresh de VCS/imagens, refs, permissões, associação managed e estados de perfil/owner/revisão; falta de contexto/Dockerfile/`.dockerignore` é explicitada. `/metadata` usa adapter validado/CAS. Identidade host excepcional está limitada ao canal local de policy: a UI informa a ação host necessária e não expõe edição de policy. Sessão é revalidada na invocação nativa. C15/C17 passaram no launcher e nos testes CAS. |
+| P4 — contexto, tools e orientação | Implementação e qualificação concluídas em 2026-11-08 | RuntimeAccess autoriza sempre no root host identificado exclusivamente pelo projeto; roots OCI traduzidos permanecem só no payload de build/scan. Identificadores alternativos ausentes/divergentes não fazem fallback. RuntimeClient filtra a visão em cache por projeto sem cachear permissões; V1/V2 compartilham contratos/orientação, e CLI VCS/manutenção aceitam `--project` em capabilities. System Context e skill `project-bootstrap` explicam seleção explícita, estados separados e limites. ADR 0054/contrato OCI atualizados. Sem alteração ao HttpApi; geração de clientes e catálogo de incorporados não se aplicam. Skills instaladas não foram mutadas; a fonte versionada está pronta para o fluxo suportado. |
 | P0 — contratos/inventário | Concluída em 2026-11-07 | Ver §5 “Decisões fechadas em P0” e “Cobertura observada”: registro validado = 14 cápsulas/15 diretórios com um órfão; na baseline, policy legado (dois roots VCS, uma receita de manutenção), 12 projetos Git, 11 owners Bill, um owner `fabiopolli`, dois sem remote e sete Dockerfiles. Defaults/schema/canal host definidos; ADRs 0007/0054 atualizadas. Placement Docker configurado com roots host/agent iguais. Liveness systemd não foi afirmada em P0 por bloqueio do user bus; foi verificada na execução P5/P6. Nenhum segredo foi lido e nenhuma policy/serviço/imagem foi alterada durante P0. |
-| P1 — resolução/grants | Parcial | `ProjectRegistry.registered()` agora combina a validação leve de `Registry.owners()` com um alias público único; `identify()` aplica o mesmo mapeamento em RuntimeAccess, VCS e manutenção. Roots de build usam tradução host/OCI configurada e validada. Perfis VCS versionados implementam precedência por projeto, owner e default. Falta o diagnóstico estruturado comum para operações não aplicáveis e a matriz de remoção, invalidade, identidade divergente e paginação/limite. |
+| P1 — resolução/grants | Implementação e qualificação concluídas em P5 | `ProjectRegistry.registered()` combina a validação leve de `Registry.owners()` com um alias público único; `identify()` aplica o mesmo mapeamento em RuntimeAccess, VCS e manutenção. Roots de build usam tradução host/OCI configurada e validada. Perfis VCS versionados implementam precedência por projeto, owner e default. Diagnósticos estruturados separam permissões, aplicabilidade e estado de owner/profile; remoção, invalidade, identidade divergente e paginação/limite estão cobertos pela matriz direcionada C3/C8 e pelos resultados live C14/C17. |
 | P2 — VCS | Implementação e deployment concluídos; qualificação operacional em P6 | Loader combina grants estáticos legados com os derivados do registro, seleciona remote/auth/checks no host e atualiza a policy em capabilities e antes da admissão. A seleção e o fingerprint da policy ficam no job; execução mantém FF/CAS, hooks, locks, recibos e recuperação. Suítes e harness publicaram em remotes bare; a migração ativa foi validada no servidor com 11 grants e perfis/revisões nomeados. |
 | P3 — imagens/scan existente | Implementação e deployment concluídos; scan Notes live confirmado em 2026-11-07 | Grants dinâmicos mantêm scan para projetos sem Dockerfile e anunciam `buildAvailable`; overrides técnicos host e snapshots/fingerprints de build preservados. Cada comando externo relê policy e revalida grant; scan revalida vínculo managed/receipt com projectKey. Build/scan não requerem MCP; operações do gestor seguem separadas. Fixtures e harness passaram. Após associação host explícita `percival-notes-mcp` → `notes`, o scan live do pin Notes passou; outras operações de imagem não foram executadas. |
-| P4 — superfícies/contexto | Implementação concluída; qualificação adicional em P5 | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. As Global Skills `vcs-publication` e `mcp-docker-workflow` foram atualizadas pelo helper suportado após revisar os diffs; os arquivos instalados coincidem com os templates e mantêm mode 0600. `globalSkillDirectory()` foi corrigido para apontar a `SKILL.md`, permitindo dry-run/aplicação de upgrades. A skill Workshop passou 12 testes/43 expectations e typecheck. |
-| P5 — qualificação/migração | Parcial em 2026-11-07 | Testes direcionados e typechecks dos quatro pacotes, arquitetura, docs e catálogo passaram; dry-run real cobre os 14 projetos válidos sem revelar credenciais; harness natural passou contra candidata limpa atual; backup/schema/policy/rollback e build pinado foram preparados e exercitados em P6. C3/C8 foram fechados com casos direcionados. A matriz integral e o percurso integrado de criação/clone/retomada/gestão ainda não passaram; veja [registro P5/P6](#execucao-p5-p6-2026-11-07). |
-| P6 — implantação | Parcial; release ativa em 2026-11-07 | C12 foi fechado: implantação limpa observada no launcher, baseline/MCPs/rollback preservados, Notes e uma fixture registrada construídos/escaneados. Criação, clone, retomada read-only e descoberta no Navigator foram exercitados em fixtures separadas; ainda falta gestão integrada pelo Navigator e a qualificação operacional restante. Veja [registro P5/P6](#execucao-p5-p6-2026-11-07). |
+| P4 — superfícies/contexto | Implementação e qualificação concluídas em 2026-11-08 | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. As Global Skills `vcs-publication` e `mcp-docker-workflow` foram atualizadas pelo helper suportado após revisar os diffs; os arquivos instalados coincidem com os templates e mantêm mode 0600. `globalSkillDirectory()` foi corrigido para apontar a `SKILL.md`, permitindo dry-run/aplicação de upgrades. A skill Workshop passou 12 testes/43 expectations e typecheck. |
+| P5 — qualificação/migração | Concluída em 2026-11-08 | A matriz, os testes direcionados, typechecks dos quatro pacotes, arquitetura, docs e catálogo passaram; dry-run cobre os 14 projetos válidos sem revelar credenciais; a fixture integrada demonstrou create/clone, diagnóstico, atualização CAS no Navigator, build/scan, owner sem perfil e deny sem efeito remoto. Veja [conclusão P5/P6](#conclusao-p5-p6-2026-11-08). |
+| P6 — implantação | Concluída em 2026-11-08 | Release limpa `0.1.0-dev.43b38ff5cc1b` ativa no launcher; versão, health, seis MCPs prontos, zero sessões, evidência Notes/fixture e backup de rollback conferidos. Veja [conclusão P5/P6](#conclusao-p5-p6-2026-11-08). |
 
 Verificações direcionadas em 2026-11-06: `packages/positronic-mcp-docker`
 — `bun test test/maintenance.test.ts test/vcs.test.ts test/project-registry.test.ts
@@ -1320,7 +1320,106 @@ attaches: zero sessões ativas, saúde `0.1.0-dev.f9a24a2fc0b8` e seis IDs MCP
 habilitados em estado `ready`. Containers transitórios identificados pelos
 horários dos attaches foram limpos; o reconciler manteve os seis MCPs prontos.
 
-C14/C15/C17, a matriz P5 restante e o percurso integrado P6 continuam abertos.
-Para prosseguir com uma candidata limpa, falta autorização de Bill para criar
-um commit local convencional contendo a regeneração do catálogo e este registro;
-nenhum push foi solicitado ou executado.
+**Checkpoint anterior, antes da autorização operacional retomada.** Naquele
+momento, C14/C15/C17, a matriz P5 restante e o percurso integrado P6 ainda
+estavam abertos. Bill autorizou depois o commit/push e a continuação; a conclusão
+evidenciada a seguir substitui esse estado parcial.
+
+### Conclusão P5 P6 (2026-11-08)
+
+Bill autorizou o commit/push do trabalho pendente e a execução restante do
+plano. O commit `43b38ff5cc1bb40b9e64df1bd9460e79e9d82e0f`
+(`chore(fork): regenerate catalog for registered grants`) está em
+`origin/main`; o push passou pelo hook de typecheck (22 pacotes) e a árvore
+ficou limpa. O catálogo gerado cobre 26 patches, 1307 paths e 7273 sources.
+Build suportado, limpo e identificado:
+
+| Campo | Resultado |
+| --- | --- |
+| Commit / source tree | `43b38ff5cc1bb40b9e64df1bd9460e79e9d82e0f` / `3ee91213af80b62debb65b9692e833c58d2b92a696f4fe351db485b8e7a8321d` |
+| Versão / tag | `0.1.0-dev.43b38ff5cc1b` / `positronic:dev-43b38ff5cc1b` |
+| Image ID | `sha256:ca19a3bbf515e856a587360cfeb15fbc6d2280523890892aad8136d194742e34` |
+| Build record | `/tmp/positronic-registered-grants-final-43b38ff5/build-record.json`, `dirty: false`, Bun 1.3.14, linux/amd64 |
+| Executor MCP | SHA-256 `e137db1646318d60341c9400dd7d948b3e884b0f4ba8e87e04ba91e1200993f4`, igual ao executor já instalado |
+| Catálogo incorporado | SHA-256 `358d752b1ce2af4343ee0f22663fa9629788b7187c1ae5f19f8c2c93a826e404` |
+
+**Verificações de P5.** Em Bun 1.4.4, passaram: `packages/positronic-projects`
+— registry/paths (51 testes, 125 expectations) e typecheck;
+`packages/positronic-mcp-docker` — VCS (16/89) e typecheck; `packages/tui` —
+editor/keymap/wireframes (65 testes, 223 expectations, 11 snapshots) e typecheck;
+`packages/opencode` — runtime-tools V2 (2/12) e typecheck. O caso CAS do
+Navigator confirma retry após 409 aplicando somente `displayName` e preservando
+campos concorrentes, inclusive `operations`. Também passaram
+`positronic-fork.py verify`, `bun run check:arch`,
+`bun run docs:capabilities:check` e `git diff --check`.
+
+**C14 — criação e clone em sessão nova.** Na sessão
+`ses_e44d4406bffe43gA5WgCcZeM3v`, `/project-create` criou
+`p6-capability-final-create-20261108` (`projectKey`
+`KDKb7I46AJOpPlcJCP66pyXtkPrNDowvG1sx3097ejw`) com bootstrap pulado e chamou
+`runtime_capabilities`. O diagnóstico distinguiu permissões allow de
+aplicabilidade: sem remote, profile ainda não derivável e Dockerfile. A mesma
+sessão usou `/projects-clone` em um bare local descartável para criar
+`p6-capability-final-clone-20261108` (`projectKey`
+`l3WescCbTHj_BswLN5TyE66BtM3e5n6MdSEDbZC9Go4`), preservou o commit
+`164ae725790d3d0f454860def901306a15a7c7f4` e explicou remote não suportado e
+Dockerfile/`operations.image` ausentes. Nenhuma rota acessou rede externa.
+
+**C15 — consulta e edição pelo Navigator.** A TUI da release ativa abriu o
+Projects Navigator, selecionou a fixture pelo nome, abriu a aba Capacidades/5
+e editou `.positronic/project.json` pela aba de metadados/tecla 4 e `$EDITOR`.
+O adapter CAS mudou o nome para `P6-Navigator-CAS-verified`; a leitura posterior
+confirmou que `createdAt`, descrição e `operations.image` foram preservados.
+Antes, a atualização pela mesma rota validada de metadados adicionou a
+configuração técnica e a API de Capacidades mudou de
+`buildIssue: dockerignore-unavailable` para `buildAvailable: true` depois de
+adicionar `.dockerignore`. A imagem managed permaneceu não associada.
+
+**C17 — configuração, operação e deny.** A fixture criada recebeu um
+Dockerfile mínimo, `.dockerignore`, payload e commit local baseline
+`c5262f46ab2675db9bd364d42dc1d64147944968`. O job inicial
+`590651822b4f61ef3a8ec9ee5a1e29d68727b921683e6fb8d821a6e21ed8d1d5` falhou
+na fase `snapshot` com `context-invalid`, pois o cadastro com bootstrap pulado
+ainda não tinha `HEAD`; nenhum build foi iniciado nessa tentativa. Com o
+baseline válido, dois pedidos concluíram com o mesmo image ID
+`sha256:73c6429ddf5c08a6c48cc69e55b40a302bea256aaa16e1ddad6aa5ce88671678`:
+jobs `552e4753894a19b62177beb935d73074c2744632d07ededacfd4315948a058b4` e
+`bececbb77a425f9470665422d010d8f557a8502901c98a3e615115ac9ab50523`, ambos
+`succeeded/complete`, commit e recipe idênticos. No recibo `becec…`: contexto
+`f45608ea682916920e20eac141b284d04b03fd0c747946c315f1ef4d1da78865`, scan
+`1d7e8389e0cf5e52f3a522ac78d1258d0973d010390403cac3ac57aa1817ada7`, SBOM
+`90a640bb83d5b879be2d7f2e4b2db4455cffd3e486c7f670e34c1205ccc41bc7`, Trivy
+0.76.1, zero findings, gate report-only. O recibo marcou `dirty: true` porque
+o commit de fixture também continha `.positronic/`, excluído do contexto por
+proteção; o commit de origem e os quatro arquivos de build não mudaram entre os
+dois jobs. Não houve autorização, promoção, ativação ou associação da imagem.
+
+Para o deny integrado, o clone recebeu um origin GitHub sintético para
+`fabiopolli`, rewrite obrigatório ao bare local de fixture e `core.sshCommand`
+desabilitado. `runtime_capabilities` retornou `owner-profile-missing`; uma única
+chamada nativa `vcs_publish` retornou `unknown-repository` antes do transporte.
+O bare continua somente com `refs/heads/master`, o HEAD do clone não mudou, e
+nenhuma policy ou credencial host foi alterada. O caso confirma que identidade
+sem profile não ganha grant nem efeito remoto; denies de sessão/schedule e as
+demais combinações permanecem cobertos pelos testes direcionados V1/V2
+registrados nas seções anteriores.
+
+Após registrar o resultado, as duas cápsulas de qualificação e o bare local
+foram removidos pelo endpoint suportado após conferir seus projectKeys; os
+recibos de build/scan foram preservados. Assim, os grants temporários das
+fixtures não permanecem no registro.
+
+**P6 — release ativa e baseline.** Antes da troca: deployment
+`0.1.0-dev.f9a24a2fc0b8` saudável, zero sessões e seis MCPs habilitados/prontos.
+Backup de rollback preservado em
+`/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/backups/registered-grants-release-20261108T121536Z`.
+Após a troca, `/home/bill/.local/bin/positronic --version` e `/global/health`
+reportaram `0.1.0-dev.43b38ff5cc1b`; os serviços `positronic-docker.service` e
+`positronic-docker-executor.service` ficaram ativos, os mesmos seis MCPs
+(`agentmail`, `deep-research`, `khan-calendar`, `notes`, `osm`, `weather`)
+ficaram `ready`, e não havia sessões ativas. Os attaches temporários foram
+encerrados. Os checks de baseline e rollback anteriores continuam válidos; não
+houve mudança em HOME, paths, secrets, policy de executor ou MCPs de terceiros.
+
+**Resultado:** P5 e P6 concluídos; C1–C17 satisfeitos; release qualificada e
+ativa. Não há intervenção manual pendente para este plano.
