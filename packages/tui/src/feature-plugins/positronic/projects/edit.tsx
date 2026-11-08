@@ -25,9 +25,50 @@ export type EditStatus =
   // but the wider type keeps callers honest.
   | { readonly _tag: "exit"; readonly code: number | null; readonly signal: NodeJS.Signals | null }
   | { readonly _tag: "spawn-error"; readonly message: string }
-  | { readonly _tag: "conflict"; readonly current: FileResponse; readonly draft: string }
+  | { readonly _tag: "conflict"; readonly current: FileResponse; readonly base: string; readonly draft: string }
   | { readonly _tag: "validation-error"; readonly message: string }
   | { readonly _tag: "error"; readonly message: string }
+
+const METADATA_FIELDS = ["displayName", "description", "operations"] as const
+
+export function metadataPatch(original: string, draft: string) {
+  const before = parseMetadata(original)
+  const after = parseMetadata(draft)
+  return Object.fromEntries(
+    METADATA_FIELDS.flatMap((key) => {
+      const wasPresent = Object.hasOwn(before, key)
+      const isPresent = Object.hasOwn(after, key)
+      if (wasPresent === isPresent && sameJson(before[key], after[key])) return []
+      return [[key, isPresent ? after[key] : null]]
+    }),
+  )
+}
+
+export function mergeMetadataDraft(original: string, draft: string, current: string) {
+  const merged = parseMetadata(current)
+  for (const [key, value] of Object.entries(metadataPatch(original, draft))) {
+    if (value === null) delete merged[key]
+    else merged[key] = value
+  }
+  return JSON.stringify(merged, null, 2) + "\n"
+}
+
+function parseMetadata(content: string) {
+  const value: unknown = JSON.parse(content)
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    throw new Error("project.json must be a JSON object")
+  return value as Record<string, unknown>
+}
+
+function sameJson(left: unknown, right: unknown) {
+  return JSON.stringify(normalizeJson(left)) === JSON.stringify(normalizeJson(right))
+}
+
+function normalizeJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalizeJson)
+  if (typeof value !== "object" || value === null) return value
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, normalizeJson((value as Record<string, unknown>)[key])]))
+}
 
 export type EditArbitraryProps = {
   api: TuiPluginApi
@@ -161,7 +202,7 @@ function ConflictView(props: { api: TuiPluginApi; current?: FileResponse; draft?
       <text fg={props.api.theme.current.error ?? "red"}>
         the file changed on disk since you opened it. what would you like to do?
       </text>
-      <text fg={props.api.theme.current.textMuted}>y reload · n keep my draft · esc cancel</text>
+      <text fg={props.api.theme.current.textMuted}>y reload current · n keep draft · esc cancel</text>
     </Card>
   )
 }

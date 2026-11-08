@@ -69,8 +69,11 @@ The full ASCII preview (state `browse + project selected`) lives in
 Press `4` in the tabs view to inspect `project.json`, then `e` to edit display
 name and description. The server validates the capsule and preserves identity,
 creation timestamp and other author fields. The editor uses the captured mtime;
-a conflict requires reloading before saving. This changes descriptive metadata;
-credentials and execution policy remain on the host. The equivalent CLI is
+a conflict opens a choice to reload the current file, reopen the draft against
+the latest mtime, or discard it. When keeping a metadata draft, only fields
+changed in that draft are applied, preserving concurrent changes to other
+fields. This changes descriptive metadata; credentials and execution policy
+remain on the host. The equivalent CLI is
 `projects read-metadata <name>` followed by
 `projects update-metadata <name> --file <patch.json> --expected-mtime <mtime>`.
 

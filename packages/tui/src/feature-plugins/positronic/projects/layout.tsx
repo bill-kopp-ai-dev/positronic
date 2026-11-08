@@ -12,7 +12,14 @@ import { ErrorView } from "./loading"
 import { PROJECT_TABS, ProjectTabs } from "./tabs"
 import type { ProjectTab } from "./tabs"
 import { buildRows, ProjectTree } from "./tree"
-import { EditArbitrary, EditStructured, spawnEditorOnTmp, type EditStatus } from "./edit"
+import {
+  EditArbitrary,
+  EditStructured,
+  mergeMetadataDraft,
+  metadataPatch,
+  spawnEditorOnTmp,
+  type EditStatus,
+} from "./edit"
 import { actionFor, describeAction } from "./trust"
 import type {
   FileResponse,
@@ -64,17 +71,8 @@ async function writeProjectFile(
     body: JSON.stringify(payload),
   })
   if (response.status === 409) {
-    // The server returns the *current* file in the conflict body so the
-    // TUI can show a diff or prompt the operator to reload. When the
-    // body is missing or malformed (e.g. an HTTP intermediary stripped
-    // the payload) we surface a synthetic placeholder so the caller can
-    // still render `<ConflictView>`; `mtime: 0` is an unambiguous
-    // signal that this is a server response we couldn't decode.
-    const detail = (await response.json().catch(() => ({}))) as { current?: FileResponse }
     const error = new Error("conflict") as Error & { __conflict: { current: FileResponse } }
-    error.__conflict = {
-      current: detail.current ?? { path: payload.path, content: "", size: 0, mtime: 0 },
-    }
+    error.__conflict = { current: await readProjectFile(api, projectKey, payload.path) }
     throw error
   }
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
@@ -92,7 +90,11 @@ async function updateProjectMetadata(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ metadata, expectedMtime }),
   })
-  if (response.status === 409) throw new Error("project metadata changed concurrently; refresh and retry")
+  if (response.status === 409) {
+    const error = new Error("conflict") as Error & { __conflict: { current: FileResponse } }
+    error.__conflict = { current: await readProjectFile(api, projectKey, ".positronic/project.json") }
+    throw error
+  }
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
   return (await response.json()) as FileResponse
 }
@@ -397,13 +399,18 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
   function startStructuredEdit(target: "instructions" | "policy" | "metadata") {
     const key = selectedKey()
     if (!key) return
+    setEditRelpath(undefined)
     setEditTarget(target)
     setEditStatus({ _tag: "loading" })
     setMode("edit-structured")
     void runStructuredEdit(key, target)
   }
 
-  async function runStructuredEdit(projectKey: string, target: "instructions" | "policy" | "metadata") {
+  async function runStructuredEdit(
+    projectKey: string,
+    target: "instructions" | "policy" | "metadata",
+    resume?: { current: FileResponse; value: string },
+  ) {
     const relpath =
       target === "instructions"
         ? ".positronic/PROJECT.md"
@@ -413,14 +420,14 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     const extension = target === "instructions" ? "md" : "json"
     let original: FileResponse
     try {
-      original = await readProjectFile(props.api, projectKey, relpath)
+      original = resume?.current ?? (await readProjectFile(props.api, projectKey, relpath))
     } catch (error) {
       setEditStatus({ _tag: "error", message: stringify(error) })
       return
     }
     const result = await spawnEditorOnTmp({
       api: props.api,
-      value: original.content,
+      value: resume?.value ?? original.content,
       extension,
       filename: relpath.split("/").at(-1) ?? `draft.${extension}`,
     })
@@ -438,18 +445,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     }
     try {
       if (target === "metadata") {
-        const draft: unknown = JSON.parse(result.value)
-        if (typeof draft !== "object" || draft === null || Array.isArray(draft))
-          throw new Error("project.json must be a JSON object")
-        const value = draft as Record<string, unknown>
-        await updateProjectMetadata(
-          props.api,
-          projectKey,
-          Object.fromEntries(["displayName", "description", "operations"].flatMap((key) =>
-            Object.hasOwn(value, key) ? [[key, value[key]]] : [],
-          )),
-          original.mtime,
-        )
+        const metadata = metadataPatch(original.content, result.value)
+        if (Object.keys(metadata).length > 0)
+          await updateProjectMetadata(props.api, projectKey, metadata, original.mtime)
       } else {
         await writeProjectFile(props.api, projectKey, {
           path: relpath,
@@ -471,7 +469,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
       setMode("tabs")
     } catch (error) {
       if (isConflictError(error)) {
-        setEditStatus({ _tag: "conflict", current: error.__conflict.current, draft: result.value })
+        setEditStatus({ _tag: "conflict", current: error.__conflict.current, base: original.content, draft: result.value })
+        setMode("edit-conflict")
         return
       }
       setEditStatus({ _tag: "error", message: stringify(error) })
@@ -487,6 +486,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
       setHint(`editing ${relpath} is blocked by trust (${describeAction(action)})`)
       return
     }
+    setEditTarget(undefined)
     if (action._tag === "confirm") {
       setConfirmEditRelpath(relpath)
       setConfirmEditSensitive(sensitive)
@@ -499,18 +499,22 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     void runArbitraryEdit(summary.projectKey, relpath)
   }
 
-  async function runArbitraryEdit(projectKey: string, relpath: string) {
+  async function runArbitraryEdit(
+    projectKey: string,
+    relpath: string,
+    resume?: { current: FileResponse; value: string },
+  ) {
     const extension = relpath.includes(".") ? (relpath.split(".").pop() ?? "txt") : "txt"
     let original: FileResponse
     try {
-      original = await readProjectFile(props.api, projectKey, relpath)
+      original = resume?.current ?? (await readProjectFile(props.api, projectKey, relpath))
     } catch (error) {
       setEditStatus({ _tag: "error", message: stringify(error) })
       return
     }
     const result = await spawnEditorOnTmp({
       api: props.api,
-      value: original.content,
+      value: resume?.value ?? original.content,
       extension,
       filename: relpath.split("/").at(-1) ?? `draft.${extension}`,
     })
@@ -542,7 +546,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
       setMode("browse")
     } catch (error) {
       if (isConflictError(error)) {
-        setEditStatus({ _tag: "conflict", current: error.__conflict.current, draft: result.value })
+        setEditStatus({ _tag: "conflict", current: error.__conflict.current, base: original.content, draft: result.value })
+        setMode("edit-conflict")
         return
       }
       setEditStatus({ _tag: "error", message: stringify(error) })
@@ -580,6 +585,41 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
       return
     }
     startArbitraryEdit(path)
+  }
+
+  function resolveConflict(strategy: "reload" | "keep-draft" | "cancel") {
+    const status = editStatus()
+    if (status._tag !== "conflict") return
+    if (strategy === "cancel") {
+      setEditStatus({ _tag: "idle" })
+      if (editTarget()) {
+        setMode("tabs")
+        void Promise.all([refetchMetadata(), refetchInstructions(), refetchPolicy(), refetchCapabilities()])
+        return
+      }
+      setMode("browse")
+      void refetchTree()
+      return
+    }
+    const key = selectedKey()
+    const target = editTarget()
+    const relpath = editRelpath()
+    if (!key || (!target && !relpath)) return
+    const value =
+      strategy === "reload"
+        ? status.current.content
+        : target === "metadata"
+          ? mergeMetadataDraft(status.base, status.draft, status.current.content)
+          : status.draft
+    setEditStatus({ _tag: "loading" })
+    if (target) {
+      setMode("edit-structured")
+      void runStructuredEdit(key, target, { current: status.current, value })
+      return
+    }
+    if (!relpath) return
+    setMode("edit-arbitrary")
+    void runArbitraryEdit(key, relpath, { current: status.current, value })
   }
 
   function toggleExpanded(path: string) {
@@ -745,6 +785,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     expand: expandFocused,
     collapse: collapseFocused,
     edit: handleEdit,
+    reloadConflict: () => resolveConflict("reload"),
+    keepConflictDraft: () => resolveConflict("keep-draft"),
+    cancelConflict: () => resolveConflict("cancel"),
     toggleHidden: () => {
       // Cross-pane: H always flips the hidden-files filter, regardless
       // of which pane owns the keyboard. The previous implementation
@@ -1034,7 +1077,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
                 errorMessage={actionError()}
               />
             </Match>
-            <Match when={mode() === "edit-structured" && selectedSummary() && editTarget()}>
+            <Match when={(mode() === "edit-structured" || mode() === "edit-conflict") && selectedSummary() && editTarget()}>
               <EditStructured
                 api={props.api}
                 projectKey={selectedKey() ?? ""}
@@ -1043,7 +1086,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
                 status={editStatus()}
               />
             </Match>
-            <Match when={mode() === "edit-arbitrary" && selectedKey() && editRelpath()}>
+            <Match when={(mode() === "edit-arbitrary" || mode() === "edit-conflict") && selectedKey() && editRelpath()}>
               <EditArbitrary
                 api={props.api}
                 projectKey={selectedKey() ?? ""}
@@ -1146,6 +1189,7 @@ export function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean)
   if (mode === "confirm-close") return "y close · enter/n/esc cancel"
   if (mode === "confirm-delete") return "↵ submit typed name · esc/ctrl+c cancel"
   if (mode === "confirm-edit") return "y confirm · n/esc cancel"
+  if (mode === "edit-conflict") return "y reload current · n keep draft · esc cancel"
   if (mode === "edit-structured" || mode === "edit-arbitrary") {
     return "$EDITOR owns terminal · Vim: i edit · Esc · :wq save · :cq cancel"
   }

@@ -26,6 +26,9 @@ export type ProjectsBindingAction =
   | "cancelDelete"
   | "confirmEdit"
   | "cancelEdit"
+  | "reloadConflict"
+  | "keepConflictDraft"
+  | "cancelConflict"
   | "submitConfirmDelete"
   | "tab1"
   | "tab2"
@@ -112,6 +115,11 @@ const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
   "confirm-edit": [
     { key: "y", action: "confirmEdit", desc: "Confirm edit" },
     { key: "n,escape,return", action: "cancelEdit", desc: "Cancel edit" },
+  ],
+  "edit-conflict": [
+    { key: "y", action: "reloadConflict", desc: "Reload current file" },
+    { key: "n", action: "keepConflictDraft", desc: "Keep draft and retry" },
+    { key: "escape", action: "cancelConflict", desc: "Discard draft" },
   ],
   // While the external editor owns the TTY, the OpenTUI renderer is
   // suspended and cannot receive keybindings. Exit or discard through the

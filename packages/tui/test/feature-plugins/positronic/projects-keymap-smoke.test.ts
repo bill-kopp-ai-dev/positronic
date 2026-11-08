@@ -36,6 +36,7 @@ const TABS_FOOTER = footer("browse", "tabs", "list", false)
 const CONFIRM_FOOTER = footer("browse", "confirm-close", "list", false)
 const CONFIRM_DELETE_FOOTER = footer("browse", "confirm-delete", "list", false)
 const EDITOR_FOOTER = footer("browse", "edit-structured", "list", false)
+const EDIT_CONFLICT_FOOTER = footer("browse", "edit-conflict", "list", false)
 
 const ALL_KEYS: ReadonlyArray<Key> = [
   { keystroke: "up", label: "↑", action: "movePrevious" },
@@ -61,9 +62,15 @@ const ALL_KEYS: ReadonlyArray<Key> = [
   { keystroke: "3", label: "3", action: "tab3" },
   { keystroke: "4", label: "4", action: "tab4" },
   { keystroke: "5", label: "5", action: "tab5" },
+  { keystroke: "y", label: "y reload", action: "reloadConflict" },
+  { keystroke: "n", label: "n keep draft", action: "keepConflictDraft" },
+  { keystroke: "escape", label: "esc cancel", action: "cancelConflict" },
 ]
 
-function findBinding(keystroke: string, mode: "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete") {
+function findBinding(
+  keystroke: string,
+  mode: "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete" | "edit-conflict",
+) {
   return projectsBindings(mode).find((b) => b.key === keystroke || b.key.split(",").includes(keystroke))
 }
 
@@ -117,9 +124,13 @@ describe("footer keymap strings match the layout's footer() output", () => {
   test("editor footer warns that $EDITOR owns the terminal", () => {
     expect(EDITOR_FOOTER).toContain("$EDITOR owns terminal")
   })
+
+  test("conflict footer exposes reload, keep-draft and cancel choices", () => {
+    expect(EDIT_CONFLICT_FOOTER).toBe("y reload current · n keep draft · esc cancel")
+  })
 })
 
-const ACTION_MODE: Record<string, "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete"> = {
+const ACTION_MODE: Record<string, "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete" | "edit-conflict"> = {
   // browse-mode keys
   movePrevious: "browse",
   moveNext: "browse",
@@ -148,6 +159,9 @@ const ACTION_MODE: Record<string, "browse" | "filter" | "tabs" | "confirm-close"
   // confirm-delete-mode keys
   submitConfirmDelete: "confirm-delete",
   cancelDelete: "confirm-delete",
+  reloadConflict: "edit-conflict",
+  keepConflictDraft: "edit-conflict",
+  cancelConflict: "edit-conflict",
 }
 
 describe("every keystroke is wired up to a command", () => {
@@ -204,6 +218,14 @@ describe("keystrokes are unambiguous across the active modes", () => {
     const cancelKeys = new Set(cancel?.key.split(",").map((k) => k.trim()))
     expect(cancelKeys.has("escape")).toBe(true)
     expect(cancelKeys.has("ctrl+c")).toBe(true)
+  })
+
+  test("edit-conflict mode has explicit reload, keep-draft and cancel bindings", () => {
+    expect(projectsBindings("edit-conflict").map((binding) => [binding.key, binding.action])).toEqual([
+      ["y", "reloadConflict"],
+      ["n", "keepConflictDraft"],
+      ["escape", "cancelConflict"],
+    ])
   })
 })
 

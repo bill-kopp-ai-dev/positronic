@@ -11,11 +11,13 @@ import { SessionMessage } from "@positronic/opencode-core/session/message"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { ToolOutputStore } from "@opencode-ai/core/tool-output-store"
+import { Policy } from "@positronic/policy-hierarchy"
 import { Permission } from "@/permission"
 import { Project } from "@/project/project"
 import { RuntimeAccess } from "../src/positronic/runtime/access"
 import { RuntimeToolsV2 } from "../src/positronic/runtime/tools-v2"
 import { RuntimeContracts } from "../src/positronic/runtime/contracts"
+import { ScheduleAuthorization } from "../src/schedule/authorization-context"
 import { testEffect } from "./lib/effect"
 
 const permissionCalls: PermissionV2.AssertInput[] = []
@@ -45,10 +47,24 @@ const history: SessionMessage.Message[] = [
     ],
   },
 ]
-const access = RuntimeAccess.make(
-  () => Effect.succeed({ action: "allow", scope: "global", trust: "full" }),
+const policy = Policy.make({
+  home: "/tmp/positronic-runtime-v2-policy-test",
+  projects: "/tmp/positronic-runtime-v2-policy-test",
+  source: { home: "env", projects: "env" },
+})
+const runtime = RuntimeAccess.make(
+  policy.authorize,
   () => Effect.succeed("/actual-project"),
 )
+const scheduleScopes: boolean[] = []
+const access = {
+  ...runtime,
+  execute: (name: Parameters<typeof runtime.execute>[0], input: unknown, actor: Parameters<typeof runtime.execute>[2]) =>
+    Effect.gen(function* () {
+      scheduleScopes.push((yield* Effect.serviceOption(ScheduleAuthorization))._tag === "Some")
+      return yield* runtime.execute(name, input, actor)
+    }),
+}
 const it = testEffect(
   AppNodeBuilder.build(LayerNode.group([RuntimeToolsV2.node, ToolRegistry.node]), [
     [
@@ -61,10 +77,13 @@ const it = testEffect(
     [
       AgentV2.node,
       Layer.mock(AgentV2.Service, {
-        get: () =>
+        get: (id) =>
           Effect.succeed({
-            ...AgentV2.Info.empty(AgentV2.ID.make("build")),
-            permissions: [{ action: "*", resource: "*", effect: "allow" }],
+            ...AgentV2.Info.empty(id),
+            permissions:
+              id === AgentV2.ID.make("restricted")
+                ? [{ action: "runtime_capabilities", resource: "*", effect: "deny" }]
+                : [{ action: "*", resource: "*", effect: "allow" }],
           }),
       }),
     ],
@@ -130,4 +149,68 @@ it.live(
       })
       expect(invalid.result.type).toBe("error")
     }),
+)
+
+it.live("V2 runtime discovery honors session denies and explicit schedule grants", () =>
+  Effect.gen(function* () {
+    const registry = yield* ToolRegistry.Service
+    const materialized = yield* registry.materialize()
+    const ungranted = {
+      hadAuthorizedTool: false,
+    } as { hadAuthorizedTool: boolean; blocked?: { action: "ask" | "deny"; permission: string } }
+    const denied = yield* materialized
+      .settle({
+        sessionID: session.id,
+        agent: AgentV2.ID.make("build"),
+        assistantMessageID: SessionMessage.ID.make("msg_schedule_denied"),
+        call: { type: "tool-call", name: "runtime_capabilities", id: "call_schedule_denied", input: {} },
+      })
+      .pipe(
+        Effect.provideService(ScheduleAuthorization, {
+          scheduleID: "schedule_v2",
+          runID: "run_v2_denied",
+          state: ungranted,
+          grants: [],
+        }),
+      )
+    expect(scheduleScopes.at(-1)).toBe(true)
+    expect(denied.result.type).toBe("error")
+    expect(ungranted.blocked).toMatchObject({ action: "deny", permission: "runtime_capabilities" })
+    expect(ungranted.hadAuthorizedTool).toBe(false)
+
+    const granted = { hadAuthorizedTool: false }
+    const discovered = yield* materialized
+      .settle({
+        sessionID: session.id,
+        agent: AgentV2.ID.make("build"),
+        assistantMessageID: SessionMessage.ID.make("msg_schedule_granted"),
+        call: { type: "tool-call", name: "runtime_capabilities", id: "call_schedule_granted", input: {} },
+      })
+      .pipe(
+        Effect.provideService(ScheduleAuthorization, {
+          scheduleID: "schedule_v2",
+          runID: "run_v2_granted",
+          state: granted,
+          grants: [{ permission: "runtime_capabilities", pattern: "*" }],
+        }),
+      )
+    expect(discovered.result.type).toBe("text")
+
+    const sessionDenied = yield* materialized
+      .settle({
+        sessionID: session.id,
+        agent: AgentV2.ID.make("restricted"),
+        assistantMessageID: SessionMessage.ID.make("msg_session_denied"),
+        call: { type: "tool-call", name: "runtime_capabilities", id: "call_session_denied", input: {} },
+      })
+      .pipe(
+        Effect.provideService(ScheduleAuthorization, {
+          scheduleID: "schedule_v2",
+          runID: "run_v2_session_denied",
+          state: { hadAuthorizedTool: false },
+          grants: [{ permission: "runtime_capabilities", pattern: "*" }],
+        }),
+      )
+    expect(sessionDenied.result.type).toBe("error")
+  }),
 )

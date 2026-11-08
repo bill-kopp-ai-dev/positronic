@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | Em execução desde 2026-11-06; grants/runtime parciais; configuração de ciclo de vida aprovada e em implementação parcial desde 2026-11-07 |
+| Estado | Pausado por Bill em 2026-11-07; critérios C1–C13 concluídos; matriz P5 e qualificação integrada de ciclo de vida C14–C17 parciais |
 | Owner e único decisor | Bill Kopp |
 | Base documental | `e2c5dd3219c400caa0292d0466060937c90b865b`; checkout limpo antes desta alteração documental |
 | Decisão registrada | Bill determinou que o agente tenha grants para atuar em qualquer repositório registrado como projeto, conforme o registro consumido pelo `/projects-navigator` |
@@ -656,7 +656,7 @@ inalterados, mas não qualificam automaticamente as novas rotas e contratos.
 
 ### P5 — Qualificar em fixtures e preparar migração
 
-- [ ] Executar a matriz da seção 6, com modelo em sessão nova e artefatos identificados.
+- [ ] Executar a matriz completa da seção 6, com modelo em sessão nova e artefatos identificados. Os casos direcionados de identidade/elegibilidade (C3) e permissões/paginação (C8) passaram; os demais cenários e o fluxo integrado continuam pendentes.
 - [x] Produzir dry-run da migração: todos os projetos válidos cobertos, exceções
   explícitas preservadas, configurações ausentes expostas e nenhuma credencial revelada.
 - [ ] Exercitar criação, clone, retomada e gestão pelo Navigator em sessão
@@ -687,7 +687,7 @@ documental desta tarefa não inclui aplicar a migração à implantação real.
 - [x] Associar explicitamente `percival-notes-mcp` ao servidor global `notes`
   na policy host, conforme autorização operacional de Bill, e confirmar scan
   somente leitura do pin Notes por ID.
-- [ ] Exercitar build/scan em outro projeto ou fixture autorizado; publicação
+- [x] Exercitar build/scan em outro projeto ou fixture autorizado; publicação
   somente em destino de teste permitido ou mediante solicitação concreta.
 - [x] Comparar baseline, conferir rollback e atualizar as pendências relacionadas
   com links para este registro. Não fechar 0030 com evidência de scan.
@@ -783,7 +783,7 @@ revogação no deployment real; usar fixture e preservar histórico.
   utilizado pelo Navigator, com justificativa por operação não aplicável.
 - [x] C2 — Novo projeto recebe grants automaticamente sem allowlist manual,
   reinício obrigatório ou confirmação por projeto; fechar na TUI não revoga.
-- [ ] C3 — Host valida identidade/placement e elegibilidade antes dos efeitos;
+- [x] C3 — Host valida identidade/placement e elegibilidade antes dos efeitos;
   alvos inválidos, removidos ou divergentes são recusados.
 - [x] C4 — Publicação VCS passa em múltiplos projetos, preservando hooks,
   remoto fixado, FF/CAS, credenciais host, locks e recuperação.
@@ -793,7 +793,7 @@ revogação no deployment real; usar fixture e preservar histórico.
   Notes é revalidado contra o pin relido no momento da execução autorizada.
 - [x] C7 — Associação de servidor, perfis, referências e ownership protegem
   autorização/promoção/remoção; cadastro não concede privilégios arbitrários host.
-- [ ] C8 — Permissões efetivas e grants de schedules são respeitados em V1/V2;
+- [x] C8 — Permissões efetivas e grants de schedules são respeitados em V1/V2;
   contexto e tools descrevem corretamente cada projeto, inclusive além dos limites de listagem.
 - [x] C9 — Compatibilidade, consulta histórica, dry-run de migração e rollback
   passam com evidências vinculadas a artefatos e sem reenvio de efeitos incertos.
@@ -801,7 +801,7 @@ revogação no deployment real; usar fixture e preservar histórico.
   e identificado, incluindo novo projeto cadastrado após startup.
 - [x] C11 — ADRs, catálogo, capabilities, skills e contrato OCI estão coerentes;
   checks pertinentes passam e código não introduz ciclos ou outra identidade Effect.
-- [ ] C12 — Quando autorizada, implantação limpa é observada no launcher real:
+- [x] C12 — Quando autorizada, implantação limpa é observada no launcher real:
   cobertura de todos os projetos, Notes e outro projeto, baseline/MCPs e rollback.
 - [x] C13 — Perfis de autenticação nomeados selecionam uma identidade host por
   owner GitHub ou exceção de projeto, fixam revision nos recibos e rodam sem
@@ -826,7 +826,8 @@ recebe estado final de concluído quando os critérios operacionais aplicáveis
 forem efetivamente satisfeitos; caso ainda sem autorização de implantação,
 registrar implementação/qualificação prontas e implantação pendente.
 Nesta rodada, a implantação foi autorizada e está ativa; o resultado global
-continua parcial por C3, C8, C12 e C14–C17.
+continua parcial por C14–C17. A qualificação integrada em sessão e pela interface
+do launcher permanece necessária para fechar esses critérios.
 
 ## 9. Registro de execução
 
@@ -842,8 +843,8 @@ continua parcial por C3, C8, C12 e C14–C17.
 | P2 — VCS | Implementação e deployment concluídos; qualificação operacional em P6 | Loader combina grants estáticos legados com os derivados do registro, seleciona remote/auth/checks no host e atualiza a policy em capabilities e antes da admissão. A seleção e o fingerprint da policy ficam no job; execução mantém FF/CAS, hooks, locks, recibos e recuperação. Suítes e harness publicaram em remotes bare; a migração ativa foi validada no servidor com 11 grants e perfis/revisões nomeados. |
 | P3 — imagens/scan existente | Implementação e deployment concluídos; scan Notes live confirmado em 2026-11-07 | Grants dinâmicos mantêm scan para projetos sem Dockerfile e anunciam `buildAvailable`; overrides técnicos host e snapshots/fingerprints de build preservados. Cada comando externo relê policy e revalida grant; scan revalida vínculo managed/receipt com projectKey. Build/scan não requerem MCP; operações do gestor seguem separadas. Fixtures e harness passaram. Após associação host explícita `percival-notes-mcp` → `notes`, o scan live do pin Notes passou; outras operações de imagem não foram executadas. |
 | P4 — superfícies/contexto | Implementação concluída; qualificação adicional em P5 | Schema/tool registrada em V1 e V2, CLI `maintenance scan`, paginação, capabilities, docs geradas e templates atualizados. As Global Skills `vcs-publication` e `mcp-docker-workflow` foram atualizadas pelo helper suportado após revisar os diffs; os arquivos instalados coincidem com os templates e mantêm mode 0600. `globalSkillDirectory()` foi corrigido para apontar a `SKILL.md`, permitindo dry-run/aplicação de upgrades. A skill Workshop passou 12 testes/43 expectations e typecheck. |
-| P5 — qualificação/migração | Parcial em 2026-11-07 | Testes direcionados e typechecks dos quatro pacotes, arquitetura, docs e catálogo passaram; dry-run real cobre os 14 projetos válidos sem revelar credenciais; harness natural passou contra candidata limpa atual; backup/schema/policy/rollback e build pinado foram preparados e depois exercitados em P6. Ainda falta a matriz completa de criação/clone/retomada e gestão pelo Navigator em sessão nova, incluindo CAS/owner sem perfil em percurso ponta a ponta. Evidências desta rodada estão no fim do documento. |
-| P6 — implantação | Parcial; release ativa em 2026-11-07 | A candidata limpa foi aplicada e validada no launcher. A associação Notes foi autorizada explicitamente e o scan live por ID teve sucesso. Ainda faltam o percurso de criação/clone/manutenção em projeto descartável pelo launcher e build/scan em outro projeto ou fixture autorizada. Ver [registro P5/P6](#execucao-p5-p6-2026-11-07). |
+| P5 — qualificação/migração | Parcial em 2026-11-07 | Testes direcionados e typechecks dos quatro pacotes, arquitetura, docs e catálogo passaram; dry-run real cobre os 14 projetos válidos sem revelar credenciais; harness natural passou contra candidata limpa atual; backup/schema/policy/rollback e build pinado foram preparados e exercitados em P6. C3/C8 foram fechados com casos direcionados. A matriz integral e o percurso integrado de criação/clone/retomada/gestão ainda não passaram; veja [registro P5/P6](#execucao-p5-p6-2026-11-07). |
+| P6 — implantação | Parcial; release ativa em 2026-11-07 | C12 foi fechado: implantação limpa observada no launcher, baseline/MCPs/rollback preservados, Notes e uma fixture registrada construídos/escaneados. Criação, clone, retomada read-only e descoberta no Navigator foram exercitados em fixtures separadas; ainda falta gestão integrada pelo Navigator e a qualificação operacional restante. Veja [registro P5/P6](#execucao-p5-p6-2026-11-07). |
 
 Verificações direcionadas em 2026-11-06: `packages/positronic-mcp-docker`
 — `bun test test/maintenance.test.ts test/vcs.test.ts test/project-registry.test.ts
@@ -1167,9 +1168,126 @@ gate report-only e zero findings. Nenhum rebuild, authorize, promote ou activate
 foi executado. O recibo está em
 `/home/bill/.local/share/positronic/docker-maintenance/7f58130638730befa4c070341dde89af860c942dad4ccb81c03153e8f448df21/receipt.json`.
 
-P6 continua **parcial**: falta o percurso suportado de criação/clone/retomada e
-manutenção pelo launcher em projeto descartável e build/scan em outro projeto
-ou fixture autorizada. C12 permanece aberto até essas verificações. A sessão de
-verificação encerrou sem atividade em execução. As alterações de implementação
-foram enviadas a `origin/main` no commit `484ffdccdc`; esta atualização documental
-pós-commit ainda está somente no checkout.
+**Atualização da qualificação P5/P6 — 2026-11-07.** Foram acrescentados casos
+direcionados para C3 e C8. Em `packages/positronic-mcp-docker`,
+`bun test test/vcs.test.ts` passou (16 testes/89 expectations): a renomeação de
+um projeto registrado remove a identidade antiga, remover a fixture retira seu
+grant, e uma cápsula invalidada deixa de ser elegível; submissões com essas
+identidades retornam `unknown-repository` sem alterar o ref remoto.
+`bun test test/project-registry.test.ts` passou
+(1 teste/2 expectations), excluindo um diretório órfão do conjunto de owners;
+`test/maintenance.test.ts` confirma tradução host/OCI e inclusão de projeto
+registrado após startup. Em `packages/opencode`,
+`bun test test/runtime-tools.test.ts test/runtime-tools-v2.test.ts` passou
+(4 testes/47 expectations): V1 cobre denies de sessão, schedule sem grant,
+grant explícito e paginação de 30 entradas (24 + 6); V2 cobre deny de sessão,
+schedule sem grant e grant explícito. Typechecks de `packages/opencode` e
+`packages/positronic-mcp-docker` passaram.
+
+O Navigator agora trata conflito CAS de metadados com recarga, mesclagem dos
+campos alterados e retry usando o mtime atual; os demais campos concorrentes,
+incluindo `operations`, são preservados. O teste integrado de `ProjectsLayout`
+simula conflito 409 e confirma que o retry altera somente `displayName`.
+As suítes focadas de `packages/tui` passaram (59 testes/196 expectations,
+3 snapshots), assim como `bun typecheck`. Essa evidência é do código do checkout;
+não equivale à execução desse editor no launcher instalado.
+
+No executor implantado foram criados dois alvos descartáveis, ambos com
+`--skip-bootstrap`: `p6-capability-create-20261107` (projectKey
+`a6RJSZ7n6BQBtJm82tQC7SZLWGt94LyqirReX1pKSSk`) e clone de repositório bare local
+`p6-capability-clone-20261107` (projectKey
+`QE6rHCGizS8SWvkCs0xlduX6jaa7gPVETmYhxjOlqqE`, commit
+`d2dcd2df3785c2c55a6ca7f2a62c5c018f04a162`). Nenhum repositório externo recebeu
+push. A comparação de capacidades manteve os diagnósticos/grants dos 14 projetos
+válidos originais e acrescentou apenas as duas fixtures; o Navigator listou os
+16 projetos válidos e o diretório órfão preexistente. A fixture de clone mostrou
+`owner-profile-missing` para `fabiopolli`; ambas mostraram associação não
+configurada e `buildAvailable: true`.
+
+A fixture de criação foi construída e escaneada no job
+`e1fb3f207540be150ba7b5c1e80be81ca46fa12fb8093b0df20f5afeb9cd2ecb` (`build`,
+`succeeded`, fase `complete`, sem dirty inputs), commit
+`32e4d304f1a32c048d46ec87f8516a78b45b1ef7`, image ID
+`sha256:769803e544024fdd7d7b69960d804cb98be9ed5fa93e2d500526d03b46320982`,
+context hash `64004b5293fffe5101820d12d02d1726fc9fcfd5da69fc4ae0c1cecec5e7d0f2`
+e Engine SHA-256
+`57ae74da2442b4382413e691d56abf49617d4e6eb1e5fac298b973fbd263c43f`. O recibo
+inclui scan hash `535cb2f49d631d496791be14194991ee9a011a1747c678499af9c18e6bb0bd57`,
+SBOM hash `31810ae10d9d43271d86810d7a00f50ccc939e7c0b1b80ec722e497ab178ac84`,
+Trivy 0.76.1, scanner SHA-256
+`509ebe5560eb2c288460124c70fc8c35734b470545647ecff35f186f81067a6f`, gate
+`report-only` e zero findings. Build e scan ficaram ligados ao mesmo image ID;
+não houve autorização, promoção ou ativação. O scan Notes anterior não foi
+repetido.
+
+C12 está fechado com a candidata limpa já instalada (`0.1.0-dev.f9a24a2fc0b8`,
+image ID `sha256:95a54d3bce1582c018e45ec38f92835f5d5e5a61883b8efb53d9930ce2af1be6`):
+o launcher e seus seis MCPs continuaram saudáveis, os checks de baseline e
+rollback anteriores permanecem válidos, o pin Notes segue com o scan live
+registrado acima, e a fixture fornece a verificação adicional de build/scan.
+As alterações desta rodada não foram instaladas no deployment.
+
+P5 e P6 continuam **parciais**: além da matriz da seção 6, resta o percurso
+integrado C14–C17. Na primeira tentativa, o launcher/TUI carregou a fixture no
+Navigator, mas a sessão não exibiu resultado de `/project-create` e o container
+não tinha `$EDITOR` configurado; a tentativa live de edição CAS não persistiu.
+Os fluxos novos e a retomada read-only abaixo substituem a observação anterior
+de que as rotas de criação/clone não haviam sido exercitadas, mas não fecham o
+fluxo integrado nem a gestão de metadados pelo Navigator.
+
+As alterações de implementação anteriores desta execução foram enviadas a
+`origin/main` no commit `484ffdccdc`; as alterações de testes/Navigator e esta
+atualização documental ainda estão somente no checkout.
+
+**Complemento de rotas no launcher e comparação após fixtures — 2026-11-07.**
+Em sessões novas da TUI conectadas ao launcher instalado, `/project-create`
+criou `p6-capability-create-ui-20261107` com `--skip-bootstrap` (projectKey
+`mIDZmiPqLRT5MaOLboc5EqppoUe0mbWkEIbPLKMOIqM`, Git inicializado, sem commit ou
+remote). `/projects-clone` clonou `p6-capability-clone-ui-20261107`
+(`projectKey` `uPZiPXUovVQvlwPu_2vsWf_XlkwcgLJtV7tbkoq6ymc`) a partir do bare
+local, também com bootstrap pulado; o HEAD é
+`d2dcd2df3785c2c55a6ca7f2a62c5c018f04a162`. O rewrite de URL direcionou a
+origem SSH para `file:///tmp/positronic-grants-p6-20261107/source.git`, com SSH
+desabilitado no cliente; não houve conexão nem push externo. O diagnóstico do
+clone informou `owner-profile-missing` para `fabiopolli`, preservando o estado
+como configuração pendente, sem fallback de identidade.
+
+Numa sessão TUI distinta, a skill `project-bootstrap` retomou a análise da
+cápsula criada sem bootstrap e executou `runtime_capabilities` duas vezes,
+além de leituras de arquivos, journal e memory. A sessão
+`ses_e46f9730affeJzBtJElwVCJYSL` terminou com `finish: stop`, 11 mensagens,
+21 chamadas de ferramenta e `runningSessionCount: 0`. O diagnóstico read-only
+confirmou que a cápsula mantém projectKey e trust válidos, mas ainda contém o
+PROJECT.md de template (134 linhas), descrição placeholder, Git sem commits e
+sem remote, sem Dockerfile/README/código e sem `operations.image`. Não alterou
+arquivos, policy, Git, journal ou memory; não fez build, scan, autorização,
+publicação ou promoção. A retomada deve usar essa cápsula e key existentes;
+falta preencher o brief/conteúdo e adicionar os insumos de Git/build se forem
+desejados, sem recriar o cadastro.
+
+O Navigator do launcher carregou 19 entradas após os novos cadastros: 18
+cápsulas válidas e o diretório órfão preexistente. A consulta sanitizada de
+capacidades no servidor confirma 18 diagnósticos VCS e 18 receitas de
+manutenção, sem adicionar/remover grants: continuam 11 repositórios autorizados
+(9 derivados e 2 overrides estáticos). As quatro fixtures explicam a variação
+de estado: 9 `granted`, 2 `static-override`, 4 `no-remote` e 3
+`owner-profile-missing`; manutenção tem 10 builds disponíveis e 8 indisponíveis.
+O clone UI é uma das entradas sem perfil; criação UI é sem remote/Dockerfile.
+Essa comparação usou a versão instalada `0.1.0-dev.f9a24a2fc0b8` e não leu
+credenciais. O recibo build/scan anterior permanece vinculado à primeira
+fixture registrada `p6-capability-create-20261107` e ao image ID
+`sha256:769803e544024fdd7d7b69960d804cb98be9ed5fa93e2d500526d03b46320982`;
+não repeti o scan Notes nem promovi imagens.
+
+Essas evidências qualificam as rotas isoladas de create/clone, a descoberta
+atualizada e a retomada read-only, mas ainda não constituem um único percurso
+criar/clonar → diagnosticar → editar/configurar ou retomar pelo Navigator →
+operar. A edição live via `$EDITOR` continua sem comprovação; conflito CAS e
+preservação concorrente estão cobertos pelo teste do checkout, não por percurso
+live. Portanto, C14, C15 e C17 continuam abertos; C3, C8, C12 e C16 continuam
+fechados. P5/P6 seguem parciais, sem mutação do deployment nesta continuação.
+
+**Pausa — Bill, 2026-11-07.** A execução foi pausada por solicitação do owner
+após registrar as evidências acima. A retomada pendente é a matriz P5 restante e
+o percurso integrado de gestão/retomada pelo Navigator; não há sessão ativa nem
+mutação do deployment em andamento.

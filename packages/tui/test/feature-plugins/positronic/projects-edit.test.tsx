@@ -1,10 +1,15 @@
 /** @jsxImportSource @opentui/solid */
 import { expect, test } from "bun:test"
-import { testRender } from "@opentui/solid"
+import { testRender, useRenderer } from "@opentui/solid"
+import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
+import { OpencodeKeymapProvider } from "../../../src/keymap"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { ProjectsLayout } from "../../../src/feature-plugins/positronic/projects/layout"
 import {
   EditArbitrary,
   EditStructured,
+  mergeMetadataDraft,
+  metadataPatch,
   spawnEditorOnTmp,
   type EditStatus,
 } from "../../../src/feature-plugins/positronic/projects/edit"
@@ -137,6 +142,7 @@ test("EditArbitrary surfaces conflict as a reload/diff/cancel prompt", async () 
   const status: EditStatus = {
     _tag: "conflict",
     current: { path: "src/main.ts", content: "remote", size: 6, mtime: 99 },
+    base: "original",
     draft: "local",
   }
   const app = await testRender(
@@ -153,10 +159,41 @@ test("EditArbitrary surfaces conflict as a reload/diff/cancel prompt", async () 
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toContain("the file changed on disk")
     expect(frame).toMatch(/reload/i)
-    expect(frame).toMatch(/keep my draft/i)
+    expect(frame).toMatch(/keep draft/i)
   } finally {
     app.renderer.destroy()
   }
+})
+
+test("metadata conflict retry preserves concurrent fields while applying only the draft delta", () => {
+  const base = JSON.stringify({
+    schemaVersion: 1,
+    displayName: "Original",
+    createdAt: 1,
+    operations: { schemaVersion: 1, image: { dockerfile: "Dockerfile", context: "." } },
+  })
+  const draft = JSON.stringify({
+    schemaVersion: 1,
+    displayName: "Draft title",
+    createdAt: 1,
+    operations: { image: { dockerfile: "Dockerfile", context: "." }, schemaVersion: 1 },
+  })
+  const current = JSON.stringify({
+    schemaVersion: 1,
+    displayName: "Original",
+    createdAt: 1,
+    description: "concurrent description",
+    operations: { schemaVersion: 1, image: { dockerfile: "Containerfile", context: "src" } },
+  })
+
+  expect(metadataPatch(base, draft)).toEqual({ displayName: "Draft title" })
+  expect(JSON.parse(mergeMetadataDraft(base, draft, current))).toEqual({
+    schemaVersion: 1,
+    displayName: "Draft title",
+    createdAt: 1,
+    description: "concurrent description",
+    operations: { schemaVersion: 1, image: { dockerfile: "Containerfile", context: "src" } },
+  })
 })
 
 test("EditStructured targets .positronic/PROJECT.md when kind=instructions", async () => {
@@ -214,6 +251,132 @@ test("EditStructured targets .positronic/policy.json when kind=policy", async ()
     expect(frame).toContain("waiting for editor exit")
     expect(frame).toContain("/tmp/12345.json")
   } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("Projects Navigator retries a metadata CAS conflict from the draft and preserves concurrent settings", async () => {
+  const editor = `/tmp/positronic-project-editor-${crypto.randomUUID()}.sh`
+  await Bun.write(editor, `#!/bin/sh\nsed -i 's/"displayName": "Original title"/"displayName": "Draft title"/' "$1"\n`)
+  const previousEditor = process.env.EDITOR
+  const previousVisual = process.env.VISUAL
+  delete process.env.VISUAL
+  process.env.EDITOR = `/bin/sh ${editor}`
+  const project = makeSummary({
+    name: "p6-conflict-fixture",
+    displayName: "Original title",
+    projectKey: "p6-conflict-fixture-key",
+    projectRoot: "/tmp/p6-conflict-fixture",
+    trust: "full",
+    open: false,
+    git: false,
+  })
+  const original = {
+    schemaVersion: 1,
+    displayName: "Original title",
+    createdAt: 1,
+    operations: { schemaVersion: 1, image: { dockerfile: "Dockerfile", context: "." } },
+  }
+  let current = JSON.stringify(original, null, 2) + "\n"
+  let currentMtime = 1
+  const metadataWrites: { metadata: Record<string, unknown>; expectedMtime: number }[] = []
+  const fileResponse = () => ({
+    path: ".positronic/project.json",
+    content: current,
+    size: Buffer.byteLength(current),
+    mtime: currentMtime,
+  })
+
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    const local = {
+      ...api,
+      renderer,
+      route: { current: { name: "projects" }, navigate() {} },
+      request: async (path: string, init?: RequestInit) => {
+        const url = new URL(path, "http://positronic.local")
+        if (url.pathname === "/experimental/positronic/projects")
+          return Response.json({ items: [{ summary: project, projectRoot: project.projectRoot }] })
+        if (url.pathname.endsWith("/tree"))
+          return Response.json({ nodes: [], truncated: false, projectRoot: project.projectRoot, depth: 3 })
+        if (url.pathname.includes("/journal"))
+          return Response.json({ entries: [], header: { displayName: project.displayName } })
+        if (url.pathname.endsWith("/capabilities"))
+          return Response.json({
+            project: { name: project.name, projectKey: project.projectKey, registered: true },
+            observedAt: "now",
+            vcs: { state: "unconfigured", observedAt: "now", repositories: [], projectDiagnostics: [], truncated: false },
+            images: { state: "unconfigured", observedAt: "now", recipes: [], truncated: false },
+            sessionAuthorization: "rechecked-at-tool-call",
+          })
+        if (url.pathname.endsWith("/file")) return Response.json(fileResponse())
+        if (url.pathname.endsWith("/metadata") && init?.method === "POST") {
+          const input = JSON.parse(String(init.body)) as { metadata: Record<string, unknown>; expectedMtime: number }
+          metadataWrites.push(input)
+          if (metadataWrites.length === 1) {
+            current = JSON.stringify({
+              ...original,
+              description: "concurrent description",
+              operations: { schemaVersion: 1, image: { dockerfile: "Containerfile", context: "src" } },
+            }, null, 2) + "\n"
+            currentMtime = 2
+            return Response.json({ message: "conflict" }, { status: 409 })
+          }
+          current = JSON.stringify({ ...JSON.parse(current), ...input.metadata }, null, 2) + "\n"
+          currentMtime = 3
+          return Response.json(fileResponse())
+        }
+        return new Response(null, { status: 204 })
+      },
+    } as unknown as TuiPluginApi
+    return (
+      <OpencodeKeymapProvider keymap={keymap}>
+        <ProjectsLayout api={local} />
+      </OpencodeKeymapProvider>
+    )
+  }
+
+  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
+  try {
+    for (let index = 0; index < 3; index++) {
+      await Bun.sleep(10)
+      await app.renderOnce()
+    }
+    app.mockInput.pressKey("l")
+    await Bun.sleep(20)
+    await app.renderOnce()
+    app.mockInput.pressKey("4")
+    await Bun.sleep(20)
+    await app.renderOnce()
+    app.mockInput.pressKey("e")
+    for (let index = 0; index < 20 && metadataWrites.length === 0; index++) {
+      await Bun.sleep(10)
+      await app.renderOnce()
+    }
+    expect(metadataWrites).toHaveLength(1)
+    expect(app.captureCharFrame()).toContain("CONFLICT ON DISK")
+
+    app.mockInput.pressKey("n")
+    for (let index = 0; index < 12 && metadataWrites.length < 2; index++) {
+      await Bun.sleep(10)
+      await app.renderOnce()
+    }
+
+    expect(metadataWrites).toHaveLength(2)
+    expect(metadataWrites[0]).toEqual({ metadata: { displayName: "Draft title" }, expectedMtime: 1 })
+    expect(metadataWrites[1]).toEqual({ metadata: { displayName: "Draft title" }, expectedMtime: 2 })
+    expect(JSON.parse(current)).toMatchObject({
+      displayName: "Draft title",
+      description: "concurrent description",
+      operations: { image: { dockerfile: "Containerfile", context: "src" } },
+    })
+  } finally {
+    if (previousEditor === undefined) delete process.env.EDITOR
+    else process.env.EDITOR = previousEditor
+    if (previousVisual === undefined) delete process.env.VISUAL
+    else process.env.VISUAL = previousVisual
+    await Bun.file(editor).delete()
     app.renderer.destroy()
   }
 })

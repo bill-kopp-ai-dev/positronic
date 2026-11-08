@@ -137,6 +137,7 @@ export type Mode =
   | "confirm-edit"
   | "edit-structured"
   | "edit-arbitrary"
+  | "edit-conflict"
   | "journal"
   | "loading"
   | "error"

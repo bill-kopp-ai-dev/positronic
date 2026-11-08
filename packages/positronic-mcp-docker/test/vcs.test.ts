@@ -169,6 +169,64 @@ test("registered projects receive refreshed VCS grants from the Projects owner r
       })
       expect((await settled(publisher, admitted.id)).state).toBe("succeeded")
     }
+    expect(
+      await git(join(directory, "first.git"), "rev-parse", "refs/heads/main"),
+    ).toBe(firstProject.target)
+
+    const renamedProject = await createProject("renamed")
+    await rename(renamedProject.root, join(projects, "renamed-moved"))
+    const afterRename = await publisher.capabilities()
+    expect(afterRename.repositories.map((repo) => repo.project)).toContain("renamed-moved")
+    expect(afterRename.repositories.map((repo) => repo.project)).not.toContain("renamed")
+    await expect(
+      publisher.submit({
+        version: 1,
+        project: "renamed",
+        repository: "renamed",
+        ref: "refs/heads/main",
+        expectedRemoteOid: renamedProject.base,
+        targetOid: renamedProject.target,
+        sessionID: "ses_registered_projects",
+        requestId: "publish_after_project_rename",
+      }),
+    ).rejects.toMatchObject({ code: "unknown-repository" })
+    expect(await git(join(directory, "renamed.git"), "rev-parse", "refs/heads/main")).toBe(renamedProject.base)
+
+    await rm(join(projects, "renamed-moved"), { recursive: true, force: true })
+    const afterRemoval = await publisher.capabilities()
+    expect(afterRemoval.repositories.map((repo) => repo.project)).not.toContain("renamed-moved")
+    await expect(
+      publisher.submit({
+        version: 1,
+        project: "renamed-moved",
+        repository: "renamed-moved",
+        ref: "refs/heads/main",
+        expectedRemoteOid: renamedProject.base,
+        targetOid: renamedProject.target,
+        sessionID: "ses_registered_projects",
+        requestId: "publish_after_project_removal",
+      }),
+    ).rejects.toMatchObject({ code: "unknown-repository" })
+    expect(await git(join(directory, "renamed.git"), "rev-parse", "refs/heads/main")).toBe(renamedProject.base)
+
+    await writeFile(join(firstProject.root, ".positronic", "project.json"), "{}")
+    expect((await publisher.capabilities()).repositories.map((repo) => repo.project).toSorted()).toEqual([
+      "late",
+      "second",
+    ])
+    await expect(
+      publisher.submit({
+        version: 1,
+        project: "first",
+        repository: "first",
+        ref: "refs/heads/main",
+        expectedRemoteOid: firstProject.base,
+        targetOid: firstProject.target,
+        sessionID: "ses_registered_projects",
+        requestId: "publish_after_registry_invalidation",
+      }),
+    ).rejects.toMatchObject({ code: "unknown-repository" })
+    expect(await git(join(directory, "first.git"), "rev-parse", "refs/heads/main")).toBe(firstProject.target)
   } finally {
     await publisher.close()
     await rm(directory, { recursive: true, force: true })
