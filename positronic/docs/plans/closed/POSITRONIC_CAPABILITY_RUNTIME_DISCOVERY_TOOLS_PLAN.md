@@ -193,12 +193,12 @@ repositório do produto, cobrindo outro image ID.
 entregue: a prova de fechamento foi feita com a candidata Weather 0.10.0 e
 executada no release implantado. O fechamento **não** estabelece a
 disponibilidade da manutenção de imagens fora de projetos com receita — o
-critério de revalidação da [issue 0028](../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md)
+critério de revalidação da [issue 0028](../../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md)
 foi satisfeito com um único projeto. Bill é o decisor entre: (i) manter 0028
 encerrada e registrar esta limitação como item residual de grant por projeto;
 (ii) reabrir 0028 com o critério "manutenção de imagens disponível para cada
 produto Positronic gerenciado"; ou (iii) incorporar ao escopo da
-[issue 0030](../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md),
+[issue 0030](../../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md),
 que segue aberta — as duas não devem ser confundidas: 0030 trata da fase de
 verificação de runtime do container, esta observação trata de cobertura de
 receita por projeto.
@@ -217,13 +217,13 @@ global `notes`; o executor confirmou a associação e um scan/SBOM somente leitu
 do pin ativo terminou com sucesso. O backup, hashes da policy e recibo estão no
 [registro ativo de grants](./POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md#execucao-p5-p6-2026-11-07).
 Isso resolve a pendência de cobertura do scan descrita aqui. Não satisfaz os
-critérios da [issue 0030](../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md):
+critérios da [issue 0030](../../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md):
 scan/SBOM não executa smoke do container, então a issue 0030 permanece aberta.
 
 ## 1. Problema e resultado pretendido
 
 Os planos [0031 — publicação remota](./POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md)
-e [0026–0028 — remediação](./POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md)
+e [0026–0028 — remediação](../POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md)
 registram publicação Git e manutenção de imagens funcionando pelo agente OCI.
 Bill relata que o agente ainda declara não possuir essas capacidades por não
 saber como acessá-las. A hipótese é uma lacuna de descoberta e orientação;
@@ -253,10 +253,10 @@ nem operações gerais da API GitHub.
 | `positronic/share/templates/global-skills/mcp-docker-workflow/SKILL.md` | Já orienta manutenção OCI; descrição enfatiza gestão MCP e pode dificultar descoberta por intenção de build |
 | `packages/opencode/src/tool/journal.ts` e `src/tool/tool.ts` | Referências para contexto de sessão, permissões e resultados visíveis ao modelo; não copiar o protocolo de tokens do Journal para VCS |
 
-Referências de contrato: [ADR 0054](../decisions/0054-oci-mcp-executor.md),
-[ADR 0043](../decisions/0043-core-boundary.md),
-[contrato OCI](../docker-runtime.md) e
-[migração Docker](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+Referências de contrato: [ADR 0054](../../decisions/0054-oci-mcp-executor.md),
+[ADR 0043](../../decisions/0043-core-boundary.md),
+[contrato OCI](../../docker-runtime.md) e
+[migração Docker](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
 Evidências anteriores continuam válidas para artefatos inalterados. Este plano
 valida a nova superfície e seu uso pelo modelo, sem reabrir as issues resolvidas.
 

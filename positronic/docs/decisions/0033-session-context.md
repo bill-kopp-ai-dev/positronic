@@ -55,7 +55,7 @@ checks e os limites de qualificação ficam no plano Stage-2 ativo.
 
 ## Adendo — A-007 / E1 (2026-11-04)
 
-O [contrato Stage-2 §29](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04)
+O [contrato Stage-2 §29](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04)
 preserva admissão, coordenador process-local e um `llm.stream` por turno.
 Resultados MCP, inclusive `isError`, devem atravessar settlement, publicação e
 replay sem perder conteúdo estruturado ou anexos suportados. O schema durável
@@ -70,4 +70,4 @@ Implementação entregue conforme E1: extensão canônica Location-scoped,
 composição com o gestor compartilhado da aplicação, chamada protegida e
 preservação de erros no histórico durável. A evidência focal usa MCP stdio real
 e provedor simulado; a matriz E3 e a prova com LLM real E4 permanecem pendentes.
-Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
+Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).

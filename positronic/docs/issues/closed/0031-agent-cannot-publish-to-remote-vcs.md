@@ -11,7 +11,7 @@
 | Componentes | Runtime OCI do agente, executor host, [ADR 0054](../../decisions/0054-oci-mcp-executor.md), política de manutenção por receita |
 | Relações | [0028](./0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — mesma fronteira agente↔host; [0030](../0030-host-executor-cannot-verify-the-built-container-runtime.md) — mesmo padrão de fase ausente no executor; [ADR 0054](../../decisions/0054-oci-mcp-executor.md) — revisão de fronteira |
 
-A execução e as evidências ficam no [plano 0031](../../plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md#11-encerramento-e-implantação-verificada--2026-11-06). Publicação real, concorrência, retry/restart, auditoria e implantação foram verificados; o plano é o registro técnico de encerramento.
+A execução e as evidências ficam no [plano 0031](../../plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md#11-encerramento-e-implantação-verificada--2026-11-06). Publicação real, concorrência, retry/restart, auditoria e implantação foram verificados; o plano é o registro técnico de encerramento.
 
 ## Resumo
 

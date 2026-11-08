@@ -7,7 +7,7 @@
 - **Destino:** esta máquina, operada em Docker pelas units
   `positronic-docker.service` e `positronic-docker-executor.service`; o launcher
   `positronic` abre a TUI. A instalação nativa permanece disponível para retorno.
-- **Registro principal desta migração:** este plano. O [Stage-2](2026-10-27-stage-2-remediation-plan.md)
+- **Registro principal desta migração:** este plano. O [Stage-2](closed/2026-10-27-stage-2-remediation-plan.md)
   conserva o histórico de remediações, builds e operações anteriores.
 
 ## Objetivo e regras de execução
@@ -390,7 +390,7 @@ componentes antes do corte:
 
 Dezesseis desses IDs aparecem no scan; CVE-2026-95209 permanece no registro
 por não ser correto tratar sua ausência do scanner como correção. A referência
-é o [Stage-2 §23](2026-10-27-stage-2-remediation-plan.md#23-disposições-finais-e-fechamento-de-a-005-2026-11-04),
+é o [Stage-2 §23](closed/2026-10-27-stage-2-remediation-plan.md#23-disposições-finais-e-fechamento-de-a-005-2026-11-04),
 com as condições atuais acima, e não uma autorização geral de futuras imagens.
 
 **Próxima ação técnica independente:** concluir o ensaio dos seis MCPs e a

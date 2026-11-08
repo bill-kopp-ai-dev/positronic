@@ -2,7 +2,7 @@
 
 **Data:** 2026-11-04; revisão de estado operacional em 2026-11-05.
 **Estado:** E1–E5 concluídas em 2026-11-04; A-007 encerrada tecnicamente no escopo local qualificado. A linha de código foi promovida à candidata Docker local; isso não amplia a prova LLM além dos cenários de E4.
-**Plano principal e registro técnico:** [Stage-2, A-007 e §33](2026-10-27-stage-2-remediation-plan.md#33-a-007-e5--conciliação-e-fechamento-2026-11-04).
+**Plano principal e registro técnico:** [Stage-2, A-007 e §33](closed/2026-10-27-stage-2-remediation-plan.md#33-a-007-e5--conciliação-e-fechamento-2026-11-04).
 
 ## 1. Objetivo e limites
 
@@ -22,7 +22,7 @@ ser apresentada a Bill com a ação exata e o motivo.
 
 ## 2. Linha de base
 
-- O [plano principal, §§14.2, 15.1 e 28](2026-10-27-stage-2-remediation-plan.md#28-a-007--builds-finais-e-qualificação-adicional-2026-11-04)
+- O [plano principal, §§14.2, 15.1 e 28](closed/2026-10-27-stage-2-remediation-plan.md#28-a-007--builds-finais-e-qualificação-adicional-2026-11-04)
   vincula as evidências aos image IDs e descreve métodos, transportes e limites.
   Calendar, Research e AgentMail têm builds finais identificados; Notes,
   Weather e OSM têm evidências anteriores para as imagens então testadas.
@@ -100,7 +100,7 @@ invariantes da seção 3; não depende de uma nova aprovação de arquitetura pa
 o escopo já autorizado.
 
 **Resultado (2026-11-04):** contrato e pontos de composição registrados no
-[Stage-2 §29](2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04),
+[Stage-2 §29](closed/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04),
 com adendos às ADRs 0042, 0032 e 0033 e estado da capability MCP atualizado
 pelo gerador. E1 não implementa nem qualifica a integração; as mudanças
 necessárias em Core, gestor e caminho durável estão definidas para E2/E3.
@@ -128,7 +128,7 @@ necessárias em Core, gestor e caminho durável estão definidas para E2/E3.
 da sessão e seus controles se mantêm ativos; a integração V1 permanece funcional.
 
 **Resultado (2026-11-04):** implementação e verificação focal registradas no
-[Stage-2 §30](2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
+[Stage-2 §30](closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
 Fixture MCP stdio real e provedor simulado exercitam o runner V2, persistência
 e continuação. E3 mantém a matriz completa de regressões; E4 mantém a prova
 com provedor real.
@@ -166,7 +166,7 @@ com causa e escopo. Testes simulados não são descritos como inferência real.
 **Resultado (2026-11-04):** 208 testes distintos passaram (74 MCP e 134 Core),
 com typecheck, geração/check de capabilities e catálogo/arquitetura verificados.
 Matriz, defeitos corrigidos, métodos e limites no
-[Stage-2 §31](2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04).
+[Stage-2 §31](closed/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04).
 O modelo é simulado; inspeção de imagem e lançamento OCI são substituídos na
 fixture gerenciada. E4 conserva a prova com provedor e imagem reais.
 
@@ -198,7 +198,7 @@ Calendar real em stdio gerenciado, com uma chamada e dois turnos de provedor.
 Admissão, eventos, resultado e continuação foram persistidos; banco reaberto
 após encerramento e limpeza sem containers restantes. A prova revelou e
 corrigiu a rejeição da anotação booleana FastMCP no schema de saída. Evidência,
-identidade e limites no [Stage-2 §32](2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
+identidade e limites no [Stage-2 §32](closed/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
 
 ### E5 — conciliar cobertura e encerrar A-007
 
@@ -219,7 +219,7 @@ identidade e limites no [Stage-2 §32](2026-10-27-stage-2-remediation-plan.md#32
 
 **Resultado (2026-11-04):** E5 concluída. Conciliação, escopo qualificado,
 identidades, métodos/transportes, checks e limites residuais constam do
-[Stage-2 §33](2026-10-27-stage-2-remediation-plan.md#33-a-007-e5--conciliação-e-fechamento-2026-11-04).
+[Stage-2 §33](closed/2026-10-27-stage-2-remediation-plan.md#33-a-007-e5--conciliação-e-fechamento-2026-11-04).
 O critério original de cobertura está satisfeito com limites explícitos; isso
 encerra A-007 tecnicamente para a implementação e qualificação local. Não
 significa que cada servidor/transporte tenha sido exercitado com LLM real nem
@@ -305,6 +305,6 @@ implantação atual. O bootcheck verifica saúde/conectividade, e a confirmaçã
 TUI verifica o launcher e a sessão; nenhum deles executou uma nova ferramenta
 MCP por LLM no container Docker. A prova ponta a ponta continua sendo a sessão
 Calendar/`khan_get_status` de E4, na identidade e no transporte registrados em
-[Stage-2 §32](2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
+[Stage-2 §32](closed/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
 Portanto, A-007 permanece encerrada com seu escopo e limites originais, sem
 atribuir cobertura LLM a cada servidor ou transporte.

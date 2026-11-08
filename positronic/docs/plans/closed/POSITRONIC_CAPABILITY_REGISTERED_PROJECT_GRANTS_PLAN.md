@@ -57,27 +57,27 @@ de uma operação não impede o cadastro nem exige novo aceite de grant.
 
 | Fonte | Estado relevante e mudança planejada |
 | --- | --- |
-| [`registry.ts`](../../../packages/positronic-projects/src/registry.ts), `owners()`/`owner()` | Introspecção de identidades sem estatísticas de apresentação; ponto inicial para seleção compartilhada |
-| [`paths.ts`](../../../packages/positronic-projects/src/paths.ts) e `capsule.ts` | Registry em `$POSITRONIC_PROJECTS/Projects`, validação da cápsula e identidade derivada do path; preservar contratos e identidades existentes |
-| [`access.ts`](../../../packages/opencode/src/positronic/runtime/access.ts) | Resolve projetos e filtra permissões, mas imagens dependem da lista de receitas e há fallback entre identificadores; unificar a resolução e eliminar aceitação de identidade divergente |
-| [`runtime-client.ts`](../../../packages/positronic-mcp-docker/src/runtime-client.ts) | Descoberta com cache e schema tipado; acrescentar grants derivados e aplicabilidade por alvo |
-| [`vcs-schema.ts`](../../../packages/positronic-mcp-docker/src/vcs-schema.ts), `vcs.ts` | Policy enumera repositórios, remotos, refs, autenticação e checks; derivar repositórios do registro e preservar CAS/recibos |
-| [`maintenance.ts`](../../../packages/positronic-mcp-docker/src/maintenance.ts) | Receita mistura grant, parâmetros de build, paths e `serverId` obrigatório; separar os conceitos e adicionar scan de imagem existente |
-| [`executor.ts`](../../../packages/positronic-mcp-docker/src/executor.ts), `bridge.ts` | Autoridade host e protocolo autenticado; validar seleção antes de efeitos e versionar mudanças incompatíveis |
-| [`managed.ts`](../../../packages/positronic-mcp-docker/src/managed.ts) | Ownership, inventário, autorização de imagens e perfis de execução; resolver relação projeto/servidor sem inferência por nome |
-| [`runtime.ts`](../../../packages/opencode/src/tool/runtime.ts), `positronic/runtime/tools-v2.ts` | Percursos nativos legado e V2; ambos precisam de paridade |
-| [`qualify.py`](../../../tests/integration/runtime-capabilities/qualify.py) | Harness existente; estender para múltiplos projetos, cadastro dinâmico e scan independente de build |
-| [`capsule.ts`](../../../packages/positronic-projects/src/capsule.ts), `registry.ts` e `clone.ts` | Reusar schemas, criação/clone, análise somente leitura e adapters de atualização; acrescentar metadados técnicos e diagnóstico sem duplicar remoto, grant ou credenciais |
-| [`positronic-projects.ts`](../../../packages/opencode/src/cli/cmd/positronic-projects.ts) e templates `project-create.txt`/`projects-clone.txt` | Reusar fase determinística e bootstrap; incluir configuração operacional e resultado por capacidade no percurso realmente disponível ao agente |
-| [`project-bootstrap`](../../../packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md) | Preservar propósito, restrições e texto autoral; integrar configuração operacional, retomada e diagnóstico de insumos ausentes |
-| [`projects/layout.tsx`](../../../packages/tui/src/feature-plugins/positronic/projects/layout.tsx) | Reusar Navigator Solid/OpenTUI, seleção, leitura/edição da cápsula e controle de conflitos; acrescentar visão Capacidades e ações estruturadas |
+| [`registry.ts`](../../../../packages/positronic-projects/src/registry.ts), `owners()`/`owner()` | Introspecção de identidades sem estatísticas de apresentação; ponto inicial para seleção compartilhada |
+| [`paths.ts`](../../../../packages/positronic-projects/src/paths.ts) e `capsule.ts` | Registry em `$POSITRONIC_PROJECTS/Projects`, validação da cápsula e identidade derivada do path; preservar contratos e identidades existentes |
+| [`access.ts`](../../../../packages/opencode/src/positronic/runtime/access.ts) | Resolve projetos e filtra permissões, mas imagens dependem da lista de receitas e há fallback entre identificadores; unificar a resolução e eliminar aceitação de identidade divergente |
+| [`runtime-client.ts`](../../../../packages/positronic-mcp-docker/src/runtime-client.ts) | Descoberta com cache e schema tipado; acrescentar grants derivados e aplicabilidade por alvo |
+| [`vcs-schema.ts`](../../../../packages/positronic-mcp-docker/src/vcs-schema.ts), `vcs.ts` | Policy enumera repositórios, remotos, refs, autenticação e checks; derivar repositórios do registro e preservar CAS/recibos |
+| [`maintenance.ts`](../../../../packages/positronic-mcp-docker/src/maintenance.ts) | Receita mistura grant, parâmetros de build, paths e `serverId` obrigatório; separar os conceitos e adicionar scan de imagem existente |
+| [`executor.ts`](../../../../packages/positronic-mcp-docker/src/executor.ts), `bridge.ts` | Autoridade host e protocolo autenticado; validar seleção antes de efeitos e versionar mudanças incompatíveis |
+| [`managed.ts`](../../../../packages/positronic-mcp-docker/src/managed.ts) | Ownership, inventário, autorização de imagens e perfis de execução; resolver relação projeto/servidor sem inferência por nome |
+| [`runtime.ts`](../../../../packages/opencode/src/tool/runtime.ts), `positronic/runtime/tools-v2.ts` | Percursos nativos legado e V2; ambos precisam de paridade |
+| [`qualify.py`](../../../../tests/integration/runtime-capabilities/qualify.py) | Harness existente; estender para múltiplos projetos, cadastro dinâmico e scan independente de build |
+| [`capsule.ts`](../../../../packages/positronic-projects/src/capsule.ts), `registry.ts` e `clone.ts` | Reusar schemas, criação/clone, análise somente leitura e adapters de atualização; acrescentar metadados técnicos e diagnóstico sem duplicar remoto, grant ou credenciais |
+| [`positronic-projects.ts`](../../../../packages/opencode/src/cli/cmd/positronic-projects.ts) e templates `project-create.txt`/`projects-clone.txt` | Reusar fase determinística e bootstrap; incluir configuração operacional e resultado por capacidade no percurso realmente disponível ao agente |
+| [`project-bootstrap`](../../../../packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md) | Preservar propósito, restrições e texto autoral; integrar configuração operacional, retomada e diagnóstico de insumos ausentes |
+| [`projects/layout.tsx`](../../../../packages/tui/src/feature-plugins/positronic/projects/layout.tsx) | Reusar Navigator Solid/OpenTUI, seleção, leitura/edição da cápsula e controle de conflitos; acrescentar visão Capacidades e ações estruturadas |
 
-Referências: [ADR 0007 — Projects](../decisions/0007-projects-registry.md),
-[ADR 0054 — executor OCI](../decisions/0054-oci-mcp-executor.md),
-[ADR 0043 — fronteiras](../decisions/0043-core-boundary.md),
-[contrato OCI](../docker-runtime.md),
-[issue 0028](../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md),
-[issue 0030](../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md) e
+Referências: [ADR 0007 — Projects](../../decisions/0007-projects-registry.md),
+[ADR 0054 — executor OCI](../../decisions/0054-oci-mcp-executor.md),
+[ADR 0043 — fronteiras](../../decisions/0043-core-boundary.md),
+[contrato OCI](../../docker-runtime.md),
+[issue 0028](../../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md),
+[issue 0030](../../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md) e
 [plano 0031](./POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
 
 Atualizar ADRs 0007/0054 e a família pertinente antes de mudar seus contratos,

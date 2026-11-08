@@ -19,13 +19,12 @@ publicação Git e jobs de imagens, sem shell genérico nem administração MCP.
 As folhas V1/V2 usam sessão e chamada autenticadas e a fachada compartilhada;
 a admissão do legado ocorre por `ctx.metadata` antes de despachar efeitos.
 Contratos de permissões, recuperação e ponte estão na [ADR 0054](./0054-oci-mcp-executor.md);
-o [plano ativo](../plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md)
-mantém as evidências e o estado de implantação.
+as evidências de qualificação e implantação estão no [plano arquivado](../plans/closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
 
 Em 2026-11-06, `image_scan` acrescenta scan/SBOM de imagem existente por ID
 imutável, sem rebuild. O host exige associação local imagem/projeto ou recibo
 de build bem-sucedido; a operação não concede autorização nem promoção. A
-extensão está no [plano de grants por projeto](../plans/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
+extensão está no [plano de grants por projeto](../plans/closed/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
 
 O diff mínimo e a distinção entre adições próprias e alterações upstream
 ficam no [catálogo versionado](../../upstream/patches.json), família `agent-tools`.

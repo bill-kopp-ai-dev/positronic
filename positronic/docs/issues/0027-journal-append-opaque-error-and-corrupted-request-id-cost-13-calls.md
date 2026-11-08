@@ -157,18 +157,33 @@ agente, um agente que reusa o handle para corrigir o corpo recebe
    150 arquivos `.md` no bundle, sem órfãos em nenhuma direção; nenhuma nota
    duplicada; a tentativa com `idempotency-conflict` não gravou nada.
 
-## Remediação aplicada
+## Remediação no código
 
-Nenhuma correção de código foi aplicada. A nota de resultado da campanha foi
-gravada na chamada 14, com handle novo, e a sessão terminou com a agenda e o
-estado do Journal íntegros.
+A campanha original terminou sem correção de código: a nota foi gravada na
+chamada 14 com um handle novo, e o `requestId` corrompido não foi reutilizado.
+Depois, a correção foi implementada no checkout e passou regressões locais,
+conforme a seção P1 do [plano de remediação](../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).
 
-O `requestId` corrompido **não** foi reutilizado: as tentativas seguintes usaram
-handles novos emitidos por `journal_request`.
+- As tools do Journal formatam rejeições conhecidas como
+  `Journal: <reason> (<code>)`, com orientação segura; detalhes inesperados usam uma mensagem
+  genérica. O formatter limita os códigos expostos e não inclui payload,
+  token ou diagnóstico privado.
+- A descrição de `journal_append` documenta o envelope `input`, a cópia literal
+  do handle assinado e a reconciliação antes de retry.
+- A skill de workflow documenta que retry exige o mesmo payload e que um
+  handle não pode ser reutilizado para uma intenção diferente.
+- Testes locais cobrem códigos discrimináveis, sanitização, conflito e
+  ausência de escrita indevida.
 
-## Solução proposta
+## Pendência de fechamento
 
-### Expor `reason` e `code` na superfície de erro da tool
+A tentativa de observar a falha numa resposta real de modelo no runtime V2
+implantado não concluiu: naquele momento não havia modelo disponível em
+`/api/model` nem conexão V2 ativa. Nenhuma ferramenta foi chamada nessa sessão
+controlada e nenhum Journal foi escrito. O teste de regressão local não
+substitui essa observação operacional; por isso a issue permanece aberta.
+
+### Expor `reason` e `code` na superfície de erro da tool — implementado
 
 O erro entregue ao agente deve incluir o par, por exemplo
 `Journal: invalid-input (request-id)`. O `code` já distingue causas
@@ -197,7 +212,7 @@ Opções, em ordem de custo:
 A opção 2 é a mais barata e ataca a causa raiz: o agente não precisa adivinhar
 o que mudou, ele vê.
 
-### Corrigir a description da tool
+### Corrigir a description da tool — implementado
 
 A description de `journal_append` deve declarar que o conteúdo
 (`type`, `title`, `description`, `tags`, `status`, `occurred_at`, `body`) vai
@@ -205,7 +220,7 @@ em `input`, que `target`, `requestId` e `ifAbsent` são os únicos campos de
 nível superior, e que o `requestId` é um token assinado a ser copiado
 verbatim.
 
-### Registrar a restrição de idempotência na skill
+### Registrar a restrição de idempotência na skill — implementado
 
 O `journaling-workflow` deve stating que o mesmo handle não aceita payload
 diferente, e que a resposta `conflict` / `idempotency-conflict` indica

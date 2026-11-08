@@ -1,10 +1,11 @@
 # Plan: `projects clone <linkGitHub>` — bring an external repo into a Positronic project
 
-Status: arquivado (2026-10-17) — ~85% implementado; gaps HTTP delegados.
+Status: arquivado (2026-10-17); gaps HTTP posteriormente concluídos em R3'.
 Owner: positronic-projects.
 Drives: F3.1.scaffold-project, F3.2 (operator intent per project), future
 F3.4 (Skills Registry / project onboarding).
-Pendências delegadas: ver [POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md) itens **R3 (endpoint HTTP `cloneProject`)**, **R4 (endpoint HTTP `cloneProjectAnalyze`)**, **R5 (handler HTTP)** e **R6 (smoke test HTTP)**.
+Os gaps HTTP descritos no registro histórico abaixo foram consolidados e
+concluídos como R3' no [plano residual consolidado](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md).
 
 > **Nota de arquivamento (2026-10-17):** auditoria cruzada contra o
 > código real confirmou que o `RegistryImpl.clone()`,
@@ -648,7 +649,7 @@ Necessário:
 
 ## References
 
-- [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
+- [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
 - [POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md)
 - [POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md)
 - [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)

@@ -49,7 +49,7 @@ storage, política, defaults opt-in ou migração de HOME.
 
 ## Adendo — A-007 / E1 (2026-11-04)
 
-O [contrato Stage-2 §29](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04)
+O [contrato Stage-2 §29](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04)
 define uma extensão Location-scoped de inscrição de tools com implementação
 vazia no Core. Ela recebe a capacidade de inscrição do registro e instala um
 refresh de catálogo, sem callback de execução ou autorização no registro.
@@ -66,4 +66,4 @@ Implementação entregue conforme E1: extensão canônica Location-scoped,
 composição com o gestor compartilhado da aplicação, chamada protegida e
 preservação de erros no histórico durável. A evidência focal usa MCP stdio real
 e provedor simulado; a matriz E3 e a prova com LLM real E4 permanecem pendentes.
-Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
+Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).

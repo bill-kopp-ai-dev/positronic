@@ -16,7 +16,7 @@
   operação instalável. F6.0 continua tratando App Store aberta e Native MCP
   Manager. A qualificação do executor host local nesta migração não fecha
   essas entregas de produto.
-- **Remediação atual:** veja o [plano stage-2](../docs/plans/2026-10-27-stage-2-remediation-plan.md).
+- **Remediação concluída:** veja o [plano stage-2](../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 - **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com fontes e patches incorporados ao monorepo (F3.8).
 - **Plano atual:** [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — F2 (MCP, Skills Workshop, Memory Graphify, TUI) concluído; pendências delegadas a [`docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md`](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [`docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md`](docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5
 - **Guia de validação:** [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação

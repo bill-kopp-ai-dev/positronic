@@ -198,14 +198,14 @@ permissões e handles recuperáveis da sessão; ausência de Docker CLI/SSH no
 container não determina ausência da ponte host. Builds usam `image_build`
 e `image_job`, com receita explícita. Autorizar digest não promove servidor;
 remoção exige intenção e policy aplicável. Após falha de transporte, consultar
-o pedido anterior sem reenviar efeitos. Ver o [plano de descoberta](./docs/plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
+o pedido anterior sem reenviar efeitos. Ver o [plano de descoberta](./docs/plans/closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
 
 O fallback suportado continua `positronic mcp vcs`: consultar
 `capabilities` e `status`, fixar OIDs completos, submeter `publish` com
 `--project`, `--repository`, `--branch`, `--expected-remote`, `--commit`,
 `--session` e `--request-id` estável. Retry reutiliza o mesmo pedido e recibo;
 resultado incerto exige reconciliação. Chaves SSH permanecem no host. O
-[plano 0031](./docs/plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md)
+[plano 0031](./docs/plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md)
 registra os grants e a qualificação, sem autorizar publicação não solicitada.
 
 Conferir o SHA remoto após push. O branch `fork-tracking-main` preserva

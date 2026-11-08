@@ -23,7 +23,7 @@ em `packages/`, capabilities em `packages/positronic-*`, fachada em
 `packages/opencode-core` e adapters em `packages/runtime`/`packages/platform`.
 `positronic/` contém documentação, assets, empacotamento e o catálogo de patches.
 O layout e o fluxo auditado por SHA estão em [positronic/AGENTS.md](./positronic/AGENTS.md).
-O trabalho stage-2 está em [seu plano](./docs/plans/2026-10-27-stage-2-remediation-plan.md).
+O trabalho stage-2 está registrado no [plano arquivado](./docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 
 ## Desenvolvimento
 
@@ -178,7 +178,7 @@ alternative-positronic/
 1. [`positronic/AGENTS.md`](./positronic/AGENTS.md)
 2. [`TEST-GUIDE.md`](./TEST-GUIDE.md)
 3. [`positronic/docs/ARCHITECTURE.md`](./positronic/docs/ARCHITECTURE.md)
-4. [Stage-2 remediation plan](./docs/plans/2026-10-27-stage-2-remediation-plan.md)
+4. [Stage-2 remediation plan](./docs/plans/closed/2026-10-27-stage-2-remediation-plan.md)
 5. [Operator access model](./docs/operator-model.md)
 
 ## Licença

@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Issue | [0031 — agente OCI não consegue publicar código](../issues/closed/0031-agent-cannot-publish-to-remote-vcs.md) |
+| Issue | [0031 — agente OCI não consegue publicar código](../../issues/closed/0031-agent-cannot-publish-to-remote-vcs.md) |
 | Estado | **Concluído — C1–C9 atendidos; issue 0031 resolvida e implantação OCI verificada** |
 | Owner e único decisor | Bill Kopp |
 | Atualizado em | 2026-11-06 |
@@ -19,7 +19,7 @@ os OIDs locais à atualização remota. Nenhum shell, caminho, URL ou argv de
 transporte é fornecido pelo cliente.
 
 **Recomendação:** adotar o caminho 1 da issue, estendendo a ponte privada da
-[ADR 0054](../decisions/0054-oci-mcp-executor.md). Instalar SSH no container
+[ADR 0054](../../decisions/0054-oci-mcp-executor.md). Instalar SSH no container
 resolveria apenas uma camada; montar chaves ampliaria o acesso a credenciais.
 Um broker de tokens introduziria uma infraestrutura que esta correção não
 precisa. A adoção da proposta fica para a autorização de execução do plano,
@@ -49,9 +49,9 @@ análise não repetiu comandos remotos nem inspecionou secrets da instalação.
 | `.githooks/pre-push` executa Bun e o wrapper de typecheck do projeto | Preservar os checks existentes sem executar código gravável pelo agente num processo com credenciais do host |
 | `packages/positronic-global-agent/src/service.ts` registra identidade/harness; gerador de capabilities já conhece `mcp-docker/src/service.ts` | Não inserir uma capability VCS fictícia no Global Agent apenas para gerar documentação |
 
-Referências locais: [manutenção 0026–0028](./POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md),
-[migração OCI](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md),
-[contrato Docker](../docker-runtime.md) e [instruções Positronic](../../AGENTS.md).
+Referências locais: [manutenção 0026–0028](../POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md),
+[migração OCI](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md),
+[contrato Docker](../../docker-runtime.md) e [instruções Positronic](../../../AGENTS.md).
 
 ### Correções em relação ao rascunho anterior
 

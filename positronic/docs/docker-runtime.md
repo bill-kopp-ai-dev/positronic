@@ -3,8 +3,8 @@
 > Contrato da imagem OCI de referência e registro histórico F3.A/F4.0.
 > A implantação operacional local atual foi promovida em 2026-11-05 e está no
 > [plano de migração nativo→Docker](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
-> Qualificação e remediação de código Stage-2 continuam no
-> [plano Stage-2](../../docs/plans/2026-10-27-stage-2-remediation-plan.md).
+> Qualificação e remediação de código Stage-2 estão registradas no
+> [plano Stage-2](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 > Build/instalação nativa: [instruções atuais](../../AGENTS.md#native-release-build-and-installation);
 > build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<diretorio-unico>`
 > no monorepo, sem submódulo; MCP: [contrato atual](../../packages/positronic-mcp-docker/README.md).
@@ -13,7 +13,7 @@ Publicação VCS do agente é uma concessão host independente das receitas de
 imagens: `positronic mcp vcs`, sob `POSITRONIC_EXECUTOR_VCS_POLICY_FILE`.
 Chaves SSH permanecem no host e hooks rodam em snapshot isolado sem secrets.
 Contrato/configuração em [MCP README](../../packages/positronic-mcp-docker/README.md#host-vcs-publication-0031),
-fronteira na ADR 0054 e qualificação no [plano 0031](./plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
+fronteira na ADR 0054 e qualificação no [plano 0031](./plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
 Não habilitar ou declarar implantação com base apenas na presença do código.
 
 
@@ -46,7 +46,7 @@ distintos; Docker Engine e chaves SSH continuam no host. Não é necessário
 montar socket Engine ou copiar chaves para o container. A CLI continua
 suportada. Uma resposta perdida é recuperada pelo requestId da chamada
 persistida, sem reenviar publicação/build automaticamente. Contrato, provas e
-estado de implantação estão no [plano de descoberta](./plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
+estado de implantação estão no [plano de descoberta](./plans/closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
 Nas operações registradas, selecione explicitamente o projeto para consultar
 capabilities, sobretudo em sessão global. O registro do projeto resolve o root
 host e seu escopo de permissão; a receita resolve separadamente o root OCI de

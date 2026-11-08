@@ -119,8 +119,7 @@ or whole-container restart follows a tool timeout.
 The SDK supports stdio, Streamable HTTP and legacy SSE. Synthetic tests prove
 notification delivery and connection reuse on those three transports; each real
 MCP still needs workload-specific qualification. Tasks, sampling, elicitation and
-server-side rollback are outside this implementation. Technical results and
-remaining gates live in the [Stage-2 plan](../../docs/plans/2026-10-27-stage-2-remediation-plan.md).
+server-side rollback are outside this implementation. Technical results are recorded in the [archived Stage-2 plan](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 
 ## Restricted OCI executor
 
@@ -150,7 +149,7 @@ for the qualified artifact, private deployment and outstanding decisions.
 
 `positronic mcp vcs` uses an independent, opt-in host grant. SSH keys stay on
 the host. The local OCI installation is qualified as recorded in the
-[0031 plan](../../positronic/docs/plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md)
+[0031 plan](../../positronic/docs/plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md)
 (version `0.1.0-dev.a43725456da2`). Grants remain opt-in. Bill approved exact internal CAS leases with independently
 validated fast-forward and no history rewriting (D1, 2026-11-06).
 

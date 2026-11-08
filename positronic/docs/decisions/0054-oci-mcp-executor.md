@@ -10,7 +10,7 @@ continuam legíveis durante a migração. Perfil de operação, credenciais, che
 receitas técnicas e associação a servidor MCP permanecem explicitamente
 separados do grant. Build/scan pode atender projeto sem servidor MCP; promoção
 e remoção continuam exigindo associação e ownership verificados. O contrato e
-a execução estão registrados no [plano de grants](../plans/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
+a execução estão registrados no [plano de grants](../plans/closed/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
 
 - Data: 2026-11-05.
 - Status: Accepted para implementação e qualificação local.
@@ -59,7 +59,7 @@ usa a mesma imagem do servidor e transmite o diretório do chamador.
 
 ### Descoberta e tools nativas — 2026-11-06
 
-Bill autorizou executar o [plano de descoberta](../plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
+Bill autorizou executar o [plano de descoberta](../plans/closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
 A aplicação acrescenta `runtime_capabilities`, `vcs_status`, `vcs_publish`,
 `vcs_operation`, `image_build`, `image_scan`, `image_job`, `image_authorize` e `image_remove`
 nos registros V2 e legado; a versão do SDK da TUI não identifica, por si só,
@@ -123,7 +123,7 @@ no plano, não inferidos da presença da implementação.
 
 ### Extensão VCS — issue 0031, 2026-11-06
 
-Bill autorizou executar o [plano 0031](../plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
+Bill autorizou executar o [plano 0031](../plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
 A extensão é opt-in por `POSITRONIC_EXECUTOR_VCS_POLICY_FILE`, separado das
 policies MCP e de manutenção. Ausência mantém VCS indisponível, sem mudar as
 concessões existentes. Bill aprovou D1: lease exato interno exclusivamente como CAS, com FF
@@ -283,10 +283,11 @@ seus hardlinks; o retry interno continua desabilitado em cada download.
 
 ### Grants VCS de projetos registrados — qualificação em fixtures, 2026-11-07
 
-O teste do resolvedor agora publica em três remotes bare descartáveis, incluindo
-um projeto registrado depois da abertura do executor, sem editar a policy.
-Isso qualifica grants dinâmicos e CAS em fixture; configuração e publicação
-pelo launcher real continuam pendentes no [plano de grants](../plans/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
+O teste do resolvedor publica em três remotes bare descartáveis, incluindo um
+projeto registrado depois da abertura do executor, sem editar a policy. Na
+revisão de 2026-11-07, a configuração e publicação pelo launcher real ainda
+estavam pendentes; a qualificação e implantação foram concluídas em
+2026-11-08, conforme o [registro de grants](../plans/closed/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
 
 ### Perfis nomeados de autenticação — 2026-11-07
 
@@ -298,7 +299,7 @@ configurado, namespace ausente é negado sem fallback. Entrada estática também
 pode referenciar perfil. O grant resolvido fixa perfil/revisão no hash de policy,
 para que rotação invalide jobs admitidos mas ainda sem efeito. Configuração
 legada com autenticação SSH direta segue compatível. Testes e estado do deployment
-estão no [plano de grants](../plans/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
+estão no [plano de grants](../plans/closed/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
 
 Recibos de scan carregam também o gate de severidades, findings, versão do
 scanner e, quando o scanner os informa, versão e datas da base de vulnerabilidades.

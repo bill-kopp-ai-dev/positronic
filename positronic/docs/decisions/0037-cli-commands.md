@@ -51,7 +51,7 @@ autenticada da ADR 0054 para capabilities/status, dry-run, publicação tipada
 e reconciliação sem replay. O CLI não aceita transporte livre ou force, e não
 inicializa uma instância de projeto para essas operações. O catálogo desta
 família inclui o roteamento e testes; contrato e evidências ficam no
-[plano 0031](../plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
+[plano 0031](../plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
 
 - [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
 - [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)

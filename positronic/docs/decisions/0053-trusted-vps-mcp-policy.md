@@ -2,7 +2,7 @@
 
 - **Status:** Accepted para implementação
 - **Data:** 2026-11-02
-- **Decisor:** Bill Kopp, conforme D-S2-01/02/04/05 do [plano Stage-2](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#9-decisões-de-escopo-e-implementação--revisões-50–52-2026-11-02)
+- **Decisor:** Bill Kopp, conforme D-S2-01/02/04/05 do [plano Stage-2](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#9-decisões-de-escopo-e-implementação--revisões-50–52-2026-11-02)
 - **Famílias:** 0033, 0037, 0038, 0039, 0040, 0042, 0044
 
 ## Decisão

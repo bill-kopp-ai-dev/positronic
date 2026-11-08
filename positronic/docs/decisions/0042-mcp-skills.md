@@ -20,7 +20,7 @@ classificadas explicitamente pelo gerador. Essa superfície reutiliza VCS e
 manutenção sem expor `managedServers` ao agente. Skills orientam descoberta
 por intenção; contexto e permissões permanecem dinâmicos conforme a
 [ADR 0054](./0054-oci-mcp-executor.md) e o
-[plano de execução](../plans/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
+[plano de execução](../plans/closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
 
 O diff mínimo e a distinção entre adições próprias e alterações upstream
 ficam no [catálogo versionado](../../upstream/patches.json), família `mcp-skills`.
@@ -108,7 +108,7 @@ Schemas externos usam validação JSON Schema sem coerção ou remoção de camp
 recursos sem suporte fiel não são anunciados. Erros MCP preservam estado de
 erro, conteúdo e dados estruturados através da fronteira canônica e durável.
 O contrato completo, pontos de composição, mudanças necessárias e limites estão
-no [registro técnico Stage-2 §29](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04).
+no [registro técnico Stage-2 §29](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04).
 Este adendo define o desenho; não declara E2–E4 implementadas ou qualificadas.
 
 
@@ -118,7 +118,7 @@ Implementação entregue conforme E1: extensão canônica Location-scoped,
 composição com o gestor compartilhado da aplicação, chamada protegida e
 preservação de erros no histórico durável. A evidência focal usa MCP stdio real
 e provedor simulado; a matriz E3 e a prova com LLM real E4 permanecem pendentes.
-Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
+Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
 
 ## Adendo — A-007 / E3 (2026-11-04)
 
@@ -129,7 +129,7 @@ sem aplicar o schema de sucesso a esses erros, reobserva a identidade após a
 autorização gerenciada e conserva o dialeto do schema de saída. Ferramentas que
 exigem execução por tasks são recusadas explicitamente. Não há retry automático
 de resultado incerto. Métodos, fixtures, correções e limites constam do
-[Stage-2 §31](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04).
+[Stage-2 §31](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04).
 A prova com provedor LLM real permanece em E4.
 
 
@@ -143,7 +143,7 @@ Outros keywords desconhecidos e valores não booleanos continuam recusados.
 As regressões cobrem draft-07 e 2020-12, ausência do envelope e tipos inválidos.
 
 A prova com MiniMax-M2.5, Calendar real, stdio gerenciado, persistência e
-continuação está registrada no [Stage-2 §32](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
+continuação está registrada no [Stage-2 §32](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
 Ela qualifica somente `khan_get_status` nessa identidade e transporte; E5
 conserva a conciliação final de A-007.
 
@@ -170,4 +170,4 @@ usando a mesma ponte autenticada, policy host separada e fachada Effect.
 `experimental.positronic.mcp.vcs.publish` não registra uma nova ferramenta de
 shell nem altera permissões de sessão. A ADR 0054 define isolamento de hooks,
 credenciais, CAS/FF e recibos. Evidências e decisão D1 ficam no
-[plano 0031](../plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
+[plano 0031](../plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).

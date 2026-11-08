@@ -25,7 +25,7 @@ Weather que comprova a 0028. Não encerra F5.0/F6.0, não publica distribuição
 não migra HOME e não concede automaticamente aceite às demais issues Weather.
 
 Referências de contexto: [instruções Positronic](../../AGENTS.md),
-[Stage-2](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md),
+[Stage-2](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md),
 [migração Docker concluída](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md),
 [ADR 0023 — Journal](../decisions/0023-journal-okf-foundation.md),
 [ADR 0054 — executor OCI](../decisions/0054-oci-mcp-executor.md) e

@@ -1,7 +1,7 @@
 # Plano F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação
 
 > Atualização de 2026-11-02: a remediação corrente e suas decisões/evidências
-> são mantidas no [Stage-2 S2-AP](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md).
+> são mantidas no [Stage-2 S2-AP](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 > Docker Hub foi adiado; supervisor separado não bloqueia esta fase. Os aceites
 > históricos deste documento não qualificam o novo artefato nem autorizam deploy
 > ou reboot. N2 e demais operações nativas mantêm seu escopo próprio.

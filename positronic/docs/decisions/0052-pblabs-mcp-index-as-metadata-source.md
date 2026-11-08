@@ -5,7 +5,7 @@
 - **Decisores:** Bill Kopp (owner) + agente
 - **Substitui:** [ADR 0004-bis](./0004-bis-mcp-docker-catalog.md) (Docker MCP Catalog)
 - **Alinhada a:** [ADR 0004-ter](./0004-ter-mcp-local-broker.md), [ADR 0004-quater](./0004-quater-mcp-secret-file-references.md)
-- **Plano:** [Stage-2 remediation](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md) — R-06
+- **Plano:** [Stage-2 remediation](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md) — R-06
 - **Familias:** `mcp-skills` (0042), `cli-commands` (0037), `http-sdk` (0038)
 
 ## Contexto
