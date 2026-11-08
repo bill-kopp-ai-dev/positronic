@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — implementação e regressões locais concluídas; falta confirmar a mensagem em resposta de modelo no runtime OCI implantado |
+| Status | **Fechada em 2026-11-08** — correção e prova operacional V2 confirmadas; ver registro final abaixo |
 | Severidade | Média — nenhuma escrita indevida ocorreu e o estado ficou íntegro, mas o diagnóstico exigiu ler código-fonte e cruzar histórico bruto da sessão |
-| Componentes | [packages/opencode/src/tool/journal.ts](../../../packages/opencode/src/tool/journal.ts) (`JournalAppendTool`, `Effect.orDie` sobre a falha); [packages/opencode/src/positronic/journal/tool-contracts.ts](../../../packages/opencode/src/positronic/journal/tool-contracts.ts) (`Append`); [packages/positronic-journal/src/note.ts](../../../packages/positronic-journal/src/note.ts) (`Note.Append`, `Note.Content`, `Note.Error`); [packages/positronic-journal/src/bundle-store.ts](../../../packages/positronic-journal/src/bundle-store.ts) (`validateRequest`, `mutate`) |
+| Componentes | [packages/opencode/src/tool/journal.ts](../../../../packages/opencode/src/tool/journal.ts) (`JournalAppendTool`, `Effect.orDie` sobre a falha); [packages/opencode/src/positronic/journal/tool-contracts.ts](../../../../packages/opencode/src/positronic/journal/tool-contracts.ts) (`Append`); [packages/positronic-journal/src/note.ts](../../../../packages/positronic-journal/src/note.ts) (`Note.Append`, `Note.Content`, `Note.Error`); [packages/positronic-journal/src/bundle-store.ts](../../../../packages/positronic-journal/src/bundle-store.ts) (`validateRequest`, `mutate`) |
 | Origem | Campanha de smoke test dos MCP servers globais, 2026-11-04, sessão `ses_e56eea770ffe8xFrvZWN0R4M7m` |
 | Evidência | 13 chamadas `journal_append` inválidas: 11 com `SchemaError(Unexpected key ...)`, 2 com `JournalNoteError` sem `reason`/`code`. Causa das 2 últimas: nonce do `requestId` com **um caractere divergente** do emitido (`4c9d` vs `4c7d`) |
 | Aberto em | 2026-11-04 |
-| Relação | [0026](./closed/0026-journal-persists-corrupted-agent-payload-and-propagates-it-as-verified.md) (payload suspeito sob revisão), [ADR 0023](../decisions/0023-journal-okf-foundation.md) (fundação do Journal OKF) |
+| Relação | [0026](./0026-journal-persists-corrupted-agent-payload-and-propagates-it-as-verified.md) (payload suspeito sob revisão), [ADR 0023](../../decisions/0023-journal-okf-foundation.md) (fundação do Journal OKF) |
 
 ## TL;DR
 
@@ -100,7 +100,7 @@ if (signature.length !== supplied.length || !timingSafeEqual(signature, supplied
 
 A camada HTTP (`JournalErrors`) e a CLI expõem `reason` e `code`. A tool
 `journal_append` não expõe: o caminho legado em
-[journal.ts](../../../packages/opencode/src/tool/journal.ts) usa
+[journal.ts](../../../../packages/opencode/src/tool/journal.ts) usa
 `Effect.orDie`, que converte a falha em defeito e chega ao agente apenas como
 a tag da classe, sem os campos.
 
@@ -115,7 +115,7 @@ payload é JSON com `key`, `principal`, `at` e `nonce`; a assinatura cobre
 todos eles.
 
 - O servidor valida a assinatura em
-  [bundle-store.ts:578](../../../packages/positronic-journal/src/bundle-store.ts#L578)
+  [bundle-store.ts:578](../../../../packages/positronic-journal/src/bundle-store.ts#L578)
   e rejeita com `invalid-input` / `request-id` se não bater.
 - Não existe verificação de integridade **antes** do envio: nem a tool, nem
   o agente, nem um preflight que detecte "esse token não é o que eu recebi".
@@ -162,7 +162,7 @@ agente, um agente que reusa o handle para corrigir o corpo recebe
 A campanha original terminou sem correção de código: a nota foi gravada na
 chamada 14 com um handle novo, e o `requestId` corrompido não foi reutilizado.
 Depois, a correção foi implementada no checkout e passou regressões locais,
-conforme a seção P1 do [plano de remediação](../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).
+conforme a seção P1 do [plano de remediação](../../plans/closed/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).
 
 - As tools do Journal formatam rejeições conhecidas como
   `Journal: <reason> (<code>)`, com orientação segura; detalhes inesperados usam uma mensagem
@@ -280,19 +280,19 @@ idempotência, proveniência nem verificação.
 
 ## Referências
 
-- [packages/opencode/src/tool/journal.ts](../../../packages/opencode/src/tool/journal.ts) —
+- [packages/opencode/src/tool/journal.ts](../../../../packages/opencode/src/tool/journal.ts) —
   `JournalAppendTool`, `Effect.orDie` que converte a falha em tag genérica.
-- [packages/opencode/src/positronic/journal/tool-contracts.ts](../../../packages/opencode/src/positronic/journal/tool-contracts.ts) —
+- [packages/opencode/src/positronic/journal/tool-contracts.ts](../../../../packages/opencode/src/positronic/journal/tool-contracts.ts) —
   `Append` da tool e `onExcessProperty: "error"`.
-- [packages/positronic-journal/src/note.ts](../../../packages/positronic-journal/src/note.ts) —
+- [packages/positronic-journal/src/note.ts](../../../../packages/positronic-journal/src/note.ts) —
   `Note.Append`, `Note.Content`, `Note.Error` com `reason` e `code`.
-- [packages/positronic-journal/src/bundle-store.ts](../../../packages/positronic-journal/src/bundle-store.ts) —
+- [packages/positronic-journal/src/bundle-store.ts](../../../../packages/positronic-journal/src/bundle-store.ts) —
   `validateRequest` (verificação HMAC e `request-id`), `mutate`
   (idempotência e `idempotency-conflict`).
-- [packages/opencode/src/positronic/journal/access.ts](../../../packages/opencode/src/positronic/journal/access.ts) —
+- [packages/opencode/src/positronic/journal/access.ts](../../../../packages/opencode/src/positronic/journal/access.ts) —
   `context`, `principal`, o gate de papel e a exposição de `reason`/`code` na
   camada HTTP.
-- [ADR 0023 — Fundação do Journal OKF](../decisions/0023-journal-okf-foundation.md) —
+- [ADR 0023 — Fundação do Journal OKF](../../decisions/0023-journal-okf-foundation.md) —
   contrato de conteúdo e verificação do Journal.
 
 ## Histórico
@@ -313,7 +313,7 @@ e orientação de retry, sem ecoar token ou conteúdo. Envelope, handle assinado
 idempotência e skill foram esclarecidos. Regressões de tool cobrem token
 inválido, conflito, sanitização e comportamento de retry; os testes relevantes
 e typecheck passaram. Evidências e comandos estão no
-[plano 0026–0028](../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).
+[plano 0026–0028](../../plans/closed/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).
 
 O runtime OCI atual está saudável, mas `/api/model` não lista modelos e a
 integração MiniMax tem zero conexões V2. A sessão controlada não executou
@@ -327,3 +327,16 @@ que executou comandos Docker e concluiu as refatorações previstas. Isso
 confirma o caminho de manutenção da issue 0028, mas não registra a rejeição
 específica de `requestId` inválido numa resposta do modelo V2; por isso esta
 issue permanece aberta até essa observação direcionada.
+
+## Encerramento — 2026-11-08
+
+A prova na sessão V2 implantada `ses_e44454b53ffeZbAe7oAkoRF6Wk`
+confirmou que um token com um caractere da assinatura alterado produz
+`invalid-input (request-id)`, sem eco do token e sem append confirmado; o
+modelo relatou a rejeição. A origem do token era outra sessão, portanto a
+prova verifica a assinatura inválida, não a portabilidade de handles.
+Uma prova com modelo real em HOME isolado da mesma imagem confirmou também a
+alteração de um caractere de handle emitido na própria sessão e zero notas.
+A evidência, os testes e o incidente da tentativa anterior estão no
+[plano arquivado](../../plans/closed/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md#13-revalidação-e-incidente-de-prova--2026-11-08); a
+nota sintética da tentativa anterior foi preservada para revisão e sua projeção retraída. Os checklists anteriores são históricos; as suítes completas dos packages não foram executadas nesta revalidação.

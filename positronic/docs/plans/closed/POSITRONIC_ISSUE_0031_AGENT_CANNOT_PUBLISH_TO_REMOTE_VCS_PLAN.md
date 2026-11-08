@@ -49,7 +49,7 @@ análise não repetiu comandos remotos nem inspecionou secrets da instalação.
 | `.githooks/pre-push` executa Bun e o wrapper de typecheck do projeto | Preservar os checks existentes sem executar código gravável pelo agente num processo com credenciais do host |
 | `packages/positronic-global-agent/src/service.ts` registra identidade/harness; gerador de capabilities já conhece `mcp-docker/src/service.ts` | Não inserir uma capability VCS fictícia no Global Agent apenas para gerar documentação |
 
-Referências locais: [manutenção 0026–0028](../POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md),
+Referências locais: [manutenção 0026–0028](./POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md),
 [migração OCI](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md),
 [contrato Docker](../../docker-runtime.md) e [instruções Positronic](../../../AGENTS.md).
 

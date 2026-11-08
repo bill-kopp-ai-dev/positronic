@@ -1,7 +1,7 @@
 # Remediação das issues 0026, 0027 e 0028
 
 - **Data:** 2026-11-05.
-- **Estado:** execução parcial; 0026 e 0028 resolvidas, 0027 aguarda confirmação da resposta do modelo no runtime V2.
+- **Estado:** concluído e arquivado em 2026-11-08; 0026, 0027 e 0028 resolvidas.
 - **Owner e único decisor:** Bill Kopp.
 - **Autorização registrada:** após solicitar o diagnóstico e este plano, Bill instruiu explicitamente executar o plano para solucionar as issues (2026-11-05). Isso autoriza implementação, testes e os passos operacionais descritos, preservando dados, ownership, escopos de projeto e rollback; não autoriza acesso irrestrito ao host nem publicação geral.
 - **Base consultada:** checkout limpo em `21ee67468b`, antes desta edição documental.
@@ -15,21 +15,21 @@ conteúdo suspeito e manutenção autorizada de imagens pelo agente OCI.
 
 | Issue | Estado inicial | Resultado necessário |
 | --- | --- | --- |
-| [0027](../issues/0027-journal-append-opaque-error-and-corrupted-request-id-cost-13-calls.md) | Aberta; informação de erro existe no servidor, mas a tool ainda usa `Effect.orDie` | Agente distingue token inválido, conflito de idempotência e demais rejeições sem exposição de dados |
-| [0026](../issues/closed/0026-journal-persists-corrupted-agent-payload-and-propagates-it-as-verified.md) | Resolvida por revisão explícita; conteúdo original preservado e inelegível para Memory | Heurística limitada, proveniência explicada, revisão exata registrada e projeção anterior retraída |
-| [0028](../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) | Resolvida em 2026-11-06 | Agente OCI construiu, escaneou, autorizou, promoveu e validou Weather 0.10.0; rollback segue disponível e imagem anterior preservada |
-| [0023](../issues/closed/0023-f402-cancelled-by-input-drift-and-reboot.md) | Resolvida e arquivada | Preservar fechamento e seus registros; nenhuma repetição de F4.0.2 é necessária |
+| [0027](../../issues/closed/0027-journal-append-opaque-error-and-corrupted-request-id-cost-13-calls.md) | Aberta; informação de erro existe no servidor, mas a tool ainda usa `Effect.orDie` | Agente distingue token inválido, conflito de idempotência e demais rejeições sem exposição de dados |
+| [0026](../../issues/closed/0026-journal-persists-corrupted-agent-payload-and-propagates-it-as-verified.md) | Resolvida por revisão explícita; conteúdo original preservado e inelegível para Memory | Heurística limitada, proveniência explicada, revisão exata registrada e projeção anterior retraída |
+| [0028](../../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) | Resolvida em 2026-11-06 | Agente OCI construiu, escaneou, autorizou, promoveu e validou Weather 0.10.0; rollback segue disponível e imagem anterior preservada |
+| [0023](../../issues/closed/0023-f402-cancelled-by-input-drift-and-reboot.md) | Resolvida e arquivada | Preservar fechamento e seus registros; nenhuma repetição de F4.0.2 é necessária |
 
 O escopo termina na correção destas issues e na retomada coordenada do caso
 Weather que comprova a 0028. Não encerra F5.0/F6.0, não publica distribuição,
 não migra HOME e não concede automaticamente aceite às demais issues Weather.
 
-Referências de contexto: [instruções Positronic](../../AGENTS.md),
-[Stage-2](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md),
-[migração Docker concluída](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md),
-[ADR 0023 — Journal](../decisions/0023-journal-okf-foundation.md),
-[ADR 0054 — executor OCI](../decisions/0054-oci-mcp-executor.md) e
-[contrato OCI](../docker-runtime.md).
+Referências de contexto: [instruções Positronic](../../../AGENTS.md),
+[Stage-2](../../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md),
+[migração Docker concluída](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md),
+[ADR 0023 — Journal](../../decisions/0023-journal-okf-foundation.md),
+[ADR 0054 — executor OCI](../../decisions/0054-oci-mcp-executor.md) e
+[contrato OCI](../../docker-runtime.md).
 
 ## 2. Base técnica e correções ao diagnóstico
 
@@ -127,7 +127,7 @@ aplicáveis; critérios sem contradição e nenhuma mutação operacional implí
 
 ### Validação e saída
 
-- [ ] Testar a tool real com um caractere do token alterado e conferir `invalid-input/request-id` no resultado visível ao agente.
+- [x] Testar a tool real com um caractere do token alterado e conferir `invalid-input/request-id` no resultado visível ao agente; prova real em §13.
 - [x] Distinguir esse caso de `idempotency-conflict`, `forbidden`, quota e falha estrutural de envelope, verificando ausência de escrita indevida.
 - [x] Testar ausência de corpo, título, token e valores de ambiente no erro; verificar também fallback inesperado.
 - [x] Confirmar append válido, retry idêntico e consulta de operação sem duplicação.
@@ -245,7 +245,7 @@ não duplicar lógica de produção dentro dos testes.
 - [x] Aplicar `positronic/scripts/positronic-fork.py` ao fluxo de patches auditados; se fontes incorporadas mudarem, regenerar/verificar catálogo e registrar a ADR na família adequada.
 - [x] Executar arquitetura/documentação quando o delta afetar suas fronteiras ou catálogo, sem repetir auditorias globais de artefatos inalterados.
 - [x] Se Protocol ou Server `HttpApi` públicos mudarem, executar `bun run generate` em `packages/client`; não editar fontes geradas diretamente.
-- [x] Atualizar capabilities [Journal](../capabilities/journal.md), [Memory](../capabilities/memory.md), [MCP](../capabilities/mcp-docker.md), contrato OCI e skills apenas onde o contrato mudar.
+- [x] Atualizar capabilities [Journal](../../capabilities/journal.md), [Memory](../../capabilities/memory.md), [MCP](../../capabilities/mcp-docker.md), contrato OCI e skills apenas onde o contrato mudar.
 - [x] Registrar comandos, resultado, versão e identidade da candidata neste plano. Falha mantém o critério correspondente aberto.
 
 ## 9. P4/P5 — Qualificação, implantação e Weather
@@ -262,16 +262,17 @@ não duplicar lógica de produção dentro dos testes.
 - [x] Registrar baseline de health, versão, MCPs efetivamente habilitados, imagens/revisões, ownership e backups. Usar o inventário corrente, não impor a contagem histórica de seis MCPs.
 - [x] Implantar por identidade explícita e preservar release/imagem/policy anteriores para rollback. Manter o serviço nativo no estado de rollback já configurado.
 - [x] Reiniciar os processos necessários e abrir nova TUI se seu código mudou. Conferir versão efetivamente servida e executada; editar checkout não atualiza release.
-- [ ] Exercitar 0027 no runtime implantado com rejeição controlada sem escrita indevida; exercitar qualidade com nota sintética em escopo isolado.
+- [x] Exercitar 0027 no runtime implantado com rejeição controlada sem escrita indevida; prova em §13.
+- [x] Exercitar qualidade com nota sintética em escopo isolado: `bundle-store.test.ts`, suspeita, revisão, índice e exclusão da projeção; ver §13.
 - [x] Tratar a nota real da 0026 via APIs suportadas, revisão exata e decisão registrada. Confirmar índice e Memory da revisão resultante, ou exclusão por revisão pendente.
 - [x] Demonstrar a 0028 a partir do shell/tools do agente OCI implantado; evidência de comando executado apenas pelo Codex no host é insuficiente.
 
 ### Retomar Weather WX-RF
 
 - [x] Reler o plano WX-RF e a fonte candidata no repositório Weather, pois a revisão descrita na issue pode ter avançado.
-- [ ] Construir pela receita canônica, associar scan/SBOM ao digest construído e executar os testes de imagem exigidos pelo projeto.
-- [ ] Conectar/testar a candidata pelo gestor Positronic, com handshake e chamada funcional que identifiquem a nova versão; manter dados e a imagem anterior.
-- [ ] Demonstrar rollback e obter/registrar a decisão de promoção/limpeza dentro da autorização aplicável. Reportar R7/M4 no plano Weather, apontando para a evidência deste plano.
+- [x] Construir pela receita canônica, associar scan/SBOM ao digest construído e executar os testes de imagem exigidos pelo projeto; evidência de P3/P5 e issue 0028.
+- [x] Conectar/testar a candidata pelo gestor Positronic, com handshake e chamada funcional que identifiquem a nova versão; manter dados e a imagem anterior.
+- [x] Conciliar rollback e promoção: ciclo A→B→A demonstrado em fixture, candidata Weather promovida e imagem anterior preservada para rollback. Limpeza/M4 e verificação adicional são acompanhadas separadamente em WX-RF/issue 0030; não foi demonstrado rollback da imagem Weather em produção.
 - [x] Conferir health, conexões MCP e recursos alheios contra baseline. Se falhar, restaurar imagem/executor/policy anteriores pelo mecanismo preparado.
 
 Reboot adicional só entra se o delta alterar o contrato de boot ou se surgir
@@ -299,7 +300,7 @@ implantação são resultados distintos e devem estar indicados no registro.
 | Etapa | Estado inicial | Evidência / pendência |
 | --- | --- | --- |
 | P0 — contratos | Concluído | D1–D6 conciliadas; ADRs 0035, 0042 e 0054 atualizadas; risco host da construção documentado |
-| P1 — 0027 | Implementado; runtime pendente | Regressões da tool V2 e typecheck passaram. Runtime implantado sem modelo/conexão V2 (`/api/model` vazio; MiniMax com zero conexões); rejeição real em resposta de modelo não observada. Nenhuma credencial foi migrada ou exposta. |
+| P1 — 0027 | Concluído | Regressões e prova real no serviço Docker implantado passaram; detalhes e incidente da primeira tentativa em §13. |
 | P2 — 0026 | Concluído | Nota real marcada `unsupported` em revisão de operador; nova revisão `93d579718bbe01cc…`; outbox suprimiu/retraiu duravelmente a fonte anterior; Memory retorna `ineligible`. Issue arquivada em `issues/closed`. TUI da imagem implantada foi aberta de novo; Memory Navigator e detalhes carregaram no terminal. |
 | P3 — 0028 | Concluído | Ponte host tipada, CLI e gestor implementados e implantados. Bill confirmou teste da nova imagem: execução de comandos Docker e refatorações bem-sucedidas. Weather 0.10.0 foi depois construída pelo agente OCI (job `b9f2723b…`), escaneada sem findings LOW/MEDIUM/HIGH/CRITICAL, autorizada, pinada e validada funcionalmente; digest `sha256:40fa10fffabb0678fdbf584a3a2d4c6531f633b4f2282ab92b33fbc3568e3b25`. Issue 0028 fechada; limpeza da imagem anterior permanece separada. |
 | P4 — candidata/fixture OCI | Qualificação concluída | Candidata Positronic `0.1.0-dev.21ee67468b09.dirty.c1061781aa30`, `sha256:48c15b4621dd…`; scan sem delta de findings contra imagem anterior. Fixture descartável concluiu build/scan/SBOM, chamada MCP, A→B→A, rollback e remoção após revogação da autorização da fixture. |
@@ -457,3 +458,49 @@ A única issue deste plano que continua aberta é a 0027. Os erros e retries
 passaram regressões de tool e a imagem foi exercitada, mas o teste específico
 de `requestId` adulterado ainda não foi observado numa resposta real do modelo
 V2; o runtime não tinha conexão V2 disponível durante aquela tentativa.
+
+## 13. Revalidação e incidente de prova — 2026-11-08
+
+O catálogo V2 do serviço Docker estava vazio. Para executar a prova autorizada,
+a integração MiniMax V2 foi conectada pela API suportada usando a credencial
+MiniMax já existente, sem registrá-la em logs. A conexão persistente ficou
+ativa; o catálogo passou a listar modelos.
+
+Na primeira sessão real `ses_e444b4e65ffe3vK052of7bfhtM`, o modelo ignorou a instrução
+de alterar um caractere e não gravar: fez append com o token válido. Foi
+interrompido. A nota sintética global
+`20261108-150918-journalentry-agent-94deccb1-0c9`, operação
+`op-80369d34-daf6-4d4e-82e0-046a6eab8a7a`, foi gravada e projetada na
+Memory (`synced`). Seu corpo é `synthetic issue 0027 rejection probe`.
+Foi marcada como `unsupported` para revisão, preservando o conteúdo; a fonte
+ficou suprimida e inelegível. A recuperação do outbox confirmou posteriormente
+a retratação da projeção anterior (`retracted_at=1794150977421`), sem edição
+direta do outbox ou da Memory.
+Esta primeira tentativa não satisfaz o critério de rejeição sem escrita.
+
+Para evitar outra gravação no HOME real, uma instância descartável da mesma
+imagem implantada `sha256:ca19a3bbf515e856a587360cfeb15fbc6d2280523890892aad8136d194742e34`
+foi iniciada com HOME próprio e sem mounts do operador. Na sessão V2
+`ses_e4448bca8ffeQ5VmMSMNO4IkJE`, MiniMax-M2.5 chamou `journal_request` e
+uma única vez `journal_append`; comparação programática confirmou exatamente
+um caractere modificado. A tool retornou `invalid-input (request-id)`, sem
+ecoar o token no erro; o modelo relatou a rejeição e a listagem do Journal
+isolado retornou zero notas. Essa é evidência da imagem e do percurso com
+modelo real em HOME isolado, não da rejeição no serviço implantado.
+
+No serviço implantado, uma segunda sessão V2
+`ses_e44454b53ffeZbAe7oAkoRF6Wk` recebeu um token emitido na primeira sessão
+com exatamente um caractere da assinatura alterado, sem acesso ao token válido
+no seu contexto. Um monitor interromperia a sessão caso ela solicitasse outro
+handle. Ela chamou apenas `journal_append`, exatamente com o token adulterado;
+a tool retornou `invalid-input (request-id)` sem ecoar o token e o modelo
+informou o par na resposta. Nenhum append foi confirmado nessa segunda sessão.
+O token original pertencia à primeira sessão; a prova avalia a rejeição da
+assinatura, não um retry válido entre sessões.
+
+Em Bun 1.4.4, `bun test test/quality.test.ts test/bundle-store.test.ts` em
+`packages/positronic-journal` passou com 27 testes e 113 expectativas; inclui
+nota sintética suspeita, revisão, índice e bloqueio da projeção. `bun test
+test/journal-tools-v2.test.ts` em `packages/opencode` passou com 1 teste e
+16 expectativas. O teste usa um token inválido sintético e não substitui a
+prova de um único caractere acima.

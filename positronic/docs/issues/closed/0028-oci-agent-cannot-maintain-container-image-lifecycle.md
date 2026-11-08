@@ -194,7 +194,7 @@ promoção. O MCP Weather segue saudável na imagem anterior
 `sha256:680872039a8f530f7feb53610478087c5271d5a5aec451c1f668f799e0e8a0ee`.
 O fechamento da issue e R7/M4 ainda exigem build canônico recuperado ou fonte
 de pacotes deliberadamente atualizada, scan, chamada funcional e rollback.
-Consulte o [plano ativo](../../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md)
+Consulte o [plano arquivado](../../plans/closed/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md)
 para o backup, política implantada, recibo e testes completos.
 
 ## Build Weather recuperado — 2026-11-06

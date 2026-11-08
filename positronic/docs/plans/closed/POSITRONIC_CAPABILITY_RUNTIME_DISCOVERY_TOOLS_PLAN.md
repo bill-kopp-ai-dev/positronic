@@ -223,7 +223,7 @@ scan/SBOM não executa smoke do container, então a issue 0030 permanece aberta.
 ## 1. Problema e resultado pretendido
 
 Os planos [0031 — publicação remota](./POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md)
-e [0026–0028 — remediação](../POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md)
+e [0026–0028 — remediação](./POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md)
 registram publicação Git e manutenção de imagens funcionando pelo agente OCI.
 Bill relata que o agente ainda declara não possuir essas capacidades por não
 saber como acessá-las. A hipótese é uma lacuna de descoberta e orientação;

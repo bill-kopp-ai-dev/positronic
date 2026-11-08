@@ -319,7 +319,7 @@ heurística verifica fatos. Código, URLs e citações reconhecidas são excluí
 da regra limitada. `resolution=verified` conserva o significado de origem
 resolvida, explicado nas superfícies, sem alterar IDs. O fechamento ainda
 depende da qualificação e do tratamento da nota real, registrados no
-[plano ativo](../../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).
+[plano arquivado](../../plans/closed/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).
 
 ## Resolução — 2026-11-06
 
@@ -337,4 +337,4 @@ significado foi adivinhado.
 
 A implantação usada nesta verificação passou health e manteve os seis MCPs
 ativados prontos. A execução completa e as evidências estão no
-[plano de remediação](../../plans/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).
+[plano de remediação](../../plans/closed/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md).
