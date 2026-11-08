@@ -9230,10 +9230,10 @@ index 0000000000000000000000000000000000000000..884bd8bcae4db814130b4db516f42a69
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/bindings.ts i/packages/tui/src/feature-plugins/positronic/projects/bindings.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ae6cd340ea783c19d93251d11d7ea77feafa6e46
+index 0000000000000000000000000000000000000000..4da23ae2773bc8975cc1558b40e0dd63c707335b
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/bindings.ts
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,159 @@
 +import type { Accessor } from "solid-js"
 +import { useBindings } from "../../../keymap"
 +import type { Mode } from "./types"
@@ -9262,6 +9262,9 @@ index 0000000000000000000000000000000000000000..ae6cd340ea783c19d93251d11d7ea77f
 +  | "cancelDelete"
 +  | "confirmEdit"
 +  | "cancelEdit"
++  | "reloadConflict"
++  | "keepConflictDraft"
++  | "cancelConflict"
 +  | "submitConfirmDelete"
 +  | "tab1"
 +  | "tab2"
@@ -9348,6 +9351,11 @@ index 0000000000000000000000000000000000000000..ae6cd340ea783c19d93251d11d7ea77f
 +  "confirm-edit": [
 +    { key: "y", action: "confirmEdit", desc: "Confirm edit" },
 +    { key: "n,escape,return", action: "cancelEdit", desc: "Cancel edit" },
++  ],
++  "edit-conflict": [
++    { key: "y", action: "reloadConflict", desc: "Reload current file" },
++    { key: "n", action: "keepConflictDraft", desc: "Keep draft and retry" },
++    { key: "escape", action: "cancelConflict", desc: "Discard draft" },
 +  ],
 +  // While the external editor owns the TTY, the OpenTUI renderer is
 +  // suspended and cannot receive keybindings. Exit or discard through the
@@ -10383,10 +10391,10 @@ index 0000000000000000000000000000000000000000..ac3dd1adf889f36b6316b54fe2bf4cd6
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/edit.tsx i/packages/tui/src/feature-plugins/positronic/projects/edit.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a1004e8c7c8c52454c3aa015eb9c1c68d5cc22e
+index 0000000000000000000000000000000000000000..3c5f398d4213eb610f423c753955de3d1aca5da6
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/edit.tsx
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,228 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -10414,9 +10422,50 @@ index 0000000000000000000000000000000000000000..4a1004e8c7c8c52454c3aa015eb9c1c6
 +  // but the wider type keeps callers honest.
 +  | { readonly _tag: "exit"; readonly code: number | null; readonly signal: NodeJS.Signals | null }
 +  | { readonly _tag: "spawn-error"; readonly message: string }
-+  | { readonly _tag: "conflict"; readonly current: FileResponse; readonly draft: string }
++  | { readonly _tag: "conflict"; readonly current: FileResponse; readonly base: string; readonly draft: string }
 +  | { readonly _tag: "validation-error"; readonly message: string }
 +  | { readonly _tag: "error"; readonly message: string }
++
++const METADATA_FIELDS = ["displayName", "description", "operations"] as const
++
++export function metadataPatch(original: string, draft: string) {
++  const before = parseMetadata(original)
++  const after = parseMetadata(draft)
++  return Object.fromEntries(
++    METADATA_FIELDS.flatMap((key) => {
++      const wasPresent = Object.hasOwn(before, key)
++      const isPresent = Object.hasOwn(after, key)
++      if (wasPresent === isPresent && sameJson(before[key], after[key])) return []
++      return [[key, isPresent ? after[key] : null]]
++    }),
++  )
++}
++
++export function mergeMetadataDraft(original: string, draft: string, current: string) {
++  const merged = parseMetadata(current)
++  for (const [key, value] of Object.entries(metadataPatch(original, draft))) {
++    if (value === null) delete merged[key]
++    else merged[key] = value
++  }
++  return JSON.stringify(merged, null, 2) + "\n"
++}
++
++function parseMetadata(content: string) {
++  const value: unknown = JSON.parse(content)
++  if (typeof value !== "object" || value === null || Array.isArray(value))
++    throw new Error("project.json must be a JSON object")
++  return value as Record<string, unknown>
++}
++
++function sameJson(left: unknown, right: unknown) {
++  return JSON.stringify(normalizeJson(left)) === JSON.stringify(normalizeJson(right))
++}
++
++function normalizeJson(value: unknown): unknown {
++  if (Array.isArray(value)) return value.map(normalizeJson)
++  if (typeof value !== "object" || value === null) return value
++  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, normalizeJson((value as Record<string, unknown>)[key])]))
++}
 +
 +export type EditArbitraryProps = {
 +  api: TuiPluginApi
@@ -10550,7 +10599,7 @@ index 0000000000000000000000000000000000000000..4a1004e8c7c8c52454c3aa015eb9c1c6
 +      <text fg={props.api.theme.current.error ?? "red"}>
 +        the file changed on disk since you opened it. what would you like to do?
 +      </text>
-+      <text fg={props.api.theme.current.textMuted}>y reload · n keep my draft · esc cancel</text>
++      <text fg={props.api.theme.current.textMuted}>y reload current · n keep draft · esc cancel</text>
 +    </Card>
 +  )
 +}
@@ -10784,10 +10833,10 @@ index 0000000000000000000000000000000000000000..c72d5b75b120a60a4463356f1132f693
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/layout.tsx i/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dcb9bae34b
+index 0000000000000000000000000000000000000000..918372595ef28c051b38a34567d9f833497d2e23
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
-@@ -0,0 +1,1159 @@
+@@ -0,0 +1,1203 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -10802,7 +10851,14 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +import { PROJECT_TABS, ProjectTabs } from "./tabs"
 +import type { ProjectTab } from "./tabs"
 +import { buildRows, ProjectTree } from "./tree"
-+import { EditArbitrary, EditStructured, spawnEditorOnTmp, type EditStatus } from "./edit"
++import {
++  EditArbitrary,
++  EditStructured,
++  mergeMetadataDraft,
++  metadataPatch,
++  spawnEditorOnTmp,
++  type EditStatus,
++} from "./edit"
 +import { actionFor, describeAction } from "./trust"
 +import type {
 +  FileResponse,
@@ -10854,17 +10910,8 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +    body: JSON.stringify(payload),
 +  })
 +  if (response.status === 409) {
-+    // The server returns the *current* file in the conflict body so the
-+    // TUI can show a diff or prompt the operator to reload. When the
-+    // body is missing or malformed (e.g. an HTTP intermediary stripped
-+    // the payload) we surface a synthetic placeholder so the caller can
-+    // still render `<ConflictView>`; `mtime: 0` is an unambiguous
-+    // signal that this is a server response we couldn't decode.
-+    const detail = (await response.json().catch(() => ({}))) as { current?: FileResponse }
 +    const error = new Error("conflict") as Error & { __conflict: { current: FileResponse } }
-+    error.__conflict = {
-+      current: detail.current ?? { path: payload.path, content: "", size: 0, mtime: 0 },
-+    }
++    error.__conflict = { current: await readProjectFile(api, projectKey, payload.path) }
 +    throw error
 +  }
 +  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
@@ -10882,7 +10929,11 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +    headers: { "content-type": "application/json" },
 +    body: JSON.stringify({ metadata, expectedMtime }),
 +  })
-+  if (response.status === 409) throw new Error("project metadata changed concurrently; refresh and retry")
++  if (response.status === 409) {
++    const error = new Error("conflict") as Error & { __conflict: { current: FileResponse } }
++    error.__conflict = { current: await readProjectFile(api, projectKey, ".positronic/project.json") }
++    throw error
++  }
 +  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
 +  return (await response.json()) as FileResponse
 +}
@@ -11187,13 +11238,18 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +  function startStructuredEdit(target: "instructions" | "policy" | "metadata") {
 +    const key = selectedKey()
 +    if (!key) return
++    setEditRelpath(undefined)
 +    setEditTarget(target)
 +    setEditStatus({ _tag: "loading" })
 +    setMode("edit-structured")
 +    void runStructuredEdit(key, target)
 +  }
 +
-+  async function runStructuredEdit(projectKey: string, target: "instructions" | "policy" | "metadata") {
++  async function runStructuredEdit(
++    projectKey: string,
++    target: "instructions" | "policy" | "metadata",
++    resume?: { current: FileResponse; value: string },
++  ) {
 +    const relpath =
 +      target === "instructions"
 +        ? ".positronic/PROJECT.md"
@@ -11203,14 +11259,14 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +    const extension = target === "instructions" ? "md" : "json"
 +    let original: FileResponse
 +    try {
-+      original = await readProjectFile(props.api, projectKey, relpath)
++      original = resume?.current ?? (await readProjectFile(props.api, projectKey, relpath))
 +    } catch (error) {
 +      setEditStatus({ _tag: "error", message: stringify(error) })
 +      return
 +    }
 +    const result = await spawnEditorOnTmp({
 +      api: props.api,
-+      value: original.content,
++      value: resume?.value ?? original.content,
 +      extension,
 +      filename: relpath.split("/").at(-1) ?? `draft.${extension}`,
 +    })
@@ -11228,18 +11284,9 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +    }
 +    try {
 +      if (target === "metadata") {
-+        const draft: unknown = JSON.parse(result.value)
-+        if (typeof draft !== "object" || draft === null || Array.isArray(draft))
-+          throw new Error("project.json must be a JSON object")
-+        const value = draft as Record<string, unknown>
-+        await updateProjectMetadata(
-+          props.api,
-+          projectKey,
-+          Object.fromEntries(["displayName", "description", "operations"].flatMap((key) =>
-+            Object.hasOwn(value, key) ? [[key, value[key]]] : [],
-+          )),
-+          original.mtime,
-+        )
++        const metadata = metadataPatch(original.content, result.value)
++        if (Object.keys(metadata).length > 0)
++          await updateProjectMetadata(props.api, projectKey, metadata, original.mtime)
 +      } else {
 +        await writeProjectFile(props.api, projectKey, {
 +          path: relpath,
@@ -11261,7 +11308,8 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +      setMode("tabs")
 +    } catch (error) {
 +      if (isConflictError(error)) {
-+        setEditStatus({ _tag: "conflict", current: error.__conflict.current, draft: result.value })
++        setEditStatus({ _tag: "conflict", current: error.__conflict.current, base: original.content, draft: result.value })
++        setMode("edit-conflict")
 +        return
 +      }
 +      setEditStatus({ _tag: "error", message: stringify(error) })
@@ -11277,6 +11325,7 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +      setHint(`editing ${relpath} is blocked by trust (${describeAction(action)})`)
 +      return
 +    }
++    setEditTarget(undefined)
 +    if (action._tag === "confirm") {
 +      setConfirmEditRelpath(relpath)
 +      setConfirmEditSensitive(sensitive)
@@ -11289,18 +11338,22 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +    void runArbitraryEdit(summary.projectKey, relpath)
 +  }
 +
-+  async function runArbitraryEdit(projectKey: string, relpath: string) {
++  async function runArbitraryEdit(
++    projectKey: string,
++    relpath: string,
++    resume?: { current: FileResponse; value: string },
++  ) {
 +    const extension = relpath.includes(".") ? (relpath.split(".").pop() ?? "txt") : "txt"
 +    let original: FileResponse
 +    try {
-+      original = await readProjectFile(props.api, projectKey, relpath)
++      original = resume?.current ?? (await readProjectFile(props.api, projectKey, relpath))
 +    } catch (error) {
 +      setEditStatus({ _tag: "error", message: stringify(error) })
 +      return
 +    }
 +    const result = await spawnEditorOnTmp({
 +      api: props.api,
-+      value: original.content,
++      value: resume?.value ?? original.content,
 +      extension,
 +      filename: relpath.split("/").at(-1) ?? `draft.${extension}`,
 +    })
@@ -11332,7 +11385,8 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +      setMode("browse")
 +    } catch (error) {
 +      if (isConflictError(error)) {
-+        setEditStatus({ _tag: "conflict", current: error.__conflict.current, draft: result.value })
++        setEditStatus({ _tag: "conflict", current: error.__conflict.current, base: original.content, draft: result.value })
++        setMode("edit-conflict")
 +        return
 +      }
 +      setEditStatus({ _tag: "error", message: stringify(error) })
@@ -11370,6 +11424,41 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +      return
 +    }
 +    startArbitraryEdit(path)
++  }
++
++  function resolveConflict(strategy: "reload" | "keep-draft" | "cancel") {
++    const status = editStatus()
++    if (status._tag !== "conflict") return
++    if (strategy === "cancel") {
++      setEditStatus({ _tag: "idle" })
++      if (editTarget()) {
++        setMode("tabs")
++        void Promise.all([refetchMetadata(), refetchInstructions(), refetchPolicy(), refetchCapabilities()])
++        return
++      }
++      setMode("browse")
++      void refetchTree()
++      return
++    }
++    const key = selectedKey()
++    const target = editTarget()
++    const relpath = editRelpath()
++    if (!key || (!target && !relpath)) return
++    const value =
++      strategy === "reload"
++        ? status.current.content
++        : target === "metadata"
++          ? mergeMetadataDraft(status.base, status.draft, status.current.content)
++          : status.draft
++    setEditStatus({ _tag: "loading" })
++    if (target) {
++      setMode("edit-structured")
++      void runStructuredEdit(key, target, { current: status.current, value })
++      return
++    }
++    if (!relpath) return
++    setMode("edit-arbitrary")
++    void runArbitraryEdit(key, relpath, { current: status.current, value })
 +  }
 +
 +  function toggleExpanded(path: string) {
@@ -11535,6 +11624,9 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +    expand: expandFocused,
 +    collapse: collapseFocused,
 +    edit: handleEdit,
++    reloadConflict: () => resolveConflict("reload"),
++    keepConflictDraft: () => resolveConflict("keep-draft"),
++    cancelConflict: () => resolveConflict("cancel"),
 +    toggleHidden: () => {
 +      // Cross-pane: H always flips the hidden-files filter, regardless
 +      // of which pane owns the keyboard. The previous implementation
@@ -11824,7 +11916,7 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +                errorMessage={actionError()}
 +              />
 +            </Match>
-+            <Match when={mode() === "edit-structured" && selectedSummary() && editTarget()}>
++            <Match when={(mode() === "edit-structured" || mode() === "edit-conflict") && selectedSummary() && editTarget()}>
 +              <EditStructured
 +                api={props.api}
 +                projectKey={selectedKey() ?? ""}
@@ -11833,7 +11925,7 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +                status={editStatus()}
 +              />
 +            </Match>
-+            <Match when={mode() === "edit-arbitrary" && selectedKey() && editRelpath()}>
++            <Match when={(mode() === "edit-arbitrary" || mode() === "edit-conflict") && selectedKey() && editRelpath()}>
 +              <EditArbitrary
 +                api={props.api}
 +                projectKey={selectedKey() ?? ""}
@@ -11936,6 +12028,7 @@ index 0000000000000000000000000000000000000000..f80cad22a60c212d525dd1bc800a31dc
 +  if (mode === "confirm-close") return "y close · enter/n/esc cancel"
 +  if (mode === "confirm-delete") return "↵ submit typed name · esc/ctrl+c cancel"
 +  if (mode === "confirm-edit") return "y confirm · n/esc cancel"
++  if (mode === "edit-conflict") return "y reload current · n keep draft · esc cancel"
 +  if (mode === "edit-structured" || mode === "edit-arbitrary") {
 +    return "$EDITOR owns terminal · Vim: i edit · Esc · :wq save · :cq cancel"
 +  }
@@ -12756,10 +12849,10 @@ index 0000000000000000000000000000000000000000..4fb16f4c4bf7e8c15cb645cb0be59859
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/types.ts i/packages/tui/src/feature-plugins/positronic/projects/types.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d52b53dd6026869bbdb20c4a6298afc3655be6b4
+index 0000000000000000000000000000000000000000..8f5c0a63853312d90947a80bd42bae6d16a7bc8f
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/types.ts
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,143 @@
 +export type ProjectStats = {
 +  lastActivityAt?: number
 +  entryCount?: number
@@ -12899,6 +12992,7 @@ index 0000000000000000000000000000000000000000..d52b53dd6026869bbdb20c4a6298afc3
 +  | "confirm-edit"
 +  | "edit-structured"
 +  | "edit-arbitrary"
++  | "edit-conflict"
 +  | "journal"
 +  | "loading"
 +  | "error"
@@ -26892,17 +26986,22 @@ index 0000000000000000000000000000000000000000..d3f5320069c894c199982166e9fe1833
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..614a4f5261d732d67290bddecf63d72e5bb8f5b5
+index 0000000000000000000000000000000000000000..4380e9f6662bfd99b3b13f7ee03dad0d7c0cb4ff
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,401 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
-+import { testRender } from "@opentui/solid"
++import { testRender, useRenderer } from "@opentui/solid"
++import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
++import { OpencodeKeymapProvider } from "../../../src/keymap"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { ProjectsLayout } from "../../../src/feature-plugins/positronic/projects/layout"
 +import {
 +  EditArbitrary,
 +  EditStructured,
++  mergeMetadataDraft,
++  metadataPatch,
 +  spawnEditorOnTmp,
 +  type EditStatus,
 +} from "../../../src/feature-plugins/positronic/projects/edit"
@@ -27035,6 +27134,7 @@ index 0000000000000000000000000000000000000000..614a4f5261d732d67290bddecf63d72e
 +  const status: EditStatus = {
 +    _tag: "conflict",
 +    current: { path: "src/main.ts", content: "remote", size: 6, mtime: 99 },
++    base: "original",
 +    draft: "local",
 +  }
 +  const app = await testRender(
@@ -27051,10 +27151,41 @@ index 0000000000000000000000000000000000000000..614a4f5261d732d67290bddecf63d72e
 +    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
 +    expect(frame).toContain("the file changed on disk")
 +    expect(frame).toMatch(/reload/i)
-+    expect(frame).toMatch(/keep my draft/i)
++    expect(frame).toMatch(/keep draft/i)
 +  } finally {
 +    app.renderer.destroy()
 +  }
++})
++
++test("metadata conflict retry preserves concurrent fields while applying only the draft delta", () => {
++  const base = JSON.stringify({
++    schemaVersion: 1,
++    displayName: "Original",
++    createdAt: 1,
++    operations: { schemaVersion: 1, image: { dockerfile: "Dockerfile", context: "." } },
++  })
++  const draft = JSON.stringify({
++    schemaVersion: 1,
++    displayName: "Draft title",
++    createdAt: 1,
++    operations: { image: { dockerfile: "Dockerfile", context: "." }, schemaVersion: 1 },
++  })
++  const current = JSON.stringify({
++    schemaVersion: 1,
++    displayName: "Original",
++    createdAt: 1,
++    description: "concurrent description",
++    operations: { schemaVersion: 1, image: { dockerfile: "Containerfile", context: "src" } },
++  })
++
++  expect(metadataPatch(base, draft)).toEqual({ displayName: "Draft title" })
++  expect(JSON.parse(mergeMetadataDraft(base, draft, current))).toEqual({
++    schemaVersion: 1,
++    displayName: "Draft title",
++    createdAt: 1,
++    description: "concurrent description",
++    operations: { schemaVersion: 1, image: { dockerfile: "Containerfile", context: "src" } },
++  })
 +})
 +
 +test("EditStructured targets .positronic/PROJECT.md when kind=instructions", async () => {
@@ -27112,6 +27243,132 @@ index 0000000000000000000000000000000000000000..614a4f5261d732d67290bddecf63d72e
 +    expect(frame).toContain("waiting for editor exit")
 +    expect(frame).toContain("/tmp/12345.json")
 +  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("Projects Navigator retries a metadata CAS conflict from the draft and preserves concurrent settings", async () => {
++  const editor = `/tmp/positronic-project-editor-${crypto.randomUUID()}.sh`
++  await Bun.write(editor, `#!/bin/sh\nsed -i 's/"displayName": "Original title"/"displayName": "Draft title"/' "$1"\n`)
++  const previousEditor = process.env.EDITOR
++  const previousVisual = process.env.VISUAL
++  delete process.env.VISUAL
++  process.env.EDITOR = `/bin/sh ${editor}`
++  const project = makeSummary({
++    name: "p6-conflict-fixture",
++    displayName: "Original title",
++    projectKey: "p6-conflict-fixture-key",
++    projectRoot: "/tmp/p6-conflict-fixture",
++    trust: "full",
++    open: false,
++    git: false,
++  })
++  const original = {
++    schemaVersion: 1,
++    displayName: "Original title",
++    createdAt: 1,
++    operations: { schemaVersion: 1, image: { dockerfile: "Dockerfile", context: "." } },
++  }
++  let current = JSON.stringify(original, null, 2) + "\n"
++  let currentMtime = 1
++  const metadataWrites: { metadata: Record<string, unknown>; expectedMtime: number }[] = []
++  const fileResponse = () => ({
++    path: ".positronic/project.json",
++    content: current,
++    size: Buffer.byteLength(current),
++    mtime: currentMtime,
++  })
++
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    const local = {
++      ...api,
++      renderer,
++      route: { current: { name: "projects" }, navigate() {} },
++      request: async (path: string, init?: RequestInit) => {
++        const url = new URL(path, "http://positronic.local")
++        if (url.pathname === "/experimental/positronic/projects")
++          return Response.json({ items: [{ summary: project, projectRoot: project.projectRoot }] })
++        if (url.pathname.endsWith("/tree"))
++          return Response.json({ nodes: [], truncated: false, projectRoot: project.projectRoot, depth: 3 })
++        if (url.pathname.includes("/journal"))
++          return Response.json({ entries: [], header: { displayName: project.displayName } })
++        if (url.pathname.endsWith("/capabilities"))
++          return Response.json({
++            project: { name: project.name, projectKey: project.projectKey, registered: true },
++            observedAt: "now",
++            vcs: { state: "unconfigured", observedAt: "now", repositories: [], projectDiagnostics: [], truncated: false },
++            images: { state: "unconfigured", observedAt: "now", recipes: [], truncated: false },
++            sessionAuthorization: "rechecked-at-tool-call",
++          })
++        if (url.pathname.endsWith("/file")) return Response.json(fileResponse())
++        if (url.pathname.endsWith("/metadata") && init?.method === "POST") {
++          const input = JSON.parse(String(init.body)) as { metadata: Record<string, unknown>; expectedMtime: number }
++          metadataWrites.push(input)
++          if (metadataWrites.length === 1) {
++            current = JSON.stringify({
++              ...original,
++              description: "concurrent description",
++              operations: { schemaVersion: 1, image: { dockerfile: "Containerfile", context: "src" } },
++            }, null, 2) + "\n"
++            currentMtime = 2
++            return Response.json({ message: "conflict" }, { status: 409 })
++          }
++          current = JSON.stringify({ ...JSON.parse(current), ...input.metadata }, null, 2) + "\n"
++          currentMtime = 3
++          return Response.json(fileResponse())
++        }
++        return new Response(null, { status: 204 })
++      },
++    } as unknown as TuiPluginApi
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <ProjectsLayout api={local} />
++      </OpencodeKeymapProvider>
++    )
++  }
++
++  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
++  try {
++    for (let index = 0; index < 3; index++) {
++      await Bun.sleep(10)
++      await app.renderOnce()
++    }
++    app.mockInput.pressKey("l")
++    await Bun.sleep(20)
++    await app.renderOnce()
++    app.mockInput.pressKey("4")
++    await Bun.sleep(20)
++    await app.renderOnce()
++    app.mockInput.pressKey("e")
++    for (let index = 0; index < 20 && metadataWrites.length === 0; index++) {
++      await Bun.sleep(10)
++      await app.renderOnce()
++    }
++    expect(metadataWrites).toHaveLength(1)
++    expect(app.captureCharFrame()).toContain("CONFLICT ON DISK")
++
++    app.mockInput.pressKey("n")
++    for (let index = 0; index < 12 && metadataWrites.length < 2; index++) {
++      await Bun.sleep(10)
++      await app.renderOnce()
++    }
++
++    expect(metadataWrites).toHaveLength(2)
++    expect(metadataWrites[0]).toEqual({ metadata: { displayName: "Draft title" }, expectedMtime: 1 })
++    expect(metadataWrites[1]).toEqual({ metadata: { displayName: "Draft title" }, expectedMtime: 2 })
++    expect(JSON.parse(current)).toMatchObject({
++      displayName: "Draft title",
++      description: "concurrent description",
++      operations: { image: { dockerfile: "Containerfile", context: "src" } },
++    })
++  } finally {
++    if (previousEditor === undefined) delete process.env.EDITOR
++    else process.env.EDITOR = previousEditor
++    if (previousVisual === undefined) delete process.env.VISUAL
++    else process.env.VISUAL = previousVisual
++    await Bun.file(editor).delete()
 +    app.renderer.destroy()
 +  }
 +})
@@ -27287,10 +27544,10 @@ index 0000000000000000000000000000000000000000..9375b2b1537bd3b0f40713112deff479
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts i/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1421bd93e784f01ec0a9f4ce9364d4e70f704346
+index 0000000000000000000000000000000000000000..f7977647a11dedce3f8857079dc8f57098b2478b
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,256 @@
 +/**
 + * Interactive keymap smoke test for the Positronic Projects Navigator.
 + *
@@ -27329,6 +27586,7 @@ index 0000000000000000000000000000000000000000..1421bd93e784f01ec0a9f4ce9364d4e7
 +const CONFIRM_FOOTER = footer("browse", "confirm-close", "list", false)
 +const CONFIRM_DELETE_FOOTER = footer("browse", "confirm-delete", "list", false)
 +const EDITOR_FOOTER = footer("browse", "edit-structured", "list", false)
++const EDIT_CONFLICT_FOOTER = footer("browse", "edit-conflict", "list", false)
 +
 +const ALL_KEYS: ReadonlyArray<Key> = [
 +  { keystroke: "up", label: "↑", action: "movePrevious" },
@@ -27354,9 +27612,15 @@ index 0000000000000000000000000000000000000000..1421bd93e784f01ec0a9f4ce9364d4e7
 +  { keystroke: "3", label: "3", action: "tab3" },
 +  { keystroke: "4", label: "4", action: "tab4" },
 +  { keystroke: "5", label: "5", action: "tab5" },
++  { keystroke: "y", label: "y reload", action: "reloadConflict" },
++  { keystroke: "n", label: "n keep draft", action: "keepConflictDraft" },
++  { keystroke: "escape", label: "esc cancel", action: "cancelConflict" },
 +]
 +
-+function findBinding(keystroke: string, mode: "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete") {
++function findBinding(
++  keystroke: string,
++  mode: "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete" | "edit-conflict",
++) {
 +  return projectsBindings(mode).find((b) => b.key === keystroke || b.key.split(",").includes(keystroke))
 +}
 +
@@ -27410,9 +27674,13 @@ index 0000000000000000000000000000000000000000..1421bd93e784f01ec0a9f4ce9364d4e7
 +  test("editor footer warns that $EDITOR owns the terminal", () => {
 +    expect(EDITOR_FOOTER).toContain("$EDITOR owns terminal")
 +  })
++
++  test("conflict footer exposes reload, keep-draft and cancel choices", () => {
++    expect(EDIT_CONFLICT_FOOTER).toBe("y reload current · n keep draft · esc cancel")
++  })
 +})
 +
-+const ACTION_MODE: Record<string, "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete"> = {
++const ACTION_MODE: Record<string, "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete" | "edit-conflict"> = {
 +  // browse-mode keys
 +  movePrevious: "browse",
 +  moveNext: "browse",
@@ -27441,6 +27709,9 @@ index 0000000000000000000000000000000000000000..1421bd93e784f01ec0a9f4ce9364d4e7
 +  // confirm-delete-mode keys
 +  submitConfirmDelete: "confirm-delete",
 +  cancelDelete: "confirm-delete",
++  reloadConflict: "edit-conflict",
++  keepConflictDraft: "edit-conflict",
++  cancelConflict: "edit-conflict",
 +}
 +
 +describe("every keystroke is wired up to a command", () => {
@@ -27497,6 +27768,14 @@ index 0000000000000000000000000000000000000000..1421bd93e784f01ec0a9f4ce9364d4e7
 +    const cancelKeys = new Set(cancel?.key.split(",").map((k) => k.trim()))
 +    expect(cancelKeys.has("escape")).toBe(true)
 +    expect(cancelKeys.has("ctrl+c")).toBe(true)
++  })
++
++  test("edit-conflict mode has explicit reload, keep-draft and cancel bindings", () => {
++    expect(projectsBindings("edit-conflict").map((binding) => [binding.key, binding.action])).toEqual([
++      ["y", "reloadConflict"],
++      ["n", "keepConflictDraft"],
++      ["escape", "cancelConflict"],
++    ])
 +  })
 +})
 +

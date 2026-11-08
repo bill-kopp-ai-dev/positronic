@@ -2147,10 +2147,10 @@ index 0000000000000000000000000000000000000000..a53ce08a6387581c03cce1162d158ec3
 +  workshop is the operator-directed surface.
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/README.md i/packages/tui/src/feature-plugins/positronic/projects/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..97af9386dd4290684e7c19df174bb40ca4226b79
+index 0000000000000000000000000000000000000000..296775a2b0e31d38da608384f0dd9081df56de34
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/README.md
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,243 @@
 +# Positronic Projects TUI
 +
 +The Projects Navigator is a split-pane TUI for managing Positronic
@@ -2222,8 +2222,11 @@ index 0000000000000000000000000000000000000000..97af9386dd4290684e7c19df174bb40c
 +Press `4` in the tabs view to inspect `project.json`, then `e` to edit display
 +name and description. The server validates the capsule and preserves identity,
 +creation timestamp and other author fields. The editor uses the captured mtime;
-+a conflict requires reloading before saving. This changes descriptive metadata;
-+credentials and execution policy remain on the host. The equivalent CLI is
++a conflict opens a choice to reload the current file, reopen the draft against
++the latest mtime, or discard it. When keeping a metadata draft, only fields
++changed in that draft are applied, preserving concurrent changes to other
++fields. This changes descriptive metadata; credentials and execution policy
++remain on the host. The equivalent CLI is
 +`projects read-metadata <name>` followed by
 +`projects update-metadata <name> --file <patch.json> --expected-mtime <mtime>`.
 +

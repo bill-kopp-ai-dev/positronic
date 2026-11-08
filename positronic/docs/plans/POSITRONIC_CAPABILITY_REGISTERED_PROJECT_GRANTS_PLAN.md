@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | Pausado por Bill em 2026-11-07; critérios C1–C13 concluídos; matriz P5 e qualificação integrada de ciclo de vida C14–C17 parciais |
+| Estado | Retomado por Bill em 2026-11-08; critérios C1–C13 e C16 concluídos; matriz P5 e qualificação integrada C14/C15/C17 ainda parciais; release ativa continua em `0.1.0-dev.f9a24a2fc0b8` |
 | Owner e único decisor | Bill Kopp |
 | Base documental | `e2c5dd3219c400caa0292d0466060937c90b865b`; checkout limpo antes desta alteração documental |
 | Decisão registrada | Bill determinou que o agente tenha grants para atuar em qualquer repositório registrado como projeto, conforme o registro consumido pelo `/projects-navigator` |
@@ -1291,3 +1291,36 @@ fechados. P5/P6 seguem parciais, sem mutação do deployment nesta continuação
 após registrar as evidências acima. A retomada pendente é a matriz P5 restante e
 o percurso integrado de gestão/retomada pelo Navigator; não há sessão ativa nem
 mutação do deployment em andamento.
+
+**Retomada e validação do delta do Navigator — 2026-11-08.** Bill pediu para
+prosseguir com os itens restantes. Em Bun 1.4.4, passaram os testes direcionados
+de `packages/positronic-projects` (`registry`/`paths`: 51 testes, 125
+expectations), `packages/positronic-mcp-docker` (`vcs`: 16/89), `packages/tui`
+(`projects-edit`, keymap e wireframes: 65 testes, 223 expectations, 11
+snapshots) e `packages/opencode` (`runtime-tools-v2`: 2/12). `bun typecheck`
+passou nos quatro pacotes. Também passaram `positronic-fork.py verify`,
+`bun run check:arch`, `bun run docs:capabilities:check` e `git diff --check`.
+
+A regeneração obrigatória do catálogo atualizou `positronic/upstream/patches.json`
+e os patches incorporados 0040, 0042 e 0045 (26 patches, 1307 paths, 7273
+sources). Esses quatro arquivos gerados ainda não estão commitados. O build
+suportado sem `--allow-dirty` exige worktree limpa; portanto, não construí nem
+instalei esta candidata, e a release ativa permanece na versão registrada em
+P6. A próxima troca só deve ocorrer após formar uma candidata limpa com o
+catálogo regenerado.
+
+Em attach temporário ao launcher ativo, uma sessão nova abriu o Projects
+Navigator, carregou 19 projetos e alcançou a aba Capacidades. A tentativa de
+edição foi iniciada com o editor externo temporário, mas o alvo selecionado era
+`alternative-positronic`, não a fixture; o conteúdo não mudou. A fixture
+`p6-capability-create-20261107` manteve descrição e identidade intactas. Assim,
+esta sessão confirma leitura/aba no launcher, mas não qualifica C14, C15 ou C17
+nem substitui o percurso integrado com a candidata atual. Após encerrar os
+attaches: zero sessões ativas, saúde `0.1.0-dev.f9a24a2fc0b8` e seis IDs MCP
+habilitados em estado `ready`. Containers transitórios identificados pelos
+horários dos attaches foram limpos; o reconciler manteve os seis MCPs prontos.
+
+C14/C15/C17, a matriz P5 restante e o percurso integrado P6 continuam abertos.
+Para prosseguir com uma candidata limpa, falta autorização de Bill para criar
+um commit local convencional contendo a regeneração do catálogo e este registro;
+nenhum push foi solicitado ou executado.
