@@ -23,7 +23,10 @@ forma acionável**.
 2. O publicador VCS converte **qualquer erro não tipificado** em
    `source-invalid`, um código genérico que não indica qual validação falhou —
    e o `requestId` devolvido pela ferramenta não é o `jobId` do recibo, então o
-   agente nem consegue ir buscar o recibo.
+   agente nem consegue ir buscar o recibo. A causa do caso observado foi
+   apurada por experimento: o grant exige `.githooks/pre-push` na árvore do
+   commit alvo, o ficheiro ausente levanta `ENOENT` num `realpath()` e o erro
+   não tipificado vira `source-invalid`.
 3. Os arquivos de policy do executor ficam **fora de qualquer caminho montado no
    container do agente**. O agente não pode ler a receita efetiva, não pode
    observar o `network`/gate em uso e não pode aplicar a mudança que o
@@ -141,6 +144,38 @@ com saída não zero.
   dry-run não expõe o `jobId` do recibo. O agente não tem como buscar o recibo
   que poderia conter o detalhe.
 
+### Causa raiz apurada por experimento
+
+O grant VCS dos projetos registados usa
+`checks: { type: "hook", hook: ".githooks/pre-push", bun, dependencies }`, e o
+publicador resolve o hook no **checkout congelado do commit alvo**
+(`vcs.ts:671-679`):
+
+```ts
+const hook = join(checks, profile.hook)
+if ((await realpath(hook)) !== hook || !(await lstat(hook)).isFile())
+  throw new VcsError("checks-failed")
+```
+
+`realpath()` num ficheiro inexistente levanta `ENOENT` — um erro **não
+tipificado** — que o `catch` do dry-run converte em `source-invalid`
+(`vcs.ts:518`). O repositório `alternative-positronic` tem `.githooks/pre-push`
+na árvore; o `percival-notes-mcp` não tem nenhum hook.
+
+Experimento (2026-11-08, commits de probe revertidos depois):
+
+| Estado do `percival-notes-mcp` | Dry-run de `publish` |
+| --- | --- |
+| Sem `.githooks/pre-push` | `source-invalid` |
+| Com `.githooks/pre-push` (probe trivial) | **`checks-failed`** — o código de erro avança, confirmando a causa |
+| Com hook + `node_modules/` de exemplo | `checks-failed` — o gate seguinte (caminhos de dependência, `bun` ou o sandbox `bwrap`) rejeita o projeto |
+
+O `dry-run` do `alternative-positronic` — repositório que tem o hook — é
+**válido** (`valid: true`, `checksSha256` `4c27f4e1…`) para um commit local
+ainda não publicado. Portanto o caminho de publicação funciona; o que falha é
+o **perfil do grant** derivado para o `percival-notes-mcp`, que espera um hook
+e um conjunto de dependências que o produto Python não tem.
+
 ### Validações replicadas pelo agente, todas aprovadas
 
 | Validação do publicador | Resultado local |
@@ -156,10 +191,29 @@ com saída não zero.
 
 ### Consequência
 
-O repositório, os commits e o remoto estão íntegros; a falha é do lado do host
-(`hostRoot` do grant apontando para outro clone sem o commit alvo, ou clone do
-host desatualizado). O agente não pode distinguir essas hipóteses, não pode
-corrigir nenhuma e o operador precisa publicar à mão.
+O repositório, os commits e o remoto estão íntegros; a falha é do **perfil do
+grant** do `percival-notes-mcp` (hook ausente na árvore e dependências de um
+perfil	modelado para o monorepo do Positronic). O agente não pode corrigir a
+parte do grant — está fora do seu alcance — e não pode saber qual parte da
+suas correções é a que falha, porque o código de erro não progride: o mesmo
+`source-invalid` cobre tudo.
+
+Há dois caminhos de correção, ambos com decisão do owner:
+
+- **(a) `checks: none` para o `percival-notes-mcp`**, como já configurado para
+  o `weather` no registro de implantação do plano 0031. Exige uma linha na
+  policy VCS do host; o publicador passa a exigir apenas que o repositório
+  **não** tenha `core.hooksPath`, `include.path` nem hook `pre-push` — condição
+  que o repositório já cumpre e que o agente replicou localmente.
+- **(b) um `.githooks/pre-push` real no produto**, executando a suíte
+  canônica, mais um grant com `bun` e `dependencies` adequados ao projeto
+  Python. Existe aqui uma questão de segurança a decidir: o hook é lido do
+  **commit alvo**, ou seja, é gravável pelo agente — a proteção atual é o
+  sandbox (`bwrap --unshare-all --cap-drop ALL`, sem rede, sem credencial),
+  não a autoria do hook. O plano 0031 registra a intenção de "preservar os
+  checks existentes sem executar código gravável pelo agente num processo com
+  credenciais do host"; com a implementação atual, essa intenção só se sustenta
+  para hooks que o agente não escreva.
 
 ## Bloco 3 — A policy do executor está fora do alcance do agente
 
@@ -247,7 +301,13 @@ Bill é o único decisor; a escolha abaixo é dele.
    aplica a policy; o agente registra o resultado como evidência e continua o
    ciclo (scan, autorização, pin, validação). Custo: uma sessão com Docker no
    host por ciclo; não fecha a lacuna para o próximo agente.
-5. **Rejeitada: encaminhar argv livre ao executor.** Romperia a fronteira que a
+5. **Correção do grant VCS do `percival-notes-mcp`** — decidir entre
+   `checks: none` (como o `weather`) e um `.githooks/pre-push` real com
+   `dependencies` adequados ao projeto Python. É uma linha de policy ou um
+   ficheiro no produto, mais a decisão de segurança sobre hooks graváveis
+   pelo agente. Custo: baixo se for `checks: none`; exige coordenação
+   repo↔policy se for hook.
+6. **Rejeitada: encaminhar argv livre ao executor.** Romperia a fronteira que a
    ponte existe para preservar. Registrada para deixar a decisão explícita.
 
 ## Critérios de resolução
@@ -258,6 +318,12 @@ Bill é o único decisor; a escolha abaixo é dele.
 - [ ] A publicação VCS distingue, no erro, qual validação de origem falhou, e
       o `requestId` devolvido à ferramenta é consultável pelo agente para
       obter o recibo correspondente.
+- [ ] Um hook ausente no commit alvo produz `checks-failed` — com indicação
+      do caminho esperado — em vez do genérico `source-invalid`.
+- [ ] O grant VCS do `percival-notes-mcp` está resolvido: `checks: none` com o
+      repositório sem hook, ou um `.githooks/pre-push` real com dependências
+      compatíveis, e a decisão sobre hooks graváveis pelo agente está
+      registrada.
 - [ ] A receita efetiva do projeto é observável pelo agente (`network`,
       `platform`, severidades de rejeição, limites e caminhos resolvidos), sem
       depender de reiniciar o executor.
