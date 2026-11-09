@@ -156,3 +156,33 @@ A skill `runtime-policy-management` orienta o uso e preserva personalizações.
 Diagnóstico de stderr publica somente classificações constantes; jobs exibem
 snapshot seguro da receita e VCS mantém dry-runs consultáveis após restart.
 Configuração da autoridade, limites e implantação na ADR 0054 e no [plano 0032](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
+
+### Referências locais de build (0033)
+
+Build novo nomeia automaticamente sua saída e publica `imageName`, `imageId`,
+`configDigest`, `manifestDigest`, `manifestMediaType`, `localReference` e
+`imageResolution`. `imageId` é a identidade do Engine; no containerd atual pode
+ser o manifesto. Só `localReference` com resolução `verified` deve alimentar
+outro build. Metadata bruta/labels/env não cruzam a ponte. Descoberta anuncia
+`imageReferences` para o suporte novo; anúncio não sonda Engine. Ausência em
+executor antigo significa capacidade desconhecida. Recibos antigos usam
+`legacy`, scans existentes usam `not-applicable`.
+
+Declare IDs produtores em `operations.image.localBases` do projeto registrado
+(ou receita host estática), use seus `localReference` literais em FROM/COPY e
+consulte `runtime_capabilities(refresh: true)` antes de submeter. O recibo
+consumidor congela bases e scan/SBOM/gate; bases pertencem ao mesmo projeto e
+o gate produtor deve ter imposto todas as severidades exigidas. Modo local
+aceita apenas a gramática documentada na [§7 do plano 0033](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md#7-contrato-fixado-na-p0).
+Base ausente/divergente gera `base-unavailable`, sem inferir isso de stderr de
+registry. Não copie imageId para manifestDigest nem faça tag manual no host.
+
+`image_remove`/CLI remove somente a referência própria elegível e retorna
+`referenceRemoved` e `contentRemoved`, que podem diferir para conteúdo com
+outras tags. O resultado fica em `image_job.removal`. Estado incerto é observado
+pelo mesmo pedido, sem repetir o efeito. Dependências admitidas/ativas e
+proteções existentes bloqueiam remoção; histórico não cria lease eterno.
+
+Receitas estáticas administram `localBases` pela mesma tool/CLI assinada de
+policy, no escopo do projeto, com revisão e reset; defaults globais recusam
+IDs de jobs. Campos pertencentes ao projeto não aceitam override duplicado.

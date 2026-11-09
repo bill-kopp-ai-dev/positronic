@@ -320,10 +320,14 @@ test("durable admission deduplicates retries, denies unknown recipes and does no
   const legacy = await Bun.file(receiptFile).json()
   delete legacy.operation
   delete legacy.projectKey
+  delete legacy.imageName
+  delete legacy.imageResolution
+  delete legacy.localBases
   await writeFile(receiptFile, JSON.stringify(legacy), { mode: 0o600 })
   const original = await readFile(receiptFile, "utf8")
   const history = await MaintenanceJobs.Maintenance.open({ ...f.policy, recipes: [] }, f.managed, f.home)
   expect(history.status(first.id).operation).toBe("build")
+  expect(history.status(first.id).imageResolution).toBe("legacy")
   expect((await history.submit(input)).id).toBe(first.id)
   expect(await readFile(receiptFile, "utf8")).toBe(original)
   await history.close()
@@ -363,11 +367,28 @@ test("two generic projects build snapshots and retain failed scan evidence witho
     join(bin, "docker"),
     `#!/bin/sh
 if [ "$1" = info ]; then echo fixture-engine; exit 0; fi
+if [ "$1 $2" = 'buildx inspect' ]; then echo 'Driver: docker'; exit 0; fi
+if [ "$1 $2" = 'image inspect' ]; then
+  for ref do :; done
+  ref="\${ref%@*}"
+  if [ -f "$HOME/\${ref##*:}.loaded" ]; then
+    echo '{"hasOnBuild":false,"imageId":"sha256:${"d".repeat(64)}","configDigest":"sha256:${"d".repeat(64)}","manifestDigest":"sha256:${"e".repeat(64)}","manifestMediaType":"application/vnd.oci.image.manifest.v1+json","platform":"linux/amd64"}'
+    exit 0
+  fi
+  echo 'No such image: fixture' >&2; exit 1
+fi
 while [ "$#" -gt 0 ]; do
-  if [ "$1" = --iidfile ]; then shift; printf '%s' 'sha256:${"d".repeat(64)}' > "$1"; exit 0; fi
+  case "$1" in
+    --iidfile) shift; iid="$1" ;;
+    --metadata-file) shift; metadata="$1" ;;
+    --tag) shift; tag="$1" ;;
+  esac
   shift
 done
-exit 2
+printf '%s' 'sha256:${"d".repeat(64)}' > "$iid"
+echo '{"containerimage.digest":"sha256:${"e".repeat(64)}","containerimage.descriptor":{"digest":"sha256:${"e".repeat(64)}","mediaType":"application/vnd.oci.image.manifest.v1+json"}}' > "$metadata"
+touch "$HOME/\${tag##*:}.loaded"
+exit 0
 `,
     { mode: 0o700 },
   )
@@ -527,7 +548,7 @@ test("build failure exposes safe segmented diagnosis and preserves recipe eviden
   await mkdir(bin)
   await writeFile(
     join(bin, "docker"),
-    '#!/bin/sh\nif [ "$1" = info ]; then echo engine; exit 0; fi\nprintf "temporary failure in name resol" >&2\nprintf "ution SYNTHETIC_" >&2\nprintf "PRIVATE_TOKEN\\n" >&2\nexit 19\n',
+    '#!/bin/sh\nif [ "$1" = info ]; then echo engine; exit 0; fi\nif [ "$1 $2" = "buildx inspect" ]; then echo "Driver: docker"; exit 0; fi\nif [ "$1 $2" = "image inspect" ]; then echo "No such image: fixture" >&2; exit 1; fi\nprintf "temporary failure in name resol" >&2\nprintf "ution SYNTHETIC_" >&2\nprintf "PRIVATE_TOKEN\\n" >&2\nexit 19\n',
     { mode: 0o700 },
   )
   const previousPath = process.env.PATH

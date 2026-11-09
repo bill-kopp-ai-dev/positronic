@@ -49,6 +49,9 @@ export const ProjectOperations = Schema.Struct({
       dockerfile: Schema.optional(RelativeOperationPath),
       context: Schema.optional(RelativeOperationPath),
       platform: Schema.optional(Schema.Literals(["linux/amd64", "linux/arm64"])),
+      localBases: Schema.optional(
+        Schema.Array(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))).check(Schema.isMaxLength(16)),
+      ),
     }).annotate({ parseOptions: { onExcessProperty: "error" } }),
   ),
   managedServerId: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))),
@@ -243,12 +246,13 @@ export const createCapsule = Effect.fn("Projects.createCapsule")(function* (inpu
   const now = options.now?.() ?? Date.now()
   const operations = options.operations
     ? yield* Schema.decodeUnknownEffect(ProjectOperations)(options.operations).pipe(
-        Effect.mapError((cause) =>
-          new CapsuleError({
-            reason: "invalid-config",
-            path: join(projectRoot, ".positronic", "project.json"),
-            message: String(cause),
-          }),
+        Effect.mapError(
+          (cause) =>
+            new CapsuleError({
+              reason: "invalid-config",
+              path: join(projectRoot, ".positronic", "project.json"),
+              message: String(cause),
+            }),
         ),
       )
     : undefined

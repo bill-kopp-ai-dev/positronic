@@ -11,6 +11,7 @@ import { ProjectRegistry } from "./project-registry"
 import { Diagnostics } from "./diagnostics"
 import { RuntimePolicySchema } from "./runtime-policy-schema"
 import { RuntimeImageSchema } from "./runtime-image-schema"
+import { ImageReference } from "./image-reference"
 
 const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))
 const Positive = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 3_600_000 }))
@@ -21,7 +22,9 @@ export const Recipe = Schema.Struct({
   // Management operations require a separately verified server association.
   serverId: Schema.optional(Name),
   associationHint: Schema.optional(Name),
-  projectConfigurationFields: Schema.optional(Schema.Array(Schema.Literals(["platform", "dockerfile", "context"]))),
+  projectConfigurationFields: Schema.optional(
+    Schema.Array(Schema.Literals(["platform", "dockerfile", "context", "localBases"])),
+  ),
   buildAvailable: Schema.optional(Schema.Boolean),
   buildIssue: Schema.optional(
     Schema.Literals([
@@ -35,6 +38,7 @@ export const Recipe = Schema.Struct({
   agentRoot: Schema.String,
   dockerfile: Schema.String,
   context: Schema.optional(Schema.String),
+  localBases: Schema.optional(RuntimeImageSchema.LocalBases),
   platform: Schema.Literals(["linux/amd64", "linux/arm64"]),
   buildArgs: Schema.Record(Schema.String, Schema.String),
   versionFile: Schema.optional(Schema.String),
@@ -57,6 +61,7 @@ export function effectiveRecipe(recipe: typeof Recipe.Type) {
     maxFiles: recipe.maxFiles,
     maxBytes: recipe.maxBytes,
     rejectSeverities: recipe.rejectSeverities,
+    localBases: recipe.localBases ?? [],
   }
   return { ...values, recipeSha256: digest(JSON.stringify(values)) }
 }
@@ -165,7 +170,12 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
       return {
         project: owner.project,
         id: "canonical",
-        projectConfigurationFields: Object.keys(operations?.image ?? {}) as ("platform" | "dockerfile" | "context")[],
+        projectConfigurationFields: Object.keys(operations?.image ?? {}) as (
+          | "platform"
+          | "dockerfile"
+          | "context"
+          | "localBases"
+        )[],
         buildAvailable: buildIssue === undefined,
         ...(buildIssue ? { buildIssue } : {}),
         hostRoot: owner.projectRoot,
@@ -174,6 +184,9 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
           : owner.projectRoot,
         dockerfile: dockerfileInContext,
         context,
+        ...(operations?.image?.localBases !== undefined || overrides?.localBases !== undefined
+          ? { localBases: operations?.image?.localBases ?? overrides?.localBases }
+          : {}),
         ...(operations?.managedServerId ? { associationHint: operations.managedServerId } : {}),
         ...(defaults.versionFile ? { versionFile: defaults.versionFile } : {}),
         platform,
@@ -289,7 +302,13 @@ export class MaintenanceError extends Error {
       | "job-not-found"
       | "request-conflict"
       | "image-in-use"
-      | "engine-unavailable",
+      | "engine-unavailable"
+      | "base-unavailable"
+      | "base-gate-insufficient"
+      | "local-base-invalid"
+      | "image-reference-unsupported"
+      | "image-identity-unverified"
+      | "image-name-conflict",
   ) {
     super(`MCP maintenance: ${code}`)
   }
@@ -312,6 +331,14 @@ interface Job {
   dirty?: boolean
   contextSha256?: string
   imageId?: string
+  imageName?: string
+  configDigest?: string
+  manifestDigest?: string
+  manifestMediaType?: typeof RuntimeImageSchema.ManifestMediaType.Type
+  localReference?: string
+  imageResolution?: typeof RuntimeImageSchema.IdentityFields.imageResolution.Type
+  localBases?: readonly (typeof RuntimeImageSchema.LocalBase.Type)[]
+  removal?: typeof RuntimeImageSchema.Removal.Type
   scanSha256?: string
   sbomSha256?: string
   engineSha256?: string
@@ -330,6 +357,8 @@ const Phase = Schema.Literals([
   "snapshot",
   "engine",
   "build",
+  "identity",
+  "bases",
   "scanner-version",
   "scan",
   "sbom",
@@ -355,6 +384,12 @@ const Receipt = Schema.Struct({
       "request-conflict",
       "image-in-use",
       "engine-unavailable",
+      "base-unavailable",
+      "base-gate-insufficient",
+      "local-base-invalid",
+      "image-reference-unsupported",
+      "image-identity-unverified",
+      "image-name-conflict",
       "executor-restarted-result-uncertain",
       "cancelled",
       "tool-unavailable",
@@ -368,6 +403,9 @@ const Receipt = Schema.Struct({
   dirty: Schema.optional(Schema.Boolean),
   contextSha256: Schema.optional(ID),
   imageId: Schema.optional(Schema.String.check(Schema.isPattern(pinned))),
+  ...RuntimeImageSchema.IdentityFields,
+  localBases: Schema.optional(Schema.Array(RuntimeImageSchema.LocalBase)),
+  removal: Schema.optional(RuntimeImageSchema.Removal),
   scanSha256: Schema.optional(ID),
   sbomSha256: Schema.optional(ID),
   engineSha256: Schema.optional(ID),
@@ -394,6 +432,7 @@ export class Maintenance {
   private jobs = new Map<string, Job>()
   private active?: { id: string; child?: ChildProcess; cancelled: boolean }
   private serial = Promise.resolve()
+  private mutations = Promise.resolve()
   private writes = new Map<string, Promise<void>>()
   private closed = false
   private constructor(
@@ -404,7 +443,8 @@ export class Maintenance {
   ) {}
 
   static async open(policy: Policy, managed: ManagedServers, home: string, refresh?: () => Promise<Policy>) {
-    await validatePolicy(policy, home)
+    const normalized = Schema.decodeUnknownSync(Policy)(policy)
+    await validatePolicy(normalized, home)
     await mkdir(policy.stateDirectory, { recursive: true, mode: 0o700 })
     const info = await lstat(policy.stateDirectory)
     if (
@@ -415,7 +455,7 @@ export class Maintenance {
       info.mode & 0o077
     )
       throw new MaintenanceError("policy-denied")
-    const service = new Maintenance(policy, managed, home, refresh)
+    const service = new Maintenance(normalized, managed, home, refresh)
     for (const entry of await readdir(policy.stateDirectory, { withFileTypes: true })) {
       if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name)) continue
       const file = join(policy.stateDirectory, entry.name, "receipt.json")
@@ -430,8 +470,17 @@ export class Maintenance {
       if (job.state === "queued" || job.state === "running") {
         job.state = "interrupted"
         job.code = "executor-restarted-result-uncertain"
+        if (job.imageName)
+          await service.reconcileOutput(job).catch(() => {
+            job.imageResolution = "unverified"
+          })
         await service.persist(job)
       }
+      if (
+        job.imageName &&
+        (!job.projectKey || job.imageName !== `docker.io/positronic-build/${digest(job.projectKey)}:${job.id}`)
+      )
+        throw new MaintenanceError("policy-denied")
       service.jobs.set(job.id, job)
     }
     return service
@@ -442,6 +491,14 @@ export class Maintenance {
     return {
       version: 1,
       operations: ["submit", "scan", "status", "cancel", "authorize", "remove"],
+      imageReferences: {
+        version: 1,
+        builder: "default",
+        driver: "docker",
+        store: "containerd",
+        localBases: "same-project-literal-dockerfile",
+        removal: "durable-selective",
+      },
       recipes: this.policy.recipes.map((item) => ({
         project: item.project,
         recipe: item.id,
@@ -488,6 +545,15 @@ export class Maintenance {
       }),
     }
     return this.policy
+  }
+
+  private exclusive<A>(work: () => Promise<A>) {
+    const next = this.mutations.then(work)
+    this.mutations = next.then(
+      () => undefined,
+      () => undefined,
+    )
+    return next
   }
 
   private persist(job: Job) {
@@ -546,6 +612,7 @@ export class Maintenance {
     return {
       ...safe,
       operation: job.operation ?? "build",
+      imageResolution: job.imageResolution ?? (job.operation === "scan" ? "not-applicable" : "legacy"),
       input: { project: job.input.project, recipe: job.input.recipe, sessionID: job.input.sessionID },
       events: job.events.slice(-64),
     }
@@ -558,7 +625,11 @@ export class Maintenance {
     return job
   }
 
-  async submit(raw: unknown) {
+  submit(raw: unknown) {
+    return this.exclusive(() => this.admit(raw))
+  }
+
+  private async admit(raw: unknown) {
     const input = Schema.decodeUnknownSync(Submit)(raw)
     if (input.imageId) throw new MaintenanceError("policy-denied")
     const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
@@ -583,6 +654,9 @@ export class Maintenance {
       id,
       input,
       operation: "build",
+      imageName: `docker.io/positronic-build/${digest(Paths.projectKeyForPath(recipe.hostRoot))}:${id}`,
+      imageResolution: "pending",
+      localBases: this.resolveBases(recipe),
       projectKey: Paths.projectKeyForPath(recipe.hostRoot),
       recipeSha256: digest(JSON.stringify(recipe)),
       effectiveRecipe: effectiveRecipe(recipe),
@@ -598,23 +672,33 @@ export class Maintenance {
     this.serial = this.serial
       .then(() => this.execute(job))
       .catch(async (cause) => {
-        job.state = this.active?.cancelled ? "cancelled" : "failed"
+        const state = this.active?.cancelled ? "cancelled" : "failed"
         job.code =
-          cause instanceof MaintenanceError
+          cause instanceof MaintenanceError || cause instanceof ImageReference.IdentityError
             ? cause.code
             : job.exitCode === 127
               ? "tool-unavailable"
               : job.phase === "engine"
                 ? "engine-unavailable"
                 : "phase-failed"
-        job.finishedAt = new Date().toISOString()
+        if (job.imageName && ["build", "identity"].includes(job.phase))
+          await this.reconcileOutput(job).catch(() => {
+            job.imageResolution = "unverified"
+          })
+        const finishedAt = new Date().toISOString()
+        await this.persist({ ...job, state, finishedAt })
+        job.state = state
+        job.finishedAt = finishedAt
         this.active = undefined
-        await this.persist(job)
       })
     return this.view(job)
   }
 
-  async scanExisting(raw: unknown) {
+  scanExisting(raw: unknown) {
+    return this.exclusive(() => this.admitScan(raw))
+  }
+
+  private async admitScan(raw: unknown) {
     const input = Schema.decodeUnknownSync(Scan)(raw)
     const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
     const current = this.jobs.get(id)
@@ -656,16 +740,18 @@ export class Maintenance {
     this.serial = this.serial
       .then(() => this.execute(job))
       .catch(async (cause) => {
-        job.state = this.active?.cancelled ? "cancelled" : "failed"
+        const state = this.active?.cancelled ? "cancelled" : "failed"
         job.code =
-          cause instanceof MaintenanceError
+          cause instanceof MaintenanceError || cause instanceof ImageReference.IdentityError
             ? cause.code
             : job.phase === "engine"
               ? "engine-unavailable"
               : "phase-failed"
-        job.finishedAt = new Date().toISOString()
+        const finishedAt = new Date().toISOString()
+        await this.persist({ ...job, state, finishedAt })
+        job.state = state
+        job.finishedAt = finishedAt
         this.active = undefined
-        await this.persist(job)
       })
     return this.view(job)
   }
@@ -794,11 +880,7 @@ export class Maintenance {
       if (!job.imageId) throw new MaintenanceError("policy-denied")
       if (!(await this.scanAllowed(job.input.project, job.imageId, recipe))) throw new MaintenanceError("policy-denied")
       await this.scan(job, directory, recipe)
-      job.state = "succeeded"
-      job.phase = "complete"
-      job.finishedAt = new Date().toISOString()
-      await this.persist(job)
-      this.active = undefined
+      await this.complete(job)
       return
     }
     if (!isAbsolute(recipe.hostRoot) || (await realpath(recipe.hostRoot)) !== recipe.hostRoot)
@@ -933,6 +1015,12 @@ export class Maintenance {
       join(directory, "engine.txt"),
     )
     job.engineSha256 = digest(await readFile(join(directory, "engine.txt")))
+    await ImageReference.assertBuilder(this.policy.stateDirectory)
+    if (!job.imageName || (await ImageReference.inspect(job.imageName, this.policy.stateDirectory)))
+      throw new MaintenanceError("image-name-conflict")
+    job.phase = "bases"
+    await this.persist(job)
+    await this.preflightBases(job, recipe, await readFile(join(context, recipe.dockerfile), "utf8"))
     job.phase = "build"
     await this.persist(job)
     await this.command(
@@ -941,6 +1029,12 @@ export class Maintenance {
         "docker",
         "buildx",
         "build",
+        "--builder",
+        "default",
+        "--tag",
+        job.imageName,
+        "--metadata-file",
+        join(directory, "metadata.json"),
         "--platform",
         recipe.platform,
         "--network",
@@ -959,14 +1053,161 @@ export class Maintenance {
     )
     job.imageId = (await readFile(join(directory, "image.id"), "utf8")).trim()
     if (!pinned.test(job.imageId)) throw new MaintenanceError("engine-unavailable")
+    job.phase = "identity"
+    await this.persist(job)
+    await this.reconcileOutput(job, recipe.platform)
+    if (job.imageResolution !== "verified") throw new MaintenanceError("image-identity-unverified")
     await this.scan(job, directory, recipe)
     // Receipts survive; source bytes can be sensitive and need not be retained.
     await rm(context, { recursive: true })
-    job.state = "succeeded"
-    job.phase = "complete"
-    job.finishedAt = new Date().toISOString()
-    await this.persist(job)
+    await this.complete(job)
+  }
+
+  private async complete(job: Job) {
+    if (this.active?.cancelled || this.closed) throw new Error("cancelled")
+    const result = { state: "succeeded" as const, phase: "complete", finishedAt: new Date().toISOString() }
+    await this.persist({ ...job, ...result })
+    if (this.active?.cancelled || this.closed) throw new Error("cancelled")
+    Object.assign(job, result)
     this.active = undefined
+  }
+
+  private resolveBases(recipe: typeof Recipe.Type) {
+    if (new Set(recipe.localBases).size !== (recipe.localBases?.length ?? 0))
+      throw new MaintenanceError("local-base-invalid")
+    return (recipe.localBases ?? []).map((id) => {
+      const producer = this.get(id)
+      if (producer.input.project !== recipe.project || producer.projectKey !== Paths.projectKeyForPath(recipe.hostRoot))
+        throw new MaintenanceError("policy-denied")
+      if (
+        producer.operation === "scan" ||
+        producer.state !== "succeeded" ||
+        producer.imageResolution !== "verified" ||
+        !producer.imageId ||
+        !producer.imageName ||
+        !producer.configDigest ||
+        !producer.manifestDigest ||
+        !producer.manifestMediaType ||
+        !producer.localReference ||
+        !producer.scanSha256 ||
+        !producer.sbomSha256 ||
+        !producer.gate ||
+        !producer.effectiveRecipe
+      )
+        throw new MaintenanceError("local-base-invalid")
+      // A producer scan must have enforced every severity required by the consumer.
+      // Report-only remains report-only even when its findings count happens to be zero.
+      if (recipe.rejectSeverities.some((severity) => !producer.gate!.includes(severity)))
+        throw new MaintenanceError("base-gate-insufficient")
+      if (producer.effectiveRecipe.platform !== recipe.platform) throw new MaintenanceError("local-base-invalid")
+      return {
+        jobId: producer.id,
+        imageId: producer.imageId,
+        imageName: producer.imageName,
+        configDigest: producer.configDigest,
+        manifestDigest: producer.manifestDigest,
+        manifestMediaType: producer.manifestMediaType,
+        localReference: producer.localReference,
+        platform: producer.effectiveRecipe.platform,
+        scanSha256: producer.scanSha256,
+        sbomSha256: producer.sbomSha256,
+        gate: producer.gate,
+      }
+    })
+  }
+
+  private async preflightBases(job: Job, recipe: typeof Recipe.Type, dockerfile: string) {
+    if (!job.localBases?.length) {
+      // Reserved executor names require explicit dependencies; never silently pull them.
+      if (/positronic-build\//i.test(dockerfile)) throw new MaintenanceError("local-base-invalid")
+      return
+    }
+    if ("BUILDKIT_SYNTAX" in recipe.buildArgs) throw new MaintenanceError("local-base-invalid")
+    ImageReference.validateDockerfile(dockerfile, job.localBases)
+    for (const base of job.localBases) {
+      const producer = this.get(base.jobId)
+      if (
+        producer.state !== "succeeded" ||
+        producer.projectKey !== job.projectKey ||
+        producer.input.project !== job.input.project ||
+        producer.imageId !== base.imageId ||
+        producer.manifestDigest !== base.manifestDigest ||
+        producer.scanSha256 !== base.scanSha256 ||
+        producer.sbomSha256 !== base.sbomSha256 ||
+        recipe.rejectSeverities.some((severity) => !base.gate.includes(severity))
+      )
+        throw new MaintenanceError("policy-denied")
+      const named = await ImageReference.inspect(base.imageName, this.policy.stateDirectory)
+      const pinned = await ImageReference.inspect(base.localReference, this.policy.stateDirectory)
+      if (named?.hasOnBuild || pinned?.hasOnBuild) throw new MaintenanceError("local-base-invalid")
+      if (
+        !named ||
+        !pinned ||
+        [named, pinned].some(
+          (image) =>
+            image.imageId !== base.imageId ||
+            image.configDigest !== base.configDigest ||
+            image.manifestDigest !== base.manifestDigest ||
+            image.manifestMediaType !== base.manifestMediaType ||
+            image.platform !== recipe.platform,
+        )
+      ) {
+        job.diagnostic = { reason: "base-unavailable", stage: "bases", expectedReference: base.localReference }
+        await this.persist(job)
+        throw new MaintenanceError("base-unavailable")
+      }
+    }
+  }
+
+  private async reconcileOutput(job: Job, platform?: typeof Recipe.Type.platform) {
+    if (!job.imageName) return
+    job.imageResolution = "unverified"
+    delete job.localReference
+    const directory = join(this.policy.stateDirectory, job.id)
+    const iid = (await readFile(join(directory, "image.id"), "utf8").catch(() => "")).trim()
+    if (!pinned.test(iid) || (job.imageId && job.imageId !== iid)) {
+      await this.persist(job)
+      return
+    }
+    job.imageId = iid
+    const named = await ImageReference.inspect(job.imageName, this.policy.stateDirectory)
+    if (
+      !named ||
+      named.imageId !== iid ||
+      (job.manifestDigest && job.manifestDigest !== named.manifestDigest) ||
+      (job.configDigest && job.configDigest !== named.configDigest)
+    ) {
+      await this.persist(job)
+      return
+    }
+    job.configDigest = named.configDigest
+    job.manifestDigest = named.manifestDigest
+    job.manifestMediaType = named.manifestMediaType
+    await this.persist(job)
+    const metadataFile = join(directory, "metadata.json")
+    const info = await lstat(metadataFile).catch(() => undefined)
+    if (!info || !info.isFile() || info.isSymbolicLink() || info.size > 64 * 1024)
+      throw new ImageReference.IdentityError("image-identity-unverified")
+    const metadata = ImageReference.metadata(await readFile(metadataFile, "utf8"))
+    const descriptor = metadata["containerimage.descriptor"]
+    const expectedPlatform = platform ?? job.effectiveRecipe?.platform
+    if (
+      ![named.manifestDigest, named.configDigest].includes(iid) ||
+      !expectedPlatform ||
+      named.platform !== expectedPlatform ||
+      metadata["containerimage.digest"] !== named.manifestDigest ||
+      descriptor.mediaType !== named.manifestMediaType ||
+      (metadata["containerimage.config.digest"] && metadata["containerimage.config.digest"] !== named.configDigest) ||
+      (descriptor.platform && `${descriptor.platform.os}/${descriptor.platform.architecture}` !== expectedPlatform)
+    )
+      throw new ImageReference.IdentityError("image-identity-unverified")
+    const reference = `${job.imageName}@${named.manifestDigest}`
+    const resolved = await ImageReference.inspect(reference, this.policy.stateDirectory)
+    if (!resolved || !isDeepStrictEqual(named, resolved))
+      throw new ImageReference.IdentityError("image-identity-unverified")
+    job.localReference = reference
+    job.imageResolution = "verified"
+    await this.persist(job)
   }
 
   private async scan(job: Job, directory: string, recipe: typeof Recipe.Type) {
@@ -1034,12 +1275,20 @@ export class Maintenance {
     }
   }
 
-  async authorize(id: string) {
+  authorize(id: string) {
+    return this.exclusive(() => this.authorizeImage(id))
+  }
+
+  private async authorizeImage(id: string) {
     await this.current()
     const job = this.get(id)
     if (job.operation === "scan" || job.state !== "succeeded" || !job.imageId || !job.scanSha256 || !job.sbomSha256)
       throw new MaintenanceError("policy-denied")
     const recipe = this.grant(job)
+    if (job.imageName) {
+      await this.reconcileOutput(job, recipe.platform)
+      if (job.imageResolution !== "verified" || job.removal) throw new MaintenanceError("image-identity-unverified")
+    }
     const serverId = recipe.serverId
     if (!serverId) throw new MaintenanceError("policy-denied")
     if (
@@ -1090,28 +1339,71 @@ export class Maintenance {
     )
   }
 
-  async remove(id: string) {
+  remove(id: string) {
+    return this.exclusive(() => this.removeImage(id))
+  }
+
+  private async removeImage(id: string) {
     await this.current()
     const job = this.get(id)
     this.grant(job)
-    if (job.operation === "scan" || !job.imageId || !pinned.test(job.imageId) || this.active)
+    if (
+      job.operation === "scan" ||
+      !job.imageId ||
+      !pinned.test(job.imageId) ||
+      this.active ||
+      [...this.jobs.values()].some(
+        (consumer) =>
+          ["queued", "running"].includes(consumer.state) && consumer.localBases?.some((base) => base.jobId === id),
+      )
+    )
       throw new MaintenanceError("policy-denied")
+    if (job.removal?.state === "completed") return job.removal
     if (
       (await this.managed.registry()).servers.some(
         (server) => server.source.type === "local-image" && server.source.imageId === job.imageId,
-      )
+      ) ||
+      (await this.managed.localImageAuthorizations()).images.some((image) => image.imageId === job.imageId)
     )
       throw new MaintenanceError("image-in-use")
-    if ((await this.managed.localImageAuthorizations()).images.some((image) => image.imageId === job.imageId))
-      throw new MaintenanceError("image-in-use")
-    const child = Bun.spawn(["docker", "image", "rm", job.imageId], {
-      stdout: "ignore",
-      stderr: "ignore",
-      timeout: 10_000,
-    })
-    // No force: Docker itself protects tags and references, including other owners.
-    if ((await child.exited) !== 0) throw new MaintenanceError("image-in-use")
-    return { removed: job.imageId }
+    if (await ImageReference.inUse(job.imageId, this.policy.stateDirectory)) throw new MaintenanceError("image-in-use")
+    const target = job.imageName ?? job.imageId
+    const present = await ImageReference.imageId(target, this.policy.stateDirectory)
+    if (present && present !== job.imageId) throw new MaintenanceError("image-name-conflict")
+    if (present && job.imageName) {
+      const identity = await ImageReference.inspect(target, this.policy.stateDirectory)
+      if (!identity || identity.manifestDigest !== job.manifestDigest || identity.configDigest !== job.configDigest)
+        throw new MaintenanceError("image-identity-unverified")
+    }
+    // An intent surviving a lost response is observed, never replayed.
+    const recovering = job.removal !== undefined
+    job.removal = {
+      state: "pending",
+      imageId: job.imageId,
+      ...(job.imageName ? { imageName: job.imageName } : {}),
+      ...(job.manifestDigest ? { manifestDigest: job.manifestDigest } : {}),
+      referenceRemoved: false,
+      contentRemoved: false,
+    }
+    await this.persist(job)
+    await this.current()
+    this.grant(job)
+    if (present && !recovering) {
+      if ((await ImageReference.imageId(target, this.policy.stateDirectory)) !== job.imageId)
+        throw new MaintenanceError("image-name-conflict")
+      await ImageReference.remove(target, this.policy.stateDirectory)
+    }
+    const remainingReference = await ImageReference.imageId(target, this.policy.stateDirectory)
+    const remainingContent = await ImageReference.imageId(job.imageId, this.policy.stateDirectory)
+    job.removal = {
+      ...job.removal,
+      state: remainingReference ? "uncertain" : "completed",
+      ...(remainingReference ? {} : { removed: job.imageId }),
+      referenceRemoved: remainingReference === undefined,
+      contentRemoved: remainingContent === undefined,
+    }
+    await this.persist(job)
+    return job.removal
   }
 
   async close() {

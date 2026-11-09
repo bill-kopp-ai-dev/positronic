@@ -334,3 +334,46 @@ test("project overrides, global defaults and reset preserve inheritance and proj
     code: "policy-denied",
   })
 })
+
+test("local base jobs are project-scoped settings with signed revision, readback and reset", async () => {
+  await using f = await fixture()
+  const before = await f.get()
+  const input = {
+    ...f.selection,
+    expectedRevision: before.persistedRevision,
+    set: { localBases: ["a".repeat(64)] },
+    reset: [],
+  }
+  expect(await f.store.execute("update", f.envelope("update", input, "bases"))).toMatchObject({ state: "applied" })
+  const after = await f.get()
+  expect(after.values.localBases).toEqual(["a".repeat(64)])
+  expect(after.origins.localBases).toBe("host-recipe")
+  expect(
+    await f.store.execute(
+      "update",
+      f.envelope(
+        "update",
+        { ...input, expectedRevision: after.persistedRevision, set: {}, reset: ["localBases"] },
+        "reset-bases",
+      ),
+    ),
+  ).toMatchObject({ state: "applied" })
+  expect((await f.get()).values.localBases).toEqual([])
+  const selection = { version: 1 as const, family: "maintenance" as const, scope: "defaults" as const }
+  const global = {
+    ...selection,
+    expectedRevision: (await f.get()).persistedRevision,
+    set: { localBases: ["a".repeat(64)] },
+    reset: [],
+  }
+  await expect(
+    f.store.execute(
+      "update",
+      RuntimePolicyAuthorization.issue(f.keys.privateKey, "update", global, {
+        sessionID: "ses_fixture",
+        requestId: RuntimePolicyAuthorization.hash("no-default-bases"),
+        selection,
+      }),
+    ),
+  ).rejects.toMatchObject({ code: "invalid-request" })
+})

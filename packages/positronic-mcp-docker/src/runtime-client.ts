@@ -24,6 +24,16 @@ export const VcsCapabilities = Schema.Struct({
 export const ImageCapabilities = Schema.Struct({
   version: Schema.Literal(1),
   operations: Schema.Array(Schema.String),
+  imageReferences: Schema.optional(
+    Schema.Struct({
+      version: Schema.Literal(1),
+      builder: Schema.String,
+      driver: Schema.String,
+      store: Schema.String,
+      localBases: Schema.String,
+      removal: Schema.String,
+    }),
+  ),
   recipes: Schema.Array(
     Schema.Struct({
       project: Name,
@@ -75,6 +85,9 @@ export const ImageJob = Schema.Struct({
   finishedAt: Schema.optional(Schema.String),
   code: Schema.optional(Schema.String),
   imageId: Schema.optional(Schema.String),
+  ...RuntimeImageSchema.IdentityFields,
+  localBases: Schema.optional(Schema.Array(RuntimeImageSchema.LocalBase)),
+  removal: Schema.optional(RuntimeImageSchema.Removal),
   contextSha256: Schema.optional(Schema.String),
   scanSha256: Schema.optional(Schema.String),
   sbomSha256: Schema.optional(Schema.String),
@@ -89,6 +102,7 @@ export const ImageJob = Schema.Struct({
   dirty: Schema.optional(Schema.Boolean),
   commit: Schema.optional(Schema.String),
 })
+export const ImageRemoval = Schema.Union([RuntimeImageSchema.Removal, Schema.Struct({ removed: Schema.String })])
 export class RuntimeError extends Error {
   constructor(readonly code: string) {
     super(code)
@@ -101,6 +115,12 @@ const codes = [
   "context-invalid",
   "image-in-use",
   "engine-unavailable",
+  "base-unavailable",
+  "base-gate-insufficient",
+  "local-base-invalid",
+  "image-reference-unsupported",
+  "image-identity-unverified",
+  "image-name-conflict",
   "operation-rejected-or-incompatible",
   "invalid-response",
 ]

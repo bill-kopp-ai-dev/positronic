@@ -227,6 +227,12 @@ export class Store {
   }
 
   private change(selection: Selection, raw: unknown, set: object, reset: readonly string[]) {
+    if (
+      selection.family === "maintenance" &&
+      selection.scope === "defaults" &&
+      ("localBases" in set || reset.includes("localBases"))
+    )
+      throw new RuntimePolicySchema.PolicyError("invalid-request")
     if (selection.family === "maintenance") decode(MaintenanceJobs.PolicyFile, raw)
     if (selection.family === "vcs") decode(VcsSchema.PolicyFile, raw)
     // Preserve unrelated legacy fields accepted by loaders; mutate only the typed settings delta.
@@ -265,6 +271,10 @@ export class Store {
         continue
       }
       const key = field === "checksProfile" ? "checks" : field
+      if (selection.family === "maintenance" && key === "localBases") {
+        delete target[key]
+        continue
+      }
       if (!defaults || defaults[key] === undefined) throw new RuntimePolicySchema.PolicyError("invalid-request")
       delete target[key]
     }
@@ -359,7 +369,9 @@ export class Store {
       editableFields:
         selection.scope === "defaults" && !raw.registeredProjects
           ? []
-          : fields(selection.family).filter((field) => !projectFields?.includes(field)),
+          : fields(selection.family).filter(
+              (field) => !projectFields?.includes(field) && (selection.scope !== "defaults" || field !== "localBases"),
+            ),
       checkProfiles: ["none", ...Object.keys((raw.checkProfiles ?? {}) as object)],
       ...(selection.family === "maintenance" && !explicit && selection.scope === "project"
         ? { projectConfiguration: ".positronic/project.json" as const }

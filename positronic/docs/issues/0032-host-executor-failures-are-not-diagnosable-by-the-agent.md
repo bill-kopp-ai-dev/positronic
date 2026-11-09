@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — causa apurada por leitura do código do executor e replicação local das validações; nenhum caminho de diagnóstico está ao alcance do agente |
+| Status | **Resolvida** — implementação/implantação da 0032 e prova Notes concluídas; evidência final conciliada em 2026-11-09 |
 | Severidade | **Média-alta** — não quebra o produto, mas torna o operador elo obrigatório em toda build e toda publicação, e impede o agente de distinguir, corrigir ou evenciar a falha que o próprio executor produziu |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-08, durante o encerramento das pendências de `docs/issues` do `percival-notes-mcp` |
@@ -11,6 +11,10 @@
 | Relações | [0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) — mesmo padrão de fase ausente no executor; [0028](./closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — a capacidade de manutenção por receita; [0031](./closed/0031-agent-cannot-publish-to-remote-vcs.md) — mesma fronteira agente↔host, agora com causa não observável |
 
 ## Resumo
+
+Encerramento e conciliação no [plano 0032](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md#conciliação-e-encerramento--2026-11-09),
+com registro técnico da execução atual no [plano 0033](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+O diagnóstico abaixo é histórico; a 0030 permanece independente.
 
 Três bloqueios surgiram no mesmo ciclo, todos com a mesma raiz: **o executor
 host executa a operação, mas o seu resultado observável não chega ao agente de

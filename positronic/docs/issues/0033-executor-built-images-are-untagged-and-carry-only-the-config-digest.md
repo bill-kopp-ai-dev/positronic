@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — causa apurada por leitura do código do executor e por três builds de prova; a primitiva que falta é estreita e o executor já executa comandos `docker image` |
+| Status | **Resolvida em 2026-11-09** — nome/manifesto verificados, localBases e remoção durável implementados; candidata OCI implantada e cadeia Notes offline qualificada |
 | Severidade | **Média** — não afeta o candidato pinado nem o runtime em uso; bloqueia o objetivo de build sem egress, torna o agente dependente do host em qualquer fluxo de imagem base e degrada a proveniência F3 de imagens construídas localmente |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-09, durante o ciclo de build sem egress do `percival-notes-mcp` |
@@ -11,6 +11,12 @@
 | Relações | [0032](./0032-host-executor-failures-are-not-diagnosable-by-the-agent.md) — mesmo par agente↔host; o item de diagnóstico daquela issue foi parcialmente resolvido por `4ef530f64f`, que é o que tornou esta falha observável em vez de opaca; [0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) — o executor constrói mas não inspeciona o resultado; [0028](./closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — a capacidade de manutenção por receita; [0031](./closed/0031-agent-cannot-publish-to-remote-vcs.md) — mesma fronteira, agora numa operação de imagem |
 
 ## Resumo
+
+Implementação, qualificação e registro técnico concluídos em 2026-11-09:
+[referências consumíveis para imagens construídas pelo executor](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+P0–P6/C1–C7 comprovados. As seções seguintes preservam o diagnóstico de abertura.
+No Engine atual, iidfile/`.Id` podem retornar manifesto; `configDigest` e
+`manifestDigest` agora são observados separadamente.
 
 O executor constrói a imagem e devolve um identificador que **não serve para
 consumir essa imagem**:

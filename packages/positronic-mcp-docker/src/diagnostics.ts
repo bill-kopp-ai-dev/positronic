@@ -5,6 +5,7 @@ export * as Diagnostics from "./diagnostics"
 export const Detail = Schema.Struct({
   reason: Schema.Literals([
     "unclassified",
+    "base-unavailable",
     "network-unavailable",
     "name-resolution-failed",
     "registry-authentication",
@@ -30,6 +31,7 @@ export const Detail = Schema.Struct({
     "sandbox-or-check-failed",
   ]),
   stage: Schema.String.check(Schema.isMaxLength(40)),
+  expectedReference: Schema.optional(Schema.String.check(Schema.isMaxLength(320))),
   expectedPath: Schema.optional(Schema.String.check(Schema.isMaxLength(240))),
   exitCode: Schema.optional(Schema.Number),
   stderrBytes: Schema.optional(Schema.Number),

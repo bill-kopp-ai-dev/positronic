@@ -523,7 +523,7 @@ index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d
 +export * as McpRequest from "./request"
 diff --git c/packages/opencode/src/positronic/runtime/access.ts i/packages/opencode/src/positronic/runtime/access.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..deeefcd7524d7890fe21e3a60012cf13ec97da27
+index 0000000000000000000000000000000000000000..160b8010d04d2ceb278d15f0ad3e598a8936bc07
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/access.ts
 @@ -0,0 +1,753 @@
@@ -1157,7 +1157,7 @@ index 0000000000000000000000000000000000000000..deeefcd7524d7890fe21e3a60012cf13
 +                  Schema.Struct({ imageId: Schema.String, serverId: Schema.String }),
 +                  entry.requestId,
 +                )
-+              : yield* invoke("maintenance-remove", [id], Schema.Struct({ removed: Schema.String }), entry.requestId),
++              : yield* invoke("maintenance-remove", [id], RuntimeClient.ImageRemoval, entry.requestId),
 +        }
 +      return {
 +        requestId: entry.requestId,
@@ -1282,7 +1282,7 @@ index 0000000000000000000000000000000000000000..deeefcd7524d7890fe21e3a60012cf13
 +export const node = makeGlobalNode({ service: Service, layer, deps: [Policy.node, Projects.node, FSUtil.node] })
 diff --git c/packages/opencode/src/positronic/runtime/contracts.ts i/packages/opencode/src/positronic/runtime/contracts.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..dfa655165db7a34476ed924223daecad1fc12ce7
+index 0000000000000000000000000000000000000000..148824ead391555a72657e9cb9be6dd2324c0aed
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/contracts.ts
 @@ -0,0 +1,156 @@
@@ -1365,11 +1365,11 @@ index 0000000000000000000000000000000000000000..dfa655165db7a34476ed924223daecad
 +  image_scan:
 +    "Scan an existing immutable image ID for an exact registered project and recipe without rebuilding it. The host requires a managed server association or a completed build receipt for that exact project/image. The project selects the host permission scope; the recipe's OCI root is not a substitute project identity. Returns a requestId to inspect with image_job. This does not authorize or promote the image. After a lost response consult runtime_capabilities; retryOf only inspects and never rescans.",
 +  image_job:
-+    "Inspect or cancel this session's image build by requestId. Status includes immutable image identity and scan/SBOM hashes when available. Cancellation cannot undo completed effects. Interrupted jobs are not restarted automatically.",
++    "Inspect or cancel this session's image build by requestId. Status includes imageId (Engine identity), separate configDigest/manifestDigest, imageName, verified localReference, frozen localBases and durable removal result when available; missing identity fields on older executors are unknown. Cancellation cannot undo completed effects. Interrupted jobs are not restarted automatically.",
 +  image_authorize:
 +    "Authorize only the eligible derived digest of this session's completed build+scan+SBOM job. Host checks current recipe/profile. This does not promote, activate an MCP, or approve functional testing.",
 +  image_remove:
-+    "Remove only a derived image identified by this session's build requestId, when the user explicitly requested removal. Host refuses authorized/referenced/in-use/rollback images; no force, prune, volumes or generic Docker operations.",
++    "Remove only a derived image identified by this session's build requestId, when the user explicitly requested removal. Host refuses authorized/referenced/in-use/rollback images and active local-base dependencies; removes only the owned tag and reports referenceRemoved separately from contentRemoved. Pending/uncertain removal is observed without replay; no force, prune, volumes or generic Docker operations.",
 +}
 +export const Command = Schema.Union([
 +  Schema.Struct({ name: Schema.Literal("runtime_policy_get"), input: inputs.runtime_policy_get }),
@@ -4007,10 +4007,10 @@ index 0000000000000000000000000000000000000000..d646b3b7fd85f74ceb998589affe5029
 +export * as ContainerResources from "./container-resources"
 diff --git c/packages/positronic-mcp-docker/src/diagnostics.ts i/packages/positronic-mcp-docker/src/diagnostics.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3fe1d913a28c9cfcf2fedbd65e81cad175807959
+index 0000000000000000000000000000000000000000..d6539c8f7dc95959ad5ede0a45849d1cdb681595
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/diagnostics.ts
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,75 @@
 +import { Schema } from "effect"
 +
 +export * as Diagnostics from "./diagnostics"
@@ -4018,6 +4018,7 @@ index 0000000000000000000000000000000000000000..3fe1d913a28c9cfcf2fedbd65e81cad1
 +export const Detail = Schema.Struct({
 +  reason: Schema.Literals([
 +    "unclassified",
++    "base-unavailable",
 +    "network-unavailable",
 +    "name-resolution-failed",
 +    "registry-authentication",
@@ -4043,6 +4044,7 @@ index 0000000000000000000000000000000000000000..3fe1d913a28c9cfcf2fedbd65e81cad1
 +    "sandbox-or-check-failed",
 +  ]),
 +  stage: Schema.String.check(Schema.isMaxLength(40)),
++  expectedReference: Schema.optional(Schema.String.check(Schema.isMaxLength(320))),
 +  expectedPath: Schema.optional(Schema.String.check(Schema.isMaxLength(240))),
 +  exitCode: Schema.optional(Schema.Number),
 +  stderrBytes: Schema.optional(Schema.Number),
@@ -4820,6 +4822,198 @@ index 0000000000000000000000000000000000000000..94e61690d868a170f87aae308c71d2c6
 +      )
 +    })
 +}
+diff --git c/packages/positronic-mcp-docker/src/image-reference.ts i/packages/positronic-mcp-docker/src/image-reference.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca9ba402f4303f833d607b4937ba6ddcbab84a45
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/image-reference.ts
+@@ -0,0 +1,186 @@
++import { Schema } from "effect"
++import { RuntimeImageSchema } from "./runtime-image-schema"
++
++export * as ImageReference from "./image-reference"
++
++export class IdentityError extends Error {
++  constructor(
++    readonly code:
++      | "engine-unavailable"
++      | "image-reference-unsupported"
++      | "image-identity-unverified"
++      | "local-base-invalid",
++  ) {
++    super(code)
++  }
++}
++
++const Identity = Schema.Struct({
++  imageId: RuntimeImageSchema.Digest,
++  hasOnBuild: Schema.Boolean,
++  configDigest: RuntimeImageSchema.Digest,
++  manifestDigest: RuntimeImageSchema.Digest,
++  manifestMediaType: RuntimeImageSchema.ManifestMediaType,
++  platform: Schema.Literals(["linux/amd64", "linux/arm64"]),
++})
++
++// Fixed commands only. The child sees neither operator Docker config nor credentials.
++async function docker(args: string[], home: string) {
++  const child = Bun.spawn(["docker", ...args], {
++    env: {
++      PATH: process.env.PATH,
++      HOME: home,
++      DOCKER_HOST: process.env.DOCKER_HOST,
++      DOCKER_CONTEXT: process.env.DOCKER_CONTEXT,
++    },
++    stdout: "pipe",
++    stderr: "pipe",
++    timeout: 10_000,
++  })
++  const read = async (stream: ReadableStream<Uint8Array>) => {
++    const chunks: Uint8Array[] = []
++    let size = 0
++    const reader = stream.getReader()
++    while (true) {
++      const next = await reader.read()
++      if (next.done) break
++      const chunk = next.value
++      size += chunk.length
++      if (size > 64 * 1024) {
++        child.kill()
++        throw new IdentityError("image-identity-unverified")
++      }
++      chunks.push(chunk)
++    }
++    return Buffer.concat(chunks).toString("utf8")
++  }
++  const [stdout, stderr, code] = await Promise.all([read(child.stdout), read(child.stderr), child.exited])
++  return { stdout, stderr, code }
++}
++
++export async function assertBuilder(home: string) {
++  const result = await docker(["buildx", "inspect", "default"], home)
++  if (result.code !== 0) throw new IdentityError("engine-unavailable")
++  if (!/^Driver:\s+docker\s*$/m.test(result.stdout)) throw new IdentityError("image-reference-unsupported")
++}
++
++/** Only selected identity fields: never Config, labels, env or raw metadata. */
++export async function inspect(reference: string, home: string) {
++  const result = await docker(
++    [
++      "image",
++      "inspect",
++      "--format",
++      '{"imageId":{{json .Id}},"manifestDigest":{{json .Descriptor.digest}},"manifestMediaType":{{json .Descriptor.mediaType}},"configDigest":{{json (index .Descriptor.annotations "config.digest")}},"platform":"{{.Os}}/{{.Architecture}}","hasOnBuild":{{if index .Config "OnBuild"}}true{{else}}false{{end}}}',
++      reference,
++    ],
++    home,
++  )
++  if (result.code !== 0) {
++    if (/No such image:/i.test(result.stderr)) return undefined
++    if (/template parsing error|error calling|can't evaluate|map has no entry/i.test(result.stderr))
++      throw new IdentityError("image-reference-unsupported")
++    throw new IdentityError("engine-unavailable")
++  }
++  const value = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(result.stdout)
++  const identity = Schema.decodeUnknownOption(Identity)(value._tag === "Some" ? value.value : undefined)
++  if (identity._tag === "None") throw new IdentityError("image-identity-unverified")
++  return identity.value
++}
++
++export function metadata(raw: string) {
++  if (Buffer.byteLength(raw) > 64 * 1024) throw new IdentityError("image-identity-unverified")
++  const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(raw)
++  const parsed = Schema.decodeUnknownOption(
++    Schema.Struct({
++      "containerimage.digest": RuntimeImageSchema.Digest,
++      "containerimage.config.digest": Schema.optional(RuntimeImageSchema.Digest),
++      "containerimage.descriptor": Schema.Struct({
++        digest: RuntimeImageSchema.Digest,
++        mediaType: RuntimeImageSchema.ManifestMediaType,
++        platform: Schema.optional(Schema.Struct({ os: Schema.String, architecture: Schema.String })),
++      }),
++    }),
++  )(json._tag === "Some" ? json.value : undefined)
++  if (
++    parsed._tag === "None" ||
++    parsed.value["containerimage.digest"] !== parsed.value["containerimage.descriptor"].digest
++  )
++    throw new IdentityError("image-identity-unverified")
++  return parsed.value
++}
++
++/** Deliberately restricted local-base mode, not a general Dockerfile parser.
++ * Literal FROMs/stage aliases and COPY --from are supported; expansion,
++ * heredocs, alternate escapes/frontends, RUN mounts and ADD are refused.
++ * Other external images must be literal pinned registry references.
++ */
++export function validateDockerfile(text: string, bases: readonly (typeof RuntimeImageSchema.LocalBase.Type)[]) {
++  const fail = () => {
++    throw new IdentityError("local-base-invalid")
++  }
++  if (text.includes("\0") || /<<|^\s*#\s*(syntax|escape)\s*=/im.test(text)) fail()
++  const stages: string[] = []
++  const used = new Set<string>()
++  const external = (value: string, numeric = false) => {
++    if (value === "scratch" || stages.includes(value.toLowerCase())) return
++    if (numeric && /^\d+$/.test(value) && Number(value) < stages.length) return
++    if (bases.some((base) => base.localReference === value)) {
++      used.add(value)
++      return
++    }
++    if (!/^[a-z0-9][a-z0-9._:/-]*@sha256:[a-f0-9]{64}$/.test(value) || value.includes("positronic-build/")) fail()
++  }
++  for (const line of text.replace(/\\\r?\n/g, " ").split(/\r?\n/)) {
++    if (!line.trim() || /^\s*#/.test(line)) continue
++    const instruction = line.match(/^\s*([a-z]+)\s+(.+)$/i)
++    if (!instruction) fail()
++    const name = instruction![1].toUpperCase()
++    const value = instruction![2]
++    if (name === "FROM") {
++      const from = value.match(/^(\S+)(?:\s+AS\s+([a-z][a-z0-9_-]*))?\s*$/i)
++      if (!from || from[1].includes("\\") || from[1].includes("$") || from[1].startsWith("--")) fail()
++      external(from![1])
++      const stage = from![2]?.toLowerCase() ?? `__stage_${stages.length}`
++      if (stages.includes(stage)) fail()
++      stages.push(stage)
++      continue
++    }
++    if (
++      !stages.length ||
++      name === "ONBUILD" ||
++      name === "ADD" ||
++      /--mount\b/i.test(value) ||
++      (name === "RUN" && /^--/.test(value.trim()))
++    )
++      fail()
++    if (name === "COPY") {
++      if (value.includes("\\") || value.includes("$") || /--from(?:\s|$)/i.test(value)) fail()
++      const from = value.match(/(?:^|\s)--from=(\S+)/i)
++      if (from) external(from[1], true)
++    }
++  }
++  if (!stages.length || bases.some((base) => !used.has(base.localReference))) fail()
++}
++
++export async function imageId(reference: string, home: string) {
++  const result = await docker(["image", "inspect", "--format", "{{.Id}}", reference], home)
++  if (result.code !== 0) {
++    if (/No such image:/i.test(result.stderr)) return undefined
++    throw new IdentityError("engine-unavailable")
++  }
++  const parsed = Schema.decodeUnknownOption(RuntimeImageSchema.Digest)(result.stdout.trim())
++  if (parsed._tag === "None") throw new IdentityError("image-identity-unverified")
++  return parsed.value
++}
++
++export async function remove(reference: string, home: string) {
++  return (await docker(["image", "rm", reference], home)).code === 0
++}
++
++export async function inUse(id: string, home: string) {
++  const result = await docker(["ps", "--all", "--filter", `ancestor=${id}`, "--format", "{{.ID}}"], home)
++  if (result.code !== 0 || !/^(?:[a-f0-9]{12,64}\n?)*$/.test(result.stdout))
++    throw new IdentityError("engine-unavailable")
++  return result.stdout.trim().length > 0
++}
 diff --git c/packages/positronic-mcp-docker/src/index.ts i/packages/positronic-mcp-docker/src/index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e4b7c6ac049d91c2bad9be3934311ec7a53b3e78
@@ -4851,10 +5045,10 @@ index 0000000000000000000000000000000000000000..67dfca0421269dd380cda8c7f9e386f2
 +export * as LocalImageAuthorization from "./local-image-authorization"
 diff --git c/packages/positronic-mcp-docker/src/maintenance.ts i/packages/positronic-mcp-docker/src/maintenance.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8bbf2561a4
+index 0000000000000000000000000000000000000000..4f5e1b5211203c6fd6151948f70eb5f95e5962d0
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/maintenance.ts
-@@ -0,0 +1,1124 @@
+@@ -0,0 +1,1416 @@
 +import { createHash } from "node:crypto"
 +import { spawn, type ChildProcess } from "node:child_process"
 +import { constants } from "node:fs"
@@ -4868,6 +5062,7 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +import { Diagnostics } from "./diagnostics"
 +import { RuntimePolicySchema } from "./runtime-policy-schema"
 +import { RuntimeImageSchema } from "./runtime-image-schema"
++import { ImageReference } from "./image-reference"
 +
 +const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))
 +const Positive = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 3_600_000 }))
@@ -4878,7 +5073,9 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +  // Management operations require a separately verified server association.
 +  serverId: Schema.optional(Name),
 +  associationHint: Schema.optional(Name),
-+  projectConfigurationFields: Schema.optional(Schema.Array(Schema.Literals(["platform", "dockerfile", "context"]))),
++  projectConfigurationFields: Schema.optional(
++    Schema.Array(Schema.Literals(["platform", "dockerfile", "context", "localBases"])),
++  ),
 +  buildAvailable: Schema.optional(Schema.Boolean),
 +  buildIssue: Schema.optional(
 +    Schema.Literals([
@@ -4892,6 +5089,7 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +  agentRoot: Schema.String,
 +  dockerfile: Schema.String,
 +  context: Schema.optional(Schema.String),
++  localBases: Schema.optional(RuntimeImageSchema.LocalBases),
 +  platform: Schema.Literals(["linux/amd64", "linux/arm64"]),
 +  buildArgs: Schema.Record(Schema.String, Schema.String),
 +  versionFile: Schema.optional(Schema.String),
@@ -4914,6 +5112,7 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +    maxFiles: recipe.maxFiles,
 +    maxBytes: recipe.maxBytes,
 +    rejectSeverities: recipe.rejectSeverities,
++    localBases: recipe.localBases ?? [],
 +  }
 +  return { ...values, recipeSha256: digest(JSON.stringify(values)) }
 +}
@@ -5022,7 +5221,12 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +      return {
 +        project: owner.project,
 +        id: "canonical",
-+        projectConfigurationFields: Object.keys(operations?.image ?? {}) as ("platform" | "dockerfile" | "context")[],
++        projectConfigurationFields: Object.keys(operations?.image ?? {}) as (
++          | "platform"
++          | "dockerfile"
++          | "context"
++          | "localBases"
++        )[],
 +        buildAvailable: buildIssue === undefined,
 +        ...(buildIssue ? { buildIssue } : {}),
 +        hostRoot: owner.projectRoot,
@@ -5031,6 +5235,9 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +          : owner.projectRoot,
 +        dockerfile: dockerfileInContext,
 +        context,
++        ...(operations?.image?.localBases !== undefined || overrides?.localBases !== undefined
++          ? { localBases: operations?.image?.localBases ?? overrides?.localBases }
++          : {}),
 +        ...(operations?.managedServerId ? { associationHint: operations.managedServerId } : {}),
 +        ...(defaults.versionFile ? { versionFile: defaults.versionFile } : {}),
 +        platform,
@@ -5146,7 +5353,13 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +      | "job-not-found"
 +      | "request-conflict"
 +      | "image-in-use"
-+      | "engine-unavailable",
++      | "engine-unavailable"
++      | "base-unavailable"
++      | "base-gate-insufficient"
++      | "local-base-invalid"
++      | "image-reference-unsupported"
++      | "image-identity-unverified"
++      | "image-name-conflict",
 +  ) {
 +    super(`MCP maintenance: ${code}`)
 +  }
@@ -5169,6 +5382,14 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +  dirty?: boolean
 +  contextSha256?: string
 +  imageId?: string
++  imageName?: string
++  configDigest?: string
++  manifestDigest?: string
++  manifestMediaType?: typeof RuntimeImageSchema.ManifestMediaType.Type
++  localReference?: string
++  imageResolution?: typeof RuntimeImageSchema.IdentityFields.imageResolution.Type
++  localBases?: readonly (typeof RuntimeImageSchema.LocalBase.Type)[]
++  removal?: typeof RuntimeImageSchema.Removal.Type
 +  scanSha256?: string
 +  sbomSha256?: string
 +  engineSha256?: string
@@ -5187,6 +5408,8 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +  "snapshot",
 +  "engine",
 +  "build",
++  "identity",
++  "bases",
 +  "scanner-version",
 +  "scan",
 +  "sbom",
@@ -5212,6 +5435,12 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +      "request-conflict",
 +      "image-in-use",
 +      "engine-unavailable",
++      "base-unavailable",
++      "base-gate-insufficient",
++      "local-base-invalid",
++      "image-reference-unsupported",
++      "image-identity-unverified",
++      "image-name-conflict",
 +      "executor-restarted-result-uncertain",
 +      "cancelled",
 +      "tool-unavailable",
@@ -5225,6 +5454,9 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +  dirty: Schema.optional(Schema.Boolean),
 +  contextSha256: Schema.optional(ID),
 +  imageId: Schema.optional(Schema.String.check(Schema.isPattern(pinned))),
++  ...RuntimeImageSchema.IdentityFields,
++  localBases: Schema.optional(Schema.Array(RuntimeImageSchema.LocalBase)),
++  removal: Schema.optional(RuntimeImageSchema.Removal),
 +  scanSha256: Schema.optional(ID),
 +  sbomSha256: Schema.optional(ID),
 +  engineSha256: Schema.optional(ID),
@@ -5251,6 +5483,7 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +  private jobs = new Map<string, Job>()
 +  private active?: { id: string; child?: ChildProcess; cancelled: boolean }
 +  private serial = Promise.resolve()
++  private mutations = Promise.resolve()
 +  private writes = new Map<string, Promise<void>>()
 +  private closed = false
 +  private constructor(
@@ -5261,7 +5494,8 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +  ) {}
 +
 +  static async open(policy: Policy, managed: ManagedServers, home: string, refresh?: () => Promise<Policy>) {
-+    await validatePolicy(policy, home)
++    const normalized = Schema.decodeUnknownSync(Policy)(policy)
++    await validatePolicy(normalized, home)
 +    await mkdir(policy.stateDirectory, { recursive: true, mode: 0o700 })
 +    const info = await lstat(policy.stateDirectory)
 +    if (
@@ -5272,7 +5506,7 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +      info.mode & 0o077
 +    )
 +      throw new MaintenanceError("policy-denied")
-+    const service = new Maintenance(policy, managed, home, refresh)
++    const service = new Maintenance(normalized, managed, home, refresh)
 +    for (const entry of await readdir(policy.stateDirectory, { withFileTypes: true })) {
 +      if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name)) continue
 +      const file = join(policy.stateDirectory, entry.name, "receipt.json")
@@ -5287,8 +5521,17 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +      if (job.state === "queued" || job.state === "running") {
 +        job.state = "interrupted"
 +        job.code = "executor-restarted-result-uncertain"
++        if (job.imageName)
++          await service.reconcileOutput(job).catch(() => {
++            job.imageResolution = "unverified"
++          })
 +        await service.persist(job)
 +      }
++      if (
++        job.imageName &&
++        (!job.projectKey || job.imageName !== `docker.io/positronic-build/${digest(job.projectKey)}:${job.id}`)
++      )
++        throw new MaintenanceError("policy-denied")
 +      service.jobs.set(job.id, job)
 +    }
 +    return service
@@ -5299,6 +5542,14 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +    return {
 +      version: 1,
 +      operations: ["submit", "scan", "status", "cancel", "authorize", "remove"],
++      imageReferences: {
++        version: 1,
++        builder: "default",
++        driver: "docker",
++        store: "containerd",
++        localBases: "same-project-literal-dockerfile",
++        removal: "durable-selective",
++      },
 +      recipes: this.policy.recipes.map((item) => ({
 +        project: item.project,
 +        recipe: item.id,
@@ -5345,6 +5596,15 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +      }),
 +    }
 +    return this.policy
++  }
++
++  private exclusive<A>(work: () => Promise<A>) {
++    const next = this.mutations.then(work)
++    this.mutations = next.then(
++      () => undefined,
++      () => undefined,
++    )
++    return next
 +  }
 +
 +  private persist(job: Job) {
@@ -5403,6 +5663,7 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +    return {
 +      ...safe,
 +      operation: job.operation ?? "build",
++      imageResolution: job.imageResolution ?? (job.operation === "scan" ? "not-applicable" : "legacy"),
 +      input: { project: job.input.project, recipe: job.input.recipe, sessionID: job.input.sessionID },
 +      events: job.events.slice(-64),
 +    }
@@ -5415,7 +5676,11 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +    return job
 +  }
 +
-+  async submit(raw: unknown) {
++  submit(raw: unknown) {
++    return this.exclusive(() => this.admit(raw))
++  }
++
++  private async admit(raw: unknown) {
 +    const input = Schema.decodeUnknownSync(Submit)(raw)
 +    if (input.imageId) throw new MaintenanceError("policy-denied")
 +    const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
@@ -5440,6 +5705,9 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +      id,
 +      input,
 +      operation: "build",
++      imageName: `docker.io/positronic-build/${digest(Paths.projectKeyForPath(recipe.hostRoot))}:${id}`,
++      imageResolution: "pending",
++      localBases: this.resolveBases(recipe),
 +      projectKey: Paths.projectKeyForPath(recipe.hostRoot),
 +      recipeSha256: digest(JSON.stringify(recipe)),
 +      effectiveRecipe: effectiveRecipe(recipe),
@@ -5455,23 +5723,33 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +    this.serial = this.serial
 +      .then(() => this.execute(job))
 +      .catch(async (cause) => {
-+        job.state = this.active?.cancelled ? "cancelled" : "failed"
++        const state = this.active?.cancelled ? "cancelled" : "failed"
 +        job.code =
-+          cause instanceof MaintenanceError
++          cause instanceof MaintenanceError || cause instanceof ImageReference.IdentityError
 +            ? cause.code
 +            : job.exitCode === 127
 +              ? "tool-unavailable"
 +              : job.phase === "engine"
 +                ? "engine-unavailable"
 +                : "phase-failed"
-+        job.finishedAt = new Date().toISOString()
++        if (job.imageName && ["build", "identity"].includes(job.phase))
++          await this.reconcileOutput(job).catch(() => {
++            job.imageResolution = "unverified"
++          })
++        const finishedAt = new Date().toISOString()
++        await this.persist({ ...job, state, finishedAt })
++        job.state = state
++        job.finishedAt = finishedAt
 +        this.active = undefined
-+        await this.persist(job)
 +      })
 +    return this.view(job)
 +  }
 +
-+  async scanExisting(raw: unknown) {
++  scanExisting(raw: unknown) {
++    return this.exclusive(() => this.admitScan(raw))
++  }
++
++  private async admitScan(raw: unknown) {
 +    const input = Schema.decodeUnknownSync(Scan)(raw)
 +    const id = digest(JSON.stringify([input.project, input.recipe, input.sessionID, input.requestId]))
 +    const current = this.jobs.get(id)
@@ -5513,16 +5791,18 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +    this.serial = this.serial
 +      .then(() => this.execute(job))
 +      .catch(async (cause) => {
-+        job.state = this.active?.cancelled ? "cancelled" : "failed"
++        const state = this.active?.cancelled ? "cancelled" : "failed"
 +        job.code =
-+          cause instanceof MaintenanceError
++          cause instanceof MaintenanceError || cause instanceof ImageReference.IdentityError
 +            ? cause.code
 +            : job.phase === "engine"
 +              ? "engine-unavailable"
 +              : "phase-failed"
-+        job.finishedAt = new Date().toISOString()
++        const finishedAt = new Date().toISOString()
++        await this.persist({ ...job, state, finishedAt })
++        job.state = state
++        job.finishedAt = finishedAt
 +        this.active = undefined
-+        await this.persist(job)
 +      })
 +    return this.view(job)
 +  }
@@ -5651,11 +5931,7 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +      if (!job.imageId) throw new MaintenanceError("policy-denied")
 +      if (!(await this.scanAllowed(job.input.project, job.imageId, recipe))) throw new MaintenanceError("policy-denied")
 +      await this.scan(job, directory, recipe)
-+      job.state = "succeeded"
-+      job.phase = "complete"
-+      job.finishedAt = new Date().toISOString()
-+      await this.persist(job)
-+      this.active = undefined
++      await this.complete(job)
 +      return
 +    }
 +    if (!isAbsolute(recipe.hostRoot) || (await realpath(recipe.hostRoot)) !== recipe.hostRoot)
@@ -5790,6 +6066,12 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +      join(directory, "engine.txt"),
 +    )
 +    job.engineSha256 = digest(await readFile(join(directory, "engine.txt")))
++    await ImageReference.assertBuilder(this.policy.stateDirectory)
++    if (!job.imageName || (await ImageReference.inspect(job.imageName, this.policy.stateDirectory)))
++      throw new MaintenanceError("image-name-conflict")
++    job.phase = "bases"
++    await this.persist(job)
++    await this.preflightBases(job, recipe, await readFile(join(context, recipe.dockerfile), "utf8"))
 +    job.phase = "build"
 +    await this.persist(job)
 +    await this.command(
@@ -5798,6 +6080,12 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +        "docker",
 +        "buildx",
 +        "build",
++        "--builder",
++        "default",
++        "--tag",
++        job.imageName,
++        "--metadata-file",
++        join(directory, "metadata.json"),
 +        "--platform",
 +        recipe.platform,
 +        "--network",
@@ -5816,14 +6104,161 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +    )
 +    job.imageId = (await readFile(join(directory, "image.id"), "utf8")).trim()
 +    if (!pinned.test(job.imageId)) throw new MaintenanceError("engine-unavailable")
++    job.phase = "identity"
++    await this.persist(job)
++    await this.reconcileOutput(job, recipe.platform)
++    if (job.imageResolution !== "verified") throw new MaintenanceError("image-identity-unverified")
 +    await this.scan(job, directory, recipe)
 +    // Receipts survive; source bytes can be sensitive and need not be retained.
 +    await rm(context, { recursive: true })
-+    job.state = "succeeded"
-+    job.phase = "complete"
-+    job.finishedAt = new Date().toISOString()
-+    await this.persist(job)
++    await this.complete(job)
++  }
++
++  private async complete(job: Job) {
++    if (this.active?.cancelled || this.closed) throw new Error("cancelled")
++    const result = { state: "succeeded" as const, phase: "complete", finishedAt: new Date().toISOString() }
++    await this.persist({ ...job, ...result })
++    if (this.active?.cancelled || this.closed) throw new Error("cancelled")
++    Object.assign(job, result)
 +    this.active = undefined
++  }
++
++  private resolveBases(recipe: typeof Recipe.Type) {
++    if (new Set(recipe.localBases).size !== (recipe.localBases?.length ?? 0))
++      throw new MaintenanceError("local-base-invalid")
++    return (recipe.localBases ?? []).map((id) => {
++      const producer = this.get(id)
++      if (producer.input.project !== recipe.project || producer.projectKey !== Paths.projectKeyForPath(recipe.hostRoot))
++        throw new MaintenanceError("policy-denied")
++      if (
++        producer.operation === "scan" ||
++        producer.state !== "succeeded" ||
++        producer.imageResolution !== "verified" ||
++        !producer.imageId ||
++        !producer.imageName ||
++        !producer.configDigest ||
++        !producer.manifestDigest ||
++        !producer.manifestMediaType ||
++        !producer.localReference ||
++        !producer.scanSha256 ||
++        !producer.sbomSha256 ||
++        !producer.gate ||
++        !producer.effectiveRecipe
++      )
++        throw new MaintenanceError("local-base-invalid")
++      // A producer scan must have enforced every severity required by the consumer.
++      // Report-only remains report-only even when its findings count happens to be zero.
++      if (recipe.rejectSeverities.some((severity) => !producer.gate!.includes(severity)))
++        throw new MaintenanceError("base-gate-insufficient")
++      if (producer.effectiveRecipe.platform !== recipe.platform) throw new MaintenanceError("local-base-invalid")
++      return {
++        jobId: producer.id,
++        imageId: producer.imageId,
++        imageName: producer.imageName,
++        configDigest: producer.configDigest,
++        manifestDigest: producer.manifestDigest,
++        manifestMediaType: producer.manifestMediaType,
++        localReference: producer.localReference,
++        platform: producer.effectiveRecipe.platform,
++        scanSha256: producer.scanSha256,
++        sbomSha256: producer.sbomSha256,
++        gate: producer.gate,
++      }
++    })
++  }
++
++  private async preflightBases(job: Job, recipe: typeof Recipe.Type, dockerfile: string) {
++    if (!job.localBases?.length) {
++      // Reserved executor names require explicit dependencies; never silently pull them.
++      if (/positronic-build\//i.test(dockerfile)) throw new MaintenanceError("local-base-invalid")
++      return
++    }
++    if ("BUILDKIT_SYNTAX" in recipe.buildArgs) throw new MaintenanceError("local-base-invalid")
++    ImageReference.validateDockerfile(dockerfile, job.localBases)
++    for (const base of job.localBases) {
++      const producer = this.get(base.jobId)
++      if (
++        producer.state !== "succeeded" ||
++        producer.projectKey !== job.projectKey ||
++        producer.input.project !== job.input.project ||
++        producer.imageId !== base.imageId ||
++        producer.manifestDigest !== base.manifestDigest ||
++        producer.scanSha256 !== base.scanSha256 ||
++        producer.sbomSha256 !== base.sbomSha256 ||
++        recipe.rejectSeverities.some((severity) => !base.gate.includes(severity))
++      )
++        throw new MaintenanceError("policy-denied")
++      const named = await ImageReference.inspect(base.imageName, this.policy.stateDirectory)
++      const pinned = await ImageReference.inspect(base.localReference, this.policy.stateDirectory)
++      if (named?.hasOnBuild || pinned?.hasOnBuild) throw new MaintenanceError("local-base-invalid")
++      if (
++        !named ||
++        !pinned ||
++        [named, pinned].some(
++          (image) =>
++            image.imageId !== base.imageId ||
++            image.configDigest !== base.configDigest ||
++            image.manifestDigest !== base.manifestDigest ||
++            image.manifestMediaType !== base.manifestMediaType ||
++            image.platform !== recipe.platform,
++        )
++      ) {
++        job.diagnostic = { reason: "base-unavailable", stage: "bases", expectedReference: base.localReference }
++        await this.persist(job)
++        throw new MaintenanceError("base-unavailable")
++      }
++    }
++  }
++
++  private async reconcileOutput(job: Job, platform?: typeof Recipe.Type.platform) {
++    if (!job.imageName) return
++    job.imageResolution = "unverified"
++    delete job.localReference
++    const directory = join(this.policy.stateDirectory, job.id)
++    const iid = (await readFile(join(directory, "image.id"), "utf8").catch(() => "")).trim()
++    if (!pinned.test(iid) || (job.imageId && job.imageId !== iid)) {
++      await this.persist(job)
++      return
++    }
++    job.imageId = iid
++    const named = await ImageReference.inspect(job.imageName, this.policy.stateDirectory)
++    if (
++      !named ||
++      named.imageId !== iid ||
++      (job.manifestDigest && job.manifestDigest !== named.manifestDigest) ||
++      (job.configDigest && job.configDigest !== named.configDigest)
++    ) {
++      await this.persist(job)
++      return
++    }
++    job.configDigest = named.configDigest
++    job.manifestDigest = named.manifestDigest
++    job.manifestMediaType = named.manifestMediaType
++    await this.persist(job)
++    const metadataFile = join(directory, "metadata.json")
++    const info = await lstat(metadataFile).catch(() => undefined)
++    if (!info || !info.isFile() || info.isSymbolicLink() || info.size > 64 * 1024)
++      throw new ImageReference.IdentityError("image-identity-unverified")
++    const metadata = ImageReference.metadata(await readFile(metadataFile, "utf8"))
++    const descriptor = metadata["containerimage.descriptor"]
++    const expectedPlatform = platform ?? job.effectiveRecipe?.platform
++    if (
++      ![named.manifestDigest, named.configDigest].includes(iid) ||
++      !expectedPlatform ||
++      named.platform !== expectedPlatform ||
++      metadata["containerimage.digest"] !== named.manifestDigest ||
++      descriptor.mediaType !== named.manifestMediaType ||
++      (metadata["containerimage.config.digest"] && metadata["containerimage.config.digest"] !== named.configDigest) ||
++      (descriptor.platform && `${descriptor.platform.os}/${descriptor.platform.architecture}` !== expectedPlatform)
++    )
++      throw new ImageReference.IdentityError("image-identity-unverified")
++    const reference = `${job.imageName}@${named.manifestDigest}`
++    const resolved = await ImageReference.inspect(reference, this.policy.stateDirectory)
++    if (!resolved || !isDeepStrictEqual(named, resolved))
++      throw new ImageReference.IdentityError("image-identity-unverified")
++    job.localReference = reference
++    job.imageResolution = "verified"
++    await this.persist(job)
 +  }
 +
 +  private async scan(job: Job, directory: string, recipe: typeof Recipe.Type) {
@@ -5891,12 +6326,20 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +    }
 +  }
 +
-+  async authorize(id: string) {
++  authorize(id: string) {
++    return this.exclusive(() => this.authorizeImage(id))
++  }
++
++  private async authorizeImage(id: string) {
 +    await this.current()
 +    const job = this.get(id)
 +    if (job.operation === "scan" || job.state !== "succeeded" || !job.imageId || !job.scanSha256 || !job.sbomSha256)
 +      throw new MaintenanceError("policy-denied")
 +    const recipe = this.grant(job)
++    if (job.imageName) {
++      await this.reconcileOutput(job, recipe.platform)
++      if (job.imageResolution !== "verified" || job.removal) throw new MaintenanceError("image-identity-unverified")
++    }
 +    const serverId = recipe.serverId
 +    if (!serverId) throw new MaintenanceError("policy-denied")
 +    if (
@@ -5947,28 +6390,71 @@ index 0000000000000000000000000000000000000000..bd4cff872eeea769f57d4f5bbc1e7b8b
 +    )
 +  }
 +
-+  async remove(id: string) {
++  remove(id: string) {
++    return this.exclusive(() => this.removeImage(id))
++  }
++
++  private async removeImage(id: string) {
 +    await this.current()
 +    const job = this.get(id)
 +    this.grant(job)
-+    if (job.operation === "scan" || !job.imageId || !pinned.test(job.imageId) || this.active)
++    if (
++      job.operation === "scan" ||
++      !job.imageId ||
++      !pinned.test(job.imageId) ||
++      this.active ||
++      [...this.jobs.values()].some(
++        (consumer) =>
++          ["queued", "running"].includes(consumer.state) && consumer.localBases?.some((base) => base.jobId === id),
++      )
++    )
 +      throw new MaintenanceError("policy-denied")
++    if (job.removal?.state === "completed") return job.removal
 +    if (
 +      (await this.managed.registry()).servers.some(
 +        (server) => server.source.type === "local-image" && server.source.imageId === job.imageId,
-+      )
++      ) ||
++      (await this.managed.localImageAuthorizations()).images.some((image) => image.imageId === job.imageId)
 +    )
 +      throw new MaintenanceError("image-in-use")
-+    if ((await this.managed.localImageAuthorizations()).images.some((image) => image.imageId === job.imageId))
-+      throw new MaintenanceError("image-in-use")
-+    const child = Bun.spawn(["docker", "image", "rm", job.imageId], {
-+      stdout: "ignore",
-+      stderr: "ignore",
-+      timeout: 10_000,
-+    })
-+    // No force: Docker itself protects tags and references, including other owners.
-+    if ((await child.exited) !== 0) throw new MaintenanceError("image-in-use")
-+    return { removed: job.imageId }
++    if (await ImageReference.inUse(job.imageId, this.policy.stateDirectory)) throw new MaintenanceError("image-in-use")
++    const target = job.imageName ?? job.imageId
++    const present = await ImageReference.imageId(target, this.policy.stateDirectory)
++    if (present && present !== job.imageId) throw new MaintenanceError("image-name-conflict")
++    if (present && job.imageName) {
++      const identity = await ImageReference.inspect(target, this.policy.stateDirectory)
++      if (!identity || identity.manifestDigest !== job.manifestDigest || identity.configDigest !== job.configDigest)
++        throw new MaintenanceError("image-identity-unverified")
++    }
++    // An intent surviving a lost response is observed, never replayed.
++    const recovering = job.removal !== undefined
++    job.removal = {
++      state: "pending",
++      imageId: job.imageId,
++      ...(job.imageName ? { imageName: job.imageName } : {}),
++      ...(job.manifestDigest ? { manifestDigest: job.manifestDigest } : {}),
++      referenceRemoved: false,
++      contentRemoved: false,
++    }
++    await this.persist(job)
++    await this.current()
++    this.grant(job)
++    if (present && !recovering) {
++      if ((await ImageReference.imageId(target, this.policy.stateDirectory)) !== job.imageId)
++        throw new MaintenanceError("image-name-conflict")
++      await ImageReference.remove(target, this.policy.stateDirectory)
++    }
++    const remainingReference = await ImageReference.imageId(target, this.policy.stateDirectory)
++    const remainingContent = await ImageReference.imageId(job.imageId, this.policy.stateDirectory)
++    job.removal = {
++      ...job.removal,
++      state: remainingReference ? "uncertain" : "completed",
++      ...(remainingReference ? {} : { removed: job.imageId }),
++      referenceRemoved: remainingReference === undefined,
++      contentRemoved: remainingContent === undefined,
++    }
++    await this.persist(job)
++    return job.removal
 +  }
 +
 +  async close() {
@@ -7673,10 +8159,10 @@ index 0000000000000000000000000000000000000000..d185a11b2092b48e8ac7917bf7d1cac2
 +export * as RequestPolicy from "./request-policy"
 diff --git c/packages/positronic-mcp-docker/src/runtime-client.ts i/packages/positronic-mcp-docker/src/runtime-client.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..09a72bb3c2d008d66d472c00e822948086f4ca74
+index 0000000000000000000000000000000000000000..401e6dfc0bff66614e4392f43db2ce78a788b751
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/runtime-client.ts
-@@ -0,0 +1,232 @@
+@@ -0,0 +1,252 @@
 +import { Schema } from "effect"
 +import { enabled, request } from "./bridge"
 +import { VcsSchema } from "./vcs-schema"
@@ -7703,6 +8189,16 @@ index 0000000000000000000000000000000000000000..09a72bb3c2d008d66d472c00e8229480
 +export const ImageCapabilities = Schema.Struct({
 +  version: Schema.Literal(1),
 +  operations: Schema.Array(Schema.String),
++  imageReferences: Schema.optional(
++    Schema.Struct({
++      version: Schema.Literal(1),
++      builder: Schema.String,
++      driver: Schema.String,
++      store: Schema.String,
++      localBases: Schema.String,
++      removal: Schema.String,
++    }),
++  ),
 +  recipes: Schema.Array(
 +    Schema.Struct({
 +      project: Name,
@@ -7754,6 +8250,9 @@ index 0000000000000000000000000000000000000000..09a72bb3c2d008d66d472c00e8229480
 +  finishedAt: Schema.optional(Schema.String),
 +  code: Schema.optional(Schema.String),
 +  imageId: Schema.optional(Schema.String),
++  ...RuntimeImageSchema.IdentityFields,
++  localBases: Schema.optional(Schema.Array(RuntimeImageSchema.LocalBase)),
++  removal: Schema.optional(RuntimeImageSchema.Removal),
 +  contextSha256: Schema.optional(Schema.String),
 +  scanSha256: Schema.optional(Schema.String),
 +  sbomSha256: Schema.optional(Schema.String),
@@ -7768,6 +8267,7 @@ index 0000000000000000000000000000000000000000..09a72bb3c2d008d66d472c00e8229480
 +  dirty: Schema.optional(Schema.Boolean),
 +  commit: Schema.optional(Schema.String),
 +})
++export const ImageRemoval = Schema.Union([RuntimeImageSchema.Removal, Schema.Struct({ removed: Schema.String })])
 +export class RuntimeError extends Error {
 +  constructor(readonly code: string) {
 +    super(code)
@@ -7780,6 +8280,12 @@ index 0000000000000000000000000000000000000000..09a72bb3c2d008d66d472c00e8229480
 +  "context-invalid",
 +  "image-in-use",
 +  "engine-unavailable",
++  "base-unavailable",
++  "base-gate-insufficient",
++  "local-base-invalid",
++  "image-reference-unsupported",
++  "image-identity-unverified",
++  "image-name-conflict",
 +  "operation-rejected-or-incompatible",
 +  "invalid-response",
 +]
@@ -7911,14 +8417,58 @@ index 0000000000000000000000000000000000000000..09a72bb3c2d008d66d472c00e8229480
 +}
 diff --git c/packages/positronic-mcp-docker/src/runtime-image-schema.ts i/packages/positronic-mcp-docker/src/runtime-image-schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3cd14172666c90e1ba88a6b18355324b07269f5c
+index 0000000000000000000000000000000000000000..fa5ebca6277601cb06ff7902e6c6771b750a4e1f
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/runtime-image-schema.ts
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,61 @@
 +import { Schema } from "effect"
 +import { RuntimePolicySchema } from "./runtime-policy-schema"
 +
 +export * as RuntimeImageSchema from "./runtime-image-schema"
++
++export const JobID = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))
++export const Digest = Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/))
++export const LocalBases = RuntimePolicySchema.MaintenanceFields.localBases
++export const ManifestMediaType = Schema.Literals([
++  "application/vnd.oci.image.manifest.v1+json",
++  "application/vnd.docker.distribution.manifest.v2+json",
++])
++export const ImageName = Schema.String.check(
++  Schema.isPattern(/^docker\.io\/positronic-build\/[a-f0-9]{64}:[a-f0-9]{64}$/),
++)
++export const LocalReference = Schema.String.check(
++  Schema.isPattern(/^docker\.io\/positronic-build\/[a-f0-9]{64}:[a-f0-9]{64}@sha256:[a-f0-9]{64}$/),
++)
++export const IdentityFields = {
++  imageName: Schema.optional(ImageName),
++  configDigest: Schema.optional(Digest),
++  manifestDigest: Schema.optional(Digest),
++  manifestMediaType: Schema.optional(ManifestMediaType),
++  localReference: Schema.optional(LocalReference),
++  imageResolution: Schema.optional(Schema.Literals(["pending", "verified", "unverified", "legacy", "not-applicable"])),
++}
++export const LocalBase = Schema.Struct({
++  jobId: JobID,
++  imageId: Digest,
++  imageName: ImageName,
++  configDigest: Digest,
++  manifestDigest: Digest,
++  manifestMediaType: ManifestMediaType,
++  localReference: LocalReference,
++  platform: RuntimePolicySchema.MaintenanceFields.platform,
++  scanSha256: JobID,
++  sbomSha256: JobID,
++  gate: RuntimePolicySchema.MaintenanceFields.rejectSeverities,
++})
++export const Removal = Schema.Struct({
++  state: Schema.Literals(["pending", "completed", "uncertain"]),
++  imageId: Digest,
++  imageName: Schema.optional(ImageName),
++  manifestDigest: Schema.optional(Digest),
++  removed: Schema.optional(Digest),
++  referenceRemoved: Schema.Boolean,
++  contentRemoved: Schema.Boolean,
++})
 +
 +export const EffectiveRecipe = Schema.Struct({
 +  dockerfile: Schema.String,
@@ -7929,6 +8479,7 @@ index 0000000000000000000000000000000000000000..3cd14172666c90e1ba88a6b18355324b
 +  maxFiles: RuntimePolicySchema.MaintenanceFields.maxFiles,
 +  maxBytes: RuntimePolicySchema.MaintenanceFields.maxBytes,
 +  rejectSeverities: RuntimePolicySchema.MaintenanceFields.rejectSeverities,
++  localBases: Schema.optional(LocalBases),
 +  recipeSha256: Schema.String,
 +})
 diff --git c/packages/positronic-mcp-docker/src/runtime-policy-authorization.ts i/packages/positronic-mcp-docker/src/runtime-policy-authorization.ts
@@ -8008,10 +8559,10 @@ index 0000000000000000000000000000000000000000..43531dd4e49471ef7a5dd9f5d7136a16
 +}
 diff --git c/packages/positronic-mcp-docker/src/runtime-policy-schema.ts i/packages/positronic-mcp-docker/src/runtime-policy-schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..470abf0f73ac68ad9bf1be157dc9ba4354a4a180
+index 0000000000000000000000000000000000000000..af2d0452b45a4ddd2905517fc77d800399989b34
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/runtime-policy-schema.ts
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,115 @@
 +import { Schema } from "effect"
 +
 +export * as RuntimePolicySchema from "./runtime-policy-schema"
@@ -8026,9 +8577,11 @@ index 0000000000000000000000000000000000000000..470abf0f73ac68ad9bf1be157dc9ba43
 +  timeoutMs: Limit,
 +  maxFiles: Limit,
 +  maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
++  localBases: Schema.Array(ID).check(Schema.isMaxLength(16)),
 +  rejectSeverities: Schema.Array(Schema.Literals(["LOW", "MEDIUM", "HIGH", "CRITICAL"])).check(Schema.isMaxLength(4)),
 +}
 +export const MaintenanceOverride = Schema.Struct({
++  localBases: Schema.optional(MaintenanceFields.localBases),
 +  network: Schema.optional(MaintenanceFields.network),
 +  platform: Schema.optional(MaintenanceFields.platform),
 +  timeoutMs: Schema.optional(Limit),
@@ -8056,6 +8609,7 @@ index 0000000000000000000000000000000000000000..470abf0f73ac68ad9bf1be157dc9ba43
 +  set: Schema.Union([MaintenanceOverride, VcsOverride]),
 +  reset: Schema.Array(
 +    Schema.Literals([
++      "localBases",
 +      "network",
 +      "platform",
 +      "timeoutMs",
@@ -8126,10 +8680,10 @@ index 0000000000000000000000000000000000000000..470abf0f73ac68ad9bf1be157dc9ba43
 +}
 diff --git c/packages/positronic-mcp-docker/src/runtime-policy.ts i/packages/positronic-mcp-docker/src/runtime-policy.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..daacb531424bf5e86a2a5e59dafc7823b93174d6
+index 0000000000000000000000000000000000000000..db8357b3680d2ce562e264a6c2383307af95108b
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/runtime-policy.ts
-@@ -0,0 +1,494 @@
+@@ -0,0 +1,506 @@
 +import { constants } from "node:fs"
 +import { createHmac, createPublicKey, randomBytes, type KeyObject } from "node:crypto"
 +import { lstat, mkdir, open, readdir, realpath, rename, rm } from "node:fs/promises"
@@ -8359,6 +8913,12 @@ index 0000000000000000000000000000000000000000..daacb531424bf5e86a2a5e59dafc7823
 +  }
 +
 +  private change(selection: Selection, raw: unknown, set: object, reset: readonly string[]) {
++    if (
++      selection.family === "maintenance" &&
++      selection.scope === "defaults" &&
++      ("localBases" in set || reset.includes("localBases"))
++    )
++      throw new RuntimePolicySchema.PolicyError("invalid-request")
 +    if (selection.family === "maintenance") decode(MaintenanceJobs.PolicyFile, raw)
 +    if (selection.family === "vcs") decode(VcsSchema.PolicyFile, raw)
 +    // Preserve unrelated legacy fields accepted by loaders; mutate only the typed settings delta.
@@ -8397,6 +8957,10 @@ index 0000000000000000000000000000000000000000..daacb531424bf5e86a2a5e59dafc7823
 +        continue
 +      }
 +      const key = field === "checksProfile" ? "checks" : field
++      if (selection.family === "maintenance" && key === "localBases") {
++        delete target[key]
++        continue
++      }
 +      if (!defaults || defaults[key] === undefined) throw new RuntimePolicySchema.PolicyError("invalid-request")
 +      delete target[key]
 +    }
@@ -8491,7 +9055,9 @@ index 0000000000000000000000000000000000000000..daacb531424bf5e86a2a5e59dafc7823
 +      editableFields:
 +        selection.scope === "defaults" && !raw.registeredProjects
 +          ? []
-+          : fields(selection.family).filter((field) => !projectFields?.includes(field)),
++          : fields(selection.family).filter(
++              (field) => !projectFields?.includes(field) && (selection.scope !== "defaults" || field !== "localBases"),
++            ),
 +      checkProfiles: ["none", ...Object.keys((raw.checkProfiles ?? {}) as object)],
 +      ...(selection.family === "maintenance" && !explicit && selection.scope === "project"
 +        ? { projectConfiguration: ".positronic/project.json" as const }
@@ -10752,6 +11318,85 @@ index 0000000000000000000000000000000000000000..cacceddaf9ebc93ae7c1b92a39df5efa
 +  await executor.close()
 +  await rm(directory, { recursive: true, force: true })
 +}, 20_000)
+diff --git c/packages/positronic-mcp-docker/test/fixtures/image-reference-docker.ts i/packages/positronic-mcp-docker/test/fixtures/image-reference-docker.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5a86cb84201c1fde0589b5078f3ce00303f85dd1
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/fixtures/image-reference-docker.ts
+@@ -0,0 +1,73 @@
++// Deterministic child-process fixture for failure/recovery tests, not a BuildKit substitute.
++const args = process.argv.slice(2)
++if (args[0] === "ps") process.exit(0)
++const home = process.env.HOME!
++const state = Bun.file(`${home}/fake-images.json`)
++const images: Record<
++  string,
++  { imageId: string; configDigest: string; manifestDigest: string; manifestMediaType: string; platform: string }
++> = (await state.exists()) ? await state.json() : {}
++const identity = {
++  hasOnBuild: false,
++  imageId: `sha256:${"a".repeat(64)}`,
++  configDigest: `sha256:${"b".repeat(64)}`,
++  manifestDigest: `sha256:${"a".repeat(64)}`,
++  manifestMediaType: "application/vnd.oci.image.manifest.v1+json",
++  platform: "linux/amd64",
++}
++const logs = Bun.file(`${home}/fake-commands.json`)
++await Bun.write(logs, JSON.stringify([...((await logs.exists()) ? await logs.json() : []), args]))
++if (args[0] === "info") {
++  console.log("fixture-engine")
++  process.exit(0)
++}
++if (args[0] === "buildx" && args[1] === "inspect") {
++  console.log("Driver: docker")
++  process.exit(0)
++}
++if (args[0] === "buildx" && args[1] === "build") {
++  const value = (key: string) => args[args.indexOf(key) + 1]
++  images[value("--tag")] = identity
++  await Bun.write(state, JSON.stringify(images))
++  await Bun.write(value("--iidfile"), identity.imageId)
++  await Bun.write(
++    value("--metadata-file"),
++    JSON.stringify({
++      "containerimage.digest": identity.manifestDigest,
++      "containerimage.descriptor": { digest: identity.manifestDigest, mediaType: identity.manifestMediaType },
++      private: "SYNTHETIC_PRIVATE_TOKEN",
++    }),
++  )
++  if (await Bun.file(`${home}/bad-metadata`).exists()) await Bun.write(value("--metadata-file"), "{}")
++  if (await Bun.file(`${home}/hold-build`).exists()) await Bun.sleep(5000)
++  if (await Bun.file(`${home}/fail-build`).exists()) process.exit(19)
++  process.exit(0)
++}
++if (args[0] === "image" && args[1] === "inspect") {
++  const ref = args.at(-1)!
++  const entry =
++    images[ref] ??
++    (ref.startsWith("sha256:")
++      ? Object.values(images).find((item) => item.imageId === ref)
++      : ref.includes("@")
++        ? images[ref.split("@")[0]]
++        : undefined)
++  if (!entry || (ref.includes("@") && ref.split("@")[1] !== entry.manifestDigest)) {
++    console.error("No such image: fixture")
++    process.exit(1)
++  }
++  console.log(args[args.indexOf("--format") + 1] === "{{.Id}}" ? entry.imageId : JSON.stringify(entry))
++  process.exit(0)
++}
++if (args[0] === "image" && args[1] === "rm") {
++  if (await Bun.file(`${home}/deny-remove`).exists()) process.exit(1)
++  const ref = args.at(-1)!
++  if (images[ref]) delete images[ref]
++  else
++    Object.keys(images)
++      .filter((key) => images[key].imageId === ref)
++      .forEach((key) => delete images[key])
++  await Bun.write(state, JSON.stringify(images))
++  process.exit(0)
++}
++process.exit(2)
 diff --git c/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..fd049da3efc4ac7532673bb41dc6debcc1aa48a3
@@ -11528,6 +12173,364 @@ index 0000000000000000000000000000000000000000..9f6469b7962e6d02844ec6f0d7aed14f
 +  },
 +  "title": "server.json defining a Model Context Protocol (MCP) server"
 +}
+diff --git c/packages/positronic-mcp-docker/test/image-reference.test.ts i/packages/positronic-mcp-docker/test/image-reference.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fde9738488d9e517be10fa6e02b1b9fc99f4fff8
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/image-reference.test.ts
+@@ -0,0 +1,352 @@
++import { expect, test } from "bun:test"
++import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
++import { join } from "node:path"
++import { tmpdir } from "node:os"
++import { Schema } from "effect"
++import { ImageReference } from "../src/image-reference"
++import { MaintenanceJobs } from "../src/maintenance"
++import { ManagedServers } from "../src/managed"
++import { RuntimeImageSchema } from "../src/runtime-image-schema"
++import { RuntimeClient } from "../src/runtime-client"
++
++const identity = {
++  imageId: `sha256:${"a".repeat(64)}`,
++  configDigest: `sha256:${"b".repeat(64)}`,
++  manifestDigest: `sha256:${"a".repeat(64)}`,
++  manifestMediaType: "application/vnd.oci.image.manifest.v1+json" as const,
++}
++const base: typeof RuntimeImageSchema.LocalBase.Type = {
++  ...identity,
++  jobId: "c".repeat(64),
++  imageName: "docker.io/positronic-build/fixture:base",
++  localReference: `docker.io/positronic-build/fixture:base@${identity.manifestDigest}`,
++  platform: "linux/amd64",
++  scanSha256: "d".repeat(64),
++  sbomSha256: "e".repeat(64),
++  gate: ["HIGH", "CRITICAL"],
++}
++
++test("metadata distinguishes config/manifest and rejects absent, mismatched, indexed and excessive descriptors", () => {
++  const metadata = {
++    "containerimage.digest": identity.manifestDigest,
++    "containerimage.config.digest": identity.configDigest,
++    "containerimage.descriptor": { digest: identity.manifestDigest, mediaType: identity.manifestMediaType },
++  }
++  expect(ImageReference.metadata(JSON.stringify(metadata))["containerimage.config.digest"]).toBe(identity.configDigest)
++  for (const raw of [
++    "{}",
++    "not JSON",
++    JSON.stringify({ ...metadata, "containerimage.digest": identity.configDigest }),
++    JSON.stringify({
++      ...metadata,
++      "containerimage.descriptor": {
++        digest: identity.manifestDigest,
++        mediaType: "application/vnd.oci.image.index.v1+json",
++      },
++    }),
++    JSON.stringify({ ...metadata, private: "x".repeat(65536) }),
++  ])
++    expect(() => ImageReference.metadata(raw)).toThrow("image-identity-unverified")
++})
++
++test("local Dockerfile mode checks literal stages and COPY sources and rejects unverifiable resolution", () => {
++  ImageReference.validateDockerfile(
++    `FROM ${base.localReference} AS base\nCOPY value /value\nFROM scratch\nCOPY --from=base /value /value\nCOPY --from=0 /value /another\n`,
++    [base],
++  )
++  for (const text of [
++    `ARG BASE=${base.localReference}\nFROM \u0024{BASE}\n`,
++    `FROM ${base.localReference}\nFROM unauthorized:latest\n`,
++    `# syntax=docker/dockerfile:1\nFROM ${base.localReference}\n`,
++    `FROM ${base.localReference}\nRUN --network=default true\n`,
++    `FROM ${base.localReference}\nRUN --mount=from=unauthorized true\n`,
++    `FROM ${base.localReference}\nADD https://example.invalid/file /file\n`,
++    `FROM ${base.localReference}\nCOPY --from=unauthorized /x /x\n`,
++    `FROM ${base.localReference}\nFROM 0\n`,
++    "FROM scratch\n",
++    `FROM ${base.localReference}\nRUN echo <<EOF\nhello\nEOF\n`,
++  ])
++    expect(() => ImageReference.validateDockerfile(text, [base])).toThrow("local-base-invalid")
++})
++
++async function fixture(real = false) {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-image-reference-"))
++  const home = join(directory, "home")
++  const source = join(directory, "source")
++  const bin = join(directory, "bin")
++  await Promise.all([mkdir(home), mkdir(source), mkdir(bin)])
++  for (const args of [
++    ["init", "-q"],
++    [
++      "-c",
++      "user.name=fixture",
++      "-c",
++      "user.email=fixture@example.invalid",
++      "commit",
++      "--allow-empty",
++      "-qm",
++      "fixture",
++    ],
++  ])
++    expect(await Bun.spawn(["git", "-C", source, ...args], { stdout: "ignore", stderr: "ignore" }).exited).toBe(0)
++  await writeFile(join(source, "Dockerfile"), "FROM scratch\nCOPY marker /marker\n")
++  await writeFile(join(source, "marker"), `producer-${directory}`)
++  await writeFile(join(source, ".dockerignore"), "")
++  if (!real)
++    await writeFile(
++      join(bin, "docker"),
++      `#!${process.execPath}\n${await readFile(join(import.meta.dir, "fixtures/image-reference-docker.ts"), "utf8")}`,
++      { mode: 0o700 },
++    )
++  // This fixture proves identity/lifecycle. Vulnerability enforcement has separate tests and live qualification.
++  await writeFile(
++    join(bin, "trivy"),
++    '#!/bin/sh\nif [ "$1" = --version ]; then echo "Version: fixture"; elif [ "$5" = json ]; then echo \'{"Results":[]}\'; else echo \'{"bomFormat":"CycloneDX"}\'; fi\n',
++    { mode: 0o700 },
++  )
++  const policy: MaintenanceJobs.Policy = {
++    stateDirectory: join(directory, "state"),
++    recipes: [
++      {
++        project: "fixture",
++        id: "producer",
++        hostRoot: source,
++        agentRoot: source,
++        dockerfile: "Dockerfile",
++        platform: "linux/amd64",
++        network: "none",
++        buildArgs: {},
++        timeoutMs: 20000,
++        maxFiles: 100,
++        maxBytes: 1000000,
++        rejectSeverities: [],
++      },
++    ],
++  }
++  const managed = new ManagedServers({ home, projects: directory, source: { home: "env", projects: "env" } })
++  const configuration = { policy }
++  const previousPath = process.env.PATH
++  process.env.PATH = `${bin}:${previousPath}`
++  const jobs = await MaintenanceJobs.Maintenance.open(policy, managed, home, async () => configuration.policy)
++  const build = async (requestId: string, recipe = "producer") =>
++    jobs.submit({ project: "fixture", recipe, directory: source, sessionID: "fixture", requestId })
++  const settle = async (id: string) => {
++    const deadline = Date.now() + 25000
++    while (["queued", "running"].includes(jobs.status(id).state)) {
++      if (Date.now() > deadline) throw new Error("job timeout")
++      await Bun.sleep(10)
++    }
++    return jobs.status(id)
++  }
++  return {
++    directory,
++    source,
++    home,
++    bin,
++    get policy() {
++      return configuration.policy
++    },
++    jobs,
++    managed,
++    build,
++    settle,
++    setRecipes(recipes: MaintenanceJobs.Policy["recipes"]) {
++      configuration.policy = { ...configuration.policy, recipes }
++    },
++    async [Symbol.asyncDispose]() {
++      await jobs.close()
++      process.env.PATH = previousPath
++      await rm(directory, { recursive: true, force: true })
++    },
++  }
++}
++
++test("named output reaches public schema, retries exactly and removes only its tag with durable recovery", async () => {
++  await using f = await fixture()
++  const first = await f.settle((await f.build("first")).id)
++  expect(first).toMatchObject({ ...identity, state: "succeeded", imageResolution: "verified" })
++  expect(first.localReference).toBe(`${first.imageName}@${first.manifestDigest}`)
++  expect(first.imageName).toMatch(/^docker.io\/positronic-build\/[a-f0-9]{64}:[a-f0-9]{64}$/)
++  expect(Schema.decodeUnknownSync(RuntimeClient.ImageJob)(first)).toMatchObject({
++    ...identity,
++    imageResolution: "verified",
++  })
++  expect((await f.build("first")).id).toBe(first.id)
++  expect(JSON.stringify(first)).not.toContain("SYNTHETIC_PRIVATE_TOKEN")
++  const second = await f.settle((await f.build("second")).id)
++  expect(second.imageName).not.toBe(first.imageName)
++  const removed = await f.jobs.remove(first.id)
++  expect(removed).toMatchObject({
++    state: "completed",
++    referenceRemoved: true,
++    contentRemoved: false,
++    imageName: first.imageName,
++    manifestDigest: first.manifestDigest,
++  })
++  expect(await f.jobs.remove(first.id)).toEqual(removed)
++  await f.jobs.close()
++  const reopened = await MaintenanceJobs.Maintenance.open(f.policy, f.managed, f.home)
++  expect(await reopened.remove(first.id)).toEqual(removed)
++  expect(await reopened.remove(second.id)).toMatchObject({
++    state: "completed",
++    referenceRemoved: true,
++    contentRemoved: true,
++  })
++  await reopened.close()
++  const commands: string[][] = await Bun.file(join(f.policy.stateDirectory, "fake-commands.json")).json()
++  expect(commands.filter((args) => args[0] === "buildx" && args[1] === "build")).toHaveLength(2)
++  expect(commands.filter((args) => args[0] === "image" && args[1] === "rm")).toHaveLength(2)
++})
++
++test("base receipts are frozen; missing or retargeted declared base fails before a second build", async () => {
++  await using f = await fixture()
++  const producer = await f.settle((await f.build("base")).id)
++  f.setRecipes([...f.policy.recipes, { ...f.policy.recipes[0], id: "consumer", localBases: [producer.id] }])
++  await writeFile(join(f.source, "Dockerfile"), `FROM ${producer.localReference}\nCOPY marker /child\n`)
++  const good = await f.settle((await f.build("good", "consumer")).id)
++  expect(good).toMatchObject({
++    state: "succeeded",
++    localBases: [{ jobId: producer.id, localReference: producer.localReference, gate: [] }],
++  })
++  await f.jobs.remove(producer.id)
++  const failed = await f.settle((await f.build("missing", "consumer")).id)
++  expect(failed).toMatchObject({
++    state: "failed",
++    code: "base-unavailable",
++    phase: "bases",
++    diagnostic: { reason: "base-unavailable", expectedReference: producer.localReference },
++    localBases: [{ jobId: producer.id }],
++  })
++  const images = await Bun.file(join(f.policy.stateDirectory, "fake-images.json")).json()
++  images[producer.imageName!] = {
++    ...identity,
++    hasOnBuild: false,
++    platform: "linux/amd64",
++    configDigest: `sha256:${"e".repeat(64)}`,
++  }
++  await Bun.write(join(f.policy.stateDirectory, "fake-images.json"), JSON.stringify(images))
++  const divergent = await f.settle((await f.build("changed", "consumer")).id)
++  expect(divergent).toMatchObject({ state: "failed", code: "base-unavailable" })
++  await expect(f.jobs.remove(producer.id)).resolves.toMatchObject({ state: "completed" })
++  expect(
++    (await Bun.file(join(f.policy.stateDirectory, "fake-commands.json")).json()).filter(
++      (args: string[]) => args[0] === "buildx" && args[1] === "build",
++    ),
++  ).toHaveLength(2)
++})
++
++test("report-only is not a blocking gate and another project's producer grants no access", async () => {
++  await using f = await fixture()
++  const producer = await f.settle((await f.build("base")).id)
++  f.setRecipes([
++    ...f.policy.recipes,
++    { ...f.policy.recipes[0], id: "consumer", localBases: [producer.id], rejectSeverities: ["HIGH"] },
++  ])
++  await expect(f.build("gate", "consumer")).rejects.toMatchObject({ code: "base-gate-insufficient" })
++  f.setRecipes(
++    f.policy.recipes.map((recipe) =>
++      recipe.id === "consumer" ? { ...recipe, rejectSeverities: [], project: "other" } : recipe,
++    ),
++  )
++  await expect(
++    f.jobs.submit({
++      project: "other",
++      recipe: "consumer",
++      directory: f.source,
++      sessionID: "fixture",
++      requestId: "foreign",
++    }),
++  ).rejects.toMatchObject({ code: "policy-denied" })
++})
++
++test("uncertain removal is observed without replay, and partial build recovery never rebuilds", async () => {
++  await using f = await fixture()
++  const producer = await f.settle((await f.build("base")).id)
++  await Bun.write(join(f.policy.stateDirectory, "deny-remove"), "1")
++  expect(await f.jobs.remove(producer.id)).toMatchObject({
++    state: "uncertain",
++    referenceRemoved: false,
++    contentRemoved: false,
++  })
++  await rm(join(f.policy.stateDirectory, "deny-remove"))
++  expect(await f.jobs.remove(producer.id)).toMatchObject({ state: "uncertain" })
++  await Bun.write(join(f.policy.stateDirectory, "fake-images.json"), "{}")
++  expect(await f.jobs.remove(producer.id)).toMatchObject({ state: "completed", contentRemoved: true })
++  await Bun.write(join(f.policy.stateDirectory, "fail-build"), "1")
++  const partial = await f.settle((await f.build("partial")).id)
++  expect(partial).toMatchObject({ state: "failed", imageId: identity.imageId, imageResolution: "verified" })
++  await expect(f.jobs.authorize(partial.id)).rejects.toMatchObject({ code: "policy-denied" })
++  await f.jobs.close()
++  const file = join(f.policy.stateDirectory, partial.id, "receipt.json")
++  const receipt = await Bun.file(file).json()
++  await Bun.write(file, JSON.stringify({ ...receipt, state: "running", phase: "build", imageResolution: "pending" }))
++  const reopened = await MaintenanceJobs.Maintenance.open(f.policy, f.managed, f.home)
++  expect(reopened.status(partial.id)).toMatchObject({
++    state: "interrupted",
++    code: "executor-restarted-result-uncertain",
++    imageResolution: "verified",
++  })
++  expect(
++    (
++      await reopened.submit({
++        project: "fixture",
++        recipe: "producer",
++        directory: f.source,
++        sessionID: "fixture",
++        requestId: "partial",
++      })
++    ).state,
++  ).toBe("interrupted")
++  await reopened.close()
++  const commands: string[][] = await Bun.file(join(f.policy.stateDirectory, "fake-commands.json")).json()
++  expect(commands.filter((args) => args[0] === "image" && args[1] === "rm")).toHaveLength(1)
++  expect(commands.filter((args) => args[0] === "buildx" && args[1] === "build")).toHaveLength(2)
++})
++
++test("invalid metadata retains partial output but cannot complete or authorize it", async () => {
++  await using f = await fixture()
++  await Bun.write(join(f.policy.stateDirectory, "bad-metadata"), "1")
++  const partial = await f.settle((await f.build("bad-metadata")).id)
++  expect(partial).toMatchObject({
++    state: "failed",
++    code: "image-identity-unverified",
++    imageId: identity.imageId,
++    imageResolution: "unverified",
++  })
++  expect(partial.localReference).toBeUndefined()
++  await expect(f.jobs.authorize(partial.id)).rejects.toMatchObject({ code: "policy-denied" })
++  expect(await f.jobs.remove(partial.id)).toMatchObject({ state: "completed", referenceRemoved: true })
++})
++
++test("active consumers protect bases; cancellation leaves recoverable output and no perpetual lease", async () => {
++  await using f = await fixture()
++  const producer = await f.settle((await f.build("base")).id)
++  f.setRecipes([...f.policy.recipes, { ...f.policy.recipes[0], id: "consumer", localBases: [producer.id] }])
++  await writeFile(join(f.source, "Dockerfile"), `FROM ${producer.localReference}\nCOPY marker /child\n`)
++  await Bun.write(join(f.policy.stateDirectory, "hold-build"), "1")
++  const consumer = await f.build("active", "consumer")
++  await expect(f.jobs.remove(producer.id)).rejects.toMatchObject({ code: "policy-denied" })
++  await f.jobs.cancel(consumer.id)
++  await f.jobs.close()
++  const reopened = await MaintenanceJobs.Maintenance.open(f.policy, f.managed, f.home)
++  expect(await reopened.remove(producer.id)).toMatchObject({ state: "completed", referenceRemoved: true })
++  await reopened.close()
++})
++
++test.skipIf(process.env.POSITRONIC_TEST_DOCKER !== "1")(
++  "real Engine builds a named producer and consumes its manifest with a fresh child snapshot",
++  async () => {
++    await using f = await fixture(true)
++    const first = await f.settle((await f.build("base")).id)
++    expect(first).toMatchObject({ state: "succeeded", imageResolution: "verified" })
++    expect(first.configDigest).not.toBe(first.manifestDigest)
++    f.setRecipes([...f.policy.recipes, { ...f.policy.recipes[0], id: "consumer", localBases: [first.id] }])
++    await writeFile(join(f.source, "Dockerfile"), `FROM ${first.localReference}\nCOPY marker /unique-${first.id}\n`)
++    const child = await f.settle((await f.build("child", "consumer")).id)
++    expect(child).toMatchObject({ state: "succeeded", imageResolution: "verified", localBases: [{ jobId: first.id }] })
++    expect(child.manifestDigest).not.toBe(first.manifestDigest)
++    expect(await f.jobs.remove(child.id)).toMatchObject({ state: "completed", referenceRemoved: true })
++    expect(await f.jobs.remove(first.id)).toMatchObject({ state: "completed", referenceRemoved: true })
++  },
++  60000,
++)
 diff --git c/packages/positronic-mcp-docker/test/index.test.ts i/packages/positronic-mcp-docker/test/index.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..450b411b075c7e7592b1334e6c46b0115694ad91
@@ -12002,10 +13005,10 @@ index 0000000000000000000000000000000000000000..450b411b075c7e7592b1334e6c46b011
 +})
 diff --git c/packages/positronic-mcp-docker/test/maintenance.test.ts i/packages/positronic-mcp-docker/test/maintenance.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b4f2fa9980efb8b41c3e2eaa930531054c245a26
+index 0000000000000000000000000000000000000000..1a12919c7a1330dd85c355525b95d1d7c17f2481
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/maintenance.test.ts
-@@ -0,0 +1,568 @@
+@@ -0,0 +1,589 @@
 +import { expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
 +import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
@@ -12328,10 +13331,14 @@ index 0000000000000000000000000000000000000000..b4f2fa9980efb8b41c3e2eaa93053105
 +  const legacy = await Bun.file(receiptFile).json()
 +  delete legacy.operation
 +  delete legacy.projectKey
++  delete legacy.imageName
++  delete legacy.imageResolution
++  delete legacy.localBases
 +  await writeFile(receiptFile, JSON.stringify(legacy), { mode: 0o600 })
 +  const original = await readFile(receiptFile, "utf8")
 +  const history = await MaintenanceJobs.Maintenance.open({ ...f.policy, recipes: [] }, f.managed, f.home)
 +  expect(history.status(first.id).operation).toBe("build")
++  expect(history.status(first.id).imageResolution).toBe("legacy")
 +  expect((await history.submit(input)).id).toBe(first.id)
 +  expect(await readFile(receiptFile, "utf8")).toBe(original)
 +  await history.close()
@@ -12371,11 +13378,28 @@ index 0000000000000000000000000000000000000000..b4f2fa9980efb8b41c3e2eaa93053105
 +    join(bin, "docker"),
 +    `#!/bin/sh
 +if [ "$1" = info ]; then echo fixture-engine; exit 0; fi
++if [ "$1 $2" = 'buildx inspect' ]; then echo 'Driver: docker'; exit 0; fi
++if [ "$1 $2" = 'image inspect' ]; then
++  for ref do :; done
++  ref="\${ref%@*}"
++  if [ -f "$HOME/\${ref##*:}.loaded" ]; then
++    echo '{"hasOnBuild":false,"imageId":"sha256:${"d".repeat(64)}","configDigest":"sha256:${"d".repeat(64)}","manifestDigest":"sha256:${"e".repeat(64)}","manifestMediaType":"application/vnd.oci.image.manifest.v1+json","platform":"linux/amd64"}'
++    exit 0
++  fi
++  echo 'No such image: fixture' >&2; exit 1
++fi
 +while [ "$#" -gt 0 ]; do
-+  if [ "$1" = --iidfile ]; then shift; printf '%s' 'sha256:${"d".repeat(64)}' > "$1"; exit 0; fi
++  case "$1" in
++    --iidfile) shift; iid="$1" ;;
++    --metadata-file) shift; metadata="$1" ;;
++    --tag) shift; tag="$1" ;;
++  esac
 +  shift
 +done
-+exit 2
++printf '%s' 'sha256:${"d".repeat(64)}' > "$iid"
++echo '{"containerimage.digest":"sha256:${"e".repeat(64)}","containerimage.descriptor":{"digest":"sha256:${"e".repeat(64)}","mediaType":"application/vnd.oci.image.manifest.v1+json"}}' > "$metadata"
++touch "$HOME/\${tag##*:}.loaded"
++exit 0
 +`,
 +    { mode: 0o700 },
 +  )
@@ -12535,7 +13559,7 @@ index 0000000000000000000000000000000000000000..b4f2fa9980efb8b41c3e2eaa93053105
 +  await mkdir(bin)
 +  await writeFile(
 +    join(bin, "docker"),
-+    '#!/bin/sh\nif [ "$1" = info ]; then echo engine; exit 0; fi\nprintf "temporary failure in name resol" >&2\nprintf "ution SYNTHETIC_" >&2\nprintf "PRIVATE_TOKEN\\n" >&2\nexit 19\n',
++    '#!/bin/sh\nif [ "$1" = info ]; then echo engine; exit 0; fi\nif [ "$1 $2" = "buildx inspect" ]; then echo "Driver: docker"; exit 0; fi\nif [ "$1 $2" = "image inspect" ]; then echo "No such image: fixture" >&2; exit 1; fi\nprintf "temporary failure in name resol" >&2\nprintf "ution SYNTHETIC_" >&2\nprintf "PRIVATE_TOKEN\\n" >&2\nexit 19\n',
 +    { mode: 0o700 },
 +  )
 +  const previousPath = process.env.PATH
@@ -13512,10 +14536,10 @@ index 0000000000000000000000000000000000000000..05d047e06cdb5ec503b6a0bf4f4eb854
 +}, 10_000)
 diff --git c/packages/positronic-mcp-docker/test/runtime-policy.test.ts i/packages/positronic-mcp-docker/test/runtime-policy.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6052b5b41b0c958bdb89be16fe335fa38d575e68
+index 0000000000000000000000000000000000000000..c3ce92cc88c4d08279a6f85ff8b114dcefdcc9c9
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/runtime-policy.test.ts
-@@ -0,0 +1,336 @@
+@@ -0,0 +1,379 @@
 +import { expect, test } from "bun:test"
 +import { generateKeyPairSync } from "node:crypto"
 +import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
@@ -13851,6 +14875,49 @@ index 0000000000000000000000000000000000000000..6052b5b41b0c958bdb89be16fe335fa3
 +  await expect(change(project, { platform: "linux/amd64" }, [], "hidden-override")).rejects.toMatchObject({
 +    code: "policy-denied",
 +  })
++})
++
++test("local base jobs are project-scoped settings with signed revision, readback and reset", async () => {
++  await using f = await fixture()
++  const before = await f.get()
++  const input = {
++    ...f.selection,
++    expectedRevision: before.persistedRevision,
++    set: { localBases: ["a".repeat(64)] },
++    reset: [],
++  }
++  expect(await f.store.execute("update", f.envelope("update", input, "bases"))).toMatchObject({ state: "applied" })
++  const after = await f.get()
++  expect(after.values.localBases).toEqual(["a".repeat(64)])
++  expect(after.origins.localBases).toBe("host-recipe")
++  expect(
++    await f.store.execute(
++      "update",
++      f.envelope(
++        "update",
++        { ...input, expectedRevision: after.persistedRevision, set: {}, reset: ["localBases"] },
++        "reset-bases",
++      ),
++    ),
++  ).toMatchObject({ state: "applied" })
++  expect((await f.get()).values.localBases).toEqual([])
++  const selection = { version: 1 as const, family: "maintenance" as const, scope: "defaults" as const }
++  const global = {
++    ...selection,
++    expectedRevision: (await f.get()).persistedRevision,
++    set: { localBases: ["a".repeat(64)] },
++    reset: [],
++  }
++  await expect(
++    f.store.execute(
++      "update",
++      RuntimePolicyAuthorization.issue(f.keys.privateKey, "update", global, {
++        sessionID: "ses_fixture",
++        requestId: RuntimePolicyAuthorization.hash("no-default-bases"),
++        selection,
++      }),
++    ),
++  ).rejects.toMatchObject({ code: "invalid-request" })
 +})
 diff --git c/packages/positronic-mcp-docker/test/vcs.test.ts i/packages/positronic-mcp-docker/test/vcs.test.ts
 new file mode 100644

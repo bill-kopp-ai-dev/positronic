@@ -245,3 +245,37 @@ missing mirror. Retention fills closed, without deleting retry identities.
 Revoking a grant prevents new effects after revalidation, but cannot retract a
 push already in flight. Preserve uncertain objects, receipts and prior executor
 configuration when rolling back. See [ADR 0054](../../positronic/docs/decisions/0054-oci-mcp-executor.md).
+
+### Named build outputs and local bases (0033)
+
+New builds reserve `docker.io/positronic-build/<sha256(projectKey)>:<jobID>`.
+Receipts expose the observed Engine `imageId`, separate `configDigest` and
+`manifestDigest`, `manifestMediaType`, `imageName`, `localReference` and
+`imageResolution`. On the supported containerd store, Engine IDs can themselves
+be manifest digests. Never substitute config ID for a manifest. Success requires
+coherent exporter metadata and restricted inspection of both name and pinned
+reference on the default Docker driver. Unsupported stores fail explicitly.
+
+For registered projects, set `operations.image.localBases` to producer job IDs;
+static recipes accept `localBases` directly. No extra host grant is inferred.
+Use exact receipt `localReference` values in the Dockerfile. Dependencies freeze
+same-project identity, platform, scan/SBOM and gate; preflight rejects absent or
+retargeted bases before building. Report-only cannot satisfy a blocking gate.
+Local mode accepts literal FROM, prior stage aliases/indices in COPY, standard
+continuations and post-FROM ARG metadata. Other external images must be pinned.
+Dynamic sources, external frontend, heredoc, ADD, ONBUILD, RUN flags/mounts and
+BUILDKIT_SYNTAX are refused. `network: none` governs RUN, not frontend/resolution
+or cache egress.
+
+Removal persists its intent and result in the job; status exposes `removal`.
+It removes the verified owned tag without force, preserves other tags and
+reports `referenceRemoved` separately from `contentRemoved`. Reinspect uncertain
+removal; it never blindly replays `image rm`. Legacy receipts retain ID removal
+and explicit `legacy` resolution; scan-only is `not-applicable`. Active consumers
+protect bases, while historical receipts are not perpetual leases. See the
+[execution record](../../positronic/docs/plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+
+For static recipes, use the signed `runtime_policy_update` backend with
+project scope to set/reset `localBases`; global defaults cannot carry job IDs.
+Project-owned configuration takes precedence and prevents duplicate overrides.
+Inherited ONBUILD on declared local bases is refused without exposing commands.

@@ -12,9 +12,11 @@ export const MaintenanceFields = {
   timeoutMs: Limit,
   maxFiles: Limit,
   maxBytes: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1024 * 1024 * 1024 })),
+  localBases: Schema.Array(ID).check(Schema.isMaxLength(16)),
   rejectSeverities: Schema.Array(Schema.Literals(["LOW", "MEDIUM", "HIGH", "CRITICAL"])).check(Schema.isMaxLength(4)),
 }
 export const MaintenanceOverride = Schema.Struct({
+  localBases: Schema.optional(MaintenanceFields.localBases),
   network: Schema.optional(MaintenanceFields.network),
   platform: Schema.optional(MaintenanceFields.platform),
   timeoutMs: Schema.optional(Limit),
@@ -42,6 +44,7 @@ export const Update = Schema.Struct({
   set: Schema.Union([MaintenanceOverride, VcsOverride]),
   reset: Schema.Array(
     Schema.Literals([
+      "localBases",
       "network",
       "platform",
       "timeoutMs",

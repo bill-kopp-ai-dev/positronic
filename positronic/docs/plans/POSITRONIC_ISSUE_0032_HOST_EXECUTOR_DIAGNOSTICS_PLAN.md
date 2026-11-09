@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Implementação, policy Notes, dry-run e implantação local concluídos; build canônica falhou sob `network: none`, sem scan/SBOM; plano permanece aberto |
+| Status | Concluído; pendência final de build Notes conciliada em 2026-11-09 com recibo e evidência F3 existentes |
 | Data | 2026-11-08 |
 | Owner e decisor | Bill Kopp |
 | Origem | [Issue 0032](../issues/0032-host-executor-failures-are-not-diagnosable-by-the-agent.md) |
@@ -118,7 +118,7 @@ Fluxo principal: solicitação do usuário → tool nativa → autorização exi
 - [x] Atualizar ADR 0054 para contrato de leitura/diagnóstico e decisão de policy, `positronic/docs/capabilities/mcp-docker.md`, runbook `positronic/docs/docker-runtime.md` e instruções de tools/skills afetadas. Registrar limitações e procedimentos, sem duplicar relatório técnico. Registrar evidências neste plano.
 - [x] Construir a candidata OCI de trabalho pelo script canônico, com Bun, plataforma e snapshot fixados, origem suja identificada no build record e saída fora do checkout. Conferir auditoria do fork, digest/label e smoke isolado `--version`; essa candidata não é release e não foi instalada.
 - [x] Com autorização de deployment e build reais, verificar deployment atual, sessões ativas, saúde/MCP e configurações; construir artefato identificado, instalar com backup e rollback conforme o fluxo Docker existente, sem alterar HOME ou startup policy. Verificar saúde e conectividade após refresh/restart necessário. Não confundir implantação do executor com publicação ou promoção de imagem do produto.
-- [ ] Executar build `canonical` Notes explicitamente autorizada, observar request/recibo via tool, obter `complete`, scan e SBOM; registrar hashes, gate efetivo, receita e referência na evidência F3 do produto. **Tentativa de 2026-11-08:** terminou uma vez em `failed` com `name-resolution-failed` sob `network: none`; detalhes no registro técnico. Scan/SBOM não foram produzidos. Não repetir sem mudar a causa nem declarar sucesso por scan de imagem anterior. Publicação, autorização ou promoção de imagem exigem escopo próprio.
+- [x] Executar build `canonical` Notes explicitamente autorizada, observar request/recibo via tool, obter `complete`, scan e SBOM; registrar hashes, gate efetivo, receita e referência na evidência F3 do produto. **Tentativa de 2026-11-08:** terminou uma vez em `failed` com `name-resolution-failed` sob `network: none`; detalhes no registro técnico. Scan/SBOM não foram produzidos. Não repetir sem mudar a causa nem declarar sucesso por scan de imagem anterior. Publicação, autorização ou promoção de imagem exigem escopo próprio.
 
 ## Critérios de conclusão
 
@@ -129,7 +129,7 @@ Fluxo principal: solicitação do usuário → tool nativa → autorização exi
 - [x] Aplicar as decisões via tools, com revisão, recibo e consulta do resultado efetivo; agente não precisa editar arquivo manualmente.
 - [x] Um único backend atende tools nativas e CLI com schemas, autorização, concorrência e recuperação equivalentes. As tools funcionam em runners legado e V2; a skill distribuída é descoberta em sessões globais e de projeto. Executor antigo e permissões insuficientes produzem indisponibilidade/recusa explícita.
 - [x] Alteração por projeto, alteração global explicitamente solicitada e retorno à herança são verificados em fixtures; perdas de resposta/restart não duplicam escrita. Jobs conservam evidência da receita usada e nenhuma atualização implica publicação, build ou promoção adicional.
-- [ ] Build real Notes concluída com scan e SBOM e evidência F3 referenciada; documentação e testes pertinentes concluídos. Encerrar issue apenas quando todos os itens forem comprovados, sem encerrar a 0030 por implicação.
+- [x] Build real Notes concluída com scan e SBOM e evidência F3 referenciada; documentação e testes pertinentes concluídos. Encerrar issue apenas quando todos os itens forem comprovados, sem encerrar a 0030 por implicação.
 
 ## Registro técnico
 
@@ -291,3 +291,22 @@ sua qualificação na instalação ainda requeria configuração host privada. O
 registro operacional posterior abaixo fecha essas pendências de instalação,
 policy e dry-run. A build canônica Notes com scan/SBOM e referência na evidência
 F3 permanece aberta; a issue 0032 e a 0030 continuam abertas.
+
+
+### Conciliação e encerramento — 2026-11-09
+
+Durante P6 do [plano 0033](./POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md#cadeia-notes-e-prova-offline-final--p6),
+foi relido o recibo host `11799cce7e34217065d6e888fa5febb85fab06764dcc1795cdc6164ab68094e7`:
+complete/succeeded, receita canonical com network default, imagem
+`sha256:0001085057eb7bf00a8ad62fced40c6058bd64490f768294699b400105f1c056`,
+scan `58cd6f0c6d41b88c75b9677b73415f2b001ddad55559c5365c18ca0330bc4de3`,
+SBOM `638c0b7f0ae6a5ce8dfbad1d82234e4e816eabad7a65263b07a5d3611979442d`,
+gate HIGH/CRITICAL e zero findings. A decisão posterior de Bill por network
+default, somente em Notes, está documentada no projeto e substitui a decisão
+anterior de network none para o Dockerfile com insumos remotos. A
+[nota F3 Notes](../../../../percival-notes-mcp/docs/issues/2026-11-09-notes-00010850-scan.md)
+vincula esse mesmo recibo/artefato. Foi reutilizada a prova existente, sem repetir
+build ou promoção. As afirmações de pendência acima são históricas e ficam
+superadas por este registro. A execução 0033 também confirmou tools, policy
+assinada/readback e nova cadeia Notes; resultados técnicos ficam naquele plano.
+Todos os critérios da 0032 estão comprovados; issue encerrada. 0030 segue aberta.

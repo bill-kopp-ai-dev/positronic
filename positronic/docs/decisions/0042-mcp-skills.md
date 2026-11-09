@@ -181,3 +181,11 @@ via tools legado/V2, autorização verificável pelo host, CLI equivalente e ski
 orientadora. O backend único conserva escopo, CAS, recibos e recuperação;
 credencial comum da ponte não concede essa autoridade. Evidências e pendências
 operacionais ficam no [plano ativo](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
+
+## Extensão 0033 — 2026-11-09
+
+A [ADR 0054](0054-oci-mcp-executor.md#referências-de-saídas-de-build--issue-0033-2026-11-09)
+estende o executor com nome reservado por job, identidade de manifesto/config
+verificada, dependências locais por recibo e remoção seletiva durável. Grants,
+permissões, snapshot/scan/SBOM e autoridade do gestor são preservados. Execução
+e qualificação ficam no [plano 0033](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).

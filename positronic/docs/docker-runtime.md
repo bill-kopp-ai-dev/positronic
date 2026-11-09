@@ -17,6 +17,14 @@ fronteira na ADR 0054 e qualificação no [plano 0031](./plans/closed/POSITRONIC
 Não habilitar ou declarar implantação com base apenas na presença do código.
 
 
+Saídas novas de `image_build` recebem nome reservado, manifesto e referência
+local verificada. `localBases` declara jobs produtores do mesmo projeto;
+remoção tem recibo durável e separa tag retirada de conteúdo remanescente.
+Implantar executor e agente compatíveis; executores antigos não anunciam esse
+suporte. Store/driver, restrições e qualificação estão no
+[plano 0033](./plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+Não interpretar `--network none` de RUN como isolamento de toda a build.
+
 Candidata `linux/amd64`, UID/GID `10001:10001`, Bun `1.3.14`, sem checkout
 no runtime. A origem ainda é o gitlink de `source/opencode`; F3.8 revalida
 o layout. [Relatório](./reports/POSITRONIC_F3_DOCKER_2026-10-19.md).

@@ -459,3 +459,45 @@ novos boots e faz a entrega correspondente. Após queda incerta no mesmo boot,
 não retransmite credencial: inspecionar o ledger e reiniciar o core ocioso pelo
 fluxo de implantação. Intent não comprova consumo; health e tool autenticada
 qualificam a entrega. Não se adiciona daemon nem MCP administrativo.
+
+## Referências de saídas de build — issue 0033 (2026-11-09)
+
+Bill solicitou executar o [plano 0033](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+O grant de build passa a permitir nomear apenas a própria saída admitida no
+namespace `docker.io/positronic-build/<hash-canônico>:<job>`. Não permite retag
+arbitrário nem nome escolhido pelo modelo. O intent precede o build, tags
+preexistentes não são sobrescritas deliberadamente e retries nunca reconstroem
+saída incerta. Escritas continuam restritas ao executor; nenhum poder Engine é
+acrescentado ao agente.
+
+`imageId` preserva o valor do iidfile/Engine (que pode ser o manifesto no store
+containerd atual); `configDigest` e `manifestDigest` têm campos próprios.
+Sucesso novo exige metadata e descriptor single-platform coerentes, inspeção
+do nome e de `nome@manifesto`. Driver suportado: `docker`, builder `default`,
+store containerd com descriptor/config digest observáveis. Ausência de suporte
+ou identidade inconsistente impede conclusão/autorização; saídas parciais
+continuam nos recibos. Campos antigos/scan-only não recebem digest inventado.
+
+`localBases` na receita ou `operations.image.localBases` do projeto registrado
+seleciona até 16 jobs produtores concluídos do mesmo projeto canônico. Congela
+identidade, plataforma e scan/SBOM/gate; revalida antes do build. Gate produtor
+precisa conter todas as severidades exigidas pelo consumidor. Zero findings
+report-only não vira aprovação de gate bloqueante. Bases declaradas ausentes
+ou divergentes geram `base-unavailable` e referência autorizada; Engine/driver
+inacessível ou incompatível tem classificação própria. Resolução de Dockerfile
+é deliberadamente restrita conforme §7 do plano, sem frontend externo, fontes
+dinâmicas, ADD, ONBUILD ou mounts de RUN. `network: none` continua limitado a
+RUN; não declara ausência de egress da resolução/frontend/cache.
+
+Admissões, autorizações e remoções são serializadas. Remoção preserva proteções
+do gestor e dependências admitidas/ativas, retira somente a tag própria
+verificada (legado mantém rm por ID sem force), persiste intent/resultado e
+separa referência retirada de conteúdo remanescente. Recuperação de intent
+pendente/incerto só observa; não repete rm. Recibos históricos não impõem lease
+eterno. Não há prune, force, push de imagem, migração de HOME ou promoção MCP
+implícita. A inspeção de identidade não implementa o harness de runtime 0030.
+
+O backend assinado da 0032 administra `localBases` somente no escopo do projeto,
+com revisão e recuperação existentes. Não aceita esse campo em defaults globais;
+configuração do projeto tem precedência sobre override host. ONBUILD herdado
+de base local é recusado pela projeção booleana, sem publicar seu conteúdo.

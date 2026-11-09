@@ -77,11 +77,11 @@ export const descriptions: Record<Name, string> = {
   image_scan:
     "Scan an existing immutable image ID for an exact registered project and recipe without rebuilding it. The host requires a managed server association or a completed build receipt for that exact project/image. The project selects the host permission scope; the recipe's OCI root is not a substitute project identity. Returns a requestId to inspect with image_job. This does not authorize or promote the image. After a lost response consult runtime_capabilities; retryOf only inspects and never rescans.",
   image_job:
-    "Inspect or cancel this session's image build by requestId. Status includes immutable image identity and scan/SBOM hashes when available. Cancellation cannot undo completed effects. Interrupted jobs are not restarted automatically.",
+    "Inspect or cancel this session's image build by requestId. Status includes imageId (Engine identity), separate configDigest/manifestDigest, imageName, verified localReference, frozen localBases and durable removal result when available; missing identity fields on older executors are unknown. Cancellation cannot undo completed effects. Interrupted jobs are not restarted automatically.",
   image_authorize:
     "Authorize only the eligible derived digest of this session's completed build+scan+SBOM job. Host checks current recipe/profile. This does not promote, activate an MCP, or approve functional testing.",
   image_remove:
-    "Remove only a derived image identified by this session's build requestId, when the user explicitly requested removal. Host refuses authorized/referenced/in-use/rollback images; no force, prune, volumes or generic Docker operations.",
+    "Remove only a derived image identified by this session's build requestId, when the user explicitly requested removal. Host refuses authorized/referenced/in-use/rollback images and active local-base dependencies; removes only the owned tag and reports referenceRemoved separately from contentRemoved. Pending/uncertain removal is observed without replay; no force, prune, volumes or generic Docker operations.",
 }
 export const Command = Schema.Union([
   Schema.Struct({ name: Schema.Literal("runtime_policy_get"), input: inputs.runtime_policy_get }),

@@ -628,7 +628,7 @@ export function make(
                   Schema.Struct({ imageId: Schema.String, serverId: Schema.String }),
                   entry.requestId,
                 )
-              : yield* invoke("maintenance-remove", [id], Schema.Struct({ removed: Schema.String }), entry.requestId),
+              : yield* invoke("maintenance-remove", [id], RuntimeClient.ImageRemoval, entry.requestId),
         }
       return {
         requestId: entry.requestId,

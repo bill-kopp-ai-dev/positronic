@@ -154,3 +154,21 @@ substitui a receita host que autoriza a operação.
 `maintenance remove <job>` só remove o digest derivado sem referências nem
 autorização vigente, e sem force. Revogar uma autorização ou remover uma
 imagem de rollback é uma decisão explícita; não use prune global.
+
+### Local build dependencies
+
+New `image_job` receipts expose `imageName`, `configDigest`, `manifestDigest`,
+`localReference` and `imageResolution`. Engine `imageId` may itself be a
+manifest; never assume it is a config digest or construct a reference from it.
+Use only verified `localReference` values, declare producer IDs under the
+registered project's `operations.image.localBases` or the signed project-scoped
+`runtime_policy_update` for a static recipe, refresh capabilities, and
+use literal FROM/COPY sources in the supported restricted Dockerfile mode.
+Report-only producers cannot satisfy blocking consumer gates. Missing declared
+bases return `base-unavailable`; do not retag manually or infer locality from
+registry authentication errors. Old receipts/executors lack this proof.
+Removal reports `referenceRemoved` and `contentRemoved` separately and records
+its outcome under `image_job.removal`. Inspect pending/uncertain results with
+the original request; never repeat a removal effect blindly. Completed receipt
+history does not retain a base forever. `network: none` applies to RUN and is
+not evidence of no egress during frontend/base/cache resolution.

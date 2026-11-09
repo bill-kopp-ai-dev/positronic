@@ -23,6 +23,10 @@ os campos do override. Por exemplo:
 
 - Rede de build do Notes: família `maintenance`, alvo `canonical`,
   `set: {network: default}` ou `{network: none}` conforme o pedido.
+- Bases locais de build: `set: {localBases: [<jobID>]}` apenas no escopo
+  `project` de manutenção. Use produtores concluídos/verificados do mesmo projeto;
+  confira manifesto/gate com `image_job`. Para limpar, reset desse campo ou
+  array vazio conforme a intenção. Defaults globais não aceitam IDs de jobs.
 - Gate do projeto: `set: {rejectSeverities: [HIGH, CRITICAL]}`; array vazio
   significa report-only e precisa corresponder à escolha do usuário.
 - Checks VCS: família `vcs`, alvo anunciado, `set: {checksProfile: <perfil>}`

@@ -2369,10 +2369,10 @@ index 0000000000000000000000000000000000000000..48233c96a7a20407c1ebf6c083c7fb05
 +}
 diff --git c/packages/positronic-projects/src/capsule.ts i/packages/positronic-projects/src/capsule.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..143b1d52ea5fc1c68dac2deb173f050735b23dd0
+index 0000000000000000000000000000000000000000..7018d30cf6980375b6ff4f09404d15d6d674e5f1
 --- /dev/null
 +++ i/packages/positronic-projects/src/capsule.ts
-@@ -0,0 +1,447 @@
+@@ -0,0 +1,451 @@
 +import { mkdir, writeFile, rename } from "node:fs/promises"
 +import { basename, dirname, join, resolve } from "node:path"
 +import { existsSync, statSync } from "node:fs"
@@ -2424,6 +2424,9 @@ index 0000000000000000000000000000000000000000..143b1d52ea5fc1c68dac2deb173f0507
 +      dockerfile: Schema.optional(RelativeOperationPath),
 +      context: Schema.optional(RelativeOperationPath),
 +      platform: Schema.optional(Schema.Literals(["linux/amd64", "linux/arm64"])),
++      localBases: Schema.optional(
++        Schema.Array(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))).check(Schema.isMaxLength(16)),
++      ),
 +    }).annotate({ parseOptions: { onExcessProperty: "error" } }),
 +  ),
 +  managedServerId: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))),
@@ -2618,12 +2621,13 @@ index 0000000000000000000000000000000000000000..143b1d52ea5fc1c68dac2deb173f0507
 +  const now = options.now?.() ?? Date.now()
 +  const operations = options.operations
 +    ? yield* Schema.decodeUnknownEffect(ProjectOperations)(options.operations).pipe(
-+        Effect.mapError((cause) =>
-+          new CapsuleError({
-+            reason: "invalid-config",
-+            path: join(projectRoot, ".positronic", "project.json"),
-+            message: String(cause),
-+          }),
++        Effect.mapError(
++          (cause) =>
++            new CapsuleError({
++              reason: "invalid-config",
++              path: join(projectRoot, ".positronic", "project.json"),
++              message: String(cause),
++            }),
 +        ),
 +      )
 +    : undefined
