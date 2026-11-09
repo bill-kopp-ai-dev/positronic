@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Concluído em 2026-11-09; P0–P6 e C1–C7 comprovados; issue 0033 resolvida, candidata OCI local implantada |
+| Status | Concluído em 2026-11-09; P0–P6 e C1–C7 comprovados; qualificação funcional posterior pelo agente positronic registrada; issue 0033 resolvida |
 | Data | 2026-11-09 |
 | Owner e decisor | Bill Kopp |
 | Origem | [Issue 0033](../issues/0033-executor-built-images-are-untagged-and-carry-only-the-config-digest.md) |
@@ -426,3 +426,44 @@ exploratória, após conferir IDs e ausência de containers. Bases/candidata Not
 imagem OCI atual e versão anterior de rollback preservadas. `positronic
 --version` confirmou a versão implantada. Checagens finais de catálogo,
 capabilities, links e whitespace passaram. Não houve commit/push nesta execução.
+
+### Qualificação funcional posterior pelo agente positronic
+
+Registro adicional fornecido por Bill após o fechamento P6. O agente
+`positronic` reconstruiu a cadeia pela receita `canonical` e pelo executor,
+sem tag manual. Os três recibos reportam `imageResolution: verified`, Trivy
+0.76.1, gate bloqueante HIGH/CRITICAL e zero findings:
+
+| Etapa | Job | Manifesto / `imageId` |
+| --- | --- | --- |
+| runtime | `bbda217d…` | `sha256:acd98ac4…` |
+| wheelhouse | `fd234fc2…` | `sha256:6b121102…` |
+| offline (`--network none`) | `06e98ea0…` | `sha256:6c1640ce…` |
+
+O relato confirma que runtime e wheelhouse têm os mesmos digests de base da
+cadeia independente registrada na P6. Um segundo build offline do mesmo
+conteúdo devolveu o mesmo image ID e `contextSha256` `ab88bb56…`; essa é uma
+prova de repetibilidade dentro desta variante, não uma afirmação de que ela
+deve ter o mesmo digest da variante P6, que divergia por não criar `/vault`.
+Os três defeitos da variante funcional identificados pelo agente — script de
+verificação do wheelhouse fora do contexto, `python3.12` ausente no estágio de
+runtime e `/vault` sem titularidade `65532:65532` — foram corrigidos em
+`e6a8005`.
+
+O smoke funcional completo na imagem offline passou: status, stats, write,
+read do marcador, search, rm e glob vazio. A Notes está na revisão 22, com
+imagem `sha256:6c1640ce…`, allowlist mínima, rede `none` e vault da fixture F3.
+O job/recibo da publicação Notes são `a005b01f…` / `4ae3214c…`, commit
+`0a44d1c`. O candidato offline e a evidência R-05 mais a seção do tracker foram
+registrados localmente em `pblabs-mcp-index`, commit `5564354`, sem remote.
+O relato informa 71 testes aprovados e 7 ignorados.
+
+O agente também confirmou o contrato temporal de autorização: `grant()` exige
+que o digest da receita da policy permaneça igual a `recipeSha256` do job.
+Logo, a sequência comprovada é build → autorização → pin → validação →
+restauração da policy; restaurá-la antes da autorização resulta em
+`policy-denied`. Após a operação, a policy retornou à revisão exata
+`6ee7fa43…` (`network: default`, sem `localBases`) e
+`persistedRevision == loadedRevision`. Esta execução amplia a qualificação
+funcional registrada neste plano; não altera o escopo de publicação remota,
+que não ocorreu.

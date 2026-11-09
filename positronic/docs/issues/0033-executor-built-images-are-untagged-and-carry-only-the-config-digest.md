@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Resolvida em 2026-11-09** — nome/manifesto verificados, localBases e remoção durável implementados; candidata OCI implantada e cadeia Notes offline qualificada |
+| Status | **Resolvida em 2026-11-09** — nome/manifesto verificados, localBases e remoção durável implementados; cadeia Notes offline qualificada pelo executor e smoke funcional no agente concluído |
 | Severidade | **Média** — não afeta o candidato pinado nem o runtime em uso; bloqueia o objetivo de build sem egress, torna o agente dependente do host em qualquer fluxo de imagem base e degrada a proveniência F3 de imagens construídas localmente |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-09, durante o ciclo de build sem egress do `percival-notes-mcp` |
@@ -193,19 +193,19 @@ hoje é enganador.
 
 ## Critérios de resolução
 
-- [ ] O recibo de um build bem-sucedido expõe o **digest de manifesto** da
+- [x] O recibo de um build bem-sucedido expõe o **digest de manifesto** da
       imagem e o **nome** sob o qual ela está disponível no store do host.
-- [ ] Uma imagem construída pelo executor é consumível por um build posterior
+- [x] Uma imagem construída pelo executor é consumível por um build posterior
       (`FROM <nome>@sha256:<manifesto>`) sem qualquer passo de operador.
-- [ ] Um build cuja base não existe no store local falha com uma classe
+- [x] Um build cuja base não existe no store local falha com uma classe
       específica (`base-unavailable`) que nomeie a base ausente, e não com
       `registry-authentication`.
-- [ ] A evidência F3 de uma imagem construída localmente pode citar o digest de
+- [x] A evidência F3 de uma imagem construída localmente pode citar o digest de
       manifesto, e não apenas o digest de configuração.
-- [ ] O caminho de remoção de imagem construída continua sendo o sancionado
+- [x] O caminho de remoção de imagem construída continua sendo o sancionado
       (`image_remove`, com recibo), e o recibo identifica a imagem por nome e
       por digest de manifesto.
-- [ ] ADR, runbook e a documentação de capabilities refletem a decisão, com a
+- [x] ADR, runbook e a documentação de capabilities refletem a decisão, com a
       revisão da fronteira de segurança explicitada.
 
 ## Limites desta issue
@@ -218,3 +218,37 @@ hoje é enganador.
 - Não reabre 0032: o diagnóstico por classe de stderr existe desde
   `4ef530f64f` e foi o que permitiu isolar esta causa; o que falta aqui é a
   primitiva de nomeação e o digest de manifesto.
+
+## Qualificação funcional posterior no agente positronic
+
+Depois da cadeia P6 documentada no [plano de correção](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md),
+Bill informou uma nova execução do agente `positronic` usando a receita
+`canonical`. O agente reconstruiu runtime (`bbda217d…`, manifesto
+`acd98ac4…`), wheelhouse (`fd234fc2…`, `6b121102…`) e offline com
+`--network none` (`06e98ea0…`, `6c1640ce…`). Os três recibos reportam
+`imageResolution: verified`; Trivy 0.76.1 impôs o gate bloqueante
+HIGH/CRITICAL e encontrou zero findings. Não houve tag manual.
+
+O smoke da imagem offline passou em status, stats, write, read do marcador,
+search, rm e glob vazio. O segundo build offline do mesmo conteúdo devolveu o
+mesmo image ID e `contextSha256` `ab88bb56…`. Isso demonstra repetibilidade
+para aquela variante; o manifesto difere do ensaio P6 porque a variante
+anterior não criava `/vault`. O agente identificou e corrigiu em `e6a8005`
+três defeitos da fixture: o script de verificação do wheelhouse não entrava no
+contexto, `python3.12` não era copiado para runtime, e `/vault` não tinha
+titularidade `65532:65532`.
+
+A Notes ficou na revisão 22 com a imagem offline, allowlist mínima, rede
+`none` e vault da fixture F3. A publicação Notes foi registrada no commit
+`0a44d1c` (job `a005b01f…`, receipt `4ae3214c…`). O candidato offline, a
+evidência R-05 e a seção do tracker foram registrados no commit local
+`5564354` de `pblabs-mcp-index`, sem remote. A suíte reportada passou com 71
+testes e 7 skips.
+
+O agente confirmou que a autorização precisa ocorrer antes de restaurar a
+policy: `grant()` compara o digest atual da receita com `recipeSha256` do job.
+A ordem funcional é build → autorização → pin → validação → restauração;
+restaurar antes do grant resulta em `policy-denied`. Ao final, a policy foi
+restaurada à revisão `6ee7fa43…`, com `network: default`, sem `localBases` e
+`persistedRevision == loadedRevision`. Esses resultados ampliam a evidência de
+qualificação; não indicam publicação remota do índice.
