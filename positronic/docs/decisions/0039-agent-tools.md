@@ -73,3 +73,14 @@ saída truncada. Assim, saída não confiável de processos filhos não é inter
 como sequência de controle pelo terminal do operador. O teste dedicado fica em
 `packages/opencode/test/tool/shell.test.ts`; a alteração é registrada na família
 `agent-tools` do catálogo.
+
+
+## Extensão 0032 — 2026-11-08
+
+As tools `runtime_policy_get`, `runtime_policy_update` e
+`runtime_policy_operation` integram os registros legado e V2, usando a mesma
+fachada de autorização e o backend host da [ADR 0054](0054-oci-mcp-executor.md).
+Chamada durável, recurso explícito, assinatura do payload, revisão e recibo
+preservam escopo e recuperação. Nenhuma tool oferece path de policy ou edição
+arbitrária. O [plano ativo](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md)
+concentra resultados e limites de implantação.

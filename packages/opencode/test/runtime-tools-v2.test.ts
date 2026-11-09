@@ -52,14 +52,15 @@ const policy = Policy.make({
   projects: "/tmp/positronic-runtime-v2-policy-test",
   source: { home: "env", projects: "env" },
 })
-const runtime = RuntimeAccess.make(
-  policy.authorize,
-  () => Effect.succeed("/actual-project"),
-)
+const runtime = RuntimeAccess.make(policy.authorize, () => Effect.succeed("/actual-project"))
 const scheduleScopes: boolean[] = []
 const access = {
   ...runtime,
-  execute: (name: Parameters<typeof runtime.execute>[0], input: unknown, actor: Parameters<typeof runtime.execute>[2]) =>
+  execute: (
+    name: Parameters<typeof runtime.execute>[0],
+    input: unknown,
+    actor: Parameters<typeof runtime.execute>[2],
+  ) =>
     Effect.gen(function* () {
       scheduleScopes.push((yield* Effect.serviceOption(ScheduleAuthorization))._tag === "Some")
       return yield* runtime.execute(name, input, actor)
@@ -212,5 +213,29 @@ it.live("V2 runtime discovery honors session denies and explicit schedule grants
         }),
       )
     expect(sessionDenied.result.type).toBe("error")
+  }),
+)
+
+it.live("V2 policy reads use scoped permission assertions and report a missing authority explicitly", () =>
+  Effect.gen(function* () {
+    const registry = yield* ToolRegistry.Service
+    const materialized = yield* registry.materialize()
+    const result = yield* materialized.settle({
+      sessionID: session.id,
+      agent: AgentV2.ID.make("build"),
+      assistantMessageID: SessionMessage.ID.make("msg_policy"),
+      call: {
+        type: "tool-call",
+        name: "runtime_policy_get",
+        id: "call_policy",
+        input: { version: 1, family: "maintenance", scope: "project", project: "fixture", target: "canonical" },
+      },
+    })
+    expect(JSON.stringify(result)).toContain("policy-unavailable")
+    expect(
+      permissionCalls.some(
+        (call) => call.action === "runtime_policy_get" && call.resources.includes("fixture/maintenance/canonical"),
+      ),
+    ).toBe(true)
   }),
 )

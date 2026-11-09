@@ -1,8 +1,8 @@
 diff --git c/packages/opencode/src/cli/cmd/mcp.ts i/packages/opencode/src/cli/cmd/mcp.ts
-index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..68462ba769eca41336c99fd4df02393759b0d8bf 100644
+index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..bbcd49c55e67a3c2d58e456b25c737cd8c82e9ee 100644
 --- c/packages/opencode/src/cli/cmd/mcp.ts
 +++ i/packages/opencode/src/cli/cmd/mcp.ts
-@@ -20,6 +20,12 @@ import { Global } from "@opencode-ai/core/global"
+@@ -20,6 +20,13 @@ import { Global } from "@opencode-ai/core/global"
  import { modify, applyEdits } from "jsonc-parser"
  import { Filesystem } from "@/util/filesystem"
  import { Effect } from "effect"
@@ -11,11 +11,12 @@ index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..68462ba769eca41336c99fd4df023937
 +  PositronicMcpServerCommand,
 +  PositronicMcpMaintenanceCommand,
 +  PositronicMcpVcsCommand,
++  PositronicMcpPolicyCommand,
 +} from "./positronic-mcp-docker"
  
  function getAuthStatusIcon(status: MCP.AuthStatus): string {
    switch (status) {
-@@ -102,6 +108,10 @@ export const McpCommand = cmd({
+@@ -102,6 +109,11 @@ export const McpCommand = cmd({
        .command(McpAuthCommand)
        .command(McpLogoutCommand)
        .command(McpDebugCommand)
@@ -23,6 +24,7 @@ index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..68462ba769eca41336c99fd4df023937
 +      .command(PositronicMcpServerCommand)
 +      .command(PositronicMcpMaintenanceCommand)
 +      .command(PositronicMcpVcsCommand)
++      .command(PositronicMcpPolicyCommand)
        .demandCommand(),
    async handler() {},
  })
@@ -804,10 +806,16 @@ index 057754cd9ef879d18efb5934232eec079732d817..e0f9bb46e537bb883ec088f872564a08
  
  export * as Command from "."
 diff --git c/packages/opencode/src/index.ts i/packages/opencode/src/index.ts
-index 13540a73a36fcb27f591011d9147c60073055b45..b69b152f12f14f525a100a6c01547f4a12d82c97 100644
+index 13540a73a36fcb27f591011d9147c60073055b45..70a55727d7ed585900ba0a9ee68e80805b47a661 100644
 --- c/packages/opencode/src/index.ts
 +++ i/packages/opencode/src/index.ts
-@@ -26,9 +26,21 @@ import { WebCommand } from "./cli/cmd/web"
+@@ -1,3 +1,5 @@
++// Consume startup authority before plugins, prompts or subprocess tools can run.
++import "./positronic/runtime/policy-authority"
+ import yargs from "yargs"
+ import { hideBin } from "yargs/helpers"
+ import { RunCommand } from "./cli/cmd/run"
+@@ -26,9 +28,21 @@ import { WebCommand } from "./cli/cmd/web"
  import { PrCommand } from "./cli/cmd/pr"
  import { SessionCommand } from "./cli/cmd/session"
  import { DbCommand } from "./cli/cmd/db"
@@ -829,7 +837,7 @@ index 13540a73a36fcb27f591011d9147c60073055b45..b69b152f12f14f525a100a6c01547f4a
  
  const args = hideBin(process.argv)
  
-@@ -75,6 +87,11 @@ const cli = yargs(args)
+@@ -75,6 +89,11 @@ const cli = yargs(args)
      process.env.AGENT = "1"
      process.env.OPENCODE = "1"
      process.env.OPENCODE_PID = String(process.pid)
@@ -841,7 +849,7 @@ index 13540a73a36fcb27f591011d9147c60073055b45..b69b152f12f14f525a100a6c01547f4a
    })
    .usage("")
    .completion("completion", "generate shell completion script")
-@@ -100,6 +117,17 @@ const cli = yargs(args)
+@@ -100,6 +119,17 @@ const cli = yargs(args)
    .command(PrCommand)
    .command(SessionCommand)
    .command(PluginCommand)
@@ -859,7 +867,7 @@ index 13540a73a36fcb27f591011d9147c60073055b45..b69b152f12f14f525a100a6c01547f4a
    .command(DbCommand)
    .fail((msg, err) => {
      if (
-@@ -132,7 +160,9 @@ try {
+@@ -132,7 +162,9 @@ try {
      UI.error("Unexpected error" + EOL)
      process.stderr.write(errorMessage(e) + EOL)
    }

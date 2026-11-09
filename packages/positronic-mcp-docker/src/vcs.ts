@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, relative } from "node:path"
 import { Schema } from "effect"
 import { Paths } from "@positronic/projects"
 import { ProjectRegistry } from "./project-registry"
+import { Diagnostics } from "./diagnostics"
 
 export * as Vcs from "./vcs"
 
@@ -18,10 +19,14 @@ export type Publish = VcsSchema.Publish
 export const Selection = VcsSchema.Selection
 export const VcsError = VcsSchema.VcsError
 type Grant = typeof VcsSchema.Repository.Type
-type ProjectDiagnostic = { -readonly [Key in keyof typeof VcsSchema.ProjectDiagnostic.Type]: (typeof VcsSchema.ProjectDiagnostic.Type)[Key] }
+type ProjectDiagnostic = {
+  -readonly [Key in keyof typeof VcsSchema.ProjectDiagnostic.Type]: (typeof VcsSchema.ProjectDiagnostic.Type)[Key]
+}
 
 const Receipt = Schema.Struct({
   id: Schema.String,
+  operation: Schema.optional(Schema.Literals(["publish", "dry-run"])),
+  diagnostic: Schema.optional(Diagnostics.Detail),
   input: Publish,
   policySha256: Schema.String,
   actor: Schema.Struct({ bridge: Schema.String, uid: Schema.Number }),
@@ -93,7 +98,15 @@ export async function loadPolicy(
   const staticRepositories = input.repositories.map((repo) => {
     const selected = resolveAuthentication(repo.authentication, repo.remote, profiles)
     if (!selected) throw new VcsError("policy-denied")
-    return { ...repo, ...selected }
+    return decode(VcsSchema.Repository, {
+      checks: defaults?.checks,
+      timeoutMs: defaults?.timeoutMs,
+      maxBytes: defaults?.maxBytes,
+      maxFiles: defaults?.maxFiles,
+      maxCommits: defaults?.maxCommits,
+      ...repo,
+      ...selected,
+    })
   })
   const dynamic = defaults
     ? await Promise.all(
@@ -122,7 +135,9 @@ export async function loadPolicy(
             diagnostic.state = "no-git"
             return { diagnostic }
           }
-          const remote = await inspectGit(owner.projectRoot, ["config", "--local", "--get", "remote.origin.url"]).catch(() => undefined)
+          const remote = await inspectGit(owner.projectRoot, ["config", "--local", "--get", "remote.origin.url"]).catch(
+            () => undefined,
+          )
           if (!remote) {
             diagnostic.state = "no-remote"
             return { diagnostic }
@@ -175,6 +190,11 @@ export async function loadPolicy(
           if (objectFormat !== "sha1" && objectFormat !== "sha256") {
             return { diagnostic }
           }
+          const overrides = input.projectOverrides?.[owner.project]
+          const profile = overrides?.checksProfile
+          const checks =
+            profile === "none" ? { type: "none" as const } : profile ? input.checkProfiles?.[profile] : defaults.checks
+          if (!checks) throw new VcsError("policy-denied")
           diagnostic.state = "granted"
           return {
             diagnostic,
@@ -186,11 +206,11 @@ export async function loadPolicy(
               refs,
               objectFormat,
               ...selected,
-              checks: defaults.checks,
-              timeoutMs: defaults.timeoutMs,
-              maxBytes: defaults.maxBytes,
-              maxFiles: defaults.maxFiles,
-              maxCommits: defaults.maxCommits,
+              checks,
+              timeoutMs: overrides?.timeoutMs ?? defaults.timeoutMs,
+              maxBytes: overrides?.maxBytes ?? defaults.maxBytes,
+              maxFiles: overrides?.maxFiles ?? defaults.maxFiles,
+              maxCommits: overrides?.maxCommits ?? defaults.maxCommits,
             } satisfies Grant,
           }
         }),
@@ -353,7 +373,8 @@ export class Publisher {
     if (!this.jobs.has(id)) await this.current()
     const existing = this.jobs.get(id)
     if (existing) {
-      if (JSON.stringify(existing.input) !== JSON.stringify(input)) throw new VcsError("request-conflict")
+      if (existing.operation === "dry-run" || JSON.stringify(existing.input) !== JSON.stringify(input))
+        throw new VcsError("request-conflict")
       return this.status(id)
     }
     const grant = this.grant(input)
@@ -457,6 +478,7 @@ export class Publisher {
 
   private async reconcileJob(id: string) {
     const job = await this.status(id)
+    if (job.operation === "dry-run") throw new VcsError("invalid-request")
     if (!terminal(job)) throw new VcsError("capacity")
     if (
       (await readdir(join(this.policy.stateDirectory, id))).filter((name) =>
@@ -499,29 +521,93 @@ export class Publisher {
 
   async dryRun(raw: unknown) {
     const input = decode(Publish, raw)
+    const id = digest(JSON.stringify([input.project, input.repository, input.sessionID, input.requestId]))
+    const existing = this.jobs.get(id)
+    if (existing) {
+      if (existing.operation !== "dry-run" || JSON.stringify(existing.input) !== JSON.stringify(input))
+        throw new VcsError("request-conflict")
+      const receipt = await this.status(id)
+      if (receipt.code) throw new VcsError(receipt.code, receipt.diagnostic, true)
+      return {
+        valid: receipt.state === "succeeded",
+        input,
+        observedRemoteOid: receipt.observedBefore,
+        commits: receipt.commits,
+        checksSha256: receipt.checksSha256,
+        reservesRef: false,
+        id,
+        state: receipt.state,
+      }
+    }
     await this.current()
     const grant = this.grant(input)
-    if (this.busy) throw new VcsError("capacity")
+    if (
+      [input.expectedRemoteOid, input.targetOid].some(
+        (oid) => oid.length !== (grant.objectFormat === "sha1" ? 40 : 64) || /^0+$/.test(oid),
+      )
+    )
+      throw new VcsError("invalid-request")
+    if (this.busy || this.jobs.size >= this.policy.maxReceipts) throw new VcsError("capacity")
     this.busy = true
-    const directory = join(this.policy.stateDirectory, `dry-${crypto.randomUUID()}`)
+    const job: Receipt = {
+      id,
+      input,
+      operation: "dry-run",
+      policySha256: digest(JSON.stringify(grant)),
+      actor: { bridge: "authenticated-executor", uid: process.getuid!() },
+      createdAt: new Date().toISOString(),
+      state: "admitted",
+      commits: [],
+    }
+    this.jobs.set(id, job)
+    const admission = this.persist(job)
+    this.admissions.set(id, admission)
+    await admission.catch((cause) => {
+      this.closed = true
+      throw cause
+    })
+    this.admissions.delete(id)
+    const directory = join(this.policy.stateDirectory, id)
     const work = (async () => {
-      await mkdir(directory, { mode: 0o700 })
-      const observed = await this.remote(grant, input.ref, directory)
-      if (observed !== input.expectedRemoteOid) throw new VcsError("remote-ref-changed")
+      job.state = "validating"
+      await this.persist(job)
+      job.observedBefore = await this.remote(grant, input.ref, directory)
+      if (job.observedBefore !== input.expectedRemoteOid) throw new VcsError("remote-ref-changed")
       await this.requireReconciled(input)
       const frozen = await this.freeze(grant, input, directory)
-      return { valid: true, input, observedRemoteOid: observed, ...frozen, reservesRef: false }
+      job.commits = frozen.commits
+      job.checksSha256 = frozen.checksSha256
+      job.state = "succeeded"
     })()
-    return this.track(
-      work
-        .catch((cause) => {
-          throw cause instanceof VcsError ? cause : new VcsError("source-invalid")
-        })
-        .finally(async () => {
-          this.busy = false
-          await rm(directory, { recursive: true, force: true })
-        }),
-    )
+      .catch((cause) => {
+        job.state = "failed"
+        job.code = cause instanceof VcsError ? cause.code : "source-invalid"
+        job.diagnostic = cause instanceof VcsError ? cause.diagnostic : undefined
+      })
+      .then(async () => {
+        job.finishedAt = new Date().toISOString()
+        await this.finish(job)
+        if (job.code) throw new VcsError(job.code, job.diagnostic, true)
+        return {
+          valid: true,
+          input,
+          observedRemoteOid: job.observedBefore!,
+          commits: job.commits,
+          checksSha256: job.checksSha256!,
+          reservesRef: false,
+          id,
+          state: job.state,
+        }
+      })
+      .finally(async () => {
+        this.busy = false
+        await Promise.all(
+          ["source.git", "transport.git", "checks"].map((name) =>
+            rm(join(directory, name), { recursive: true, force: true }),
+          ),
+        )
+      })
+    return this.track(work)
   }
 
   private async execute(job: Receipt, grant: Grant) {
@@ -571,6 +657,7 @@ export class Publisher {
       job.state = "succeeded"
       job.observedAfter = await this.remote(grant, job.input.ref, directory).catch(() => undefined)
     })().catch((cause) => {
+      job.diagnostic = cause instanceof VcsError ? cause.diagnostic : undefined
       job.code =
         cause instanceof VcsError ? cause.code : job.state === "publishing" ? "result-uncertain" : "source-invalid"
       job.state =
@@ -588,193 +675,232 @@ export class Publisher {
   }
 
   private async freeze(grant: Grant, input: Publish, directory: string) {
-    await sourceRoot(grant.hostRoot)
-    const source = join(directory, "source.git")
-    await command(
-      ["/usr/bin/git", "init", "--bare", `--object-format=${grant.objectFormat}`, "--template=", source],
-      directory,
-      grant,
-    )
-    // Read files, never source Git configuration. Gitdir pointers, alternates, refs/replace and grafts are not imported.
-    await copyObjects(join(grant.hostRoot, ".git", "objects"), join(source, "objects"), grant)
-    await git(source, ["cat-file", "-e", `${input.targetOid}^{commit}`], directory, grant)
-    await git(source, ["fsck", "--strict", "--no-reflogs", "--no-dangling", input.targetOid], directory, grant)
-    const tree = (await git(source, ["ls-tree", "-r", "-l", "-z", input.targetOid], directory, grant))
-      .toString()
-      .split("\0")
-      .filter(Boolean)
-    if (
-      tree.length > grant.maxFiles ||
-      tree.reduce((size, entry) => size + Number(entry.match(/^\d+ \w+ [a-f0-9]+\s+(\d+)\t/)?.[1] ?? 0), 0) >
-        grant.maxBytes
-    )
-      throw new VcsError("capacity")
-    const ancestor = await run(
-      ["/usr/bin/git", "--git-dir=" + source, "merge-base", "--is-ancestor", input.expectedRemoteOid, input.targetOid],
-      directory,
-      grant,
-    )
-    if (ancestor.code !== 0) throw new VcsError(ancestor.code === 1 ? "non-fast-forward" : "source-invalid")
-    const commits = (
-      await git(source, ["rev-list", "--reverse", `${input.expectedRemoteOid}..${input.targetOid}`], directory, grant)
-    )
-      .toString()
-      .trim()
-      .split("\n")
-      .filter(Boolean)
-    if (commits.length > grant.maxCommits) throw new VcsError("capacity")
-    const pack = await git(
-      source,
-      ["pack-objects", "--stdout", "--revs"],
-      directory,
-      grant,
-      Buffer.from(`${input.targetOid}\n`),
-      grant.maxBytes,
-    )
-    const transport = join(directory, "transport.git")
-    await command(
-      ["/usr/bin/git", "init", "--bare", `--object-format=${grant.objectFormat}`, "--template=", transport],
-      directory,
-      grant,
-    )
-    await git(transport, ["index-pack", "--stdin", "--strict"], directory, grant, pack)
-    if (grant.checks.type === "none") {
-      // This host grant is only for projects without a pre-push hook. A newly added hook needs a hook grant.
-      const config = await run(
+    let stage: (typeof Diagnostics.Detail.Type)["reason"] = "root"
+    return (async () => {
+      await sourceRoot(grant.hostRoot)
+      const source = join(directory, "source.git")
+      await command(
+        ["/usr/bin/git", "init", "--bare", `--object-format=${grant.objectFormat}`, "--template=", source],
+        directory,
+        grant,
+      )
+      // Read files, never source Git configuration. Gitdir pointers, alternates, refs/replace and grafts are not imported.
+      stage = "objects"
+      await copyObjects(join(grant.hostRoot, ".git", "objects"), join(source, "objects"), grant)
+      stage = "commit"
+      await git(source, ["cat-file", "-e", `${input.targetOid}^{commit}`], directory, grant)
+      stage = "fsck"
+      await git(source, ["fsck", "--strict", "--no-reflogs", "--no-dangling", input.targetOid], directory, grant)
+      stage = "tree"
+      const tree = (await git(source, ["ls-tree", "-r", "-l", "-z", input.targetOid], directory, grant))
+        .toString()
+        .split("\0")
+        .filter(Boolean)
+      if (
+        tree.length > grant.maxFiles ||
+        tree.reduce((size, entry) => size + Number(entry.match(/^\d+ \w+ [a-f0-9]+\s+(\d+)\t/)?.[1] ?? 0), 0) >
+          grant.maxBytes
+      )
+        throw new VcsError("capacity")
+      stage = "ancestry"
+      const ancestor = await run(
         [
           "/usr/bin/git",
-          "config",
-          "--file",
-          join(grant.hostRoot, ".git/config"),
-          "--no-includes",
-          "--get-regexp",
-          "^(core\\.hooks[Pp]ath|include.*\\.path)$",
+          "--git-dir=" + source,
+          "merge-base",
+          "--is-ancestor",
+          input.expectedRemoteOid,
+          input.targetOid,
         ],
         directory,
         grant,
       )
-      if (config.code !== 1 || (await Bun.file(join(grant.hostRoot, ".git/hooks/pre-push")).exists()))
-        throw new VcsError("policy-denied")
+      if (ancestor.code !== 0) throw new VcsError(ancestor.code === 1 ? "non-fast-forward" : "source-invalid")
+      stage = "commits"
+      const commits = (
+        await git(source, ["rev-list", "--reverse", `${input.expectedRemoteOid}..${input.targetOid}`], directory, grant)
+      )
+        .toString()
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+      if (commits.length > grant.maxCommits) throw new VcsError("capacity")
+      stage = "pack"
+      const pack = await git(
+        source,
+        ["pack-objects", "--stdout", "--revs"],
+        directory,
+        grant,
+        Buffer.from(`${input.targetOid}\n`),
+        grant.maxBytes,
+      )
+      const transport = join(directory, "transport.git")
+      await command(
+        ["/usr/bin/git", "init", "--bare", `--object-format=${grant.objectFormat}`, "--template=", transport],
+        directory,
+        grant,
+      )
+      stage = "index"
+      await git(transport, ["index-pack", "--stdin", "--strict"], directory, grant, pack)
+      if (grant.checks.type === "none") {
+        // This host grant is only for projects without a pre-push hook. A newly added hook needs a hook grant.
+        const config = await run(
+          [
+            "/usr/bin/git",
+            "config",
+            "--file",
+            join(grant.hostRoot, ".git/config"),
+            "--no-includes",
+            "--get-regexp",
+            "^(core\\.hooks[Pp]ath|include.*\\.path)$",
+          ],
+          directory,
+          grant,
+        )
+        if (config.code !== 1 || (await Bun.file(join(grant.hostRoot, ".git/hooks/pre-push")).exists()))
+          throw new VcsError("policy-denied")
+        return {
+          commits,
+          checksSha256: digest(
+            JSON.stringify({
+              targetOid: input.targetOid,
+              grantSha256: digest(JSON.stringify(grant)),
+              checks: "no-project-hook",
+              validated: true,
+            }),
+          ),
+        }
+      }
+      stage = "sandbox-or-check-failed"
+      const profile = grant.checks
+      const checks = join(directory, "checks")
+      await command(
+        ["/usr/bin/git", "init", `--object-format=${grant.objectFormat}`, "--template=", checks],
+        directory,
+        grant,
+      )
+      await git(join(checks, ".git"), ["index-pack", "--stdin", "--strict"], directory, grant, pack)
+      await command(["/usr/bin/git", "-C", checks, "checkout", "--detach", input.targetOid], directory, grant)
+      const hook = join(checks, profile.hook)
+      const info = await lstat(hook).catch((cause: NodeJS.ErrnoException) => {
+        throw new VcsError("checks-failed", {
+          reason: cause.code === "ENOENT" ? "hook-missing" : "hook-invalid",
+          stage: "checks",
+          expectedPath: profile.hook,
+        })
+      })
+      if (!info.isFile() || !(info.mode & 0o111) || (await realpath(hook)) !== hook)
+        throw new VcsError("checks-failed", { reason: "hook-invalid", stage: "checks", expectedPath: profile.hook })
+      const hookSha256 = digest(await readFile(hook))
+      const dependencies: Awaited<ReturnType<typeof open>>[] = []
+      await (async () => {
+        for (const path of profile.dependencies) {
+          const actual = join(grant.hostRoot, path)
+          const handle = await open(actual, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+          dependencies.push(handle)
+          if ((await realpath(`/proc/self/fd/${handle.fd}`)) !== actual) throw new VcsError("checks-failed")
+        }
+      })().catch(async () => {
+        await Promise.all(dependencies.map((handle) => handle.close()))
+        throw new VcsError("checks-failed", { reason: "dependency-unavailable", stage: "checks" })
+      })
+      const bun = await open(profile.bun, constants.O_RDONLY | constants.O_NOFOLLOW).catch(async () => {
+        await Promise.all(dependencies.map((handle) => handle.close()))
+        throw new VcsError("checks-failed", { reason: "executable-unavailable", stage: "checks" })
+      })
+      if (!(await bun.stat()).isFile() || (await realpath(`/proc/self/fd/${bun.fd}`)) !== profile.bun) {
+        await Promise.all([...dependencies, bun].map((handle) => handle.close()))
+        throw new VcsError("checks-failed", { reason: "executable-unavailable", stage: "checks" })
+      }
+      const result = await run(
+        [
+          "/usr/bin/bwrap",
+          "--unshare-all",
+          "--die-with-parent",
+          "--new-session",
+          "--cap-drop",
+          "ALL",
+          "--ro-bind",
+          "/usr",
+          "/usr",
+          "--symlink",
+          "usr/bin",
+          "/bin",
+          "--symlink",
+          "usr/lib",
+          "/lib",
+          "--symlink",
+          "usr/lib",
+          "/lib64",
+          "--proc",
+          "/proc",
+          "--dev",
+          "/dev",
+          "--tmpfs",
+          "/tmp",
+          "--dir",
+          "/home/checks",
+          "--dir",
+          "/tools",
+          "--ro-bind-fd",
+          String(3 + dependencies.length),
+          "/tools/bun",
+          "--bind",
+          checks,
+          "/workspace",
+          ...profile.dependencies.flatMap((path, index) => [
+            "--ro-bind-fd",
+            String(3 + index),
+            join("/workspace", path),
+          ]),
+          "--chdir",
+          "/workspace",
+          "--clearenv",
+          "--setenv",
+          "HOME",
+          "/home/checks",
+          "--setenv",
+          "PATH",
+          "/tools:/usr/bin",
+          "--setenv",
+          "GIT_CONFIG_NOSYSTEM",
+          "1",
+          "--setenv",
+          "GIT_CONFIG_GLOBAL",
+          "/dev/null",
+          "--",
+          `/workspace/${profile.hook}`,
+          "policy",
+          grant.remote,
+        ],
+        directory,
+        grant,
+        Buffer.from(`${input.ref} ${input.targetOid} ${input.ref} ${input.expectedRemoteOid}\n`),
+        undefined,
+        {},
+        [...dependencies, bun].map((handle) => handle.fd),
+      ).finally(() => Promise.all([...dependencies, bun].map((handle) => handle.close())))
+      if (result.code !== 0 || result.timedOut || result.overflow)
+        throw new VcsError("checks-failed", {
+          reason: result.timedOut ? "timeout" : result.overflow ? "output-limit" : "sandbox-or-check-failed",
+          stage: "checks",
+          exitCode: result.code,
+        })
       return {
         commits,
         checksSha256: digest(
           JSON.stringify({
             targetOid: input.targetOid,
             grantSha256: digest(JSON.stringify(grant)),
-            checks: "no-project-hook",
-            validated: true,
+            hookSha256,
+            exitCode: result.code,
           }),
         ),
       }
-    }
-    const profile = grant.checks
-    const checks = join(directory, "checks")
-    await command(
-      ["/usr/bin/git", "init", `--object-format=${grant.objectFormat}`, "--template=", checks],
-      directory,
-      grant,
-    )
-    await git(join(checks, ".git"), ["index-pack", "--stdin", "--strict"], directory, grant, pack)
-    await command(["/usr/bin/git", "-C", checks, "checkout", "--detach", input.targetOid], directory, grant)
-    const hook = join(checks, profile.hook)
-    if ((await realpath(hook)) !== hook || !(await lstat(hook)).isFile()) throw new VcsError("checks-failed")
-    const hookSha256 = digest(await readFile(hook))
-    const dependencies: Awaited<ReturnType<typeof open>>[] = []
-    await (async () => {
-      for (const path of profile.dependencies) {
-        const actual = join(grant.hostRoot, path)
-        const handle = await open(actual, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
-        dependencies.push(handle)
-        if ((await realpath(`/proc/self/fd/${handle.fd}`)) !== actual) throw new VcsError("checks-failed")
-      }
-    })().catch(async () => {
-      await Promise.all(dependencies.map((handle) => handle.close()))
-      throw new VcsError("checks-failed")
+    })().catch((cause) => {
+      if (cause instanceof VcsError && cause.diagnostic) throw cause
+      throw new VcsError(cause instanceof VcsError ? cause.code : "source-invalid", { stage, reason: stage })
     })
-    const bun = await open(profile.bun, constants.O_RDONLY | constants.O_NOFOLLOW).catch(async () => {
-      await Promise.all(dependencies.map((handle) => handle.close()))
-      throw new VcsError("checks-failed")
-    })
-    if (!(await bun.stat()).isFile() || (await realpath(`/proc/self/fd/${bun.fd}`)) !== profile.bun) {
-      await Promise.all([...dependencies, bun].map((handle) => handle.close()))
-      throw new VcsError("checks-failed")
-    }
-    const result = await run(
-      [
-        "/usr/bin/bwrap",
-        "--unshare-all",
-        "--die-with-parent",
-        "--new-session",
-        "--cap-drop",
-        "ALL",
-        "--ro-bind",
-        "/usr",
-        "/usr",
-        "--symlink",
-        "usr/bin",
-        "/bin",
-        "--symlink",
-        "usr/lib",
-        "/lib",
-        "--symlink",
-        "usr/lib",
-        "/lib64",
-        "--proc",
-        "/proc",
-        "--dev",
-        "/dev",
-        "--tmpfs",
-        "/tmp",
-        "--dir",
-        "/home/checks",
-        "--dir",
-        "/tools",
-        "--ro-bind-fd",
-        String(3 + dependencies.length),
-        "/tools/bun",
-        "--bind",
-        checks,
-        "/workspace",
-        ...profile.dependencies.flatMap((path, index) => ["--ro-bind-fd", String(3 + index), join("/workspace", path)]),
-        "--chdir",
-        "/workspace",
-        "--clearenv",
-        "--setenv",
-        "HOME",
-        "/home/checks",
-        "--setenv",
-        "PATH",
-        "/tools:/usr/bin",
-        "--setenv",
-        "GIT_CONFIG_NOSYSTEM",
-        "1",
-        "--setenv",
-        "GIT_CONFIG_GLOBAL",
-        "/dev/null",
-        "--",
-        `/workspace/${profile.hook}`,
-        "policy",
-        grant.remote,
-      ],
-      directory,
-      grant,
-      Buffer.from(`${input.ref} ${input.targetOid} ${input.ref} ${input.expectedRemoteOid}\n`),
-      undefined,
-      {},
-      [...dependencies, bun].map((handle) => handle.fd),
-    ).finally(() => Promise.all([...dependencies, bun].map((handle) => handle.close())))
-    if (result.code !== 0 || result.timedOut || result.overflow) throw new VcsError("checks-failed")
-    return {
-      commits,
-      checksSha256: digest(
-        JSON.stringify({
-          targetOid: input.targetOid,
-          grantSha256: digest(JSON.stringify(grant)),
-          hookSha256,
-          exitCode: result.code,
-        }),
-      ),
-    }
   }
 
   private async transport(grant: Grant, ref: string, directory: string, args: string[]) {
@@ -867,7 +993,10 @@ export class Publisher {
     const event =
       JSON.stringify({
         ts: job.finishedAt,
-        capability: "experimental.positronic.mcp.vcs.publish",
+        capability:
+          job.operation === "dry-run"
+            ? "experimental.positronic.mcp.vcs.dry-run"
+            : "experimental.positronic.mcp.vcs.publish",
         id: job.id,
         receiptSha256,
         project: job.input.project,
@@ -946,6 +1075,37 @@ export class Publisher {
   }
 }
 
+/** Validate host-provisioned profiles without executing project code or contacting the remote. */
+export async function validateChecks(grant: Grant, directory: string) {
+  if (grant.checks.type === "none") {
+    const result = await run(
+      [
+        "/usr/bin/git",
+        "config",
+        "--file",
+        join(grant.hostRoot, ".git/config"),
+        "--no-includes",
+        "--get-regexp",
+        "^(core\\.hooks[Pp]ath|include.*\\.path)$",
+      ],
+      directory,
+      grant,
+    )
+    if (result.code !== 1 || (await Bun.file(join(grant.hostRoot, ".git/hooks/pre-push")).exists()))
+      throw new VcsError("policy-denied")
+    return
+  }
+  const executable = await lstat(grant.checks.bun)
+  if (!executable.isFile() || !(executable.mode & 0o111) || (await realpath(grant.checks.bun)) !== grant.checks.bun)
+    throw new VcsError("policy-denied")
+  for (const dependency of grant.checks.dependencies) {
+    const path = join(grant.hostRoot, dependency)
+    const info = await lstat(path)
+    if (!info.isDirectory() || info.isSymbolicLink() || (await realpath(path)) !== path)
+      throw new VcsError("policy-denied")
+  }
+}
+
 function validRelative(path: string) {
   return !isAbsolute(path) && !path.split("/").some((part) => part === ".." || part === "" || part === ".")
 }
@@ -987,7 +1147,7 @@ async function sourceRoot(root: string) {
   ])
     if (await Bun.file(join(root, name)).exists()) throw new VcsError("source-invalid")
 }
-function validatePolicy(policy: Policy, agentRoots: readonly string[]) {
+export function validatePolicy(policy: Policy, agentRoots: readonly string[]) {
   const roots = [...agentRoots, ...policy.repositories.map((repo) => repo.hostRoot)]
   if (
     !isAbsolute(policy.stateDirectory) ||

@@ -85,6 +85,7 @@ test("maintenance grants cannot store host authority in agent-owned HOME or proj
       agentRoot: "/projects/fixture",
       buildAvailable: true,
       scanGate: ["HIGH", "CRITICAL"],
+      effectiveRecipe: MaintenanceJobs.effectiveRecipe(f.policy.recipes[0]),
     },
   ])
 })
@@ -104,6 +105,7 @@ test("generic project recipes announce build and scan without an MCP server asso
       agentRoot: "/projects/fixture",
       buildAvailable: true,
       scanGate: ["HIGH", "CRITICAL"],
+      effectiveRecipe: MaintenanceJobs.effectiveRecipe(policy.recipes[0]),
     },
   ])
   await jobs.close()
@@ -158,10 +160,18 @@ test("registered project recipes refresh from the Projects registry without an M
   )
   expect(refreshed.recipes.every((recipe) => recipe.serverId === undefined)).toBe(true)
   await rm(join(secondRoot, "Dockerfile"))
-  expect((await jobs.capabilities()).recipes.find((recipe) => recipe.project === "registered-later"))
-    .toMatchObject({ buildAvailable: false })
-  await expect(jobs.submit({ project: "registered-later", recipe: "canonical", directory: "/workspace/Projects/registered-later", sessionID: "ses_fixture", requestId: "no-build" }))
-    .rejects.toMatchObject({ code: "policy-denied" })
+  expect((await jobs.capabilities()).recipes.find((recipe) => recipe.project === "registered-later")).toMatchObject({
+    buildAvailable: false,
+  })
+  await expect(
+    jobs.submit({
+      project: "registered-later",
+      recipe: "canonical",
+      directory: "/workspace/Projects/registered-later",
+      sessionID: "ses_fixture",
+      requestId: "no-build",
+    }),
+  ).rejects.toMatchObject({ code: "policy-denied" })
   await jobs.close()
 })
 
@@ -202,7 +212,11 @@ test("scan existing images requires an exact managed server or project associati
   const previousPath = process.env.PATH
   process.env.PATH = `${bin}:${previousPath}`
   try {
-    const scanOnly = await MaintenanceJobs.Maintenance.open({ ...f.policy, recipes: f.policy.recipes.map((recipe) => ({ ...recipe, buildAvailable: false })) }, f.managed, f.home)
+    const scanOnly = await MaintenanceJobs.Maintenance.open(
+      { ...f.policy, recipes: f.policy.recipes.map((recipe) => ({ ...recipe, buildAvailable: false })) },
+      f.managed,
+      f.home,
+    )
     await expect(
       f.jobs.scanExisting({
         project: "fixture",
@@ -251,10 +265,25 @@ test("scan existing images requires an exact managed server or project associati
       vulnerabilityDbUpdatedAt: "2026-11-07T06:54:25Z",
     })
     await restarted.close()
-    const history = await MaintenanceJobs.Maintenance.open({ ...f.policy, recipes: [] }, f.managed, f.home, async () => {
-      throw new Error("policy unavailable")
-    })
-    expect((await history.scanExisting({ project: "fixture", recipe: "canonical", imageId, sessionID: "ses_fixture", requestId })).id).toBe(job.id)
+    const history = await MaintenanceJobs.Maintenance.open(
+      { ...f.policy, recipes: [] },
+      f.managed,
+      f.home,
+      async () => {
+        throw new Error("policy unavailable")
+      },
+    )
+    expect(
+      (
+        await history.scanExisting({
+          project: "fixture",
+          recipe: "canonical",
+          imageId,
+          sessionID: "ses_fixture",
+          requestId,
+        })
+      ).id,
+    ).toBe(job.id)
     expect((await history.cancel(job.id)).state).toBe("succeeded")
     await history.close()
   } finally {
@@ -330,29 +359,39 @@ test("two generic projects build snapshots and retain failed scan evidence witho
   await using second = await fixture()
   const bin = join(first.directory, "bin")
   await mkdir(bin)
-  await writeFile(join(bin, "docker"), `#!/bin/sh
+  await writeFile(
+    join(bin, "docker"),
+    `#!/bin/sh
 if [ "$1" = info ]; then echo fixture-engine; exit 0; fi
 while [ "$#" -gt 0 ]; do
   if [ "$1" = --iidfile ]; then shift; printf '%s' 'sha256:${"d".repeat(64)}' > "$1"; exit 0; fi
   shift
 done
 exit 2
-`, { mode: 0o700 })
+`,
+    { mode: 0o700 },
+  )
   const scanner = join(bin, "trivy")
-  await writeFile(scanner, `#!/bin/sh
+  await writeFile(
+    scanner,
+    `#!/bin/sh
 if [ "$1" = --version ]; then echo 'Version: fixture'; exit 0; fi
 case "$*" in
   *'--format json'*) echo '{"Results":[]}' ;;
   *) echo '{"bomFormat":"CycloneDX"}' ;;
 esac
-`, { mode: 0o700 })
+`,
+    { mode: 0o700 },
+  )
   for (const source of [first.source, second.source]) {
     await writeFile(join(source, "Dockerfile"), "FROM scratch\n")
     await writeFile(join(source, ".dockerignore"), ".env\n")
   }
   const policy: MaintenanceJobs.Policy = {
     stateDirectory: join(first.directory, "multi"),
-    recipes: [first, second].flatMap((f, index) => f.policy.recipes.map(({ serverId: _, ...recipe }) => ({ ...recipe, project: `project-${index}` }))),
+    recipes: [first, second].flatMap((f, index) =>
+      f.policy.recipes.map(({ serverId: _, ...recipe }) => ({ ...recipe, project: `project-${index}` })),
+    ),
   }
   const jobs = await MaintenanceJobs.Maintenance.open(policy, first.managed, first.home)
   const previousPath = process.env.PATH
@@ -367,19 +406,46 @@ esac
   }
   try {
     for (const recipe of policy.recipes) {
-      const job = await jobs.submit({ project: recipe.project, recipe: recipe.id, directory: recipe.agentRoot, sessionID: "ses_build", requestId: "build" })
-      expect(await settled(job.id)).toMatchObject({ operation: "build", state: "succeeded", contextSha256: expect.any(String), imageId: `sha256:${"d".repeat(64)}` })
+      const job = await jobs.submit({
+        project: recipe.project,
+        recipe: recipe.id,
+        directory: recipe.agentRoot,
+        sessionID: "ses_build",
+        requestId: "build",
+      })
+      expect(await settled(job.id)).toMatchObject({
+        operation: "build",
+        state: "succeeded",
+        contextSha256: expect.any(String),
+        imageId: `sha256:${"d".repeat(64)}`,
+      })
       await expect(jobs.authorize(job.id)).rejects.toMatchObject({ code: "policy-denied" })
     }
-    await writeFile(scanner, `#!/bin/sh
+    await writeFile(
+      scanner,
+      `#!/bin/sh
 if [ "$1" = --version ]; then echo 'Version: fixture'; exit 0; fi
 case "$*" in
   *'--format json'*) echo '{"Results":[{"Vulnerabilities":[{"Severity":"HIGH"}]}]}'; exit 1 ;;
   *) echo '{"bomFormat":"CycloneDX"}' ;;
 esac
-`, { mode: 0o700 })
-    const scan = await jobs.scanExisting({ project: "project-0", recipe: "canonical", imageId: `sha256:${"d".repeat(64)}`, sessionID: "ses_build", requestId: "rescan" })
-    expect(await settled(scan.id)).toMatchObject({ operation: "scan", state: "failed", findings: 1, scanSha256: expect.any(String), sbomSha256: expect.any(String) })
+`,
+      { mode: 0o700 },
+    )
+    const scan = await jobs.scanExisting({
+      project: "project-0",
+      recipe: "canonical",
+      imageId: `sha256:${"d".repeat(64)}`,
+      sessionID: "ses_build",
+      requestId: "rescan",
+    })
+    expect(await settled(scan.id)).toMatchObject({
+      operation: "scan",
+      state: "failed",
+      findings: 1,
+      scanSha256: expect.any(String),
+      sbomSha256: expect.any(String),
+    })
   } finally {
     await jobs.close()
     if (previousPath === undefined) delete process.env.PATH
@@ -434,7 +500,13 @@ test("a changed recipe after snapshot blocks the first Engine effect", async () 
     return reads < 3 ? f.policy : { ...f.policy, recipes: [] }
   })
   try {
-    const job = await jobs.submit({ project: "fixture", recipe: "canonical", directory: "/projects/fixture", sessionID: "ses_fixture", requestId: "revoke" })
+    const job = await jobs.submit({
+      project: "fixture",
+      recipe: "canonical",
+      directory: "/projects/fixture",
+      sessionID: "ses_fixture",
+      requestId: "revoke",
+    })
     const deadline = Date.now() + 5000
     while (["queued", "running"].includes(jobs.status(job.id).state)) {
       if (Date.now() > deadline) throw new Error("revoked job did not settle")
@@ -445,4 +517,52 @@ test("a changed recipe after snapshot blocks the first Engine effect", async () 
   } finally {
     await jobs.close()
   }
+})
+
+test("build failure exposes safe segmented diagnosis and preserves recipe evidence after refresh/restart", async () => {
+  await using f = await fixture()
+  await writeFile(join(f.source, "Dockerfile"), "FROM scratch\n")
+  await writeFile(join(f.source, ".dockerignore"), ".env\n")
+  const bin = join(f.directory, "diagnostic-bin")
+  await mkdir(bin)
+  await writeFile(
+    join(bin, "docker"),
+    '#!/bin/sh\nif [ "$1" = info ]; then echo engine; exit 0; fi\nprintf "temporary failure in name resol" >&2\nprintf "ution SYNTHETIC_" >&2\nprintf "PRIVATE_TOKEN\\n" >&2\nexit 19\n',
+    { mode: 0o700 },
+  )
+  const previousPath = process.env.PATH
+  process.env.PATH = `${bin}:${previousPath}`
+  await (async () => {
+    const job = await f.jobs.submit({
+      project: "fixture",
+      recipe: "canonical",
+      sessionID: "ses_fixture",
+      requestId: "diagnostic",
+      directory: "/projects/fixture",
+    })
+    const deadline = Date.now() + 10000
+    while (["queued", "running"].includes(f.jobs.status(job.id).state) && Date.now() < deadline) await Bun.sleep(10)
+    const result = f.jobs.status(job.id)
+    expect(result).toMatchObject({
+      state: "failed",
+      phase: "build",
+      exitCode: 19,
+      diagnostic: { reason: "name-resolution-failed", stage: "build" },
+      effectiveRecipe: { network: "none" },
+    })
+    expect(JSON.stringify(result)).not.toContain("PRIVATE_TOKEN")
+    expect(await readFile(join(f.policy.stateDirectory, job.id, "receipt.json"), "utf8")).not.toContain("PRIVATE_TOKEN")
+    await f.jobs.close()
+    const changed = {
+      ...f.policy,
+      recipes: f.policy.recipes.map((recipe) => ({ ...recipe, network: "default" as const })),
+    }
+    const reopened = await MaintenanceJobs.Maintenance.open(changed, f.managed, f.home)
+    expect(reopened.status(job.id).effectiveRecipe?.network).toBe("none")
+    expect((await reopened.capabilities()).recipes[0].effectiveRecipe.network).toBe("default")
+    await reopened.close()
+  })().finally(() => {
+    if (previousPath === undefined) delete process.env.PATH
+    else process.env.PATH = previousPath
+  })
 })

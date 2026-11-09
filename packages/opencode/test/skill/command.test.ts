@@ -38,24 +38,23 @@ describe("skills and human commands", () => {
           [".claude/skills", "external-workflow"],
           [".agents/skills", "global-workflow"],
           [".agents/skills", "memory-navigation-workflow"],
+          [".agents/skills", "runtime-policy-management"],
           [".positronic/skills", "approved-workflow"],
           [".opencode/skills", "explicit-workflow"],
         ]
         for (const [root, name] of fixtures) {
           const content =
-            name === "memory-navigation-workflow"
+            name === "memory-navigation-workflow" || name === "runtime-policy-management"
               ? yield* Effect.promise(() =>
                   Bun.file(
                     path.resolve(
                       import.meta.dir,
-                      "../../../../positronic/share/templates/global-skills/memory-navigation-workflow/SKILL.md",
+                      `../../../../positronic/share/templates/global-skills/${name}/SKILL.md`,
                     ),
                   ).text(),
                 )
               : `---\nname: ${name}\ndescription: Workflow ${name}.\n---\n\nInstructions for ${name}.\n`
-          yield* Effect.promise(() =>
-            Bun.write(path.join(dir, root, name, "SKILL.md"), content),
-          )
+          yield* Effect.promise(() => Bun.write(path.join(dir, root, name, "SKILL.md"), content))
         }
 
         const skill = yield* Skill.Service
@@ -83,9 +82,12 @@ describe("skills and human commands", () => {
         for (const [, name] of fixtures) {
           expect(discovered.some((item) => item.name === name)).toBe(true)
           expect(available).toContain(`<name>${name}</name>`)
-          expect((yield* tool.execute({ name }, ctx)).output).toContain(
-            name === "memory-navigation-workflow" ? "# Navigate global agent memory" : `Instructions for ${name}.`,
-          )
+          const loaded = yield* tool.execute({ name }, ctx)
+          if (name === "runtime-policy-management") expect(loaded.metadata.name).toBe(name)
+          if (name !== "runtime-policy-management")
+            expect(loaded.output).toContain(
+              name === "memory-navigation-workflow" ? "# Navigate global agent memory" : `Instructions for ${name}.`,
+            )
           if (name === "explicit-workflow") continue
           expect(yield* command.get(name)).toBeUndefined()
           expect(commands.some((item) => item.name === name)).toBe(false)
@@ -109,10 +111,7 @@ describe("skills and human commands", () => {
         }
 
         const denied = yield* tool
-          .execute(
-            { name: "local-workflow" },
-            { ...ctx, ask: () => Effect.die(new Error("Permission denied")) },
-          )
+          .execute({ name: "local-workflow" }, { ...ctx, ask: () => Effect.die(new Error("Permission denied")) })
           .pipe(Effect.exit)
         expect(Exit.isFailure(denied)).toBe(true)
         expect(
@@ -137,3 +136,22 @@ describe("skills and human commands", () => {
     },
   )
 })
+
+it.instance("runtime policy guidance is discoverable from the supported project skill directory", () =>
+  Effect.gen(function* () {
+    const directory = (yield* TestInstance).directory
+    const template = yield* Effect.promise(() =>
+      Bun.file(
+        path.resolve(
+          import.meta.dir,
+          "../../../../positronic/share/templates/global-skills/runtime-policy-management/SKILL.md",
+        ),
+      ).text(),
+    )
+    const location = path.join(directory, ".positronic/skills/runtime-policy-management/SKILL.md")
+    yield* Effect.promise(() => Bun.write(location, template))
+    const skills = yield* Skill.Service
+    expect((yield* skills.require("runtime-policy-management")).location).toBe(location)
+    expect((yield* skills.available()).some((skill) => skill.name === "runtime-policy-management")).toBe(true)
+  }),
+)

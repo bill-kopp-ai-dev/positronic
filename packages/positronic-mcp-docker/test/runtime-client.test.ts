@@ -78,16 +78,17 @@ test("runtime discovery isolates domains, strips private fields, caches announce
     const first = await client("/project")
     expect(first.vcs.state).toBe("available")
     expect(first.images).toMatchObject({ state: "unavailable", code: "maintenance-unavailable" })
+    expect(first.policy).toMatchObject({ state: "unavailable", code: "policy-unavailable" })
     expect(JSON.stringify(first)).not.toContain("PRIVATE")
     await Promise.all([client("/project"), client("/project")])
-    expect(calls.length).toBe(2)
+    expect(calls.length).toBe(3)
     mode = "images"
     const refreshed = await client("/project", true)
     expect(refreshed.vcs).toMatchObject({ state: "unavailable", code: "vcs-unavailable" })
     expect(refreshed.images.state).toBe("available")
     expect(JSON.stringify(refreshed)).not.toContain("PRIVATE")
     await client("/other-project")
-    expect(calls.length).toBe(6)
+    expect(calls.length).toBe(9)
     mode = "old"
     expect((await client("/project", true)).vcs.state).toBe("incompatible")
     mode = "hang"

@@ -3,6 +3,10 @@ import { makeGlobalNode } from "@positronic/runtime/app-node"
 import { Policy } from "@positronic/policy-hierarchy"
 import { RuntimeClient } from "@positronic/mcp-docker/runtime-client"
 import { VcsSchema } from "@positronic/mcp-docker/vcs-schema"
+import { Diagnostics } from "@positronic/mcp-docker/diagnostics"
+import { RuntimePolicySchema } from "@positronic/mcp-docker/runtime-policy-schema"
+import { RuntimePolicyAuthorization } from "@positronic/mcp-docker/runtime-policy-authorization"
+import { RuntimePolicyAuthority } from "./policy-authority"
 import { Projects } from "@positronic/projects"
 import { ProjectRegistry } from "@positronic/mcp-docker/project-registry"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
@@ -29,11 +33,16 @@ export interface Actor {
 export class AccessError extends Schema.TaggedErrorClass<AccessError>()("RuntimeAccessError", {
   code: Schema.String,
   requestId: Schema.optional(Schema.String),
+  diagnostic: Schema.optional(Diagnostics.Detail),
+  admitted: Schema.optional(Schema.Boolean),
 }) {}
-const fail = (code: string, requestId?: string) => new AccessError({ code, requestId })
+const fail = (code: string, requestId?: string, diagnostic?: typeof Diagnostics.Detail.Type, admitted?: boolean) =>
+  new AccessError({ code, requestId, diagnostic, admitted })
 const JobID = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))
 const VcsReceipt = Schema.Struct({
   id: JobID,
+  operation: Schema.optional(Schema.Literals(["publish", "dry-run"])),
+  diagnostic: Schema.optional(Diagnostics.Detail),
   input: VcsSchema.Publish,
   state: Schema.Literals([
     "admitted",
@@ -56,11 +65,12 @@ const VcsReceipt = Schema.Struct({
 export function make(
   authorize: Policy.Interface["authorize"],
   projectDirectory: (project: string) => Effect.Effect<string | undefined>,
+  sign = RuntimePolicyAuthority.signer,
 ) {
   const discover = RuntimeClient.discovery()
   const directoryFor = (actor: Actor, target: string) =>
     Effect.gen(function* () {
-      if (target === "*") return actor.directory
+      if (target === "*" || /^defaults\/(?:maintenance|vcs)$/.test(target)) return actor.directory
       const [project] = target.split("/")
       // Permission scope is always the registered host project. OCI recipe roots
       // are execution inputs and may differ because of the deployment mapping.
@@ -74,7 +84,7 @@ export function make(
       return yield* authorize({
         permission,
         pattern,
-        projectPath: directory,
+        projectPath: /^defaults\/(?:maintenance|vcs)$/.test(target) ? undefined : directory,
         sessionID: actor.sessionID,
         ...(actor.callID ? { callID: actor.callID } : {}),
         inheritedRules: actor.rules,
@@ -100,7 +110,7 @@ export function make(
     { permission: name, pattern: target },
     ...(shell
       ? shell.map((pattern) => ({ permission: "bash", pattern }))
-      : name === "runtime_capabilities"
+      : name === "runtime_capabilities" || name.startsWith("runtime_policy_")
         ? []
         : [
             {
@@ -108,6 +118,9 @@ export function make(
               pattern: `positronic mcp ${name.startsWith("vcs_") ? "vcs" : "maintenance"} ${
                 action ??
                 {
+                  runtime_policy_get: "get",
+                  runtime_policy_update: "update",
+                  runtime_policy_operation: "status",
                   vcs_status: "status",
                   vcs_publish: "publish",
                   vcs_operation: "status",
@@ -133,8 +146,7 @@ export function make(
       )
       const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
       return states.includes("deny") ||
-        (schedule &&
-          states.some((state, index) => state === "ask" && entries[index]?.permission !== "bash"))
+        (schedule && states.some((state, index) => state === "ask" && entries[index]?.permission !== "bash"))
         ? ("deny" as const)
         : states.includes("ask")
           ? ("ask" as const)
@@ -169,13 +181,17 @@ export function make(
       const command = Schema.decodeUnknownOption(RuntimeContracts.Command)({ name: call.name, input: call.input })
       if (
         command._tag === "None" ||
-        (command.value.name !== "vcs_publish" && command.value.name !== "image_build" && command.value.name !== "image_scan")
+        (command.value.name !== "vcs_publish" &&
+          command.value.name !== "image_build" &&
+          command.value.name !== "image_scan")
       )
         return []
-      if (command.value.input.retryOf || (command.value.name === "vcs_publish" && command.value.input.dryRun)) return []
+      if (command.value.input.retryOf) return []
       return [{ ...call, command: command.value, requestId: RuntimeContracts.requestId(actor.sessionID, call) }]
     })
-  const targetOf = (command: Extract<RuntimeContracts.Command, { name: "vcs_publish" | "image_build" | "image_scan" }>) =>
+  const targetOf = (
+    command: Extract<RuntimeContracts.Command, { name: "vcs_publish" | "image_build" | "image_scan" }>,
+  ) =>
     command.name === "vcs_publish"
       ? `${command.input.project}/${command.input.repository}/${command.input.ref}`
       : `${command.input.project}/${command.input.recipe}`
@@ -194,27 +210,25 @@ export function make(
               ...state.vcs,
               grants: {
                 ...state.vcs.grants,
-                repositories: yield* Effect.forEach(
-                  repositories.slice(offset, offset + 24),
-                  (repo) =>
-                    Effect.gen(function* () {
-                      const refs = yield* Effect.forEach(repo.refs.slice(0, 24), (ref) =>
-                        Effect.gen(function* () {
-                          const target = `${repo.project}/${repo.repository}/${ref}`
-                          return {
-                            ref,
-                            status: yield* allowed(actor, "vcs_status", target),
-                            publish: yield* allowed(actor, "vcs_publish", target),
-                          }
-                        }),
-                      )
-                      return {
-                        project: repo.project,
-                        repository: repo.repository,
-                        refs,
-                        truncated: repo.refs.length > 24,
-                      }
-                    }),
+                repositories: yield* Effect.forEach(repositories.slice(offset, offset + 24), (repo) =>
+                  Effect.gen(function* () {
+                    const refs = yield* Effect.forEach(repo.refs.slice(0, 24), (ref) =>
+                      Effect.gen(function* () {
+                        const target = `${repo.project}/${repo.repository}/${ref}`
+                        return {
+                          ref,
+                          status: yield* allowed(actor, "vcs_status", target),
+                          publish: yield* allowed(actor, "vcs_publish", target),
+                        }
+                      }),
+                    )
+                    return {
+                      project: repo.project,
+                      repository: repo.repository,
+                      refs,
+                      truncated: repo.refs.length > 24,
+                    }
+                  }),
                 ),
                 offset,
                 truncated: offset + 24 < repositories.length,
@@ -227,19 +241,17 @@ export function make(
               ...state.images,
               grants: {
                 ...state.images.grants,
-                recipes: yield* Effect.forEach(
-                  recipes.slice(offset, offset + 24),
-                  (recipe) =>
-                    Effect.gen(function* () {
-                      const target = `${recipe.project}/${recipe.recipe}`
-                      return {
-                        ...recipe,
-                        build: yield* allowed(actor, "image_build", target),
-                        scan: yield* allowed(actor, "image_scan", target),
-                        authorize: yield* allowed(actor, "image_authorize", target),
-                        remove: yield* allowed(actor, "image_remove", target),
-                      }
-                    }),
+                recipes: yield* Effect.forEach(recipes.slice(offset, offset + 24), (recipe) =>
+                  Effect.gen(function* () {
+                    const target = `${recipe.project}/${recipe.recipe}`
+                    return {
+                      ...recipe,
+                      build: yield* allowed(actor, "image_build", target),
+                      scan: yield* allowed(actor, "image_scan", target),
+                      authorize: yield* allowed(actor, "image_authorize", target),
+                      remove: yield* allowed(actor, "image_remove", target),
+                    }
+                  }),
                 ),
                 offset,
                 truncated: offset + 24 < recipes.length,
@@ -285,6 +297,12 @@ export function make(
                       buildAvailable: recipe.buildAvailable,
                       buildIssue: recipe.buildIssue,
                       scanGate: recipe.scanGate,
+                      effectiveRecipe:
+                        images.state === "available"
+                          ? images.grants.recipes.find(
+                              (item) => item.project === recipe.project && item.recipe === recipe.recipe,
+                            )?.effectiveRecipe
+                          : undefined,
                     })),
                   }
                 : state.images,
@@ -295,7 +313,24 @@ export function make(
         vcs,
         images,
         ...(selectedProject ? { selectedProject } : {}),
-        requests: recent.filter((entry) => entry !== undefined),
+        policy: {
+          ...state.policy,
+          authorityConfigured: !!sign,
+          tools: ["runtime_policy_get", "runtime_policy_update", "runtime_policy_operation"],
+          note: "Host policy administration also requires a configured executor authority. Query get at the explicit scope; bridge credentials alone do not grant policy access.",
+        },
+        requests: [
+          ...recent.filter((entry) => entry !== undefined),
+          ...policyRequests(actor)
+            .slice(-20)
+            .map((entry) => ({
+              requestId: entry.requestId,
+              tool: entry.name,
+              target: RuntimePolicySchema.resource(entry.command.input),
+              responseRecorded: entry.completed,
+              next: "runtime_policy_operation",
+            })),
+        ],
         note: "Host grants are announcements, not proof of remote/Engine health. Credentials and Engine remain on host. Recover uncertain effects by requestId; never blindly resubmit.",
       }
     })
@@ -328,6 +363,89 @@ export function make(
       if (command.name === "runtime_capabilities") {
         yield* requirePermission(actor, name, "*")
         return yield* capabilities(actor, command.input.refresh, command.input.project, command.input.offset)
+      }
+      if (
+        command.name === "runtime_policy_get" ||
+        command.name === "runtime_policy_update" ||
+        command.name === "runtime_policy_operation"
+      ) {
+        const prior = policyRequests(actor)
+        const entry =
+          command.name === "runtime_policy_operation"
+            ? prior.find((entry) => entry.requestId === command.input.requestId)
+            : command.name === "runtime_policy_update" && command.input.retryOf
+              ? prior.find((entry) => entry.requestId === command.input.retryOf)
+              : undefined
+        if (
+          (command.name === "runtime_policy_operation" ||
+            (command.name === "runtime_policy_update" && command.input.retryOf)) &&
+          !entry
+        )
+          return yield* fail("request-not-found")
+        const selection = policySelection(
+          entry?.command.input ?? (command.input as typeof RuntimePolicySchema.Selection.Type),
+        )
+        const resource = RuntimePolicySchema.resource(selection)
+        yield* requirePermission(actor, name, resource)
+        if (!sign) return yield* fail("policy-unavailable")
+        if (command.name === "runtime_policy_get") {
+          const envelope = sign("get", selection, {
+            sessionID: actor.sessionID,
+            requestId: RuntimeContracts.hash([actor.sessionID, actor.messageID, actor.callID, selection]),
+            selection,
+          })
+          return yield* invoke("policy-get", [envelope], RuntimePolicySchema.View)
+        }
+        if (entry) {
+          if (
+            command.name === "runtime_policy_update" &&
+            RuntimePolicyAuthorization.canonical(policyPayload(command.input)) !==
+              RuntimePolicyAuthorization.canonical(policyPayload(entry.command.input))
+          )
+            return yield* fail("request-conflict", entry.requestId)
+          const input = { ...selection, requestId: entry.requestId }
+          return {
+            requestId: entry.requestId,
+            resubmitted: false,
+            result: yield* invoke(
+              "policy-status",
+              [sign("status", input, { sessionID: actor.sessionID, requestId: entry.requestId, selection })],
+              RuntimePolicySchema.Receipt,
+              entry.requestId,
+            ),
+          }
+        }
+        if (command.name !== "runtime_policy_update") return yield* fail("request-not-found")
+        const call = actor.calls?.find(
+          (call) => call.messageID === actor.messageID && call.callID === actor.callID && call.name === command.name,
+        )
+        if (!call) return yield* fail("durable-call-required")
+        const stored = Schema.decodeUnknownOption(RuntimeContracts.inputs.runtime_policy_update)(call.input)
+        if (
+          stored._tag === "None" ||
+          RuntimePolicyAuthorization.canonical(stored.value) !== RuntimePolicyAuthorization.canonical(command.input)
+        )
+          return yield* fail("request-conflict")
+        const requestId = RuntimeContracts.requestId(actor.sessionID, call)
+        const interrupted = prior.findLast(
+          (entry) =>
+            entry.requestId !== requestId &&
+            RuntimePolicySchema.resource(entry.command.input) === resource &&
+            !entry.completed,
+        )
+        if (interrupted) return yield* fail("inspect-prior-request", interrupted.requestId)
+        const payload = policyPayload(command.input)
+        const envelope = sign("update", payload, { sessionID: actor.sessionID, requestId, selection })
+        if (command.input.delivery === "cli")
+          return { requestId, submitted: false, envelope, expiresAt: envelope.authorization.expiresAt }
+        const result = yield* invoke("policy-update", [envelope], RuntimePolicySchema.Receipt, requestId)
+        // Invalidate the announcement cache after an applied configuration change.
+        if (result.state === "applied")
+          yield* Effect.tryPromise({
+            try: () => discover(actor.directory, true),
+            catch: () => fail("executor-unavailable", requestId),
+          }).pipe(Effect.ignore)
+        return { requestId, result }
       }
       const prior = requests(actor)
       if (command.name === "vcs_status") {
@@ -377,7 +495,10 @@ export function make(
           command.input.retryOf &&
           (!retry ||
             retry.command.name !== command.name ||
-            JSON.stringify(RuntimeContracts.payload(retry.command, directory)) !== JSON.stringify(payload))
+            JSON.stringify(RuntimeContracts.payload(retry.command, directory)) !== JSON.stringify(payload) ||
+            (command.name === "vcs_publish" &&
+              retry.command.name === "vcs_publish" &&
+              !!command.input.dryRun !== !!retry.command.input.dryRun))
         )
           return yield* fail("request-conflict", command.input.retryOf)
         const requestId = retry?.requestId ?? ownId
@@ -458,7 +579,10 @@ export function make(
       const entry = prior.find((entry) => entry.requestId === command.input.requestId)
       if (!entry || (command.name === "vcs_operation") !== (entry.command.name === "vcs_publish"))
         return yield* fail("request-not-found")
-      if ((command.name === "image_authorize" || command.name === "image_remove") && entry.command.name !== "image_build")
+      if (
+        (command.name === "image_authorize" || command.name === "image_remove") &&
+        entry.command.name !== "image_build"
+      )
         return yield* fail("request-not-found")
       const action =
         command.name === "vcs_operation" || command.name === "image_job"
@@ -517,6 +641,38 @@ export function make(
   return { capabilities, summary, execute }
 }
 
+function policySelection(input: typeof RuntimePolicySchema.Selection.Type) {
+  return {
+    version: 1 as const,
+    family: input.family,
+    scope: input.scope,
+    ...(input.project ? { project: input.project } : {}),
+    ...(input.target ? { target: input.target } : {}),
+  }
+}
+function policyPayload(input: typeof RuntimeContracts.inputs.runtime_policy_update.Type) {
+  return {
+    ...policySelection(input),
+    expectedRevision: input.expectedRevision,
+    set: input.set,
+    reset: input.reset,
+    ...(input.rollbackOf ? { rollbackOf: input.rollbackOf } : {}),
+  }
+}
+function policyRequests(actor: Actor) {
+  return (actor.calls ?? []).flatMap((call) => {
+    if (call.name !== "runtime_policy_update" || call.rejected) return []
+    const input = Schema.decodeUnknownOption(RuntimeContracts.inputs.runtime_policy_update)(call.input)
+    if (input._tag === "None" || input.value.retryOf) return []
+    return [
+      {
+        ...call,
+        command: { name: "runtime_policy_update" as const, input: input.value },
+        requestId: RuntimeContracts.requestId(actor.sessionID, call),
+      },
+    ]
+  })
+}
 function bridgeCall<A>(
   operation: string,
   args: readonly unknown[],
@@ -527,7 +683,22 @@ function bridgeCall<A>(
   return Effect.tryPromise({
     try: (interruption) =>
       RuntimeClient.call(operation, args, schema, signal ? AbortSignal.any([signal, interruption]) : interruption),
-    catch: (error) => fail(RuntimeClient.errorCode(error), requestId),
+    catch: (error) => {
+      const diagnostic =
+        error && typeof error === "object" && "diagnostic" in error
+          ? Schema.decodeUnknownOption(Diagnostics.Detail)(error.diagnostic)
+          : undefined
+      const code = RuntimeClient.errorCode(error)
+      return fail(
+        operation.startsWith("policy-") &&
+          ["operation-rejected-or-incompatible", "incompatible-response"].includes(code)
+          ? "policy-unavailable"
+          : code,
+        requestId,
+        diagnostic?._tag === "Some" ? diagnostic.value : undefined,
+        error && typeof error === "object" && "admitted" in error && error.admitted === true ? true : undefined,
+      )
+    },
   })
 }
 function quote(value: string) {
@@ -546,7 +717,7 @@ export interface Interface {
   readonly capabilities: ReturnType<typeof make>["capabilities"]
   readonly summary: ReturnType<typeof make>["summary"]
   /**
-   * Executes the nine native runtime tools over the existing authenticated host bridge, preserving session ownership and permissions.
+   * Executes the twelve native runtime tools including scoped policy administration over the existing authenticated host bridge, preserving session ownership and permissions.
    * @capability experimental.positronic.mcp.runtime.tools
    * @invoker agent
    * @input strict native tool input and server-owned invocation/history Actor

@@ -1,3 +1,5 @@
+// Consume startup authority before plugins, prompts or subprocess tools can run.
+import "./positronic/runtime/policy-authority"
 import yargs from "yargs"
 import { hideBin } from "yargs/helpers"
 import { RunCommand } from "./cli/cmd/run"

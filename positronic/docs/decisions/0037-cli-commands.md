@@ -76,3 +76,13 @@ declara que o commit, por si só, conectou o servidor.
 A [ADR 0053](./0053-trusted-vps-mcp-policy.md) registra as decisões aprovadas
 para VPS dedicada, identidade/lock, hardening e chamadas MCP. A execução, os
 checks e os limites de qualificação ficam no plano Stage-2 ativo.
+
+
+## Extensão 0032 — 2026-11-08
+
+A [ADR 0054](0054-oci-mcp-executor.md#diagnóstico-e-administração-pelo-agente--issue-0032-2026-11-08)
+registra as decisões de Bill para diagnóstico seguro, administração de policy
+via tools legado/V2, autorização verificável pelo host, CLI equivalente e skill
+orientadora. O backend único conserva escopo, CAS, recibos e recuperação;
+credencial comum da ponte não concede essa autoridade. Evidências e pendências
+operacionais ficam no [plano ativo](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).

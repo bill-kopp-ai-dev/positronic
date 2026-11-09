@@ -8,7 +8,7 @@ import { Project } from "@/project/project"
 import { Permission } from "@/permission"
 import { Tool } from "@/tool/tool"
 import { Truncate } from "@/tool/truncate"
-import { VcsPublishTool } from "@/tool/runtime"
+import { VcsPublishTool, RuntimePolicyUpdateTool } from "@/tool/runtime"
 import { RuntimeAccess } from "@/positronic/runtime/access"
 import { RuntimeContracts } from "@/positronic/runtime/contracts"
 import { testEffect } from "./lib/effect"
@@ -24,6 +24,7 @@ const sessionID = SessionID.make("ses_legacy"),
   messageID = MessageID.make("msg_legacy"),
   callID = "call_publish"
 const admission = { recorded: false }
+const selected: { name: string; input: unknown } = { name: "vcs_publish", input }
 const it = testEffect(
   Layer.mergeAll(
     Layer.mock(Session.Service, {
@@ -37,9 +38,9 @@ const it = testEffect(
               parts: [
                 {
                   type: "tool",
-                  tool: "vcs_publish",
+                  tool: selected.name,
                   callID,
-                  state: { status: "running", input: admission.recorded ? input : {} },
+                  state: { status: "running", input: admission.recorded ? selected.input : {} },
                 },
               ],
             },
@@ -56,7 +57,8 @@ const it = testEffect(
       execute: (_name, _input, actor) =>
         Effect.sync(() => {
           expect(admission.recorded).toBe(true)
-          expect(actor.calls?.[0].input).toEqual(input)
+          expect(actor.calls?.[0].input).toEqual(selected.input)
+          expect(actor.calls?.[0].name).toBe(selected.name)
           return {
             requestId: RuntimeContracts.requestId(sessionID, { messageID, callID }),
             result: {
@@ -72,6 +74,8 @@ const it = testEffect(
 )
 it.effect("legacy execution admits metadata/args before the stream's tool-call event or any bridge dispatch", () =>
   Effect.gen(function* () {
+    selected.name = "vcs_publish"
+    selected.input = input
     admission.recorded = false
     const definition = yield* Tool.init(yield* VcsPublishTool)
     const result = yield* definition.execute(input, {
@@ -85,6 +89,40 @@ it.effect("legacy execution admits metadata/args before the stream's tool-call e
       metadata: (value) =>
         Effect.sync(() => {
           expect(value.metadata?.runtimeRequestId).toBe(RuntimeContracts.requestId(sessionID, { messageID, callID }))
+          admission.recorded = true
+        }),
+    })
+    expect(result.metadata.runtimeRequestId).toBe(RuntimeContracts.requestId(sessionID, { messageID, callID }))
+  }),
+)
+
+it.effect("legacy policy update durably records the exact settings before dispatch", () =>
+  Effect.gen(function* () {
+    selected.name = "runtime_policy_update"
+    const settings = {
+      version: 1 as const,
+      family: "maintenance" as const,
+      scope: "project" as const,
+      project: "fixture",
+      target: "canonical",
+      expectedRevision: "a".repeat(64),
+      set: { network: "default" as const },
+      reset: [],
+    }
+    selected.input = settings
+    admission.recorded = false
+    const tool = yield* RuntimePolicyUpdateTool
+    const definition = yield* Tool.init(tool)
+    const result = yield* definition.execute(settings, {
+      sessionID,
+      messageID,
+      callID,
+      agent: "build",
+      abort: new AbortController().signal,
+      messages: [],
+      ask: () => Effect.void,
+      metadata: () =>
+        Effect.sync(() => {
           admission.recorded = true
         }),
     })

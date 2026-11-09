@@ -2,6 +2,8 @@ import { connect } from "node:net"
 import { readFile } from "node:fs/promises"
 import { Schema } from "effect"
 import { VcsSchema } from "./vcs-schema"
+import { RuntimePolicySchema } from "./runtime-policy-schema"
+import { Diagnostics } from "./diagnostics"
 
 export function enabled() {
   return !!process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
@@ -40,6 +42,8 @@ export async function request<T>(
         Schema.Struct({
           ok: Schema.Boolean,
           value: Schema.optional(Schema.Unknown),
+          diagnostic: Schema.optional(Diagnostics.Detail),
+          admitted: Schema.optional(Schema.Boolean),
           code: Schema.optional(
             Schema.Literals([
               "maintenance-unavailable",
@@ -51,14 +55,21 @@ export async function request<T>(
               "image-in-use",
               "engine-unavailable",
               ...VcsSchema.Codes,
+              ...RuntimePolicySchema.Codes,
             ]),
           ),
         }),
       )(json._tag === "Some" ? json.value : undefined)
       if (response._tag === "None" || !response.value.ok)
         return reject(
-          new Error(
-            `MCP executor: ${response._tag === "Some" ? (response.value.code ?? "operation-rejected-or-incompatible") : "invalid-response"}`,
+          Object.assign(
+            new Error(
+              `MCP executor: ${response._tag === "Some" ? (response.value.code ?? "operation-rejected-or-incompatible") : "invalid-response"}`,
+            ),
+            {
+              diagnostic: response._tag === "Some" ? response.value.diagnostic : undefined,
+              admitted: response._tag === "Some" ? response.value.admitted : undefined,
+            },
           ),
         )
       resolve(response.value.value as T)

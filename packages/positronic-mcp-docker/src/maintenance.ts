@@ -8,6 +8,9 @@ import { isDeepStrictEqual } from "node:util"
 import { Capsule, Paths } from "@positronic/projects"
 import { ManagedServers } from "./managed"
 import { ProjectRegistry } from "./project-registry"
+import { Diagnostics } from "./diagnostics"
+import { RuntimePolicySchema } from "./runtime-policy-schema"
+import { RuntimeImageSchema } from "./runtime-image-schema"
 
 const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))
 const Positive = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 3_600_000 }))
@@ -18,6 +21,7 @@ export const Recipe = Schema.Struct({
   // Management operations require a separately verified server association.
   serverId: Schema.optional(Name),
   associationHint: Schema.optional(Name),
+  projectConfigurationFields: Schema.optional(Schema.Array(Schema.Literals(["platform", "dockerfile", "context"]))),
   buildAvailable: Schema.optional(Schema.Boolean),
   buildIssue: Schema.optional(
     Schema.Literals([
@@ -41,12 +45,25 @@ export const Recipe = Schema.Struct({
   // An empty list explicitly means report-only; findings are still recorded.
   rejectSeverities: Schema.Array(Schema.Literals(["LOW", "MEDIUM", "HIGH", "CRITICAL"])),
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
+/** Safe projection: build argument values and host roots never cross the bridge. */
+export const EffectiveRecipe = RuntimeImageSchema.EffectiveRecipe
+export function effectiveRecipe(recipe: typeof Recipe.Type) {
+  const values = {
+    dockerfile: recipe.dockerfile,
+    context: recipe.context ?? ".",
+    platform: recipe.platform,
+    network: recipe.network,
+    timeoutMs: recipe.timeoutMs,
+    maxFiles: recipe.maxFiles,
+    maxBytes: recipe.maxBytes,
+    rejectSeverities: recipe.rejectSeverities,
+  }
+  return { ...values, recipeSha256: digest(JSON.stringify(values)) }
+}
 const RegisteredProjectDefaults = Schema.Struct({
   dockerfile: Schema.String,
   versionFile: Schema.optional(Schema.String),
-  projectRootTranslation: Schema.optional(
-    Schema.Struct({ hostRoot: Schema.String, agentRoot: Schema.String }),
-  ),
+  projectRootTranslation: Schema.optional(Schema.Struct({ hostRoot: Schema.String, agentRoot: Schema.String })),
   platform: Schema.Literals(["linux/amd64", "linux/arm64"]),
   buildArgs: Schema.Record(Schema.String, Schema.String),
   network: Schema.Literals(["default", "none"]),
@@ -58,8 +75,21 @@ const RegisteredProjectDefaults = Schema.Struct({
 export const Policy = Schema.Struct({
   stateDirectory: Schema.String,
   recipes: Schema.Array(Recipe),
+  projectOverrides: Schema.optional(Schema.Record(Name, RuntimePolicySchema.MaintenanceOverride)),
   registeredProjects: Schema.optional(RegisteredProjectDefaults),
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
+const RecipeInput = Schema.Struct({
+  ...Recipe.fields,
+  network: Schema.optional(Recipe.fields.network),
+  platform: Schema.optional(Recipe.fields.platform),
+  timeoutMs: Schema.optional(Recipe.fields.timeoutMs),
+  maxFiles: Schema.optional(Recipe.fields.maxFiles),
+  maxBytes: Schema.optional(Recipe.fields.maxBytes),
+  rejectSeverities: Schema.optional(Recipe.fields.rejectSeverities),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export const PolicyFile = Schema.Struct({ ...Policy.fields, recipes: Schema.Array(RecipeInput) }).annotate({
+  parseOptions: { onExcessProperty: "error" },
+})
 export type Policy = typeof Policy.Type
 export async function loadPolicy(file: string, home: string, projectsPaths?: Paths.PositronicPaths) {
   const info = await lstat(file)
@@ -71,7 +101,20 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
     (await realpath(file)) !== file
   )
     throw new MaintenanceError("policy-denied")
-  const policy = Schema.decodeUnknownSync(Policy)(JSON.parse(await readFile(file, "utf8")))
+  const input = Schema.decodeUnknownSync(PolicyFile)(JSON.parse(await readFile(file, "utf8")))
+  const policy = Schema.decodeUnknownSync(Policy)({
+    ...input,
+    recipes: input.recipes.map((recipe) => ({
+      ...Object.fromEntries(
+        Object.keys(RuntimePolicySchema.MaintenanceFields).flatMap((field) =>
+          input.registeredProjects && field in input.registeredProjects
+            ? [[field, input.registeredProjects[field as keyof typeof input.registeredProjects]]]
+            : [],
+        ),
+      ),
+      ...recipe,
+    })),
+  })
   if (
     !relative(home, file).startsWith("../") ||
     policy.recipes.some((recipe) => !relative(recipe.hostRoot, file).startsWith("../"))
@@ -99,13 +142,13 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
     throw new MaintenanceError("policy-denied")
   const recipes = await Promise.all(
     owners.map(async (owner) => {
-      if (relative(owner.projectRoot, file).startsWith("../") === false)
-        throw new MaintenanceError("policy-denied")
+      if (relative(owner.projectRoot, file).startsWith("../") === false) throw new MaintenanceError("policy-denied")
       if (policy.recipes.some((recipe) => recipe.hostRoot === owner.projectRoot)) return undefined
+      const overrides = policy.projectOverrides?.[owner.project]
       const operations = await readProjectOperations(owner.projectRoot)
       const dockerfile = operations?.image?.dockerfile ?? defaults.dockerfile
       const context = operations?.image?.context ?? "."
-      const platform = operations?.image?.platform ?? defaults.platform
+      const platform = operations?.image?.platform ?? overrides?.platform ?? defaults.platform
       const safeContext = await isProjectPath(owner.projectRoot, context, "directory")
       const safeDockerfile = await isProjectPath(owner.projectRoot, dockerfile, "file")
       const dockerfileInContext = relative(context, dockerfile)
@@ -122,8 +165,8 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
       return {
         project: owner.project,
         id: "canonical",
-        buildAvailable:
-          buildIssue === undefined,
+        projectConfigurationFields: Object.keys(operations?.image ?? {}) as ("platform" | "dockerfile" | "context")[],
+        buildAvailable: buildIssue === undefined,
         ...(buildIssue ? { buildIssue } : {}),
         hostRoot: owner.projectRoot,
         agentRoot: translation
@@ -135,21 +178,18 @@ export async function loadPolicy(file: string, home: string, projectsPaths?: Pat
         ...(defaults.versionFile ? { versionFile: defaults.versionFile } : {}),
         platform,
         buildArgs: defaults.buildArgs,
-        network: defaults.network,
-        timeoutMs: defaults.timeoutMs,
-        maxFiles: defaults.maxFiles,
-        maxBytes: defaults.maxBytes,
-        rejectSeverities: defaults.rejectSeverities,
+        network: overrides?.network ?? defaults.network,
+        timeoutMs: overrides?.timeoutMs ?? defaults.timeoutMs,
+        maxFiles: overrides?.maxFiles ?? defaults.maxFiles,
+        maxBytes: overrides?.maxBytes ?? defaults.maxBytes,
+        rejectSeverities: overrides?.rejectSeverities ?? defaults.rejectSeverities,
       } satisfies typeof Recipe.Type
     }),
   )
   const staticProjects = new Set(policy.recipes.map((recipe) => recipe.project))
   return Schema.decodeUnknownSync(Policy)({
     ...policy,
-    recipes: [
-      ...policy.recipes,
-      ...recipes.filter((recipe) => recipe && !staticProjects.has(recipe.project)),
-    ],
+    recipes: [...policy.recipes, ...recipes.filter((recipe) => recipe && !staticProjects.has(recipe.project))],
   })
 }
 
@@ -192,7 +232,7 @@ async function isProjectPath(projectRoot: string, path: string, kind: "file" | "
   return !rel.startsWith("..") && !isAbsolute(rel)
 }
 
-async function validatePolicy(policy: Policy, home: string) {
+export async function validatePolicy(policy: Policy, home: string) {
   const canonicalHome = await realpath(home)
   if (
     !isAbsolute(policy.stateDirectory) ||
@@ -266,6 +306,8 @@ interface Job {
   finishedAt?: string
   code?: string
   exitCode?: number
+  diagnostic?: typeof Diagnostics.Detail.Type
+  effectiveRecipe?: typeof EffectiveRecipe.Type
   commit?: string
   dirty?: boolean
   contextSha256?: string
@@ -281,7 +323,7 @@ interface Job {
   vulnerabilityDbDownloadedAt?: string
   gate?: readonly ("LOW" | "MEDIUM" | "HIGH" | "CRITICAL")[]
   findings?: number
-  events: { phase: string; at: string; exitCode?: number }[]
+  events: { phase: string; at: string; exitCode?: number; diagnostic?: typeof Diagnostics.Detail.Type }[]
 }
 const Phase = Schema.Literals([
   "admitted",
@@ -320,6 +362,8 @@ const Receipt = Schema.Struct({
     ]),
   ),
   exitCode: Schema.optional(Schema.Number),
+  diagnostic: Schema.optional(Diagnostics.Detail),
+  effectiveRecipe: Schema.optional(EffectiveRecipe),
   commit: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/))),
   dirty: Schema.optional(Schema.Boolean),
   contextSha256: Schema.optional(ID),
@@ -336,7 +380,12 @@ const Receipt = Schema.Struct({
   gate: Schema.optional(Recipe.fields.rejectSeverities),
   findings: Schema.optional(Schema.Number),
   events: Schema.Array(
-    Schema.Struct({ phase: Phase, at: Schema.String, exitCode: Schema.optional(Schema.Number) }),
+    Schema.Struct({
+      phase: Phase,
+      at: Schema.String,
+      exitCode: Schema.optional(Schema.Number),
+      diagnostic: Schema.optional(Diagnostics.Detail),
+    }),
   ).check(Schema.isMaxLength(32)),
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
 
@@ -406,6 +455,7 @@ export class Maintenance {
         buildAvailable: item.buildAvailable !== false,
         ...(item.buildIssue ? { buildIssue: item.buildIssue } : {}),
         scanGate: item.rejectSeverities.length ? item.rejectSeverities : "report-only",
+        effectiveRecipe: effectiveRecipe(item),
       })),
     }
   }
@@ -492,8 +542,9 @@ export class Maintenance {
   }
 
   private view(job: Job) {
+    const { recipeSha256, ...safe } = job
     return {
-      ...job,
+      ...safe,
       operation: job.operation ?? "build",
       input: { project: job.input.project, recipe: job.input.recipe, sessionID: job.input.sessionID },
       events: job.events.slice(-64),
@@ -534,6 +585,7 @@ export class Maintenance {
       operation: "build",
       projectKey: Paths.projectKeyForPath(recipe.hostRoot),
       recipeSha256: digest(JSON.stringify(recipe)),
+      effectiveRecipe: effectiveRecipe(recipe),
       state: "queued",
       phase: "admitted",
       createdAt: new Date().toISOString(),
@@ -574,10 +626,16 @@ export class Maintenance {
     }
     await this.current()
     const recipe = this.policy.recipes.find((item) => item.project === input.project && item.id === input.recipe)
-    if (!recipe || (input.directory && input.directory !== recipe.agentRoot)) throw new MaintenanceError("policy-denied")
+    if (!recipe || (input.directory && input.directory !== recipe.agentRoot))
+      throw new MaintenanceError("policy-denied")
     if (!(await this.scanAllowed(input.project, input.imageId, recipe))) throw new MaintenanceError("policy-denied")
     const jobInput = { ...input, directory: recipe.agentRoot }
-    if (this.closed || this.active || [...this.jobs.values()].some((job) => job.state === "queued") || this.jobs.size >= 128)
+    if (
+      this.closed ||
+      this.active ||
+      [...this.jobs.values()].some((job) => job.state === "queued") ||
+      this.jobs.size >= 128
+    )
       throw new MaintenanceError("capacity")
     const job: Job = {
       id,
@@ -585,6 +643,7 @@ export class Maintenance {
       operation: "scan",
       projectKey: Paths.projectKeyForPath(recipe.hostRoot),
       recipeSha256: digest(JSON.stringify(recipe)),
+      effectiveRecipe: effectiveRecipe(recipe),
       state: "queued",
       phase: "admitted",
       createdAt: new Date().toISOString(),
@@ -598,7 +657,12 @@ export class Maintenance {
       .then(() => this.execute(job))
       .catch(async (cause) => {
         job.state = this.active?.cancelled ? "cancelled" : "failed"
-        job.code = cause instanceof MaintenanceError ? cause.code : job.phase === "engine" ? "engine-unavailable" : "phase-failed"
+        job.code =
+          cause instanceof MaintenanceError
+            ? cause.code
+            : job.phase === "engine"
+              ? "engine-unavailable"
+              : "phase-failed"
         job.finishedAt = new Date().toISOString()
         this.active = undefined
         await this.persist(job)
@@ -642,7 +706,10 @@ export class Maintenance {
       detached: true,
     })
     this.active!.child = child
+    let timedOut = false
+    let spawnFailed = false
     const timer = setTimeout(() => {
+      timedOut = true
       if (child.pid) process.kill(-child.pid, "SIGKILL")
     }, recipe.timeoutMs)
     const chunks: Buffer[] = []
@@ -655,16 +722,41 @@ export class Maintenance {
       }
       if (artifact) chunks.push(chunk)
     })
-    child.stderr!.resume()
+    const diagnostic = Diagnostics.capture()
+    child.stderr!.on("data", (chunk: Buffer) => diagnostic.write(chunk))
     const code = await new Promise<number>((resolve) => {
-      child.once("error", () => resolve(127))
+      child.once("error", () => {
+        spawnFailed = true
+        resolve(127)
+      })
       child.once("close", (code) => resolve(code ?? 137))
     }).finally(() => clearTimeout(timer))
     if (artifact) await writeFile(artifact, Buffer.concat(chunks), { mode: 0o600 })
     job.exitCode = code
-    job.events.push({ phase: job.phase, at: new Date().toISOString(), exitCode: code })
+    const detail = diagnostic.finish(
+      job.phase,
+      code,
+      this.active?.cancelled
+        ? "cancelled"
+        : timedOut
+          ? "timeout"
+          : size > 64 * 1024 * 1024
+            ? "output-limit"
+            : spawnFailed
+              ? "tool-unavailable"
+              : undefined,
+    )
+    if (!acceptedExitCodes.includes(code) || timedOut || size > 64 * 1024 * 1024 || this.active?.cancelled)
+      job.diagnostic = detail
+    job.events.push({
+      phase: job.phase,
+      at: new Date().toISOString(),
+      exitCode: code,
+      ...(job.diagnostic === detail ? { diagnostic: detail } : {}),
+    })
     await this.persist(job)
-    if (!acceptedExitCodes.includes(code) || size > 64 * 1024 * 1024 || this.active?.cancelled) throw new Error("phase-failed")
+    if (!acceptedExitCodes.includes(code) || timedOut || size > 64 * 1024 * 1024 || this.active?.cancelled)
+      throw new Error("phase-failed")
   }
 
   private async git(root: string, args: string[]) {
@@ -720,11 +812,7 @@ export class Maintenance {
     const format = (await this.git(recipe.hostRoot, ["rev-parse", "--show-object-format"])).trim()
     if (!["sha1", "sha256"].includes(format)) throw new MaintenanceError("context-invalid")
     const scopedName = (name: string) =>
-      contextPath === "."
-        ? name
-        : name.startsWith(`${contextPath}/`)
-          ? name.slice(contextPath.length + 1)
-          : undefined
+      contextPath === "." ? name : name.startsWith(`${contextPath}/`) ? name.slice(contextPath.length + 1) : undefined
     const tree = new Map(
       (await this.git(recipe.hostRoot, ["ls-tree", "-r", "-z", "HEAD"]))
         .split("\0")
@@ -744,17 +832,22 @@ export class Maintenance {
           .split("\0")
           .filter(Boolean),
       ),
-    ].flatMap((source) => {
-      const path = scopedName(source)
-      return path ? [{ source, path }] : []
-    }).sort((left, right) => left.path.localeCompare(right.path))
+    ]
+      .flatMap((source) => {
+        const path = scopedName(source)
+        return path ? [{ source, path }] : []
+      })
+      .sort((left, right) => left.path.localeCompare(right.path))
     if (names.length > recipe.maxFiles) throw new MaintenanceError("context-invalid")
     const manifest: { path: string; sha256: string; size: number }[] = []
     let bytes = 0
     for (const name of names) {
       const sourceName = name.source
       const relativeName = name.path
-      if (isAbsolute(relativeName) || relativeName.split("/").some((part) => part === ".." || part === "." || part === ".git"))
+      if (
+        isAbsolute(relativeName) ||
+        relativeName.split("/").some((part) => part === ".." || part === "." || part === ".git")
+      )
         throw new MaintenanceError("context-invalid")
       // Fail closed on private inputs, irrespective of Dockerfile COPY patterns.
       if (
@@ -949,10 +1042,19 @@ export class Maintenance {
     const recipe = this.grant(job)
     const serverId = recipe.serverId
     if (!serverId) throw new MaintenanceError("policy-denied")
-    if (!(await this.managed.registry()).servers.some((server) =>
-      server.id === serverId && server.source.type === "local-image" &&
-      (server.scope === "global" || server.allowedProjects.some((project) =>
-        project.projectKey === Paths.projectKeyForPath(recipe.hostRoot) && project.projectRoot === recipe.hostRoot))))
+    if (
+      !(await this.managed.registry()).servers.some(
+        (server) =>
+          server.id === serverId &&
+          server.source.type === "local-image" &&
+          (server.scope === "global" ||
+            server.allowedProjects.some(
+              (project) =>
+                project.projectKey === Paths.projectKeyForPath(recipe.hostRoot) &&
+                project.projectRoot === recipe.hostRoot,
+            )),
+      )
+    )
       throw new MaintenanceError("policy-denied")
     const registry = await this.managed.localImageAuthorizations()
     await this.managed.authorizeLocalImage(job.imageId, registry.revision)

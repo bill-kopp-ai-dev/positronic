@@ -24,7 +24,11 @@ function define<S extends Schema.Decoder<object>>(name: RuntimeContracts.Name, p
         execute: (input: Schema.Schema.Type<S>, ctx: Tool.Context) =>
           Effect.gen(function* () {
             const requestId =
-              ctx.callID && (name === "vcs_publish" || name === "image_build" || name === "image_scan")
+              ctx.callID &&
+              (name === "vcs_publish" ||
+                name === "image_build" ||
+                name === "image_scan" ||
+                name === "runtime_policy_update")
                 ? RuntimeContracts.requestId(ctx.sessionID, { messageID: ctx.messageID, callID: ctx.callID })
                 : undefined
             // The AI SDK can start execution before the legacy stream consumes tool-call.
@@ -45,8 +49,10 @@ function define<S extends Schema.Decoder<object>>(name: RuntimeContracts.Name, p
                         input: part.state.input,
                         completed: part.state.status === "completed",
                         rejected:
-                          (part.state.status === "error" && RuntimeContracts.safeFailure(part.state.error)) ||
-                          (part.state.status === "completed" && RuntimeContracts.safeFailure(part.state.output)),
+                          (part.state.status === "error" &&
+                            RuntimeContracts.safeFailure(part.state.error, part.tool)) ||
+                          (part.state.status === "completed" &&
+                            RuntimeContracts.safeFailure(part.state.output, part.tool)),
                       },
                     ],
               ),
@@ -74,6 +80,13 @@ function define<S extends Schema.Decoder<object>>(name: RuntimeContracts.Name, p
                         ...(ctx.callID ? { tool: { messageID: ctx.messageID, callID: ctx.callID } } : {}),
                       })
                       .pipe(
+                        Effect.provideService(
+                          Permission.AuthorizationScope,
+                          permission.startsWith("runtime_policy_") &&
+                            patterns.every((pattern) => /^defaults\/(?:maintenance|vcs)$/.test(pattern))
+                            ? "global"
+                            : "location",
+                        ),
                         Effect.provideService(InstanceRef, {
                           directory,
                           worktree: project.sandbox,
@@ -88,6 +101,8 @@ function define<S extends Schema.Decoder<object>>(name: RuntimeContracts.Name, p
                   Effect.succeed({
                     code: error.code,
                     requestId: error.requestId,
+                    diagnostic: error.diagnostic,
+                    admitted: error.admitted,
                     next: "Inspect runtime_capabilities and prior request; do not blindly resubmit.",
                   }),
                 ),
@@ -111,3 +126,12 @@ export const ImageScanTool = define("image_scan", RuntimeContracts.inputs.image_
 export const ImageJobTool = define("image_job", RuntimeContracts.inputs.image_job)
 export const ImageAuthorizeTool = define("image_authorize", RuntimeContracts.inputs.image_authorize)
 export const ImageRemoveTool = define("image_remove", RuntimeContracts.inputs.image_remove)
+
+export const RuntimePolicyGetTool = define("runtime_policy_get", RuntimeContracts.inputs.runtime_policy_get)
+
+export const RuntimePolicyUpdateTool = define("runtime_policy_update", RuntimeContracts.inputs.runtime_policy_update)
+
+export const RuntimePolicyOperationTool = define(
+  "runtime_policy_operation",
+  RuntimeContracts.inputs.runtime_policy_operation,
+)

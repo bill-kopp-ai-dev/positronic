@@ -113,7 +113,7 @@ yield* runtime.capabilities(actor, true)
 
 ## `experimental.positronic.mcp.runtime.tools`
 
-Executes the nine native runtime tools over the existing authenticated host bridge, preserving session ownership and permissions.
+Executes the twelve native runtime tools including scoped policy administration over the existing authenticated host bridge, preserving session ownership and permissions.
 
 - **Quem invoca:** `agent`
 - **Schema de input:** `strict native tool input and server-owned invocation/history Actor`
@@ -145,3 +145,14 @@ recibos duráveis imutáveis. Status observa o remoto; retries e reconciliação
 não repetem efeitos incertos. SSH fica no host. A implementação é opt-in e
 D1 foi aprovada com FF obrigatório; a qualificação está no [plano 0031](../plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md);
 a presença da API não afirma implantação. Contrato em ADR 0054.
+
+### Diagnóstico e policy do executor (0032)
+
+Tools `runtime_policy_get`, `runtime_policy_update` e `runtime_policy_operation`
+e CLI `positronic mcp policy` compartilham o backend host. Autorização Ed25519
+vincula decisão do servidor ao escopo e payload; token da ponte não concede
+escrita. Revisão, backup, recibo e recarga protegem concorrência e recuperação.
+A skill `runtime-policy-management` orienta o uso e preserva personalizações.
+Diagnóstico de stderr publica somente classificações constantes; jobs exibem
+snapshot seguro da receita e VCS mantém dry-runs consultáveis após restart.
+Configuração da autoridade, limites e implantação na ADR 0054 e no [plano 0032](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).

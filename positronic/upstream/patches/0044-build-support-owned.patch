@@ -818,6 +818,319 @@ index 0000000000000000000000000000000000000000..352fdaa08c5f69a9f4f8e3c8468a2586
 +await import("../../src/cli/tui/worker")
 +
 +postMessage(JSON.stringify({ type: "rpc.event", event: "ready", data: null }))
+diff --git c/packages/opencode/test/runtime-policy-authority.test.ts i/packages/opencode/test/runtime-policy-authority.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..67cc53c95aad3c8fbe618fc4ab2d5d82b896d032
+--- /dev/null
++++ i/packages/opencode/test/runtime-policy-authority.test.ts
+@@ -0,0 +1,92 @@
++import { expect, test } from "bun:test"
++import { generateKeyPairSync } from "node:crypto"
++import { mkdtemp, rm, writeFile } from "node:fs/promises"
++import { join, resolve } from "node:path"
++import { tmpdir } from "node:os"
++import { RuntimePolicyAuthorization } from "@positronic/mcp-docker/runtime-policy-authorization"
++import { RuntimePolicySchema } from "@positronic/mcp-docker/runtime-policy-schema"
++
++for (const stdin of [false, true])
++  test(`trusted launcher consumes signing authority before tools start (stdin=${stdin})`, async () => {
++    const directory = await mkdtemp(join(tmpdir(), "policy-authority-"))
++    const keys = generateKeyPairSync("ed25519")
++    const file = join(directory, "authority.pem")
++    await writeFile(file, keys.privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 })
++    const module = resolve(import.meta.dir, "../src/positronic/runtime/policy-authority.ts")
++    const launcher = resolve(import.meta.dir, "../../../positronic/scripts/positronic-policy-authority-launch.py")
++    const selection = {
++      version: 1 as const,
++      family: "maintenance" as const,
++      scope: "project" as const,
++      project: "fixture",
++      target: "canonical",
++    }
++    const childCode = `import { RuntimePolicyAuthority } from ${JSON.stringify(module)}; console.log(JSON.stringify({ unavailable: !RuntimePolicyAuthority.signer, input: await Bun.stdin.text() }));`
++    const code = `import { RuntimePolicyAuthority } from ${JSON.stringify(module)};
++    const selection = ${JSON.stringify(selection)};
++    const envelope = RuntimePolicyAuthority.signer("get", selection, { sessionID:"ses_fixture", requestId:"a".repeat(64), selection });
++    const child = Bun.spawn([process.execPath, "-e", ${JSON.stringify(childCode)}], {stdin:"pipe", stdout:"pipe"});
++    child.stdin.write("tool-input"); child.stdin.end();
++    const output = await new Response(child.stdout).text(); await child.exited;
++    console.log(JSON.stringify({envelope, child:output.trim(), removed:!process.env.POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD}));`
++    await (async () => {
++      const child = Bun.spawn(
++        ["python3", launcher, "--key", file, ...(stdin ? ["--stdin"] : []), "--", process.execPath, "-e", code],
++        { stdout: "pipe", stderr: "pipe" },
++      )
++      const [out, err, status] = await Promise.all([
++        new Response(child.stdout).text(),
++        new Response(child.stderr).text(),
++        child.exited,
++      ])
++      expect({ status, err }).toEqual({ status: 0, err: "" })
++      const result = JSON.parse(out)
++      expect(JSON.parse(result.child)).toEqual({ unavailable: true, input: "tool-input" })
++      expect(result.removed).toBe(true)
++      expect(
++        RuntimePolicyAuthorization.check(keys.publicKey, "get", result.envelope, RuntimePolicySchema.Selection).input,
++      ).toEqual(selection)
++      expect(out).not.toContain("PRIVATE KEY")
++    })().finally(() => rm(directory, { recursive: true, force: true }))
++  })
++
++test("framed OCI startup authority accepts segmented delivery without waiting for stdin EOF", async () => {
++  const keys = generateKeyPairSync("ed25519")
++  const module = resolve(import.meta.dir, "../src/positronic/runtime/policy-authority.ts")
++  const code = `import { RuntimePolicyAuthority } from ${JSON.stringify(module)}; console.log(!!RuntimePolicyAuthority.signer)`
++  const key = Buffer.from(keys.privateKey.export({ type: "pkcs8", format: "pem" }))
++  const frame = Buffer.alloc(4)
++  frame.writeUInt32BE(key.length)
++  const child = Bun.spawn(
++    [
++      "/bin/sh",
++      "-c",
++      'export POSITRONIC_RUNTIME_POLICY_AUTHORITY_PID=$$; exec "$@"',
++      "authority-test",
++      process.execPath,
++      "-e",
++      code,
++    ],
++    {
++      env: { ...process.env, POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD: "0" },
++      stdin: "pipe",
++      stdout: "pipe",
++      stderr: "pipe",
++      timeout: 5000,
++    },
++  )
++  child.stdin.write(frame)
++  await child.stdin.flush()
++  // Actual segmented transport, not a readiness sleep: payload must be read after the independent header.
++  await Bun.sleep(40)
++  child.stdin.write(key)
++  await child.stdin.flush()
++  const [out, err, status] = await Promise.all([
++    new Response(child.stdout).text(),
++    new Response(child.stderr).text(),
++    child.exited,
++  ])
++  child.stdin.end()
++  key.fill(0)
++  expect({ status, err, out: out.trim() }).toEqual({ status: 0, err: "", out: "true" })
++})
+diff --git c/packages/opencode/test/runtime-policy-tools.test.ts i/packages/opencode/test/runtime-policy-tools.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f11adf501e9935021486620851d3338d1badb346
+--- /dev/null
++++ i/packages/opencode/test/runtime-policy-tools.test.ts
+@@ -0,0 +1,209 @@
++import { expect, test } from "bun:test"
++import { Effect, Schema } from "effect"
++import { generateKeyPairSync } from "node:crypto"
++import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
++import { join } from "node:path"
++import { tmpdir } from "node:os"
++import { startExecutor } from "@positronic/mcp-docker/executor"
++import { RuntimePolicySchema } from "@positronic/mcp-docker/runtime-policy-schema"
++import { RuntimePolicyAuthorization } from "@positronic/mcp-docker/runtime-policy-authorization"
++import { RuntimeClient } from "@positronic/mcp-docker/runtime-client"
++import { MaintenanceJobs } from "@positronic/mcp-docker/maintenance"
++import { RuntimeAccess } from "../src/positronic/runtime/access"
++import { RuntimeContracts } from "../src/positronic/runtime/contracts"
++import { ScheduleAuthorization } from "../src/schedule/authorization-context"
++
++test("native policy calls authorize durable scoped payloads, share CLI envelopes and recover lost responses", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "native-runtime-policy-"))
++  const home = join(directory, "home")
++  await mkdir(home)
++  const file = join(directory, "maintenance.json")
++  const policy: MaintenanceJobs.Policy = {
++    stateDirectory: join(directory, "jobs"),
++    recipes: [
++      {
++        project: "notes",
++        id: "canonical",
++        hostRoot: join(directory, "source"),
++        agentRoot: "/workspace/notes",
++        dockerfile: "Dockerfile",
++        platform: "linux/amd64",
++        network: "none",
++        timeoutMs: 1000,
++        maxFiles: 100,
++        maxBytes: 100000,
++        rejectSeverities: ["HIGH"],
++        buildArgs: {},
++      },
++    ],
++  }
++  await writeFile(file, JSON.stringify(policy), { mode: 0o600 })
++  const keys = generateKeyPairSync("ed25519")
++  const socket = join(directory, "executor.sock")
++  const tokenFile = join(directory, "token")
++  const token = crypto.randomUUID()
++  await writeFile(tokenFile, token, { mode: 0o600 })
++  const executor = await startExecutor({
++    socket,
++    token,
++    commands: [],
++    paths: { home, projects: directory, source: { home: "env", projects: "env" } },
++    maintenance: policy,
++    maintenanceRefresh: () => MaintenanceJobs.loadPolicy(file, home),
++    policyAdministration: { directory: join(directory, "admin"), publicKey: keys.publicKey, maintenanceFile: file },
++  })
++  const oldSocket = process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
++  const oldToken = process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE
++  process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = socket
++  process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = tokenFile
++  const decisions: { permission: string; pattern: string; projectPath?: string }[] = []
++  const asks: string[] = []
++  const runtime = RuntimeAccess.make(
++    (input) =>
++      Effect.sync(() => {
++        decisions.push(input)
++        return { action: "allow", scope: "session", trust: "full" } as const
++      }),
++    (project) => Effect.succeed(project === "notes" ? join(directory, "source") : undefined),
++    (action, input, context) => RuntimePolicyAuthorization.issue(keys.privateKey, action, input, context),
++  )
++  const calls: RuntimeContracts.Call[] = []
++  const actor: RuntimeAccess.Actor = {
++    sessionID: "ses_policy",
++    directory: home,
++    rules: [],
++    calls,
++    ask: (permission) =>
++      Effect.sync(() => {
++        asks.push(permission)
++      }),
++  }
++  const selection = {
++    version: 1 as const,
++    family: "maintenance" as const,
++    scope: "project" as const,
++    project: "notes",
++    target: "canonical",
++  }
++  const run = (name: RuntimeContracts.Name, input: unknown) => Effect.runPromise(runtime.execute(name, input, actor))
++  const admit = (input: unknown) => {
++    const call = {
++      messageID: `msg_${calls.length}`,
++      callID: `call_${calls.length}`,
++      name: "runtime_policy_update",
++      input,
++      completed: false,
++    }
++    calls.push(call)
++    actor.messageID = call.messageID
++    actor.callID = call.callID
++    return RuntimeContracts.requestId(actor.sessionID, call)
++  }
++  await (async () => {
++    const before = Schema.decodeUnknownSync(RuntimePolicySchema.View)(await run("runtime_policy_get", selection))
++    const input = { ...selection, expectedRevision: before.persistedRevision, set: { network: "default" }, reset: [] }
++    await expect(run("runtime_policy_update", input)).rejects.toMatchObject({ code: "durable-call-required" })
++    const requestId = admit(input)
++    expect(await run("runtime_policy_update", input)).toMatchObject({ requestId, result: { state: "applied" } })
++    expect(decisions.at(-1)).toMatchObject({
++      permission: "runtime_policy_update",
++      pattern: "notes/maintenance/canonical",
++      projectPath: join(directory, "source"),
++    })
++    expect(asks.filter((permission) => permission === "runtime_policy_update")).toHaveLength(2)
++    // Simulate losing the first response: the durable call remains running.
++    expect(await run("runtime_policy_operation", { requestId })).toMatchObject({
++      requestId,
++      resubmitted: false,
++      result: { state: "applied" },
++    })
++    const discovered = await Effect.runPromise(runtime.capabilities(actor, true))
++    expect(discovered.requests.some((entry) => entry.requestId === requestId)).toBe(true)
++    const current = Schema.decodeUnknownSync(RuntimePolicySchema.View)(await run("runtime_policy_get", selection))
++    expect(current.values.network).toBe("default")
++    calls[0].completed = true
++    const cliInput = {
++      ...input,
++      expectedRevision: current.persistedRevision,
++      set: { network: "none" },
++      delivery: "cli",
++    }
++    const cliId = admit(cliInput)
++    const prepared = (await run("runtime_policy_update", cliInput)) as {
++      envelope: typeof RuntimePolicySchema.Envelope.Type
++      submitted: boolean
++    }
++    expect(prepared.submitted).toBe(false)
++    const cli = await RuntimeClient.call("policy-update", [prepared.envelope], RuntimePolicySchema.Receipt)
++    expect(cli).toMatchObject({ requestId: cliId, state: "applied" })
++    const bytes = await readFile(file)
++    expect(await RuntimeClient.call("policy-update", [prepared.envelope], RuntimePolicySchema.Receipt)).toEqual(cli)
++    expect(await readFile(file)).toEqual(bytes)
++    const forged = { ...prepared.envelope, input: { ...(prepared.envelope.input as object), scope: "defaults" } }
++    await expect(RuntimeClient.call("policy-update", [forged], RuntimePolicySchema.Receipt)).rejects.toThrow(
++      "policy-denied",
++    )
++    await expect(
++      Effect.runPromise(
++        runtime.execute("runtime_policy_operation", { requestId }, { ...actor, sessionID: "ses_other", calls: [] }),
++      ),
++    ).rejects.toMatchObject({ code: "request-not-found" })
++    const denied = RuntimeAccess.make(
++      () => Effect.succeed({ action: "deny", scope: "session", trust: "full" }),
++      () => Effect.succeed(home),
++    )
++    await expect(Effect.runPromise(denied.execute("runtime_policy_get", selection, actor))).rejects.toMatchObject({
++      code: "permission-denied",
++    })
++    const missing = RuntimeAccess.make(
++      () => Effect.succeed({ action: "allow", scope: "session", trust: "full" }),
++      () => Effect.succeed(home),
++    )
++    await expect(Effect.runPromise(missing.execute("runtime_policy_get", selection, actor))).rejects.toMatchObject({
++      code: "policy-unavailable",
++    })
++    // Global configuration evaluates global policy rather than inheriting a project's path.
++    await expect(
++      run("runtime_policy_get", { version: 1, family: "maintenance", scope: "defaults" }),
++    ).resolves.toMatchObject({ selection: { scope: "defaults" } })
++    expect(decisions.at(-1)?.projectPath).toBeUndefined()
++    const namedDefaults = RuntimeAccess.make(
++      (input) =>
++        Effect.sync(() => {
++          decisions.push(input)
++          return { action: "allow", scope: "session", trust: "full" } as const
++        }),
++      () => Effect.succeed("/project-named-defaults"),
++    )
++    await expect(
++      Effect.runPromise(namedDefaults.execute("runtime_policy_get", { ...selection, project: "defaults" }, actor)),
++    ).rejects.toMatchObject({ code: "policy-unavailable" })
++    expect(decisions.at(-1)?.projectPath).toBe("/project-named-defaults")
++    const state = { hadAuthorizedTool: false, blocked: undefined }
++    const scheduled = RuntimeAccess.make(
++      () => Effect.succeed({ action: "ask", scope: "schedule", trust: "full" }),
++      () => Effect.succeed(home),
++    )
++    const deniedSchedule = scheduled
++      .execute("runtime_policy_get", selection, actor)
++      .pipe(Effect.provideService(ScheduleAuthorization, { scheduleID: "schedule", runID: "run", grants: [], state }))
++    await expect(Effect.runPromise(deniedSchedule)).rejects.toMatchObject({ code: "permission-denied" })
++  })().finally(async () => {
++    if (oldSocket === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
++    else process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = oldSocket
++    if (oldToken === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE
++    else process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = oldToken
++    await executor.close()
++    await rm(directory, { recursive: true, force: true })
++  })
++}, 30000)
++
++test("policy capacity before admission can be corrected without hiding admitted VCS dry-runs", () => {
++  const error = JSON.stringify({ code: "capacity" })
++  expect(RuntimeContracts.safeFailure(error, "runtime_policy_update")).toBe(true)
++  expect(RuntimeContracts.safeFailure(error, "vcs_publish")).toBe(false)
++  expect(RuntimeContracts.safeFailure(error)).toBe(false)
++  expect(RuntimeContracts.safeFailure(JSON.stringify({ code: "policy-denied", admitted: true }), "vcs_publish")).toBe(
++    false,
++  )
++})
 diff --git c/patches/@electron%2Fasar@3.4.1.patch i/patches/@electron%2Fasar@3.4.1.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..a79970d4d7c71431551a53d0e75319c4f24d9b3d
@@ -1626,10 +1939,10 @@ index 0000000000000000000000000000000000000000..afbf13ecfd63aad3b3d8b0ea11767b1f
 +   function next (er) {
 diff --git c/scripts/generate-capabilities-docs.ts i/scripts/generate-capabilities-docs.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1512233e3c28d412178e8b1d1d1ed2b1b223b82c
+index 0000000000000000000000000000000000000000..f473ce69b018b97a33d2d2f91c760031b689fd26
 --- /dev/null
 +++ i/scripts/generate-capabilities-docs.ts
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,358 @@
 +import { join, relative, resolve } from "node:path"
 +
 +type Capability = {
@@ -1659,7 +1972,8 @@ index 0000000000000000000000000000000000000000..1512233e3c28d412178e8b1d1d1ed2b1
 +    owner: "@positronic/journal",
 +    title: "Project journal capabilities",
 +    // Preserve the existing Navigator guidance through generation.
-+    appendix: "\n\n### Apresentação do Navigator (UX, 2026-10-16)\n\nO `/journal-navigator` apresenta conteúdo Markdown somente leitura antes dos\nmetadados, com abas Content (`[`), Activity (`]`), Technical (`i`) e OKF (`o`).\nO filtro `Needs review` corresponde a `Pending Review`; a frase MOVE conserva\no destino canônico. `Ctrl+U` limpa a busca; Enter/Esc ao sair da edição a mantêm.\nFormulários usam Tab/Shift+Tab para foco e setas para valores. Layout adaptável,\ncontagens da consulta e saúde estruturada preservam autorização, paginação,\nCAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.\nVer [guia de operação e keymap](../JOURNAL_MAINTENANCE.md#journal-navigator) e\n[evidências de UX](../plans/closed/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).\n\n\n### Qualidade limitada e erros (0026/0027)\n\nAppend/update retornam `contentAssessment` opcional (compatível com registros\nantigos): `no-signal|review-required`, regra `journal-quality-v1`, campos\n`body|description` e `factualVerification=not-assessed`. Suspeitas geram revisão\n`unsupported/pending` atômica e bloqueiam projeção. Um update não resolve\nrevisões automaticamente. Erros das tools mostram reason/código conhecido e\norientação, sem payload/token. Handles são copiados literalmente; retries\npreservam o payload. Ver plano de remediação 0026–0028 para evidências.\n",
++    appendix:
++      "\n\n### Apresentação do Navigator (UX, 2026-10-16)\n\nO `/journal-navigator` apresenta conteúdo Markdown somente leitura antes dos\nmetadados, com abas Content (`[`), Activity (`]`), Technical (`i`) e OKF (`o`).\nO filtro `Needs review` corresponde a `Pending Review`; a frase MOVE conserva\no destino canônico. `Ctrl+U` limpa a busca; Enter/Esc ao sair da edição a mantêm.\nFormulários usam Tab/Shift+Tab para foco e setas para valores. Layout adaptável,\ncontagens da consulta e saúde estruturada preservam autorização, paginação,\nCAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.\nVer [guia de operação e keymap](../JOURNAL_MAINTENANCE.md#journal-navigator) e\n[evidências de UX](../plans/closed/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).\n\n\n### Qualidade limitada e erros (0026/0027)\n\nAppend/update retornam `contentAssessment` opcional (compatível com registros\nantigos): `no-signal|review-required`, regra `journal-quality-v1`, campos\n`body|description` e `factualVerification=not-assessed`. Suspeitas geram revisão\n`unsupported/pending` atômica e bloqueiam projeção. Um update não resolve\nrevisões automaticamente. Erros das tools mostram reason/código conhecido e\norientação, sem payload/token. Handles são copiados literalmente; retries\npreservam o payload. Ver plano de remediação 0026–0028 para evidências.\n",
 +    namespace: "experimental.positronic.project.journal",
 +    runtimeStatus:
 +      "Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADRs 0023–0027. JournalAccess owns authenticated actor/session/target/policy resolution; transport inputs never supply principals or runtime delegations. Content append/update and factual synthesis require agent authority. Dream append and maintenance actions use bounded server-created delegations. The durable Memory bridge and publication/retraction barrier preserve source identity and current authorization. J-15 provides reversible lifecycle/archive/restore and compaction; semantic synthesis still requires review. J-16 coordinates due tasks on the existing Heartbeat, validates budgets and measures administrator-only disk coverage; Journal quota remains 16 MiB/bundle and 64 MiB total, while Memory/shared SQLite are observed separately. Physical purge/generation collection is disabled pending operational retention policy. G2 and production activation remain gated; no real HOME is converted automatically.",
@@ -1678,12 +1992,16 @@ index 0000000000000000000000000000000000000000..1512233e3c28d412178e8b1d1d1ed2b1
 +  },
 +  {
 +    file: "packages/positronic-heartbeat/src/service.ts",
-+    companions: ["packages/opencode/src/positronic/journal/dream-journal.ts", "packages/opencode/src/positronic/journal/maintenance-runtime.ts"],
++    companions: [
++      "packages/opencode/src/positronic/journal/dream-journal.ts",
++      "packages/opencode/src/positronic/journal/maintenance-runtime.ts",
++    ],
 +    slug: "heartbeat",
 +    owner: "@positronic/heartbeat",
 +    title: "Global heartbeat capabilities",
 +    namespace: "experimental.positronic.heartbeat",
-+    runtimeStatus: "One global Heartbeat definition/session per HOME. The opt-in journalize-dream task runs within that dispatcher, with explicit source-session delegation, durable completion reservations/claims/checkpoints and idempotent Journal append. Local operator CLI configures the task; public HTTP Heartbeat set/pause/resume semantics are unchanged. Dream remains independently opt-in. J-16 adds disabled-by-default daily maintenance and weekly compaction review on the same admitted Heartbeat, per-source durable dry-runs/reports, action-scoped operator delegations and effective-cadence status. Compaction proposals remain pending-agent; retention preserves originals and Memory usage is observed separately from enforced Journal quota (ADR 0027).",
++    runtimeStatus:
++      "One global Heartbeat definition/session per HOME. The opt-in journalize-dream task runs within that dispatcher, with explicit source-session delegation, durable completion reservations/claims/checkpoints and idempotent Journal append. Local operator CLI configures the task; public HTTP Heartbeat set/pause/resume semantics are unchanged. Dream remains independently opt-in. J-16 adds disabled-by-default daily maintenance and weekly compaction review on the same admitted Heartbeat, per-source durable dry-runs/reports, action-scoped operator delegations and effective-cadence status. Compaction proposals remain pending-agent; retention preserves originals and Memory usage is observed separately from enforced Journal quota (ADR 0027).",
 +  },
 +  {
 +    file: "packages/positronic-policy-hierarchy/src/service.ts",
@@ -1698,8 +2016,9 @@ index 0000000000000000000000000000000000000000..1512233e3c28d412178e8b1d1d1ed2b1
 +    owner: "@positronic/mcp-docker",
 +    title: "Positronic MCP capabilities",
 +    runtimeStatus:
-+      "The product server composes MCP discovery and execution through the canonical Session V2 registry, including durable error content. Automated regressions cover Location and Global/Local isolation, schema validation, permissions and revocation, lifecycle, cancellation, deadlines and durable continuation using real MCP fixtures and a simulated provider. The managed fixture substitutes image inspection and OCI launch; it does not qualify a container image. Required MCP tasks are refused. See [Stage-2 §31](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04) and [ADR 0042](../decisions/0042-mcp-skills.md). A real MiniMax-M2.5 Session V2 called the qualified Calendar image through managed stdio, persisted its status result and continued with that result; this qualifies khan_get_status only. FastMCP boolean result-envelope annotations are supported without relaxing unknown-keyword rejection. OCI execution can delegate to the authenticated Unix host executor with an external command policy, keeping the Engine socket outside the agent; the companion reconciles enabled contexts without a TUI. See [ADR 0054](../decisions/0054-oci-mcp-executor.md) and the [native-to-Docker migration record](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) for qualification and deployment limits. See [Stage-2 §32](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).",
-+    appendix: "\n\n### Manutenção OCI (0028)\n\nO CLI `positronic mcp maintenance` expõe capabilities, submit, status, cancel,\nauthorize e remove pela ponte privada. Receitas host fixam projeto, paths,\nDockerfile, plataforma, argumentos e limites. Jobs capturam snapshot, image ID\ne hashes de scan/SBOM; retry usa a mesma identidade e nunca repete mutação\napós restart incerto. O gestor preserva CAS e ownership para imagem, perfis,\nativação e rollback. Imagens derivadas de recibos concluídos podem executar\nsomente com o template host do servidor aprovado. Grants são opt-in; não há\nshell/argv genérico nem acesso ao socket Engine pelo agente. Contrato e\nlimites em ADR 0054; resultados no plano de remediação 0026–0028.\n\n### Publicação VCS (0031)\n\nO CLI `positronic mcp vcs` usa policy host independente de receitas Docker,\ncom refs exatas existentes, commits FF, CAS, hooks isolados sem secrets e\nrecibos duráveis imutáveis. Status observa o remoto; retries e reconciliação\nnão repetem efeitos incertos. SSH fica no host. A implementação é opt-in e\nD1 foi aprovada com FF obrigatório; a qualificação está no [plano 0031](../plans/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md);\na presença da API não afirma implantação. Contrato em ADR 0054.\n",
++      "The product server composes MCP discovery and execution through the canonical Session V2 registry, including durable error content. Automated regressions cover Location and Global/Local isolation, schema validation, permissions and revocation, lifecycle, cancellation, deadlines and durable continuation using real MCP fixtures and a simulated provider. The managed fixture substitutes image inspection and OCI launch; it does not qualify a container image. Required MCP tasks are refused. See [Stage-2 §31](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04) and [ADR 0042](../decisions/0042-mcp-skills.md). A real MiniMax-M2.5 Session V2 called the qualified Calendar image through managed stdio, persisted its status result and continued with that result; this qualifies khan_get_status only. FastMCP boolean result-envelope annotations are supported without relaxing unknown-keyword rejection. OCI execution can delegate to the authenticated Unix host executor with an external command policy, keeping the Engine socket outside the agent; the companion reconciles enabled contexts without a TUI. See [ADR 0054](../decisions/0054-oci-mcp-executor.md) and the [native-to-Docker migration record](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) for qualification and deployment limits. See [Stage-2 §32](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).",
++    appendix:
++      "\n\n### Manutenção OCI (0028)\n\nO CLI `positronic mcp maintenance` expõe capabilities, submit, status, cancel,\nauthorize e remove pela ponte privada. Receitas host fixam projeto, paths,\nDockerfile, plataforma, argumentos e limites. Jobs capturam snapshot, image ID\ne hashes de scan/SBOM; retry usa a mesma identidade e nunca repete mutação\napós restart incerto. O gestor preserva CAS e ownership para imagem, perfis,\nativação e rollback. Imagens derivadas de recibos concluídos podem executar\nsomente com o template host do servidor aprovado. Grants são opt-in; não há\nshell/argv genérico nem acesso ao socket Engine pelo agente. Contrato e\nlimites em ADR 0054; resultados no plano de remediação 0026–0028.\n\n### Publicação VCS (0031)\n\nO CLI `positronic mcp vcs` usa policy host independente de receitas Docker,\ncom refs exatas existentes, commits FF, CAS, hooks isolados sem secrets e\nrecibos duráveis imutáveis. Status observa o remoto; retries e reconciliação\nnão repetem efeitos incertos. SSH fica no host. A implementação é opt-in e\nD1 foi aprovada com FF obrigatório; a qualificação está no [plano 0031](../plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md);\na presença da API não afirma implantação. Contrato em ADR 0054.\n\n### Diagnóstico e policy do executor (0032)\n\nTools `runtime_policy_get`, `runtime_policy_update` e `runtime_policy_operation`\ne CLI `positronic mcp policy` compartilham o backend host. Autorização Ed25519\nvincula decisão do servidor ao escopo e payload; token da ponte não concede\nescrita. Revisão, backup, recibo e recarga protegem concorrência e recuperação.\nA skill `runtime-policy-management` orienta o uso e preserva personalizações.\nDiagnóstico de stderr publica somente classificações constantes; jobs exibem\nsnapshot seguro da receita e VCS mantém dry-runs consultáveis após restart.\nConfiguração da autoridade, limites e implantação na ADR 0054 e no [plano 0032](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).\n",
 +  },
 +  {
 +    file: "packages/positronic-skill-workshop/src/service.ts",
@@ -1720,7 +2039,8 @@ index 0000000000000000000000000000000000000000..1512233e3c28d412178e8b1d1d1ed2b1
 +    title: "Global Memory capabilities",
 +    runtimeStatus:
 +      "MG6: global Memory is the runtime contract. Graphify is the default and SQLite is explicit; storage belongs to server HOME. Legacy project graphs/checkpoints are not discovered or imported. Application reads/writes use server-authorized global MemoryAccess; durable graph updates are exposed through Dream and global operation surfaces. Full validation is recorded in the MG6 report.",
-+    appendix: "\n\n### Proveniência e qualidade (0026)\n\n`origin.resolution=verified` identifica origem resolvida;\n`validity=valid` identifica evidência ativa. Não são verificação factual nem\nconfiança linguística. A identidade persistida permanece compatível. Notas\nJournal inelegíveis por revisão são suprimidas duravelmente no outbox, com\nretração posterior da projeção anterior e recuperação após falha do backend.\n",
++    appendix:
++      "\n\n### Proveniência e qualidade (0026)\n\n`origin.resolution=verified` identifica origem resolvida;\n`validity=valid` identifica evidência ativa. Não são verificação factual nem\nconfiança linguística. A identidade persistida permanece compatível. Notas\nJournal inelegíveis por revisão são suprimidas duravelmente no outbox, com\nretração posterior da projeção anterior e recuperação após falha do backend.\n",
 +  },
 +  {
 +    file: "packages/opencode/src/dream.ts",
@@ -1737,7 +2057,8 @@ index 0000000000000000000000000000000000000000..1512233e3c28d412178e8b1d1d1ed2b1
 +    namespace: "experimental.positronic.agent",
 +    owner: "@positronic/global-agent",
 +    title: "Global Agent capabilities",
-+    runtimeStatus: "Agent Harness TUI reads/edits AGENTS, SOUL and USER through the server. Writes require the trusted local host channel (including host plugins); HTTP attach is read only. SHA-256 CAS, exact snapshots and a cross-process HOME lock protect cooperative writers. Context reloads each turn with unchanged budgets.",
++    runtimeStatus:
++      "Agent Harness TUI reads/edits AGENTS, SOUL and USER through the server. Writes require the trusted local host channel (including host plugins); HTTP attach is read only. SHA-256 CAS, exact snapshots and a cross-process HOME lock protect cooperative writers. Context reloads each turn with unchanged budgets.",
 +  },
 +] as const
 +
@@ -1840,44 +2161,46 @@ index 0000000000000000000000000000000000000000..1512233e3c28d412178e8b1d1d1ed2b1
 +          ? "experimental.positronic.mcp"
 +          : "experimental.positronic"
 +  const sourcePath = relative(outputDirectory, join(import.meta.dir, "..", source.file))
-+  return [
-+    "<!-- Generated by `bun scripts/generate-capabilities-docs.ts`; do not edit directly. -->",
-+    `# ${source.title}`,
-+    "",
-+    `Owner: \`${source.owner}\``,
-+    `Registry namespace: \`${namespace}.*\``,
-+    adrs.length === 1
-+      ? `ADR: [${adrs[0]}](../decisions/${adrs[0]}-${adrSlug(adrs[0])}.md)`
-+      : `ADRs: ${adrs.map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`).join(", ")}`,
-+    `Source: [\`${source.file}\`](${sourcePath})`,
-+    `Runtime status: ${"runtimeStatus" in source ? source.runtimeStatus : "Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented."}`,
-+    "",
-+    ...capabilities.flatMap((capability) => [
-+      `## \`${capability.name}\``,
++  return (
++    [
++      "<!-- Generated by `bun scripts/generate-capabilities-docs.ts`; do not edit directly. -->",
++      `# ${source.title}`,
 +      "",
-+      capability.description,
++      `Owner: \`${source.owner}\``,
++      `Registry namespace: \`${namespace}.*\``,
++      adrs.length === 1
++        ? `ADR: [${adrs[0]}](../decisions/${adrs[0]}-${adrSlug(adrs[0])}.md)`
++        : `ADRs: ${adrs.map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`).join(", ")}`,
++      `Source: [\`${source.file}\`](${sourcePath})`,
++      `Runtime status: ${"runtimeStatus" in source ? source.runtimeStatus : "Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented."}`,
 +      "",
-+      `- **Quem invoca:** ${capability.invoker
-+        .split(", ")
-+        .map((value) => `\`${value}\``)
-+        .join(", ")}`,
-+      `- **Schema de input:** \`${capability.input}\``,
-+      `- **Schema de output:** \`${capability.output}\``,
-+      ...(adrs.length > 1
-+        ? [
-+            `- **ADR:** ${capability.adr
-+              .split(/[,\s]+/)
-+              .map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`)
-+              .join(", ")}`,
-+          ]
-+        : []),
-+      "",
-+      "```ts",
-+      capability.example,
-+      "```",
-+      "",
-+    ]),
-+  ].join("\n") + ("appendix" in source ? source.appendix : "")
++      ...capabilities.flatMap((capability) => [
++        `## \`${capability.name}\``,
++        "",
++        capability.description,
++        "",
++        `- **Quem invoca:** ${capability.invoker
++          .split(", ")
++          .map((value) => `\`${value}\``)
++          .join(", ")}`,
++        `- **Schema de input:** \`${capability.input}\``,
++        `- **Schema de output:** \`${capability.output}\``,
++        ...(adrs.length > 1
++          ? [
++              `- **ADR:** ${capability.adr
++                .split(/[,\s]+/)
++                .map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`)
++                .join(", ")}`,
++            ]
++          : []),
++        "",
++        "```ts",
++        capability.example,
++        "```",
++        "",
++      ]),
++    ].join("\n") + ("appendix" in source ? source.appendix : "")
++  )
 +}
 +
 +function renderIndex(capabilities: readonly Capability[]): string {

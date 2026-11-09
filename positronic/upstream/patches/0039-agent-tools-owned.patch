@@ -484,10 +484,10 @@ index 0000000000000000000000000000000000000000..d0912fc21077e64b85d777d00f761405
 +)
 diff --git c/packages/opencode/src/tool/runtime.ts i/packages/opencode/src/tool/runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..04f5d802442760304bd1619bfde08b7897f3c1ac
+index 0000000000000000000000000000000000000000..04f198df70606048fdbae3edd3302e3214c0fa1a
 --- /dev/null
 +++ i/packages/opencode/src/tool/runtime.ts
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,137 @@
 +import { Effect, Schema } from "effect"
 +import { InstanceState } from "@/effect/instance-state"
 +import { InstanceRef } from "@/effect/instance-ref"
@@ -514,7 +514,11 @@ index 0000000000000000000000000000000000000000..04f5d802442760304bd1619bfde08b78
 +        execute: (input: Schema.Schema.Type<S>, ctx: Tool.Context) =>
 +          Effect.gen(function* () {
 +            const requestId =
-+              ctx.callID && (name === "vcs_publish" || name === "image_build" || name === "image_scan")
++              ctx.callID &&
++              (name === "vcs_publish" ||
++                name === "image_build" ||
++                name === "image_scan" ||
++                name === "runtime_policy_update")
 +                ? RuntimeContracts.requestId(ctx.sessionID, { messageID: ctx.messageID, callID: ctx.callID })
 +                : undefined
 +            // The AI SDK can start execution before the legacy stream consumes tool-call.
@@ -535,8 +539,10 @@ index 0000000000000000000000000000000000000000..04f5d802442760304bd1619bfde08b78
 +                        input: part.state.input,
 +                        completed: part.state.status === "completed",
 +                        rejected:
-+                          (part.state.status === "error" && RuntimeContracts.safeFailure(part.state.error)) ||
-+                          (part.state.status === "completed" && RuntimeContracts.safeFailure(part.state.output)),
++                          (part.state.status === "error" &&
++                            RuntimeContracts.safeFailure(part.state.error, part.tool)) ||
++                          (part.state.status === "completed" &&
++                            RuntimeContracts.safeFailure(part.state.output, part.tool)),
 +                      },
 +                    ],
 +              ),
@@ -564,6 +570,13 @@ index 0000000000000000000000000000000000000000..04f5d802442760304bd1619bfde08b78
 +                        ...(ctx.callID ? { tool: { messageID: ctx.messageID, callID: ctx.callID } } : {}),
 +                      })
 +                      .pipe(
++                        Effect.provideService(
++                          Permission.AuthorizationScope,
++                          permission.startsWith("runtime_policy_") &&
++                            patterns.every((pattern) => /^defaults\/(?:maintenance|vcs)$/.test(pattern))
++                            ? "global"
++                            : "location",
++                        ),
 +                        Effect.provideService(InstanceRef, {
 +                          directory,
 +                          worktree: project.sandbox,
@@ -578,6 +591,8 @@ index 0000000000000000000000000000000000000000..04f5d802442760304bd1619bfde08b78
 +                  Effect.succeed({
 +                    code: error.code,
 +                    requestId: error.requestId,
++                    diagnostic: error.diagnostic,
++                    admitted: error.admitted,
 +                    next: "Inspect runtime_capabilities and prior request; do not blindly resubmit.",
 +                  }),
 +                ),
@@ -601,3 +616,12 @@ index 0000000000000000000000000000000000000000..04f5d802442760304bd1619bfde08b78
 +export const ImageJobTool = define("image_job", RuntimeContracts.inputs.image_job)
 +export const ImageAuthorizeTool = define("image_authorize", RuntimeContracts.inputs.image_authorize)
 +export const ImageRemoveTool = define("image_remove", RuntimeContracts.inputs.image_remove)
++
++export const RuntimePolicyGetTool = define("runtime_policy_get", RuntimeContracts.inputs.runtime_policy_get)
++
++export const RuntimePolicyUpdateTool = define("runtime_policy_update", RuntimeContracts.inputs.runtime_policy_update)
++
++export const RuntimePolicyOperationTool = define(
++  "runtime_policy_operation",
++  RuntimeContracts.inputs.runtime_policy_operation,
++)

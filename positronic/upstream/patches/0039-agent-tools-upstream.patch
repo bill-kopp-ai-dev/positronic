@@ -84,7 +84,7 @@ index a92e4720c0fccbc162ae0ac0a33e9b121fa9fd5a..88b859aba0c8bc9e7d13b6925193c0c7
  
            let diff = ""
 diff --git c/packages/opencode/src/tool/registry.ts i/packages/opencode/src/tool/registry.ts
-index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9dbd509806 100644
+index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..ca6f1c167369c69f1807181ee2c833d941149737 100644
 --- c/packages/opencode/src/tool/registry.ts
 +++ i/packages/opencode/src/tool/registry.ts
 @@ -1,3 +1,13 @@
@@ -110,7 +110,7 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9d
  import * as Tool from "./tool"
  import { Config } from "@/config/config"
  import { type ToolContext as PluginToolContext, type ToolDefinition } from "@opencode-ai/plugin"
-@@ -54,6 +66,22 @@ import { ModelV2 } from "@opencode-ai/core/model"
+@@ -54,6 +66,25 @@ import { ModelV2 } from "@opencode-ai/core/model"
  import { MCP } from "@/mcp"
  import { PermissionV1 } from "@opencode-ai/core/v1/permission"
  import { McpCatalog } from "@/mcp/catalog"
@@ -120,6 +120,9 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9d
 +import { RuntimeAccess } from "@/positronic/runtime/access"
 +import { Project } from "@/project/project"
 +import {
++  RuntimePolicyGetTool,
++  RuntimePolicyUpdateTool,
++  RuntimePolicyOperationTool,
 +  RuntimeCapabilitiesTool,
 +  VcsStatusTool,
 +  VcsPublishTool,
@@ -133,7 +136,7 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9d
  
  export function webSearchEnabled(providerID: ProviderV2.ID, flags = { exa: false, parallel: false }) {
    return (
-@@ -113,7 +141,27 @@ const layer = Layer.effect(
+@@ -113,7 +144,30 @@ const layer = Layer.effect(
      const edit = yield* EditTool
      const greptool = yield* GrepTool
      const patchtool = yield* ApplyPatchTool
@@ -149,6 +152,9 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9d
 +    const goalCompleteTool = yield* GoalCompleteTool
 +    const goalBlockTool = yield* GoalBlockTool
 +    const heartbeatInspectTool = yield* HeartbeatInspectTool
++    const runtimePolicyGet = yield* RuntimePolicyGetTool
++    const runtimePolicyUpdate = yield* RuntimePolicyUpdateTool
++    const runtimePolicyOperation = yield* RuntimePolicyOperationTool
 +    const runtimeCapabilities = yield* RuntimeCapabilitiesTool
 +    const vcsStatus = yield* VcsStatusTool
 +    const vcsPublish = yield* VcsPublishTool
@@ -161,7 +167,7 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9d
      const agent = yield* Agent.Service
      const codeMode = flags.experimentalCodeMode ? yield* Effect.promise(() => import("./code-mode")) : undefined
      const codeModeTool = codeMode ? yield* codeMode.CodeModeTool : undefined
-@@ -219,6 +267,26 @@ const layer = Layer.effect(
+@@ -219,6 +273,29 @@ const layer = Layer.effect(
            todo: Tool.init(todo),
            search: Tool.init(websearch),
            skill: Tool.init(skilltool),
@@ -176,6 +182,9 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9d
 +          goal_complete: Tool.init(goalCompleteTool),
 +          goal_block: Tool.init(goalBlockTool),
 +          heartbeat_inspect: Tool.init(heartbeatInspectTool),
++          runtime_policy_get: Tool.init(runtimePolicyGet),
++          runtime_policy_update: Tool.init(runtimePolicyUpdate),
++          runtime_policy_operation: Tool.init(runtimePolicyOperation),
 +          runtime_capabilities: Tool.init(runtimeCapabilities),
 +          vcs_status: Tool.init(vcsStatus),
 +          vcs_publish: Tool.init(vcsPublish),
@@ -188,7 +197,7 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9d
            patch: Tool.init(patchtool),
            question: Tool.init(question),
            lsp: Tool.init(lsptool),
-@@ -242,6 +310,29 @@ const layer = Layer.effect(
+@@ -242,6 +319,32 @@ const layer = Layer.effect(
              tool.todo,
              tool.search,
              tool.skill,
@@ -207,6 +216,9 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9d
 +            tool.goal_complete,
 +            tool.goal_block,
 +            tool.heartbeat_inspect,
++            tool.runtime_policy_get,
++            tool.runtime_policy_update,
++            tool.runtime_policy_operation,
 +            tool.runtime_capabilities,
 +            tool.vcs_status,
 +            tool.vcs_publish,
@@ -218,7 +230,7 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..74656fa6795fb0480a8868bfd5e80d9d
              tool.patch,
              ...(tool.execute ? [tool.execute] : []),
              ...(flags.experimentalLspTool ? [tool.lsp] : []),
-@@ -428,12 +519,19 @@ export const node = LayerNode.make({
+@@ -428,12 +531,19 @@ export const node = LayerNode.make({
    service: Service,
    layer,
    deps: [

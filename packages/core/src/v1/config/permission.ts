@@ -43,6 +43,9 @@ const InputObject = Schema.StructWithRest(
     journal_archive: Schema.optional(Rule),
     dream_run: Schema.optional(Rule),
     dream_status: Schema.optional(Rule),
+    runtime_policy_get: Schema.optional(Rule),
+    runtime_policy_update: Schema.optional(Rule),
+    runtime_policy_operation: Schema.optional(Rule),
   }),
   [Schema.Record(Schema.String, Rule)],
 )

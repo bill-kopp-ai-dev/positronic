@@ -271,3 +271,90 @@ promoção, teste funcional e rollback permanecem operações do gestor.
 `maintenance scan` aceita um image ID somente quando um servidor managed o
 associa ao projeto ou um recibo de build do mesmo projeto comprova sua origem;
 gera scan/SBOM próprio sem reconstrução e não autoriza a imagem.
+
+### Diagnóstico e configuração do executor pela conversa (0032)
+
+Use `runtime_capabilities` para alvos e disponibilidade. `image_job` retorna
+fase/exit e `diagnostic` tipado quando há falha; `unclassified` significa que a
+saída privada não tem classificação publicável. O motivo reconhecido é uma
+interpretação da saída e não prova, sozinho, a causa. `effectiveRecipe` mostra
+rede/plataforma/gate/limites e Dockerfile/contexto relativos; no job é o snapshot
+da admissão. Ausência desses campos em recibo antigo é esperada. Para VCS,
+`vcs_operation` recupera também dry-runs. Na CLI, status aceita `--job` ou
+`--project`, `--repository`, `--session` e `--request-id`; esses seletores não
+concedem nova autoridade de publicação.
+
+Para configurar, peça ao agente a mudança e o projeto. Ele consulta
+`runtime_policy_get`, aplica o delta com `runtime_policy_update` e verifica
+revisões carregada/persistida. `runtime_policy_operation` consulta o pedido
+original após perda de resposta. `reset` volta à herança; campos da configuração
+do projeto são indicados pela origem e seguem o fluxo dessa configuração.
+O escopo `defaults` é global e precisa corresponder ao pedido. A skill
+`runtime-policy-management` é distribuída por seed sem sobrescrever versões
+personalizadas. A CLI `positronic mcp policy get|update|status --authorization -`
+recebe o mesmo envelope assinado por stdin; não lê/escreve policy host nem
+transforma `--session` em autorização. `delivery: cli` na tool de atualização
+prepara o envelope por 60 segundos sem realizar a escrita.
+
+O deployment precisa configurar a autoridade administrativa uma vez. No host,
+defina `POSITRONIC_EXECUTOR_POLICY_ADMIN_DIRECTORY` fora de HOME/projetos/binds e
+`POSITRONIC_EXECUTOR_POLICY_AUTHORITY_PUBLIC_KEY_FILE` para a chave pública
+Ed25519 do servidor. Os paths de policy continuam nas variáveis
+`POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE` e
+`POSITRONIC_EXECUTOR_VCS_POLICY_FILE`. O servidor confiável recebe a chave privada
+por descriptor exclusivo de startup. Não monte a chave no container e não
+coloque seu valor em env/argv. O helper host suporta:
+
+```sh
+python3 positronic/scripts/positronic-policy-authority-launch.py \
+  --key /caminho/privado/authority.pem -- /caminho/release/opencode serve
+```
+
+Para OCI, o orquestrador entrega a chave por stdin exclusivo ao lançamento do
+servidor e define `POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD=0` **dentro** do container.
+O helper tem `--stdin` para encaminhar um frame com tamanho e chave a esse comando;
+a leitura é limitada a 4096 bytes e não aguarda EOF do Docker attach. Docker CLI não
+propaga automaticamente variáveis host: a configuração explícita do container
+deve fornecer o número do descriptor. Esse stdin é de credencial, não TTY nem
+entrada de conversa, e deve alcançar o processo do servidor sem leitores
+intermediários. A aplicação consome/fecha o descriptor e remove a variável;
+o consumo também exige o PID do servidor informado pelo launcher. O entrypoint
+OCI vincula esse PID antes de seu exec; ambiente numérico residual não consome
+stdin de subprocessos de tools, que não recebem a chave. A chave pública fixada no executor
+deve corresponder. O helper não gera chaves nem altera o deployment existente.
+
+Somente após configurar essa fronteira, instalar o artefato e reiniciar o
+servidor/executor pelo fluxo de implantação é que a funcionalidade fica disponível
+na instalação. Esse restart de implantação é distinto de mudar uma policy:
+atualizações normais usam recarga, sem restart. Autoridade ausente ou executor
+antigo retorna indisponibilidade, sem fallback para editar arquivo host.
+
+O ledger administrativo aceita até 128 pedidos/backups; lotação recusa novas
+admissões. Arquivamento host precisa preservar identidade/recuperação e não é
+feito automaticamente. `recovery-pending` exige consulta e diagnóstico: não
+reenvie a escrita nem restaure backup externo. Rollback usa `rollbackOf` da mesma
+sessão/escopo e revisão atual. Jobs em andamento mantêm evidências e revalidam a
+concessão antes do próximo efeito. Atualização de policy não publica, constrói,
+autoriza digest ou promove imagem por implicação. Evidências e pendências ficam
+no [plano 0032](plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
+
+
+Para reinício automático OCI, o executor pode receber
+`POSITRONIC_EXECUTOR_POLICY_AUTHORITY_CONTAINER` e
+`POSITRONIC_EXECUTOR_POLICY_AUTHORITY_PRIVATE_KEY_FILE`. Esta chave e a pública
+ficam dentro do bundle `POSITRONIC_EXECUTOR_POLICY_ADMIN_DIRECTORY` privado
+(0700, arquivos 0600), fora de mounts do agente. Configure `stdin_open: true`,
+TTY desligado e `POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD=0` somente no servidor,
+com a imagem que anuncia `io.positronic.policy-authority=ed25519-fd-v1`.
+Reconciliador e tools de shell não recebem a autoridade. O executor entrega o
+frame por attach restrito, sem proxy de sinais, uma única vez por ID/StartedAt;
+health e uma tool autenticada confirmam o consumo. A chave não é montada e a
+ponte não tem operação de leitura/entrega de credencial. O código compilado
+consome a autoridade antes de plugins ou prompts.
+
+`authority-delivery.json` registra intent antes do envio. Após queda incerta,
+não retransmita ao mesmo boot: confira ledger/health e, sem sessão ativa,
+reinicie o core pelo serviço suportado para obter novo StartedAt. Se houver
+`authority-delivery.json.tmp`, pare o executor, preserve/inspecione o arquivo e
+resolva o intent antes de novo boot; não o remova com serviço escrevendo. Essa
+recuperação não equivale a repetir uma atualização de policy.

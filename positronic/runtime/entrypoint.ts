@@ -62,6 +62,8 @@ async function main() {
   const service = mode === "server" || mode === "serve" || (mode === "cli" && command[0] === "serve")
   const serviceArgs = mode === "cli" ? command.slice(1) : args.slice(1)
   if (service) {
+    if (environment.POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD !== undefined)
+      environment.POSITRONIC_RUNTIME_POLICY_AUTHORITY_PID = String(process.pid)
     environment.OPENCODE_SERVER_PASSWORD = password()
     // Docker's health command gets the container environment, not our child's.
     if (serviceArgs.some((arg) => /^--(port|hostname|mdns)(=|$)/.test(arg))) {

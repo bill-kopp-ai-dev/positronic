@@ -56,19 +56,19 @@ test("native runtime facade uses real authenticated executor, Git CAS, durable r
     stateDirectory: join(directory, "vcs"),
     maxReceipts: 32,
     repositories: Array.from({ length: 30 }, (_, index) => ({
-        project: "fixture",
-        repository: index === 0 ? "fixture" : `repo-${index}`,
-        hostRoot: source,
-        remote,
-        refs: ["refs/heads/main"],
-        objectFormat: "sha1" as const,
-        authentication: { type: "local" as const },
-        checks: { type: "none" as const },
-        timeoutMs: 5000,
-        maxBytes: 1_000_000,
-        maxFiles: 100,
-        maxCommits: 20,
-      })),
+      project: "fixture",
+      repository: index === 0 ? "fixture" : `repo-${index}`,
+      hostRoot: source,
+      remote,
+      refs: ["refs/heads/main"],
+      objectFormat: "sha1" as const,
+      authentication: { type: "local" as const },
+      checks: { type: "none" as const },
+      timeoutMs: 5000,
+      maxBytes: 1_000_000,
+      maxFiles: 100,
+      maxCommits: 20,
+    })),
   }
   const maintenance: MaintenanceJobs.Policy = {
     stateDirectory: join(directory, "images"),
@@ -130,7 +130,9 @@ test("native runtime facade uses real authenticated executor, Git CAS, durable r
     expect(capabilities.vcs.state).toBe("available")
     expect(capabilities.vcs.state === "available" && capabilities.vcs.grants.truncated).toBe(true)
     const projectCapabilities = await Effect.runPromise(access.capabilities(actor, false, "fixture"))
-    expect(projectCapabilities.vcs.state === "available" && projectCapabilities.vcs.grants.repositories).toHaveLength(24)
+    expect(projectCapabilities.vcs.state === "available" && projectCapabilities.vcs.grants.repositories).toHaveLength(
+      24,
+    )
     expect(projectCapabilities.vcs.state === "available" && projectCapabilities.vcs.grants.truncated).toBe(true)
     const secondPage = await Effect.runPromise(access.capabilities(actor, false, "fixture", 24))
     expect(secondPage.vcs.state === "available" && secondPage.vcs.grants.repositories).toHaveLength(6)
@@ -216,6 +218,26 @@ test("native runtime facade uses real authenticated executor, Git CAS, durable r
         )
       )._tag,
     ).toBe("Failure")
+    // A post-admission policy rejection must retain the dry-run handle, including on legacy error projection.
+    await git(source, "config", "core.hooksPath", ".githooks")
+    const dryInput = { ...input, repository: "repo-1", expectedRemoteOid: target, targetOid: target, dryRun: true }
+    const dryId = admit("vcs_publish", dryInput)
+    const dryError = await run("vcs_publish", dryInput).then(
+      () => undefined,
+      (error) => error,
+    )
+    expect(dryError).toMatchObject({ code: "policy-denied", admitted: true, requestId: dryId })
+    const dryCall = calls.at(-1)!
+    dryCall.rejected = RuntimeContracts.safeFailure(
+      JSON.stringify({ code: dryError.code, admitted: dryError.admitted }),
+      "vcs_publish",
+    )
+    expect(dryCall.rejected).toBe(false)
+    expect(await run("vcs_operation", { requestId: dryId, action: "status" })).toMatchObject({
+      requestId: dryId,
+      result: { state: "failed", operation: "dry-run", code: "policy-denied" },
+    })
+    await git(source, "config", "--unset", "core.hooksPath")
     // Missing Dockerfile fails at snapshot; real durable jobs are still admitted and recoverable.
     const build = { project: "fixture", recipe: "canonical" }
     const buildRequest = admit("image_build", build)
@@ -283,14 +305,12 @@ test("native discovery preserves noninteractive schedule grants and does not inh
     expect(state.blocked?.permission).toBe("runtime_capabilities")
     expect(state.hadAuthorizedTool).toBe(false)
     await Effect.runPromise(
-      access
-        .execute("runtime_capabilities", {}, actor)
-        .pipe(
-          Effect.provideService(ScheduleAuthorization, {
-            ...scope,
-            grants: [{ permission: "runtime_capabilities", pattern: "*" }],
-          }),
-        ),
+      access.execute("runtime_capabilities", {}, actor).pipe(
+        Effect.provideService(ScheduleAuthorization, {
+          ...scope,
+          grants: [{ permission: "runtime_capabilities", pattern: "*" }],
+        }),
+      ),
     )
     expect(state.hadAuthorizedTool).toBe(true)
   } finally {

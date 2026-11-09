@@ -171,3 +171,13 @@ usando a mesma ponte autenticada, policy host separada e fachada Effect.
 shell nem altera permissões de sessão. A ADR 0054 define isolamento de hooks,
 credenciais, CAS/FF e recibos. Evidências e decisão D1 ficam no
 [plano 0031](../plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
+
+
+## Extensão 0032 — 2026-11-08
+
+A [ADR 0054](0054-oci-mcp-executor.md#diagnóstico-e-administração-pelo-agente--issue-0032-2026-11-08)
+registra as decisões de Bill para diagnóstico seguro, administração de policy
+via tools legado/V2, autorização verificável pelo host, CLI equivalente e skill
+orientadora. O backend único conserva escopo, CAS, recibos e recuperação;
+credencial comum da ponte não concede essa autoridade. Evidências e pendências
+operacionais ficam no [plano ativo](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).

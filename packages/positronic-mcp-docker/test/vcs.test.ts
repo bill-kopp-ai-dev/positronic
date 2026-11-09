@@ -2,12 +2,15 @@ import { expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import { Capsule, Paths } from "@positronic/projects"
 import { LayerNode } from "@positronic/runtime/layer-node"
 import { Vcs } from "../src/vcs"
-import { createHash } from "node:crypto"
+import { createHash, generateKeyPairSync } from "node:crypto"
+import { RuntimePolicy } from "../src/runtime-policy"
+import { RuntimePolicySchema } from "../src/runtime-policy-schema"
+import { RuntimePolicyAuthorization } from "../src/runtime-policy-authorization"
 
 const filesystem: Layer.Layer<FSUtil.Service, never, never> = LayerNode.compile(FSUtil.node)
 
@@ -145,9 +148,14 @@ test("registered projects receive refreshed VCS grants from the Projects owner r
   }
   await writeFile(policyFile, JSON.stringify(rawPolicy), { mode: 0o600 })
   const first = await Vcs.loadPolicy(policyFile, home, [projects], paths)
-  const publisher = await Vcs.Publisher.open(first, home, () => Vcs.loadPolicy(policyFile, home, [projects], paths), [projects])
+  const publisher = await Vcs.Publisher.open(first, home, () => Vcs.loadPolicy(policyFile, home, [projects], paths), [
+    projects,
+  ])
   try {
-    expect((await publisher.capabilities()).repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "second"])
+    expect((await publisher.capabilities()).repositories.map((repo) => repo.project).toSorted()).toEqual([
+      "first",
+      "second",
+    ])
     const lateProject = await createProject("late")
     const refreshed = await publisher.capabilities()
     expect(refreshed.repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "late", "second"])
@@ -169,9 +177,7 @@ test("registered projects receive refreshed VCS grants from the Projects owner r
       })
       expect((await settled(publisher, admitted.id)).state).toBe("succeeded")
     }
-    expect(
-      await git(join(directory, "first.git"), "rev-parse", "refs/heads/main"),
-    ).toBe(firstProject.target)
+    expect(await git(join(directory, "first.git"), "rev-parse", "refs/heads/main")).toBe(firstProject.target)
 
     const renamedProject = await createProject("renamed")
     await rename(renamedProject.root, join(projects, "renamed-moved"))
@@ -276,13 +282,21 @@ test("registered projects select versioned host authentication profiles by GitHu
         id: "github-bill-kopp-ai-dev",
         revision: "key-r1",
         githubOwners: ["bill-kopp-ai-dev"],
-        authentication: { type: "ssh", keyFile: join(directory, "ssh", "primary"), knownHostsFile: join(directory, "ssh", "known_hosts") },
+        authentication: {
+          type: "ssh",
+          keyFile: join(directory, "ssh", "primary"),
+          knownHostsFile: join(directory, "ssh", "known_hosts"),
+        },
       },
       {
         id: "github-bill-kopp-ai-dev-secondary",
         revision: "key-r1",
         githubOwners: ["bill-kopp-ai-dev"],
-        authentication: { type: "ssh", keyFile: join(directory, "ssh", "secondary"), knownHostsFile: join(directory, "ssh", "known_hosts") },
+        authentication: {
+          type: "ssh",
+          keyFile: join(directory, "ssh", "secondary"),
+          knownHostsFile: join(directory, "ssh", "known_hosts"),
+        },
       },
     ],
     registeredProjects: {
@@ -300,9 +314,14 @@ test("registered projects select versioned host authentication profiles by GitHu
   await writeFile(policyFile, JSON.stringify(policy), { mode: 0o600 })
   const first = await Vcs.loadPolicy(policyFile, home, [projects], paths)
   expect(first.repositories.map((repo) => repo.project).toSorted()).toEqual(["first", "second", "static"])
-  expect(first.repositories.find((repo) => repo.project === "static")?.authenticationProfile).toBe("github-bill-kopp-ai-dev")
-  expect(first.repositories.map((repo) => [repo.project, repo.authenticationProfile, repo.authenticationRevision])
-    .toSorted((left, right) => String(left[0]).localeCompare(String(right[0])))).toEqual([
+  expect(first.repositories.find((repo) => repo.project === "static")?.authenticationProfile).toBe(
+    "github-bill-kopp-ai-dev",
+  )
+  expect(
+    first.repositories
+      .map((repo) => [repo.project, repo.authenticationProfile, repo.authenticationRevision])
+      .toSorted((left, right) => String(left[0]).localeCompare(String(right[0]))),
+  ).toEqual([
     ["first", "github-bill-kopp-ai-dev", "key-r1"],
     ["second", "github-bill-kopp-ai-dev-secondary", "key-r1"],
     ["static", "github-bill-kopp-ai-dev", "key-r1"],
@@ -385,7 +404,9 @@ exit 0
   expect(dry.reservesRef).toBe(false)
   expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
   expect(await git(f.source, "status", "--porcelain=v1")).toBe(before)
-  expect((await readdir(f.policy.stateDirectory)).filter((name) => /^[a-f0-9]{64}$/.test(name))).toEqual([])
+  expect((await readdir(f.policy.stateDirectory)).filter((name) => /^[a-f0-9]{64}$/.test(name))).toEqual([dry.id])
+  expect(await f.publisher.status(dry.id)).toMatchObject({ operation: "dry-run", state: "succeeded" })
+  await expect(f.publisher.reconcile(dry.id)).rejects.toMatchObject({ code: "invalid-request" })
   expect(
     await f.publisher.observe({ version: 1, project: "fixture", repository: "fixture", ref: "refs/heads/main" }),
   ).toMatchObject({ remoteOid: f.base, graph: "unavailable", ahead: null })
@@ -393,17 +414,23 @@ exit 0
 
 test("failed hooks, non-fast-forward, incomplete source and object limits prevent publication", async () => {
   await using f = await fixture("#!/bin/sh\nexit 17\n")
-  await expect(f.publisher.dryRun(f.input)).rejects.toMatchObject({ code: "checks-failed" })
+  await expect(f.publisher.dryRun({ ...f.input, requestId: "new-dependency-check" })).rejects.toMatchObject({
+    code: "checks-failed",
+  })
   expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
-  await expect(f.publisher.dryRun({ ...f.input, expectedRemoteOid: f.middle })).rejects.toMatchObject({
+  await expect(
+    f.publisher.dryRun({ ...f.input, expectedRemoteOid: f.middle, requestId: "changed-remote" }),
+  ).rejects.toMatchObject({
     code: "remote-ref-changed",
   })
   await git(f.source, "push", "-q", f.remote, `${f.target}:refs/heads/main`)
   await expect(
-    f.publisher.dryRun({ ...f.input, expectedRemoteOid: f.target, targetOid: f.base }),
+    f.publisher.dryRun({ ...f.input, expectedRemoteOid: f.target, targetOid: f.base, requestId: "non-ff" }),
   ).rejects.toMatchObject({ code: "non-fast-forward" })
   await writeFile(join(f.source, ".git/objects/info/alternates"), "/tmp/elsewhere\n")
-  await expect(f.publisher.dryRun({ ...f.input, expectedRemoteOid: f.target })).rejects.toMatchObject({
+  await expect(
+    f.publisher.dryRun({ ...f.input, expectedRemoteOid: f.target, requestId: "invalid-source" }),
+  ).rejects.toMatchObject({
     code: "source-invalid",
   })
 })
@@ -597,7 +624,9 @@ test("source symlinks and excessive object bytes are refused before any remote w
   await rename(objects, join(f.directory, "objects"))
   await symlink(join(f.directory, "objects"), objects)
   const reopened = await Vcs.Publisher.open(f.policy, f.home)
-  await expect(reopened.dryRun(f.input)).rejects.toMatchObject({ code: "source-invalid" })
+  await expect(reopened.dryRun({ ...f.input, requestId: "new-symlink-check" })).rejects.toMatchObject({
+    code: "source-invalid",
+  })
   await reopened.close()
 })
 
@@ -609,7 +638,9 @@ test("a no-hook host grant refuses to bypass a newly configured project hook", a
   await (async () => {
     expect((await publisher.dryRun(f.input)).valid).toBe(true)
     await git(f.source, "config", "core.hooksPath", ".githooks")
-    await expect(publisher.dryRun(f.input)).rejects.toMatchObject({ code: "policy-denied" })
+    await expect(publisher.dryRun({ ...f.input, requestId: "new-hook-check" })).rejects.toMatchObject({
+      code: "policy-denied",
+    })
   })().finally(() => publisher.close())
 })
 
@@ -633,6 +664,117 @@ test("dependency binds use anchored descriptors and untrusted hooks cannot redir
     expect(await Bun.file(join(dependencies, "forbidden")).exists()).toBe(false)
     await rename(dependencies, join(f.directory, "dependencies"))
     await symlink(f.directory, dependencies)
-    await expect(publisher.dryRun(f.input)).rejects.toMatchObject({ code: "checks-failed" })
+    await expect(publisher.dryRun({ ...f.input, requestId: "new-dependency-check" })).rejects.toMatchObject({
+      code: "checks-failed",
+    })
+  })().finally(() => publisher.close())
+})
+
+test("missing project hook has a durable checks diagnosis and exact retries never validate again", async () => {
+  await using f = await fixture()
+  await git(f.source, "rm", ".githooks/pre-push")
+  await git(f.source, "commit", "-qm", "remove hook")
+  const input = { ...f.input, targetOid: await git(f.source, "rev-parse", "HEAD") }
+  await expect(f.publisher.dryRun(input)).rejects.toMatchObject({
+    code: "checks-failed",
+    diagnostic: { reason: "hook-missing", stage: "checks", expectedPath: ".githooks/pre-push" },
+  })
+  const id = createHash("sha256")
+    .update(JSON.stringify([input.project, input.repository, input.sessionID, input.requestId]))
+    .digest("hex")
+  const before = await f.publisher.status(id)
+  expect(before).toMatchObject({ operation: "dry-run", state: "failed", diagnostic: { reason: "hook-missing" } })
+  expect(JSON.stringify(before)).not.toContain(f.directory)
+  await f.publisher.close()
+  const reopened = await Vcs.Publisher.open(f.policy, f.home)
+  await (async () => {
+    expect(await reopened.status(id)).toEqual(before)
+    await expect(reopened.dryRun(input)).rejects.toMatchObject({ diagnostic: { reason: "hook-missing" } })
+    await expect(reopened.submit(input)).rejects.toMatchObject({ code: "request-conflict" })
+    expect(await git(f.remote, "rev-parse", "main")).toBe(f.base)
+  })().finally(() => reopened.close())
+})
+
+test("policy backend selects only host-provisioned VCS profiles without changing refs or credentials", async () => {
+  await using f = await fixture()
+  await f.publisher.close()
+  const file = join(f.directory, "vcs-policy.json")
+  await writeFile(
+    file,
+    JSON.stringify({ ...f.policy, checkProfiles: { "project-hook": f.policy.repositories[0].checks } }),
+    { mode: 0o600 },
+  )
+  const publisher = await Vcs.Publisher.open(f.policy, f.home, () => Vcs.loadPolicy(file, f.home))
+  const keys = generateKeyPairSync("ed25519")
+  const store = await RuntimePolicy.Store.open({
+    directory: join(f.directory, "policy-admin"),
+    publicKey: keys.publicKey,
+    vcs: {
+      file,
+      load: async (file) => {
+        const loaded = await Vcs.loadPolicy(file, f.home)
+        Vcs.validatePolicy(loaded, [f.home])
+        return {
+          stateDirectory: loaded.stateDirectory,
+          targets: loaded.repositories.map((repo) => ({
+            project: repo.project,
+            target: repo.repository,
+            values: {
+              checks: repo.checks,
+              timeoutMs: repo.timeoutMs,
+              maxFiles: repo.maxFiles,
+              maxBytes: repo.maxBytes,
+              maxCommits: repo.maxCommits,
+            },
+          })),
+        }
+      },
+      reload: () => publisher.capabilities(),
+      validateUpdate: async (file) => {
+        const loaded = await Vcs.loadPolicy(file, f.home)
+        await Vcs.validateChecks(loaded.repositories[0], loaded.stateDirectory)
+      },
+    },
+  })
+  const selection = {
+    version: 1 as const,
+    family: "vcs" as const,
+    scope: "project" as const,
+    project: "fixture",
+    target: "fixture",
+  }
+  const envelope = (action: "get" | "update", input: unknown, id: string) =>
+    RuntimePolicyAuthorization.issue(keys.privateKey, action, input, {
+      selection,
+      sessionID: "ses_fixture",
+      requestId: RuntimePolicyAuthorization.hash(id),
+    })
+  const get = async () =>
+    Schema.decodeUnknownSync(RuntimePolicySchema.View)(await store.execute("get", envelope("get", selection, "get")))
+  await (async () => {
+    const before = await get()
+    expect(before.values.checksProfile).toBe("project-hook")
+    expect(JSON.stringify(before)).not.toContain(f.directory)
+    const update = {
+      ...selection,
+      expectedRevision: before.persistedRevision,
+      set: { checksProfile: "none" },
+      reset: [],
+    }
+    expect(await store.execute("update", envelope("update", update, "none"))).toMatchObject({ state: "applied" })
+    expect((await get()).values.checksProfile).toBe("none")
+    const saved = await Bun.file(file).json()
+    expect(saved.repositories[0].authentication).toEqual(f.policy.repositories[0].authentication)
+    expect(saved.repositories[0].refs).toEqual(f.policy.repositories[0].refs)
+    expect(saved.repositories[0].checks).toEqual({ type: "none" })
+    await git(f.source, "config", "core.hooksPath", ".githooks")
+    const current = await get()
+    await expect(
+      store.execute(
+        "update",
+        envelope("update", { ...update, expectedRevision: current.persistedRevision }, "incompatible-none"),
+      ),
+    ).rejects.toMatchObject({ code: "policy-denied" })
+    expect(await git(f.remote, "rev-parse", "main")).toBe(f.base)
   })().finally(() => publisher.close())
 })

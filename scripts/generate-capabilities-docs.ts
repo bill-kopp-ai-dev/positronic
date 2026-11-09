@@ -27,7 +27,8 @@ const sources = [
     owner: "@positronic/journal",
     title: "Project journal capabilities",
     // Preserve the existing Navigator guidance through generation.
-    appendix: "\n\n### Apresentação do Navigator (UX, 2026-10-16)\n\nO `/journal-navigator` apresenta conteúdo Markdown somente leitura antes dos\nmetadados, com abas Content (`[`), Activity (`]`), Technical (`i`) e OKF (`o`).\nO filtro `Needs review` corresponde a `Pending Review`; a frase MOVE conserva\no destino canônico. `Ctrl+U` limpa a busca; Enter/Esc ao sair da edição a mantêm.\nFormulários usam Tab/Shift+Tab para foco e setas para valores. Layout adaptável,\ncontagens da consulta e saúde estruturada preservam autorização, paginação,\nCAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.\nVer [guia de operação e keymap](../JOURNAL_MAINTENANCE.md#journal-navigator) e\n[evidências de UX](../plans/closed/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).\n\n\n### Qualidade limitada e erros (0026/0027)\n\nAppend/update retornam `contentAssessment` opcional (compatível com registros\nantigos): `no-signal|review-required`, regra `journal-quality-v1`, campos\n`body|description` e `factualVerification=not-assessed`. Suspeitas geram revisão\n`unsupported/pending` atômica e bloqueiam projeção. Um update não resolve\nrevisões automaticamente. Erros das tools mostram reason/código conhecido e\norientação, sem payload/token. Handles são copiados literalmente; retries\npreservam o payload. Ver plano de remediação 0026–0028 para evidências.\n",
+    appendix:
+      "\n\n### Apresentação do Navigator (UX, 2026-10-16)\n\nO `/journal-navigator` apresenta conteúdo Markdown somente leitura antes dos\nmetadados, com abas Content (`[`), Activity (`]`), Technical (`i`) e OKF (`o`).\nO filtro `Needs review` corresponde a `Pending Review`; a frase MOVE conserva\no destino canônico. `Ctrl+U` limpa a busca; Enter/Esc ao sair da edição a mantêm.\nFormulários usam Tab/Shift+Tab para foco e setas para valores. Layout adaptável,\ncontagens da consulta e saúde estruturada preservam autorização, paginação,\nCAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.\nVer [guia de operação e keymap](../JOURNAL_MAINTENANCE.md#journal-navigator) e\n[evidências de UX](../plans/closed/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).\n\n\n### Qualidade limitada e erros (0026/0027)\n\nAppend/update retornam `contentAssessment` opcional (compatível com registros\nantigos): `no-signal|review-required`, regra `journal-quality-v1`, campos\n`body|description` e `factualVerification=not-assessed`. Suspeitas geram revisão\n`unsupported/pending` atômica e bloqueiam projeção. Um update não resolve\nrevisões automaticamente. Erros das tools mostram reason/código conhecido e\norientação, sem payload/token. Handles são copiados literalmente; retries\npreservam o payload. Ver plano de remediação 0026–0028 para evidências.\n",
     namespace: "experimental.positronic.project.journal",
     runtimeStatus:
       "Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADRs 0023–0027. JournalAccess owns authenticated actor/session/target/policy resolution; transport inputs never supply principals or runtime delegations. Content append/update and factual synthesis require agent authority. Dream append and maintenance actions use bounded server-created delegations. The durable Memory bridge and publication/retraction barrier preserve source identity and current authorization. J-15 provides reversible lifecycle/archive/restore and compaction; semantic synthesis still requires review. J-16 coordinates due tasks on the existing Heartbeat, validates budgets and measures administrator-only disk coverage; Journal quota remains 16 MiB/bundle and 64 MiB total, while Memory/shared SQLite are observed separately. Physical purge/generation collection is disabled pending operational retention policy. G2 and production activation remain gated; no real HOME is converted automatically.",
@@ -46,12 +47,16 @@ const sources = [
   },
   {
     file: "packages/positronic-heartbeat/src/service.ts",
-    companions: ["packages/opencode/src/positronic/journal/dream-journal.ts", "packages/opencode/src/positronic/journal/maintenance-runtime.ts"],
+    companions: [
+      "packages/opencode/src/positronic/journal/dream-journal.ts",
+      "packages/opencode/src/positronic/journal/maintenance-runtime.ts",
+    ],
     slug: "heartbeat",
     owner: "@positronic/heartbeat",
     title: "Global heartbeat capabilities",
     namespace: "experimental.positronic.heartbeat",
-    runtimeStatus: "One global Heartbeat definition/session per HOME. The opt-in journalize-dream task runs within that dispatcher, with explicit source-session delegation, durable completion reservations/claims/checkpoints and idempotent Journal append. Local operator CLI configures the task; public HTTP Heartbeat set/pause/resume semantics are unchanged. Dream remains independently opt-in. J-16 adds disabled-by-default daily maintenance and weekly compaction review on the same admitted Heartbeat, per-source durable dry-runs/reports, action-scoped operator delegations and effective-cadence status. Compaction proposals remain pending-agent; retention preserves originals and Memory usage is observed separately from enforced Journal quota (ADR 0027).",
+    runtimeStatus:
+      "One global Heartbeat definition/session per HOME. The opt-in journalize-dream task runs within that dispatcher, with explicit source-session delegation, durable completion reservations/claims/checkpoints and idempotent Journal append. Local operator CLI configures the task; public HTTP Heartbeat set/pause/resume semantics are unchanged. Dream remains independently opt-in. J-16 adds disabled-by-default daily maintenance and weekly compaction review on the same admitted Heartbeat, per-source durable dry-runs/reports, action-scoped operator delegations and effective-cadence status. Compaction proposals remain pending-agent; retention preserves originals and Memory usage is observed separately from enforced Journal quota (ADR 0027).",
   },
   {
     file: "packages/positronic-policy-hierarchy/src/service.ts",
@@ -67,7 +72,8 @@ const sources = [
     title: "Positronic MCP capabilities",
     runtimeStatus:
       "The product server composes MCP discovery and execution through the canonical Session V2 registry, including durable error content. Automated regressions cover Location and Global/Local isolation, schema validation, permissions and revocation, lifecycle, cancellation, deadlines and durable continuation using real MCP fixtures and a simulated provider. The managed fixture substitutes image inspection and OCI launch; it does not qualify a container image. Required MCP tasks are refused. See [Stage-2 §31](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04) and [ADR 0042](../decisions/0042-mcp-skills.md). A real MiniMax-M2.5 Session V2 called the qualified Calendar image through managed stdio, persisted its status result and continued with that result; this qualifies khan_get_status only. FastMCP boolean result-envelope annotations are supported without relaxing unknown-keyword rejection. OCI execution can delegate to the authenticated Unix host executor with an external command policy, keeping the Engine socket outside the agent; the companion reconciles enabled contexts without a TUI. See [ADR 0054](../decisions/0054-oci-mcp-executor.md) and the [native-to-Docker migration record](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) for qualification and deployment limits. See [Stage-2 §32](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).",
-    appendix: "\n\n### Manutenção OCI (0028)\n\nO CLI `positronic mcp maintenance` expõe capabilities, submit, status, cancel,\nauthorize e remove pela ponte privada. Receitas host fixam projeto, paths,\nDockerfile, plataforma, argumentos e limites. Jobs capturam snapshot, image ID\ne hashes de scan/SBOM; retry usa a mesma identidade e nunca repete mutação\napós restart incerto. O gestor preserva CAS e ownership para imagem, perfis,\nativação e rollback. Imagens derivadas de recibos concluídos podem executar\nsomente com o template host do servidor aprovado. Grants são opt-in; não há\nshell/argv genérico nem acesso ao socket Engine pelo agente. Contrato e\nlimites em ADR 0054; resultados no plano de remediação 0026–0028.\n\n### Publicação VCS (0031)\n\nO CLI `positronic mcp vcs` usa policy host independente de receitas Docker,\ncom refs exatas existentes, commits FF, CAS, hooks isolados sem secrets e\nrecibos duráveis imutáveis. Status observa o remoto; retries e reconciliação\nnão repetem efeitos incertos. SSH fica no host. A implementação é opt-in e\nD1 foi aprovada com FF obrigatório; a qualificação está no [plano 0031](../plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md);\na presença da API não afirma implantação. Contrato em ADR 0054.\n",
+    appendix:
+      "\n\n### Manutenção OCI (0028)\n\nO CLI `positronic mcp maintenance` expõe capabilities, submit, status, cancel,\nauthorize e remove pela ponte privada. Receitas host fixam projeto, paths,\nDockerfile, plataforma, argumentos e limites. Jobs capturam snapshot, image ID\ne hashes de scan/SBOM; retry usa a mesma identidade e nunca repete mutação\napós restart incerto. O gestor preserva CAS e ownership para imagem, perfis,\nativação e rollback. Imagens derivadas de recibos concluídos podem executar\nsomente com o template host do servidor aprovado. Grants são opt-in; não há\nshell/argv genérico nem acesso ao socket Engine pelo agente. Contrato e\nlimites em ADR 0054; resultados no plano de remediação 0026–0028.\n\n### Publicação VCS (0031)\n\nO CLI `positronic mcp vcs` usa policy host independente de receitas Docker,\ncom refs exatas existentes, commits FF, CAS, hooks isolados sem secrets e\nrecibos duráveis imutáveis. Status observa o remoto; retries e reconciliação\nnão repetem efeitos incertos. SSH fica no host. A implementação é opt-in e\nD1 foi aprovada com FF obrigatório; a qualificação está no [plano 0031](../plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md);\na presença da API não afirma implantação. Contrato em ADR 0054.\n\n### Diagnóstico e policy do executor (0032)\n\nTools `runtime_policy_get`, `runtime_policy_update` e `runtime_policy_operation`\ne CLI `positronic mcp policy` compartilham o backend host. Autorização Ed25519\nvincula decisão do servidor ao escopo e payload; token da ponte não concede\nescrita. Revisão, backup, recibo e recarga protegem concorrência e recuperação.\nA skill `runtime-policy-management` orienta o uso e preserva personalizações.\nDiagnóstico de stderr publica somente classificações constantes; jobs exibem\nsnapshot seguro da receita e VCS mantém dry-runs consultáveis após restart.\nConfiguração da autoridade, limites e implantação na ADR 0054 e no [plano 0032](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).\n",
   },
   {
     file: "packages/positronic-skill-workshop/src/service.ts",
@@ -88,7 +94,8 @@ const sources = [
     title: "Global Memory capabilities",
     runtimeStatus:
       "MG6: global Memory is the runtime contract. Graphify is the default and SQLite is explicit; storage belongs to server HOME. Legacy project graphs/checkpoints are not discovered or imported. Application reads/writes use server-authorized global MemoryAccess; durable graph updates are exposed through Dream and global operation surfaces. Full validation is recorded in the MG6 report.",
-    appendix: "\n\n### Proveniência e qualidade (0026)\n\n`origin.resolution=verified` identifica origem resolvida;\n`validity=valid` identifica evidência ativa. Não são verificação factual nem\nconfiança linguística. A identidade persistida permanece compatível. Notas\nJournal inelegíveis por revisão são suprimidas duravelmente no outbox, com\nretração posterior da projeção anterior e recuperação após falha do backend.\n",
+    appendix:
+      "\n\n### Proveniência e qualidade (0026)\n\n`origin.resolution=verified` identifica origem resolvida;\n`validity=valid` identifica evidência ativa. Não são verificação factual nem\nconfiança linguística. A identidade persistida permanece compatível. Notas\nJournal inelegíveis por revisão são suprimidas duravelmente no outbox, com\nretração posterior da projeção anterior e recuperação após falha do backend.\n",
   },
   {
     file: "packages/opencode/src/dream.ts",
@@ -105,7 +112,8 @@ const sources = [
     namespace: "experimental.positronic.agent",
     owner: "@positronic/global-agent",
     title: "Global Agent capabilities",
-    runtimeStatus: "Agent Harness TUI reads/edits AGENTS, SOUL and USER through the server. Writes require the trusted local host channel (including host plugins); HTTP attach is read only. SHA-256 CAS, exact snapshots and a cross-process HOME lock protect cooperative writers. Context reloads each turn with unchanged budgets.",
+    runtimeStatus:
+      "Agent Harness TUI reads/edits AGENTS, SOUL and USER through the server. Writes require the trusted local host channel (including host plugins); HTTP attach is read only. SHA-256 CAS, exact snapshots and a cross-process HOME lock protect cooperative writers. Context reloads each turn with unchanged budgets.",
   },
 ] as const
 
@@ -208,44 +216,46 @@ function renderCapabilityDocument(source: (typeof sources)[number], capabilities
           ? "experimental.positronic.mcp"
           : "experimental.positronic"
   const sourcePath = relative(outputDirectory, join(import.meta.dir, "..", source.file))
-  return [
-    "<!-- Generated by `bun scripts/generate-capabilities-docs.ts`; do not edit directly. -->",
-    `# ${source.title}`,
-    "",
-    `Owner: \`${source.owner}\``,
-    `Registry namespace: \`${namespace}.*\``,
-    adrs.length === 1
-      ? `ADR: [${adrs[0]}](../decisions/${adrs[0]}-${adrSlug(adrs[0])}.md)`
-      : `ADRs: ${adrs.map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`).join(", ")}`,
-    `Source: [\`${source.file}\`](${sourcePath})`,
-    `Runtime status: ${"runtimeStatus" in source ? source.runtimeStatus : "Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented."}`,
-    "",
-    ...capabilities.flatMap((capability) => [
-      `## \`${capability.name}\``,
+  return (
+    [
+      "<!-- Generated by `bun scripts/generate-capabilities-docs.ts`; do not edit directly. -->",
+      `# ${source.title}`,
       "",
-      capability.description,
+      `Owner: \`${source.owner}\``,
+      `Registry namespace: \`${namespace}.*\``,
+      adrs.length === 1
+        ? `ADR: [${adrs[0]}](../decisions/${adrs[0]}-${adrSlug(adrs[0])}.md)`
+        : `ADRs: ${adrs.map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`).join(", ")}`,
+      `Source: [\`${source.file}\`](${sourcePath})`,
+      `Runtime status: ${"runtimeStatus" in source ? source.runtimeStatus : "Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented."}`,
       "",
-      `- **Quem invoca:** ${capability.invoker
-        .split(", ")
-        .map((value) => `\`${value}\``)
-        .join(", ")}`,
-      `- **Schema de input:** \`${capability.input}\``,
-      `- **Schema de output:** \`${capability.output}\``,
-      ...(adrs.length > 1
-        ? [
-            `- **ADR:** ${capability.adr
-              .split(/[,\s]+/)
-              .map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`)
-              .join(", ")}`,
-          ]
-        : []),
-      "",
-      "```ts",
-      capability.example,
-      "```",
-      "",
-    ]),
-  ].join("\n") + ("appendix" in source ? source.appendix : "")
+      ...capabilities.flatMap((capability) => [
+        `## \`${capability.name}\``,
+        "",
+        capability.description,
+        "",
+        `- **Quem invoca:** ${capability.invoker
+          .split(", ")
+          .map((value) => `\`${value}\``)
+          .join(", ")}`,
+        `- **Schema de input:** \`${capability.input}\``,
+        `- **Schema de output:** \`${capability.output}\``,
+        ...(adrs.length > 1
+          ? [
+              `- **ADR:** ${capability.adr
+                .split(/[,\s]+/)
+                .map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`)
+                .join(", ")}`,
+            ]
+          : []),
+        "",
+        "```ts",
+        capability.example,
+        "```",
+        "",
+      ]),
+    ].join("\n") + ("appendix" in source ? source.appendix : "")
+  )
 }
 
 function renderIndex(capabilities: readonly Capability[]): string {

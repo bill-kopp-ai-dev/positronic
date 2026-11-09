@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { VcsSchema } from "@positronic/mcp-docker/vcs-schema"
+import { RuntimePolicySchema } from "@positronic/mcp-docker/runtime-policy-schema"
 
 export * as RuntimeContracts from "./contracts"
 
@@ -21,6 +22,13 @@ const Retry = {
   ),
 }
 export const inputs = {
+  runtime_policy_get: RuntimePolicySchema.Selection,
+  runtime_policy_update: Schema.Struct({
+    ...RuntimePolicySchema.Update.fields,
+    ...Retry,
+    delivery: Schema.optional(Schema.Literals(["native", "cli"])),
+  }).annotate(strict),
+  runtime_policy_operation: Schema.Struct({ requestId: ID }).annotate(strict),
   runtime_capabilities: Schema.Struct({
     refresh: Schema.optional(Schema.Boolean),
     project: Schema.optional(Name),
@@ -50,6 +58,12 @@ export const inputs = {
 }
 export type Name = keyof typeof inputs
 export const descriptions: Record<Name, string> = {
+  runtime_policy_get:
+    "Read effective host executor settings, origins, editable fields, check profiles and persisted/loaded revision. Supply version:1, family maintenance|vcs, scope project with explicit project and target (recipe/repository), or scope defaults only for global configuration. No policy file or credentials are exposed.",
+  runtime_policy_update:
+    "Change executor settings only as requested by the user. Read runtime_policy_get first; supply expectedRevision, a typed set delta and reset array for inheritance. Global defaults require explicit global intent. Host validates scopes and CAS, atomically saves and reloads, and returns a durable requestId/receipt. Does not build, push or promote. Preserve existing authorization; ask only for missing decisions. After lost response use runtime_policy_operation; retryOf queries only. rollbackOf references this session's prior backup and requires its current after revision. delivery:cli prepares a short-lived exact-payload authorization envelope for the same backend without writing.",
+  runtime_policy_operation:
+    "Recover this session's earlier policy update by its original requestId. Reports applied, rejected or recovery pending; never replays a write. Inspect runtime_capabilities for recoverable IDs after a lost response.",
   runtime_capabilities:
     "Discover host-mediated Git publication and Docker image build/scan capabilities, exact targets, effective session permissions, applicability, and recoverable requests. Set project to query one registered project and offset to continue its bounded target list. In a global session, name the registered project explicitly; do not infer a target from the working directory or substitute a repository/recipe name for project identity. No SSH key or Docker socket is needed inside the container. refresh bypasses the short cache. Announcements do not prove remote authentication or Engine health.",
   vcs_status:
@@ -70,6 +84,9 @@ export const descriptions: Record<Name, string> = {
     "Remove only a derived image identified by this session's build requestId, when the user explicitly requested removal. Host refuses authorized/referenced/in-use/rollback images; no force, prune, volumes or generic Docker operations.",
 }
 export const Command = Schema.Union([
+  Schema.Struct({ name: Schema.Literal("runtime_policy_get"), input: inputs.runtime_policy_get }),
+  Schema.Struct({ name: Schema.Literal("runtime_policy_update"), input: inputs.runtime_policy_update }),
+  Schema.Struct({ name: Schema.Literal("runtime_policy_operation"), input: inputs.runtime_policy_operation }),
   Schema.Struct({ name: Schema.Literal("runtime_capabilities"), input: inputs.runtime_capabilities }),
   Schema.Struct({ name: Schema.Literal("vcs_status"), input: inputs.vcs_status }),
   Schema.Struct({ name: Schema.Literal("vcs_publish"), input: inputs.vcs_publish }),
@@ -94,26 +111,30 @@ export const requestId = (sessionID: string, call: Pick<Call, "messageID" | "cal
   hash(["positronic-runtime-v1", sessionID, call.messageID, call.callID])
 
 /** A recorded pre-effect rejection is safe to correct with a new call; a transport failure is not. */
-export function safeFailure(message: string) {
+export function safeFailure(message: string, tool?: string) {
   const parsed = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(message)
-  const result = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }))(
-    parsed._tag === "Some" ? parsed.value : undefined,
-  )
+  const result = Schema.decodeUnknownOption(
+    Schema.Struct({ code: Schema.String, admitted: Schema.optional(Schema.Boolean) }),
+  )(parsed._tag === "Some" ? parsed.value : undefined)
   return (
     result._tag === "Some" &&
-    [
-      "permission-denied",
-      "invalid-input",
-      "durable-call-required",
-      "request-conflict",
-      "policy-denied",
-      "unknown-repository",
-      "recipe-not-announced",
-      "inspect-prior-request",
-      "request-not-found",
-      "permission-context-unavailable",
-      "project-not-resolved",
-    ].includes(result.value.code)
+    result.value.admitted !== true &&
+    ((tool === "runtime_policy_update" && ["capacity", "invalid-request"].includes(result.value.code)) ||
+      [
+        "permission-denied",
+        "invalid-input",
+        "durable-call-required",
+        "request-conflict",
+        "policy-denied",
+        "unknown-repository",
+        "recipe-not-announced",
+        "inspect-prior-request",
+        "request-not-found",
+        "permission-context-unavailable",
+        "project-not-resolved",
+        "policy-unavailable",
+        "revision-conflict",
+      ].includes(result.value.code))
   )
 }
 

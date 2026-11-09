@@ -19,7 +19,10 @@ Publish only an existing commit requested by the user. Read the current remote
 OID with `vcs_status`; fix complete `expectedRemoteOid` and `targetOid`, then
 use `vcs_publish`. Local uncommitted files are excluded. Never reinterpret
 `HEAD` on retry. Host checks, mandatory fast-forward and exact remote CAS remain
-in force. `dryRun` runs validation without writing or reserving the ref.
+in force. `dryRun` runs validation without writing or reserving the ref. It has
+its own durable receipt, recovered with `vcs_operation(action=status)`; reconciliation
+does not apply. Publishing after validation is a distinct intent with a new request
+identity. Reusing a dry-run request for publication returns `request-conflict`.
 
 Keep the returned `requestId`. On timeout, cancellation, connection loss or
 restart, consult `runtime_capabilities`: handles are recoverable from the

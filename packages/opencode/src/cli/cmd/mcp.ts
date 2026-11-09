@@ -25,6 +25,7 @@ import {
   PositronicMcpServerCommand,
   PositronicMcpMaintenanceCommand,
   PositronicMcpVcsCommand,
+  PositronicMcpPolicyCommand,
 } from "./positronic-mcp-docker"
 
 function getAuthStatusIcon(status: MCP.AuthStatus): string {
@@ -112,6 +113,7 @@ export const McpCommand = cmd({
       .command(PositronicMcpServerCommand)
       .command(PositronicMcpMaintenanceCommand)
       .command(PositronicMcpVcsCommand)
+      .command(PositronicMcpPolicyCommand)
       .demandCommand(),
   async handler() {},
 })

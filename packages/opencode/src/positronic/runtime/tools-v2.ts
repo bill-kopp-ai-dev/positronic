@@ -56,7 +56,8 @@ export const layer = Layer.effectDiscard(
                             input: part.state.input,
                             completed: part.state.status === "completed",
                             rejected:
-                              part.state.status === "error" && RuntimeContracts.safeFailure(part.state.error.message),
+                              part.state.status === "error" &&
+                              RuntimeContracts.safeFailure(part.state.error.message, part.name),
                           },
                         ],
                   ),
@@ -94,6 +95,13 @@ export const layer = Layer.effectDiscard(
                       ruleset: rules,
                     })
                     .pipe(
+                      Effect.provideService(
+                        Permission.AuthorizationScope,
+                        permission.startsWith("runtime_policy_") &&
+                          patterns.every((pattern) => /^defaults\/(?:maintenance|vcs)$/.test(pattern))
+                          ? "global"
+                          : "location",
+                      ),
                       Effect.provideService(InstanceRef, {
                         directory,
                         worktree: project.sandbox,
@@ -113,6 +121,8 @@ export const layer = Layer.effectDiscard(
                       ? JSON.stringify({
                           code: error.code,
                           requestId: error.requestId,
+                          diagnostic: error.diagnostic,
+                          admitted: error.admitted,
                           next: "Inspect runtime_capabilities and prior request; do not blindly resubmit.",
                         })
                       : "runtime: session-history-unavailable",
@@ -122,6 +132,9 @@ export const layer = Layer.effectDiscard(
       })
     yield* tools
       .register({
+        runtime_policy_get: define("runtime_policy_get", RuntimeContracts.inputs.runtime_policy_get),
+        runtime_policy_update: define("runtime_policy_update", RuntimeContracts.inputs.runtime_policy_update),
+        runtime_policy_operation: define("runtime_policy_operation", RuntimeContracts.inputs.runtime_policy_operation),
         runtime_capabilities: define("runtime_capabilities", RuntimeContracts.inputs.runtime_capabilities),
         vcs_status: define("vcs_status", RuntimeContracts.inputs.vcs_status),
         vcs_publish: define("vcs_publish", RuntimeContracts.inputs.vcs_publish),

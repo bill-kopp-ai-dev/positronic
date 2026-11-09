@@ -2,6 +2,7 @@
 
 | Plano | Status | Fase |
 |---|---|---|
+| [Issue 0032 — diagnóstico do executor host](./POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) | implementação e testes automatizados em 2026-11-08; perfil Notes, implantação e prova real pendentes | Diagnóstico de builds e VCS, receita efetiva e administração de policy pelo agente |
 | [Remediação das issues 0026–0028](./closed/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md) | concluído e arquivado em 2026-11-08; 0026, 0027 e 0028 resolvidas; incidente da prova registrado e projeção retraída | Journal: qualidade/proveniência e erros; manutenção de imagens pelo agente OCI |
 | [Issue 0031 — publicação de código pelo agente OCI](./closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md) | arquivado em 2026-11-08; C1–C9 atendidos, issue resolvida e implantação OCI verificada | Publicação de commits em repositório remoto allowlisted, sem credencial no container |
 | [Stage-2 S2-AP](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md) | concluído e arquivado em 2026-11-08; registro técnico principal | remediação de código/CI/MCP e qualificação local |

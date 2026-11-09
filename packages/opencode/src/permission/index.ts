@@ -9,6 +9,11 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { Policy } from "@positronic/policy-hierarchy"
 import { ScheduleAuthorization } from "@/schedule/authorization-context"
 
+// Server-owned scope for administrative requests. This is not model input or request metadata.
+export const AuthorizationScope = Context.Reference<"location" | "global">("@opencode/PermissionAuthorizationScope", {
+  defaultValue: () => "location",
+})
+
 export const Event = PermissionV1.Event
 
 export interface Interface {
@@ -71,6 +76,7 @@ const layer = Layer.effect(
       const { approved, pending } = yield* InstanceState.get(state)
       const { ruleset, ...request } = input
       const context = yield* InstanceState.context
+      const authorizationScope = yield* AuthorizationScope
       const scheduleAuthorization = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
       let needsAsk = false
 
@@ -79,21 +85,28 @@ const layer = Layer.effect(
           .authorize({
             permission: request.permission,
             pattern,
-            projectPath: scheduleAuthorization?.projectPath ?? context.directory,
+            projectPath:
+              authorizationScope === "global" ? undefined : (scheduleAuthorization?.projectPath ?? context.directory),
             sessionID: request.sessionID,
             ...(request.tool?.callID ? { callID: request.tool.callID } : {}),
             inheritedRules: [...ruleset, ...approved],
-            ...(scheduleAuthorization ? {
-              scheduleID: scheduleAuthorization.scheduleID,
-              scheduleRunID: scheduleAuthorization.runID,
-              scheduleRules: scheduleAuthorization.grants.map((grant) => ({
-                permission: grant.permission,
-                pattern: grant.pattern,
-                action: "allow" as const,
-              })),
-            } : {}),
+            ...(scheduleAuthorization
+              ? {
+                  scheduleID: scheduleAuthorization.scheduleID,
+                  scheduleRunID: scheduleAuthorization.runID,
+                  scheduleRules: scheduleAuthorization.grants.map((grant) => ({
+                    permission: grant.permission,
+                    pattern: grant.pattern,
+                    action: "allow" as const,
+                  })),
+                }
+              : {}),
           })
-          .pipe(Effect.catch(() => Effect.succeed({ action: "deny" as const, scope: "global" as const, trust: "default" as const })))
+          .pipe(
+            Effect.catch(() =>
+              Effect.succeed({ action: "deny" as const, scope: "global" as const, trust: "default" as const }),
+            ),
+          )
         yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: decision.action })
         if (decision.action === "deny") {
           if (scheduleAuthorization) {

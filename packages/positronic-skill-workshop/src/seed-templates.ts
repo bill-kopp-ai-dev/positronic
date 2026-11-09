@@ -248,6 +248,7 @@ export const BUNDLED_SKILLS = [
   "memory-navigation-workflow",
   "memory-maintenance",
   "memory-care",
+  "runtime-policy-management",
 ] as const
 export type BundledSkill = (typeof BUNDLED_SKILLS)[number]
 

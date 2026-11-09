@@ -1,10 +1,20 @@
 import { Schema } from "effect"
 import { enabled, request } from "./bridge"
 import { VcsSchema } from "./vcs-schema"
+import { Diagnostics } from "./diagnostics"
+import { RuntimeImageSchema } from "./runtime-image-schema"
+import { RuntimePolicySchema } from "./runtime-policy-schema"
 
 export * as RuntimeClient from "./runtime-client"
 
 const Name = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,62}$/))
+export const PolicyCapabilities = Schema.Struct({
+  version: Schema.Literal(1),
+  operations: Schema.Array(Schema.String),
+  families: Schema.Array(Schema.String),
+  authorization: Schema.Literal("signed-session-decision"),
+  editableFields: Schema.Struct({ maintenance: Schema.Array(Schema.String), vcs: Schema.Array(Schema.String) }),
+})
 export const VcsCapabilities = Schema.Struct({
   version: Schema.Literal(1),
   operations: Schema.Array(Schema.String),
@@ -36,6 +46,7 @@ export const ImageCapabilities = Schema.Struct({
           "dockerfile-outside-context",
         ]),
       ),
+      effectiveRecipe: Schema.optional(RuntimeImageSchema.EffectiveRecipe),
       scanGate: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
     }),
   ),
@@ -46,6 +57,20 @@ export const ImageJob = Schema.Struct({
   input: Schema.Struct({ project: Name, recipe: Name, sessionID: Schema.String }),
   state: Schema.Literals(["queued", "running", "succeeded", "failed", "cancelled", "interrupted"]),
   phase: Schema.String,
+  exitCode: Schema.optional(Schema.Number),
+  diagnostic: Schema.optional(Diagnostics.Detail),
+  effectiveRecipe: Schema.optional(RuntimeImageSchema.EffectiveRecipe),
+  recipeSha256: Schema.optional(Schema.String),
+  events: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        phase: Schema.String,
+        at: Schema.String,
+        exitCode: Schema.optional(Schema.Number),
+        diagnostic: Schema.optional(Diagnostics.Detail),
+      }),
+    ),
+  ),
   createdAt: Schema.String,
   finishedAt: Schema.optional(Schema.String),
   code: Schema.optional(Schema.String),
@@ -71,6 +96,7 @@ export class RuntimeError extends Error {
 }
 const codes = [
   ...VcsSchema.Codes,
+  ...RuntimePolicySchema.Codes,
   "maintenance-unavailable",
   "context-invalid",
   "image-in-use",
@@ -106,19 +132,43 @@ type Observed<A> =
       observedAt: string
       code: string
     }
-async function observe<A>(operation: string, schema: Schema.Decoder<A>, images = false): Promise<Observed<A>> {
+async function observe<A>(
+  operation: string,
+  schema: Schema.Decoder<A>,
+  images: boolean | "policy" = false,
+): Promise<Observed<A>> {
   const observedAt = new Date().toISOString()
   if (!enabled()) return { state: "unconfigured", observedAt, code: "bridge-not-configured" }
   return request<unknown>(operation, [], { timeoutMs: 750, signal: AbortSignal.timeout(1000) })
     .then((raw) => {
       const envelope = images
         ? Schema.decodeUnknownOption(
-            Schema.Struct({ version: Schema.Literal(1), maintenance: Schema.NullOr(Schema.Unknown) }),
+            Schema.Struct({
+              version: Schema.Literal(1),
+              maintenance: Schema.optional(Schema.NullOr(Schema.Unknown)),
+              maintenanceResolution: Schema.optional(Schema.Literals(["resolved", "reload-failed"])),
+              policy: Schema.optional(Schema.NullOr(Schema.Unknown)),
+            }),
           )(raw)
         : undefined
-      const value = images ? (envelope?._tag === "Some" ? envelope.value.maintenance : undefined) : raw
-      if (images && value === null)
-        return { state: "unavailable" as const, observedAt, code: "maintenance-unavailable" }
+      const value = images
+        ? envelope?._tag === "Some"
+          ? images === "policy"
+            ? envelope.value.policy
+            : envelope.value.maintenance
+          : undefined
+        : raw
+      if (images && value == null)
+        return {
+          state: "unavailable" as const,
+          observedAt,
+          code:
+            images === "policy"
+              ? "policy-unavailable"
+              : envelope?._tag === "Some" && envelope.value.maintenanceResolution === "reload-failed"
+                ? "policy-reload-failed"
+                : "maintenance-unavailable",
+        }
       const parsed = Schema.decodeUnknownOption(schema)(value)
       return parsed._tag === "Some"
         ? { state: "available" as const, observedAt, grants: parsed.value }
@@ -131,11 +181,12 @@ async function observe<A>(operation: string, schema: Schema.Decoder<A>, images =
 export function discovery() {
   const cache = new Map<string, { expires: number; value: ReturnType<typeof read> }>()
   const read = async () => {
-    const [vcs, images] = await Promise.all([
+    const [vcs, images, policy] = await Promise.all([
       observe("vcs-capabilities", VcsCapabilities),
       observe("capabilities", ImageCapabilities, true),
+      observe("capabilities", PolicyCapabilities, "policy"),
     ])
-    return { bridgeConfigured: enabled(), vcs, images, remoteHealth: "not-probed" as const }
+    return { bridgeConfigured: enabled(), vcs, images, policy, remoteHealth: "not-probed" as const }
   }
   return async (directory: string, refresh = false, project?: string) => {
     const key = JSON.stringify([

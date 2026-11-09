@@ -346,7 +346,116 @@ de build exige a identidade do projeto (ou fingerprint exato no legado).
 Scan não concede autorização/promoção/remoção. Findings e hashes de scan/SBOM
 são preservados também quando o gate reprova a imagem.
 
-Policy de exceção é alterada apenas por comando administrativo local host-side,
-com owner/perfil/revisão conferidos e CAS. Não há mutação de policy por HTTP,
-bearer ou cápsula. O plano de grants mantém a diferença entre contratos,
-implementação em fixtures e qualificação/promoção do deployment.
+A decisão de Bill na issue 0032 substitui a escrita exclusiva por comando local:
+policy de execução pode ser alterada pelo agente mediante solicitação do usuário,
+por tools nativas e CLI sobre o mesmo backend host. O token comum da ponte,
+bearer HTTP e cápsula não concedem escrita administrativa. O contrato abaixo
+mantém a diferença entre implementação, qualificação e implantação.
+
+
+### Diagnóstico e administração pelo agente — issue 0032, 2026-11-08
+
+Bill escolheu backend único no executor, tools nativas como interface principal,
+CLI equivalente e a skill `runtime-policy-management`. A execução autorizada e
+as evidências estão no [plano 0032](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
+
+`runtime_policy_get`, `runtime_policy_update` e `runtime_policy_operation` usam
+as regras abertas `Permission.V1.Rule`, registradas também na configuração tipada,
+nos runners legado/V2. Recursos são `projeto/família/alvo` e
+`defaults/família`; defaults consultam a policy global sem herdar o path do
+projeto ativo. O dispatcher de permissões recebe o mesmo escopo global por
+Context interno do servidor, inclusive na reavaliação legado; metadata/input do
+modelo não define esse Context. Um projeto chamado `defaults` continua sendo
+projeto e não é confundido com o recurso global de dois segmentos.
+Schedules continuam sujeitos aos grants explícitos. A integração
+confiável verifica a chamada durável exata e a permissão antes de emitir evidência
+Ed25519 de curta duração (60 s) sobre ação, recurso, hash do payload público,
+sessão e request. Isto autentica a decisão do servidor; não transforma o modelo
+em autoridade humana nem exige outra confirmação para uma decisão já permitida.
+O host fixa a chave pública fora dos binds; não aceita `userApproved` ou
+`--session` como prova. Plugins carregados no processo do servidor pertencem à
+mesma fronteira confiável. Isolamento contra código host arbitrário no mesmo
+UID requer controles do sistema operacional, não uma alegação de proteção pelo
+JSON ou pela skill.
+
+A chave privada chega ao servidor por descriptor consumido/fechado no startup,
+sem arquivo ou variável contendo a chave no container. O launcher host
+`positronic-policy-authority-launch.py` suporta descriptor herdado em exec local
+e stdin exclusivo no startup OCI; a variável de descriptor é removida antes de
+subprocessos de tools. Consumo é vinculado ao PID do lançamento; um número de
+descriptor herdado do ambiente inicial não pode consumir stdin de outro processo.
+A implantação precisa preservar essa fronteira e entregar
+a autoridade somente ao servidor. Sem configuração explícita, administração
+retorna `policy-unavailable`; não há bootstrap mutante com o token comum.
+A CLI aceita o envelope exato emitido pela integração confiável e não contém
+assinador. `delivery: cli` prepara esse envelope na tool autorizada, sem escrever.
+Não há novo servidor/daemon ou endpoint HTTP administrativo.
+
+O backend permite rede, plataforma, gate e limites de manutenção; VCS permite
+limites e seleção de perfil provisionado no host (`checkProfiles`) ou `none`.
+Executáveis, dependências, credenciais, destinos, refs, roots, estado, token e
+permissões administrativas não são campos de escrita. O host valida perfis sem
+executar código do projeto; o dry-run valida o hook do commit em sandbox.
+`none` recusa hooks configurados/pre-push incompatíveis, sem desligar FF/CAS,
+integridade e contenção. Policies antigas continuam válidas. Defaults alimentam
+projetos derivados e campos omitidos em receitas estáticas; `projectOverrides`
+acrescenta deltas apenas aos projetos derivados. `reset` remove o campo para
+herdar alterações futuras. `operations.image` da cápsula tem precedência para
+seus campos; a tool indica a origem e recusa criar override host oculto nesse
+nível. Dockerfile/contexto são alterados pelo fluxo de configuração de projeto.
+
+Cada escrita usa lock `flock` entre processos, revisão HMAC do arquivo privado,
+validação do candidato, backup 0600 e rename+fsync no mesmo filesystem. A revisão
+não revela hash de conteúdo secreto. Recibo durável é admitido antes do rename;
+contém escopo, sessão, hash do payload público, revisões, campos alterados e timestamps,
+sem policy integral. Mesmo request/payload retorna o recibo; conflito recusa.
+São mantidos até 128 pedidos/backups por diretório administrativo; ao atingir
+o limite, novas admissões retornam `capacity`. Arquivamento exige manutenção
+host explícita e preservação do horizonte de idempotência; não há limpeza
+silenciosa de recibos. A consulta recupera queda por comparação das revisões:
+antes da escrita → rejeitado; depois da escrita/recarga verificada → aplicado;
+alteração posterior ou reload falho → recuperação pendente. Nunca reaplica uma
+escrita. Rollback referencia backup interno da mesma sessão/escopo e exige que
+a revisão atual ainda seja a revisão posterior daquele pedido.
+
+Recarga usa os callbacks existentes e invalida descoberta após aplicação;
+nenhuma atualização dispara build/push/promoção. Jobs em curso conservam o
+snapshot; antes do próximo comando externo a concessão/fingerprint vigente é
+revalidada e divergência bloqueia novos efeitos, sem interromper retroativamente
+um comando já iniciado. Um recibo aplicado é evidência histórica; valores atuais
+vêm de nova consulta.
+
+Diagnósticos retêm no máximo 32 KiB de stderr em memória por comando e expõem
+somente razões constantes classificadas, fase, exit, contagem e truncamento;
+saída desconhecida é `unclassified`. Texto bruto, valores capturados e URLs não
+são persistidos ou publicados. O classificador interpreta saída não confiável,
+não prova a causa de qualquer build nem autoriza alterar policy. Receitas
+públicas e snapshots incluem apenas campos seguros e fingerprint dessa projeção;
+o fingerprint privado do grant continua sendo usado para revalidação e não é
+publicado por esse contrato. Recibos antigos sem snapshot/diagnóstico mantêm a
+ausência explícita, sem fabricar campos.
+
+VCS identifica etapas de validação e retorna hook ausente como `checks-failed`,
+`hook-missing` e path relativo validado. Dry-runs agora admitem recibos duráveis,
+com `operation: dry-run`, preservando OIDs/refs e limpando snapshots temporários;
+status usa a mesma fórmula de ID host, sem confundir dry-run com publicação.
+Falhas admitidas indicam `admitted: true`, preservando recuperação mesmo quando
+o código também existe em recusas anteriores à admissão. Repetição exata consulta
+o resultado, mudança de payload ou tipo da operação
+conflita, e reconciliação de dry-run é recusada. Recibos contam no limite VCS
+existente; após restart, validação interrompida falha e não é reexecutada.
+
+
+A entrega automática em OCI pertence ao mesmo executor, com configuração host
+opcional de container e chave privada no bundle administrativo. A chave pública
+também deve ficar nesse bundle privado, nunca em projeto gravável pelo agente.
+O executor aceita somente container no UID esperado, stdin aberto sem TTY,
+flag de consumo por fd 0 e imagem com contrato `ed25519-fd-v1`. Imagens antigas
+não recebem chave. Intent de entrega por ID/StartedAt é fsyncado antes do frame;
+nenhuma operação da ponte permite pedir a chave ou escolher outro container.
+A aplicação consome o frame no entrypoint compilado antes de plugins/prompts;
+fecha stdin e conserva a chave apenas no processo confiável. O executor observa
+novos boots e faz a entrega correspondente. Após queda incerta no mesmo boot,
+não retransmite credencial: inspecionar o ledger e reiniciar o core ocioso pelo
+fluxo de implantação. Intent não comprova consumo; health e tool autenticada
+qualificam a entrega. Não se adiciona daemon nem MCP administrativo.

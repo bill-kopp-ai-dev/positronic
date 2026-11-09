@@ -102,6 +102,7 @@ LABEL org.opencontainers.image.source="https://github.com/bill-kopp-ai-dev/alter
       io.positronic.source-tree="${POSITRONIC_SOURCE_TREE}" \
       io.positronic.source-layout="monorepo" \
       io.positronic.patch-catalog="${POSITRONIC_PATCH_CATALOG}" \
+      io.positronic.policy-authority="ed25519-fd-v1" \
       io.positronic.contract="pblabs-agent-runtime-v0.1" \
       org.opencontainers.image.description="Positronic open source agent"
 ENV HOME=/home/positronic PATH=/opt/positronic/bin:/usr/local/bin:/usr/bin:/bin \

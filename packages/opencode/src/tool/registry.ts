@@ -72,6 +72,9 @@ import { HeartbeatInspectTool } from "./heartbeat_inspect"
 import { RuntimeAccess } from "@/positronic/runtime/access"
 import { Project } from "@/project/project"
 import {
+  RuntimePolicyGetTool,
+  RuntimePolicyUpdateTool,
+  RuntimePolicyOperationTool,
   RuntimeCapabilitiesTool,
   VcsStatusTool,
   VcsPublishTool,
@@ -153,6 +156,9 @@ const layer = Layer.effect(
     const goalCompleteTool = yield* GoalCompleteTool
     const goalBlockTool = yield* GoalBlockTool
     const heartbeatInspectTool = yield* HeartbeatInspectTool
+    const runtimePolicyGet = yield* RuntimePolicyGetTool
+    const runtimePolicyUpdate = yield* RuntimePolicyUpdateTool
+    const runtimePolicyOperation = yield* RuntimePolicyOperationTool
     const runtimeCapabilities = yield* RuntimeCapabilitiesTool
     const vcsStatus = yield* VcsStatusTool
     const vcsPublish = yield* VcsPublishTool
@@ -278,6 +284,9 @@ const layer = Layer.effect(
           goal_complete: Tool.init(goalCompleteTool),
           goal_block: Tool.init(goalBlockTool),
           heartbeat_inspect: Tool.init(heartbeatInspectTool),
+          runtime_policy_get: Tool.init(runtimePolicyGet),
+          runtime_policy_update: Tool.init(runtimePolicyUpdate),
+          runtime_policy_operation: Tool.init(runtimePolicyOperation),
           runtime_capabilities: Tool.init(runtimeCapabilities),
           vcs_status: Tool.init(vcsStatus),
           vcs_publish: Tool.init(vcsPublish),
@@ -325,6 +334,9 @@ const layer = Layer.effect(
             tool.goal_complete,
             tool.goal_block,
             tool.heartbeat_inspect,
+            tool.runtime_policy_get,
+            tool.runtime_policy_update,
+            tool.runtime_policy_operation,
             tool.runtime_capabilities,
             tool.vcs_status,
             tool.vcs_publish,

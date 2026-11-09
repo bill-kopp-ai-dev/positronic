@@ -1,13 +1,16 @@
 import { connect, createServer, type Socket } from "node:net"
 import { spawn } from "node:child_process"
 import { chmod, lstat, readFile, rm } from "node:fs/promises"
-import { timingSafeEqual } from "node:crypto"
-import { join } from "node:path"
+import { timingSafeEqual, type KeyObject } from "node:crypto"
+import { isAbsolute, join, relative } from "node:path"
 import { Schema } from "effect"
 import { Paths } from "@positronic/projects"
 import { ManagedServers } from "./managed"
 import { MaintenanceJobs } from "./maintenance"
 import { Vcs } from "./vcs"
+import { RuntimePolicy } from "./runtime-policy"
+import { RuntimePolicySchema } from "./runtime-policy-schema"
+import { PolicyBootstrap } from "./policy-bootstrap"
 
 const Header = Schema.Struct({
   version: Schema.Literal(1),
@@ -28,13 +31,25 @@ export async function startExecutor(options: {
   maintenanceRefresh?: () => Promise<MaintenanceJobs.Policy>
   vcs?: Vcs.Policy
   vcsRefresh?: () => Promise<Vcs.Policy>
+  policyAdministration?: {
+    directory: string
+    publicKey: KeyObject
+    maintenanceFile?: string
+    vcsFile?: string
+    bootstrap?: { container: string; keyFile: string }
+  }
 }) {
   if (process.env.POSITRONIC_MCP_EXECUTOR_SOCKET) throw new Error("Executor cannot delegate to another executor")
   const token = Buffer.from(options.token)
   if (token.length < 32) throw new Error("Executor credential too short")
   const managed = new ManagedServers(options.paths)
   const maintenance = options.maintenance
-    ? await MaintenanceJobs.Maintenance.open(options.maintenance, managed, options.paths.home, options.maintenanceRefresh)
+    ? await MaintenanceJobs.Maintenance.open(
+        options.maintenance,
+        managed,
+        options.paths.home,
+        options.maintenanceRefresh,
+      )
     : undefined
   const leases = new Map<
     string,
@@ -54,6 +69,107 @@ export async function startExecutor(options: {
     lease.socket?.destroy()
   }
   await managed.recoverExecutions()
+  const admin = options.policyAdministration
+  if (admin?.bootstrap) {
+    const key = relative(admin.directory, admin.bootstrap.keyFile)
+    if (key === ".." || key.startsWith("../") || isAbsolute(key))
+      throw new RuntimePolicySchema.PolicyError("policy-denied")
+  }
+  if (
+    admin &&
+    [
+      options.paths.home,
+      join(options.paths.projects, "Projects"),
+      ...(options.maintenance?.recipes.map((recipe) => recipe.hostRoot) ?? []),
+      ...(options.vcs?.repositories.map((repo) => repo.hostRoot) ?? []),
+    ].some((root) => {
+      const path = relative(root, admin.directory)
+      return path === "" || (path !== ".." && !path.startsWith("../") && !isAbsolute(path))
+    })
+  )
+    throw new RuntimePolicySchema.PolicyError("policy-denied")
+  const policy = admin
+    ? await RuntimePolicy.Store.open({
+        directory: admin.directory,
+        publicKey: admin.publicKey,
+        ...(admin.maintenanceFile && maintenance && options.maintenanceRefresh
+          ? {
+              maintenance: {
+                file: admin.maintenanceFile,
+                load: async (file: string) => {
+                  const loaded = await MaintenanceJobs.loadPolicy(file, options.paths.home, options.paths)
+                  await MaintenanceJobs.validatePolicy(loaded, options.paths.home)
+                  return {
+                    stateDirectory: loaded.stateDirectory,
+                    targets: loaded.recipes.map((recipe) => ({
+                      project: recipe.project,
+                      target: recipe.id,
+                      values: {
+                        ...MaintenanceJobs.effectiveRecipe(recipe),
+                        projectConfigurationFields: recipe.projectConfigurationFields,
+                      },
+                    })),
+                  }
+                },
+                reload: () => maintenance.capabilities(),
+              },
+            }
+          : {}),
+        ...(admin.vcsFile && options.vcs && options.vcsRefresh
+          ? {
+              vcs: {
+                file: admin.vcsFile,
+                load: async (file: string) => {
+                  const loaded = await Vcs.loadPolicy(
+                    file,
+                    options.paths.home,
+                    [join(options.paths.projects, "Projects")],
+                    options.paths,
+                  )
+                  Vcs.validatePolicy(loaded, [options.paths.home, join(options.paths.projects, "Projects")])
+                  return {
+                    stateDirectory: loaded.stateDirectory,
+                    targets: loaded.repositories.map((repo) => ({
+                      project: repo.project,
+                      target: repo.repository,
+                      values: {
+                        checks: repo.checks,
+                        timeoutMs: repo.timeoutMs,
+                        maxFiles: repo.maxFiles,
+                        maxBytes: repo.maxBytes,
+                        maxCommits: repo.maxCommits,
+                      },
+                    })),
+                  }
+                },
+                reload: () => vcs!.capabilities(),
+                validateUpdate: async (file, selection) => {
+                  const loaded = await Vcs.loadPolicy(
+                    file,
+                    options.paths.home,
+                    [join(options.paths.projects, "Projects")],
+                    options.paths,
+                  )
+                  const grants =
+                    selection.scope === "defaults"
+                      ? loaded.repositories
+                      : loaded.repositories.filter(
+                          (repo) => repo.project === selection.project && repo.repository === selection.target,
+                        )
+                  await Promise.all(grants.map((grant) => Vcs.validateChecks(grant, loaded.stateDirectory)))
+                },
+              },
+            }
+          : {}),
+      })
+    : undefined
+  const delivery = admin?.bootstrap
+    ? await PolicyBootstrap.Delivery.open({
+        ...admin.bootstrap,
+        directory: admin.directory,
+        publicKey: admin.publicKey,
+      })
+    : undefined
   const server = createServer({ allowHalfOpen: true }, (socket) => {
     let pending = Buffer.alloc(0)
     socket.setTimeout(10_000, () => socket.destroy())
@@ -69,7 +185,13 @@ export async function startExecutor(options: {
         socket.end(
           JSON.stringify({
             ok: false,
-            ...(cause instanceof MaintenanceJobs.MaintenanceError || cause instanceof Vcs.VcsError ? { code: cause.code } : {}),
+            ...(cause instanceof RuntimePolicySchema.PolicyError ||
+            cause instanceof MaintenanceJobs.MaintenanceError ||
+            cause instanceof Vcs.VcsError
+              ? { code: cause.code }
+              : {}),
+            ...(cause instanceof Vcs.VcsError && cause.admitted ? { admitted: true } : {}),
+            ...(cause instanceof Vcs.VcsError && cause.diagnostic ? { diagnostic: cause.diagnostic } : {}),
           }) + "\n",
         )
         socket.resume()
@@ -112,8 +234,23 @@ export async function startExecutor(options: {
         return
       }
       const value = await (async () => {
-        if (operation === "capabilities" && args.length === 0)
-          return { version: 1, maintenance: maintenance ? await maintenance.capabilities().catch(() => null) : null, vcs: vcs ? await vcs.capabilities().catch(() => null) : null }
+        if (operation === "capabilities" && args.length === 0) {
+          const images = maintenance ? await maintenance.capabilities().catch(() => null) : null
+          return {
+            version: 1,
+            maintenance: images,
+            vcs: vcs ? await vcs.capabilities().catch(() => null) : null,
+            policy: policy?.capabilities() ?? null,
+            ...(maintenance ? { maintenanceResolution: images ? "resolved" : "reload-failed" } : {}),
+          }
+        }
+        if (operation.startsWith("policy-")) {
+          if (!policy) throw new RuntimePolicySchema.PolicyError("policy-unavailable")
+          const action = operation.slice(7)
+          if (args.length !== 1 || !["get", "update", "status"].includes(action))
+            throw new RuntimePolicySchema.PolicyError("invalid-request")
+          return await policy.execute(action as "get" | "update" | "status", args[0])
+        }
         if (operation.startsWith("vcs-")) {
           if (!vcs) throw new Vcs.VcsError("vcs-unavailable")
           if (operation === "vcs-capabilities" && args.length === 0) return vcs.capabilities()
@@ -212,14 +349,31 @@ export async function startExecutor(options: {
       throw new Error("Executor socket already exists; inspect previous owner")
     await rm(options.socket)
   }
-  const vcs = options.vcs ? await Vcs.Publisher.open(options.vcs, options.paths.home, options.vcsRefresh, [join(options.paths.projects, "Projects")]) : undefined
+  const vcs = options.vcs
+    ? await Vcs.Publisher.open(options.vcs, options.paths.home, options.vcsRefresh, [
+        join(options.paths.projects, "Projects"),
+      ])
+    : undefined
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject)
     server.listen(options.socket, resolve)
-  }).catch(async (cause) => { await vcs?.close(); throw cause })
+  }).catch(async (cause) => {
+    await vcs?.close()
+    throw cause
+  })
+  const deliver = () =>
+    delivery
+      ?.tick()
+      .catch(() =>
+        console.error("Policy authority delivery requires inspection; no credential retransmission to the same boot"),
+      )
+  const deliveryTimer = delivery ? setInterval(deliver, 5000) : undefined
+  void deliver()
   await chmod(options.socket, 0o600)
   return {
     close: async () => {
+      if (deliveryTimer) clearInterval(deliveryTimer)
+      await delivery?.close()
       await maintenance?.close()
       await vcs?.close()
       await Promise.all([...leases.keys()].map(release))
@@ -241,15 +395,33 @@ if (import.meta.main) {
       JSON.parse(await readFile(process.env.POSITRONIC_EXECUTOR_POLICY_FILE!, "utf8")),
     ),
     maintenance: process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE
-      ? await MaintenanceJobs.loadPolicy(
-          process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE,
-          paths.home,
-          paths,
-        )
+      ? await MaintenanceJobs.loadPolicy(process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE, paths.home, paths)
       : undefined,
     maintenanceRefresh: process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE
       ? () => MaintenanceJobs.loadPolicy(process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE!, paths.home, paths)
       : undefined,
+    policyAdministration:
+      process.env.POSITRONIC_EXECUTOR_POLICY_ADMIN_DIRECTORY &&
+      process.env.POSITRONIC_EXECUTOR_POLICY_AUTHORITY_PUBLIC_KEY_FILE
+        ? {
+            directory: process.env.POSITRONIC_EXECUTOR_POLICY_ADMIN_DIRECTORY,
+            publicKey: await RuntimePolicy.loadPublicKey(
+              process.env.POSITRONIC_EXECUTOR_POLICY_AUTHORITY_PUBLIC_KEY_FILE,
+              process.env.POSITRONIC_EXECUTOR_POLICY_ADMIN_DIRECTORY,
+            ),
+            maintenanceFile: process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE,
+            vcsFile: process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE,
+            ...(process.env.POSITRONIC_EXECUTOR_POLICY_AUTHORITY_CONTAINER &&
+            process.env.POSITRONIC_EXECUTOR_POLICY_AUTHORITY_PRIVATE_KEY_FILE
+              ? {
+                  bootstrap: {
+                    container: process.env.POSITRONIC_EXECUTOR_POLICY_AUTHORITY_CONTAINER,
+                    keyFile: process.env.POSITRONIC_EXECUTOR_POLICY_AUTHORITY_PRIVATE_KEY_FILE,
+                  },
+                }
+              : {}),
+          }
+        : undefined,
     vcs: process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE
       ? await Vcs.loadPolicy(process.env.POSITRONIC_EXECUTOR_VCS_POLICY_FILE, paths.home, [projectsRoot], paths)
       : undefined,

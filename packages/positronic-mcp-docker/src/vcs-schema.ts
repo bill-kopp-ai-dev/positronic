@@ -1,4 +1,6 @@
 import { Schema } from "effect"
+import { Diagnostics } from "./diagnostics"
+import { RuntimePolicySchema } from "./runtime-policy-schema"
 
 export * as VcsSchema from "./vcs-schema"
 
@@ -8,7 +10,7 @@ const Identity = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/))
 export const Oid = Schema.String.check(Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/))
 const Ref = Schema.String.check(Schema.isPattern(/^refs\/heads\/[A-Za-z0-9][A-Za-z0-9._/-]{0,180}$/))
 const Limit = Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 3_600_000 }))
-const LocalPath = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.\/-]+$/))
+const LocalPath = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.\/-]+$/), Schema.isMaxLength(240))
 const GithubOwner = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/))
 const Ssh = Schema.Struct({
   type: Schema.Literal("ssh"),
@@ -70,7 +72,15 @@ export const ProjectDiagnostic = Schema.Struct({
   authenticationProfile: Schema.optional(Name),
   authenticationRevision: Schema.optional(Name),
 }).annotate(strict)
-const RepositoryInput = Schema.Struct({ ...RepositoryFields, authentication: AuthenticationSetting }).annotate(strict)
+const RepositoryInput = Schema.Struct({
+  ...RepositoryFields,
+  authentication: AuthenticationSetting,
+  checks: Schema.optional(Checks),
+  timeoutMs: Schema.optional(Limit),
+  maxBytes: Schema.optional(RepositoryFields.maxBytes),
+  maxFiles: Schema.optional(Limit),
+  maxCommits: Schema.optional(RepositoryFields.maxCommits),
+}).annotate(strict)
 const OwnerAuthentication = Schema.Record(GithubOwner, Name)
 const ProjectAuthentication = Schema.Record(Name, Name)
 const RegisteredProjectDefaultsInput = Schema.Struct({
@@ -102,6 +112,8 @@ export const Policy = Schema.Struct({
 export const PolicyFile = Schema.Struct({
   stateDirectory: Schema.String,
   repositories: Schema.Array(RepositoryInput),
+  projectOverrides: Schema.optional(Schema.Record(Name, RuntimePolicySchema.VcsOverride)),
+  checkProfiles: Schema.optional(Schema.Record(Name.check(Schema.isPattern(/^(?!none$)/)), Checks)),
   authenticationProfiles: Schema.optional(Schema.Array(AuthenticationProfile)),
   registeredProjects: Schema.optional(RegisteredProjectDefaultsInput),
   maxReceipts: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 4096 })),
@@ -142,7 +154,11 @@ export const Codes = [
   "result-uncertain",
 ] as const
 export class VcsError extends Error {
-  constructor(readonly code: (typeof Codes)[number]) {
+  constructor(
+    readonly code: (typeof Codes)[number],
+    readonly diagnostic?: typeof Diagnostics.Detail.Type,
+    readonly admitted = false,
+  ) {
     super(`VCS: ${code}`)
   }
 }

@@ -2,11 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { tmpdir } from "node:os"
-import {
-  SeedTemplates,
-  globalSkillDirectory,
-  globalSkillsRoot,
-} from "../src"
+import { SeedTemplates, globalSkillDirectory, globalSkillsRoot } from "../src"
 
 const SKILL = "journaling-workflow" as const
 const CONTENT = "---\nname: journaling-workflow\ndescription: fixture\n---\n\n# Fixture\n"
@@ -75,7 +71,16 @@ describe("SeedTemplates", () => {
     const home = await makeHome()
     await SeedTemplates.seedAll(home)
     const found = await SeedTemplates.discoverSkills(home)
-    expect(new Set(found)).toEqual(new Set(["journaling-workflow", "journaling-dream-worker", "memory-navigation-workflow", "memory-maintenance", "memory-care"]))
+    expect(new Set(found)).toEqual(
+      new Set([
+        "journaling-workflow",
+        "journaling-dream-worker",
+        "memory-navigation-workflow",
+        "memory-maintenance",
+        "memory-care",
+        "runtime-policy-management",
+      ]),
+    )
   })
 
   test("discoverSkills is empty on a fresh, empty HOME", async () => {
@@ -139,6 +144,7 @@ describe("SeedTemplates", () => {
       "memory-navigation-workflow",
       "memory-maintenance",
       "memory-care",
+      "runtime-policy-management",
     ])
     for (const entry of proposal.results) expect(entry.applied).toBe(false)
   })
