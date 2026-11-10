@@ -35,16 +35,12 @@ export class Controller {
       const entry = await this.store.status(id)
       if (!entry) throw new Error("update request not found")
       const request = entry.request
-      if (["succeeded", "rolled-back", "cancelled"].includes(entry.state)) {
-        await this.driver.releaseBarrier(request)
-        return entry
-      }
+      if (["succeeded", "rolled-back", "cancelled"].includes(entry.state)) return entry
       if (entry.state === "needs-manual-recovery") return entry
       if (entry.state === "awaiting-barrier") {
         if (!(await this.driver.preflight(request))) {
-          const result = await this.store.transition(id, "awaiting-barrier", "cancelled")
-          await this.driver.releaseBarrier(request)
-          return result
+          await this.store.transition(id, "awaiting-barrier", "finalizing-cancellation")
+          return await this.finalize(request)
         }
         if (!(await this.driver.installBarrier(request))) return entry
         await this.store.transition(id, "awaiting-barrier", "admitted")
@@ -68,7 +64,7 @@ export class Controller {
       const switching = await this.store.status(id)
       if (switching?.state === "switching") {
         const observed = await this.driver.observe(request)
-        if (observed === "unknown") return this.store.transition(id, "switching", "needs-manual-recovery")
+        if (observed === "unknown") return await this.store.transition(id, "switching", "needs-manual-recovery")
         if (observed === "previous") await this.store.transition(id, "switching", "rolling-back")
         if (observed === "candidate") await this.store.transition(id, "switching", "verifying")
       }
@@ -76,9 +72,8 @@ export class Controller {
       if (verifying?.state === "verifying") {
         const observed = await this.driver.observe(request)
         if (observed === "candidate" && await this.driver.healthy(request, "candidate")) {
-          const result = await this.store.transition(id, "verifying", "succeeded")
-          await this.driver.releaseBarrier(request)
-          return result
+          await this.store.transition(id, "verifying", "finalizing-success")
+          return await this.finalize(request)
         }
         await this.store.transition(id, "verifying", "rolling-back")
         if (observed === "candidate") await this.driver.restore(request).catch(() => undefined)
@@ -88,15 +83,33 @@ export class Controller {
         const observed = await this.driver.observe(request)
         // Restoration may itself have run before a crash. Never resend it on
         // recovery unless the driver can prove the previous release is active.
-        if (observed !== "previous") return this.store.transition(id, "rolling-back", "needs-manual-recovery")
-        if (!(await this.driver.healthy(request, "previous"))) return this.store.transition(id, "rolling-back", "needs-manual-recovery")
-        const result = await this.store.transition(id, "rolling-back", "rolled-back")
-        await this.driver.releaseBarrier(request)
-        return result
+        if (observed !== "previous") return await this.store.transition(id, "rolling-back", "needs-manual-recovery")
+        if (!(await this.driver.healthy(request, "previous"))) return await this.store.transition(id, "rolling-back", "needs-manual-recovery")
+        await this.store.transition(id, "rolling-back", "finalizing-rollback")
+        return await this.finalize(request)
       }
-      return this.store.status(id)
+      if (entry.state.startsWith("finalizing-")) return await this.finalize(request)
+      return await this.store.status(id)
     } finally {
       await lock.close()
     }
+  }
+
+  private async finalize(request: UpdateLedger.Request) {
+    const entry = await this.store.status(request.id)
+    if (!entry) throw new Error("update request not found")
+    if (entry.state === "finalizing-success") {
+      await this.driver.releaseBarrier(request)
+      return this.store.transition(request.id, "finalizing-success", "succeeded")
+    }
+    if (entry.state === "finalizing-rollback") {
+      await this.driver.releaseBarrier(request)
+      return this.store.transition(request.id, "finalizing-rollback", "rolled-back")
+    }
+    if (entry.state === "finalizing-cancellation") {
+      await this.driver.releaseBarrier(request)
+      return this.store.transition(request.id, "finalizing-cancellation", "cancelled")
+    }
+    throw new Error("update request is not finalizing")
   }
 }

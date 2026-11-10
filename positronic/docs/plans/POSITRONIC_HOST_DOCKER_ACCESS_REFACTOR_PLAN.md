@@ -308,6 +308,10 @@ abertas as pendências sem resultado, sem encerrar issues por disponibilidade de
     ledger, com exclusão de pedidos concorrentes e consulta do pedido ativo.
   - [x] Implementar núcleo experimental de reconciliação com lock independente
     e contrato de driver; integração real de barreira e deployment permanece aberta.
+  - [x] Manter a exclusão de pedidos até confirmar a liberação da barreira,
+    recuperando a finalização após falha ou reinício do controlador experimental.
+  - [x] Implementar e testar primitivas isoladas de barreira durável e leases
+    entre processos; a integração com as autoridades reais continua pendente.
 - [ ] Exercitar build canônico do core e atualização do componente host que ainda
   existir; verificar hashes/versões efetivamente em execução após reinício.
 - [ ] Provar em fixture sucesso, falha de preflight, sessão/job ativo, queda de
@@ -1337,3 +1341,31 @@ Ainda faltam a integração transacional da barreira aos ingressos V1/V2 e jobs,
 driver host real, transporte tipado, unit independente, recuperação automática
 de efeitos intermediários e provas com build/versões reais. O controlador não
 está exposto ao agente nem implantado; portanto P6/C11 permanece aberta.
+
+### P6 — exclusão durante finalização, 2026-11-10 (parcial)
+
+A revisão identificou uma corrida: o ledger liberava o pedido ativo antes da
+remoção da barreira, permitindo outro pedido durante a finalização. Os estados
+duráveis `finalizing-success`, `finalizing-rollback` e
+`finalizing-cancellation` mantêm a exclusão até a liberação idempotente ser
+confirmada. Após falha nessa liberação, outro controlador retoma a finalização;
+um teste verifica a falha, rejeição de concorrente e retomada. Os testes do
+ledger e controlador passaram (10 testes) e o typecheck do pacote passou.
+Isso corrige somente o núcleo experimental: a interface de atualização definida
+em P0 permanece incompleta, pois ainda não há barreira integrada, transporte,
+driver de deployment e preservação de settings comprovada.
+
+### P6 — primitiva experimental de barreira, 2026-11-10 (parcial)
+
+`update-barrier.ts` serializa instalação e admissão por lock de arquivo e mantém
+um registro privado durável associado ao pedido. Leases `flock` compartilhados
+permanecem durante o trabalho; o drain exige a barreira pertencente ao pedido e
+lock exclusivo sem espera. A morte de um processo libera seu lease no kernel,
+sem remover a barreira. A fixture cobre conflito de IDs, corrida entre admissão
+e instalação, morte de processo e controlador aguardando lease real. Passaram
+14 testes do ledger/controlador/barreira e o typecheck do pacote.
+
+Esta primitiva **não está integrada** às admissões V1/V2, runners, schedules,
+heartbeat ou jobs; não é evidência de drain real. Não há transporte tipado,
+unit de controle nem driver de deployment completo. Portanto o item principal
+de P6 continua aberto e nenhuma troca operacional foi executada.

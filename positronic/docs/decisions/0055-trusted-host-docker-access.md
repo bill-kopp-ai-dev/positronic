@@ -153,6 +153,11 @@ O núcleo experimental do controlador reconcilia a intenção de troca por
 observação e conserva a exclusão quando o resultado é ambíguo. Ele depende de
 um driver host e de uma barreira persistente na autoridade de sessões; não é
 um endpoint de atualização e não autoriza, por si só, qualquer troca.
+Os estados de finalização mantêm o pedido ativo até que a liberação idempotente
+da barreira seja confirmada, inclusive após falha ou reinício do controlador.
+Uma primitiva experimental de barreira durável usa leases `flock` compartilhados
+para contar trabalho em execução entre processos; ela ainda não está integrada
+aos ingressos e não comprova o drain operacional.
 
 ## Referências
 

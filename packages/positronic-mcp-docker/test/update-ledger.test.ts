@@ -71,7 +71,8 @@ test("transitions are durable, conditional and retain completed request history"
     await store.transition(request.id, "releasing", "drained")
     await store.transition(request.id, "drained", "switching")
     await store.transition(request.id, "switching", "rolling-back")
-    const rolledBack = await store.transition(request.id, "rolling-back", "rolled-back")
+    await store.transition(request.id, "rolling-back", "finalizing-rollback")
+    const rolledBack = await store.transition(request.id, "finalizing-rollback", "rolled-back")
     expect(await new UpdateLedger.Store(directory).status(request.id)).toEqual(rolledBack)
     await store.submit({ ...request, id: "request-2" })
     expect(await store.submit(request)).toEqual(rolledBack)
@@ -105,11 +106,11 @@ test("competing transitions cannot both advance the same request", async () => {
     await store.transition(request.id, "admitted", "releasing")
     const results = await Promise.allSettled([
       store.transition(request.id, "releasing", "drained"),
-      new UpdateLedger.Store(directory).transition(request.id, "releasing", "cancelled"),
+      new UpdateLedger.Store(directory).transition(request.id, "releasing", "finalizing-cancellation"),
     ])
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
     expect(results.filter((result) => result.status === "rejected")).toHaveLength(1)
-    expect(["drained", "cancelled"]).toContain((await store.status(request.id))?.state ?? "missing")
+    expect(["drained", "finalizing-cancellation"]).toContain((await store.status(request.id))?.state ?? "missing")
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

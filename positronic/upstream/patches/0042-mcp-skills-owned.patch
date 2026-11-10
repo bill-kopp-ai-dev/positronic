@@ -4947,7 +4947,7 @@ index 0000000000000000000000000000000000000000..94e61690d868a170f87aae308c71d2c6
 +}
 diff --git c/packages/positronic-mcp-docker/src/file-lock.ts i/packages/positronic-mcp-docker/src/file-lock.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a0faa0bb783be1798d878935e33a9180170143b6
+index 0000000000000000000000000000000000000000..0866f3ce47a0d142b00697a5f73582ff2a0d1f35
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/file-lock.ts
 @@ -0,0 +1,42 @@
@@ -4964,7 +4964,7 @@ index 0000000000000000000000000000000000000000..a0faa0bb783be1798d878935e33a9180
 +/** Linux flock is attached to this process's open descriptor, across PID namespaces.
 + * Never unlink the lock file: replacing its inode would admit a second writer.
 + */
-+export async function fileLock(path: string, timeout = 2_500, existing = false) {
++export async function fileLock(path: string, timeout = 2_500, existing = false, shared = false) {
 +  if (!existing) await mkdir(dirname(path), { recursive: true, mode: 0o700 })
 +  const handle = await open(path, constants.O_RDWR | constants.O_NOFOLLOW | (existing ? 0 : constants.O_CREAT), 0o600)
 +  const { dlopen } = await import("bun:ffi")
@@ -4976,7 +4976,7 @@ index 0000000000000000000000000000000000000000..a0faa0bb783be1798d878935e33a9180
 +    throw new Error("MCP lock must be a private regular file owned by the operator")
 +  }
 +  const deadline = Date.now() + timeout
-+  while (library.symbols.flock(handle.fd, 2 | 4) !== 0) {
++  while (library.symbols.flock(handle.fd, (shared ? 1 : 2) | 4) !== 0) {
 +    if (Date.now() >= deadline) {
 +      await handle.close()
 +      library.close()
@@ -9654,12 +9654,134 @@ index 0000000000000000000000000000000000000000..5aa9fcd4544dfea80b6c2c062f5032b2
 +
 +export * from "./paths"
 +export * from "./schema"
+diff --git c/packages/positronic-mcp-docker/src/update-barrier.ts i/packages/positronic-mcp-docker/src/update-barrier.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3257c0c2cab61956f54da408af0dd58c600bbae6
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-barrier.ts
+@@ -0,0 +1,116 @@
++export * as UpdateBarrier from "./update-barrier"
++
++import { constants } from "node:fs"
++import { lstat, mkdir, open, rename, unlink } from "node:fs/promises"
++import { join } from "node:path"
++import { Schema } from "effect"
++import { fileLock, LockBusy } from "./file-lock"
++
++const ID = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,128}$/))
++const Record = Schema.Struct({ version: Schema.Literal(1), id: ID })
++
++export class Closed extends Error {}
++export class Conflict extends Error {}
++
++/** All admissions and the controller must share this exact private directory.
++ * A lease must remain open until its admitted work no longer owns execution. */
++export class Barrier {
++  constructor(private readonly directory: string) {}
++
++  async admit() {
++    return this.guard(async () => {
++      if (await this.read()) throw new Closed("update admission barrier is closed")
++      return fileLock(join(this.directory, "leases.lock"), 2500, false, true)
++    })
++  }
++
++  async install(raw: string) {
++    const id = Schema.decodeUnknownSync(ID)(raw)
++    return this.guard(async () => {
++      const current = await this.read()
++      if (current && current.id !== id) throw new Conflict("barrier belongs to another update")
++      if (current) return
++      const temporary = join(this.directory, `barrier.${crypto.randomUUID()}.tmp`)
++      const handle = await open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600)
++      try {
++        await handle.writeFile(JSON.stringify({ version: 1, id }))
++        await handle.sync()
++      } finally {
++        await handle.close()
++      }
++      try {
++        await rename(temporary, join(this.directory, "barrier.json"))
++        await this.syncDirectory()
++      } finally {
++        await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
++          if (error.code !== "ENOENT") throw error
++        })
++      }
++    })
++  }
++
++  async drained(raw: string) {
++    const id = Schema.decodeUnknownSync(ID)(raw)
++    return this.guard(async () => {
++      if ((await this.read())?.id !== id) throw new Conflict("barrier is not owned by this update")
++      const lock = await fileLock(join(this.directory, "leases.lock"), 0).catch((error: unknown) => {
++        if (error instanceof LockBusy) return undefined
++        throw error
++      })
++      if (!lock) return false
++      await lock.close()
++      return true
++    })
++  }
++
++  async release(raw: string) {
++    const id = Schema.decodeUnknownSync(ID)(raw)
++    return this.guard(async () => {
++      const current = await this.read()
++      if (!current) return
++      if (current.id !== id) throw new Conflict("barrier belongs to another update")
++      await unlink(join(this.directory, "barrier.json"))
++      await this.syncDirectory()
++    })
++  }
++
++  private async guard<T>(run: () => Promise<T>) {
++    await mkdir(this.directory, { recursive: true, mode: 0o700 })
++    const info = await lstat(this.directory)
++    if (!info.isDirectory() || info.uid !== process.getuid!() || (info.mode & 0o077))
++      throw new Error("barrier directory must be private and owned by the operator")
++    const lock = await fileLock(join(this.directory, "barrier.lock"))
++    try {
++      return await run()
++    } finally {
++      await lock.close()
++    }
++  }
++
++  private async read() {
++    const handle = await open(join(this.directory, "barrier.json"), constants.O_RDONLY | constants.O_NOFOLLOW).catch(
++      (error: NodeJS.ErrnoException) => {
++        if (error.code === "ENOENT") return undefined
++        throw error
++      },
++    )
++    if (!handle) return undefined
++    try {
++      const info = await handle.stat()
++      if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o077))
++        throw new Error("barrier record must be a private regular file owned by the operator")
++      return Schema.decodeUnknownSync(Record)(JSON.parse(await handle.readFile("utf8")))
++    } finally {
++      await handle.close()
++    }
++  }
++
++  private async syncDirectory() {
++    const directory = await open(this.directory, constants.O_RDONLY | constants.O_DIRECTORY)
++    try {
++      await directory.sync()
++    } finally {
++      await directory.close()
++    }
++  }
++}
 diff --git c/packages/positronic-mcp-docker/src/update-controller.ts i/packages/positronic-mcp-docker/src/update-controller.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8bf590203d12f52e51c57e1bfc1154a07d82a61a
+index 0000000000000000000000000000000000000000..bf764d678141638cce6cdeacb56a0e770211aeca
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-controller.ts
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,115 @@
 +export * as UpdateController from "./update-controller"
 +
 +import { join } from "node:path"
@@ -9697,16 +9819,12 @@ index 0000000000000000000000000000000000000000..8bf590203d12f52e51c57e1bfc1154a0
 +      const entry = await this.store.status(id)
 +      if (!entry) throw new Error("update request not found")
 +      const request = entry.request
-+      if (["succeeded", "rolled-back", "cancelled"].includes(entry.state)) {
-+        await this.driver.releaseBarrier(request)
-+        return entry
-+      }
++      if (["succeeded", "rolled-back", "cancelled"].includes(entry.state)) return entry
 +      if (entry.state === "needs-manual-recovery") return entry
 +      if (entry.state === "awaiting-barrier") {
 +        if (!(await this.driver.preflight(request))) {
-+          const result = await this.store.transition(id, "awaiting-barrier", "cancelled")
-+          await this.driver.releaseBarrier(request)
-+          return result
++          await this.store.transition(id, "awaiting-barrier", "finalizing-cancellation")
++          return await this.finalize(request)
 +        }
 +        if (!(await this.driver.installBarrier(request))) return entry
 +        await this.store.transition(id, "awaiting-barrier", "admitted")
@@ -9730,7 +9848,7 @@ index 0000000000000000000000000000000000000000..8bf590203d12f52e51c57e1bfc1154a0
 +      const switching = await this.store.status(id)
 +      if (switching?.state === "switching") {
 +        const observed = await this.driver.observe(request)
-+        if (observed === "unknown") return this.store.transition(id, "switching", "needs-manual-recovery")
++        if (observed === "unknown") return await this.store.transition(id, "switching", "needs-manual-recovery")
 +        if (observed === "previous") await this.store.transition(id, "switching", "rolling-back")
 +        if (observed === "candidate") await this.store.transition(id, "switching", "verifying")
 +      }
@@ -9738,9 +9856,8 @@ index 0000000000000000000000000000000000000000..8bf590203d12f52e51c57e1bfc1154a0
 +      if (verifying?.state === "verifying") {
 +        const observed = await this.driver.observe(request)
 +        if (observed === "candidate" && await this.driver.healthy(request, "candidate")) {
-+          const result = await this.store.transition(id, "verifying", "succeeded")
-+          await this.driver.releaseBarrier(request)
-+          return result
++          await this.store.transition(id, "verifying", "finalizing-success")
++          return await this.finalize(request)
 +        }
 +        await this.store.transition(id, "verifying", "rolling-back")
 +        if (observed === "candidate") await this.driver.restore(request).catch(() => undefined)
@@ -9750,24 +9867,42 @@ index 0000000000000000000000000000000000000000..8bf590203d12f52e51c57e1bfc1154a0
 +        const observed = await this.driver.observe(request)
 +        // Restoration may itself have run before a crash. Never resend it on
 +        // recovery unless the driver can prove the previous release is active.
-+        if (observed !== "previous") return this.store.transition(id, "rolling-back", "needs-manual-recovery")
-+        if (!(await this.driver.healthy(request, "previous"))) return this.store.transition(id, "rolling-back", "needs-manual-recovery")
-+        const result = await this.store.transition(id, "rolling-back", "rolled-back")
-+        await this.driver.releaseBarrier(request)
-+        return result
++        if (observed !== "previous") return await this.store.transition(id, "rolling-back", "needs-manual-recovery")
++        if (!(await this.driver.healthy(request, "previous"))) return await this.store.transition(id, "rolling-back", "needs-manual-recovery")
++        await this.store.transition(id, "rolling-back", "finalizing-rollback")
++        return await this.finalize(request)
 +      }
-+      return this.store.status(id)
++      if (entry.state.startsWith("finalizing-")) return await this.finalize(request)
++      return await this.store.status(id)
 +    } finally {
 +      await lock.close()
 +    }
 +  }
++
++  private async finalize(request: UpdateLedger.Request) {
++    const entry = await this.store.status(request.id)
++    if (!entry) throw new Error("update request not found")
++    if (entry.state === "finalizing-success") {
++      await this.driver.releaseBarrier(request)
++      return this.store.transition(request.id, "finalizing-success", "succeeded")
++    }
++    if (entry.state === "finalizing-rollback") {
++      await this.driver.releaseBarrier(request)
++      return this.store.transition(request.id, "finalizing-rollback", "rolled-back")
++    }
++    if (entry.state === "finalizing-cancellation") {
++      await this.driver.releaseBarrier(request)
++      return this.store.transition(request.id, "finalizing-cancellation", "cancelled")
++    }
++    throw new Error("update request is not finalizing")
++  }
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-ledger.ts i/packages/positronic-mcp-docker/src/update-ledger.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..32f52bdb37b3bd016a1231e189459ccd7c31a01e
+index 0000000000000000000000000000000000000000..49856f117f5c0b1e734434db27c04564f04e9bec
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-ledger.ts
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,158 @@
 +export * as UpdateLedger from "./update-ledger"
 +
 +import { constants } from "node:fs"
@@ -9791,18 +9926,22 @@ index 0000000000000000000000000000000000000000..32f52bdb37b3bd016a1231e189459ccd
 +
 +const State = Schema.Literals([
 +  "awaiting-barrier", "admitted", "releasing", "drained", "switching", "verifying",
++  "finalizing-success", "finalizing-rollback", "finalizing-cancellation",
 +  "rolling-back", "succeeded", "rolled-back", "cancelled", "needs-manual-recovery",
 +])
 +type State = typeof State.Type
 +const terminal = new Set<State>(["succeeded", "rolled-back", "cancelled"])
 +const transitions: Record<State, ReadonlyArray<State>> = {
-+  "awaiting-barrier": ["admitted", "cancelled"],
-+  admitted: ["releasing", "cancelled"],
-+  releasing: ["drained", "cancelled", "needs-manual-recovery"],
-+  drained: ["switching", "cancelled", "needs-manual-recovery"],
++  "awaiting-barrier": ["admitted", "finalizing-cancellation"],
++  admitted: ["releasing", "finalizing-cancellation"],
++  releasing: ["drained", "finalizing-cancellation", "needs-manual-recovery"],
++  drained: ["switching", "finalizing-cancellation", "needs-manual-recovery"],
 +  switching: ["verifying", "rolling-back", "needs-manual-recovery"],
-+  verifying: ["succeeded", "rolling-back", "needs-manual-recovery"],
-+  "rolling-back": ["rolled-back", "needs-manual-recovery"],
++  verifying: ["finalizing-success", "rolling-back", "needs-manual-recovery"],
++  "rolling-back": ["finalizing-rollback", "needs-manual-recovery"],
++  "finalizing-success": ["succeeded"],
++  "finalizing-rollback": ["rolled-back"],
++  "finalizing-cancellation": ["cancelled"],
 +  "needs-manual-recovery": [],
 +  succeeded: [],
 +  "rolled-back": [],
@@ -15487,18 +15626,90 @@ index 0000000000000000000000000000000000000000..c3ce92cc88c4d08279a6f85ff8b114dc
 +    ),
 +  ).rejects.toMatchObject({ code: "invalid-request" })
 +})
+diff --git c/packages/positronic-mcp-docker/test/update-barrier.test.ts i/packages/positronic-mcp-docker/test/update-barrier.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..51c890658fe389fd6612f3a37565a343b9c4b354
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/update-barrier.test.ts
+@@ -0,0 +1,65 @@
++import { expect, test } from "bun:test"
++import { mkdtemp, rm } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { UpdateBarrier } from "../src/update-barrier"
++
++test("barrier blocks new work and drains only after existing leases close", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-barrier-"))
++  try {
++    const barrier = new UpdateBarrier.Barrier(directory)
++    const lease = await barrier.admit()
++    await barrier.install("request")
++    await new UpdateBarrier.Barrier(directory).install("request")
++    await expect(barrier.install("other")).rejects.toBeInstanceOf(UpdateBarrier.Conflict)
++    await expect(barrier.admit()).rejects.toBeInstanceOf(UpdateBarrier.Closed)
++    expect(await barrier.drained("request")).toBe(false)
++    await expect(barrier.release("other")).rejects.toBeInstanceOf(UpdateBarrier.Conflict)
++    await lease.close()
++    expect(await new UpdateBarrier.Barrier(directory).drained("request")).toBe(true)
++    await barrier.release("request")
++    await barrier.release("request")
++    const next = await barrier.admit()
++    await next.close()
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("process death releases its lease while the durable barrier remains closed", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-barrier-process-"))
++  try {
++    const script = `import { UpdateBarrier } from ${JSON.stringify(join(import.meta.dir, "../src/update-barrier.ts"))};
++      await new UpdateBarrier.Barrier(process.argv[1]).admit();
++      console.log('ready'); setInterval(() => {}, 1000);`
++    const child = Bun.spawn([process.execPath, "-e", script, directory], { stdout: "pipe", stderr: "pipe" })
++    const reader = child.stdout.getReader()
++    expect(new TextDecoder().decode((await reader.read()).value)).toContain("ready")
++    const barrier = new UpdateBarrier.Barrier(directory)
++    await barrier.install("request")
++    expect(await barrier.drained("request")).toBe(false)
++    child.kill()
++    await child.exited
++    expect(await barrier.drained("request")).toBe(true)
++    await expect(barrier.admit()).rejects.toBeInstanceOf(UpdateBarrier.Closed)
++    await barrier.release("request")
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("concurrent admission is either rejected or visible to drain", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-barrier-race-"))
++  try {
++    const barrier = new UpdateBarrier.Barrier(directory)
++    const [admission] = await Promise.allSettled([barrier.admit(), barrier.install("request")])
++    if (admission.status === "fulfilled") {
++      expect(await barrier.drained("request")).toBe(false)
++      await admission.value.close()
++    } else expect(admission.reason).toBeInstanceOf(UpdateBarrier.Closed)
++    expect(await barrier.drained("request")).toBe(true)
++    await barrier.release("request")
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
 diff --git c/packages/positronic-mcp-docker/test/update-controller.test.ts i/packages/positronic-mcp-docker/test/update-controller.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fba8cc4c7dd18297657e0999d7a77a691a06564d
+index 0000000000000000000000000000000000000000..fba40a153943374275209abaff72e08b0a0c6379
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-controller.test.ts
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,173 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
 +import { UpdateController } from "../src/update-controller"
 +import { UpdateLedger } from "../src/update-ledger"
++import { UpdateBarrier } from "../src/update-barrier"
 +
 +const digest = (value: string) => `sha256:${value.repeat(64)}`
 +const request = { id: "request", sessionID: "session", target: "agent" as const, imageId: digest("a"), buildRecord: digest("b"), previousRelease: digest("c"), previousConfig: digest("d") }
@@ -15612,12 +15823,65 @@ index 0000000000000000000000000000000000000000..fba8cc4c7dd18297657e0999d7a77a69
 +    await rm(directory, { recursive: true, force: true })
 +  }
 +})
++
++test("a failed barrier release keeps the request active and is retried after restart", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "update-controller-finalize-"))
++  try {
++    const store = new UpdateLedger.Store(directory)
++    await store.submit(request)
++    let attempts = 0
++    const driver: UpdateController.Driver = {
++      preflight: async () => true, installBarrier: async () => true, drain: async () => true,
++      switchRelease: async () => {}, observe: async () => "candidate", healthy: async () => true,
++      restore: async () => { throw new Error("unexpected restore") },
++      releaseBarrier: async () => { if (++attempts === 1) throw new Error("unavailable") },
++    }
++    await expect(new UpdateController.Controller(directory, driver).run(request.id)).rejects.toThrow("unavailable")
++    expect((await store.active())?.state).toBe("finalizing-success")
++    await expect(store.submit({ ...request, id: "other" })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
++    expect((await new UpdateController.Controller(directory, driver).run(request.id))?.state).toBe("succeeded")
++    expect(attempts).toBe(2)
++    expect(await store.active()).toBeUndefined()
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("controller waits for a real barrier lease before switching", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "update-controller-leases-"))
++  try {
++    const store = new UpdateLedger.Store(directory)
++    const barrier = new UpdateBarrier.Barrier(join(directory, "barrier"))
++    const lease = await barrier.admit()
++    await store.submit(request)
++    let switches = 0
++    const driver: UpdateController.Driver = {
++      preflight: async () => true,
++      installBarrier: async (input) => { await barrier.install(input.id); return true },
++      drain: (input) => barrier.drained(input.id),
++      switchRelease: async () => { switches++ }, observe: async () => "candidate", healthy: async () => true,
++      restore: async () => { throw new Error("unexpected restore") },
++      releaseBarrier: (input) => barrier.release(input.id),
++    }
++    const controller = new UpdateController.Controller(directory, driver)
++    expect((await controller.run(request.id))?.state).toBe("releasing")
++    expect(switches).toBe(0)
++    await expect(barrier.admit()).rejects.toBeInstanceOf(UpdateBarrier.Closed)
++    await lease.close()
++    expect((await controller.run(request.id))?.state).toBe("succeeded")
++    expect(switches).toBe(1)
++    const next = await barrier.admit()
++    await next.close()
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
 diff --git c/packages/positronic-mcp-docker/test/update-ledger.test.ts i/packages/positronic-mcp-docker/test/update-ledger.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..15767bc655d4ef229ff0ea94c462d8b3f1f34f7e
+index 0000000000000000000000000000000000000000..e07ba267bad9c812f555c71ec7f0d2cd5219052b
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-ledger.test.ts
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,117 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -15691,7 +15955,8 @@ index 0000000000000000000000000000000000000000..15767bc655d4ef229ff0ea94c462d8b3
 +    await store.transition(request.id, "releasing", "drained")
 +    await store.transition(request.id, "drained", "switching")
 +    await store.transition(request.id, "switching", "rolling-back")
-+    const rolledBack = await store.transition(request.id, "rolling-back", "rolled-back")
++    await store.transition(request.id, "rolling-back", "finalizing-rollback")
++    const rolledBack = await store.transition(request.id, "finalizing-rollback", "rolled-back")
 +    expect(await new UpdateLedger.Store(directory).status(request.id)).toEqual(rolledBack)
 +    await store.submit({ ...request, id: "request-2" })
 +    expect(await store.submit(request)).toEqual(rolledBack)
@@ -15725,11 +15990,11 @@ index 0000000000000000000000000000000000000000..15767bc655d4ef229ff0ea94c462d8b3
 +    await store.transition(request.id, "admitted", "releasing")
 +    const results = await Promise.allSettled([
 +      store.transition(request.id, "releasing", "drained"),
-+      new UpdateLedger.Store(directory).transition(request.id, "releasing", "cancelled"),
++      new UpdateLedger.Store(directory).transition(request.id, "releasing", "finalizing-cancellation"),
 +    ])
 +    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
 +    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1)
-+    expect(["drained", "cancelled"]).toContain((await store.status(request.id))?.state ?? "missing")
++    expect(["drained", "finalizing-cancellation"]).toContain((await store.status(request.id))?.state ?? "missing")
 +  } finally {
 +    await rm(directory, { recursive: true, force: true })
 +  }

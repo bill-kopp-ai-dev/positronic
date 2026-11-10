@@ -21,18 +21,22 @@ export type Request = typeof Request.Type
 
 const State = Schema.Literals([
   "awaiting-barrier", "admitted", "releasing", "drained", "switching", "verifying",
+  "finalizing-success", "finalizing-rollback", "finalizing-cancellation",
   "rolling-back", "succeeded", "rolled-back", "cancelled", "needs-manual-recovery",
 ])
 type State = typeof State.Type
 const terminal = new Set<State>(["succeeded", "rolled-back", "cancelled"])
 const transitions: Record<State, ReadonlyArray<State>> = {
-  "awaiting-barrier": ["admitted", "cancelled"],
-  admitted: ["releasing", "cancelled"],
-  releasing: ["drained", "cancelled", "needs-manual-recovery"],
-  drained: ["switching", "cancelled", "needs-manual-recovery"],
+  "awaiting-barrier": ["admitted", "finalizing-cancellation"],
+  admitted: ["releasing", "finalizing-cancellation"],
+  releasing: ["drained", "finalizing-cancellation", "needs-manual-recovery"],
+  drained: ["switching", "finalizing-cancellation", "needs-manual-recovery"],
   switching: ["verifying", "rolling-back", "needs-manual-recovery"],
-  verifying: ["succeeded", "rolling-back", "needs-manual-recovery"],
-  "rolling-back": ["rolled-back", "needs-manual-recovery"],
+  verifying: ["finalizing-success", "rolling-back", "needs-manual-recovery"],
+  "rolling-back": ["finalizing-rollback", "needs-manual-recovery"],
+  "finalizing-success": ["succeeded"],
+  "finalizing-rollback": ["rolled-back"],
+  "finalizing-cancellation": ["cancelled"],
   "needs-manual-recovery": [],
   succeeded: [],
   "rolled-back": [],
