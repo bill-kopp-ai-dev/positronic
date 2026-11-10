@@ -1,11 +1,14 @@
 export * as UpdateLedger from "./update-ledger"
 
 import { constants } from "node:fs"
+import type { KeyObject } from "node:crypto"
 import { lstat, mkdir, open, rename, unlink } from "node:fs/promises"
 import { join } from "node:path"
 import { Schema } from "effect"
 import { fileLock } from "./file-lock"
 import { DeploymentSchema } from "./deployment-schema"
+import { DeploymentAuthorization } from "./deployment-authorization"
+import { RuntimePolicyAuthorization } from "./runtime-policy-authorization"
 
 export const Request = DeploymentSchema.Request
 export type Request = typeof Request.Type
@@ -37,7 +40,10 @@ const Entry = Schema.Struct({
   request: Request,
   state: State,
   createdAt: Schema.Number,
+  updatedAt: Schema.optional(Schema.Number),
+  transitions: Schema.optional(Schema.Array(DeploymentSchema.Transition)),
   authorization: Schema.optional(DeploymentSchema.Digest),
+  acceptedClaim: Schema.optional(DeploymentAuthorization.Claim),
 })
 const Ledger = Schema.Struct({ version: Schema.Literal(2), active: Schema.optional(DeploymentSchema.ID), entries: Schema.Array(Entry) })
 type Ledger = typeof Ledger.Type
@@ -56,6 +62,7 @@ export class Store {
 
   async submit(raw: unknown, authorization?: string) {
     const request = Schema.decodeUnknownSync(Request)(raw)
+    const accepted = authorization === undefined ? undefined : Schema.decodeUnknownSync(DeploymentSchema.Digest)(authorization)
     return this.withLock(async (ledger) => {
       const existing = ledger.entries.find((entry) => entry.request.id === request.id)
       if (existing) {
@@ -63,20 +70,72 @@ export class Store {
         return existing
       }
       if (ledger.active) throw new Conflict("deployment has an active update")
+      const createdAt = Date.now()
       const entry = {
         request,
         state: "awaiting-barrier" as const,
-        createdAt: Date.now(),
-        ...(authorization ? { authorization } : {}),
+        createdAt,
+        updatedAt: createdAt,
+        transitions: [{ state: "awaiting-barrier" as const, at: createdAt }],
+        ...(accepted === undefined ? {} : { authorization: accepted }),
       }
       await this.write({ version: 2, active: request.id, entries: [...ledger.entries, entry] })
       return entry
     })
   }
 
+  /** Accepts a signed request and its proof in the same durable ledger write. */
+  async submitAuthorized(raw: unknown, key: KeyObject) {
+    return this.withLock(async (ledger) => {
+      const accepted = DeploymentAuthorization.check(key, "submit", raw, Request)
+      const request = accepted.input as Request
+      const existing = ledger.entries.find((entry) => entry.request.id === request.id)
+      if (existing) {
+        if (JSON.stringify(existing.request) !== JSON.stringify(request)) throw new Conflict("request ID already used")
+        if (!existing.acceptedClaim) throw new Conflict("request has no accepted authorization")
+        this.verifyAuthorization(existing, key)
+        return existing
+      }
+      if (ledger.active) throw new Conflict("deployment has an active update")
+      const createdAt = Date.now()
+      DeploymentAuthorization.verifyClaim(key, "submit", request, accepted.claim, createdAt)
+      const entry = {
+        request,
+        state: "awaiting-barrier" as const,
+        createdAt,
+        updatedAt: createdAt,
+        transitions: [{ state: "awaiting-barrier" as const, at: createdAt }],
+        authorization: `sha256:${RuntimePolicyAuthorization.hash(accepted.claim)}`,
+        acceptedClaim: accepted.claim,
+      }
+      await this.write({ version: 2, active: request.id, entries: [...ledger.entries, entry] })
+      return entry
+    })
+  }
+
+  verifyAuthorization(entry: typeof Entry.Type, key: KeyObject) {
+    if (!entry.acceptedClaim || entry.authorization !== `sha256:${RuntimePolicyAuthorization.hash(entry.acceptedClaim)}`)
+      throw new DeploymentAuthorization.DeploymentDenied("deployment-denied")
+    DeploymentAuthorization.verifyClaim(key, "submit", entry.request, entry.acceptedClaim, entry.createdAt)
+  }
+
   async status(id: string) {
     const valid = Schema.decodeUnknownSync(DeploymentSchema.ID)(id)
     return this.withLock(async (ledger) => ledger.entries.find((entry) => entry.request.id === valid))
+  }
+
+  async deploymentStatus(id: string) {
+    const entry = await this.status(id)
+    if (!entry) return undefined
+    return {
+      requestId: entry.request.id,
+      state: entry.state,
+      request: entry.request,
+      ...(entry.authorization ? { authorization: entry.authorization } : {}),
+      createdAt: entry.createdAt,
+      ...(entry.updatedAt === undefined ? {} : { updatedAt: entry.updatedAt }),
+      transitions: entry.transitions ?? [],
+    }
   }
 
   async active() {
@@ -93,7 +152,13 @@ export class Store {
       if (!entry) throw new Conflict("update request not found")
       if (entry.state === next) return entry
       if (entry.state !== expected || ledger.active !== valid) throw new Conflict("update state changed")
-      const updated = { ...entry, state: next }
+      const at = Date.now()
+      const updated = {
+        ...entry,
+        state: next,
+        updatedAt: at,
+        transitions: [...(entry.transitions ?? []), { state: next, at }],
+      }
       await this.write({
         version: 2,
         active: terminal.has(next) ? undefined : valid,
@@ -111,30 +176,49 @@ export class Store {
   async intent(requestID: string, effect: string) {
     const valid = Schema.decodeUnknownSync(DeploymentSchema.ID)(requestID)
     const value = Schema.decodeUnknownSync(Intent)({ requestID: valid, effect, at: Date.now() })
-    await mkdir(this.directory, { recursive: true, mode: 0o700 })
-    await this.assertPrivate()
-    const handle = await open(join(this.directory, "intents.jsonl"), constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600)
-    try {
-      await handle.writeFile(JSON.stringify(value) + "\n")
-      await handle.sync()
-    } finally {
-      await handle.close()
-    }
-    return value
+    return this.withLock(async (ledger) => {
+      if (ledger.active !== valid) throw new Conflict("update request is not active")
+      const intents = await this.readIntents()
+      if (intents.some((item) => item.requestID === valid && item.effect === effect)) throw new Conflict("effect intent already recorded")
+      const handle = await open(join(this.directory, "intents.jsonl"), constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600)
+      try {
+        const info = await handle.stat()
+        if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o077)) throw new Error("update intents must be a private regular file owned by the operator")
+        await handle.writeFile(JSON.stringify(value) + "\n")
+        await handle.sync()
+      } finally {
+        await handle.close()
+      }
+      const directory = await open(this.directory, constants.O_RDONLY | constants.O_DIRECTORY)
+      try {
+        await directory.sync()
+      } finally {
+        await directory.close()
+      }
+      return value
+    })
   }
 
   async intents(requestID: string) {
     const valid = Schema.decodeUnknownSync(DeploymentSchema.ID)(requestID)
-    const data = await Bun.file(join(this.directory, "intents.jsonl"))
-      .text()
-      .catch(() => "")
-    return data
-      .split("\n")
-      .filter((line) => line.trim().length > 0)
-      .flatMap((line) => {
-        const parsed = Schema.decodeUnknownOption(Intent)(JSON.parse(line))
-        return parsed._tag === "Some" && parsed.value.requestID === valid ? [parsed.value] : []
-      })
+    return this.withLock(async () => (await this.readIntents()).filter((item) => item.requestID === valid))
+  }
+
+  private async readIntents() {
+    const handle = await open(join(this.directory, "intents.jsonl"), constants.O_RDONLY | constants.O_NOFOLLOW).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return undefined
+      throw error
+    })
+    if (!handle) return []
+    try {
+      const info = await handle.stat()
+      if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o077)) throw new Error("update intents must be a private regular file owned by the operator")
+      const data = await handle.readFile("utf8")
+      if (data && !data.endsWith("\n")) throw new Error("partial update intent")
+      return data ? data.slice(0, -1).split("\n").map((line) => Schema.decodeUnknownSync(Intent)(JSON.parse(line))) : []
+    } finally {
+      await handle.close()
+    }
   }
 
   private async assertPrivate() {

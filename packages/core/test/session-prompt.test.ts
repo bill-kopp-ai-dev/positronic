@@ -16,6 +16,7 @@ import { SessionMessage } from "@opencode-ai/core/session/message"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { SessionExecution } from "@opencode-ai/core/session/execution"
 import { SessionInput } from "@opencode-ai/core/session/input"
+import { SessionAdmission } from "@opencode-ai/core/session/admission"
 import { SessionInputTable, SessionMessageTable, SessionTable } from "@opencode-ai/core/session/sql"
 import { SessionStore } from "@opencode-ai/core/session/store"
 import { testEffect } from "./lib/effect"
@@ -46,6 +47,18 @@ const it = testEffect(
   AppNodeBuilder.build(
     LayerNode.group([Database.node, EventV2.node, SessionProjector.node, SessionStore.node, SessionV2.node]),
     [[SessionExecution.node, execution]],
+  ),
+)
+const blocked = testEffect(
+  AppNodeBuilder.build(
+    LayerNode.group([Database.node, EventV2.node, SessionProjector.node, SessionStore.node, SessionV2.node]),
+    [
+      [SessionExecution.node, execution],
+      [SessionAdmission.node, Layer.succeed(SessionAdmission.Service, SessionAdmission.Service.of({
+        acquire: () => Effect.fail(new SessionAdmission.Closed({ reason: "update in progress" })),
+        closed: Effect.succeed(true),
+      }))],
+    ],
   ),
 )
 const sessionID = SessionV2.ID.make("ses_prompt_test")
@@ -99,6 +112,16 @@ const eventCount = (type: string) =>
   )
 
 describe("SessionV2.prompt", () => {
+  blocked.effect("rejects before durable admission when the update barrier is closed", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const id = SessionMessage.ID.create()
+      const result = yield* Effect.flip(session.prompt({ sessionID, id, prompt: Prompt.make({ text: "blocked" }) }))
+      expect(result).toBeInstanceOf(SessionAdmission.Closed)
+      expect(yield* admitted(id)).toBeUndefined()
+    }),
+  )
   it.effect("exposes the execution registry", () =>
     Effect.gen(function* () {
       activeSessions.add(sessionID)

@@ -166,6 +166,23 @@ agente e do executor alvo. Seu ledger e as intenções dos efeitos são durávei
 após resposta perdida ou reinício, ele observa o estado do deployment e não
 repete cegamente efeitos incertos. A release e a configuração anteriores
 permanecem restauráveis até que a candidata tenha saúde confirmada.
+O núcleo experimental grava e sincroniza a intenção antes da transição e do
+efeito de troca ou restauração. Se uma interrupção deixar intenção registrada
+no estado anterior, não repete o efeito automaticamente. Um registro de
+intenção inválido ou incompleto interrompe a reconciliação; uma observação
+desconhecida durante a verificação exige recuperação manual e mantém a
+exclusão. Estes mecanismos não substituem a integração da barreira nem a
+prova de ponta a ponta.
+Antes de iniciar o drain, o controlador exige confirmação do driver de que a
+sessão solicitante e seus efeitos terminaram. A confirmação deve vir da
+autoridade de execução e sobreviver a falhas ou ser reconciliável; o driver
+host ainda não está ligado a essa confirmação.
+Na implementação parcial, a confirmação conservadora consulta a barreira
+persistente e exige ausência de todos os leases, inclusive os de outros
+trabalhos. O runtime pode usar o diretório absoluto compartilhado por
+`POSITRONIC_UPDATE_BARRIER_DIR`; na ausência dessa configuração mantém o
+comportamento anterior. A prova de que todos os processos do deployment usam
+a mesma configuração e a ligação ao driver host ainda estão pendentes.
 
 A barreira opera nos pontos centrais de admissão V1 e V2. Ela adquire um lease
 antes da persistência do prompt e mantém esse lease durante o trabalho
@@ -175,6 +192,14 @@ Pedidos usam uma família de autorização de deployment própria, com claims
 assinados e vinculados à ação, alvo, hash do payload, sessão e ID estável do
 pedido. A credencial da bridge autentica o transporte, mas não autoriza o
 corte.
+
+A implementação parcial da bridge aceita operações de deployment somente
+quando um serviço host-owned é configurado explicitamente. A submissão
+persiste o claim assinado junto ao pedido; consultas e reconciliação exigem
+claims próprios e são limitadas à sessão e ao alvo do pedido. O sinal de
+reconciliação apenas acorda o controlador independente. A chave pública deve
+ser configurada nesse controlador, que verifica a prova antes de efeitos;
+o provisionamento e a integração reais continuam pendentes em P6.
 
 A implementação detalhada e suas provas estão no
 [plano P6](../plans/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md). A unit

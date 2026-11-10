@@ -11,6 +11,9 @@ import { Vcs } from "./vcs"
 import { RuntimePolicy } from "./runtime-policy"
 import { RuntimePolicySchema } from "./runtime-policy-schema"
 import { PolicyBootstrap } from "./policy-bootstrap"
+import { DeploymentTransport } from "./deployment-transport"
+import { DeploymentAuthorization } from "./deployment-authorization"
+import { UpdateLedger } from "./update-ledger"
 
 const Header = Schema.Struct({
   version: Schema.Literal(1),
@@ -31,6 +34,7 @@ export async function startExecutor(options: {
   maintenanceRefresh?: () => Promise<MaintenanceJobs.Policy>
   vcs?: Vcs.Policy
   vcsRefresh?: () => Promise<Vcs.Policy>
+  deployment?: DeploymentTransport.Service
   policyAdministration?: {
     directory: string
     publicKey: KeyObject
@@ -187,8 +191,12 @@ export async function startExecutor(options: {
             ok: false,
             ...(cause instanceof RuntimePolicySchema.PolicyError ||
             cause instanceof MaintenanceJobs.MaintenanceError ||
-            cause instanceof Vcs.VcsError
+            cause instanceof Vcs.VcsError ||
+            cause instanceof DeploymentAuthorization.DeploymentDenied ||
+            cause instanceof DeploymentTransport.DeploymentError
               ? { code: cause.code }
+              : cause instanceof UpdateLedger.Conflict
+                ? { code: "deployment-conflict" }
               : {}),
             ...(cause instanceof Vcs.VcsError && cause.admitted ? { admitted: true } : {}),
             ...(cause instanceof Vcs.VcsError && cause.diagnostic ? { diagnostic: cause.diagnostic } : {}),
@@ -234,6 +242,12 @@ export async function startExecutor(options: {
         return
       }
       const value = await (async () => {
+        if (operation.startsWith("deployment-")) {
+          if (!options.deployment) throw new DeploymentTransport.DeploymentError("deployment-unavailable")
+          const action = operation.slice(11)
+          if (args.length !== 1 || !["submit", "status", "reconcile"].includes(action)) throw new DeploymentTransport.DeploymentError("deployment-invalid-request")
+          return options.deployment.execute(action as "submit" | "status" | "reconcile", args[0])
+        }
         if (operation === "capabilities" && args.length === 0) {
           const images = maintenance ? await maintenance.capabilities().catch(() => null) : null
           return {

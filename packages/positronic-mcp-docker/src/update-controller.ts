@@ -1,6 +1,7 @@
 export * as UpdateController from "./update-controller"
 
 import { join } from "node:path"
+import type { KeyObject } from "node:crypto"
 import { fileLock } from "./file-lock"
 import { UpdateLedger } from "./update-ledger"
 
@@ -12,6 +13,8 @@ import { UpdateLedger } from "./update-ledger"
 export interface Driver {
   preflight(request: UpdateLedger.Request): Promise<boolean>
   installBarrier(request: UpdateLedger.Request): Promise<boolean>
+  /** True only after the requesting session and its protected effects have stopped. */
+  requesterReleased(request: UpdateLedger.Request): Promise<boolean>
   drain(request: UpdateLedger.Request): Promise<boolean>
   switchRelease(request: UpdateLedger.Request): Promise<void>
   observe(request: UpdateLedger.Request): Promise<"candidate" | "previous" | "unknown">
@@ -25,7 +28,7 @@ export interface Driver {
 export class Controller {
   private readonly store: UpdateLedger.Store
 
-  constructor(private readonly directory: string, private readonly driver: Driver) {
+  constructor(private readonly directory: string, private readonly driver: Driver, private readonly authorizationKey?: KeyObject) {
     this.store = new UpdateLedger.Store(directory)
   }
 
@@ -34,9 +37,12 @@ export class Controller {
     try {
       const entry = await this.store.status(id)
       if (!entry) throw new Error("update request not found")
+      if (this.authorizationKey) this.store.verifyAuthorization(entry, this.authorizationKey)
+      if (entry.acceptedClaim && !this.authorizationKey) throw new Error("deployment authorization key required")
       const request = entry.request
       if (["succeeded", "rolled-back", "cancelled"].includes(entry.state)) return entry
       if (entry.state === "needs-manual-recovery") return entry
+      const intents = await this.store.intents(id)
       if (entry.state === "awaiting-barrier") {
         if (!(await this.driver.preflight(request))) {
           await this.store.transition(id, "awaiting-barrier", "finalizing-cancellation")
@@ -46,7 +52,10 @@ export class Controller {
         await this.store.transition(id, "awaiting-barrier", "admitted")
       }
       const admitted = await this.store.status(id)
-      if (admitted?.state === "admitted") await this.store.transition(id, "admitted", "releasing")
+      if (admitted?.state === "admitted") {
+        if (!(await this.driver.requesterReleased(request))) return admitted
+        await this.store.transition(id, "admitted", "releasing")
+      }
       const releasing = await this.store.status(id)
       if (releasing?.state === "releasing") {
         if (!(await this.driver.drain(request))) return releasing
@@ -57,6 +66,8 @@ export class Controller {
         // A prior controller may have stopped after recording drain; validate
         // the barrier and ownership again before recording a switch intent.
         if (!(await this.driver.drain(request))) return drained
+        if (intents.some((intent) => intent.effect === "switch")) return await this.store.transition(id, "drained", "needs-manual-recovery")
+        await this.store.intent(id, "switch")
         await this.store.transition(id, "drained", "switching")
         // A crash from here is reconciled by observation, never by resending.
         await this.driver.switchRelease(request).catch(() => undefined)
@@ -71,9 +82,14 @@ export class Controller {
       const verifying = await this.store.status(id)
       if (verifying?.state === "verifying") {
         const observed = await this.driver.observe(request)
+        if (observed === "unknown") return await this.store.transition(id, "verifying", "needs-manual-recovery")
         if (observed === "candidate" && await this.driver.healthy(request, "candidate")) {
           await this.store.transition(id, "verifying", "finalizing-success")
           return await this.finalize(request)
+        }
+        if (observed === "candidate") {
+          if (intents.some((intent) => intent.effect === "restore")) return await this.store.transition(id, "verifying", "needs-manual-recovery")
+          await this.store.intent(id, "restore")
         }
         await this.store.transition(id, "verifying", "rolling-back")
         if (observed === "candidate") await this.driver.restore(request).catch(() => undefined)

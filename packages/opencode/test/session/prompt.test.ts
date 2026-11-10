@@ -6,7 +6,9 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { eq } from "drizzle-orm"
 import { EventV2Bridge } from "@/event-v2-bridge"
-import { expect } from "bun:test"
+import { afterAll, expect } from "bun:test"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { Cause, Deferred, Duration, Effect, Exit, Fiber, Layer } from "effect"
 import path from "path"
 import { fileURLToPath } from "url"
@@ -42,6 +44,9 @@ import { MessageID, PartID, SessionID } from "../../src/session/schema"
 import { SessionStatus } from "../../src/session/status"
 import { SessionV2 } from "@opencode-ai/core/session"
 import { SessionExecution } from "@opencode-ai/core/session/execution"
+import { SessionAdmission } from "@opencode-ai/core/session/admission"
+import { UpdateBarrier } from "@positronic/mcp-docker/update-barrier"
+import { UpdateAdmission } from "../../src/positronic/runtime/update-admission"
 import { Skill } from "../../src/skill"
 import { MemoryRecall } from "../../src/positronic/memory/recall"
 import { SystemPrompt } from "../../src/session/system"
@@ -214,13 +219,16 @@ const promptRoot = LayerNode.group([
   RuntimeFlags.node,
 ])
 
-function makePrompt(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking" }) {
+function makePrompt(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking"; admissionDirectory?: string }) {
   const replacements = [
     [SessionSummary.node, summary],
     [LSP.node, lsp],
     [MCP.node, makeMcp(input?.mcpInstructions)],
     [RuntimeFlags.node, runtimeFlags],
   ] as const
+  if (input?.admissionDirectory && input.processor === "blocking")
+    return AppNodeBuilder.build(promptRoot, [...replacements, [SessionAdmission.node, UpdateAdmission.layer(input.admissionDirectory)], [SessionProcessor.node, blockingProcessor]])
+  if (input?.admissionDirectory) return AppNodeBuilder.build(promptRoot, [...replacements, [SessionAdmission.node, UpdateAdmission.layer(input.admissionDirectory)]])
   if (input?.processor === "blocking") {
     return AppNodeBuilder.build(promptRoot, [...replacements, [SessionProcessor.node, blockingProcessor]])
   }
@@ -259,6 +267,11 @@ function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[
 }
 
 const it = testEffect(makeHttp())
+const admissionDirectory = mkdtempSync(path.join(tmpdir(), "positronic-v1-admission-"))
+afterAll(() => rmSync(admissionDirectory, { recursive: true, force: true }))
+const admissionBarrier = new UpdateBarrier.Barrier(admissionDirectory)
+const admissionTest = testEffect(makePrompt({ admissionDirectory }))
+const activeAdmissionTest = testEffect(makePrompt({ admissionDirectory, processor: "blocking" }))
 const noLLMServer = testEffect(makeHttpNoLLMServer())
 const raceNoLLMServer = testEffect(makeHttpNoLLMServer({ processor: "blocking" }))
 const withMcpInstructions = testEffect(
@@ -570,6 +583,65 @@ it.instance("loop calls LLM and returns assistant message", () =>
     const parts = result.parts.filter((p) => p.type === "text")
     expect(parts.some((p) => p.type === "text" && p.text === "world")).toBe(true)
     expect(yield* llm.hits).toHaveLength(1)
+  }),
+)
+
+admissionTest.instance("V1 barrier rejects prompt, idle admission, loop, shell and command before effects", () =>
+  Effect.gen(function* () {
+    const prompt = yield* SessionPrompt.Service
+    const sessions = yield* Session.Service
+    const chat = yield* sessions.create({ title: "Barrier" })
+    yield* Effect.promise(() => admissionBarrier.install("update"))
+    let called = false
+    const input = { sessionID: chat.id, agent: "build", parts: [{ type: "text" as const, text: "blocked" }] }
+    expect(yield* Effect.flip(prompt.prompt(input))).toBeInstanceOf(SessionAdmission.Closed)
+    expect(yield* Effect.flip(prompt.promptAfterAdmission(input, Effect.sync(() => { called = true })))).toBeInstanceOf(SessionAdmission.Closed)
+    expect(yield* Effect.flip(prompt.promptIfIdle(input, Effect.sync(() => { called = true })))).toBeInstanceOf(SessionAdmission.Closed)
+    expect(called).toBe(false)
+    expect(yield* Effect.flip(prompt.loop({ sessionID: chat.id }))).toBeInstanceOf(SessionAdmission.Closed)
+    expect(yield* Effect.flip(prompt.shell({ sessionID: chat.id, agent: "build", command: "true" }))).toBeInstanceOf(SessionAdmission.Closed)
+    expect(yield* Effect.flip(prompt.command({ sessionID: chat.id, command: "anything", arguments: "" }))).toBeInstanceOf(SessionAdmission.Closed)
+    expect(yield* sessions.messages({ sessionID: chat.id })).toEqual([])
+    yield* Effect.promise(() => admissionBarrier.release("update"))
+  }),
+)
+
+admissionTest.instance("V1 asynchronous acknowledgement follows durable prompt persistence", () =>
+  Effect.gen(function* () {
+    const prompt = yield* SessionPrompt.Service
+    const sessions = yield* Session.Service
+    const chat = yield* sessions.create({ title: "Admission acknowledgement" })
+    let count = 0
+    yield* prompt.promptAfterAdmission(
+      { sessionID: chat.id, agent: "build", noReply: true, parts: [{ type: "text", text: "saved" }] },
+      sessions.messages({ sessionID: chat.id }).pipe(Effect.tap((messages) => Effect.sync(() => { count = messages.length })), Effect.asVoid, Effect.orDie),
+    )
+    expect(count).toBe(1)
+  }),
+)
+
+activeAdmissionTest.instance("V1 runner retains its lease after the caller is interrupted", () =>
+  Effect.gen(function* () {
+    processorCreateStarted.length = 0
+    const prompt = yield* SessionPrompt.Service
+    const sessions = yield* Session.Service
+    const chat = yield* sessions.create({ title: "Barrier active" })
+    yield* prompt.prompt({ sessionID: chat.id, agent: "build", noReply: true, parts: [{ type: "text", text: "run" }] })
+    const started = defer<void>()
+    processorCreateStarted.push(started.resolve)
+    const caller = yield* prompt.loop({ sessionID: chat.id }).pipe(Effect.forkChild)
+    yield* Effect.promise(() => started.promise)
+    yield* Effect.promise(() => admissionBarrier.install("update"))
+    expect(yield* Effect.promise(() => admissionBarrier.drained("update"))).toBe(false)
+    yield* Fiber.interrupt(caller)
+    expect(yield* Effect.promise(() => admissionBarrier.drained("update"))).toBe(false)
+    yield* prompt.cancel(chat.id)
+    yield* pollWithTimeout(
+      Effect.promise(() => admissionBarrier.drained("update")).pipe(Effect.map((drained) => drained ? true as const : undefined)),
+      "V1 lease was not released after cancellation",
+      "5 seconds",
+    )
+    yield* Effect.promise(() => admissionBarrier.release("update"))
   }),
 )
 

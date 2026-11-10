@@ -43,11 +43,14 @@ export const make = <A, E = never>(
     onIdle?: Effect.Effect<void>
     onBusy?: Effect.Effect<void>
     onInterrupt?: Effect.Effect<A, E>
+    protect?: (work: Effect.Effect<A, E>) => Effect.Effect<A, E>
+    onRejected?: Effect.Effect<void>
   },
 ): Runner<A, E> => {
   const ref = SynchronizedRef.makeUnsafe<State<A, E>>({ _tag: "Idle" })
   const idle = opts?.onIdle ?? Effect.void
   const onBusy = opts?.onBusy ?? Effect.void
+  const onRejected = opts?.onRejected ?? Effect.void
   const onInterrupt = opts?.onInterrupt
   let ids = 0
 
@@ -68,13 +71,13 @@ export const make = <A, E = never>(
   const idleIfCurrent = () =>
     SynchronizedRef.modify(ref, (st) => [st._tag === "Idle" ? idle : Effect.void, st] as const).pipe(Effect.flatten)
 
-  const finishRun = (id: number, done: Deferred.Deferred<A, E | Cancelled>, exit: Exit.Exit<A, E>) =>
+  const finishRun = (id: number, done: Deferred.Deferred<A, E | Cancelled>, exit: Exit.Exit<A, E>, started: boolean) =>
     SynchronizedRef.modify(
       ref,
       (st) =>
         [
           Effect.gen(function* () {
-            if (st._tag === "Running" && st.run.id === id) yield* idle
+            if (st._tag === "Running" && st.run.id === id) yield* (started ? idle : onRejected)
             yield* complete(done, exit)
           }),
           st._tag === "Running" && st.run.id === id ? ({ _tag: "Idle" } as const) : st,
@@ -84,19 +87,24 @@ export const make = <A, E = never>(
   const startRun = (work: Effect.Effect<A, E>, done: Deferred.Deferred<A, E | Cancelled>) =>
     Effect.gen(function* () {
       const id = next()
-      const fiber = yield* work.pipe(
-        Effect.onExit((exit) => finishRun(id, done, exit)),
-        Effect.forkIn(scope),
-      )
+      let finished = false
+      let started = false
+      const finalize = (exit: Exit.Exit<A, E>) => Effect.suspend(() => {
+        if (finished) return Effect.void
+        finished = true
+        return finishRun(id, done, exit, started)
+      })
+      const prepared = Effect.sync(() => { started = true }).pipe(Effect.andThen(work), Effect.onExit(finalize))
+      const fiber = yield* (opts?.protect ? opts.protect(prepared) : prepared).pipe(Effect.onExit(finalize), Effect.forkIn(scope))
       return { id, done, fiber } satisfies RunHandle<A, E>
     })
 
-  const finishShell = (id: number) =>
+  const finishShell = (id: number, started: boolean) =>
     SynchronizedRef.modifyEffect(
       ref,
       Effect.fnUntraced(function* (st) {
         if (st._tag === "Shell" && st.shell.id === id) {
-          return [idle, { _tag: "Idle" }] as const
+          return [started ? idle : onRejected, { _tag: "Idle" }] as const
         }
         if (st._tag === "ShellThenRun" && st.shell.id === id) {
           const run = yield* startRun(st.run.work, st.run.done)
@@ -146,9 +154,8 @@ export const make = <A, E = never>(
           const reject: Effect.Effect<A, E | Busy> = Effect.fail(new Busy())
           return [reject, st] as const
         }
-        yield* onBusy
         const done = yield* Deferred.make<A, E | Cancelled>()
-        const run = yield* startRun(work, done)
+        const run = yield* startRun(onBusy.pipe(Effect.andThen(work)), done)
         return [awaitDone(done), { _tag: "Running", run }] as const
       }),
     ).pipe(Effect.flatten)
@@ -161,10 +168,17 @@ export const make = <A, E = never>(
           const reject: Effect.Effect<A, E | Busy> = Effect.fail(new Busy())
           return [reject, st] as const
         }
-        yield* onBusy
         const id = next()
         const cancelled = yield* Deferred.make<void>()
-        const fiber = yield* work.pipe(Effect.ensuring(finishShell(id)), Effect.forkChild)
+        let finished = false
+        let started = false
+        const finalize = Effect.suspend(() => {
+          if (finished) return Effect.void
+          finished = true
+          return finishShell(id, started)
+        })
+        const prepared = Effect.sync(() => { started = true }).pipe(Effect.andThen(onBusy), Effect.andThen(work), Effect.ensuring(finalize))
+        const fiber = yield* (opts?.protect ? opts.protect(prepared) : prepared).pipe(Effect.ensuring(finalize), Effect.forkChild)
         const shell = { id, cancelled, ready, fiber } satisfies ShellHandle<A, E>
         return [
           Effect.gen(function* () {

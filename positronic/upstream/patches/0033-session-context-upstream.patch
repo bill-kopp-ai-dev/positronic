@@ -1,3 +1,127 @@
+diff --git c/packages/core/src/session.ts i/packages/core/src/session.ts
+index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..afa78f30b306381f4fdc9ea0a5162d4f6b8770fb 100644
+--- c/packages/core/src/session.ts
++++ i/packages/core/src/session.ts
+@@ -32,6 +32,7 @@ import { LocationServiceMap } from "./location-service-map"
+ import { MessageDecodeError } from "./session/error"
+ import { SessionEvent } from "./session/event"
+ import { SessionInput } from "./session/input"
++import { SessionAdmission } from "./session/admission"
+ import { Snapshot } from "./snapshot"
+ import { SessionRevert } from "./session/revert"
+ import { Revert } from "@opencode-ai/schema/revert"
+@@ -108,7 +109,7 @@ export class PromptConflictError extends Schema.TaggedErrorClass<PromptConflictE
+ export const MessageNotFoundError = SessionRevert.MessageNotFoundError
+ export type MessageNotFoundError = SessionRevert.MessageNotFoundError
+ 
+-export type Error = NotFoundError | MessageDecodeError | OperationUnavailableError | PromptConflictError
++export type Error = NotFoundError | MessageDecodeError | OperationUnavailableError | PromptConflictError | SessionAdmission.Closed
+ 
+ export interface Interface {
+   readonly list: (input?: ListInput) => Effect.Effect<SessionSchema.Info[]>
+@@ -150,7 +151,7 @@ export interface Interface {
+     prompt: PromptInput.Prompt
+     delivery?: SessionInput.Delivery
+     resume?: boolean
+-  }) => Effect.Effect<SessionInput.Admitted, NotFoundError | PromptConflictError>
++  }) => Effect.Effect<SessionInput.Admitted, NotFoundError | PromptConflictError | SessionAdmission.Closed>
+   readonly shell: (input: {
+     id?: EventV2.ID
+     sessionID: SessionSchema.ID
+@@ -189,6 +190,7 @@ const layer = Layer.effect(
+     const events = yield* EventV2.Service
+     const projects = yield* ProjectV2.Service
+     const execution = yield* SessionExecution.Service
++    const admission = yield* SessionAdmission.Service
+     const store = yield* SessionStore.Service
+     const locations = yield* LocationServiceMap.Service
+     const decodeMessage = Schema.decodeUnknownEffect(SessionMessage.Message)
+@@ -358,7 +360,9 @@ const layer = Layer.effect(
+         })
+       }),
+       prompt: Effect.fn("V2Session.prompt")((input) =>
+-        Effect.uninterruptible(
++        Effect.acquireUseRelease(
++          admission.acquire(input.sessionID),
++          () => Effect.uninterruptible(
+           Effect.gen(function* () {
+             yield* result.get(input.sessionID)
+             const prompt = resolvePrompt(input.prompt)
+@@ -382,6 +386,8 @@ const layer = Layer.effect(
+             if (input.resume !== false) yield* execution.wake(admitted.sessionID)
+             return admitted
+           }),
++          ),
++          (lease) => lease.release,
+         ),
+       ),
+       shell: Effect.fn("V2Session.shell")(function* () {
+@@ -479,6 +485,7 @@ export const node = makeGlobalNode({
+     EventV2.node,
+     ProjectV2.node,
+     SessionExecution.node,
++    SessionAdmission.node,
+     SessionStore.node,
+     LocationServiceMap.node,
+     SessionProjector.node,
+diff --git c/packages/core/src/session/execution/local.ts i/packages/core/src/session/execution/local.ts
+index d874c40832a3571297e78e912c2ae137fb7acc12..a3172e1b92d36b8bf4b4a592601b6ac8ce667a3a 100644
+--- c/packages/core/src/session/execution/local.ts
++++ i/packages/core/src/session/execution/local.ts
+@@ -6,6 +6,7 @@ import { SessionRunner } from "../runner"
+ import { SessionSchema } from "../schema"
+ import { SessionStore } from "../store"
+ import { SessionExecution } from "../execution"
++import { SessionAdmission } from "../admission"
+ 
+ /** Current-process routing for implicit-local Locations. Future remote placement belongs here. */
+ const layer = Layer.effect(
+@@ -13,19 +14,24 @@ const layer = Layer.effect(
+   Effect.gen(function* () {
+     const store = yield* SessionStore.Service
+     const locations = yield* LocationServiceMap.Service
++    const admission = yield* SessionAdmission.Service
+     const coordinator = yield* SessionRunCoordinator.make<SessionSchema.ID, SessionRunner.RunError>({
+-      drain: Effect.fnUntraced(function* (sessionID: SessionSchema.ID, force) {
+-        const session = yield* store.get(sessionID)
+-        if (!session) return yield* Effect.die(`Session not found: ${sessionID}`)
+-        return yield* SessionRunner.Service.use((runner) => runner.run({ sessionID, force })).pipe(
+-          Effect.provide(locations.get(session.location)),
+-          Effect.tapCause((cause) =>
+-            Cause.hasInterruptsOnly(cause)
+-              ? Effect.void
+-              : Effect.logError("Failed to drain Session", cause).pipe(Effect.annotateLogs({ sessionID })),
+-          ),
+-        )
+-      }),
++      drain: (sessionID: SessionSchema.ID, force) => Effect.acquireUseRelease(
++        admission.acquire(sessionID),
++        () => Effect.gen(function* () {
++          const session = yield* store.get(sessionID)
++          if (!session) return yield* Effect.die(`Session not found: ${sessionID}`)
++          return yield* SessionRunner.Service.use((runner) => runner.run({ sessionID, force })).pipe(
++            Effect.provide(locations.get(session.location)),
++            Effect.tapCause((cause) =>
++              Cause.hasInterruptsOnly(cause)
++                ? Effect.void
++                : Effect.logError("Failed to drain Session", cause).pipe(Effect.annotateLogs({ sessionID })),
++            ),
++          )
++        }),
++        (lease) => lease.release,
++      ),
+     })
+ 
+     return SessionExecution.Service.of({
+@@ -40,7 +46,7 @@ const layer = Layer.effect(
+ export const node = makeGlobalNode({
+   service: SessionExecution.Service,
+   layer,
+-  deps: [SessionStore.node, LocationServiceMap.node],
++  deps: [SessionStore.node, LocationServiceMap.node, SessionAdmission.node],
+ })
+ 
+ export * as SessionExecutionLocal from "./local"
 diff --git c/packages/core/src/session/message-updater.ts i/packages/core/src/session/message-updater.ts
 index 46118a89fe4bea5aa13ef585b154626cc069980f..e5d310e887518e3705b9162d971362a1a59ba4df 100644
 --- c/packages/core/src/session/message-updater.ts
@@ -15,11 +139,32 @@ index 46118a89fe4bea5aa13ef585b154626cc069980f..e5d310e887518e3705b9162d971362a1
                  result: event.data.result,
                }),
              )
+diff --git c/packages/core/src/session/runner/index.ts i/packages/core/src/session/runner/index.ts
+index 634075dd91b2d6d49ff947413cb9d6286abfc25f..21ee81d934b092a0c15cc4b58602889589ab0c02 100644
+--- c/packages/core/src/session/runner/index.ts
++++ i/packages/core/src/session/runner/index.ts
+@@ -7,8 +7,10 @@ import type { ContextSnapshotDecodeError, MessageDecodeError } from "../error"
+ import { SessionRunnerModel } from "./model"
+ import type { SystemContext } from "../../system-context/index"
+ import type { ToolOutputStore } from "../../tool-output-store"
++import type { SessionAdmission } from "../admission"
+ 
+ export type RunError =
++  | SessionAdmission.Closed
+   | LLMError
+   | SessionRunnerModel.Error
+   | MessageDecodeError
 diff --git c/packages/core/src/session/runner/llm.ts i/packages/core/src/session/runner/llm.ts
-index 874086a06bdb2587db6e0754ab73522d6595e59e..ad225409011a46bab3bd96957bb9a121402a98b4 100644
+index 874086a06bdb2587db6e0754ab73522d6595e59e..1bff0673a6c236fc551edeac69f2de2cadfc4b97 100644
 --- c/packages/core/src/session/runner/llm.ts
 +++ i/packages/core/src/session/runner/llm.ts
-@@ -199,6 +199,12 @@ const layer = Layer.effect(
+@@ -1,3 +1,5 @@
++export * as SessionRunnerLLM from "./llm"
++
+ import {
+   LLM,
+   LLMClient,
+@@ -199,6 +201,12 @@ const layer = Layer.effect(
        const model = yield* models.resolve(session)
        const entries = yield* SessionHistory.entriesForRunner(db, session.id, system.baselineSeq)
        const context = entries.map((entry) => entry.message)
@@ -32,7 +177,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ad225409011a46bab3bd96957bb9a121
        const isLastStep = agent.info?.steps !== undefined && currentStep >= agent.info.steps
        const toolMaterialization = isLastStep ? undefined : yield* tools.materialize(agent.info?.permissions)
        const promptCacheKey = /^ses_[0-9a-f]{64}$/.test(session.id) ? session.id.slice(4) : session.id
-@@ -212,7 +218,7 @@ const layer = Layer.effect(
+@@ -212,7 +220,7 @@ const layer = Layer.effect(
            },
          },
          providerOptions: { openai: { promptCacheKey } },
@@ -41,7 +186,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..ad225409011a46bab3bd96957bb9a121
            .filter((part): part is string => part !== undefined && part.length > 0)
            .map(SystemPart.make),
          messages: [...toLLMMessages(context, model), ...(isLastStep ? [Message.assistant(MAX_STEPS_PROMPT)] : [])],
-@@ -413,7 +419,12 @@ const layer = Layer.effect(
+@@ -413,7 +421,12 @@ const layer = Layer.effect(
      })
  
      return Service.of({
@@ -90,6 +235,54 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..71234fb4e6cd4c7ba672e6251a242763
              result: event.result,
              provider,
            })
+diff --git c/packages/core/test/session-prompt.test.ts i/packages/core/test/session-prompt.test.ts
+index c6bc9430b3ac0467db3e00d437d2b321ad963e47..9105c0150c87d519fbef4a35743e7c049234abfd 100644
+--- c/packages/core/test/session-prompt.test.ts
++++ i/packages/core/test/session-prompt.test.ts
+@@ -16,6 +16,7 @@ import { SessionMessage } from "@opencode-ai/core/session/message"
+ import { SessionProjector } from "@opencode-ai/core/session/projector"
+ import { SessionExecution } from "@opencode-ai/core/session/execution"
+ import { SessionInput } from "@opencode-ai/core/session/input"
++import { SessionAdmission } from "@opencode-ai/core/session/admission"
+ import { SessionInputTable, SessionMessageTable, SessionTable } from "@opencode-ai/core/session/sql"
+ import { SessionStore } from "@opencode-ai/core/session/store"
+ import { testEffect } from "./lib/effect"
+@@ -48,6 +49,18 @@ const it = testEffect(
+     [[SessionExecution.node, execution]],
+   ),
+ )
++const blocked = testEffect(
++  AppNodeBuilder.build(
++    LayerNode.group([Database.node, EventV2.node, SessionProjector.node, SessionStore.node, SessionV2.node]),
++    [
++      [SessionExecution.node, execution],
++      [SessionAdmission.node, Layer.succeed(SessionAdmission.Service, SessionAdmission.Service.of({
++        acquire: () => Effect.fail(new SessionAdmission.Closed({ reason: "update in progress" })),
++        closed: Effect.succeed(true),
++      }))],
++    ],
++  ),
++)
+ const sessionID = SessionV2.ID.make("ses_prompt_test")
+ const messageID = SessionMessage.ID.create()
+ 
+@@ -99,6 +112,16 @@ const eventCount = (type: string) =>
+   )
+ 
+ describe("SessionV2.prompt", () => {
++  blocked.effect("rejects before durable admission when the update barrier is closed", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const session = yield* SessionV2.Service
++      const id = SessionMessage.ID.create()
++      const result = yield* Effect.flip(session.prompt({ sessionID, id, prompt: Prompt.make({ text: "blocked" }) }))
++      expect(result).toBeInstanceOf(SessionAdmission.Closed)
++      expect(yield* admitted(id)).toBeUndefined()
++    }),
++  )
+   it.effect("exposes the execution registry", () =>
+     Effect.gen(function* () {
+       activeSessions.add(sessionID)
 diff --git c/packages/core/test/session-runner.test.ts i/packages/core/test/session-runner.test.ts
 index cc58b43b2957f11b3bbddc949a514756b4506b82..a79549abb51b16612e013223d158514925887831 100644
 --- c/packages/core/test/session-runner.test.ts
@@ -242,7 +435,7 @@ index 9f8530929c154a3718b135bd481d7e2e492cb7ff..29f0c3742c33f3df8b2ad5e5b98f7222
 +
  export * as SessionProcessor from "./processor"
 diff --git c/packages/opencode/src/session/prompt.ts i/packages/opencode/src/session/prompt.ts
-index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d93f6cf76754ad6c17fb7ddb05876d17c55947e0 100644
+index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..bc43ed5cf32a4e8be7d35df3180dd6956f71c8e8 100644
 --- c/packages/opencode/src/session/prompt.ts
 +++ i/packages/opencode/src/session/prompt.ts
 @@ -25,6 +25,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
@@ -253,18 +446,65 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d93f6cf76754ad6c17fb7ddb05876d17
  import { pathToFileURL, fileURLToPath } from "url"
  import { Config } from "@/config/config"
  import { ConfigMarkdown } from "@/config/markdown"
-@@ -102,6 +103,10 @@ function isOrphanedInterruptedTool(part: SessionV1.ToolPart) {
+@@ -54,6 +55,7 @@ import { ProviderV2 } from "@opencode-ai/core/provider"
+ import { eq } from "drizzle-orm"
+ import { SessionTable } from "@opencode-ai/core/session/sql"
+ import { SessionReminders } from "./reminders"
++import { SessionAdmission } from "@opencode-ai/core/session/admission"
+ import { SessionTools } from "./tools"
+ import { LLMEvent } from "@opencode-ai/llm"
+ 
+@@ -100,11 +102,17 @@ function isOrphanedInterruptedTool(part: SessionV1.ToolPart) {
+ }
+ 
  export interface Interface {
++  readonly guard: <A, E, R>(sessionID: SessionID, work: Effect.Effect<A, E, R>) => Effect.Effect<A, E | SessionAdmission.Closed, R>
    readonly cancel: (sessionID: SessionID) => Effect.Effect<void>
-   readonly prompt: (input: PromptInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
+-  readonly prompt: (input: PromptInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
+-  readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts>
+-  readonly shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
+-  readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
++  readonly prompt: (input: PromptInput) => Effect.Effect<SessionV1.WithParts, Image.Error | SessionAdmission.Closed>
++  readonly promptAfterAdmission: (input: PromptInput, onPersisted: Effect.Effect<void>) => Effect.Effect<SessionV1.WithParts, Image.Error | SessionAdmission.Closed>
 +  readonly promptIfIdle: (
 +    input: PromptInput,
 +    onAdmitted: Effect.Effect<void>,
-+  ) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
-   readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts>
-   readonly shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
-   readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
-@@ -1070,6 +1075,25 @@ const layer = Layer.effect(
++  ) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed>
++  readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed>
++  readonly shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed>
++  readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error | SessionAdmission.Closed>
+   readonly resolvePromptParts: (template: string) => Effect.Effect<PromptInput["parts"]>
+ }
+ 
+@@ -133,6 +141,9 @@ const layer = Layer.effect(
+     const scope = yield* Scope.Scope
+     const instruction = yield* Instruction.Service
+     const state = yield* SessionRunState.Service
++    const admission = yield* SessionAdmission.Service
++    const withAdmission = <A, E, R>(sessionID: SessionID, work: Effect.Effect<A, E, R>) =>
++      Effect.acquireUseRelease(admission.acquire(sessionID), () => work, (lease) => lease.release)
+     const revert = yield* SessionRevert.Service
+     const summary = yield* SessionSummary.Service
+     const sys = yield* SystemPrompt.Service
+@@ -1049,9 +1060,9 @@ const layer = Layer.effect(
+       return { info, parts }
+     }, Effect.scoped)
+ 
+-    const prompt: (input: PromptInput) => Effect.Effect<SessionV1.WithParts, Image.Error> = Effect.fn(
++    const prompt: (input: PromptInput, onPersisted?: Effect.Effect<void>) => Effect.Effect<SessionV1.WithParts, Image.Error | SessionAdmission.Closed> = Effect.fn(
+       "SessionPrompt.prompt",
+-    )(function* (input: PromptInput) {
++    )(function* (input: PromptInput, onPersisted?: Effect.Effect<void>) {
+       const session = yield* sessions.get(input.sessionID).pipe(Effect.orDie)
+       yield* revert.cleanup(session)
+       const message = yield* createUserMessage(input)
+@@ -1066,10 +1077,31 @@ const layer = Layer.effect(
+         yield* sessions.setPermission({ sessionID: session.id, permission: permissions })
+       }
+ 
++      if (onPersisted) yield* onPersisted
++
+       if (input.noReply === true) return message
        return yield* loop({ sessionID: input.sessionID })
      })
  
@@ -290,7 +530,27 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d93f6cf76754ad6c17fb7ddb05876d17
      const lastAssistant = Effect.fnUntraced(function* (sessionID: SessionID) {
        const match = yield* sessions.findMessage(sessionID, (m) => m.info.role !== "user").pipe(Effect.orDie)
        if (Option.isSome(match)) return match.value
-@@ -1254,18 +1278,34 @@ const layer = Layer.effect(
+@@ -1131,12 +1163,12 @@ const layer = Layer.effect(
+ 
+           step++
+           if (step === 1)
+-            yield* title({
++            yield* withAdmission(sessionID, title({
+               session,
+               modelID: lastUser.model.modelID,
+               providerID: lastUser.model.providerID,
+               history: msgs,
+-            }).pipe(Effect.ignore, Effect.forkIn(scope))
++            })).pipe(Effect.ignore, Effect.forkIn(scope))
+ 
+           const model = yield* getModel(lastUser.model.providerID, lastUser.model.modelID, sessionID)
+           const task = tasks.pop()
+@@ -1250,22 +1282,38 @@ const layer = Layer.effect(
+             }
+ 
+             if (step === 1)
+-              yield* summary.summarize({ sessionID, messageID: lastUser.id }).pipe(Effect.ignore, Effect.forkIn(scope))
++              yield* withAdmission(sessionID, summary.summarize({ sessionID, messageID: lastUser.id })).pipe(Effect.ignore, Effect.forkIn(scope))
  
              yield* plugin.trigger("experimental.chat.messages.transform", {}, { messages: msgs })
  
@@ -332,7 +592,29 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d93f6cf76754ad6c17fb7ddb05876d17
              ]
              const format = lastUser.format ?? { type: "text" as const }
              if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
-@@ -1372,6 +1412,9 @@ const layer = Layer.effect(
+@@ -1335,18 +1383,18 @@ const layer = Layer.effect(
+           continue
+         }
+ 
+-        yield* compaction.prune({ sessionID }).pipe(Effect.ignore, Effect.forkIn(scope))
++        yield* withAdmission(sessionID, compaction.prune({ sessionID })).pipe(Effect.ignore, Effect.forkIn(scope))
+         return yield* lastAssistant(sessionID)
+       },
+     )
+ 
+-    const loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts> = Effect.fn("SessionPrompt.loop")(function* (
++    const loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed> = Effect.fn("SessionPrompt.loop")(function* (
+       input: LoopInput,
+     ) {
+       return yield* state.ensureRunning(input.sessionID, lastAssistant(input.sessionID), runLoop(input.sessionID))
+     })
+ 
+-    const shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError> = Effect.fn(
++    const shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed> = Effect.fn(
+       "SessionPrompt.shell",
+     )(function* (input: ShellInput) {
+       const ready = yield* Latch.make()
+@@ -1372,6 +1420,9 @@ const layer = Layer.effect(
        const raw = input.arguments.match(argsRegex) ?? []
        const args = raw.map((arg) => arg.replace(quoteTrimRegex, ""))
        const templateCommand = yield* Effect.promise(async () => cmd.template)
@@ -342,7 +624,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d93f6cf76754ad6c17fb7ddb05876d17
  
        const placeholders = templateCommand.match(placeholderRegex) ?? []
        let last = 0
-@@ -1388,13 +1431,14 @@ const layer = Layer.effect(
+@@ -1388,13 +1439,14 @@ const layer = Layer.effect(
          return args[argIndex]
        })
        const usesArgumentsPlaceholder = templateCommand.includes("$ARGUMENTS")
@@ -359,7 +641,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d93f6cf76754ad6c17fb7ddb05876d17
        if (shellMatches.length > 0) {
          const cfg = yield* config.get()
          const sh = Shell.preferred(cfg.shell)
-@@ -1429,7 +1473,10 @@ const layer = Layer.effect(
+@@ -1429,7 +1481,10 @@ const layer = Layer.effect(
          throw error
        }
  
@@ -371,31 +653,119 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d93f6cf76754ad6c17fb7ddb05876d17
        const inputFiles = new Set(
          input.parts?.filter((part) => new URL(part.url).protocol === "file:").map((part) => fileURLToPath(part.url)),
        )
-@@ -1483,6 +1530,7 @@ const layer = Layer.effect(
+@@ -1481,11 +1536,14 @@ const layer = Layer.effect(
+     })
+ 
      return Service.of({
++      guard: withAdmission,
        cancel,
-       prompt,
-+      promptIfIdle,
-       loop,
-       shell,
-       command,
+-      prompt,
+-      loop,
+-      shell,
+-      command,
++      prompt: (input) => withAdmission(input.sessionID, prompt(input)),
++      promptAfterAdmission: (input, onPersisted) => withAdmission(input.sessionID, prompt(input, onPersisted)),
++      promptIfIdle: (input, onAdmitted) => withAdmission(input.sessionID, promptIfIdle(input, onAdmitted)),
++      loop: (input) => withAdmission(input.sessionID, loop(input)),
++      shell: (input) => withAdmission(input.sessionID, shell(input)),
++      command: (input) => withAdmission(input.sessionID, command(input)),
+       resolvePromptParts,
+     })
+   }),
+@@ -1625,6 +1683,7 @@ export const node = LayerNode.make({
+     EventV2Bridge.node,
+     RuntimeFlags.node,
+     Database.node,
++    SessionAdmission.node,
+   ],
+ })
+ 
 diff --git c/packages/opencode/src/session/run-state.ts i/packages/opencode/src/session/run-state.ts
-index 5cefdd04a3f3bb712c67c1f89687644a633509d0..693d3748ce97f1104e31d04898ca3eacde8bbf10 100644
+index 5cefdd04a3f3bb712c67c1f89687644a633509d0..276266fccd6dbdea03964004ecfd5f695f7ed981 100644
 --- c/packages/opencode/src/session/run-state.ts
 +++ i/packages/opencode/src/session/run-state.ts
-@@ -16,6 +16,11 @@ export interface Interface {
+@@ -7,6 +7,7 @@ import { Effect, Latch, Layer, Scope, Context } from "effect"
+ import { Session } from "./session"
+ import { SessionID } from "./schema"
+ import { SessionStatus } from "./status"
++import { SessionAdmission } from "@opencode-ai/core/session/admission"
+ 
+ export interface Interface {
+   readonly assertNotBusy: (sessionID: SessionID) => Effect.Effect<void, Session.BusyError>
+@@ -14,14 +15,19 @@ export interface Interface {
+   readonly ensureRunning: (
+     sessionID: SessionID,
      onInterrupt: Effect.Effect<SessionV1.WithParts>,
-     work: Effect.Effect<SessionV1.WithParts>,
-   ) => Effect.Effect<SessionV1.WithParts>
+-    work: Effect.Effect<SessionV1.WithParts>,
+-  ) => Effect.Effect<SessionV1.WithParts>
++    work: Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed>,
++  ) => Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed>
 +  readonly runIfIdle: (
 +    sessionID: SessionID,
 +    onInterrupt: Effect.Effect<SessionV1.WithParts>,
-+    work: Effect.Effect<SessionV1.WithParts>,
-+  ) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
++    work: Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed>,
++  ) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed>
    readonly startShell: (
      sessionID: SessionID,
      onInterrupt: Effect.Effect<SessionV1.WithParts>,
-@@ -104,7 +109,17 @@ const layer = Layer.effect(
+-    work: Effect.Effect<SessionV1.WithParts>,
++    work: Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed>,
+     ready?: Latch.Latch,
+-  ) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
++  ) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed>
+ }
+ 
+ export class Service extends Context.Service<Service, Interface>()("@opencode/SessionRunState") {}
+@@ -31,11 +37,12 @@ const layer = Layer.effect(
+   Effect.gen(function* () {
+     const background = yield* BackgroundJob.Service
+     const status = yield* SessionStatus.Service
++    const admission = yield* SessionAdmission.Service
+ 
+     const state = yield* InstanceState.make(
+       Effect.fn("SessionRunState.state")(function* () {
+         const scope = yield* Scope.Scope
+-        const runners = new Map<SessionID, Runner.Runner<SessionV1.WithParts>>()
++        const runners = new Map<SessionID, Runner.Runner<SessionV1.WithParts, SessionAdmission.Closed>>()
+         yield* Effect.addFinalizer(
+           Effect.fnUntraced(function* () {
+             yield* Effect.forEach(runners.values(), (runner) => runner.cancel, {
+@@ -56,13 +63,15 @@ const layer = Layer.effect(
+       const data = yield* InstanceState.get(state)
+       const existing = data.runners.get(sessionID)
+       if (existing) return existing
+-      const next = Runner.make<SessionV1.WithParts>(data.scope, {
++      const next = Runner.make<SessionV1.WithParts, SessionAdmission.Closed>(data.scope, {
+         onIdle: Effect.gen(function* () {
+           data.runners.delete(sessionID)
+           yield* status.set(sessionID, { type: "idle" })
+         }),
++        onRejected: Effect.sync(() => { data.runners.delete(sessionID) }),
+         onBusy: status.set(sessionID, { type: "busy" }),
+         onInterrupt,
++        protect: (work) => Effect.acquireUseRelease(admission.acquire(sessionID), () => work, (lease) => lease.release),
+       })
+       data.runners.set(sessionID, next)
+       return next
+@@ -88,7 +97,7 @@ const layer = Layer.effect(
+     const ensureRunning = Effect.fn("SessionRunState.ensureRunning")(function* (
+       sessionID: SessionID,
+       onInterrupt: Effect.Effect<SessionV1.WithParts>,
+-      work: Effect.Effect<SessionV1.WithParts>,
++      work: Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed>,
+     ) {
+       return yield* (yield* runner(sessionID, onInterrupt)).ensureRunning(work)
+     })
+@@ -96,7 +105,7 @@ const layer = Layer.effect(
+     const startShell = Effect.fn("SessionRunState.startShell")(function* (
+       sessionID: SessionID,
+       onInterrupt: Effect.Effect<SessionV1.WithParts>,
+-      work: Effect.Effect<SessionV1.WithParts>,
++      work: Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed>,
+       ready?: Latch.Latch,
+     ) {
+       return yield* (yield* runner(sessionID, onInterrupt))
+@@ -104,7 +113,17 @@ const layer = Layer.effect(
          .pipe(Effect.catchTag("RunnerBusy", () => Effect.fail(busyError(sessionID))))
      })
  
@@ -403,7 +773,7 @@ index 5cefdd04a3f3bb712c67c1f89687644a633509d0..693d3748ce97f1104e31d04898ca3eac
 +    const runIfIdle = Effect.fn("SessionRunState.runIfIdle")(function* (
 +      sessionID: SessionID,
 +      onInterrupt: Effect.Effect<SessionV1.WithParts>,
-+      work: Effect.Effect<SessionV1.WithParts>,
++      work: Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed>,
 +    ) {
 +      return yield* (yield* runner(sessionID, onInterrupt))
 +        .runIfIdle(work)
@@ -414,6 +784,14 @@ index 5cefdd04a3f3bb712c67c1f89687644a633509d0..693d3748ce97f1104e31d04898ca3eac
    }),
  )
  
+@@ -146,6 +165,6 @@ function busyError(sessionID: SessionID) {
+   return new Session.BusyError({ sessionID })
+ }
+ 
+-export const node = LayerNode.make({ service: Service, layer: layer, deps: [BackgroundJob.node, SessionStatus.node] })
++export const node = LayerNode.make({ service: Service, layer: layer, deps: [BackgroundJob.node, SessionStatus.node, SessionAdmission.node] })
+ 
+ export * as SessionRunState from "./run-state"
 diff --git c/packages/opencode/src/session/session.ts i/packages/opencode/src/session/session.ts
 index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..1932d21258c66c2d4e4e76dd9f545c2702b20ad2 100644
 --- c/packages/opencode/src/session/session.ts
@@ -899,7 +1277,7 @@ index c67f82d9c71b2b3c265e51384ed9ac0945a16113..42026bbe539e32c50f8e45dceb8fcf02
    provideTmpdirServer(
      ({ dir, llm }) =>
 diff --git c/packages/opencode/test/session/prompt.test.ts i/packages/opencode/test/session/prompt.test.ts
-index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..93cb2aa19b765c37e91f8b67fb9b92cc5de00580 100644
+index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..b71f79fb70f0e327a7c5383a9eb0835d096caa3f 100644
 --- c/packages/opencode/test/session/prompt.test.ts
 +++ i/packages/opencode/test/session/prompt.test.ts
 @@ -1,3 +1,4 @@
@@ -907,15 +1285,30 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..93cb2aa19b765c37e91f8b67fb9b92cc
  import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
  import { SessionV1 } from "@opencode-ai/core/v1/session"
  import { Database } from "@opencode-ai/core/database/database"
-@@ -42,6 +43,7 @@ import { SessionStatus } from "../../src/session/status"
+@@ -5,7 +6,9 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+ import { SessionProjector } from "@opencode-ai/core/session/projector"
+ import { eq } from "drizzle-orm"
+ import { EventV2Bridge } from "@/event-v2-bridge"
+-import { expect } from "bun:test"
++import { afterAll, expect } from "bun:test"
++import { mkdtempSync, rmSync } from "node:fs"
++import { tmpdir } from "node:os"
+ import { Cause, Deferred, Duration, Effect, Exit, Fiber, Layer } from "effect"
+ import path from "path"
+ import { fileURLToPath } from "url"
+@@ -41,7 +44,11 @@ import { MessageID, PartID, SessionID } from "../../src/session/schema"
+ import { SessionStatus } from "../../src/session/status"
  import { SessionV2 } from "@opencode-ai/core/session"
  import { SessionExecution } from "@opencode-ai/core/session/execution"
++import { SessionAdmission } from "@opencode-ai/core/session/admission"
++import { UpdateBarrier } from "@positronic/mcp-docker/update-barrier"
++import { UpdateAdmission } from "../../src/positronic/runtime/update-admission"
  import { Skill } from "../../src/skill"
 +import { MemoryRecall } from "../../src/positronic/memory/recall"
  import { SystemPrompt } from "../../src/session/system"
  import { Shell } from "@opencode-ai/core/shell"
  import { Snapshot } from "../../src/snapshot"
-@@ -113,7 +115,11 @@ function makeMcp(instructions: MCP.ServerInstructions[] = []) {
+@@ -113,7 +120,11 @@ function makeMcp(instructions: MCP.ServerInstructions[] = []) {
    return Layer.succeed(
      MCP.Service,
      MCP.Service.of({
@@ -927,9 +1320,21 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..93cb2aa19b765c37e91f8b67fb9b92cc
        clients: () => Effect.succeed({}),
        instructions: () => Effect.succeed(instructions),
        tools: () => Effect.succeed({}),
-@@ -216,12 +222,12 @@ function makePrompt(input?: { mcpInstructions?: MCP.ServerInstructions[]; proces
+@@ -208,20 +219,23 @@ const promptRoot = LayerNode.group([
+   RuntimeFlags.node,
+ ])
+ 
+-function makePrompt(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking" }) {
++function makePrompt(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking"; admissionDirectory?: string }) {
+   const replacements = [
+     [SessionSummary.node, summary],
+     [LSP.node, lsp],
+     [MCP.node, makeMcp(input?.mcpInstructions)],
      [RuntimeFlags.node, runtimeFlags],
    ] as const
++  if (input?.admissionDirectory && input.processor === "blocking")
++    return AppNodeBuilder.build(promptRoot, [...replacements, [SessionAdmission.node, UpdateAdmission.layer(input.admissionDirectory)], [SessionProcessor.node, blockingProcessor]])
++  if (input?.admissionDirectory) return AppNodeBuilder.build(promptRoot, [...replacements, [SessionAdmission.node, UpdateAdmission.layer(input.admissionDirectory)]])
    if (input?.processor === "blocking") {
 -    return LayerNode.compile(promptRoot, [...replacements, [SessionProcessor.node, blockingProcessor]])
 +    return AppNodeBuilder.build(promptRoot, [...replacements, [SessionProcessor.node, blockingProcessor]])
@@ -943,7 +1348,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..93cb2aa19b765c37e91f8b67fb9b92cc
    const root = LayerNode.group([promptRoot, testLLMServerNode])
    const replacements = [
      [SessionSummary.node, summary],
-@@ -229,10 +235,23 @@ function makeHttp(input?: { mcpInstructions?: MCP.ServerInstructions[]; processo
+@@ -229,10 +243,23 @@ function makeHttp(input?: { mcpInstructions?: MCP.ServerInstructions[]; processo
      [MCP.node, makeMcp(input?.mcpInstructions)],
      [RuntimeFlags.node, runtimeFlags],
    ] as const
@@ -969,10 +1374,81 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..93cb2aa19b765c37e91f8b67fb9b92cc
  }
  
  function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking" }) {
-@@ -554,6 +573,51 @@ it.instance("loop calls LLM and returns assistant message", () =>
+@@ -240,6 +267,11 @@ function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[
+ }
+ 
+ const it = testEffect(makeHttp())
++const admissionDirectory = mkdtempSync(path.join(tmpdir(), "positronic-v1-admission-"))
++afterAll(() => rmSync(admissionDirectory, { recursive: true, force: true }))
++const admissionBarrier = new UpdateBarrier.Barrier(admissionDirectory)
++const admissionTest = testEffect(makePrompt({ admissionDirectory }))
++const activeAdmissionTest = testEffect(makePrompt({ admissionDirectory, processor: "blocking" }))
+ const noLLMServer = testEffect(makeHttpNoLLMServer())
+ const raceNoLLMServer = testEffect(makeHttpNoLLMServer({ processor: "blocking" }))
+ const withMcpInstructions = testEffect(
+@@ -554,6 +586,110 @@ it.instance("loop calls LLM and returns assistant message", () =>
    }),
  )
  
++admissionTest.instance("V1 barrier rejects prompt, idle admission, loop, shell and command before effects", () =>
++  Effect.gen(function* () {
++    const prompt = yield* SessionPrompt.Service
++    const sessions = yield* Session.Service
++    const chat = yield* sessions.create({ title: "Barrier" })
++    yield* Effect.promise(() => admissionBarrier.install("update"))
++    let called = false
++    const input = { sessionID: chat.id, agent: "build", parts: [{ type: "text" as const, text: "blocked" }] }
++    expect(yield* Effect.flip(prompt.prompt(input))).toBeInstanceOf(SessionAdmission.Closed)
++    expect(yield* Effect.flip(prompt.promptAfterAdmission(input, Effect.sync(() => { called = true })))).toBeInstanceOf(SessionAdmission.Closed)
++    expect(yield* Effect.flip(prompt.promptIfIdle(input, Effect.sync(() => { called = true })))).toBeInstanceOf(SessionAdmission.Closed)
++    expect(called).toBe(false)
++    expect(yield* Effect.flip(prompt.loop({ sessionID: chat.id }))).toBeInstanceOf(SessionAdmission.Closed)
++    expect(yield* Effect.flip(prompt.shell({ sessionID: chat.id, agent: "build", command: "true" }))).toBeInstanceOf(SessionAdmission.Closed)
++    expect(yield* Effect.flip(prompt.command({ sessionID: chat.id, command: "anything", arguments: "" }))).toBeInstanceOf(SessionAdmission.Closed)
++    expect(yield* sessions.messages({ sessionID: chat.id })).toEqual([])
++    yield* Effect.promise(() => admissionBarrier.release("update"))
++  }),
++)
++
++admissionTest.instance("V1 asynchronous acknowledgement follows durable prompt persistence", () =>
++  Effect.gen(function* () {
++    const prompt = yield* SessionPrompt.Service
++    const sessions = yield* Session.Service
++    const chat = yield* sessions.create({ title: "Admission acknowledgement" })
++    let count = 0
++    yield* prompt.promptAfterAdmission(
++      { sessionID: chat.id, agent: "build", noReply: true, parts: [{ type: "text", text: "saved" }] },
++      sessions.messages({ sessionID: chat.id }).pipe(Effect.tap((messages) => Effect.sync(() => { count = messages.length })), Effect.asVoid, Effect.orDie),
++    )
++    expect(count).toBe(1)
++  }),
++)
++
++activeAdmissionTest.instance("V1 runner retains its lease after the caller is interrupted", () =>
++  Effect.gen(function* () {
++    processorCreateStarted.length = 0
++    const prompt = yield* SessionPrompt.Service
++    const sessions = yield* Session.Service
++    const chat = yield* sessions.create({ title: "Barrier active" })
++    yield* prompt.prompt({ sessionID: chat.id, agent: "build", noReply: true, parts: [{ type: "text", text: "run" }] })
++    const started = defer<void>()
++    processorCreateStarted.push(started.resolve)
++    const caller = yield* prompt.loop({ sessionID: chat.id }).pipe(Effect.forkChild)
++    yield* Effect.promise(() => started.promise)
++    yield* Effect.promise(() => admissionBarrier.install("update"))
++    expect(yield* Effect.promise(() => admissionBarrier.drained("update"))).toBe(false)
++    yield* Fiber.interrupt(caller)
++    expect(yield* Effect.promise(() => admissionBarrier.drained("update"))).toBe(false)
++    yield* prompt.cancel(chat.id)
++    yield* pollWithTimeout(
++      Effect.promise(() => admissionBarrier.drained("update")).pipe(Effect.map((drained) => drained ? true as const : undefined)),
++      "V1 lease was not released after cancellation",
++      "5 seconds",
++    )
++    yield* Effect.promise(() => admissionBarrier.release("update"))
++  }),
++)
++
 +it.instance("promptIfIdle admits before persisting a provenance-tagged user turn", () =>
 +  Effect.gen(function* () {
 +    const { llm } = yield* useServerConfig(providerCfg)
@@ -1021,7 +1497,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..93cb2aa19b765c37e91f8b67fb9b92cc
  withMcpInstructions.instance(
    "loop includes MCP instructions in model system context",
    () =>
-@@ -729,7 +793,7 @@ noLLMServer.instance.skip(
+@@ -729,7 +865,7 @@ noLLMServer.instance.skip(
  
        const messages = yield* SessionV2.Service.use((session) => session.messages({ sessionID: chat.id })).pipe(
          Effect.provide(
@@ -1030,7 +1506,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..93cb2aa19b765c37e91f8b67fb9b92cc
              [SessionExecution.node, SessionExecution.noopLayer],
              [LocationServiceMap.node, locationServiceMapLayer],
            ]),
-@@ -1811,6 +1875,33 @@ it.instance(
+@@ -1811,6 +1947,33 @@ it.instance(
    10_000,
  )
  
@@ -1064,7 +1540,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..93cb2aa19b765c37e91f8b67fb9b92cc
  unix(
    "command ! expansion uses configured shell over env shell",
    () =>
-@@ -2468,3 +2559,38 @@ noLLMServer.instance(
+@@ -2468,3 +2631,38 @@ noLLMServer.instance(
      }),
    30_000,
  )

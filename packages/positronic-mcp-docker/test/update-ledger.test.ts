@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test"
+import { generateKeyPairSync } from "node:crypto"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { UpdateLedger } from "../src/update-ledger"
+import { DeploymentAuthorization } from "../src/deployment-authorization"
+import { DeploymentSchema } from "../src/deployment-schema"
+import { Schema } from "effect"
 
 const digest = (value: string) => `sha256:${value.repeat(64)}`
 const request = {
@@ -17,6 +21,8 @@ test("durable admission reconciles retries, serializes competitors and fails clo
   const directory = await mkdtemp(join(tmpdir(), "positronic-update-ledger-"))
   try {
     const store = new UpdateLedger.Store(directory)
+    await expect(store.submit(request, "invalid-digest")).rejects.toThrow()
+    expect(await store.active()).toBeUndefined()
     const [first, retry] = await Promise.all([store.submit(request), store.submit(request)])
     expect(first).toEqual(retry)
     expect(first.state).toBe("awaiting-barrier")
@@ -67,6 +73,9 @@ test("transitions are durable, conditional and retain completed request history"
     expect(await new UpdateLedger.Store(directory).transition(request.id, "admitted", "releasing")).toEqual(releasing)
     await expect(store.transition(request.id, "awaiting-barrier", "cancelled")).rejects.toBeInstanceOf(UpdateLedger.Conflict)
     await store.transition(request.id, "releasing", "drained")
+    const status = Schema.decodeUnknownSync(DeploymentSchema.Status)(await store.deploymentStatus(request.id))
+    expect(status.transitions.map((item) => item.state)).toEqual(["awaiting-barrier", "admitted", "releasing", "drained"])
+    expect(status.updatedAt!).toBeGreaterThanOrEqual(status.createdAt)
     await store.transition(request.id, "drained", "switching")
     await store.transition(request.id, "switching", "rolling-back")
     await store.transition(request.id, "rolling-back", "finalizing-rollback")
@@ -109,6 +118,47 @@ test("competing transitions cannot both advance the same request", async () => {
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
     expect(results.filter((result) => result.status === "rejected")).toHaveLength(1)
     expect(["drained", "finalizing-cancellation"]).toContain((await store.status(request.id))?.state ?? "missing")
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("intents are durable, unique and fail closed on invalid or partial records", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-update-intents-"))
+  try {
+    const store = new UpdateLedger.Store(directory)
+    await store.submit(request)
+    expect(await store.intents(request.id)).toEqual([])
+    await store.intent(request.id, "switch")
+    expect((await new UpdateLedger.Store(directory).intents(request.id)).map((item) => item.effect)).toEqual(["switch"])
+    await expect(store.intent(request.id, "switch")).rejects.toBeInstanceOf(UpdateLedger.Conflict)
+    await writeFile(join(directory, "intents.jsonl"), '{"requestID":"request-1"}\n')
+    await expect(store.intents(request.id)).rejects.toThrow()
+    await writeFile(join(directory, "intents.jsonl"), '{"requestID":"request-1"}')
+    await expect(store.intents(request.id)).rejects.toThrow("partial update intent")
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("accepted deployment claim survives restart and is bound to the exact stored request", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-update-claim-"))
+  try {
+    const key = generateKeyPairSync("ed25519")
+    const otherKey = generateKeyPairSync("ed25519")
+    const store = new UpdateLedger.Store(directory)
+    const envelope = DeploymentAuthorization.issue(key.privateKey, "submit", request, {
+      sessionID: request.sessionID, requestId: request.id, target: request.target,
+    })
+    await expect(store.submitAuthorized(envelope, otherKey.publicKey)).rejects.toBeInstanceOf(DeploymentAuthorization.DeploymentDenied)
+    const accepted = await store.submitAuthorized(envelope, key.publicKey)
+    const recovered = await new UpdateLedger.Store(directory).status(request.id)
+    expect(recovered).toEqual(accepted)
+    store.verifyAuthorization(recovered!, key.publicKey)
+    expect(await store.submitAuthorized(envelope, key.publicKey)).toEqual(accepted)
+    expect(() => store.verifyAuthorization({ ...accepted, request: { ...request, sessionID: "other" } }, key.publicKey)).toThrow()
+    expect(() => store.verifyAuthorization({ ...accepted, createdAt: accepted.createdAt + 100_000 }, key.publicKey)).toThrow()
+    expect(() => store.verifyAuthorization(accepted, otherKey.publicKey)).toThrow()
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

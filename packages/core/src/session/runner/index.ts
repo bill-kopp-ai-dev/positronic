@@ -7,8 +7,10 @@ import type { ContextSnapshotDecodeError, MessageDecodeError } from "../error"
 import { SessionRunnerModel } from "./model"
 import type { SystemContext } from "../../system-context/index"
 import type { ToolOutputStore } from "../../tool-output-store"
+import type { SessionAdmission } from "../admission"
 
 export type RunError =
+  | SessionAdmission.Closed
   | LLMError
   | SessionRunnerModel.Error
   | MessageDecodeError

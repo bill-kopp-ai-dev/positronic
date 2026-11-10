@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test"
+import { generateKeyPairSync } from "node:crypto"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { UpdateController } from "../src/update-controller"
 import { UpdateLedger } from "../src/update-ledger"
 import { UpdateBarrier } from "../src/update-barrier"
+import { DeploymentAuthorization } from "../src/deployment-authorization"
 
 const digest = (value: string) => `sha256:${value.repeat(64)}`
 const request = {
@@ -24,6 +26,7 @@ test("controller drains, switches and releases the barrier; lost response reconc
     await writeFile(release, "previous")
     const calls: string[] = []
     const driver: UpdateController.Driver = {
+      requesterReleased: async () => true,
       preflight: async () => true,
       installBarrier: async () => { calls.push("barrier"); return true },
       drain: async () => { calls.push("drain"); return true },
@@ -52,6 +55,7 @@ test("unhealthy candidate rolls back and crash recovery does not repeat an uncer
     await writeFile(release, "previous")
     const calls: string[] = []
     const driver: UpdateController.Driver = {
+      requesterReleased: async () => true,
       preflight: async () => true, installBarrier: async () => true, drain: async () => true,
       switchRelease: async () => { calls.push("switch"); await writeFile(release, "candidate") },
       observe: async () => (await readFile(release, "utf8")) === "candidate" ? "candidate" : "previous",
@@ -79,6 +83,7 @@ test("active work keeps the barrier closed and an ambiguous release requires rec
     const store = new UpdateLedger.Store(directory)
     await store.submit(request)
     const driver: UpdateController.Driver = {
+      requesterReleased: async () => true,
       preflight: async () => true, installBarrier: async () => true, drain: async () => false,
       switchRelease: async () => { throw new Error("unexpected switch") }, observe: async () => "unknown",
       healthy: async () => false, restore: async () => {}, releaseBarrier: async () => { throw new Error("unexpected release") },
@@ -101,6 +106,7 @@ test("preflight failure does not switch and a failed restoration keeps admission
     await store.submit(request)
     const calls: string[] = []
     const driver: UpdateController.Driver = {
+      requesterReleased: async () => true,
       preflight: async () => false,
       installBarrier: async () => { throw new Error("unexpected barrier") },
       drain: async () => { throw new Error("unexpected drain") },
@@ -132,6 +138,7 @@ test("a failed barrier release keeps the request active and is retried after res
     await store.submit(request)
     let attempts = 0
     const driver: UpdateController.Driver = {
+      requesterReleased: async () => true,
       preflight: async () => true, installBarrier: async () => true, drain: async () => true,
       switchRelease: async () => {}, observe: async () => "candidate", healthy: async () => true,
       restore: async () => { throw new Error("unexpected restore") },
@@ -157,6 +164,7 @@ test("controller waits for a real barrier lease before switching", async () => {
     await store.submit(request)
     let switches = 0
     const driver: UpdateController.Driver = {
+      requesterReleased: async () => true,
       preflight: async () => true,
       installBarrier: async (input) => { await barrier.install(input.id); return true },
       drain: (input) => barrier.drained(input.id),
@@ -173,6 +181,135 @@ test("controller waits for a real barrier lease before switching", async () => {
     expect(switches).toBe(1)
     const next = await barrier.admit()
     await next.close()
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("requesting session must stop before controller drains or switches", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "update-controller-requester-"))
+  try {
+    const store = new UpdateLedger.Store(directory)
+    await store.submit(request)
+    const barrier = new UpdateBarrier.Barrier(join(directory, "barrier"))
+    const lease = await barrier.admit()
+    const calls: string[] = []
+    const driver: UpdateController.Driver = {
+      preflight: async () => true,
+      installBarrier: async (input) => { await barrier.install(input.id); return true },
+      requesterReleased: (input) => barrier.requesterReleased(input.id),
+      drain: async (input) => { calls.push("drain"); return barrier.drained(input.id) },
+      switchRelease: async () => { calls.push("switch") },
+      observe: async () => "candidate", healthy: async () => true,
+      restore: async () => { throw new Error("unexpected restore") },
+      releaseBarrier: (input) => barrier.release(input.id),
+    }
+    const controller = new UpdateController.Controller(directory, driver)
+    expect((await controller.run(request.id))?.state).toBe("admitted")
+    expect(calls).toEqual([])
+    await expect(barrier.admit()).rejects.toBeInstanceOf(UpdateBarrier.Closed)
+    await lease.close()
+    expect((await controller.run(request.id))?.state).toBe("succeeded")
+    expect(calls).toEqual(["drain", "drain", "switch"])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("ambiguous verification and interrupted intent recording never trigger an effect", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "update-controller-intent-"))
+  try {
+    const store = new UpdateLedger.Store(directory)
+    await store.submit(request)
+    await store.transition(request.id, "awaiting-barrier", "admitted")
+    await store.transition(request.id, "admitted", "releasing")
+    await store.transition(request.id, "releasing", "drained")
+    await store.intent(request.id, "switch")
+    const calls: string[] = []
+    const driver: UpdateController.Driver = {
+      requesterReleased: async () => true,
+      preflight: async () => true, installBarrier: async () => true, drain: async () => true,
+      switchRelease: async () => { calls.push("switch") }, observe: async () => "unknown", healthy: async () => false,
+      restore: async () => { calls.push("restore") }, releaseBarrier: async () => { calls.push("release") },
+    }
+    expect((await new UpdateController.Controller(directory, driver).run(request.id))?.state).toBe("needs-manual-recovery")
+    expect(calls).toEqual([])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+  const verifyDirectory = await mkdtemp(join(tmpdir(), "update-controller-observe-"))
+  try {
+    const store = new UpdateLedger.Store(verifyDirectory)
+    await store.submit(request)
+    await store.transition(request.id, "awaiting-barrier", "admitted")
+    await store.transition(request.id, "admitted", "releasing")
+    await store.transition(request.id, "releasing", "drained")
+    await store.transition(request.id, "drained", "switching")
+    await store.transition(request.id, "switching", "verifying")
+    const driver: UpdateController.Driver = {
+      requesterReleased: async () => true,
+      preflight: async () => true, installBarrier: async () => true, drain: async () => true,
+      switchRelease: async () => { throw new Error("unexpected switch") }, observe: async () => "unknown", healthy: async () => false,
+      restore: async () => { throw new Error("unexpected restore") }, releaseBarrier: async () => { throw new Error("unexpected release") },
+    }
+    expect((await new UpdateController.Controller(verifyDirectory, driver).run(request.id))?.state).toBe("needs-manual-recovery")
+  } finally {
+    await rm(verifyDirectory, { recursive: true, force: true })
+  }
+})
+
+test("interrupted restore intent and corrupt intent log do not repeat effects", async () => {
+  for (const corrupt of [false, true]) {
+    const directory = await mkdtemp(join(tmpdir(), "update-controller-restore-intent-"))
+    try {
+      const store = new UpdateLedger.Store(directory)
+      await store.submit(request)
+      await store.transition(request.id, "awaiting-barrier", "admitted")
+      await store.transition(request.id, "admitted", "releasing")
+      await store.transition(request.id, "releasing", "drained")
+      await store.transition(request.id, "drained", "switching")
+      await store.transition(request.id, "switching", "verifying")
+      await store.intent(request.id, "restore")
+      if (corrupt) await writeFile(join(directory, "intents.jsonl"), "{broken\n")
+      const calls: string[] = []
+      const driver: UpdateController.Driver = {
+      requesterReleased: async () => true,
+        preflight: async () => true, installBarrier: async () => true, drain: async () => true,
+        switchRelease: async () => { calls.push("switch") }, observe: async () => "candidate", healthy: async () => false,
+        restore: async () => { calls.push("restore") }, releaseBarrier: async () => { calls.push("release") },
+      }
+      const run = new UpdateController.Controller(directory, driver).run(request.id)
+      if (corrupt) await expect(run).rejects.toThrow()
+      if (!corrupt) expect((await run)?.state).toBe("needs-manual-recovery")
+      expect(calls).toEqual([])
+      expect((await store.active())?.state).toBe(corrupt ? "verifying" : "needs-manual-recovery")
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+})
+
+test("controller validates the persisted authorization before host effects", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "update-controller-authorization-"))
+  try {
+    const key = generateKeyPairSync("ed25519")
+    const otherKey = generateKeyPairSync("ed25519")
+    const store = new UpdateLedger.Store(directory)
+    await store.submitAuthorized(DeploymentAuthorization.issue(key.privateKey, "submit", request, {
+      sessionID: request.sessionID, requestId: request.id, target: request.target,
+    }), key.publicKey)
+    const calls: string[] = []
+    const driver: UpdateController.Driver = {
+      requesterReleased: async () => true,
+      preflight: async () => { calls.push("preflight"); return false },
+      installBarrier: async () => true, drain: async () => true, switchRelease: async () => {},
+      observe: async () => "previous", healthy: async () => true, restore: async () => {}, releaseBarrier: async () => {},
+    }
+    await expect(new UpdateController.Controller(directory, driver).run(request.id)).rejects.toThrow("authorization key required")
+    await expect(new UpdateController.Controller(directory, driver, otherKey.publicKey).run(request.id)).rejects.toThrow()
+    expect(calls).toEqual([])
+    expect((await new UpdateController.Controller(directory, driver, key.publicKey).run(request.id))?.state).toBe("cancelled")
+    expect(calls).toEqual(["preflight"])
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

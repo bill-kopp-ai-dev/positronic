@@ -4,12 +4,12 @@
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Status             | Em execução parcial — contratos e fundações locais iniciados; P6/C11 incompleta                                                                                          |
 | Data               | 2026-11-11                                                                                                                                                             |
-| Última atualização | 2026-11-11                                                                                                                                                             |
+| Última atualização | 2026-11-10 — revisão contra o código; datas anteriores do histórico mantidas como registradas                                                                           |
 | Owner e decisor    | Bill Kopp                                                                                                                                                              |
 | Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                            |
 | Plano pai          | [POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) §5 "P6", §7 C11, §8                                       |
 | Registro técnico   | Este documento; o plano pai recebe o registro cronológico final de execução                                                                                          |
-| Escopo desta rodada | Implementação local parcial de P6.0/P6.1 e porta inicial de P6.2; sem alteração de deployment, instalação de unit ou troca de imagem.                                   |
+| Escopo desta rodada | Revisão documental do plano contra o código; sem alteração de runtime, deployment, instalação de unit ou troca de imagem.                                                   |
 
 ## 1. Objetivo, autorização e relação com o plano pai
 
@@ -29,7 +29,8 @@ release/release anterior, unit/helper versionada e a matriz de prova integrada.
 ### 1.1. Autorização vigente
 
 Bill autorizou a criação deste plano e, posteriormente, autorizou sua execução.
-Esta rodada iniciou a implementação local das fundações descritas abaixo.
+Uma execução anterior iniciou as fundações locais descritas abaixo; a rodada
+atual revisa o plano contra o código.
 
 Consequências que se aplicam já neste documento:
 
@@ -101,21 +102,30 @@ alterações de schema/ledger passaram pela suíte e pelos typechecks listados e
 
 ### 2.3. Mapa dos pontos de admissão
 
-Todos os ingressos convergem a dois estrangulamentos. Não é necessário
-instrumentar cada caminho individualmente:
+Estes dois pontos são centrais para a persistência de prompts, mas não são
+os únicos pontos de início de trabalho ou de efeitos:
 
 | Camada | Ponto de estrangulamento | Nota |
 | --- | --- | --- |
 | V2 | `packages/core/src/session/input.ts` → `SessionInput.admit` | Publica `SessionEvent.PromptAdmitted`; `SessionV2.prompt` admite antes de `SessionExecution.wake` |
 | V1 | `packages/opencode/src/session/prompt.ts` → `createUserMessage` | Persistência em `sessions.updateMessage`/`updatePart`; `promptIfIdle` chama `onAdmitted` **antes** de persistir |
 
-Caminhos que convergem para esses dois: schedules
+Caminhos de prompt a verificar nesses dois pontos incluem schedules
 (`packages/opencode/src/schedule/runtime.ts`), heartbeat
 (`packages/opencode/src/heartbeat/global-adapter.ts`), subagentes e tasks em
 background (`packages/opencode/src/tool/task.ts`), comandos GitHub
 (`packages/opencode/src/cli/cmd/github.handler.ts`), `prompt_async` HTTP
 (`packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts`),
 TUI e ACP.
+
+Além deles, `SessionPrompt.loop` retoma execução V1, `SessionPrompt.shell`
+inicia shell, e a preparação de `SessionPrompt.command` pode executar shell
+antes de persistir o prompt. `SessionV2.resume` inicia ou acompanha execução
+sem nova admissão. Mapear também jobs e demais efeitos iniciados fora de uma
+execução já contabilizada. A integração deve bloquear ou contabilizar cada
+entrada antes de seu primeiro efeito; não se pode inferir cobertura global só
+pela persistência de prompts. Trabalho filho já protegido deve ter ownership
+explícito para não criar janela nem dependência circular com a barreira.
 
 O achado que decide o desenho: **`onAdmitted` no V1 ocorre antes da
 persistência**. A barreira precisa adquirir o lease **antes** da persistência e
@@ -126,16 +136,24 @@ invisível ao drain e pode ser perdida no corte.
 
 | Incremento | Estado | Implementação até agora |
 | --- | --- | --- |
-| P6.0 | Parcial, não congelado | Schemas iniciais de request/status e claims Ed25519 em `deployment-schema.ts` e `deployment-authorization.ts`; typecheck e teste unitário de vínculo da autorização passaram, falta congelar e integrar |
-| P6.1 | Parcial | Schema/helpers de manifesto em `deployment-release.ts` e ledger atualizado para schema v2 com registro de intenções; testes do ledger passaram, sem integração ao build canônico ou teste de migração |
-| P6.2 | Fundação iniciada | Porta `SessionAdmission` em `packages/core/src/session/admission.ts`; ainda não ligada a `SessionInput.admit`, `SessionPrompt.createUserMessage` ou ao runner |
-| P6.3 | Não iniciado | Sem operações tipadas na bridge, tool ou reconciliação exposta |
+| P6.0 | Parcial, não congelado | Request, status com histórico, claims e prova de autorização persistida; faltam contratos de lease e integração ao runtime |
+| P6.1 | Parcial | Build canônico gera manifesto vinculado ao build record e imagem; verificador de candidata e fixtures locais; falta build real e resolução/retenção da release anterior |
+| P6.2 | Parcial | Barreira configurável ligada às admissões e runners V1/V2; confirmação conservadora pela ausência de leases; faltam integração ao controller host e provas de corridas/restart completas |
+| P6.3 | Parcial | Operações tipadas opcionais na bridge e claim verificado por operação, com teste de socket; faltam provisionamento, emissor na sessão e integração ao controller independente |
 | P6.4–P6.7 | Não iniciados | Sem driver/controller host, unit/helper, fixture integrada ou runbook executável |
 
 Nenhum incremento está concluído. A suíte de `packages/positronic-mcp-docker`
 passou com 140 testes e 1 skip; os typechecks de `packages/positronic-mcp-docker`
-e `packages/core` passaram. `check:arch`, regeneração de catálogo e smoke
-operacional continuam pendentes.
+e `packages/core` passaram. O histórico em §13 registra `catalog`, `verify` e
+`check:arch` como aprovados para aquele delta; esta revisão não os repetiu.
+Smoke integrado de P6 permanece pendente.
+
+Quando `POSITRONIC_UPDATE_BARRIER_DIR` aponta para o diretório absoluto comum,
+o grafo de `opencode` usa o adapter de `flock`; sem essa configuração, continua
+permissivo. O controller abstrato exige confirmação e a barreira pode
+confirmar conservadoramente a ausência de todos os leases, mas ainda falta
+ligá-la ao driver host e demonstrar que todos os processos do deployment usam
+o mesmo diretório. Isso não constitui evidência de C11.
 
 ## 3. Escopo
 
@@ -182,8 +200,10 @@ Estes invariantes valem em toda a execução de P6 e são a base dos testes:
 
 - **I1** Nenhuma nova admissão é aceita após a barreira instalar, em qualquer
   processo, até a liberação explícita.
-- **I2** Todo trabalho admitido é contabilizado por um lease vivo até
-  terminar; lease só se libera por término do trabalho ou morte do processo.
+- **I2** Todo trabalho em execução é contabilizado até terminar, inclusive
+  execução retomada; entradas duráveis pendentes são preservadas e reconciliadas
+  segundo o protocolo de P6.2. Liberação da solicitante exige término seguro e
+  confirmação, nunca apenas descarte de um lease enquanto o trabalho continua.
 - **I3** A sessão solicitante é liberada explicitamente e não bloqueia o drain
   por conta própria.
 - **I4** O pedido é persistido antes de qualquer resposta ao solicitante.
@@ -265,15 +285,43 @@ A regra única, aplicada nos dois estrangulamentos:
 
 Consequência no V1: `onAdmitted` deixa de ser o ponto de Acquisição; o lease é
 adquirido **antes** de `onAdmitted` e antes de `createUserMessage`. Sem isso,
-`onAdmitted` happening antes da persistência criaria janela em que a barreira
+`onAdmitted` antes da persistência criaria janela em que a barreira
 declara "drenado" e a entrada ainda não existe.
 
-Consequência no V2: `SessionInput.admit` consulta a barreira antes do
-`events.publish(SessionEvent.PromptAdmitted)`; a entrada admitida carrega o
-lease; o runner o libera ao promover/concluir.
+Consequência no V2: adquirir proteção antes de publicar
+`SessionEvent.PromptAdmitted` e definir transferência explícita de ownership
+entre admissão e execução. Promoção não significa conclusão: um lease de
+execução permanece até o runner cessar seus efeitos. Projetar e testar
+`resume: false`, fila e steers, retry idêntico ou conflitante, interrupção,
+falha de persistência, concorrência e restart: o descritor não é durável e
+entradas pendentes precisam continuar recuperáveis sem execução desprotegida.
+Definir o tratamento de pendências admitidas antes da barreira, evitando tanto
+drain falso quanto espera indefinida. V1 `noReply`, `loop`, `shell` e efeitos
+de preparação de comandos, assim como V2 `resume`, devem entrar no mesmo
+contrato de exclusão. A API deve representar posse, transferência e liberação
+de forma segura inclusive em erro e cancelamento.
+
+A sessão solicitante precisa de um protocolo concreto: persistir o pedido e
+devolver seu ID, encerrar ou suspender com segurança a execução que o solicitou,
+confirmar que ela e seus efeitos protegidos terminaram e só então considerar
+liberado seu lease. A confirmação deve sobreviver a falhas ou ser reconciliada
+por observação; ela não autoriza soltar um lease de trabalho ainda ativo.
+Enquanto a confirmação ou o drain não forem possíveis, permanecer em estado
+ativo, sem trocar a release. Definir como o controller independente recebe a
+confirmação, inclusive se o executor for o alvo.
 
 Drenagem: `drained()` exige que a barreira pertença ao pedido e que
 `leases.lock` esteja livre sob lock exclusivo, sem espera.
+
+Implementação parcial: a admissão V2 e o drain do runner usam leases distintos.
+Se a barreira fechar entre a gravação e o início do drain, a entrada fica
+pendente e a retomada requer ação explícita; não se presume recuperação de
+provider após crash. No V1, o runner retém seu lease até o finalizador de idle;
+`prompt_async` só responde após a persistência. `requesterReleased(id)`
+reconcilia pela barreira e exige ausência de *todos* os leases, condição mais
+forte que verificar somente a solicitante. Isso depende de todos os processos
+pertinentes usarem o mesmo diretório configurado e ainda não está ligado ao
+driver real.
 
 ### 5.4. Protocolo do pedido de atualização
 
@@ -281,13 +329,11 @@ Máquina de estados (a mesma do plano pai, com as responsabilidades de P6
 detalhadas):
 
 ```
-awaiting-barrier → admitted → releasing → drained
-   → switching → verifying
-   → finalizing-success      → succeeded
-   → finalizing-rollback     → rolled-back
-   → finalizing-cancellation → cancelled
-   → rolling-back → verifying → finalizing-rollback
-   → needs-manual-recovery
+awaiting-barrier → admitted → releasing → drained → switching → verifying
+  verifying → finalizing-success → succeeded
+  switching/verifying → rolling-back → finalizing-rollback → rolled-back
+  awaiting-barrier/admitted/releasing/drained → finalizing-cancellation → cancelled
+  observação ambígua ou recuperação insegura → needs-manual-recovery
 ```
 
 Transições:
@@ -296,7 +342,7 @@ Transições:
 | --- | --- | --- |
 | `awaiting-barrier` | pedido aceito | ledger persistido |
 | `admitted` | barreira instalada | `barrier.json` gravado com o ID do pedido |
-| `releasing` | sessão solicitante liberada | liberação registrada; solicitante não segura lease |
+| `releasing` | liberação da sessão solicitada | aguarda confirmação/reconciliação de término seguro e liberação do lease |
 | `drained` | leases livres | lock exclusivo em `leases.lock` obtido |
 | `switching` | intenção de troca | **intenção gravada antes do efeito host** |
 | `verifying` | troca efetuada | observação de systemd/Compose/image ID/versão/saúde |
@@ -315,30 +361,46 @@ Ordem obrigatória de efeitos:
 7. Não reenviar efeito incerto cegamente.
 8. Manter a barreira fechada em `needs-manual-recovery`.
 
+O estado `switching` persistido já registra intenção de troca no núcleo atual,
+mas o intent log separado ainda não é usado pelo controller. P6.0 deve definir
+qual registro é autoridade para cada efeito e como estado e intenção são
+conciliados após crash; não presumir atomicidade entre arquivos separados.
+Leitura de intenções deve falhar fechada para erro de acesso ou registro
+corrompido, distinguindo arquivo ausente legítimo de falha. Incluir criação,
+durabilidade, concorrência e recuperação de registro parcial no contrato.
+Observação desconhecida durante `switching`, `verifying` ou rollback nunca
+deve disparar outro efeito: manter a barreira e exigir recuperação manual.
+
 ### 5.5. Release e artefatos
 
-O schema do pedido é refinado para separar objetos observáveis. Proposta de
-shape (a confirmar em P6.0):
+O schema inicial no código transporta apenas identidades; paths são resolvidos
+pela configuração host-owned. Shape atual, ainda a congelar em P6.0:
 
 ```ts
 Request = {
-  id: Digest,               // ID durável do pedido
+  id: ID,                   // ID durável do pedido
   sessionID: ID,            // sessão solicitante
   target: "agent" | "executor",
   candidate: {
     imageId: Digest,        // image ID imutável
     buildRecord: Digest,    // hash do build-record.json
     version: string,        // versão embutida na imagem
-    deploymentDir: string,  // diretório de deployment candidato
   },
   previous: {
     release: Digest,        // identidade da release anterior
     config: Digest,         // hash da config anterior
-    deploymentDir: string,
   },
-  authorization: Digest,    // hash do claim de autorização aceito
 }
 ```
+
+O digest e o claim assinado da autorização aceita são metadados do ledger, não
+campos do request. A bridge parcial valida claims separados para status e
+reconciliação e vincula sessão, pedido, alvo e payload. Falta definir e
+conectar a resolução host-owned dos digests para manifests, build record,
+imagem e configuração anteriores, verificação de integridade e retenção
+restaurável. O status registra transições e `updatedAt` para pedidos novos;
+registros antigos sem histórico não têm horários inventados. Observações ainda
+precisam ser persistidas e integradas ao driver.
 
 O build do candidato usa o fluxo canônico existente
 (`positronic/scripts/positronic-docker-build.py`), que já produz
@@ -404,8 +466,10 @@ recurso próprio (alvo + deployment) e verificação de autorização própria n
 controller. O token da bridge continua sendo prova de posse da credencial de
 transporte — não é autorização de deployment.
 
-A autorização do request fica registrada no pedido (`authorization: Digest`),
-para que a reconciliação possa reexecutar apenas ações já autorizadas.
+O digest da autorização aceita fica registrado junto ao pedido no ledger. O
+contrato deve permitir verificar a autorização originalmente aceita e limitar
+a reconciliação às ações autorizadas, mesmo após expiração do claim; um digest
+isolado não é prova suficiente sem o registro verificável correspondente.
 
 ### 5.9. Unit/helper versionada
 
@@ -428,10 +492,10 @@ Nenhuma unit do deployment atual (`positronic-docker.service`,
 
 | # | Incremento | Entregável | Prova | Estado |
 | --- | --- | --- | --- | --- |
-| P6.0 | Congelar contratos | Schemas de pedido, barreira, transporte, autorização e claim; ADR complementar se o contrato mudou | typecheck + testes de schema | Parcial; schemas iniciais validados, transporte ainda ausente |
-| P6.1 | Build/release canônico | Build record e manifesto de release; identidade do candidato e da release anterior | build em diretório isolado, registro de artefato | Parcial; helpers locais, sem integração ao build |
-| P6.2 | Barreira integrada V1/V2 | Lease adquirido antes da persistência, nos dois estrangulamentos | testes unitários em `packages/core` e `packages/opencode` | Não iniciado; porta criada, sem integração |
-| P6.3 | Transporte e autorização | Grupo `deployment-*` na bridge, schemas e claims Ed25519 de deployment | testes de bridge + rejeição de claim inválido/expirado | Não iniciado; schema/claim inicial apenas |
+| P6.0 | Congelar contratos | Schemas e contratos de posse do lease, liberação da solicitante, intenções, pedido, status, artefatos, transporte e autorização; ADR se necessária | typecheck + testes de schema e falhas de contrato | Parcial; schemas iniciais, contratos e transporte ainda incompletos |
+| P6.1 | Build/release canônico | Build record e manifesto de release; identidade do candidato e da release anterior | build em diretório isolado, registro de artefato | Parcial; manifesto e validação em fixture, falta build real e release anterior |
+| P6.2 | Barreira integrada V1/V2 | Admissões, retomadas e efeitos protegidos; ownership e liberação segura de leases e solicitante | testes unitários em `packages/core` e `packages/opencode` | Parcial; integração configurável e fixtures locais, faltam prova de deployment, corridas/restart e ligação ao driver |
+| P6.3 | Transporte e autorização | Grupo `deployment-*` na bridge, schemas e claims Ed25519 de deployment | testes de bridge + rejeição de claim inválido/expirado | Parcial; bridge opcional e prova persistida testadas; faltam provisionamento e integração da sessão/controller |
 | P6.4 | Controller e driver host | Driver systemd/Compose/Engine e controller executável | testes com unit temporária e Engine de fixture | Não iniciado |
 | P6.5 | Unit/helper versionada | Unit, instalador e config schema, **sem instalação** | `systemd-analyze --user verify` e render de unit | Não iniciado |
 | P6.6 | Fixture integrada | Cenário completo com sessão real, autorização, barreira, troca, saúde e rollback | fixture `positronic/tests/` | Não iniciado |
@@ -471,6 +535,12 @@ Regras transversais:
 | U14 | Corrida entre `admit()` e `install()` serializada | `update-barrier` |
 | U15 | Claim de deployment inválido, expirado ou de outra sessão é rejeitado | autorização |
 | U16 | Bridge não aceita operação de deployment arbitrária nem argv genérico | transporte |
+| U17 | V1 `loop`, `shell` e efeitos de preparação de comandos, e V2 `resume`, não iniciam trabalho desprotegido durante a barreira | `packages/core`, `packages/opencode` |
+| U18 | V2 `resume: false`, fila/steers, promoção, retry, interrupção, erro e restart preservam entradas e ownership; promoção não libera execução ativa | idem |
+| U19 | Solicitante ainda ativa impede drain; término e confirmação seguros liberam somente seu próprio trabalho | admissão + controller |
+| U20 | Intent log ausente é distinguido de erro de acesso, corrupção e registro parcial; nenhuma falha é tratada como ausência de intenção | ledger + controller |
+| U21 | Observação desconhecida em troca, verificação ou rollback mantém barreira e não dispara efeito adicional | controller |
+| U22 | Claim aceito, status e artefatos são vinculados e verificáveis após restart; identidade ou integridade divergente falha fechada | autorização + ledger + driver |
 
 ### 7.2. Integração
 
@@ -484,6 +554,9 @@ Regras transversais:
 | I6 | Candidata sem saúde → rollback executado pelo controller independente → release anterior restaurada | fixture |
 | I7 | Preflight recusado: nenhum efeito host, barreira liberada, pedido `cancelled` | fixture |
 | I8 | Retry após queda de conexão consulta o pedido anterior; nenhum efeito repetido | fixture |
+| I9 | Entradas pendentes, retomadas, shell e comandos concorrentes não escapam da barreira; nenhum trabalho admitido é perdido no restart | fixture com sessão real |
+| I10 | Solicitante encerra com segurança e confirma liberação; controller prossegue mesmo com o executor como alvo, sem depender do processo que vai parar | fixture |
+| I11 | Erros e corrupção em cada registro de intenção e observação ambígua em cada fase preservam exclusão e não repetem efeitos | fixture |
 
 ### 7.3. Fixture integrada
 
@@ -512,14 +585,15 @@ C11 do plano pai permanece o critério que encerra P6:
 
 Derivados exigidos para marcar P6 como concluída:
 
-- C11.1 Barreira integrada nas admissões V1 e V2, com lease antes da
-  persistência.
+- C11.1 Barreira integrada nas admissões e nos demais pontos de início de
+  trabalho V1/V2, com proteção antes da persistência ou do primeiro efeito,
+  ownership de leases e liberação segura da solicitante comprovados.
 - C11.2 Transporte tipado de deployment e autorização específica verificada.
 - C11.3 Controller host independente, com unit versionada entregue (instalação
   em P7).
 - C11.4 Driver host observado sobre systemd/Compose/Engine, com identidade e
   saúde.
-- C11.5 Fixture integrada cobrindo I1–I8, sem tocar no deployment real.
+- C11.5 Fixture integrada cobrindo I1–I11, sem tocar no deployment real.
 - C11.6 Procedimento de recuperação manual escrito e testado.
 - C11.7 Registro de execução no plano pai com comandos, artefatos e resultados.
 
@@ -586,6 +660,9 @@ P6 está concluída quando, e somente quando:
 | Risco | Mitigação |
 | --- | --- |
 | Lease esquecido trava o drain indefinidamente | Lease preso ao descritor; morte do processo libera no kernel; lease é escopado ao trabalho admitido |
+| Retomada ou shell inicia fora da admissão de prompt | Mapear os pontos de execução e proteger o primeiro efeito; testar V1 e V2 |
+| Sessão solicitante bloqueia o próprio drain ou libera lease cedo demais | Protocolo de término seguro e confirmação, reconciliável após falhas |
+| Intenção ausente ou corrompida é interpretada como segurança para repetir efeito | Registro durável e leitura que falha fechada; observação antes de qualquer decisão |
 | Barreira e ledger divergem | Reconciliação por observação; estado `needs-manual-recovery` é terminal para a exclusão e manual para a decisão |
 | Controller como alvo do próprio update | Controller é processo host separado, não o executor; P7 garante ordem de startup |
 | Release anterior corrompida | Preservação e verificação de integridade antes do corte; backup verificado |
@@ -598,7 +675,12 @@ P6 está concluída quando, e somente quando:
 | --- | --- |
 | 2026-11-11 | Plano criado com base na análise do plano pai, ADR 0055, núcleo experimental de P6, pontos de admissão V1/V2, bridge/executor, autorização, deployment efetivo e fixtures. Sem execução, sem alteração de deployment. |
 | 2026-11-11 | Execução parcial iniciada após autorização de Bill: schemas iniciais de deployment/autorização, helpers de manifesto, ledger v2 com intent log, fixtures atualizadas e porta de admissão em Core. Primeira execução revelou 11 falhas por fixtures com o request antigo e erros de tipo nos helpers; após correção, `bun test --timeout 30000` em `packages/positronic-mcp-docker` passou (140 pass, 1 skip, 0 fail), e `bun typecheck` passou em `packages/positronic-mcp-docker` e `packages/core`. Revisão final vinculou claims ao session/request do payload e adicionou teste de autorização. `positronic-fork.py catalog`, `positronic-fork.py verify` e `bun run check:arch` passaram; ADR 0055 atualizada. Nenhuma integração de runtime ou operação no deployment real; P6/C11 continua incompleta. |
+| 2026-11-10 | Revisão estática a pedido de Bill: corrigidos o mapa de execução e as exigências de leases, liberação da solicitante, intenções, observação ambígua, autorização, artefatos e status; ampliada a matriz de provas. Nenhum teste ou operação de runtime foi executado nesta revisão. O commit `4808d2efb0` registra as fundações em 2026-11-10; as datas 2026-11-11 já presentes no histórico e no cabeçalho são posteriores à data do ambiente e permanecem como registradas até reconciliação com sua origem. |
+| 2026-11-10 | Implementação retomada por instrução de Bill: intent log serializado com o ledger, sincronização de arquivo e diretório, validação de propriedade e registros, recusa de intenções duplicadas e leitura fechada em corrupção ou registro parcial; digest de autorização inválido é recusado antes de gravar o ledger. Controller registra intenção antes de troca/restauração; interrupção entre intenção e transição exige recuperação manual, sem repetir efeito; observação desconhecida em `verifying` mantém a exclusão. Em `packages/positronic-mcp-docker`, `bun test --timeout 30000` passou (143 pass, 1 skip de Engine real, 0 fail) e `bun typecheck` passou; catálogo regenerado e `positronic-fork.py verify` e `bun run check:arch` passaram. Isso não concluiu P6.0 nem integrou a barreira, a autorização, o driver ou a fixture. |
+| 2026-11-10 | Continuação: claim de submissão validado e gravado atomicamente com o pedido, revalidável na data de aceite após restart; status com transições duráveis; bridge opcional `deployment-submit/status/reconcile` com claims por ação e wake do controller independente, testada em socket de fixture. O controller exige chave para pedidos assinados; falta ligar provisionamento, emissão pela sessão e controller host. `SessionAdmission.acquire` retorna lease individual, sem liberação por ID de sessão que possa liberar outro trabalho; a integração continua pendente. Build canônico gera `release.json` vinculado ao build record e imagem, recusa diretório de evidência não vazio e tem validação local de identidade/integridade. Fixtures de manifesto Python passaram (2 testes), suíte do pacote passou (148 pass, 1 skip de Engine real), typechecks do pacote e Core passaram, catálogo regenerado e `check:arch` passou; não houve build real nem instalação. Barreira integrada, driver, unit, fixture completa e recuperação manual seguem pendentes; C11 não está concluído. |
+| 2026-11-10 | Continuação: adapter Effect de `SessionAdmission` para a barreira `flock` em diretório absoluto, com leases independentes e liberação idempotente; fixture confirma que um lease não libera outro e que a barreira recusa novas admissões. O controller agora exige confirmação explícita do driver de que a solicitante parou antes de drenar; fixture mantém um lease real e verifica que não há drain ou troca antes da confirmação. Os testes focados e typechecks dos pacotes afetados passaram. A confirmação ainda não está ligada à autoridade de sessões e o adapter ainda não protege os pontos V1/V2; não considerar esses testes como prova integrada. |
+| 2026-11-10 | Integração local da barreira: `SessionV2.prompt` adquire lease antes da persistência e o executor V2 mantém outro durante o drain; prompt pendente permanece no banco quando a barreira impede sua retomada. No V1, prompt, `promptIfIdle`, loop, shell, comando, sumário e trabalhos auxiliares destacados são protegidos; o runner conserva lease até concluir o finalizador de idle, inclusive após interrupção do chamador. `prompt_async` confirma após persistência. O builder do aplicativo seleciona o adapter quando `POSITRONIC_UPDATE_BARRIER_DIR` é configurado; nenhum ambiente ou deployment foi alterado. `requesterReleased` verifica conservadoramente ausência de todos os leases sob a barreira. Fixtures com barreira real cobrem recusa V1/V2, runner ativo, interrupção, finalização e entrada V2 pendente; testes de runner, prompt e SDK/HTTP passaram, assim como typechecks Core, Server e OpenCode. A confirmação ainda precisa ser ligada ao driver host e comprovada entre namespaces e processos; permanecem testes de corrida/restart e a fixture integrada de P6. |
 
-**Próximo passo:** validar os contratos e integrar a barreira V1/V2 seguindo a
-ordem de dependências. Não instalar units nem alterar o deployment real nesta
-etapa.
+**Próximo passo:** fechar os contratos pendentes de P6.0 e, na ordem de
+dependências, implementar os incrementos com as provas aplicáveis. Não
+instalar units nem alterar o deployment real em P6.

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,6 +13,20 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def git(*args, cwd=ROOT):
     return subprocess.check_output(["git", *args], cwd=cwd)
+
+
+def write_release(output, record):
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", record["imageId"]):
+        raise ValueError("Docker image ID must be an immutable sha256 digest")
+    manifest = {
+        "schemaVersion": 1,
+        "version": record["arguments"]["POSITRONIC_VERSION"],
+        "imageId": record["imageId"],
+        "buildRecord": "sha256:" + hashlib.sha256((output / "build-record.json").read_bytes()).hexdigest(),
+        "sourceCommit": record["commit"],
+        "sourceTree": record["sourceTree"],
+    }
+    (output / "release.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
 def main():
@@ -24,6 +39,8 @@ def main():
     if output.is_relative_to(ROOT):
         raise SystemExit("Build evidence must be outside the build context")
     output.mkdir(parents=True, exist_ok=True)
+    if any(output.iterdir()):
+        raise SystemExit("Build evidence directory must be empty")
     subprocess.run(["python3", "positronic/scripts/positronic-fork.py", "verify"], cwd=ROOT, check=True)
     origin = json.loads((ROOT / "positronic/build/origin.json").read_text())
     catalog_path = ROOT / "positronic/upstream/patches.json"
@@ -72,6 +89,7 @@ def main():
     (output / "image-inspect.json").write_bytes(inspect)
     record["imageId"] = json.loads(inspect)[0]["Id"]
     (output / "build-record.json").write_text(json.dumps(record, indent=2) + "\n")
+    write_release(output, record)
     print(f"Built {tag}: {record['imageId']}")
 
 

@@ -20,6 +20,7 @@ export const Claim = Schema.Struct({
   expiresAt: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
   signature: Schema.String.check(Schema.isMaxLength(128)),
 }).annotate(strict)
+export type Claim = typeof Claim.Type
 
 export const Envelope = Schema.Struct({ input: Schema.Unknown, authorization: Claim }).annotate(strict)
 
@@ -79,22 +80,35 @@ export function check(
   const envelope = Schema.decodeUnknownOption(Envelope)(raw)
   if (envelope._tag === "None") throw new DeploymentDenied("deployment-denied")
   const claim = envelope.value.authorization
-  const { signature, ...signed } = claim
   const decoded = Schema.decodeUnknownOption(schema)(envelope.value.input)
   if (decoded._tag === "None") throw new DeploymentDenied("deployment-denied")
-  const payload = decoded.value as { target?: unknown; sessionID?: unknown; id?: unknown; requestId?: unknown }
+  verifyClaim(key, action, decoded.value, claim, Date.now())
+  return { input: decoded.value, claim }
+}
+
+/** Revalidates the exact signed claim at its durable acceptance time after a restart. */
+export function verifyClaim(
+  key: KeyObject,
+  action: typeof Action.Type,
+  input: unknown,
+  claim: Claim,
+  acceptedAt: number,
+) {
+  const { signature, ...signed } = claim
+  const payload = input as { target?: unknown; sessionID?: unknown; id?: unknown; requestId?: unknown }
   const target = payload.target
   if (
     typeof target !== "string" ||
+    !Number.isSafeInteger(acceptedAt) ||
+    acceptedAt < 0 ||
     claim.action !== action ||
-    claim.expiresAt < Date.now() ||
-    claim.expiresAt > Date.now() + 65_000 ||
+    claim.expiresAt < acceptedAt ||
+    claim.expiresAt > acceptedAt + 65_000 ||
     claim.sessionID !== payload.sessionID ||
     claim.requestId !== (payload.id ?? payload.requestId) ||
-    claim.payloadHash !== hash(decoded.value) ||
+    claim.payloadHash !== hash(input) ||
     claim.resource !== `deployment/${target}` ||
     !verify(null, Buffer.from(canonical(signed)), key, Buffer.from(signature, "base64"))
   )
     throw new DeploymentDenied("deployment-denied")
-  return { input: decoded.value, claim }
 }

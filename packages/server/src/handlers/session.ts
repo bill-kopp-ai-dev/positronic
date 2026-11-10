@@ -165,6 +165,9 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                     }),
                   ),
                 ),
+                Effect.catchTag("SessionAdmission.Closed", (error) =>
+                  Effect.fail(new ConflictError({ message: error.reason, resource: ctx.params.sessionID })),
+                ),
               ),
           }
         }),

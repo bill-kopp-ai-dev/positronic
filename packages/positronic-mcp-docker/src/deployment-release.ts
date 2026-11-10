@@ -1,7 +1,8 @@
 export * as DeploymentRelease from "./deployment-release"
 
 import { createHash } from "node:crypto"
-import { readFile } from "node:fs/promises"
+import { constants } from "node:fs"
+import { open, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Schema } from "effect"
 import { DeploymentSchema } from "./deployment-schema"
@@ -55,3 +56,32 @@ export const previous = (input: {
 /** Reads the release manifest of a deployment directory. */
 export const read = async (directory: string) =>
   Schema.decodeUnknownPromise(Manifest)(JSON.parse(await readFile(join(directory, "release.json"), "utf8")))
+
+/** Validate the manifest against the exact canonical build record bytes before use. */
+export async function verifiedCandidate(directory: string) {
+  const readRegular = async (name: string) => {
+    const file = await open(join(directory, name), constants.O_RDONLY | constants.O_NOFOLLOW)
+    try {
+      if (!(await file.stat()).isFile()) throw new Error("deployment artifact is not a regular file")
+      return await file.readFile()
+    } finally {
+      await file.close()
+    }
+  }
+  const manifest = Schema.decodeUnknownSync(Manifest)(JSON.parse((await readRegular("release.json")).toString()))
+  const bytes = await readRegular("build-record.json")
+  const record = Schema.decodeUnknownSync(Schema.Struct({
+    imageId: DeploymentSchema.Digest,
+    commit: Schema.String,
+    sourceTree: Schema.String,
+    arguments: Schema.Struct({ POSITRONIC_VERSION: Schema.String }),
+  }))(JSON.parse(bytes.toString()))
+  if (
+    digest(bytes) !== manifest.buildRecord ||
+    record.imageId !== manifest.imageId ||
+    record.commit !== manifest.sourceCommit ||
+    record.sourceTree !== manifest.sourceTree ||
+    record.arguments.POSITRONIC_VERSION !== manifest.version
+  ) throw new Error("deployment release artifact mismatch")
+  return candidate(manifest)
+}

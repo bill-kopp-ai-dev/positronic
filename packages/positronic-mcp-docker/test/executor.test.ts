@@ -34,6 +34,7 @@ test("executor authenticates and rejects arbitrary Docker operations and forged 
       value: { version: 1, maintenance: null, vcs: null, policy: null },
     })
     expect(await call("vcs-publish", [{ version: 1 }])).toEqual({ ok: false, code: "vcs-unavailable" })
+    expect(await call("deployment-submit", [{}])).toEqual({ ok: false, code: "deployment-unavailable" })
     expect(await call("run", ["docker", "run", "--privileged", "anything"])).toEqual({ ok: false })
     expect(await call("image", ["alpine:latest"])).toEqual({ ok: false })
     expect(await call("acquire", [["docker", "run", "--privileged", "anything"], directory])).toEqual({ ok: false })

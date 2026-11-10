@@ -55,6 +55,7 @@ import { ProviderV2 } from "@opencode-ai/core/provider"
 import { eq } from "drizzle-orm"
 import { SessionTable } from "@opencode-ai/core/session/sql"
 import { SessionReminders } from "./reminders"
+import { SessionAdmission } from "@opencode-ai/core/session/admission"
 import { SessionTools } from "./tools"
 import { LLMEvent } from "@opencode-ai/llm"
 
@@ -101,15 +102,17 @@ function isOrphanedInterruptedTool(part: SessionV1.ToolPart) {
 }
 
 export interface Interface {
+  readonly guard: <A, E, R>(sessionID: SessionID, work: Effect.Effect<A, E, R>) => Effect.Effect<A, E | SessionAdmission.Closed, R>
   readonly cancel: (sessionID: SessionID) => Effect.Effect<void>
-  readonly prompt: (input: PromptInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
+  readonly prompt: (input: PromptInput) => Effect.Effect<SessionV1.WithParts, Image.Error | SessionAdmission.Closed>
+  readonly promptAfterAdmission: (input: PromptInput, onPersisted: Effect.Effect<void>) => Effect.Effect<SessionV1.WithParts, Image.Error | SessionAdmission.Closed>
   readonly promptIfIdle: (
     input: PromptInput,
     onAdmitted: Effect.Effect<void>,
-  ) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
-  readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts>
-  readonly shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
-  readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
+  ) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed>
+  readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed>
+  readonly shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed>
+  readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error | SessionAdmission.Closed>
   readonly resolvePromptParts: (template: string) => Effect.Effect<PromptInput["parts"]>
 }
 
@@ -138,6 +141,9 @@ const layer = Layer.effect(
     const scope = yield* Scope.Scope
     const instruction = yield* Instruction.Service
     const state = yield* SessionRunState.Service
+    const admission = yield* SessionAdmission.Service
+    const withAdmission = <A, E, R>(sessionID: SessionID, work: Effect.Effect<A, E, R>) =>
+      Effect.acquireUseRelease(admission.acquire(sessionID), () => work, (lease) => lease.release)
     const revert = yield* SessionRevert.Service
     const summary = yield* SessionSummary.Service
     const sys = yield* SystemPrompt.Service
@@ -1054,9 +1060,9 @@ const layer = Layer.effect(
       return { info, parts }
     }, Effect.scoped)
 
-    const prompt: (input: PromptInput) => Effect.Effect<SessionV1.WithParts, Image.Error> = Effect.fn(
+    const prompt: (input: PromptInput, onPersisted?: Effect.Effect<void>) => Effect.Effect<SessionV1.WithParts, Image.Error | SessionAdmission.Closed> = Effect.fn(
       "SessionPrompt.prompt",
-    )(function* (input: PromptInput) {
+    )(function* (input: PromptInput, onPersisted?: Effect.Effect<void>) {
       const session = yield* sessions.get(input.sessionID).pipe(Effect.orDie)
       yield* revert.cleanup(session)
       const message = yield* createUserMessage(input)
@@ -1070,6 +1076,8 @@ const layer = Layer.effect(
         session.permission = permissions
         yield* sessions.setPermission({ sessionID: session.id, permission: permissions })
       }
+
+      if (onPersisted) yield* onPersisted
 
       if (input.noReply === true) return message
       return yield* loop({ sessionID: input.sessionID })
@@ -1155,12 +1163,12 @@ const layer = Layer.effect(
 
           step++
           if (step === 1)
-            yield* title({
+            yield* withAdmission(sessionID, title({
               session,
               modelID: lastUser.model.modelID,
               providerID: lastUser.model.providerID,
               history: msgs,
-            }).pipe(Effect.ignore, Effect.forkIn(scope))
+            })).pipe(Effect.ignore, Effect.forkIn(scope))
 
           const model = yield* getModel(lastUser.model.providerID, lastUser.model.modelID, sessionID)
           const task = tasks.pop()
@@ -1274,7 +1282,7 @@ const layer = Layer.effect(
             }
 
             if (step === 1)
-              yield* summary.summarize({ sessionID, messageID: lastUser.id }).pipe(Effect.ignore, Effect.forkIn(scope))
+              yield* withAdmission(sessionID, summary.summarize({ sessionID, messageID: lastUser.id })).pipe(Effect.ignore, Effect.forkIn(scope))
 
             yield* plugin.trigger("experimental.chat.messages.transform", {}, { messages: msgs })
 
@@ -1375,18 +1383,18 @@ const layer = Layer.effect(
           continue
         }
 
-        yield* compaction.prune({ sessionID }).pipe(Effect.ignore, Effect.forkIn(scope))
+        yield* withAdmission(sessionID, compaction.prune({ sessionID })).pipe(Effect.ignore, Effect.forkIn(scope))
         return yield* lastAssistant(sessionID)
       },
     )
 
-    const loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts> = Effect.fn("SessionPrompt.loop")(function* (
+    const loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed> = Effect.fn("SessionPrompt.loop")(function* (
       input: LoopInput,
     ) {
       return yield* state.ensureRunning(input.sessionID, lastAssistant(input.sessionID), runLoop(input.sessionID))
     })
 
-    const shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError> = Effect.fn(
+    const shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed> = Effect.fn(
       "SessionPrompt.shell",
     )(function* (input: ShellInput) {
       const ready = yield* Latch.make()
@@ -1528,12 +1536,14 @@ const layer = Layer.effect(
     })
 
     return Service.of({
+      guard: withAdmission,
       cancel,
-      prompt,
-      promptIfIdle,
-      loop,
-      shell,
-      command,
+      prompt: (input) => withAdmission(input.sessionID, prompt(input)),
+      promptAfterAdmission: (input, onPersisted) => withAdmission(input.sessionID, prompt(input, onPersisted)),
+      promptIfIdle: (input, onAdmitted) => withAdmission(input.sessionID, promptIfIdle(input, onAdmitted)),
+      loop: (input) => withAdmission(input.sessionID, loop(input)),
+      shell: (input) => withAdmission(input.sessionID, shell(input)),
+      command: (input) => withAdmission(input.sessionID, command(input)),
       resolvePromptParts,
     })
   }),
@@ -1673,6 +1683,7 @@ export const node = LayerNode.make({
     EventV2Bridge.node,
     RuntimeFlags.node,
     Database.node,
+    SessionAdmission.node,
   ],
 })
 

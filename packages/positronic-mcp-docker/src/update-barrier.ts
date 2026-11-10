@@ -24,6 +24,10 @@ export class Barrier {
     })
   }
 
+  async isClosed() {
+    return this.guard(async () => (await this.read()) !== undefined)
+  }
+
   async install(raw: string) {
     const id = Schema.decodeUnknownSync(ID)(raw)
     return this.guard(async () => {
@@ -61,6 +65,11 @@ export class Barrier {
       await lock.close()
       return true
     })
+  }
+
+  /** Confirmation is conservative: no protected session or child work may remain. */
+  async requesterReleased(raw: string) {
+    return this.drained(raw)
   }
 
   async release(raw: string) {

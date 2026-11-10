@@ -1,6 +1,8 @@
 import type { NotFoundError as StorageNotFoundError } from "@/storage/storage"
 import type { Session } from "@/session/session"
 import { Effect } from "effect"
+import { HttpApiError } from "effect/unstable/httpapi"
+import type { SessionAdmission } from "@opencode-ai/core/session/admission"
 import * as ApiError from "../errors"
 
 export function mapStorageNotFound<A, R>(self: Effect.Effect<A, StorageNotFoundError, R>) {
@@ -17,5 +19,15 @@ export function mapBusy<A, R>(self: Effect.Effect<A, Session.BusyError, R>) {
         }),
       ),
     ),
+  )
+}
+
+export function mapBusyOrClosed<A, R>(self: Effect.Effect<A, Session.BusyError | SessionAdmission.Closed, R>) {
+  return self.pipe(
+    Effect.catchTag("SessionBusyError", (error) => Effect.fail(new ApiError.SessionBusyError({
+      sessionID: error.sessionID,
+      message: `Session is busy: ${error.sessionID}`,
+    }))),
+    Effect.catchTag("SessionAdmission.Closed", () => Effect.fail(new HttpApiError.BadRequest({}))),
   )
 }

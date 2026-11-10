@@ -58,6 +58,15 @@ export type State = typeof State.Type
 
 export const terminal = new Set<State>(["succeeded", "rolled-back", "cancelled"])
 
+/** Status and reconciliation requests identify the original session and target. */
+export const Lookup = Schema.Struct({
+  requestId: ID,
+  sessionID: ID,
+  target: Target,
+}).annotate(strict)
+
+export const Transition = Schema.Struct({ state: State, at: Schema.Number })
+
 export const Codes = [
   "deployment-unavailable",
   "deployment-denied",
@@ -77,6 +86,7 @@ export const Status = Schema.Struct({
   observed: Schema.optional(Schema.Literals(["candidate", "previous", "unknown"])),
   code: Schema.optional(Schema.String),
   createdAt: Schema.Number,
-  updatedAt: Schema.Number,
+  updatedAt: Schema.optional(Schema.Number),
+  transitions: Schema.Array(Transition),
 }).annotate(strict)
 export type Status = typeof Status.Type

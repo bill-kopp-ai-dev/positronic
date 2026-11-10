@@ -4,6 +4,7 @@ import { VcsSchema } from "./vcs-schema"
 import { Diagnostics } from "./diagnostics"
 import { RuntimeImageSchema } from "./runtime-image-schema"
 import { RuntimePolicySchema } from "./runtime-policy-schema"
+import { DeploymentSchema } from "./deployment-schema"
 
 export * as RuntimeClient from "./runtime-client"
 
@@ -111,6 +112,7 @@ export class RuntimeError extends Error {
 const codes = [
   ...VcsSchema.Codes,
   ...RuntimePolicySchema.Codes,
+  ...DeploymentSchema.Codes,
   "maintenance-unavailable",
   "context-invalid",
   "image-in-use",
@@ -143,6 +145,10 @@ export async function call<A>(
   const parsed = Schema.decodeUnknownOption(schema)(raw)
   if (parsed._tag === "None") throw new RuntimeError("incompatible-response")
   return parsed.value
+}
+
+export function deployment(action: "submit" | "status" | "reconcile", envelope: unknown, signal?: AbortSignal) {
+  return call(`deployment-${action}`, [envelope], DeploymentSchema.Status, signal)
 }
 
 type Observed<A> =
