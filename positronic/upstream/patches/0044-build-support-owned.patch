@@ -1939,10 +1939,10 @@ index 0000000000000000000000000000000000000000..afbf13ecfd63aad3b3d8b0ea11767b1f
 +   function next (er) {
 diff --git c/scripts/generate-capabilities-docs.ts i/scripts/generate-capabilities-docs.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..17cc6c090634381a4ed295649f051ebf38fb9718
+index 0000000000000000000000000000000000000000..d1d547bdf3e5c3d934054e4b49bf101d31580186
 --- /dev/null
 +++ i/scripts/generate-capabilities-docs.ts
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,359 @@
 +import { join, relative, resolve } from "node:path"
 +
 +type Capability = {
@@ -2295,6 +2295,7 @@ index 0000000000000000000000000000000000000000..17cc6c090634381a4ed295649f051ebf
 +      "0052": "pblabs-mcp-index-as-metadata-source",
 +      "0053": "trusted-vps-mcp-policy",
 +      "0054": "oci-mcp-executor",
++      "0055": "trusted-host-docker-access",
 +    }[adr] ??
 +    (() => {
 +      throw new Error(`Unknown ADR ${adr}`)

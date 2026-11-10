@@ -484,10 +484,10 @@ index 0000000000000000000000000000000000000000..d0912fc21077e64b85d777d00f761405
 +)
 diff --git c/packages/opencode/src/tool/runtime.ts i/packages/opencode/src/tool/runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..04f198df70606048fdbae3edd3302e3214c0fa1a
+index 0000000000000000000000000000000000000000..d3c75aeb0a1bcc719596504c4fdfbc96c0535f56
 --- /dev/null
 +++ i/packages/opencode/src/tool/runtime.ts
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,135 @@
 +import { Effect, Schema } from "effect"
 +import { InstanceState } from "@/effect/instance-state"
 +import { InstanceRef } from "@/effect/instance-ref"
@@ -611,11 +611,9 @@ index 0000000000000000000000000000000000000000..04f198df70606048fdbae3edd3302e32
 +export const VcsStatusTool = define("vcs_status", RuntimeContracts.inputs.vcs_status)
 +export const VcsPublishTool = define("vcs_publish", RuntimeContracts.inputs.vcs_publish)
 +export const VcsOperationTool = define("vcs_operation", RuntimeContracts.inputs.vcs_operation)
-+export const ImageBuildTool = define("image_build", RuntimeContracts.inputs.image_build)
 +export const ImageScanTool = define("image_scan", RuntimeContracts.inputs.image_scan)
 +export const ImageJobTool = define("image_job", RuntimeContracts.inputs.image_job)
 +export const ImageAuthorizeTool = define("image_authorize", RuntimeContracts.inputs.image_authorize)
-+export const ImageRemoveTool = define("image_remove", RuntimeContracts.inputs.image_remove)
 +
 +export const RuntimePolicyGetTool = define("runtime_policy_get", RuntimeContracts.inputs.runtime_policy_get)
 +

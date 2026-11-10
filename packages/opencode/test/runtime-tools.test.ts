@@ -10,6 +10,28 @@ import { RuntimeAccess } from "../src/positronic/runtime/access"
 import { RuntimeContracts } from "../src/positronic/runtime/contracts"
 import { ScheduleAuthorization } from "../src/schedule/authorization-context"
 
+test("Docker discovery reports direct endpoint configuration without probing Engine or plugins", () => {
+  expect(RuntimeAccess.dockerCapabilities({}, true)).toMatchObject({
+    state: "unconfigured",
+    client: "present",
+    engine: "not-probed",
+    buildx: "not-probed",
+    compose: "not-probed",
+  })
+  expect(RuntimeAccess.dockerCapabilities({ DOCKER_HOST: "unix:///var/run/docker.sock" }, true)).toMatchObject({
+    state: "configured",
+    endpoint: "unix-socket",
+  })
+  for (const environment of [
+    { DOCKER_HOST: "tcp://remote:2375" },
+    { DOCKER_HOST: "unix://relative.sock" },
+    { DOCKER_HOST: "unix:///var/run/docker.sock", DOCKER_CONTEXT: "other" },
+    { DOCKER_HOST: "unix:///var/run/docker.sock", DOCKER_TLS_VERIFY: "1" },
+  ]) {
+    expect(RuntimeAccess.dockerCapabilities(environment, true).state).toBe("conflict")
+  }
+})
+
 async function git(directory: string, ...args: string[]) {
   const child = Bun.spawn(["git", "-C", directory, ...args], {
     env: {

@@ -128,6 +128,18 @@ describe("tool.registry", () => {
     }),
   )
 
+  it.instance("retires image build/remove while preserving existing job tools", () =>
+    Effect.gen(function* () {
+      const registry = yield* ToolRegistry.Service
+      const ids = yield* registry.ids()
+
+      expect(ids).not.toContain("image_build")
+      expect(ids).not.toContain("image_remove")
+      expect(ids).toContain("image_job")
+      expect(ids).toContain("image_authorize")
+    }),
+  )
+
   withCodeMode.instance("exposes execute when code mode is enabled", () =>
     Effect.gen(function* () {
       const registry = yield* ToolRegistry.Service

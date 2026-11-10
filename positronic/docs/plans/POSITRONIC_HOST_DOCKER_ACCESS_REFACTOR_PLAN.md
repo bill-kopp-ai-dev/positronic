@@ -2,7 +2,7 @@
 
 | Campo              | Valor                                                                                                                                                       |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status             | Em execução: P0–P3 concluídas nos escopos de preparação/candidata e fixtures; corte no deployment real pendente                                             |
+| Status             | Em execução: P0–P3 concluídas em candidata/fixtures, P4 no código; corte no deployment real pendente                                                           |
 | Data               | 2026-11-09                                                                                                                                                  |
 | Última atualização | 2026-11-10                                                                                                                                                  |
 | Owner e decisor    | Bill Kopp                                                                                                                                                   |
@@ -257,17 +257,17 @@ recursos de fixture recebem identidade exclusiva e cleanup verifica o Engine.
 
 ### P4 — Descoberta, ferramentas e redução da ponte
 
-- [ ] Projetar capacidades Docker diretas em legado/V2 e contexto dinâmico;
+- [x] Projetar capacidades Docker diretas em legado/V2 e contexto dinâmico;
   remover instruções que tratam ausência de recipes como ausência de capacidade.
-- [ ] Preservar APIs/recibos e escolher reuso dos jobs tipados para execução local
+- [x] Preservar APIs/recibos e escolher reuso dos jobs tipados para execução local
   quando aplicável; testar erro, cancelamento, status e reconciliação.
-- [ ] Retirar `image_build` e `image_remove` dos runners legado/V2 após cumprir
+- [x] Retirar `image_build` e `image_remove` dos runners legado/V2 após cumprir
   §3.4; atualizar contratos, permissões, descoberta, testes e consumidores.
   Registrar a decisão para `image_scan`, `image_job` e `image_authorize` e manter
   os contratos ainda necessários, sem excluir jobs ou recibos históricos.
-- [ ] Preservar pipeline VCS host e seus testes; confirmar que desligar mediação
+- [x] Preservar pipeline VCS host e seus testes; confirmar que desligar mediação
   Docker não interrompe publicação e consulta autorizadas.
-- [ ] Marcar/remover código e configuração obsoletos somente após mapear todos os
+- [x] Marcar/remover código e configuração obsoletos somente após mapear todos os
   consumidores. Registrar prazo/condição de retirada do fallback temporário.
 
 **Saída:** operação geral pelo shell sem recipes obrigatórias e sem regressão dos
@@ -527,6 +527,59 @@ esse comando nem alterado o contrato público para fechar esta etapa. Os
 primeiros ensaios ajustaram a fixture (stderr da ajuda, bootstrap/leitura nova
 do token e nome/case do comando de terminal). Não são evidência de falha
 remanescente do lifecycle; os ensaios finais acima passaram.
+
+### P4 — descoberta, ferramentas e redução da ponte, 2026-11-10
+
+**Contrato de descoberta.** `runtime_capabilities` e o Context Source dinâmico
+compartilham a projeção `dockerDirect`: configuração `DOCKER_HOST` Unix,
+presença do cliente `docker` no PATH e conflitos com `DOCKER_CONTEXT`, TLS ou
+endpoint não-Unix. A projeção não expõe valores de ambiente, não abre conexão e
+marca Engine, Buildx e Compose como `not-probed`; uma tarefa que precise de
+estado atual deve pedir ao shell uma observação apropriada. Contexto/grants de
+recipes continuam delimitando operações gerenciadas, mas sua ausência não é
+interpretada como ausência do Docker direto. Uma operação shell não gera recibo
+nem passa scan/SBOM ou autorização.
+
+**Redução de tools.** `image_build` e `image_remove` foram removidas do registro
+legado (`ToolRegistry`) e do registro V2. `image_scan`, `image_job` e
+`image_authorize` permanecem registradas onde já eram expostas. Mantive os
+schemas e a execução interna das operações antigas para decodificar chamadas
+persistidas e recuperar seus request IDs/recibos; não são anunciadas como novas
+tools. A projeção de grants usa `managedSubmit`/`managedRemove` internamente e
+preserva os campos `build`/`remove` da resposta HTTP existente. O CLI
+`positronic mcp maintenance` continua sendo a interface tipada para submit,
+scan, status, cancel, authorize e remoção managed com o request ID estável;
+remover a bridge host ainda não é seguro porque ela também serve VCS, policy e
+esses recibos. A retirada do decoder/API antigo fica condicionada ao drain das
+chamadas/jobs históricos e ao fim da janela de rollback em P8.
+
+**Consumidores e sessões/jobs.** P0 registrou zero sessões ativas e zero jobs
+queued/running na fotografia de 2026-11-10 08:20–08:25 BRT. P4 só alterou o
+checkout, não o processo/imagem instalado; nenhum job real foi cancelado,
+reconciliado ou migrado. Antes do corte P7, repetir a consulta de sessões e
+jobs conforme a exigência do plano, porque a fotografia não é atual nem vale
+como prova de ociosidade no corte. Chamadas antigas já persistidas continuam
+decodificáveis e recuperáveis pelo request ID.
+
+**Verificação.** `bun test test/runtime-tools.test.ts
+test/runtime-tools-v2.test.ts test/tool/registry.test.ts` de
+`packages/opencode`: 23 pass, 0 fail; cobre endpoint ausente/Unix/conflituoso,
+runners legado/V2 sem as duas tools, receipts históricos, status/cancelamento,
+recovery e policy. `bun test test/backend.test.ts` em
+`packages/positronic-mcp-docker`: 5 pass, 0 fail; seleção direta preserva a
+bridge autenticada para VCS e configurações inválidas falham fechado.
+`bun typecheck` de `packages/opencode`, `bun run docs:capabilities:check`,
+`python3 positronic/scripts/positronic-fork.py verify`, `bun run check:arch`
+e `git diff --check` passaram. O catálogo de patches foi regenerado para as
+famílias afetadas (0038/0039/0042/0044). A resposta HTTP pública manteve seus nomes
+de campos; não houve mudança de Protocol/HttpApi nem necessidade de regenerar o
+cliente.
+
+**Limite.** P4 qualifica o contrato no código e em testes, não a nova imagem nem
+o deployment. O runtime instalado ainda não anuncia Docker direto; P7 continua
+responsável por instalar o artefato final, revalidar grants/jobs e observar o
+comportamento operacional. P5 continua necessário para provar que builds
+diretos cobrem harnesses e cadeia real sem confundir CLI com recibo gerenciado.
 
 ### P2 — execução inicial, 2026-11-10 (parcial naquele momento)
 
@@ -788,7 +841,7 @@ host atual; a troca segue a ordem P1/P2 → P3 → P4 → P5/P6 → P7/P8.
 | --- | --- | --- | --- |
 | Shell, build e Compose: Dockerfile, build script, Compose/launcher | CLI direta e Engine/builder acima | P2/C1–C6, base local → consumidor | imagem e Compose anteriores |
 | MCP: `execution.ts`, `managed.ts`, `bridge.ts`, `executor.ts`, reconciler | lifecycle direto e registros/locks v2 | P3/C7–C8, crash e coexistência | drain v2 e owner/bridge anteriores |
-| `image_build`, `image_remove`, tools e contratos legado/V2 | shell direto após equivalência; retirar tools | P4/C10, jobs/recibos e proteção seletiva | preservar implementação antiga até corte e reconciliar efeitos |
+| `image_build`, `image_remove`, tools e contratos legado/V2 | shell Docker geral; CLI tipada para recibos/gates e remoção managed | P4/C10, jobs/recibos e proteção seletiva | preservar decoder/API histórico até drenar chamadas; retirar código no P8 |
 | `image_scan`, `image_authorize`, `image_job`, `maintenance.ts`, `runtime-client.ts` | pipeline tipado host enquanto necessário; leitura histórica | P4/P5/C10, scan e jobs incertos | executor/policy e recibos anteriores |
 | `runtime_capabilities`, Context Sources e `packages/opencode/src/positronic/runtime` | descoberta direta e contratos remanescentes | P4 legado/V2 e contexto dinâmico | projeção anterior junto ao backend anterior |
 | VCS/policy: `vcs*.ts`, `runtime-policy*.ts`, executor e unit | host preservado, sem copiar chaves | P4 regressão grants, status e publicação autorizada | binário/unit/policy anteriores |
@@ -803,7 +856,8 @@ host atual; a troca segue a ordem P1/P2 → P3 → P4 → P5/P6 → P7/P8.
 | P1 | Concluída para candidata de trabalho | Imagem, ferramentas, smoke e scan acima; findings HIGH exigem tratamento/decisão antes de implantação. |
 | P2 | Concluída em fixture | Unit/launcher versionados e ensaiados, paths/rede/volumes/limites e restart real em VM acima; instalação operacional na P7. |
 | P3 | Concluída em fixture/candidata | Backend direto, registros v2/locks, namespaces, create incerto, recovery, reconciliação Global/Local e TUI acima. |
-| P4–P8 | Não iniciadas | Redução da ponte/tools, conformance, atualização e corte continuam pendentes. |
+| P4 | Concluída no código, ainda não implantada | Descoberta direta e runners reduzidos; ponte VCS/policy/manutenção preservada; ver registro acima. |
+| P5–P8 | Não iniciadas | Conformance, atualização e corte continuam pendentes. |
 
 Verificação documental desta rodada: links locais da nova ADR e deste plano,
 presença das etapas P0–P8 e critérios C1–C13 conferidos; `git diff --check` passou.

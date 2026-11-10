@@ -246,10 +246,10 @@ export function make(
                     const target = `${recipe.project}/${recipe.recipe}`
                     return {
                       ...recipe,
-                      build: yield* allowed(actor, "image_build", target),
+                      managedSubmit: yield* allowed(actor, "image_build", target),
                       scan: yield* allowed(actor, "image_scan", target),
                       authorize: yield* allowed(actor, "image_authorize", target),
-                      remove: yield* allowed(actor, "image_remove", target),
+                      managedRemove: yield* allowed(actor, "image_remove", target),
                     }
                   }),
                 ),
@@ -310,6 +310,7 @@ export function make(
         : undefined
       return {
         ...state,
+        dockerDirect: dockerCapabilities(),
         vcs,
         images,
         ...(selectedProject ? { selectedProject } : {}),
@@ -345,9 +346,10 @@ export function make(
         )
       const images =
         state.images.state === "available" &&
-        state.images.grants.recipes.some((recipe) => recipe.build !== "deny" || recipe.scan !== "deny")
-      if (!vcs && !images) return undefined
-      return `Host-mediated runtime capabilities announced: ${[vcs ? "Git publication" : "", images ? "Docker image build/scan/SBOM" : ""].filter(Boolean).join(", ")}. Consult runtime_capabilities for exact registered project targets, applicability, effective session permissions, availability and recovery handles. In a global session, select a registered project explicitly; the active directory, repository name and OCI recipe root do not substitute for project identity. Host project paths define permission scope while mapped OCI roots define image execution context. SSH credentials and Docker Engine remain on the host; missing container binaries do not establish unavailability. Use native tools for authorized operations. After lost responses inspect the earlier request; never blindly resubmit.`
+        state.images.grants.recipes.some((recipe) => recipe.managedSubmit !== "deny" || recipe.scan !== "deny")
+      const docker = dockerCapabilities()
+      if (!vcs && !images && docker.state !== "configured") return undefined
+      return `Runtime capabilities announced: ${[vcs ? "host Git publication" : "", images ? "host-managed image build/scan/SBOM jobs" : "", docker.state === "configured" ? `direct Docker Unix endpoint (CLI ${docker.client})` : ""].filter(Boolean).join(", ")}. Direct Docker is general shell access and does not depend on registered recipes; Engine health and Buildx/Compose plugins are ${docker.engine}. Consult runtime_capabilities for exact host-granted targets, effective session permissions and recoverable requests. A direct shell command is a Docker operation, not a managed build receipt or scan/SBOM gate. In a global session, select a registered project explicitly for host-managed jobs; the active directory, repository name and OCI recipe root do not substitute for project identity. SSH credentials remain host-side. After lost replies inspect the original request; never blindly resubmit.`
     }).pipe(
       Effect.timeout("2 seconds"),
       Effect.catch(() => Effect.succeed(undefined)),
@@ -650,6 +652,27 @@ function policySelection(input: typeof RuntimePolicySchema.Selection.Type) {
     ...(input.target ? { target: input.target } : {}),
   }
 }
+
+export function dockerCapabilities(environment = process.env, client = !!Bun.which("docker")) {
+  const host = environment.DOCKER_HOST
+  const unix = !!host && host.startsWith("unix:///")
+  const conflict =
+    !!environment.DOCKER_CONTEXT ||
+    !!environment.DOCKER_TLS_VERIFY ||
+    !!environment.DOCKER_CERT_PATH ||
+    (!!host && !unix)
+  return {
+    state: conflict ? ("conflict" as const) : unix ? ("configured" as const) : ("unconfigured" as const),
+    shell: "docker-cli" as const,
+    client: client ? ("present" as const) : ("missing" as const),
+    endpoint: conflict ? ("conflict" as const) : unix ? ("unix-socket" as const) : ("unset" as const),
+    engine: "not-probed" as const,
+    buildx: "not-probed" as const,
+    compose: "not-probed" as const,
+    managedPipeline: "host-bridge" as const,
+  }
+}
+
 function policyPayload(input: typeof RuntimeContracts.inputs.runtime_policy_update.Type) {
   return {
     ...policySelection(input),
@@ -706,24 +729,24 @@ function quote(value: string) {
 }
 export interface Interface {
   /**
-   * Discovers sanitized host grants, session policy and recoverable native requests without probing remote health.
+   * Discovers sanitized host grants, direct Docker endpoint configuration and recoverable requests without probing Engine or plugin health.
    * @capability experimental.positronic.mcp.runtime.discover
    * @invoker agent, runtime
    * @input authenticated Actor; refresh?: boolean
-   * @output bounded VCS/image announcements, selected-project announcement/applicability diagnostics, effective permission states, timestamps and prior request handles
+   * @output bounded VCS/image announcements, direct Docker client/endpoint configuration, selected-project diagnostics, effective permissions and prior request handles
    * @example yield* runtime.capabilities(actor, true)
-   * @adr 0054
+   * @adr 0055
    */
   readonly capabilities: ReturnType<typeof make>["capabilities"]
   readonly summary: ReturnType<typeof make>["summary"]
   /**
-   * Executes the twelve native runtime tools including scoped policy administration over the existing authenticated host bridge, preserving session ownership and permissions.
+   * Executes scoped runtime operations over the authenticated host bridge and reads historical build calls for recovery; retired image_build/image_remove runners are not registered.
    * @capability experimental.positronic.mcp.runtime.tools
    * @invoker agent
    * @input strict native tool input and server-owned invocation/history Actor
    * @output sanitized remote observation, host receipt or image job; recoverable requestId; no arbitrary argv
    * @example yield* runtime.execute("image_job", { requestId, action: "status" }, actor)
-   * @adr 0054
+   * @adr 0055
    */
   readonly execute: ReturnType<typeof make>["execute"]
 }

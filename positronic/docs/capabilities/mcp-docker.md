@@ -3,7 +3,7 @@
 
 Owner: `@positronic/mcp-docker`
 Registry namespace: `experimental.positronic.mcp.*`
-ADRs: [0054](../decisions/0054-oci-mcp-executor.md), [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md), [0053](../decisions/0053-trusted-vps-mcp-policy.md)
+ADRs: [0054](../decisions/0054-oci-mcp-executor.md), [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md), [0053](../decisions/0053-trusted-vps-mcp-policy.md), [0055](../decisions/0055-trusted-host-docker-access.md)
 Source: [`packages/positronic-mcp-docker/src/service.ts`](../../../packages/positronic-mcp-docker/src/service.ts)
 Runtime status: The product server composes MCP discovery and execution through the canonical Session V2 registry, including durable error content. Automated regressions cover Location and Global/Local isolation, schema validation, permissions and revocation, lifecycle, cancellation, deadlines and durable continuation using real MCP fixtures and a simulated provider. The managed fixture substitutes image inspection and OCI launch; it does not qualify a container image. Required MCP tasks are refused. See [Stage-2 §31](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04) and [ADR 0042](../decisions/0042-mcp-skills.md). A real MiniMax-M2.5 Session V2 called the qualified Calendar image through managed stdio, persisted its status result and continued with that result; this qualifies khan_get_status only. FastMCP boolean result-envelope annotations are supported without relaxing unknown-keyword rejection. OCI execution can delegate to the authenticated Unix host executor with an external command policy, keeping the Engine socket outside the agent; the companion reconciles enabled contexts without a TUI. See [ADR 0054](../decisions/0054-oci-mcp-executor.md) and the [native-to-Docker migration record](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) for qualification and deployment limits. See [Stage-2 §32](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
 
@@ -100,12 +100,12 @@ yield* mcpDocker.indexLock()
 
 ## `experimental.positronic.mcp.runtime.discover`
 
-Discovers sanitized host grants, session policy and recoverable native requests without probing remote health.
+Discovers sanitized host grants, direct Docker endpoint configuration and recoverable requests without probing Engine or plugin health.
 
 - **Quem invoca:** `agent`, `runtime`
 - **Schema de input:** `authenticated Actor; refresh?: boolean`
-- **Schema de output:** `bounded VCS/image announcements, selected-project announcement/applicability diagnostics, effective permission states, timestamps and prior request handles`
-- **ADR:** [0054](../decisions/0054-oci-mcp-executor.md)
+- **Schema de output:** `bounded VCS/image announcements, direct Docker client/endpoint configuration, selected-project diagnostics, effective permissions and prior request handles`
+- **ADR:** [0055](../decisions/0055-trusted-host-docker-access.md)
 
 ```ts
 yield* runtime.capabilities(actor, true)
@@ -113,12 +113,12 @@ yield* runtime.capabilities(actor, true)
 
 ## `experimental.positronic.mcp.runtime.tools`
 
-Executes the twelve native runtime tools including scoped policy administration over the existing authenticated host bridge, preserving session ownership and permissions.
+Executes scoped runtime operations over the authenticated host bridge and reads historical build calls for recovery; retired image_build/image_remove runners are not registered.
 
 - **Quem invoca:** `agent`
 - **Schema de input:** `strict native tool input and server-owned invocation/history Actor`
 - **Schema de output:** `sanitized remote observation, host receipt or image job; recoverable requestId; no arbitrary argv`
-- **ADR:** [0054](../decisions/0054-oci-mcp-executor.md)
+- **ADR:** [0055](../decisions/0055-trusted-host-docker-access.md)
 
 ```ts
 yield* runtime.execute("image_job", { requestId, action: "status" }, actor)

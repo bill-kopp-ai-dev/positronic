@@ -2494,7 +2494,7 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e225f7869f47564bc989d4981748bd72b323e3b2
+index 0000000000000000000000000000000000000000..a28f0842b0fc28fc254aed6f475263abc6e13eb0
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 @@ -0,0 +1,1704 @@
@@ -3041,10 +3041,10 @@ index 0000000000000000000000000000000000000000..e225f7869f47564bc989d4981748bd72
 +                buildAvailable: recipe.buildAvailable !== false,
 +                ...(recipe.buildIssue ? { buildIssue: recipe.buildIssue } : {}),
 +                scanGate: recipe.scanGate,
-+                build: recipe.build,
++                build: recipe.managedSubmit,
 +                scan: recipe.scan,
 +                authorize: recipe.authorize,
-+                remove: recipe.remove,
++                remove: recipe.managedRemove,
 +              })),
 +              truncated: result.images.grants.truncated,
 +            }

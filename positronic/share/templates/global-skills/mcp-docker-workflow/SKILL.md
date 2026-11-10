@@ -5,39 +5,44 @@ description: Discover host Docker build capabilities, build and scan project ima
 
 # Positronic MCP workflow
 
-For an agent task, first use `runtime_capabilities` to discover host-granted
-projects/recipes and current session permissions. If the bounded list is
-truncated, query a project with `project=...` and page with `offset` in steps
-of 24. A registered project with a supported Dockerfile can receive a generic
-build/scan recipe without being an MCP server; `image_authorize` still requires
-a separately verified server association. Missing Dockerfile or build inputs
-are configuration/applicability issues, not a request to register the project
-again. Prefer `image_build` for an
-authorized snapshot/build/scan/SBOM, then `image_job` with the returned
-`requestId` for status or cancellation. The directory is selected from the host
-recipe. A grant announcement does not prove Docker Engine health. Docker CLI
-and the Engine socket need not exist in the agent container.
+Use `runtime_capabilities` to inspect the effective Docker endpoint, direct CLI
+availability, host-managed image jobs, VCS grants and recoverable requests.
+Direct Docker operations use the shell and do not require a registered project
+or recipe. The Engine and Buildx/Compose plugins are not probed during dynamic
+context generation; run a safe read such as `docker info` or `docker buildx
+version` when the task requires current health/version evidence. An absent
+recipe does not mean Docker is unavailable.
+
+Direct `docker build` does not produce a managed build receipt, scan/SBOM, or
+authorization. Keep using the host-managed maintenance pipeline when a durable
+job, scan/SBOM gate or derived-image authorization is required:
+`positronic mcp maintenance submit` (or `scan`) returns a request ID, and
+`status`, `cancel`, `authorize` and `remove` operate on that ID. Reuse the same
+request ID after an uncertain response. Submit takes `--project`, `--recipe`,
+`--session` and `--request-id`; scan also takes `--image-id`. Existing `image_job` can inspect jobs
+admitted by historical `image_build` tool calls; `runtime_capabilities` keeps
+those receipts recoverable. `image_scan`, `image_job` and `image_authorize`
+remain native tools; `image_build` and `image_remove` have been removed from
+the native tool runners.
 
 Use `image_scan` for an existing pinned image only when its exact ID is already
 associated with the selected project by managed inventory or a completed build
 receipt. It creates scan/SBOM evidence without rebuilding and never authorizes
 or promotes that image.
 
-After a lost reply or restart, `runtime_capabilities` lists requests recovered
-from this session's durable calls. Inspect the original request with
-`image_job`; `image_build(retryOf=...)` also only inspects and never rebuilds.
-Do not invent another identity or set `newIntent` to retry an uncertain build.
-A distinct intentional build is held while an earlier job is active or
-interrupted. Cancellation cannot undo completed effects.
+After a lost reply or restart, inspect the original maintenance request by its
+request ID. Do not invent another identity to retry an uncertain operation.
+Cancellation cannot undo completed effects.
 
 For Git publication OIDs, CAS and retry rules, use the `vcs-publication` skill;
 host grants and effective session permissions still apply.
 
 `image_authorize` authorizes only an eligible derived digest; it does not
-promote or activate a server. `image_remove` requires an explicit removal task
-and refuses protected/in-use images. Both preserve host policy and existing
-permissions. Use the manager below for promotion, configuration and rollback.
-The supported `positronic mcp maintenance` CLI remains a fallback.
+promote or activate a server. For managed removal, use
+`positronic mcp maintenance remove <request-id>`, which preserves the host's
+reference and lease checks. General Docker removal is available through the
+shell and follows explicit user intent and shell permissions. Use the manager
+below for promotion, configuration and rollback.
 
 Use `/mcp` in the TUI. Sections `1`–`5` show Overview, Installed, Global,
 Local and Discover. Use `a` for actions, `↑`/`↓` to select, `r` to

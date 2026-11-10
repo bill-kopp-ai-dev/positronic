@@ -8,6 +8,11 @@
 > com rollback seguem o [novo plano](./plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
 > Não interpretar a decisão documental como CLI/socket já disponíveis.
 
+> P4 no checkout removeu `image_build` e `image_remove` dos runners do agente.
+> Essa revisão ainda não está instalada. Depois do corte, Docker geral será
+> executado pelo shell; `positronic mcp maintenance` continua sendo a via tipada
+> para recibos, scan/SBOM, autorização e remoção managed.
+
 > Contrato da imagem OCI de referência e registro histórico F3.A/F4.0.
 > A implantação operacional local atual foi promovida em 2026-11-05 e está no
 > [plano de migração nativo→Docker](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
@@ -54,9 +59,11 @@ e versão. Guarda patches binários, hashes dos arquivos novos e status fora
 do contexto. A saída contém `build-record.json`, `build.log`, patches/status
 e `image-inspect.json`. Publicação e manifesto de release pertencem a F4.
 
-O agente recebe descoberta dinâmica e tools nativas para as concessões do
-executor host: `runtime_capabilities`, `vcs_status`, `vcs_publish`,
-`vcs_operation`, `image_build`, `image_scan`, `image_job`, `image_authorize` e `image_remove`.
+O agente recebeu em 2026-11-06 descoberta dinâmica e tools nativas para as
+concessões do executor host. A lista histórica era `runtime_capabilities`,
+`vcs_status`, `vcs_publish`, `vcs_operation`, `image_build`, `image_scan`,
+`image_job`, `image_authorize` e `image_remove`; P4 removeu `image_build` e
+`image_remove` dos runners de código, ainda sem instalar essa versão.
 Configuração da ponte, grants, permissões da sessão e saúde remota são estados
 distintos; Docker Engine e chaves SSH continuam no host. Não é necessário
 montar socket Engine ou copiar chaves para o container. A CLI continua

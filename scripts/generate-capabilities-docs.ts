@@ -350,6 +350,7 @@ function adrSlug(adr: string): string {
       "0052": "pblabs-mcp-index-as-metadata-source",
       "0053": "trusted-vps-mcp-policy",
       "0054": "oci-mcp-executor",
+      "0055": "trusted-host-docker-access",
     }[adr] ??
     (() => {
       throw new Error(`Unknown ADR ${adr}`)

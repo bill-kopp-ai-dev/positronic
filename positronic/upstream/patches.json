@@ -9237,7 +9237,7 @@
       "adr": "positronic/docs/decisions/0038-http-sdk.md",
       "kind": "owned",
       "path": "patches/0038-http-sdk-owned.patch",
-      "sha256": "25df1ed3ef316d08c88891b214ee5343678cd8139271d7c4a15d8c18593ed0fc",
+      "sha256": "9e84739562857544cab8b5e2bdddd0877518bae45fb3c73ef205aefbc19f4149",
       "files": [
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts",
@@ -9278,7 +9278,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts",
           "status": "A",
-          "sha256": "60902c91fc968b108f31bf90f0a159ea7133ca98b40235047ef944083b1972fd",
+          "sha256": "ea1b829bedf2c2555ec6e60814c86e108b6c3ed70e87b2d808d67acea030feb6",
           "mode": "100644"
         },
         {
@@ -9477,7 +9477,7 @@
       "adr": "positronic/docs/decisions/0039-agent-tools.md",
       "kind": "owned",
       "path": "patches/0039-agent-tools-owned.patch",
-      "sha256": "87b88e64df6fd547ec4f76420f1edf1546b36fad357a6e6417bc0359717a931a",
+      "sha256": "2d3c772c8d3868eadea9b52b145db005aa18e2294aadc1e22afb2259227ab07b",
       "files": [
         {
           "path": "packages/opencode/src/tool/goal_block.ts",
@@ -9518,7 +9518,7 @@
         {
           "path": "packages/opencode/src/tool/runtime.ts",
           "status": "A",
-          "sha256": "ca2bef5725087ad78ce795311a01a2415be37987545aa25326e83614d79d0498",
+          "sha256": "e33c7ed8b0e449960ca700201ee0cd896c82a1fb52e3ab81b7131df4cb412891",
           "mode": "100644"
         }
       ]
@@ -9528,7 +9528,7 @@
       "adr": "positronic/docs/decisions/0039-agent-tools.md",
       "kind": "upstream",
       "path": "patches/0039-agent-tools-upstream.patch",
-      "sha256": "bbb3c3e67a38fe06c5ce511e2a12d29d16fbfcd8fcaec6fb306d877847bb09ba",
+      "sha256": "19783e8ae6ee5683000567fc5c94ad3670e55bb7096144417769c4a72ca51334",
       "files": [
         {
           "path": "packages/opencode/src/tool/apply_patch.ts",
@@ -9551,7 +9551,7 @@
         {
           "path": "packages/opencode/src/tool/registry.ts",
           "status": "M",
-          "sha256": "eb59643c857e8e563a51d30ebaae594fc5d523ade70b831754f694146b908af2",
+          "sha256": "0b1c895a321a74881ab4d31d87a0d7521ced3214250dbedce75353ebb4efa432",
           "mode": "100644"
         },
         {
@@ -9575,7 +9575,7 @@
         {
           "path": "packages/opencode/test/tool/registry.test.ts",
           "status": "M",
-          "sha256": "472d4ade043cf9dfb6f95d99bed764389f5d95c3800b056593bb75456fb5038d",
+          "sha256": "cd925f47ebe70502f01248e1645885b9b577922bb85c196feb8a952cf74c7e5e",
           "mode": "100644"
         },
         {
@@ -10857,7 +10857,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "edfa98abc893fd7f852cc16dd699d675292c2b172f65418f0d651a5588cc370d",
+      "sha256": "d2a4aec762fa70801b036bdb39a672018a8f4d87b9d5ed743015bfb0a7f3b9f2",
       "files": [
         {
           "path": "packages/opencode/src/mcp/location-tools.ts",
@@ -10880,13 +10880,13 @@
         {
           "path": "packages/opencode/src/positronic/runtime/access.ts",
           "status": "A",
-          "sha256": "76f814e3eb6a5b145ebe32d3b534b281c64ff3c117fcab2f250e3abc972ddf72",
+          "sha256": "e753202eb7b11d0660d1211453c01e9789ecf60f964ee55e005bea7c82ff52dc",
           "mode": "100644"
         },
         {
           "path": "packages/opencode/src/positronic/runtime/contracts.ts",
           "status": "A",
-          "sha256": "0bf3e0ad3f8f0cebd6f370f4956bd0b0539165a035940b8f8abe505ab831846b",
+          "sha256": "b6c74b9117bd9d04e18e23c7749d13ce99598bdd19598965e9d462117e88a510",
           "mode": "100644"
         },
         {
@@ -10898,7 +10898,7 @@
         {
           "path": "packages/opencode/src/positronic/runtime/tools-v2.ts",
           "status": "A",
-          "sha256": "a87e02dc039a5f514220b74348786a96ec44187a8adf657cbc9319ad71ba623a",
+          "sha256": "1a818b21f86cce366f0ce8affe9b644a39588a051dd951374778c716eb06bb77",
           "mode": "100644"
         },
         {
@@ -10946,13 +10946,13 @@
         {
           "path": "packages/opencode/test/runtime-tools-v2.test.ts",
           "status": "A",
-          "sha256": "b7820cb0d9e990ffc1928e5364971d722bf276993af0fdd735756fb6f53fdab3",
+          "sha256": "8d5eaea1e2d862b402ee29af21d99bae208cd0097afb4d14078634597f1e52dd",
           "mode": "100644"
         },
         {
           "path": "packages/opencode/test/runtime-tools.test.ts",
           "status": "A",
-          "sha256": "ca12e5dbeb4622ec8f4ffd66561b1013cd54195a4648f317595bc48c0f282c2f",
+          "sha256": "ec07902bd93e5bf94a8b6b6a7ae02c12b43af34d0200cde1980ada2a28f95df3",
           "mode": "100644"
         },
         {
@@ -11988,7 +11988,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "7710083bdcfc1cb7b8d2836c8a796ae14581e856e22c0b58387a003cfc34c6f3",
+      "sha256": "e731532cd7a0eb664472779657adafa57c6e25559b9ad747a1d80f8bcf3dea6a",
       "files": [
         {
           "path": "packages/opencode/script/stage2-mcp-smoke.ts",
@@ -12095,7 +12095,7 @@
         {
           "path": "scripts/generate-capabilities-docs.ts",
           "status": "A",
-          "sha256": "1bbf8221276faa6b0e1f63a282c97e3497a58804a58090142d8bc90d20be1fc7",
+          "sha256": "a8cde424de4d93d9e730ce3e00722251b872a11d77f18041d478d66ba4834564",
           "mode": "100644"
         },
         {

@@ -523,10 +523,10 @@ index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d
 +export * as McpRequest from "./request"
 diff --git c/packages/opencode/src/positronic/runtime/access.ts i/packages/opencode/src/positronic/runtime/access.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..160b8010d04d2ceb278d15f0ad3e598a8936bc07
+index 0000000000000000000000000000000000000000..2aa4d63d9610dd4aff1e79b179c14cc8e4f4013b
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/access.ts
-@@ -0,0 +1,753 @@
+@@ -0,0 +1,776 @@
 +import { Context, Effect, Layer, Option, Schema } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { Policy } from "@positronic/policy-hierarchy"
@@ -775,10 +775,10 @@ index 0000000000000000000000000000000000000000..160b8010d04d2ceb278d15f0ad3e598a
 +                    const target = `${recipe.project}/${recipe.recipe}`
 +                    return {
 +                      ...recipe,
-+                      build: yield* allowed(actor, "image_build", target),
++                      managedSubmit: yield* allowed(actor, "image_build", target),
 +                      scan: yield* allowed(actor, "image_scan", target),
 +                      authorize: yield* allowed(actor, "image_authorize", target),
-+                      remove: yield* allowed(actor, "image_remove", target),
++                      managedRemove: yield* allowed(actor, "image_remove", target),
 +                    }
 +                  }),
 +                ),
@@ -839,6 +839,7 @@ index 0000000000000000000000000000000000000000..160b8010d04d2ceb278d15f0ad3e598a
 +        : undefined
 +      return {
 +        ...state,
++        dockerDirect: dockerCapabilities(),
 +        vcs,
 +        images,
 +        ...(selectedProject ? { selectedProject } : {}),
@@ -874,9 +875,10 @@ index 0000000000000000000000000000000000000000..160b8010d04d2ceb278d15f0ad3e598a
 +        )
 +      const images =
 +        state.images.state === "available" &&
-+        state.images.grants.recipes.some((recipe) => recipe.build !== "deny" || recipe.scan !== "deny")
-+      if (!vcs && !images) return undefined
-+      return `Host-mediated runtime capabilities announced: ${[vcs ? "Git publication" : "", images ? "Docker image build/scan/SBOM" : ""].filter(Boolean).join(", ")}. Consult runtime_capabilities for exact registered project targets, applicability, effective session permissions, availability and recovery handles. In a global session, select a registered project explicitly; the active directory, repository name and OCI recipe root do not substitute for project identity. Host project paths define permission scope while mapped OCI roots define image execution context. SSH credentials and Docker Engine remain on the host; missing container binaries do not establish unavailability. Use native tools for authorized operations. After lost responses inspect the earlier request; never blindly resubmit.`
++        state.images.grants.recipes.some((recipe) => recipe.managedSubmit !== "deny" || recipe.scan !== "deny")
++      const docker = dockerCapabilities()
++      if (!vcs && !images && docker.state !== "configured") return undefined
++      return `Runtime capabilities announced: ${[vcs ? "host Git publication" : "", images ? "host-managed image build/scan/SBOM jobs" : "", docker.state === "configured" ? `direct Docker Unix endpoint (CLI ${docker.client})` : ""].filter(Boolean).join(", ")}. Direct Docker is general shell access and does not depend on registered recipes; Engine health and Buildx/Compose plugins are ${docker.engine}. Consult runtime_capabilities for exact host-granted targets, effective session permissions and recoverable requests. A direct shell command is a Docker operation, not a managed build receipt or scan/SBOM gate. In a global session, select a registered project explicitly for host-managed jobs; the active directory, repository name and OCI recipe root do not substitute for project identity. SSH credentials remain host-side. After lost replies inspect the original request; never blindly resubmit.`
 +    }).pipe(
 +      Effect.timeout("2 seconds"),
 +      Effect.catch(() => Effect.succeed(undefined)),
@@ -1179,6 +1181,27 @@ index 0000000000000000000000000000000000000000..160b8010d04d2ceb278d15f0ad3e598a
 +    ...(input.target ? { target: input.target } : {}),
 +  }
 +}
++
++export function dockerCapabilities(environment = process.env, client = !!Bun.which("docker")) {
++  const host = environment.DOCKER_HOST
++  const unix = !!host && host.startsWith("unix:///")
++  const conflict =
++    !!environment.DOCKER_CONTEXT ||
++    !!environment.DOCKER_TLS_VERIFY ||
++    !!environment.DOCKER_CERT_PATH ||
++    (!!host && !unix)
++  return {
++    state: conflict ? ("conflict" as const) : unix ? ("configured" as const) : ("unconfigured" as const),
++    shell: "docker-cli" as const,
++    client: client ? ("present" as const) : ("missing" as const),
++    endpoint: conflict ? ("conflict" as const) : unix ? ("unix-socket" as const) : ("unset" as const),
++    engine: "not-probed" as const,
++    buildx: "not-probed" as const,
++    compose: "not-probed" as const,
++    managedPipeline: "host-bridge" as const,
++  }
++}
++
 +function policyPayload(input: typeof RuntimeContracts.inputs.runtime_policy_update.Type) {
 +  return {
 +    ...policySelection(input),
@@ -1235,24 +1258,24 @@ index 0000000000000000000000000000000000000000..160b8010d04d2ceb278d15f0ad3e598a
 +}
 +export interface Interface {
 +  /**
-+   * Discovers sanitized host grants, session policy and recoverable native requests without probing remote health.
++   * Discovers sanitized host grants, direct Docker endpoint configuration and recoverable requests without probing Engine or plugin health.
 +   * @capability experimental.positronic.mcp.runtime.discover
 +   * @invoker agent, runtime
 +   * @input authenticated Actor; refresh?: boolean
-+   * @output bounded VCS/image announcements, selected-project announcement/applicability diagnostics, effective permission states, timestamps and prior request handles
++   * @output bounded VCS/image announcements, direct Docker client/endpoint configuration, selected-project diagnostics, effective permissions and prior request handles
 +   * @example yield* runtime.capabilities(actor, true)
-+   * @adr 0054
++   * @adr 0055
 +   */
 +  readonly capabilities: ReturnType<typeof make>["capabilities"]
 +  readonly summary: ReturnType<typeof make>["summary"]
 +  /**
-+   * Executes the twelve native runtime tools including scoped policy administration over the existing authenticated host bridge, preserving session ownership and permissions.
++   * Executes scoped runtime operations over the authenticated host bridge and reads historical build calls for recovery; retired image_build/image_remove runners are not registered.
 +   * @capability experimental.positronic.mcp.runtime.tools
 +   * @invoker agent
 +   * @input strict native tool input and server-owned invocation/history Actor
 +   * @output sanitized remote observation, host receipt or image job; recoverable requestId; no arbitrary argv
 +   * @example yield* runtime.execute("image_job", { requestId, action: "status" }, actor)
-+   * @adr 0054
++   * @adr 0055
 +   */
 +  readonly execute: ReturnType<typeof make>["execute"]
 +}
@@ -1282,7 +1305,7 @@ index 0000000000000000000000000000000000000000..160b8010d04d2ceb278d15f0ad3e598a
 +export const node = makeGlobalNode({ service: Service, layer, deps: [Policy.node, Projects.node, FSUtil.node] })
 diff --git c/packages/opencode/src/positronic/runtime/contracts.ts i/packages/opencode/src/positronic/runtime/contracts.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..148824ead391555a72657e9cb9be6dd2324c0aed
+index 0000000000000000000000000000000000000000..edb4f1dd8d9fad8e6ae4dda155986375aad89de6
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/contracts.ts
 @@ -0,0 +1,156 @@
@@ -1353,7 +1376,7 @@ index 0000000000000000000000000000000000000000..148824ead391555a72657e9cb9be6dd2
 +  runtime_policy_operation:
 +    "Recover this session's earlier policy update by its original requestId. Reports applied, rejected or recovery pending; never replays a write. Inspect runtime_capabilities for recoverable IDs after a lost response.",
 +  runtime_capabilities:
-+    "Discover host-mediated Git publication and Docker image build/scan capabilities, exact targets, effective session permissions, applicability, and recoverable requests. Set project to query one registered project and offset to continue its bounded target list. In a global session, name the registered project explicitly; do not infer a target from the working directory or substitute a repository/recipe name for project identity. No SSH key or Docker socket is needed inside the container. refresh bypasses the short cache. Announcements do not prove remote authentication or Engine health.",
++    "Discover direct Docker CLI configuration, host-managed Git/image capabilities, exact targets, effective session permissions, applicability, and recoverable requests. Direct Docker shell access does not depend on a registered project or recipe; Engine health and Buildx/Compose availability are reported as not probed. A shell build does not create a managed build/scan/SBOM receipt. Set project to query one registered project and offset to continue its bounded host-grant list. In a global session, name the registered project explicitly for host-managed work; do not infer it from the working directory or substitute a repository/recipe name. refresh bypasses the short cache. Announcements do not prove remote authentication or Engine health.",
 +  vcs_status:
 +    "Observe the remote OID of an existing granted Git branch. Use runtime_capabilities for the exact registered project, repository, and ref identifiers. The project selects the host permission scope; repository identity cannot redirect it. Does not infer ahead/behind without a graph or publish anything.",
 +  vcs_publish:
@@ -1361,7 +1384,7 @@ index 0000000000000000000000000000000000000000..148824ead391555a72657e9cb9be6dd2
 +  vcs_operation:
 +    "Inspect or reconcile this session's earlier VCS request using requestId from runtime_capabilities or vcs_publish. Reconciliation observes the remote and never resubmits. job-not-found does not prove that a disconnected request cannot still be admitted.",
 +  image_build:
-+    "Submit a Docker image snapshot/build/scan/SBOM using an exact host-granted registered project and recipe. The project selects the host permission scope; the recipe supplies its separately mapped OCI execution root, never a model-provided directory. In a global session, name the registered project explicitly. Returns a requestId to inspect with image_job. No Docker CLI/socket in the container is required. After a lost response consult runtime_capabilities; retryOf only inspects and never rebuilds. Distinct builds require distinct user intent.",
++    "Historical request contract retained for recovery and receipt compatibility; this tool is no longer registered. New general builds use Docker CLI through shell. For a managed build/scan/SBOM receipt, use the host maintenance CLI with an explicit registered project, recipe, session and stable request ID.",
 +  image_scan:
 +    "Scan an existing immutable image ID for an exact registered project and recipe without rebuilding it. The host requires a managed server association or a completed build receipt for that exact project/image. The project selects the host permission scope; the recipe's OCI root is not a substitute project identity. Returns a requestId to inspect with image_job. This does not authorize or promote the image. After a lost response consult runtime_capabilities; retryOf only inspects and never rescans.",
 +  image_job:
@@ -1369,7 +1392,7 @@ index 0000000000000000000000000000000000000000..148824ead391555a72657e9cb9be6dd2
 +  image_authorize:
 +    "Authorize only the eligible derived digest of this session's completed build+scan+SBOM job. Host checks current recipe/profile. This does not promote, activate an MCP, or approve functional testing.",
 +  image_remove:
-+    "Remove only a derived image identified by this session's build requestId, when the user explicitly requested removal. Host refuses authorized/referenced/in-use/rollback images and active local-base dependencies; removes only the owned tag and reports referenceRemoved separately from contentRemoved. Pending/uncertain removal is observed without replay; no force, prune, volumes or generic Docker operations.",
++    "Historical request contract retained for compatibility; this tool is no longer registered. General Docker removal uses Docker CLI through shell. Managed job removal remains available through the host maintenance CLI and retains reference, lease and rollback checks.",
 +}
 +export const Command = Schema.Union([
 +  Schema.Struct({ name: Schema.Literal("runtime_policy_get"), input: inputs.runtime_policy_get }),
@@ -1506,10 +1529,10 @@ index 0000000000000000000000000000000000000000..007dd107b91628f9ba37e61423f6c9af
 +}
 diff --git c/packages/opencode/src/positronic/runtime/tools-v2.ts i/packages/opencode/src/positronic/runtime/tools-v2.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fa37543dfb8cd18a7fd8c5d103c9ab9f6e799a15
+index 0000000000000000000000000000000000000000..4e60ef8feb21d30a89f94cd1c97362ff3a9d2525
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/tools-v2.ts
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,162 @@
 +import { Effect, Layer, Schema } from "effect"
 +import { makeLocationNode } from "@positronic/runtime/app-node"
 +import { Tool } from "@positronic/opencode-core/tool/tool"
@@ -1651,11 +1674,9 @@ index 0000000000000000000000000000000000000000..fa37543dfb8cd18a7fd8c5d103c9ab9f
 +        vcs_status: define("vcs_status", RuntimeContracts.inputs.vcs_status),
 +        vcs_publish: define("vcs_publish", RuntimeContracts.inputs.vcs_publish),
 +        vcs_operation: define("vcs_operation", RuntimeContracts.inputs.vcs_operation),
-+        image_build: define("image_build", RuntimeContracts.inputs.image_build),
 +        image_scan: define("image_scan", RuntimeContracts.inputs.image_scan),
 +        image_job: define("image_job", RuntimeContracts.inputs.image_job),
 +        image_authorize: define("image_authorize", RuntimeContracts.inputs.image_authorize),
-+        image_remove: define("image_remove", RuntimeContracts.inputs.image_remove),
 +      })
 +      .pipe(Effect.orDie)
 +  }),
@@ -3065,10 +3086,10 @@ index 0000000000000000000000000000000000000000..67aa65f53a089fb9045028be30d9921a
 +)
 diff --git c/packages/opencode/test/runtime-tools-v2.test.ts i/packages/opencode/test/runtime-tools-v2.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..199ae6cc4496d91b83938c7c61ac5b5c034127d7
+index 0000000000000000000000000000000000000000..37e20cbc17ca7b061bb7c6244b835b3939bd5a0d
 --- /dev/null
 +++ i/packages/opencode/test/runtime-tools-v2.test.ts
-@@ -0,0 +1,241 @@
+@@ -0,0 +1,246 @@
 +import { expect } from "bun:test"
 +import { DateTime, Effect, Layer } from "effect"
 +import { AppNodeBuilder } from "@positronic/opencode-core/effect/app-node-builder"
@@ -3184,8 +3205,13 @@ index 0000000000000000000000000000000000000000..199ae6cc4496d91b83938c7c61ac5b5c
 +      const registry = yield* ToolRegistry.Service
 +      const materialized = yield* registry.materialize()
 +      expect(materialized.definitions.map((tool) => tool.name).toSorted()).toEqual(
-+        Object.keys(RuntimeContracts.inputs).toSorted(),
++        Object.keys(RuntimeContracts.inputs)
++          .filter((name) => name !== "image_build" && name !== "image_remove")
++          .toSorted(),
 +      )
++      expect(materialized.definitions.map((tool) => tool.name)).toContain("image_scan")
++      expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_build")
++      expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_remove")
 +      expect(
 +        (yield* registry.materialize([{ action: "vcs_publish", resource: "*", effect: "deny" }])).definitions.map(
 +          (tool) => tool.name,
@@ -3312,10 +3338,10 @@ index 0000000000000000000000000000000000000000..199ae6cc4496d91b83938c7c61ac5b5c
 +)
 diff --git c/packages/opencode/test/runtime-tools.test.ts i/packages/opencode/test/runtime-tools.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c590e64a4c3ce2b0f5252e62782600fde87d3ed
+index 0000000000000000000000000000000000000000..508d6ef95e2f0d3900c48f295c7eacd9e7932443
 --- /dev/null
 +++ i/packages/opencode/test/runtime-tools.test.ts
-@@ -0,0 +1,319 @@
+@@ -0,0 +1,341 @@
 +import { expect, test } from "bun:test"
 +import { Effect, Schema } from "effect"
 +import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
@@ -3327,6 +3353,28 @@ index 0000000000000000000000000000000000000000..2c590e64a4c3ce2b0f5252e62782600f
 +import { RuntimeAccess } from "../src/positronic/runtime/access"
 +import { RuntimeContracts } from "../src/positronic/runtime/contracts"
 +import { ScheduleAuthorization } from "../src/schedule/authorization-context"
++
++test("Docker discovery reports direct endpoint configuration without probing Engine or plugins", () => {
++  expect(RuntimeAccess.dockerCapabilities({}, true)).toMatchObject({
++    state: "unconfigured",
++    client: "present",
++    engine: "not-probed",
++    buildx: "not-probed",
++    compose: "not-probed",
++  })
++  expect(RuntimeAccess.dockerCapabilities({ DOCKER_HOST: "unix:///var/run/docker.sock" }, true)).toMatchObject({
++    state: "configured",
++    endpoint: "unix-socket",
++  })
++  for (const environment of [
++    { DOCKER_HOST: "tcp://remote:2375" },
++    { DOCKER_HOST: "unix://relative.sock" },
++    { DOCKER_HOST: "unix:///var/run/docker.sock", DOCKER_CONTEXT: "other" },
++    { DOCKER_HOST: "unix:///var/run/docker.sock", DOCKER_TLS_VERIFY: "1" },
++  ]) {
++    expect(RuntimeAccess.dockerCapabilities(environment, true).state).toBe("conflict")
++  }
++})
 +
 +async function git(directory: string, ...args: string[]) {
 +  const child = Bun.spawn(["git", "-C", directory, ...args], {

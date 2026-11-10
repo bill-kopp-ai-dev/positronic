@@ -79,11 +79,9 @@ import {
   VcsStatusTool,
   VcsPublishTool,
   VcsOperationTool,
-  ImageBuildTool,
   ImageScanTool,
   ImageJobTool,
   ImageAuthorizeTool,
-  ImageRemoveTool,
 } from "./runtime"
 
 export function webSearchEnabled(providerID: ProviderV2.ID, flags = { exa: false, parallel: false }) {
@@ -163,11 +161,9 @@ const layer = Layer.effect(
     const vcsStatus = yield* VcsStatusTool
     const vcsPublish = yield* VcsPublishTool
     const vcsOperation = yield* VcsOperationTool
-    const imageBuild = yield* ImageBuildTool
     const imageScan = yield* ImageScanTool
     const imageJob = yield* ImageJobTool
     const imageAuthorize = yield* ImageAuthorizeTool
-    const imageRemove = yield* ImageRemoveTool
     const agent = yield* Agent.Service
     const codeMode = flags.experimentalCodeMode ? yield* Effect.promise(() => import("./code-mode")) : undefined
     const codeModeTool = codeMode ? yield* codeMode.CodeModeTool : undefined
@@ -291,11 +287,9 @@ const layer = Layer.effect(
           vcs_status: Tool.init(vcsStatus),
           vcs_publish: Tool.init(vcsPublish),
           vcs_operation: Tool.init(vcsOperation),
-          image_build: Tool.init(imageBuild),
           image_scan: Tool.init(imageScan),
           image_job: Tool.init(imageJob),
           image_authorize: Tool.init(imageAuthorize),
-          image_remove: Tool.init(imageRemove),
           patch: Tool.init(patchtool),
           question: Tool.init(question),
           lsp: Tool.init(lsptool),
@@ -341,10 +335,8 @@ const layer = Layer.effect(
             tool.vcs_status,
             tool.vcs_publish,
             tool.vcs_operation,
-            tool.image_build,
             tool.image_job,
             tool.image_authorize,
-            tool.image_remove,
             tool.patch,
             ...(tool.execute ? [tool.execute] : []),
             ...(flags.experimentalLspTool ? [tool.lsp] : []),

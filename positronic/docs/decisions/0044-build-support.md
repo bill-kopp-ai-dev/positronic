@@ -143,3 +143,11 @@ O GNU tar 1.35 do snapshot recebe o backport mínimo de
 `positronic/build/tar-cve-2026-5704.patch`, compila para `/opt/positronic/bin/tar`
 e o binário vulnerável `/usr/bin/tar` perde execução. O build aplica o patch,
 compila, registra ELF/ldd e verifica que somente o binário corrigido executa.
+
+## Adendo — ADR 0055 no gerador de capabilities (2026-11-10)
+
+O gerador de documentação resolve o slug de cada ADR citado pelos descritores
+de capability. A nova [ADR 0055](./0055-trusted-host-docker-access.md) foi
+incluída nesse mapa para que descoberta/runtime referenciem a decisão vigente;
+docs gerados são atualizados pelo gerador oficial. Catálogo e verify registram
+o ajuste na família `build-support`.

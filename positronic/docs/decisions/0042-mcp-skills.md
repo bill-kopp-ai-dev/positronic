@@ -202,3 +202,16 @@ A família `mcp-skills` incorpora a seleção explícita do backend Docker, regi
 v2 e locks por descritor definidos no adendo da [ADR 0046](0046-mcp-execution-ownership.md),
 sob a ADR 0055. A ponte host permanece para VCS/policy/manutenção. Provas,
 identidades de candidatas e pendências ficam no plano de acesso Docker ativo.
+
+## Adendo — P4 / descoberta e ferramentas Docker (2026-11-10)
+
+`runtime_capabilities` agora projeta a configuração Docker direta sem sondar o
+Engine nem plugins durante a geração do contexto. Recipes e grants gerenciados
+continuam uma superfície distinta: ausência de recipe não significa ausência
+de Docker; uma operação pelo shell não produz recibo nem gate de scan/SBOM.
+`image_build` e `image_remove` saem dos runners legado/V2. Seus schemas e a
+leitura interna permanecem para recuperar chamadas/recibos históricos; o
+pipeline de manutenção continua acessível pela CLI tipada. `image_scan`,
+`image_job` e `image_authorize` continuam nativas. A ponte host permanece para
+VCS, policy e manutenção; não houve alteração no executor operacional. Os
+resultados e limites estão no [plano de acesso Docker §9](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p4--descoberta-ferramentas-e-redução-da-ponte).

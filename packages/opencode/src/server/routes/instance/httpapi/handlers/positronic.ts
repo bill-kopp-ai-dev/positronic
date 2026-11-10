@@ -541,10 +541,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
                 buildAvailable: recipe.buildAvailable !== false,
                 ...(recipe.buildIssue ? { buildIssue: recipe.buildIssue } : {}),
                 scanGate: recipe.scanGate,
-                build: recipe.build,
+                build: recipe.managedSubmit,
                 scan: recipe.scan,
                 authorize: recipe.authorize,
-                remove: recipe.remove,
+                remove: recipe.managedRemove,
               })),
               truncated: result.images.grants.truncated,
             }

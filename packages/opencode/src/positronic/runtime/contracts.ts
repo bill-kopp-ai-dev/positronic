@@ -65,7 +65,7 @@ export const descriptions: Record<Name, string> = {
   runtime_policy_operation:
     "Recover this session's earlier policy update by its original requestId. Reports applied, rejected or recovery pending; never replays a write. Inspect runtime_capabilities for recoverable IDs after a lost response.",
   runtime_capabilities:
-    "Discover host-mediated Git publication and Docker image build/scan capabilities, exact targets, effective session permissions, applicability, and recoverable requests. Set project to query one registered project and offset to continue its bounded target list. In a global session, name the registered project explicitly; do not infer a target from the working directory or substitute a repository/recipe name for project identity. No SSH key or Docker socket is needed inside the container. refresh bypasses the short cache. Announcements do not prove remote authentication or Engine health.",
+    "Discover direct Docker CLI configuration, host-managed Git/image capabilities, exact targets, effective session permissions, applicability, and recoverable requests. Direct Docker shell access does not depend on a registered project or recipe; Engine health and Buildx/Compose availability are reported as not probed. A shell build does not create a managed build/scan/SBOM receipt. Set project to query one registered project and offset to continue its bounded host-grant list. In a global session, name the registered project explicitly for host-managed work; do not infer it from the working directory or substitute a repository/recipe name. refresh bypasses the short cache. Announcements do not prove remote authentication or Engine health.",
   vcs_status:
     "Observe the remote OID of an existing granted Git branch. Use runtime_capabilities for the exact registered project, repository, and ref identifiers. The project selects the host permission scope; repository identity cannot redirect it. Does not infer ahead/behind without a graph or publish anything.",
   vcs_publish:
@@ -73,7 +73,7 @@ export const descriptions: Record<Name, string> = {
   vcs_operation:
     "Inspect or reconcile this session's earlier VCS request using requestId from runtime_capabilities or vcs_publish. Reconciliation observes the remote and never resubmits. job-not-found does not prove that a disconnected request cannot still be admitted.",
   image_build:
-    "Submit a Docker image snapshot/build/scan/SBOM using an exact host-granted registered project and recipe. The project selects the host permission scope; the recipe supplies its separately mapped OCI execution root, never a model-provided directory. In a global session, name the registered project explicitly. Returns a requestId to inspect with image_job. No Docker CLI/socket in the container is required. After a lost response consult runtime_capabilities; retryOf only inspects and never rebuilds. Distinct builds require distinct user intent.",
+    "Historical request contract retained for recovery and receipt compatibility; this tool is no longer registered. New general builds use Docker CLI through shell. For a managed build/scan/SBOM receipt, use the host maintenance CLI with an explicit registered project, recipe, session and stable request ID.",
   image_scan:
     "Scan an existing immutable image ID for an exact registered project and recipe without rebuilding it. The host requires a managed server association or a completed build receipt for that exact project/image. The project selects the host permission scope; the recipe's OCI root is not a substitute project identity. Returns a requestId to inspect with image_job. This does not authorize or promote the image. After a lost response consult runtime_capabilities; retryOf only inspects and never rescans.",
   image_job:
@@ -81,7 +81,7 @@ export const descriptions: Record<Name, string> = {
   image_authorize:
     "Authorize only the eligible derived digest of this session's completed build+scan+SBOM job. Host checks current recipe/profile. This does not promote, activate an MCP, or approve functional testing.",
   image_remove:
-    "Remove only a derived image identified by this session's build requestId, when the user explicitly requested removal. Host refuses authorized/referenced/in-use/rollback images and active local-base dependencies; removes only the owned tag and reports referenceRemoved separately from contentRemoved. Pending/uncertain removal is observed without replay; no force, prune, volumes or generic Docker operations.",
+    "Historical request contract retained for compatibility; this tool is no longer registered. General Docker removal uses Docker CLI through shell. Managed job removal remains available through the host maintenance CLI and retains reference, lease and rollback checks.",
 }
 export const Command = Schema.Union([
   Schema.Struct({ name: Schema.Literal("runtime_policy_get"), input: inputs.runtime_policy_get }),

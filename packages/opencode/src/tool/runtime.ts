@@ -121,11 +121,9 @@ export const RuntimeCapabilitiesTool = define("runtime_capabilities", RuntimeCon
 export const VcsStatusTool = define("vcs_status", RuntimeContracts.inputs.vcs_status)
 export const VcsPublishTool = define("vcs_publish", RuntimeContracts.inputs.vcs_publish)
 export const VcsOperationTool = define("vcs_operation", RuntimeContracts.inputs.vcs_operation)
-export const ImageBuildTool = define("image_build", RuntimeContracts.inputs.image_build)
 export const ImageScanTool = define("image_scan", RuntimeContracts.inputs.image_scan)
 export const ImageJobTool = define("image_job", RuntimeContracts.inputs.image_job)
 export const ImageAuthorizeTool = define("image_authorize", RuntimeContracts.inputs.image_authorize)
-export const ImageRemoveTool = define("image_remove", RuntimeContracts.inputs.image_remove)
 
 export const RuntimePolicyGetTool = define("runtime_policy_get", RuntimeContracts.inputs.runtime_policy_get)
 

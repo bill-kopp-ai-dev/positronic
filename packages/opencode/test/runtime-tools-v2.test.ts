@@ -113,8 +113,13 @@ it.live(
       const registry = yield* ToolRegistry.Service
       const materialized = yield* registry.materialize()
       expect(materialized.definitions.map((tool) => tool.name).toSorted()).toEqual(
-        Object.keys(RuntimeContracts.inputs).toSorted(),
+        Object.keys(RuntimeContracts.inputs)
+          .filter((name) => name !== "image_build" && name !== "image_remove")
+          .toSorted(),
       )
+      expect(materialized.definitions.map((tool) => tool.name)).toContain("image_scan")
+      expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_build")
+      expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_remove")
       expect(
         (yield* registry.materialize([{ action: "vcs_publish", resource: "*", effect: "deny" }])).definitions.map(
           (tool) => tool.name,
