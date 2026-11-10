@@ -83,6 +83,12 @@ COPY --from=build /out/ /opt/positronic/
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
+RUN curl -fL --retry 3 --retry-all-errors \
+      https://github.com/docker/compose/releases/download/v5.7.0/docker-compose-linux-x86_64 \
+      -o /tmp/docker-compose && \
+    echo '7758048ad38e580f22559603312874fec8bb638d021a9e64182385fc17cc12a2  /tmp/docker-compose' | sha256sum -c - && \
+    install -m 0755 /tmp/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose && \
+    rm /tmp/docker-compose
 RUN --mount=type=bind,from=build,source=/native-files,target=/native-files,readonly \
     cp /usr/share/positronic-build/debian-packages.tsv /opt/positronic/build/debian-runtime-packages.tsv && \
     cp /usr/share/positronic-build/debian-indices.sha256 /opt/positronic/build/debian-runtime-indices.sha256 && \

@@ -2,7 +2,7 @@
 
 | Campo              | Valor                                                                                                                                                       |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status             | Em execução: P0–P3 concluídas em candidata/fixtures, P4 no código; corte no deployment real pendente                                                           |
+| Status             | Em execução: P0–P3 concluídas em candidata/fixtures, P4 no código; P7 iniciado sem corte por pré-requisitos pendentes                                           |
 | Data               | 2026-11-09                                                                                                                                                  |
 | Última atualização | 2026-11-10                                                                                                                                                  |
 | Owner e decisor    | Bill Kopp                                                                                                                                                   |
@@ -953,7 +953,8 @@ host atual; a troca segue a ordem P1/P2 → P3 → P4 → P5/P6 → P7/P8.
 | P4 | Concluída no código, ainda não implantada | Descoberta direta e runners reduzidos; ponte VCS/policy/manutenção preservada; ver registro acima. |
 | P5 | Parcial | Conformance Notes/Weather e cadeia em fixture passaram; comprovação `dirty` no backend instalado depende de P6/P7. |
 | P6 | Iniciada, incompleta | Ledger isolado e testes; faltam barreira, controlador, bridge, troca, rollback e provas integradas. |
-| P7–P8 | Não iniciadas | Corte e consolidação continuam pendentes. |
+| P7 | Iniciada, sem corte | Baseline live parcial; prova do backend P5, C11 e disposição dos findings residuais pendentes. Nenhum estado operacional foi alterado. |
+| P8 | Não iniciada | Consolidação continua pendente. |
 
 Verificação documental desta rodada: links locais da nova ADR e deste plano,
 presença das etapas P0–P8 e critérios C1–C13 conferidos; `git diff --check` passou.
@@ -963,3 +964,105 @@ existentes de publicação Git devem ser preservados.
 Ao executar, adicionar aqui por etapa: commit, ambiente, inputs, imagem/build
 record, comandos relevantes sem secrets, checks/exit codes, recursos de fixture,
 cleanup, estado implantado e critérios atendidos. Não criar relatório paralelo.
+
+### P7 — tentativa de baseline e gate de corte, 2026-11-10
+
+Consulta live somente de leitura às 13:13 UTC (10:13 BRT). O checkout estava
+limpo antes deste registro. `systemctl --user show` confirmou
+`positronic-docker.service` enabled/active/exited,
+`positronic-docker-executor.service` enabled/active/running (PID 2996) e
+`positronic-broker-native.service` disabled/inactive/dead. O launcher instalado
+respondeu `0.1.0-dev.c9ba26df0227.dirty.0e47ae1d1c50`; o container
+`positronic-agent-server-1`, imagem
+`sha256:12eb906d8bf68bcf6802354190d60af668db4c5e73217fdd53d32c18105b3bf2`,
+estava `healthy` e rodando há três horas. Engine ID
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, Docker 29.9.2, root `/var/lib/docker`,
+driver `overlayfs`.
+
+O inventário mostrou seis MCPs Positronic em execução (AgentMail, Calendar,
+Deep Research, Notes, Weather e OSM), o reconciliador Positronic, dois serviços
+Nanobot/Percival e seis containers MCP Percival alheios. Todos os containers
+listados estavam rodando havia aproximadamente três horas; nenhum foi alterado.
+Uma consulta auxiliar `positronic mcp --help` criou um container `run` efêmero,
+que não apareceu no inventário live seguinte. Nenhum backup de estado ou release
+foi criado, pois os gates impediram começar a janela de corte.
+
+Não foi possível confirmar ociosidade: o script temporário de consulta P6 citado
+no histórico (`/tmp/positronic-p6-live-session-status.py`) não está presente, e
+o barramento de usuário e o socket Docker não ficaram acessíveis pelo sandbox
+nas consultas subsequentes. A consulta Docker somente de leitura aprovada fora
+do sandbox confirmou o inventário acima. Sessões e jobs VCS/manutenção atuais
+permanecem desconhecidos; a fotografia P0 de 08:20–08:25 não substitui baseline
+imediatamente anterior ao corte.
+
+**Corte não executado.** A etapa requer P5/C9 completo, P6/C11 concluído e
+baseline sem sessões/jobs ativos ou drain comprovado. P5 ainda tem a prova
+`dirty` pendente. P6 ainda implementa apenas o estado `awaiting-barrier`, sem
+barreira de admissão, controlador independente, integração bridge, drain,
+verificação de saúde ou rollback comprovado. A candidata P1 também tem 107
+achados HIGH (32 ocorrências adicionais ante a imagem instalada, incluindo
+pacotes Debian e plugins Go); o registro P1 exige análise/mitigação ou decisão
+de risco antes de implantação. Portanto não houve backup, parada, troca de
+imagem/configuração, restart/recreate, alteração de grants nem rollback.
+
+Estado final observado: deployment anterior permanece ativo, TUI/launcher e
+MCPs sem mutação deliberada, e executor host VCS/policy preservado. P7 fica
+iniciada, mas bloqueada nos gates técnicos listados; retomar após completar
+P5/P6 e fazer nova leitura de sessões, jobs e saúde na janela do corte.
+
+### P5–P7 — revalidação dos gates, 2026-11-10
+
+Bill solicitou concluir P5/C9, P6/C11 e depois executar P7. Foi relido o
+contrato das units operacionais e executado `bun test test/maintenance.test.ts`
+em `packages/positronic-mcp-docker`: 10/10 passaram, incluindo `AGENTS.md`
+excluído com dirty=false e alteração/deleção de input rastreado com dirty=true.
+Isso revalida a fonte no checkout; não comprova o executor host instalado. As
+evidências de C9 (Notes/Weather) permanecem conforme os harnesses reais acima;
+P5 ainda depende de provar o backend instalado com essa correção `dirty`.
+
+As units lidas foram `/home/bill/.config/systemd/user/positronic-docker.service`
+e `positronic-docker-executor.service`. A unit do agente inicia o Compose
+autoritativo `real-fa4c69797ff0/compose.json` e pára a stack em `ExecStop`; os
+containers atuais têm `restart: unless-stopped`. A unit do executor mantém o
+mesmo executável e lock para MCP, VCS e policy. Portanto, uma unit/Compose antiga
+pode reativar a release anterior e o executor compartilhado não pode ser
+desativado no corte. A candidata de trabalho mais recente continua
+`sha256:92e1280093e6b9ec3ef37dd62740717ab90cd7d9e49252a97103422feb88409f`;
+não foi modificada nem implantada nesta rodada.
+
+**Análise dos findings P1; sem aceite residual.** O JSON Trivy da candidata
+anterior foi gerado em 2026-11-10 08:28 BRT, DB Trivy 0.76.1, sobre o artefato
+exato já registrado. As 107 ocorrências HIGH representam 34 CVEs distintos.
+A análise identificou correções publicadas para APT (`3.0.4`) e zlib
+(`1:1.3.dfsg+really1.3.1-1+deb13u1`); a snapshot usada, `20261102T000000Z`,
+antecede ambas. O arquivo de snapshot foi avançado para `20261110T000000Z` para
+a próxima candidata; build e scan ainda não confirmam o resultado. Fontes:
+[Debian tracker APT](https://security-tracker.debian.org/tracker/source-package/apt)
+e [DSA 6613-1 zlib](https://lists.debian.org/debian-security-announce/2026/msg00532.html).
+
+O Compose bundled foi atualizado no Dockerfile para a release oficial 5.7.0,
+com SHA-256 `7758048ad38e580f22559603312874fec8bb638d021a9e64182385fc17cc12a2`.
+A release registra `golang.org/x/net` 0.60.0 e Go 1.26.10; isso cobre o finding
+HTTP/2 corrigido em 0.60.0, mas não prova a correção do finding `x/net/html`,
+que pede 0.62.0. Fonte: [release oficial Compose 5.7.0](https://github.com/docker/compose/releases/tag/v5.7.0).
+
+Os dois findings do módulo `github.com/docker/docker v28.5.2` referem-se a
+comportamentos do daemon em `docker cp`/upload de arquivo; isso não basta para
+demonstrar que o binário cliente executa o código vulnerável. O Engine observado
+é 29.9.2; as notas oficiais marcam CVE-2026-41567 e CVE-2026-42306 corrigidas
+desde 29.5.1. VEX/reachability no cliente ainda deve ser anexado ao scan final.
+Fonte: [notas oficiais do Engine 29](https://docs.docker.com/engine/release-notes/29/).
+
+Buildx 0.38.1 mantém findings para `moby/go-archive` 0.2.0 e `x/net` 0.58/0.59;
+a release Buildx 0.39.0 ainda não estava publicada no upstream consultado (URL
+oficial retornou 404 em 2026-11-10). `krb5` permanece sem pacote corrigido no
+tracker; os títulos tratam de caminhos KDC/kadmind e a aplicabilidade aos
+binários instalados ainda precisa ser verificada. O parecer técnico permanece
+**não liberar o corte** até construir e escanear a candidata atualizada,
+comprovar reachability/ausência de componentes ou obter versão corrigida para
+Buildx e fechar os findings Debian restantes. Fontes: [Buildx releases](https://github.com/docker/buildx/releases)
+e [Debian tracker krb5](https://security-tracker.debian.org/tracker/source-package/krb5).
+
+P6/C11 segue sem barreira, controlador, drain e rollback integrados. P7 não foi
+executada: sem esses gates, scan atualizado e baseline atual de sessões/jobs não
+há corte seguro. Nenhum estado operacional foi alterado.
