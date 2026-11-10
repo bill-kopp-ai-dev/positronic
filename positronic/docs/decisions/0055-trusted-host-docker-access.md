@@ -149,6 +149,11 @@ exclusão para novas atualizações. O ledger, isoladamente, não comprova a
 barreira de sessões nem autoriza efeitos de implantação; esses contratos exigem
 integração e provas próprias conforme o plano.
 
+O núcleo experimental do controlador reconcilia a intenção de troca por
+observação e conserva a exclusão quando o resultado é ambíguo. Ele depende de
+um driver host e de uma barreira persistente na autoridade de sessões; não é
+um endpoint de atualização e não autoriza, por si só, qualquer troca.
+
 ## Referências
 
 - [Acesso ao socket e transportes Docker](https://docs.docker.com/engine/security/protect-access/)

@@ -3719,6 +3719,7 @@
     "packages/positronic-mcp-docker/src/runtime-policy.ts",
     "packages/positronic-mcp-docker/src/schema.ts",
     "packages/positronic-mcp-docker/src/service.ts",
+    "packages/positronic-mcp-docker/src/update-controller.ts",
     "packages/positronic-mcp-docker/src/update-ledger.ts",
     "packages/positronic-mcp-docker/src/vcs-client.ts",
     "packages/positronic-mcp-docker/src/vcs-schema.ts",
@@ -3740,6 +3741,7 @@
     "packages/positronic-mcp-docker/test/project-registry.test.ts",
     "packages/positronic-mcp-docker/test/runtime-client.test.ts",
     "packages/positronic-mcp-docker/test/runtime-policy.test.ts",
+    "packages/positronic-mcp-docker/test/update-controller.test.ts",
     "packages/positronic-mcp-docker/test/update-ledger.test.ts",
     "packages/positronic-mcp-docker/test/vcs.test.ts",
     "packages/positronic-mcp-docker/tsconfig.json",
@@ -10859,7 +10861,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "17b6943d8f7d9c35f97cff1e2fcd6c1cadb99f36855e363d81e35910034de238",
+      "sha256": "8d7483d3790551384be445561012d49989504ebf86bcded70541e3c85405c8fd",
       "files": [
         {
           "path": "packages/opencode/src/mcp/location-tools.ts",
@@ -11120,9 +11122,15 @@
           "mode": "100644"
         },
         {
+          "path": "packages/positronic-mcp-docker/src/update-controller.ts",
+          "status": "A",
+          "sha256": "3454bc3373213b49387a5161e033c7f8b10e0451bef9eb134a886627ffdf20f5",
+          "mode": "100644"
+        },
+        {
           "path": "packages/positronic-mcp-docker/src/update-ledger.ts",
           "status": "A",
-          "sha256": "9faaf4c592370c8d546a841ded913142ff0fcc8338d8eb5ee2515e006a8b34c9",
+          "sha256": "beda49b5d7833a603b289cef30efa864f36484c8db0ce1bac0acc6037f424bde",
           "mode": "100644"
         },
         {
@@ -11243,6 +11251,12 @@
           "path": "packages/positronic-mcp-docker/test/runtime-policy.test.ts",
           "status": "A",
           "sha256": "4d961ecf2b0f5218a4e88c992fb00e8e798490193bcd84bbf59afecad0b606e4",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/positronic-mcp-docker/test/update-controller.test.ts",
+          "status": "A",
+          "sha256": "ac27f196c7022c75f0e68d0292b9b45e4a5201cd28e3fcfa3c7dea8cfed05c53",
           "mode": "100644"
         },
         {

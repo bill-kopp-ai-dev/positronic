@@ -69,6 +69,10 @@ export class Store {
     return this.withLock(async (ledger) => ledger.entries.find((entry) => entry.request.id === valid))
   }
 
+  async active() {
+    return this.withLock(async (ledger) => ledger.entries.find((entry) => entry.request.id === ledger.active))
+  }
+
   async transition(id: string, from: State, to: State) {
     const valid = Schema.decodeUnknownSync(ID)(id)
     const expected = Schema.decodeUnknownSync(State)(from)

@@ -304,10 +304,17 @@ abertas as pendências sem resultado, sem encerrar issues por disponibilidade de
 
 - [ ] Implementar/reusar a interface de atualização definida em P0, com alvo
   explícito, IDs duráveis, status, lock, drain e preservação de settings.
+  - [x] Registrar pedidos, transições condicionais e histórico duráveis no
+    ledger, com exclusão de pedidos concorrentes e consulta do pedido ativo.
+  - [x] Implementar núcleo experimental de reconciliação com lock independente
+    e contrato de driver; integração real de barreira e deployment permanece aberta.
 - [ ] Exercitar build canônico do core e atualização do componente host que ainda
   existir; verificar hashes/versões efetivamente em execução após reinício.
 - [ ] Provar em fixture sucesso, falha de preflight, sessão/job ativo, queda de
   conexão, candidato sem saúde e rollback concluído pelo controlador independente.
+  - [x] Exercitar o núcleo isolado com arquivos temporários para sucesso,
+    preflight recusado, drain ocupado, resposta perdida, candidata sem saúde,
+    rollback e falha de restauração; não comprova sessão, job ou controlador host reais.
 - [ ] Provar pedido feito por sessão ativa: ID durável, liberação da solicitante,
   bloqueio de novas admissões, drain e consulta após reconexão. Testar pedidos
   concorrentes e falha em cada transição durável, sem duplicar efeitos ou perder
@@ -1312,3 +1319,21 @@ ausência confirmada. Portanto a prova cobre o mesmo binário que atende a unit,
 embora os três jobs tenham usado uma instância isolada, não o socket de produção.
 P5 fica concluída nessa identidade. Se P7 substituir o backend, repetir a prova
 afetada no artefato instalado naquele corte; P6 e P7 continuam abertas.
+
+### P6 — núcleo experimental de reconciliação, 2026-11-10
+
+O núcleo `update-controller.ts` usa o ledger e um lock independente para
+coordenar preflight, barreira, drain, troca, verificação e rollback através de
+um contrato de driver. Persiste a intenção antes da troca e, após perda de
+resposta ou reinício, observa a release em vez de reenviar a operação. Uma
+restauração ambígua permanece em recuperação manual com o pedido ativo. A
+barreira do driver deve ser durável, idempotente e associada ao ID do pedido.
+O ledger agora permite localizar o pedido ativo após reinício.
+
+Os testes exercitam o núcleo com arquivos temporários: sucesso, resposta perdida,
+preflight recusado, drain ocupado, candidata sem saúde, rollback e falha de
+restauração. Eles não usam a autoridade real de sessões, systemd ou Engine.
+Ainda faltam a integração transacional da barreira aos ingressos V1/V2 e jobs,
+driver host real, transporte tipado, unit independente, recuperação automática
+de efeitos intermediários e provas com build/versões reais. O controlador não
+está exposto ao agente nem implantado; portanto P6/C11 permanece aberta.
