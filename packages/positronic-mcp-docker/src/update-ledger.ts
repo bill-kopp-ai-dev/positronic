@@ -19,8 +19,28 @@ export const Request = Schema.Struct({
 })
 export type Request = typeof Request.Type
 
-// No deployment effects are exposed until session admission and drain are integrated.
-const Entry = Schema.Struct({ request: Request, state: Schema.Literal("awaiting-barrier"), createdAt: Schema.Number })
+const State = Schema.Literals([
+  "awaiting-barrier", "admitted", "releasing", "drained", "switching", "verifying",
+  "rolling-back", "succeeded", "rolled-back", "cancelled", "needs-manual-recovery",
+])
+type State = typeof State.Type
+const terminal = new Set<State>(["succeeded", "rolled-back", "cancelled"])
+const transitions: Record<State, ReadonlyArray<State>> = {
+  "awaiting-barrier": ["admitted", "cancelled"],
+  admitted: ["releasing", "cancelled"],
+  releasing: ["drained", "cancelled", "needs-manual-recovery"],
+  drained: ["switching", "cancelled", "needs-manual-recovery"],
+  switching: ["verifying", "rolling-back", "needs-manual-recovery"],
+  verifying: ["succeeded", "rolling-back", "needs-manual-recovery"],
+  "rolling-back": ["rolled-back", "needs-manual-recovery"],
+  "needs-manual-recovery": [],
+  succeeded: [],
+  "rolled-back": [],
+  cancelled: [],
+}
+
+// Recording a transition does not perform or establish the safety of deployment effects.
+const Entry = Schema.Struct({ request: Request, state: State, createdAt: Schema.Number })
 const Ledger = Schema.Struct({ version: Schema.Literal(1), active: Schema.optional(ID), entries: Schema.Array(Entry) })
 type Ledger = typeof Ledger.Type
 
@@ -49,6 +69,26 @@ export class Store {
     return this.withLock(async (ledger) => ledger.entries.find((entry) => entry.request.id === valid))
   }
 
+  async transition(id: string, from: State, to: State) {
+    const valid = Schema.decodeUnknownSync(ID)(id)
+    const expected = Schema.decodeUnknownSync(State)(from)
+    const next = Schema.decodeUnknownSync(State)(to)
+    if (!transitions[expected].includes(next)) throw new Conflict("invalid update transition")
+    return this.withLock(async (ledger) => {
+      const entry = ledger.entries.find((item) => item.request.id === valid)
+      if (!entry) throw new Conflict("update request not found")
+      if (entry.state === next) return entry
+      if (entry.state !== expected || ledger.active !== valid) throw new Conflict("update state changed")
+      const updated = { ...entry, state: next }
+      await this.write({
+        version: 1,
+        active: terminal.has(next) ? undefined : valid,
+        entries: ledger.entries.map((item) => item.request.id === valid ? updated : item),
+      })
+      return updated
+    })
+  }
+
   private async withLock<T>(run: (ledger: Ledger) => Promise<T>) {
     await mkdir(this.directory, { recursive: true, mode: 0o700 })
     const info = await lstat(this.directory)
@@ -74,10 +114,9 @@ export class Store {
         }
       })()
       const ledger = data === undefined ? { version: 1 as const, entries: [] } : Schema.decodeUnknownSync(Ledger)(JSON.parse(data))
-      if (
-        (ledger.entries.length === 0 && ledger.active !== undefined) ||
-        (ledger.entries.length !== 0 && (ledger.entries.length !== 1 || ledger.active !== ledger.entries[0]?.request.id))
-      )
+      const pending = ledger.entries.filter((entry) => !terminal.has(entry.state))
+      if (new Set(ledger.entries.map((entry) => entry.request.id)).size !== ledger.entries.length ||
+        pending.length > 1 || pending[0]?.request.id !== ledger.active)
         throw new Error("invalid update ledger active request")
       return await run(ledger)
     } finally {

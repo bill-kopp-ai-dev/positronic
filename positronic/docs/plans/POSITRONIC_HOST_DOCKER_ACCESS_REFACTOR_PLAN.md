@@ -2,7 +2,7 @@
 
 | Campo              | Valor                                                                                                                                                       |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status             | Em execução: P0–P3 concluídas em candidata/fixtures, P4 no código; P7 iniciado sem corte por pré-requisitos pendentes                                           |
+| Status             | Em execução: P0–P3 em candidata/fixtures, P4 no código, P5 comprovada para o executor instalado, P6 incompleta e P7 sem corte; ver §9 para evidências e limites |
 | Data               | 2026-11-09                                                                                                                                                  |
 | Última atualização | 2026-11-10                                                                                                                                                  |
 | Owner e decisor    | Bill Kopp                                                                                                                                                   |
@@ -187,8 +187,12 @@ do host contra um administrador com acesso pleno ao Engine.
 
 Ordem: P0 define os inputs de P1/P2/P3; P2 depende da candidata P1; P4 depende
 da migração de ownership P3. P5 e a prova integrada de P6 usam a candidata que
-incorpora P1–P4. P7 exige P5/P6 e C1–C11 atendidos; P8 consolida o artefato final.
-Implementar código de etapas independentes não dispensa essa ordem de provas.
+incorpora P1–P4. Antes do corte P7, concluir P6 e as provas pré-corte de P5 e
+C1–C11 aplicáveis à candidata; a prova do backend efetivamente instalado e os
+critérios operacionais dependentes do corte são verificados durante P7, antes de
+declará-lo concluído. Falha nessa verificação exige o rollback da §8. P8 consolida
+o artefato final. Implementar código de etapas independentes não dispensa essa
+ordem de provas.
 
 ### P0 — Baseline e desenho de transição
 
@@ -214,8 +218,10 @@ aceitação de confiança; levar a Bill apenas nova mudança material de escopo.
 
 - [x] Alterar Dockerfile/build inputs para incluir CLI, Buildx e Compose fixados;
   manter o Bun pinado pelo build OCI, sem adotar pin nativo por analogia.
-- [x] Incluir dependências necessárias aos fluxos escolhidos em P0; verificar
-  plugins com HOME personalizado, rootfs read-only e usuário não-root.
+- [x] Definir dependências dos fluxos de P0 e verificar plugins com HOME
+  personalizado, rootfs read-only e usuário não-root. Python, curl e util-linux
+  deixaram de ser instalados diretamente no runtime na revisão posterior de P5;
+  os harnesses que os exigem precisam de ambiente de ferramentas apropriado.
 - [x] Registrar versões, hashes/procedência, bibliotecas e SBOM/scan afetados.
   Não reutilizar aprovação de segurança de outra imagem como aprovação da nova.
 
@@ -261,8 +267,10 @@ recursos de fixture recebem identidade exclusiva e cleanup verifica o Engine.
   remover instruções que tratam ausência de recipes como ausência de capacidade.
 - [x] Preservar APIs/recibos e escolher reuso dos jobs tipados para execução local
   quando aplicável; testar erro, cancelamento, status e reconciliação.
-- [x] Retirar `image_build` e `image_remove` dos runners legado/V2 após cumprir
-  §3.4; atualizar contratos, permissões, descoberta, testes e consumidores.
+- [x] Retirar `image_build` e `image_remove` dos runners legado/V2 no código;
+  atualizar contratos, permissões, descoberta, testes e consumidores. A
+  qualificação operacional dos substitutos e dos jobs pendentes segue em P5/P7,
+  conforme §3.4, antes da retirada da mediação implantada.
   Registrar a decisão para `image_scan`, `image_job` e `image_authorize` e manter
   os contratos ainda necessários, sem excluir jobs ou recibos históricos.
 - [x] Preservar pipeline VCS host e seus testes; confirmar que desligar mediação
@@ -283,8 +291,10 @@ contratos úteis da ponte. Não exigir tools novas para espelhar todo Docker CLI
   preservar distinção entre config digest, manifesto e referência consumível.
 - [x] Vincular resultados à fonte/harness/imagem e manter scan/SBOM e gates que
   o projeto requer; saída direta não é autorização implícita de pin.
-- [ ] Confirmar correção `dirty` no backend ainda usado, distinguindo exclusão
-  esperada de alteração/deleção real, sem repetir campanhas não afetadas.
+- [x] Qualificar antes do corte o executável host da candidata testada com
+  recibos reais, distinguindo exclusão esperada de alteração/deleção real;
+  repetir se o código ou os inputs relevantes da candidata final mudarem.
+- [x] Após a troca do executor host, confirmar os mesmos casos no executável efetivamente instalado; revalidar em P7 se o backend mudar.
 
 **Saída:** provas que faltavam às issues 0030/0034. Atualizar critérios obsoletos
 de recipe obrigatória para evidência equivalente na arquitetura direta; manter
@@ -321,7 +331,8 @@ por comandos Docker privilegiados.
   necessário. Conservar executor VCS se houver consumidores; não desligar unit
   compartilhada apenas porque seu nome contém Docker/executor.
 - [ ] Confirmar versão, Engine, acesso do shell, saúde, todos os MCPs habilitados,
-  TUI reaberta e ausência de recursos órfãos. Validar stop/start e recriação.
+  TUI reaberta e ausência de recursos órfãos. Validar stop/start, recriação e
+  correção `dirty` no backend instalado antes de concluir o corte.
 - [ ] Se mudança de boot exigir reboot real, combinar janela com Bill; registrar
   essa prova separadamente e não alegar que restart a substitui.
 - [ ] Em falha, aplicar rollback da §8 e registrar estado final real.
@@ -508,6 +519,9 @@ inexistente nem se encerra issue por presença de CLI.
 
 ### P2/P3 — conclusão em fixtures, 2026-11-10
 
+Este registro descreve a situação ao término dessas provas; os registros P4–P7
+posteriores atualizam o andamento e não alteram a identidade da candidata aqui.
+
 Bill autorizou executar P3 e concluir P2. O escopo permanece em preparação e
 fixtures; as units e o HOME operacionais não foram trocados. P2 integra a
 configuração versionada de deployment/launcher e a ensaia em unit exclusiva;
@@ -623,6 +637,9 @@ do token e nome/case do comando de terminal). Não são evidência de falha
 remanescente do lifecycle; os ensaios finais acima passaram.
 
 ### P4 — descoberta, ferramentas e redução da ponte, 2026-11-10
+
+Registro do estado na conclusão de P4; P5 e P6 avançaram posteriormente, como
+descrito nos respectivos registros desta seção.
 
 **Contrato de descoberta.** `runtime_capabilities` e o Context Source dinâmico
 compartilham a projeção `dockerDirect`: configuração `DOCKER_HOST` Unix,
@@ -855,7 +872,8 @@ novo GID. Plugins instalados em diretório global da imagem, não no HOME mutáv
 Paths compartilhados têm o mesmo nome absoluto nos dois namespaces; temporários
 para binds ficam em diretório privado compartilhado, não no `/tmp` isolado.
 
-P3 definirá registro de execução v2 com run UUID, hash HOME/contexto, ID Engine,
+O desenho inicial de P0 previa registro de execução v2 com run UUID, hash
+HOME/contexto, ID Engine,
 CID completo e labels, boot, identidade de instância OCI (CID do agente e nonce
 de processo), namespace PID, PID e start time no próprio namespace. Para owner
 host, manter machine/boot/PID/start; nunca comparar PID de namespaces diferentes.
@@ -864,7 +882,9 @@ com processo de ownership não demonstravelmente morto é ambíguo e preservado.
 Ausência de Engine, divergência de HOME/Engine, informação incompleta ou CID
 incerto também preserva. A leitura v1 permanece; v1 host só é recuperado quando
 a morte for comprovada no namespace correto, v1 sem namespace verificável é
-ambíguo. Migração reversível conserva registros e labels legados; rollback precisa
+ambíguo. Na implementação P3, todos os registros v1 são tratados como ambíguos,
+pois não contêm namespace nem lease verificável; ver registro P2/P3 acima.
+Migração reversível conserva registros e labels legados; rollback precisa
 ler v2 ou ocorrer após drain/remoção comprovada de todas as execuções v2 próprias.
 
 **Locks e transição.** `managed.ts` protege registry/config/activation/backups e
@@ -929,7 +949,8 @@ barreira da sessão, com protocolo recuperável para falha entre ambos; fixtures
 de P6 devem forçar falhas em cada fronteira e provar ausência de dupla execução.
 
 **Mapa de migração.** Em cada linha, o backend anterior é a bridge/executor
-host atual; a troca segue a ordem P1/P2 → P3 → P4 → P5/P6 → P7/P8.
+host atual; a troca segue P1/P2 → P3 → P4 → provas pré-corte P5/P6 → P7,
+incluindo a confirmação no backend instalado → P8.
 
 | Consumidor e arquivos | Alvo | Prova | Retorno |
 | --- | --- | --- | --- |
@@ -951,7 +972,7 @@ host atual; a troca segue a ordem P1/P2 → P3 → P4 → P5/P6 → P7/P8.
 | P2 | Concluída em fixture | Unit/launcher versionados e ensaiados, paths/rede/volumes/limites e restart real em VM acima; instalação operacional na P7. |
 | P3 | Concluída em fixture/candidata | Backend direto, registros v2/locks, namespaces, create incerto, recovery, reconciliação Global/Local e TUI acima. |
 | P4 | Concluída no código, ainda não implantada | Descoberta direta e runners reduzidos; ponte VCS/policy/manutenção preservada; ver registro acima. |
-| P5 | Parcial | Conformance Notes/Weather e cadeia em fixture passaram; comprovação `dirty` no backend instalado depende de P6/P7. |
+| P5 | Concluída para o executor host instalado | Conformance Notes/Weather e cadeia passaram em fixture; após substituição do executor, os três casos `dirty` passaram com recibos reais usando o mesmo executável. Mudança posterior de backend exige revalidação em P7. |
 | P6 | Iniciada, incompleta | Ledger isolado e testes; faltam barreira, controlador, bridge, troca, rollback e provas integradas. |
 | P7 | Iniciada, sem corte | Baseline live parcial; prova do backend P5, C11 e disposição dos findings residuais pendentes. Nenhum estado operacional foi alterado. |
 | P8 | Não iniciada | Consolidação continua pendente. |
@@ -995,7 +1016,7 @@ do sandbox confirmou o inventário acima. Sessões e jobs VCS/manutenção atuai
 permanecem desconhecidos; a fotografia P0 de 08:20–08:25 não substitui baseline
 imediatamente anterior ao corte.
 
-**Corte não executado.** A etapa requer P5/C9 completo, P6/C11 concluído e
+**Corte não executado.** A etapa requer provas pré-corte P5/C9, P6/C11 concluído e
 baseline sem sessões/jobs ativos ou drain comprovado. P5 ainda tem a prova
 `dirty` pendente. P6 ainda implementa apenas o estado `awaiting-barrier`, sem
 barreira de admissão, controlador independente, integração bridge, drain,
@@ -1007,8 +1028,8 @@ imagem/configuração, restart/recreate, alteração de grants nem rollback.
 
 Estado final observado: deployment anterior permanece ativo, TUI/launcher e
 MCPs sem mutação deliberada, e executor host VCS/policy preservado. P7 fica
-iniciada, mas bloqueada nos gates técnicos listados; retomar após completar
-P5/P6 e fazer nova leitura de sessões, jobs e saúde na janela do corte.
+iniciada, mas bloqueada nos gates técnicos listados; retomar após completar as
+provas pré-corte de P5 e P6 e fazer nova leitura de sessões, jobs e saúde.
 
 ### P5–P7 — revalidação dos gates, 2026-11-10
 
@@ -1106,8 +1127,10 @@ disabled; o servidor continua saudável na imagem anterior, com seis MCPs
 Positronic e outros produtos ainda ativos. Esse baseline é pontual e deve ser
 repetido após P6, durante a janela do corte.
 
-**Resultado:** P5/C9 segue parcial porque não foi atualizado/provado o backend
-host efetivamente instalado com os casos `dirty`/alteração/deleção. P6/C11 segue
+**Resultado:** P5 segue parcial porque faltam provas com recibos reais dos casos
+`dirty`/alteração/deleção no candidato e no backend host instalado; C9 possui
+evidência de conformance indicada acima, sujeita à revalidação dos deltas
+afetados no artefato final. P6/C11 segue
 sem barreira de admissão, controlador host independente, integração bridge,
 drain, troca, health check e rollback exercitado. P7 continua sem corte: os
 findings HIGH da candidata não têm disposição técnica completa nem aceite
@@ -1140,3 +1163,152 @@ produziram `dirty=true`. Isso amplia a evidência da correção, mas não compro
 o backend host instalado; o último item de P5 permanece aberto. P6, P7 e P8
 permanecem abertos pelos motivos registrados acima. A candidata mínima ainda
 não foi implantada.
+
+### Revisão do plano contra o checkout, 2026-11-10
+
+Conferidos o Dockerfile, o renderer de deployment, os registros de tools,
+`execution.ts`, `managed.ts` e `update-ledger.ts`. O ledger continua isolado e
+limitado a `awaiting-barrier`; a recuperação v1 permanece conservadora. O plano
+agora distingue a prova do executável candidato antes do corte da confirmação
+do backend instalado durante P7, eliminando a dependência circular entre P5 e
+P7. Também distingue o estado atual dos registros históricos de P1–P4 e não
+trata a remoção dos runners no checkout como qualificação operacional da troca.
+Revisão apenas documental: nenhuma inspeção live, teste de runtime ou mutação
+do deployment foi executada nesta revisão.
+
+### P5/P6 — prova do backend candidato e mapa de admissão, 2026-11-10
+
+Bill autorizou executar P5, P6 e P7 em ordem conveniente. Para a parte pré-corte
+de P5, `/tmp/positronic-p5-real-fixture.py` (SHA-256
+`c5990d6f509fcb11d78c407c710669684b81c8d191f39a19c0658d994cd3d337`)
+extraiu da candidata `sha256:8c3bd15a7df000044d14fafb99d63f6136bc82692e19a53bf0cedac9448e213e`
+o executor compilado SHA-256
+`118a8a94415471238deb7b5b07c41384b1614cb8ec3ffff76bf13d27c699c20d`.
+Em HOME, repositório Git, policy, socket e state privados descartáveis, ele
+executou builds pelo Engine real, com Buildx, Trivy 0.76.1 e recibos reais:
+`AGENTS.md` rastreado e excluído produziu `dirty=false`; alteração e deleção
+de input rastreado produziram `dirty=true`. Os três jobs concluíram com scan e
+SBOM, sem findings na imagem de fixture `FROM scratch`. Os recibos, hashes de
+scan/SBOM e resumo estão em `/tmp/positronic-p5-real-ac6ukufy/`; esse diretório
+temporário não é evidência permanente de release. As três tags exclusivas foram
+removidas após a prova. Uma primeira execução detectou os valores esperados,
+mas seu Dockerfile copiava o arquivo deletado e o terceiro build falhou; as
+tags próprias dessa tentativa também foram removidas. A repetição corrigiu o
+Dockerfile e passou os três casos. Nenhum pin ou estado operacional foi mudado.
+O resultado qualifica somente o executável identificado; não prova o executor
+instalado nem substitui scan e disposição de risco da imagem final do agente.
+
+A análise inicial de P6 confirmou duas famílias de ingresso: `SessionV2.prompt`
+admite a entrada durável e chama `SessionExecution.wake`, enquanto as rotas
+legadas usam `SessionPrompt.prompt` e `promptAsync`; o dispatcher de schedules
+usa `promptIfIdle` e também `loop` para entrega já registrada. Shell, comandos,
+retomadas e demais ingressos precisam ser mapeados igualmente. A barreira deve
+coordenar ambas as famílias e seus runners, não apenas consultar `active` do
+coordenador V2, que é uma fotografia process-local. Ledger host e barreira de
+sessão ainda não estão integrados; não há controlador nem rollback testado.
+P6/C11 continua aberta e P7 não foi executada. Antes do corte continuam
+necessários os demais checks pré-corte, a análise de risco do artefato final e
+uma nova baseline de trabalho ativo; confirmação `dirty` no backend instalado
+permanece parte de P7.
+
+### P6 — mapa adicional dos pontos de admissão, 2026-11-10
+
+O rastreamento no checkout identificou pontos que precisam compartilhar a
+barreira antes de qualquer troca: `SessionV2.prompt` persiste via
+`SessionInput.admit` e depois faz `wake`; `resume` inicia execução diretamente.
+No caminho legado, `SessionPrompt.prompt` grava a mensagem antes de chamar
+`loop`; `promptIfIdle`, `loop` e `shell` usam entradas distintas de
+`SessionRunState`. A rota de resumo cria a compactação antes de `loop` e a
+rota `promptAsync` devolve resposta enquanto o prompt roda em background.
+Comandos, subtarefas, GitHub handler, schedules e heartbeat também alcançam
+esses caminhos. Schedule pode retomar uma mensagem já registrada por `loop`;
+heartbeat reivindica um run antes de `promptIfIdle` e executa tarefas dentro
+do callback de admissão. Uma barreira apenas em HTTP ou no conjunto `active`
+V2 deixaria janelas sem proteção; a integração deve preservar o tratamento dos
+claims e a recuperação dos inputs já persistidos.
+
+Em `packages/positronic-mcp-docker`, `bun test test/update-ledger.test.ts
+test/maintenance.test.ts` passou com Bun 1.4.4: 12 testes, zero falhas. Isso
+revalida somente os contratos existentes do ledger isolado e da manutenção;
+não demonstra barreira, controlador, rollout ou rollback. Não houve alteração
+de código, imagem ou deployment nesta verificação; P6 e P7 continuam abertas.
+
+### P6 — transições duráveis do ledger, 2026-11-10 (parcial)
+
+O ledger isolado passou a registrar transições condicionais sob o lock de
+deployment, manter o histórico de pedidos terminais e permitir um novo pedido
+após cancelamento, sucesso ou rollback registrado. Pedidos com resultado
+ambíguo permanecem ativos e bloqueiam novos pedidos. O mesmo ID e parâmetros
+reconcilia o registro anterior; uma transição repetida retorna o estado já
+gravado, enquanto concorrência ou mudança de estado incompatível falha.
+Leitura de ledger antigo em `awaiting-barrier` foi preservada. A escrita segue
+atômica, com sync do arquivo e diretório; nenhum efeito de deployment é exposto.
+
+Os testes cobrem retry, reinício da leitura, histórico, concorrência e bloqueio
+para recuperação manual. A mudança ainda **não** integra barreira, transporte,
+controlador nem prova de efeitos, e não qualifica P6/C11 nem permite P7. O
+catálogo de fontes foi regenerado e a ADR 0055 atualizada para explicitar esse
+limite. A candidata identificada em P5 não inclui esta alteração; qualquer
+artefato final deverá ser construído e qualificado conforme seus inputs.
+
+### P5 — prova do executável host atualmente instalado, 2026-11-10
+
+O executável apontado pela unit `positronic-docker-executor.service` tem
+SHA-256 `34e5d41ddc0b947edb1e3378e6e32d8bb8ef350edf8e0b7eb5aa33fc9e5d7b84`.
+Foi executado esse mesmo arquivo em processo separado, com HOME, policy,
+socket, repositório e state descartáveis, pelo Engine real
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`. A fixture
+`/tmp/positronic-p5-installed-fixture.py` tem SHA-256
+`764b0b8dac4cfba96b4b649b00dcd3c804e6474de8998fabac051023eac2627e`.
+Não foi submetido trabalho ao serviço de produção nem modificado seu estado.
+
+Os três jobs reais concluíram com sucesso, porém seus recibos registraram
+`dirty=true` em todos os casos: arquivo `AGENTS.md` rastreado e excluído
+**falhou** (esperado `false`), input rastreado alterado passou (esperado
+`true`) e input rastreado deletado passou (esperado `true`). Resumo e recibos
+estão em `/tmp/positronic-p5-real-u906tpbo/`; as três tags exclusivas foram
+removidas e sua ausência foi confirmada. A unit permaneceu ativa com o mesmo
+MainPID 3456. A primeira tentativa, no sandbox, falhou ao criar socket Unix
+com `EPERM`; a prova concluída foi executada fora do sandbox com autorização.
+
+Este resultado identifica uma regressão no backend atual e não é confirmação
+após troca. O executável candidato anteriormente qualificado é outro artefato;
+instalá-lo seria uma mudança operacional, ainda condicionada ao protocolo e
+provas P6 e ao corte P7 deste plano. A caixa de confirmação pós-troca da P5
+permanece aberta até repetir os três casos no backend efetivamente instalado
+depois desse corte.
+
+### P5 — correção instalada e confirmação dos recibos, 2026-11-10
+
+Bill solicitou corrigir a falha e concluir P5. A correção de comparação de
+snapshot já estava na fonte desde `a644307fc2`; foi instalado na unit host o
+executável candidato já qualificado em fixture, SHA-256
+`118a8a94415471238deb7b5b07c41384b1614cb8ec3ffff76bf13d27c699c20d`.
+O servidor/agente permanece na imagem anterior; esta atualização pontual do
+executor não é o corte P7. Backup privado do executável anterior:
+`/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/backups/executor-before-p5-20261110T170711Z`.
+
+Antes da troca, health estava normal, sem sessões V2 ou legadas ativas e sem
+jobs de manutenção ou VCS em andamento. `bun test test/executor.test.ts
+test/vcs.test.ts test/maintenance.test.ts` passou: 31 testes. A primeira
+tentativa reiniciou o executor, e systemd também parou a stack por dependência.
+Um erro na checagem de `is-active` do script acionou restauração do binário
+anterior mas impediu reinício automático da stack; a unit foi iniciada e
+verificada manualmente. O script foi corrigido e a segunda tentativa concluiu.
+
+Após a troca, o processo filho efetivo da unit foi identificado via `/proc` e
+seu hash coincide com o arquivo instalado. As operações somente de leitura
+`capabilities` e `vcs-capabilities` responderam pela ponte de produção. Health
+passou, as duas units ficaram ativas e os seis MCPs habilitados foram reportados
+prontos pelo bootcheck. Sessões e jobs continuaram sem atividade pendente.
+
+O arquivo instalado foi executado em processo separado com HOME, policy,
+socket, repositório e state descartáveis; não se alterou a policy do serviço
+de produção para acomodar a fixture. Os três builds no Engine real retornaram
+`succeeded` com recibos: exclusão `dirty=false`, alteração `dirty=true`,
+deleção `dirty=true`. O resumo e os recibos estão em
+`/tmp/positronic-p5-real-mg2ge341/`; tags exclusivas foram removidas e sua
+ausência confirmada. Portanto a prova cobre o mesmo binário que atende a unit,
+embora os três jobs tenham usado uma instância isolada, não o socket de produção.
+P5 fica concluída nessa identidade. Se P7 substituir o backend, repetir a prova
+afetada no artefato instalado naquele corte; P6 e P7 continuam abertas.

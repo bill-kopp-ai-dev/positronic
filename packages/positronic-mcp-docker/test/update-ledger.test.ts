@@ -57,3 +57,60 @@ test("separate processes contend and a lost response is recovered from disk", as
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test("transitions are durable, conditional and retain completed request history", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-update-states-"))
+  try {
+    const store = new UpdateLedger.Store(directory)
+    await store.submit(request)
+    await expect(store.transition(request.id, "awaiting-barrier", "switching")).rejects.toBeInstanceOf(UpdateLedger.Conflict)
+    await store.transition(request.id, "awaiting-barrier", "admitted")
+    const releasing = await store.transition(request.id, "admitted", "releasing")
+    expect(await new UpdateLedger.Store(directory).transition(request.id, "admitted", "releasing")).toEqual(releasing)
+    await expect(store.transition(request.id, "awaiting-barrier", "cancelled")).rejects.toBeInstanceOf(UpdateLedger.Conflict)
+    await store.transition(request.id, "releasing", "drained")
+    await store.transition(request.id, "drained", "switching")
+    await store.transition(request.id, "switching", "rolling-back")
+    const rolledBack = await store.transition(request.id, "rolling-back", "rolled-back")
+    expect(await new UpdateLedger.Store(directory).status(request.id)).toEqual(rolledBack)
+    await store.submit({ ...request, id: "request-2" })
+    expect(await store.submit(request)).toEqual(rolledBack)
+    await expect(store.submit({ ...request, id: "request-3" })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("ambiguous recovery keeps the deployment locked", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-update-ambiguous-"))
+  try {
+    const store = new UpdateLedger.Store(directory)
+    await store.submit(request)
+    await store.transition(request.id, "awaiting-barrier", "admitted")
+    await store.transition(request.id, "admitted", "releasing")
+    await store.transition(request.id, "releasing", "needs-manual-recovery")
+    await expect(new UpdateLedger.Store(directory).submit({ ...request, id: "request-2" })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
+    await expect(store.transition(request.id, "needs-manual-recovery", "cancelled")).rejects.toBeInstanceOf(UpdateLedger.Conflict)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("competing transitions cannot both advance the same request", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-update-race-"))
+  try {
+    const store = new UpdateLedger.Store(directory)
+    await store.submit(request)
+    await store.transition(request.id, "awaiting-barrier", "admitted")
+    await store.transition(request.id, "admitted", "releasing")
+    const results = await Promise.allSettled([
+      store.transition(request.id, "releasing", "drained"),
+      new UpdateLedger.Store(directory).transition(request.id, "releasing", "cancelled"),
+    ])
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1)
+    expect(["drained", "cancelled"]).toContain((await store.status(request.id))?.state ?? "missing")
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})

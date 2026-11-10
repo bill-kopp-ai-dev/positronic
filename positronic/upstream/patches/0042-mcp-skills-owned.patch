@@ -9656,10 +9656,10 @@ index 0000000000000000000000000000000000000000..5aa9fcd4544dfea80b6c2c062f5032b2
 +export * from "./schema"
 diff --git c/packages/positronic-mcp-docker/src/update-ledger.ts i/packages/positronic-mcp-docker/src/update-ledger.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..db0f48292f7e86d4105fd751a18d0dd5301d71e2
+index 0000000000000000000000000000000000000000..9db6168f56099c3a16b23e403bca8276a3f4fae3
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-ledger.ts
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,150 @@
 +export * as UpdateLedger from "./update-ledger"
 +
 +import { constants } from "node:fs"
@@ -9681,8 +9681,28 @@ index 0000000000000000000000000000000000000000..db0f48292f7e86d4105fd751a18d0dd5
 +})
 +export type Request = typeof Request.Type
 +
-+// No deployment effects are exposed until session admission and drain are integrated.
-+const Entry = Schema.Struct({ request: Request, state: Schema.Literal("awaiting-barrier"), createdAt: Schema.Number })
++const State = Schema.Literals([
++  "awaiting-barrier", "admitted", "releasing", "drained", "switching", "verifying",
++  "rolling-back", "succeeded", "rolled-back", "cancelled", "needs-manual-recovery",
++])
++type State = typeof State.Type
++const terminal = new Set<State>(["succeeded", "rolled-back", "cancelled"])
++const transitions: Record<State, ReadonlyArray<State>> = {
++  "awaiting-barrier": ["admitted", "cancelled"],
++  admitted: ["releasing", "cancelled"],
++  releasing: ["drained", "cancelled", "needs-manual-recovery"],
++  drained: ["switching", "cancelled", "needs-manual-recovery"],
++  switching: ["verifying", "rolling-back", "needs-manual-recovery"],
++  verifying: ["succeeded", "rolling-back", "needs-manual-recovery"],
++  "rolling-back": ["rolled-back", "needs-manual-recovery"],
++  "needs-manual-recovery": [],
++  succeeded: [],
++  "rolled-back": [],
++  cancelled: [],
++}
++
++// Recording a transition does not perform or establish the safety of deployment effects.
++const Entry = Schema.Struct({ request: Request, state: State, createdAt: Schema.Number })
 +const Ledger = Schema.Struct({ version: Schema.Literal(1), active: Schema.optional(ID), entries: Schema.Array(Entry) })
 +type Ledger = typeof Ledger.Type
 +
@@ -9711,6 +9731,26 @@ index 0000000000000000000000000000000000000000..db0f48292f7e86d4105fd751a18d0dd5
 +    return this.withLock(async (ledger) => ledger.entries.find((entry) => entry.request.id === valid))
 +  }
 +
++  async transition(id: string, from: State, to: State) {
++    const valid = Schema.decodeUnknownSync(ID)(id)
++    const expected = Schema.decodeUnknownSync(State)(from)
++    const next = Schema.decodeUnknownSync(State)(to)
++    if (!transitions[expected].includes(next)) throw new Conflict("invalid update transition")
++    return this.withLock(async (ledger) => {
++      const entry = ledger.entries.find((item) => item.request.id === valid)
++      if (!entry) throw new Conflict("update request not found")
++      if (entry.state === next) return entry
++      if (entry.state !== expected || ledger.active !== valid) throw new Conflict("update state changed")
++      const updated = { ...entry, state: next }
++      await this.write({
++        version: 1,
++        active: terminal.has(next) ? undefined : valid,
++        entries: ledger.entries.map((item) => item.request.id === valid ? updated : item),
++      })
++      return updated
++    })
++  }
++
 +  private async withLock<T>(run: (ledger: Ledger) => Promise<T>) {
 +    await mkdir(this.directory, { recursive: true, mode: 0o700 })
 +    const info = await lstat(this.directory)
@@ -9736,10 +9776,9 @@ index 0000000000000000000000000000000000000000..db0f48292f7e86d4105fd751a18d0dd5
 +        }
 +      })()
 +      const ledger = data === undefined ? { version: 1 as const, entries: [] } : Schema.decodeUnknownSync(Ledger)(JSON.parse(data))
-+      if (
-+        (ledger.entries.length === 0 && ledger.active !== undefined) ||
-+        (ledger.entries.length !== 0 && (ledger.entries.length !== 1 || ledger.active !== ledger.entries[0]?.request.id))
-+      )
++      const pending = ledger.entries.filter((entry) => !terminal.has(entry.state))
++      if (new Set(ledger.entries.map((entry) => entry.request.id)).size !== ledger.entries.length ||
++        pending.length > 1 || pending[0]?.request.id !== ledger.active)
 +        throw new Error("invalid update ledger active request")
 +      return await run(ledger)
 +    } finally {
@@ -15338,10 +15377,10 @@ index 0000000000000000000000000000000000000000..c3ce92cc88c4d08279a6f85ff8b114dc
 +})
 diff --git c/packages/positronic-mcp-docker/test/update-ledger.test.ts i/packages/positronic-mcp-docker/test/update-ledger.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5dabf7506432cc286c4d50443b7c40a811de69d9
+index 0000000000000000000000000000000000000000..15767bc655d4ef229ff0ea94c462d8b3f1f34f7e
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-ledger.test.ts
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,116 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -15397,6 +15436,63 @@ index 0000000000000000000000000000000000000000..5dabf7506432cc286c4d50443b7c40a8
 +    const recovered = await new UpdateLedger.Store(directory).submit({ ...request, id: winner })
 +    expect(await new UpdateLedger.Store(directory).status(winner)).toEqual(recovered)
 +    expect(recovered.state).toBe("awaiting-barrier")
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("transitions are durable, conditional and retain completed request history", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-update-states-"))
++  try {
++    const store = new UpdateLedger.Store(directory)
++    await store.submit(request)
++    await expect(store.transition(request.id, "awaiting-barrier", "switching")).rejects.toBeInstanceOf(UpdateLedger.Conflict)
++    await store.transition(request.id, "awaiting-barrier", "admitted")
++    const releasing = await store.transition(request.id, "admitted", "releasing")
++    expect(await new UpdateLedger.Store(directory).transition(request.id, "admitted", "releasing")).toEqual(releasing)
++    await expect(store.transition(request.id, "awaiting-barrier", "cancelled")).rejects.toBeInstanceOf(UpdateLedger.Conflict)
++    await store.transition(request.id, "releasing", "drained")
++    await store.transition(request.id, "drained", "switching")
++    await store.transition(request.id, "switching", "rolling-back")
++    const rolledBack = await store.transition(request.id, "rolling-back", "rolled-back")
++    expect(await new UpdateLedger.Store(directory).status(request.id)).toEqual(rolledBack)
++    await store.submit({ ...request, id: "request-2" })
++    expect(await store.submit(request)).toEqual(rolledBack)
++    await expect(store.submit({ ...request, id: "request-3" })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("ambiguous recovery keeps the deployment locked", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-update-ambiguous-"))
++  try {
++    const store = new UpdateLedger.Store(directory)
++    await store.submit(request)
++    await store.transition(request.id, "awaiting-barrier", "admitted")
++    await store.transition(request.id, "admitted", "releasing")
++    await store.transition(request.id, "releasing", "needs-manual-recovery")
++    await expect(new UpdateLedger.Store(directory).submit({ ...request, id: "request-2" })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
++    await expect(store.transition(request.id, "needs-manual-recovery", "cancelled")).rejects.toBeInstanceOf(UpdateLedger.Conflict)
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("competing transitions cannot both advance the same request", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-update-race-"))
++  try {
++    const store = new UpdateLedger.Store(directory)
++    await store.submit(request)
++    await store.transition(request.id, "awaiting-barrier", "admitted")
++    await store.transition(request.id, "admitted", "releasing")
++    const results = await Promise.allSettled([
++      store.transition(request.id, "releasing", "drained"),
++      new UpdateLedger.Store(directory).transition(request.id, "releasing", "cancelled"),
++    ])
++    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
++    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1)
++    expect(["drained", "cancelled"]).toContain((await store.status(request.id))?.state ?? "missing")
 +  } finally {
 +    await rm(directory, { recursive: true, force: true })
 +  }

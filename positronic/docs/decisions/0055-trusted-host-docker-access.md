@@ -143,6 +143,12 @@ Buildx/Compose, bind mounts, rede, harnesses Notes/Weather, continuidade MCP,
 recuperação, atualização e rollback. Issues permanecem abertas até suas provas;
 aprovação da arquitetura não é evidência de implantação.
 
+O ledger de atualização registra transições condicionais duráveis e conserva
+pedidos concluídos para reconciliação de retries. Estados ambíguos mantêm a
+exclusão para novas atualizações. O ledger, isoladamente, não comprova a
+barreira de sessões nem autoriza efeitos de implantação; esses contratos exigem
+integração e provas próprias conforme o plano.
+
 ## Referências
 
 - [Acesso ao socket e transportes Docker](https://docs.docker.com/engine/security/protect-access/)
