@@ -2,8 +2,9 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Planejado; decisão arquitetural aceita; implementação e implantação não iniciadas |
+| Status | Em execução: P0 concluída, P1 concluída para candidata de trabalho e P2 parcial; corte no deployment real pendente |
 | Data | 2026-11-09 |
+| Última atualização | 2026-11-10 |
 | Owner e decisor | Bill Kopp |
 | Decisão vigente | [ADR 0055](../decisions/0055-trusted-host-docker-access.md) |
 | Fase | Runtime OCI/operação F5.0 e integração MCP F6.0, sem depender da App Store |
@@ -21,10 +22,11 @@ de harnesses, promoção gerenciada, diagnóstico, atualização e rollback.
 Bill aceitou expressamente o Positronic como administrador confiável do Docker
 do host, incluindo as consequências do acesso a um Engine rootful. Essa decisão
 não exige nova aceitação por pacote, comando ordinário ou etapa. A solicitação
-atual autoriza criar o plano, atualizar decisões/documentação relacionada e
-fazer commit/push em `main`. Não solicita executar o refactor ou instalar uma
-release nesta rodada. Uma futura instrução de execução definirá seu escopo
-operacional, reutilizando a decisão arquitetural já tomada.
+inicial autorizou criar o plano, atualizar decisões/documentação relacionada e
+fazer commit/push em `main`. Posteriormente, Bill autorizou a execução de P0,
+P1 e P2, e solicitou o registro e commit das alterações realizadas. O escopo
+atual de P2 é a preparação e prova em fixture; o corte no deployment real
+permanece nas etapas posteriores, reutilizando a decisão arquitetural já tomada.
 
 A ADR 0055 substitui a exclusividade do executor Docker na ADR 0054, a proibição
 de socket no Compose da ADR 0046 e os trechos conflitantes de F5.0/F6.0 e das
@@ -207,7 +209,7 @@ Implementar código de etapas independentes não dispensa essa ordem de provas.
 **Saída:** baseline e decisões técnicas concretas neste plano. Não reabrir a
 aceitação de confiança; levar a Bill apenas nova mudança material de escopo.
 
-### P1 — Imagem com ferramentas Docker
+### P1 — Imagem com ferramentas Docker.
 
 - [x] Alterar Dockerfile/build inputs para incluir CLI, Buildx e Compose fixados;
   manter o Bun pinado pelo build OCI, sem adotar pin nativo por analogia.
@@ -223,12 +225,16 @@ corte no deployment real; `docker --version`, `buildx version` e `compose versio
 
 - [ ] Atualizar Compose/deployment autoritativo e launcher para socket/GID,
   endpoint, paths compartilhados e área temporária; parametrizar sem duplicação.
-- [ ] Validar socket como socket existente; impedir criação acidental de diretório
+  Candidato versionado e renderização do Compose real preparados; integração
+  autoritativa de boot/attach ainda pendente, conforme §9/P2.
+- [x] Validar socket como socket existente; impedir criação acidental de diretório
   por bind source ausente. Provar erro de permissão sem chmod amplo.
-- [ ] Provar build, run, inspect, logs, exec, stop, remoção seletiva, rede, volume,
+- [x] Provar build, run, inspect, logs, exec, stop, remoção seletiva, rede, volume,
   Buildx com base local e Compose em projeto de fixture isolado.
 - [ ] Provar escrita/leitura da fixture nos dois namespaces e teste HTTP/stdin;
   verificar rootfs, UID/GID e comportamento de recriação do socket/daemon.
+  Leitura/escrita, HTTP/stdin, rootfs, UID/GID e recriação do agente comprovados;
+  troca de socket simulada, restart real do daemon em ambiente isolado pendente.
 
 **Saída:** acesso completo funcional e infraestrutura de testes correta. Todos os
 recursos de fixture recebem identidade exclusiva e cleanup verifica o Engine.
@@ -404,6 +410,52 @@ cleanup global para "destravar". Preservar release anterior até provar o corte
 final e seu rollback; desativar ponte não apaga dados/recibos/credenciais.
 
 ## 9. Registro de execução
+
+### P2 — fixture e renderização, 2026-11-10 (em andamento)
+
+A instrução de Bill autoriza a execução da P2; nenhum corte foi solicitado nesta
+etapa. `positronic/scripts/positronic-docker-access.py` renderiza uma cópia privada
+JSON do Compose efetivo: preserva os serviços existentes, acrescenta somente ao
+agente socket existente (bind sem criação da origem), GID suplementar, endpoint
+único e diretório temporário privado no mesmo path. Rejeita contexto/endpoint
+conflitante, origem ausente ou não socket e diretório não privado. O launcher
+valida socket, GID, device/inode e path antes de invocar Compose; em mudança,
+exige renderizar novamente e recriar o agente. O arquivo é criado com modo 0600.
+Este é um **candidato versionado**, ainda não integrado à unit/launcher instalados;
+o wrapper não monitora continuamente um container já iniciado. Após reinício do
+daemon que substitua o socket, a operação suportada exige nova renderização e
+recriação; não presumir que bind antigo acompanha novo inode.
+
+`python3 positronic/tests/docker-access-fixture.py`, exit 0, usou imagem P1
+`sha256:da929c5fdbe1bb9c7096b09e645c370c6d2213ca183736c21b884f706a69ff20`,
+Engine `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, builder `default` driver Docker,
+UID/GID do operador, rootfs read-only e GID suplementar do socket. Projeto
+exclusivo `positronic-p2-ad0db1b4088e`: CLI no agente executou Buildx com base
+local por tag resolvida ao image ID acima, run, inspect, logs, exec, stop e
+remoção seletiva; Compose interno, rede DNS de fixture, volume, HTTP, stdin,
+binds e leitura/escrita entre namespaces funcionaram. `up --force-recreate`
+produziu nova instância com acesso ao mesmo Engine. HOME da fixture precisa ser
+gravável para estado local do Buildx; foi usado diretório privado compartilhado.
+A execução sem grupo recebeu `permission denied` sem chmod do socket. Origens
+inexistente e arquivo regular, conflito de contexto e troca de inode de socket
+Unix descartável foram recusados. Após confirmar Engine, cleanup removeu somente
+os recursos exclusivos/rotulados da fixture e verificou ausência de recursos
+rotulados. O Compose real foi renderizado em diretório temporário e validado com
+`docker compose config --quiet`, sem aplicá-lo. `git diff --check` passou.
+
+**Pendências:** integrar o launcher versionado ao mecanismo autoritativo de boot e
+attach durante a transição, coordenado com P3/P6; provar que gestor e CLI usam o
+mesmo Engine depois da migração, e exercitar restart real do daemon/socket em
+ambiente isolado equivalente. A substituição simulada prova a recusa do launcher,
+não o comportamento completo do daemon real. C2–C6 têm evidência parcial de
+fixture, não aceite do deployment final. Nenhum serviço real, HOME, bridge ou
+socket foi alterado; não iniciar a stack candidata com HOME real antes de P3.
+
+Bill solicitou atualizar este documento e commitar o conjunto de alterações da
+P2. Este registro mantém a etapa parcial: os checks de fixture já aprovados são
+reutilizados, pois scripts e inputs não mudaram desde a execução acima. O commit
+inclui este plano, o launcher candidato e a fixture; não inclui instalação ou
+publicação remota.
 
 ### P1 — candidata de trabalho, 2026-11-10
 
@@ -632,7 +684,8 @@ host atual; a troca segue a ordem P1/P2 → P3 → P4 → P5/P6 → P7/P8.
 | Revisão do plano | Concluída | Incluídos locks entre namespaces, drain da sessão solicitante, qualificação do artefato final e retirada planejada de `image_build`/`image_remove` com preservação dos contratos remanescentes. Nenhuma mudança de runtime ou implantação. |
 | P0 | Concluída | Baseline e desenho acima; fotografia de leitura, sem alterações operacionais. Pendências e provas de implementação permanecem nas etapas seguintes. |
 | P1 | Concluída para candidata de trabalho | Imagem, ferramentas, smoke e scan acima; findings HIGH exigem tratamento/decisão antes de implantação. |
-| P2–P8 | Não iniciadas | Implementação, fixtures, build, instalação e provas aguardam execução |
+| P2 | Em andamento | Renderizador/launcher candidato e fixture acima; integração autoritativa, gestor e restart real isolado pendentes. |
+| P3–P8 | Não iniciadas | Implementação, fixtures, build, instalação e provas aguardam execução |
 
 Verificação documental desta rodada: links locais da nova ADR e deste plano,
 presença das etapas P0–P8 e critérios C1–C13 conferidos; `git diff --check` passou.
