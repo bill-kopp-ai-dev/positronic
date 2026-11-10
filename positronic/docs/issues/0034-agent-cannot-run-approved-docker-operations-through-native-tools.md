@@ -1,5 +1,14 @@
 # Issue 0034 — O agente não consegue executar operações Docker aprovadas pelas tools nativas
 
+> **Nova decisão arquitetural — 2026-11-09:** Bill aceitou o agente OCI como
+> administrador confiável do Docker do host. A [ADR 0055](../decisions/0055-trusted-host-docker-access.md)
+> e o [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
+> substituem a proibição de CLI/socket/argv Docker geral e a solução exclusivamente
+> tipada descritas abaixo. Conformance será executável pela via direta; atualizar
+> serviços host ainda exige mecanismo independente de rollout/rollback. Os
+> critérios funcionais permanecem, com conciliação em P5/P6/P8 do novo plano.
+> Issue aberta; decisão aceita não comprova harness, atualização ou implantação.
+
 | Campo | Valor |
 | --- | --- |
 | Status | **Aberta** — lacuna operacional confirmada; capacidade nativa necessária ainda não implementada |

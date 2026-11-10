@@ -1,5 +1,13 @@
 # ADR 0053 — VPS dedicada e política executável de MCPs
 
+> **Complemento de 2026-11-09:** a [ADR 0055](./0055-trusted-host-docker-access.md)
+> aplica explicitamente o modelo de administrador confiável ao agente OCI no
+> host Linux local, com CLI e socket do Engine. Não autoriza provisionar VPS.
+> Os gates abaixo continuam regendo operações gerenciadas; não são isolamento
+> contra administração direta pelo agente. Não conceder socket aos MCPs por
+> consequência. Implementação e implantação seguem o
+> [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
+
 - **Status:** Accepted para implementação
 - **Data:** 2026-11-02
 - **Decisor:** Bill Kopp, conforme D-S2-01/02/04/05 do [plano Stage-2](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#9-decisões-de-escopo-e-implementação--revisões-50–52-2026-11-02)

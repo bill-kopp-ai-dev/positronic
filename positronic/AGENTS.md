@@ -13,6 +13,15 @@ A tese central:
 
 ## Decisões vigentes (leia antes de implementar)
 
+O desenho alvo de acesso Docker é a [ADR 0055](./docs/decisions/0055-trusted-host-docker-access.md):
+Bill aceitou o agente OCI como administrador confiável do Engine do host, com
+CLI/Buildx/Compose e socket Unix direto. Ela substitui restrições conflitantes
+da ADR 0054 e dos planos F5/F6; a implantação atual ainda usa a ponte. Ler o
+[plano de refatoração](./docs/plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
+antes de implementar este ciclo. Acesso geral não transfere o socket aos MCPs
+nem autoriza editar registros privados do gestor. Preservar VCS host, ownership,
+secrets e dados; adaptar identidade/recovery a namespaces OCI antes do corte.
+
 | # | Decisão | Implicação prática |
 |---|---|---|
 | [ADR 0001](./docs/decisions/0001-fork-strategy.md) | Cherry-pick modular + rebase opcional | Não criar cadência fixa de sync; usar `positronic/scripts/positronic-sync-upstream.sh` sob demanda |

@@ -2,6 +2,7 @@
 
 | Plano | Status | Fase |
 |---|---|---|
+| [Acesso administrativo ao Docker do host](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) | planejado; ADR 0055 aceita em 2026-11-09; implementação/implantação não iniciadas | CLI/Buildx/Compose e socket direto, ownership OCI, conformance, redução da ponte e atualização com rollback |
 | [Issue 0033 — referências de imagens construídas](./POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md) | concluído em 2026-11-09; P0–P6, implantação OCI e prova offline Notes concluídas | Nome reservado, manifesto verificado, consumo por builds seguintes, diagnóstico de bases locais e remoção seletiva |
 | [Issue 0032 — diagnóstico do executor host](./POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) | concluído; evidência Notes conciliada em 2026-11-09 no plano 0033 | Diagnóstico de builds e VCS, receita efetiva e administração de policy pelo agente |
 | [Remediação das issues 0026–0028](./closed/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md) | concluído e arquivado em 2026-11-08; 0026, 0027 e 0028 resolvidas; incidente da prova registrado e projeção retraída | Journal: qualidade/proveniência e erros; manutenção de imagens pelo agente OCI |

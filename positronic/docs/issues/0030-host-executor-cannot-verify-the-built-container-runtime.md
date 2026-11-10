@@ -1,8 +1,17 @@
 # Issue 0030 — O executor host não executa a verificação de runtime da imagem construída
 
+> **Revisão de caminho — 2026-11-09:** Bill aceitou acesso administrativo direto
+> ao Docker do host pela [ADR 0055](../decisions/0055-trusted-host-docker-access.md).
+> O [novo plano](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) substitui
+> a exigência abaixo de recipe/argv restrito como única solução. Harnesses
+> poderão rodar pelo shell com Docker CLI, vinculando evidência à imagem exata;
+> critérios de runtime, diagnóstico e qualificação permanecem. A issue continua
+> aberta até as provas P5 e a conciliação de critérios em P8. Nenhuma execução
+> ou mudança de pin foi realizada por esta revisão documental.
+
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — proposta registrada; decisão de caminho pendente de Bill |
+| Status | **Aberta** — caminho direto aceito pela ADR 0055; implementação e provas de runtime pendentes |
 | Severidade | **Média** — o ciclo de manutenção fecha com build, scan e SBOM, mas sem evidência de que a imagem construída funciona como container; o passo de smoke previsto no runbook continua manual |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-06, durante o levantamento de cobertura da candidata Weather 0.10.0 |

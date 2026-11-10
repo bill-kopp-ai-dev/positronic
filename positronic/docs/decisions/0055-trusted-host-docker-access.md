@@ -1,0 +1,153 @@
+# ADR 0055 — Positronic OCI como administrador confiável do Docker do host
+
+- **Status:** Accepted para implementação; implantação ainda não realizada.
+- **Data:** 2026-11-09.
+- **Decisor:** Bill Kopp, único owner e decisor.
+- **Autorização:** Bill aceitou expressamente Docker CLI na imagem, acesso direto
+  pelo socket Unix e o agente como administrador confiável do Docker do host.
+  Solicitou plano detalhado, atualização dos ADRs e commit/push em `main`.
+- **Fase:** refatoração do runtime OCI e operação F5.0, com integração MCP de F6.0;
+  não depende de entregar App Store ou encerrar essas fases.
+- **Registro técnico:** [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
+- **Precedência:** substitui parcialmente a [ADR 0054](./0054-oci-mcp-executor.md),
+  a proibição de socket no Compose da [ADR 0046](./0046-mcp-execution-ownership.md)
+  e exigências equivalentes de executor Docker exclusivo nos planos F5.0/F6.0.
+  Complementa as ADRs [0004-ter](./0004-ter-mcp-local-broker.md) e
+  [0053](./0053-trusted-vps-mcp-policy.md).
+
+## Contexto
+
+O objetivo do produto inclui administrar Docker e expandir capacidades por MCPs
+conteinerizados. A ponte restrita implantada em novembro disponibiliza operações
+tipadas, mas cada operação ainda ausente exige alterar e implantar o executor.
+As issues 0028, 0030, 0032, 0033 e 0034 documentam as consequências: manutenção,
+diagnóstico, referências de imagem, harnesses e atualização dependem da cobertura
+da interface, mesmo quando o Engine está operacional.
+
+A ADR 0053 já tratava o ambiente como confiável. Bill confirmou que esse modelo
+também deve valer para o agente executado em Docker. Containerização é o meio
+de distribuição e execução; não é uma promessa de isolamento do host contra um
+agente com credencial administrativa do Engine.
+
+## Decisão
+
+### Cliente Docker completo e acesso direto
+
+Incorporar Docker CLI, Buildx e Compose à imagem OCI, com versões e procedência
+fixadas e compatibilidade qualificada. O cliente acessa o Engine existente do
+host por bind explícito do socket Unix. Não executar outro daemon dentro do
+agente, montar executáveis do host ou introduzir proxy que enumere comandos
+Docker aceitos como requisito para a operação geral.
+
+O deployment resolve uma configuração efetiva de endpoint e builder. CLI,
+gestor e ferramentas tipadas devem observar o mesmo Engine quando operam a
+mesma instalação. Configurações conflitantes falham com diagnóstico; não há
+fallback silencioso para outro contexto/daemon. Nenhuma troca implícita de
+store, driver ou builder é autorizada por esta decisão.
+
+Conservar UID/GID do operador e conceder ao processo o grupo suplementar
+necessário ao socket. Não exigir root no agente, `--privileged`, `chmod 0666`,
+`pid: host`, mount geral de `/` ou `/var/lib/docker`, nem listener TCP sem
+autenticação. O perfil rootful Linux existente é o alvo inicial; rootless,
+Docker Desktop e Engines remotos exigem qualificação própria.
+
+### Confiança e permissões
+
+Acesso administrativo ao Engine rootful permite obter poderes equivalentes a
+root no host. Esse risco foi explicitamente aceito por Bill. `cap_drop`, rootfs
+read-only, `no-new-privileges` e execução não-root continuam úteis para o
+processo, mas não restringem o que ele pode solicitar ao daemon. Socket montado
+read-only também não transforma a API em somente leitura.
+
+As permissões de sessão, políticas de tools, autorização de tarefas e proteção
+de secrets continuam aplicáveis às superfícies do produto. Não acrescentar uma
+nova confirmação por comando Docker ordinário. Acesso técnico não autoriza por
+si só prune global, destruição de dados, publicação ou mudanças não solicitadas.
+Grants tipados deixam de ser uma barreira contra a via administrativa direta;
+não prometer que restringem todo acesso ao Engine, aos mounts ou aos secrets.
+MCPs comuns não recebem o socket do Engine por consequência desta decisão.
+
+### Arquivos, rede e identidade
+
+Preservar paths absolutos aprovados dos projetos e estado entre host e agente.
+Provisionar área temporária compartilhada com path idêntico para fixtures que
+serão bind-mounted pelo daemon. `/tmp` privado do agente não é automaticamente
+uma fonte de mount no host. Preservar UID/GID, backups e HOME; não montar o HOME
+pessoal inteiro nem mudar seus donos recursivamente.
+
+Definir redes e endereços para testes: `localhost` do agente, do MCP e do host
+são distintos. Docker CLI disponível não comprova que harnesses, interpreters,
+credential helpers ou plugins adicionais estejam disponíveis.
+
+Recovery deve distinguir identidade do processo no host daquela em um namespace
+PID de container. Adaptar o registro de ownership antes de transferir o gestor
+para execução direta OCI; manter compatibilidade de leitura, labels, Engine ID,
+CID e preservação de donos vivos/ambíguos. Nunca interpretar PID do host por
+`/proc` do agente para concluir que o dono morreu. Não adotar nem remover
+containers Percival ou de outros deployments.
+
+### Gestor MCP e transição do executor
+
+`opencode serve` continua sendo a autoridade de sessões e inventário. `/mcp` e
+`positronic mcp server` continuam como caminho normal da configuração e promoção
+de MCPs. Instalações desativadas por padrão, scopes, revisões/CAS, pins, secrets
+por referência e gates de tools permanecem. O CLI atende tarefas Docker gerais
+e harnesses sem exigir nova recipe para cada combinação de argumentos.
+
+O gestor deve observar e diagnosticar divergências causadas por administração
+direta; não editar seus arquivos privados manualmente nem adotar containers por
+nome. Sucesso de CLI não promove pin, não prova conformance e não gera recibo
+tipado automaticamente. Evidência deve vincular imagem exata, harness e resultado.
+
+Manter inicialmente a ponte e os recibos existentes. Migrar as responsabilidades
+Docker para o caminho direto depois de qualificar lifecycle, recuperação e
+cancelamento. Não desativar a unit do executor enquanto houver consumidor ativo.
+Publicação VCS e credenciais host continuam sob o contrato existente; sua ponte
+pode permanecer após a retirada da mediação Docker. Evitar dois donos para a
+mesma execução e duas implementações novas do mesmo pipeline.
+
+### Atualização do próprio runtime
+
+O socket Docker não fornece diretamente `systemctl --user` do host. O mecanismo
+de atualização deve sobreviver à parada do agente, preservar release/configuração
+anterior e verificar saúde com rollback. Reusar a operação host-owned existente
+ou um helper de atualização de escopo estreito, sem shell host genérico e sem
+outro daemon de agente. Não improvisar acesso a systemd por container privilegiado
+ou mount do filesystem raiz. Detalhes e prova pertencem ao plano.
+
+## Consequências e alternativas
+
+Scripts Docker de projetos podem ser executados pelo shell do agente sem ampliar
+o protocolo do executor a cada tarefa. A confiabilidade ainda depende de paths,
+rede, dependências, identidade e lifecycle corretamente implementados.
+
+O Engine compartilhado permite interferência em outros produtos e remoção do
+próprio agente. Ownership e política do gestor são contratos operacionais, não
+isolamento contra esse administrador. VM/host dedicado pode limitar impacto,
+mas não é pré-requisito ou migração automática deste ciclo.
+
+Continuar ampliando apenas recipes foi rejeitado como solução geral. DinD não
+administra o Engine existente. SSH/TLS são transportes válidos para futura
+operação remota, sem reduzir por si só os poderes administrativos. Rootless
+muda permissões e ambiente e fica fora do corte inicial.
+
+## Implementação e verificação
+
+A decisão arquitetural está aceita; CLI/socket, nova recuperação e rollout ainda
+não estão implementados por este documento. Esta rodada autoriza documentação
+e publicação Git. Implementação/instalação serão executadas quando solicitadas,
+sem reabrir a decisão de confiança já aceita.
+
+O plano é o único registro de execução deste ciclo. Exige prova OCI real de CLI,
+Buildx/Compose, bind mounts, rede, harnesses Notes/Weather, continuidade MCP,
+recuperação, atualização e rollback. Issues permanecem abertas até suas provas;
+aprovação da arquitetura não é evidência de implantação.
+
+## Referências
+
+- [Acesso ao socket e transportes Docker](https://docs.docker.com/engine/security/protect-access/)
+- [Privilégios administrativos do grupo Docker](https://docs.docker.com/engine/install/linux-postinstall/)
+- [Bind mounts são resolvidos no host do daemon](https://docs.docker.com/engine/storage/bind-mounts/)
+- [Rootless](https://docs.docker.com/engine/security/rootless/)
+- [Issue 0034](../issues/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md)
+- [Migração anterior](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md)

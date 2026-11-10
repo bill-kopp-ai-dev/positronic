@@ -1,5 +1,13 @@
 # Imagem OCI local — F3.A
 
+> **Arquitetura alvo aceita em 2026-11-09:** a [ADR 0055](./decisions/0055-trusted-host-docker-access.md)
+> define Docker CLI/Buildx/Compose na imagem e socket Unix direto para o Engine
+> do host, com o agente como administrador confiável. Substitui restrições de
+> executor Docker exclusivo deste registro. O runtime implantado ainda usa a
+> ponte anterior; implementação, paths, ownership OCI, conformance e atualização
+> com rollback seguem o [novo plano](./plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
+> Não interpretar a decisão documental como CLI/socket já disponíveis.
+
 > Contrato da imagem OCI de referência e registro histórico F3.A/F4.0.
 > A implantação operacional local atual foi promovida em 2026-11-05 e está no
 > [plano de migração nativo→Docker](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).

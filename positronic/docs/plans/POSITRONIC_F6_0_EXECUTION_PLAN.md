@@ -1,5 +1,13 @@
 # Plano F6.0 — MCP App Store aberta (catálogo, executor, Native MCP Manager)
 
+> **Decisão de runtime de 2026-11-09:** a [ADR 0055](../decisions/0055-trusted-host-docker-access.md)
+> substitui a exigência de Trusted Docker executor exclusivo sem socket Engine
+> no agente, inclusive nos trechos F6.3 abaixo. O agente OCI é administrador
+> confiável do Docker do host; gestor, inventário, pins e gates de tools
+> permanecem. O [plano de refatoração](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
+> qualifica CLI/socket, ownership e migração antes da retirada da ponte Docker.
+> Essa entrega não depende da App Store, não encerra F6.0 e ainda não foi implantada.
+
 > Atualização de 2026-11-02: a remediação corrente e suas decisões/evidências
 > são mantidas no [Stage-2 S2-AP](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 > Docker Hub foi adiado; supervisor separado não bloqueia esta fase. Os aceites

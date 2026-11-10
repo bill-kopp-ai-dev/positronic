@@ -1,5 +1,15 @@
 # ADR 0054 — Executor MCP restrito para o agente OCI
 
+> **Revisão de 2026-11-09 — parcialmente substituída pela [ADR 0055](./0055-trusted-host-docker-access.md).**
+> Bill aceitou o agente OCI como administrador confiável do Docker do host, com
+> CLI/Buildx/Compose na imagem e socket Unix direto. Deixam de reger o desenho
+> alvo a exclusividade do executor para Docker e a proibição de CLI/socket/argv
+> Docker geral no agente. A ponte implantada e os resultados abaixo permanecem
+> históricos e operacionais até a migração qualificada; VCS host, recibos,
+> credenciais, CAS, identidade e proteção de dados continuam aplicáveis.
+> O [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
+> define a transição. Aceitação da decisão não significa implantação realizada.
+
 ## Elegibilidade por projeto registrado — 2026-11-06
 
 As policies do executor devem resolver grants VCS e de build a partir dos
@@ -13,7 +23,7 @@ e remoção continuam exigindo associação e ownership verificados. O contrato 
 a execução estão registrados no [plano de grants](../plans/closed/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md).
 
 - Data: 2026-11-05.
-- Status: Accepted para implementação e qualificação local.
+- Status: Accepted historicamente; parcialmente substituída pela ADR 0055 para acesso Docker e fronteira de confiança OCI.
 - Autorização: Bill solicitou executar a etapa 3 do plano de migração nativo/Docker.
 
 ## Contrato

@@ -1,5 +1,14 @@
 # Plano F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação
 
+> **Decisão de runtime de 2026-11-09:** a [ADR 0055](../decisions/0055-trusted-host-docker-access.md)
+> substitui as exigências deste plano de executor Docker exclusivo e ausência
+> de socket irrestrito no agente. Bill aceitou CLI/Buildx/Compose na imagem e
+> acesso administrativo ao Engine do host. A implementação segue o
+> [plano de refatoração](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md), sem
+> encerrar F5.0 ou autorizar instalação nesta rodada documental. Inventário MCP,
+> proteção de dados, VCS host e demais contratos não conflitantes permanecem;
+> a ponte atual só será retirada após migração qualificada dos consumidores.
+
 > Atualização de 2026-11-02: a remediação corrente e suas decisões/evidências
 > são mantidas no [Stage-2 S2-AP](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 > Docker Hub foi adiado; supervisor separado não bloqueia esta fase. Os aceites

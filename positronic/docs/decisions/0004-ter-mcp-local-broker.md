@@ -1,7 +1,16 @@
 # ADR 0004-ter — MCP gerenciado pelo Positronic com imagens locais
 
+> **Complemento de 2026-11-09 — [ADR 0055](./0055-trusted-host-docker-access.md):**
+> o agente OCI terá Docker CLI e acesso administrativo direto ao Engine do host.
+> `/mcp` e `positronic mcp server` conservam a autoridade da configuração desejada,
+> pins, revisões, scopes e gates de tools; o CLI atende operações Docker gerais
+> e harnesses. A execução direta não promove MCP nem autoriza editar os arquivos
+> privados do gestor. Detectar drift e adaptar ownership/recovery faz parte do
+> [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md),
+> ainda não implantado. Novas instalações continuam desativadas.
+
 - **Status:** Accepted (2026-10-01)
-- **Decisores:** operador e agente
+- **Decisor:** Bill Kopp; agentes prestam apoio técnico
 - **Substitui:** [ADR 0004-bis](./0004-bis-mcp-docker-catalog.md)
 - **Plano:** [Capability MCP](../plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md)
 

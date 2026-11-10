@@ -1,5 +1,14 @@
 # ADR 0046 — Ownership das execuções MCP e ponte nativa de boot
 
+> **Revisão de 2026-11-09:** a [ADR 0055](./0055-trusted-host-docker-access.md)
+> substitui a proibição de socket Docker no Compose pelo acesso administrativo
+> direto no agente OCI. Ownership por execução, CID/labels, preservação de dono
+> vivo/ambíguo e cleanup dirigido permanecem. A implementação de identidade e
+> recovery deve ser adaptada e provada para namespaces OCI antes da migração:
+> PID de host não pode ser validado pelo `/proc` privado do agente. A ponte
+> nativa abaixo é histórica; o estado implantado e o corte futuro são tratados
+> no [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
+
 - **Status:** Accepted para implementação; ativação no host após validação.
 - **Data:** 2026-10-20.
 - **Autorização:** operador pediu executar o plano da issue 0015 nesta sessão.
