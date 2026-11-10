@@ -1066,3 +1066,77 @@ e [Debian tracker krb5](https://security-tracker.debian.org/tracker/source-packa
 P6/C11 segue sem barreira, controlador, drain e rollback integrados. P7 não foi
 executada: sem esses gates, scan atualizado e baseline atual de sessões/jobs não
 há corte seguro. Nenhum estado operacional foi alterado.
+
+### P5–P7 — candidata limpa, scan atual e baseline live, 2026-11-10
+
+Em resposta ao pedido de continuar as etapas pendentes, foi construído o commit
+limpo `9d5383f82679125f891903ae4214dcf4736bdefd` com a snapshot Debian
+`20261110T000000Z`. A candidata não implantada tem versão
+`0.1.0-dev.9d5383f82679` e image ID
+`sha256:087e8b8abf7d2ca69c32f6380e039efe1e2bd82bde1d9c135cad2f2b5831ac88`.
+Build record, log, inspect, scan/SBOM e smoke estão em
+`/tmp/positronic-p5-pending-20261110/`. `positronic/tests/docker-smoke.py`
+passou 19 checks na imagem exata, incluindo saúde, usuário não-root, runtime
+read-only, reinício com HOME descartável e integridade SQLite; isso valida a
+candidata local, não sua instalação nem o fluxo de atualização.
+
+Trivy 0.76.1, DB existente de 2026-11-10 10:23 UTC, scan por image ID e sem
+supressões: 102 ocorrências HIGH, zero CRITICAL, 31 CVEs distintos. No mesmo
+DB, a imagem instalada `sha256:12eb906d8bf68bcf6802354190d60af668db4c5e73217fdd53d32c18105b3bf2`
+tem 75 ocorrências HIGH e 24 CVEs distintos. A candidata tem 27 ocorrências e
+7 CVEs distintos a mais; o avanço da snapshot removeu os findings anteriores
+de APT e zlib, mas outros achados Debian permanecem sem fix na suite Trixie,
+além de findings nos plugins Docker. A imagem permanece **não liberada**.
+O relatório final registra `moby/go-archive` 0.2.0 e `golang.org/x/net`
+0.59.0 no Buildx e `x/net` 0.60.0 no Compose 5.7.0; o finding HTML exige 0.62.0
+e o Buildx 0.38.2 consultado não publica atualização dessas dependências.
+O tracker Debian consultado ainda lista CVEs HIGH de util-linux e Python como
+vulneráveis em Trixie, sem fix publicado: [tracker util-linux](https://security-tracker.debian.org/tracker/source-package/util-linux),
+[tracker Python 3.13](https://security-tracker.debian.org/tracker/source-package/python3.13)
+e [tracker curl](https://security-tracker.debian.org/tracker/source-package/curl).
+As vulnerabilidades de clientes Docker também requerem análise de reachability;
+não foram descartadas por VEX.
+
+Baseline somente de leitura obtido antes de qualquer corte: endpoint autenticado
+`session/status` retornou zero sessões busy e nenhuma sessão registrada; os
+receipts privados do executor mostraram 15 jobs failed e 23 succeeded, sem
+estados queued/running. As units `positronic-docker.service` e
+`positronic-docker-executor.service` estão active/enabled; a unit nativa está
+disabled; o servidor continua saudável na imagem anterior, com seis MCPs
+Positronic e outros produtos ainda ativos. Esse baseline é pontual e deve ser
+repetido após P6, durante a janela do corte.
+
+**Resultado:** P5/C9 segue parcial porque não foi atualizado/provado o backend
+host efetivamente instalado com os casos `dirty`/alteração/deleção. P6/C11 segue
+sem barreira de admissão, controlador host independente, integração bridge,
+drain, troca, health check e rollback exercitado. P7 continua sem corte: os
+findings HIGH da candidata não têm disposição técnica completa nem aceite
+residual, e o baseline não substitui os gates de P5/P6. Nenhum backup, stop,
+recreate, alteração de HOME/config/grants, restart ou rollback foi executado.
+
+### P5 — redução da superfície da candidata, 2026-11-10
+
+O Dockerfile deixou de instalar diretamente Python, curl e util-linux no runtime;
+o Compose fixado e verificado por SHA-256 é baixado no estágio de build. O
+fixture de acesso usa Bun para HTTP e aceita seleção explícita da imagem do
+agente. Essas alterações seguem o contrato de runtime que mantém toolchains de
+projeto externos à imagem. Alguns pacotes dessas famílias ainda entram como
+dependências transitivas.
+
+A build local com alterações não commitadas produziu a candidata
+`sha256:8c3bd15a7df000044d14fafb99d63f6136bc82692e19a53bf0cedac9448e213e`;
+build record, scan e SBOM estão em `/tmp/positronic-p5-minimal-20261110/`.
+O smoke passou 19 checks. O fixture de acesso passou com essa imagem como
+agente, exercitando Engine, Buildx, Compose, rede, volumes, HTTP, recriação e
+cleanup; a base do workload de teste foi a imagem local anterior do fixture.
+Trivy, com o mesmo DB registrado acima, apontou 78 ocorrências HIGH, zero
+CRITICAL e 26 CVEs distintos. O SBOM contém 557 componentes. Os findings ainda
+precisam de disposição técnica antes do corte.
+
+O executável compilado extraído da candidata anterior `sha256:087e8b8abf7d2ca69c32f6380e039efe1e2bd82bde1d9c135cad2f2b5831ac88`
+foi exercitado com repositório temporário e executáveis Docker/Trivy de fixture:
+exclusão esperada produziu `dirty=false`, enquanto alteração e deleção rastreadas
+produziram `dirty=true`. Isso amplia a evidência da correção, mas não comprova
+o backend host instalado; o último item de P5 permanece aberto. P6, P7 e P8
+permanecem abertos pelos motivos registrados acima. A candidata mínima ainda
+não foi implantada.

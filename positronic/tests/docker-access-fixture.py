@@ -11,7 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'positronic/scripts/positronic-docker-access.py'
-IMAGE = 'sha256:da929c5fdbe1bb9c7096b09e645c370c6d2213ca183736c21b884f706a69ff20'
+IMAGE = os.environ.get('POSITRONIC_FIXTURE_IMAGE', 'sha256:da929c5fdbe1bb9c7096b09e645c370c6d2213ca183736c21b884f706a69ff20')
 name = 'positronic-p2-' + secrets.token_hex(6)
 directory = Path(tempfile.mkdtemp(prefix=name + '-'))
 directory.chmod(0o700)
@@ -54,6 +54,7 @@ try:
     inside('docker', 'buildx', 'build', '--builder', 'default', '--load', '-t', tag, str(shared))
     assert inside('docker', 'image', 'inspect', tag, '--format', '{{.Id}}')
     (shared / 'host.txt').write_text('host-to-agent')
+    (shared / 'server.ts').write_text('Bun.serve({ hostname: "0.0.0.0", port: 8765, fetch: () => new Response(Bun.file("/data/host.txt")) })\n')
     assert inside('cat', shared / 'host.txt') == 'host-to-agent'
     inside('sh', '-c', f'printf agent-to-host > {shared}/agent.txt')
     assert (shared / 'agent.txt').read_text() == 'agent-to-host'
@@ -64,8 +65,8 @@ try:
     inside('docker', 'run', '--rm', '--user', '0:0', '--mount', f'type=volume,src={volume},dst=/volume', '--entrypoint', 'sh', tag, '-c', f'chown {os.getuid()}:{os.getgid()} /volume')
     cid = inside('docker', 'run', '-d', '--memory', '128m', '--cpus', '0.5', '--pids-limit', '64', '--user', f'{os.getuid()}:{os.getgid()}', '--label', f'fixture={name}', '--network', network,
                  '--network-alias', 'web', '--mount', f'type=bind,src={shared},dst=/data',
-                 '--mount', f'type=volume,src={volume},dst=/volume', '--entrypoint', 'python3', tag,
-                 '-m', 'http.server', '8765', '--directory', '/data')
+                 '--mount', f'type=volume,src={volume},dst=/volume', '--entrypoint', 'bun', tag,
+                 '/data/server.ts')
     assert inside('docker', 'inspect', '--format', '{{.Id}}', cid) == cid
     host_config = json.loads(inside('docker', 'inspect', '--format', '{{json .HostConfig}}', cid))
     assert host_config['Memory'] == 128 * 1024 * 1024 and host_config['PidsLimit'] == 64 and host_config['NanoCpus'] == 500000000
@@ -76,7 +77,7 @@ try:
     inside('docker', 'exec', cid, 'sh', '-c', 'printf sibling > /data/sibling.txt')
     assert (shared / 'sibling.txt').read_text() == 'sibling'
     assert inside('docker', 'run', '--rm', '-i', '--network', network, '--entrypoint', 'sh', tag,
-                  '-c', 'cat; curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://web:8765/host.txt', input='stdin-ok\n') == 'stdin-ok\nhost-to-agent'
+                  '-c', 'cat; bun -e \'const response=await fetch("http://web:8765/host.txt"); process.stdout.write(await response.text())\'', input='stdin-ok\n') == 'stdin-ok\nhost-to-agent'
     inside('docker', 'logs', cid)
     compose = shared / 'workload.json'
     compose.write_text(json.dumps({'services': {'check': {'image': tag, 'entrypoint': ['sh', '-c', 'printf compose-ok']}}}))
