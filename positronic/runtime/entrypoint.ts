@@ -30,7 +30,7 @@ async function main() {
       join(home, kind === "DATA" ? ".local/share" : kind === "STATE" ? ".local/state" : `.${kind.toLowerCase()}`)
     environment[`XDG_${kind}_HOME`] = join(root, "runtime", kind.toLowerCase())
   }
-  environment.TMPDIR = join(root, "runtime/tmp")
+  environment.TMPDIR = absolute(process.env.TMPDIR ?? join(root, "runtime/tmp"))
   environment.POSITRONIC_CLI = join(product, "bin/positronic")
   environment.POSITRONIC_PROJECT_TEMPLATES_DIR = absolute(
     process.env.POSITRONIC_PROJECT_TEMPLATES_DIR ?? join(product, "share/templates/project"),

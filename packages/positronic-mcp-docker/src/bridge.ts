@@ -9,6 +9,17 @@ export function enabled() {
   return !!process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
 }
 
+// The host bridge remains available to VCS/policy/maintenance after Docker moves
+// local. An explicit backend selection avoids accidentally routing MCP back to it.
+export function dockerEnabled() {
+  const backend = process.env.POSITRONIC_MCP_DOCKER_BACKEND
+  if (backend && !["direct", "bridge"].includes(backend)) throw new Error("Invalid MCP Docker backend")
+  if (backend === "direct" && (!process.env.DOCKER_HOST?.startsWith("unix://") || process.env.DOCKER_CONTEXT))
+    throw new Error("Direct MCP Docker backend requires one Unix DOCKER_HOST and no DOCKER_CONTEXT")
+  if (backend === "bridge" && !enabled()) throw new Error("MCP Docker bridge is not configured")
+  return backend !== "direct" && enabled()
+}
+
 export async function request<T>(
   operation: string,
   args: readonly unknown[] = [],

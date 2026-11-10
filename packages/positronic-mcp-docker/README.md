@@ -279,3 +279,23 @@ For static recipes, use the signed `runtime_policy_update` backend with
 project scope to set/reset `localBases`; global defaults cannot carry job IDs.
 Project-owned configuration takes precedence and prevents duplicate overrides.
 Inherited ONBUILD on declared local bases is refused without exposing commands.
+
+### Transição para Docker direto no runtime OCI
+
+A ADR 0055 permite selecionar `POSITRONIC_MCP_DOCKER_BACKEND=direct` com um
+único `DOCKER_HOST=unix:///var/run/docker.sock`, sem `DOCKER_CONTEXT`, no
+agente OCI qualificado. O renderer `positronic/scripts/positronic-docker-access.py`
+prepara socket/GID, TMPDIR compartilhado, unit candidata e attach; `unit` apenas
+emite o arquivo e não instala ou habilita serviços. O reconciliador usa HTTP e
+não recebe o socket por consequência dessa seleção. A bridge autenticada
+permanece disponível a VCS, policy e manutenção; ausência da seleção explícita
+mantém o backend anterior.
+
+Execuções diretas usam registros v2, lease por descritor e exclusão por HOME;
+o inventário usa inode estável com flock. Registros v1 sem namespace, leases
+ilegíveis/trocados e o antigo `registry.lock` são preservados. Antes de trocar,
+é necessário drenar/parar os escritores antigos; nunca executar escritores
+legados em paralelo com os novos nem apagar locks por timeout/PID OCI. Um
+rollback para código v1 exige drenar primeiro os runs v2. Veja a ADR 0046 e o
+plano de acesso Docker para os critérios e evidências, sem inferir que esta
+configuração já está instalada no deployment operacional.

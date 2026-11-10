@@ -23,7 +23,7 @@ export async function assertFixtureClean(managed: ManagedServers, home: string) 
 }
 
 const Owner = Schema.Struct({
-  version: Schema.Literal(1),
+  version: Schema.Literals([1, 2]),
   run: Schema.String,
   home: Schema.String,
   context: Schema.String,

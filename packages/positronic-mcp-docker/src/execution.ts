@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto"
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
+import { mkdir, open, readFile, readdir, readlink, rename, rm } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { Schema } from "effect"
-import { enabled, request } from "./bridge"
+import { dockerEnabled, request } from "./bridge"
+import { fileLock, LockBusy } from "./file-lock"
 
 const prefix = "io.positronic"
 const uuid = /^[a-f0-9-]{36}$/
 const cid = /^[a-f0-9]{64}$/
 const serverName = /^[a-z0-9][a-z0-9_-]{0,62}$/
-const RecordSchema = Schema.Struct({
-  version: Schema.Literal(1),
+const Fields = {
   run: Schema.String,
   home: Schema.String,
   context: Schema.optional(Schema.String),
@@ -22,7 +22,19 @@ const RecordSchema = Schema.Struct({
   engine: Schema.String,
   state: Schema.Literals(["creating", "acquired", "cleanup-pending"]),
   container: Schema.optional(Schema.String),
-})
+}
+const RecordSchema = Schema.Union([
+  Schema.Struct({ version: Schema.Literal(1), ...Fields }),
+  Schema.Struct({
+    version: Schema.Literal(2), ...Fields,
+    namespace: Schema.String,
+    nonce: Schema.String,
+    instance: Schema.Struct({ kind: Schema.Literals(["host", "oci"]), container: Schema.optional(Schema.String) }),
+    lease: Schema.Struct({ device: Schema.String, inode: Schema.String }),
+  }),
+])
+const nonce = crypto.randomUUID()
+const backends = new Map<string, { pending: ReturnType<typeof fileLock>; users: number }>()
 type RunRecord = Schema.Schema.Type<typeof RecordSchema>
 
 export class CleanupPending extends Error {
@@ -60,7 +72,7 @@ export class Executions {
 
   async acquire(command: readonly string[], contextDirectory?: string) {
     if (!isManagedCommand(this.home, command)) throw new Error("Not a managed MCP command")
-    if (enabled()) {
+    if (dockerEnabled()) {
       const acquired = await request<{ run: string; container: string }>("acquire", [command, contextDirectory ?? process.cwd()])
       return {
         ...acquired,
@@ -69,121 +81,161 @@ export class Executions {
         close: () => request<void>("close", [acquired.run]),
       }
     }
-    await this.recover()
+    const recovered = await this.recover()
+    if (recovered.some((record) => record.status === "ambiguous"))
+      throw new Error("MCP ownership is ambiguous; reconcile existing executions before acquisition")
+    if (await Bun.file(join(this.home, "mcp", "registry.lock")).exists())
+      throw new Error("Legacy MCP writer requires coordinated cutover")
     const owner = await identity()
-    if (!owner.machine || !owner.boot || !owner.start || owner.start === "unknown")
-      throw new Error("MCP execution ownership requires Linux process identity")
+    if (!owner.boot || !owner.start || owner.start === "unknown" || !owner.namespace ||
+      (owner.instance.kind === "host" && !owner.machine) ||
+      (owner.instance.kind === "oci" && !owner.instance.container))
+      throw new Error("MCP execution ownership requires verifiable Linux namespace and instance identity")
+    if (owner.instance.kind === "oci" &&
+      (await invoke([], ["inspect", "--format", "{{.Id}} {{.State.Running}}", owner.instance.container!])).trim() !== `${owner.instance.container} true`)
+      throw new Error("OCI owner identity could not be verified on the selected Engine")
     const run = crypto.randomUUID()
     const directory = join(this.home, "mcp", "executions", run)
     const docker =
       process.env.DOCKER_HOST && !process.env.DOCKER_CONTEXT
         ? ["--host", process.env.DOCKER_HOST]
         : ["--context", (await invoke([], ["context", "show"])).trim()]
-    const record: RunRecord = {
-      version: 1,
-      run,
-      home: homeIdentity(this.home),
-      context: homeIdentity(contextDirectory ?? process.cwd()),
-      server: command.find((value) => value.startsWith(`${prefix}.server=`))?.slice(`${prefix}.server=`.length),
-      ...owner,
-      docker,
-      engine: (await invoke(docker, ["info", "--format", "{{.ID}}"])).trim(),
-      state: "creating",
+    if (process.env.DOCKER_CONTEXT && process.env.DOCKER_HOST) throw new Error("Conflicting Docker endpoint and context")
+    const engine = (await invoke(docker, ["info", "--format", "{{.ID}}"])).trim()
+    if (!engine) throw new Error("Docker Engine identity unavailable")
+    const backend = backends.get(this.home) ?? { pending: fileLock(join(this.home, "mcp", "execution-backend.flock"), 0), users: 0 }
+    backends.set(this.home, backend)
+    backend.users++
+    const release = async () => {
+      backend.users--
+      if (!backend.users) {
+        backends.delete(this.home)
+        await (await backend.pending).close()
+      }
     }
-    if (!record.engine) throw new Error("Docker Engine identity unavailable")
-    await mkdir(directory, { recursive: true, mode: 0o700 })
-    await save(directory, record)
-    // Creation is awaited independently of the protocol deadline. Cancellation
-    // may close the handle, but cannot discard an in-flight create's ownership.
-    const container = (
-      await invoke(docker, [
-        "create",
-        ...command.slice(2, -1),
-        "--cidfile",
-        join(directory, "cid"),
-        "--name",
-        containerName(run, command),
-        "--label",
-        `${prefix}.run=${run}`,
-        "--label", `${prefix}.context=${record.context}`,
-        command.at(-1)!,
-      ]).catch(async () => {
-        await save(directory, { ...record, state: "cleanup-pending" })
-        throw new CleanupPending(run)
-      })
-    ).trim()
-    if (!cid.test(container)) throw new CleanupPending(run)
-    const acquired: RunRecord = { ...record, state: "acquired", container }
-    await save(directory, acquired)
-    const closing: { promise?: Promise<void> } = {}
-    return {
-      run,
-      container,
-      command: ["docker", ...docker, "start", "--attach", "--interactive", container],
-      observe: async () => {
-        const deadline = Date.now() + 3_000
-        const engine = await invoke(docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
-        if (engine === undefined) return "engine-unavailable" as const
-        if (engine.trim() !== record.engine) return "identity-mismatch" as const
-        const output = await invoke(docker, ["ps", "--no-trunc", "--quiet", "--filter", `id=${container}`,
-          "--filter", `label=${prefix}.home=${record.home}`, "--filter", `label=${prefix}.run=${run}`,
-          "--filter", `label=${prefix}.server=${record.server}`], Math.max(1, deadline - Date.now())).catch(() => undefined)
-        if (output === undefined) return "engine-unavailable" as const
-        return output.trim() === container ? "running" as const : "container-not-running" as const
-      },
-      close: () =>
-        (closing.promise ??= cleanup(directory, acquired).catch(async (cause) => {
-          await save(directory, { ...acquired, state: "cleanup-pending" })
-          throw new CleanupPending(run, cause)
-        })),
+    const guard = await backend.pending.then(() => fileLock(join(directory, "lease.flock"), 0)).catch(async (cause) => {
+      await release().catch(() => {})
+      throw cause
+    })
+    try {
+      const record: RunRecord = {
+        version: 2,
+        lease: { device: guard.device, inode: guard.inode },
+        run,
+        home: homeIdentity(this.home),
+        context: homeIdentity(contextDirectory ?? process.cwd()),
+        server: command.find((value) => value.startsWith(`${prefix}.server=`))?.slice(`${prefix}.server=`.length),
+        ...owner,
+        docker,
+        engine,
+        state: "creating",
+      }
+      if (!record.engine) throw new Error("Docker Engine identity unavailable")
+      await mkdir(directory, { recursive: true, mode: 0o700 })
+      await save(directory, record)
+      // Creation is awaited independently of the protocol deadline. Cancellation
+      // may close the handle, but cannot discard an in-flight create's ownership.
+      const container = (
+        await invoke(docker, [
+          "create",
+          ...command.slice(2, -1),
+          "--cidfile",
+          join(directory, "cid"),
+          "--name",
+          containerName(run, command),
+          "--label",
+          `${prefix}.run=${run}`,
+          "--label", `${prefix}.owner=${nonce}`,
+          "--label", `${prefix}.instance=${owner.instance.container ?? owner.machine}`,
+          "--label", `${prefix}.context=${record.context}`,
+          command.at(-1)!,
+        ]).catch(async () => {
+          await save(directory, { ...record, state: "cleanup-pending" })
+          throw new CleanupPending(run)
+        })
+      ).trim()
+      if (!cid.test(container)) throw new CleanupPending(run)
+      const acquired: RunRecord = { ...record, state: "acquired", container }
+      await save(directory, acquired)
+      const closing: { promise?: Promise<void> } = {}
+      return {
+        run,
+        container,
+        command: ["docker", ...docker, "start", "--attach", "--interactive", container],
+        observe: async () => {
+          const deadline = Date.now() + 3_000
+          const engine = await invoke(docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
+          if (engine === undefined) return "engine-unavailable" as const
+          if (engine.trim() !== record.engine) return "identity-mismatch" as const
+          const output = await invoke(docker, ["ps", "--no-trunc", "--quiet", "--filter", `id=${container}`,
+            "--filter", `label=${prefix}.home=${record.home}`, "--filter", `label=${prefix}.run=${run}`,
+            "--filter", `label=${prefix}.server=${record.server}`], Math.max(1, deadline - Date.now())).catch(() => undefined)
+          if (output === undefined) return "engine-unavailable" as const
+          return output.trim() === container ? "running" as const : "container-not-running" as const
+        },
+        close: () =>
+          (closing.promise ??= cleanup(directory, acquired).catch(async (cause) => {
+            await save(directory, { ...acquired, state: "cleanup-pending" })
+            throw new CleanupPending(run, cause)
+          }).finally(async () => { await guard.close(); await release() })),
+      }
+    } catch (cause) {
+      await guard.close()
+      await release()
+      throw cause
     }
   }
 
   async recover() {
-    if (enabled()) return request<{ run: string; status: "ambiguous" | "live" | "recovered" }[]>("recover")
+    if (dockerEnabled()) return request<{ run: string; status: "ambiguous" | "live" | "recovered" }[]>("recover")
     const directory = join(this.home, "mcp", "executions")
     const entries = await readdir(directory).catch((cause: NodeJS.ErrnoException) => {
       if (cause.code === "ENOENT") return []
       throw cause
     })
-    const current = await identity()
-    return Promise.all(
-      entries
-        .filter((run) => uuid.test(run))
-        .map(async (run) => {
-          const location = join(directory, run)
-          const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(
-            await readFile(join(location, "owner.json"), "utf8").catch(() => ""),
-          )
-          const record = Schema.decodeUnknownOption(RecordSchema)(json._tag === "Some" ? json.value : undefined)
-          if (record._tag === "None" || record.value.run !== run || record.value.home !== homeIdentity(this.home)) {
-            return { run, status: "ambiguous" as const }
-          }
-          const value = record.value
-          if (
-            value.machine !== current.machine ||
-            !value.machine ||
-            !value.boot ||
-            !value.start ||
-            value.start === "unknown" ||
-            !Number.isInteger(value.pid) ||
-            value.pid <= 0
-          ) {
-            return { run, status: "ambiguous" as const }
-          }
-          const start = await processStart(value.pid)
-          if (value.boot === current.boot && start !== undefined && (start === value.start || start === "unknown")) {
-            return { run, status: "live" as const }
-          }
-          if (!current.boot) return { run, status: "ambiguous" as const }
-          await cleanup(location, value).catch(async (cause) => {
-            await save(location, { ...value, state: "cleanup-pending" })
-            throw new CleanupPending(run, cause)
-          })
-          return { run, status: "recovered" as const }
-        }),
-    )
+    return Promise.all(entries.filter((run) => uuid.test(run)).map(async (run) => {
+      const location = join(directory, run)
+      const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(
+        await readFile(join(location, "owner.json"), "utf8").catch(() => ""),
+      )
+      const record = Schema.decodeUnknownOption(RecordSchema)(json._tag === "Some" ? json.value : undefined)
+      if (record._tag === "None" || record.value.run !== run || record.value.home !== homeIdentity(this.home))
+        return { run, status: "ambiguous" as const }
+      const value = record.value
+      // V1 has no namespace or process-owned lease. Even a matching PID/machine
+      // cannot prove that /proc refers to its owner. Retain it for cutover.
+      if (value.version === 1 || !uuid.test(value.nonce) || !value.namespace ||
+          (value.instance.kind === "oci" && !cid.test(value.instance.container ?? "")))
+        return { run, status: "ambiguous" as const }
+      if (value.docker.length !== 2 || !["--host", "--context"].includes(value.docker[0]!))
+        return { run, status: "ambiguous" as const }
+      const engines = await Promise.all([
+        invoke([], ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined),
+        invoke(value.docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined),
+      ])
+      if (engines.some((engine) => !engine || engine.trim() !== value.engine)) return { run, status: "ambiguous" as const }
+      const guard = await fileLock(join(location, "lease.flock"), 0, true).catch((cause) => cause instanceof LockBusy ? cause : undefined)
+      // Contention, missing file or an unreadable inode cannot establish death.
+      if (!guard) return { run, status: "ambiguous" as const }
+      if (guard instanceof LockBusy) return {
+        run,
+        status: value.nonce === nonce && value.pid === process.pid && guard.device === value.lease.device && guard.inode === value.lease.inode
+          ? "live" as const : "ambiguous" as const,
+      }
+      try {
+        if (guard.device !== value.lease.device || guard.inode !== value.lease.inode)
+          return { run, status: "ambiguous" as const }
+        // The original process's flock is gone. This is namespace-independent
+        // proof that this run has no owner, even if its OCI instance still lives.
+        await cleanup(location, value).catch(async (cause) => {
+          await save(location, { ...value, state: "cleanup-pending" })
+          throw new CleanupPending(run, cause)
+        })
+        return { run, status: "recovered" as const }
+      } finally { await guard.close() }
+    }))
   }
+
 }
 
 async function cleanup(directory: string, record: RunRecord) {
@@ -223,11 +275,11 @@ async function cleanup(directory: string, record: RunRecord) {
       const labels = await call([
         "inspect",
         "--format",
-        `{{index .Config.Labels "${prefix}.home"}} {{index .Config.Labels "${prefix}.run"}}`,
+        `{{index .Config.Labels "${prefix}.home"}} {{index .Config.Labels "${prefix}.run"}}${record.version === 2 ? ` {{index .Config.Labels "${prefix}.owner"}} {{index .Config.Labels "${prefix}.instance"}}` : ""}`,
         id,
       ]).catch(() => undefined)
       if (labels === undefined) return // --rm may race this inspection; verify below.
-      if (labels.trim() !== `${record.home} ${record.run}`) throw new CleanupPending(record.run)
+      if (labels.trim() !== `${record.home} ${record.run}${record.version === 2 ? ` ${record.nonce} ${record.instance.container ?? record.machine}` : ""}`) throw new CleanupPending(record.run)
       await call(["stop", "--time", "3", id]).catch(() => undefined)
       await call(["rm", "--force", id]).catch(() => undefined)
     }),
@@ -256,8 +308,14 @@ async function cleanup(directory: string, record: RunRecord) {
 
 async function save(directory: string, record: RunRecord) {
   const temporary = join(directory, `owner-${crypto.randomUUID()}.tmp`)
-  await writeFile(temporary, JSON.stringify(record) + "\n", { mode: 0o600 })
+  const handle = await open(temporary, "wx", 0o600)
+  try {
+    await handle.writeFile(JSON.stringify(record) + "\n")
+    await handle.sync()
+  } finally { await handle.close() }
   await rename(temporary, join(directory, "owner.json"))
+  const parent = await open(directory, "r")
+  try { await parent.sync() } finally { await parent.close() }
 }
 
 async function processStart(pid: number) {
@@ -269,7 +327,13 @@ async function processStart(pid: number) {
 }
 
 async function identity() {
+  const mounts = await readFile("/proc/self/mountinfo", "utf8").catch(() => "")
+  const container = mounts.match(/\/docker\/containers\/([a-f0-9]{64})\/hostname \/etc\/hostname /)?.[1]
+  const oci = await Bun.file("/.dockerenv").exists()
   return {
+    namespace: await readlink("/proc/self/ns/pid").catch(() => ""),
+    nonce,
+    instance: { kind: oci ? "oci" as const : "host" as const, container },
     machine: (await readFile("/etc/machine-id", "utf8").catch(() => "")).trim(),
     boot: (await readFile("/proc/sys/kernel/random/boot_id", "utf8").catch(() => "")).trim(),
     pid: process.pid,

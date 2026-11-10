@@ -61,11 +61,18 @@ try:
     volume = name + '-volume'
     inside('docker', 'network', 'create', '--label', f'fixture={name}', network)
     inside('docker', 'volume', 'create', '--label', f'fixture={name}', volume)
-    cid = inside('docker', 'run', '-d', '--user', f'{os.getuid()}:{os.getgid()}', '--label', f'fixture={name}', '--network', network,
+    inside('docker', 'run', '--rm', '--user', '0:0', '--mount', f'type=volume,src={volume},dst=/volume', '--entrypoint', 'sh', tag, '-c', f'chown {os.getuid()}:{os.getgid()} /volume')
+    cid = inside('docker', 'run', '-d', '--memory', '128m', '--cpus', '0.5', '--pids-limit', '64', '--user', f'{os.getuid()}:{os.getgid()}', '--label', f'fixture={name}', '--network', network,
                  '--network-alias', 'web', '--mount', f'type=bind,src={shared},dst=/data',
                  '--mount', f'type=volume,src={volume},dst=/volume', '--entrypoint', 'python3', tag,
                  '-m', 'http.server', '8765', '--directory', '/data')
     assert inside('docker', 'inspect', '--format', '{{.Id}}', cid) == cid
+    host_config = json.loads(inside('docker', 'inspect', '--format', '{{json .HostConfig}}', cid))
+    assert host_config['Memory'] == 128 * 1024 * 1024 and host_config['PidsLimit'] == 64 and host_config['NanoCpus'] == 500000000
+    assert not host_config['Privileged']
+    assert all(mount['Destination'] != '/var/run/docker.sock' for mount in json.loads(inside('docker', 'inspect', '--format', '{{json .Mounts}}', cid)))
+    inside('docker', 'exec', cid, 'sh', '-c', 'printf volume-ok > /volume/proof')
+    assert inside('docker', 'run', '--rm', '--mount', f'type=volume,src={volume},dst=/volume', '--entrypoint', 'cat', tag, '/volume/proof') == 'volume-ok'
     inside('docker', 'exec', cid, 'sh', '-c', 'printf sibling > /data/sibling.txt')
     assert (shared / 'sibling.txt').read_text() == 'sibling'
     assert inside('docker', 'run', '--rm', '-i', '--network', network, '--entrypoint', 'sh', tag,

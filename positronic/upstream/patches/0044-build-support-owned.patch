@@ -2440,11 +2440,12 @@ index 0000000000000000000000000000000000000000..3c8cdec58a98277d9d0d0c2cd591ee1d
 +}
 diff --git c/tests/integration/mcp-local-image-smoke/Dockerfile i/tests/integration/mcp-local-image-smoke/Dockerfile
 new file mode 100644
-index 0000000000000000000000000000000000000000..930000033068f5aeee2fd05017be1f159ecd837f
+index 0000000000000000000000000000000000000000..a9c5cbe740eeae30f2112784182dbea0b0131c52
 --- /dev/null
 +++ i/tests/integration/mcp-local-image-smoke/Dockerfile
-@@ -0,0 +1,4 @@
-+FROM alpine:3.20
+@@ -0,0 +1,5 @@
++ARG FIXTURE_BASE=alpine:3.20
++FROM ${FIXTURE_BASE}
 +COPY server.sh /server.sh
 +RUN chmod 755 /server.sh
 +ENTRYPOINT ["/server.sh"]

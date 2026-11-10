@@ -195,3 +195,10 @@ estende o executor com nome reservado por job, identidade de manifesto/config
 verificada, dependências locais por recibo e remoção seletiva durável. Grants,
 permissões, snapshot/scan/SBOM e autoridade do gestor são preservados. Execução
 e qualificação ficam no [plano 0033](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+
+## Adendo — P3 / Docker direto e locks OCI (2026-11-10)
+
+A família `mcp-skills` incorpora a seleção explícita do backend Docker, registros
+v2 e locks por descritor definidos no adendo da [ADR 0046](0046-mcp-execution-ownership.md),
+sob a ADR 0055. A ponte host permanece para VCS/policy/manutenção. Provas,
+identidades de candidatas e pendências ficam no plano de acesso Docker ativo.

@@ -1,15 +1,15 @@
 # Plano — Refatoração do acesso administrativo ao Docker do host
 
-| Campo | Valor |
-| --- | --- |
-| Status | Em execução: P0 concluída, P1 concluída para candidata de trabalho e P2 parcial; corte no deployment real pendente |
-| Data | 2026-11-09 |
-| Última atualização | 2026-11-10 |
-| Owner e decisor | Bill Kopp |
-| Decisão vigente | [ADR 0055](../decisions/0055-trusted-host-docker-access.md) |
-| Fase | Runtime OCI/operação F5.0 e integração MCP F6.0, sem depender da App Store |
-| Origem | Discussão de Bill sobre as limitações Docker recorrentes e [issue 0034](../issues/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md) |
-| Registro técnico | Este plano; registrar aqui implementação, comandos relevantes, artefatos, resultados e pendências |
+| Campo              | Valor                                                                                                                                                       |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status             | Em execução: P0–P3 concluídas nos escopos de preparação/candidata e fixtures; corte no deployment real pendente                                             |
+| Data               | 2026-11-09                                                                                                                                                  |
+| Última atualização | 2026-11-10                                                                                                                                                  |
+| Owner e decisor    | Bill Kopp                                                                                                                                                   |
+| Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                 |
+| Fase               | Runtime OCI/operação F5.0 e integração MCP F6.0, sem depender da App Store                                                                                  |
+| Origem             | Discussão de Bill sobre as limitações Docker recorrentes e [issue 0034](../issues/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md) |
+| Registro técnico   | Este plano; registrar aqui implementação, comandos relevantes, artefatos, resultados e pendências                                                           |
 
 ## 1. Objetivo, autorização e precedência
 
@@ -24,7 +24,8 @@ do host, incluindo as consequências do acesso a um Engine rootful. Essa decisã
 não exige nova aceitação por pacote, comando ordinário ou etapa. A solicitação
 inicial autorizou criar o plano, atualizar decisões/documentação relacionada e
 fazer commit/push em `main`. Posteriormente, Bill autorizou a execução de P0,
-P1 e P2, e solicitou o registro e commit das alterações realizadas. O escopo
+P1 e P2, e solicitou o registro e commit das alterações realizadas. Em seguida,
+autorizou executar P3 e concluir P2. O escopo
 atual de P2 é a preparação e prova em fixture; o corte no deployment real
 permanece nas etapas posteriores, reutilizando a decisão arquitetural já tomada.
 
@@ -223,34 +224,34 @@ corte no deployment real; `docker --version`, `buildx version` e `compose versio
 
 ### P2 — Deployment, paths e rede em fixture
 
-- [ ] Atualizar Compose/deployment autoritativo e launcher para socket/GID,
+- [x] Atualizar Compose/deployment autoritativo e launcher para socket/GID,
   endpoint, paths compartilhados e área temporária; parametrizar sem duplicação.
-  Candidato versionado e renderização do Compose real preparados; integração
-  autoritativa de boot/attach ainda pendente, conforme §9/P2.
+  Integração versionada e ensaiada com unit systemd exclusiva, start/stop e
+  attach; instalação na unit operacional permanece na P7, conforme §9/P2/P3.
 - [x] Validar socket como socket existente; impedir criação acidental de diretório
   por bind source ausente. Provar erro de permissão sem chmod amplo.
 - [x] Provar build, run, inspect, logs, exec, stop, remoção seletiva, rede, volume,
   Buildx com base local e Compose em projeto de fixture isolado.
-- [ ] Provar escrita/leitura da fixture nos dois namespaces e teste HTTP/stdin;
+- [x] Provar escrita/leitura da fixture nos dois namespaces e teste HTTP/stdin;
   verificar rootfs, UID/GID e comportamento de recriação do socket/daemon.
-  Leitura/escrita, HTTP/stdin, rootfs, UID/GID e recriação do agente comprovados;
-  troca de socket simulada, restart real do daemon em ambiente isolado pendente.
+  Leitura/escrita, HTTP/stdin, rootfs, UID/GID e recriação comprovados; restart
+  real do daemon/socket qualificado em VM QEMU isolada, conforme §9/P2/P3.
 
 **Saída:** acesso completo funcional e infraestrutura de testes correta. Todos os
 recursos de fixture recebem identidade exclusiva e cleanup verifica o Engine.
 
 ### P3 — Lifecycle MCP e ownership OCI
 
-- [ ] Implementar identidade, leitura de registros legados e recovery compatíveis.
-- [ ] Migrar locks compartilhados com exclusão entre namespaces e testar dois
+- [x] Implementar identidade, leitura de registros legados e recovery compatíveis.
+- [x] Migrar locks compartilhados com exclusão entre namespaces e testar dois
   escritores, crash, PID coincidente e owner legado vivo ou ambíguo.
-- [ ] Migrar aquisição/attach/observe/close/recovery para via direta, inicialmente
+- [x] Migrar aquisição/attach/observe/close/recovery para via direta, inicialmente
   em fixture; garantir um dono por execução e sem concorrência com executor host.
-- [ ] Exercitar EOF, cancelamento, timeout/create incerto, SIGKILL, PID reutilizado,
+- [x] Exercitar EOF, cancelamento, timeout/create incerto, SIGKILL, PID reutilizado,
   namespace diferente, Engine indisponível e restart/recreate do agente.
-- [ ] Preservar dono vivo/ambíguo, outro HOME/Engine e containers Percival; detectar
+- [x] Preservar dono vivo/ambíguo, outro HOME/Engine e containers Percival; detectar
   drift causado por stop/rm direto de uma fixture pertencente ao próprio gestor.
-- [ ] Testar reconexão de contextos habilitados sem TUI e `/mcp` com geração atual.
+- [x] Testar reconexão de contextos habilitados sem TUI e `/mcp-navigator` (tela MCP) com geração atual.
 
 **Saída:** lifecycle qualificado antes de retirar a mediação Docker operacional.
 
@@ -411,7 +412,123 @@ final e seu rollback; desativar ponte não apaga dados/recibos/credenciais.
 
 ## 9. Registro de execução
 
-### P2 — fixture e renderização, 2026-11-10 (em andamento)
+### P2/P3 — conclusão em fixtures, 2026-11-10
+
+Bill autorizou executar P3 e concluir P2. O escopo permanece em preparação e
+fixtures; as units e o HOME operacionais não foram trocados. P2 integra a
+configuração versionada de deployment/launcher e a ensaia em unit exclusiva;
+a instalação dessa configuração no deployment real pertence à P7. A prova do
+gestor no mesmo Engine pertence à P3 e foi concluída nesta rodada, sem criar
+uma dependência circular para a infraestrutura de P2.
+
+**Implementação.** `positronic-docker-access.py` gera Compose completo e unit
+candidata e oferece `render`, `run`, `unit` e `attach`. A unit gerada usa esse
+mesmo launcher em start/stop; emitir a unit não a instala ou habilita. Origem
+real do socket, endpoint do cliente host e mount interno convergem; conflito
+com contexto/endpoint falha explicitamente. Só o agente recebe socket e grupo;
+o reconciliador permanece HTTP. O entrypoint conserva o TMPDIR explícito,
+validado como path absoluto, em vez de sobrescrevê-lo pelo tmp privado.
+
+O gestor seleciona `POSITRONIC_MCP_DOCKER_BACKEND=direct` com Unix DOCKER_HOST
+único; a bridge permanece para VCS/policy/manutenção. Sem seleção explícita,
+conserva o backend anterior. `registry.flock`, o lock do backend por HOME e o
+lease de cada run usam flock no descritor do processo (Bun FFI/libc glibc), sem
+processo auxiliar ou unlink para liberar exclusão. O schema v2 conserva
+Engine, HOME/contexto/server, CID, namespace PID, boot/PID/start, nonce por
+processo, instância OCI verificada no Engine e device/inode do lease. O lease
+liberado pelo kernel prova o fim da posse entre namespaces; recovery não infere
+morte por PID OCI. Saves sincronizam o arquivo e o diretório do registro.
+V1 sem namespace, lock legado e identidade/lease/HOME/Engine ambíguos são
+preservados; aquisição recusa ownership ambíguo. Create incerto conserva
+recibo/tombstone e não é reenviado automaticamente. ADRs 0042/0046 e README do
+pacote registram o contrato; os protocolos de serve.lock e VCS/policy permanecem.
+
+**Candidata identificada.** Build canônico de trabalho, exit 0:
+`python3 positronic/scripts/positronic-docker-build.py --allow-dirty --output
+/tmp/positronic-p23-build-20261110`. Imagem
+`sha256:5872eb99f69b139de9100db3d6e90da541f284b931e67628f448567af8ccdb09`,
+tag `positronic:dev-799933260beb-dirty-1327043cca41`, Bun 1.3.14. Build record,
+inputs/patch e log estão nesse diretório. É candidata dirty, não release de corte.
+Os 5.125 inputs de runtime (`/src/` e `positronic/runtime/`) do build record
+foram comparados ao checkout após os testes e permaneceram idênticos. Helpers,
+testes e documentação evoluíram depois do snapshot; não atribuir à imagem o
+estado final de todos esses arquivos. Segurança/release final continuam em P7;
+os achados HIGH de P1 não foram aprovados ou encerrados por estes smokes.
+
+**Provas executadas (exit 0):**
+
+- `docker-access-fixture.py`: projeto exclusivo `positronic-p2-74d6136efb8f`,
+  mesma imagem P1 e ferramentas já identificadas; build/base local/Buildx,
+  Compose interno, run/inspect/logs/exec/stop/rm, HTTP/stdin, leitura/escrita em
+  bind e volume, UID/GID, rootfs e recriação. Sibling com 128 MiB, 0,5 CPU e 64
+  PIDs inspecionados; nenhum socket repassado. Ausência/tipo/negação/contexto e
+  troca simulada de socket foram recusados. Cleanup dirigido e conferido.
+- `docker-daemon-restart.py --output /tmp/positronic-p23-vm-final
+  --kernel-release 7.2.11-arch1-1`: QEMU/TCG sem rede, sem daemon/container
+  privilegiado no host. Rootfs de ferramentas local `docker:27.5.1-dind` foi
+  usado somente como base da VM; daemon/containerd/runc foram substituídos pelos
+  binários locais identificados em `inputs.json`, e a CLI veio da P1 por hash.
+  O Engine real da VM foi iniciado, parado e reiniciado; seu ID
+  `dd0add16-4e50-4952-8dd3-0bc52aaa0e5c` persistiu, o
+  socket mudou de inode/GID 966→967, o grupo antigo perdeu acesso e um cliente
+  não-root recriado com o novo grupo voltou ao mesmo Engine. `serial.log`
+  contém `VM_RESTART_PASS` sem marcadores de falha. Rootfs/initramfs da VM
+  foram removidos após registrar hashes, preservando inputs/log. Nenhum restart do Engine
+  operacional foi feito. Esta prova usa live-restore desativado e store local;
+  outras variantes exigem qualificação própria.
+- Smoke MCP adversarial no host (Bun 1.4.4) e dentro da P1 (Bun 1.3.14, fonte
+  montada read-only): handshake/tools/list/ping reais, EOF ignorado, erro de
+  listagem, deadlines initialize/call, cancelamento antes de CID, SIGKILL da
+  CLI e do owner, concorrência de runs, Engine errado/indisponível, recovery e
+  cleanup. Fixture adaptada aos labels de auditoria atuais e tag exclusiva.
+- `mcp-oci-fixture.py`: `positronic-p3-99caeb8c25db`, duas instâncias OCI com
+  namespaces diferentes e PIDs coincidentes; dono ativo preservado, drift por
+  rm direto observado, SIGKILL recuperado por outra instância, HOME/Engine
+  estrangeiros e identidade incompleta preservados. Lock OCI bloqueou escritor
+  host, manteve inode e foi liberado por SIGKILL. Create real teve somente a
+  resposta da CLI atrasada até o deadline: registro cleanup-pending foi
+  recuperado por labels/CID sem replay. Containers alheios mantiveram StartedAt.
+- `docker-deployment-fixture.py --image <image ID acima> --mcp`: unit systemd
+  exclusiva `positronic-p2-unit-41cd6d466da1`, credencial sintética e HOME/projeto
+  exclusivos. Configuração pelo
+  gestor/HTTP API, ativação Global, reconciliação pelo companion sem TUI,
+  registro v2 com o mesmo Engine da CLI, transição Global→Local por preview/CAS
+  e reconciliação do projeto. SIGKILL/restart do servidor e recriação graciosa
+  renovaram ownership. TUI anexada em PTY abriu a tela MCP, mostrou a fixture e
+  saiu com código 0; o comando atual é `/mcp-navigator`. `/mcp` é prefixo
+  ambíguo que pode selecionar `/mcps`, não um alias exato; ajustar guias em P8.
+  Unit e attach usam o mesmo renderer; TMPDIR efetivo do servidor foi conferido.
+  Stop, ausência de registros/containers próprios e remoção da rede foram
+  verificados no cleanup. Evidência ANSI privada em
+  `/tmp/positronic-p2-unit-41cd6d466da1-mcp.ansi`. A conferência final no Engine
+  não encontrou containers de fixture P2/P3 remanescentes.
+- Suíte do pacote: 120 pass, 1 skip, 0 fail; cinco novas regressões de seleção
+  de backend passaram depois, incluindo preservação da ponte VCS e recusa de
+  conflitos. Subconjunto OCI no Bun pinado: 44 pass. Typecheck do pacote,
+  catálogo/verify, check:arch e diff --check passaram. Checks históricos só
+  foram reutilizados para inputs não afetados.
+
+**Limites e continuidade.** P2 e P3 estão concluídas para o alvo rootful Linux
+qualificado em fixtures/candidata. C2–C7 têm as provas acima; preservação de
+outros deployments foi conferida, e C8 operacional será repetido no corte P7.
+A unit real, imagem instalada, bridge host e seis MCPs operacionais continuam
+anteriores. P4–P8, conformance real Notes/Weather, redução das tools/ponte,
+atualização autônoma, release limpa, segurança final e corte permanecem abertos.
+Rollback v1 exige drain de runs v2 e parada coordenada de todos os escritores;
+não iniciar escritor legado ao lado do novo. Crash/restart do servidor manteve
+CID; recriação ensaiada foi graciosa. Preservar o protocolo de serve.lock e
+tratar uma autoridade serve legada/ambígua no cutover/controlador, sem apagá-la
+por comparação de PID entre namespaces ou timeout.
+
+O problema histórico de `install-local` (saída de versão em vez de instalação
+JSON) reapareceu na preparação da fixture. A instalação foi exercitada pela
+API administrativa existente, que é a superfície da TUI; não foi corrigido
+esse comando nem alterado o contrato público para fechar esta etapa. Os
+primeiros ensaios ajustaram a fixture (stderr da ajuda, bootstrap/leitura nova
+do token e nome/case do comando de terminal). Não são evidência de falha
+remanescente do lifecycle; os ensaios finais acima passaram.
+
+### P2 — execução inicial, 2026-11-10 (parcial naquele momento)
 
 A instrução de Bill autoriza a execução da P2; nenhum corte foi solicitado nesta
 etapa. `positronic/scripts/positronic-docker-access.py` renderiza uma cópia privada
@@ -684,8 +801,9 @@ host atual; a troca segue a ordem P1/P2 → P3 → P4 → P5/P6 → P7/P8.
 | Revisão do plano | Concluída | Incluídos locks entre namespaces, drain da sessão solicitante, qualificação do artefato final e retirada planejada de `image_build`/`image_remove` com preservação dos contratos remanescentes. Nenhuma mudança de runtime ou implantação. |
 | P0 | Concluída | Baseline e desenho acima; fotografia de leitura, sem alterações operacionais. Pendências e provas de implementação permanecem nas etapas seguintes. |
 | P1 | Concluída para candidata de trabalho | Imagem, ferramentas, smoke e scan acima; findings HIGH exigem tratamento/decisão antes de implantação. |
-| P2 | Em andamento | Renderizador/launcher candidato e fixture acima; integração autoritativa, gestor e restart real isolado pendentes. |
-| P3–P8 | Não iniciadas | Implementação, fixtures, build, instalação e provas aguardam execução |
+| P2 | Concluída em fixture | Unit/launcher versionados e ensaiados, paths/rede/volumes/limites e restart real em VM acima; instalação operacional na P7. |
+| P3 | Concluída em fixture/candidata | Backend direto, registros v2/locks, namespaces, create incerto, recovery, reconciliação Global/Local e TUI acima. |
+| P4–P8 | Não iniciadas | Redução da ponte/tools, conformance, atualização e corte continuam pendentes. |
 
 Verificação documental desta rodada: links locais da nova ADR e deste plano,
 presença das etapas P0–P8 e critérios C1–C13 conferidos; `git diff --check` passou.

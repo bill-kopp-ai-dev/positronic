@@ -35,6 +35,8 @@ function fixture(home: string, image: string, mode = "normal") {
     "io.positronic.managed=mcp",
     "--label",
     `io.positronic.home=${homeIdentity(home)}`,
+    "--label", "io.positronic.server-name=fixture",
+    "--label", `io.positronic.server=${homeIdentity("fixture")}`,
     "--env",
     `POSITRONIC_FIXTURE_MODE=${mode}`,
     image,
@@ -60,8 +62,9 @@ if (process.argv[2] === "owner-child") {
   process.exit(0)
 }
 
-await docker(["build", "--pull=false", "--tag", "positronic-mcp-i15-fixture:local", import.meta.dir])
-const image = await docker(["image", "inspect", "positronic-mcp-i15-fixture:local", "--format", "{{.Id}}"])
+const imageTag = `positronic-mcp-p3-${crypto.randomUUID()}:fixture`
+await docker(["build", "--pull=false", "--build-arg", `FIXTURE_BASE=${process.env.POSITRONIC_FIXTURE_BASE ?? "alpine:3.20"}`, "--tag", imageTag, import.meta.dir])
+const image = await docker(["image", "inspect", imageTag, "--format", "{{.Id}}"])
 const root = await mkdtemp(join(tmpdir(), "positronic-i15-adversarial-"))
 const home = join(root, "home")
 const cases: { scenario: string; passed: boolean }[] = []
@@ -171,11 +174,11 @@ try {
   const record = JSON.parse(await readFile(recordPath, "utf8"))
   await writeFile(recordPath, JSON.stringify({ ...record, engine: "unavailable-fixture-engine" }))
   const recovery = fixture(home, image).managed
-  await assert.rejects(recovery.recoverExecutions(), /cleanup-pending/)
-  assert.equal(JSON.parse(await readFile(recordPath, "utf8")).state, "cleanup-pending")
+  assert((await recovery.recoverExecutions()).every((run) => run.status === "ambiguous"))
+  assert.equal(JSON.parse(await readFile(recordPath, "utf8")).state, record.state)
   await writeFile(recordPath, JSON.stringify(record))
   await writeFile(recordPath, JSON.stringify({ ...record, docker: ["--host", "unix:///tmp/positronic-i15-no-engine.sock"] }))
-  await assert.rejects(recovery.recoverExecutions(), /cleanup-pending/)
+  assert((await recovery.recoverExecutions()).every((run) => run.status === "ambiguous"))
   await writeFile(recordPath, JSON.stringify(record))
   cases.push({ scenario: "Engine unavailable retains recoverable ownership", passed: true })
   const recovered = (await Promise.all([recovery.recoverExecutions(), recovery.recoverExecutions()])).flat()
@@ -192,4 +195,5 @@ try {
   await Promise.all([...active].map((owned) => owned.client.close().finally(() => owned.transport.close())))
   await assertFixtureClean(fixture(home, image).managed, home)
   await rm(root, { recursive: true, force: true })
+  await docker(["image", "rm", imageTag])
 }

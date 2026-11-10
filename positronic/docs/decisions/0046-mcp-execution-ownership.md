@@ -124,3 +124,37 @@ ownership. Bind mounts exigem preparação explícita para UID/GID da imagem;
 a validação de acesso no host continua sendo somente uma verificação do
 broker. A remediação do vault deve usar ACL/ownership restritos, com backup,
 sem `chmod 0777`, sem trocar usuário da imagem ou adotar containers antigos.
+
+## Adendo — ownership entre namespaces OCI (P3, 2026-11-10)
+
+Sob a ADR 0055, o backend `direct` usa o mesmo Unix `DOCKER_HOST` da CLI,
+sem `DOCKER_CONTEXT` concorrente. A variável `POSITRONIC_MCP_DOCKER_BACKEND`
+seleciona `direct` ou `bridge`; na ausência dela, conserva o comportamento
+anterior. A seleção afeta apenas operações Docker do gestor. VCS, policy e
+manutenção continuam podendo usar a ponte host autenticada.
+
+Registros v2 preservam run UUID, hashes HOME/contexto/server, CID, Engine,
+boot/PID/start, namespace PID, nonce por processo e instância host/OCI. No alvo
+rootful Linux, o CID da própria instância vem do mountinfo de `/etc/hostname`
+e é verificado por inspect no Engine selecionado; identidade incompleta impede
+aquisição. Não montar machine-id host nem consultar PID host pelo `/proc` OCI.
+
+Cada run mantém um `lease.flock` no descritor do próprio processo, via Linux
+`flock`/Bun FFI e libc glibc. O registro fixa device/inode. Recovery só remove
+recursos após adquirir o mesmo inode, verificar Engine atual e registrado,
+HOME/run/CID e labels de owner/instância. O kernel libera o lease quando o
+processo morre, independentemente do namespace ou reutilização de PID. Lease
+ausente, trocado ou ocupado, Engine divergente/indisponível e identidade
+incompleta preservam evidência; a posse corrente do próprio processo pode ser
+reportada como viva. Um create incerto sem CID nem recurso observado conserva
+tombstone. Não existe retry automático do efeito de create.
+
+Um lock de backend por HOME impede dois processos novos de adquirir execuções
+simultaneamente; diferentes runs no mesmo processo compartilham essa posse.
+O inventário usa `registry.flock`, sem unlink, para todos os escritores novos.
+Registros v1 sem namespace e o antigo `registry.lock` permanecem ambíguos e são
+preservados. Esses locks novos não excluem escritores antigos: o corte exige
+drain/parada coordenada de todos eles, conferência dos registros e ausência do
+lock antigo antes de iniciar o novo backend. Rollback para código que só lê v1
+exige drenar/remover execuções v2 próprias primeiro. A execução e os limites de
+qualificação ficam no plano ativo; este adendo não registra um corte instalado.

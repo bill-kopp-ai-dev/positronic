@@ -52,14 +52,14 @@ test("recovery preserves malformed and foreign owner records without calling Doc
   }
 })
 
-test("Linux identity preserves live and ambiguous owners and detects reused PID identity", async () => {
+test("legacy PID identity without a namespace remains ambiguous, including reused PID", async () => {
   const home = await mkdtemp(join(tmpdir(), "positronic-i15-identity-"))
   const run = crypto.randomUUID()
   const location = join(home, "mcp/executions", run)
   const text = await readFile(`/proc/${process.pid}/stat`, "utf8")
   const record = {
     version: 1, run, home: homeIdentity(home),
-    machine: (await readFile("/etc/machine-id", "utf8")).trim(),
+    machine: (await readFile("/etc/machine-id", "utf8").catch(() => "legacy-host-fixture")).trim(),
     boot: (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim(),
     pid: process.pid, start: text.slice(text.lastIndexOf(")") + 2).split(" ")[19],
     docker: ["--host", `unix://${join(home, "missing-engine.sock")}`], engine: "offline-fixture", state: "acquired",
@@ -68,15 +68,15 @@ test("Linux identity preserves live and ambiguous owners and detects reused PID 
   await mkdir(location, { recursive: true })
   try {
     await writeFile(join(location, "owner.json"), JSON.stringify(record))
-    expect(await new Executions(home).recover()).toEqual([{ run, status: "live" }])
+    expect(await new Executions(home).recover()).toEqual([{ run, status: "ambiguous" }])
     await writeFile(join(location, "owner.json"), JSON.stringify({ ...record, machine: "another-machine" }))
     expect(await new Executions(home).recover()).toEqual([{ run, status: "ambiguous" }])
     await writeFile(join(location, "owner.json"), JSON.stringify({ ...record, start: "unknown" }))
     expect(await new Executions(home).recover()).toEqual([{ run, status: "ambiguous" }])
-    // Same PID, different start time is a different process. Its unavailable
-    // Engine must produce pending recovery, rather than classify it as live.
+    // V1 does not establish which namespace this PID belongs to. A different
+    // start time in the current namespace does not prove the old owner died.
     await writeFile(join(location, "owner.json"), JSON.stringify({ ...record, start: "0" }))
-    await expect(new Executions(home).recover()).rejects.toThrow("cleanup-pending")
-    expect(JSON.parse(await readFile(join(location, "owner.json"), "utf8")).state).toBe("cleanup-pending")
+    expect(await new Executions(home).recover()).toEqual([{ run, status: "ambiguous" }])
+    expect(JSON.parse(await readFile(join(location, "owner.json"), "utf8")).state).toBe("acquired")
   } finally { await rm(home, { recursive: true, force: true }) }
 })

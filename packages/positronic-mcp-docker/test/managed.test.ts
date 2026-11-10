@@ -436,12 +436,12 @@ describe("managed MCP servers", () => {
       .some((entry) => entry.id === "notes" && entry.result === "denied")).toBe(true)
   })
 
-  test("recovers an orphaned inventory lock and rejects a changed image identity", async () => {
+  test("preserves legacy inventory locks for coordinated cutover and rejects a changed image identity", async () => {
     const { managed, home } = await setup()
     await mkdir(join(home, "mcp"), { recursive: true })
     await writeFile(join(home, "mcp", "registry.lock"), JSON.stringify({ pid: 99999999, at: 1 }))
-    const installed = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
-    expect(installed.id).toBe("notes")
+    await expect(managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })).rejects.toThrow("coordinated cutover")
+    expect(JSON.parse(await readFile(join(home, "mcp", "registry.lock"), "utf8")).pid).toBe(99999999)
     const wrong = new ManagedServers(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home }), async () => ({ Id: `sha256:${"b".repeat(64)}` }))
     expect(wrong.checkImage({ type: "local-image", imageId })).rejects.toThrow("differs")
   })

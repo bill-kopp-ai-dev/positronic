@@ -3846,10 +3846,10 @@ index 0000000000000000000000000000000000000000..7947bc505cd4712a587f667e6db12f6b
 +}
 diff --git c/packages/positronic-mcp-docker/src/bridge.ts i/packages/positronic-mcp-docker/src/bridge.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..30c7536140cc0a5cbefdcddde30b5a323dffee6b
+index 0000000000000000000000000000000000000000..70ac127c9a7f5437a2b9876a6c792060df979f16
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/bridge.ts
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,89 @@
 +import { connect } from "node:net"
 +import { readFile } from "node:fs/promises"
 +import { Schema } from "effect"
@@ -3859,6 +3859,17 @@ index 0000000000000000000000000000000000000000..30c7536140cc0a5cbefdcddde30b5a32
 +
 +export function enabled() {
 +  return !!process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
++}
++
++// The host bridge remains available to VCS/policy/maintenance after Docker moves
++// local. An explicit backend selection avoids accidentally routing MCP back to it.
++export function dockerEnabled() {
++  const backend = process.env.POSITRONIC_MCP_DOCKER_BACKEND
++  if (backend && !["direct", "bridge"].includes(backend)) throw new Error("Invalid MCP Docker backend")
++  if (backend === "direct" && (!process.env.DOCKER_HOST?.startsWith("unix://") || process.env.DOCKER_CONTEXT))
++    throw new Error("Direct MCP Docker backend requires one Unix DOCKER_HOST and no DOCKER_CONTEXT")
++  if (backend === "bridge" && !enabled()) throw new Error("MCP Docker bridge is not configured")
++  return backend !== "direct" && enabled()
 +}
 +
 +export async function request<T>(
@@ -4088,22 +4099,22 @@ index 0000000000000000000000000000000000000000..d6539c8f7dc95959ad5ede0a45849d1c
 +}
 diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..662cebd110217c7a0d27c8d365e0116f769b95d5
+index 0000000000000000000000000000000000000000..2dd6a4fccd9d4c5265bdf2467bef77d11ad09ed1
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/execution.ts
-@@ -0,0 +1,285 @@
+@@ -0,0 +1,349 @@
 +import { createHash } from "node:crypto"
-+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
++import { mkdir, open, readFile, readdir, readlink, rename, rm } from "node:fs/promises"
 +import { join, resolve } from "node:path"
 +import { Schema } from "effect"
-+import { enabled, request } from "./bridge"
++import { dockerEnabled, request } from "./bridge"
++import { fileLock, LockBusy } from "./file-lock"
 +
 +const prefix = "io.positronic"
 +const uuid = /^[a-f0-9-]{36}$/
 +const cid = /^[a-f0-9]{64}$/
 +const serverName = /^[a-z0-9][a-z0-9_-]{0,62}$/
-+const RecordSchema = Schema.Struct({
-+  version: Schema.Literal(1),
++const Fields = {
 +  run: Schema.String,
 +  home: Schema.String,
 +  context: Schema.optional(Schema.String),
@@ -4116,7 +4127,19 @@ index 0000000000000000000000000000000000000000..662cebd110217c7a0d27c8d365e0116f
 +  engine: Schema.String,
 +  state: Schema.Literals(["creating", "acquired", "cleanup-pending"]),
 +  container: Schema.optional(Schema.String),
-+})
++}
++const RecordSchema = Schema.Union([
++  Schema.Struct({ version: Schema.Literal(1), ...Fields }),
++  Schema.Struct({
++    version: Schema.Literal(2), ...Fields,
++    namespace: Schema.String,
++    nonce: Schema.String,
++    instance: Schema.Struct({ kind: Schema.Literals(["host", "oci"]), container: Schema.optional(Schema.String) }),
++    lease: Schema.Struct({ device: Schema.String, inode: Schema.String }),
++  }),
++])
++const nonce = crypto.randomUUID()
++const backends = new Map<string, { pending: ReturnType<typeof fileLock>; users: number }>()
 +type RunRecord = Schema.Schema.Type<typeof RecordSchema>
 +
 +export class CleanupPending extends Error {
@@ -4154,7 +4177,7 @@ index 0000000000000000000000000000000000000000..662cebd110217c7a0d27c8d365e0116f
 +
 +  async acquire(command: readonly string[], contextDirectory?: string) {
 +    if (!isManagedCommand(this.home, command)) throw new Error("Not a managed MCP command")
-+    if (enabled()) {
++    if (dockerEnabled()) {
 +      const acquired = await request<{ run: string; container: string }>("acquire", [command, contextDirectory ?? process.cwd()])
 +      return {
 +        ...acquired,
@@ -4163,121 +4186,161 @@ index 0000000000000000000000000000000000000000..662cebd110217c7a0d27c8d365e0116f
 +        close: () => request<void>("close", [acquired.run]),
 +      }
 +    }
-+    await this.recover()
++    const recovered = await this.recover()
++    if (recovered.some((record) => record.status === "ambiguous"))
++      throw new Error("MCP ownership is ambiguous; reconcile existing executions before acquisition")
++    if (await Bun.file(join(this.home, "mcp", "registry.lock")).exists())
++      throw new Error("Legacy MCP writer requires coordinated cutover")
 +    const owner = await identity()
-+    if (!owner.machine || !owner.boot || !owner.start || owner.start === "unknown")
-+      throw new Error("MCP execution ownership requires Linux process identity")
++    if (!owner.boot || !owner.start || owner.start === "unknown" || !owner.namespace ||
++      (owner.instance.kind === "host" && !owner.machine) ||
++      (owner.instance.kind === "oci" && !owner.instance.container))
++      throw new Error("MCP execution ownership requires verifiable Linux namespace and instance identity")
++    if (owner.instance.kind === "oci" &&
++      (await invoke([], ["inspect", "--format", "{{.Id}} {{.State.Running}}", owner.instance.container!])).trim() !== `${owner.instance.container} true`)
++      throw new Error("OCI owner identity could not be verified on the selected Engine")
 +    const run = crypto.randomUUID()
 +    const directory = join(this.home, "mcp", "executions", run)
 +    const docker =
 +      process.env.DOCKER_HOST && !process.env.DOCKER_CONTEXT
 +        ? ["--host", process.env.DOCKER_HOST]
 +        : ["--context", (await invoke([], ["context", "show"])).trim()]
-+    const record: RunRecord = {
-+      version: 1,
-+      run,
-+      home: homeIdentity(this.home),
-+      context: homeIdentity(contextDirectory ?? process.cwd()),
-+      server: command.find((value) => value.startsWith(`${prefix}.server=`))?.slice(`${prefix}.server=`.length),
-+      ...owner,
-+      docker,
-+      engine: (await invoke(docker, ["info", "--format", "{{.ID}}"])).trim(),
-+      state: "creating",
++    if (process.env.DOCKER_CONTEXT && process.env.DOCKER_HOST) throw new Error("Conflicting Docker endpoint and context")
++    const engine = (await invoke(docker, ["info", "--format", "{{.ID}}"])).trim()
++    if (!engine) throw new Error("Docker Engine identity unavailable")
++    const backend = backends.get(this.home) ?? { pending: fileLock(join(this.home, "mcp", "execution-backend.flock"), 0), users: 0 }
++    backends.set(this.home, backend)
++    backend.users++
++    const release = async () => {
++      backend.users--
++      if (!backend.users) {
++        backends.delete(this.home)
++        await (await backend.pending).close()
++      }
 +    }
-+    if (!record.engine) throw new Error("Docker Engine identity unavailable")
-+    await mkdir(directory, { recursive: true, mode: 0o700 })
-+    await save(directory, record)
-+    // Creation is awaited independently of the protocol deadline. Cancellation
-+    // may close the handle, but cannot discard an in-flight create's ownership.
-+    const container = (
-+      await invoke(docker, [
-+        "create",
-+        ...command.slice(2, -1),
-+        "--cidfile",
-+        join(directory, "cid"),
-+        "--name",
-+        containerName(run, command),
-+        "--label",
-+        `${prefix}.run=${run}`,
-+        "--label", `${prefix}.context=${record.context}`,
-+        command.at(-1)!,
-+      ]).catch(async () => {
-+        await save(directory, { ...record, state: "cleanup-pending" })
-+        throw new CleanupPending(run)
-+      })
-+    ).trim()
-+    if (!cid.test(container)) throw new CleanupPending(run)
-+    const acquired: RunRecord = { ...record, state: "acquired", container }
-+    await save(directory, acquired)
-+    const closing: { promise?: Promise<void> } = {}
-+    return {
-+      run,
-+      container,
-+      command: ["docker", ...docker, "start", "--attach", "--interactive", container],
-+      observe: async () => {
-+        const deadline = Date.now() + 3_000
-+        const engine = await invoke(docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
-+        if (engine === undefined) return "engine-unavailable" as const
-+        if (engine.trim() !== record.engine) return "identity-mismatch" as const
-+        const output = await invoke(docker, ["ps", "--no-trunc", "--quiet", "--filter", `id=${container}`,
-+          "--filter", `label=${prefix}.home=${record.home}`, "--filter", `label=${prefix}.run=${run}`,
-+          "--filter", `label=${prefix}.server=${record.server}`], Math.max(1, deadline - Date.now())).catch(() => undefined)
-+        if (output === undefined) return "engine-unavailable" as const
-+        return output.trim() === container ? "running" as const : "container-not-running" as const
-+      },
-+      close: () =>
-+        (closing.promise ??= cleanup(directory, acquired).catch(async (cause) => {
-+          await save(directory, { ...acquired, state: "cleanup-pending" })
-+          throw new CleanupPending(run, cause)
-+        })),
++    const guard = await backend.pending.then(() => fileLock(join(directory, "lease.flock"), 0)).catch(async (cause) => {
++      await release().catch(() => {})
++      throw cause
++    })
++    try {
++      const record: RunRecord = {
++        version: 2,
++        lease: { device: guard.device, inode: guard.inode },
++        run,
++        home: homeIdentity(this.home),
++        context: homeIdentity(contextDirectory ?? process.cwd()),
++        server: command.find((value) => value.startsWith(`${prefix}.server=`))?.slice(`${prefix}.server=`.length),
++        ...owner,
++        docker,
++        engine,
++        state: "creating",
++      }
++      if (!record.engine) throw new Error("Docker Engine identity unavailable")
++      await mkdir(directory, { recursive: true, mode: 0o700 })
++      await save(directory, record)
++      // Creation is awaited independently of the protocol deadline. Cancellation
++      // may close the handle, but cannot discard an in-flight create's ownership.
++      const container = (
++        await invoke(docker, [
++          "create",
++          ...command.slice(2, -1),
++          "--cidfile",
++          join(directory, "cid"),
++          "--name",
++          containerName(run, command),
++          "--label",
++          `${prefix}.run=${run}`,
++          "--label", `${prefix}.owner=${nonce}`,
++          "--label", `${prefix}.instance=${owner.instance.container ?? owner.machine}`,
++          "--label", `${prefix}.context=${record.context}`,
++          command.at(-1)!,
++        ]).catch(async () => {
++          await save(directory, { ...record, state: "cleanup-pending" })
++          throw new CleanupPending(run)
++        })
++      ).trim()
++      if (!cid.test(container)) throw new CleanupPending(run)
++      const acquired: RunRecord = { ...record, state: "acquired", container }
++      await save(directory, acquired)
++      const closing: { promise?: Promise<void> } = {}
++      return {
++        run,
++        container,
++        command: ["docker", ...docker, "start", "--attach", "--interactive", container],
++        observe: async () => {
++          const deadline = Date.now() + 3_000
++          const engine = await invoke(docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
++          if (engine === undefined) return "engine-unavailable" as const
++          if (engine.trim() !== record.engine) return "identity-mismatch" as const
++          const output = await invoke(docker, ["ps", "--no-trunc", "--quiet", "--filter", `id=${container}`,
++            "--filter", `label=${prefix}.home=${record.home}`, "--filter", `label=${prefix}.run=${run}`,
++            "--filter", `label=${prefix}.server=${record.server}`], Math.max(1, deadline - Date.now())).catch(() => undefined)
++          if (output === undefined) return "engine-unavailable" as const
++          return output.trim() === container ? "running" as const : "container-not-running" as const
++        },
++        close: () =>
++          (closing.promise ??= cleanup(directory, acquired).catch(async (cause) => {
++            await save(directory, { ...acquired, state: "cleanup-pending" })
++            throw new CleanupPending(run, cause)
++          }).finally(async () => { await guard.close(); await release() })),
++      }
++    } catch (cause) {
++      await guard.close()
++      await release()
++      throw cause
 +    }
 +  }
 +
 +  async recover() {
-+    if (enabled()) return request<{ run: string; status: "ambiguous" | "live" | "recovered" }[]>("recover")
++    if (dockerEnabled()) return request<{ run: string; status: "ambiguous" | "live" | "recovered" }[]>("recover")
 +    const directory = join(this.home, "mcp", "executions")
 +    const entries = await readdir(directory).catch((cause: NodeJS.ErrnoException) => {
 +      if (cause.code === "ENOENT") return []
 +      throw cause
 +    })
-+    const current = await identity()
-+    return Promise.all(
-+      entries
-+        .filter((run) => uuid.test(run))
-+        .map(async (run) => {
-+          const location = join(directory, run)
-+          const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(
-+            await readFile(join(location, "owner.json"), "utf8").catch(() => ""),
-+          )
-+          const record = Schema.decodeUnknownOption(RecordSchema)(json._tag === "Some" ? json.value : undefined)
-+          if (record._tag === "None" || record.value.run !== run || record.value.home !== homeIdentity(this.home)) {
-+            return { run, status: "ambiguous" as const }
-+          }
-+          const value = record.value
-+          if (
-+            value.machine !== current.machine ||
-+            !value.machine ||
-+            !value.boot ||
-+            !value.start ||
-+            value.start === "unknown" ||
-+            !Number.isInteger(value.pid) ||
-+            value.pid <= 0
-+          ) {
-+            return { run, status: "ambiguous" as const }
-+          }
-+          const start = await processStart(value.pid)
-+          if (value.boot === current.boot && start !== undefined && (start === value.start || start === "unknown")) {
-+            return { run, status: "live" as const }
-+          }
-+          if (!current.boot) return { run, status: "ambiguous" as const }
-+          await cleanup(location, value).catch(async (cause) => {
-+            await save(location, { ...value, state: "cleanup-pending" })
-+            throw new CleanupPending(run, cause)
-+          })
-+          return { run, status: "recovered" as const }
-+        }),
-+    )
++    return Promise.all(entries.filter((run) => uuid.test(run)).map(async (run) => {
++      const location = join(directory, run)
++      const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(
++        await readFile(join(location, "owner.json"), "utf8").catch(() => ""),
++      )
++      const record = Schema.decodeUnknownOption(RecordSchema)(json._tag === "Some" ? json.value : undefined)
++      if (record._tag === "None" || record.value.run !== run || record.value.home !== homeIdentity(this.home))
++        return { run, status: "ambiguous" as const }
++      const value = record.value
++      // V1 has no namespace or process-owned lease. Even a matching PID/machine
++      // cannot prove that /proc refers to its owner. Retain it for cutover.
++      if (value.version === 1 || !uuid.test(value.nonce) || !value.namespace ||
++          (value.instance.kind === "oci" && !cid.test(value.instance.container ?? "")))
++        return { run, status: "ambiguous" as const }
++      if (value.docker.length !== 2 || !["--host", "--context"].includes(value.docker[0]!))
++        return { run, status: "ambiguous" as const }
++      const engines = await Promise.all([
++        invoke([], ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined),
++        invoke(value.docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined),
++      ])
++      if (engines.some((engine) => !engine || engine.trim() !== value.engine)) return { run, status: "ambiguous" as const }
++      const guard = await fileLock(join(location, "lease.flock"), 0, true).catch((cause) => cause instanceof LockBusy ? cause : undefined)
++      // Contention, missing file or an unreadable inode cannot establish death.
++      if (!guard) return { run, status: "ambiguous" as const }
++      if (guard instanceof LockBusy) return {
++        run,
++        status: value.nonce === nonce && value.pid === process.pid && guard.device === value.lease.device && guard.inode === value.lease.inode
++          ? "live" as const : "ambiguous" as const,
++      }
++      try {
++        if (guard.device !== value.lease.device || guard.inode !== value.lease.inode)
++          return { run, status: "ambiguous" as const }
++        // The original process's flock is gone. This is namespace-independent
++        // proof that this run has no owner, even if its OCI instance still lives.
++        await cleanup(location, value).catch(async (cause) => {
++          await save(location, { ...value, state: "cleanup-pending" })
++          throw new CleanupPending(run, cause)
++        })
++        return { run, status: "recovered" as const }
++      } finally { await guard.close() }
++    }))
 +  }
++
 +}
 +
 +async function cleanup(directory: string, record: RunRecord) {
@@ -4317,11 +4380,11 @@ index 0000000000000000000000000000000000000000..662cebd110217c7a0d27c8d365e0116f
 +      const labels = await call([
 +        "inspect",
 +        "--format",
-+        `{{index .Config.Labels "${prefix}.home"}} {{index .Config.Labels "${prefix}.run"}}`,
++        `{{index .Config.Labels "${prefix}.home"}} {{index .Config.Labels "${prefix}.run"}}${record.version === 2 ? ` {{index .Config.Labels "${prefix}.owner"}} {{index .Config.Labels "${prefix}.instance"}}` : ""}`,
 +        id,
 +      ]).catch(() => undefined)
 +      if (labels === undefined) return // --rm may race this inspection; verify below.
-+      if (labels.trim() !== `${record.home} ${record.run}`) throw new CleanupPending(record.run)
++      if (labels.trim() !== `${record.home} ${record.run}${record.version === 2 ? ` ${record.nonce} ${record.instance.container ?? record.machine}` : ""}`) throw new CleanupPending(record.run)
 +      await call(["stop", "--time", "3", id]).catch(() => undefined)
 +      await call(["rm", "--force", id]).catch(() => undefined)
 +    }),
@@ -4350,8 +4413,14 @@ index 0000000000000000000000000000000000000000..662cebd110217c7a0d27c8d365e0116f
 +
 +async function save(directory: string, record: RunRecord) {
 +  const temporary = join(directory, `owner-${crypto.randomUUID()}.tmp`)
-+  await writeFile(temporary, JSON.stringify(record) + "\n", { mode: 0o600 })
++  const handle = await open(temporary, "wx", 0o600)
++  try {
++    await handle.writeFile(JSON.stringify(record) + "\n")
++    await handle.sync()
++  } finally { await handle.close() }
 +  await rename(temporary, join(directory, "owner.json"))
++  const parent = await open(directory, "r")
++  try { await parent.sync() } finally { await parent.close() }
 +}
 +
 +async function processStart(pid: number) {
@@ -4363,7 +4432,13 @@ index 0000000000000000000000000000000000000000..662cebd110217c7a0d27c8d365e0116f
 +}
 +
 +async function identity() {
++  const mounts = await readFile("/proc/self/mountinfo", "utf8").catch(() => "")
++  const container = mounts.match(/\/docker\/containers\/([a-f0-9]{64})\/hostname \/etc\/hostname /)?.[1]
++  const oci = await Bun.file("/.dockerenv").exists()
 +  return {
++    namespace: await readlink("/proc/self/ns/pid").catch(() => ""),
++    nonce,
++    instance: { kind: oci ? "oci" as const : "host" as const, container },
 +    machine: (await readFile("/etc/machine-id", "utf8").catch(() => "")).trim(),
 +    boot: (await readFile("/proc/sys/kernel/random/boot_id", "utf8").catch(() => "")).trim(),
 +    pid: process.pid,
@@ -4821,6 +4896,54 @@ index 0000000000000000000000000000000000000000..94e61690d868a170f87aae308c71d2c6
 +        () => process.exit(1),
 +      )
 +    })
++}
+diff --git c/packages/positronic-mcp-docker/src/file-lock.ts i/packages/positronic-mcp-docker/src/file-lock.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a0faa0bb783be1798d878935e33a9180170143b6
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/file-lock.ts
+@@ -0,0 +1,42 @@
++import { constants } from "node:fs"
++import { mkdir, open } from "node:fs/promises"
++import { dirname } from "node:path"
++
++export class LockBusy extends Error {
++  constructor(readonly device: string, readonly inode: string) {
++    super("MCP inventory or execution backend is busy")
++  }
++}
++
++/** Linux flock is attached to this process's open descriptor, across PID namespaces.
++ * Never unlink the lock file: replacing its inode would admit a second writer.
++ */
++export async function fileLock(path: string, timeout = 2_500, existing = false) {
++  if (!existing) await mkdir(dirname(path), { recursive: true, mode: 0o700 })
++  const handle = await open(path, constants.O_RDWR | constants.O_NOFOLLOW | (existing ? 0 : constants.O_CREAT), 0o600)
++  const { dlopen } = await import("bun:ffi")
++  const library = dlopen("libc.so.6", { flock: { args: ["i32", "i32"], returns: "i32" } })
++  const info = await handle.stat()
++  if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o077)) {
++    await handle.close()
++    library.close()
++    throw new Error("MCP lock must be a private regular file owned by the operator")
++  }
++  const deadline = Date.now() + timeout
++  while (library.symbols.flock(handle.fd, 2 | 4) !== 0) {
++    if (Date.now() >= deadline) {
++      await handle.close()
++      library.close()
++      throw new LockBusy(String(info.dev), String(info.ino))
++    }
++    await Bun.sleep(25)
++  }
++  return {
++    device: String(info.dev),
++    inode: String(info.ino),
++    close: async () => {
++      await handle.close()
++      library.close()
++    },
++  }
 +}
 diff --git c/packages/positronic-mcp-docker/src/image-reference.ts i/packages/positronic-mcp-docker/src/image-reference.ts
 new file mode 100644
@@ -6470,10 +6593,10 @@ index 0000000000000000000000000000000000000000..d58a90c8d33e7bf049c80f5f1cc79da4
 +export * as MaintenanceJobs from "./maintenance"
 diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8e545799fe986ba22741c2f7a899639664009b79
+index 0000000000000000000000000000000000000000..cd743244f1e004654974797f9d5ae7a46709b472
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,1007 @@
+@@ -0,0 +1,987 @@
 +import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { dirname, isAbsolute, join, resolve } from "node:path"
@@ -6486,7 +6609,8 @@ index 0000000000000000000000000000000000000000..8e545799fe986ba22741c2f7a8996396
 +import { Paths } from "@positronic/projects"
 +import { mcpAuditPath, registryPath } from "./paths"
 +import { Executions, homeIdentity, isManagedCommand } from "./execution"
-+import { enabled, request } from "./bridge"
++import { dockerEnabled, request } from "./bridge"
++import { fileLock } from "./file-lock"
 +import {
 +  InstalledServer,
 +  McpDockerError,
@@ -6585,7 +6709,7 @@ index 0000000000000000000000000000000000000000..8e545799fe986ba22741c2f7a8996396
 +  }
 +
 +  async legacyServers(): Promise<string[]> {
-+    if (enabled()) return request<string[]>("legacy")
++    if (dockerEnabled()) return request<string[]>("legacy")
 +    const proc = Bun.spawn(["docker", "ps", "--all", "--filter", "label=percival.mcp-docker.managed-by", "--format", '{{.Label "percival.mcp-docker.server-id"}}'], {
 +      stdout: "pipe", stderr: "ignore", timeout: 5_000,
 +    })
@@ -6595,7 +6719,7 @@ index 0000000000000000000000000000000000000000..8e545799fe986ba22741c2f7a8996396
 +  }
 +
 +  async localImages(): Promise<{ id: string; repository: string; tag: string }[]> {
-+    if (enabled()) return request("images")
++    if (dockerEnabled()) return request("images")
 +    const child = Bun.spawn(["docker", "image", "ls", "--no-trunc", "--format", "{{json .}}"], { stdout: "pipe", stderr: "ignore", timeout: 10_000 })
 +    const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
 +    if (code !== 0) throw new Error("Docker image list failed")
@@ -6627,7 +6751,7 @@ index 0000000000000000000000000000000000000000..8e545799fe986ba22741c2f7a8996396
 +  }
 +
 +  async acquire(appId: string) {
-+    if (enabled()) return request<{ source: { type: "pinned-image"; reference: string }; snapshotSha256: string }>("pull", [appId])
++    if (dockerEnabled()) return request<{ source: { type: "pinned-image"; reference: string }; snapshotSha256: string }>("pull", [appId])
 +    const lock = await this.capabilitiesLock()
 +    const app = lock.apps.find((app) => app.id === appId)
 +    if (!app) throw error("invalid-manifest", "MCP app is not authorized in capabilities.lock")
@@ -7348,41 +7472,20 @@ index 0000000000000000000000000000000000000000..8e545799fe986ba22741c2f7a8996396
 +  }
 +
 +  private async locked<A>(run: () => Promise<A>): Promise<A> {
-+    const file = join(this.paths.home, "mcp", "registry.lock")
-+    await mkdir(dirname(file), { recursive: true, mode: 0o700 })
-+    for (let attempt = 0; attempt < 100; attempt++) {
-+      const handle = await open(file, "wx", 0o600).catch((cause: NodeJS.ErrnoException) => {
-+        if (cause.code === "EEXIST") return undefined
-+        throw cause
-+      })
-+      if (handle) {
-+        try {
-+          await handle.writeFile(JSON.stringify({ pid: process.pid, at: Date.now() }))
-+          await handle.sync()
-+          await handle.close()
-+          return await run()
-+        } finally {
-+          await handle.close().catch(() => {})
-+          await rm(file, { force: true })
-+        }
-+      }
-+      const owner = await readJson(file).catch(() => undefined) as { pid?: number; at?: number } | undefined
-+      if (owner?.pid && owner.pid !== process.pid && !alive(owner.pid)) {
-+        await rm(file, { force: true })
-+        continue
-+      }
-+      if (!owner?.pid && (Date.now() - (await stat(file)).mtimeMs) > 1_000) {
-+        await rm(file, { force: true })
-+        continue
-+      }
-+      await Bun.sleep(25)
-+    }
-+    throw error("io", "MCP inventory is busy", file)
++    // Legacy writers do not honor flock. A legacy lock requires coordinated
++    // quiescence at cutover; never infer its death from a PID in this namespace.
++    const legacy = join(this.paths.home, "mcp", "registry.lock")
++    const owner = await lstat(legacy).catch((cause: NodeJS.ErrnoException) => {
++      if (cause.code === "ENOENT") return undefined
++      throw cause
++    })
++    if (owner) throw error("io", "Legacy MCP writer requires coordinated cutover", legacy)
++    const lock = await fileLock(join(this.paths.home, "mcp", "registry.flock"))
++    try {
++      if (await Bun.file(legacy).exists()) throw error("io", "Legacy MCP writer requires coordinated cutover", legacy)
++      return await run()
++    } finally { await lock.close() }
 +  }
-+}
-+
-+function alive(pid: number): boolean {
-+  try { process.kill(pid, 0); return true } catch (cause) { return (cause as NodeJS.ErrnoException).code === "EPERM" }
 +}
 +
 +function error(reason: McpDockerError["reason"], message: string, path?: string): McpDockerError {
@@ -7473,7 +7576,7 @@ index 0000000000000000000000000000000000000000..8e545799fe986ba22741c2f7a8996396
 +}
 +
 +async function inspectDockerImage(image: string): Promise<{ Id: string; RepoDigests?: readonly string[] }> {
-+  if (enabled()) return request<{ Id: string; RepoDigests?: readonly string[] }>("image", [image])
++  if (dockerEnabled()) return request<{ Id: string; RepoDigests?: readonly string[] }>("image", [image])
 +  const proc = Bun.spawn(["docker", "image", "inspect", image, "--format", "{{json .}}"], { stdout: "pipe", stderr: "pipe" })
 +  const [stdout, stderr, status] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
 +  if (status !== 0) throw error("docker", stderr.trim() || "MCP image is not present")
@@ -11065,6 +11168,36 @@ index 0000000000000000000000000000000000000000..86a8e4957fdb0b2ff4d9b1b6ab11b2a7
 +  const handle = await open(path, "r")
 +  await handle.sync().finally(() => handle.close())
 +}
+diff --git c/packages/positronic-mcp-docker/test/backend.test.ts i/packages/positronic-mcp-docker/test/backend.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0bf73a93e48ed9f624c97198cd25157c4495b895
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/backend.test.ts
+@@ -0,0 +1,24 @@
++import { expect, test } from "bun:test"
++
++const bridge = new URL("../src/bridge.ts", import.meta.url).pathname
++
++test("Docker direct selection retains the authenticated host bridge for other capabilities", async () => {
++  const child = Bun.spawn([process.execPath, "-e", `import { enabled, dockerEnabled } from ${JSON.stringify(bridge)}; console.log(JSON.stringify([enabled(),dockerEnabled()]));`], {
++    env: { ...process.env, POSITRONIC_MCP_EXECUTOR_SOCKET: "/fixture/bridge.sock", POSITRONIC_MCP_DOCKER_BACKEND: "direct", DOCKER_HOST: "unix:///var/run/docker.sock", DOCKER_CONTEXT: undefined },
++    stdout: "pipe", stderr: "inherit",
++  })
++  expect(await new Response(child.stdout).json()).toEqual([true, false])
++  expect(await child.exited).toBe(0)
++})
++
++for (const environment of [
++  { POSITRONIC_MCP_DOCKER_BACKEND: "direct", DOCKER_HOST: "tcp://remote:2375" },
++  { POSITRONIC_MCP_DOCKER_BACKEND: "direct", DOCKER_HOST: "unix:///var/run/docker.sock", DOCKER_CONTEXT: "other" },
++  { POSITRONIC_MCP_DOCKER_BACKEND: "invalid" },
++  { POSITRONIC_MCP_DOCKER_BACKEND: "bridge", POSITRONIC_MCP_EXECUTOR_SOCKET: undefined },
++]) test(`invalid backend configuration fails closed: ${JSON.stringify(environment)}`, async () => {
++  const child = Bun.spawn([process.execPath, "-e", `import { dockerEnabled } from ${JSON.stringify(bridge)}; dockerEnabled();`], {
++    env: { ...process.env, POSITRONIC_MCP_EXECUTOR_SOCKET: undefined, DOCKER_CONTEXT: undefined, ...environment }, stdout: "ignore", stderr: "ignore",
++  })
++  expect(await child.exited).not.toBe(0)
++})
 diff --git c/packages/positronic-mcp-docker/test/diagnostics.test.ts i/packages/positronic-mcp-docker/test/diagnostics.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..fea0fc44deb604053f1f2f03aedb125fd9fdf639
@@ -11111,7 +11244,7 @@ index 0000000000000000000000000000000000000000..fea0fc44deb604053f1f2f03aedb125f
 +})
 diff --git c/packages/positronic-mcp-docker/test/execution.test.ts i/packages/positronic-mcp-docker/test/execution.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8a9aac7927a07542a6a9d0a9ec0722f2687e203c
+index 0000000000000000000000000000000000000000..0376cbbce38e15a8d979ba8dd450d06af3a82b95
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/execution.test.ts
 @@ -0,0 +1,82 @@
@@ -11169,14 +11302,14 @@ index 0000000000000000000000000000000000000000..8a9aac7927a07542a6a9d0a9ec0722f2
 +  }
 +})
 +
-+test("Linux identity preserves live and ambiguous owners and detects reused PID identity", async () => {
++test("legacy PID identity without a namespace remains ambiguous, including reused PID", async () => {
 +  const home = await mkdtemp(join(tmpdir(), "positronic-i15-identity-"))
 +  const run = crypto.randomUUID()
 +  const location = join(home, "mcp/executions", run)
 +  const text = await readFile(`/proc/${process.pid}/stat`, "utf8")
 +  const record = {
 +    version: 1, run, home: homeIdentity(home),
-+    machine: (await readFile("/etc/machine-id", "utf8")).trim(),
++    machine: (await readFile("/etc/machine-id", "utf8").catch(() => "legacy-host-fixture")).trim(),
 +    boot: (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim(),
 +    pid: process.pid, start: text.slice(text.lastIndexOf(")") + 2).split(" ")[19],
 +    docker: ["--host", `unix://${join(home, "missing-engine.sock")}`], engine: "offline-fixture", state: "acquired",
@@ -11185,16 +11318,16 @@ index 0000000000000000000000000000000000000000..8a9aac7927a07542a6a9d0a9ec0722f2
 +  await mkdir(location, { recursive: true })
 +  try {
 +    await writeFile(join(location, "owner.json"), JSON.stringify(record))
-+    expect(await new Executions(home).recover()).toEqual([{ run, status: "live" }])
++    expect(await new Executions(home).recover()).toEqual([{ run, status: "ambiguous" }])
 +    await writeFile(join(location, "owner.json"), JSON.stringify({ ...record, machine: "another-machine" }))
 +    expect(await new Executions(home).recover()).toEqual([{ run, status: "ambiguous" }])
 +    await writeFile(join(location, "owner.json"), JSON.stringify({ ...record, start: "unknown" }))
 +    expect(await new Executions(home).recover()).toEqual([{ run, status: "ambiguous" }])
-+    // Same PID, different start time is a different process. Its unavailable
-+    // Engine must produce pending recovery, rather than classify it as live.
++    // V1 does not establish which namespace this PID belongs to. A different
++    // start time in the current namespace does not prove the old owner died.
 +    await writeFile(join(location, "owner.json"), JSON.stringify({ ...record, start: "0" }))
-+    await expect(new Executions(home).recover()).rejects.toThrow("cleanup-pending")
-+    expect(JSON.parse(await readFile(join(location, "owner.json"), "utf8")).state).toBe("cleanup-pending")
++    expect(await new Executions(home).recover()).toEqual([{ run, status: "ambiguous" }])
++    expect(JSON.parse(await readFile(join(location, "owner.json"), "utf8")).state).toBe("acquired")
 +  } finally { await rm(home, { recursive: true, force: true }) }
 +})
 diff --git c/packages/positronic-mcp-docker/test/executor.test.ts i/packages/positronic-mcp-docker/test/executor.test.ts
@@ -11321,6 +11454,61 @@ index 0000000000000000000000000000000000000000..cacceddaf9ebc93ae7c1b92a39df5efa
 +  await executor.close()
 +  await rm(directory, { recursive: true, force: true })
 +}, 20_000)
+diff --git c/packages/positronic-mcp-docker/test/file-lock.test.ts i/packages/positronic-mcp-docker/test/file-lock.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..42fd0677ec1f8ae2a5d7463f53f77db986a03201
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/file-lock.test.ts
+@@ -0,0 +1,49 @@
++import { expect, test } from "bun:test"
++import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { fileLock, LockBusy } from "../src/file-lock"
++
++test("flock excludes independent processes and survives a writer SIGKILL without replacing its inode", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-flock-"))
++  const path = join(directory, "writer.flock")
++  const script = join(directory, "writer.ts")
++  await writeFile(script, `import { fileLock } from ${JSON.stringify(join(import.meta.dir, "../src/file-lock.ts"))};
++    const lock = await fileLock(process.argv[2], 0);
++    console.log("ready");
++    await new Promise(() => {});`)
++  const child = Bun.spawn([process.execPath, script, path], { stdout: "pipe", stderr: "inherit" })
++  try {
++    const reader = child.stdout.getReader()
++    expect(new TextDecoder().decode((await reader.read()).value)).toContain("ready")
++    reader.releaseLock()
++    const before = await stat(path)
++    await expect(fileLock(path, 0)).rejects.toBeInstanceOf(LockBusy)
++    child.kill("SIGKILL")
++    await child.exited
++    const acquired = await fileLock(path, 0)
++    expect(acquired.inode).toBe(String(before.ino))
++    expect(acquired.device).toBe(String(before.dev))
++    await acquired.close()
++    expect((await stat(path)).ino).toBe(before.ino)
++    expect(await readFile(path, "utf8")).toBe("")
++  } finally {
++    if (child.exitCode === null) child.kill("SIGKILL")
++    await child.exited
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("a missing recovery lease is never created and unsafe lock files are rejected", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-flock-"))
++  const path = join(directory, "writer.flock")
++  try {
++    await expect(fileLock(path, 0, true)).rejects.toThrow()
++    expect(await Bun.file(path).exists()).toBe(false)
++    await writeFile(path, "", { mode: 0o666 })
++    // Apply exact mode independently of the caller's umask.
++    const { chmod } = await import("node:fs/promises")
++    await chmod(path, 0o666)
++    await expect(fileLock(path, 0)).rejects.toThrow("private regular file")
++  } finally { await rm(directory, { recursive: true, force: true }) }
++})
 diff --git c/packages/positronic-mcp-docker/test/fixtures/image-reference-docker.ts i/packages/positronic-mcp-docker/test/fixtures/image-reference-docker.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5a86cb84201c1fde0589b5078f3ce00303f85dd1
@@ -13653,7 +13841,7 @@ index 0000000000000000000000000000000000000000..82009f075561be4644ccb094d94a0dd9
 +})
 diff --git c/packages/positronic-mcp-docker/test/managed.test.ts i/packages/positronic-mcp-docker/test/managed.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7fdf46b95d9db205d7dc5755fa65ab2ae22e54f0
+index 0000000000000000000000000000000000000000..27dbc6a09dc83b7fcf95c175bdbf986ea0e6037f
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/managed.test.ts
 @@ -0,0 +1,691 @@
@@ -14095,12 +14283,12 @@ index 0000000000000000000000000000000000000000..7fdf46b95d9db205d7dc5755fa65ab2a
 +      .some((entry) => entry.id === "notes" && entry.result === "denied")).toBe(true)
 +  })
 +
-+  test("recovers an orphaned inventory lock and rejects a changed image identity", async () => {
++  test("preserves legacy inventory locks for coordinated cutover and rejects a changed image identity", async () => {
 +    const { managed, home } = await setup()
 +    await mkdir(join(home, "mcp"), { recursive: true })
 +    await writeFile(join(home, "mcp", "registry.lock"), JSON.stringify({ pid: 99999999, at: 1 }))
-+    const installed = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
-+    expect(installed.id).toBe("notes")
++    await expect(managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })).rejects.toThrow("coordinated cutover")
++    expect(JSON.parse(await readFile(join(home, "mcp", "registry.lock"), "utf8")).pid).toBe(99999999)
 +    const wrong = new ManagedServers(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home }), async () => ({ Id: `sha256:${"b".repeat(64)}` }))
 +    expect(wrong.checkImage({ type: "local-image", imageId })).rejects.toThrow("differs")
 +  })

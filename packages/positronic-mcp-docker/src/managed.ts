@@ -10,7 +10,8 @@ import { ContainerResources } from "./container-resources"
 import { Paths } from "@positronic/projects"
 import { mcpAuditPath, registryPath } from "./paths"
 import { Executions, homeIdentity, isManagedCommand } from "./execution"
-import { enabled, request } from "./bridge"
+import { dockerEnabled, request } from "./bridge"
+import { fileLock } from "./file-lock"
 import {
   InstalledServer,
   McpDockerError,
@@ -109,7 +110,7 @@ export class ManagedServers {
   }
 
   async legacyServers(): Promise<string[]> {
-    if (enabled()) return request<string[]>("legacy")
+    if (dockerEnabled()) return request<string[]>("legacy")
     const proc = Bun.spawn(["docker", "ps", "--all", "--filter", "label=percival.mcp-docker.managed-by", "--format", '{{.Label "percival.mcp-docker.server-id"}}'], {
       stdout: "pipe", stderr: "ignore", timeout: 5_000,
     })
@@ -119,7 +120,7 @@ export class ManagedServers {
   }
 
   async localImages(): Promise<{ id: string; repository: string; tag: string }[]> {
-    if (enabled()) return request("images")
+    if (dockerEnabled()) return request("images")
     const child = Bun.spawn(["docker", "image", "ls", "--no-trunc", "--format", "{{json .}}"], { stdout: "pipe", stderr: "ignore", timeout: 10_000 })
     const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
     if (code !== 0) throw new Error("Docker image list failed")
@@ -151,7 +152,7 @@ export class ManagedServers {
   }
 
   async acquire(appId: string) {
-    if (enabled()) return request<{ source: { type: "pinned-image"; reference: string }; snapshotSha256: string }>("pull", [appId])
+    if (dockerEnabled()) return request<{ source: { type: "pinned-image"; reference: string }; snapshotSha256: string }>("pull", [appId])
     const lock = await this.capabilitiesLock()
     const app = lock.apps.find((app) => app.id === appId)
     if (!app) throw error("invalid-manifest", "MCP app is not authorized in capabilities.lock")
@@ -872,41 +873,20 @@ export class ManagedServers {
   }
 
   private async locked<A>(run: () => Promise<A>): Promise<A> {
-    const file = join(this.paths.home, "mcp", "registry.lock")
-    await mkdir(dirname(file), { recursive: true, mode: 0o700 })
-    for (let attempt = 0; attempt < 100; attempt++) {
-      const handle = await open(file, "wx", 0o600).catch((cause: NodeJS.ErrnoException) => {
-        if (cause.code === "EEXIST") return undefined
-        throw cause
-      })
-      if (handle) {
-        try {
-          await handle.writeFile(JSON.stringify({ pid: process.pid, at: Date.now() }))
-          await handle.sync()
-          await handle.close()
-          return await run()
-        } finally {
-          await handle.close().catch(() => {})
-          await rm(file, { force: true })
-        }
-      }
-      const owner = await readJson(file).catch(() => undefined) as { pid?: number; at?: number } | undefined
-      if (owner?.pid && owner.pid !== process.pid && !alive(owner.pid)) {
-        await rm(file, { force: true })
-        continue
-      }
-      if (!owner?.pid && (Date.now() - (await stat(file)).mtimeMs) > 1_000) {
-        await rm(file, { force: true })
-        continue
-      }
-      await Bun.sleep(25)
-    }
-    throw error("io", "MCP inventory is busy", file)
+    // Legacy writers do not honor flock. A legacy lock requires coordinated
+    // quiescence at cutover; never infer its death from a PID in this namespace.
+    const legacy = join(this.paths.home, "mcp", "registry.lock")
+    const owner = await lstat(legacy).catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code === "ENOENT") return undefined
+      throw cause
+    })
+    if (owner) throw error("io", "Legacy MCP writer requires coordinated cutover", legacy)
+    const lock = await fileLock(join(this.paths.home, "mcp", "registry.flock"))
+    try {
+      if (await Bun.file(legacy).exists()) throw error("io", "Legacy MCP writer requires coordinated cutover", legacy)
+      return await run()
+    } finally { await lock.close() }
   }
-}
-
-function alive(pid: number): boolean {
-  try { process.kill(pid, 0); return true } catch (cause) { return (cause as NodeJS.ErrnoException).code === "EPERM" }
 }
 
 function error(reason: McpDockerError["reason"], message: string, path?: string): McpDockerError {
@@ -997,7 +977,7 @@ async function writeJson(file: string, value: unknown): Promise<void> {
 }
 
 async function inspectDockerImage(image: string): Promise<{ Id: string; RepoDigests?: readonly string[] }> {
-  if (enabled()) return request<{ Id: string; RepoDigests?: readonly string[] }>("image", [image])
+  if (dockerEnabled()) return request<{ Id: string; RepoDigests?: readonly string[] }>("image", [image])
   const proc = Bun.spawn(["docker", "image", "inspect", image, "--format", "{{json .}}"], { stdout: "pipe", stderr: "pipe" })
   const [stdout, stderr, status] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
   if (status !== 0) throw error("docker", stderr.trim() || "MCP image is not present")
