@@ -105,6 +105,11 @@ confirmar versões, pendências e consumidores na instalação real.
   implementar identidade. Não expor machine-id artificial como equivalência.
 - Garantir exclusão entre donos antigos e novos por HOME/Engine; impedir
   reconciliação concorrente da mesma execução durante o corte e rollback.
+- Auditar também locks compartilhados, incluindo `managed.ts` e seu
+  `registry.lock`, que hoje decide liveness por PID no namespace local. Adotar
+  exclusão e recovery seguros entre host e OCI, inclusive para locks legados,
+  PID coincidente/reutilizado, crash e dono ambíguo; não apagar lock de dono
+  possivelmente vivo nem admitir dois escritores do inventário.
 - Administração direta pode causar drift; o gestor detecta CID ausente, geração
   divergente e configuração inconsistente e reconcilia apenas recursos próprios.
   Não criar um segundo inventário nem editar registros MCP à mão.
@@ -113,9 +118,23 @@ confirmar versões, pendências e consumidores na instalação real.
 
 - Shell com Docker completo é o caminho geral. Tools tipadas existentes são
   conveniência e evidência, não requisito para cada nova operação Docker.
-- Preservar contratos públicos e recibos já produzidos. Avaliar reuso do pipeline
-  existente em execução local, evitando duplicar build/scan em dois backends
+- Preservar leitura dos recibos já produzidos e os contratos ainda consumidos.
+  Reusar o pipeline necessário, evitando duplicar build/scan em dois backends
   novos. Mudanças de backend devem declarar proveniência, capacidades e versão.
+- Retirar as tools nativas `image_build` e `image_remove` após qualificar seus
+  substitutos: build geral pelo shell e remoção explícita pelo Docker, mantendo
+  para o fluxo gerenciado as verificações de identidade, referências, leases e
+  rollback. Docker direto não produz automaticamente scan, SBOM ou recibo.
+- Manter `image_scan` enquanto for necessário para qualificar imagem exata com
+  evidência e gate gerenciados; `image_authorize` enquanto for a operação de
+  autorização gerenciada; e `image_job` para status, cancelamento e recuperação
+  dos jobs ainda existentes, inclusive históricos. Sua eventual retirada exige
+  substituto comprovado para cada contrato e não decorre só do acesso ao socket.
+  Manter `runtime_capabilities` e tools VCS/policy enquanto servirem esses domínios.
+- Antes da retirada, mapear consumidores, sessões e jobs pendentes, CLI/API,
+  permissões, schedules, schemas, instruções e histórico legado/V2. Concluir ou
+  reconciliar efeitos pendentes sem retry; preservar leitura de recibos e acesso
+  recuperável. Atualizar descoberta e consumidores, sem anunciar tools removidas.
 - `runtime_capabilities` deve distinguir acesso Docker direto, plugins, Engine
   observado, pipeline tipado e ponte VCS. Não anunciar execução qualificada
   somente porque há socket/CLI. Usar projeções sem secrets e sem probes caros
@@ -142,6 +161,12 @@ confirmar versões, pendências e consumidores na instalação real.
   contra retry de efeito incerto, validação de alvo e rollback independente do
   agente novo. Definir transporte e integração systemd em P6; Docker socket
   sozinho não chama `systemctl --user` nem substitui essa integração.
+- Definir em P0 a máquina de estados e os pontos duráveis: admitir pedido com ID
+  antes de bloquear novas admissões; devolver o ID e liberar a sessão solicitante
+  para que seu próprio drain não bloqueie a troca; drenar o restante, executar a
+  troca fora do agente e consultar o mesmo pedido após reconexão. Definir como
+  lidar com trabalho já admitido, concorrência, crash em cada transição e pedido
+  de efeito incerto, sem repetir efeitos nem perder entradas duráveis.
 - Manter startup policy, units e HOME configurados; não ativar linger ou serviço
   nativo. Não permitir que restart policy ou reconciliador antigos revertam o
   corte. Não atualizar enquanto houver sessão/job ativo sem drenagem suportada.
@@ -164,15 +189,19 @@ Implementar código de etapas independentes não dispensa essa ordem de provas.
 
 ### P0 — Baseline e desenho de transição
 
-- [ ] Inspecionar deployment efetivo e scripts de operação; registrar imagem,
+- [x] Inspecionar deployment efetivo e scripts de operação; registrar imagem,
   versão, Engine/API, socket/GID, builder/store, UID/GID, paths e redes sem secrets.
-- [ ] Mapear consumidores Docker/VCS/policy da ponte, units/reconciliadores,
+- [x] Mapear consumidores Docker/VCS/policy da ponte, units/reconciliadores,
   sessões/jobs ativos e baseline de saúde e MCPs habilitados.
-- [ ] Mapear dependências dos harnesses e do build canônico; reler pendências
+- [x] Mapear dependências dos harnesses e do build canônico; reler pendências
   0030/0034 e correção `dirty` em código e binário efetivamente instalado.
-- [ ] Definir configuração única de endpoint/builder, esquema de identidade OCI,
+- [x] Definir configuração única de endpoint/builder, esquema de identidade OCI,
   compatibilidade de registros e mecanismo de atualização que será usado em P6.
-- [ ] Registrar mapa consumidor → backend anterior → backend alvo → teste →
+- [x] Mapear locks e escritores host/OCI, inclusive `registry.lock`, e definir
+  migração, exclusão e tratamento de registros legados/ambíguos.
+- [x] Definir máquina de estados do pedido de atualização, incluindo liberação da
+  sessão solicitante, barreira de admissão, drain, concorrência e recuperação.
+- [x] Registrar mapa consumidor → backend anterior → backend alvo → teste →
   rollback, com arquivos/pacotes realmente afetados e ordem de migração.
 
 **Saída:** baseline e decisões técnicas concretas neste plano. Não reabrir a
@@ -180,11 +209,11 @@ aceitação de confiança; levar a Bill apenas nova mudança material de escopo.
 
 ### P1 — Imagem com ferramentas Docker
 
-- [ ] Alterar Dockerfile/build inputs para incluir CLI, Buildx e Compose fixados;
+- [x] Alterar Dockerfile/build inputs para incluir CLI, Buildx e Compose fixados;
   manter o Bun pinado pelo build OCI, sem adotar pin nativo por analogia.
-- [ ] Incluir dependências necessárias aos fluxos escolhidos em P0; verificar
+- [x] Incluir dependências necessárias aos fluxos escolhidos em P0; verificar
   plugins com HOME personalizado, rootfs read-only e usuário não-root.
-- [ ] Registrar versões, hashes/procedência, bibliotecas e SBOM/scan afetados.
+- [x] Registrar versões, hashes/procedência, bibliotecas e SBOM/scan afetados.
   Não reutilizar aprovação de segurança de outra imagem como aprovação da nova.
 
 **Saída:** candidata identificada por image ID/digest e build record, ainda sem
@@ -207,6 +236,8 @@ recursos de fixture recebem identidade exclusiva e cleanup verifica o Engine.
 ### P3 — Lifecycle MCP e ownership OCI
 
 - [ ] Implementar identidade, leitura de registros legados e recovery compatíveis.
+- [ ] Migrar locks compartilhados com exclusão entre namespaces e testar dois
+  escritores, crash, PID coincidente e owner legado vivo ou ambíguo.
 - [ ] Migrar aquisição/attach/observe/close/recovery para via direta, inicialmente
   em fixture; garantir um dono por execução e sem concorrência com executor host.
 - [ ] Exercitar EOF, cancelamento, timeout/create incerto, SIGKILL, PID reutilizado,
@@ -223,6 +254,10 @@ recursos de fixture recebem identidade exclusiva e cleanup verifica o Engine.
   remover instruções que tratam ausência de recipes como ausência de capacidade.
 - [ ] Preservar APIs/recibos e escolher reuso dos jobs tipados para execução local
   quando aplicável; testar erro, cancelamento, status e reconciliação.
+- [ ] Retirar `image_build` e `image_remove` dos runners legado/V2 após cumprir
+  §3.4; atualizar contratos, permissões, descoberta, testes e consumidores.
+  Registrar a decisão para `image_scan`, `image_job` e `image_authorize` e manter
+  os contratos ainda necessários, sem excluir jobs ou recibos históricos.
 - [ ] Preservar pipeline VCS host e seus testes; confirmar que desligar mediação
   Docker não interrompe publicação e consulta autorizadas.
 - [ ] Marcar/remover código e configuração obsoletos somente após mapear todos os
@@ -256,6 +291,10 @@ abertas as pendências sem resultado, sem encerrar issues por disponibilidade de
   existir; verificar hashes/versões efetivamente em execução após reinício.
 - [ ] Provar em fixture sucesso, falha de preflight, sessão/job ativo, queda de
   conexão, candidato sem saúde e rollback concluído pelo controlador independente.
+- [ ] Provar pedido feito por sessão ativa: ID durável, liberação da solicitante,
+  bloqueio de novas admissões, drain e consulta após reconexão. Testar pedidos
+  concorrentes e falha em cada transição durável, sem duplicar efeitos ou perder
+  trabalho já admitido.
 - [ ] Garantir que retry consulta/reconcilia o pedido anterior e que nenhuma unit
   reativa release antiga durante o corte. Documentar recuperação manual exata
   para falha do controlador, sem torná-la requisito de cada atualização normal.
@@ -292,6 +331,9 @@ outros produtos ou perda de estado. Não confundir versão do checkout com insta
 - [ ] Remover responsabilidades Docker sem consumidores e fallback já dispensável;
   preservar recibos e caminho VCS. Se houver delta de código após qualificação,
   repetir apenas os checks afetados e implantar artefato final correspondente.
+- [ ] Vincular C12 e o estado final à identidade exata do último artefato instalado;
+  revalidar os critérios afetados e a compatibilidade do rollback após qualquer
+  alteração posterior a P7, antes de declarar o corte concluído.
 - [ ] Conciliar issues 0030/0034 e referências F5/F6 com resultados e limites;
   não encerrar fases gerais ou reabrir issues resolvidas sem regressão concreta.
 - [ ] Completar matriz de aceite e registro de execução; commit/push quando
@@ -329,12 +371,12 @@ de Protocol/HttpApi exige `bun run generate` em `packages/client`; nunca editar
 | C4 | Arquivos/temporários são coerentes entre namespaces | Harness com bind mount, escrita e cleanup verificados no host/Engine |
 | C5 | Rede e recursos de containers irmãos são explícitos | Fixture HTTP/stdio e inspeção dos limites dos workloads |
 | C6 | Operação Docker geral independe de recipe | Shell real executa build/run/inspect/logs/exec/Compose e remoção própria |
-| C7 | Ownership direto é recuperável e não confunde namespaces | Testes adversariais de crash, registros legados, PID/namespace e drift |
+| C7 | Ownership e locks compartilhados são recuperáveis entre namespaces | Testes de escritores concorrentes, crash, registros legados, PID/namespace e drift |
 | C8 | MCP e outros produtos são preservados | Baseline/pós-corte, handshake + tool segura, CIDs alheios preservados |
 | C9 | Conformance Notes/Weather é comprovada | Harness versionado + image ID + exit code + saída segura + MCP real |
-| C10 | Contratos tipados e VCS continuam válidos | Recibos antigos legíveis, resultados incertos reconciliados, regressões VCS |
-| C11 | Atualização sobrevive à parada do agente | Pedido/status durável, versão ativa e teste de rollback independente |
-| C12 | Deployment real usa a candidata qualificada | Identidade instalada, saúde, TUI nova, restart/recreate e backup conferidos |
+| C10 | Contratos remanescentes e VCS continuam válidos; tools obsoletas retiradas | Recibos antigos legíveis, jobs reconciliados, substitutos qualificados e regressões VCS |
+| C11 | Atualização sobrevive à parada do agente | Sessão solicitante liberada, admissão/drain, pedido/status durável, concorrência, versão ativa e rollback independente |
+| C12 | Deployment real usa o artefato final qualificado | Identidade final instalada, checks afetados, saúde, TUI nova, restart/recreate e rollback/backup conferidos |
 | C13 | Documentação e legado convergem | Fontes/geração atualizadas; nenhum consumidor Docker preso à ponte antiga |
 
 Cada linha exige resultado e referência na §9. Checks históricos são reutilizáveis
@@ -363,10 +405,234 @@ final e seu rollback; desativar ponte não apaga dados/recibos/credenciais.
 
 ## 9. Registro de execução
 
+### P1 — candidata de trabalho, 2026-11-10
+
+Build canônico `python3 positronic/scripts/positronic-docker-build.py --allow-dirty
+--output /tmp/positronic-p1-20261110`, exit 0, sem instalação. Candidata image ID
+`sha256:da929c5fdbe1bb9c7096b09e645c370c6d2213ca183736c21b884f706a69ff20`,
+tag `positronic:dev-3914d080610a-dirty-9ecbd366da98`; build record, inputs,
+patch e log em `/tmp/positronic-p1-20261110/`. É build **dirty de trabalho**,
+não release ou artefato de corte. Build OCI manteve Bun 1.3.14 e snapshot
+Debian `20261102T000000Z`. Fonte fixada no Dockerfile e build record:
+`docker.io/library/docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb`
+(índice; manifesto linux/amd64 `sha256:98776017a505b6d89c0adff8c63b0d8701ca10280c41315dbb0638fe3b5cf6e5`).
+Binários copiados para localização global, com hashes também em
+`/opt/positronic/build/docker-tools.sha256` da imagem:
+
+| Componente | Versão | SHA-256 |
+| --- | --- | --- |
+| Docker CLI | 29.9.2 | `6c71cfe71faff949a602946a4df4799b563232e79d0b8b6fd343d0ef081c9621` |
+| Buildx | 0.38.1 | `e25d5cd675092bb5d1d03632fdc46cdf3fede7b514dc5f023a105e00d3ce5ad4` |
+| Compose | 5.6.1 | `47737f4236e6d3ccea7291995203f8f018058783b4c3a9469119811a0b5db8c0` |
+
+Adicionados Python 3.13.5, curl 8.14.1 e `flock` util-linux 2.41.5 pelos
+pacotes do snapshot, para harnesses e coordenação. Inventário e hashes dos
+índices Debian estão em `/opt/positronic/build/`; os três binários Docker são
+estáticos (`ldd`: not a dynamic executable); bibliotecas runtime existentes
+foram verificadas sem `not found`. Verificação em container descartável com
+`--read-only --network none --cap-drop ALL --user 10001:10001`,
+`HOME=/unwritable`, sem socket: versões e três hashes corretos, exit 0.
+`positronic/tests/docker-smoke.py` passou 20 checks, inclusive servidor healthy,
+UID, seed, shell, upgrade bloqueado e restart, exit 0; nenhum container de fixture
+`positronic-f3a` permaneceu. Relatório em `smoke/smoke.json` no diretório acima.
+Não foi testado acesso ao Engine pelo agente; isso pertence à P2.
+
+Trivy 0.76.1, DB de 2026-11-10 10:23 UTC, scan offline por image ID e SBOM
+CycloneDX (453 componentes) em `trivy-high-critical.json` e `sbom.cdx.json` no
+mesmo diretório: **107 ocorrências HIGH, zero CRITICAL**, sem supressões. A
+comparação no mesmo DB com a imagem instalada (`trivy-installed-high-critical.json`)
+encontrou 75 HIGH; 32 ocorrências adicionais por pacote/versão/CVE, incluindo
+25 em pacotes Debian novos e 7 em dependências Go dos plugins (5 Buildx, 2
+Compose). São ocorrências por pacote, não 32 CVEs distintos. O scan aponta fixes
+para algumas dependências Go e nenhuma versão corrigida Debian para os achados
+adicionais de Python/curl; não foi feita análise de explorabilidade. Isso **não
+é aprovação de segurança** nem libera P7: investigar/mitigar os achados afetados
+e registrar decisão de risco específica antes de implantação. Repetir scan no
+artefato final com DB vigente. C1 tem prova funcional nesta candidata; C12 e a
+qualificação de segurança do artefato final permanecem abertos.
+
+O primeiro build parou no `verify`: o commit anterior `a644307f` não havia
+regenerado o catálogo. `positronic-fork.py catalog` atualizou exclusivamente
+os hashes e patch da família 0042 para `maintenance.ts` e seu teste; ADR 0042
+registra a correção anterior. `positronic-fork.py verify` e `bun run check:arch`
+passaram; `git diff --check` passou. Nenhuma fonte de runtime do executor foi
+alterada nesta etapa. `docker-smoke.py` foi atualizado para esperar a CLI sem
+socket, mantendo os demais controles.
+
+### P0 — baseline e decisões, 2026-11-10
+
+Consulta somente de leitura, aproximadamente 08:20–08:25 BRT; é uma fotografia,
+não autorização nem garantia de que o sistema permanecerá ocioso. Checkout
+`3914d080610aadce4b976ad5e2c30c7152957990`, com edição prévia deste plano.
+Não houve build, restart, mutação de estado operacional ou teste de harness.
+
+**Deployment observado.** `positronic-docker.service` active/exited e
+`positronic-docker-executor.service` active/running. Compose efetivo e operação:
+`/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/{compose.json,operate.py}`;
+launcher usa o deployment instalado. Servidor `positronic-agent-server-1`
+saudável e reconciliador `positronic-mcp-reconciler-1`, ambos image ID
+`sha256:12eb906d8bf68bcf6802354190d60af668db4c5e73217fdd53d32c18105b3bf2`,
+versão `0.1.0-dev.c9ba26df0227.dirty.0e47ae1d1c50`, usuário `1000:1000`,
+rede `positronic_default`, rootfs read-only. Build record persistente em
+`real-fa4c69797ff0/evidence/issue-0033-build-record.json`; executor host SHA-256
+`34e5d41ddc0b947edb1e3378e6e32d8bb8ef350edf8e0b7eb5aa33fc9e5d7b84`.
+HOME persistente `/home/bill/.positronic`, projetos `/home/bill/Projects`,
+HOME do processo em `real-fa4c69797ff0/process-home`, bridge read-only em
+`/run/positronic-executor`, porta do servidor `127.0.0.1:4196`; Journal opt-in
+está configurado. Montagens adicionais correspondem às fixtures F3 existentes.
+Não copiar conteúdo de secrets. `operate.py` oferece preparo, start, attach,
+backup e rollback histórico para nativo, mas não é controlador de rollout
+autônomo; seu backup assume servidor nativo e não deve ser usado cegamente.
+
+Engine `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, Docker cliente/servidor
+29.9.2, API 1.56, store containerd snapshotter `overlayfs`, root
+`/var/lib/docker`. Socket real `/run/docker.sock`, root:GID 966, modo 0660;
+`/var/run/docker.sock` aponta para ele. O host tem Buildx v0.38.1 e Compose
+v5.6.1; builder `default`, driver `docker`, está ativo; `desktop-linux` falha
+por socket ausente e não é alvo. Socket não está montado no agente atual.
+O servidor reportou health verdadeiro e a versão acima; `/api/session/active`
+e `/session/status` tinham zero entradas. API de MCP informou `ready` tanto
+no status quanto no runtime para agentmail, khan-calendar, deep-research,
+notes, weather e osm, todos globais. Dos 38 recibos de manutenção lidos, 23
+estavam `succeeded`, 15 `failed`, nenhum `queued` ou `running`; não se infere
+atividade VCS a partir disso. Inventário `docker ps` mostrou também oito
+containers Percival/nanobot alheios, que devem ser preservados. Repetir baseline
+e consultar VCS/jobs e sessões imediatamente antes de qualquer corte.
+
+**Inputs de build e harness.** O build canônico é
+`positronic/scripts/positronic-docker-build.py`: verifica catálogo, registra
+inputs/patches, usa `docker buildx build --load` linux/amd64 e
+`positronic/Dockerfile`, com Bun OCI 1.3.14 e bases por digest; build limpa
+é exigida para aceitação, `--allow-dirty` produz somente build de trabalho.
+Notes: `/home/bill/Projects/percival-notes-mcp/scripts/docker-ci-conformance.py`,
+checkout `f26970d6738e84fdb3a6abeb90a22ebb86b5c5e5`, SHA-256 do arquivo
+`b8e9f72831209e3da45b33b889889742dc462397c05b2e5aa0215fae68c355eb`.
+Weather: `/home/bill/Projects/percival-weather-mcp/scripts/docker-ci-conformance.py`,
+checkout `9f7b2a6a57e445bf9c98102fc5dc67202f4327c2`, SHA-256
+`ac762ece55fb8035fa80bbfff7da356bc6312f8bd1abbe3b07cc52f019846622`;
+`scripts/smoke-container.sh` SHA-256
+`7b31ba7983704a17c890d10e84839f727c46c1ec9533a11b58445ac6d1fa8661`.
+Os harnesses usam Python 3, Docker e opcionalmente Compose, imagem explícita,
+UID, mounts/env e stdio; o smoke Weather também exige bash, curl, Python,
+HTTP e inspeção de metadata/manifesto. Usa nomes fixos `pw-http`/`pw-loopback`
+e porta 8080: adaptar a fixture para nomes/porta exclusivos e cleanup por CID
+antes de executar; loopback do agente não é loopback do host. Notes deve usar
+vault de fixture, nunca vault real. Registrar hashes novamente na execução.
+0030/0034 continuam abertas: acesso direto não é prova de conformance ou rollout.
+`maintenance.ts` atual corresponde ao commit da correção `a644307f`, SHA-256
+`7e32f077715795c0dcc37461635df8f93c1b560a5410e415b32866e7fe83c2fe`;
+o build record do executor instalado registra para esse input
+`705d66cc262296c443c90f035eeb608308190734cc17bcfcef4908500b0e57f0`.
+A proveniência confirma diferença, não comprova a correção no binário: tratá-la
+como não qualificada e provar em P5 no backend efetivamente atualizado, inclusive
+exclusão esperada e alteração/deleção real, com recibo de build limpo.
+
+**Endpoint, builder e identidade.** P1/P2 usarão um único endpoint configurado
+no deployment: `DOCKER_HOST=unix:///var/run/docker.sock`, sem `DOCKER_CONTEXT`
+concorrente; CLI, gestor e build canônico recebem esse endpoint e identificam o
+Engine observado. Builder `default` do driver `docker`, selecionado explicitamente
+nas invocações de build e validado contra o mesmo Engine/store; não depender de
+contexto ou seleção persistente no HOME. O GID suplementar é obtido do socket
+real no start, com validação de tipo/permissão e bind sem criar source; falhar
+fechado se o socket for recriado com GID diferente até recriar o agente com o
+novo GID. Plugins instalados em diretório global da imagem, não no HOME mutável.
+Paths compartilhados têm o mesmo nome absoluto nos dois namespaces; temporários
+para binds ficam em diretório privado compartilhado, não no `/tmp` isolado.
+
+P3 definirá registro de execução v2 com run UUID, hash HOME/contexto, ID Engine,
+CID completo e labels, boot, identidade de instância OCI (CID do agente e nonce
+de processo), namespace PID, PID e start time no próprio namespace. Para owner
+host, manter machine/boot/PID/start; nunca comparar PID de namespaces diferentes.
+Liveness OCI usa inspeção do Engine e identidade da instância; container ativo
+com processo de ownership não demonstravelmente morto é ambíguo e preservado.
+Ausência de Engine, divergência de HOME/Engine, informação incompleta ou CID
+incerto também preserva. A leitura v1 permanece; v1 host só é recuperado quando
+a morte for comprovada no namespace correto, v1 sem namespace verificável é
+ambíguo. Migração reversível conserva registros e labels legados; rollback precisa
+ler v2 ou ocorrer após drain/remoção comprovada de todas as execuções v2 próprias.
+
+**Locks e transição.** `managed.ts` protege registry/config/activation/backups e
+`capabilities.lock` com `mcp/registry.lock` criado exclusivamente e PID local;
+host e OCI podem compartilhar a HOME. Substituir por arquivo de inode estável
+com `flock` exclusivo, nunca remover/recriar inode para liberar; processo mantém
+descritor aberto e kernel libera em crash. Todas as versões escritoras devem usar
+o mesmo lock antes de coexistir. O lock novo não exclui o antigo: corte exige
+parar/drain de todos os escritores legados, inclusive executor e reconciliador,
+verificar `registry.lock` legado e preservar qualquer owner vivo ou ambíguo;
+somente um lock legado comprovadamente órfão pode ser removido sob controle de
+cutover. Não iniciar escritor legado ao lado de novo; rollback repete quiescência
+antes de retornar. `execution.ts` grava `mcp/executions/<run>/owner.json` e CID;
+ownership exige coordenação exclusiva do backend em P3. `executor.lock` da unit,
+`vcs.ts` (`owner.lock`, locks por ref) e `runtime-policy.ts` (`writer.lock`)
+usam flock host e permanecem host-side; maintenance serializa jobs em memória e
+grava recibos em stateDirectory privado, portanto exige um único executor e drain
+antes de trocar. `runtime/serve.lock` guarda ownership do servidor; manter seu
+protocolo, sem apagar por timeout. Locks de memória compartilhados só entram no
+corte se um novo escritor host/OCI for introduzido; não alterar seus contratos.
+
+**Atualização P6: contrato a implementar.** Criar controlador host estreito,
+associado ao deployment systemd existente e exposto via operação tipada na bridge;
+não executar shell host arbitrário. Ele recebe ID estável, sessão solicitante,
+alvo e build record explícitos e hashes da configuração/release anterior. Status
+e ledger privados persistem no host; o controlador é independente do ciclo do
+agente, com lock exclusivo por deployment e unit de execução própria; preservar
+unit VCS/policy e suas credenciais. Build canônico pode ocorrer antes do pedido;
+rollout aceita somente artefato já identificado e verificável. `operate.py` e
+Compose atuais são referência de settings, não fluxo de atualização pronto.
+
+1. `admitted`: validar e persistir ID + parâmetros/hash atomicamente antes de
+   responder; mesmo ID e parâmetros retorna status, mesmo ID divergente falha;
+   outro pedido concorrente recebe conflito sem efeitos. Não prometer conclusão
+   até persistir. Persistir barreira de admissão junto à aceitação no storage da
+   autoridade de sessão; a mesma transação/serialização deve impedir corrida com
+   prompts, cron e outros ingressos. Sem essa barreira comprovada, não trocar.
+2. `releasing`: devolver ID à tool e permitir que o turno solicitante finalize;
+   confirmar pelo coordenador que perdeu ownership ativo. Admitidos anteriores
+   seguem duráveis; drenar execução e jobs existentes sem iniciar novos efeitos
+   fora do contrato. Inputs pendentes não precisam ser executados: permanecem
+   persistidos e são retomados somente após liberação da barreira. Timeout ou
+   drain impossível cancela antes da troca e reabre admissões sem perder inputs.
+3. `drained` → `switching`: sob lock, confirmar barreira, saúde, ausência de
+   owners/jobs ativos, backup e identidade; gravar intenção durável antes de cada
+   efeito. Desativar reconciliação antiga, parar stack e trocar artefato/config
+   explícitos coordenando systemd. Nunca restaurar snapshot por cima de inputs
+   admitidos após backup.
+4. `verifying` → `succeeded`: iniciar candidata, verificar identidade, health e
+   MCPs necessários; persistir sucesso antes de liberar barreira e retomar inputs.
+   Em erro, `rolling_back` → `rolled_back` restaura artefato/config anteriores,
+   verifica saúde e só então reabre admissões. Se restauração não puder ser
+   comprovada, `needs_manual_recovery` mantém barreira e instruções concretas.
+
+Cada transição e intenção usa gravação atômica durável; após crash o controlador
+reabre ledger e lock, observa systemd/Compose, image ID e saúde e reconcilia o
+efeito antes de decidir continuar ou rollback. Efeito incerto nunca é reenviado
+às cegas. Se servidor cair antes de confirmar liberação da solicitante, preservar
+inputs e reconciliar ownership após restart; não assumir que o turno terminou.
+Implementação precisa estabelecer a ordenação transacional entre ledger host e
+barreira da sessão, com protocolo recuperável para falha entre ambos; fixtures
+de P6 devem forçar falhas em cada fronteira e provar ausência de dupla execução.
+
+**Mapa de migração.** Em cada linha, o backend anterior é a bridge/executor
+host atual; a troca segue a ordem P1/P2 → P3 → P4 → P5/P6 → P7/P8.
+
+| Consumidor e arquivos | Alvo | Prova | Retorno |
+| --- | --- | --- | --- |
+| Shell, build e Compose: Dockerfile, build script, Compose/launcher | CLI direta e Engine/builder acima | P2/C1–C6, base local → consumidor | imagem e Compose anteriores |
+| MCP: `execution.ts`, `managed.ts`, `bridge.ts`, `executor.ts`, reconciler | lifecycle direto e registros/locks v2 | P3/C7–C8, crash e coexistência | drain v2 e owner/bridge anteriores |
+| `image_build`, `image_remove`, tools e contratos legado/V2 | shell direto após equivalência; retirar tools | P4/C10, jobs/recibos e proteção seletiva | preservar implementação antiga até corte e reconciliar efeitos |
+| `image_scan`, `image_authorize`, `image_job`, `maintenance.ts`, `runtime-client.ts` | pipeline tipado host enquanto necessário; leitura histórica | P4/P5/C10, scan e jobs incertos | executor/policy e recibos anteriores |
+| `runtime_capabilities`, Context Sources e `packages/opencode/src/positronic/runtime` | descoberta direta e contratos remanescentes | P4 legado/V2 e contexto dinâmico | projeção anterior junto ao backend anterior |
+| VCS/policy: `vcs*.ts`, `runtime-policy*.ts`, executor e unit | host preservado, sem copiar chaves | P4 regressão grants, status e publicação autorizada | binário/unit/policy anteriores |
+| Atualização: `operate.py`, unit, Session V2/admissão | controlador host e ledger acima | P6/C11, falhas, concorrência e rollback | controlador restaura release anterior; falha ambígua bloqueia |
+| Notes/Weather harness e build canônico | execução direta em fixture e evidência identificada | P5/C9 e `dirty` | manter imagens/pins anteriores, sem promoção automática |
+
 | Etapa | Estado | Evidência / pendência |
 | --- | --- | --- |
 | Decisão/documentação | Concluída nesta rodada | ADR 0055 aceita; plano criado; commit/push registrados pela publicação Git |
-| P0–P8 | Não iniciadas | Implementação, fixtures, build, instalação e provas aguardam instrução de execução |
+| Revisão do plano | Concluída | Incluídos locks entre namespaces, drain da sessão solicitante, qualificação do artefato final e retirada planejada de `image_build`/`image_remove` com preservação dos contratos remanescentes. Nenhuma mudança de runtime ou implantação. |
+| P0 | Concluída | Baseline e desenho acima; fotografia de leitura, sem alterações operacionais. Pendências e provas de implementação permanecem nas etapas seguintes. |
+| P1 | Concluída para candidata de trabalho | Imagem, ferramentas, smoke e scan acima; findings HIGH exigem tratamento/decisão antes de implantação. |
+| P2–P8 | Não iniciadas | Implementação, fixtures, build, instalação e provas aguardam execução |
 
 Verificação documental desta rodada: links locais da nova ADR e deste plano,
 presença das etapas P0–P8 e critérios C1–C13 conferidos; `git diff --check` passou.

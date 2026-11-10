@@ -1,3 +1,5 @@
+FROM docker.io/library/docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb AS docker-cli
+
 FROM docker.io/oven/bun:1.3.14-debian@sha256:431b37ce1acfed987e4f5b6c86a9f210ff63285a912fc5f21e18aeac0cb067ef AS build
 USER root
 COPY positronic/build/debian-snapshot.sh /build-debian.sh
@@ -69,7 +71,7 @@ FROM docker.io/oven/bun:1.3.14-slim@sha256:621f249399228db47cf34611ee662585e77e0
 USER root
 COPY positronic/build/debian-snapshot.sh /build-debian.sh
 COPY positronic/build/debian-snapshot.txt /debian-snapshot.txt
-RUN sh /build-debian.sh git ca-certificates ripgrep libstdc++6 libgcc-s1 && \
+RUN sh /build-debian.sh git ca-certificates ripgrep libstdc++6 libgcc-s1 python3 curl util-linux && \
     find /usr/bin -maxdepth 1 -type f -name 'perl*' -perm /111 -exec chmod a-x {} + && \
     chmod a-x /usr/bin/dash /usr/bin/tar && ln -sf /bin/bash /bin/sh && \
     git config --system http.sslVersion tlsv1.2 && test "$(git config --system --get http.sslVersion)" = tlsv1.2 && \
@@ -78,6 +80,9 @@ RUN sh /build-debian.sh git ca-certificates ripgrep libstdc++6 libgcc-s1 && \
     groupadd --gid 10001 positronic && useradd --uid 10001 --gid 10001 --home-dir /home/positronic --shell /bin/bash positronic && \
     install -d -m 0700 -o 10001 -g 10001 /home/positronic && rm /build-debian.sh /debian-snapshot.txt
 COPY --from=build /out/ /opt/positronic/
+COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
+COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 RUN --mount=type=bind,from=build,source=/native-files,target=/native-files,readonly \
     cp /usr/share/positronic-build/debian-packages.tsv /opt/positronic/build/debian-runtime-packages.tsv && \
     cp /usr/share/positronic-build/debian-indices.sha256 /opt/positronic/build/debian-runtime-indices.sha256 && \
@@ -86,6 +91,8 @@ RUN --mount=type=bind,from=build,source=/native-files,target=/native-files,reado
     ldd /native-files/* >> /opt/positronic/build/ldd-runtime.txt && \
     sed -i -E 's/0x[[:xdigit:]]+/ASLR/g' /opt/positronic/build/ldd-runtime.txt && \
     ! grep -q 'not found' /opt/positronic/build/ldd-runtime.txt && \
+    sha256sum /usr/local/bin/docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-compose > /opt/positronic/build/docker-tools.sha256 && \
+    docker --version && docker buildx version && docker compose version && python3 --version && curl --version && flock --version && \
     ln -s /opt/positronic/bin/positronic /usr/local/bin/positronic
 ARG POSITRONIC_COMMIT
 ARG POSITRONIC_VERSION

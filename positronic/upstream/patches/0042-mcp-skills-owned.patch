@@ -5045,10 +5045,10 @@ index 0000000000000000000000000000000000000000..67dfca0421269dd380cda8c7f9e386f2
 +export * as LocalImageAuthorization from "./local-image-authorization"
 diff --git c/packages/positronic-mcp-docker/src/maintenance.ts i/packages/positronic-mcp-docker/src/maintenance.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4f5e1b5211203c6fd6151948f70eb5f95e5962d0
+index 0000000000000000000000000000000000000000..d58a90c8d33e7bf049c80f5f1cc79da4a44b7069
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/maintenance.ts
-@@ -0,0 +1,1416 @@
+@@ -0,0 +1,1419 @@
 +import { createHash } from "node:crypto"
 +import { spawn, type ChildProcess } from "node:child_process"
 +import { constants } from "node:fs"
@@ -5946,6 +5946,14 @@ index 0000000000000000000000000000000000000000..4f5e1b5211203c6fd6151948f70eb5f9
 +    if (!["sha1", "sha256"].includes(format)) throw new MaintenanceError("context-invalid")
 +    const scopedName = (name: string) =>
 +      contextPath === "." ? name : name.startsWith(`${contextPath}/`) ? name.slice(contextPath.length + 1) : undefined
++    const excluded = (relativeName: string) =>
++      relativeName
++        .split("/")
++        .some((part) =>
++          /^(?:\.env(?:\..*)?|\.positronic|\.aws|\.ssh|secrets|credentials|node_modules|\.venv|AGENTS\.md)$/i.test(
++            part,
++          ),
++        ) || /\.(pem|key|p12|pfx)$/i.test(relativeName)
 +    const tree = new Map(
 +      (await this.git(recipe.hostRoot, ["ls-tree", "-r", "-z", "HEAD"]))
 +        .split("\0")
@@ -5983,17 +5991,7 @@ index 0000000000000000000000000000000000000000..4f5e1b5211203c6fd6151948f70eb5f9
 +      )
 +        throw new MaintenanceError("context-invalid")
 +      // Fail closed on private inputs, irrespective of Dockerfile COPY patterns.
-+      if (
-+        relativeName
-+          .split("/")
-+          .some((part) =>
-+            /^(?:\.env(?:\..*)?|\.positronic|\.aws|\.ssh|secrets|credentials|node_modules|\.venv|AGENTS\.md)$/i.test(
-+              part,
-+            ),
-+          ) ||
-+        /\.(pem|key|p12|pfx)$/i.test(relativeName)
-+      )
-+        continue
++      if (excluded(relativeName)) continue
 +      const source = join(recipe.hostRoot, sourceName)
 +      const actual = await realpath(source).catch(() => undefined)
 +      if (!actual) continue // tracked deletions are part of the captured dirty state
@@ -6036,7 +6034,12 @@ index 0000000000000000000000000000000000000000..4f5e1b5211203c6fd6151948f70eb5f9
 +      !manifest.some((entry) => entry.path === ".dockerignore")
 +    )
 +      throw new MaintenanceError("context-invalid")
-+    job.dirty = changed.size > 0 || tree.size !== manifest.length
++    const capturedPaths = new Set(manifest.map((entry) => entry.path))
++    const trackedContextPaths = [...tree.keys()].filter((name) => !excluded(name))
++    job.dirty =
++      changed.size > 0 ||
++      trackedContextPaths.length !== capturedPaths.size ||
++      trackedContextPaths.some((name) => !capturedPaths.has(name))
 +    job.contextSha256 = digest(JSON.stringify(manifest))
 +    await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest), { mode: 0o600 })
 +    const versionPath = recipe.versionFile ? relative(contextPath, recipe.versionFile) : undefined
@@ -13005,10 +13008,10 @@ index 0000000000000000000000000000000000000000..450b411b075c7e7592b1334e6c46b011
 +})
 diff --git c/packages/positronic-mcp-docker/test/maintenance.test.ts i/packages/positronic-mcp-docker/test/maintenance.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1a12919c7a1330dd85c355525b95d1d7c17f2481
+index 0000000000000000000000000000000000000000..82009f075561be4644ccb094d94a0dd9ef9193f9
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/maintenance.test.ts
-@@ -0,0 +1,589 @@
+@@ -0,0 +1,639 @@
 +import { expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
 +import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
@@ -13418,7 +13421,47 @@ index 0000000000000000000000000000000000000000..1a12919c7a1330dd85c355525b95d1d7
 +  for (const source of [first.source, second.source]) {
 +    await writeFile(join(source, "Dockerfile"), "FROM scratch\n")
 +    await writeFile(join(source, ".dockerignore"), ".env\n")
++    const add = Bun.spawn(["git", "-C", source, "add", "."], { stdout: "ignore", stderr: "ignore" })
++    expect(await add.exited).toBe(0)
++    const commit = Bun.spawn(
++      [
++        "git",
++        "-C",
++        source,
++        "-c",
++        "user.name=fixture",
++        "-c",
++        "user.email=fixture@example.invalid",
++        "commit",
++        "-qm",
++        "build inputs",
++      ],
++      { stdout: "ignore", stderr: "ignore" },
++    )
++    expect(await commit.exited).toBe(0)
 +  }
++  await writeFile(join(first.source, "AGENTS.md"), "fixture-only instruction file\n")
++  const addAgents = Bun.spawn(["git", "-C", first.source, "add", "AGENTS.md"], {
++    stdout: "ignore",
++    stderr: "ignore",
++  })
++  expect(await addAgents.exited).toBe(0)
++  const commitAgents = Bun.spawn(
++    [
++      "git",
++      "-C",
++      first.source,
++      "-c",
++      "user.name=fixture",
++      "-c",
++      "user.email=fixture@example.invalid",
++      "commit",
++      "-qm",
++      "root instructions",
++    ],
++    { stdout: "ignore", stderr: "ignore" },
++  )
++  expect(await commitAgents.exited).toBe(0)
 +  const policy: MaintenanceJobs.Policy = {
 +    stateDirectory: join(first.directory, "multi"),
 +    recipes: [first, second].flatMap((f, index) =>
@@ -13448,11 +13491,21 @@ index 0000000000000000000000000000000000000000..1a12919c7a1330dd85c355525b95d1d7
 +      expect(await settled(job.id)).toMatchObject({
 +        operation: "build",
 +        state: "succeeded",
++        dirty: false,
 +        contextSha256: expect.any(String),
 +        imageId: `sha256:${"d".repeat(64)}`,
 +      })
 +      await expect(jobs.authorize(job.id)).rejects.toMatchObject({ code: "policy-denied" })
 +    }
++    await writeFile(join(first.source, "Dockerfile"), "FROM scratch\n# modified\n")
++    const dirtyBuild = await jobs.submit({
++      project: "project-0",
++      recipe: "canonical",
++      directory: policy.recipes[0].agentRoot,
++      sessionID: "ses_build",
++      requestId: "modified-source",
++    })
++    expect(await settled(dirtyBuild.id)).toMatchObject({ operation: "build", state: "succeeded", dirty: true })
 +    await writeFile(
 +      scanner,
 +      `#!/bin/sh

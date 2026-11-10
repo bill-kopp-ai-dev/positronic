@@ -10854,7 +10854,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "23c4d39ccc60be2663fade48ca30d5737125782c17cd155508ed20c3e5a94973",
+      "sha256": "4124c50fbf6c5d4fcf7f06888979395eb6ed3aa51ca8af175be3e41cca56fd73",
       "files": [
         {
           "path": "packages/opencode/src/mcp/location-tools.ts",
@@ -11027,7 +11027,7 @@
         {
           "path": "packages/positronic-mcp-docker/src/maintenance.ts",
           "status": "A",
-          "sha256": "705d66cc262296c443c90f035eeb608308190734cc17bcfcef4908500b0e57f0",
+          "sha256": "7e32f077715795c0dcc37461635df8f93c1b560a5410e415b32866e7fe83c2fe",
           "mode": "100644"
         },
         {
@@ -11183,7 +11183,7 @@
         {
           "path": "packages/positronic-mcp-docker/test/maintenance.test.ts",
           "status": "A",
-          "sha256": "114a07abc7f1f58a311af77a61f16b9792d4df25163a1d93d93d52b4249f3e74",
+          "sha256": "9457b21f460f26b08345d4e170157930189f87ec8883705979a5e3866ed6386b",
           "mode": "100644"
         },
         {

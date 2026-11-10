@@ -27,6 +27,12 @@ ficam no [catálogo versionado](../../upstream/patches.json), família `mcp-skil
 O inventário [audit.json](../../upstream/audit.json) preserva a revisão original;
 o catálogo de patches é regenerado da base por SHA e verificado por replay.
 
+A correção de `dirty` da issue 0034 compara os arquivos capturados com o conjunto
+rastreado elegível, preservando detecção de alterações e exclusões reais. O
+catálogo foi reconciliado com a fonte e os testes do commit `a644307f` durante
+a P1 do [plano de acesso Docker](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md);
+a prova no executor instalado permanece pendente nesse plano.
+
 ## Regression
 
 - `packages/opencode/test/cli/acp/skills.test.ts`
