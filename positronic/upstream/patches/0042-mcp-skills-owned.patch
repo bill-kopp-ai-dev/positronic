@@ -9654,6 +9654,123 @@ index 0000000000000000000000000000000000000000..5aa9fcd4544dfea80b6c2c062f5032b2
 +
 +export * from "./paths"
 +export * from "./schema"
+diff --git c/packages/positronic-mcp-docker/src/update-ledger.ts i/packages/positronic-mcp-docker/src/update-ledger.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..db0f48292f7e86d4105fd751a18d0dd5301d71e2
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-ledger.ts
+@@ -0,0 +1,111 @@
++export * as UpdateLedger from "./update-ledger"
++
++import { constants } from "node:fs"
++import { lstat, mkdir, open, rename, unlink } from "node:fs/promises"
++import { join } from "node:path"
++import { Schema } from "effect"
++import { fileLock } from "./file-lock"
++
++const Digest = Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/))
++const ID = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,128}$/))
++export const Request = Schema.Struct({
++  id: ID,
++  sessionID: ID,
++  target: Schema.Literals(["agent", "executor"]),
++  imageId: Digest,
++  buildRecord: Digest,
++  previousRelease: Digest,
++  previousConfig: Digest,
++})
++export type Request = typeof Request.Type
++
++// No deployment effects are exposed until session admission and drain are integrated.
++const Entry = Schema.Struct({ request: Request, state: Schema.Literal("awaiting-barrier"), createdAt: Schema.Number })
++const Ledger = Schema.Struct({ version: Schema.Literal(1), active: Schema.optional(ID), entries: Schema.Array(Entry) })
++type Ledger = typeof Ledger.Type
++
++export class Conflict extends Error {}
++
++export class Store {
++  constructor(private readonly directory: string) {}
++
++  async submit(raw: unknown) {
++    const request = Schema.decodeUnknownSync(Request)(raw)
++    return this.withLock(async (ledger) => {
++      const existing = ledger.entries.find((entry) => entry.request.id === request.id)
++      if (existing) {
++        if (JSON.stringify(existing.request) !== JSON.stringify(request)) throw new Conflict("request ID already used")
++        return existing
++      }
++      if (ledger.active) throw new Conflict("deployment has an active update")
++      const entry = { request, state: "awaiting-barrier" as const, createdAt: Date.now() }
++      await this.write({ version: 1, active: request.id, entries: [...ledger.entries, entry] })
++      return entry
++    })
++  }
++
++  async status(id: string) {
++    const valid = Schema.decodeUnknownSync(ID)(id)
++    return this.withLock(async (ledger) => ledger.entries.find((entry) => entry.request.id === valid))
++  }
++
++  private async withLock<T>(run: (ledger: Ledger) => Promise<T>) {
++    await mkdir(this.directory, { recursive: true, mode: 0o700 })
++    const info = await lstat(this.directory)
++    if (!info.isDirectory() || info.uid !== process.getuid!() || (info.mode & 0o077))
++      throw new Error("update ledger directory must be private and owned by the operator")
++    const lock = await fileLock(join(this.directory, "update.lock"))
++    try {
++      const handle = await open(join(this.directory, "ledger.json"), constants.O_RDONLY | constants.O_NOFOLLOW).catch(
++        (error: NodeJS.ErrnoException) => {
++          if (error.code === "ENOENT") return undefined
++          throw error
++        },
++      )
++      const data = await (async () => {
++        if (!handle) return undefined
++        try {
++          const info = await handle.stat()
++          if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o077))
++            throw new Error("update ledger must be a private regular file owned by the operator")
++          return await handle.readFile("utf8")
++        } finally {
++          await handle.close()
++        }
++      })()
++      const ledger = data === undefined ? { version: 1 as const, entries: [] } : Schema.decodeUnknownSync(Ledger)(JSON.parse(data))
++      if (
++        (ledger.entries.length === 0 && ledger.active !== undefined) ||
++        (ledger.entries.length !== 0 && (ledger.entries.length !== 1 || ledger.active !== ledger.entries[0]?.request.id))
++      )
++        throw new Error("invalid update ledger active request")
++      return await run(ledger)
++    } finally {
++      await lock.close()
++    }
++  }
++
++  private async write(ledger: Ledger) {
++    const temporary = join(this.directory, `ledger.${crypto.randomUUID()}.tmp`)
++    const handle = await open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600)
++    try {
++      await handle.writeFile(JSON.stringify(ledger))
++      await handle.sync()
++    } finally {
++      await handle.close()
++    }
++    try {
++      await rename(temporary, join(this.directory, "ledger.json"))
++      const directory = await open(this.directory, constants.O_RDONLY | constants.O_DIRECTORY)
++      try {
++        await directory.sync()
++      } finally {
++        await directory.close()
++      }
++    } finally {
++      await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
++        if (error.code !== "ENOENT") throw error
++      })
++    }
++  }
++}
 diff --git c/packages/positronic-mcp-docker/src/vcs-client.ts i/packages/positronic-mcp-docker/src/vcs-client.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..31aa21ee345fc9c8e71d00f637d78e4190edd4f6
@@ -13244,10 +13361,10 @@ index 0000000000000000000000000000000000000000..450b411b075c7e7592b1334e6c46b011
 +})
 diff --git c/packages/positronic-mcp-docker/test/maintenance.test.ts i/packages/positronic-mcp-docker/test/maintenance.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..82009f075561be4644ccb094d94a0dd9ef9193f9
+index 0000000000000000000000000000000000000000..89ee5a588c447d6c63715e3e64806aee1ec41966
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/maintenance.test.ts
-@@ -0,0 +1,639 @@
+@@ -0,0 +1,650 @@
 +import { expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
 +import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
@@ -13657,6 +13774,7 @@ index 0000000000000000000000000000000000000000..82009f075561be4644ccb094d94a0dd9
 +  for (const source of [first.source, second.source]) {
 +    await writeFile(join(source, "Dockerfile"), "FROM scratch\n")
 +    await writeFile(join(source, ".dockerignore"), ".env\n")
++    await writeFile(join(source, "included.txt"), "tracked input\n")
 +    const add = Bun.spawn(["git", "-C", source, "add", "."], { stdout: "ignore", stderr: "ignore" })
 +    expect(await add.exited).toBe(0)
 +    const commit = Bun.spawn(
@@ -13742,6 +13860,16 @@ index 0000000000000000000000000000000000000000..82009f075561be4644ccb094d94a0dd9
 +      requestId: "modified-source",
 +    })
 +    expect(await settled(dirtyBuild.id)).toMatchObject({ operation: "build", state: "succeeded", dirty: true })
++    await writeFile(join(first.source, "Dockerfile"), "FROM scratch\n")
++    await rm(join(first.source, "included.txt"))
++    const deletedBuild = await jobs.submit({
++      project: "project-0",
++      recipe: "canonical",
++      directory: policy.recipes[0].agentRoot,
++      sessionID: "ses_build",
++      requestId: "deleted-source",
++    })
++    expect(await settled(deletedBuild.id)).toMatchObject({ operation: "build", state: "succeeded", dirty: true })
 +    await writeFile(
 +      scanner,
 +      `#!/bin/sh
@@ -15207,6 +15335,71 @@ index 0000000000000000000000000000000000000000..c3ce92cc88c4d08279a6f85ff8b114dc
 +      }),
 +    ),
 +  ).rejects.toMatchObject({ code: "invalid-request" })
++})
+diff --git c/packages/positronic-mcp-docker/test/update-ledger.test.ts i/packages/positronic-mcp-docker/test/update-ledger.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5dabf7506432cc286c4d50443b7c40a811de69d9
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/update-ledger.test.ts
+@@ -0,0 +1,59 @@
++import { expect, test } from "bun:test"
++import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
++import { join } from "node:path"
++import { tmpdir } from "node:os"
++import { UpdateLedger } from "../src/update-ledger"
++
++const digest = (value: string) => `sha256:${value.repeat(64)}`
++const request = {
++  id: "request-1",
++  sessionID: "session-1",
++  target: "agent" as const,
++  imageId: digest("a"),
++  buildRecord: digest("b"),
++  previousRelease: digest("c"),
++  previousConfig: digest("d"),
++}
++
++test("durable admission reconciles retries, serializes competitors and fails closed on corruption", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-update-ledger-"))
++  try {
++    const store = new UpdateLedger.Store(directory)
++    const [first, retry] = await Promise.all([store.submit(request), store.submit(request)])
++    expect(first).toEqual(retry)
++    expect(first.state).toBe("awaiting-barrier")
++    expect(await new UpdateLedger.Store(directory).status(request.id)).toEqual(first)
++    await expect(store.submit({ ...request, imageId: digest("e") })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
++    await expect(store.submit({ ...request, id: "request-2" })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
++    await expect(store.submit({ ...request, id: "../unsafe" })).rejects.toThrow()
++    const saved = JSON.parse(await readFile(join(directory, "ledger.json"), "utf8"))
++    expect(saved.entries).toHaveLength(1)
++    await writeFile(join(directory, "ledger.json"), "{")
++    await expect(store.submit(request)).rejects.toThrow()
++    expect(await readFile(join(directory, "ledger.json"), "utf8")).toBe("{")
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("separate processes contend and a lost response is recovered from disk", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-update-process-"))
++  try {
++    const script = `import { UpdateLedger } from ${JSON.stringify(join(import.meta.dir, "../src/update-ledger.ts"))};
++      const store = new UpdateLedger.Store(process.argv[1]);
++      await store.submit(JSON.parse(process.argv[2]));`
++    const spawn = (id: string) => Bun.spawn([process.execPath, "-e", script, directory, JSON.stringify({ ...request, id })], {
++      stdout: "ignore", stderr: "ignore",
++    })
++    const first = spawn("first")
++    const second = spawn("second")
++    const codes = await Promise.all([first.exited, second.exited])
++    expect(codes.toSorted()).toEqual([0, 1])
++    const winner = codes[0] === 0 ? "first" : "second"
++    const recovered = await new UpdateLedger.Store(directory).submit({ ...request, id: winner })
++    expect(await new UpdateLedger.Store(directory).status(winner)).toEqual(recovered)
++    expect(recovered.state).toBe("awaiting-barrier")
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
 +})
 diff --git c/packages/positronic-mcp-docker/test/vcs.test.ts i/packages/positronic-mcp-docker/test/vcs.test.ts
 new file mode 100644

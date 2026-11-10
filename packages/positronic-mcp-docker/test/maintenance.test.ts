@@ -407,6 +407,7 @@ esac
   for (const source of [first.source, second.source]) {
     await writeFile(join(source, "Dockerfile"), "FROM scratch\n")
     await writeFile(join(source, ".dockerignore"), ".env\n")
+    await writeFile(join(source, "included.txt"), "tracked input\n")
     const add = Bun.spawn(["git", "-C", source, "add", "."], { stdout: "ignore", stderr: "ignore" })
     expect(await add.exited).toBe(0)
     const commit = Bun.spawn(
@@ -492,6 +493,16 @@ esac
       requestId: "modified-source",
     })
     expect(await settled(dirtyBuild.id)).toMatchObject({ operation: "build", state: "succeeded", dirty: true })
+    await writeFile(join(first.source, "Dockerfile"), "FROM scratch\n")
+    await rm(join(first.source, "included.txt"))
+    const deletedBuild = await jobs.submit({
+      project: "project-0",
+      recipe: "canonical",
+      directory: policy.recipes[0].agentRoot,
+      sessionID: "ses_build",
+      requestId: "deleted-source",
+    })
+    expect(await settled(deletedBuild.id)).toMatchObject({ operation: "build", state: "succeeded", dirty: true })
     await writeFile(
       scanner,
       `#!/bin/sh

@@ -9,6 +9,14 @@
 > aberta até as provas P5 e a conciliação de critérios em P8. Nenhuma execução
 > ou mudança de pin foi realizada por esta revisão documental.
 
+> **P5 — 2026-11-10:** o harness e o smoke passaram para a imagem Weather
+> substituta `sha256:e1b73fa5…`; a imagem antiga `sha256:40fa10ff…` não estava
+> disponível e o resultado não se aplica a ela. Pela ADR 0055, os critérios
+> históricos de fase/recipe obrigatória abaixo são substituídos por execução
+> direta com imagem exata, saída/exit e proveniência recuperáveis, gates
+> aplicáveis e promoção explícita. Ver [evidências e pendências P5](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p5--conformance-e-cadeia-de-imagens-2026-11-10-parcial).
+> A issue permanece aberta para conciliação em P8.
+
 | Campo | Valor |
 | --- | --- |
 | Status | **Aberta** — caminho direto aceito pela ADR 0055; implementação e provas de runtime pendentes |

@@ -9,6 +9,13 @@
 > critérios funcionais permanecem, com conciliação em P5/P6/P8 do novo plano.
 > Issue aberta; decisão aceita não comprova harness, atualização ou implantação.
 
+> **P5 — 2026-11-10:** harness Notes, chamada segura via gestor isolado e cadeia
+> de imagens passaram; a correção `dirty` foi testada no checkout, mas ainda
+> não no executor instalado. A exigência histórica abaixo de recipe restrita
+> cede à execução direta e evidência equivalente previstas na ADR 0055. Veja o
+> [registro P5](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p5--conformance-e-cadeia-de-imagens-2026-11-10-parcial).
+> Atualização e rollback continuam em P6/P7; a issue permanece aberta.
+
 | Campo | Valor |
 | --- | --- |
 | Status | **Aberta** — lacuna operacional confirmada; capacidade nativa necessária ainda não implementada |

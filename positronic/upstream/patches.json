@@ -3719,6 +3719,7 @@
     "packages/positronic-mcp-docker/src/runtime-policy.ts",
     "packages/positronic-mcp-docker/src/schema.ts",
     "packages/positronic-mcp-docker/src/service.ts",
+    "packages/positronic-mcp-docker/src/update-ledger.ts",
     "packages/positronic-mcp-docker/src/vcs-client.ts",
     "packages/positronic-mcp-docker/src/vcs-schema.ts",
     "packages/positronic-mcp-docker/src/vcs.ts",
@@ -3739,6 +3740,7 @@
     "packages/positronic-mcp-docker/test/project-registry.test.ts",
     "packages/positronic-mcp-docker/test/runtime-client.test.ts",
     "packages/positronic-mcp-docker/test/runtime-policy.test.ts",
+    "packages/positronic-mcp-docker/test/update-ledger.test.ts",
     "packages/positronic-mcp-docker/test/vcs.test.ts",
     "packages/positronic-mcp-docker/tsconfig.json",
     "packages/positronic-memory-explorer/README.md",
@@ -10857,7 +10859,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "d2a4aec762fa70801b036bdb39a672018a8f4d87b9d5ed743015bfb0a7f3b9f2",
+      "sha256": "b48f59b3b5278f50e9b895d64cb508d25a84915ed75e6026b5a9ef56e539bef9",
       "files": [
         {
           "path": "packages/opencode/src/mcp/location-tools.ts",
@@ -11118,6 +11120,12 @@
           "mode": "100644"
         },
         {
+          "path": "packages/positronic-mcp-docker/src/update-ledger.ts",
+          "status": "A",
+          "sha256": "b403e1fc273bbc7010f41c536ff1abeb0bdd8064350406deaaa1e87c7ef66f00",
+          "mode": "100644"
+        },
+        {
           "path": "packages/positronic-mcp-docker/src/vcs-client.ts",
           "status": "A",
           "sha256": "bc524042031c3d14470549367b4c87b82aeceee0db6deca3d876e1f9638988c1",
@@ -11204,7 +11212,7 @@
         {
           "path": "packages/positronic-mcp-docker/test/maintenance.test.ts",
           "status": "A",
-          "sha256": "9457b21f460f26b08345d4e170157930189f87ec8883705979a5e3866ed6386b",
+          "sha256": "3879f6193a8f0a12a7cda23ea7c384fc42b8cddbb6c79fb0268f3d8087d5237f",
           "mode": "100644"
         },
         {
@@ -11235,6 +11243,12 @@
           "path": "packages/positronic-mcp-docker/test/runtime-policy.test.ts",
           "status": "A",
           "sha256": "4d961ecf2b0f5218a4e88c992fb00e8e798490193bcd84bbf59afecad0b606e4",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/positronic-mcp-docker/test/update-ledger.test.ts",
+          "status": "A",
+          "sha256": "a6acac791bd6a85f5f1c3bc267c14bd35908809b3459688e4a204712767d3c65",
           "mode": "100644"
         },
         {

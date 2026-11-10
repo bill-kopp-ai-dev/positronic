@@ -215,3 +215,12 @@ pipeline de manutenção continua acessível pela CLI tipada. `image_scan`,
 `image_job` e `image_authorize` continuam nativas. A ponte host permanece para
 VCS, policy e manutenção; não houve alteração no executor operacional. Os
 resultados e limites estão no [plano de acesso Docker §9](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p4--descoberta-ferramentas-e-redução-da-ponte).
+
+## Adendo — P6 / ledger de atualização em construção (2026-11-10)
+
+O ledger host privado inicia a implementação da atualização da ADR 0055 com
+identidade imutável, retry idempotente, exclusão por deployment e gravação
+durável. Seu único estado é `awaiting-barrier`: não expõe rollout nem inicia
+efeitos até integrar e provar a barreira da autoridade de sessões, drain e
+controlador independente. A implementação parcial e suas limitações constam
+do plano ativo; não constitui suporte operacional a atualização ou rollback.

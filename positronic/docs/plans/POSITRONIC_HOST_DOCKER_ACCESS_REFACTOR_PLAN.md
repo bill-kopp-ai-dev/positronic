@@ -275,13 +275,13 @@ contratos úteis da ponte. Não exigir tools novas para espelhar todo Docker CLI
 
 ### P5 — Conformance e cadeia real de imagens
 
-- [ ] Em fixture Notes F3, executar o harness real contra image ID exato, incluindo
+- [x] Em fixture Notes F3, executar o harness real contra image ID exato, incluindo
   UID e stdio `initialize`/`tools/list`, e chamada MCP segura pelo gestor.
-- [ ] Executar harness Weather com stdio, HTTP, HTTP-loopback, UID, manifesto e
+- [x] Executar harness Weather com stdio, HTTP, HTTP-loopback, UID, manifesto e
   metadata efetivamente embutidos, conforme os critérios atuais do projeto.
-- [ ] Provar cadeia base local → imagem consumidora com o builder selecionado;
+- [x] Provar cadeia base local → imagem consumidora com o builder selecionado;
   preservar distinção entre config digest, manifesto e referência consumível.
-- [ ] Vincular resultados à fonte/harness/imagem e manter scan/SBOM e gates que
+- [x] Vincular resultados à fonte/harness/imagem e manter scan/SBOM e gates que
   o projeto requer; saída direta não é autorização implícita de pin.
 - [ ] Confirmar correção `dirty` no backend ainda usado, distinguindo exclusão
   esperada de alteração/deleção real, sem repetir campanhas não afetadas.
@@ -411,6 +411,100 @@ cleanup global para "destravar". Preservar release anterior até provar o corte
 final e seu rollback; desativar ponte não apaga dados/recibos/credenciais.
 
 ## 9. Registro de execução
+
+### P6 — implementação inicial do ledger, 2026-11-10 (incompleta)
+
+Foi iniciado `packages/positronic-mcp-docker/src/update-ledger.ts`: registro
+host privado com alvo e hashes explícitos, lock `flock`, persistência atômica
+com `fsync` de arquivo e diretório, ID estável, retry idêntico, conflito para
+parâmetros divergentes ou outro pedido e falha fechada diante de ledger inválido.
+`test/update-ledger.test.ts` verifica persistência, resposta perdida, disputa
+entre processos e corrupção; os testes passaram 2/2. O único estado implementado
+é `awaiting-barrier`: este componente ainda não está exposto na bridge nem
+executa troca, drain, reconciliação, liberação ou rollback.
+
+O estudo da admissão mostrou que `SessionV2.prompt` publica o evento durável
+antes de chamar `SessionExecution.wake`; o coordenador é process-local e ainda
+não oferece barreira de admissão persistente. Logo não é seguro acionar o
+rollout apenas com um arquivo de lock ou com a lista momentânea de sessões:
+prompts/cron poderiam disputar a troca e o turno solicitante poderia continuar
+ativo. É necessário integrar serialização/barreira com todos os ingressos e
+ownership real, depois a operação tipada, serviço host independente, verificação
+de identidade/saúde e recuperação por intenção. Nenhum item P6 foi marcado como
+concluído; testes com quedas por transição, drain/jobs, rollback e versão em
+execução continuam necessários. Não houve implantação ou mutação operacional.
+
+O catálogo foi regenerado para as fontes P5/P6 e o adendo da família MCP foi
+atualizado; `check:arch`, testes do pacote (12/12), `bun typecheck` e
+`git diff --check` passaram. O build canônico `--allow-dirty` gerou candidata
+de trabalho `sha256:92e1280093e6b9ec3ef37dd62740717ab90cd7d9e49252a97103422feb88409f`,
+versão `0.1.0-dev.a022f3223da1.dirty.ebfca93a8866`, com build record e log em
+`/tmp/positronic-p6-final-work-20261110/`. A versão respondeu no container e
+o executável host extraído da imagem tem SHA-256
+`118a8a94415471238deb7b5b07c41384b1614cb8ec3ffff76bf13d27c699c20d`;
+ele não integra o ledger ainda. A imagem não foi instalada, não é release
+limpa e não prova troca nem identidade do executor em execução. Uma primeira
+candidata foi invalidada por alterações de fonte durante o build. Revalidar
+o artefato final após os deltas remanescentes.
+
+### P5 — conformance e cadeia de imagens, 2026-11-10 (parcial)
+
+As provas abaixo foram executadas no Engine `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`,
+builder `default` com driver `docker`, sem alterar pins, registry ou HOME real.
+As evidências locais de harness estão em `/tmp/positronic-p5-x3qrfhge/`; esse
+diretório temporário não é arquivo permanente de release. Os dois harnesses
+stdio também passaram executados dentro da candidata P2/P3
+`sha256:5872eb99f69b139de9100db3d6e90da541f284b931e67628f448567af8ccdb09`,
+com socket Unix direto, UID não-root e grupo do socket. Esta é candidata de
+trabalho anterior a P4, não o agente atualmente instalado.
+
+- **Notes:** harness `b8e9f72831209e3da45b33b889889742dc462397c05b2e5aa0215fae68c355eb`
+  da revisão `f26970d6738e84fdb3a6abeb90a22ebb86b5c5e5`, exit 0, UID 65532,
+  `initialize`/`tools/list` com 12 tools contra a imagem
+  `sha256:0c8fdf7500c2ec989adbfcf512cded3575032f6cd9540e62570e99b782e614d6`.
+  O vault era vazio e descartável, não o vault real. O teste versionado
+  `tests/integration/mcp-local-image-smoke/run-issue-0017.ts` (SHA-256
+  `92bd8aa064d5b738f3928a2b55cbfa1a6569ca0d3de372550a3b3f9201b44dc0`)
+  usou a mesma imagem e HOME isolado: gestor real, handshake e chamada segura
+  `notes_get_status` passaram, com zero containers/executions da fixture ao final.
+  O recibo anterior do job `9611052434b01420acf374086a571ffc056ef26ea7f5e9d7ce2bcdcaec366b99`
+  registra scan/SBOM e gate sem findings para essa imagem; os hashes estão no
+  [registro Notes](../../../../percival-notes-mcp/docs/issues/2026-11-09-notes-nfb-remediation-image-cycle.md).
+- **Weather:** imagem efetivamente testada
+  `sha256:e1b73fa5bb9b124e420ad03c77ab8ff23b698e9b7e8ab8849e2bc386f369921f`,
+  label de fonte `48a14467126eb54cd552e6ba40fe0920246f0402`; harness da revisão
+  `9f7b2a6a57e445bf9c98102fc5dc67202f4327c2`, SHA-256
+  `ac762ece55fb8035fa80bbfff7da356bc6312f8bd1abbe3b07cc52f019846622`,
+  exit 0, UID 999 e nove tools. O smoke versionado SHA-256
+  `7b31ba7983704a17c890d10e84839f727c46c1ec9533a11b58445ac6d1fa8661`
+  foi copiado para fixture, adaptando apenas nomes exclusivos e porta dinâmica
+  loopback; cópia SHA-256 `0f650b801769584a1ef11abda6360bda0ad02680e95586eebc54315847573e33`,
+  exit 0 para stdio, HTTP/401, HTTP-loopback, manifesto e label com nove tools.
+  O [registro de segurança Weather](../../../../percival-weather-mcp/docs/security/README.md)
+  vincula a essa imagem scan com zero findings e hashes do relatório/SBOM.
+  A candidata antiga `sha256:40fa10ff…` da issue 0030 não está no Engine e foi
+  substituída por inconsistência de licença; não se atribui a ela este resultado.
+- **Cadeia:** `POSITRONIC_TEST_DOCKER=1 bun test test/image-reference.test.ts`
+  passou 9/9, incluindo build real produtor → consumidor em snapshot novo,
+  identidade verificada, manifesto distinto do config digest e referência local
+  consumível. O teste usa scanner de fixture: comprova a cadeia e não substitui
+  scan/SBOM/gates reais dos produtos. Sua fonte SHA-256 é
+  `8e786d2e29f29ae78c2bba08cb12251deb6dcfcebe2d523f09988db21bfe3cfc`.
+- **Dirty:** `bun test test/maintenance.test.ts` passou 10/10 no backend do
+  checkout, com `AGENTS.md` rastreado mas excluído resultando `false`, alteração
+  e exclusão de input rastreado resultando `true`. `bun typecheck` passou no
+  pacote. O teste usa Docker/scanner de fixture: não comprova o binário host
+  instalado. A diferença de hash registrada em P0 permanece; falta implantar o
+  backend corrigido pelo fluxo P6/P7 e obter recibo real limpo e provas de
+  alteração/deleção. Nenhuma atualização operacional foi autorizada por P5.
+
+Saída direta e logs são evidência vinculada, não autorização de pin. Permanecem
+abertas as issues 0030/0034, a prova do backend efetivamente atualizado e as
+demais condições de P6–P8. Os critérios históricos que exigiam recipe de
+verificação obrigatória cedem à ADR 0055: harness pelo shell, imagem exata,
+exit/diagnóstico, vínculo recuperável de fonte e resultado, gates e promoção
+explícita são a evidência equivalente; não se declara uma fase de executor
+inexistente nem se encerra issue por presença de CLI.
 
 ### P2/P3 — conclusão em fixtures, 2026-11-10
 
@@ -857,7 +951,9 @@ host atual; a troca segue a ordem P1/P2 → P3 → P4 → P5/P6 → P7/P8.
 | P2 | Concluída em fixture | Unit/launcher versionados e ensaiados, paths/rede/volumes/limites e restart real em VM acima; instalação operacional na P7. |
 | P3 | Concluída em fixture/candidata | Backend direto, registros v2/locks, namespaces, create incerto, recovery, reconciliação Global/Local e TUI acima. |
 | P4 | Concluída no código, ainda não implantada | Descoberta direta e runners reduzidos; ponte VCS/policy/manutenção preservada; ver registro acima. |
-| P5–P8 | Não iniciadas | Conformance, atualização e corte continuam pendentes. |
+| P5 | Parcial | Conformance Notes/Weather e cadeia em fixture passaram; comprovação `dirty` no backend instalado depende de P6/P7. |
+| P6 | Iniciada, incompleta | Ledger isolado e testes; faltam barreira, controlador, bridge, troca, rollback e provas integradas. |
+| P7–P8 | Não iniciadas | Corte e consolidação continuam pendentes. |
 
 Verificação documental desta rodada: links locais da nova ADR e deste plano,
 presença das etapas P0–P8 e critérios C1–C13 conferidos; `git diff --check` passou.
