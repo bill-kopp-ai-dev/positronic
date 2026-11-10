@@ -7,7 +7,13 @@ import { UpdateLedger } from "../src/update-ledger"
 import { UpdateBarrier } from "../src/update-barrier"
 
 const digest = (value: string) => `sha256:${value.repeat(64)}`
-const request = { id: "request", sessionID: "session", target: "agent" as const, imageId: digest("a"), buildRecord: digest("b"), previousRelease: digest("c"), previousConfig: digest("d") }
+const request = {
+  id: "request",
+  sessionID: "session",
+  target: "agent" as const,
+  candidate: { imageId: digest("a"), buildRecord: digest("b"), version: "candidate" },
+  previous: { release: digest("c"), config: digest("d") },
+}
 
 test("controller drains, switches and releases the barrier; lost response reconciles", async () => {
   const directory = await mkdtemp(join(tmpdir(), "update-controller-"))

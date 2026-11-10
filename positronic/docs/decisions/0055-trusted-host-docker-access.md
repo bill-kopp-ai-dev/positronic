@@ -159,6 +159,35 @@ Uma primitiva experimental de barreira durável usa leases `flock` compartilhado
 para contar trabalho em execução entre processos; ela ainda não está integrada
 aos ingressos e não comprova o drain operacional.
 
+### Atualização autônoma e barreira de admissão
+
+O controlador de atualização deve ser um processo host-owned independente do
+agente e do executor alvo. Seu ledger e as intenções dos efeitos são duráveis;
+após resposta perdida ou reinício, ele observa o estado do deployment e não
+repete cegamente efeitos incertos. A release e a configuração anteriores
+permanecem restauráveis até que a candidata tenha saúde confirmada.
+
+A barreira opera nos pontos centrais de admissão V1 e V2. Ela adquire um lease
+antes da persistência do prompt e mantém esse lease durante o trabalho
+admitido. Barreira e leases são compartilhados host/container no mesmo path
+absoluto e usam `flock`; snapshots process-local não substituem a drenagem.
+Pedidos usam uma família de autorização de deployment própria, com claims
+assinados e vinculados à ação, alvo, hash do payload, sessão e ID estável do
+pedido. A credencial da bridge autentica o transporte, mas não autoriza o
+corte.
+
+A implementação detalhada e suas provas estão no
+[plano P6](../plans/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md). A unit
+versionada do controlador é entregue em P6 e instalada em P7; P6 não instala
+units, troca imagens nem modifica o deployment real.
+
+### Registro de autorização de implementação
+
+Em 2026-11-11, Bill autorizou a implementação de P6. Isso supersede a nota
+temporal acima de que a implementação aguardava nova solicitação, somente para
+o escopo P6. Não autoriza instalação permanente, corte do deployment real ou
+qualquer operação reservada a P7.
+
 ## Referências
 
 - [Acesso ao socket e transportes Docker](https://docs.docker.com/engine/security/protect-access/)

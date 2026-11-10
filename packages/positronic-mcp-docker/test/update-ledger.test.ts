@@ -9,10 +9,8 @@ const request = {
   id: "request-1",
   sessionID: "session-1",
   target: "agent" as const,
-  imageId: digest("a"),
-  buildRecord: digest("b"),
-  previousRelease: digest("c"),
-  previousConfig: digest("d"),
+  candidate: { imageId: digest("a"), buildRecord: digest("b"), version: "candidate" },
+  previous: { release: digest("c"), config: digest("d") },
 }
 
 test("durable admission reconciles retries, serializes competitors and fails closed on corruption", async () => {
@@ -23,7 +21,7 @@ test("durable admission reconciles retries, serializes competitors and fails clo
     expect(first).toEqual(retry)
     expect(first.state).toBe("awaiting-barrier")
     expect(await new UpdateLedger.Store(directory).status(request.id)).toEqual(first)
-    await expect(store.submit({ ...request, imageId: digest("e") })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
+    await expect(store.submit({ ...request, candidate: { ...request.candidate, imageId: digest("e") } })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
     await expect(store.submit({ ...request, id: "request-2" })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
     await expect(store.submit({ ...request, id: "../unsafe" })).rejects.toThrow()
     const saved = JSON.parse(await readFile(join(directory, "ledger.json"), "utf8"))

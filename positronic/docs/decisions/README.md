@@ -63,12 +63,14 @@
 
 | [0053](./0053-trusted-vps-mcp-policy.md) | VPS dedicada, lock e política de MCPs | Accepted | 2026-11-02 | Stage-2 |
 | [0054](./0054-oci-mcp-executor.md) | Executor MCP restrito para o agente OCI | Partially superseded by 0055 para acesso Docker; ponte implantada preservada até migração | 2026-11-05 | F5/F6 local |
-| [0055](./0055-trusted-host-docker-access.md) | Positronic OCI como administrador confiável do Docker do host | Accepted para implementação; não implantado | 2026-11-09 | F5/F6 runtime |
+| [0055](./0055-trusted-host-docker-access.md) | Positronic OCI como administrador confiável do Docker do host | Accepted; implementação P6 parcial, deployment não alterado | 2026-11-09 | F5/F6 runtime |
 
 A ADR 0055 rege o desenho alvo de acesso administrativo direto ao Docker.
 A ADR 0054 preserva o histórico e os contratos não substituídos, incluindo VCS.
 O [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
-é o registro técnico da transição; decisão aceita não significa runtime migrado.
+é o registro técnico da transição; o [plano P6](../plans/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md)
+detalha atualização autônoma e rollback. Decisão aceita não significa runtime
+migrado.
 
 ## Convenções
 

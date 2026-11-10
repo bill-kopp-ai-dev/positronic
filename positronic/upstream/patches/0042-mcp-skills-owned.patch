@@ -4064,6 +4064,263 @@ index 0000000000000000000000000000000000000000..d646b3b7fd85f74ceb998589affe5029
 +}
 +
 +export * as ContainerResources from "./container-resources"
+diff --git c/packages/positronic-mcp-docker/src/deployment-authorization.ts i/packages/positronic-mcp-docker/src/deployment-authorization.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..888f64250fc80373f1eaf0c19686a5e03fbc646b
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/deployment-authorization.ts
+@@ -0,0 +1,100 @@
++export * as DeploymentAuthorization from "./deployment-authorization"
++
++import { sign, verify, type KeyObject } from "node:crypto"
++import { Schema } from "effect"
++import { canonical, hash } from "./runtime-policy-authorization"
++import { DeploymentSchema } from "./deployment-schema"
++
++const strict = { parseOptions: { onExcessProperty: "error" as const } }
++
++/** Deployment owns its own authorization family; maintenance and vcs grants never imply a cut. */
++export const Action = Schema.Literals(["submit", "status", "reconcile"])
++
++export const Claim = Schema.Struct({
++  version: Schema.Literal(1),
++  action: Action,
++  resource: Schema.String.check(Schema.isMinLength(1)),
++  payloadHash: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
++  sessionID: DeploymentSchema.ID,
++  requestId: DeploymentSchema.ID,
++  expiresAt: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
++  signature: Schema.String.check(Schema.isMaxLength(128)),
++}).annotate(strict)
++
++export const Envelope = Schema.Struct({ input: Schema.Unknown, authorization: Claim }).annotate(strict)
++
++export class DeploymentDenied extends Error {
++  constructor(readonly code: "deployment-denied") {
++    super(code)
++  }
++}
++
++export function resource(target: typeof DeploymentSchema.Target.Type) {
++  return `deployment/${target}`
++}
++
++export function issue(
++  key: KeyObject,
++  action: typeof Action.Type,
++  input: unknown,
++  context: {
++    readonly sessionID: string
++    readonly requestId: string
++    readonly target: typeof DeploymentSchema.Target.Type
++  },
++) {
++  const payload = input as { target?: unknown; sessionID?: unknown; id?: unknown; requestId?: unknown }
++  if (
++    payload.target !== context.target ||
++    payload.sessionID !== context.sessionID ||
++    (payload.id ?? payload.requestId) !== context.requestId
++  )
++    throw new DeploymentDenied("deployment-denied")
++  const claim = {
++    version: 1 as const,
++    action,
++    resource: resource(context.target),
++    payloadHash: hash(input),
++    sessionID: context.sessionID,
++    requestId: context.requestId,
++    expiresAt: Date.now() + 60_000,
++  }
++  return {
++    input,
++    authorization: { ...claim, signature: sign(null, Buffer.from(canonical(claim)), key).toString("base64") },
++  }
++}
++
++/**
++ * Verifies a deployment claim against the exact payload the host is about to act
++ * on. A claim authorizes one action for one target and one payload hash; it
++ * never authorizes a family of maintenance or vcs operations.
++ */
++export function check(
++  key: KeyObject,
++  action: typeof Action.Type,
++  raw: unknown,
++  schema: Schema.Decoder<unknown>,
++) {
++  const envelope = Schema.decodeUnknownOption(Envelope)(raw)
++  if (envelope._tag === "None") throw new DeploymentDenied("deployment-denied")
++  const claim = envelope.value.authorization
++  const { signature, ...signed } = claim
++  const decoded = Schema.decodeUnknownOption(schema)(envelope.value.input)
++  if (decoded._tag === "None") throw new DeploymentDenied("deployment-denied")
++  const payload = decoded.value as { target?: unknown; sessionID?: unknown; id?: unknown; requestId?: unknown }
++  const target = payload.target
++  if (
++    typeof target !== "string" ||
++    claim.action !== action ||
++    claim.expiresAt < Date.now() ||
++    claim.expiresAt > Date.now() + 65_000 ||
++    claim.sessionID !== payload.sessionID ||
++    claim.requestId !== (payload.id ?? payload.requestId) ||
++    claim.payloadHash !== hash(decoded.value) ||
++    claim.resource !== `deployment/${target}` ||
++    !verify(null, Buffer.from(canonical(signed)), key, Buffer.from(signature, "base64"))
++  )
++    throw new DeploymentDenied("deployment-denied")
++  return { input: decoded.value, claim }
++}
+diff --git c/packages/positronic-mcp-docker/src/deployment-release.ts i/packages/positronic-mcp-docker/src/deployment-release.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..69387fbec062ca5f236ac032fd79f6760e2aa1fa
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/deployment-release.ts
+@@ -0,0 +1,57 @@
++export * as DeploymentRelease from "./deployment-release"
++
++import { createHash } from "node:crypto"
++import { readFile } from "node:fs/promises"
++import { join } from "node:path"
++import { Schema } from "effect"
++import { DeploymentSchema } from "./deployment-schema"
++
++const strict = { parseOptions: { onExcessProperty: "error" as const } }
++
++/** Canonical description of one deployed release. */
++export const Manifest = Schema.Struct({
++  schemaVersion: Schema.Literal(1),
++  version: Schema.String.check(Schema.isMinLength(1)),
++  imageId: DeploymentSchema.Digest,
++  buildRecord: DeploymentSchema.Digest,
++  sourceCommit: Schema.String.check(Schema.isMinLength(1)),
++  sourceTree: Schema.String.check(Schema.isMinLength(1)),
++}).annotate(strict)
++
++export type Manifest = typeof Manifest.Type
++
++export const digest = (data: Uint8Array | string) =>
++  `sha256:${createHash("sha256").update(data).digest("hex")}`
++
++export const fileDigest = (path: string) => readFile(path).then((data) => digest(data))
++
++/**
++ * Identity of the candidate release, derived from the artifacts the canonical
++ * build produced. The caller supplies the digest of the build record and the
++ * image identity it observed; no filesystem path crosses this boundary.
++ */
++export const candidate = (input: {
++  readonly imageId: string
++  readonly buildRecord: string
++  readonly version: string
++}): DeploymentSchema.Candidate => ({
++  imageId: input.imageId,
++  buildRecord: input.buildRecord,
++  version: input.version,
++})
++
++/**
++ * Identity of the release and configuration that must survive a failed cut so
++ * the driver can restore them. Both are digests of immutable artifacts.
++ */
++export const previous = (input: {
++  readonly release: string
++  readonly config: string
++}): DeploymentSchema.Previous => ({
++  release: input.release,
++  config: input.config,
++})
++
++/** Reads the release manifest of a deployment directory. */
++export const read = async (directory: string) =>
++  Schema.decodeUnknownPromise(Manifest)(JSON.parse(await readFile(join(directory, "release.json"), "utf8")))
+diff --git c/packages/positronic-mcp-docker/src/deployment-schema.ts i/packages/positronic-mcp-docker/src/deployment-schema.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6ed380180aeb7f7764818c9b2c030ca3c0d4b1a
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/deployment-schema.ts
+@@ -0,0 +1,82 @@
++export * as DeploymentSchema from "./deployment-schema"
++
++import { Schema } from "effect"
++
++const strict = { parseOptions: { onExcessProperty: "error" as const } }
++
++export const ID = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,128}$/))
++export const Digest = Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/))
++
++/** The deployment target is explicit; no other target is accepted. */
++export const Target = Schema.Literals(["agent", "executor"])
++
++/** Candidate artifact identity: the immutable image plus the build record that produced it. */
++export const Candidate = Schema.Struct({
++  imageId: Digest,
++  buildRecord: Digest,
++  version: Schema.String.check(Schema.isMinLength(1)),
++}).annotate(strict)
++export type Candidate = typeof Candidate.Type
++
++/** Previous release identity: what the driver must be able to restore after a failed cut. */
++export const Previous = Schema.Struct({
++  release: Digest,
++  config: Digest,
++}).annotate(strict)
++export type Previous = typeof Previous.Type
++
++/**
++ * Canonical deployment request. It carries identities only: no filesystem path and
++ * no Docker argv crosses this boundary, so the host driver resolves every path
++ * from its own configuration.
++ */
++export const Request = Schema.Struct({
++  id: ID,
++  sessionID: ID,
++  target: Target,
++  candidate: Candidate,
++  previous: Previous,
++}).annotate(strict)
++
++export const State = Schema.Literals([
++  "awaiting-barrier",
++  "admitted",
++  "releasing",
++  "drained",
++  "switching",
++  "verifying",
++  "finalizing-success",
++  "finalizing-rollback",
++  "finalizing-cancellation",
++  "rolling-back",
++  "succeeded",
++  "rolled-back",
++  "cancelled",
++  "needs-manual-recovery",
++])
++export type State = typeof State.Type
++
++export const terminal = new Set<State>(["succeeded", "rolled-back", "cancelled"])
++
++export const Codes = [
++  "deployment-unavailable",
++  "deployment-denied",
++  "deployment-conflict",
++  "deployment-not-found",
++  "deployment-invalid-request",
++  "deployment-not-authorized",
++  "deployment-busy",
++] as const
++
++/** Durable status of a deployment request, as observed after any reconnect. */
++export const Status = Schema.Struct({
++  requestId: ID,
++  state: State,
++  request: Request,
++  authorization: Schema.optional(Digest),
++  observed: Schema.optional(Schema.Literals(["candidate", "previous", "unknown"])),
++  code: Schema.optional(Schema.String),
++  createdAt: Schema.Number,
++  updatedAt: Schema.Number,
++}).annotate(strict)
++export type Status = typeof Status.Type
 diff --git c/packages/positronic-mcp-docker/src/diagnostics.ts i/packages/positronic-mcp-docker/src/diagnostics.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..d6539c8f7dc95959ad5ede0a45849d1cdb681595
@@ -9899,10 +10156,10 @@ index 0000000000000000000000000000000000000000..bf764d678141638cce6cdeacb56a0e77
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-ledger.ts i/packages/positronic-mcp-docker/src/update-ledger.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..49856f117f5c0b1e734434db27c04564f04e9bec
+index 0000000000000000000000000000000000000000..91e59edf82847550c7350a5de27890f3a27fbe33
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-ledger.ts
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,205 @@
 +export * as UpdateLedger from "./update-ledger"
 +
 +import { constants } from "node:fs"
@@ -9910,27 +10167,16 @@ index 0000000000000000000000000000000000000000..49856f117f5c0b1e734434db27c04564
 +import { join } from "node:path"
 +import { Schema } from "effect"
 +import { fileLock } from "./file-lock"
++import { DeploymentSchema } from "./deployment-schema"
 +
-+const Digest = Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/))
-+const ID = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,128}$/))
-+export const Request = Schema.Struct({
-+  id: ID,
-+  sessionID: ID,
-+  target: Schema.Literals(["agent", "executor"]),
-+  imageId: Digest,
-+  buildRecord: Digest,
-+  previousRelease: Digest,
-+  previousConfig: Digest,
-+})
++export const Request = DeploymentSchema.Request
 +export type Request = typeof Request.Type
 +
-+const State = Schema.Literals([
-+  "awaiting-barrier", "admitted", "releasing", "drained", "switching", "verifying",
-+  "finalizing-success", "finalizing-rollback", "finalizing-cancellation",
-+  "rolling-back", "succeeded", "rolled-back", "cancelled", "needs-manual-recovery",
-+])
-+type State = typeof State.Type
-+const terminal = new Set<State>(["succeeded", "rolled-back", "cancelled"])
++export const State = DeploymentSchema.State
++export type State = typeof State.Type
++
++const terminal = DeploymentSchema.terminal
++
 +const transitions: Record<State, ReadonlyArray<State>> = {
 +  "awaiting-barrier": ["admitted", "finalizing-cancellation"],
 +  admitted: ["releasing", "finalizing-cancellation"],
@@ -9949,16 +10195,28 @@ index 0000000000000000000000000000000000000000..49856f117f5c0b1e734434db27c04564
 +}
 +
 +// Recording a transition does not perform or establish the safety of deployment effects.
-+const Entry = Schema.Struct({ request: Request, state: State, createdAt: Schema.Number })
-+const Ledger = Schema.Struct({ version: Schema.Literal(1), active: Schema.optional(ID), entries: Schema.Array(Entry) })
++const Entry = Schema.Struct({
++  request: Request,
++  state: State,
++  createdAt: Schema.Number,
++  authorization: Schema.optional(DeploymentSchema.Digest),
++})
++const Ledger = Schema.Struct({ version: Schema.Literal(2), active: Schema.optional(DeploymentSchema.ID), entries: Schema.Array(Entry) })
 +type Ledger = typeof Ledger.Type
++
++const Intent = Schema.Struct({
++  requestID: DeploymentSchema.ID,
++  effect: Schema.String.check(Schema.isMinLength(1)),
++  at: Schema.Number,
++})
++type Intent = typeof Intent.Type
 +
 +export class Conflict extends Error {}
 +
 +export class Store {
 +  constructor(private readonly directory: string) {}
 +
-+  async submit(raw: unknown) {
++  async submit(raw: unknown, authorization?: string) {
 +    const request = Schema.decodeUnknownSync(Request)(raw)
 +    return this.withLock(async (ledger) => {
 +      const existing = ledger.entries.find((entry) => entry.request.id === request.id)
@@ -9967,14 +10225,19 @@ index 0000000000000000000000000000000000000000..49856f117f5c0b1e734434db27c04564
 +        return existing
 +      }
 +      if (ledger.active) throw new Conflict("deployment has an active update")
-+      const entry = { request, state: "awaiting-barrier" as const, createdAt: Date.now() }
-+      await this.write({ version: 1, active: request.id, entries: [...ledger.entries, entry] })
++      const entry = {
++        request,
++        state: "awaiting-barrier" as const,
++        createdAt: Date.now(),
++        ...(authorization ? { authorization } : {}),
++      }
++      await this.write({ version: 2, active: request.id, entries: [...ledger.entries, entry] })
 +      return entry
 +    })
 +  }
 +
 +  async status(id: string) {
-+    const valid = Schema.decodeUnknownSync(ID)(id)
++    const valid = Schema.decodeUnknownSync(DeploymentSchema.ID)(id)
 +    return this.withLock(async (ledger) => ledger.entries.find((entry) => entry.request.id === valid))
 +  }
 +
@@ -9983,7 +10246,7 @@ index 0000000000000000000000000000000000000000..49856f117f5c0b1e734434db27c04564
 +  }
 +
 +  async transition(id: string, from: State, to: State) {
-+    const valid = Schema.decodeUnknownSync(ID)(id)
++    const valid = Schema.decodeUnknownSync(DeploymentSchema.ID)(id)
 +    const expected = Schema.decodeUnknownSync(State)(from)
 +    const next = Schema.decodeUnknownSync(State)(to)
 +    if (!transitions[expected].includes(next)) throw new Conflict("invalid update transition")
@@ -9994,7 +10257,7 @@ index 0000000000000000000000000000000000000000..49856f117f5c0b1e734434db27c04564
 +      if (entry.state !== expected || ledger.active !== valid) throw new Conflict("update state changed")
 +      const updated = { ...entry, state: next }
 +      await this.write({
-+        version: 1,
++        version: 2,
 +        active: terminal.has(next) ? undefined : valid,
 +        entries: ledger.entries.map((item) => item.request.id === valid ? updated : item),
 +      })
@@ -10002,11 +10265,49 @@ index 0000000000000000000000000000000000000000..49856f117f5c0b1e734434db27c04564
 +    })
 +  }
 +
-+  private async withLock<T>(run: (ledger: Ledger) => Promise<T>) {
++  /**
++   * Records the intent to perform an effect before the effect happens, so a
++   * controller that dies mid-effect can be reconciled by observation instead of
++   * by replaying the effect.
++   */
++  async intent(requestID: string, effect: string) {
++    const valid = Schema.decodeUnknownSync(DeploymentSchema.ID)(requestID)
++    const value = Schema.decodeUnknownSync(Intent)({ requestID: valid, effect, at: Date.now() })
 +    await mkdir(this.directory, { recursive: true, mode: 0o700 })
++    await this.assertPrivate()
++    const handle = await open(join(this.directory, "intents.jsonl"), constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600)
++    try {
++      await handle.writeFile(JSON.stringify(value) + "\n")
++      await handle.sync()
++    } finally {
++      await handle.close()
++    }
++    return value
++  }
++
++  async intents(requestID: string) {
++    const valid = Schema.decodeUnknownSync(DeploymentSchema.ID)(requestID)
++    const data = await Bun.file(join(this.directory, "intents.jsonl"))
++      .text()
++      .catch(() => "")
++    return data
++      .split("\n")
++      .filter((line) => line.trim().length > 0)
++      .flatMap((line) => {
++        const parsed = Schema.decodeUnknownOption(Intent)(JSON.parse(line))
++        return parsed._tag === "Some" && parsed.value.requestID === valid ? [parsed.value] : []
++      })
++  }
++
++  private async assertPrivate() {
 +    const info = await lstat(this.directory)
 +    if (!info.isDirectory() || info.uid !== process.getuid!() || (info.mode & 0o077))
 +      throw new Error("update ledger directory must be private and owned by the operator")
++  }
++
++  private async withLock<T>(run: (ledger: Ledger) => Promise<T>) {
++    await mkdir(this.directory, { recursive: true, mode: 0o700 })
++    await this.assertPrivate()
 +    const lock = await fileLock(join(this.directory, "update.lock"))
 +    try {
 +      const handle = await open(join(this.directory, "ledger.json"), constants.O_RDONLY | constants.O_NOFOLLOW).catch(
@@ -10026,10 +10327,13 @@ index 0000000000000000000000000000000000000000..49856f117f5c0b1e734434db27c04564
 +          await handle.close()
 +        }
 +      })()
-+      const ledger = data === undefined ? { version: 1 as const, entries: [] } : Schema.decodeUnknownSync(Ledger)(JSON.parse(data))
++      const ledger = data === undefined ? { version: 2 as const, entries: [] } : Schema.decodeUnknownSync(Ledger)(JSON.parse(data))
 +      const pending = ledger.entries.filter((entry) => !terminal.has(entry.state))
-+      if (new Set(ledger.entries.map((entry) => entry.request.id)).size !== ledger.entries.length ||
-+        pending.length > 1 || pending[0]?.request.id !== ledger.active)
++      if (
++        new Set(ledger.entries.map((entry) => entry.request.id)).size !== ledger.entries.length ||
++        pending.length > 1 ||
++        pending[0]?.request.id !== ledger.active
++      )
 +        throw new Error("invalid update ledger active request")
 +      return await run(ledger)
 +    } finally {
@@ -11652,6 +11956,59 @@ index 0000000000000000000000000000000000000000..0bf73a93e48ed9f624c97198cd25157c
 +    env: { ...process.env, POSITRONIC_MCP_EXECUTOR_SOCKET: undefined, DOCKER_CONTEXT: undefined, ...environment }, stdout: "ignore", stderr: "ignore",
 +  })
 +  expect(await child.exited).not.toBe(0)
++})
+diff --git c/packages/positronic-mcp-docker/test/deployment-authorization.test.ts i/packages/positronic-mcp-docker/test/deployment-authorization.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bf301cc4a57a46df1bfce682365f2c911a946256
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/deployment-authorization.test.ts
+@@ -0,0 +1,47 @@
++import { expect, test } from "bun:test"
++import { generateKeyPairSync } from "node:crypto"
++import { DeploymentAuthorization } from "../src/deployment-authorization"
++import { DeploymentSchema } from "../src/deployment-schema"
++
++const digest = (value: string) => `sha256:${value.repeat(64)}`
++const input = {
++  id: "request-1",
++  sessionID: "session-1",
++  target: "agent" as const,
++  candidate: { imageId: digest("a"), buildRecord: digest("b"), version: "candidate" },
++  previous: { release: digest("c"), config: digest("d") },
++}
++
++test("deployment authorization binds action, target, session, request and exact payload", () => {
++  const key = generateKeyPairSync("ed25519")
++  const envelope = DeploymentAuthorization.issue(key.privateKey, "submit", input, {
++    sessionID: input.sessionID,
++    requestId: input.id,
++    target: input.target,
++  })
++
++  expect(DeploymentAuthorization.check(key.publicKey, "submit", envelope, DeploymentSchema.Request).input).toEqual(input)
++  expect(() =>
++    DeploymentAuthorization.check(
++      key.publicKey,
++      "reconcile",
++      envelope,
++      DeploymentSchema.Request,
++    ),
++  ).toThrow(DeploymentAuthorization.DeploymentDenied)
++  expect(() =>
++    DeploymentAuthorization.check(
++      key.publicKey,
++      "submit",
++      { ...envelope, input: { ...input, sessionID: "other-session" } },
++      DeploymentSchema.Request,
++    ),
++  ).toThrow(DeploymentAuthorization.DeploymentDenied)
++  expect(() =>
++    DeploymentAuthorization.issue(key.privateKey, "submit", input, {
++      sessionID: "other-session",
++      requestId: input.id,
++      target: input.target,
++    }),
++  ).toThrow(DeploymentAuthorization.DeploymentDenied)
 +})
 diff --git c/packages/positronic-mcp-docker/test/diagnostics.test.ts i/packages/positronic-mcp-docker/test/diagnostics.test.ts
 new file mode 100644
@@ -15699,10 +16056,10 @@ index 0000000000000000000000000000000000000000..51c890658fe389fd6612f3a37565a343
 +})
 diff --git c/packages/positronic-mcp-docker/test/update-controller.test.ts i/packages/positronic-mcp-docker/test/update-controller.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fba40a153943374275209abaff72e08b0a0c6379
+index 0000000000000000000000000000000000000000..145f551a66c654154fd2eb1c78c9c158840a8e3d
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-controller.test.ts
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,179 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -15712,7 +16069,13 @@ index 0000000000000000000000000000000000000000..fba40a153943374275209abaff72e08b
 +import { UpdateBarrier } from "../src/update-barrier"
 +
 +const digest = (value: string) => `sha256:${value.repeat(64)}`
-+const request = { id: "request", sessionID: "session", target: "agent" as const, imageId: digest("a"), buildRecord: digest("b"), previousRelease: digest("c"), previousConfig: digest("d") }
++const request = {
++  id: "request",
++  sessionID: "session",
++  target: "agent" as const,
++  candidate: { imageId: digest("a"), buildRecord: digest("b"), version: "candidate" },
++  previous: { release: digest("c"), config: digest("d") },
++}
 +
 +test("controller drains, switches and releases the barrier; lost response reconciles", async () => {
 +  const directory = await mkdtemp(join(tmpdir(), "update-controller-"))
@@ -15878,10 +16241,10 @@ index 0000000000000000000000000000000000000000..fba40a153943374275209abaff72e08b
 +})
 diff --git c/packages/positronic-mcp-docker/test/update-ledger.test.ts i/packages/positronic-mcp-docker/test/update-ledger.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e07ba267bad9c812f555c71ec7f0d2cd5219052b
+index 0000000000000000000000000000000000000000..b3ef3a91d9847a91f26bd3811e2a932e8adf5c65
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-ledger.test.ts
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,115 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -15893,10 +16256,8 @@ index 0000000000000000000000000000000000000000..e07ba267bad9c812f555c71ec7f0d2cd
 +  id: "request-1",
 +  sessionID: "session-1",
 +  target: "agent" as const,
-+  imageId: digest("a"),
-+  buildRecord: digest("b"),
-+  previousRelease: digest("c"),
-+  previousConfig: digest("d"),
++  candidate: { imageId: digest("a"), buildRecord: digest("b"), version: "candidate" },
++  previous: { release: digest("c"), config: digest("d") },
 +}
 +
 +test("durable admission reconciles retries, serializes competitors and fails closed on corruption", async () => {
@@ -15907,7 +16268,7 @@ index 0000000000000000000000000000000000000000..e07ba267bad9c812f555c71ec7f0d2cd
 +    expect(first).toEqual(retry)
 +    expect(first.state).toBe("awaiting-barrier")
 +    expect(await new UpdateLedger.Store(directory).status(request.id)).toEqual(first)
-+    await expect(store.submit({ ...request, imageId: digest("e") })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
++    await expect(store.submit({ ...request, candidate: { ...request.candidate, imageId: digest("e") } })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
 +    await expect(store.submit({ ...request, id: "request-2" })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
 +    await expect(store.submit({ ...request, id: "../unsafe" })).rejects.toThrow()
 +    const saved = JSON.parse(await readFile(join(directory, "ledger.json"), "utf8"))
