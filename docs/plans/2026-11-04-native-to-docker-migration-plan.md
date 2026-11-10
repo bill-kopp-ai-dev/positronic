@@ -780,3 +780,59 @@ bootcheck passaram na versão aprovada e nos seis MCPs. Estado final observado:
 `positronic-agent-server-1` saudável na porta `127.0.0.1:4196` e
 `positronic-mcp-reconciler-1` em execução. Executor e contêineres MCP não foram
 recriados.
+
+## Reconciliação da policy MCP Notes — 2026-11-09
+
+O inventário Positronic estava na revisão 22 e fixava Notes em
+`sha256:6c1640ce8d0c823186858dcc04b7e793a997cf301ae4680f1c00d0b30cf3a7dd`,
+mas a policy estática do executor ainda autorizava o comando anterior com
+`sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`.
+O executor exige igualdade do comando completo com o perfil salvo, então a
+aquisição falhava antes do handshake. Weather também tinha um pin mais recente
+no inventário que na policy.
+
+Com zero sessões Positronic ativas, a policy foi regenerada a partir do
+inventário e dos perfis atuais. Só os comandos de Notes e Weather mudaram
+(label de geração e image ID); os outros quatro comandos permaneceram iguais.
+A cópia anterior está em
+`/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/evidence/executor-policy-before-notes-refresh-20261109T185232Z.json`.
+O executor foi reiniciado, Notes e Weather reconectados pelo manager, e a
+verificação autenticada confirmou os seis MCPs com configuração e runtime
+`ready`.
+
+O container Notes do Percival continua separado e ainda executa
+`sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050`.
+O candidato offline `sha256:6c1640ce…` está qualificado e presente no Engine,
+mas a promoção no Percival permanece pendente da ação pelo seu WebUI elevado;
+não se alterou o registry nem o broker do Percival.
+
+## Correção do metadado `dirty` do snapshot MCP — 2026-11-10
+
+A sessão do projeto `percival-notes-mcp` identificou que o executor marcava
+`dirty: true` para uma árvore commitada limpa que contém `AGENTS.md` na raiz.
+O snapshot exclui `AGENTS.md` do manifesto de contexto por política, mas o
+cálculo anterior comparava o tamanho da árvore Git inteira ao número de itens
+capturados. A correção em
+`packages/positronic-mcp-docker/src/maintenance.ts` filtra da árvore os mesmos
+caminhos privados excluídos e compara os conjuntos de caminhos capturados e
+rastreados, preservando `dirty: true` para alterações e exclusões reais.
+
+Regressão em
+`packages/positronic-mcp-docker/test/maintenance.test.ts`: build com
+`AGENTS.md` rastreado e entradas de contexto commitadas retorna `dirty: false`;
+alterar um `Dockerfile` rastreado retorna `dirty: true`. `bun test --timeout
+30000 test/maintenance.test.ts` passou (10 testes).
+
+**Estado de execução:** esta correção está no código-fonte e verificada em
+teste, mas não foi implantada no serviço host nesta sessão: `systemctl` não está
+disponível neste ambiente, portanto não foi possível construir/instalar uma
+release host nem reiniciar `positronic-docker-executor.service`. Não afirmar
+que o executor já em execução usa o código corrigido até concluir o deploy e
+verificar um novo recibo de build.
+
+**Notas MCP:** o `positronic mcp server show notes` confirma a imagem candidata
+mais recente `sha256:0c8fdf75…` ativa e pinada na revisão 25, com a fixture F3
+isolada. Isso é o estado do MCP global do Positronic, não evidência de promoção
+em um deployment Percival ou de produção com vault de usuário. O harness
+`scripts/docker-ci-conformance.py` também permanece pendente; a bateria MCP e a
+suíte do produto aprovadas não substituem essa verificação definida como gate.

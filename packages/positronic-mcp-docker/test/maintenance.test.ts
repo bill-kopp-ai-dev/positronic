@@ -407,7 +407,47 @@ esac
   for (const source of [first.source, second.source]) {
     await writeFile(join(source, "Dockerfile"), "FROM scratch\n")
     await writeFile(join(source, ".dockerignore"), ".env\n")
+    const add = Bun.spawn(["git", "-C", source, "add", "."], { stdout: "ignore", stderr: "ignore" })
+    expect(await add.exited).toBe(0)
+    const commit = Bun.spawn(
+      [
+        "git",
+        "-C",
+        source,
+        "-c",
+        "user.name=fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "-qm",
+        "build inputs",
+      ],
+      { stdout: "ignore", stderr: "ignore" },
+    )
+    expect(await commit.exited).toBe(0)
   }
+  await writeFile(join(first.source, "AGENTS.md"), "fixture-only instruction file\n")
+  const addAgents = Bun.spawn(["git", "-C", first.source, "add", "AGENTS.md"], {
+    stdout: "ignore",
+    stderr: "ignore",
+  })
+  expect(await addAgents.exited).toBe(0)
+  const commitAgents = Bun.spawn(
+    [
+      "git",
+      "-C",
+      first.source,
+      "-c",
+      "user.name=fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "commit",
+      "-qm",
+      "root instructions",
+    ],
+    { stdout: "ignore", stderr: "ignore" },
+  )
+  expect(await commitAgents.exited).toBe(0)
   const policy: MaintenanceJobs.Policy = {
     stateDirectory: join(first.directory, "multi"),
     recipes: [first, second].flatMap((f, index) =>
@@ -437,11 +477,21 @@ esac
       expect(await settled(job.id)).toMatchObject({
         operation: "build",
         state: "succeeded",
+        dirty: false,
         contextSha256: expect.any(String),
         imageId: `sha256:${"d".repeat(64)}`,
       })
       await expect(jobs.authorize(job.id)).rejects.toMatchObject({ code: "policy-denied" })
     }
+    await writeFile(join(first.source, "Dockerfile"), "FROM scratch\n# modified\n")
+    const dirtyBuild = await jobs.submit({
+      project: "project-0",
+      recipe: "canonical",
+      directory: policy.recipes[0].agentRoot,
+      sessionID: "ses_build",
+      requestId: "modified-source",
+    })
+    expect(await settled(dirtyBuild.id)).toMatchObject({ operation: "build", state: "succeeded", dirty: true })
     await writeFile(
       scanner,
       `#!/bin/sh

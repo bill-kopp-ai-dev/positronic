@@ -895,6 +895,14 @@ export class Maintenance {
     if (!["sha1", "sha256"].includes(format)) throw new MaintenanceError("context-invalid")
     const scopedName = (name: string) =>
       contextPath === "." ? name : name.startsWith(`${contextPath}/`) ? name.slice(contextPath.length + 1) : undefined
+    const excluded = (relativeName: string) =>
+      relativeName
+        .split("/")
+        .some((part) =>
+          /^(?:\.env(?:\..*)?|\.positronic|\.aws|\.ssh|secrets|credentials|node_modules|\.venv|AGENTS\.md)$/i.test(
+            part,
+          ),
+        ) || /\.(pem|key|p12|pfx)$/i.test(relativeName)
     const tree = new Map(
       (await this.git(recipe.hostRoot, ["ls-tree", "-r", "-z", "HEAD"]))
         .split("\0")
@@ -932,17 +940,7 @@ export class Maintenance {
       )
         throw new MaintenanceError("context-invalid")
       // Fail closed on private inputs, irrespective of Dockerfile COPY patterns.
-      if (
-        relativeName
-          .split("/")
-          .some((part) =>
-            /^(?:\.env(?:\..*)?|\.positronic|\.aws|\.ssh|secrets|credentials|node_modules|\.venv|AGENTS\.md)$/i.test(
-              part,
-            ),
-          ) ||
-        /\.(pem|key|p12|pfx)$/i.test(relativeName)
-      )
-        continue
+      if (excluded(relativeName)) continue
       const source = join(recipe.hostRoot, sourceName)
       const actual = await realpath(source).catch(() => undefined)
       if (!actual) continue // tracked deletions are part of the captured dirty state
@@ -985,7 +983,12 @@ export class Maintenance {
       !manifest.some((entry) => entry.path === ".dockerignore")
     )
       throw new MaintenanceError("context-invalid")
-    job.dirty = changed.size > 0 || tree.size !== manifest.length
+    const capturedPaths = new Set(manifest.map((entry) => entry.path))
+    const trackedContextPaths = [...tree.keys()].filter((name) => !excluded(name))
+    job.dirty =
+      changed.size > 0 ||
+      trackedContextPaths.length !== capturedPaths.size ||
+      trackedContextPaths.some((name) => !capturedPaths.has(name))
     job.contextSha256 = digest(JSON.stringify(manifest))
     await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest), { mode: 0o600 })
     const versionPath = recipe.versionFile ? relative(contextPath, recipe.versionFile) : undefined
