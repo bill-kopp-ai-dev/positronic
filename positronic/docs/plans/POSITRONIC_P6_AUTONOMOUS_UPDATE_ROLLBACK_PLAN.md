@@ -2,14 +2,14 @@
 
 | Campo              | Valor                                                                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status             | P6.0, P6.2 e P6.3 concluídos no escopo provado; P6.1 parcial; P6/C11 incompleta                                                                                           |
+| Status | P6.0–P6.3 concluídos no escopo provado; P6/C11 incompleta |
 | Data               | 2026-11-11                                                                                                                                                             |
-| Última atualização | 2026-11-11 — manifesto v2 de múltiplas units/drop-ins e restauração comprovados; candidata limpa final pendente; deployment real inalterado                                     |
+| Última atualização | 2026-11-11 — P6.1 concluída: inventário completo, recuperação em fixture e candidata limpa; deployment real inalterado |
 | Owner e decisor    | Bill Kopp                                                                                                                                                              |
 | Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                            |
 | Plano pai          | [POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) §5 "P6", §7 C11, §8                                       |
 | Registro técnico   | Este documento; o plano pai recebe o registro cronológico final de execução                                                                                          |
-| Escopo desta rodada | Avanço de P6.1 com build e fixtures Engine/systemd isoladas; sem instalação permanente de unit ou alteração do deployment em operação. |
+| Escopo desta rodada | Fechamento de P6.1 com inventário v2, fixtures Engine/systemd, commits e build limpo isolado; instalação/corte permanecem em P7. |
 
 ## 1. Objetivo, autorização e relação com o plano pai
 
@@ -140,14 +140,14 @@ invisível ao drain e pode ser perdida no corte.
 | Incremento | Estado | Implementação até agora |
 | --- | --- | --- |
 | P6.0 | Concluído | Contratos de sessão, leases, autorização, request/status, artefatos e transporte chegam do runtime de sessão ao ledger/controller; migração V1 terminal preserva o original |
-| P6.1 | Parcial | Inventário v2 completo, comparação systemd/Compose e recuperação parcial comprovados; falta somente build limpo da revisão final |
+| P6.1 | Concluído | Inventário v2 de units/drop-ins e UID/GID, comparação systemd/Compose, restauração com interrupção e candidata limpa da revisão final comprovados |
 | P6.2 | Concluído para o binding configurado | Admissões V1/V2, corrida cross-process, restart, entrada pendente, liberação segura e host/container comprovados; fixture Compose valida agent e executor no mesmo diretório |
 | P6.3 | Concluído para o caminho de runtime | Launcher provisiona a chave e fixture percorre autorização RuntimeAccess, executor bridge e controller systemd independente até rollback; sessão SQLite completa permanece no gate C11/P6.6 |
 | P6.4–P6.7 | Parciais/não concluídos | Driver/controller host executáveis e fixture com rollback existem; faltam a unit permanente versionada, sessão SQLite real na fixture e runbook testado |
 
-P6.0, P6.2 e P6.3 estão concluídos no escopo das integrações e provas
-registradas em §13. P6.1 permanece parcial até uma candidata limpa e a captura
-completa da configuração efetiva. P6.4–P6.7 e C11 continuam abertos; a fixture
+P6.0–P6.3 estão concluídos no escopo das integrações e provas registradas
+em §13. P6.1 foi concluída com inventário completo e candidata limpa da revisão
+final, conferida contra o build record, rótulos OCI e versão embutida. P6.4–P6.7 e C11 continuam abertos; a fixture
 de runtime não substitui a sessão SQLite integral requerida por C11.
 
 Quando `POSITRONIC_UPDATE_BARRIER_DIR` aponta para o diretório absoluto comum,
@@ -494,7 +494,7 @@ Nenhuma unit do deployment atual (`positronic-docker.service`,
 | # | Incremento | Entregável | Prova | Estado |
 | --- | --- | --- | --- | --- |
 | P6.0 | Congelar contratos | Schemas e contratos de posse do lease, liberação da solicitante, intenções, pedido, status, artefatos, transporte e autorização; ADR se necessária | testes de schema, falha de contrato e caminho sessão→host | Concluído; pedido autorizado persiste no host e chega ao controller por bridge tipada |
-| P6.1 | Build/release canônico | Build record e manifesto de release; identidade do candidato e da release anterior | build isolado, captura host e rollback observado | Parcial até build final; manifesto v2, captura systemd/Compose, duas units/drop-ins e restauração com interrupção comprovados |
+| P6.1 | Build/release canônico | Build record e manifesto de release; identidade do candidato e da release anterior | build isolado, captura host e rollback observado | Concluído; inventário efetivo validado, snapshot/restauração em fixture e build limpo 786173f34018 verificados; sem implantação |
 | P6.2 | Barreira integrada V1/V2 | Admissões, retomadas e efeitos protegidos; ownership e liberação segura de leases e solicitante | testes Core/OpenCode + corrida multi-processo/container | Concluído para a configuração enumerada; agent/executor compartilham mount, lease bloqueia troca, corrida e restart passam |
 | P6.3 | Transporte e autorização | Grupo `deployment-*` na bridge, schemas e claims Ed25519 de deployment | testes de bridge + rejeição de claim inválido/expirado | Concluído para o caminho de runtime; launcher provisiona autoridade, RuntimeAccess submete, executor acorda controller host independente e status volta à mesma sessão |
 | P6.4 | Controller e driver host | Driver systemd/Compose/Engine e controller executável | testes com unit e Engine de fixture | Parcial; fixture real com unit versionada temporária concluiu rollback, faltam sessão real e repetição/reconciliação integrada após restart no próprio ciclo |
@@ -671,6 +671,59 @@ P6 está concluída quando, e somente quando:
 | Escopo de P6 crescer até virar P7 | Instalação de unit e corte real estão explicitamente fora de P6 |
 
 ## 13. Status e histórico
+
+**P6.1 concluída — 2026-11-11:** a revisão final de código foi registrada em
+`786173f340180ac3192fe037fe4be10fe1b01164` e construída pelo script canônico, sem
+`--allow-dirty`, no checkout isolado e limpo
+`/tmp/positronic-p61-source-20261111-01`. Evidências em
+`/tmp/positronic-p61-final-20261111-02`:
+
+- versão: `0.1.0-dev.786173f34018`;
+- tag: `positronic:dev-786173f34018`;
+- image ID: `sha256:03409707230b57394e049767395eaa68d129c3c8f3d7be09be6a2c9176b4d5db`;
+- build record: `sha256:c2dcc821677fd6e29a22c297c973c15753f0b412975727561c3a77a71e86ca18`;
+- source tree: `bf186e266ccc4cb26acd338ceed6b465a404585053d132e929e7d892ac5a0082`.
+
+`verifiedManifest`, comparação dos rótulos OCI (versão, revisão, árvore e
+catálogo) e execução de `/opt/positronic/bin/opencode --version` em container
+temporário sem rede passaram. `build-record.json` registra `dirty: false`;
+a verificação final do builder confirmou HEAD/status/conteúdo das fontes
+inalterados. `validation.json` registra os resultados. O inventário efetivo
+foi novamente conferido em leitura somente (duas units, dois drop-ins,
+12 arquivos e três referências externas), com saída em `live-inventory.json`.
+Os scripts usados estão junto às evidências; nenhum conteúdo de credencial
+foi copiado para logs/documentação.
+
+O snapshot v2 preserva artefatos e UID/GID, inclui o manifesto de units/papéis
+e recusa alteração desse binding também antes da restauração. A prova final
+com Engine/systemd temporários passou (1 teste, 20 asserções), incluindo
+barreira e ambas units paradas após interrupção, recuperação explícita,
+candidata sem saúde e rollback. O teste de snapshot/GID passou (1 teste,
+23 asserções). As demais provas válidas desta rodada estão registradas abaixo.
+
+Comandos reproduzíveis desta revisão (testes executados nos diretórios dos
+respectivos pacotes):
+
+```sh
+# packages/positronic-mcp-docker
+bun typecheck
+bun test test/deployment-snapshot.test.ts
+POSITRONIC_TEST_DOCKER_BARRIER=1 POSITRONIC_TEST_SYSTEMD_FIXTURE=1 bun test test/deployment-release.test.ts test/deployment-snapshot.test.ts test/update-host-systemd.test.ts test/update-host-previous.test.ts test/update-host-driver.test.ts test/update-host-compose.test.ts
+# packages/opencode
+bun typecheck
+POSITRONIC_TEST_DOCKER_BARRIER=1 POSITRONIC_TEST_SYSTEMD_FIXTURE=1 bun test test/host-deployment-session-rollback.test.ts
+# checkout isolado /tmp/positronic-p61-source-20261111-01, HEAD 786173f34018
+python3 positronic/scripts/positronic-docker-build.py --output /tmp/positronic-p61-final-20261111-02
+# validação posterior, sem alterar o checkout
+bun /tmp/positronic-p61-final-20261111-02/verify-release.ts
+```
+
+**P6.1 está concluída.** P6.4–P6.7 e C11 permanecem abertos nos seus gates
+próprios, incluindo Session SQLite integral e reconciliação após restart no
+ciclo completo. Nenhuma unit permanente foi instalada, nem se alterou o HOME
+ou o deployment efetivo. O commit posterior a esta candidata registra somente
+estas evidências e o resumo no plano pai; não altera código, dependências ou
+artefatos de build e não exige reconstrução da mesma revisão de código.
 
 **Fechamento técnico P6.1 — 2026-11-11 (build final pendente):** Bill autorizou
 expressamente inventário completo, comparação da configuração efetiva,

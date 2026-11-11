@@ -1369,3 +1369,13 @@ Esta primitiva **não está integrada** às admissões V1/V2, runners, schedules
 heartbeat ou jobs; não é evidência de drain real. Não há transporte tipado,
 unit de controle nem driver de deployment completo. Portanto o item principal
 de P6 continua aberto e nenhuma troca operacional foi executada.
+
+### P6.1 — build e inventário completo concluídos, 2026-11-11
+
+P6.1 concluída com manifesto v2 de múltiplas units/drop-ins e artefatos,
+comparação da configuração efetiva, recuperação em fixture com interrupção e
+candidata limpa da revisão de código `786173f34018`. O registro técnico único,
+comandos, resultados e identidades dos artefatos estão no
+[plano P6, §13](./POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico).
+P6.4–P6.7/C11 permanecem abertos; P7 não foi executada e o deployment em
+operação foi preservado.
