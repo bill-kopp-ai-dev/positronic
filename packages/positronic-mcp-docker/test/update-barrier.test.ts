@@ -63,3 +63,37 @@ test("concurrent admission is either rejected or visible to drain", async () => 
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test("admit and barrier install serialize across independent processes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-barrier-cross-process-race-"))
+  const script = `import { UpdateBarrier } from ${JSON.stringify(join(import.meta.dir, "../src/update-barrier.ts"))};
+    try {
+      const lease = await new UpdateBarrier.Barrier(process.argv[1]).admit();
+      console.log('admitted'); await Bun.stdin.stream().getReader().read(); await lease.close();
+    } catch (error) {
+      if (!(error instanceof UpdateBarrier.Closed)) throw error;
+      console.log('rejected');
+    }`
+  const child = Bun.spawn([process.execPath, "-e", script, directory], { stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+  try {
+    const output = child.stdout.getReader()
+    const installing = new UpdateBarrier.Barrier(directory).install("request")
+    const admitted = new TextDecoder().decode((await output.read()).value).includes("admitted")
+    await installing
+    const barrier = new UpdateBarrier.Barrier(directory)
+    if (admitted) {
+      expect(await barrier.drained("request")).toBe(false)
+      child.stdin.write("release\n")
+      child.stdin.end()
+    }
+    expect(await child.exited).toBe(0)
+    expect(await barrier.drained("request")).toBe(true)
+    await expect(barrier.admit()).rejects.toBeInstanceOf(UpdateBarrier.Closed)
+    await barrier.release("request")
+  } finally {
+    child.stdin.end()
+    if (child.exitCode === null) child.kill()
+    await child.exited
+    await rm(directory, { recursive: true, force: true })
+  }
+})

@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { UpdateHostSystemd } from "../src/update-host-systemd"
 
 const request = { id: "fixture", sessionID: "session", target: "agent" as const,
@@ -31,5 +34,37 @@ test.skipIf(process.env.POSITRONIC_TEST_SYSTEMD_FIXTURE !== "1")("stops a transi
   } finally {
     const stop = Bun.spawn(["/usr/bin/systemctl", "--user", "stop", unit], { stdout: "ignore", stderr: "ignore" })
     await stop.exited
+  }
+}, 30_000)
+
+test.skipIf(process.env.POSITRONIC_TEST_SYSTEMD_FIXTURE !== "1")("restarts a versioned temporary user unit after restoring files", async () => {
+  const root = await mkdtemp(join(tmpdir(), "positronic-p6-systemd-unit-"))
+  const unit = `positronic-p6-versioned-${crypto.randomUUID()}.service`
+  const source = join(root, unit)
+  const run = async (args: string[]) => {
+    const child = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" })
+    const [exit, output, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+    if (exit !== 0) throw new Error(`systemd fixture failed: ${error}`)
+    return output.trim()
+  }
+  try {
+    await writeFile(source, `[Unit]\nDescription=Temporary Positronic P6 fixture\n[Service]\nType=simple\nExecStart=/usr/bin/sleep infinity\n`)
+    await run(["/usr/bin/systemd-analyze", "--user", "verify", source])
+    await run(["/usr/bin/systemctl", "--user", "link", "--runtime", source])
+    await run(["/usr/bin/systemctl", "--user", "daemon-reload"])
+    await run(["/usr/bin/systemctl", "--user", "start", unit])
+    const restore = new UpdateHostSystemd.Restore({ systemctl: "/usr/bin/systemctl", unit,
+      controllerUnit: "positronic-update-controller.service", target: "agent" })
+    let restored = false
+    await restore.restore(request, async () => {
+      expect(await run(["/usr/bin/systemctl", "--user", "show", unit, "--property=ActiveState", "--value"])).toBe("inactive")
+      restored = true
+    })
+    expect(restored).toBe(true)
+    expect(await run(["/usr/bin/systemctl", "--user", "show", unit, "--property=ActiveState", "--value"])).toBe("active")
+  } finally {
+    await Bun.spawn(["/usr/bin/systemctl", "--user", "disable", "--runtime", "--now", unit], { stdout: "ignore", stderr: "ignore" }).exited
+    await Bun.spawn(["/usr/bin/systemctl", "--user", "daemon-reload"], { stdout: "ignore", stderr: "ignore" }).exited
+    await rm(root, { recursive: true, force: true })
   }
 }, 30_000)

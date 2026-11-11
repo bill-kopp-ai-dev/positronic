@@ -401,6 +401,31 @@ if (import.meta.main) {
   process.umask(0o077)
   const paths = Paths.resolvePositronicPaths()
   const projectsRoot = join(paths.projects, "Projects")
+  const deploymentLedger = process.env.POSITRONIC_DEPLOYMENT_LEDGER_DIR
+  const deploymentPublicKey = process.env.POSITRONIC_DEPLOYMENT_PUBLIC_KEY_FILE
+  const deploymentControllerUnit = process.env.POSITRONIC_DEPLOYMENT_CONTROLLER_UNIT
+  const deploymentConfigured = [deploymentLedger, deploymentPublicKey, deploymentControllerUnit].some(Boolean)
+  if (deploymentConfigured && (!deploymentLedger || !deploymentPublicKey || !deploymentControllerUnit))
+    throw new Error("deployment authority configuration is incomplete")
+  const deploymentConfig = deploymentLedger && deploymentPublicKey && deploymentControllerUnit
+    ? { ledger: deploymentLedger, publicKey: deploymentPublicKey, controllerUnit: deploymentControllerUnit }
+    : undefined
+  const deployment = deploymentConfig
+    ? new DeploymentTransport.Service(
+        deploymentConfig.ledger,
+        await DeploymentTransport.loadPublicKey(deploymentConfig.publicKey),
+        async () => {
+          if (!/^[a-zA-Z0-9_.@:-]+\.service$/.test(deploymentConfig.controllerUnit))
+            throw new DeploymentTransport.DeploymentError("deployment-unavailable")
+          const systemctl = process.env.POSITRONIC_SYSTEMCTL ?? "/usr/bin/systemctl"
+          if (!isAbsolute(systemctl)) throw new DeploymentTransport.DeploymentError("deployment-unavailable")
+          const child = Bun.spawn([systemctl, "--user", "start", "--no-block", deploymentConfig.controllerUnit], {
+            stdin: "ignore", stdout: "ignore", stderr: "ignore",
+          })
+          if (await child.exited !== 0) throw new DeploymentTransport.DeploymentError("deployment-unavailable")
+        },
+      )
+    : undefined
   const executor = await startExecutor({
     socket: process.env.POSITRONIC_EXECUTOR_LISTEN!,
     token: (await readFile(process.env.POSITRONIC_EXECUTOR_TOKEN_FILE!, "utf8")).trim(),
@@ -408,6 +433,7 @@ if (import.meta.main) {
     commands: Schema.decodeUnknownSync(Schema.Array(Schema.Array(Schema.String)))(
       JSON.parse(await readFile(process.env.POSITRONIC_EXECUTOR_POLICY_FILE!, "utf8")),
     ),
+    deployment,
     maintenance: process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE
       ? await MaintenanceJobs.loadPolicy(process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE, paths.home, paths)
       : undefined,

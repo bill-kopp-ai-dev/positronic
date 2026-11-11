@@ -68,3 +68,42 @@ export class Switch {
     } finally { await file.close() }
   }
 }
+
+/** Observe immutable runtime image IDs and health for every configured release service. */
+export function observer(layout: UpdateHostLayout.Compose, releaseServices: readonly string[], preflight: UpdateHostPreflight.Preflight) {
+  if (!releaseServices.length || new Set(releaseServices).size !== releaseServices.length)
+    throw new Error("invalid release service inventory")
+  const inspect = async (request: UpdateLedger.Request) => {
+    const result = await layout.observe(releaseServices)
+    const previous = await preflight.previous(request.previous)
+    const images = result.flatMap((service) => service.imageIds)
+    if (!images.length) return { release: "unknown" as const, healthy: false }
+    const everyImage = (expected: string) => images.every((image) => image === expected)
+    const release: "candidate" | "previous" | "unknown" = everyImage(request.candidate.imageId) ? "candidate"
+      : everyImage(previous.imageId) ? "previous"
+        : "unknown"
+    return { release, healthy: result.every((service) => service.states.length > 0 &&
+      service.states.every((state) => state.status === "running" && state.health === "healthy")) }
+  }
+  return {
+    preflight: async (request: UpdateLedger.Request) => waitHealthy(request, "previous"),
+    async observe(request: UpdateLedger.Request) {
+      return (await inspect(request)).release
+    },
+    healthy: waitHealthy,
+  }
+
+  async function waitHealthy(request: UpdateLedger.Request, release: "candidate" | "previous") {
+    const deadline = Date.now() + 120_000
+    while (Date.now() < deadline) {
+      const observed = await inspect(request)
+      if (observed.release !== release) return false
+      if (observed.healthy) return true
+      const result = await layout.observe(releaseServices)
+      if (result.some((service) => service.states.some((state) => state.status !== "running" || state.health === undefined || state.health === "unhealthy")))
+        return false
+      await Bun.sleep(500)
+    }
+    return false
+  }
+}

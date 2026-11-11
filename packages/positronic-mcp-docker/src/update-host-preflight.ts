@@ -25,6 +25,8 @@ export class Preflight {
       throw new Error("invalid retained image reference")
   }
 
+  get snapshotDirectory() { return this.config.snapshotDirectory }
+
   /** Preserve one already-present immutable image under a host-owned reference. */
   async retain(previous: DeploymentSchema.Previous) {
     const info = await lstat(this.config.lockDirectory)

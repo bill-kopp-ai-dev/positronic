@@ -55,4 +55,40 @@ export class Compose {
     if (exit !== 0) throw new Error("cannot resolve effective compose configuration")
     validate(JSON.parse(output), this.config.barrierDirectory, this.config.services)
   }
+
+  async observe(releaseServices: readonly string[]) {
+    const results = await Promise.all(releaseServices.map(async (service) => {
+      const ids = await this.run(["compose", "--project-directory", this.config.projectDirectory, "--file", this.config.file,
+        "ps", "--all", "-q", service])
+      const containers = ids.split("\n").filter(Boolean)
+      if (!containers.length) return { service, imageIds: [], states: [] }
+      const output = await this.run(["inspect", ...containers])
+      const inspected: unknown = JSON.parse(output)
+      if (!Array.isArray(inspected) || inspected.some((container) => !object(container))) throw new Error("invalid container observation")
+      const values = inspected as Array<Record<string, unknown>>
+      return {
+        service,
+        imageIds: values.map((container) => container.Image),
+        states: values.map((container) => {
+          const state = object(container.State) ? container.State : {}
+          const health = object(state.Health) ? state.Health : {}
+          return { status: state.Status, health: health.Status }
+        }),
+      }
+    }))
+    if (results.some((result) => result.imageIds.some((imageId) => typeof imageId !== "string") ||
+      result.states.some((state) => typeof state.status !== "string"))) throw new Error("incomplete container observation")
+    return results
+  }
+
+  private async run(args: string[]) {
+    const env: NodeJS.ProcessEnv = { ...process.env, DOCKER_HOST: `unix://${this.config.socket}` }
+    delete env.DOCKER_CONTEXT
+    const child = Bun.spawn([this.config.docker, "--host", `unix://${this.config.socket}`, ...args], {
+      env, stdin: "ignore", stdout: "pipe", stderr: "ignore",
+    })
+    const [exit, output] = await Promise.all([child.exited, new Response(child.stdout).text()])
+    if (exit !== 0) throw new Error("cannot observe Compose deployment")
+    return output.trim()
+  }
 }

@@ -23,11 +23,20 @@ export async function create(directory: string, publicKeyPath: string, driver: U
   if (key.asymmetricKeyType !== "ed25519") throw new Error("controller key must be Ed25519")
   const ledger = new UpdateLedger.Store(directory)
   const controller = new UpdateController.Controller(directory, driver, key)
+  const once = async () => {
+    const entry = await ledger.active()
+    if (!entry) return undefined
+    return controller.run(entry.request.id)
+  }
   return {
-    async once() {
-      const entry = await ledger.active()
-      if (!entry) return undefined
-      return controller.run(entry.request.id)
+    once,
+    async serve(intervalMs = 500) {
+      if (!Number.isInteger(intervalMs) || intervalMs < 50 || intervalMs > 60_000) throw new Error("invalid controller poll interval")
+      while (true) {
+        const entry = await once()
+        if (!entry || ["succeeded", "rolled-back", "cancelled", "needs-manual-recovery"].includes(entry.state)) return entry
+        await new Promise((resolve) => setTimeout(resolve, intervalMs))
+      }
     },
   }
 }

@@ -31,14 +31,21 @@ test("signed request survives controller restart and waits for requester process
       healthy: async () => true, restore: async () => {},
     });
     const controller = await UpdateControllerRunner.create(process.argv[1], process.argv[3], driver);
-    console.log(JSON.stringify(await controller.once()));`
+    const result = process.argv[5] === 'serve' ? await controller.serve(50) : await controller.once();
+    console.log(JSON.stringify(result));`
   const requester = Bun.spawn([process.execPath, "-e", requesterScript, barrierDirectory], { stdin: "pipe", stdout: "pipe", stderr: "pipe" })
-  const runController = async () => {
-    const child = Bun.spawn([process.execPath, "-e", controllerScript, ledger, barrierDirectory, publicKey, marker], { stdout: "pipe", stderr: "pipe" })
-    const [exit, output, errors] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
-    if (exit !== 0) throw new Error(`controller fixture failed: ${errors}`)
-    return JSON.parse(output) as { state: string }
+  const startController = (mode = "once") => {
+    const child = Bun.spawn([process.execPath, "-e", controllerScript, ledger, barrierDirectory, publicKey, marker, mode], { stdout: "pipe", stderr: "pipe" })
+    return {
+      child,
+      result: (async () => {
+        const [exit, output, errors] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+        if (exit !== 0) throw new Error(`controller fixture failed: ${errors}`)
+        return JSON.parse(output) as { state: string }
+      })(),
+    }
   }
+  const runController = async () => startController().result
   try {
     await writeFile(publicKey, key.publicKey.export({ type: "spki", format: "pem" }))
     expect(new TextDecoder().decode((await requester.stdout.getReader().read()).value)).toContain("ready")
@@ -50,10 +57,13 @@ test("signed request survives controller restart and waits for requester process
     const competing = { ...request, id: "second" }
     await expect(service.execute("submit", DeploymentAuthorization.issue(key.privateKey, "submit", competing, { ...context, requestId: competing.id }))).rejects.toThrow()
     await expect(readFile(marker)).rejects.toThrow()
+    const servingController = startController("serve")
+    await Bun.sleep(150)
+    await expect(readFile(marker)).rejects.toThrow()
     requester.stdin.write("done\n")
     requester.stdin.end()
     expect(await requester.exited).toBe(0)
-    expect((await runController()).state).toBe("succeeded")
+    expect((await servingController.result).state).toBe("succeeded")
     expect(await readFile(marker, "utf8")).toBe("switched")
     expect(await service.execute("status", DeploymentAuthorization.issue(key.privateKey, "status", context, context))).toMatchObject({ state: "succeeded" })
   } finally {

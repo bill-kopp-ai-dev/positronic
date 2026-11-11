@@ -3325,6 +3325,7 @@
     "packages/opencode/test/fixtures/recordings/session/native-zen-tool-loop.json",
     "packages/opencode/test/format/format.test.ts",
     "packages/opencode/test/git/git.test.ts",
+    "packages/opencode/test/host-deployment-session-rollback.test.ts",
     "packages/opencode/test/ide/ide.test.ts",
     "packages/opencode/test/image/fixtures/picture-5mb-base64.png",
     "packages/opencode/test/image/image.test.ts",
@@ -3736,6 +3737,7 @@
     "packages/positronic-mcp-docker/src/schema.ts",
     "packages/positronic-mcp-docker/src/service.ts",
     "packages/positronic-mcp-docker/src/update-barrier.ts",
+    "packages/positronic-mcp-docker/src/update-controller-main.ts",
     "packages/positronic-mcp-docker/src/update-controller-runner.ts",
     "packages/positronic-mcp-docker/src/update-controller.ts",
     "packages/positronic-mcp-docker/src/update-host-barrier.ts",
@@ -3743,8 +3745,11 @@
     "packages/positronic-mcp-docker/src/update-host-driver.ts",
     "packages/positronic-mcp-docker/src/update-host-layout.ts",
     "packages/positronic-mcp-docker/src/update-host-preflight.ts",
+    "packages/positronic-mcp-docker/src/update-host-previous.ts",
+    "packages/positronic-mcp-docker/src/update-host-runtime.ts",
     "packages/positronic-mcp-docker/src/update-host-systemd.ts",
     "packages/positronic-mcp-docker/src/update-ledger.ts",
+    "packages/positronic-mcp-docker/src/update-previous-main.ts",
     "packages/positronic-mcp-docker/src/vcs-client.ts",
     "packages/positronic-mcp-docker/src/vcs-schema.ts",
     "packages/positronic-mcp-docker/src/vcs.ts",
@@ -3776,6 +3781,8 @@
     "packages/positronic-mcp-docker/test/update-host-compose.test.ts",
     "packages/positronic-mcp-docker/test/update-host-driver.test.ts",
     "packages/positronic-mcp-docker/test/update-host-layout.test.ts",
+    "packages/positronic-mcp-docker/test/update-host-previous.test.ts",
+    "packages/positronic-mcp-docker/test/update-host-rollback.test.ts",
     "packages/positronic-mcp-docker/test/update-host-systemd.test.ts",
     "packages/positronic-mcp-docker/test/update-ledger.test.ts",
     "packages/positronic-mcp-docker/test/vcs.test.ts",
@@ -10971,7 +10978,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "d5b7d041776631056f4ee5daa463109ad590692a11c47b1762908c346ea5ae3a",
+      "sha256": "acdb78fca616da92866f2f5ebc70c1981d14db0ab0d5f973b010a79b273bd18c",
       "files": [
         {
           "path": "packages/opencode/src/mcp/location-tools.ts",
@@ -11150,7 +11157,7 @@
         {
           "path": "packages/positronic-mcp-docker/src/deployment-transport.ts",
           "status": "A",
-          "sha256": "789a47994909e1e8eec32176022ec0893fff01437abb07f6901a82ec5afb7a69",
+          "sha256": "b02e7338e2610d462210ec2edde347c75c65db1257d012dec21d159486737078",
           "mode": "100644"
         },
         {
@@ -11168,7 +11175,7 @@
         {
           "path": "packages/positronic-mcp-docker/src/executor.ts",
           "status": "A",
-          "sha256": "9d4cde78763e2f383ea1415bb53ba71195e9b019a207203343634a381e35eb37",
+          "sha256": "71bb6a56ac63ea070c0d098720de109c917c88d04603c93427192c72eae6da8b",
           "mode": "100644"
         },
         {
@@ -11286,9 +11293,15 @@
           "mode": "100644"
         },
         {
+          "path": "packages/positronic-mcp-docker/src/update-controller-main.ts",
+          "status": "A",
+          "sha256": "b082746cb01de57c30feec6ecf34db0c3ca99472f08c94fd8466d3b5e719b3e5",
+          "mode": "100644"
+        },
+        {
           "path": "packages/positronic-mcp-docker/src/update-controller-runner.ts",
           "status": "A",
-          "sha256": "0e0c034576dbec2d2c69513c1dcdafd12872208d2811bc549c52293895d61527",
+          "sha256": "cf2650aef298db73a9d91eb19f045632294039c92d5590a5c70c8f75fae07282",
           "mode": "100644"
         },
         {
@@ -11306,7 +11319,7 @@
         {
           "path": "packages/positronic-mcp-docker/src/update-host-compose.ts",
           "status": "A",
-          "sha256": "7c4e4cdd19c7954b844f8d79232a1431c93c76af6f6498a621408ac878784b73",
+          "sha256": "4d3581b4be8dff606c3376a518b98740a0a568e337f3e55d1bcb2c0ceb62a2c8",
           "mode": "100644"
         },
         {
@@ -11318,13 +11331,25 @@
         {
           "path": "packages/positronic-mcp-docker/src/update-host-layout.ts",
           "status": "A",
-          "sha256": "a26aeeb883ec97fe162adcf5d6c2c047c01c1386ae2b9aed4ee6e4af4f0fdeb3",
+          "sha256": "d6a60c0e26c8331b0d644f81705d898fa549382db0bfd52b5f67e2ea52922ab1",
           "mode": "100644"
         },
         {
           "path": "packages/positronic-mcp-docker/src/update-host-preflight.ts",
           "status": "A",
-          "sha256": "8a304d1c1116a36168248396f2b23e38b8f26bb06c3ba3accc5d97ce83572f45",
+          "sha256": "14ba08d70d8bcdbeacedd7f2986575eb85d2549e33ced7452e1a7e9a9ecca1a5",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/positronic-mcp-docker/src/update-host-previous.ts",
+          "status": "A",
+          "sha256": "c82b856356c2484461b4fe453df0ec33c97bbfc57e814cf677a7310da3272a14",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/positronic-mcp-docker/src/update-host-runtime.ts",
+          "status": "A",
+          "sha256": "bf8094f028958f445fb0ae211037cd93870195ba81748a0e06e5e5071ce01638",
           "mode": "100644"
         },
         {
@@ -11337,6 +11362,12 @@
           "path": "packages/positronic-mcp-docker/src/update-ledger.ts",
           "status": "A",
           "sha256": "479dfd1c5afa14ffcfa03351a74840a65c20bb9f34f4829594eebaae3518f1f0",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/positronic-mcp-docker/src/update-previous-main.ts",
+          "status": "A",
+          "sha256": "82c5ae43b07d1f0f62098fbeb97016890e80917b9b7d319b9736d01a92d21035",
           "mode": "100644"
         },
         {
@@ -11492,13 +11523,13 @@
         {
           "path": "packages/positronic-mcp-docker/test/update-authorized-process.test.ts",
           "status": "A",
-          "sha256": "7d460d7bcf1c3bf8c5643d3223f111951934b9121e58c3215ecd8a4795ba5ed5",
+          "sha256": "f59b5ecc6bdbd0df36f04da1bdfb5a00e48f2aae032a773e548de81e85714467",
           "mode": "100644"
         },
         {
           "path": "packages/positronic-mcp-docker/test/update-barrier.test.ts",
           "status": "A",
-          "sha256": "8be5d849779e37be5657476e4ca8de18627056ce03bec98386ebd17e417e2293",
+          "sha256": "ab24825ba85842accaa3002d051bfbc85a4dbda7b3366678569f2d5d29fb2114",
           "mode": "100644"
         },
         {
@@ -11526,9 +11557,21 @@
           "mode": "100644"
         },
         {
+          "path": "packages/positronic-mcp-docker/test/update-host-previous.test.ts",
+          "status": "A",
+          "sha256": "2589e7297a35f72ed48d8ab9bc22571cf2fed81056e065a0245bf4e302054d82",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/positronic-mcp-docker/test/update-host-rollback.test.ts",
+          "status": "A",
+          "sha256": "87db1405ac16faeac6ca8a20894ce668d78277fd6b863f34e065553efc6c0d4b",
+          "mode": "100644"
+        },
+        {
           "path": "packages/positronic-mcp-docker/test/update-host-systemd.test.ts",
           "status": "A",
-          "sha256": "ff2d4a78ccdc5ef15066eef9686bcae741abc7eb620f98ba64c92b7e68a42db1",
+          "sha256": "8e95222ab0f880ae3a2170693948f22b8313a65a850849f81aac18172af3deaa",
           "mode": "100644"
         },
         {
@@ -12288,7 +12331,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "be83a3a55a64c9017939f89013984dd1a3814869782f301c8aba21967947dad8",
+      "sha256": "1c0ea445985cd0385ba0dbaecdd8ab883698d100340e79839faaa4f2794a9341",
       "files": [
         {
           "path": "packages/opencode/script/stage2-mcp-smoke.ts",
@@ -12311,7 +12354,7 @@
         {
           "path": "packages/opencode/test/deployment-authority.test.ts",
           "status": "A",
-          "sha256": "4d19d3b0e7a00d1bb18af43b0051b1e9242d7f46e0529a13a8e36d7e43b5a314",
+          "sha256": "7699c1bbeffb3cc9e10afad65f9380c712863484db16be59c29b59f630fca9af",
           "mode": "100644"
         },
         {
@@ -12354,6 +12397,12 @@
           "path": "packages/opencode/test/fixture/tui-worker.ts",
           "status": "A",
           "sha256": "ec5fe74ae63846f1de8e1fb605089fc0c994e61bc30ebb7aea1909b2900665a8",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/host-deployment-session-rollback.test.ts",
+          "status": "A",
+          "sha256": "4a94711e8d0a38174abb6365cf567b4db36c3607b8d0d62209d36d0dd2c65855",
           "mode": "100644"
         },
         {

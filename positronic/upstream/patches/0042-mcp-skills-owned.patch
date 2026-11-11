@@ -4706,13 +4706,17 @@ index 0000000000000000000000000000000000000000..c5a12002d6587058972e2e1f29df0e9d
 +}
 diff --git c/packages/positronic-mcp-docker/src/deployment-transport.ts i/packages/positronic-mcp-docker/src/deployment-transport.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ad05326bdf588732391de5ec578276a57e33c0f2
+index 0000000000000000000000000000000000000000..db3a2b251d59c121d7b452a9faf259544f5e7df5
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/deployment-transport.ts
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,61 @@
 +export * as DeploymentTransport from "./deployment-transport"
 +
 +import type { KeyObject } from "node:crypto"
++import { createPublicKey } from "node:crypto"
++import { constants } from "node:fs"
++import { open } from "node:fs/promises"
++import { isAbsolute } from "node:path"
 +import { DeploymentAuthorization } from "./deployment-authorization"
 +import { DeploymentSchema } from "./deployment-schema"
 +import { UpdateLedger } from "./update-ledger"
@@ -4721,6 +4725,25 @@ index 0000000000000000000000000000000000000000..ad05326bdf588732391de5ec578276a5
 +  constructor(readonly code: "deployment-unavailable" | "deployment-invalid-request" | "deployment-not-found") {
 +    super(code)
 +  }
++}
++
++/** Load the host provisioned verifier without following a symlink or accepting
++ * a key that another local account can replace. */
++export async function loadPublicKey(path: string, owner = process.getuid!()) {
++  if (!isAbsolute(path)) throw new Error("deployment public key path must be absolute")
++  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
++  let bytes: Buffer
++  try {
++    const info = await file.stat()
++    if (!info.isFile() || info.uid !== owner || (info.mode & 0o022) || info.size > 4096)
++      throw new Error("deployment public key must be owner-controlled")
++    bytes = await file.readFile()
++  } finally {
++    await file.close()
++  }
++  const key = createPublicKey(bytes)
++  if (key.asymmetricKeyType !== "ed25519") throw new Error("deployment public key must be Ed25519")
++  return key
 +}
 +
 +/** Wake only signals the independent controller; it must not perform a cut in the executor. */
@@ -5186,10 +5209,10 @@ index 0000000000000000000000000000000000000000..2dd6a4fccd9d4c5265bdf2467bef77d1
 +}
 diff --git c/packages/positronic-mcp-docker/src/executor.ts i/packages/positronic-mcp-docker/src/executor.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b7c818ec83a306ab35ab9c1187b4517faf7f2944
+index 0000000000000000000000000000000000000000..a92d0a4488f8d35f8feb1c92197bbaead8949898
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/executor.ts
-@@ -0,0 +1,453 @@
+@@ -0,0 +1,479 @@
 +import { connect, createServer, type Socket } from "node:net"
 +import { spawn } from "node:child_process"
 +import { chmod, lstat, readFile, rm } from "node:fs/promises"
@@ -5593,6 +5616,31 @@ index 0000000000000000000000000000000000000000..b7c818ec83a306ab35ab9c1187b4517f
 +  process.umask(0o077)
 +  const paths = Paths.resolvePositronicPaths()
 +  const projectsRoot = join(paths.projects, "Projects")
++  const deploymentLedger = process.env.POSITRONIC_DEPLOYMENT_LEDGER_DIR
++  const deploymentPublicKey = process.env.POSITRONIC_DEPLOYMENT_PUBLIC_KEY_FILE
++  const deploymentControllerUnit = process.env.POSITRONIC_DEPLOYMENT_CONTROLLER_UNIT
++  const deploymentConfigured = [deploymentLedger, deploymentPublicKey, deploymentControllerUnit].some(Boolean)
++  if (deploymentConfigured && (!deploymentLedger || !deploymentPublicKey || !deploymentControllerUnit))
++    throw new Error("deployment authority configuration is incomplete")
++  const deploymentConfig = deploymentLedger && deploymentPublicKey && deploymentControllerUnit
++    ? { ledger: deploymentLedger, publicKey: deploymentPublicKey, controllerUnit: deploymentControllerUnit }
++    : undefined
++  const deployment = deploymentConfig
++    ? new DeploymentTransport.Service(
++        deploymentConfig.ledger,
++        await DeploymentTransport.loadPublicKey(deploymentConfig.publicKey),
++        async () => {
++          if (!/^[a-zA-Z0-9_.@:-]+\.service$/.test(deploymentConfig.controllerUnit))
++            throw new DeploymentTransport.DeploymentError("deployment-unavailable")
++          const systemctl = process.env.POSITRONIC_SYSTEMCTL ?? "/usr/bin/systemctl"
++          if (!isAbsolute(systemctl)) throw new DeploymentTransport.DeploymentError("deployment-unavailable")
++          const child = Bun.spawn([systemctl, "--user", "start", "--no-block", deploymentConfig.controllerUnit], {
++            stdin: "ignore", stdout: "ignore", stderr: "ignore",
++          })
++          if (await child.exited !== 0) throw new DeploymentTransport.DeploymentError("deployment-unavailable")
++        },
++      )
++    : undefined
 +  const executor = await startExecutor({
 +    socket: process.env.POSITRONIC_EXECUTOR_LISTEN!,
 +    token: (await readFile(process.env.POSITRONIC_EXECUTOR_TOKEN_FILE!, "utf8")).trim(),
@@ -5600,6 +5648,7 @@ index 0000000000000000000000000000000000000000..b7c818ec83a306ab35ab9c1187b4517f
 +    commands: Schema.decodeUnknownSync(Schema.Array(Schema.Array(Schema.String)))(
 +      JSON.parse(await readFile(process.env.POSITRONIC_EXECUTOR_POLICY_FILE!, "utf8")),
 +    ),
++    deployment,
 +    maintenance: process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE
 +      ? await MaintenanceJobs.loadPolicy(process.env.POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE, paths.home, paths)
 +      : undefined,
@@ -10489,12 +10538,26 @@ index 0000000000000000000000000000000000000000..87af074bea8c0a501f71dccb9b3ca704
 +    }
 +  }
 +}
+diff --git c/packages/positronic-mcp-docker/src/update-controller-main.ts i/packages/positronic-mcp-docker/src/update-controller-main.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd1a2d5b7327dcdc0cff3204d92c1d7fab998273
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-controller-main.ts
+@@ -0,0 +1,8 @@
++import { UpdateHostRuntime } from "./update-host-runtime"
++
++if (import.meta.main) {
++  const config = process.env.POSITRONIC_UPDATE_CONTROLLER_CONFIG
++  if (!config) throw new Error("POSITRONIC_UPDATE_CONTROLLER_CONFIG is required")
++  const controller = await UpdateHostRuntime.create(config)
++  await controller.serve()
++}
 diff --git c/packages/positronic-mcp-docker/src/update-controller-runner.ts i/packages/positronic-mcp-docker/src/update-controller-runner.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4afc174a71d7bdc16664158fb7c835060d7d5655
+index 0000000000000000000000000000000000000000..545728b104953c6126f721c3ecdb661815f4da88
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-controller-runner.ts
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,42 @@
 +export * as UpdateControllerRunner from "./update-controller-runner"
 +
 +import { createPublicKey } from "node:crypto"
@@ -10520,11 +10583,20 @@ index 0000000000000000000000000000000000000000..4afc174a71d7bdc16664158fb7c83506
 +  if (key.asymmetricKeyType !== "ed25519") throw new Error("controller key must be Ed25519")
 +  const ledger = new UpdateLedger.Store(directory)
 +  const controller = new UpdateController.Controller(directory, driver, key)
++  const once = async () => {
++    const entry = await ledger.active()
++    if (!entry) return undefined
++    return controller.run(entry.request.id)
++  }
 +  return {
-+    async once() {
-+      const entry = await ledger.active()
-+      if (!entry) return undefined
-+      return controller.run(entry.request.id)
++    once,
++    async serve(intervalMs = 500) {
++      if (!Number.isInteger(intervalMs) || intervalMs < 50 || intervalMs > 60_000) throw new Error("invalid controller poll interval")
++      while (true) {
++        const entry = await once()
++        if (!entry || ["succeeded", "rolled-back", "cancelled", "needs-manual-recovery"].includes(entry.state)) return entry
++        await new Promise((resolve) => setTimeout(resolve, intervalMs))
++      }
 +    },
 +  }
 +}
@@ -10696,10 +10768,10 @@ index 0000000000000000000000000000000000000000..e1e3adf4ac7566a9e702ec09c73093e5
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-compose.ts i/packages/positronic-mcp-docker/src/update-host-compose.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cfc560d0ab54363e59718222a7af607ff6702ace
+index 0000000000000000000000000000000000000000..1058991f4d9961306132d8e0be403d125c1471b4
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-compose.ts
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,109 @@
 +export * as UpdateHostCompose from "./update-host-compose"
 +
 +import { constants } from "node:fs"
@@ -10768,6 +10840,45 @@ index 0000000000000000000000000000000000000000..cfc560d0ab54363e59718222a7af607f
 +      if (!info.isFile() || info.uid !== process.getuid!() || info.nlink !== 1) throw new Error("unsafe host compose file")
 +      return { bytes: await file.readFile(), mode: info.mode & 0o777 }
 +    } finally { await file.close() }
++  }
++}
++
++/** Observe immutable runtime image IDs and health for every configured release service. */
++export function observer(layout: UpdateHostLayout.Compose, releaseServices: readonly string[], preflight: UpdateHostPreflight.Preflight) {
++  if (!releaseServices.length || new Set(releaseServices).size !== releaseServices.length)
++    throw new Error("invalid release service inventory")
++  const inspect = async (request: UpdateLedger.Request) => {
++    const result = await layout.observe(releaseServices)
++    const previous = await preflight.previous(request.previous)
++    const images = result.flatMap((service) => service.imageIds)
++    if (!images.length) return { release: "unknown" as const, healthy: false }
++    const everyImage = (expected: string) => images.every((image) => image === expected)
++    const release: "candidate" | "previous" | "unknown" = everyImage(request.candidate.imageId) ? "candidate"
++      : everyImage(previous.imageId) ? "previous"
++        : "unknown"
++    return { release, healthy: result.every((service) => service.states.length > 0 &&
++      service.states.every((state) => state.status === "running" && state.health === "healthy")) }
++  }
++  return {
++    preflight: async (request: UpdateLedger.Request) => waitHealthy(request, "previous"),
++    async observe(request: UpdateLedger.Request) {
++      return (await inspect(request)).release
++    },
++    healthy: waitHealthy,
++  }
++
++  async function waitHealthy(request: UpdateLedger.Request, release: "candidate" | "previous") {
++    const deadline = Date.now() + 120_000
++    while (Date.now() < deadline) {
++      const observed = await inspect(request)
++      if (observed.release !== release) return false
++      if (observed.healthy) return true
++      const result = await layout.observe(releaseServices)
++      if (result.some((service) => service.states.some((state) => state.status !== "running" || state.health === undefined || state.health === "unhealthy")))
++        return false
++      await Bun.sleep(500)
++    }
++    return false
 +  }
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-driver.ts i/packages/positronic-mcp-docker/src/update-host-driver.ts
@@ -10845,10 +10956,10 @@ index 0000000000000000000000000000000000000000..81234612d757d0dcd1cd735059c10663
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-layout.ts i/packages/positronic-mcp-docker/src/update-host-layout.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..29116632a524ed058d9679c4700cfa72e5ee33d8
+index 0000000000000000000000000000000000000000..130c14d699bac71a17cc80e387458afb50076ade
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-layout.ts
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,94 @@
 +export * as UpdateHostLayout from "./update-host-layout"
 +
 +import { isAbsolute, normalize, relative, resolve } from "node:path"
@@ -10906,13 +11017,49 @@ index 0000000000000000000000000000000000000000..29116632a524ed058d9679c4700cfa72
 +    if (exit !== 0) throw new Error("cannot resolve effective compose configuration")
 +    validate(JSON.parse(output), this.config.barrierDirectory, this.config.services)
 +  }
++
++  async observe(releaseServices: readonly string[]) {
++    const results = await Promise.all(releaseServices.map(async (service) => {
++      const ids = await this.run(["compose", "--project-directory", this.config.projectDirectory, "--file", this.config.file,
++        "ps", "--all", "-q", service])
++      const containers = ids.split("\n").filter(Boolean)
++      if (!containers.length) return { service, imageIds: [], states: [] }
++      const output = await this.run(["inspect", ...containers])
++      const inspected: unknown = JSON.parse(output)
++      if (!Array.isArray(inspected) || inspected.some((container) => !object(container))) throw new Error("invalid container observation")
++      const values = inspected as Array<Record<string, unknown>>
++      return {
++        service,
++        imageIds: values.map((container) => container.Image),
++        states: values.map((container) => {
++          const state = object(container.State) ? container.State : {}
++          const health = object(state.Health) ? state.Health : {}
++          return { status: state.Status, health: health.Status }
++        }),
++      }
++    }))
++    if (results.some((result) => result.imageIds.some((imageId) => typeof imageId !== "string") ||
++      result.states.some((state) => typeof state.status !== "string"))) throw new Error("incomplete container observation")
++    return results
++  }
++
++  private async run(args: string[]) {
++    const env: NodeJS.ProcessEnv = { ...process.env, DOCKER_HOST: `unix://${this.config.socket}` }
++    delete env.DOCKER_CONTEXT
++    const child = Bun.spawn([this.config.docker, "--host", `unix://${this.config.socket}`, ...args], {
++      env, stdin: "ignore", stdout: "pipe", stderr: "ignore",
++    })
++    const [exit, output] = await Promise.all([child.exited, new Response(child.stdout).text()])
++    if (exit !== 0) throw new Error("cannot observe Compose deployment")
++    return output.trim()
++  }
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-preflight.ts i/packages/positronic-mcp-docker/src/update-host-preflight.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..745cefa9cd0ab8f2019c66ec541598e457ca96b7
+index 0000000000000000000000000000000000000000..c9a178bd6e5ad2359a4e8c75ee12c69c72de5a4f
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-preflight.ts
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,96 @@
 +export * as UpdateHostPreflight from "./update-host-preflight"
 +
 +import { isAbsolute } from "node:path"
@@ -10939,6 +11086,8 @@ index 0000000000000000000000000000000000000000..745cefa9cd0ab8f2019c66ec541598e4
 +    if (!/^positronic-update-retained\/[a-z0-9][a-z0-9._-]{0,63}:[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/.test(config.retainedImage))
 +      throw new Error("invalid retained image reference")
 +  }
++
++  get snapshotDirectory() { return this.config.snapshotDirectory }
 +
 +  /** Preserve one already-present immutable image under a host-owned reference. */
 +  async retain(previous: DeploymentSchema.Previous) {
@@ -11005,6 +11154,142 @@ index 0000000000000000000000000000000000000000..745cefa9cd0ab8f2019c66ec541598e4
 +    const [exit, output] = await Promise.all([child.exited, new Response(child.stdout).text()])
 +    if (exit !== 0) throw new Error("deployment image inspection failed")
 +    return output.trim()
++  }
++}
+diff --git c/packages/positronic-mcp-docker/src/update-host-previous.ts i/packages/positronic-mcp-docker/src/update-host-previous.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2285c687df0467231dc0c7c6a9bcd5e525f47562
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-host-previous.ts
+@@ -0,0 +1,33 @@
++export * as UpdateHostPrevious from "./update-host-previous"
++
++import { DeploymentSnapshot as Snapshot } from "./deployment-snapshot"
++import type { UpdateHostLayout } from "./update-host-layout"
++import type { UpdateHostPreflight } from "./update-host-preflight"
++
++/** Resolve the active release from host-owned artifacts and the running Engine,
++ * then preserve it under an immutable snapshot and retained image reference. */
++export async function capture(
++  preflight: UpdateHostPreflight.Preflight,
++  layout: UpdateHostLayout.Compose,
++  releaseServices: readonly string[],
++  sources: Parameters<typeof Snapshot.capture>[1],
++) {
++  await layout.check()
++  const previous = await Snapshot.capture(preflight.snapshotDirectory, sources)
++  const verified = await Snapshot.verify(preflight.snapshotDirectory, previous)
++  const deadline = Date.now() + 120_000
++  while (Date.now() < deadline) {
++    const running = await layout.observe(releaseServices)
++    if (!running.length || running.some((service) => !service.imageIds.length ||
++      service.imageIds.some((imageId) => imageId !== verified.imageId)))
++      throw new Error("running Compose release does not match the captured image")
++    if (running.every((service) => service.states.length > 0 && service.states.every((state) => state.status === "running" && state.health === "healthy"))) {
++      await preflight.retain(previous)
++      return previous
++    }
++    if (running.some((service) => service.states.some((state) => state.status !== "running" || state.health === undefined || state.health === "unhealthy")))
++      throw new Error("captured Compose release is stopped or has no usable healthcheck")
++    await Bun.sleep(500)
++  }
++  throw new Error("captured Compose release did not become healthy")
++}
+diff --git c/packages/positronic-mcp-docker/src/update-host-runtime.ts i/packages/positronic-mcp-docker/src/update-host-runtime.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..784af48094a400ce6af59a9fc375cc6fdc172211
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-host-runtime.ts
+@@ -0,0 +1,91 @@
++export * as UpdateHostRuntime from "./update-host-runtime"
++
++import { constants } from "node:fs"
++import { open } from "node:fs/promises"
++import { isAbsolute } from "node:path"
++import { Schema } from "effect"
++import { UpdateControllerRunner } from "./update-controller-runner"
++import { UpdateHostCompose } from "./update-host-compose"
++import { UpdateHostDriver } from "./update-host-driver"
++import { UpdateHostLayout } from "./update-host-layout"
++import { UpdateHostPreflight } from "./update-host-preflight"
++import { UpdateHostPrevious } from "./update-host-previous"
++import { UpdateHostSystemd } from "./update-host-systemd"
++
++const strict = { parseOptions: { onExcessProperty: "error" as const } }
++const Paths = Schema.Struct({
++  ledgerDirectory: Schema.String,
++  publicKeyPath: Schema.String,
++  candidateDirectory: Schema.String,
++  snapshotDirectory: Schema.String,
++  docker: Schema.String,
++  socket: Schema.String,
++  retainedImage: Schema.String,
++  lockDirectory: Schema.String,
++  composeFile: Schema.String,
++  projectDirectory: Schema.String,
++  barrierDirectory: Schema.String,
++  services: Schema.Array(Schema.String),
++  releaseServices: Schema.Array(Schema.String),
++  systemctl: Schema.String,
++  targetUnit: Schema.String,
++  target: Schema.Literals(["agent", "executor"]),
++  controllerUnit: Schema.String,
++  previousSources: Schema.optional(Schema.Struct({
++    "release.json": Schema.optional(Schema.String),
++    "build-record.json": Schema.String,
++    "compose.json": Schema.String,
++    "settings.json": Schema.String,
++    "service.unit": Schema.String,
++    "host-executable": Schema.String,
++  }).annotate(strict)),
++  restoreTargets: Schema.Struct({
++    "compose.json": Schema.String,
++    "settings.json": Schema.String,
++    "service.unit": Schema.String,
++    "host-executable": Schema.String,
++  }).annotate(strict),
++}).annotate(strict)
++
++/** Build the executable controller entirely from a host-owned private config. */
++export async function create(configPath: string) {
++  if (!isAbsolute(configPath)) throw new Error("controller config path must be absolute")
++  const file = await open(configPath, constants.O_RDONLY | constants.O_NOFOLLOW)
++  let config: typeof Paths.Type
++  try {
++    const info = await file.stat()
++    if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o077) || info.nlink !== 1)
++      throw new Error("controller config must be a private owner-controlled file")
++    config = Schema.decodeUnknownSync(Paths)(JSON.parse(await file.readFile("utf8")))
++  } finally {
++    await file.close()
++  }
++  const paths = [config.ledgerDirectory, config.publicKeyPath, config.candidateDirectory, config.snapshotDirectory,
++    config.docker, config.socket, config.lockDirectory, config.composeFile, config.projectDirectory,
++    config.barrierDirectory, config.systemctl, ...Object.values(config.restoreTargets)]
++  if (!paths.every(isAbsolute) || !config.services.length || !config.releaseServices.length ||
++    config.releaseServices.some((service) => !config.services.includes(service))) throw new Error("invalid controller host paths or service inventory")
++
++  const preflight = new UpdateHostPreflight.Preflight({ candidateDirectory: config.candidateDirectory,
++    snapshotDirectory: config.snapshotDirectory, docker: config.docker, socket: config.socket,
++    retainedImage: config.retainedImage, lockDirectory: config.lockDirectory })
++  const layout = new UpdateHostLayout.Compose({ docker: config.docker, socket: config.socket, file: config.composeFile,
++    projectDirectory: config.projectDirectory, barrierDirectory: config.barrierDirectory, services: config.services })
++  const lifecycle = new UpdateHostSystemd.Restore({ systemctl: config.systemctl, unit: config.targetUnit,
++    controllerUnit: config.controllerUnit, target: config.target })
++  const switcher = new UpdateHostCompose.Switch({ file: config.composeFile, barrierDirectory: config.barrierDirectory,
++    services: config.services, releaseServices: config.releaseServices, preflight, layout, lifecycle })
++  const observer = UpdateHostCompose.observer(layout, config.releaseServices, preflight)
++  const driver = UpdateHostDriver.compose(config.barrierDirectory, preflight, layout, config.restoreTargets,
++    switcher, lifecycle, observer)
++  const controller = await UpdateControllerRunner.create(config.ledgerDirectory, config.publicKeyPath, driver)
++  return {
++    ...controller,
++    async resolvePrevious() {
++      if (!config.previousSources) throw new Error("host previous artifact sources are not configured")
++      const sources = Object.fromEntries(Object.entries(config.previousSources).filter((entry) => entry[1] !== undefined)) as typeof config.previousSources
++      if (!Object.values(sources).every(isAbsolute)) throw new Error("previous artifact paths must be absolute")
++      return UpdateHostPrevious.capture(preflight, layout, config.releaseServices, sources)
++    },
 +  }
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-systemd.ts i/packages/positronic-mcp-docker/src/update-host-systemd.ts
@@ -11395,6 +11680,20 @@ index 0000000000000000000000000000000000000000..f3d384a8a288005203de2d742f7ccce9
 +      })
 +    }
 +  }
++}
+diff --git c/packages/positronic-mcp-docker/src/update-previous-main.ts i/packages/positronic-mcp-docker/src/update-previous-main.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..13339698984d123cb06c84dd05003796dff3ed56
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-previous-main.ts
+@@ -0,0 +1,8 @@
++import { UpdateHostRuntime } from "./update-host-runtime"
++
++if (import.meta.main) {
++  const config = process.env.POSITRONIC_UPDATE_CONTROLLER_CONFIG
++  if (!config) throw new Error("POSITRONIC_UPDATE_CONTROLLER_CONFIG is required")
++  const runtime = await UpdateHostRuntime.create(config)
++  process.stdout.write(`${JSON.stringify(await runtime.resolvePrevious())}\n`)
 +}
 diff --git c/packages/positronic-mcp-docker/src/vcs-client.ts i/packages/positronic-mcp-docker/src/vcs-client.ts
 new file mode 100644
@@ -17271,10 +17570,10 @@ index 0000000000000000000000000000000000000000..c3ce92cc88c4d08279a6f85ff8b114dc
 +})
 diff --git c/packages/positronic-mcp-docker/test/update-authorized-process.test.ts i/packages/positronic-mcp-docker/test/update-authorized-process.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a0cfd6ae791737446f3f16ba4f4915b01eba9121
+index 0000000000000000000000000000000000000000..6beb7e58ef1a3bd88f9c840045d8d7d6f3a2bee9
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-authorized-process.test.ts
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,75 @@
 +import { expect, test } from "bun:test"
 +import { generateKeyPairSync } from "node:crypto"
 +import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -17308,14 +17607,21 @@ index 0000000000000000000000000000000000000000..a0cfd6ae791737446f3f16ba4f4915b0
 +      healthy: async () => true, restore: async () => {},
 +    });
 +    const controller = await UpdateControllerRunner.create(process.argv[1], process.argv[3], driver);
-+    console.log(JSON.stringify(await controller.once()));`
++    const result = process.argv[5] === 'serve' ? await controller.serve(50) : await controller.once();
++    console.log(JSON.stringify(result));`
 +  const requester = Bun.spawn([process.execPath, "-e", requesterScript, barrierDirectory], { stdin: "pipe", stdout: "pipe", stderr: "pipe" })
-+  const runController = async () => {
-+    const child = Bun.spawn([process.execPath, "-e", controllerScript, ledger, barrierDirectory, publicKey, marker], { stdout: "pipe", stderr: "pipe" })
-+    const [exit, output, errors] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
-+    if (exit !== 0) throw new Error(`controller fixture failed: ${errors}`)
-+    return JSON.parse(output) as { state: string }
++  const startController = (mode = "once") => {
++    const child = Bun.spawn([process.execPath, "-e", controllerScript, ledger, barrierDirectory, publicKey, marker, mode], { stdout: "pipe", stderr: "pipe" })
++    return {
++      child,
++      result: (async () => {
++        const [exit, output, errors] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
++        if (exit !== 0) throw new Error(`controller fixture failed: ${errors}`)
++        return JSON.parse(output) as { state: string }
++      })(),
++    }
 +  }
++  const runController = async () => startController().result
 +  try {
 +    await writeFile(publicKey, key.publicKey.export({ type: "spki", format: "pem" }))
 +    expect(new TextDecoder().decode((await requester.stdout.getReader().read()).value)).toContain("ready")
@@ -17327,10 +17633,13 @@ index 0000000000000000000000000000000000000000..a0cfd6ae791737446f3f16ba4f4915b0
 +    const competing = { ...request, id: "second" }
 +    await expect(service.execute("submit", DeploymentAuthorization.issue(key.privateKey, "submit", competing, { ...context, requestId: competing.id }))).rejects.toThrow()
 +    await expect(readFile(marker)).rejects.toThrow()
++    const servingController = startController("serve")
++    await Bun.sleep(150)
++    await expect(readFile(marker)).rejects.toThrow()
 +    requester.stdin.write("done\n")
 +    requester.stdin.end()
 +    expect(await requester.exited).toBe(0)
-+    expect((await runController()).state).toBe("succeeded")
++    expect((await servingController.result).state).toBe("succeeded")
 +    expect(await readFile(marker, "utf8")).toBe("switched")
 +    expect(await service.execute("status", DeploymentAuthorization.issue(key.privateKey, "status", context, context))).toMatchObject({ state: "succeeded" })
 +  } finally {
@@ -17342,10 +17651,10 @@ index 0000000000000000000000000000000000000000..a0cfd6ae791737446f3f16ba4f4915b0
 +}, 30_000)
 diff --git c/packages/positronic-mcp-docker/test/update-barrier.test.ts i/packages/positronic-mcp-docker/test/update-barrier.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..51c890658fe389fd6612f3a37565a343b9c4b354
+index 0000000000000000000000000000000000000000..576678e83c119d4cf6c2694297906a349d171364
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-barrier.test.ts
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,99 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, rm } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -17408,6 +17717,40 @@ index 0000000000000000000000000000000000000000..51c890658fe389fd6612f3a37565a343
 +    expect(await barrier.drained("request")).toBe(true)
 +    await barrier.release("request")
 +  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("admit and barrier install serialize across independent processes", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-barrier-cross-process-race-"))
++  const script = `import { UpdateBarrier } from ${JSON.stringify(join(import.meta.dir, "../src/update-barrier.ts"))};
++    try {
++      const lease = await new UpdateBarrier.Barrier(process.argv[1]).admit();
++      console.log('admitted'); await Bun.stdin.stream().getReader().read(); await lease.close();
++    } catch (error) {
++      if (!(error instanceof UpdateBarrier.Closed)) throw error;
++      console.log('rejected');
++    }`
++  const child = Bun.spawn([process.execPath, "-e", script, directory], { stdin: "pipe", stdout: "pipe", stderr: "pipe" })
++  try {
++    const output = child.stdout.getReader()
++    const installing = new UpdateBarrier.Barrier(directory).install("request")
++    const admitted = new TextDecoder().decode((await output.read()).value).includes("admitted")
++    await installing
++    const barrier = new UpdateBarrier.Barrier(directory)
++    if (admitted) {
++      expect(await barrier.drained("request")).toBe(false)
++      child.stdin.write("release\n")
++      child.stdin.end()
++    }
++    expect(await child.exited).toBe(0)
++    expect(await barrier.drained("request")).toBe(true)
++    await expect(barrier.admit()).rejects.toBeInstanceOf(UpdateBarrier.Closed)
++    await barrier.release("request")
++  } finally {
++    child.stdin.end()
++    if (child.exitCode === null) child.kill()
++    await child.exited
 +    await rm(directory, { recursive: true, force: true })
 +  }
 +})
@@ -18016,13 +18359,208 @@ index 0000000000000000000000000000000000000000..6bc202864ddad093d9c0aaa5787cb5c9
 +  expect(() => UpdateHostLayout.validate({ services: { agent: { ...service, volumes: [{ ...service.volumes[0], source: "/other" }] } } }, directory, ["agent"])).toThrow("not shared and writable")
 +  expect(() => UpdateHostLayout.validate({ services: { agent: { ...service, volumes: [...service.volumes, { type: "tmpfs", target: directory }] } } }, directory, ["agent"])).toThrow("ambiguous barrier mounts")
 +})
+diff --git c/packages/positronic-mcp-docker/test/update-host-previous.test.ts i/packages/positronic-mcp-docker/test/update-host-previous.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f61ec142d753b58bbe9bc372a18b2871a5ec5fde
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/update-host-previous.test.ts
+@@ -0,0 +1,69 @@
++import { expect, test } from "bun:test"
++import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { DeploymentRelease } from "../src/deployment-release"
++import { DeploymentSnapshot } from "../src/deployment-snapshot"
++import { UpdateHostLayout } from "../src/update-host-layout"
++import { UpdateHostPreflight } from "../src/update-host-preflight"
++import { UpdateHostPrevious } from "../src/update-host-previous"
++
++test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1")(
++  "captures and retains the healthy running Compose release by immutable image identity", async () => {
++    const root = await mkdtemp(join(tmpdir(), "positronic-previous-release-"))
++    const previousDir = await mkdtemp(join(root, "previous-"))
++    const candidateDir = await mkdtemp(join(root, "candidate-"))
++    const snapshot = await mkdtemp(join(root, "snapshot-"))
++    const locks = await mkdtemp(join(root, "locks-"))
++    const barrier = await mkdtemp(join(root, "barrier-"))
++    const id = crypto.randomUUID().replaceAll("-", "")
++    const project = `p6previous${id}`
++    const retained = `positronic-update-retained/fixture:${id}`
++    const docker = Bun.which("docker")!
++    const composeFile = join(root, "compose.json")
++    const command = async (args: string[]) => {
++      const child = Bun.spawn([docker, ...args], { stdout: "pipe", stderr: "pipe" })
++      const [exit, output, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
++      if (exit !== 0) throw new Error(`previous release fixture failed: ${error}`)
++      return output.trim()
++    }
++    let imageId = ""
++    try {
++      await writeFile(join(root, "Dockerfile"), `FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="fixture" org.opencontainers.image.revision="fixture" io.positronic.source-tree="fixture-tree"\nHEALTHCHECK --interval=1s --timeout=1s --retries=8 CMD ["bun","-e","process.exit(0)"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`)
++      await command(["build", "--network", "none", "--pull=false", "-t", `p6-previous:${id}`, root])
++      imageId = await command(["image", "inspect", "--format", "{{.Id}}", `p6-previous:${id}`])
++      const record = JSON.stringify({ imageId, commit: "fixture", sourceTree: "fixture-tree", arguments: { POSITRONIC_VERSION: "fixture" } })
++      await writeFile(join(previousDir, "build-record.json"), record)
++      await writeFile(join(previousDir, "release.json"), JSON.stringify(DeploymentRelease.manifestFromBuildRecord(Buffer.from(record))))
++      const compose = { name: project, services: { agent: { image: imageId, environment: { POSITRONIC_UPDATE_BARRIER_DIR: barrier },
++        volumes: [{ type: "bind", source: barrier, target: barrier }] } } }
++      await writeFile(composeFile, JSON.stringify(compose))
++      const settings = join(root, "settings.json"), service = join(root, "service.unit"), executable = join(root, "host-executable")
++      for (const path of [settings, service, executable]) await writeFile(path, "fixture")
++      const layout = new UpdateHostLayout.Compose({ docker, socket: "/var/run/docker.sock", file: composeFile,
++        projectDirectory: root, barrierDirectory: barrier, services: ["agent"] })
++      await layout.check()
++      await command(["compose", "--project-directory", root, "--file", composeFile, "up", "-d"])
++      for (let attempt = 0; attempt < 30; attempt++) {
++        const running = await layout.observe(["agent"])
++        if (running[0]?.imageIds[0] === imageId && running[0].states[0]?.health === "healthy") break
++        await Bun.sleep(500)
++      }
++      const preflight = new UpdateHostPreflight.Preflight({ candidateDirectory: candidateDir, snapshotDirectory: snapshot,
++        docker, socket: "/var/run/docker.sock", retainedImage: retained, lockDirectory: locks })
++      const previous = await UpdateHostPrevious.capture(preflight, layout, ["agent"], {
++        "release.json": join(previousDir, "release.json"), "build-record.json": join(previousDir, "build-record.json"),
++        "compose.json": composeFile, "settings.json": settings, "service.unit": service, "host-executable": executable,
++      })
++      expect((await DeploymentSnapshot.verify(snapshot, previous)).imageId).toBe(imageId)
++      expect(await command(["image", "inspect", "--format", "{{.Id}}", retained])).toBe(imageId)
++      expect(JSON.parse(await readFile(composeFile, "utf8")).services.agent.image).toBe(imageId)
++    } finally {
++      await command(["compose", "--project-directory", root, "--file", composeFile, "down", "--remove-orphans"]).catch(() => {})
++      if (imageId) {
++        await command(["image", "rm", retained, imageId]).catch(() => {})
++      }
++      await rm(root, { recursive: true, force: true })
++    }
++  }, 120_000,
++)
+diff --git c/packages/positronic-mcp-docker/test/update-host-rollback.test.ts i/packages/positronic-mcp-docker/test/update-host-rollback.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7f5c204cc2f99ec860ac858fe0912b543f414f1f
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/update-host-rollback.test.ts
+@@ -0,0 +1,111 @@
++import { expect, test } from "bun:test"
++import { generateKeyPairSync } from "node:crypto"
++import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { DeploymentAuthorization } from "../src/deployment-authorization"
++import { DeploymentRelease } from "../src/deployment-release"
++import { DeploymentSnapshot } from "../src/deployment-snapshot"
++import { DeploymentTransport } from "../src/deployment-transport"
++import { UpdateBarrier } from "../src/update-barrier"
++import { UpdateControllerRunner } from "../src/update-controller-runner"
++import { UpdateHostCompose } from "../src/update-host-compose"
++import { UpdateHostDriver } from "../src/update-host-driver"
++import { UpdateHostLayout } from "../src/update-host-layout"
++import { UpdateHostPreflight } from "../src/update-host-preflight"
++import { UpdateHostSystemd } from "../src/update-host-systemd"
++
++test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1" || process.env.POSITRONIC_TEST_SYSTEMD_FIXTURE !== "1")(
++  "authorized host controller restores the retained previous Compose release when candidate health fails", async () => {
++    const root = await mkdtemp(join(tmpdir(), "positronic-host-rollback-"))
++    const previousDir = await mkdtemp(join(root, "previous-")), candidateDir = await mkdtemp(join(root, "candidate-"))
++    const snapshot = await mkdtemp(join(root, "snapshot-")), locks = await mkdtemp(join(root, "locks-"))
++    const barrier = await mkdtemp(join(root, "barrier-")), ledger = await mkdtemp(join(root, "ledger-"))
++    const id = crypto.randomUUID().replaceAll("-", ""), project = `p6rollback${id}`
++    const unit = `positronic-p6-rollback-${id}.service`, retained = `positronic-update-retained/fixture:${id}`
++    const tags = [`p6-rollback:${id}-old`, `p6-rollback:${id}-bad`]
++    const docker = Bun.which("docker")!, composeFile = join(root, "compose.json"), unitFile = join(root, unit)
++    const run = async (args: string[]) => {
++      const child = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" })
++      const [exit, output, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
++      if (exit !== 0) throw new Error(`rollback fixture failed: ${error}`)
++      return output.trim()
++    }
++    const dockerRun = (args: string[]) => run([docker, ...args])
++    const composeArgs = ["--project-directory", root, "--file", composeFile]
++    const keys = generateKeyPairSync("ed25519")
++    const publicKeyPath = join(root, "public.pem")
++    const settings = join(root, "settings.json"), executable = join(root, "host-executable")
++    let previousImage = "", candidateImage = "", linked = false
++    try {
++      for (const [index, tag] of tags.entries()) {
++        const health = index === 0 ? "process.exit(0)" : "process.exit(1)"
++        await writeFile(join(root, "Dockerfile"), `FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\nHEALTHCHECK --start-period=0s --interval=1s --timeout=1s --retries=1 CMD ["bun","-e","${health}"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`)
++        await dockerRun(["build", "--network", "none", "--pull=false", "-t", tag, root])
++      }
++      previousImage = await dockerRun(["image", "inspect", "--format", "{{.Id}}", tags[0]!])
++      candidateImage = await dockerRun(["image", "inspect", "--format", "{{.Id}}", tags[1]!])
++      for (const [index, directory] of [previousDir, candidateDir].entries()) {
++        const record = JSON.stringify({ imageId: index === 0 ? previousImage : candidateImage, commit: "fixture",
++          sourceTree: `tree${index}`, arguments: { POSITRONIC_VERSION: `v${index}` } })
++        await writeFile(join(directory, "build-record.json"), record)
++        await writeFile(join(directory, "release.json"), JSON.stringify(DeploymentRelease.manifestFromBuildRecord(Buffer.from(record))))
++      }
++      await writeFile(composeFile, JSON.stringify({ name: project, services: { agent: { image: previousImage,
++        environment: { POSITRONIC_UPDATE_BARRIER_DIR: barrier }, volumes: [{ type: "bind", source: barrier, target: barrier }] } } }))
++      await writeFile(settings, "previous settings\n")
++      await writeFile(executable, "previous executable\n")
++      await writeFile(unitFile, `[Unit]\nDescription=P6 rollback fixture\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=${docker} compose ${composeArgs.join(" ")} up -d\nExecStop=${docker} compose ${composeArgs.join(" ")} down --remove-orphans\n`)
++      await run(["/usr/bin/systemctl", "--user", "link", "--runtime", unitFile])
++      linked = true
++      await run(["/usr/bin/systemctl", "--user", "daemon-reload"])
++      await run(["/usr/bin/systemctl", "--user", "start", unit])
++      const layout = new UpdateHostLayout.Compose({ docker, socket: "/var/run/docker.sock", file: composeFile,
++        projectDirectory: root, barrierDirectory: barrier, services: ["agent"] })
++      const preflight = new UpdateHostPreflight.Preflight({ candidateDirectory: candidateDir, snapshotDirectory: snapshot,
++        docker, socket: "/var/run/docker.sock", retainedImage: retained, lockDirectory: locks })
++      const previous = await DeploymentSnapshot.capture(snapshot, { "release.json": join(previousDir, "release.json"),
++        "build-record.json": join(previousDir, "build-record.json"), "compose.json": composeFile, "settings.json": settings,
++        "service.unit": unitFile, "host-executable": executable })
++      let running = await layout.observe(["agent"])
++      for (let attempt = 0; attempt < 30 && !running[0]?.states.some((state) => state.health === "healthy"); attempt++) {
++        await Bun.sleep(500)
++        running = await layout.observe(["agent"])
++      }
++      expect(running[0]?.imageIds).toContain(previousImage)
++      expect(running[0]?.states.some((state) => state.health === "healthy")).toBe(true)
++      await preflight.retain(previous)
++      const candidate = await DeploymentRelease.verifiedCandidate(candidateDir)
++      const request = { id: "rollback-fixture", sessionID: "fixture-session", target: "agent" as const, candidate, previous }
++      const context = { requestId: request.id, sessionID: request.sessionID, target: request.target }
++      const service = new DeploymentTransport.Service(ledger, keys.publicKey, async () => {})
++      await service.execute("submit", DeploymentAuthorization.issue(keys.privateKey, "submit", request, context))
++      await writeFile(publicKeyPath, keys.publicKey.export({ type: "spki", format: "pem" }), { mode: 0o600 })
++      const lifecycle = new UpdateHostSystemd.Restore({ systemctl: "/usr/bin/systemctl", unit,
++        controllerUnit: "positronic-update-controller.service", target: "agent" })
++      const switcher = new UpdateHostCompose.Switch({ file: composeFile, barrierDirectory: barrier, services: ["agent"],
++        releaseServices: ["agent"], preflight, layout, lifecycle })
++      const observer = UpdateHostCompose.observer(layout, ["agent"], preflight)
++      const driver = UpdateHostDriver.compose(barrier, preflight, layout, { "compose.json": composeFile, "settings.json": settings,
++        "service.unit": unitFile, "host-executable": executable }, switcher, lifecycle, observer)
++      const controller = await UpdateControllerRunner.create(ledger, publicKeyPath, driver)
++      const status = await controller.once()
++      if (status?.state !== "rolled-back") throw new Error(JSON.stringify({ status,
++        compose: await readFile(composeFile, "utf8"), observed: await layout.observe(["agent"]).catch((error) => String(error)) }))
++      expect(await readFile(composeFile, "utf8")).toBe(JSON.stringify({ name: project, services: { agent: { image: previousImage,
++        environment: { POSITRONIC_UPDATE_BARRIER_DIR: barrier }, volumes: [{ type: "bind", source: barrier, target: barrier }] } } }))
++      expect(await readFile(settings, "utf8")).toBe("previous settings\n")
++      expect((await layout.observe(["agent"]))[0]?.imageIds).toContain(previousImage)
++      expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(false)
++      expect((await service.execute("status", DeploymentAuthorization.issue(keys.privateKey, "status", context, context)))?.state).toBe("rolled-back")
++    } finally {
++      await dockerRun(["compose", ...composeArgs, "down", "--remove-orphans"]).catch(() => {})
++      if (linked) {
++        await Bun.spawn(["/usr/bin/systemctl", "--user", "disable", "--runtime", "--now", unit], { stdout: "ignore", stderr: "ignore" }).exited
++        await Bun.spawn(["/usr/bin/systemctl", "--user", "daemon-reload"], { stdout: "ignore", stderr: "ignore" }).exited
++      }
++      await dockerRun(["image", "rm", retained, ...tags]).catch(() => {})
++      await rm(root, { recursive: true, force: true })
++    }
++  }, 180_000,
++)
 diff --git c/packages/positronic-mcp-docker/test/update-host-systemd.test.ts i/packages/positronic-mcp-docker/test/update-host-systemd.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b1608d0f9864459968d9ad92382b36eeed2d66ce
+index 0000000000000000000000000000000000000000..61fd70ae690cb17f5bdaf4fbdc45f1c692943dcb
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-host-systemd.test.ts
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,70 @@
 +import { expect, test } from "bun:test"
++import { mkdtemp, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
 +import { UpdateHostSystemd } from "../src/update-host-systemd"
 +
 +const request = { id: "fixture", sessionID: "session", target: "agent" as const,
@@ -18055,6 +18593,38 @@ index 0000000000000000000000000000000000000000..b1608d0f9864459968d9ad92382b36ee
 +  } finally {
 +    const stop = Bun.spawn(["/usr/bin/systemctl", "--user", "stop", unit], { stdout: "ignore", stderr: "ignore" })
 +    await stop.exited
++  }
++}, 30_000)
++
++test.skipIf(process.env.POSITRONIC_TEST_SYSTEMD_FIXTURE !== "1")("restarts a versioned temporary user unit after restoring files", async () => {
++  const root = await mkdtemp(join(tmpdir(), "positronic-p6-systemd-unit-"))
++  const unit = `positronic-p6-versioned-${crypto.randomUUID()}.service`
++  const source = join(root, unit)
++  const run = async (args: string[]) => {
++    const child = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" })
++    const [exit, output, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
++    if (exit !== 0) throw new Error(`systemd fixture failed: ${error}`)
++    return output.trim()
++  }
++  try {
++    await writeFile(source, `[Unit]\nDescription=Temporary Positronic P6 fixture\n[Service]\nType=simple\nExecStart=/usr/bin/sleep infinity\n`)
++    await run(["/usr/bin/systemd-analyze", "--user", "verify", source])
++    await run(["/usr/bin/systemctl", "--user", "link", "--runtime", source])
++    await run(["/usr/bin/systemctl", "--user", "daemon-reload"])
++    await run(["/usr/bin/systemctl", "--user", "start", unit])
++    const restore = new UpdateHostSystemd.Restore({ systemctl: "/usr/bin/systemctl", unit,
++      controllerUnit: "positronic-update-controller.service", target: "agent" })
++    let restored = false
++    await restore.restore(request, async () => {
++      expect(await run(["/usr/bin/systemctl", "--user", "show", unit, "--property=ActiveState", "--value"])).toBe("inactive")
++      restored = true
++    })
++    expect(restored).toBe(true)
++    expect(await run(["/usr/bin/systemctl", "--user", "show", unit, "--property=ActiveState", "--value"])).toBe("active")
++  } finally {
++    await Bun.spawn(["/usr/bin/systemctl", "--user", "disable", "--runtime", "--now", unit], { stdout: "ignore", stderr: "ignore" }).exited
++    await Bun.spawn(["/usr/bin/systemctl", "--user", "daemon-reload"], { stdout: "ignore", stderr: "ignore" }).exited
++    await rm(root, { recursive: true, force: true })
 +  }
 +}, 30_000)
 diff --git c/packages/positronic-mcp-docker/test/update-ledger.test.ts i/packages/positronic-mcp-docker/test/update-ledger.test.ts

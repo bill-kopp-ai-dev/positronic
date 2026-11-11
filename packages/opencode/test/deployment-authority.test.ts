@@ -6,6 +6,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DeploymentAuthorization } from "@positronic/mcp-docker/deployment-authorization"
 import { DeploymentSchema } from "@positronic/mcp-docker/deployment-schema"
+import { createPublicKey } from "node:crypto"
+import { readFile, stat } from "node:fs/promises"
 
 test("deployment signer consumes a process-bound private descriptor and signs the session claim", async () => {
   const keys = generateKeyPairSync("ed25519")
@@ -54,5 +56,33 @@ test("host launcher gives the signer a private descriptor without a shared key p
     const [exit, output, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
     if (exit !== 0) throw new Error(error)
     expect(DeploymentAuthorization.check(keys.publicKey, "status", JSON.parse(output), DeploymentSchema.Lookup).input).toEqual({ requestId: "request", sessionID: "session", target: "agent" })
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test("host launcher provisions one private authority pair on first launch", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-deployment-provision-"))
+  try {
+    const module = resolve(import.meta.dir, "../src/positronic/runtime/deployment-authority.ts")
+    const launcher = resolve(import.meta.dir, "../../../positronic/scripts/positronic-deployment-authority-launch.py")
+    const script = `import { DeploymentAuthority } from ${JSON.stringify(module)};
+      const input = {requestId:'request',sessionID:'session',target:'executor'};
+      console.log(JSON.stringify(DeploymentAuthority.signer('status', input, input)));`
+    const command = ["python3", launcher, "--key-directory", directory, "--", process.execPath, "-e", script]
+    const launch = async () => {
+      const child = Bun.spawn(command, { stdout: "pipe", stderr: "pipe" })
+      const [exit, output, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+      if (exit !== 0) throw new Error(error)
+      return JSON.parse(output)
+    }
+    const signed = await launch()
+    const privateInfo = await stat(join(directory, "deployment-private.pem"))
+    const publicInfo = await stat(join(directory, "deployment-public.pem"))
+    expect(privateInfo.mode & 0o777).toBe(0o600)
+    expect(publicInfo.mode & 0o777).toBe(0o600)
+    const publicKey = createPublicKey(await readFile(join(directory, "deployment-public.pem")))
+    expect(DeploymentAuthorization.check(publicKey, "status", signed, DeploymentSchema.Lookup).input)
+      .toEqual({ requestId: "request", sessionID: "session", target: "executor" })
+    expect(DeploymentAuthorization.check(publicKey, "status", await launch(), DeploymentSchema.Lookup).input)
+      .toEqual({ requestId: "request", sessionID: "session", target: "executor" })
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
