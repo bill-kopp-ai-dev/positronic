@@ -1,14 +1,29 @@
 FROM docker.io/library/docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb AS docker-cli
 
+FROM docker.io/library/golang:1.27.4-bookworm@sha256:fb7cceb528b47141eccd9b60bf3cbd27d5ef5f8cf5b7d338bec866da495b50dc AS docker-tools
+ARG TARGETARCH
+RUN test "$TARGETARCH" = amd64 && mkdir -p /out && \
+    git clone --depth 1 --branch v0.39.0 https://github.com/docker/buildx.git /src/buildx && \
+    cd /src/buildx && \
+    test "$(git rev-parse HEAD)" = 360040a78d6113dc84e5d4dcdf0f438e1be7a41f && \
+    go mod edit -require=github.com/moby/go-archive@v0.3.3 && \
+    go mod edit -require=golang.org/x/net@v0.62.0 && \
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=mod -trimpath \
+      -ldflags='-w -X github.com/docker/buildx/version.Version=v0.39.0 -X github.com/docker/buildx/version.Revision=360040a78d6113dc84e5d4dcdf0f438e1be7a41f -X github.com/docker/buildx/version.Package=github.com/docker/buildx' \
+      -o /out/docker-buildx ./cmd/buildx && \
+    git clone --depth 1 --branch v5.7.1 https://github.com/docker/compose.git /src/compose && \
+    cd /src/compose && \
+    test "$(git rev-parse HEAD)" = fb1fd129f86828359335477f82821525201d4a8c && \
+    go mod edit -require=golang.org/x/net@v0.62.0 && \
+    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=mod -trimpath \
+      -ldflags='-w -X github.com/docker/compose/v5/internal.Version=v5.7.1' \
+      -o /out/docker-compose ./cmd
+
 FROM docker.io/oven/bun:1.3.14-debian@sha256:431b37ce1acfed987e4f5b6c86a9f210ff63285a912fc5f21e18aeac0cb067ef AS build
 USER root
 COPY positronic/build/debian-snapshot.sh /build-debian.sh
 COPY positronic/build/debian-snapshot.txt /debian-snapshot.txt
 RUN sh /build-debian.sh gcc libc6-dev libssl-dev binutils git ca-certificates curl
-RUN curl -fL --retry 3 --retry-all-errors \
-      https://github.com/docker/compose/releases/download/v5.7.0/docker-compose-linux-x86_64 \
-      -o /tmp/docker-compose && \
-    echo '7758048ad38e580f22559603312874fec8bb638d021a9e64182385fc17cc12a2  /tmp/docker-compose' | sha256sum -c -
 WORKDIR /build
 RUN printf 'Types: deb-src\nURIs: https://snapshot.debian.org/archive/debian/%s/\nSuites: trixie\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\nCheck-Valid-Until: no\n' "$(cat /debian-snapshot.txt)" > /etc/apt/sources.list.d/debian-src.sources && \
     apt-get -o Acquire::Retries=3 update && \
@@ -43,7 +58,6 @@ RUN bun run packages/opencode/script/build.ts --single --skip-install --skip-emb
 RUN bun build --compile --target=bun-linux-x64 packages/positronic-mcp-docker/src/executor.ts --outfile /tmp/positronic-mcp-executor
 WORKDIR /build
 RUN mkdir -p /out/bin /out/runtime /out/build && \
-    install -D -m 0755 /tmp/docker-compose /out/docker-compose && rm /tmp/docker-compose && \
     cp packages/opencode/dist/opencode-linux-x64/bin/opencode /out/bin/opencode && \
     cp /tmp/positronic-mcp-executor /out/bin/positronic-mcp-executor && \
     gcc -std=c11 -O2 -Wall -Wextra -Werror -o /out/bin/positronic-seed positronic/runtime/seed.c -lcrypto && \
@@ -86,8 +100,8 @@ RUN sh /build-debian.sh git ca-certificates ripgrep libstdc++6 libgcc-s1 && \
     install -d -m 0700 -o 10001 -g 10001 /home/positronic && rm /build-debian.sh /debian-snapshot.txt
 COPY --from=build /out/ /opt/positronic/
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
-COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
-COPY --from=build /out/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
+COPY --from=docker-tools /out/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
+COPY --from=docker-tools /out/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 RUN --mount=type=bind,from=build,source=/native-files,target=/native-files,readonly \
     cp /usr/share/positronic-build/debian-packages.tsv /opt/positronic/build/debian-runtime-packages.tsv && \
     cp /usr/share/positronic-build/debian-indices.sha256 /opt/positronic/build/debian-runtime-indices.sha256 && \

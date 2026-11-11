@@ -444,6 +444,173 @@ final e seu rollback; desativar ponte não apaga dados/recibos/credenciais.
 
 ## 9. Registro de execução
 
+### P7 — consolidação adicional dos gates, 2026-11-11
+
+### P7 — avaliação técnica dos findings de cliente, 2026-11-11
+
+Bill pediu a avaliação técnica para decidir quais findings corrigir ou aceitar.
+O artefato avaliado é exclusivamente a candidata
+`sha256:3529ff90c62b3c5e071204e62ad24be29d3774622fec9bba628a417fc44c888a`, com
+scan Trivy 0.76.1/DB de 2026-11-11 registrado abaixo. O scan aponta 124
+ocorrências HIGH/zero CRITICAL, com repetição por pacote; são cinco CVEs únicos
+em quatro componentes encontrados nos plugins incluídos.
+
+| CVE / componente no binário | Impacto e condição descritos pela fonte | Reachability nesta imagem | Sugestão e esforço |
+| --- | --- | --- |
+| CVE-2026-41567 — Buildx inclui `github.com/docker/docker v28.5.2+incompatible` | Código arbitrário com privilégios do daemon ao enviar archive gzip/xz a container cuja imagem contém binário de descompressão malicioso. Requer imagem não confiável e upload comprimido. | Advisory e Go vuln DB localizam o código vulnerável em `Daemon.containerExtractToDir`, código interno de daemon. A ocorrência no Buildx pode ser dependência/metadata sem o símbolo de daemon linkado ou chamado. Não há prova de reachability do cliente neste registro; também não há VEX provando `not_affected`. Engine host observado é 29.9.2, acima da fix 29.5.1, o que mitiga o daemon instalado, mas não resolve a identidade do pacote no Buildx. [GHSA-x86f-5xw2-fm2r](https://github.com/advisories/GHSA-x86f-5xw2-fm2r), [GO-2026-5746](https://pkg.go.dev/vuln/GO-2026-5746) | Primeiro executar análise de símbolos e call graph e produzir VEX `not_affected` se os símbolos daemon não estiverem no binário. Se houver código aplicável, usar Buildx cuja dependência migre para a linha Moby corrigida; atualização ou patch local exigem validar compatibility e provenance. **Médio** para a análise/VEX; **alto** para corrigir código/dependência sem release upstream aplicável. |
+| CVE-2026-42306 — Buildx inclui `github.com/docker/docker v28.5.2+incompatible` | Corrida em `docker cp` permite a container malicioso redirecionar bind mount e sobrescrever arquivo do host ou causar DoS; Engine corrigido desde 29.5.1. | Advisory cobre Engine e o pacote `github.com/docker/docker/daemon`; scan só identificou o módulo no executável Buildx. Sem análise de símbolos/call graph do Buildx, reachability não demonstrada. Engine 29.9.2 mitiga o serviço efetivo do daemon, não fecha automaticamente o finding do plugin. [GHSA-rg2x-37c3-w2rh](https://github.com/moby/moby/security/advisories/GHSA-rg2x-37c3-w2rh) | Seguir a mesma verificação de símbolos/VEX de CVE-2026-41567. Se o daemon code estiver ausente do Buildx, registrar justificativa e vínculo com o Engine corrigido; se presente, atualizar/migrar o módulo e retestar Buildx. **Médio** para análise/VEX; **alto** para mudança de dependência/código não fornecida pelo upstream atual. |
+| CVE-2026-17106 — Buildx inclui `github.com/moby/go-archive v0.2.0` | Extração de tar com links pode escapar do diretório de destino e sobrescrever arquivos acessíveis ao extrator. Advisory afeta `Unpack`, `Untar` e `ApplyLayer`; fix listada 0.3.0. | As rotinas são de uma biblioteca usada por tooling de imagem, então há plausibilidade maior de reachability que nos findings daemon. Falta provar quais símbolos estão no Buildx e se algum fluxo alcançável processa archive não confiável. Scanner não fornece call graph nem prova de exploit. [GHSA-hfg8-hc9c-6c3h](https://github.com/moby/go-archive/security/advisories/GHSA-hfg8-hc9c-6c3h) | Atualizar/reconstruir Buildx com `moby/go-archive >=0.3.0`; validar se release oficial já contém a versão, senão aplicar bump controlado no source/dependency graph do Buildx e testar operações archive/build. **Médio** se houver release compatível; **alto** se exigir patch/fork e manutenção própria. |
+| CVE-2026-78661 — Buildx `x/net v0.59.0` e Compose `x/net v0.60.0` | DoS de CPU/memória por parsing HTML com muitos segmentos de texto curtos; corrigido em `x/net v0.62.0`. | Go vuln DB lista símbolos concretos `html.Parse`, `ParseFragment` e variantes antes de 0.62.0. Se chamados por fluxo que aceita HTML, conteúdo remoto ou metadados controlados, entrada pode disparar custo quadrático. Falta call graph e análise das entradas usadas por Buildx/Compose; impacto descrito é indisponibilidade do cliente, não execução no host. [GO-2026-6860](https://pkg.go.dev/vuln/GO-2026-6860) | Atualizar ambos os plugins para versões que contenham `x/net >=0.62.0` e verificar checksum, conformance de Compose/Buildx e scan da nova imagem. **Médio**: bump/release pinada, rebuild e qualificação dos fluxos Docker. |
+| CVE-2026-78669 — Buildx `x/net v0.59.0` | DoS de CPU no cliente/servidor HTTP/2 por peer malicioso abrindo streams e enviando frames SETTINGS pequenos; fix Go listada `x/net v0.60.0`. | Go vuln DB lista APIs `net/http` afetadas. Buildx fala com registries/BuildKit; se conexão afetada negociar HTTP/2 com endpoint controlável/comprometido, o cenário cliente é plausível. O scan não revela negociação, caminho invocado nem entrada de rede alcançável. Compose em `x/net v0.60.0` não aparece afetado por este CVE, consistente com a versão corrigida indicada. [GO-2026-6611](https://pkg.go.dev/vuln/GO-2026-6611) | Atualizar Buildx para incluir ao menos `x/net v0.60.0`; preferir `>=0.62.0` junto com CVE-2026-78661, depois testar registry/BuildKit, HTTP/2 e fazer novo scan. **Médio**: atualizar e qualificar o plugin. |
+
+**Parecer técnico:** `41567` e `42306` são fortes candidatos a fingerprint de
+dependência de daemon no executável cliente; para marcá-los como não alcançáveis
+é necessária prova de ausência de símbolos/caminhos relevantes no Buildx ou VEX
+fundamentado. `17106` deve ser tratado como risco de escrita arbitrária se o
+Buildx extrair archive controlável, até análise de call graph e inputs. `78661`
+e `78669` são DoS condicionados a parsing HTML ou HTTP/2 em fluxos alcançáveis;
+atualizar ambos os plugins para `x/net >=0.62.0` é a resolução direta para os
+dois findings. A estabilidade, checksum e conformance das releases candidatas
+precisam ser verificados antes de trocar os pins.
+
+**Decisão de Bill, registrada em 2026-11-11:** corrigir CVE-2026-17106 usando
+`moby/go-archive >=0.3.0` e CVE-2026-78661/CVE-2026-78669 atualizando Buildx e
+Compose para builds com `golang.org/x/net >=0.62.0`; os três permanecem gates de
+P7 até a mudança ser implementada, testada, reconstruída e reescaneada. Aceitar
+como risco residual CVE-2026-41567 e CVE-2026-42306 no plugin Buildx enquanto
+não existir release upstream aplicável que corrija ou remova o código do módulo
+`github.com/docker/docker` identificado pelo scanner. A busca consultada mostra
+Buildx v0.37.2 como release estável e v0.39.0-rc1 como prerelease; as versões
+estáveis consultadas não demonstram correção dessas dependências. O advisory
+indica que o daemon é corrigido a partir de 29.5.1; o Engine local 29.9.2 atende
+essa versão, mas isso não elimina os findings no binário cliente. Manter a
+aceitação limitada a esses dois findings/esse artefato; rever quando upstream
+publicar release aplicável, se o binário ou Engine mudar, ou surgir prova de
+reachability do código vulnerável. Fontes da decisão: [GHSA-41567](https://github.com/advisories/GHSA-x86f-5xw2-fm2r),
+[GHSA-42306](https://github.com/moby/moby/security/advisories/GHSA-rg2x-37c3-w2rh),
+[releases do Buildx](https://github.com/docker/buildx/releases).
+
+Após solicitação de concluir P7, foi tentada a matriz integrada de failpoints
+de C11 com `positronic/scripts/positronic-p6-failpoint-matrix.sh`. A primeira
+tentativa dentro do sandbox foi interrompida após a fixture falhar ao remover
+drop-ins temporários em `/run/user/1000` (`EROFS`). Fora do sandbox, com a
+execução autorizada para usar Docker e systemd do usuário, `before-preflight`
+passou (46 asserções). A matriz completa foi interrompida durante a segunda
+fronteira, `after-preflight`, antes de produzir resultado; portanto ela não
+fecha C11. Uma unit temporária `positronic-p6-host-executor-*` que sobreviveu à
+interrupção foi identificada pelo caminho em `/run/user/1000`, parada e seus
+arquivos exatos removidos. A consulta final não encontrou units ou containers
+`positronic-p6-*`; as units de produção Docker e executor permaneceram ativas.
+
+Revisão dos cinco findings apenas dos plugins Docker na candidata: Buildx
+inclui `github.com/docker/docker v28.5.2`, `moby/go-archive v0.2.0` e
+`golang.org/x/net v0.59.0`; Compose inclui `golang.org/x/net v0.60.0`. A base
+atualizada associa a eles CVE-2026-41567, CVE-2026-42306, CVE-2026-17106,
+CVE-2026-78661 e CVE-2026-78669. O advisory primário de CVE-2026-41567 descreve
+execução de código no host ao enviar archive comprimido para container de imagem
+maliciosa; a imagem deve ser não confiável e o archive deve ser comprimido. Isso
+é relevante ao agente com autoridade sobre o Engine e não pode ser descartado
+como não alcançável. A advisory lista `github.com/docker/docker` até 28.5.2
+afetado sem versão corrigida; `go-archive` requer 0.3.0 e `x/net` requer 0.62.0
+ou 0.60.0 conforme finding. Buildx 0.39.0 consultado estava em RC; Compose 5.7.0
+era a release estável consultada, e o scan nela ainda registra `x/net v0.60.0`.
+Fontes: [GHSA-x86f-5xw2-fm2r](https://github.com/advisories/GHSA-x86f-5xw2-fm2r),
+[releases do Buildx](https://github.com/docker/buildx/releases) e
+[releases do Compose](https://github.com/docker/compose/releases). Os findings
+dos dois primeiros CVEs permanecem no módulo cliente; o aceite de risco residual
+de Bill está registrado acima e limitado a eles. A advisory de Engine não prova
+alcançabilidade pelo binário cliente, nem remove os findings do scanner.
+
+### P7 — correções dos plugins Docker e revalidação inicial, 2026-11-11
+
+Bill autorizou corrigir CVE-2026-17106, CVE-2026-78661 e CVE-2026-78669,
+mantendo o aceite residual já registrado para CVE-2026-41567 e CVE-2026-42306
+enquanto não houver release upstream aplicável. A checagem das releases
+primárias encontrou Buildx 0.39.0 e Compose 5.7.1: Buildx já inclui
+`golang.org/x/net v0.62.0`, mas ainda fixa `moby/go-archive v0.2.0`; Compose
+5.7.1 já fixa `moby/go-archive v0.3.3`, mas usa `x/net v0.60.0`. Foram
+compilados os fontes oficiais dessas releases, aplicando somente os bumps
+necessários no grafo Go: Buildx 0.39.0 para `go-archive v0.3.3` e `x/net
+v0.62.0`; Compose 5.7.1 para `x/net v0.62.0`. Os commits verificados no build
+foram Buildx `360040a78d6113dc84e5d4dcdf0f438e1be7a41f` e Compose
+`fb1fd129f86828359335477f82821525201d4a8c`. Toolchain: imagem oficial
+`golang:1.27.4-bookworm`, linux/amd64,
+`sha256:fb7cceb528b47141eccd9b60bf3cbd27d5ef5f8cf5b7d338bec866da495b50dc`.
+O Buildx resultante mantém `github.com/docker/docker v28.5.2+incompatible`; os
+dois CVEs aceitos não foram apresentados como corrigidos.
+
+Candidata de trabalho gerada pelo build canônico com `--allow-dirty` a partir
+do commit `ffc647471a58c448d67df0e7294b79bb29849772`, tag
+`positronic:dev-ffc647471a58-dirty-a9589cd5cd58`, image ID
+`sha256:4258c26975a12245dacab72224c9ebdd9dc1b74ef8798d11ba4301374ecc1c71`.
+O registro, logs, inspeção e patch estão em
+`/tmp/positronic-cve-fixes-20261111-r2/`. `docker buildx version` confirmou
+0.39.0 e a revisão exata; `docker compose version` confirmou 5.7.1. Trivy
+0.76.1 com DB `UpdatedAt=2026-11-11T19:04:54Z` detectou 119 ocorrências HIGH,
+zero CRITICAL e 36 CVEs únicos. No artefato, o scan não lista
+CVE-2026-17106/CVE-2026-78661/CVE-2026-78669; lista apenas
+CVE-2026-41567/CVE-2026-42306 dentre estes cinco, em `github.com/docker/docker
+v28.5.2+incompatible`. SBOM CycloneDX registra Buildx e Compose em
+`golang.org/x/net v0.62.0` e `github.com/moby/go-archive v0.3.3`.
+`positronic/tests/docker-smoke.py` passou 20/20 checks; nenhum check falhou.
+
+Essa candidata é de trabalho porque as fontes e este plano ainda estão
+modificados no checkout. Ela comprova compilação, identificação e scan das
+alterações, mas não substitui o build limpo final nem a qualificação integrada
+de C11/P7. Não houve instalação, promoção, restart, backup, lock de ownership,
+alteração de HOME/Compose/grants ou corte. C11 continua aberta: matriz completa
+e prova V2 no mesmo ciclo ainda pendentes, assim como a qualificação final dos
+artefatos host. A imagem canônica final deve repetir scan com DB vigente e
+confirmar a mesma disposição dos cinco CVEs antes do baseline/corte.
+
+**P7 não concluída.** C11 segue aberta: matriz interrompida e prova de entrada
+V2 pendente no mesmo ciclo de corte ainda sem evidência integrada, além da
+qualificação dos artefatos host finais. Os findings dos plugins têm agora
+correções compiladas e verificadas nesta candidata de trabalho e aceite explícito
+para os dois findings restantes, mas precisam ser reconfirmados no build limpo
+final. Assim não foram obtidos backup, lock de ownership, baseline completa de
+sessões/jobs, nem iniciada a troca. O deployment de produção, HOME, Compose e
+grants não foram alterados.
+
+### P7 — preparação e gates pré-corte, 2026-11-11
+
+Bill solicitou executar P7. O Engine `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`
+respondeu na versão 29.9.2; as units `positronic-docker.service` e
+`positronic-docker-executor.service` estavam ativas, o servidor da imagem
+`sha256:12eb906d8bf68bcf6802354190d60af668db4c5e73217fdd53d32c18105b3bf2`
+estava healthy e os seis containers MCP Positronic estavam em execução. Esta
+leitura parcial não prova handshake, ausência de sessões/jobs ativos ou drain.
+
+A build canônica limpa do commit `ffc647471a58c448d67df0e7294b79bb29849772`
+produziu `positronic:dev-ffc647471a58`, versão `0.1.0-dev.ffc647471a58`, image ID
+`sha256:3529ff90c62b3c5e071204e62ad24be29d3774622fec9bba628a417fc44c888a`
+e build record SHA-256 `09278f7b3835ae100374bd0be87ee58c8d4ce2d5690cedc74c429766c9030610`.
+`python3 positronic/tests/docker-smoke.py` passou na imagem exata; resultados em
+`/tmp/positronic-p7-smoke-ffc647471a`. O build record, log, manifesto, scan e
+SBOM estão em `/tmp/positronic-p7-ffc647471a-20261111`; são evidências
+temporárias, não backup nem release instalada. O manifesto não vincula um
+executável host candidato. O smoke não comprova atualização ou rollback P6.
+
+Trivy 0.76.1, DB atualizado em 2026-11-11 19:04 UTC, comparou as imagens por
+ID, sem supressões: candidata 124 ocorrências HIGH, zero CRITICAL, 39 CVEs
+distintos; instalada 121 HIGH, zero CRITICAL, 37 CVEs distintos. Comparando
+pacote/versão/CVE, há seis combinações somente na candidata, nos plugins Docker:
+duas em `github.com/docker/docker`, uma em `moby/go-archive` e três em
+`golang.org/x/net`; há quatro combinações somente na instalada. A contagem não
+demonstra explorabilidade. Scan candidato SHA-256
+`73dda5a66f2075ff07d11eae1b528fd44b0f80f43fc51412744e6df79b05e77f`;
+scan instalado em `/tmp/positronic-p7-installed-scan.json`, SHA-256
+`96d8f7560bd22f8e13c5da0c6579f47d603369add6248404331b27cc070b7dba`;
+SBOM SHA-256 `ca7b9fc77c86ba418e8ca2e217c658a8a9eec9e5f75775f56be9346bc34367dc`.
+Falta disposição técnica dos achados e do risco residual para esta imagem.
+
+**Sem corte:** C11/P6 ainda requer a consolidação e qualificação descritas em
+§8.1 do plano P6, inclusive artefatos finais do controller/executor; a build
+nova e o smoke não substituem essas provas. Falta também baseline completa e
+imediata, backup e lock de ownership. Nenhuma unit foi parada ou reiniciada,
+nenhum deployment, HOME ou configuração foi alterado e nenhuma verificação
+pós-corte foi alegada. As duas units continuaram ativas após as verificações.
+
 **Consolidação P6, 2026-11-11:** os incrementos P6.0–P6.7 têm provas no
 escopo das fixtures, inclusive matriz em duas passagens e recuperação manual.
 C11/P6 permanecem abertos até mapear as evidências aos critérios, avaliar o
