@@ -243,6 +243,18 @@ não autoriza apagar drop-ins ou arquivos alheios. Snapshots v1 não são
 convertidos: exigem recaptura explícita antes de um novo pedido, preservando
 as evidências antigas. Nenhum runtime P6 foi instalado por essa evolução.
 
+### Unit e helper do controller (P6.5)
+
+A unit versionada executa o helper independente sob `flock` próprio, sem
+reutilizar o processo do agente ou executor. O helper é empacotado com Bun
+1.3.14 pinado pela build OCI; o registro vincula os hashes do runtime e bundle.
+O schema autoritativo da configuração host v2 é `UpdateHostRuntime.Paths` e a
+validação prévia usa o mesmo bootstrap e chave pública do controller. O
+instalador exige dry-run, verificação systemd e plano correspondente, confere a
+posse do HOME, não sobrescreve arquivos e não habilita ou inicia serviços. O
+caminho do Bun é uma dependência explícita do deployment futuro. O resultado
+foi ensaiado em diretórios temporários; instalação e ativação pertencem a P7.
+
 ### Registro de autorização de implementação
 
 Em 2026-11-11, Bill autorizou a implementação de P6. Isso supersede a nota

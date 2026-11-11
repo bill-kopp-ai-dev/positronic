@@ -2,14 +2,14 @@
 
 | Campo              | Valor                                                                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status | P6.0–P6.3 concluídos no escopo provado; P6/C11 incompleta |
+| Status | P6.0–P6.5 concluídos no escopo provado; P6/C11 incompleta |
 | Data               | 2026-11-11                                                                                                                                                             |
-| Última atualização | 2026-11-11 — P6.1 concluída: inventário completo, recuperação em fixture e candidata limpa; deployment real inalterado |
+| Última atualização | 2026-11-11 — P6.5 concluída com unit, helper e instalador ensaiados; deployment real inalterado |
 | Owner e decisor    | Bill Kopp                                                                                                                                                              |
 | Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                            |
 | Plano pai          | [POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) §5 "P6", §7 C11, §8                                       |
 | Registro técnico   | Este documento; o plano pai recebe o registro cronológico final de execução                                                                                          |
-| Escopo desta rodada | Fechamento de P6.1 com inventário v2, fixtures Engine/systemd, commits e build limpo isolado; instalação/corte permanecem em P7. |
+| Escopo desta rodada | P6.5: unit e helper versionados, schema e instalador ensaiados em diretórios isolados; instalação/corte permanecem em P7. |
 
 ## 1. Objetivo, autorização e relação com o plano pai
 
@@ -142,13 +142,14 @@ invisível ao drain e pode ser perdida no corte.
 | P6.0 | Concluído | Contratos de sessão, leases, autorização, request/status, artefatos e transporte chegam do runtime de sessão ao ledger/controller; migração V1 terminal preserva o original |
 | P6.1 | Concluído | Inventário v2 de units/drop-ins e UID/GID, comparação systemd/Compose, restauração com interrupção e candidata limpa da revisão final comprovados |
 | P6.2 | Concluído para o binding configurado | Admissões V1/V2, corrida cross-process, restart, entrada pendente, liberação segura e host/container comprovados; fixture Compose valida agent e executor no mesmo diretório |
-| P6.3 | Concluído para o caminho de runtime | Launcher provisiona a chave e fixture percorre autorização RuntimeAccess, executor bridge e controller systemd independente até rollback; sessão SQLite completa permanece no gate C11/P6.6 |
-| P6.4–P6.7 | Parciais/não concluídos | Driver/controller host executáveis e fixture com rollback existem; faltam a unit permanente versionada, sessão SQLite real na fixture e runbook testado |
+| P6.3 | Concluído para o caminho de runtime | Launcher provisiona a chave e fixture percorre autorização RuntimeAccess, executor bridge e controller systemd independente até rollback |
+| P6.4 | Concluído para o ciclo provado | Ferramentas consultam chamada em SQLite real; controller reiniciado com barreira fechada reconcilia pedido repetido e executa troca e rollback uma vez |
+| P6.5 | Concluído | Unit e helper versionados, schema host v2 e instalador com dry-run e validação systemd comprovados em fixture |
+| P6.6–P6.7 | Parciais/não concluídos | Faltam ciclo integral de sessão executando com lease próprio e runbook testado |
 
-P6.0–P6.3 estão concluídos no escopo das integrações e provas registradas
+P6.0–P6.5 estão concluídos no escopo das integrações e provas registradas
 em §13. P6.1 foi concluída com inventário completo e candidata limpa da revisão
-final, conferida contra o build record, rótulos OCI e versão embutida. P6.4–P6.7 e C11 continuam abertos; a fixture
-de runtime não substitui a sessão SQLite integral requerida por C11.
+final, conferida contra o build record, rótulos OCI e versão embutida. P6.6–P6.7 e C11 continuam abertos; a chamada semeada na sessão e o lease independente da fixture não substituem o ciclo integral de sessão requerido por C11.
 
 Quando `POSITRONIC_UPDATE_BARRIER_DIR` aponta para o diretório absoluto comum,
 o grafo de `opencode` usa o adapter de `flock`; sem essa configuração, continua
@@ -484,6 +485,17 @@ Artefato entregue em P6, **não instalado**:
   verificação de ownership do HOME preservada (precedente de
   `positronic-native-install.py`).
 
+O schema autoritativo é `UpdateHostRuntime.Paths`, em
+`packages/positronic-mcp-docker/src/update-host-runtime.ts`. O builder
+`positronic/scripts/positronic-update-controller-build.py --bun <bun-1.3.14>
+--output <diretório-novo>` produz o helper e seu registro fora do checkout. Para
+um provisionamento futuro, o instalador recebe `--home`, `--bun`, `--release`,
+`--config`, `--helper-directory` e `--unit-directory`, todos com caminhos
+absolutos; os diretórios de destino devem existir e pertencer ao usuário.
+`--dry-run` imprime o plano JSON para um arquivo escolhido pelo operador;
+`--apply-plan <arquivo>` revalida e exige o mesmo plano. A operação não faz
+reload, enable ou start: a ativação continua uma etapa explícita de P7.
+
 P7 instala essa unit, liga-a ao mecanismo de disparo e executa o corte real.
 Nenhuma unit do deployment atual (`positronic-docker.service`,
 `positronic-docker-executor.service`,
@@ -497,9 +509,9 @@ Nenhuma unit do deployment atual (`positronic-docker.service`,
 | P6.1 | Build/release canônico | Build record e manifesto de release; identidade do candidato e da release anterior | build isolado, captura host e rollback observado | Concluído; inventário efetivo validado, snapshot/restauração em fixture e build limpo 786173f34018 verificados; sem implantação |
 | P6.2 | Barreira integrada V1/V2 | Admissões, retomadas e efeitos protegidos; ownership e liberação segura de leases e solicitante | testes Core/OpenCode + corrida multi-processo/container | Concluído para a configuração enumerada; agent/executor compartilham mount, lease bloqueia troca, corrida e restart passam |
 | P6.3 | Transporte e autorização | Grupo `deployment-*` na bridge, schemas e claims Ed25519 de deployment | testes de bridge + rejeição de claim inválido/expirado | Concluído para o caminho de runtime; launcher provisiona autoridade, RuntimeAccess submete, executor acorda controller host independente e status volta à mesma sessão |
-| P6.4 | Controller e driver host | Driver systemd/Compose/Engine e controller executável | testes com unit e Engine de fixture | Parcial; fixture real com unit versionada temporária concluiu rollback, faltam sessão real e repetição/reconciliação integrada após restart no próprio ciclo |
-| P6.5 | Unit/helper versionada | Unit, instalador e config schema, **sem instalação** | `systemd-analyze --user verify` e render de unit | Parcial; unidades temporárias da fixture foram verificadas; artefato permanente e instalador não iniciados |
-| P6.6 | Fixture integrada | Cenário completo com sessão real, autorização, barreira, troca, saúde e rollback | fixture `positronic/tests/` | Parcial; runtime de sessão→executor→controller→Compose/systemd→rollback passa, falta criar/ler a chamada pela Session SQLite real |
+| P6.4 | Controller e driver host | Driver systemd/Compose/Engine e controller executável | testes com unit e Engine de fixture | Concluído no ciclo provado: chamada da sessão SQLite, restart em `admitted`, reconciliação, retry e rollback sem intenções duplicadas |
+| P6.5 | Unit/helper versionada | Unit, instalador e config schema, **sem instalação** | `systemd-analyze --user verify` e render de unit | Concluído; bundle pinado e instalador exercitados em diretório temporário, configuração v2 validada pelo runtime e unit renderizada verificada |
+| P6.6 | Fixture integrada | Cenário completo com sessão real, autorização, barreira, troca, saúde e rollback | fixture `positronic/tests/` | Parcial; chamada SQLite real chega ao rollback, mas é semeada pela fixture e o lease solicitante é adquirido diretamente, sem executar o runner de sessão completo |
 | P6.7 | Recuperação manual e docs | Runbook de recuperação, ADR/catálogo/docs atualizados | revisão do runbook contra os estados da máquina | Não iniciado |
 
 Regras transversais:
@@ -672,6 +684,67 @@ P6 está concluída quando, e somente quando:
 
 ## 13. Status e histórico
 
+**P6.5 concluída — 2026-11-11:** Bill autorizou a unit/helper versionada,
+instalador e schema sem instalação operacional. A unit
+`positronic/systemd/positronic-update-controller.service` executa o controller
+independente sob `flock` próprio, `Type=simple` e `UMask=0077`. O builder
+`positronic-update-controller-build.py` empacota o entrypoint e dependências com
+Bun 1.3.14, pinado pela build OCI, e registra hashes do Bun e do helper, commit
+e condição dirty. O schema autoritativo de configuração é `UpdateHostRuntime.Paths`
+(v2, propriedades extras recusadas); `--check-config` carrega a configuração
+privada e valida também os invariantes e a chave pública pelo mesmo runtime que
+executa o controller.
+
+O instalador exige um `--dry-run` antes de `--apply-plan`: renderiza a unit,
+executa `systemd-analyze --user verify`, verifica hash/versão do bundle e Bun,
+permissões e chave de configuração, nome da unit, diretório privado de lock e
+a posse do HOME com o mesmo critério conservador do instalador nativo. O plano
+inclui hashes e destinos; a aplicação futura exige comparação integral após nova
+validação, recusa substituir arquivos e não faz daemon-reload, enable ou start.
+O Bun fornecido deve permanecer no caminho registrado. P7 continua responsável
+por provisionamento, instalação e ativação. O ensaio de aplicação desta rodada
+usou exclusivamente diretórios temporários e não registrou a unit no systemd.
+
+A fixture `POSITRONIC_TEST_BUN_1314=/tmp/positronic-p65-bun-1.3.14 python3
+positronic/tests/update-controller-install-test.py` criou o bundle, renderizou
+e verificou a unit, rejeitou schema extra, permissões inseguras, HOME com owner
+incerto e plano alterado, aplicou somente na fixture, executou o helper sob flock
+e verificou exclusão concorrente. O Bun foi extraído da imagem OCI local para
+`/tmp`; o bundle de trabalho em `/tmp/positronic-p65-controller-build` é dirty,
+não é release de produção. A suíte focada de controller/systemd/autorização
+passou (14 testes, 2 skips opt-in, 67 asserções) e `bun typecheck` passou em
+`packages/positronic-mcp-docker`; catálogo regenerado, `positronic-fork.py
+verify`, `bun run check:arch` e `git diff --check` passaram. P6.6, P6.7 e C11 continuam abertos; nenhuma
+unit operacional, serviço, HOME ou deployment real foi alterado.
+
+**P6.4 concluída no ciclo provado — 2026-11-11:** Bill autorizou o controller
+e driver host com integração de sessão, repetição e reconciliação após restart.
+A fixture cria uma sessão V1 e mensagens/part de ferramenta no SQLite em arquivo,
+confere o registro por conexão independente e usa as ferramentas reais
+`deployment_submit` e `deployment_status` para ler o histórico e enviar o pedido
+assinado ao executor. Com um lease real impedindo o drain, ela para a unit
+temporária systemd do controller em `admitted`, verifica a barreira fechada,
+solicita reconciliação e repete o mesmo pedido. Após liberar o lease, observa
+troca, falha de saúde e rollback; o intent log contém exatamente uma intenção de
+troca e uma de restauração, e o status volta à mesma sessão. O controller, as
+duas units alvo e o Engine/Compose da fixture são isolados do deployment real.
+
+O restart integrado ocorreu **antes da troca**, enquanto a solicitante era
+mantida por um lease adquirido diretamente pela fixture; a part de ferramenta
+foi semeada por APIs reais de sessão, sem executar o runner/modelo. As provas
+unitárias existentes cobrem resposta perdida e intenção incerta sem replay,
+mas não são uma interrupção em cada efeito no ciclo integrado. O fluxo completo
+do runner, liberação do seu próprio lease, restart durante efeitos e matriz
+I1–I11 continuam em P6.6/C11. Nenhuma instalação ou mutação do deployment real.
+
+Verificações desta rodada: fixture Engine/systemd e SQLite em arquivo,
+`POSITRONIC_TEST_DOCKER_BARRIER=1 POSITRONIC_TEST_SYSTEMD_FIXTURE=1 bun test test/host-deployment-session-rollback.test.ts`
+em `packages/opencode` (1 teste, 27 asserções); `bun typecheck` em
+`packages/opencode`; testes de controller, transporte e processo autorizado em
+`packages/positronic-mcp-docker` (14 testes, 78 asserções); catálogo regenerado,
+`positronic-fork.py verify` e `bun run check:arch` passaram. Mudanças de teste e
+catálogo não alteram o código da candidata limpa de P6.1.
+
 **P6.1 concluída — 2026-11-11:** a revisão final de código foi registrada em
 `786173f340180ac3192fe037fe4be10fe1b01164` e construída pelo script canônico, sem
 `--allow-dirty`, no checkout isolado e limpo
@@ -718,9 +791,8 @@ python3 positronic/scripts/positronic-docker-build.py --output /tmp/positronic-p
 bun /tmp/positronic-p61-final-20261111-02/verify-release.ts
 ```
 
-**P6.1 está concluída.** P6.4–P6.7 e C11 permanecem abertos nos seus gates
-próprios, incluindo Session SQLite integral e reconciliação após restart no
-ciclo completo. Nenhuma unit permanente foi instalada, nem se alterou o HOME
+**P6.1 está concluída.** Neste registro histórico, P6.4–P6.7 e C11 ainda estavam
+abertos; o registro posterior de P6.4 descreve o avanço. Nenhuma unit permanente foi instalada, nem se alterou o HOME
 ou o deployment efetivo. O commit posterior a esta candidata registra somente
 estas evidências e o resumo no plano pai; não altera código, dependências ou
 artefatos de build e não exige reconstrução da mesma revisão de código.

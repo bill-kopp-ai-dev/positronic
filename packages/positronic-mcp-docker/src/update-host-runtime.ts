@@ -15,7 +15,7 @@ import { DeploymentRelease } from "./deployment-release"
 import { UpdateHostSystemd } from "./update-host-systemd"
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } }
-const Paths = Schema.Struct({
+export const Paths = Schema.Struct({
   schemaVersion: Schema.Literal(2),
   ledgerDirectory: Schema.String,
   publicKeyPath: Schema.String,

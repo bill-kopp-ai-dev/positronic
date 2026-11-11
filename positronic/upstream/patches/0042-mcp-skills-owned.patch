@@ -10695,16 +10695,17 @@ index 0000000000000000000000000000000000000000..87af074bea8c0a501f71dccb9b3ca704
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-controller-main.ts i/packages/positronic-mcp-docker/src/update-controller-main.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fd1a2d5b7327dcdc0cff3204d92c1d7fab998273
+index 0000000000000000000000000000000000000000..3c334d58692feb12bb0d6aac4391b7744bfd06dd
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-controller-main.ts
-@@ -0,0 +1,8 @@
+@@ -0,0 +1,9 @@
 +import { UpdateHostRuntime } from "./update-host-runtime"
 +
 +if (import.meta.main) {
 +  const config = process.env.POSITRONIC_UPDATE_CONTROLLER_CONFIG
 +  if (!config) throw new Error("POSITRONIC_UPDATE_CONTROLLER_CONFIG is required")
 +  const controller = await UpdateHostRuntime.create(config)
++  if (process.argv.includes("--check-config")) process.exit(0)
 +  await controller.serve()
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-controller-runner.ts i/packages/positronic-mcp-docker/src/update-controller-runner.ts
@@ -11467,7 +11468,7 @@ index 0000000000000000000000000000000000000000..b0b2da86c42c2b00309c6b06e792ed60
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-runtime.ts i/packages/positronic-mcp-docker/src/update-host-runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6fbfd6d6165dc78540edb34f39c3ae32246cb338
+index 0000000000000000000000000000000000000000..b5b7300e29c5763d51356885853f8223fbeea600
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-runtime.ts
 @@ -0,0 +1,211 @@
@@ -11488,7 +11489,7 @@ index 0000000000000000000000000000000000000000..6fbfd6d6165dc78540edb34f39c3ae32
 +import { UpdateHostSystemd } from "./update-host-systemd"
 +
 +const strict = { parseOptions: { onExcessProperty: "error" as const } }
-+const Paths = Schema.Struct({
++export const Paths = Schema.Struct({
 +  schemaVersion: Schema.Literal(2),
 +  ledgerDirectory: Schema.String,
 +  publicKeyPath: Schema.String,

@@ -1377,5 +1377,6 @@ comparação da configuração efetiva, recuperação em fixture com interrupç�
 candidata limpa da revisão de código `786173f34018`. O registro técnico único,
 comandos, resultados e identidades dos artefatos estão no
 [plano P6, §13](./POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico).
-P6.4–P6.7/C11 permanecem abertos; P7 não foi executada e o deployment em
-operação foi preservado.
+P6.4 foi concluída para o ciclo provado com SQLite e restart do controller; os
+limites e evidências estão no mesmo registro. P6.5 entregou unit, helper, schema e instalador ensaiados sem instalação; P6.6–P6.7/C11 permanecem abertos;
+P7 não foi executada e o deployment em operação foi preservado.

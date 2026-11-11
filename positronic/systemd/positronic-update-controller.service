@@ -1,0 +1,8 @@
+[Unit]
+Description=Positronic independent deployment controller
+
+[Service]
+Type=simple
+UMask=0077
+Environment="POSITRONIC_UPDATE_CONTROLLER_CONFIG=@CONFIG@"
+ExecStart=/usr/bin/flock --exclusive --nonblock "@LOCK@" "@BUN@" "@HELPER@"
