@@ -85,6 +85,11 @@ def main():
     if result.returncode:
         print((output / "build.log").read_text()[-12000:])
         raise SystemExit(result.returncode)
+    if not dirty:
+        if git("rev-parse", "HEAD").decode().strip() != commit or git("status", "--porcelain=v1").strip():
+            raise SystemExit("Sources changed during build; candidate evidence is not accepted")
+        if any(hashlib.sha256((ROOT / item["path"]).read_bytes()).hexdigest() != item["sha256"] for item in inputs):
+            raise SystemExit("Source content changed during build; candidate evidence is not accepted")
     inspect = subprocess.check_output(["docker", "image", "inspect", tag])
     (output / "image-inspect.json").write_bytes(inspect)
     record["imageId"] = json.loads(inspect)[0]["Id"]

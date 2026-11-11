@@ -10,10 +10,13 @@ import { UpdateHostDriver } from "./update-host-driver"
 import { UpdateHostLayout } from "./update-host-layout"
 import { UpdateHostPreflight } from "./update-host-preflight"
 import { UpdateHostPrevious } from "./update-host-previous"
+import { DeploymentSnapshot } from "./deployment-snapshot"
+import { DeploymentRelease } from "./deployment-release"
 import { UpdateHostSystemd } from "./update-host-systemd"
 
 const strict = { parseOptions: { onExcessProperty: "error" as const } }
 const Paths = Schema.Struct({
+  schemaVersion: Schema.Literal(2),
   ledgerDirectory: Schema.String,
   publicKeyPath: Schema.String,
   candidateDirectory: Schema.String,
@@ -31,20 +34,24 @@ const Paths = Schema.Struct({
   targetUnit: Schema.String,
   target: Schema.Literals(["agent", "executor"]),
   controllerUnit: Schema.String,
-  previousSources: Schema.optional(Schema.Struct({
-    "release.json": Schema.optional(Schema.String),
-    "build-record.json": Schema.String,
-    "compose.json": Schema.String,
-    "settings.json": Schema.String,
-    "service.unit": Schema.String,
-    "host-executable": Schema.String,
-  }).annotate(strict)),
-  restoreTargets: Schema.Struct({
-    "compose.json": Schema.String,
-    "settings.json": Schema.String,
-    "service.unit": Schema.String,
-    "host-executable": Schema.String,
-  }).annotate(strict),
+  previousSources: Schema.optional(
+    Schema.Struct({
+      "release.json": Schema.optional(Schema.String),
+      "build-record.json": Schema.String,
+    }).annotate(strict),
+  ),
+  restoreTargets: Schema.Record(Schema.String, Schema.String),
+  externalFiles: Schema.optional(Schema.Array(Schema.String)),
+  units: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      fragment: Schema.String,
+      dropIns: Schema.Array(Schema.String),
+      executables: Schema.Array(Schema.String),
+      configuration: Schema.Array(Schema.String),
+      configurationRoots: Schema.optional(Schema.Array(Schema.String)),
+    }).annotate(strict),
+  ),
 }).annotate(strict)
 
 /** Build the executable controller entirely from a host-owned private config. */
@@ -54,38 +61,120 @@ export async function create(configPath: string) {
   let config: typeof Paths.Type
   try {
     const info = await file.stat()
-    if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o077) || info.nlink !== 1)
+    if (!info.isFile() || info.uid !== process.getuid!() || info.mode & 0o077 || info.nlink !== 1)
       throw new Error("controller config must be a private owner-controlled file")
     config = Schema.decodeUnknownSync(Paths)(JSON.parse(await file.readFile("utf8")))
   } finally {
     await file.close()
   }
-  const paths = [config.ledgerDirectory, config.publicKeyPath, config.candidateDirectory, config.snapshotDirectory,
-    config.docker, config.socket, config.lockDirectory, config.composeFile, config.projectDirectory,
-    config.barrierDirectory, config.systemctl, ...Object.values(config.restoreTargets)]
-  if (!paths.every(isAbsolute) || !config.services.length || !config.releaseServices.length ||
-    config.releaseServices.some((service) => !config.services.includes(service))) throw new Error("invalid controller host paths or service inventory")
+  const paths = [
+    config.ledgerDirectory,
+    config.publicKeyPath,
+    config.candidateDirectory,
+    config.snapshotDirectory,
+    config.docker,
+    config.socket,
+    config.lockDirectory,
+    config.composeFile,
+    config.projectDirectory,
+    config.barrierDirectory,
+    config.systemctl,
+    ...(config.externalFiles ?? []),
+    ...Object.values(config.restoreTargets),
+  ]
+  if (
+    !paths.every(isAbsolute) ||
+    !config.services.length ||
+    !config.releaseServices.length ||
+    config.releaseServices.some((service) => !config.services.includes(service))
+  )
+    throw new Error("invalid controller host paths or service inventory")
+  if (
+    ["release.json", "build-record.json", "snapshot.json"].some((name) => name in config.restoreTargets) ||
+    config.composeFile !== config.restoreTargets["compose.json"] ||
+    new Set(Object.values(config.restoreTargets)).size !== Object.values(config.restoreTargets).length
+  )
+    throw new Error("restore targets must identify the effective Compose and distinct host artifacts")
 
-  const preflight = new UpdateHostPreflight.Preflight({ candidateDirectory: config.candidateDirectory,
-    snapshotDirectory: config.snapshotDirectory, docker: config.docker, socket: config.socket,
-    retainedImage: config.retainedImage, lockDirectory: config.lockDirectory })
-  const layout = new UpdateHostLayout.Compose({ docker: config.docker, socket: config.socket, file: config.composeFile,
-    projectDirectory: config.projectDirectory, barrierDirectory: config.barrierDirectory, services: config.services })
-  const lifecycle = new UpdateHostSystemd.Restore({ systemctl: config.systemctl, unit: config.targetUnit,
-    controllerUnit: config.controllerUnit, target: config.target })
-  const switcher = new UpdateHostCompose.Switch({ file: config.composeFile, barrierDirectory: config.barrierDirectory,
-    services: config.services, releaseServices: config.releaseServices, preflight, layout, lifecycle })
-  const observer = UpdateHostCompose.observer(layout, config.releaseServices, preflight)
-  const driver = UpdateHostDriver.compose(config.barrierDirectory, preflight, layout, config.restoreTargets,
-    switcher, lifecycle, observer)
+  const ids = config.units.flatMap((unit) => [
+    unit.fragment,
+    ...unit.dropIns,
+    ...unit.executables,
+    ...unit.configuration,
+  ])
+  if (
+    ids.some((id) => !config.restoreTargets[id]) ||
+    Object.keys(config.restoreTargets).some((id) => id !== "compose.json" && !ids.includes(id))
+  )
+    throw new Error("unbound host artifact inventory")
+  const preflight = new UpdateHostPreflight.Preflight({
+    candidateDirectory: config.candidateDirectory,
+    snapshotDirectory: config.snapshotDirectory,
+    docker: config.docker,
+    socket: config.socket,
+    retainedImage: config.retainedImage,
+    lockDirectory: config.lockDirectory,
+  })
+  const layout = new UpdateHostLayout.Compose({
+    docker: config.docker,
+    socket: config.socket,
+    file: config.composeFile,
+    projectDirectory: config.projectDirectory,
+    barrierDirectory: config.barrierDirectory,
+    services: config.services,
+  })
+  const lifecycle = new UpdateHostSystemd.Restore({
+    systemctl: config.systemctl,
+    unit: config.targetUnit,
+    controllerUnit: config.controllerUnit,
+    target: config.target,
+    units: config.units,
+    files: config.restoreTargets,
+    externalFiles: config.externalFiles,
+  })
+  const switcher = new UpdateHostCompose.Switch({
+    file: config.composeFile,
+    barrierDirectory: config.barrierDirectory,
+    services: config.services,
+    releaseServices: config.releaseServices,
+    preflight,
+    layout,
+    lifecycle,
+  })
+  const observeConfig = async () =>
+    DeploymentRelease.digest(
+      JSON.stringify({
+        systemd: await lifecycle.inventory(),
+        compose: await layout.check(),
+      }),
+    )
+  const baseObserver = UpdateHostCompose.observer(layout, config.releaseServices, preflight)
+  const observer = {
+    ...baseObserver,
+    async preflight(request: Parameters<typeof baseObserver.preflight>[0]) {
+      const snapshot = await DeploymentSnapshot.verify(config.snapshotDirectory, request.previous)
+      if (snapshot.effectiveConfig !== (await observeConfig()))
+        throw new Error("effective deployment changed after capture")
+      return baseObserver.preflight(request)
+    },
+  }
+  const driver = UpdateHostDriver.compose(
+    config.barrierDirectory,
+    preflight,
+    layout,
+    config.restoreTargets,
+    switcher,
+    lifecycle,
+    observer,
+  )
   const controller = await UpdateControllerRunner.create(config.ledgerDirectory, config.publicKeyPath, driver)
   return {
     ...controller,
     async resolvePrevious() {
       if (!config.previousSources) throw new Error("host previous artifact sources are not configured")
-      const sources = Object.fromEntries(Object.entries(config.previousSources).filter((entry) => entry[1] !== undefined)) as typeof config.previousSources
+      const sources = { ...config.previousSources, ...config.restoreTargets }
       if (!Object.values(sources).every(isAbsolute)) throw new Error("previous artifact paths must be absolute")
-      return UpdateHostPrevious.capture(preflight, layout, config.releaseServices, sources)
+      return UpdateHostPrevious.capture(preflight, layout, config.releaseServices, sources, observeConfig)
     },
   }
 }

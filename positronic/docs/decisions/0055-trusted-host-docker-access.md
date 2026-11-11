@@ -214,6 +214,33 @@ A implementação detalhada e suas provas estão no
 versionada do controlador é entregue em P6 e instalada em P7; P6 não instala
 units, troca imagens nem modifica o deployment real.
 
+### Inventário de release e configuração (P6.1)
+
+O snapshot v2 identifica cada artefato por ID estável, digest, destino absoluto
+host-owned, modo e owner. O manifesto enumera todas as units afetadas, seus
+fragmentos/drop-ins, executáveis e arquivos de configuração. Não recebe paths
+do pedido de sessão. O runtime exige configuração host v2 e vincula cada
+arquivo ao inventário; um Compose divergente, destino duplicado, arquivo
+alheio/symlink ou drop-in não declarado impede o corte.
+
+A captura compara hashes/permissões dos arquivos e uma impressão da configuração
+carregada pelo systemd e resolvida pelo Compose antes e depois da cópia e da
+retenção. Essa impressão contém somente um digest no snapshot; valores de
+Environment não são registrados. Referências a arquivos de credenciais ficam
+externas e explícitas, sem cópia automática. Configurações acessadas por um
+helper via diretório devem declarar esse diretório e os arquivos dependentes;
+o diretório precisa aparecer nos argumentos efetivos da unit.
+
+O lifecycle para as units em ordem inversa à inicialização declarada, restaura
+o conjunto inteiro, executa daemon-reload e inicia na ordem de dependência
+(executor antes do agente). Falha de restauração interrompe a sequência antes
+do restart; renames de vários arquivos não são transação. A barreira e a
+intenção do controller continuam sendo as autoridades para recuperação manual,
+sem repetição automática de uma restauração incerta. Inventário divergente
+não autoriza apagar drop-ins ou arquivos alheios. Snapshots v1 não são
+convertidos: exigem recaptura explícita antes de um novo pedido, preservando
+as evidências antigas. Nenhum runtime P6 foi instalado por essa evolução.
+
 ### Registro de autorização de implementação
 
 Em 2026-11-11, Bill autorizou a implementação de P6. Isso supersede a nota

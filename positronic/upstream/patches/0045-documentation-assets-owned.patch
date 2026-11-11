@@ -511,10 +511,10 @@ index 0000000000000000000000000000000000000000..e0b994db164f4b6a1b84881a2ecb3c48
 +isolated temporary HOME; enabling production remains an operator action.
 diff --git c/packages/positronic-mcp-docker/README.md i/packages/positronic-mcp-docker/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..c7107b97fe9327eb7c6082fda44a5bfd2a6f0e69
+index 0000000000000000000000000000000000000000..f57fdc833606e81ad4a5876b732b9adc18d84ad2
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/README.md
-@@ -0,0 +1,301 @@
+@@ -0,0 +1,326 @@
 +# @positronic/mcp-docker
 +
 +Docker MCP integration for alternative-positronic. Positronic manages local
@@ -816,6 +816,31 @@ index 0000000000000000000000000000000000000000..c7107b97fe9327eb7c6082fda44a5bfd
 +rollback para código v1 exige drenar primeiro os runs v2. Veja a ADR 0046 e o
 +plano de acesso Docker para os critérios e evidências, sem inferir que esta
 +configuração já está instalada no deployment operacional.
++
++### Deployment release inventory (P6.1)
++
++The host controller configuration requires `schemaVersion: 2`. `restoreTargets`
++is a map of stable artifact IDs to distinct absolute host paths; `compose.json`
++must identify `composeFile`. `units` lists services in startup order, each with
++`name`, `fragment` (artifact ID), `dropIns`, `executables` and `configuration`
++(artifact ID arrays). Every configured file must belong to this inventory.
++The systemd fragment, complete drop-in list, command/environment references and
++unit ordering are checked against the loaded configuration. `configurationRoots`
++can declare directories passed to a helper for configuration files in that
++exact directory. External credential references use `externalFiles`; their
++metadata is observed without copying credential contents.
++
++`update-previous-main.ts` captures the previous release using these host paths,
++the effective systemd/Compose fingerprint and immutable image identity. Snapshot
++v2 stores hashes, permissions, owner and authorized destinations, and verifies
++inputs again before returning their identity. A source/configuration change or
++unlisted owner-controlled file blocks acceptance. Snapshot v1 requires explicit
++recapture and is never rewritten. Restore verifies the entire inventory before
++writing, stops services in reverse order, restores files and restarts executor
++before agent. Failure during a partial restore leaves services stopped; the
++controller keeps its barrier and requires manual reconciliation. Extra drop-ins
++are refused rather than removed. P6 fixtures use temporary services only;
++permanent installation belongs to P7.
 diff --git c/packages/positronic-memory-explorer/README.md i/packages/positronic-memory-explorer/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..de00e0246ef08b5388f6803df475a50563d38db2

@@ -4,12 +4,12 @@
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Status             | P6.0, P6.2 e P6.3 concluídos no escopo provado; P6.1 parcial; P6/C11 incompleta                                                                                           |
 | Data               | 2026-11-11                                                                                                                                                             |
-| Última atualização | 2026-11-10 — controller host independente e rollback Engine/systemd em fixture; deployment real inalterado                                                             |
+| Última atualização | 2026-11-11 — manifesto v2 de múltiplas units/drop-ins e restauração comprovados; candidata limpa final pendente; deployment real inalterado                                     |
 | Owner e decisor    | Bill Kopp                                                                                                                                                              |
 | Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                            |
 | Plano pai          | [POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) §5 "P6", §7 C11, §8                                       |
 | Registro técnico   | Este documento; o plano pai recebe o registro cronológico final de execução                                                                                          |
-| Escopo desta rodada | Fechamento de P6.0/P6.2/P6.3 e avanço P6.1 com fixtures Engine/systemd isoladas; sem instalação permanente de unit ou alteração do deployment em operação. |
+| Escopo desta rodada | Avanço de P6.1 com build e fixtures Engine/systemd isoladas; sem instalação permanente de unit ou alteração do deployment em operação. |
 
 ## 1. Objetivo, autorização e relação com o plano pai
 
@@ -140,7 +140,7 @@ invisível ao drain e pode ser perdida no corte.
 | Incremento | Estado | Implementação até agora |
 | --- | --- | --- |
 | P6.0 | Concluído | Contratos de sessão, leases, autorização, request/status, artefatos e transporte chegam do runtime de sessão ao ledger/controller; migração V1 terminal preserva o original |
-| P6.1 | Parcial | Resolução, snapshot, retenção e restauração da release/config anterior comprovados no Engine; build desta revisão é de trabalho (`--allow-dirty`) e a captura usa fontes host configuradas |
+| P6.1 | Parcial | Inventário v2 completo, comparação systemd/Compose e recuperação parcial comprovados; falta somente build limpo da revisão final |
 | P6.2 | Concluído para o binding configurado | Admissões V1/V2, corrida cross-process, restart, entrada pendente, liberação segura e host/container comprovados; fixture Compose valida agent e executor no mesmo diretório |
 | P6.3 | Concluído para o caminho de runtime | Launcher provisiona a chave e fixture percorre autorização RuntimeAccess, executor bridge e controller systemd independente até rollback; sessão SQLite completa permanece no gate C11/P6.6 |
 | P6.4–P6.7 | Parciais/não concluídos | Driver/controller host executáveis e fixture com rollback existem; faltam a unit permanente versionada, sessão SQLite real na fixture e runbook testado |
@@ -495,7 +495,7 @@ Nenhuma unit do deployment atual (`positronic-docker.service`,
 | # | Incremento | Entregável | Prova | Estado |
 | --- | --- | --- | --- | --- |
 | P6.0 | Congelar contratos | Schemas e contratos de posse do lease, liberação da solicitante, intenções, pedido, status, artefatos, transporte e autorização; ADR se necessária | testes de schema, falha de contrato e caminho sessão→host | Concluído; pedido autorizado persiste no host e chega ao controller por bridge tipada |
-| P6.1 | Build/release canônico | Build record e manifesto de release; identidade do candidato e da release anterior | build isolado, captura host e rollback observado | Parcial; build de trabalho validado e rollback real da release anterior; falta candidata limpa e leitura automática da configuração efetiva |
+| P6.1 | Build/release canônico | Build record e manifesto de release; identidade do candidato e da release anterior | build isolado, captura host e rollback observado | Parcial até build final; manifesto v2, captura systemd/Compose, duas units/drop-ins e restauração com interrupção comprovados |
 | P6.2 | Barreira integrada V1/V2 | Admissões, retomadas e efeitos protegidos; ownership e liberação segura de leases e solicitante | testes Core/OpenCode + corrida multi-processo/container | Concluído para a configuração enumerada; agent/executor compartilham mount, lease bloqueia troca, corrida e restart passam |
 | P6.3 | Transporte e autorização | Grupo `deployment-*` na bridge, schemas e claims Ed25519 de deployment | testes de bridge + rejeição de claim inválido/expirado | Concluído para o caminho de runtime; launcher provisiona autoridade, RuntimeAccess submete, executor acorda controller host independente e status volta à mesma sessão |
 | P6.4 | Controller e driver host | Driver systemd/Compose/Engine e controller executável | testes com unit e Engine de fixture | Parcial; fixture real com unit versionada temporária concluiu rollback, faltam sessão real e repetição/reconciliação integrada após restart no próprio ciclo |
@@ -672,6 +672,83 @@ P6 está concluída quando, e somente quando:
 | Escopo de P6 crescer até virar P7 | Instalação de unit e corte real estão explicitamente fora de P6 |
 
 ## 13. Status e histórico
+
+**Fechamento técnico P6.1 — 2026-11-11 (build final pendente):** Bill autorizou
+expressamente inventário completo, comparação da configuração efetiva,
+restauração em fixture, commit da revisão final e build limpo isolado. Essa
+instrução não autoriza publicação Git nem instalação/corte do deployment.
+
+Snapshot e configuração host agora têm versão 2. O mapa de artefatos contém
+IDs estáveis, destinos host-owned, hashes, modos e owner; units enumeram
+fragmentos, drop-ins, executáveis/configuração e ordem de inicialização. O
+systemd é consultado para todos os hooks Exec, Environment/EnvironmentFiles,
+dependências e necessidade de reload; Compose é resolvido pelo CLI. Arquivos
+host-owned referenciados e não declarados, drop-ins divergentes, symlinks e
+origens alteradas são recusados. Diretórios de configuração usados por helpers
+são explícitos e conferidos; credenciais externas permanecem referências,
+observadas por metadados, sem cópia de conteúdo. Só o digest da configuração
+efetiva é armazenado. A captura revalida arquivos e configuração após cópia e
+retenção; o preflight repete essa prova antes do corte.
+
+Restauração confere todo o inventário antes de escrever, para agente antes do
+executor, restaura arquivos por rename sincronizado, recarrega systemd e inicia
+executor antes do agente. Checkpoints após cada rename permitem registrar
+progresso; falha interrompe a sequência e não reinicia serviços. Não há
+transação entre renames; recuperação segue explícita, com barreira fechada.
+V1 não é reescrito nem promovido silenciosamente: um novo pedido exige
+recaptura com o inventário completo. O builder canônico agora recusa produzir
+manifesto aceito se HEAD, status ou conteúdo das fontes mudarem durante build
+limpo.
+
+A fixture `packages/opencode/test/host-deployment-session-rollback.test.ts`
+passou com Engine e systemd reais temporários: duas units, drop-in, recusa de
+drop-in extra, interrupção após rename durável, ambas units paradas/barreira
+fechada, recuperação explícita e posterior troca/candidata sem saúde/rollback
+(1 teste, 19 asserções). A prova continua usando ator RuntimeAccess, não uma
+Session SQLite integral: P6.6/C11 permanece aberto. A bateria focada MCP com
+Engine/systemd passou (9 testes, 67 asserções); a suíte do pacote passou
+(159 pass, 7 skip, 0 fail). A prova adicional de snapshot/captura
+passou (2 testes, 26 asserções), incluindo mudança de origem durante a captura,
+modos, destino divergente, adulteração e recusa de V1. Typechecks MCP Docker e
+OpenCode passaram, assim como os dois testes Python do manifesto, regeneração
+e verificação do catálogo, `bun run check:arch` e `git diff --check`.
+
+Uma inspeção somente leitura do deployment efetivo, com
+`/tmp/positronic-p61-live-inventory.ts` e `UpdateHostSystemd.Restore.inventory`,
+validou duas units, dois drop-ins, 12 arquivos de runtime/configuração e três
+referências externas. Nenhum conteúdo de credencial foi copiado ou impresso.
+A inspeção não criou snapshot/tag da instalação, não mudou files/units nem
+reiniciou serviços. A barreira e o novo controller serão provisionados somente
+na fase de implantação; a comprovação de P6.1 é do mecanismo e do inventário,
+não uma alegação de deployment real P7.
+
+**Continuação P6.1 — 2026-11-11:** build canônico iniciado com checkout limpo
+do commit `2f9d34d57f4f092ef66b688617b1526909aef4f3`, em
+`/tmp/positronic-p6-clean-20261111-01`, produziu imagem
+`sha256:9df185996073d7a9ad1e7d24aea95a666faae2e2b32201362c17d88eb6810f44`,
+build record `sha256:cd5be32f2287d347bfe96babe220b3a686b6d62ecd956c13e777236bf0059716`
+e source tree `92679ada6fd6093ad3bfb9d18dc669a9258a180c84392402cf856e85d13e5b3a`;
+o manifesto e o record passaram por `verifiedManifest`. As alterações abaixo
+vieram após o início desse build: ele não é candidato da revisão final.
+
+A resolução da release anterior agora usa automaticamente os mesmos arquivos
+host configurados como destinos de restauração; Compose divergente ou destinos
+duplicados são recusados. Antes do snapshot, a unit carregada é conferida com
+o arquivo indicado e drop-ins são recusados, pois ainda não são preservados.
+A fixture de runtime passou a capturar por `UpdateHostRuntime.resolvePrevious`
+e comprovou rollback em Engine e systemd temporários (1 teste, 10 asserções).
+Testes de manifesto/snapshot/configuração passaram (3 testes, 22 asserções),
+assim como os de systemd com units temporárias reais (3 testes, 10 asserções)
+e os typechecks MCP Docker/OpenCode. O catálogo foi regenerado.
+
+Em leitura somente, o deployment efetivo possui duas units, sendo que a do
+executor possui drop-ins; o modelo atual captura uma unit e um executável,
+portanto não representa a configuração efetiva completa. A configuração real
+de Compose também não contém a barreira exigida. Não se criou snapshot ou tag
+de retenção para a instalação efetiva, nem se alterou ou reiniciou seu runtime.
+Falta modelar e provar a captura completa desses artefatos sem presumir que
+settings/executável configurados correspondem aos efetivos, e então produzir
+build canônico de uma revisão final limpa. P6.1 e C11 permanecem abertos.
 
 | Data | Evento |
 | --- | --- |

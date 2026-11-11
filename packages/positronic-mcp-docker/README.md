@@ -299,3 +299,28 @@ legados em paralelo com os novos nem apagar locks por timeout/PID OCI. Um
 rollback para código v1 exige drenar primeiro os runs v2. Veja a ADR 0046 e o
 plano de acesso Docker para os critérios e evidências, sem inferir que esta
 configuração já está instalada no deployment operacional.
+
+### Deployment release inventory (P6.1)
+
+The host controller configuration requires `schemaVersion: 2`. `restoreTargets`
+is a map of stable artifact IDs to distinct absolute host paths; `compose.json`
+must identify `composeFile`. `units` lists services in startup order, each with
+`name`, `fragment` (artifact ID), `dropIns`, `executables` and `configuration`
+(artifact ID arrays). Every configured file must belong to this inventory.
+The systemd fragment, complete drop-in list, command/environment references and
+unit ordering are checked against the loaded configuration. `configurationRoots`
+can declare directories passed to a helper for configuration files in that
+exact directory. External credential references use `externalFiles`; their
+metadata is observed without copying credential contents.
+
+`update-previous-main.ts` captures the previous release using these host paths,
+the effective systemd/Compose fingerprint and immutable image identity. Snapshot
+v2 stores hashes, permissions, owner and authorized destinations, and verifies
+inputs again before returning their identity. A source/configuration change or
+unlisted owner-controlled file blocks acceptance. Snapshot v1 requires explicit
+recapture and is never rewritten. Restore verifies the entire inventory before
+writing, stops services in reverse order, restores files and restarts executor
+before agent. Failure during a partial restore leaves services stopped; the
+controller keeps its barrier and requires manual reconciliation. Extra drop-ins
+are refused rather than removed. P6 fixtures use temporary services only;
+permanent installation belongs to P7.
