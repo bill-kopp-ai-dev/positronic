@@ -25,13 +25,17 @@ export function compose(
   switcher: UpdateHostCompose.Switch,
   lifecycle: UpdateHostSystemd.Restore,
   observer: Pick<UpdateController.Driver, "preflight" | "observe" | "healthy">,
+  checkInventory?: (request: Parameters<UpdateController.Driver["restore"]>[0]) => Promise<void>,
 ) {
   if (switcher.lifecycle !== lifecycle || !switcher.uses(preflight, layout) || targets["compose.json"] !== layout.file)
     throw new Error("switch and restore host configuration mismatch")
   return bind(barrierDirectory, preflight, layout, targets, {
     preflight: (request) => observer.preflight(request),
     switchRelease: (request) => switcher.switchRelease(request),
-    restore: (request, restoreFiles) => lifecycle.restore(request, restoreFiles),
+    restore: async (request, restoreFiles) => {
+      await checkInventory?.(request)
+      await lifecycle.restore(request, restoreFiles)
+    },
     observe: (request) => observer.observe(request),
     healthy: (request, release) => observer.healthy(request, release),
   })

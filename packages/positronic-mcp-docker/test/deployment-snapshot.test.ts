@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { chmod, chown, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DeploymentRelease } from "../src/deployment-release"
@@ -43,6 +43,8 @@ test("private previous-release snapshot verifies every retained artifact and det
       ),
     )
     await chmod(sources["host-executable"], 0o700)
+    const group = process.getgroups!().find((value) => value !== process.getgid!()) ?? process.getgid!()
+    await chown(sources["host-executable"], process.getuid!(), group)
     await writeFile(join(source, "executor.unit"), "executor unit")
     await writeFile(join(source, "executor-dropin.conf"), "executor drop-in")
     const inventory = {
@@ -97,6 +99,7 @@ test("private previous-release snapshot verifies every retained artifact and det
     await DeploymentSnapshot.restore(snapshot, identity, targets)
     expect(await readFile(targets["compose.json"], "utf8")).toBe("compose.json")
     expect((await Bun.file(targets["host-executable"]).stat()).mode & 0o777).toBe(0o700)
+    expect((await Bun.file(targets["host-executable"]).stat()).gid).toBe(group)
     expect(await readFile(targets["executor-dropin.conf"], "utf8")).toBe("executor drop-in")
     await writeFile(targets["compose.json"], "candidate")
     await rm(targets["service.unit"])

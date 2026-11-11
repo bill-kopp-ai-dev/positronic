@@ -376,7 +376,7 @@ deve disparar outro efeito: manter a barreira e exigir recuperação manual.
 ### 5.5. Release e artefatos
 
 O schema inicial no código transporta apenas identidades; paths são resolvidos
-pela configuração host-owned. Shape atual, ainda a congelar em P6.0:
+pela configuração host-owned. Shape consolidado em P6.0:
 
 ```ts
 Request = {
@@ -397,9 +397,8 @@ Request = {
 
 O digest e o claim assinado da autorização aceita são metadados do ledger, não
 campos do request. A bridge parcial valida claims separados para status e
-reconciliação e vincula sessão, pedido, alvo e payload. Falta definir e
-conectar a resolução host-owned dos digests para manifests, build record,
-imagem e configuração anteriores, verificação de integridade e retenção
+reconciliação e vincula sessão, pedido, alvo e payload. P6.1 conecta a resolução host-owned desses digests ao manifesto/build record,
+à imagem observada e ao snapshot v2 com inventário completo e retenção
 restaurável. O status registra transições e `updatedAt` para pedidos novos;
 registros antigos sem histórico não têm horários inventados. Observações ainda
 precisam ser persistidas e integradas ao driver.
@@ -679,7 +678,7 @@ restauração em fixture, commit da revisão final e build limpo isolado. Essa
 instrução não autoriza publicação Git nem instalação/corte do deployment.
 
 Snapshot e configuração host agora têm versão 2. O mapa de artefatos contém
-IDs estáveis, destinos host-owned, hashes, modos e owner; units enumeram
+IDs estáveis, destinos host-owned, hashes, modos Unix e UID/GID restauráveis; units enumeram
 fragmentos, drop-ins, executáveis/configuração e ordem de inicialização. O
 systemd é consultado para todos os hooks Exec, Environment/EnvironmentFiles,
 dependências e necessidade de reload; Compose é resolvido pelo CLI. Arquivos
@@ -721,6 +720,18 @@ A inspeção não criou snapshot/tag da instalação, não mudou files/units nem
 reiniciou serviços. A barreira e o novo controller serão provisionados somente
 na fase de implantação; a comprovação de P6.1 é do mecanismo e do inventário,
 não uma alegação de deployment real P7.
+
+**Revisão final de permissões — 2026-11-11:** o snapshot também preserva GID
+por arquivo e a restauração aplica UID/GID antes do chmod. O inventário de
+units e papéis dos arquivos fica embutido no snapshot e deve coincidir com a
+configuração host inclusive antes da restauração; origens com grupos
+que o processo não pode restaurar ou com bits especiais são recusadas. O teste
+com grupo suplementar passou (1 teste, 23 asserções), mantendo o owner e o modo
+original. A fixture integrada passou novamente com o inventário embutido e
+UID/GID (1 teste, 20 asserções); a espera da barreira usa estado publicado,
+com timeout, em vez de uma pausa fixa. O build limpo de `09fcba0583d8`, em
+`/tmp/positronic-p61-final-20261111-01`, concluiu antes desta correção e é
+intermediário; a candidata final será construída da revisão com UID/GID.
 
 **Continuação P6.1 — 2026-11-11:** build canônico iniciado com checkout limpo
 do commit `2f9d34d57f4f092ef66b688617b1526909aef4f3`, em
@@ -812,7 +823,7 @@ e árvore `c655a1f910a67c295721fc44c589da64c8d1405f9c137fa72b4f0f6bcae92fa7`.
 com alterações não commitadas, não uma release aceita ou instalada; esta
 atualização documental do próprio plano ocorreu depois da captura da árvore.
 
-**Próximo passo:** fechar os contratos pendentes de P6.0 e, na ordem de
+**Próximo passo histórico (superado pelos registros posteriores):** fechar os contratos pendentes de P6.0 e, na ordem de
 dependências, implementar os incrementos com as provas aplicáveis. Não
 instalar units nem alterar o deployment real em P6.
 

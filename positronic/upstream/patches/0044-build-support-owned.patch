@@ -971,10 +971,10 @@ index 0000000000000000000000000000000000000000..352fdaa08c5f69a9f4f8e3c8468a2586
 +postMessage(JSON.stringify({ type: "rpc.event", event: "ready", data: null }))
 diff --git c/packages/opencode/test/host-deployment-session-rollback.test.ts i/packages/opencode/test/host-deployment-session-rollback.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1497aa3c601f080996d1efe9f2b67c16e51fbb6f
+index 0000000000000000000000000000000000000000..0df521d945dd71fcccc31d8acbcd0a0430f9ce32
 --- /dev/null
 +++ i/packages/opencode/test/host-deployment-session-rollback.test.ts
-@@ -0,0 +1,372 @@
+@@ -0,0 +1,381 @@
 +import { expect, test } from "bun:test"
 +import { generateKeyPairSync } from "node:crypto"
 +import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -1221,6 +1221,9 @@ index 0000000000000000000000000000000000000000..1497aa3c601f080996d1efe9f2b67c16
 +      )
 +      expect(await readFile(settings, "utf8")).toBe("previous settings\n")
 +      const previous = await (await UpdateHostRuntime.create(controllerConfigPath)).resolvePrevious()
++      expect((await DeploymentSnapshot.verify(snapshot, previous)).hostInventory).toMatchObject({
++        units: hostConfig.units,
++      })
 +      await interruptionBarrier.release(interruptedRequest.id)
 +      let running = await layout.observe(["agent"])
 +      for (
@@ -1265,7 +1268,13 @@ index 0000000000000000000000000000000000000000..1497aa3c601f080996d1efe9f2b67c16
 +      )
 +      requesterLease = await new UpdateBarrier.Barrier(barrier).admit()
 +      expect(await Effect.runPromise(runtime.deploymentSubmit(actor, input))).toMatchObject({ requestId })
-+      await Bun.sleep(500)
++      const barrierDeadline = Date.now() + 30_000
++      while (!(await new UpdateBarrier.Barrier(barrier).isClosed()) && Date.now() < barrierDeadline) {
++        const entry = await new UpdateLedger.Store(ledger).status(requestId)
++        if (entry && ["cancelled", "needs-manual-recovery"].includes(entry.state))
++          throw new Error(`controller stopped before barrier admission: ${JSON.stringify(entry)}`)
++        await Bun.sleep(50)
++      }
 +      expect(await readFile(composeFile, "utf8")).toContain(previousImage)
 +      expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(true)
 +      await requesterLease.close()

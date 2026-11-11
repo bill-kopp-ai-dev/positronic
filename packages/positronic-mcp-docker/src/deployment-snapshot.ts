@@ -13,9 +13,11 @@ const RecordSchema = Schema.Struct({
   imageId: DeploymentSchema.Digest,
   files: Schema.Record(Name, DeploymentSchema.Digest),
   modes: Schema.Record(Name, Schema.Number),
+  groups: Schema.Record(Name, Schema.Number),
   destinations: Schema.Record(Name, Schema.String),
   owner: Schema.Number,
   effectiveConfig: Schema.optional(DeploymentSchema.Digest),
+  hostInventory: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 })
 
 function validateSources(sources: Readonly<Record<string, string | undefined>>) {
@@ -55,6 +57,7 @@ export async function capture(
   directory: string,
   sources: Readonly<Record<string, string | undefined>>,
   effectiveConfig?: string,
+  hostInventory?: Readonly<Record<string, unknown>>,
 ) {
   const names = validateSources(sources)
   await privateDirectory(directory)
@@ -63,9 +66,15 @@ export async function capture(
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
     try {
       const info = await file.stat()
-      if (!info.isFile() || info.uid !== process.getuid!() || info.nlink !== 1 || info.mode & 0o022)
+      if (
+        !info.isFile() ||
+        info.uid !== process.getuid!() ||
+        info.nlink !== 1 ||
+        info.mode & 0o7022 ||
+        ![process.getgid!(), ...process.getgroups!()].includes(info.gid)
+      )
         throw new Error("snapshot source must be an owner-controlled regular file")
-      return { bytes: await file.readFile(), mode: info.mode & 0o777 }
+      return { bytes: await file.readFile(), mode: info.mode & 0o777, group: info.gid }
     } finally {
       await file.close()
     }
@@ -78,6 +87,7 @@ export async function capture(
         return {
           bytes: Buffer.from(JSON.stringify(DeploymentRelease.manifestFromBuildRecord(build.bytes)) + "\n"),
           mode: 0o600,
+          group: process.getgid!(),
         }
       }
       return readSource(sources[name]!)
@@ -104,8 +114,10 @@ export async function capture(
     imageId: candidate.imageId,
     files,
     modes,
+    groups: Object.fromEntries(names.map((name, index) => [name, inputs[index]!.group])),
     owner: process.getuid!(),
     ...(effectiveConfig ? { effectiveConfig } : {}),
+    ...(hostInventory ? { hostInventory } : {}),
     destinations: Object.fromEntries(
       Object.entries(sources).filter(
         ([name, path]) => name !== "release.json" && name !== "build-record.json" && path !== undefined,
@@ -153,6 +165,8 @@ export async function verify(directory: string, expected: DeploymentSchema.Previ
     !fileNames.includes("build-record.json") ||
     Object.values(record.modes).some((mode) => !Number.isInteger(mode) || mode < 0 || mode > 0o777) ||
     JSON.stringify(Object.keys(record.modes).sort()) !== JSON.stringify(fileNames) ||
+    JSON.stringify(Object.keys(record.groups).sort()) !== JSON.stringify(fileNames) ||
+    Object.values(record.groups).some((group) => !Number.isInteger(group) || group < 0) ||
     JSON.stringify(names) !== JSON.stringify(fileNames)
   )
     throw new Error("snapshot inventory mismatch")
@@ -166,8 +180,10 @@ export async function verify(directory: string, expected: DeploymentSchema.Previ
     imageId: record.imageId,
     files: record.files,
     modes: record.modes,
+    groups: record.groups,
     destinations: record.destinations,
     effectiveConfig: record.effectiveConfig,
+    hostInventory: record.hostInventory,
   }
 }
 
@@ -186,6 +202,7 @@ export async function checkSources(
       info.uid !== process.getuid!() ||
       info.nlink !== 1 ||
       (info.mode & 0o777) !== snapshot.modes[name] ||
+      info.gid !== snapshot.groups[name] ||
       DeploymentRelease.digest(await regular(path)) !== snapshot.files[name]
     )
       throw new Error("snapshot source changed during capture")
@@ -219,7 +236,7 @@ export async function restore(
       if (!Number.isInteger(mode) || mode < 0 || mode > 0o777) throw new Error("invalid snapshot mode")
       const info = await lstat(targets[name])
       if (!info.isFile() || info.uid !== process.getuid!() || info.nlink !== 1) throw new Error("unsafe restore target")
-      return { name, bytes, mode }
+      return { name, bytes, mode, group: snapshot.groups[name] }
     }),
   )
   const staged: string[] = []
@@ -235,6 +252,7 @@ export async function restore(
       staged.push(temporary)
       try {
         await file.writeFile(item.bytes)
+        await file.chown(process.getuid!(), item.group)
         await file.chmod(item.mode)
         await file.sync()
       } finally {

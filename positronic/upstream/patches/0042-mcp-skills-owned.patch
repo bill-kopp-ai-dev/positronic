@@ -4570,10 +4570,10 @@ index 0000000000000000000000000000000000000000..c7edbc1dd549863c268209782bb3f554
 +export type Status = typeof Status.Type
 diff --git c/packages/positronic-mcp-docker/src/deployment-snapshot.ts i/packages/positronic-mcp-docker/src/deployment-snapshot.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..301f6514d37661df33568f9c2f14ce2c04c9b1bf
+index 0000000000000000000000000000000000000000..f88e79dc456769648fca5757fb268129ad58ecab
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/deployment-snapshot.ts
-@@ -0,0 +1,267 @@
+@@ -0,0 +1,285 @@
 +export * as DeploymentSnapshot from "./deployment-snapshot"
 +
 +import { constants } from "node:fs"
@@ -4589,9 +4589,11 @@ index 0000000000000000000000000000000000000000..301f6514d37661df33568f9c2f14ce2c
 +  imageId: DeploymentSchema.Digest,
 +  files: Schema.Record(Name, DeploymentSchema.Digest),
 +  modes: Schema.Record(Name, Schema.Number),
++  groups: Schema.Record(Name, Schema.Number),
 +  destinations: Schema.Record(Name, Schema.String),
 +  owner: Schema.Number,
 +  effectiveConfig: Schema.optional(DeploymentSchema.Digest),
++  hostInventory: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 +})
 +
 +function validateSources(sources: Readonly<Record<string, string | undefined>>) {
@@ -4631,6 +4633,7 @@ index 0000000000000000000000000000000000000000..301f6514d37661df33568f9c2f14ce2c
 +  directory: string,
 +  sources: Readonly<Record<string, string | undefined>>,
 +  effectiveConfig?: string,
++  hostInventory?: Readonly<Record<string, unknown>>,
 +) {
 +  const names = validateSources(sources)
 +  await privateDirectory(directory)
@@ -4639,9 +4642,15 @@ index 0000000000000000000000000000000000000000..301f6514d37661df33568f9c2f14ce2c
 +    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
 +    try {
 +      const info = await file.stat()
-+      if (!info.isFile() || info.uid !== process.getuid!() || info.nlink !== 1 || info.mode & 0o022)
++      if (
++        !info.isFile() ||
++        info.uid !== process.getuid!() ||
++        info.nlink !== 1 ||
++        info.mode & 0o7022 ||
++        ![process.getgid!(), ...process.getgroups!()].includes(info.gid)
++      )
 +        throw new Error("snapshot source must be an owner-controlled regular file")
-+      return { bytes: await file.readFile(), mode: info.mode & 0o777 }
++      return { bytes: await file.readFile(), mode: info.mode & 0o777, group: info.gid }
 +    } finally {
 +      await file.close()
 +    }
@@ -4654,6 +4663,7 @@ index 0000000000000000000000000000000000000000..301f6514d37661df33568f9c2f14ce2c
 +        return {
 +          bytes: Buffer.from(JSON.stringify(DeploymentRelease.manifestFromBuildRecord(build.bytes)) + "\n"),
 +          mode: 0o600,
++          group: process.getgid!(),
 +        }
 +      }
 +      return readSource(sources[name]!)
@@ -4680,8 +4690,10 @@ index 0000000000000000000000000000000000000000..301f6514d37661df33568f9c2f14ce2c
 +    imageId: candidate.imageId,
 +    files,
 +    modes,
++    groups: Object.fromEntries(names.map((name, index) => [name, inputs[index]!.group])),
 +    owner: process.getuid!(),
 +    ...(effectiveConfig ? { effectiveConfig } : {}),
++    ...(hostInventory ? { hostInventory } : {}),
 +    destinations: Object.fromEntries(
 +      Object.entries(sources).filter(
 +        ([name, path]) => name !== "release.json" && name !== "build-record.json" && path !== undefined,
@@ -4729,6 +4741,8 @@ index 0000000000000000000000000000000000000000..301f6514d37661df33568f9c2f14ce2c
 +    !fileNames.includes("build-record.json") ||
 +    Object.values(record.modes).some((mode) => !Number.isInteger(mode) || mode < 0 || mode > 0o777) ||
 +    JSON.stringify(Object.keys(record.modes).sort()) !== JSON.stringify(fileNames) ||
++    JSON.stringify(Object.keys(record.groups).sort()) !== JSON.stringify(fileNames) ||
++    Object.values(record.groups).some((group) => !Number.isInteger(group) || group < 0) ||
 +    JSON.stringify(names) !== JSON.stringify(fileNames)
 +  )
 +    throw new Error("snapshot inventory mismatch")
@@ -4742,8 +4756,10 @@ index 0000000000000000000000000000000000000000..301f6514d37661df33568f9c2f14ce2c
 +    imageId: record.imageId,
 +    files: record.files,
 +    modes: record.modes,
++    groups: record.groups,
 +    destinations: record.destinations,
 +    effectiveConfig: record.effectiveConfig,
++    hostInventory: record.hostInventory,
 +  }
 +}
 +
@@ -4762,6 +4778,7 @@ index 0000000000000000000000000000000000000000..301f6514d37661df33568f9c2f14ce2c
 +      info.uid !== process.getuid!() ||
 +      info.nlink !== 1 ||
 +      (info.mode & 0o777) !== snapshot.modes[name] ||
++      info.gid !== snapshot.groups[name] ||
 +      DeploymentRelease.digest(await regular(path)) !== snapshot.files[name]
 +    )
 +      throw new Error("snapshot source changed during capture")
@@ -4795,7 +4812,7 @@ index 0000000000000000000000000000000000000000..301f6514d37661df33568f9c2f14ce2c
 +      if (!Number.isInteger(mode) || mode < 0 || mode > 0o777) throw new Error("invalid snapshot mode")
 +      const info = await lstat(targets[name])
 +      if (!info.isFile() || info.uid !== process.getuid!() || info.nlink !== 1) throw new Error("unsafe restore target")
-+      return { name, bytes, mode }
++      return { name, bytes, mode, group: snapshot.groups[name] }
 +    }),
 +  )
 +  const staged: string[] = []
@@ -4811,6 +4828,7 @@ index 0000000000000000000000000000000000000000..301f6514d37661df33568f9c2f14ce2c
 +      staged.push(temporary)
 +      try {
 +        await file.writeFile(item.bytes)
++        await file.chown(process.getuid!(), item.group)
 +        await file.chmod(item.mode)
 +        await file.sync()
 +      } finally {
@@ -11020,10 +11038,10 @@ index 0000000000000000000000000000000000000000..1058991f4d9961306132d8e0be403d12
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-driver.ts i/packages/positronic-mcp-docker/src/update-host-driver.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6bd491d964695fa663d0f06c52a4155863cc8f06
+index 0000000000000000000000000000000000000000..9be7c13a11e1e43e2b21f2a2145cfe54d0822d5d
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-driver.ts
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,82 @@
 +export * as UpdateHostDriver from "./update-host-driver"
 +
 +import type { UpdateController } from "./update-controller"
@@ -11051,13 +11069,17 @@ index 0000000000000000000000000000000000000000..6bd491d964695fa663d0f06c52a41558
 +  switcher: UpdateHostCompose.Switch,
 +  lifecycle: UpdateHostSystemd.Restore,
 +  observer: Pick<UpdateController.Driver, "preflight" | "observe" | "healthy">,
++  checkInventory?: (request: Parameters<UpdateController.Driver["restore"]>[0]) => Promise<void>,
 +) {
 +  if (switcher.lifecycle !== lifecycle || !switcher.uses(preflight, layout) || targets["compose.json"] !== layout.file)
 +    throw new Error("switch and restore host configuration mismatch")
 +  return bind(barrierDirectory, preflight, layout, targets, {
 +    preflight: (request) => observer.preflight(request),
 +    switchRelease: (request) => switcher.switchRelease(request),
-+    restore: (request, restoreFiles) => lifecycle.restore(request, restoreFiles),
++    restore: async (request, restoreFiles) => {
++      await checkInventory?.(request)
++      await lifecycle.restore(request, restoreFiles)
++    },
 +    observe: (request) => observer.observe(request),
 +    healthy: (request, release) => observer.healthy(request, release),
 +  })
@@ -11376,10 +11398,10 @@ index 0000000000000000000000000000000000000000..c9a178bd6e5ad2359a4e8c75ee12c69c
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-previous.ts i/packages/positronic-mcp-docker/src/update-host-previous.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b9e0f295224c859550f361c810b6dc0dd86929d5
+index 0000000000000000000000000000000000000000..b0b2da86c42c2b00309c6b06e792ed606fc2761e
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-previous.ts
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,63 @@
 +export * as UpdateHostPrevious from "./update-host-previous"
 +
 +import { DeploymentSnapshot } from "./deployment-snapshot"
@@ -11394,10 +11416,16 @@ index 0000000000000000000000000000000000000000..b9e0f295224c859550f361c810b6dc0d
 +  releaseServices: readonly string[],
 +  sources: Parameters<typeof DeploymentSnapshot.capture>[1],
 +  observeConfig?: () => Promise<string>,
++  hostInventory?: Readonly<Record<string, unknown>>,
 +) {
 +  await layout.check()
 +  const effectiveConfig = await observeConfig?.()
-+  const previous = await DeploymentSnapshot.capture(preflight.snapshotDirectory, sources, effectiveConfig)
++  const previous = await DeploymentSnapshot.capture(
++    preflight.snapshotDirectory,
++    sources,
++    effectiveConfig,
++    hostInventory,
++  )
 +  const verified = await DeploymentSnapshot.verify(preflight.snapshotDirectory, previous)
 +  const deadline = Date.now() + 120_000
 +  while (Date.now() < deadline) {
@@ -11439,10 +11467,10 @@ index 0000000000000000000000000000000000000000..b9e0f295224c859550f361c810b6dc0d
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-runtime.ts i/packages/positronic-mcp-docker/src/update-host-runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9988e6e66a1e1f065477779a4a7af51e1cceeb4c
+index 0000000000000000000000000000000000000000..6fbfd6d6165dc78540edb34f39c3ae32246cb338
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-runtime.ts
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,211 @@
 +export * as UpdateHostRuntime from "./update-host-runtime"
 +
 +import { constants } from "node:fs"
@@ -11549,7 +11577,8 @@ index 0000000000000000000000000000000000000000..9988e6e66a1e1f065477779a4a7af51e
 +  ])
 +  if (
 +    ids.some((id) => !config.restoreTargets[id]) ||
-+    Object.keys(config.restoreTargets).some((id) => id !== "compose.json" && !ids.includes(id))
++    !ids.includes("compose.json") ||
++    Object.keys(config.restoreTargets).some((id) => !ids.includes(id))
 +  )
 +    throw new Error("unbound host artifact inventory")
 +  const preflight = new UpdateHostPreflight.Preflight({
@@ -11586,6 +11615,26 @@ index 0000000000000000000000000000000000000000..9988e6e66a1e1f065477779a4a7af51e
 +    layout,
 +    lifecycle,
 +  })
++  const hostInventory = {
++    units: config.units,
++    files: config.restoreTargets,
++    externalFiles: config.externalFiles ?? [],
++    services: config.services,
++    releaseServices: config.releaseServices,
++    target: config.target,
++    targetUnit: config.targetUnit,
++    controllerUnit: config.controllerUnit,
++    composeFile: config.composeFile,
++    projectDirectory: config.projectDirectory,
++    barrierDirectory: config.barrierDirectory,
++    docker: config.docker,
++    socket: config.socket,
++  }
++  const checkInventory = async (request: Parameters<typeof DeploymentSnapshot.verify>[1]) => {
++    const snapshot = await DeploymentSnapshot.verify(config.snapshotDirectory, request)
++    if (JSON.stringify(snapshot.hostInventory) !== JSON.stringify(hostInventory))
++      throw new Error("host inventory changed after capture")
++  }
 +  const observeConfig = async () =>
 +    DeploymentRelease.digest(
 +      JSON.stringify({
@@ -11597,6 +11646,7 @@ index 0000000000000000000000000000000000000000..9988e6e66a1e1f065477779a4a7af51e
 +  const observer = {
 +    ...baseObserver,
 +    async preflight(request: Parameters<typeof baseObserver.preflight>[0]) {
++      await checkInventory(request.previous)
 +      const snapshot = await DeploymentSnapshot.verify(config.snapshotDirectory, request.previous)
 +      if (snapshot.effectiveConfig !== (await observeConfig()))
 +        throw new Error("effective deployment changed after capture")
@@ -11611,6 +11661,7 @@ index 0000000000000000000000000000000000000000..9988e6e66a1e1f065477779a4a7af51e
 +    switcher,
 +    lifecycle,
 +    observer,
++    (request) => checkInventory(request.previous),
 +  )
 +  const controller = await UpdateControllerRunner.create(config.ledgerDirectory, config.publicKeyPath, driver)
 +  return {
@@ -11618,8 +11669,16 @@ index 0000000000000000000000000000000000000000..9988e6e66a1e1f065477779a4a7af51e
 +    async resolvePrevious() {
 +      if (!config.previousSources) throw new Error("host previous artifact sources are not configured")
 +      const sources = { ...config.previousSources, ...config.restoreTargets }
-+      if (!Object.values(sources).every(isAbsolute)) throw new Error("previous artifact paths must be absolute")
-+      return UpdateHostPrevious.capture(preflight, layout, config.releaseServices, sources, observeConfig)
++      if (!Object.values(sources).every((path) => path === undefined || isAbsolute(path)))
++        throw new Error("previous artifact paths must be absolute")
++      return UpdateHostPrevious.capture(
++        preflight,
++        layout,
++        config.releaseServices,
++        sources,
++        observeConfig,
++        hostInventory,
++      )
 +    },
 +  }
 +}
@@ -13897,12 +13956,12 @@ index 0000000000000000000000000000000000000000..056db56b4cd6f54f15f769d0718b0706
 +})
 diff --git c/packages/positronic-mcp-docker/test/deployment-snapshot.test.ts i/packages/positronic-mcp-docker/test/deployment-snapshot.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ae92051f523a8bfc1daaa76927633db4ef3f7fb6
+index 0000000000000000000000000000000000000000..5af47f3b0c038a82b4dfb470d9d4170c39d0cdc0
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/deployment-snapshot.test.ts
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,135 @@
 +import { expect, test } from "bun:test"
-+import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
++import { chmod, chown, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
 +import { DeploymentRelease } from "../src/deployment-release"
@@ -13946,6 +14005,8 @@ index 0000000000000000000000000000000000000000..ae92051f523a8bfc1daaa76927633db4
 +      ),
 +    )
 +    await chmod(sources["host-executable"], 0o700)
++    const group = process.getgroups!().find((value) => value !== process.getgid!()) ?? process.getgid!()
++    await chown(sources["host-executable"], process.getuid!(), group)
 +    await writeFile(join(source, "executor.unit"), "executor unit")
 +    await writeFile(join(source, "executor-dropin.conf"), "executor drop-in")
 +    const inventory = {
@@ -14000,6 +14061,7 @@ index 0000000000000000000000000000000000000000..ae92051f523a8bfc1daaa76927633db4
 +    await DeploymentSnapshot.restore(snapshot, identity, targets)
 +    expect(await readFile(targets["compose.json"], "utf8")).toBe("compose.json")
 +    expect((await Bun.file(targets["host-executable"]).stat()).mode & 0o777).toBe(0o700)
++    expect((await Bun.file(targets["host-executable"]).stat()).gid).toBe(group)
 +    expect(await readFile(targets["executor-dropin.conf"], "utf8")).toBe("executor drop-in")
 +    await writeFile(targets["compose.json"], "candidate")
 +    await rm(targets["service.unit"])

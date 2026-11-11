@@ -217,7 +217,9 @@ units, troca imagens nem modifica o deployment real.
 ### Inventário de release e configuração (P6.1)
 
 O snapshot v2 identifica cada artefato por ID estável, digest, destino absoluto
-host-owned, modo e owner. O manifesto enumera todas as units afetadas, seus
+host-owned, modo Unix, UID e GID restauráveis. O inventário de units e seus
+papéis fica embutido no snapshot e é conferido também antes da restauração.
+O manifesto enumera todas as units afetadas, seus
 fragmentos/drop-ins, executáveis e arquivos de configuração. Não recebe paths
 do pedido de sessão. O runtime exige configuração host v2 e vincula cada
 arquivo ao inventário; um Compose divergente, destino duplicado, arquivo

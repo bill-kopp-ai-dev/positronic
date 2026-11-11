@@ -511,10 +511,10 @@ index 0000000000000000000000000000000000000000..e0b994db164f4b6a1b84881a2ecb3c48
 +isolated temporary HOME; enabling production remains an operator action.
 diff --git c/packages/positronic-mcp-docker/README.md i/packages/positronic-mcp-docker/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..f57fdc833606e81ad4a5876b732b9adc18d84ad2
+index 0000000000000000000000000000000000000000..292bf2211187a3d7f0fb186ab278a17b279d10df
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/README.md
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,327 @@
 +# @positronic/mcp-docker
 +
 +Docker MCP integration for alternative-positronic. Positronic manages local
@@ -832,7 +832,8 @@ index 0000000000000000000000000000000000000000..f57fdc833606e81ad4a5876b732b9adc
 +
 +`update-previous-main.ts` captures the previous release using these host paths,
 +the effective systemd/Compose fingerprint and immutable image identity. Snapshot
-+v2 stores hashes, permissions, owner and authorized destinations, and verifies
++v2 embeds the host unit/file inventory, stores hashes, Unix modes, UID/GID and
++authorized destinations, and verifies
 +inputs again before returning their identity. A source/configuration change or
 +unlisted owner-controlled file blocks acceptance. Snapshot v1 requires explicit
 +recapture and is never rewritten. Restore verifies the entire inventory before

@@ -104,7 +104,8 @@ export async function create(configPath: string) {
   ])
   if (
     ids.some((id) => !config.restoreTargets[id]) ||
-    Object.keys(config.restoreTargets).some((id) => id !== "compose.json" && !ids.includes(id))
+    !ids.includes("compose.json") ||
+    Object.keys(config.restoreTargets).some((id) => !ids.includes(id))
   )
     throw new Error("unbound host artifact inventory")
   const preflight = new UpdateHostPreflight.Preflight({
@@ -141,6 +142,26 @@ export async function create(configPath: string) {
     layout,
     lifecycle,
   })
+  const hostInventory = {
+    units: config.units,
+    files: config.restoreTargets,
+    externalFiles: config.externalFiles ?? [],
+    services: config.services,
+    releaseServices: config.releaseServices,
+    target: config.target,
+    targetUnit: config.targetUnit,
+    controllerUnit: config.controllerUnit,
+    composeFile: config.composeFile,
+    projectDirectory: config.projectDirectory,
+    barrierDirectory: config.barrierDirectory,
+    docker: config.docker,
+    socket: config.socket,
+  }
+  const checkInventory = async (request: Parameters<typeof DeploymentSnapshot.verify>[1]) => {
+    const snapshot = await DeploymentSnapshot.verify(config.snapshotDirectory, request)
+    if (JSON.stringify(snapshot.hostInventory) !== JSON.stringify(hostInventory))
+      throw new Error("host inventory changed after capture")
+  }
   const observeConfig = async () =>
     DeploymentRelease.digest(
       JSON.stringify({
@@ -152,6 +173,7 @@ export async function create(configPath: string) {
   const observer = {
     ...baseObserver,
     async preflight(request: Parameters<typeof baseObserver.preflight>[0]) {
+      await checkInventory(request.previous)
       const snapshot = await DeploymentSnapshot.verify(config.snapshotDirectory, request.previous)
       if (snapshot.effectiveConfig !== (await observeConfig()))
         throw new Error("effective deployment changed after capture")
@@ -166,6 +188,7 @@ export async function create(configPath: string) {
     switcher,
     lifecycle,
     observer,
+    (request) => checkInventory(request.previous),
   )
   const controller = await UpdateControllerRunner.create(config.ledgerDirectory, config.publicKeyPath, driver)
   return {
@@ -173,8 +196,16 @@ export async function create(configPath: string) {
     async resolvePrevious() {
       if (!config.previousSources) throw new Error("host previous artifact sources are not configured")
       const sources = { ...config.previousSources, ...config.restoreTargets }
-      if (!Object.values(sources).every(isAbsolute)) throw new Error("previous artifact paths must be absolute")
-      return UpdateHostPrevious.capture(preflight, layout, config.releaseServices, sources, observeConfig)
+      if (!Object.values(sources).every((path) => path === undefined || isAbsolute(path)))
+        throw new Error("previous artifact paths must be absolute")
+      return UpdateHostPrevious.capture(
+        preflight,
+        layout,
+        config.releaseServices,
+        sources,
+        observeConfig,
+        hostInventory,
+      )
     },
   }
 }

@@ -12,10 +12,16 @@ export async function capture(
   releaseServices: readonly string[],
   sources: Parameters<typeof DeploymentSnapshot.capture>[1],
   observeConfig?: () => Promise<string>,
+  hostInventory?: Readonly<Record<string, unknown>>,
 ) {
   await layout.check()
   const effectiveConfig = await observeConfig?.()
-  const previous = await DeploymentSnapshot.capture(preflight.snapshotDirectory, sources, effectiveConfig)
+  const previous = await DeploymentSnapshot.capture(
+    preflight.snapshotDirectory,
+    sources,
+    effectiveConfig,
+    hostInventory,
+  )
   const verified = await DeploymentSnapshot.verify(preflight.snapshotDirectory, previous)
   const deadline = Date.now() + 120_000
   while (Date.now() < deadline) {

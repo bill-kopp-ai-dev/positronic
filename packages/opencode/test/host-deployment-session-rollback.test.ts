@@ -244,6 +244,9 @@ test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1" || process.env.PO
       )
       expect(await readFile(settings, "utf8")).toBe("previous settings\n")
       const previous = await (await UpdateHostRuntime.create(controllerConfigPath)).resolvePrevious()
+      expect((await DeploymentSnapshot.verify(snapshot, previous)).hostInventory).toMatchObject({
+        units: hostConfig.units,
+      })
       await interruptionBarrier.release(interruptedRequest.id)
       let running = await layout.observe(["agent"])
       for (
@@ -288,7 +291,13 @@ test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1" || process.env.PO
       )
       requesterLease = await new UpdateBarrier.Barrier(barrier).admit()
       expect(await Effect.runPromise(runtime.deploymentSubmit(actor, input))).toMatchObject({ requestId })
-      await Bun.sleep(500)
+      const barrierDeadline = Date.now() + 30_000
+      while (!(await new UpdateBarrier.Barrier(barrier).isClosed()) && Date.now() < barrierDeadline) {
+        const entry = await new UpdateLedger.Store(ledger).status(requestId)
+        if (entry && ["cancelled", "needs-manual-recovery"].includes(entry.state))
+          throw new Error(`controller stopped before barrier admission: ${JSON.stringify(entry)}`)
+        await Bun.sleep(50)
+      }
       expect(await readFile(composeFile, "utf8")).toContain(previousImage)
       expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(true)
       await requesterLease.close()

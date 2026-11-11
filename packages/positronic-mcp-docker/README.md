@@ -315,7 +315,8 @@ metadata is observed without copying credential contents.
 
 `update-previous-main.ts` captures the previous release using these host paths,
 the effective systemd/Compose fingerprint and immutable image identity. Snapshot
-v2 stores hashes, permissions, owner and authorized destinations, and verifies
+v2 embeds the host unit/file inventory, stores hashes, Unix modes, UID/GID and
+authorized destinations, and verifies
 inputs again before returning their identity. A source/configuration change or
 unlisted owner-controlled file blocks acceptance. Snapshot v1 requires explicit
 recapture and is never rewritten. Restore verifies the entire inventory before
