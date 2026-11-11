@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { generateKeyPairSync } from "node:crypto"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { connect } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -13,6 +13,8 @@ test("deployment bridge requires scoped signatures and durably reconciles the sa
   const socket = join(directory, "executor.sock")
   const key = generateKeyPairSync("ed25519")
   const token = crypto.randomUUID()
+  const tokenFile = join(directory, "token")
+  await writeFile(tokenFile, token, { mode: 0o600 })
   let wakes = 0
   const executor = await startExecutor({
     socket, token, commands: [],
@@ -39,6 +41,13 @@ test("deployment bridge requires scoped signatures and durably reconciles the sa
   const reconcile = DeploymentAuthorization.issue(key.privateKey, "reconcile", context, context)
   try {
     expect(await call("deployment-submit", [request])).toEqual({ ok: false, code: "deployment-denied" })
+    const script = `import { RuntimeClient } from ${JSON.stringify(join(import.meta.dir, "../src/runtime-client.ts"))};
+      try { await RuntimeClient.deployment('submit', {}); } catch (error) { console.log(RuntimeClient.errorCode(error)); }`
+    const client = Bun.spawn([process.execPath, "-e", script], { env: { ...process.env,
+      POSITRONIC_MCP_EXECUTOR_SOCKET: socket, POSITRONIC_MCP_EXECUTOR_TOKEN_FILE: tokenFile }, stdout: "pipe", stderr: "pipe" })
+    const [exit, output] = await Promise.all([client.exited, new Response(client.stdout).text()])
+    expect(exit).toBe(0)
+    expect(output.trim()).toBe("deployment-denied")
     expect(await call("deployment-switch", [submit])).toEqual({ ok: false, code: "deployment-invalid-request" })
     expect(await call("deployment-submit", [submit])).toMatchObject({ ok: true, value: { requestId: request.id, state: "awaiting-barrier" } })
     expect(await call("deployment-submit", [submit])).toMatchObject({ ok: true, value: { requestId: request.id } })

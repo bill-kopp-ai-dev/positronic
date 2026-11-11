@@ -4,6 +4,7 @@ import { Schema } from "effect"
 import { VcsSchema } from "./vcs-schema"
 import { RuntimePolicySchema } from "./runtime-policy-schema"
 import { Diagnostics } from "./diagnostics"
+import { DeploymentSchema } from "./deployment-schema"
 
 export function enabled() {
   return !!process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
@@ -67,6 +68,7 @@ export async function request<T>(
               "engine-unavailable",
               ...VcsSchema.Codes,
               ...RuntimePolicySchema.Codes,
+              ...DeploymentSchema.Codes,
             ]),
           ),
         }),

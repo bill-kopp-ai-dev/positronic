@@ -21,10 +21,27 @@ export const Manifest = Schema.Struct({
 
 export type Manifest = typeof Manifest.Type
 
+const BuildRecord = Schema.Struct({
+  imageId: DeploymentSchema.Digest,
+  commit: Schema.String.check(Schema.isMinLength(1)),
+  sourceTree: Schema.String.check(Schema.isMinLength(1)),
+  arguments: Schema.Struct({ POSITRONIC_VERSION: Schema.String.check(Schema.isMinLength(1)) }),
+})
+
 export const digest = (data: Uint8Array | string) =>
   `sha256:${createHash("sha256").update(data).digest("hex")}`
 
 export const fileDigest = (path: string) => readFile(path).then((data) => digest(data))
+
+/** Historical builds have a record but may predate release.json. The host must
+ * still compare the resulting image identity with the Engine before use. */
+export function manifestFromBuildRecord(bytes: Uint8Array) {
+  const record = Schema.decodeUnknownSync(BuildRecord)(JSON.parse(Buffer.from(bytes).toString()))
+  return Schema.decodeUnknownSync(Manifest)({
+    schemaVersion: 1, version: record.arguments.POSITRONIC_VERSION, imageId: record.imageId,
+    buildRecord: digest(bytes), sourceCommit: record.commit, sourceTree: record.sourceTree,
+  })
+}
 
 /**
  * Identity of the candidate release, derived from the artifacts the canonical
@@ -58,7 +75,7 @@ export const read = async (directory: string) =>
   Schema.decodeUnknownPromise(Manifest)(JSON.parse(await readFile(join(directory, "release.json"), "utf8")))
 
 /** Validate the manifest against the exact canonical build record bytes before use. */
-export async function verifiedCandidate(directory: string) {
+export async function verifiedManifest(directory: string) {
   const readRegular = async (name: string) => {
     const file = await open(join(directory, name), constants.O_RDONLY | constants.O_NOFOLLOW)
     try {
@@ -70,18 +87,17 @@ export async function verifiedCandidate(directory: string) {
   }
   const manifest = Schema.decodeUnknownSync(Manifest)(JSON.parse((await readRegular("release.json")).toString()))
   const bytes = await readRegular("build-record.json")
-  const record = Schema.decodeUnknownSync(Schema.Struct({
-    imageId: DeploymentSchema.Digest,
-    commit: Schema.String,
-    sourceTree: Schema.String,
-    arguments: Schema.Struct({ POSITRONIC_VERSION: Schema.String }),
-  }))(JSON.parse(bytes.toString()))
+  const expected = manifestFromBuildRecord(bytes)
   if (
-    digest(bytes) !== manifest.buildRecord ||
-    record.imageId !== manifest.imageId ||
-    record.commit !== manifest.sourceCommit ||
-    record.sourceTree !== manifest.sourceTree ||
-    record.arguments.POSITRONIC_VERSION !== manifest.version
+    expected.buildRecord !== manifest.buildRecord ||
+    expected.imageId !== manifest.imageId ||
+    expected.sourceCommit !== manifest.sourceCommit ||
+    expected.sourceTree !== manifest.sourceTree ||
+    expected.version !== manifest.version
   ) throw new Error("deployment release artifact mismatch")
-  return candidate(manifest)
+  return manifest
+}
+
+export async function verifiedCandidate(directory: string) {
+  return candidate(await verifiedManifest(directory))
 }

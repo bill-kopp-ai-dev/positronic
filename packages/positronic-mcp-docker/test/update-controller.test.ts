@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { UpdateController } from "../src/update-controller"
 import { UpdateLedger } from "../src/update-ledger"
 import { UpdateBarrier } from "../src/update-barrier"
+import { UpdateHostBarrier } from "../src/update-host-barrier"
 import { DeploymentAuthorization } from "../src/deployment-authorization"
 
 const digest = (value: string) => `sha256:${value.repeat(64)}`
@@ -212,6 +213,36 @@ test("requesting session must stop before controller drains or switches", async 
     expect((await controller.run(request.id))?.state).toBe("succeeded")
     expect(calls).toEqual(["drain", "drain", "switch"])
   } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("host barrier binding waits for a separate process to stop before switching", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "update-host-barrier-"))
+  const barrierDirectory = join(directory, "barrier")
+  const script = `import { UpdateBarrier } from ${JSON.stringify(join(import.meta.dir, "../src/update-barrier.ts"))};
+    await new UpdateBarrier.Barrier(process.argv[1]).admit(); console.log('ready'); setInterval(() => {}, 1000);`
+  const child = Bun.spawn([process.execPath, "-e", script, barrierDirectory], { stdout: "pipe", stderr: "pipe" })
+  try {
+    expect(new TextDecoder().decode((await child.stdout.getReader().read()).value)).toContain("ready")
+    const store = new UpdateLedger.Store(directory)
+    await store.submit(request)
+    let switches = 0
+    const driver = UpdateHostBarrier.bind(barrierDirectory, {
+      preflight: async () => true,
+      switchRelease: async () => { switches++ },
+      observe: async () => "candidate", healthy: async () => true,
+      restore: async () => { throw new Error("unexpected restore") },
+    })
+    expect((await new UpdateController.Controller(directory, driver).run(request.id))?.state).toBe("admitted")
+    expect(switches).toBe(0)
+    child.kill()
+    await child.exited
+    expect((await new UpdateController.Controller(directory, driver).run(request.id))?.state).toBe("succeeded")
+    expect(switches).toBe(1)
+  } finally {
+    child.kill()
+    await child.exited
     await rm(directory, { recursive: true, force: true })
   }
 })

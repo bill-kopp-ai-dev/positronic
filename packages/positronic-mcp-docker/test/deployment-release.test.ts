@@ -8,7 +8,9 @@ test("candidate identity is derived from the exact build record and manifest", a
   const directory = await mkdtemp(join(tmpdir(), "deployment-release-"))
   try {
     const record = JSON.stringify({ imageId: `sha256:${"a".repeat(64)}`, commit: "abc", sourceTree: "def", arguments: { POSITRONIC_VERSION: "1.0" } })
-    const manifest = { schemaVersion: 1, imageId: `sha256:${"a".repeat(64)}`, buildRecord: DeploymentRelease.digest(record), version: "1.0", sourceCommit: "abc", sourceTree: "def" }
+    const manifest = { schemaVersion: 1 as const, imageId: `sha256:${"a".repeat(64)}`, buildRecord: DeploymentRelease.digest(record), version: "1.0", sourceCommit: "abc", sourceTree: "def" }
+    expect(DeploymentRelease.manifestFromBuildRecord(Buffer.from(record))).toEqual(manifest)
+    expect(() => DeploymentRelease.manifestFromBuildRecord(Buffer.from('{"imageId":"invalid"}'))).toThrow()
     await writeFile(join(directory, "build-record.json"), record)
     await writeFile(join(directory, "release.json"), JSON.stringify(manifest))
     expect(await DeploymentRelease.verifiedCandidate(directory)).toEqual({ imageId: manifest.imageId, buildRecord: manifest.buildRecord, version: manifest.version })

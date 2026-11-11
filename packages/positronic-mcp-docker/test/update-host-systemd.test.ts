@@ -1,0 +1,35 @@
+import { expect, test } from "bun:test"
+import { UpdateHostSystemd } from "../src/update-host-systemd"
+
+const request = { id: "fixture", sessionID: "session", target: "agent" as const,
+  candidate: { imageId: `sha256:${"a".repeat(64)}`, buildRecord: `sha256:${"b".repeat(64)}`, version: "fixture" },
+  previous: { release: `sha256:${"c".repeat(64)}`, config: `sha256:${"d".repeat(64)}` } }
+
+test("systemd restoration refuses controller and target mismatch", async () => {
+  expect(() => new UpdateHostSystemd.Restore({ systemctl: "/usr/bin/systemctl", unit: "controller.service", controllerUnit: "controller.service", target: "agent" })).toThrow()
+  const restore = new UpdateHostSystemd.Restore({ systemctl: "/usr/bin/systemctl", unit: "fixture.service", controllerUnit: "controller.service", target: "executor" })
+  await expect(restore.restore(request, async () => { throw new Error("must not execute") })).rejects.toThrow("target mismatch")
+})
+
+test.skipIf(process.env.POSITRONIC_TEST_SYSTEMD_FIXTURE !== "1")("stops a transient user service before restoring and leaves it stopped on failure", async () => {
+  const unit = `positronic-p6-fixture-${crypto.randomUUID()}.service`
+  const run = Bun.spawn(["/usr/bin/systemd-run", "--user", `--unit=${unit}`, "--property=Type=oneshot", "--property=RemainAfterExit=yes", "/usr/bin/true"], { stdout: "ignore", stderr: "pipe" })
+  const [started, error] = await Promise.all([run.exited, new Response(run.stderr).text()])
+  if (started !== 0) throw new Error(`cannot start isolated systemd fixture: ${error}`)
+  try {
+    const restore = new UpdateHostSystemd.Restore({ systemctl: "/usr/bin/systemctl", unit, controllerUnit: "positronic-update-controller.service", target: "agent" })
+    let calls = 0
+    await expect(restore.restore(request, async () => {
+      const status = Bun.spawn(["/usr/bin/systemctl", "--user", "show", unit, "--property=ActiveState", "--value"], { stdout: "pipe", stderr: "ignore" })
+      const [exit, output] = await Promise.all([status.exited, new Response(status.stdout).text()])
+      expect(exit).toBe(0)
+      expect(output.trim()).toBe("inactive")
+      calls++
+      throw new Error("fixture restore failed")
+    })).rejects.toThrow("fixture restore failed")
+    expect(calls).toBe(1)
+  } finally {
+    const stop = Bun.spawn(["/usr/bin/systemctl", "--user", "stop", unit], { stdout: "ignore", stderr: "ignore" })
+    await stop.exited
+  }
+}, 30_000)

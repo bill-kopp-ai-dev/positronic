@@ -197,6 +197,127 @@ index 0000000000000000000000000000000000000000..38d17c37d37f01ba568be59fac5d86a7
 +  console.error(`Failed files: ${failures.join(", ")}`)
 +  process.exitCode = 1
 +}
+diff --git c/packages/opencode/test/deployment-authority.test.ts i/packages/opencode/test/deployment-authority.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d669bbc45b0befd0dcdf63f5f2a9ab362682acea
+--- /dev/null
++++ i/packages/opencode/test/deployment-authority.test.ts
+@@ -0,0 +1,58 @@
++import { expect, test } from "bun:test"
++import { generateKeyPairSync } from "node:crypto"
++import { resolve } from "node:path"
++import { mkdtemp, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { DeploymentAuthorization } from "@positronic/mcp-docker/deployment-authorization"
++import { DeploymentSchema } from "@positronic/mcp-docker/deployment-schema"
++
++test("deployment signer consumes a process-bound private descriptor and signs the session claim", async () => {
++  const keys = generateKeyPairSync("ed25519")
++  const pem = keys.privateKey.export({ type: "pkcs8", format: "pem" })
++  const frame = Buffer.alloc(4)
++  frame.writeUInt32BE(Buffer.byteLength(pem))
++  const module = resolve(import.meta.dir, "../src/positronic/runtime/deployment-authority.ts")
++  const request = { id: "request", sessionID: "session", target: "agent", candidate: {
++    imageId: `sha256:${"a".repeat(64)}`, buildRecord: `sha256:${"b".repeat(64)}`, version: "fixture",
++  }, previous: { release: `sha256:${"c".repeat(64)}`, config: `sha256:${"d".repeat(64)}` } }
++  const script = `import { DeploymentAuthority } from ${JSON.stringify(module)};
++    const input = JSON.parse(process.argv[1]);
++    const signed = DeploymentAuthority.signer('submit', input, { sessionID: input.sessionID, requestId: input.id, target: input.target });
++    console.log(JSON.stringify({ signed, clean: !process.env.POSITRONIC_DEPLOYMENT_AUTHORITY_FD && !process.env.POSITRONIC_DEPLOYMENT_AUTHORITY_PID }));`
++  const child = Bun.spawn(["/bin/sh", "-c", 'POSITRONIC_DEPLOYMENT_AUTHORITY_FD=0 POSITRONIC_DEPLOYMENT_AUTHORITY_PID=$$ exec "$@"', "fixture", process.execPath, "-e", script, JSON.stringify(request)],
++    { stdin: "pipe", stdout: "pipe", stderr: "pipe" })
++  child.stdin.write(frame)
++  child.stdin.write(pem)
++  child.stdin.end()
++  const [exit, output, errors] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
++  if (exit !== 0) throw new Error(errors)
++  const result = JSON.parse(output)
++  expect(result.clean).toBe(true)
++  expect(DeploymentAuthorization.check(keys.publicKey, "submit", result.signed, DeploymentSchema.Request).input).toEqual(request)
++  expect(() => DeploymentAuthorization.check(keys.publicKey, "status", result.signed, DeploymentSchema.Request)).toThrow()
++  const stale = Bun.spawn([process.execPath, "-e", `import { DeploymentAuthority } from ${JSON.stringify(module)};
++    console.log(JSON.stringify({ available: !!DeploymentAuthority.signer, clean: !process.env.POSITRONIC_DEPLOYMENT_AUTHORITY_FD && !process.env.POSITRONIC_DEPLOYMENT_AUTHORITY_PID }));`],
++    { env: { ...process.env, POSITRONIC_DEPLOYMENT_AUTHORITY_FD: "0", POSITRONIC_DEPLOYMENT_AUTHORITY_PID: "0" }, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
++  const [staleExit, staleOutput] = await Promise.all([stale.exited, new Response(stale.stdout).text()])
++  expect(staleExit).toBe(0)
++  expect(JSON.parse(staleOutput)).toEqual({ available: false, clean: true })
++})
++
++test("host launcher gives the signer a private descriptor without a shared key path", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-deployment-launch-"))
++  try {
++    const keys = generateKeyPairSync("ed25519")
++    const path = join(directory, "key.pem")
++    await writeFile(path, keys.privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 })
++    const module = resolve(import.meta.dir, "../src/positronic/runtime/deployment-authority.ts")
++    const launcher = resolve(import.meta.dir, "../../../positronic/scripts/positronic-deployment-authority-launch.py")
++    const script = `import { DeploymentAuthority } from ${JSON.stringify(module)};
++      const input = {requestId:'request',sessionID:'session',target:'agent'};
++      console.log(JSON.stringify(DeploymentAuthority.signer('status', input, input)));`
++    const child = Bun.spawn(["python3", launcher, "--key", path, "--", process.execPath, "-e", script], { stdout: "pipe", stderr: "pipe" })
++    const [exit, output, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
++    if (exit !== 0) throw new Error(error)
++    expect(DeploymentAuthorization.check(keys.publicKey, "status", JSON.parse(output), DeploymentSchema.Lookup).input).toEqual({ requestId: "request", sessionID: "session", target: "agent" })
++  } finally { await rm(directory, { recursive: true, force: true }) }
++})
+diff --git c/packages/opencode/test/deployment-session.test.ts i/packages/opencode/test/deployment-session.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c326bd9a5af936a8b2385a32166e0157a0abeb7
+--- /dev/null
++++ i/packages/opencode/test/deployment-session.test.ts
+@@ -0,0 +1,51 @@
++import { expect, test } from "bun:test"
++import { Effect } from "effect"
++import { generateKeyPairSync } from "node:crypto"
++import { mkdtemp, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { startExecutor } from "@positronic/mcp-docker/executor"
++import { DeploymentTransport } from "@positronic/mcp-docker/deployment-transport"
++import { DeploymentAuthorization } from "@positronic/mcp-docker/deployment-authorization"
++import { RuntimeAccess } from "../src/positronic/runtime/access"
++import { RuntimeContracts } from "../src/positronic/runtime/contracts"
++
++test("deployment session authorizes the persisted call and binds its session to the signed request", async () => {
++  const root = await mkdtemp(join(tmpdir(), "positronic-deployment-session-"))
++  const socket = join(root, "executor.sock")
++  const token = crypto.randomUUID()
++  const tokenFile = join(root, "token")
++  await writeFile(tokenFile, token, { mode: 0o600 })
++  const keys = generateKeyPairSync("ed25519")
++  const executor = await startExecutor({ socket, token, commands: [],
++    paths: { home: root, projects: root, source: { home: "env", projects: "env" } },
++    deployment: new DeploymentTransport.Service(join(root, "ledger"), keys.publicKey, async () => {}) })
++  const oldSocket = process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
++  const oldToken = process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE
++  process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = socket
++  process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = tokenFile
++  const input = { target: "agent" as const, candidate: { imageId: `sha256:${"a".repeat(64)}`, buildRecord: `sha256:${"b".repeat(64)}`, version: "test" },
++    previous: { release: `sha256:${"c".repeat(64)}`, config: `sha256:${"d".repeat(64)}` } }
++  const call = { name: "deployment_submit", messageID: "message", callID: "call", input, completed: false }
++  const actor: RuntimeAccess.Actor = { sessionID: "session", directory: root, rules: [], calls: [call], messageID: call.messageID, callID: call.callID }
++  const runtime = RuntimeAccess.make(() => Effect.succeed({ action: "allow", scope: "session", trust: "full" }),
++    () => Effect.succeed(root), undefined, (action, payload, context) => DeploymentAuthorization.issue(keys.privateKey, action, payload, context))
++  try {
++    const requestId = RuntimeContracts.requestId(actor.sessionID, call)
++    expect(await Effect.runPromise(runtime.deploymentSubmit(actor, input))).toMatchObject({ requestId, state: "awaiting-barrier", request: { sessionID: actor.sessionID } })
++    expect(await Effect.runPromise(runtime.deploymentStatus(actor, requestId, "status"))).toMatchObject({ requestId, state: "awaiting-barrier" })
++    await expect(Effect.runPromise(runtime.deploymentStatus({ ...actor, sessionID: "other" }, requestId, "status"))).rejects.toMatchObject({ code: "request-not-found" })
++    await expect(Effect.runPromise(runtime.deploymentSubmit({ ...actor, calls: [] }, input))).rejects.toMatchObject({ code: "durable-call-required" })
++    await expect(Effect.runPromise(runtime.deploymentSubmit(actor, { ...input, target: "executor" }))).rejects.toMatchObject({ code: "request-conflict" })
++    const denied = RuntimeAccess.make(() => Effect.succeed({ action: "deny", scope: "session", trust: "full" }), () => Effect.succeed(root), undefined,
++      (action, payload, context) => DeploymentAuthorization.issue(keys.privateKey, action, payload, context))
++    await expect(Effect.runPromise(denied.deploymentSubmit(actor, input))).rejects.toMatchObject({ code: "permission-denied" })
++  } finally {
++    if (oldSocket === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
++    else process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = oldSocket
++    if (oldToken === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE
++    else process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = oldToken
++    await executor.close()
++    await rm(root, { recursive: true, force: true })
++  }
++})
 diff --git c/packages/opencode/test/f1-v2-integration.test.ts i/packages/opencode/test/f1-v2-integration.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..55d9fa1f5f71e3226983b95a21e9c71de13feaf0
@@ -1133,10 +1254,10 @@ index 0000000000000000000000000000000000000000..f11adf501e9935021486620851d3338d
 +})
 diff --git c/packages/opencode/test/update-admission-session.test.ts i/packages/opencode/test/update-admission-session.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..92f818eed84cea66bd4c37597015d7eaaad41679
+index 0000000000000000000000000000000000000000..4ae2d55e403cf1b3c8b418f1b6b29addd148d4b4
 --- /dev/null
 +++ i/packages/opencode/test/update-admission-session.test.ts
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,147 @@
 +import { afterAll, expect, test } from "bun:test"
 +import { mkdtempSync, rmSync } from "node:fs"
 +import { tmpdir } from "node:os"
@@ -1226,6 +1347,64 @@ index 0000000000000000000000000000000000000000..92f818eed84cea66bd4c37597015d7ea
 +    }).pipe(Effect.provide(app))
 +  })))
 +})
++
++test("V2 pending admission survives process restart while the barrier blocks resume", async () => {
++  const temp = mkdtempSync(join(tmpdir(), "positronic-v2-restart-"))
++  const shared = join(temp, "barrier")
++  const script = `
++    import { Effect } from 'effect';
++    import { Database } from '@opencode-ai/core/database/database';
++    import { AppNodeBuilder } from '@opencode-ai/core/effect/app-node-builder';
++    import { LayerNode } from '@opencode-ai/core/effect/layer-node';
++    import { Project } from '@opencode-ai/core/project';
++    import { ProjectTable } from '@opencode-ai/core/project/sql';
++    import { AbsolutePath } from '@opencode-ai/core/schema';
++    import { SessionV2 } from '@opencode-ai/core/session';
++    import { SessionInput } from '@opencode-ai/core/session/input';
++    import { SessionMessage } from '@opencode-ai/core/session/message';
++    import { SessionTable } from '@opencode-ai/core/session/sql';
++    import { SessionAdmission } from '@opencode-ai/core/session/admission';
++    import { SessionExecution } from '@opencode-ai/core/session/execution';
++    import { SessionExecutionLocal } from '@opencode-ai/core/session/execution/local';
++    import { Prompt } from '@opencode-ai/core/session/prompt';
++    import { UpdateAdmission } from ${JSON.stringify(join(import.meta.dir, "../src/positronic/runtime/update-admission.ts"))};
++    const app = AppNodeBuilder.build(LayerNode.group([Database.node, SessionV2.node]), [
++      [SessionAdmission.node, UpdateAdmission.layer(process.argv[2])], [SessionExecution.node, SessionExecutionLocal.node],
++    ]);
++    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
++      const database = yield* Database.Service; const session = yield* SessionV2.Service;
++      const sessionID = SessionV2.ID.make('ses_update_restart');
++      if (process.argv[1] === 'create') {
++        yield* database.db.insert(ProjectTable).values({ id: Project.ID.global, worktree: AbsolutePath.make('/project'), sandboxes: [] }).onConflictDoNothing().run().pipe(Effect.orDie);
++        yield* database.db.insert(SessionTable).values({ id: sessionID, project_id: Project.ID.global, slug: 'test', directory: '/project', title: 'test', version: 'test' }).run().pipe(Effect.orDie);
++        const pending = yield* session.prompt({ sessionID, prompt: Prompt.make({ text: 'pending' }), resume: false });
++        console.log('PENDING:' + pending.id); return;
++      }
++      const pending = yield* SessionInput.find(database.db, SessionMessage.ID.make(process.argv[3]));
++      if (!pending) throw new Error('pending input disappeared');
++      const error = yield* Effect.flip(session.resume(sessionID));
++      if (!(error instanceof SessionAdmission.Closed)) throw new Error('resume was not blocked');
++      console.log('PRESERVED');
++    }).pipe(Effect.provide(app))));`
++  const run = async (stage: string, id = "") => {
++    const child = Bun.spawn([process.execPath, "-e", script, stage, shared, id], {
++      cwd: join(import.meta.dir, ".."), env: { ...process.env, OPENCODE_DB: join(temp, "session.db") }, stdout: "pipe", stderr: "pipe",
++    })
++    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
++    expect({ code, stderr }).toEqual({ code: 0, stderr: "" })
++    return stdout
++  }
++  try {
++    const created = await run("create")
++    const id = created.match(/PENDING:([^\s]+)/)?.[1]
++    expect(id).toBeDefined()
++    const barrier = new UpdateBarrier.Barrier(shared)
++    await barrier.install("update")
++    expect(await run("verify", id)).toContain("PRESERVED")
++    expect(await barrier.drained("update")).toBe(true)
++    await barrier.release("update")
++  } finally { rmSync(temp, { recursive: true, force: true }) }
++}, 30_000)
 diff --git c/packages/opencode/test/update-admission.test.ts i/packages/opencode/test/update-admission.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c3d84008fdbda78e2b504ce199cd3b500939e57a
@@ -1356,6 +1535,55 @@ index 0000000000000000000000000000000000000000..c3d84008fdbda78e2b504ce199cd3b50
 +    await rm(directory, { recursive: true, force: true })
 +  }
 +})
+diff --git c/packages/opencode/test/update-barrier-docker.test.ts i/packages/opencode/test/update-barrier-docker.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8a1591a093efb1f6d90104e65ff9aacf364348f9
+--- /dev/null
++++ i/packages/opencode/test/update-barrier-docker.test.ts
+@@ -0,0 +1,43 @@
++import { expect, test } from "bun:test"
++import { mkdtemp, rm } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join, resolve } from "node:path"
++import { UpdateBarrier } from "@positronic/mcp-docker/update-barrier"
++
++test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1")("host and container share the same barrier and lease inode", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-barrier-namespace-"))
++  const root = resolve(import.meta.dir, "../../..")
++  const script = `import { Effect } from "effect";
++    import { SessionAdmission } from "@opencode-ai/core/session/admission";
++    import { UpdateAdmission } from ${JSON.stringify(join(root, "packages/opencode/src/positronic/runtime/update-admission.ts"))};
++    await Effect.runPromise(Effect.gen(function* () {
++      const admission = yield* SessionAdmission.Service;
++      const lease = yield* admission.acquire('fixture-session');
++      console.log('ready'); yield* Effect.promise(() => Bun.stdin.stream().getReader().read());
++      yield* lease.release;
++    }).pipe(Effect.provide(UpdateAdmission.layer(process.argv[1]))));`
++  const child = Bun.spawn(["docker", "run", "--rm", "-i", "--network", "none", "--user", `${process.getuid!()}:${process.getgid!()}`,
++    "--mount", `type=bind,src=${directory},dst=${directory}`,
++    "--mount", `type=bind,src=${root},dst=${root},readonly`,
++    "--workdir", join(root, "packages/opencode"),
++    "--entrypoint", "bun", "oven/bun:1.3.14-debian", "-e", script, directory],
++    { stdin: "pipe", stdout: "pipe", stderr: "pipe" })
++  try {
++    const output = new TextDecoder().decode((await child.stdout.getReader().read()).value)
++    if (!output.includes("ready")) throw new Error(`container failed: ${await new Response(child.stderr).text()}`)
++    const barrier = new UpdateBarrier.Barrier(directory)
++    await barrier.install("request")
++    expect(await barrier.requesterReleased("request")).toBe(false)
++    await expect(barrier.admit()).rejects.toBeInstanceOf(UpdateBarrier.Closed)
++    child.stdin.write("stop\n")
++    await child.stdin.flush()
++    child.stdin.end()
++    expect(await child.exited).toBe(0)
++    expect(await new UpdateBarrier.Barrier(directory).requesterReleased("request")).toBe(true)
++    await barrier.release("request")
++  } finally {
++    child.stdin.end()
++    await child.exited
++    await rm(directory, { recursive: true, force: true })
++  }
++}, 60_000)
 diff --git c/patches/@electron%2Fasar@3.4.1.patch i/patches/@electron%2Fasar@3.4.1.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..a79970d4d7c71431551a53d0e75319c4f24d9b3d

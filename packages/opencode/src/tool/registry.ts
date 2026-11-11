@@ -69,6 +69,7 @@ import { McpCatalog } from "@/mcp/catalog"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { HeartbeatInspectTool } from "./heartbeat_inspect"
+import { DeploymentSubmitTool, DeploymentStatusTool } from "./deployment"
 import { RuntimeAccess } from "@/positronic/runtime/access"
 import { Project } from "@/project/project"
 import {
@@ -154,6 +155,8 @@ const layer = Layer.effect(
     const goalCompleteTool = yield* GoalCompleteTool
     const goalBlockTool = yield* GoalBlockTool
     const heartbeatInspectTool = yield* HeartbeatInspectTool
+    const deploymentSubmit = yield* DeploymentSubmitTool
+    const deploymentStatus = yield* DeploymentStatusTool
     const runtimePolicyGet = yield* RuntimePolicyGetTool
     const runtimePolicyUpdate = yield* RuntimePolicyUpdateTool
     const runtimePolicyOperation = yield* RuntimePolicyOperationTool
@@ -281,6 +284,8 @@ const layer = Layer.effect(
           goal_block: Tool.init(goalBlockTool),
           heartbeat_inspect: Tool.init(heartbeatInspectTool),
           runtime_policy_get: Tool.init(runtimePolicyGet),
+          deployment_submit: Tool.init(deploymentSubmit),
+          deployment_status: Tool.init(deploymentStatus),
           runtime_policy_update: Tool.init(runtimePolicyUpdate),
           runtime_policy_operation: Tool.init(runtimePolicyOperation),
           runtime_capabilities: Tool.init(runtimeCapabilities),

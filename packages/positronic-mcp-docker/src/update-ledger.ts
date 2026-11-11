@@ -9,6 +9,7 @@ import { fileLock } from "./file-lock"
 import { DeploymentSchema } from "./deployment-schema"
 import { DeploymentAuthorization } from "./deployment-authorization"
 import { RuntimePolicyAuthorization } from "./runtime-policy-authorization"
+import { DeploymentRelease } from "./deployment-release"
 
 export const Request = DeploymentSchema.Request
 export type Request = typeof Request.Type
@@ -48,6 +49,16 @@ const Entry = Schema.Struct({
 const Ledger = Schema.Struct({ version: Schema.Literal(2), active: Schema.optional(DeploymentSchema.ID), entries: Schema.Array(Entry) })
 type Ledger = typeof Ledger.Type
 
+const LegacyRequest = Schema.Struct({
+  id: DeploymentSchema.ID, sessionID: DeploymentSchema.ID, target: DeploymentSchema.Target,
+  imageId: DeploymentSchema.Digest, buildRecord: DeploymentSchema.Digest,
+  previousRelease: DeploymentSchema.Digest, previousConfig: DeploymentSchema.Digest,
+})
+const LegacyLedger = Schema.Struct({
+  version: Schema.Literal(1), active: Schema.optional(DeploymentSchema.ID),
+  entries: Schema.Array(Schema.Struct({ request: LegacyRequest, state: State, createdAt: Schema.Number })),
+})
+
 const Intent = Schema.Struct({
   requestID: DeploymentSchema.ID,
   effect: Schema.String.check(Schema.isMinLength(1)),
@@ -59,6 +70,48 @@ export class Conflict extends Error {}
 
 export class Store {
   constructor(private readonly directory: string) {}
+
+  /** Explicit offline migration: active legacy effects have no verifiable claim or
+   * intent log and must be reconciled separately, never silently replayed. */
+  async migrateLegacy(releases: Readonly<Record<string, string>>) {
+    await this.assertPrivate()
+    const lock = await fileLock(join(this.directory, "update.lock"))
+    try {
+      const handle = await open(join(this.directory, "ledger.json"), constants.O_RDONLY | constants.O_NOFOLLOW)
+      const bytes = await (async () => {
+        try {
+          const info = await handle.stat()
+          if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o077)) throw new Error("update ledger must be private")
+          return await handle.readFile()
+        } finally { await handle.close() }
+      })()
+      const legacy = Schema.decodeUnknownSync(LegacyLedger)(JSON.parse(bytes.toString()))
+      if (legacy.active || legacy.entries.some((entry) => !terminal.has(entry.state))) throw new Error("active legacy update requires manual recovery")
+      if (new Set(legacy.entries.map((entry) => entry.request.id)).size !== legacy.entries.length) throw new Error("duplicate legacy request")
+      const entries = await Promise.all(legacy.entries.map(async (entry) => {
+        const directory = releases[entry.request.id]
+        if (!directory) throw new Error("legacy release evidence required")
+        const candidate = await DeploymentRelease.verifiedCandidate(directory)
+        if (candidate.imageId !== entry.request.imageId || candidate.buildRecord !== entry.request.buildRecord) throw new Error("legacy release evidence mismatch")
+        return {
+          request: { id: entry.request.id, sessionID: entry.request.sessionID, target: entry.request.target, candidate,
+            previous: { release: entry.request.previousRelease, config: entry.request.previousConfig } },
+          state: entry.state, createdAt: entry.createdAt,
+        }
+      }))
+      const backup = await open(join(this.directory, "ledger-v1.json"), constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW, 0o600)
+      try {
+        const info = await backup.stat()
+        if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o077)) throw new Error("legacy backup must be private")
+        const saved = await backup.readFile()
+        if (saved.length && !saved.equals(bytes)) throw new Error("legacy backup mismatch")
+        if (!saved.length) { await backup.writeFile(bytes); await backup.sync() }
+      } finally { await backup.close() }
+      const dir = await open(this.directory, constants.O_RDONLY | constants.O_DIRECTORY)
+      try { await dir.sync() } finally { await dir.close() }
+      await this.write({ version: 2, entries })
+    } finally { await lock.close() }
+  }
 
   async submit(raw: unknown, authorization?: string) {
     const request = Schema.decodeUnknownSync(Request)(raw)

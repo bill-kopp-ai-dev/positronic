@@ -7,6 +7,8 @@ import { Diagnostics } from "@positronic/mcp-docker/diagnostics"
 import { RuntimePolicySchema } from "@positronic/mcp-docker/runtime-policy-schema"
 import { RuntimePolicyAuthorization } from "@positronic/mcp-docker/runtime-policy-authorization"
 import { RuntimePolicyAuthority } from "./policy-authority"
+import { DeploymentAuthority } from "./deployment-authority"
+import { DeploymentSchema } from "@positronic/mcp-docker/deployment-schema"
 import { Projects } from "@positronic/projects"
 import { ProjectRegistry } from "@positronic/mcp-docker/project-registry"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
@@ -66,6 +68,7 @@ export function make(
   authorize: Policy.Interface["authorize"],
   projectDirectory: (project: string) => Effect.Effect<string | undefined>,
   sign = RuntimePolicyAuthority.signer,
+  signDeployment = DeploymentAuthority.signer,
 ) {
   const discover = RuntimeClient.discovery()
   const directoryFor = (actor: Actor, target: string) =>
@@ -640,7 +643,57 @@ export function make(
             : yield* invoke(`maintenance-${action}`, [id], RuntimeClient.ImageJob, entry.requestId),
       }
     })
-  return { capabilities, summary, execute }
+  const deploymentSubmit = (actor: Actor, input: unknown) => Effect.gen(function* () {
+    const decoded = Schema.decodeUnknownOption(Schema.Struct({
+      target: DeploymentSchema.Target, candidate: DeploymentSchema.Candidate, previous: DeploymentSchema.Previous,
+    }).annotate({ parseOptions: { onExcessProperty: "error" } }))(input)
+    if (decoded._tag === "None") return yield* fail("invalid-input")
+    const call = actor.calls?.find((entry) => entry.name === "deployment_submit" && entry.messageID === actor.messageID && entry.callID === actor.callID && !entry.rejected)
+    if (!call || !actor.callID || !actor.messageID) return yield* fail("durable-call-required")
+    if (RuntimePolicyAuthorization.canonical(call.input) !== RuntimePolicyAuthorization.canonical(decoded.value)) return yield* fail("request-conflict")
+    const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
+    if (schedule) return yield* fail("permission-denied")
+    const target = `deployment/${decoded.value.target}`
+    const permission = yield* authorize({ permission: "deployment_submit", pattern: target, sessionID: actor.sessionID,
+      ...(actor.callID ? { callID: actor.callID } : {}), inheritedRules: actor.rules }).pipe(
+      Effect.map((result) => result.action), Effect.catch(() => Effect.succeed("deny" as const)),
+    )
+    if (permission === "deny") return yield* fail("permission-denied")
+    if (permission === "ask") {
+      if (!actor.ask) return yield* fail("permission-context-unavailable")
+      yield* actor.ask("deployment_submit", [target], actor.directory, permission)
+    }
+    if (!signDeployment) return yield* fail("deployment-unavailable")
+    const requestId = RuntimeContracts.requestId(actor.sessionID, call)
+    const request = { id: requestId, sessionID: actor.sessionID, ...decoded.value }
+    const envelope = signDeployment("submit", request, { sessionID: actor.sessionID, requestId, target: request.target })
+    return yield* bridgeCall("deployment-submit", [envelope], DeploymentSchema.Status, requestId, actor.signal)
+  })
+  const deploymentStatus = (actor: Actor, requestId: string, action: "status" | "reconcile") => Effect.gen(function* () {
+    const call = actor.calls?.find((entry) => entry.name === "deployment_submit" && !entry.rejected &&
+      RuntimeContracts.requestId(actor.sessionID, entry) === requestId)
+    if (!call) return yield* fail("request-not-found")
+    const decoded = Schema.decodeUnknownOption(Schema.Struct({ target: DeploymentSchema.Target, candidate: DeploymentSchema.Candidate,
+      previous: DeploymentSchema.Previous }).annotate({ parseOptions: { onExcessProperty: "error" } }))(call.input)
+    if (decoded._tag === "None") return yield* fail("invalid-input")
+    if (Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))) return yield* fail("permission-denied")
+    const target = `deployment/${decoded.value.target}`
+    const permissionName = action === "status" ? "deployment_status" : "deployment_reconcile"
+    const permission = yield* authorize({ permission: permissionName, pattern: target, sessionID: actor.sessionID,
+      ...(actor.callID ? { callID: actor.callID } : {}), inheritedRules: actor.rules }).pipe(
+      Effect.map((result) => result.action), Effect.catch(() => Effect.succeed("deny" as const)),
+    )
+    if (permission === "deny") return yield* fail("permission-denied")
+    if (permission === "ask") {
+      if (!actor.ask) return yield* fail("permission-context-unavailable")
+      yield* actor.ask(permissionName, [target], actor.directory, permission)
+    }
+    if (!signDeployment) return yield* fail("deployment-unavailable")
+    const lookup = { requestId, sessionID: actor.sessionID, target: decoded.value.target }
+    const envelope = signDeployment(action, lookup, lookup)
+    return yield* bridgeCall(`deployment-${action}`, [envelope], DeploymentSchema.Status, requestId, actor.signal)
+  })
+  return { capabilities, summary, execute, deploymentSubmit, deploymentStatus }
 }
 
 function policySelection(input: typeof RuntimePolicySchema.Selection.Type) {
@@ -728,6 +781,8 @@ function quote(value: string) {
   return /^[A-Za-z0-9_./-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'"
 }
 export interface Interface {
+  readonly deploymentSubmit: ReturnType<typeof make>["deploymentSubmit"]
+  readonly deploymentStatus: ReturnType<typeof make>["deploymentStatus"]
   /**
    * Discovers sanitized host grants, direct Docker endpoint configuration and recoverable requests without probing Engine or plugin health.
    * @capability experimental.positronic.mcp.runtime.discover

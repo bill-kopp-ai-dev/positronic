@@ -6,6 +6,7 @@ import { tmpdir } from "node:os"
 import { UpdateLedger } from "../src/update-ledger"
 import { DeploymentAuthorization } from "../src/deployment-authorization"
 import { DeploymentSchema } from "../src/deployment-schema"
+import { DeploymentRelease } from "../src/deployment-release"
 import { Schema } from "effect"
 
 const digest = (value: string) => `sha256:${value.repeat(64)}`
@@ -16,6 +17,30 @@ const request = {
   candidate: { imageId: digest("a"), buildRecord: digest("b"), version: "candidate" },
   previous: { release: digest("c"), config: digest("d") },
 }
+
+test("legacy migration preserves the original ledger and requires verified release evidence", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "positronic-update-migrate-"))
+  const release = await mkdtemp(join(tmpdir(), "positronic-update-release-"))
+  try {
+    const record = JSON.stringify({ imageId: request.candidate.imageId, commit: "abc", sourceTree: "tree", arguments: { POSITRONIC_VERSION: "1.0" } })
+    const buildRecord = DeploymentRelease.digest(record)
+    await writeFile(join(release, "build-record.json"), record)
+    await writeFile(join(release, "release.json"), JSON.stringify({ schemaVersion: 1, version: "1.0", imageId: request.candidate.imageId, buildRecord, sourceCommit: "abc", sourceTree: "tree" }))
+    const legacy = JSON.stringify({ version: 1, entries: [{ request: { id: request.id, sessionID: request.sessionID, target: request.target, imageId: request.candidate.imageId, buildRecord, previousRelease: request.previous.release, previousConfig: request.previous.config }, state: "succeeded", createdAt: 1 }] })
+    await writeFile(join(directory, "ledger.json"), legacy, { mode: 0o600 })
+    const store = new UpdateLedger.Store(directory)
+    await expect(store.migrateLegacy({})).rejects.toThrow("evidence")
+    expect(await readFile(join(directory, "ledger.json"), "utf8")).toBe(legacy)
+    await store.migrateLegacy({ [request.id]: release })
+    expect(await readFile(join(directory, "ledger-v1.json"), "utf8")).toBe(legacy)
+    expect((await new UpdateLedger.Store(directory).status(request.id))?.request.candidate).toEqual({ imageId: request.candidate.imageId, buildRecord, version: "1.0" })
+    await writeFile(join(directory, "ledger.json"), JSON.stringify({ ...JSON.parse(legacy), active: request.id, entries: [{ ...JSON.parse(legacy).entries[0], state: "switching" }] }))
+    await expect(store.migrateLegacy({ [request.id]: release })).rejects.toThrow("manual recovery")
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+    await rm(release, { recursive: true, force: true })
+  }
+})
 
 test("durable admission reconciles retries, serializes competitors and fails closed on corruption", async () => {
   const directory = await mkdtemp(join(tmpdir(), "positronic-update-ledger-"))

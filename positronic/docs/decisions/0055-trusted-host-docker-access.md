@@ -201,6 +201,14 @@ reconciliação apenas acorda o controlador independente. A chave pública deve
 ser configurada nesse controlador, que verifica a prova antes de efeitos;
 o provisionamento e a integração reais continuam pendentes em P6.
 
+O runtime de sessão oferece submissão, status e reconciliação com permissões
+distintas. A submissão deriva sessão e ID da chamada durável, valida o payload
+registrado e assina somente após a decisão de política; status e reconciliação
+são limitados a chamadas anteriores da mesma sessão. Chamadas agendadas são
+recusadas por esse caminho. A chave de deployment é entregue por descritor
+próprio vinculado ao PID, independente da chave de política. A existência
+dessas interfaces não habilita um controller ou deployment sem provisionamento.
+
 A implementação detalhada e suas provas estão no
 [plano P6](../plans/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md). A unit
 versionada do controlador é entregue em P6 e instalada em P7; P6 não instala

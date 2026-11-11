@@ -523,10 +523,10 @@ index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d
 +export * as McpRequest from "./request"
 diff --git c/packages/opencode/src/positronic/runtime/access.ts i/packages/opencode/src/positronic/runtime/access.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2aa4d63d9610dd4aff1e79b179c14cc8e4f4013b
+index 0000000000000000000000000000000000000000..4015d32d23fbf287a2b8ca5a8497ef04c86d45dd
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/access.ts
-@@ -0,0 +1,776 @@
+@@ -0,0 +1,831 @@
 +import { Context, Effect, Layer, Option, Schema } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { Policy } from "@positronic/policy-hierarchy"
@@ -536,6 +536,8 @@ index 0000000000000000000000000000000000000000..2aa4d63d9610dd4aff1e79b179c14cc8
 +import { RuntimePolicySchema } from "@positronic/mcp-docker/runtime-policy-schema"
 +import { RuntimePolicyAuthorization } from "@positronic/mcp-docker/runtime-policy-authorization"
 +import { RuntimePolicyAuthority } from "./policy-authority"
++import { DeploymentAuthority } from "./deployment-authority"
++import { DeploymentSchema } from "@positronic/mcp-docker/deployment-schema"
 +import { Projects } from "@positronic/projects"
 +import { ProjectRegistry } from "@positronic/mcp-docker/project-registry"
 +import { FSUtil } from "@positronic/opencode-core/fs-util"
@@ -595,6 +597,7 @@ index 0000000000000000000000000000000000000000..2aa4d63d9610dd4aff1e79b179c14cc8
 +  authorize: Policy.Interface["authorize"],
 +  projectDirectory: (project: string) => Effect.Effect<string | undefined>,
 +  sign = RuntimePolicyAuthority.signer,
++  signDeployment = DeploymentAuthority.signer,
 +) {
 +  const discover = RuntimeClient.discovery()
 +  const directoryFor = (actor: Actor, target: string) =>
@@ -1169,7 +1172,57 @@ index 0000000000000000000000000000000000000000..2aa4d63d9610dd4aff1e79b179c14cc8
 +            : yield* invoke(`maintenance-${action}`, [id], RuntimeClient.ImageJob, entry.requestId),
 +      }
 +    })
-+  return { capabilities, summary, execute }
++  const deploymentSubmit = (actor: Actor, input: unknown) => Effect.gen(function* () {
++    const decoded = Schema.decodeUnknownOption(Schema.Struct({
++      target: DeploymentSchema.Target, candidate: DeploymentSchema.Candidate, previous: DeploymentSchema.Previous,
++    }).annotate({ parseOptions: { onExcessProperty: "error" } }))(input)
++    if (decoded._tag === "None") return yield* fail("invalid-input")
++    const call = actor.calls?.find((entry) => entry.name === "deployment_submit" && entry.messageID === actor.messageID && entry.callID === actor.callID && !entry.rejected)
++    if (!call || !actor.callID || !actor.messageID) return yield* fail("durable-call-required")
++    if (RuntimePolicyAuthorization.canonical(call.input) !== RuntimePolicyAuthorization.canonical(decoded.value)) return yield* fail("request-conflict")
++    const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
++    if (schedule) return yield* fail("permission-denied")
++    const target = `deployment/${decoded.value.target}`
++    const permission = yield* authorize({ permission: "deployment_submit", pattern: target, sessionID: actor.sessionID,
++      ...(actor.callID ? { callID: actor.callID } : {}), inheritedRules: actor.rules }).pipe(
++      Effect.map((result) => result.action), Effect.catch(() => Effect.succeed("deny" as const)),
++    )
++    if (permission === "deny") return yield* fail("permission-denied")
++    if (permission === "ask") {
++      if (!actor.ask) return yield* fail("permission-context-unavailable")
++      yield* actor.ask("deployment_submit", [target], actor.directory, permission)
++    }
++    if (!signDeployment) return yield* fail("deployment-unavailable")
++    const requestId = RuntimeContracts.requestId(actor.sessionID, call)
++    const request = { id: requestId, sessionID: actor.sessionID, ...decoded.value }
++    const envelope = signDeployment("submit", request, { sessionID: actor.sessionID, requestId, target: request.target })
++    return yield* bridgeCall("deployment-submit", [envelope], DeploymentSchema.Status, requestId, actor.signal)
++  })
++  const deploymentStatus = (actor: Actor, requestId: string, action: "status" | "reconcile") => Effect.gen(function* () {
++    const call = actor.calls?.find((entry) => entry.name === "deployment_submit" && !entry.rejected &&
++      RuntimeContracts.requestId(actor.sessionID, entry) === requestId)
++    if (!call) return yield* fail("request-not-found")
++    const decoded = Schema.decodeUnknownOption(Schema.Struct({ target: DeploymentSchema.Target, candidate: DeploymentSchema.Candidate,
++      previous: DeploymentSchema.Previous }).annotate({ parseOptions: { onExcessProperty: "error" } }))(call.input)
++    if (decoded._tag === "None") return yield* fail("invalid-input")
++    if (Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))) return yield* fail("permission-denied")
++    const target = `deployment/${decoded.value.target}`
++    const permissionName = action === "status" ? "deployment_status" : "deployment_reconcile"
++    const permission = yield* authorize({ permission: permissionName, pattern: target, sessionID: actor.sessionID,
++      ...(actor.callID ? { callID: actor.callID } : {}), inheritedRules: actor.rules }).pipe(
++      Effect.map((result) => result.action), Effect.catch(() => Effect.succeed("deny" as const)),
++    )
++    if (permission === "deny") return yield* fail("permission-denied")
++    if (permission === "ask") {
++      if (!actor.ask) return yield* fail("permission-context-unavailable")
++      yield* actor.ask(permissionName, [target], actor.directory, permission)
++    }
++    if (!signDeployment) return yield* fail("deployment-unavailable")
++    const lookup = { requestId, sessionID: actor.sessionID, target: decoded.value.target }
++    const envelope = signDeployment(action, lookup, lookup)
++    return yield* bridgeCall(`deployment-${action}`, [envelope], DeploymentSchema.Status, requestId, actor.signal)
++  })
++  return { capabilities, summary, execute, deploymentSubmit, deploymentStatus }
 +}
 +
 +function policySelection(input: typeof RuntimePolicySchema.Selection.Type) {
@@ -1257,6 +1310,8 @@ index 0000000000000000000000000000000000000000..2aa4d63d9610dd4aff1e79b179c14cc8
 +  return /^[A-Za-z0-9_./-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'"
 +}
 +export interface Interface {
++  readonly deploymentSubmit: ReturnType<typeof make>["deploymentSubmit"]
++  readonly deploymentStatus: ReturnType<typeof make>["deploymentStatus"]
 +  /**
 +   * Discovers sanitized host grants, direct Docker endpoint configuration and recoverable requests without probing Engine or plugin health.
 +   * @capability experimental.positronic.mcp.runtime.discover
@@ -1464,6 +1519,59 @@ index 0000000000000000000000000000000000000000..edb4f1dd8d9fad8e6ae4dda155986375
 +  if (command.name === "image_scan")
 +    return { project: command.input.project, recipe: command.input.recipe, imageId: command.input.imageId, directory }
 +  return undefined
++}
+diff --git c/packages/opencode/src/positronic/runtime/deployment-authority.ts i/packages/opencode/src/positronic/runtime/deployment-authority.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0af81b3e30523959e46bf3a17324cc30afd5c756
+--- /dev/null
++++ i/packages/opencode/src/positronic/runtime/deployment-authority.ts
+@@ -0,0 +1,47 @@
++import { closeSync, readFileSync, readSync } from "node:fs"
++import { createPrivateKey } from "node:crypto"
++import { DeploymentAuthorization } from "@positronic/mcp-docker/deployment-authorization"
++
++export * as DeploymentAuthority from "./deployment-authority"
++
++const descriptor = process.env.POSITRONIC_DEPLOYMENT_AUTHORITY_FD
++const owner = process.env.POSITRONIC_DEPLOYMENT_AUTHORITY_PID
++delete process.env.POSITRONIC_DEPLOYMENT_AUTHORITY_FD
++delete process.env.POSITRONIC_DEPLOYMENT_AUTHORITY_PID
++
++const key = owner === String(process.pid) && descriptor && /^(?:0|[3-9]|[1-9][0-9]+)$/.test(descriptor)
++  ? (() => {
++      const fd = Number(descriptor)
++      const bytes = fd === 0 ? readFrame(fd) : readFileSync(fd)
++      closeSync(fd)
++      const result = createPrivateKey(bytes)
++      bytes.fill(0)
++      if (result.asymmetricKeyType !== "ed25519") throw new Error("deployment authority requires Ed25519")
++      return result
++    })()
++  : undefined
++
++/** Only the trusted server's session authorization boundary may call this. */
++export const signer = key
++  ? (action: Parameters<typeof DeploymentAuthorization.issue>[1], input: unknown, context: Parameters<typeof DeploymentAuthorization.issue>[3]) =>
++      DeploymentAuthorization.issue(key, action, input, context)
++  : undefined
++
++function readFrame(fd: number) {
++  const header = Buffer.alloc(4)
++  readExactly(fd, header)
++  const length = header.readUInt32BE(0)
++  if (length < 1 || length > 4096) throw new Error("invalid deployment authority frame")
++  const bytes = Buffer.alloc(length)
++  readExactly(fd, bytes)
++  return bytes
++}
++
++function readExactly(fd: number, bytes: Buffer) {
++  let offset = 0
++  while (offset < bytes.length) {
++    const count = readSync(fd, bytes, offset, bytes.length - offset, null)
++    if (count === 0) throw new Error("incomplete deployment authority frame")
++    offset += count
++  }
 +}
 diff --git c/packages/opencode/src/positronic/runtime/policy-authority.ts i/packages/opencode/src/positronic/runtime/policy-authority.ts
 new file mode 100644
@@ -3923,16 +4031,17 @@ index 0000000000000000000000000000000000000000..7947bc505cd4712a587f667e6db12f6b
 +}
 diff --git c/packages/positronic-mcp-docker/src/bridge.ts i/packages/positronic-mcp-docker/src/bridge.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..70ac127c9a7f5437a2b9876a6c792060df979f16
+index 0000000000000000000000000000000000000000..c127790e9a6703c6f77fb00fbb33d07da697652e
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/bridge.ts
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,91 @@
 +import { connect } from "node:net"
 +import { readFile } from "node:fs/promises"
 +import { Schema } from "effect"
 +import { VcsSchema } from "./vcs-schema"
 +import { RuntimePolicySchema } from "./runtime-policy-schema"
 +import { Diagnostics } from "./diagnostics"
++import { DeploymentSchema } from "./deployment-schema"
 +
 +export function enabled() {
 +  return !!process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
@@ -3996,6 +4105,7 @@ index 0000000000000000000000000000000000000000..70ac127c9a7f5437a2b9876a6c792060
 +              "engine-unavailable",
 +              ...VcsSchema.Codes,
 +              ...RuntimePolicySchema.Codes,
++              ...DeploymentSchema.Codes,
 +            ]),
 +          ),
 +        }),
@@ -4213,12 +4323,50 @@ index 0000000000000000000000000000000000000000..f4e25cf991f6050505bf3bab25fe5ed9
 +  )
 +    throw new DeploymentDenied("deployment-denied")
 +}
+diff --git c/packages/positronic-mcp-docker/src/deployment-key.ts i/packages/positronic-mcp-docker/src/deployment-key.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d20945ce0e7458dde982e22e4b33a2b953de1112
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/deployment-key.ts
+@@ -0,0 +1,32 @@
++export * as DeploymentKey from "./deployment-key"
++
++import { generateKeyPairSync } from "node:crypto"
++import { constants } from "node:fs"
++import { lstat, open, realpath, unlink } from "node:fs/promises"
++import { isAbsolute, join, normalize } from "node:path"
++
++/** Provision a new authority only in an explicitly selected private host directory. */
++export async function provision(directory: string) {
++  if (!isAbsolute(directory) || normalize(directory) !== directory) throw new Error("key directory must be canonical and absolute")
++  const info = await lstat(directory)
++  if (!info.isDirectory() || info.uid !== process.getuid!() || (info.mode & 0o077)) throw new Error("key directory must be private and owned")
++  if (await realpath(directory) !== directory) throw new Error("key directory must not traverse symlinks")
++  const keys = generateKeyPairSync("ed25519")
++  const privateKey = keys.privateKey.export({ type: "pkcs8", format: "pem" })
++  const publicKey = keys.publicKey.export({ type: "spki", format: "pem" })
++  const files = [join(directory, "deployment-private.pem"), join(directory, "deployment-public.pem")]
++  const created: string[] = []
++  try {
++    for (const [index, path] of files.entries()) {
++      const file = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600)
++      created.push(path)
++      try { await file.writeFile(index === 0 ? privateKey : publicKey); await file.sync() } finally { await file.close() }
++    }
++    const parent = await open(directory, constants.O_RDONLY | constants.O_DIRECTORY)
++    try { await parent.sync() } finally { await parent.close() }
++    return { privateKey: files[0]!, publicKey: files[1]! }
++  } catch (error) {
++    await Promise.all(created.map((path) => unlink(path)))
++    throw error
++  }
++}
 diff --git c/packages/positronic-mcp-docker/src/deployment-release.ts i/packages/positronic-mcp-docker/src/deployment-release.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..32b8ec3403d5946522183b71e355e5b3beaa5613
+index 0000000000000000000000000000000000000000..45b8b620736b650a085e8340d891132a04e04dc3
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/deployment-release.ts
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,103 @@
 +export * as DeploymentRelease from "./deployment-release"
 +
 +import { createHash } from "node:crypto"
@@ -4242,10 +4390,27 @@ index 0000000000000000000000000000000000000000..32b8ec3403d5946522183b71e355e5b3
 +
 +export type Manifest = typeof Manifest.Type
 +
++const BuildRecord = Schema.Struct({
++  imageId: DeploymentSchema.Digest,
++  commit: Schema.String.check(Schema.isMinLength(1)),
++  sourceTree: Schema.String.check(Schema.isMinLength(1)),
++  arguments: Schema.Struct({ POSITRONIC_VERSION: Schema.String.check(Schema.isMinLength(1)) }),
++})
++
 +export const digest = (data: Uint8Array | string) =>
 +  `sha256:${createHash("sha256").update(data).digest("hex")}`
 +
 +export const fileDigest = (path: string) => readFile(path).then((data) => digest(data))
++
++/** Historical builds have a record but may predate release.json. The host must
++ * still compare the resulting image identity with the Engine before use. */
++export function manifestFromBuildRecord(bytes: Uint8Array) {
++  const record = Schema.decodeUnknownSync(BuildRecord)(JSON.parse(Buffer.from(bytes).toString()))
++  return Schema.decodeUnknownSync(Manifest)({
++    schemaVersion: 1, version: record.arguments.POSITRONIC_VERSION, imageId: record.imageId,
++    buildRecord: digest(bytes), sourceCommit: record.commit, sourceTree: record.sourceTree,
++  })
++}
 +
 +/**
 + * Identity of the candidate release, derived from the artifacts the canonical
@@ -4279,7 +4444,7 @@ index 0000000000000000000000000000000000000000..32b8ec3403d5946522183b71e355e5b3
 +  Schema.decodeUnknownPromise(Manifest)(JSON.parse(await readFile(join(directory, "release.json"), "utf8")))
 +
 +/** Validate the manifest against the exact canonical build record bytes before use. */
-+export async function verifiedCandidate(directory: string) {
++export async function verifiedManifest(directory: string) {
 +  const readRegular = async (name: string) => {
 +    const file = await open(join(directory, name), constants.O_RDONLY | constants.O_NOFOLLOW)
 +    try {
@@ -4291,20 +4456,19 @@ index 0000000000000000000000000000000000000000..32b8ec3403d5946522183b71e355e5b3
 +  }
 +  const manifest = Schema.decodeUnknownSync(Manifest)(JSON.parse((await readRegular("release.json")).toString()))
 +  const bytes = await readRegular("build-record.json")
-+  const record = Schema.decodeUnknownSync(Schema.Struct({
-+    imageId: DeploymentSchema.Digest,
-+    commit: Schema.String,
-+    sourceTree: Schema.String,
-+    arguments: Schema.Struct({ POSITRONIC_VERSION: Schema.String }),
-+  }))(JSON.parse(bytes.toString()))
++  const expected = manifestFromBuildRecord(bytes)
 +  if (
-+    digest(bytes) !== manifest.buildRecord ||
-+    record.imageId !== manifest.imageId ||
-+    record.commit !== manifest.sourceCommit ||
-+    record.sourceTree !== manifest.sourceTree ||
-+    record.arguments.POSITRONIC_VERSION !== manifest.version
++    expected.buildRecord !== manifest.buildRecord ||
++    expected.imageId !== manifest.imageId ||
++    expected.sourceCommit !== manifest.sourceCommit ||
++    expected.sourceTree !== manifest.sourceTree ||
++    expected.version !== manifest.version
 +  ) throw new Error("deployment release artifact mismatch")
-+  return candidate(manifest)
++  return manifest
++}
++
++export async function verifiedCandidate(directory: string) {
++  return candidate(await verifiedManifest(directory))
 +}
 diff --git c/packages/positronic-mcp-docker/src/deployment-schema.ts i/packages/positronic-mcp-docker/src/deployment-schema.ts
 new file mode 100644
@@ -4404,6 +4568,142 @@ index 0000000000000000000000000000000000000000..c7edbc1dd549863c268209782bb3f554
 +  transitions: Schema.Array(Transition),
 +}).annotate(strict)
 +export type Status = typeof Status.Type
+diff --git c/packages/positronic-mcp-docker/src/deployment-snapshot.ts i/packages/positronic-mcp-docker/src/deployment-snapshot.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c5a12002d6587058972e2e1f29df0e9d70c288c3
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/deployment-snapshot.ts
+@@ -0,0 +1,130 @@
++export * as DeploymentSnapshot from "./deployment-snapshot"
++
++import { constants } from "node:fs"
++import { lstat, open, readdir, rename, unlink } from "node:fs/promises"
++import { dirname, isAbsolute, join } from "node:path"
++import { Schema } from "effect"
++import { DeploymentRelease } from "./deployment-release"
++import { DeploymentSchema } from "./deployment-schema"
++
++const names = ["release.json", "build-record.json", "compose.json", "settings.json", "service.unit", "host-executable"] as const
++type Name = typeof names[number]
++const RecordSchema = Schema.Struct({
++  version: Schema.Literal(1),
++  imageId: DeploymentSchema.Digest,
++  files: Schema.Struct({
++    "release.json": DeploymentSchema.Digest, "build-record.json": DeploymentSchema.Digest,
++    "compose.json": DeploymentSchema.Digest, "settings.json": DeploymentSchema.Digest,
++    "service.unit": DeploymentSchema.Digest, "host-executable": DeploymentSchema.Digest,
++  }),
++  modes: Schema.Struct({
++    "release.json": Schema.Number, "build-record.json": Schema.Number,
++    "compose.json": Schema.Number, "settings.json": Schema.Number,
++    "service.unit": Schema.Number, "host-executable": Schema.Number,
++  }),
++})
++
++async function regular(path: string) {
++  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
++  try {
++    if (!(await file.stat()).isFile()) throw new Error("snapshot source must be a regular file")
++    return await file.readFile()
++  } finally { await file.close() }
++}
++
++async function privateDirectory(directory: string) {
++  const info = await lstat(directory)
++  if (!info.isDirectory() || info.uid !== process.getuid!() || (info.mode & 0o077)) throw new Error("snapshot directory must be private")
++}
++
++/** Copy only explicitly configured host artifacts into a new private directory.
++ * Image retention and restoration remain the host driver's responsibility. */
++export async function capture(directory: string, sources: Readonly<Record<Exclude<Name, "release.json">, string> & { "release.json"?: string }>) {
++  await privateDirectory(directory)
++  if ((await readdir(directory)).length) throw new Error("snapshot directory must be empty")
++  const readSource = async (path: string) => {
++    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
++    try {
++      const info = await file.stat()
++      if (!info.isFile()) throw new Error("snapshot source must be a regular file")
++      return { bytes: await file.readFile(), mode: info.mode & 0o777 }
++    } finally { await file.close() }
++  }
++  const build = await readSource(sources["build-record.json"])
++  const inputs = await Promise.all(names.map((name) => {
++    if (name === "build-record.json") return build
++    if (name === "release.json" && sources[name] === undefined) {
++      return { bytes: Buffer.from(JSON.stringify(DeploymentRelease.manifestFromBuildRecord(build.bytes)) + "\n"), mode: 0o600 }
++    }
++    return readSource(sources[name]!)
++  }))
++  for (const [index, name] of names.entries()) {
++    const file = await open(join(directory, name), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600)
++    try { await file.writeFile(inputs[index]!.bytes); await file.sync() } finally { await file.close() }
++  }
++  const candidate = await DeploymentRelease.verifiedCandidate(directory)
++  const files = Object.fromEntries(names.map((name, index) => [name, DeploymentRelease.digest(inputs[index]!.bytes)]))
++  const modes = Object.fromEntries(names.map((name, index) => [name, inputs[index]!.mode]))
++  const record = Schema.decodeUnknownSync(RecordSchema)({ version: 1, imageId: candidate.imageId, files, modes })
++  const data = JSON.stringify(record)
++  const file = await open(join(directory, "snapshot.json"), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600)
++  try { await file.writeFile(data); await file.sync() } finally { await file.close() }
++  const dir = await open(directory, constants.O_RDONLY | constants.O_DIRECTORY)
++  try { await dir.sync() } finally { await dir.close() }
++  return { release: record.files["release.json"], config: DeploymentRelease.digest(data) }
++}
++
++/** Verify identities before a driver uses any retained artifact. */
++export async function verify(directory: string, expected: DeploymentSchema.Previous) {
++  await privateDirectory(directory)
++  const data = await regular(join(directory, "snapshot.json"))
++  if (DeploymentRelease.digest(data) !== expected.config) throw new Error("snapshot identity mismatch")
++  const record = Schema.decodeUnknownSync(RecordSchema)(JSON.parse(data.toString()))
++  if (record.files["release.json"] !== expected.release) throw new Error("snapshot release mismatch")
++  for (const name of names) {
++    if (DeploymentRelease.digest(await regular(join(directory, name))) !== record.files[name]) throw new Error("snapshot artifact mismatch")
++  }
++  const candidate = await DeploymentRelease.verifiedCandidate(directory)
++  if (candidate.imageId !== record.imageId) throw new Error("snapshot image mismatch")
++  return { imageId: record.imageId, files: record.files, modes: record.modes }
++}
++
++const restoreNames = ["compose.json", "settings.json", "service.unit", "host-executable"] as const
++
++/** Restore host-configured files only after verifying the complete snapshot.
++ * The caller must stop the affected services and serialize other host writers.
++ * Each rename is atomic, but a crash between renames requires reconciliation. */
++export async function restore(directory: string, expected: DeploymentSchema.Previous, targets: Readonly<Record<typeof restoreNames[number], string>>) {
++  const paths = restoreNames.map((name) => targets[name])
++  if (!paths.every(isAbsolute) || new Set(paths).size !== paths.length) throw new Error("invalid restore targets")
++  const snapshot = await verify(directory, expected)
++  const contents = await Promise.all(restoreNames.map(async (name) => {
++    const bytes = await regular(join(directory, name))
++    if (DeploymentRelease.digest(bytes) !== snapshot.files[name]) throw new Error("snapshot artifact mismatch")
++    const mode = snapshot.modes[name]
++    if (!Number.isInteger(mode) || mode < 0 || mode > 0o777) throw new Error("invalid snapshot mode")
++    const info = await lstat(targets[name])
++    if (!info.isFile() || info.uid !== process.getuid!() || info.nlink !== 1) throw new Error("unsafe restore target")
++    return { name, bytes, mode }
++  }))
++  const staged: string[] = []
++  try {
++    for (const item of contents) {
++      const target = targets[item.name]
++      const temporary = join(dirname(target), `.positronic-restore-${crypto.randomUUID()}`)
++      const file = await open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600)
++      staged.push(temporary)
++      try { await file.writeFile(item.bytes); await file.chmod(item.mode); await file.sync() } finally { await file.close() }
++    }
++    for (const [index, item] of contents.entries()) {
++      await rename(staged[index]!, targets[item.name])
++      const parent = await open(dirname(targets[item.name]), constants.O_RDONLY | constants.O_DIRECTORY)
++      try { await parent.sync() } finally { await parent.close() }
++    }
++    for (const item of contents) {
++      if (DeploymentRelease.digest(await regular(targets[item.name])) !== snapshot.files[item.name]) throw new Error("restored artifact mismatch")
++    }
++  } finally {
++    await Promise.all(staged.map((path) => unlink(path).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error })))
++  }
++}
 diff --git c/packages/positronic-mcp-docker/src/deployment-transport.ts i/packages/positronic-mcp-docker/src/deployment-transport.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ad05326bdf588732391de5ec578276a57e33c0f2
@@ -10189,6 +10489,45 @@ index 0000000000000000000000000000000000000000..87af074bea8c0a501f71dccb9b3ca704
 +    }
 +  }
 +}
+diff --git c/packages/positronic-mcp-docker/src/update-controller-runner.ts i/packages/positronic-mcp-docker/src/update-controller-runner.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4afc174a71d7bdc16664158fb7c835060d7d5655
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-controller-runner.ts
+@@ -0,0 +1,33 @@
++export * as UpdateControllerRunner from "./update-controller-runner"
++
++import { createPublicKey } from "node:crypto"
++import { constants } from "node:fs"
++import { open } from "node:fs/promises"
++import { isAbsolute } from "node:path"
++import { UpdateController } from "./update-controller"
++import { UpdateLedger } from "./update-ledger"
++
++/** A host process reads the durable active request rather than trusting a wake payload. */
++export async function create(directory: string, publicKeyPath: string, driver: UpdateController.Driver) {
++  if (!isAbsolute(directory) || !isAbsolute(publicKeyPath)) throw new Error("controller paths must be absolute")
++  const file = await open(publicKeyPath, constants.O_RDONLY | constants.O_NOFOLLOW)
++  const bytes = await (async () => {
++    try {
++      const info = await file.stat()
++      if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o022) || info.size > 4096)
++        throw new Error("controller public key must be owned and not writable by others")
++      return await file.readFile()
++    } finally { await file.close() }
++  })()
++  const key = createPublicKey(bytes)
++  if (key.asymmetricKeyType !== "ed25519") throw new Error("controller key must be Ed25519")
++  const ledger = new UpdateLedger.Store(directory)
++  const controller = new UpdateController.Controller(directory, driver, key)
++  return {
++    async once() {
++      const entry = await ledger.active()
++      if (!entry) return undefined
++      return controller.run(entry.request.id)
++    },
++  }
++}
 diff --git c/packages/positronic-mcp-docker/src/update-controller.ts i/packages/positronic-mcp-docker/src/update-controller.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..350c1fba20e1a8707ec0f8a02ec40d222641f0d0
@@ -10326,12 +10665,395 @@ index 0000000000000000000000000000000000000000..350c1fba20e1a8707ec0f8a02ec40d22
 +    throw new Error("update request is not finalizing")
 +  }
 +}
+diff --git c/packages/positronic-mcp-docker/src/update-host-barrier.ts i/packages/positronic-mcp-docker/src/update-host-barrier.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e1e3adf4ac7566a9e702ec09c73093e5c162b23c
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-host-barrier.ts
+@@ -0,0 +1,23 @@
++export * as UpdateHostBarrier from "./update-host-barrier"
++
++import { isAbsolute } from "node:path"
++import { UpdateBarrier } from "./update-barrier"
++import type { UpdateController } from "./update-controller"
++
++/** Bind a host driver's barrier operations to the same directory as sessions.
++ * The conservative requester confirmation waits for every protected lease. */
++export function bind(directory: string, driver: Omit<UpdateController.Driver, "installBarrier" | "requesterReleased" | "drain" | "releaseBarrier">): UpdateController.Driver {
++  if (!isAbsolute(directory)) throw new Error("update barrier directory must be absolute")
++  const barrier = new UpdateBarrier.Barrier(directory)
++  return {
++    preflight: (request) => driver.preflight(request),
++    switchRelease: (request) => driver.switchRelease(request),
++    observe: (request) => driver.observe(request),
++    healthy: (request, release) => driver.healthy(request, release),
++    restore: (request) => driver.restore(request),
++    installBarrier: async (request) => { await barrier.install(request.id); return true },
++    requesterReleased: (request) => barrier.requesterReleased(request.id),
++    drain: (request) => barrier.drained(request.id),
++    releaseBarrier: (request) => barrier.release(request.id),
++  }
++}
+diff --git c/packages/positronic-mcp-docker/src/update-host-compose.ts i/packages/positronic-mcp-docker/src/update-host-compose.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..cfc560d0ab54363e59718222a7af607ff6702ace
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-host-compose.ts
+@@ -0,0 +1,70 @@
++export * as UpdateHostCompose from "./update-host-compose"
++
++import { constants } from "node:fs"
++import { open, rename, unlink } from "node:fs/promises"
++import { dirname, isAbsolute, join } from "node:path"
++import { Schema } from "effect"
++import { DeploymentRelease } from "./deployment-release"
++import { DeploymentSchema } from "./deployment-schema"
++import { UpdateHostLayout } from "./update-host-layout"
++import type { UpdateHostPreflight } from "./update-host-preflight"
++import type { UpdateHostSystemd } from "./update-host-systemd"
++import type { UpdateLedger } from "./update-ledger"
++
++/** Install an image-only Compose change under a host-selected user unit. */
++export class Switch {
++  constructor(private readonly config: {
++    file: string; barrierDirectory: string; services: readonly string[]; releaseServices: readonly string[]
++    preflight: UpdateHostPreflight.Preflight; layout: UpdateHostLayout.Compose; lifecycle: UpdateHostSystemd.Restore
++  }) {
++    if (!isAbsolute(config.file) || config.file !== config.layout.file || config.barrierDirectory !== config.layout.barrierDirectory ||
++      !config.releaseServices.length || new Set(config.releaseServices).size !== config.releaseServices.length ||
++      config.releaseServices.some((service) => !config.services.includes(service))) throw new Error("invalid compose host configuration")
++  }
++
++  get lifecycle() { return this.config.lifecycle }
++  uses(preflight: UpdateHostPreflight.Preflight, layout: UpdateHostLayout.Compose) {
++    return this.config.preflight === preflight && this.config.layout === layout
++  }
++
++  async switchRelease(request: UpdateLedger.Request) {
++    Schema.decodeUnknownSync(DeploymentSchema.Request)(request)
++    const artifacts = await this.config.preflight.check(request)
++    if (request.candidate.imageId === artifacts.previous.imageId) throw new Error("candidate and previous images must differ")
++    await this.config.layout.check()
++    const original = await this.read()
++    const compose: unknown = JSON.parse(original.bytes.toString())
++    UpdateHostLayout.validate(compose, this.config.barrierDirectory, this.config.services)
++    if (!compose || typeof compose !== "object" || !("services" in compose) || !compose.services || typeof compose.services !== "object")
++      throw new Error("invalid compose configuration")
++    const services = compose.services as Record<string, unknown>
++    for (const name of this.config.releaseServices) {
++      const service = services[name]
++      if (!service || typeof service !== "object" || !("image" in service) || service.image !== artifacts.previous.imageId)
++        throw new Error("active compose image does not match previous release")
++      service.image = request.candidate.imageId
++    }
++    const replacement = Buffer.from(JSON.stringify(compose, null, 2) + "\n")
++    await this.config.lifecycle.restore(request, async () => {
++      if (DeploymentRelease.digest((await this.read()).bytes) !== DeploymentRelease.digest(original.bytes)) throw new Error("compose changed during update")
++      const temporary = join(dirname(this.config.file), `.positronic-compose-${crypto.randomUUID()}`)
++      const file = await open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600)
++      try {
++        try { await file.writeFile(replacement); await file.chmod(original.mode); await file.sync() } finally { await file.close() }
++        await rename(temporary, this.config.file)
++        const parent = await open(dirname(this.config.file), constants.O_RDONLY | constants.O_DIRECTORY)
++        try { await parent.sync() } finally { await parent.close() }
++      } finally { await unlink(temporary).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error }) }
++      await this.config.layout.check()
++    })
++  }
++
++  private async read() {
++    const file = await open(this.config.file, constants.O_RDONLY | constants.O_NOFOLLOW)
++    try {
++      const info = await file.stat()
++      if (!info.isFile() || info.uid !== process.getuid!() || info.nlink !== 1) throw new Error("unsafe host compose file")
++      return { bytes: await file.readFile(), mode: info.mode & 0o777 }
++    } finally { await file.close() }
++  }
++}
+diff --git c/packages/positronic-mcp-docker/src/update-host-driver.ts i/packages/positronic-mcp-docker/src/update-host-driver.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..81234612d757d0dcd1cd735059c10663c2f36e68
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-host-driver.ts
+@@ -0,0 +1,67 @@
++export * as UpdateHostDriver from "./update-host-driver"
++
++import type { UpdateController } from "./update-controller"
++import { UpdateHostBarrier } from "./update-host-barrier"
++import { UpdateHostPreflight } from "./update-host-preflight"
++import type { DeploymentSnapshot } from "./deployment-snapshot"
++import type { UpdateHostLayout } from "./update-host-layout"
++import type { UpdateHostCompose } from "./update-host-compose"
++import type { UpdateHostSystemd } from "./update-host-systemd"
++
++type Effects = Omit<UpdateController.Driver, "installBarrier" | "requesterReleased" | "drain" | "releaseBarrier" | "restore"> & {
++  /** Stop the affected services before invoking restoreFiles, then observe/restart them. */
++  restore(request: Parameters<UpdateController.Driver["restore"]>[0], restoreFiles: () => Promise<void>): Promise<void>
++}
++
++/** Bind the concrete systemd lifecycle to both switch and rollback. */
++export function compose(
++  barrierDirectory: string, preflight: UpdateHostPreflight.Preflight, layout: UpdateHostLayout.Compose,
++  targets: Parameters<typeof DeploymentSnapshot.restore>[2], switcher: UpdateHostCompose.Switch,
++  lifecycle: UpdateHostSystemd.Restore, observer: Pick<UpdateController.Driver, "preflight" | "observe" | "healthy">,
++) {
++  if (switcher.lifecycle !== lifecycle || !switcher.uses(preflight, layout) || targets["compose.json"] !== layout.file)
++    throw new Error("switch and restore host configuration mismatch")
++  return bind(barrierDirectory, preflight, layout, targets, {
++    preflight: (request) => observer.preflight(request),
++    switchRelease: (request) => switcher.switchRelease(request),
++    restore: (request, restoreFiles) => lifecycle.restore(request, restoreFiles),
++    observe: (request) => observer.observe(request), healthy: (request, release) => observer.healthy(request, release),
++  })
++}
++
++/** Composes the host-owned artifact check and session barrier with deployment effects. */
++export function bind(
++  barrierDirectory: string,
++  preflight: UpdateHostPreflight.Preflight,
++  layout: UpdateHostLayout.Compose,
++  targets: Parameters<typeof DeploymentSnapshot.restore>[2],
++  effects: Effects,
++): UpdateController.Driver {
++  if (barrierDirectory !== layout.barrierDirectory) throw new Error("host barrier directory mismatch")
++  return UpdateHostBarrier.bind(barrierDirectory, {
++    preflight: async (request) => {
++      await preflight.check(request)
++      await layout.check()
++      return effects.preflight(request)
++    },
++    switchRelease: async (request) => {
++      await preflight.check(request)
++      await layout.check()
++      await effects.switchRelease(request)
++    },
++    restore: async (request) => {
++      await preflight.previous(request.previous)
++      let attempted = false
++      let restored = false
++      await effects.restore(request, async () => {
++        if (attempted) throw new Error("restore already attempted")
++        attempted = true
++        await preflight.restoreFiles(request.previous, targets)
++        restored = true
++      })
++      if (!restored) throw new Error("restore files was not invoked")
++    },
++    observe: (request) => effects.observe(request),
++    healthy: (request, release) => effects.healthy(request, release),
++  })
++}
+diff --git c/packages/positronic-mcp-docker/src/update-host-layout.ts i/packages/positronic-mcp-docker/src/update-host-layout.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..29116632a524ed058d9679c4700cfa72e5ee33d8
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-host-layout.ts
+@@ -0,0 +1,58 @@
++export * as UpdateHostLayout from "./update-host-layout"
++
++import { isAbsolute, normalize, relative, resolve } from "node:path"
++
++function object(value: unknown): value is Record<string, unknown> {
++  return typeof value === "object" && value !== null && !Array.isArray(value)
++}
++
++function contains(parent: string, child: string) {
++  const path = relative(parent, child)
++  return path === "" || (!path.startsWith("../") && path !== ".." && !isAbsolute(path))
++}
++
++/** Validate the effective `docker compose config --format json` output.
++ * All services must be enumerated by host configuration; none may silently
++ * start with a permissive admission layer or a different barrier inode. */
++export function validate(value: unknown, directory: string, services: readonly string[]) {
++  if (!isAbsolute(directory) || normalize(directory) !== directory || directory === "/") throw new Error("invalid barrier directory")
++  if (!object(value) || !object(value.services) || !services.length || new Set(services).size !== services.length)
++    throw new Error("invalid compose service inventory")
++  const actual = Object.keys(value.services).sort()
++  if (JSON.stringify(actual) !== JSON.stringify([...services].sort())) throw new Error("compose service inventory mismatch")
++  for (const name of services) {
++    const service = value.services[name]
++    if (!object(service) || !object(service.environment) || service.environment.POSITRONIC_UPDATE_BARRIER_DIR !== directory)
++      throw new Error(`service ${name} has no shared update barrier`)
++    if (!Array.isArray(service.volumes)) throw new Error(`service ${name} has no barrier mount`)
++    const relevant = service.volumes.filter((volume: unknown) => object(volume) && typeof volume.target === "string" &&
++      isAbsolute(volume.target) && (contains(resolve(volume.target), directory) || contains(directory, resolve(volume.target))))
++    if (relevant.length !== 1) throw new Error(`service ${name} has ambiguous barrier mounts`)
++    const mount = relevant[0]
++    if (!object(mount) || mount.type !== "bind" || typeof mount.source !== "string" || typeof mount.target !== "string" ||
++      !isAbsolute(mount.source) || resolve(mount.source) !== resolve(mount.target) ||
++      !contains(resolve(mount.target), directory) || mount.read_only === true)
++      throw new Error(`service ${name} barrier mount is not shared and writable`)
++  }
++}
++
++/** Paths and the complete service inventory are controlled by the host. */
++export class Compose {
++  constructor(private readonly config: { docker: string; socket: string; file: string; projectDirectory: string; barrierDirectory: string; services: readonly string[] }) {
++    if (![config.docker, config.socket, config.file, config.projectDirectory, config.barrierDirectory].every(isAbsolute))
++      throw new Error("compose host paths must be absolute")
++  }
++
++  get barrierDirectory() { return this.config.barrierDirectory }
++  get file() { return this.config.file }
++
++  async check() {
++    const env: NodeJS.ProcessEnv = { ...process.env, DOCKER_HOST: `unix://${this.config.socket}` }
++    delete env.DOCKER_CONTEXT
++    const child = Bun.spawn([this.config.docker, "--host", `unix://${this.config.socket}`, "compose", "--project-directory", this.config.projectDirectory,
++      "--file", this.config.file, "config", "--format", "json"], { env, stdin: "ignore", stdout: "pipe", stderr: "ignore" })
++    const [exit, output] = await Promise.all([child.exited, new Response(child.stdout).text()])
++    if (exit !== 0) throw new Error("cannot resolve effective compose configuration")
++    validate(JSON.parse(output), this.config.barrierDirectory, this.config.services)
++  }
++}
+diff --git c/packages/positronic-mcp-docker/src/update-host-preflight.ts i/packages/positronic-mcp-docker/src/update-host-preflight.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..745cefa9cd0ab8f2019c66ec541598e457ca96b7
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-host-preflight.ts
+@@ -0,0 +1,94 @@
++export * as UpdateHostPreflight from "./update-host-preflight"
++
++import { isAbsolute } from "node:path"
++import { join } from "node:path"
++import { lstat } from "node:fs/promises"
++import { DeploymentRelease } from "./deployment-release"
++import { DeploymentSnapshot } from "./deployment-snapshot"
++import type { DeploymentSchema } from "./deployment-schema"
++import { fileLock } from "./file-lock"
++import type { UpdateLedger } from "./update-ledger"
++
++/** Paths and the retained image reference are host configuration, never request fields. */
++export class Preflight {
++  constructor(private readonly config: {
++    candidateDirectory: string
++    snapshotDirectory: string
++    docker: string
++    socket: string
++    retainedImage: string
++    lockDirectory: string
++  }) {
++    if (![config.candidateDirectory, config.snapshotDirectory, config.docker, config.socket, config.lockDirectory].every(isAbsolute))
++      throw new Error("host deployment paths must be absolute")
++    if (!/^positronic-update-retained\/[a-z0-9][a-z0-9._-]{0,63}:[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/.test(config.retainedImage))
++      throw new Error("invalid retained image reference")
++  }
++
++  /** Preserve one already-present immutable image under a host-owned reference. */
++  async retain(previous: DeploymentSchema.Previous) {
++    const info = await lstat(this.config.lockDirectory)
++    if (!info.isDirectory() || info.uid !== process.getuid!() || (info.mode & 0o077)) throw new Error("host lock directory must be private")
++    const lock = await fileLock(join(this.config.lockDirectory, "image-retention.lock"))
++    try {
++      const imageId = (await DeploymentSnapshot.verify(this.config.snapshotDirectory, previous)).imageId
++      await this.verifyImage(imageId, await DeploymentRelease.verifiedManifest(this.config.snapshotDirectory))
++      const references = await this.docker(["image", "ls", "--filter", `reference=${this.config.retainedImage}`, "--format", "{{.Repository}}:{{.Tag}}"])
++      if (references.split("\n").includes(this.config.retainedImage)) {
++        if (await this.image(this.config.retainedImage) !== imageId) throw new Error("retained image reference already used")
++        return
++      }
++      await this.docker(["image", "tag", imageId, this.config.retainedImage])
++      if (await this.image(this.config.retainedImage) !== imageId) throw new Error("retained image identity mismatch")
++    } finally { await lock.close() }
++  }
++
++  /** Read-only: an absent, changed or inaccessible artifact blocks the cut. */
++  async check(request: UpdateLedger.Request) {
++    const manifest = await DeploymentRelease.verifiedManifest(this.config.candidateDirectory)
++    const candidate = DeploymentRelease.candidate(manifest)
++    if (candidate.imageId !== request.candidate.imageId || candidate.buildRecord !== request.candidate.buildRecord || candidate.version !== request.candidate.version)
++      throw new Error("candidate identity mismatch")
++    await this.verifyImage(candidate.imageId, manifest)
++    return { candidate, previous: await this.previous(request.previous) }
++  }
++
++  /** Rollback depends on the previous image even if the candidate disappeared. */
++  async previous(identity: DeploymentSchema.Previous) {
++    const previous = await DeploymentSnapshot.verify(this.config.snapshotDirectory, identity)
++    if (await this.image(this.config.retainedImage) !== previous.imageId) throw new Error("previous image unavailable or changed")
++    await this.verifyImage(this.config.retainedImage, await DeploymentRelease.verifiedManifest(this.config.snapshotDirectory))
++    return previous
++  }
++
++  /** Call only after the host lifecycle has stopped the affected services. */
++  async restoreFiles(identity: DeploymentSchema.Previous, targets: Parameters<typeof DeploymentSnapshot.restore>[2]) {
++    await this.previous(identity)
++    await DeploymentSnapshot.restore(this.config.snapshotDirectory, identity, targets)
++  }
++
++  private async verifyImage(reference: string, manifest: DeploymentRelease.Manifest) {
++    if (await this.image(reference) !== manifest.imageId) throw new Error("deployment image identity mismatch")
++    const labels: unknown = JSON.parse(await this.docker(["image", "inspect", "--format", "{{json .Config.Labels}}", reference]))
++    if (!labels || typeof labels !== "object" || !("org.opencontainers.image.version" in labels) ||
++      labels["org.opencontainers.image.version"] !== manifest.version ||
++      !("org.opencontainers.image.revision" in labels) || labels["org.opencontainers.image.revision"] !== manifest.sourceCommit ||
++      !("io.positronic.source-tree" in labels) || labels["io.positronic.source-tree"] !== manifest.sourceTree)
++      throw new Error("deployment image labels mismatch")
++  }
++
++  private async image(reference: string) {
++    return this.docker(["image", "inspect", "--format", "{{.Id}}", reference])
++  }
++
++  private async docker(args: string[]) {
++    const env: NodeJS.ProcessEnv = { ...process.env, DOCKER_HOST: `unix://${this.config.socket}` }
++    delete env.DOCKER_CONTEXT
++    const child = Bun.spawn([this.config.docker, "--host", `unix://${this.config.socket}`, ...args], {
++      env, stdin: "ignore", stdout: "pipe", stderr: "ignore",
++    })
++    const [exit, output] = await Promise.all([child.exited, new Response(child.stdout).text()])
++    if (exit !== 0) throw new Error("deployment image inspection failed")
++    return output.trim()
++  }
++}
+diff --git c/packages/positronic-mcp-docker/src/update-host-systemd.ts i/packages/positronic-mcp-docker/src/update-host-systemd.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c5ecee212b95f6a132388f30959b51a194b6fa8a
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-host-systemd.ts
+@@ -0,0 +1,35 @@
++export * as UpdateHostSystemd from "./update-host-systemd"
++
++import { isAbsolute } from "node:path"
++import type { UpdateLedger } from "./update-ledger"
++
++/** User-unit lifecycle for restoration; the independent controller must never
++ * be the target. The host configuration fixes both the unit and the target. */
++export class Restore {
++  constructor(private readonly config: { systemctl: string; unit: string; target: "agent" | "executor"; controllerUnit: string }) {
++    if (!isAbsolute(config.systemctl) || !/^[a-zA-Z0-9_.@:-]+\.service$/.test(config.unit) ||
++      !/^[a-zA-Z0-9_.@:-]+\.service$/.test(config.controllerUnit) || config.unit === config.controllerUnit)
++      throw new Error("invalid systemd host configuration")
++  }
++
++  async restore(request: UpdateLedger.Request, restoreFiles: () => Promise<void>) {
++    if (request.target !== this.config.target) throw new Error("systemd target mismatch")
++    await this.run(["stop", this.config.unit])
++    if (await this.state() !== "inactive") throw new Error("systemd target did not stop")
++    await restoreFiles()
++    await this.run(["daemon-reload"])
++    await this.run(["start", this.config.unit])
++    if (await this.state() !== "active") throw new Error("systemd target did not start")
++  }
++
++  private async state() {
++    return this.run(["show", this.config.unit, "--property=ActiveState", "--value"])
++  }
++
++  private async run(args: string[]) {
++    const child = Bun.spawn([this.config.systemctl, "--user", ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore" })
++    const [exit, output] = await Promise.all([child.exited, new Response(child.stdout).text()])
++    if (exit !== 0) throw new Error("systemd user operation failed")
++    return output.trim()
++  }
++}
 diff --git c/packages/positronic-mcp-docker/src/update-ledger.ts i/packages/positronic-mcp-docker/src/update-ledger.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cbb9c2d507c9c8febcf4bce5c591ddba30d22718
+index 0000000000000000000000000000000000000000..f3d384a8a288005203de2d742f7ccce941041a0d
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-ledger.ts
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,342 @@
 +export * as UpdateLedger from "./update-ledger"
 +
 +import { constants } from "node:fs"
@@ -10343,6 +11065,7 @@ index 0000000000000000000000000000000000000000..cbb9c2d507c9c8febcf4bce5c591ddba
 +import { DeploymentSchema } from "./deployment-schema"
 +import { DeploymentAuthorization } from "./deployment-authorization"
 +import { RuntimePolicyAuthorization } from "./runtime-policy-authorization"
++import { DeploymentRelease } from "./deployment-release"
 +
 +export const Request = DeploymentSchema.Request
 +export type Request = typeof Request.Type
@@ -10382,6 +11105,16 @@ index 0000000000000000000000000000000000000000..cbb9c2d507c9c8febcf4bce5c591ddba
 +const Ledger = Schema.Struct({ version: Schema.Literal(2), active: Schema.optional(DeploymentSchema.ID), entries: Schema.Array(Entry) })
 +type Ledger = typeof Ledger.Type
 +
++const LegacyRequest = Schema.Struct({
++  id: DeploymentSchema.ID, sessionID: DeploymentSchema.ID, target: DeploymentSchema.Target,
++  imageId: DeploymentSchema.Digest, buildRecord: DeploymentSchema.Digest,
++  previousRelease: DeploymentSchema.Digest, previousConfig: DeploymentSchema.Digest,
++})
++const LegacyLedger = Schema.Struct({
++  version: Schema.Literal(1), active: Schema.optional(DeploymentSchema.ID),
++  entries: Schema.Array(Schema.Struct({ request: LegacyRequest, state: State, createdAt: Schema.Number })),
++})
++
 +const Intent = Schema.Struct({
 +  requestID: DeploymentSchema.ID,
 +  effect: Schema.String.check(Schema.isMinLength(1)),
@@ -10393,6 +11126,48 @@ index 0000000000000000000000000000000000000000..cbb9c2d507c9c8febcf4bce5c591ddba
 +
 +export class Store {
 +  constructor(private readonly directory: string) {}
++
++  /** Explicit offline migration: active legacy effects have no verifiable claim or
++   * intent log and must be reconciled separately, never silently replayed. */
++  async migrateLegacy(releases: Readonly<Record<string, string>>) {
++    await this.assertPrivate()
++    const lock = await fileLock(join(this.directory, "update.lock"))
++    try {
++      const handle = await open(join(this.directory, "ledger.json"), constants.O_RDONLY | constants.O_NOFOLLOW)
++      const bytes = await (async () => {
++        try {
++          const info = await handle.stat()
++          if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o077)) throw new Error("update ledger must be private")
++          return await handle.readFile()
++        } finally { await handle.close() }
++      })()
++      const legacy = Schema.decodeUnknownSync(LegacyLedger)(JSON.parse(bytes.toString()))
++      if (legacy.active || legacy.entries.some((entry) => !terminal.has(entry.state))) throw new Error("active legacy update requires manual recovery")
++      if (new Set(legacy.entries.map((entry) => entry.request.id)).size !== legacy.entries.length) throw new Error("duplicate legacy request")
++      const entries = await Promise.all(legacy.entries.map(async (entry) => {
++        const directory = releases[entry.request.id]
++        if (!directory) throw new Error("legacy release evidence required")
++        const candidate = await DeploymentRelease.verifiedCandidate(directory)
++        if (candidate.imageId !== entry.request.imageId || candidate.buildRecord !== entry.request.buildRecord) throw new Error("legacy release evidence mismatch")
++        return {
++          request: { id: entry.request.id, sessionID: entry.request.sessionID, target: entry.request.target, candidate,
++            previous: { release: entry.request.previousRelease, config: entry.request.previousConfig } },
++          state: entry.state, createdAt: entry.createdAt,
++        }
++      }))
++      const backup = await open(join(this.directory, "ledger-v1.json"), constants.O_RDWR | constants.O_CREAT | constants.O_NOFOLLOW, 0o600)
++      try {
++        const info = await backup.stat()
++        if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o077)) throw new Error("legacy backup must be private")
++        const saved = await backup.readFile()
++        if (saved.length && !saved.equals(bytes)) throw new Error("legacy backup mismatch")
++        if (!saved.length) { await backup.writeFile(bytes); await backup.sync() }
++      } finally { await backup.close() }
++      const dir = await open(this.directory, constants.O_RDONLY | constants.O_DIRECTORY)
++      try { await dir.sync() } finally { await dir.close() }
++      await this.write({ version: 2, entries })
++    } finally { await lock.close() }
++  }
 +
 +  async submit(raw: unknown, authorization?: string) {
 +    const request = Schema.decodeUnknownSync(Request)(raw)
@@ -12283,12 +13058,52 @@ index 0000000000000000000000000000000000000000..d97805e3af03ac2e9e43dd82c19af2fc
 +    ...envelope, input: { ...input, target: "executor" },
 +  }, DeploymentSchema.Request)).toThrow(DeploymentAuthorization.DeploymentDenied)
 +})
+diff --git c/packages/positronic-mcp-docker/test/deployment-key.test.ts i/packages/positronic-mcp-docker/test/deployment-key.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..de345d14fbcc29700e1378d9c7f5787f1b6b585d
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/deployment-key.test.ts
+@@ -0,0 +1,34 @@
++import { expect, test } from "bun:test"
++import { createPrivateKey, createPublicKey } from "node:crypto"
++import { chmod, mkdtemp, readFile, rm, stat, symlink } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { DeploymentAuthorization } from "../src/deployment-authorization"
++import { DeploymentKey } from "../src/deployment-key"
++import { DeploymentSchema } from "../src/deployment-schema"
++
++test("new host authority is private, exclusive and signs claims verified by its public key", async () => {
++  const root = await mkdtemp(join(tmpdir(), "positronic-deployment-key-"))
++  const link = `${root}-link`
++  try {
++    await symlink(root, link)
++    await expect(DeploymentKey.provision(link)).rejects.toThrow()
++    const keys = await DeploymentKey.provision(root)
++    expect((await stat(keys.privateKey)).mode & 0o777).toBe(0o600)
++    const input = { id: "request", sessionID: "session", target: "agent" as const,
++      candidate: { imageId: `sha256:${"a".repeat(64)}`, buildRecord: `sha256:${"b".repeat(64)}`, version: "fixture" },
++      previous: { release: `sha256:${"c".repeat(64)}`, config: `sha256:${"d".repeat(64)}` } }
++    const signed = DeploymentAuthorization.issue(createPrivateKey(await readFile(keys.privateKey)), "submit", input,
++      { requestId: input.id, sessionID: input.sessionID, target: input.target })
++    expect(DeploymentAuthorization.check(createPublicKey(await readFile(keys.publicKey)), "submit", signed, DeploymentSchema.Request).input).toEqual(input)
++    const original = await readFile(keys.publicKey)
++    await expect(DeploymentKey.provision(root)).rejects.toThrow()
++    expect(await readFile(keys.publicKey)).toEqual(original)
++    await chmod(root, 0o755)
++    await expect(DeploymentKey.provision(root)).rejects.toThrow("private and owned")
++  } finally {
++    await chmod(root, 0o700)
++    await rm(root, { recursive: true, force: true })
++    await rm(link, { force: true })
++  }
++})
 diff --git c/packages/positronic-mcp-docker/test/deployment-release.test.ts i/packages/positronic-mcp-docker/test/deployment-release.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c1a7c39f1fd9d6df034bc14a0ed1912138cb0643
+index 0000000000000000000000000000000000000000..056db56b4cd6f54f15f769d0718b0706c53d411c
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/deployment-release.test.ts
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,25 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -12299,7 +13114,9 @@ index 0000000000000000000000000000000000000000..c1a7c39f1fd9d6df034bc14a0ed19121
 +  const directory = await mkdtemp(join(tmpdir(), "deployment-release-"))
 +  try {
 +    const record = JSON.stringify({ imageId: `sha256:${"a".repeat(64)}`, commit: "abc", sourceTree: "def", arguments: { POSITRONIC_VERSION: "1.0" } })
-+    const manifest = { schemaVersion: 1, imageId: `sha256:${"a".repeat(64)}`, buildRecord: DeploymentRelease.digest(record), version: "1.0", sourceCommit: "abc", sourceTree: "def" }
++    const manifest = { schemaVersion: 1 as const, imageId: `sha256:${"a".repeat(64)}`, buildRecord: DeploymentRelease.digest(record), version: "1.0", sourceCommit: "abc", sourceTree: "def" }
++    expect(DeploymentRelease.manifestFromBuildRecord(Buffer.from(record))).toEqual(manifest)
++    expect(() => DeploymentRelease.manifestFromBuildRecord(Buffer.from('{"imageId":"invalid"}'))).toThrow()
 +    await writeFile(join(directory, "build-record.json"), record)
 +    await writeFile(join(directory, "release.json"), JSON.stringify(manifest))
 +    expect(await DeploymentRelease.verifiedCandidate(directory)).toEqual({ imageId: manifest.imageId, buildRecord: manifest.buildRecord, version: manifest.version })
@@ -12312,15 +13129,86 @@ index 0000000000000000000000000000000000000000..c1a7c39f1fd9d6df034bc14a0ed19121
 +    await rm(directory, { recursive: true, force: true })
 +  }
 +})
+diff --git c/packages/positronic-mcp-docker/test/deployment-snapshot.test.ts i/packages/positronic-mcp-docker/test/deployment-snapshot.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..195ac6f9e9a23eb8e21b2931ec40fd9d47107066
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/deployment-snapshot.test.ts
+@@ -0,0 +1,65 @@
++import { expect, test } from "bun:test"
++import { chmod, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { DeploymentRelease } from "../src/deployment-release"
++import { DeploymentSnapshot } from "../src/deployment-snapshot"
++
++test("private previous-release snapshot verifies every retained artifact and detects tampering", async () => {
++  const source = await mkdtemp(join(tmpdir(), "positronic-release-source-"))
++  const snapshot = await mkdtemp(join(tmpdir(), "positronic-release-snapshot-"))
++  const historical = await mkdtemp(join(tmpdir(), "positronic-release-historical-"))
++  try {
++    const imageId = `sha256:${"a".repeat(64)}`
++    const record = JSON.stringify({ imageId, commit: "abc", sourceTree: "tree", arguments: { POSITRONIC_VERSION: "1.0" } })
++    await writeFile(join(source, "build-record.json"), record)
++    await writeFile(join(source, "release.json"), JSON.stringify({ schemaVersion: 1, imageId, buildRecord: DeploymentRelease.digest(record), version: "1.0", sourceCommit: "abc", sourceTree: "tree" }))
++    const sources = {
++      "release.json": join(source, "release.json"), "build-record.json": join(source, "build-record.json"),
++      "compose.json": join(source, "compose.json"), "settings.json": join(source, "settings.json"),
++      "service.unit": join(source, "service.unit"), "host-executable": join(source, "host-executable"),
++    }
++    await Promise.all(["compose.json", "settings.json", "service.unit", "host-executable"].map((name) => writeFile(join(source, name), name)))
++    await chmod(sources["host-executable"], 0o700)
++    const identity = await DeploymentSnapshot.capture(snapshot, sources)
++    const historicalIdentity = await DeploymentSnapshot.capture(historical, {
++      "build-record.json": sources["build-record.json"], "compose.json": sources["compose.json"],
++      "settings.json": sources["settings.json"], "service.unit": sources["service.unit"],
++      "host-executable": sources["host-executable"],
++    })
++    expect((await DeploymentSnapshot.verify(historical, historicalIdentity)).imageId).toBe(imageId)
++    expect(JSON.parse(await readFile(join(historical, "release.json"), "utf8")).buildRecord).toBe(DeploymentRelease.digest(record))
++    const verified = await DeploymentSnapshot.verify(snapshot, identity)
++    expect(verified.imageId).toBe(imageId)
++    expect(verified.modes["host-executable"]).toBe(0o700)
++    expect(await readFile(join(snapshot, "compose.json"), "utf8")).toBe("compose.json")
++    await writeFile(join(source, "compose.json"), "changed source")
++    expect((await DeploymentSnapshot.verify(snapshot, identity)).imageId).toBe(imageId)
++    const targets = {
++      "compose.json": sources["compose.json"], "settings.json": sources["settings.json"],
++      "service.unit": sources["service.unit"], "host-executable": sources["host-executable"],
++    }
++    await DeploymentSnapshot.restore(snapshot, identity, targets)
++    expect(await readFile(targets["compose.json"], "utf8")).toBe("compose.json")
++    expect((await Bun.file(targets["host-executable"]).stat()).mode & 0o777).toBe(0o700)
++    await writeFile(targets["compose.json"], "candidate")
++    await rm(targets["service.unit"])
++    await symlink(targets["settings.json"], targets["service.unit"])
++    await expect(DeploymentSnapshot.restore(snapshot, identity, targets)).rejects.toThrow("unsafe restore target")
++    expect(await readFile(targets["compose.json"], "utf8")).toBe("candidate")
++    await rm(targets["service.unit"])
++    await writeFile(targets["service.unit"], "candidate unit")
++    await writeFile(join(snapshot, "settings.json"), "tampered")
++    await expect(DeploymentSnapshot.verify(snapshot, identity)).rejects.toThrow("artifact mismatch")
++    await expect(DeploymentSnapshot.restore(snapshot, identity, targets)).rejects.toThrow("artifact mismatch")
++    expect(await readFile(targets["compose.json"], "utf8")).toBe("candidate")
++    await rm(join(snapshot, "settings.json"))
++    await symlink(join(source, "settings.json"), join(snapshot, "settings.json"))
++    await expect(DeploymentSnapshot.verify(snapshot, identity)).rejects.toThrow()
++    await expect(DeploymentSnapshot.capture(snapshot, sources)).rejects.toThrow("empty")
++  } finally {
++    await rm(source, { recursive: true, force: true })
++    await rm(snapshot, { recursive: true, force: true })
++    await rm(historical, { recursive: true, force: true })
++  }
++})
 diff --git c/packages/positronic-mcp-docker/test/deployment-transport.test.ts i/packages/positronic-mcp-docker/test/deployment-transport.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..460175a3acfb8d03efb49666fd761d5e7e5657b0
+index 0000000000000000000000000000000000000000..5e90eb68edda952358d67a288b123444a04cecf9
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/deployment-transport.test.ts
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,89 @@
 +import { expect, test } from "bun:test"
 +import { generateKeyPairSync } from "node:crypto"
-+import { mkdtemp, rm } from "node:fs/promises"
++import { mkdtemp, rm, writeFile } from "node:fs/promises"
 +import { connect } from "node:net"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
@@ -12333,6 +13221,8 @@ index 0000000000000000000000000000000000000000..460175a3acfb8d03efb49666fd761d5e
 +  const socket = join(directory, "executor.sock")
 +  const key = generateKeyPairSync("ed25519")
 +  const token = crypto.randomUUID()
++  const tokenFile = join(directory, "token")
++  await writeFile(tokenFile, token, { mode: 0o600 })
 +  let wakes = 0
 +  const executor = await startExecutor({
 +    socket, token, commands: [],
@@ -12359,6 +13249,13 @@ index 0000000000000000000000000000000000000000..460175a3acfb8d03efb49666fd761d5e
 +  const reconcile = DeploymentAuthorization.issue(key.privateKey, "reconcile", context, context)
 +  try {
 +    expect(await call("deployment-submit", [request])).toEqual({ ok: false, code: "deployment-denied" })
++    const script = `import { RuntimeClient } from ${JSON.stringify(join(import.meta.dir, "../src/runtime-client.ts"))};
++      try { await RuntimeClient.deployment('submit', {}); } catch (error) { console.log(RuntimeClient.errorCode(error)); }`
++    const client = Bun.spawn([process.execPath, "-e", script], { env: { ...process.env,
++      POSITRONIC_MCP_EXECUTOR_SOCKET: socket, POSITRONIC_MCP_EXECUTOR_TOKEN_FILE: tokenFile }, stdout: "pipe", stderr: "pipe" })
++    const [exit, output] = await Promise.all([client.exited, new Response(client.stdout).text()])
++    expect(exit).toBe(0)
++    expect(output.trim()).toBe("deployment-denied")
 +    expect(await call("deployment-switch", [submit])).toEqual({ ok: false, code: "deployment-invalid-request" })
 +    expect(await call("deployment-submit", [submit])).toMatchObject({ ok: true, value: { requestId: request.id, state: "awaiting-barrier" } })
 +    expect(await call("deployment-submit", [submit])).toMatchObject({ ok: true, value: { requestId: request.id } })
@@ -16372,6 +17269,77 @@ index 0000000000000000000000000000000000000000..c3ce92cc88c4d08279a6f85ff8b114dc
 +    ),
 +  ).rejects.toMatchObject({ code: "invalid-request" })
 +})
+diff --git c/packages/positronic-mcp-docker/test/update-authorized-process.test.ts i/packages/positronic-mcp-docker/test/update-authorized-process.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a0cfd6ae791737446f3f16ba4f4915b01eba9121
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/update-authorized-process.test.ts
+@@ -0,0 +1,65 @@
++import { expect, test } from "bun:test"
++import { generateKeyPairSync } from "node:crypto"
++import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { DeploymentAuthorization } from "../src/deployment-authorization"
++import { DeploymentTransport } from "../src/deployment-transport"
++import { UpdateBarrier } from "../src/update-barrier"
++
++test("signed request survives controller restart and waits for requester process lease", async () => {
++  const root = await mkdtemp(join(tmpdir(), "positronic-authorized-process-"))
++  const ledger = join(root, "ledger")
++  const barrierDirectory = join(root, "barrier")
++  const key = generateKeyPairSync("ed25519")
++  const publicKey = join(root, "public.pem")
++  const marker = join(root, "switch")
++  const request = { id: "first", sessionID: "session", target: "agent" as const,
++    candidate: { imageId: `sha256:${"a".repeat(64)}`, buildRecord: `sha256:${"b".repeat(64)}`, version: "fixture" },
++    previous: { release: `sha256:${"c".repeat(64)}`, config: `sha256:${"d".repeat(64)}` } }
++  const context = { requestId: request.id, sessionID: request.sessionID, target: request.target }
++  const modulePath = join(import.meta.dir, "../src")
++  const requesterScript = `import { UpdateBarrier } from ${JSON.stringify(join(modulePath, "update-barrier.ts"))};
++    const lease = await new UpdateBarrier.Barrier(process.argv[1]).admit();
++    console.log('ready'); await Bun.stdin.stream().getReader().read(); await lease.close();`
++  const controllerScript = `import { readFile, writeFile } from 'node:fs/promises';
++    import { UpdateControllerRunner } from ${JSON.stringify(join(modulePath, "update-controller-runner.ts"))};
++    import { UpdateHostBarrier } from ${JSON.stringify(join(modulePath, "update-host-barrier.ts"))};
++    const driver = UpdateHostBarrier.bind(process.argv[2], {
++      preflight: async () => true, switchRelease: async () => writeFile(process.argv[4], 'switched'),
++      observe: async () => { try { await readFile(process.argv[4]); return 'candidate' } catch { return 'previous' } },
++      healthy: async () => true, restore: async () => {},
++    });
++    const controller = await UpdateControllerRunner.create(process.argv[1], process.argv[3], driver);
++    console.log(JSON.stringify(await controller.once()));`
++  const requester = Bun.spawn([process.execPath, "-e", requesterScript, barrierDirectory], { stdin: "pipe", stdout: "pipe", stderr: "pipe" })
++  const runController = async () => {
++    const child = Bun.spawn([process.execPath, "-e", controllerScript, ledger, barrierDirectory, publicKey, marker], { stdout: "pipe", stderr: "pipe" })
++    const [exit, output, errors] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
++    if (exit !== 0) throw new Error(`controller fixture failed: ${errors}`)
++    return JSON.parse(output) as { state: string }
++  }
++  try {
++    await writeFile(publicKey, key.publicKey.export({ type: "spki", format: "pem" }))
++    expect(new TextDecoder().decode((await requester.stdout.getReader().read()).value)).toContain("ready")
++    const service = new DeploymentTransport.Service(ledger, key.publicKey, async () => {})
++    const submit = DeploymentAuthorization.issue(key.privateKey, "submit", request, context)
++    expect(await service.execute("submit", submit)).toMatchObject({ state: "awaiting-barrier" })
++    expect((await runController()).state).toBe("admitted")
++    expect(await new UpdateBarrier.Barrier(barrierDirectory).requesterReleased(request.id)).toBe(false)
++    const competing = { ...request, id: "second" }
++    await expect(service.execute("submit", DeploymentAuthorization.issue(key.privateKey, "submit", competing, { ...context, requestId: competing.id }))).rejects.toThrow()
++    await expect(readFile(marker)).rejects.toThrow()
++    requester.stdin.write("done\n")
++    requester.stdin.end()
++    expect(await requester.exited).toBe(0)
++    expect((await runController()).state).toBe("succeeded")
++    expect(await readFile(marker, "utf8")).toBe("switched")
++    expect(await service.execute("status", DeploymentAuthorization.issue(key.privateKey, "status", context, context))).toMatchObject({ state: "succeeded" })
++  } finally {
++    requester.stdin.end()
++    if (requester.exitCode === null) requester.kill()
++    await requester.exited
++    await rm(root, { recursive: true, force: true })
++  }
++}, 30_000)
 diff --git c/packages/positronic-mcp-docker/test/update-barrier.test.ts i/packages/positronic-mcp-docker/test/update-barrier.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..51c890658fe389fd6612f3a37565a343b9c4b354
@@ -16445,10 +17413,10 @@ index 0000000000000000000000000000000000000000..51c890658fe389fd6612f3a37565a343
 +})
 diff --git c/packages/positronic-mcp-docker/test/update-controller.test.ts i/packages/positronic-mcp-docker/test/update-controller.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fd967f7b11394fe60c17781f56d71373bd2e7d15
+index 0000000000000000000000000000000000000000..0984602870a88e87a9dfd0ae7aa7a31432a7f8eb
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-controller.test.ts
-@@ -0,0 +1,316 @@
+@@ -0,0 +1,347 @@
 +import { expect, test } from "bun:test"
 +import { generateKeyPairSync } from "node:crypto"
 +import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -16457,6 +17425,7 @@ index 0000000000000000000000000000000000000000..fd967f7b11394fe60c17781f56d71373
 +import { UpdateController } from "../src/update-controller"
 +import { UpdateLedger } from "../src/update-ledger"
 +import { UpdateBarrier } from "../src/update-barrier"
++import { UpdateHostBarrier } from "../src/update-host-barrier"
 +import { DeploymentAuthorization } from "../src/deployment-authorization"
 +
 +const digest = (value: string) => `sha256:${value.repeat(64)}`
@@ -16667,6 +17636,36 @@ index 0000000000000000000000000000000000000000..fd967f7b11394fe60c17781f56d71373
 +  }
 +})
 +
++test("host barrier binding waits for a separate process to stop before switching", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "update-host-barrier-"))
++  const barrierDirectory = join(directory, "barrier")
++  const script = `import { UpdateBarrier } from ${JSON.stringify(join(import.meta.dir, "../src/update-barrier.ts"))};
++    await new UpdateBarrier.Barrier(process.argv[1]).admit(); console.log('ready'); setInterval(() => {}, 1000);`
++  const child = Bun.spawn([process.execPath, "-e", script, barrierDirectory], { stdout: "pipe", stderr: "pipe" })
++  try {
++    expect(new TextDecoder().decode((await child.stdout.getReader().read()).value)).toContain("ready")
++    const store = new UpdateLedger.Store(directory)
++    await store.submit(request)
++    let switches = 0
++    const driver = UpdateHostBarrier.bind(barrierDirectory, {
++      preflight: async () => true,
++      switchRelease: async () => { switches++ },
++      observe: async () => "candidate", healthy: async () => true,
++      restore: async () => { throw new Error("unexpected restore") },
++    })
++    expect((await new UpdateController.Controller(directory, driver).run(request.id))?.state).toBe("admitted")
++    expect(switches).toBe(0)
++    child.kill()
++    await child.exited
++    expect((await new UpdateController.Controller(directory, driver).run(request.id))?.state).toBe("succeeded")
++    expect(switches).toBe(1)
++  } finally {
++    child.kill()
++    await child.exited
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
 +test("ambiguous verification and interrupted intent recording never trigger an effect", async () => {
 +  const directory = await mkdtemp(join(tmpdir(), "update-controller-intent-"))
 +  try {
@@ -16765,12 +17764,305 @@ index 0000000000000000000000000000000000000000..fd967f7b11394fe60c17781f56d71373
 +    await rm(directory, { recursive: true, force: true })
 +  }
 +})
+diff --git c/packages/positronic-mcp-docker/test/update-host-compose.test.ts i/packages/positronic-mcp-docker/test/update-host-compose.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c67ad0b87a17a2e196a7d2e68c9eff220883d03c
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/update-host-compose.test.ts
+@@ -0,0 +1,82 @@
++import { expect, test } from "bun:test"
++import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { DeploymentRelease } from "../src/deployment-release"
++import { DeploymentSnapshot } from "../src/deployment-snapshot"
++import { UpdateHostCompose } from "../src/update-host-compose"
++import { UpdateHostLayout } from "../src/update-host-layout"
++import { UpdateHostPreflight } from "../src/update-host-preflight"
++import { UpdateHostSystemd } from "../src/update-host-systemd"
++import { UpdateHostDriver } from "../src/update-host-driver"
++
++test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1" || process.env.POSITRONIC_TEST_SYSTEMD_FIXTURE !== "1")(
++  "switches only the selected image while a transient fixture unit is stopped", async () => {
++    const root = await mkdtemp(join(tmpdir(), "positronic-compose-switch-"))
++    const previousDir = await mkdtemp(join(root, "previous-"))
++    const candidateDir = await mkdtemp(join(root, "candidate-"))
++    const snapshot = await mkdtemp(join(root, "snapshot-"))
++    const locks = await mkdtemp(join(root, "locks-"))
++    const barrier = await mkdtemp(join(root, "barrier-"))
++    const id = crypto.randomUUID().replaceAll("-", "")
++    const unit = `positronic-p6-compose-${id}.service`
++    const images = [`positronic-p6-switch:${id}-old`, `positronic-p6-switch:${id}-new`]
++    const retainedImage = `positronic-update-retained/fixture:${id}`
++    const docker = Bun.which("docker")!
++    const command = async (args: string[]) => {
++      const child = Bun.spawn([docker, ...args], { stdout: "pipe", stderr: "pipe" })
++      const [exit, output, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
++      if (exit !== 0) throw new Error(`docker fixture failed: ${error}`)
++      return output.trim()
++    }
++    try {
++      const imageIds: string[] = []
++      for (const [index, tag] of images.entries()) {
++        await writeFile(join(root, "Dockerfile"), `FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\n`)
++        await command(["build", "--network", "none", "--pull=false", "-t", tag, root])
++        imageIds.push(await command(["image", "inspect", "--format", "{{.Id}}", tag]))
++      }
++      for (const [index, dir] of [previousDir, candidateDir].entries()) {
++        const record = JSON.stringify({ imageId: imageIds[index], commit: "fixture", sourceTree: `tree${index}`, arguments: { POSITRONIC_VERSION: `v${index}` } })
++        await writeFile(join(dir, "build-record.json"), record)
++        await writeFile(join(dir, "release.json"), JSON.stringify(DeploymentRelease.manifestFromBuildRecord(Buffer.from(record))))
++      }
++      const composeFile = join(root, "compose.json")
++      const compose = { name: `p6${id}`, services: { agent: { image: imageIds[0], environment: { POSITRONIC_UPDATE_BARRIER_DIR: barrier },
++        volumes: [{ type: "bind", source: barrier, target: barrier }] } } }
++      await writeFile(composeFile, JSON.stringify(compose))
++      const settings = join(root, "settings.json"), service = join(root, "service.unit"), executable = join(root, "host-executable")
++      for (const path of [settings, service, executable]) await writeFile(path, "fixture")
++      const previous = await DeploymentSnapshot.capture(snapshot, { "release.json": join(previousDir, "release.json"),
++        "build-record.json": join(previousDir, "build-record.json"), "compose.json": composeFile,
++        "settings.json": settings, "service.unit": service, "host-executable": executable })
++      const candidate = await DeploymentRelease.verifiedCandidate(candidateDir)
++      const request = { id: "fixture", sessionID: "session", target: "agent" as const, candidate, previous }
++      const preflight = new UpdateHostPreflight.Preflight({ candidateDirectory: candidateDir, snapshotDirectory: snapshot, docker,
++        socket: "/var/run/docker.sock", retainedImage, lockDirectory: locks })
++      await preflight.retain(previous)
++      const layout = new UpdateHostLayout.Compose({ docker, socket: "/var/run/docker.sock", file: composeFile, projectDirectory: root,
++        barrierDirectory: barrier, services: ["agent"] })
++      const start = Bun.spawn(["/usr/bin/systemd-run", "--user", `--unit=${unit}`, "--property=Type=oneshot", "--property=RemainAfterExit=yes", "/usr/bin/true"], { stdout: "ignore", stderr: "pipe" })
++      const [started, error] = await Promise.all([start.exited, new Response(start.stderr).text()])
++      if (started !== 0) throw new Error(`systemd fixture failed: ${error}`)
++      const lifecycle = new UpdateHostSystemd.Restore({ systemctl: "/usr/bin/systemctl", unit, controllerUnit: "positronic-update-controller.service", target: "agent" })
++      const switcher = new UpdateHostCompose.Switch({ file: composeFile, barrierDirectory: barrier, services: ["agent"], releaseServices: ["agent"], preflight, layout, lifecycle })
++      const driver = UpdateHostDriver.compose(barrier, preflight, layout, { "compose.json": composeFile, "settings.json": settings,
++        "service.unit": service, "host-executable": executable }, switcher, lifecycle,
++        { preflight: async () => true, observe: async () => "unknown", healthy: async () => false })
++      // Transient systemd units disappear at daemon-reload; the durable controller must reconcile the incomplete restart.
++      await expect(driver.switchRelease(request)).rejects.toThrow("systemd user operation failed")
++      expect(JSON.parse(await readFile(composeFile, "utf8")).services.agent.image).toBe(imageIds[1])
++      expect((await DeploymentSnapshot.verify(snapshot, previous)).imageId).toBe(imageIds[0])
++    } finally {
++      const stop = Bun.spawn(["/usr/bin/systemctl", "--user", "stop", unit], { stdout: "ignore", stderr: "ignore" })
++      await stop.exited
++      for (const tag of [retainedImage, ...images]) {
++        const remove = Bun.spawn([docker, "image", "rm", tag], { stdout: "ignore", stderr: "ignore" })
++        await remove.exited
++      }
++      await rm(root, { recursive: true, force: true })
++    }
++  }, 60_000,
++)
+diff --git c/packages/positronic-mcp-docker/test/update-host-driver.test.ts i/packages/positronic-mcp-docker/test/update-host-driver.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7014fc91a61b6050ad544c072740bf2527b8168f
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/update-host-driver.test.ts
+@@ -0,0 +1,137 @@
++import { expect, test } from "bun:test"
++import { generateKeyPairSync } from "node:crypto"
++import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { DeploymentAuthorization } from "../src/deployment-authorization"
++import { DeploymentRelease } from "../src/deployment-release"
++import { DeploymentSnapshot } from "../src/deployment-snapshot"
++import { UpdateBarrier } from "../src/update-barrier"
++import { UpdateController } from "../src/update-controller"
++import { UpdateHostDriver } from "../src/update-host-driver"
++import { UpdateHostPreflight } from "../src/update-host-preflight"
++import { UpdateHostLayout } from "../src/update-host-layout"
++import { UpdateLedger } from "../src/update-ledger"
++
++test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1")("host driver verifies artifact and retained image identities before using the shared barrier", async () => {
++  const root = await mkdtemp(join(tmpdir(), "positronic-host-driver-"))
++  const release = await mkdtemp(join(root, "release-"))
++  const snapshot = await mkdtemp(join(root, "snapshot-"))
++  const ledger = await mkdtemp(join(root, "ledger-"))
++  const docker = Bun.which("docker")!
++  const retainedImage = `positronic-update-retained/fixture:${crypto.randomUUID().replaceAll("-", "")}`
++  const fixtureImage = `positronic-p6-image:${crypto.randomUUID().replaceAll("-", "")}`
++  let expectedImage = ""
++  try {
++    await writeFile(join(root, "Dockerfile"), 'FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="fixture" org.opencontainers.image.revision="fixture" io.positronic.source-tree="fixture"\n')
++    const build = Bun.spawn([docker, "build", "--network", "none", "--pull=false", "-t", fixtureImage, root], { stdout: "ignore", stderr: "ignore" })
++    expect(await build.exited).toBe(0)
++    const inspect = Bun.spawn([docker, "image", "inspect", "--format", "{{.Id}}", fixtureImage], { stdout: "pipe", stderr: "pipe" })
++    const [status, imageId] = await Promise.all([inspect.exited, new Response(inspect.stdout).text()])
++    expect(status).toBe(0)
++    const image = imageId.trim()
++    expectedImage = image
++    const record = JSON.stringify({ imageId: image, commit: "fixture", sourceTree: "fixture", arguments: { POSITRONIC_VERSION: "fixture" } })
++    const manifest = JSON.stringify({ schemaVersion: 1, imageId: image, buildRecord: DeploymentRelease.digest(record), version: "fixture", sourceCommit: "fixture", sourceTree: "fixture" })
++    await writeFile(join(release, "build-record.json"), record)
++    await writeFile(join(release, "release.json"), manifest)
++    const files = {
++      "release.json": join(release, "release.json"), "build-record.json": join(release, "build-record.json"),
++      "compose.json": join(release, "compose.json"), "settings.json": join(release, "settings.json"),
++      "service.unit": join(release, "service.unit"), "host-executable": join(release, "host-executable"),
++    }
++    await Promise.all(["compose.json", "settings.json", "service.unit", "host-executable"].map((name) => writeFile(join(release, name), name)))
++    const previous = await DeploymentSnapshot.capture(snapshot, files)
++    const request = { id: "fixture", sessionID: "session", target: "agent" as const,
++      candidate: { imageId: image, buildRecord: DeploymentRelease.digest(record), version: "fixture" }, previous }
++    const preflight = new UpdateHostPreflight.Preflight({ candidateDirectory: release, snapshotDirectory: snapshot, docker, socket: "/var/run/docker.sock", retainedImage, lockDirectory: ledger })
++    await preflight.retain(previous)
++    await preflight.retain(previous)
++    const list = Bun.spawn([docker, "image", "ls", "--no-trunc", "--format", "{{.ID}}"], { stdout: "pipe", stderr: "ignore" })
++    const [listStatus, listed] = await Promise.all([list.exited, new Response(list.stdout).text()])
++    expect(listStatus).toBe(0)
++    const other = listed.split("\n").find((id) => /^sha256:[a-f0-9]{64}$/.test(id) && id !== image)
++    if (other) {
++      const tag = Bun.spawn([docker, "image", "tag", other, retainedImage], { stdout: "ignore", stderr: "ignore" })
++      expect(await tag.exited).toBe(0)
++      try {
++        await expect(preflight.retain(previous)).rejects.toThrow("reference already used")
++        await expect(preflight.check(request)).rejects.toThrow("previous image unavailable or changed")
++      } finally {
++        const reset = Bun.spawn([docker, "image", "tag", image, retainedImage], { stdout: "ignore", stderr: "ignore" })
++        expect(await reset.exited).toBe(0)
++      }
++    }
++    expect((await preflight.check(request)).previous.imageId).toBe(image)
++    await expect(preflight.check({ ...request, candidate: { ...request.candidate, version: "other" } })).rejects.toThrow("candidate identity")
++    const forged = JSON.stringify({ imageId: image, commit: "fixture", sourceTree: "fixture", arguments: { POSITRONIC_VERSION: "forged" } })
++    try {
++      await writeFile(join(release, "build-record.json"), forged)
++      await writeFile(join(release, "release.json"), JSON.stringify(DeploymentRelease.manifestFromBuildRecord(Buffer.from(forged))))
++      await expect(preflight.check({ ...request, candidate: { imageId: image, buildRecord: DeploymentRelease.digest(forged), version: "forged" } })).rejects.toThrow("image labels mismatch")
++    } finally {
++      await writeFile(join(release, "build-record.json"), record)
++      await writeFile(join(release, "release.json"), manifest)
++    }
++    const changed = new UpdateHostPreflight.Preflight({ candidateDirectory: release, snapshotDirectory: snapshot, docker, socket: "/var/run/docker.sock", retainedImage: `positronic-update-retained/missing:${crypto.randomUUID().replaceAll("-", "")}`, lockDirectory: ledger })
++    await expect(changed.check(request)).rejects.toThrow("inspection failed")
++    const barrierDirectory = join(root, "barrier")
++    const barrier = new UpdateBarrier.Barrier(barrierDirectory)
++    const lease = await barrier.admit()
++    const composeFile = join(root, "compose.json")
++    const compose = { name: "p6-fixture", services: { agent: {
++      image: fixtureImage, environment: { POSITRONIC_UPDATE_BARRIER_DIR: barrierDirectory },
++      volumes: [{ type: "bind", source: barrierDirectory, target: barrierDirectory }],
++    } } }
++    await writeFile(composeFile, JSON.stringify(compose))
++    const layout = new UpdateHostLayout.Compose({ docker, socket: "/var/run/docker.sock", file: composeFile,
++      projectDirectory: root, barrierDirectory, services: ["agent"] })
++    const keys = generateKeyPairSync("ed25519")
++    const store = new UpdateLedger.Store(ledger)
++    await store.submitAuthorized(DeploymentAuthorization.issue(keys.privateKey, "submit", request, { sessionID: request.sessionID, requestId: request.id, target: request.target }), keys.publicKey)
++    const targets = { "compose.json": files["compose.json"], "settings.json": files["settings.json"],
++      "service.unit": files["service.unit"], "host-executable": files["host-executable"] }
++    class Effects {
++      switches = 0
++      async preflight() { return true }
++      async switchRelease() { this.switches++ }
++      async observe() { return "candidate" as const }
++      async healthy() { return true }
++      async restore(_request: unknown, restoreFiles: () => Promise<void>) { await restoreFiles() }
++    }
++    const effects = new Effects()
++    const driver = UpdateHostDriver.bind(barrierDirectory, preflight, layout, targets, effects)
++    const controller = new UpdateController.Controller(ledger, driver, keys.publicKey)
++    expect((await controller.run(request.id))?.state).toBe("admitted")
++    expect(effects.switches).toBe(0)
++    await writeFile(composeFile, JSON.stringify({ ...compose, services: { agent: { ...compose.services.agent, environment: {} } } }))
++    await expect(driver.switchRelease(request)).rejects.toThrow("no shared update barrier")
++    expect(effects.switches).toBe(0)
++    await writeFile(composeFile, JSON.stringify(compose))
++    await lease.close()
++    expect((await controller.run(request.id))?.state).toBe("succeeded")
++    expect(effects.switches).toBe(1)
++    await writeFile(targets["settings.json"], "candidate settings")
++    await driver.restore(request)
++    expect(await readFile(targets["settings.json"], "utf8")).toBe("settings.json")
++    await writeFile(join(snapshot, "settings.json"), "tampered")
++    await expect(preflight.check(request)).rejects.toThrow("artifact mismatch")
++    await expect(driver.switchRelease(request)).rejects.toThrow("artifact mismatch")
++    await expect(driver.restore(request)).rejects.toThrow("artifact mismatch")
++    expect(effects.switches).toBe(1)
++  } finally {
++    const lookup = Bun.spawn([docker, "image", "inspect", "--format", "{{.Id}}", retainedImage], { stdout: "pipe", stderr: "ignore" })
++    const [status, found] = await Promise.all([lookup.exited, new Response(lookup.stdout).text()])
++    if (status === 0 && found.trim() === expectedImage) {
++      const remove = Bun.spawn([docker, "image", "rm", retainedImage], { stdout: "ignore", stderr: "ignore" })
++      expect(await remove.exited).toBe(0)
++    }
++    const fixtureLookup = Bun.spawn([docker, "image", "inspect", "--format", "{{.Id}}", fixtureImage], { stdout: "pipe", stderr: "ignore" })
++    const [fixtureStatus, fixtureFound] = await Promise.all([fixtureLookup.exited, new Response(fixtureLookup.stdout).text()])
++    if (fixtureStatus === 0 && (!expectedImage || fixtureFound.trim() === expectedImage)) {
++      const remove = Bun.spawn([docker, "image", "rm", fixtureImage], { stdout: "ignore", stderr: "ignore" })
++      expect(await remove.exited).toBe(0)
++    }
++    await rm(root, { recursive: true, force: true })
++  }
++}, 30_000)
+diff --git c/packages/positronic-mcp-docker/test/update-host-layout.test.ts i/packages/positronic-mcp-docker/test/update-host-layout.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6bc202864ddad093d9c0aaa5787cb5c90f64002a
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/update-host-layout.test.ts
+@@ -0,0 +1,15 @@
++import { expect, test } from "bun:test"
++import { UpdateHostLayout } from "../src/update-host-layout"
++
++test("all compose services must use the same writable host barrier mount", () => {
++  const directory = "/home/operator/positronic/update"
++  const service = { environment: { POSITRONIC_UPDATE_BARRIER_DIR: directory },
++    volumes: [{ type: "bind", source: "/home/operator/positronic", target: "/home/operator/positronic" }] }
++  const compose = { services: { agent: service, worker: service } }
++  expect(() => UpdateHostLayout.validate(compose, directory, ["agent", "worker"])).not.toThrow()
++  expect(() => UpdateHostLayout.validate(compose, directory, ["agent"])).toThrow("inventory mismatch")
++  expect(() => UpdateHostLayout.validate({ services: { agent: { ...service, environment: {} } } }, directory, ["agent"])).toThrow("no shared update barrier")
++  expect(() => UpdateHostLayout.validate({ services: { agent: { ...service, volumes: [{ ...service.volumes[0], read_only: true }] } } }, directory, ["agent"])).toThrow("not shared and writable")
++  expect(() => UpdateHostLayout.validate({ services: { agent: { ...service, volumes: [{ ...service.volumes[0], source: "/other" }] } } }, directory, ["agent"])).toThrow("not shared and writable")
++  expect(() => UpdateHostLayout.validate({ services: { agent: { ...service, volumes: [...service.volumes, { type: "tmpfs", target: directory }] } } }, directory, ["agent"])).toThrow("ambiguous barrier mounts")
++})
+diff --git c/packages/positronic-mcp-docker/test/update-host-systemd.test.ts i/packages/positronic-mcp-docker/test/update-host-systemd.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b1608d0f9864459968d9ad92382b36eeed2d66ce
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/update-host-systemd.test.ts
+@@ -0,0 +1,35 @@
++import { expect, test } from "bun:test"
++import { UpdateHostSystemd } from "../src/update-host-systemd"
++
++const request = { id: "fixture", sessionID: "session", target: "agent" as const,
++  candidate: { imageId: `sha256:${"a".repeat(64)}`, buildRecord: `sha256:${"b".repeat(64)}`, version: "fixture" },
++  previous: { release: `sha256:${"c".repeat(64)}`, config: `sha256:${"d".repeat(64)}` } }
++
++test("systemd restoration refuses controller and target mismatch", async () => {
++  expect(() => new UpdateHostSystemd.Restore({ systemctl: "/usr/bin/systemctl", unit: "controller.service", controllerUnit: "controller.service", target: "agent" })).toThrow()
++  const restore = new UpdateHostSystemd.Restore({ systemctl: "/usr/bin/systemctl", unit: "fixture.service", controllerUnit: "controller.service", target: "executor" })
++  await expect(restore.restore(request, async () => { throw new Error("must not execute") })).rejects.toThrow("target mismatch")
++})
++
++test.skipIf(process.env.POSITRONIC_TEST_SYSTEMD_FIXTURE !== "1")("stops a transient user service before restoring and leaves it stopped on failure", async () => {
++  const unit = `positronic-p6-fixture-${crypto.randomUUID()}.service`
++  const run = Bun.spawn(["/usr/bin/systemd-run", "--user", `--unit=${unit}`, "--property=Type=oneshot", "--property=RemainAfterExit=yes", "/usr/bin/true"], { stdout: "ignore", stderr: "pipe" })
++  const [started, error] = await Promise.all([run.exited, new Response(run.stderr).text()])
++  if (started !== 0) throw new Error(`cannot start isolated systemd fixture: ${error}`)
++  try {
++    const restore = new UpdateHostSystemd.Restore({ systemctl: "/usr/bin/systemctl", unit, controllerUnit: "positronic-update-controller.service", target: "agent" })
++    let calls = 0
++    await expect(restore.restore(request, async () => {
++      const status = Bun.spawn(["/usr/bin/systemctl", "--user", "show", unit, "--property=ActiveState", "--value"], { stdout: "pipe", stderr: "ignore" })
++      const [exit, output] = await Promise.all([status.exited, new Response(status.stdout).text()])
++      expect(exit).toBe(0)
++      expect(output.trim()).toBe("inactive")
++      calls++
++      throw new Error("fixture restore failed")
++    })).rejects.toThrow("fixture restore failed")
++    expect(calls).toBe(1)
++  } finally {
++    const stop = Bun.spawn(["/usr/bin/systemctl", "--user", "stop", unit], { stdout: "ignore", stderr: "ignore" })
++    await stop.exited
++  }
++}, 30_000)
 diff --git c/packages/positronic-mcp-docker/test/update-ledger.test.ts i/packages/positronic-mcp-docker/test/update-ledger.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..12fa7e2c0a0cb9470c7949d9b9084a43382c4b71
+index 0000000000000000000000000000000000000000..475cf5f3d7599aa80fcd4d39725a7096c218ad2d
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-ledger.test.ts
-@@ -0,0 +1,165 @@
+@@ -0,0 +1,190 @@
 +import { expect, test } from "bun:test"
 +import { generateKeyPairSync } from "node:crypto"
 +import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -16779,6 +18071,7 @@ index 0000000000000000000000000000000000000000..12fa7e2c0a0cb9470c7949d9b9084a43
 +import { UpdateLedger } from "../src/update-ledger"
 +import { DeploymentAuthorization } from "../src/deployment-authorization"
 +import { DeploymentSchema } from "../src/deployment-schema"
++import { DeploymentRelease } from "../src/deployment-release"
 +import { Schema } from "effect"
 +
 +const digest = (value: string) => `sha256:${value.repeat(64)}`
@@ -16789,6 +18082,30 @@ index 0000000000000000000000000000000000000000..12fa7e2c0a0cb9470c7949d9b9084a43
 +  candidate: { imageId: digest("a"), buildRecord: digest("b"), version: "candidate" },
 +  previous: { release: digest("c"), config: digest("d") },
 +}
++
++test("legacy migration preserves the original ledger and requires verified release evidence", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-update-migrate-"))
++  const release = await mkdtemp(join(tmpdir(), "positronic-update-release-"))
++  try {
++    const record = JSON.stringify({ imageId: request.candidate.imageId, commit: "abc", sourceTree: "tree", arguments: { POSITRONIC_VERSION: "1.0" } })
++    const buildRecord = DeploymentRelease.digest(record)
++    await writeFile(join(release, "build-record.json"), record)
++    await writeFile(join(release, "release.json"), JSON.stringify({ schemaVersion: 1, version: "1.0", imageId: request.candidate.imageId, buildRecord, sourceCommit: "abc", sourceTree: "tree" }))
++    const legacy = JSON.stringify({ version: 1, entries: [{ request: { id: request.id, sessionID: request.sessionID, target: request.target, imageId: request.candidate.imageId, buildRecord, previousRelease: request.previous.release, previousConfig: request.previous.config }, state: "succeeded", createdAt: 1 }] })
++    await writeFile(join(directory, "ledger.json"), legacy, { mode: 0o600 })
++    const store = new UpdateLedger.Store(directory)
++    await expect(store.migrateLegacy({})).rejects.toThrow("evidence")
++    expect(await readFile(join(directory, "ledger.json"), "utf8")).toBe(legacy)
++    await store.migrateLegacy({ [request.id]: release })
++    expect(await readFile(join(directory, "ledger-v1.json"), "utf8")).toBe(legacy)
++    expect((await new UpdateLedger.Store(directory).status(request.id))?.request.candidate).toEqual({ imageId: request.candidate.imageId, buildRecord, version: "1.0" })
++    await writeFile(join(directory, "ledger.json"), JSON.stringify({ ...JSON.parse(legacy), active: request.id, entries: [{ ...JSON.parse(legacy).entries[0], state: "switching" }] }))
++    await expect(store.migrateLegacy({ [request.id]: release })).rejects.toThrow("manual recovery")
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++    await rm(release, { recursive: true, force: true })
++  }
++})
 +
 +test("durable admission reconciles retries, serializes competitors and fails closed on corruption", async () => {
 +  const directory = await mkdtemp(join(tmpdir(), "positronic-update-ledger-"))

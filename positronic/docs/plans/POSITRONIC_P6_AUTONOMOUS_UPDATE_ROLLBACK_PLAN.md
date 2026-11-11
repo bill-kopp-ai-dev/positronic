@@ -9,7 +9,7 @@
 | Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                            |
 | Plano pai          | [POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) §5 "P6", §7 C11, §8                                       |
 | Registro técnico   | Este documento; o plano pai recebe o registro cronológico final de execução                                                                                          |
-| Escopo desta rodada | Revisão documental do plano contra o código; sem alteração de runtime, deployment, instalação de unit ou troca de imagem.                                                   |
+| Escopo desta rodada | Execução parcial de P6.0–P6.2 em código e fixtures isoladas; sem instalação de unit ou alteração do deployment em operação. |
 
 ## 1. Objetivo, autorização e relação com o plano pai
 
@@ -89,6 +89,9 @@ alterações de schema/ledger passaram pela suíte e pelos typechecks listados e
 
 ### 2.2. As lacunas que impedem P6/C11
 
+Este quadro registra as lacunas identificadas na análise inicial. Para o
+progresso posterior e as pendências atuais, prevalecem §§2.4 e 13.
+
 | # | Lacuna | Por que bloqueia |
 | --- | --- | --- |
 | L1 | A barreira não está ligada aos pontos de admissão reais | Um snapshot process-local (`/api/session/active`, `/session/status`) não é inventário global durável; prompts, schedules, heartbeat, subagentes e comandos podem admitir trabalho durante o corte |
@@ -136,11 +139,11 @@ invisível ao drain e pode ser perdida no corte.
 
 | Incremento | Estado | Implementação até agora |
 | --- | --- | --- |
-| P6.0 | Parcial, não congelado | Request, status com histórico, claims e prova de autorização persistida; faltam contratos de lease e integração ao runtime |
-| P6.1 | Parcial | Build canônico gera manifesto vinculado ao build record e imagem; verificador de candidata e fixtures locais; falta build real e resolução/retenção da release anterior |
-| P6.2 | Parcial | Barreira configurável ligada às admissões e runners V1/V2; confirmação conservadora pela ausência de leases; faltam integração ao controller host e provas de corridas/restart completas |
+| P6.0 | Parcial, não congelado | Request, status, claims e prova persistida; migração explícita e verificada de histórico V1 terminal, com preservação do original; integração completa dos contratos ao fluxo host ainda pendente |
+| P6.1 | Parcial | Build real isolado, snapshot privado e retenção de imagem verificados em fixture com Engine real; faltam resolução da instalação efetiva e restauração pelo driver |
+| P6.2 | Parcial | Barreira integrada localmente a V1/V2, binding host e prova de lease entre host e container; faltam efeitos do driver real, verificação de todos os processos e provas completas de sessão/restart |
 | P6.3 | Parcial | Operações tipadas opcionais na bridge e claim verificado por operação, com teste de socket; faltam provisionamento, emissor na sessão e integração ao controller independente |
-| P6.4–P6.7 | Não iniciados | Sem driver/controller host, unit/helper, fixture integrada ou runbook executável |
+| P6.4–P6.7 | Não concluídos | Existe binding das operações de barreira para um driver; faltam driver/controller host completo, unit/helper, fixture integrada e runbook executável |
 
 Nenhum incremento está concluído. A suíte de `packages/positronic-mcp-docker`
 passou com 140 testes e 1 skip; os typechecks de `packages/positronic-mcp-docker`
@@ -361,10 +364,10 @@ Ordem obrigatória de efeitos:
 7. Não reenviar efeito incerto cegamente.
 8. Manter a barreira fechada em `needs-manual-recovery`.
 
-O estado `switching` persistido já registra intenção de troca no núcleo atual,
-mas o intent log separado ainda não é usado pelo controller. P6.0 deve definir
-qual registro é autoridade para cada efeito e como estado e intenção são
-conciliados após crash; não presumir atomicidade entre arquivos separados.
+O controller grava no intent log separado antes de avançar para `switching` ou
+de iniciar uma restauração. Se o processo parar entre intenção e transição, a
+reconciliação exige recuperação manual; não se presume atomicidade entre os
+arquivos.
 Leitura de intenções deve falhar fechada para erro de acesso ou registro
 corrompido, distinguindo arquivo ausente legítimo de falha. Incluir criação,
 durabilidade, concorrência e recuperação de registro parcial no contrato.
@@ -493,10 +496,10 @@ Nenhuma unit do deployment atual (`positronic-docker.service`,
 | # | Incremento | Entregável | Prova | Estado |
 | --- | --- | --- | --- | --- |
 | P6.0 | Congelar contratos | Schemas e contratos de posse do lease, liberação da solicitante, intenções, pedido, status, artefatos, transporte e autorização; ADR se necessária | typecheck + testes de schema e falhas de contrato | Parcial; schemas iniciais, contratos e transporte ainda incompletos |
-| P6.1 | Build/release canônico | Build record e manifesto de release; identidade do candidato e da release anterior | build em diretório isolado, registro de artefato | Parcial; manifesto e validação em fixture, falta build real e release anterior |
-| P6.2 | Barreira integrada V1/V2 | Admissões, retomadas e efeitos protegidos; ownership e liberação segura de leases e solicitante | testes unitários em `packages/core` e `packages/opencode` | Parcial; integração configurável e fixtures locais, faltam prova de deployment, corridas/restart e ligação ao driver |
+| P6.1 | Build/release canônico | Build record e manifesto de release; identidade do candidato e da release anterior | build em diretório isolado, registro de artefato | Parcial; build e retenção em fixture verificados, falta integração host e restauração |
+| P6.2 | Barreira integrada V1/V2 | Admissões, retomadas e efeitos protegidos; ownership e liberação segura de leases e solicitante | testes unitários em `packages/core` e `packages/opencode` | Parcial; adapter host e prova de lease entre namespaces, faltam prova de deployment, corridas/restart e driver real |
 | P6.3 | Transporte e autorização | Grupo `deployment-*` na bridge, schemas e claims Ed25519 de deployment | testes de bridge + rejeição de claim inválido/expirado | Parcial; bridge opcional e prova persistida testadas; faltam provisionamento e integração da sessão/controller |
-| P6.4 | Controller e driver host | Driver systemd/Compose/Engine e controller executável | testes com unit temporária e Engine de fixture | Não iniciado |
+| P6.4 | Controller e driver host | Driver systemd/Compose/Engine e controller executável | testes com unit temporária e Engine de fixture | Parcial; preflight e binding testados, faltam efeitos e controller executável |
 | P6.5 | Unit/helper versionada | Unit, instalador e config schema, **sem instalação** | `systemd-analyze --user verify` e render de unit | Não iniciado |
 | P6.6 | Fixture integrada | Cenário completo com sessão real, autorização, barreira, troca, saúde e rollback | fixture `positronic/tests/` | Não iniciado |
 | P6.7 | Recuperação manual e docs | Runbook de recuperação, ADR/catálogo/docs atualizados | revisão do runbook contra os estados da máquina | Não iniciado |
@@ -680,7 +683,151 @@ P6 está concluída quando, e somente quando:
 | 2026-11-10 | Continuação: claim de submissão validado e gravado atomicamente com o pedido, revalidável na data de aceite após restart; status com transições duráveis; bridge opcional `deployment-submit/status/reconcile` com claims por ação e wake do controller independente, testada em socket de fixture. O controller exige chave para pedidos assinados; falta ligar provisionamento, emissão pela sessão e controller host. `SessionAdmission.acquire` retorna lease individual, sem liberação por ID de sessão que possa liberar outro trabalho; a integração continua pendente. Build canônico gera `release.json` vinculado ao build record e imagem, recusa diretório de evidência não vazio e tem validação local de identidade/integridade. Fixtures de manifesto Python passaram (2 testes), suíte do pacote passou (148 pass, 1 skip de Engine real), typechecks do pacote e Core passaram, catálogo regenerado e `check:arch` passou; não houve build real nem instalação. Barreira integrada, driver, unit, fixture completa e recuperação manual seguem pendentes; C11 não está concluído. |
 | 2026-11-10 | Continuação: adapter Effect de `SessionAdmission` para a barreira `flock` em diretório absoluto, com leases independentes e liberação idempotente; fixture confirma que um lease não libera outro e que a barreira recusa novas admissões. O controller agora exige confirmação explícita do driver de que a solicitante parou antes de drenar; fixture mantém um lease real e verifica que não há drain ou troca antes da confirmação. Os testes focados e typechecks dos pacotes afetados passaram. A confirmação ainda não está ligada à autoridade de sessões e o adapter ainda não protege os pontos V1/V2; não considerar esses testes como prova integrada. |
 | 2026-11-10 | Integração local da barreira: `SessionV2.prompt` adquire lease antes da persistência e o executor V2 mantém outro durante o drain; prompt pendente permanece no banco quando a barreira impede sua retomada. No V1, prompt, `promptIfIdle`, loop, shell, comando, sumário e trabalhos auxiliares destacados são protegidos; o runner conserva lease até concluir o finalizador de idle, inclusive após interrupção do chamador. `prompt_async` confirma após persistência. O builder do aplicativo seleciona o adapter quando `POSITRONIC_UPDATE_BARRIER_DIR` é configurado; nenhum ambiente ou deployment foi alterado. `requesterReleased` verifica conservadoramente ausência de todos os leases sob a barreira. Fixtures com barreira real cobrem recusa V1/V2, runner ativo, interrupção, finalização e entrada V2 pendente; testes de runner, prompt e SDK/HTTP passaram, assim como typechecks Core, Server e OpenCode. A confirmação ainda precisa ser ligada ao driver host e comprovada entre namespaces e processos; permanecem testes de corrida/restart e a fixture integrada de P6. |
+| 2026-11-10 | Continuação P6.0–P6.2: build OCI canônico do commit limpo `b8143199c71922cd2aa25cf551d709c10437a11c`, evidências em `/tmp/positronic-p6-build-b8143199c7`, imagem `sha256:fe3ab8629c3a30574c5cc8ce0369f5ee537e67c983e3538f5009e10e666b9df1` e build record `sha256:9810a92058bebb93c0c19cde4a4f8631cdd056e766c16e4fbb895ba438a2ef95`; `verifiedCandidate` conferiu o manifesto e o record. O build precede as alterações desta rodada e não é prova da versão final. Implementados snapshot privado de artefatos anteriores com verificação de integridade em fixture e binding das operações de barreira para um driver host. Migração explícita de ledger V1 terminal exige evidência verificada da versão e preserva o original; ledger ativo sem claim/intent log é recusado para recuperação manual. Testes do pacote: 153 pass, 2 skip, 0 fail; testes de admissão OpenCode: 7 pass; fixture Docker opt-in: 1 pass com adapter de sessão no container e barreira no host. O controller de teste aguardou lease em outro processo. `bun typecheck` nos pacotes MCP e OpenCode, regeneração e verificação do catálogo e `bun run check:arch` passaram. Sem implantação ou instalação; não há driver host completo, retenção de imagem, validação de todos os processos, sessão real entre namespaces nem prova de restart integral; P6.0–P6.2 continuam parciais. |
+
+Continuação: `UpdateHostPreflight` resolve os diretórios e a referência de
+retenção exclusivamente por configuração host-owned, verifica candidata e
+snapshot, e consulta o Engine pelo socket explicitamente configurado. A
+retenção usa referência reservada e recusa substituir uma referência já
+existente de outra imagem; a tag não protege contra remoção forçada ou prune
+de terceiros. A verificação e criação são serializadas pelo lock do controller,
+mas o Engine não oferece compare-and-swap de tag contra operações externas;
+cada pedido precisa de referência exclusiva e revalidação. `UpdateHostDriver` compõe essa verificação com a barreira e a
+repete antes de troca ou restauração. Uma fixture opt-in com Engine real usou
+pedido assinado, snapshot privado, tag exclusiva criada e removida na própria
+fixture e um lease real; executou troca simulada e verificou a recusa de
+restauração com snapshot adulterado, sem tocar no deployment. A fixture também comprovou recusa de tag conflitante e uso de
+implementação com métodos em classe. O preflight confere também versão,
+revisão e source tree nos rótulos OCI da imagem. A fixture verificou a recusa
+de um build record consistente com versão forjada. `POSITRONIC_TEST_DOCKER_BARRIER=1 bun test
+test/update-host-driver.test.ts test/deployment-release.test.ts test/deployment-snapshot.test.ts`
+passou (3 testes, 35 asserções), typecheck do
+pacote passou e a suíte do pacote passou (153 pass, 2 skip). Os efeitos
+systemd/Compose, o controller executável e a prova das sessões em todos os
+processos seguem pendentes; P6.0–P6.2 permanecem parciais.
+
+Build de trabalho intermediário: `/tmp/positronic-p6-host-driver-b814-01`,
+imagem `sha256:abd77619d1d194e04a3dc894064ccef97dadbea2de99ad6c0b6fb201a3b2a947`,
+árvore `c48ed7753baab79a77de8d6ceadf5a60fbfa634df562611ca9265fdb8c3bdb63`.
+Ele não inclui a posterior fixação explícita do socket no argumento `--host` e
+não é a build final das alterações.
+
+O build record histórico da instalação efetiva, em leitura somente, produz o
+manifesto de versão `0.1.0-dev.c9ba26df0227.dirty.0e47ae1d1c50`, record
+`sha256:b6fdf9636315e79ae0bff465905a0b5dedaa017d019c929de2910dac37cf688a`
+e imagem `sha256:12eb906d8bf68bcf6802354190d60af668db4c5e73217fdd53d32c18105b3bf2`.
+O ID observado no container e seus rótulos de versão, revisão e source tree
+coincidem com esse record. O snapshot pode gerar seu manifesto a partir de um
+record histórico quando `release.json` não existe, sem alterar a instalação;
+isso foi testado em fixture. Nenhum snapshot nem tag da instalação efetiva foi
+criado; os artefatos de retenção ainda precisam ser integrados ao fluxo host.
+
+Após interrupção do servidor, o build em `/tmp/positronic-p6-host-driver-b814-04`
+não concluiu. O build retomado em `/tmp/positronic-p6-host-driver-recovery-01`
+produziu a imagem `sha256:1be2e383395c8652ec2d1e1981a205b31c25455f9fbf87ab556749833495efc9`;
+ele precede o suporte de snapshot para records históricos.
+
+O build de trabalho seguinte, em `/tmp/positronic-p6-host-driver-recovery-02`,
+incluiu o suporte de records históricos e gerou a imagem
+`sha256:07b24cf1680088c2fe12d2fe8e61d4ca303af877ad1ba7bc11b907ac9a712ed6`,
+build record `sha256:05176bd3706094c20d6daec2299203f285b53c8f22f4ea3ffc08087e2e2d9f7c`
+e árvore `c655a1f910a67c295721fc44c589da64c8d1405f9c137fa72b4f0f6bcae92fa7`.
+`verifiedCandidate` confirmou o manifesto e o record. É uma build de trabalho
+com alterações não commitadas, não uma release aceita ou instalada; esta
+atualização documental do próprio plano ocorreu depois da captura da árvore.
 
 **Próximo passo:** fechar os contratos pendentes de P6.0 e, na ordem de
 dependências, implementar os incrementos com as provas aplicáveis. Não
 instalar units nem alterar o deployment real em P6.
+
+Prova adicional desta rodada: `bun test test/update-admission-session.test.ts`
+em `packages/opencode` passou (3 testes), inclusive entrada V2 em SQLite
+persistida por um processo e lida por outro com a retomada recusada pela
+barreira fechada. Não prova recuperação de provider nem todos os cenários de
+fila e concorrência.
+
+Continuação: a restauração de Compose, settings, unit e executável foi ligada
+ao driver por callback de ciclo de vida host. O driver exige que o callback
+seja executado uma vez e conclua; ele revalida snapshot e imagem retida antes
+de restaurar. O snapshot verifica todos os arquivos e os destinos previamente,
+prepara arquivos no mesmo diretório, sincroniza e substitui cada destino por
+rename. O chamador deve parar os serviços e serializar outros escritores;
+renames múltiplos não são transação: interrupção parcial exige reconciliação,
+mantendo a barreira. Fixture Docker e teste do snapshot passaram (2 testes,
+37 asserções), inclusive adulteração e destino symlink; `bun typecheck` passou
+no pacote MCP. O lifecycle systemd/Compose real, a ligação aos processos de
+sessão e as provas completas de P6.0–P6.2 ainda não estão implementados. Nenhum
+arquivo do deployment efetivo foi restaurado ou modificado.
+
+Continuação: o preflight e a troca do binding do driver agora exigem
+`docker compose config --format json` sobre paths host-owned e validam o
+inventário completo de serviços, a variável de barreira em cada serviço e
+uma única montagem bind gravável no mesmo path absoluto. Inventário divergente,
+montagem conflitante ou configuração não resolvível bloqueiam o corte. O teste
+de driver executou a resolução do Compose real em fixture; junto aos testes de
+layout, snapshot e barreira, passou (6 testes, 56 asserções), e o typecheck do pacote
+passou. A inspeção somente leitura do Compose efetivo constatou que ele ainda
+não define a variável de barreira; nenhuma alteração foi feita na instalação.
+Essa validação não prova que todos os processos externos ao Compose participam,
+nem que a imagem em execução usa a variável. Permanecem o lifecycle host real,
+a integração de autorização/controller e as provas de sessões entre processos.
+Os testes de admissão V2 e do adapter entre host e container passaram também
+(4 testes, 16 asserções), sem constituir a fixture completa de sessão real
+entre namespaces.
+
+Continuação: `UpdateHostSystemd.Restore` implementa a sequência de restauração
+para uma unit de usuário definida pelo host: recusa alvo divergente ou a própria
+unit do controller, para e verifica a unit, executa a restauração, recarrega o
+systemd e inicia novamente a mesma unit. Falha durante a restauração não
+reinicia a unit. Uma fixture opt-in com unit transitória real comprovou parada
+antes do callback e que falha mantém a unit parada (2 testes, 6 asserções).
+Uma tentativa anterior de testar o ciclo de sucesso falhou no restart após
+`daemon-reload`, pois a unit transitória não permaneceu carregada; portanto o
+reinício de uma unit versionada ainda não foi comprovado. Não foi instalada
+unit nem modificado o deployment em operação.
+
+Um teste em processos separados submeteu pedido assinado ao transporte,
+reiniciou o controller com a chave pública, verificou que ele aguarda um lease
+em outro processo, recusou pedido concorrente e concluiu após liberar o lease
+(1 teste, 10 asserções). O efeito de troca nessa prova é simulado; não equivale
+à integração completa de emissor de sessão, systemd/Compose e sessão real.
+
+Continuação: a bridge decodifica os códigos de erro específicos de deployment;
+um teste com socket real verificou que `deployment-denied` chega ao cliente.
+Foi adicionada autoridade Ed25519 separada para deployment, com descritor
+vinculado ao PID, remoção das variáveis de ambiente e inicialização no servidor.
+O teste em subprocesso validou assinatura, ação e rejeição de PID obsoleto.
+Essa autoridade ainda não está conectada à autorização de uma sessão, ao
+provisionamento de chave nem ao controller executável; não habilita atualização.
+O driver real de troca Compose e a fixture de sessão com rollback permanecem
+pendentes. Nenhuma operação de deployment foi executada.
+
+Continuação: foram ligados ao runtime de sessão `deployment_submit` e
+`deployment_status` (status/reconciliação). O servidor deriva sessão e ID do
+histórico durável da chamada, confere o payload, exige decisão de política por
+ação e recurso e recusa schedules; status e reconciliação só localizam chamadas
+da mesma sessão. A prova com executor e socket reais cobriu submissão assinada,
+consulta, sessão diferente, chamada não persistida, payload divergente e
+política negada. Os testes de sessão e autoridade passaram (2 testes,
+11 asserções), assim como typecheck OpenCode. Isso ainda não provisiona a chave
+ou inicia o controller; a fixture usa identidade de sessão fornecida pelo
+teste, e não prova o término da sessão real nem rollback Compose.
+
+Continuação: `DeploymentKey.provision` cria um novo par Ed25519 somente em
+diretório host privado, recusa sobrescrita e sincroniza os arquivos; o novo
+launcher entrega a chave privada por descritor para um processo servidor
+local. `UpdateControllerRunner.create` lê a chave pública host-owned e procura
+o pedido ativo no ledger antes de executar o controller; a prova em processos
+separados passou a usar esse runner. Ainda falta um entrypoint independente,
+o provisionamento no launcher OCI e a configuração host completa.
+
+`UpdateHostCompose.Switch` verifica os artefatos e a configuração, limita a
+troca aos serviços nomeados pelo host, exige a imagem anterior observada no
+arquivo Compose, prepara uma atualização somente da imagem e a aplica após a
+parada da unit, recusando alteração concorrente. `UpdateHostDriver.compose`
+liga troca e restauração ao mesmo lifecycle. Fixture opt-in com Engine real,
+duas imagens próprias e unit transitória confirmou a troca do arquivo e a
+integridade do snapshot anterior; como a unit transitória desaparece após
+`daemon-reload`, a fixture termina com erro de reinício esperado. Observação
+real de saúde, controller executável e prova de rollback integrado permanecem
+pendentes. Nenhum serviço ou arquivo do deployment efetivo foi alterado.
