@@ -52,8 +52,7 @@ export class Restore {
     if (this.config.units) await this.inventory(false)
     for (const unit of [...units].reverse()) {
       await this.run(["stop", unit])
-      if ((await this.run(["show", unit, "--property=ActiveState", "--value"])) !== "inactive")
-        throw new Error("systemd target did not stop")
+      await this.assertStopped(unit)
     }
     await restoreFiles()
     await this.run(["daemon-reload"])
@@ -63,6 +62,51 @@ export class Restore {
       if ((await this.run(["show", unit, "--property=ActiveState", "--value"])) !== "active")
         throw new Error("systemd target did not start")
     }
+  }
+
+  /**
+   * Replace the files a unit runs and restart it. The unit is stopped first so
+   * the running process never observes a partially written executable.
+   */
+  async replace(unit: string, replaceFiles: () => Promise<void>) {
+    if (!/^[a-zA-Z0-9_.@:-]+\.service$/.test(unit)) throw new Error("invalid systemd unit name")
+    await this.run(["stop", unit])
+    await this.assertStopped(unit)
+    await replaceFiles()
+    await this.run(["daemon-reload"])
+    await this.run(["start", unit])
+    if ((await this.run(["show", unit, "--property=ActiveState", "--value"])) !== "active")
+      throw new Error("systemd target did not start")
+  }
+
+  /**
+   * A stopped unit has no process running it. A unit that failed keeps
+   * `failed` as its active state until it is reset, so the process, not the
+   * state name, is what proves the unit stopped.
+   */
+  private async assertStopped(unit: string) {
+    const state = await this.run(["show", unit, "--property=ActiveState", "--value"])
+    if (state !== "inactive" && state !== "failed") throw new Error("systemd target did not stop")
+    if ((await this.mainPID(unit)) !== undefined) throw new Error("systemd target did not stop")
+  }
+
+  /** The executable a unit runs, as systemd itself resolves it. */
+  async execStart(unit: string) {
+    const value = await this.run(["show", unit, "--property=ExecStart", "--value"])
+    const match = value.match(/\{[^}]*path=([^;\s]+)/) ?? value.match(/^(\S+)/)
+    if (!match) throw new Error("systemd unit does not declare an executable")
+    return match[1]!
+  }
+
+  async activeState(unit: string) {
+    return this.run(["show", unit, "--property=ActiveState", "--value"])
+  }
+
+  /** The main process of the unit, which is the process running the executable. */
+  async mainPID(unit: string) {
+    const value = await this.run(["show", unit, "--property=MainPID", "--value"])
+    const pid = Number(value)
+    return Number.isInteger(pid) && pid > 0 ? pid : undefined
   }
 
   /** Refuse to snapshot a different unit or silently omit systemd drop-ins. */
@@ -90,6 +134,14 @@ export class Restore {
           return [line.slice(0, index), line.slice(index + 1)]
         }),
       )
+      // The effective binding is what must stay stable. Runtime facts such as
+      // the process id, the activation time and the order of equivalent
+      // dependencies change on every activation and must not be part of it.
+      for (const name of ["Requires", "After"]) {
+        if (properties[name]) properties[name] = properties[name]!.split(" ").filter(Boolean).sort().join(" ")
+      }
+      if (properties.ExecStart)
+        properties.ExecStart = properties.ExecStart.replace(/\bpid=\d+/g, "pid=0").replace(/start_time=\[[^\]]*\]/g, "start_time=[]")
       const fragment = this.config.files[unit.fragment]
       if (
         !fragment ||
@@ -142,7 +194,6 @@ export class Restore {
           inode: info.ino,
           mode: info.mode,
           size: info.size,
-          modified: info.mtimeMs,
         })
       }
       const earlier = this.config.units.slice(0, this.config.units.indexOf(unit)).map((entry) => entry.name)

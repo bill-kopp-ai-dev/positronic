@@ -10,11 +10,20 @@ export const Digest = Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}
 /** The deployment target is explicit; no other target is accepted. */
 export const Target = Schema.Literals(["agent", "executor"])
 
+/** Identity of the host executable a candidate release ships, when the target is
+ * the executor. The digest names the exact bytes the host must install. */
+export const HostExecutor = Schema.Struct({
+  digest: Digest,
+  version: Schema.String.check(Schema.isMinLength(1)),
+}).annotate(strict)
+export type HostExecutor = typeof HostExecutor.Type
+
 /** Candidate artifact identity: the immutable image plus the build record that produced it. */
 export const Candidate = Schema.Struct({
   imageId: Digest,
   buildRecord: Digest,
   version: Schema.String.check(Schema.isMinLength(1)),
+  hostExecutor: Schema.optional(HostExecutor),
 }).annotate(strict)
 export type Candidate = typeof Candidate.Type
 

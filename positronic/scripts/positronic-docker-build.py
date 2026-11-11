@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -26,6 +27,8 @@ def write_release(output, record):
         "sourceCommit": record["commit"],
         "sourceTree": record["sourceTree"],
     }
+    if record.get("hostExecutor"):
+        manifest["hostExecutor"] = record["hostExecutor"]
     (output / "release.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
@@ -33,6 +36,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--allow-dirty", action="store_true", help="working build only; records patches and untracked hashes")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--host-executor", type=Path,
+                        help="host executable shipped with the candidate; its digest becomes the executor identity")
     args = parser.parse_args()
     output = args.output or Path(tempfile.mkdtemp(prefix="positronic-oci-"))
     output = output.resolve()
@@ -79,6 +84,17 @@ def main():
               "buildBase": "oven/bun:1.3.14-debian@sha256:431b37ce1acfed987e4f5b6c86a9f210ff63285a912fc5f21e18aeac0cb067ef",
               "runtimeBase": "oven/bun:1.3.14-slim@sha256:621f249399228db47cf34611ee662585e77e015250ed29d5d0932b2d3282f0b0"}
     (output / "build-record.json").write_text(json.dumps(record, indent=2) + "\n")
+    if args.host_executor:
+        executor = args.host_executor.resolve(strict=True)
+        if not executor.is_file():
+            raise SystemExit("Host executor must be a regular file")
+        shutil.copyfile(executor, output / "executor")
+        (output / "executor").chmod(0o700)
+        record["hostExecutor"] = {
+            "digest": "sha256:" + hashlib.sha256((output / "executor").read_bytes()).hexdigest(),
+            "version": version,
+        }
+        (output / "build-record.json").write_text(json.dumps(record, indent=2) + "\n")
     print(f"Building {tag}; evidence: {output}", flush=True)
     with (output / "build.log").open("w") as log:
         result = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)

@@ -5,7 +5,15 @@ import type { KeyObject } from "node:crypto"
 import { fileLock } from "./file-lock"
 import { UpdateLedger } from "./update-ledger"
 
-/** Implementations must persist the admission barrier in the session authority.
+/** Raised when a test failpoint stops the controller at a named boundary. */
+export class Failpoint extends Error {
+  constructor(readonly boundary: string) {
+    super(`failpoint ${boundary}`)
+  }
+}
+
+/**
+ * Implementations must persist the admission barrier in the session authority.
  * Barrier installation and release must be idempotent and scoped to request.id;
  * drain must confirm that the barrier still belongs to this request. Every
  * observation is authoritative; an ambiguous observation must be "unknown".
@@ -135,15 +143,32 @@ export class Controller {
         return await this.finalize(request)
       }
       return await this.store.status(id)
+    } catch (error) {
+      // A failpoint stops the controller at the boundary. The durable state
+      // stays consultable and a later controller reconciles it.
+      if (error instanceof Failpoint) return await this.store.status(id)
+      throw error
     } finally {
       await lock.close()
     }
   }
 
-  private async failpoint(name: string, request: UpdateLedger.Request) {
+  /**
+   * A failpoint stops the controller at a named boundary so the durable state
+   * and the host effects can be inspected. It is enabled only when the
+   * controller was started for a test and the boundary names the request. The
+   * request filter is optional: without it the boundary applies to the single
+   * active request, which is what an independent controller observes.
+   *
+   * The controller dies at the boundary instead of returning, because a
+   * controller that keeps running would advance past the boundary and hide the
+   * very state the boundary exists to expose.
+   */
+  private async failpoint(name: string, request: UpdateLedger.Request): Promise<boolean> {
     if (process.env.NODE_ENV !== "test" || process.env.POSITRONIC_UPDATE_FAILPOINT !== name) return false
-    if (process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST !== request.id) return false
-    return true
+    const scoped = process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST
+    if (scoped && scoped !== request.id) return false
+    throw new Failpoint(name)
   }
 
   private async finalize(request: UpdateLedger.Request) {

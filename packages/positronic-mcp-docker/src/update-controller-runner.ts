@@ -17,7 +17,9 @@ export async function create(directory: string, publicKeyPath: string, driver: U
       if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o022) || info.size > 4096)
         throw new Error("controller public key must be owned and not writable by others")
       return await file.readFile()
-    } finally { await file.close() }
+    } finally {
+      await file.close()
+    }
   })()
   const key = createPublicKey(bytes)
   if (key.asymmetricKeyType !== "ed25519") throw new Error("controller key must be Ed25519")
@@ -35,6 +37,9 @@ export async function create(directory: string, publicKeyPath: string, driver: U
       while (true) {
         const entry = await once()
         if (!entry || ["succeeded", "rolled-back", "cancelled", "needs-manual-recovery"].includes(entry.state)) return entry
+        // A failpoint stopped the controller at a boundary. The service must
+        // not advance past it; a later controller reconciles the request.
+        if (process.env.NODE_ENV === "test" && process.env.POSITRONIC_UPDATE_FAILPOINT) return entry
         await new Promise((resolve) => setTimeout(resolve, intervalMs))
       }
     },

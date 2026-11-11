@@ -145,11 +145,12 @@ invisível ao drain e pode ser perdida no corte.
 | P6.3 | Concluído para o caminho de runtime | Launcher provisiona a chave e fixture percorre autorização RuntimeAccess, executor bridge e controller systemd independente até rollback |
 | P6.4 | Concluído para o ciclo provado | Ferramentas consultam chamada em SQLite real; controller reiniciado com barreira fechada reconcilia pedido repetido e executa troca e rollback uma vez |
 | P6.5 | Concluído | Unit e helper versionados, schema host v2 e instalador com dry-run e validação systemd comprovados em fixture |
-| P6.6–P6.7 | Parciais/não concluídos | Falta a matriz integrada completa com executor real como alvo, além do runbook testado |
+| P6.6 | Parcial — 2 de 4 itens concluídos | Alvo `executor` com identidade, origem, integridade, instalação atômica, observação e rollback (coberto por fixture systemd); concorrência por sessões independentes provada na fixture; matriz de failpoints com queda real e script de 21 fronteiras ainda não verde; entrada V2 pendente no mesmo ciclo ainda aberta |
+| P6.7 | Não iniciado | Runbook de recuperação manual testado, ADR/catálogo/docs e registro no plano pai |
 
 P6.0–P6.5 estão concluídos no escopo das integrações e provas registradas
 em §13. P6.1 foi concluída com inventário completo e candidata limpa da revisão
-final, conferida contra o build record, rótulos OCI e versão embutida. P6.6–P6.7 e C11 continuam abertos: o runner real foi integrado à fixture systemd/Compose, mas a matriz completa de falhas e concorrência ainda não foi comprovada.
+final, conferida contra o build record, rótulos OCI e versão embutida. P6.6–P6.7 e C11 continuam abertos: o alvo `executor` e a concorrência por sessões independentes já têm prova, mas a matriz completa de falhas por transição e a entrada V2 pendente no mesmo ciclo ainda não foram comprovadas.
 
 Quando `POSITRONIC_UPDATE_BARRIER_DIR` aponta para o diretório absoluto comum,
 o grafo de `opencode` usa o adapter de `flock`; sem essa configuração, continua
@@ -388,6 +389,10 @@ Request = {
     imageId: Digest,        // image ID imutável
     buildRecord: Digest,    // hash do build-record.json
     version: string,        // versão embutida na imagem
+    hostExecutor?: {        // executável do host, quando o alvo é o executor
+      digest: Digest,       // digest dos bytes a instalar
+      version: string,      // versão do executável
+    },
   },
   previous: {
     release: Digest,        // identidade da release anterior
@@ -911,6 +916,140 @@ abertos; o registro posterior de P6.4 descreve o avanço. Nenhuma unit permanent
 ou o deployment efetivo. O commit posterior a esta candidata registra somente
 estas evidências e o resumo no plano pai; não altera código, dependências ou
 artefatos de build e não exige reconstrução da mesma revisão de código.
+
+**P6.6 — execução da etapa em andamento (2026-11-11).** Bill autorizou executar
+as quatro lacunas de P6.6: matriz de falhas por transição e registro de
+intenção no ciclo integrado, concorrência por sessões independentes, entrada V2
+pendente no mesmo ciclo do corte e alvo `executor` como caso válido.
+
+Achados que decidem a execução (verificados no código atual, sem mutação do
+deployment real):
+
+1. **A barreira de failpoints já existe no controller, mas só é unitária.**
+   `packages/positronic-mcp-docker/src/update-controller.ts` lê
+   `POSITRONIC_UPDATE_FAILPOINT` e `POSITRONIC_UPDATE_FAILPOINT_REQUEST`, e o
+   `update-controller.test.ts` percorre 25 fronteiras com driver falso. A
+   lacuna real não é o mecanismo, é a prova: a fixture integrada
+   (`packages/opencode/test/host-deployment-session-rollback.test.ts`) só
+   exercita interrupção de switch e de restore, com o controller como unit
+   systemd real. Falta cobrir cada transição e cada registro de intenção no
+   ciclo integrado, provando que o estado durável é consultável, que nenhum
+   efeito é duplicado e que a exclusão é preservada.
+2. **A concorrência provada hoje é da mesma sessão.** Na fixture integrada os
+   concorrentes reusam `actor` e trocam apenas `callID`, o que produz o mesmo
+   `requestId`. A exclusão por requisição está no ledger
+   (`UpdateLedger.Store.submit`: um único `active`, `Conflict` no segundo) e
+   na autorização por sessão (`DeploymentAuthorization.issue` liga `sessionID`
+   ao payload e ao `requestId`). Falta provar duas sessões independentes no
+   mesmo instante, com `requestId` distintos, e a recusa do segundo pedido sem
+   dupla exclusão.
+3. **A prova V2 existe isolada, não no ciclo do corte.**
+   `packages/opencode/test/update-admission-session.test.ts` prova entrada
+   pendente preservada e `resume` bloqueado por barreira real. Falta a mesma
+   prova dentro do corte: entrada V2 pendente no instante do corte, não perdida
+   e não promovida enquanto a barreira estiver fechada.
+4. **O alvo `executor` está recusado por contrato, não por bug.**
+   `update-host-runtime.ts` recusa `target: "executor"` porque o manifesto
+   candidato (`deployment-release.ts`) identifica apenas uma imagem OCI, e o
+   switch (`update-host-compose.ts`) só troca `service.image`; o executável do
+   host é instalado independentemente e não é identificado pelo manifesto.
+   Reiniciar a unit do executor não prova atualização. Fechar I10 exige: a
+   identidade do executável candidato no manifesto, verificação de origem e
+   integridade, instalação atômica, observação do binário efetivamente em
+   execução e rollback preservado.
+
+Plano específico de execução desta rodada:
+
+- **A. Matriz de failpoints integrada.** Tornar a barreira de failpoints
+  alcançável no ciclo integrado (o controller systemd precisa receber o
+  failpoint do ambiente da unit, sem depender do processo que vai parar) e
+  percorrer as fronteiras de transição e de intenção, provando estado
+  consultável, ausência de efeito duplicado e exclusão preservada.
+- **B. Concorrência por sessões independentes.** Duas sessões reais distintas,
+  com `requestId` distintos, submetendo no mesmo instante; o segundo pedido
+  é recusado por conflito de ledger, sem dupla exclusão e sem liberar a
+  exclusão do primeiro.
+- **C. Entrada V2 pendente no mesmo ciclo.** Sessão V2 real com entrada
+  pendente no instante do corte; barreira fechada bloqueia promoção e `resume`;
+  a entrada não é perdida e é promovida após a liberação.
+- **D. Alvo `executor`.** Contrato de `hostExecutor`: identidade (digest) do
+  executável candidato no manifesto, verificação de origem e integridade
+  contra o artefato, instalação atômica com retenção do executável anterior,
+  observação do binário em execução e rollback que restaura o anterior.
+
+Nenhuma instalação operacional, corte real de release, promoção no deployment
+efetivo ou reinício de serviço faz parte desta rodada; P7 permanece responsável
+por isso.
+
+**P6.6 — resultado da rodada (2026-11-11).** Dois dos quatro itens foram
+concluídos, um ficou parcialmente coberto e um continua aberto. Nenhuma
+instalação, corte ou promoção do deployment efetivo foi feita.
+
+- **D — alvo `executor`: concluído.** O manifesto candidato passou a identificar
+  o executável do host (`hostExecutor` com digest e versão), e o build script
+  `positronic/scripts/positronic-docker-build.py` emite essa identidade a
+  partir de `--host-executor`. O preflight compara a identidade do manifesto
+  com a do build record e confere o digest do artefato candidato contra o
+  manifesto. A instalação é atômica (arquivo temporário, `rename`, `fsync` do
+  diretório) e o executável anterior entra no snapshot v2 como destino de
+  restauração. A observação confere o digest do arquivo instalado e o
+  `ExecStart` efetivo da unit; a prova do binário em execução lê
+  `/proc/<pid>/exe` com fallback para `cmdline`, rejeitando inode `(deleted)`.
+  O rollback restaura os bytes do snapshot e reinicia a unit. A fixture
+  systemd nova cobre os dois caminhos: candidata saudável até `succeeded` e
+  candidata que sai com código 1 até `rolled-back`, com o digest instalado
+  de volta ao anterior byte a byte (1 teste, 9 asserções).
+- **B — concorrência por sessões independentes: concluído.** A fixture integrada
+  passa a submeter dois pedidos de sessões reais distintas no mesmo instante.
+  Os `requestId` são distintos, o segundo é recusado com `deployment-conflict` e
+  os pedidos concorrentes não viram entradas duráveis; o pedido ativo original
+  não perde a exclusão (40 → 45 asserções).
+- **A — matriz de failpoints por transição: parcialmente coberto.** O
+  failpoint deixou de ser um retorno e passou a ser uma queda real: a classe
+  `UpdateController.Failpoint` é lançada, `Controller.run()` devolve o estado
+  durável e `UpdateControllerRunner.serve()` não avança além da fronteira, de
+  modo que a unit `oneshot` não continua o trabalho depois do ponto de parada.
+  `POSITRONIC_UPDATE_FAILPOINT_REQUEST` passou a ser opcional, porque o ID do
+  pedido só é conhecido depois do `submit`. O script
+  `positronic/scripts/positronic-p6-failpoint-matrix.sh` percorre 21 fronteiras
+  no ciclo integrado, mas a matriz ainda não está verde de ponta a ponta: a
+  fronteira `after-transition-drained` falhou na última execução e as demais
+  não foram reexecutadas com a instrumentação removida.
+- **C — entrada V2 pendente no mesmo ciclo do corte: continua aberto.** A prova
+  V2 permanece isolada em `packages/opencode/test/update-admission-session.test.ts`;
+  a entrada pendente no instante do corte, bloqueada pela barreira e promovida
+  depois da liberação, ainda não foi provada dentro do ciclo integrado.
+
+Dois defeitos reais de produção foram descobertos e corrigidos pela fixture:
+
+1. **Inventário systemd volátil.** O digest da configuração efetiva era
+   recalculado a cada pre-flight e comparado com o valor capturado. O inventário
+   incluía fatos que mudam a cada ativação (`pid=` e `start_time=` em
+   `ExecStart`, ordem de `Requires`/`After`, mtime dos arquivos externos), então
+   **nunca coincidia depois de um restart do controller**: toda reconciliação
+   falhava com `effective deployment changed after capture` e o switch era
+   engolido, produzindo um rollback indevido. A correção ordena as
+   dependências, neutraliza `pid`/`start_time` e remove o mtime do inventário
+   de arquivos externos, mantendo `device`, `inode`, `mode` e `size`.
+2. **Observação pontual do release.** `observe()` reportava `previous` enquanto
+   a candidata ainda subia, o que disparava rollback indevido logo após o
+   switch. Agora a observação espera o release assentar: `candidate` é
+   imediato; `previous` só é reportado quando o release anterior está saudável;
+   caso contrário, aguarda até 120 s em intervalos de 500 ms.
+
+Além disso, o lifecycle systemd parou de exigir `ActiveState=inactive`: uma
+unit que já falhou permanece em `failed` após `systemctl stop`, e a
+verificação de parada agora aceita `inactive` ou `failed`, desde que não haja
+`MainPID`.
+
+Verificações desta rodada: `bun typecheck` passou em
+`packages/positronic-mcp-docker` e em `packages/opencode`;
+`bun test test/update-controller.test.ts` passou (13 testes, 166 asserções);
+`bun test test/deployment-transport.test.ts` passou (2 testes);
+`POSITRONIC_TEST_SYSTEMD_FIXTURE=1 bun test test/update-host-executor.test.ts`
+passou (1 teste, 9 asserções); a fixture integrada sem failpoint passou
+(1 teste, 40 asserções). A instrumentação de depuração usada durante a
+diagnóstico foi removida antes deste registro. P6.7 permanece não iniciado.
 
 **Fechamento técnico P6.1 — 2026-11-11 (build final pendente):** Bill autorizou
 expressamente inventário completo, comparação da configuração efetiva,

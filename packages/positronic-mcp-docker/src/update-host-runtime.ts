@@ -7,6 +7,8 @@ import { Schema } from "effect"
 import { UpdateControllerRunner } from "./update-controller-runner"
 import { UpdateHostCompose } from "./update-host-compose"
 import { UpdateHostDriver } from "./update-host-driver"
+import { UpdateHostExecutor } from "./update-host-executor"
+import { UpdateHostExecutorDriver } from "./update-host-executor-driver"
 import { UpdateHostLayout } from "./update-host-layout"
 import { UpdateHostPreflight } from "./update-host-preflight"
 import { UpdateHostPrevious } from "./update-host-previous"
@@ -34,6 +36,16 @@ export const Paths = Schema.Struct({
   targetUnit: Schema.String,
   target: Schema.Literals(["agent", "executor"]),
   controllerUnit: Schema.String,
+  executor: Schema.optional(
+    Schema.Struct({
+      /** Absolute path of the candidate executable artifact. */
+      artifact: Schema.String,
+      /** Absolute path of the installed executable the unit runs. */
+      installed: Schema.String,
+      /** Restore target that retains the previous executable bytes. */
+      retained: Schema.String,
+    }).annotate(strict),
+  ),
   previousSources: Schema.optional(
     Schema.Struct({
       "release.json": Schema.optional(Schema.String),
@@ -89,9 +101,20 @@ export async function create(configPath: string) {
     config.releaseServices.some((service) => !config.services.includes(service))
   )
     throw new Error("invalid controller host paths or service inventory")
-  // The current candidate manifest identifies an OCI image only. It does not
-  // identify a replacement for the independently installed host executor.
-  if (config.target === "executor") throw new Error("host executor update is not supported by this release manifest")
+  // The executor target replaces the independently installed host executable,
+  // so it must declare the candidate artifact, the installed path and the
+  // restore target that retains the previous bytes.
+  if (config.target === "executor") {
+    const executor = config.executor
+    if (
+      !executor ||
+      !isAbsolute(executor.artifact) ||
+      !isAbsolute(executor.installed) ||
+      executor.artifact === executor.installed ||
+      !config.restoreTargets[executor.retained]
+    )
+      throw new Error("executor target requires an artifact, an installed path and a retained previous executable")
+  } else if (config.executor) throw new Error("executor configuration is only valid for the executor target")
   if (
     ["release.json", "build-record.json", "snapshot.json"].some((name) => name in config.restoreTargets) ||
     config.composeFile !== config.restoreTargets["compose.json"] ||
@@ -162,16 +185,15 @@ export async function create(configPath: string) {
   }
   const checkInventory = async (request: Parameters<typeof DeploymentSnapshot.verify>[1]) => {
     const snapshot = await DeploymentSnapshot.verify(config.snapshotDirectory, request)
-    if (JSON.stringify(snapshot.hostInventory) !== JSON.stringify(hostInventory))
+    if (JSON.stringify(snapshot.hostInventory) !== JSON.stringify(hostInventory)) {
       throw new Error("host inventory changed after capture")
+    }
   }
-  const observeConfig = async () =>
-    DeploymentRelease.digest(
-      JSON.stringify({
-        systemd: await lifecycle.inventory(),
-        compose: await layout.check(),
-      }),
-    )
+  const observeConfig = async () => {
+    const systemd = await lifecycle.inventory()
+    const compose = await layout.check()
+    return DeploymentRelease.digest(JSON.stringify({ systemd, compose }))
+  }
   const baseObserver = UpdateHostCompose.observer(layout, config.releaseServices, preflight)
   const observer = {
     ...baseObserver,
@@ -179,21 +201,36 @@ export async function create(configPath: string) {
       if (request.target !== config.target) return false
       await checkInventory(request.previous)
       const snapshot = await DeploymentSnapshot.verify(config.snapshotDirectory, request.previous)
-      if (snapshot.effectiveConfig !== (await observeConfig()))
-        throw new Error("effective deployment changed after capture")
+      const current = await observeConfig()
+      if (snapshot.effectiveConfig !== current) throw new Error("effective deployment changed after capture")
       return baseObserver.preflight(request)
     },
   }
-  const driver = UpdateHostDriver.compose(
-    config.barrierDirectory,
-    preflight,
-    layout,
-    config.restoreTargets,
-    switcher,
-    lifecycle,
-    observer,
-    (request) => checkInventory(request.previous),
-  )
+  const driver =
+    config.target === "executor"
+      ? UpdateHostExecutorDriver.compose(
+          config.barrierDirectory,
+          new UpdateHostExecutor.Host({
+            artifact: config.executor!.artifact,
+            installed: config.executor!.installed,
+            unit: config.targetUnit,
+            snapshotDirectory: config.snapshotDirectory,
+            retained: config.executor!.retained,
+            lifecycle,
+          }),
+          preflight,
+          (request) => checkInventory(request.previous),
+        )
+      : UpdateHostDriver.compose(
+          config.barrierDirectory,
+          preflight,
+          layout,
+          config.restoreTargets,
+          switcher,
+          lifecycle,
+          observer,
+          (request) => checkInventory(request.previous),
+        )
   const controller = await UpdateControllerRunner.create(config.ledgerDirectory, config.publicKeyPath, driver)
   return {
     ...controller,

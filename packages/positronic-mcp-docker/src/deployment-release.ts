@@ -17,6 +17,7 @@ export const Manifest = Schema.Struct({
   buildRecord: DeploymentSchema.Digest,
   sourceCommit: Schema.String.check(Schema.isMinLength(1)),
   sourceTree: Schema.String.check(Schema.isMinLength(1)),
+  hostExecutor: Schema.optional(DeploymentSchema.HostExecutor),
 }).annotate(strict)
 
 export type Manifest = typeof Manifest.Type
@@ -26,6 +27,7 @@ const BuildRecord = Schema.Struct({
   commit: Schema.String.check(Schema.isMinLength(1)),
   sourceTree: Schema.String.check(Schema.isMinLength(1)),
   arguments: Schema.Struct({ POSITRONIC_VERSION: Schema.String.check(Schema.isMinLength(1)) }),
+  hostExecutor: Schema.optional(DeploymentSchema.HostExecutor),
 })
 
 export const digest = (data: Uint8Array | string) =>
@@ -40,6 +42,7 @@ export function manifestFromBuildRecord(bytes: Uint8Array) {
   return Schema.decodeUnknownSync(Manifest)({
     schemaVersion: 1, version: record.arguments.POSITRONIC_VERSION, imageId: record.imageId,
     buildRecord: digest(bytes), sourceCommit: record.commit, sourceTree: record.sourceTree,
+    ...(record.hostExecutor ? { hostExecutor: record.hostExecutor } : {}),
   })
 }
 
@@ -52,10 +55,12 @@ export const candidate = (input: {
   readonly imageId: string
   readonly buildRecord: string
   readonly version: string
+  readonly hostExecutor?: DeploymentSchema.HostExecutor
 }): DeploymentSchema.Candidate => ({
   imageId: input.imageId,
   buildRecord: input.buildRecord,
   version: input.version,
+  ...(input.hostExecutor ? { hostExecutor: input.hostExecutor } : {}),
 })
 
 /**
@@ -93,7 +98,8 @@ export async function verifiedManifest(directory: string) {
     expected.imageId !== manifest.imageId ||
     expected.sourceCommit !== manifest.sourceCommit ||
     expected.sourceTree !== manifest.sourceTree ||
-    expected.version !== manifest.version
+    expected.version !== manifest.version ||
+    JSON.stringify(expected.hostExecutor) !== JSON.stringify(manifest.hostExecutor)
   ) throw new Error("deployment release artifact mismatch")
   return manifest
 }

@@ -51,8 +51,14 @@ export class Preflight {
     const candidate = DeploymentRelease.candidate(manifest)
     if (candidate.imageId !== request.candidate.imageId || candidate.buildRecord !== request.candidate.buildRecord || candidate.version !== request.candidate.version)
       throw new Error("candidate identity mismatch")
-    await this.verifyImage(candidate.imageId, manifest)
-    return { candidate, previous: await this.previous(request.previous) }
+    if (JSON.stringify(candidate.hostExecutor) !== JSON.stringify(request.candidate.hostExecutor))
+      throw new Error("candidate host executor identity mismatch")
+    // The executor target replaces the host executable, not the Compose image.
+    if (request.target !== "executor") {
+      await this.verifyImage(candidate.imageId, manifest)
+      return { candidate, previous: await this.previous(request.previous) }
+    }
+    return { candidate, previous: await DeploymentSnapshot.verify(this.config.snapshotDirectory, request.previous) }
   }
 
   /** Rollback depends on the previous image even if the candidate disappeared. */

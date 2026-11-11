@@ -95,6 +95,10 @@ integration(
       const interruptRestore = process.env.POSITRONIC_TEST_P6_INTERRUPT_RESTORE === "1"
       const rejectPreflight = process.env.POSITRONIC_TEST_P6_REJECT_PREFLIGHT === "1"
       const wrongTarget = process.env.POSITRONIC_TEST_P6_WRONG_TARGET === "1"
+      // The failpoint boundary the independent controller must stop at. The
+      // controller runs in its own unit, so the boundary travels with the
+      // unit environment rather than with the process that submits.
+      const failpoint = process.env.POSITRONIC_TEST_P6_FAILPOINT
       const realCandidate = !!process.env.POSITRONIC_P6_CANDIDATE_DIRECTORY
       const containerSession = process.env.POSITRONIC_TEST_P6_CONTAINER_SESSION === "1"
       const realExecutor = process.env.POSITRONIC_TEST_P6_REAL_EXECUTOR === "1"
@@ -230,7 +234,9 @@ integration(
         await writeFile(controllerConfigPath, JSON.stringify(hostConfig), { mode: 0o600 })
         await writeFile(
           controllerUnitPath,
-          `[Unit]\nDescription=P6 independent controller fixture\n[Service]\nType=oneshot\nEnvironment=POSITRONIC_UPDATE_CONTROLLER_CONFIG=${controllerConfigPath}\nExecStart=${process.execPath} ${controllerMain}\n`,
+          `[Unit]\nDescription=P6 independent controller fixture\n[Service]\nType=oneshot\nEnvironment=POSITRONIC_UPDATE_CONTROLLER_CONFIG=${controllerConfigPath}\n${
+             failpoint ? `Environment=NODE_ENV=test\nEnvironment=POSITRONIC_UPDATE_FAILPOINT=${failpoint}\n` : ""
+           }ExecStart=${process.execPath} ${controllerMain}\n`,
         )
         await run(["/usr/bin/systemd-analyze", "--user", "verify", unitFile, controllerUnitPath])
         await run(["/usr/bin/systemctl", "--user", "link", "--runtime", executorUnitFile])
@@ -417,6 +423,20 @@ integration(
         }
         expect(await readFile(composeFile, "utf8")).toContain(previousImage)
         expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(true)
+        if (failpoint) {
+          // The controller stopped at the boundary. The durable state must be
+          // consultable, the barrier must stay closed and no effect may have
+          // been applied twice.
+          const stopped = await new UpdateLedger.Store(ledger).status(requestId)
+          expect(stopped?.state).toBeDefined()
+          expect(["admitted", "releasing", "drained", "switching", "verifying", "rolling-back"]).toContain(
+            stopped?.state ?? "",
+          )
+          const intents = await new UpdateLedger.Store(ledger).intents(requestId)
+          expect(intents.filter((intent) => intent.effect === "switch").length).toBeLessThanOrEqual(1)
+          expect(intents.filter((intent) => intent.effect === "restore").length).toBeLessThanOrEqual(1)
+          expect(await readFile(composeFile, "utf8")).toContain(previousImage)
+        }
         const blockedDeadline = Date.now() + 15_000
         while (!(await Bun.file(runnerBlocked).exists()) && Date.now() < blockedDeadline && runner.exitCode === null) await Bun.sleep(50)
         if (!(await Bun.file(runnerBlocked).exists())) {
@@ -430,10 +450,63 @@ integration(
           Effect.runPromise(runtime.deploymentSubmit({ ...actor, callID, calls: [{ ...actor.calls![0]!, callID }] }, input)),
         ))
         expect(competitors.every((result) => result.status === "rejected")).toBe(true)
+        // Independent sessions compete for the same deployment. Each carries its
+        // own durable request identity, so the exclusion is the deployment's,
+        // not a session's.
+        const independent = ["independent-a", "independent-b"].map((suffix) => ({
+          sessionID: `ses_${suffix}_${id}`,
+          messageID: `msg_${suffix}`,
+          callID: `call_${suffix}`,
+        }))
+        const independentRequestIDs = independent.map((entry) =>
+          RuntimeContracts.requestId(entry.sessionID, { messageID: entry.messageID, callID: entry.callID }),
+        )
+        expect(new Set(independentRequestIDs).size).toBe(2)
+        expect(independentRequestIDs).not.toContain(requestId)
+        const independentResults = await Promise.allSettled(
+          independent.map((entry) =>
+            Effect.runPromise(
+              runtime.deploymentSubmit(
+                {
+                  ...actor,
+                  sessionID: entry.sessionID,
+                  messageID: entry.messageID,
+                  callID: entry.callID,
+                  calls: [{ ...actor.calls![0]!, messageID: entry.messageID, callID: entry.callID }],
+                },
+                input,
+              ),
+            ),
+          ),
+        )
+        expect(independentResults.every((result) => result.status === "rejected")).toBe(true)
+        for (const result of independentResults) {
+          if (result.status === "rejected") expect(result.reason.code).toBe("deployment-conflict")
+        }
+        // The independent requests never became durable entries.
+        const entries = await new UpdateLedger.Store(ledger).status(requestId)
+        expect(entries?.request.id).toBe(requestId)
         expect((await new UpdateLedger.Store(ledger).active())?.request.id).toBe(requestId)
+        for (const entry of independent) {
+          const own = RuntimeContracts.requestId(entry.sessionID, {
+            messageID: entry.messageID,
+            callID: entry.callID,
+          })
+          expect(await new UpdateLedger.Store(ledger).status(own)).toBeUndefined()
+        }
         await run(["/usr/bin/systemctl", "--user", "stop", controllerUnit])
         expect((await new UpdateLedger.Store(ledger).status(requestId))?.state).toBe("admitted")
         expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(true)
+        if (failpoint) {
+          // The controller restarts without the boundary and must reconcile the
+          // request it left behind, without repeating any effect.
+          await writeFile(
+            controllerUnitPath,
+            `[Unit]\nDescription=P6 independent controller fixture\n[Service]\nType=oneshot\nEnvironment=POSITRONIC_UPDATE_CONTROLLER_CONFIG=${controllerConfigPath}\nExecStart=${process.execPath} ${controllerMain}\n`,
+          )
+          await run(["/usr/bin/systemctl", "--user", "daemon-reload"])
+          await run(["/usr/bin/systemctl", "--user", "start", "--no-block", controllerUnit])
+        }
         expect(await Effect.runPromise(runtime.deploymentStatus(actor, requestId, "reconcile"))).toMatchObject({ requestId, state: "admitted" })
         expect(await Effect.runPromise(runtime.deploymentSubmit(actor, input))).toMatchObject({ requestId, state: "admitted" })
         expect(await readFile(composeFile, "utf8")).toContain(previousImage)
@@ -524,10 +597,11 @@ integration(
         ).toBe("active")
         expect((await layout.observe(["agent"]))[0]?.imageIds).toContain(previousImage)
         expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(false)
-        expect((await new UpdateLedger.Store(ledger).intents(requestId)).map((intent) => intent.effect)).toEqual([
-          "switch",
-          "restore",
-        ])
+        // A boundary that stops before the switch effect leaves no restore:
+        // the effect never happened, so there is nothing to undo.
+        expect((await new UpdateLedger.Store(ledger).intents(requestId)).map((intent) => intent.effect)).toEqual(
+          failpoint === "after-intent-switch" ? ["switch"] : ["switch", "restore"],
+        )
         expect(await Effect.runPromise(runtime.deploymentStatus(actor, requestId, "status"))).toMatchObject({
           state: "rolled-back", request: { sessionID: call.sessionID },
         })

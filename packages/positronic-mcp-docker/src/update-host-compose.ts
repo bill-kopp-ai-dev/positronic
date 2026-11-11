@@ -88,6 +88,17 @@ export function observer(layout: UpdateHostLayout.Compose, releaseServices: read
   return {
     preflight: async (request: UpdateLedger.Request) => waitHealthy(request, "previous"),
     async observe(request: UpdateLedger.Request) {
+      // The deployment settles after the unit restarts. Observation must wait
+      // for the release to appear, otherwise a switch that is still coming up
+      // reads as the previous release and triggers a needless rollback. Only a
+      // settled previous release is reported as previous; anything else waits.
+      const deadline = Date.now() + 120_000
+      while (Date.now() < deadline) {
+        const observed = await inspect(request)
+        if (observed.release === "candidate") return "candidate" as const
+        if (observed.release === "previous" && observed.healthy) return "previous" as const
+        await Bun.sleep(500)
+      }
       return (await inspect(request)).release
     },
     healthy: waitHealthy,
