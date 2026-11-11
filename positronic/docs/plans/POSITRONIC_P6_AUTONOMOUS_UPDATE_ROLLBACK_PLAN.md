@@ -4,12 +4,12 @@
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Status | P6.0–P6.5 concluídos no escopo provado; P6/C11 incompleta |
 | Data               | 2026-11-11                                                                                                                                                             |
-| Última atualização | 2026-11-11 — P6.5 concluída com unit, helper e instalador ensaiados; deployment real inalterado |
+| Última atualização | 2026-11-11 — P6.6 em execução com runner, controller e fixture systemd/Compose integrados; deployment real inalterado |
 | Owner e decisor    | Bill Kopp                                                                                                                                                              |
 | Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                            |
 | Plano pai          | [POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) §5 "P6", §7 C11, §8                                       |
 | Registro técnico   | Este documento; o plano pai recebe o registro cronológico final de execução                                                                                          |
-| Escopo desta rodada | P6.5: unit e helper versionados, schema e instalador ensaiados em diretórios isolados; instalação/corte permanecem em P7. |
+| Escopo desta rodada | P6.6: sessão real, barreira, controller e Engine de fixture; instalação/corte permanecem em P7. |
 
 ## 1. Objetivo, autorização e relação com o plano pai
 
@@ -145,11 +145,11 @@ invisível ao drain e pode ser perdida no corte.
 | P6.3 | Concluído para o caminho de runtime | Launcher provisiona a chave e fixture percorre autorização RuntimeAccess, executor bridge e controller systemd independente até rollback |
 | P6.4 | Concluído para o ciclo provado | Ferramentas consultam chamada em SQLite real; controller reiniciado com barreira fechada reconcilia pedido repetido e executa troca e rollback uma vez |
 | P6.5 | Concluído | Unit e helper versionados, schema host v2 e instalador com dry-run e validação systemd comprovados em fixture |
-| P6.6–P6.7 | Parciais/não concluídos | Faltam ciclo integral de sessão executando com lease próprio e runbook testado |
+| P6.6–P6.7 | Parciais/não concluídos | Falta a matriz integrada completa com executor real como alvo, além do runbook testado |
 
 P6.0–P6.5 estão concluídos no escopo das integrações e provas registradas
 em §13. P6.1 foi concluída com inventário completo e candidata limpa da revisão
-final, conferida contra o build record, rótulos OCI e versão embutida. P6.6–P6.7 e C11 continuam abertos; a chamada semeada na sessão e o lease independente da fixture não substituem o ciclo integral de sessão requerido por C11.
+final, conferida contra o build record, rótulos OCI e versão embutida. P6.6–P6.7 e C11 continuam abertos: o runner real foi integrado à fixture systemd/Compose, mas a matriz completa de falhas e concorrência ainda não foi comprovada.
 
 Quando `POSITRONIC_UPDATE_BARRIER_DIR` aponta para o diretório absoluto comum,
 o grafo de `opencode` usa o adapter de `flock`; sem essa configuração, continua
@@ -511,7 +511,7 @@ Nenhuma unit do deployment atual (`positronic-docker.service`,
 | P6.3 | Transporte e autorização | Grupo `deployment-*` na bridge, schemas e claims Ed25519 de deployment | testes de bridge + rejeição de claim inválido/expirado | Concluído para o caminho de runtime; launcher provisiona autoridade, RuntimeAccess submete, executor acorda controller host independente e status volta à mesma sessão |
 | P6.4 | Controller e driver host | Driver systemd/Compose/Engine e controller executável | testes com unit e Engine de fixture | Concluído no ciclo provado: chamada da sessão SQLite, restart em `admitted`, reconciliação, retry e rollback sem intenções duplicadas |
 | P6.5 | Unit/helper versionada | Unit, instalador e config schema, **sem instalação** | `systemd-analyze --user verify` e render de unit | Concluído; bundle pinado e instalador exercitados em diretório temporário, configuração v2 validada pelo runtime e unit renderizada verificada |
-| P6.6 | Fixture integrada | Cenário completo com sessão real, autorização, barreira, troca, saúde e rollback | fixture `positronic/tests/` | Parcial; chamada SQLite real chega ao rollback, mas é semeada pela fixture e o lease solicitante é adquirido diretamente, sem executar o runner de sessão completo |
+| P6.6 | Fixture integrada | Cenário completo com sessão real, autorização, barreira, troca, saúde e rollback | fixture `positronic/tests/` | Parcial; runner real, SQLite, bridge, controller systemd, Compose e Engine integrados; faltam cenários da matriz I1–I11, inclusive falhas em todas as transições e executor como alvo |
 | P6.7 | Recuperação manual e docs | Runbook de recuperação, ADR/catálogo/docs atualizados | revisão do runbook contra os estados da máquina | Não iniciado |
 
 Regras transversais:
@@ -683,6 +683,96 @@ P6 está concluída quando, e somente quando:
 | Escopo de P6 crescer até virar P7 | Instalação de unit e corte real estão explicitamente fora de P6 |
 
 ## 13. Status e histórico
+
+**Continuação de P6.6 — 2026-11-11:** o runner V1 executa em processo
+separado, gera a chamada `deployment_submit` e possui seu próprio lease. A
+fixture confere a part por conexão independente ao SQLite em arquivo, envia
+o pedido pela bridge assinada e aciona o controller systemd de fixture. O
+controller aguarda a sessão; enquanto a barreira está fechada, prompt, loop,
+shell e comando são recusados sem adicionar mensagem. Após cancelamento seguro
+e saída do runner, o ciclo de Compose executa troca e rollback; uma nova
+instância abre o SQLite e consulta o status pela ferramenta de sessão.
+Repetição e reconciliação usam o mesmo pedido e o intent log contém apenas uma
+troca e uma restauração. A fixture rejeita um pedido concorrente no ledger.
+
+Interrupções controladas pararam o controller durante a parada da unit na
+troca e na restauração. Após restart, o estado ambíguo passou a
+`needs-manual-recovery`, a barreira permaneceu fechada e as intenções não
+foram repetidas. A variante com o runner dentro do container do agente passou
+o ciclo de rollback, usando o mesmo socket e mount absoluto da barreira do host.
+A variante combinada executou a bridge em seu processo systemd real; o controller
+independente completou troca saudável e reconexão enquanto o ciclo parava e
+reiniciava essa unit, comprovado pela mudança do PID. Dois outros pedidos
+simultâneos foram rejeitados pela bridge enquanto o primeiro estava ativo.
+Preflight com settings divergentes revelou que exceções
+deixavam o pedido em `awaiting-barrier`; o controller agora cancela preflight
+rejeitado antes dos efeitos, inclusive quando já havia barreira própria após
+crash. A fixture systemd verificou `cancelled`, ausência de intent e preservação
+da imagem anterior. Se liberar a barreira falhar, a finalização continua ativa.
+Passaram as variantes systemd/Engine de rollback (30 asserções), interrupção de
+troca (26), interrupção de restauração com reconexão (27), preflight recusado
+(18) e candidata saudável (29). Os testes de controller e ledger passaram
+(20 testes, 99 asserções), assim como o teste focal do runner, typechecks de
+OpenCode e MCP Docker, catálogo, `verify`, `check:arch` e `git diff --check`.
+Não restaram containers ou units temporárias da fixture.
+
+Foi produzida uma candidata histórica em checkout isolado limpo, sem alterar o branch de
+trabalho: commit de fixture `73617c25e9aaf841a39afd1c0ac8dd70ee3d00c6`, imagem
+`sha256:f6b1d3bcd6d77e6add4d2de234d8b579c8795015932f6ded0b97f8cc98750658`,
+build record `sha256:f5462bbe956bcd8ba63a54835676bc75136916d822a12def12589eaa33970de1`,
+evidência em `/tmp/positronic-p66-final-n6LuAf/release`. Manifesto, record e
+rótulos OCI concordam. Essa revisão antecede a recusa do alvo `executor`; os
+testes e este registro também continuaram evoluindo após sua captura. A fixture
+usou essa imagem na troca e observou o servidor `opencode serve` saudável e a
+versão `0.1.0-dev.73617c25e9aa` pelo endpoint dentro do container; a nova
+instância da sessão consultou `succeeded` pelo SQLite e pela bridge.
+
+As provas ainda não são a matriz integral: faltam falhas em **cada** transição
+e registro de intenção, concorrência de pedidos por sessões independentes, entradas
+V2 pendentes no mesmo ciclo e um pedido cujo alvo declarado seja `executor`.
+C11/P6.6 permanecem
+abertos e nenhuma instalação ou corte do deployment efetivo foi feita.
+
+O alvo `executor` revelou uma lacuna de implementação: o manifesto candidato
+identifica somente imagem OCI e o switch atual altera o Compose, sem identificar
+ou substituir o executável host do executor. O bootstrap host agora recusa
+esse alvo, e o preflight cancela um pedido de alvo diferente do configurado.
+Uma fixture com sessão no container e executor real comprovou o cancelamento
+de pedido `executor` em configuração `agent` sem intents nem troca.
+Após essa proteção, nova candidata limpa foi construída no checkout isolado
+`689531e9e44751a27e803ef4a8c85f3341d32c28`, imagem
+`sha256:f269c1a5bc5249a366abc4df46f09520b0ce03565e3e956fb6899547eb62c582`,
+build record `sha256:e86202bc15c70cb02f0278765ae8f558be4c1b3cd94c7c0ec7154495c88880c6`,
+evidência `/tmp/positronic-p66-proof-P2NK9c/release`. Manifesto, record,
+imagem e rótulos OCI foram conferidos; o branch do produto não foi modificado.
+A fixture combinada passou (1 teste, 33 asserções): sessão no container,
+executor real com PID substituído, controller independente, concorrentes
+recusados, troca e status `succeeded` após reconexão; o servidor da imagem
+respondeu healthy com versão `0.1.0-dev.689531e9e447`.
+Fechar I10 exige definir a identidade do executável candidato, verificar sua
+origem e integridade, instalá-lo e observá-lo no ciclo da fixture, preservando
+rollback; simplesmente reiniciar a unit do executor não prova sua atualização.
+
+**P6.6 em andamento — 2026-11-11:** Bill autorizou a fixture integrada e a
+matriz I1–I11. O primeiro ensaio com o runner V1 real revelou que
+`deployment_submit` e `deployment_status` eram inicializadas, mas ausentes da
+lista de ferramentas oferecidas ao modelo. O registro foi corrigido. O teste
+`packages/opencode/test/session/prompt.test.ts` agora executa o runner com
+modelo local de fixture, produz e persiste a chamada, usa a bridge e claim
+Ed25519 reais e mantém o lease do próprio runner. O controller com barreira
+real recusa outro pedido, aguarda a sessão e, após cancelamento seguro,
+executa uma troca e uma restauração simuladas. O ledger permanece consultável.
+
+Este ensaio usa driver de release simulado e controller no processo de teste;
+não integra a sessão ao systemd/Compose/Engine da fixture anterior nem prova
+restart durante efeitos ou a matriz I1–I11. P6.6 e C11 permanecem abertos. Nenhum
+deployment efetivo foi alterado. A candidata limpa de P6.1 precede a correção
+no registro de ferramentas e não identifica esta revisão; a prova I5 precisa
+usar um build correspondente ao código que for efetivamente integrado.
+
+Verificações: teste focado do runner (1 teste, 10 asserções), testes do registro
+de ferramentas (17 testes, 31 asserções), `bun typecheck` em `packages/opencode`,
+regeneração e verificação do catálogo, `bun run check:arch` e `git diff --check`.
 
 **P6.5 concluída — 2026-11-11:** Bill autorizou a unit/helper versionada,
 instalador e schema sem instalação operacional. A unit

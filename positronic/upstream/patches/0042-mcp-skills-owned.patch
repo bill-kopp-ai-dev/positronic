@@ -10758,10 +10758,10 @@ index 0000000000000000000000000000000000000000..545728b104953c6126f721c3ecdb6618
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-controller.ts i/packages/positronic-mcp-docker/src/update-controller.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..350c1fba20e1a8707ec0f8a02ec40d222641f0d0
+index 0000000000000000000000000000000000000000..2527d37400d72ed15efcc542bc325e96dd99ba94
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-controller.ts
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,134 @@
 +export * as UpdateController from "./update-controller"
 +
 +import { join } from "node:path"
@@ -10808,7 +10808,10 @@ index 0000000000000000000000000000000000000000..350c1fba20e1a8707ec0f8a02ec40d22
 +      if (entry.state === "needs-manual-recovery") return entry
 +      const intents = await this.store.intents(id)
 +      if (entry.state === "awaiting-barrier") {
-+        if (!(await this.driver.preflight(request))) {
++        // Preflight is read-only. A rejected or unobservable preflight cannot
++        // authorize a switch, including when a prior attempt installed the
++        // barrier before recording admission.
++        if (!(await this.driver.preflight(request).catch(() => false))) {
 +          await this.store.transition(id, "awaiting-barrier", "finalizing-cancellation")
 +          return await this.finalize(request)
 +        }
@@ -11468,10 +11471,10 @@ index 0000000000000000000000000000000000000000..b0b2da86c42c2b00309c6b06e792ed60
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-runtime.ts i/packages/positronic-mcp-docker/src/update-host-runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b5b7300e29c5763d51356885853f8223fbeea600
+index 0000000000000000000000000000000000000000..12edc031f9465c85a519ec0c0e242c9fb4cc69e7
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-runtime.ts
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,215 @@
 +export * as UpdateHostRuntime from "./update-host-runtime"
 +
 +import { constants } from "node:fs"
@@ -11563,6 +11566,9 @@ index 0000000000000000000000000000000000000000..b5b7300e29c5763d51356885853f8223
 +    config.releaseServices.some((service) => !config.services.includes(service))
 +  )
 +    throw new Error("invalid controller host paths or service inventory")
++  // The current candidate manifest identifies an OCI image only. It does not
++  // identify a replacement for the independently installed host executor.
++  if (config.target === "executor") throw new Error("host executor update is not supported by this release manifest")
 +  if (
 +    ["release.json", "build-record.json", "snapshot.json"].some((name) => name in config.restoreTargets) ||
 +    config.composeFile !== config.restoreTargets["compose.json"] ||
@@ -11647,6 +11653,7 @@ index 0000000000000000000000000000000000000000..b5b7300e29c5763d51356885853f8223
 +  const observer = {
 +    ...baseObserver,
 +    async preflight(request: Parameters<typeof baseObserver.preflight>[0]) {
++      if (request.target !== config.target) return false
 +      await checkInventory(request.previous)
 +      const snapshot = await DeploymentSnapshot.verify(config.snapshotDirectory, request.previous)
 +      if (snapshot.effectiveConfig !== (await observeConfig()))
@@ -18353,10 +18360,10 @@ index 0000000000000000000000000000000000000000..576678e83c119d4cf6c2694297906a34
 +})
 diff --git c/packages/positronic-mcp-docker/test/update-controller.test.ts i/packages/positronic-mcp-docker/test/update-controller.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0984602870a88e87a9dfd0ae7aa7a31432a7f8eb
+index 0000000000000000000000000000000000000000..8a71480a5635a9f5a5e7f7576ea6b91405fc5de7
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-controller.test.ts
-@@ -0,0 +1,347 @@
+@@ -0,0 +1,370 @@
 +import { expect, test } from "bun:test"
 +import { generateKeyPairSync } from "node:crypto"
 +import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -18376,6 +18383,29 @@ index 0000000000000000000000000000000000000000..0984602870a88e87a9dfd0ae7aa7a314
 +  candidate: { imageId: digest("a"), buildRecord: digest("b"), version: "candidate" },
 +  previous: { release: digest("c"), config: digest("d") },
 +}
++
++test("a failed preflight cancels safely even after an interrupted barrier installation", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "update-preflight-interrupted-"))
++  try {
++    const store = new UpdateLedger.Store(directory)
++    const barrier = new UpdateBarrier.Barrier(directory)
++    await store.submit(request)
++    await barrier.install(request.id)
++    const controller = new UpdateController.Controller(directory, UpdateHostBarrier.bind(directory, {
++      preflight: async () => { throw new Error("effective configuration changed") },
++      switchRelease: async () => { throw new Error("unexpected switch") },
++      observe: async () => { throw new Error("unexpected observation") },
++      healthy: async () => { throw new Error("unexpected health check") },
++      restore: async () => { throw new Error("unexpected restore") },
++    }))
++    expect((await controller.run(request.id))?.state).toBe("cancelled")
++    expect(await barrier.isClosed()).toBe(false)
++    expect(await store.intents(request.id)).toEqual([])
++    expect(await store.active()).toBeUndefined()
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
 +
 +test("controller drains, switches and releases the barrier; lost response reconciles", async () => {
 +  const directory = await mkdtemp(join(tmpdir(), "update-controller-"))
@@ -19214,10 +19244,10 @@ index 0000000000000000000000000000000000000000..7f5c204cc2f99ec860ac858fe0912b54
 +)
 diff --git c/packages/positronic-mcp-docker/test/update-host-systemd.test.ts i/packages/positronic-mcp-docker/test/update-host-systemd.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fb7e76ca76f65900968907104dd2a1ac07f50092
+index 0000000000000000000000000000000000000000..6944aad5f3c464d29a0ed3a1962a2ef04f4ad992
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-host-systemd.test.ts
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,201 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, rm, writeFile } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -19274,6 +19304,8 @@ index 0000000000000000000000000000000000000000..fb7e76ca76f65900968907104dd2a1ac
 +  try {
 +    await writeFile(file, JSON.stringify(config), { mode: 0o600 })
 +    await expect(UpdateHostRuntime.create(file)).rejects.toThrow("restore targets")
++    await writeFile(file, JSON.stringify({ ...config, target: "executor" }), { mode: 0o600 })
++    await expect(UpdateHostRuntime.create(file)).rejects.toThrow("host executor update is not supported")
 +    await writeFile(
 +      file,
 +      JSON.stringify({

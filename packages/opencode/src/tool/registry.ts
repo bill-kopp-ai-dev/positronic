@@ -334,6 +334,8 @@ const layer = Layer.effect(
             tool.goal_block,
             tool.heartbeat_inspect,
             tool.runtime_policy_get,
+            tool.deployment_submit,
+            tool.deployment_status,
             tool.runtime_policy_update,
             tool.runtime_policy_operation,
             tool.runtime_capabilities,

@@ -209,6 +209,17 @@ recusadas por esse caminho. A chave de deployment é entregue por descritor
 próprio vinculado ao PID, independente da chave de política. A existência
 dessas interfaces não habilita um controller ou deployment sem provisionamento.
 
+As ferramentas `deployment_submit` e `deployment_status` integram o catálogo
+oferecido ao runner de sessão; a exposição não dispensa a autorização por
+operação, a chamada durável, o transporte autenticado ou a chave de deployment.
+Uma falha no preflight somente de leitura cancela o pedido antes de qualquer
+efeito e libera apenas a barreira pertencente a ele; falha de liberação mantém
+o pedido em finalização para reconciliação.
+O manifesto atual identifica a imagem OCI, mas não um executável host
+candidato para o executor. Até esse contrato e sua troca serem implementados,
+o bootstrap host recusa configuração com alvo `executor`, e pedidos para alvo
+divergente do configurado são cancelados antes dos efeitos.
+
 A implementação detalhada e suas provas estão no
 [plano P6](../plans/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md). A unit
 versionada do controlador é entregue em P6 e instalada em P7; P6 não instala

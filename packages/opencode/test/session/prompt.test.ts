@@ -7,7 +7,7 @@ import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { eq } from "drizzle-orm"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { afterAll, expect } from "bun:test"
-import { mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { Cause, Deferred, Duration, Effect, Exit, Fiber, Layer } from "effect"
 import path from "path"
@@ -64,6 +64,17 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
+import { createPrivateKey, generateKeyPairSync } from "node:crypto"
+import { writeFile } from "node:fs/promises"
+import { RuntimeAccess } from "../../src/positronic/runtime/access"
+import { startExecutor } from "@positronic/mcp-docker/executor"
+import { DeploymentTransport } from "@positronic/mcp-docker/deployment-transport"
+import { DeploymentAuthorization } from "@positronic/mcp-docker/deployment-authorization"
+import { UpdateLedger } from "@positronic/mcp-docker/update-ledger"
+import { UpdateController } from "@positronic/mcp-docker/update-controller"
+import { UpdateHostBarrier } from "@positronic/mcp-docker/update-host-barrier"
+import { DeploymentStatusTool } from "../../src/tool/deployment"
+import { Tool } from "../../src/tool/tool"
 
 const summary = Layer.succeed(
   SessionSummary.Service,
@@ -272,6 +283,37 @@ afterAll(() => rmSync(admissionDirectory, { recursive: true, force: true }))
 const admissionBarrier = new UpdateBarrier.Barrier(admissionDirectory)
 const admissionTest = testEffect(makePrompt({ admissionDirectory }))
 const activeAdmissionTest = testEffect(makePrompt({ admissionDirectory, processor: "blocking" }))
+const deploymentDirectory = mkdtempSync(path.join(tmpdir(), "positronic-p66-runner-"))
+afterAll(() => rmSync(deploymentDirectory, { recursive: true, force: true }))
+const deploymentKeys = generateKeyPairSync("ed25519")
+const deploymentRuntime = RuntimeAccess.make(
+  () => Effect.succeed({ action: "allow", scope: "session", trust: "full" }),
+  () => Effect.succeed(deploymentDirectory),
+  undefined,
+  (action, payload, context) => DeploymentAuthorization.issue(deploymentKeys.privateKey, action, payload, context),
+)
+const deploymentRunner = testEffect(AppNodeBuilder.build(LayerNode.group([promptRoot, testLLMServerNode]), [
+  [SessionSummary.node, summary], [LSP.node, lsp], [MCP.node, makeMcp()], [RuntimeFlags.node, runtimeFlags],
+  [SessionAdmission.node, UpdateAdmission.layer(deploymentDirectory)],
+  [RuntimeAccess.node, Layer.succeed(RuntimeAccess.Service, deploymentRuntime)],
+]))
+const hostFixtureConfig = process.env.POSITRONIC_P6_RUNNER_CONFIG
+  ? JSON.parse(readFileSync(process.env.POSITRONIC_P6_RUNNER_CONFIG, "utf8")) as {
+      barrier: string, input: { target: "agent" | "executor", candidate: { imageId: string, buildRecord: string, version: string }, previous: { release: string, config: string } },
+      database: string, privateKey: string, ready: string, blocked: string, stop: string, done: string, status: string, expected: string,
+    }
+  : undefined
+const hostFixtureRuntime = hostFixtureConfig && RuntimeAccess.make(
+  () => Effect.succeed({ action: "allow", scope: "session", trust: "full" }),
+  () => Effect.succeed(hostFixtureConfig.barrier), undefined,
+  (action, payload, context) => DeploymentAuthorization.issue(createPrivateKey(readFileSync(hostFixtureConfig.privateKey)), action, payload, context),
+)
+const hostFixtureRunner = hostFixtureConfig && testEffect(AppNodeBuilder.build(LayerNode.group([promptRoot, testLLMServerNode]), [
+  [SessionSummary.node, summary], [LSP.node, lsp], [MCP.node, makeMcp()], [RuntimeFlags.node, runtimeFlags],
+  [Database.node, Database.layerFromPath(hostFixtureConfig.database)],
+  [SessionAdmission.node, UpdateAdmission.layer(hostFixtureConfig.barrier)],
+  [RuntimeAccess.node, Layer.succeed(RuntimeAccess.Service, hostFixtureRuntime!)],
+]))
 const noLLMServer = testEffect(makeHttpNoLLMServer())
 const raceNoLLMServer = testEffect(makeHttpNoLLMServer({ processor: "blocking" }))
 const withMcpInstructions = testEffect(
@@ -475,6 +517,138 @@ const boot = Effect.fn("test.boot")(function* (input?: { title?: string }) {
 })
 
 // Loop semantics
+
+if (hostFixtureConfig && hostFixtureRunner) hostFixtureRunner.instance("P6 host fixture session runner", () =>
+  Effect.gen(function* () {
+    const { llm } = yield* useServerConfig(providerCfg)
+    const prompt = yield* SessionPrompt.Service
+    const sessions = yield* Session.Service
+    const chat = yield* sessions.create({ title: "P6 host fixture", permission: [{ permission: "*", pattern: "*", action: "allow" }] })
+    yield* llm.tool("deployment_submit", hostFixtureConfig.input)
+    yield* llm.hang
+    const caller = yield* prompt.prompt({ sessionID: chat.id, agent: "build", model: ref, parts: [{ type: "text", text: "update" }] }).pipe(Effect.forkChild)
+    const call = yield* pollWithTimeout(
+      sessions.messages({ sessionID: chat.id }).pipe(Effect.map((history) => history.flatMap((message) => message.parts)
+        .find((part) => part.type === "tool" && part.tool === "deployment_submit" && part.state.status === "completed"))),
+      "runner did not finish deployment submission", "30 seconds",
+    )
+    if (call.type !== "tool" || call.state.status !== "completed") return yield* Effect.die("invalid tool call")
+    const result = JSON.parse(call.state.output)
+    if (!result.requestId) return yield* Effect.die(`deployment submit failed: ${call.state.output}`)
+    yield* Effect.promise(() => writeFile(hostFixtureConfig.ready, JSON.stringify({ sessionID: chat.id, messageID: call.messageID, callID: call.callID, requestId: result.requestId })))
+    yield* pollWithTimeout(
+      Effect.promise(() => new UpdateBarrier.Barrier(hostFixtureConfig.barrier).isClosed()).pipe(Effect.map((value) => value ? true as const : undefined)),
+      "host controller did not install barrier", "30 seconds",
+    )
+    const before = yield* sessions.messages({ sessionID: chat.id })
+    expect(yield* Effect.flip(prompt.prompt({ sessionID: chat.id, agent: "build", model: ref, noReply: true, parts: [{ type: "text", text: "blocked" }] }))).toBeInstanceOf(SessionAdmission.Closed)
+    expect(yield* Effect.flip(prompt.loop({ sessionID: chat.id }))).toBeInstanceOf(SessionAdmission.Closed)
+    expect(yield* Effect.flip(prompt.shell({ sessionID: chat.id, agent: "build", command: "true" }))).toBeInstanceOf(SessionAdmission.Closed)
+    expect(yield* Effect.flip(prompt.command({ sessionID: chat.id, command: "anything", arguments: "" }))).toBeInstanceOf(SessionAdmission.Closed)
+    expect((yield* sessions.messages({ sessionID: chat.id })).length).toBe(before.length)
+    yield* Effect.promise(() => writeFile(hostFixtureConfig.blocked, "blocked"))
+    yield* pollWithTimeout(Effect.sync(() => existsSync(hostFixtureConfig.stop) ? true as const : undefined), "fixture did not release runner", "90 seconds")
+    yield* prompt.cancel(chat.id)
+    yield* Fiber.await(caller)
+    yield* Effect.promise(() => writeFile(hostFixtureConfig.done, "released"))
+  }), 120_000,
+)
+
+if (hostFixtureConfig && hostFixtureRunner && hostFixtureRuntime) hostFixtureRunner.instance("P6 host fixture reconnect", () =>
+  Effect.gen(function* () {
+    const call = JSON.parse(readFileSync(hostFixtureConfig.ready, "utf8")) as { sessionID: string, messageID: string, callID: string, requestId: string }
+    const status = yield* DeploymentStatusTool.pipe(Effect.provideService(RuntimeAccess.Service, hostFixtureRuntime), Effect.flatMap(Tool.init))
+    const result = yield* status.execute({ requestId: call.requestId, action: "status" }, {
+      sessionID: SessionID.make(call.sessionID), messageID: MessageID.make(call.messageID), callID: call.callID,
+      agent: "build", abort: new AbortController().signal, messages: [], metadata: () => Effect.void, ask: () => Effect.void,
+    })
+    const observed = JSON.parse(result.output)
+    expect(observed.state).toBe(hostFixtureConfig.expected)
+    expect(observed.request.sessionID).toBe(call.sessionID)
+    yield* Effect.promise(() => writeFile(hostFixtureConfig.status, result.output))
+  }), 30_000,
+)
+
+deploymentRunner.instance("a running session submits an update and holds its own lease until cancellation", () =>
+  Effect.gen(function* () {
+    const socket = path.join(deploymentDirectory, "executor.sock")
+    const tokenFile = path.join(deploymentDirectory, "token")
+    const token = crypto.randomUUID()
+    const oldSocket = process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
+    const oldToken = process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE
+    const executor = yield* Effect.acquireRelease(
+      Effect.promise(async () => {
+        await writeFile(tokenFile, token, { mode: 0o600 })
+        const server = await startExecutor({
+          socket, token, commands: [],
+          paths: { home: deploymentDirectory, projects: deploymentDirectory, source: { home: "env", projects: "env" } },
+          deployment: new DeploymentTransport.Service(deploymentDirectory, deploymentKeys.publicKey, async () => {}),
+        })
+        process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = socket
+        process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = tokenFile
+        return server
+      }),
+      (server) => Effect.promise(async () => {
+        if (oldSocket === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
+        else process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = oldSocket
+        if (oldToken === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE
+        else process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = oldToken
+        await server.close()
+      }),
+    )
+    void executor
+    const { llm } = yield* useServerConfig(providerCfg)
+    const prompt = yield* SessionPrompt.Service
+    const sessions = yield* Session.Service
+    const registry = yield* ToolRegistry.Service
+    expect(yield* registry.ids()).toContain("deployment_status")
+    const chat = yield* sessions.create({ title: "P6 runner", permission: [{ permission: "*", pattern: "*", action: "allow" }] })
+    const input = {
+      target: "agent" as const,
+      candidate: { imageId: `sha256:${"a".repeat(64)}`, buildRecord: `sha256:${"b".repeat(64)}`, version: "test" },
+      previous: { release: `sha256:${"c".repeat(64)}`, config: `sha256:${"d".repeat(64)}` },
+    }
+    yield* llm.tool("deployment_submit", input)
+    yield* llm.hang
+    const caller = yield* prompt.prompt({ sessionID: chat.id, agent: "build", model: ref, parts: [{ type: "text", text: "update" }] }).pipe(Effect.forkChild)
+    const store = new UpdateLedger.Store(deploymentDirectory)
+    const entry = yield* pollWithTimeout(
+      Effect.promise(() => store.active()), "session did not submit the deployment request", "15 seconds",
+    )
+    expect(entry.request.sessionID).toBe(chat.id)
+    yield* pollWithTimeout(
+      sessions.messages({ sessionID: chat.id }).pipe(Effect.map((history) => history.flatMap((message) => message.parts)
+        .some((part) => part.type === "tool" && part.tool === "deployment_submit" && part.state.status === "completed") ? true as const : undefined)),
+      "runner did not complete the deployment tool call", "5 seconds",
+    )
+    let active = "previous"
+    const effects: string[] = []
+    const controller = new UpdateController.Controller(deploymentDirectory, UpdateHostBarrier.bind(deploymentDirectory, {
+      preflight: async () => true,
+      switchRelease: async () => { effects.push("switch"); active = "candidate" },
+      observe: async () => active === "candidate" ? "candidate" : "previous",
+      healthy: async (_request, release) => release === "previous",
+      restore: async () => { effects.push("restore"); active = "previous" },
+    }), deploymentKeys.publicKey)
+    expect((yield* Effect.promise(() => controller.run(entry.request.id)))?.state).toBe("admitted")
+    expect(effects).toEqual([])
+    yield* Effect.promise(async () => {
+      await expect(store.submit({ ...entry.request, id: "concurrent-request" })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
+    })
+    expect(yield* Effect.flip(prompt.prompt({ sessionID: chat.id, agent: "build", model: ref, noReply: true, parts: [{ type: "text", text: "blocked" }] }))).toBeInstanceOf(SessionAdmission.Closed)
+    yield* prompt.cancel(chat.id)
+    yield* Fiber.await(caller)
+    expect((yield* Effect.promise(() => store.status(entry.request.id)))?.state).toBe("admitted")
+    yield* pollWithTimeout(
+      Effect.promise(() => new UpdateBarrier.Barrier(deploymentDirectory).drained(entry.request.id)).pipe(Effect.map((value) => value ? true as const : undefined)),
+      "runner lease remained after cancellation", "5 seconds",
+    )
+    expect((yield* Effect.promise(() => controller.run(entry.request.id)))?.state).toBe("rolled-back")
+    expect(effects).toEqual(["switch", "restore"])
+    expect(yield* Effect.promise(() => new UpdateBarrier.Barrier(deploymentDirectory).isClosed())).toBe(false)
+  }),
+  30_000,
+)
 
 noLLMServer.instance(
   "loop exits immediately when last assistant has stop finish",

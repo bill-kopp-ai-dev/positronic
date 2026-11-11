@@ -89,6 +89,9 @@ export async function create(configPath: string) {
     config.releaseServices.some((service) => !config.services.includes(service))
   )
     throw new Error("invalid controller host paths or service inventory")
+  // The current candidate manifest identifies an OCI image only. It does not
+  // identify a replacement for the independently installed host executor.
+  if (config.target === "executor") throw new Error("host executor update is not supported by this release manifest")
   if (
     ["release.json", "build-record.json", "snapshot.json"].some((name) => name in config.restoreTargets) ||
     config.composeFile !== config.restoreTargets["compose.json"] ||
@@ -173,6 +176,7 @@ export async function create(configPath: string) {
   const observer = {
     ...baseObserver,
     async preflight(request: Parameters<typeof baseObserver.preflight>[0]) {
+      if (request.target !== config.target) return false
       await checkInventory(request.previous)
       const snapshot = await DeploymentSnapshot.verify(config.snapshotDirectory, request.previous)
       if (snapshot.effectiveConfig !== (await observeConfig()))

@@ -54,6 +54,8 @@ test("controller rejects a snapshot targeting a different Compose file or overla
   try {
     await writeFile(file, JSON.stringify(config), { mode: 0o600 })
     await expect(UpdateHostRuntime.create(file)).rejects.toThrow("restore targets")
+    await writeFile(file, JSON.stringify({ ...config, target: "executor" }), { mode: 0o600 })
+    await expect(UpdateHostRuntime.create(file)).rejects.toThrow("host executor update is not supported")
     await writeFile(
       file,
       JSON.stringify({

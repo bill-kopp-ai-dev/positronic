@@ -1,23 +1,18 @@
 import { afterAll, expect } from "bun:test"
 import { generateKeyPairSync } from "node:crypto"
 import { mkdtempSync, rmSync } from "node:fs"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { Effect } from "effect"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { Database } from "@opencode-ai/core/database/database"
-import { ProviderV2 } from "@opencode-ai/core/provider"
-import { ModelV2 } from "@opencode-ai/core/model"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { EventV2Bridge } from "../src/event-v2-bridge"
 import { Agent } from "../src/agent/agent"
 import { Session } from "../src/session/session"
-import { MessageID, PartID } from "../src/session/schema"
 import { Truncate } from "../src/tool/truncate"
-import { Tool } from "../src/tool/tool"
-import { DeploymentSubmitTool, DeploymentStatusTool } from "../src/tool/deployment"
 import { testEffect } from "./lib/effect"
 import { RuntimeAccess } from "../src/positronic/runtime/access"
 import { RuntimeContracts } from "../src/positronic/runtime/contracts"
@@ -49,12 +44,10 @@ const integration =
 integration(
   "authorized host controller restores the retained previous Compose release when candidate health fails",
   Effect.gen(function* () {
-    const sessions = yield* Session.Service
-    const context = yield* Effect.context<Session.Service | Agent.Service | Truncate.Service>()
     yield* Effect.promise(async () => {
       const root = await mkdtemp(join(tmpdir(), "positronic-host-rollback-"))
       const previousDir = await mkdtemp(join(root, "previous-")),
-        candidateDir = await mkdtemp(join(root, "candidate-"))
+        candidateDir = process.env.POSITRONIC_P6_CANDIDATE_DIRECTORY ?? await mkdtemp(join(root, "candidate-"))
       const snapshot = await mkdtemp(join(root, "snapshot-")),
         locks = await mkdtemp(join(root, "locks-"))
       const barrier = await mkdtemp(join(root, "barrier-")),
@@ -98,13 +91,24 @@ integration(
       const controllerMain = resolve(import.meta.dir, "../../positronic-mcp-docker/src/update-controller-main.ts")
       const settings = join(root, "settings.json"),
         executable = join(root, "host-executable")
+      const interruptSwitch = process.env.POSITRONIC_TEST_P6_INTERRUPT_SWITCH === "1"
+      const interruptRestore = process.env.POSITRONIC_TEST_P6_INTERRUPT_RESTORE === "1"
+      const rejectPreflight = process.env.POSITRONIC_TEST_P6_REJECT_PREFLIGHT === "1"
+      const wrongTarget = process.env.POSITRONIC_TEST_P6_WRONG_TARGET === "1"
+      const realCandidate = !!process.env.POSITRONIC_P6_CANDIDATE_DIRECTORY
+      const containerSession = process.env.POSITRONIC_TEST_P6_CONTAINER_SESSION === "1"
+      const realExecutor = process.env.POSITRONIC_TEST_P6_REAL_EXECUTOR === "1"
+      const systemctl = interruptSwitch || interruptRestore ? join(root, "systemctl-fixture") : "/usr/bin/systemctl"
+      const switchGate = join(root, "interrupt-switch")
+      const switchStopped = join(root, "switch-stopped")
       let previousImage = "",
         candidateImage = "",
         linked = false
       let controllerLinked = false
       let executorLinked = false
+      let executorPID = ""
       let executor: Awaited<ReturnType<typeof startExecutor>> | undefined
-      let requesterLease: Awaited<ReturnType<UpdateBarrier.Barrier["admit"]>> | undefined
+      let runner: ReturnType<typeof Bun.spawn> | undefined
       const oldSocket = process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
       const oldTokenFile = process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE
       try {
@@ -117,8 +121,10 @@ integration(
           await dockerRun(["build", "--network", "none", "--pull=false", "-t", tag, root])
         }
         previousImage = await dockerRun(["image", "inspect", "--format", "{{.Id}}", tags[0]!])
-        candidateImage = await dockerRun(["image", "inspect", "--format", "{{.Id}}", tags[1]!])
-        for (const [index, directory] of [previousDir, candidateDir].entries()) {
+        candidateImage = realCandidate
+          ? (await DeploymentRelease.verifiedCandidate(candidateDir)).imageId
+          : await dockerRun(["image", "inspect", "--format", "{{.Id}}", tags[1]!])
+        for (const [index, directory] of (realCandidate ? [previousDir] : [previousDir, candidateDir]).entries()) {
           const record = JSON.stringify({
             imageId: index === 0 ? previousImage : candidateImage,
             commit: "fixture",
@@ -140,15 +146,34 @@ integration(
                 name,
                 {
                   image: previousImage,
-                  environment: { POSITRONIC_UPDATE_BARRIER_DIR: barrier },
-                  volumes: [{ type: "bind", source: barrier, target: barrier }],
+                  environment: { POSITRONIC_UPDATE_BARRIER_DIR: barrier, ...(containerSession && realCandidate ? {
+                    HOME: root, TMPDIR: root, XDG_DATA_HOME: join(root, "xdg-data"), XDG_CONFIG_HOME: join(root, "xdg-config"),
+                    XDG_STATE_HOME: join(root, "xdg-state"), XDG_CACHE_HOME: join(root, "xdg-cache"),
+                  } : {}) },
+                  volumes: [
+                    { type: "bind", source: containerSession ? root : barrier, target: containerSession ? root : barrier },
+                    ...(containerSession && name === "agent" ? [
+                      { type: "bind", source: resolve(import.meta.dir, "../../.."), target: resolve(import.meta.dir, "../../.."), read_only: true },
+                      { type: "bind", source: process.execPath, target: "/usr/local/bin/bun", read_only: true },
+                    ] : []),
+                  ],
+                  ...(containerSession ? { user: `${process.getuid!()}:${process.getgid!()}` } : {}),
+                  ...(realCandidate ? {
+                    entrypoint: ["bun", "-e", `if (await Bun.file('/opt/positronic/bin/opencode').exists()) { const p = Bun.spawn(['/opt/positronic/bin/opencode', 'serve', '--hostname', '127.0.0.1', '--port', '4096'], { stdout: 'inherit', stderr: 'inherit' }); process.exit(await p.exited) } else setInterval(() => {}, 1000)`],
+                    healthcheck: { test: ["CMD", "bun", "-e", `if (await Bun.file('/opt/positronic/bin/opencode').exists()) { const r = await fetch('http://127.0.0.1:4096/global/health'); if (!r.ok || !(await r.json()).healthy) process.exit(1) }`], interval: "2s", timeout: "3s", start_period: "30s", retries: 30 },
+                  } : {}),
                 },
               ]),
             ),
           }),
         )
+        const originalCompose = await readFile(composeFile, "utf8")
         await writeFile(settings, "previous settings\n")
-        await writeFile(executable, "#!/bin/sh\nexec /usr/bin/sleep infinity\n", { mode: 0o700 })
+        await writeFile(tokenFile, token, { mode: 0o600 })
+        const executorPolicy = join(root, "executor-policy.json")
+        await writeFile(executorPolicy, "[]", { mode: 0o600 })
+        await writeFile(executable, realExecutor ? `#!/bin/sh\nunset POSITRONIC_MCP_EXECUTOR_SOCKET\nexport POSITRONIC_HOME='${root}' POSITRONIC_PROJECTS='${root}' POSITRONIC_EXECUTOR_LISTEN='${executorSocket}' POSITRONIC_EXECUTOR_TOKEN_FILE='${tokenFile}' POSITRONIC_EXECUTOR_POLICY_FILE='${executorPolicy}' POSITRONIC_DEPLOYMENT_LEDGER_DIR='${ledger}' POSITRONIC_DEPLOYMENT_PUBLIC_KEY_FILE='${publicKeyPath}' POSITRONIC_DEPLOYMENT_CONTROLLER_UNIT='${controllerUnit}'\nexec '${process.execPath}' '${resolve(import.meta.dir, "../../positronic-mcp-docker/src/executor.ts")}'\n` : "#!/bin/sh\nexec /usr/bin/sleep infinity\n", { mode: 0o700 })
+        if (interruptSwitch || interruptRestore) await writeFile(systemctl, `#!/bin/sh\n/usr/bin/systemctl "$@" || exit $?\nif [ "$2" = stop ] && [ "$3" = '${unit}' ] && [ -f '${switchGate}' ] ${interruptRestore ? `&& /usr/bin/grep -Fq '${candidateImage}' '${composeFile}'` : ""}; then\n  touch '${switchStopped}'\n  exec /usr/bin/sleep infinity\nfi\n`, { mode: 0o700 })
         await mkdir(dropInDirectory)
         await writeFile(dropIn, `[Service]\nEnvironment=POSITRONIC_FIXTURE_SETTINGS=${settings}\n`)
         await writeFile(
@@ -175,7 +200,7 @@ integration(
           barrierDirectory: barrier,
           services: ["agent", "executor"],
           releaseServices: ["agent"],
-          systemctl: "/usr/bin/systemctl",
+          systemctl,
           targetUnit: unit,
           target: "agent",
           controllerUnit,
@@ -297,9 +322,10 @@ integration(
         expect(running[0]?.imageIds).toContain(previousImage)
         expect(running[0]?.states.some((state) => state.health === "healthy")).toBe(true)
         const candidate = await DeploymentRelease.verifiedCandidate(candidateDir)
-        const input = { target: "agent" as const, candidate, previous }
+        const input = { target: wrongTarget ? "executor" as const : "agent" as const, candidate, previous }
+        if (rejectPreflight) await writeFile(settings, "changed after snapshot\n")
         await writeFile(tokenFile, token, { mode: 0o600 })
-        executor = await startExecutor({
+        if (!realExecutor) executor = await startExecutor({
           socket: executorSocket,
           token,
           commands: [],
@@ -308,6 +334,14 @@ integration(
             await run(["/usr/bin/systemctl", "--user", "start", "--no-block", controllerUnit])
           }),
         })
+        if (realExecutor) {
+          const deadline = Date.now() + 15_000
+          const socketExists = () => lstat(executorSocket).then((info) => info.isSocket()).catch(() => false)
+          while (!(await socketExists()) && Date.now() < deadline) await Bun.sleep(100)
+          if (!(await socketExists())) throw new Error(`fixture executor did not start: ${await run(["/usr/bin/journalctl", "--user", "-u", executorUnit, "-n", "30", "--no-pager"])}`)
+          executorPID = await run(["/usr/bin/systemctl", "--user", "show", executorUnit, "--property=MainPID", "--value"])
+          expect(Number(executorPID)).toBeGreaterThan(0)
+        }
         process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = executorSocket
         process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE = tokenFile
         const runtime = RuntimeAccess.make(
@@ -316,83 +350,64 @@ integration(
           undefined,
           (action, payload, context) => DeploymentAuthorization.issue(keys.privateKey, action, payload, context),
         )
-        const runEffect = <A, E>(effect: Effect.Effect<A, E, Session.Service | Agent.Service | Truncate.Service>) =>
-          Effect.runPromise(effect.pipe(Effect.provide(context)))
-        const session = await runEffect(sessions.create({ title: "P6 controller restart fixture" }))
-        const model = { providerID: ProviderV2.ID.make("test"), modelID: ModelV2.ID.make("test") }
-        const user = await runEffect(
-          sessions.updateMessage({
-            id: MessageID.ascending(),
-            sessionID: session.id,
-            role: "user",
-            agent: "build",
-            model,
-            time: { created: Date.now() },
-          }),
-        )
-        const messageID = MessageID.ascending()
-        await runEffect(
-          sessions.updateMessage({
-            id: messageID,
-            sessionID: session.id,
-            role: "assistant",
-            parentID: user.id,
-            mode: "build",
-            agent: "build",
-            cost: 0,
-            path: { cwd: root, root },
-            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-            modelID: model.modelID,
-            providerID: model.providerID,
-            time: { created: Date.now() },
-          }),
-        )
-        const callID = "p6-deployment-call"
-        await runEffect(
-          sessions.updatePart({
-            id: PartID.ascending(),
-            sessionID: session.id,
-            messageID,
-            type: "tool",
-            tool: "deployment_submit",
-            callID,
-            state: { status: "running", input, time: { start: Date.now() } },
-          }),
-        )
+        const runnerConfig = join(root, "runner.json")
+        const runnerKey = join(root, "runner-key.pem")
+        const runnerDatabase = join(root, "runner.sqlite")
+        const runnerReady = join(root, "runner-ready.json")
+        const runnerBlocked = join(root, "runner-blocked")
+        const runnerStop = join(root, "runner-stop")
+        const runnerDone = join(root, "runner-done")
+        const runnerStatus = join(root, "runner-status.json")
+        await writeFile(runnerKey, keys.privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 })
+        const runnerSettings = { barrier, input, database: runnerDatabase, privateKey: runnerKey, ready: runnerReady, blocked: runnerBlocked, stop: runnerStop, done: runnerDone, status: runnerStatus }
+        await writeFile(runnerConfig, JSON.stringify(runnerSettings), { mode: 0o600 })
+        const child = Bun.spawn(containerSession ? [
+          docker, "compose", ...composeArgs, "exec", "-T", "-w", resolve(import.meta.dir, ".."),
+          "-e", `HOME=${root}`, "-e", `POSITRONIC_P6_RUNNER_CONFIG=${runnerConfig}`,
+          "-e", `POSITRONIC_MCP_EXECUTOR_SOCKET=${executorSocket}`, "-e", `POSITRONIC_MCP_EXECUTOR_TOKEN_FILE=${tokenFile}`,
+          "agent", "/usr/local/bin/bun", "test", "test/session/prompt.test.ts", "-t", "P6 host fixture session runner",
+        ] : [process.execPath, "test", "test/session/prompt.test.ts", "-t", "P6 host fixture session runner"], {
+          cwd: resolve(import.meta.dir, ".."),
+          env: { ...process.env, POSITRONIC_P6_RUNNER_CONFIG: runnerConfig },
+          stdout: "pipe", stderr: "pipe",
+        })
+        runner = child
+        const runnerOutput = new Response(child.stdout).text()
+        const runnerError = new Response(child.stderr).text()
+        const readyDeadline = Date.now() + 45_000
+        while (!(await Bun.file(runnerReady).exists()) && Date.now() < readyDeadline && runner.exitCode === null) await Bun.sleep(50)
+        if (!(await Bun.file(runnerReady).exists())) {
+          runner.kill()
+          await runner.exited
+          throw new Error(`session runner failed before submission: ${await runnerOutput} ${await runnerError}`)
+        }
+        const call = JSON.parse(await readFile(runnerReady, "utf8")) as { sessionID: string, messageID: string, callID: string, requestId: string }
+        const requestId = call.requestId
+        expect(requestId).toBe(RuntimeContracts.requestId(call.sessionID, call))
         const { Database } = await import("bun:sqlite")
-        const sqlite = new Database(sessionDatabase, { readonly: true })
+        const sqlite = new Database(runnerDatabase, { readonly: true })
         try {
-          const row = sqlite
-            .query<{ data: string }, [string]>("select data from part where message_id = ?")
-            .get(messageID)
-          expect(row && JSON.parse(row.data)).toMatchObject({
-            type: "tool",
-            tool: "deployment_submit",
-            callID,
-            state: { input },
-          })
-        } finally {
-          sqlite.close()
+          const row = sqlite.query<{ data: string }, [string]>("select data from part where message_id = ? and json_extract(data, '$.type') = 'tool'").get(call.messageID)
+          expect(row && JSON.parse(row.data)).toMatchObject({ tool: "deployment_submit", callID: call.callID, state: { status: "completed", input } })
+        } finally { sqlite.close() }
+        const actor: RuntimeAccess.Actor = {
+          sessionID: call.sessionID, directory: root, rules: [], messageID: call.messageID, callID: call.callID,
+          calls: [{ messageID: call.messageID, callID: call.callID, name: "deployment_submit", input, completed: true }],
         }
-        const requestId = RuntimeContracts.requestId(session.id, { messageID, callID })
-        const toolContext = {
-          sessionID: session.id,
-          messageID,
-          callID,
-          agent: "build",
-          abort: new AbortController().signal,
-          messages: [],
-          metadata: () => Effect.void,
-          ask: () => Effect.void,
+        if (rejectPreflight || wrongTarget) {
+          let status = await new UpdateLedger.Store(ledger).status(requestId)
+          for (let attempt = 0; attempt < 120 && status?.state !== "cancelled"; attempt++) {
+            await Bun.sleep(250)
+            status = await new UpdateLedger.Store(ledger).status(requestId)
+          }
+          expect(status?.state).toBe("cancelled")
+          expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(false)
+          expect(await new UpdateLedger.Store(ledger).intents(requestId)).toEqual([])
+          expect(await readFile(composeFile, "utf8")).toContain(previousImage)
+          expect((await layout.observe(["agent"]))[0]?.imageIds).toContain(previousImage)
+          expect(await Effect.runPromise(runtime.deploymentStatus(actor, requestId, "status"))).toMatchObject({ state: "cancelled" })
+          return
         }
-        const submit = await runEffect(
-          DeploymentSubmitTool.pipe(Effect.provideService(RuntimeAccess.Service, runtime), Effect.flatMap(Tool.init)),
-        )
-        const statusTool = await runEffect(
-          DeploymentStatusTool.pipe(Effect.provideService(RuntimeAccess.Service, runtime), Effect.flatMap(Tool.init)),
-        )
-        requesterLease = await new UpdateBarrier.Barrier(barrier).admit()
-        expect(JSON.parse((await runEffect(submit.execute(input, toolContext))).output)).toMatchObject({ requestId })
         const barrierDeadline = Date.now() + 30_000
         while (!(await new UpdateBarrier.Barrier(barrier).isClosed()) && Date.now() < barrierDeadline) {
           const entry = await new UpdateLedger.Store(ledger).status(requestId)
@@ -402,27 +417,96 @@ integration(
         }
         expect(await readFile(composeFile, "utf8")).toContain(previousImage)
         expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(true)
+        const blockedDeadline = Date.now() + 15_000
+        while (!(await Bun.file(runnerBlocked).exists()) && Date.now() < blockedDeadline && runner.exitCode === null) await Bun.sleep(50)
+        if (!(await Bun.file(runnerBlocked).exists())) {
+          runner.kill()
+          await runner.exited
+          throw new Error(`session barrier checks failed: ${await runnerOutput} ${await runnerError}`)
+        }
+        const firstRequest = (await new UpdateLedger.Store(ledger).status(requestId))!.request
+        await expect(new UpdateLedger.Store(ledger).submit({ ...firstRequest, id: "concurrent-request" })).rejects.toBeInstanceOf(UpdateLedger.Conflict)
+        const competitors = await Promise.allSettled(["competitor-a", "competitor-b"].map((callID) =>
+          Effect.runPromise(runtime.deploymentSubmit({ ...actor, callID, calls: [{ ...actor.calls![0]!, callID }] }, input)),
+        ))
+        expect(competitors.every((result) => result.status === "rejected")).toBe(true)
+        expect((await new UpdateLedger.Store(ledger).active())?.request.id).toBe(requestId)
         await run(["/usr/bin/systemctl", "--user", "stop", controllerUnit])
         expect((await new UpdateLedger.Store(ledger).status(requestId))?.state).toBe("admitted")
         expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(true)
-        expect(
-          JSON.parse((await runEffect(statusTool.execute({ requestId, action: "reconcile" }, toolContext))).output),
-        ).toMatchObject({ requestId, state: "admitted" })
-        expect(JSON.parse((await runEffect(submit.execute(input, toolContext))).output)).toMatchObject({
-          requestId,
-          state: "admitted",
-        })
+        expect(await Effect.runPromise(runtime.deploymentStatus(actor, requestId, "reconcile"))).toMatchObject({ requestId, state: "admitted" })
+        expect(await Effect.runPromise(runtime.deploymentSubmit(actor, input))).toMatchObject({ requestId, state: "admitted" })
         expect(await readFile(composeFile, "utf8")).toContain(previousImage)
-        await requesterLease.close()
-        requesterLease = undefined
+        if (interruptSwitch || interruptRestore) await writeFile(switchGate, "armed")
+        await writeFile(runnerStop, "stop")
+        const runnerExit = await runner.exited
+        if (runnerExit !== 0) throw new Error(`session runner failed: ${await runnerOutput} ${await runnerError}`)
+        expect(await Bun.file(runnerDone).text()).toBe("released")
+        runner = undefined
+        const reconnect = async (expected: string) => {
+          if (realExecutor) {
+            const currentPID = await run(["/usr/bin/systemctl", "--user", "show", executorUnit, "--property=MainPID", "--value"])
+            expect(Number(currentPID)).toBeGreaterThan(0)
+            expect(currentPID).not.toBe(executorPID)
+          }
+          await writeFile(runnerConfig, JSON.stringify({ ...runnerSettings, expected }), { mode: 0o600 })
+          const child = Bun.spawn([process.execPath, "test", "test/session/prompt.test.ts", "-t", "P6 host fixture reconnect"], {
+            cwd: resolve(import.meta.dir, ".."), env: { ...process.env, POSITRONIC_P6_RUNNER_CONFIG: runnerConfig }, stdout: "pipe", stderr: "pipe",
+          })
+          const [exit, output, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+          if (exit !== 0) throw new Error(`session reconnection failed: ${output} ${error}`)
+          expect(JSON.parse(await readFile(runnerStatus, "utf8"))).toMatchObject({ state: expected, request: { sessionID: call.sessionID } })
+        }
+        if (interruptSwitch || interruptRestore) {
+          const deadline = Date.now() + 45_000
+          while (!(await Bun.file(switchStopped).exists()) && Date.now() < deadline) await Bun.sleep(100)
+          expect(await Bun.file(switchStopped).exists()).toBe(true)
+          expect((await new UpdateLedger.Store(ledger).status(requestId))?.state).toBe(interruptRestore ? "rolling-back" : "switching")
+          await run(["/usr/bin/systemctl", "--user", "stop", controllerUnit])
+          await rm(switchGate)
+          await run(["/usr/bin/systemctl", "--user", "start", "--no-block", controllerUnit])
+          let interrupted = await new UpdateLedger.Store(ledger).status(requestId)
+          for (let attempt = 0; attempt < 120 && interrupted?.state !== "needs-manual-recovery"; attempt++) {
+            await Bun.sleep(250)
+            interrupted = await new UpdateLedger.Store(ledger).status(requestId)
+          }
+          expect(interrupted?.state).toBe("needs-manual-recovery")
+          expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(true)
+          expect((await new UpdateLedger.Store(ledger).intents(requestId)).map((intent) => intent.effect)).toEqual(interruptRestore ? ["switch", "restore"] : ["switch"])
+          await reconnect("needs-manual-recovery")
+          return
+        }
         let status = await new UpdateLedger.Store(ledger).status(requestId)
+        let candidateLogs = ""
         for (
           let attempt = 0;
-          attempt < 180 && status?.state !== "rolled-back" && status?.state !== "needs-manual-recovery";
+          attempt < 180 && status?.state !== "rolled-back" && status?.state !== "succeeded" && status?.state !== "needs-manual-recovery";
           attempt++
         ) {
           await Bun.sleep(500)
           status = await new UpdateLedger.Store(ledger).status(requestId)
+          if (realCandidate && status?.state === "verifying") {
+            const ids = await dockerRun(["compose", ...composeArgs, "ps", "-q", "agent"]).catch(() => "")
+            if (ids) {
+              const logs = Bun.spawn([docker, "logs", ids], { stdout: "pipe", stderr: "pipe" })
+              candidateLogs = (await new Response(logs.stdout).text()) + (await new Response(logs.stderr).text())
+              await logs.exited
+            }
+          }
+        }
+        if (realCandidate) {
+          if (status?.state !== "succeeded") throw new Error(`candidate did not become healthy: ${JSON.stringify(status)} ${candidateLogs}`)
+          expect((await layout.observe(["agent"]))[0]?.imageIds).toContain(candidateImage)
+          expect((await layout.observe(["agent"]))[0]?.states.some((state) => state.health === "healthy")).toBe(true)
+          const record = JSON.parse(await readFile(join(candidateDir, "build-record.json"), "utf8"))
+          const version = await dockerRun(["run", "--rm", "--entrypoint", "/opt/positronic/bin/opencode", candidateImage, "--version"])
+          expect(version).toContain(record.arguments.POSITRONIC_VERSION)
+          const health = JSON.parse(await dockerRun(["compose", ...composeArgs, "exec", "-T", "agent", "bun", "-e", "console.log(await (await fetch('http://127.0.0.1:4096/global/health')).text())"]))
+          expect(health).toMatchObject({ healthy: true, version: record.arguments.POSITRONIC_VERSION })
+          expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(false)
+          expect((await new UpdateLedger.Store(ledger).intents(requestId)).map((intent) => intent.effect)).toEqual(["switch"])
+          await reconnect("succeeded")
+          return
         }
         if (status?.state !== "rolled-back")
           throw new Error(
@@ -432,21 +516,7 @@ integration(
               observed: await layout.observe(["agent"]).catch((error) => String(error)),
             }),
           )
-        expect(await readFile(composeFile, "utf8")).toBe(
-          JSON.stringify({
-            name: project,
-            services: Object.fromEntries(
-              ["agent", "executor"].map((name) => [
-                name,
-                {
-                  image: previousImage,
-                  environment: { POSITRONIC_UPDATE_BARRIER_DIR: barrier },
-                  volumes: [{ type: "bind", source: barrier, target: barrier }],
-                },
-              ]),
-            ),
-          }),
-        )
+        expect(await readFile(composeFile, "utf8")).toBe(originalCompose)
         expect(await readFile(settings, "utf8")).toBe("previous settings\n")
         expect(await readFile(dropIn, "utf8")).toBe(`[Service]\nEnvironment=POSITRONIC_FIXTURE_SETTINGS=${settings}\n`)
         expect(
@@ -458,14 +528,12 @@ integration(
           "switch",
           "restore",
         ])
-        expect(
-          JSON.parse((await runEffect(statusTool.execute({ requestId, action: "status" }, toolContext))).output),
-        ).toMatchObject({
-          state: "rolled-back",
-          request: { sessionID: session.id },
+        expect(await Effect.runPromise(runtime.deploymentStatus(actor, requestId, "status"))).toMatchObject({
+          state: "rolled-back", request: { sessionID: call.sessionID },
         })
+        await reconnect("rolled-back")
       } finally {
-        if (requesterLease) await requesterLease.close().catch(() => {})
+        if (runner && runner.exitCode === null) { runner.kill(); await runner.exited }
         if (oldSocket === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
         else process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = oldSocket
         if (oldTokenFile === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE

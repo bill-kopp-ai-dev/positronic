@@ -44,7 +44,10 @@ export class Controller {
       if (entry.state === "needs-manual-recovery") return entry
       const intents = await this.store.intents(id)
       if (entry.state === "awaiting-barrier") {
-        if (!(await this.driver.preflight(request))) {
+        // Preflight is read-only. A rejected or unobservable preflight cannot
+        // authorize a switch, including when a prior attempt installed the
+        // barrier before recording admission.
+        if (!(await this.driver.preflight(request).catch(() => false))) {
           await this.store.transition(id, "awaiting-barrier", "finalizing-cancellation")
           return await this.finalize(request)
         }

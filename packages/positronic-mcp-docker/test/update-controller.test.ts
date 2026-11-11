@@ -18,6 +18,29 @@ const request = {
   previous: { release: digest("c"), config: digest("d") },
 }
 
+test("a failed preflight cancels safely even after an interrupted barrier installation", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "update-preflight-interrupted-"))
+  try {
+    const store = new UpdateLedger.Store(directory)
+    const barrier = new UpdateBarrier.Barrier(directory)
+    await store.submit(request)
+    await barrier.install(request.id)
+    const controller = new UpdateController.Controller(directory, UpdateHostBarrier.bind(directory, {
+      preflight: async () => { throw new Error("effective configuration changed") },
+      switchRelease: async () => { throw new Error("unexpected switch") },
+      observe: async () => { throw new Error("unexpected observation") },
+      healthy: async () => { throw new Error("unexpected health check") },
+      restore: async () => { throw new Error("unexpected restore") },
+    }))
+    expect((await controller.run(request.id))?.state).toBe("cancelled")
+    expect(await barrier.isClosed()).toBe(false)
+    expect(await store.intents(request.id)).toEqual([])
+    expect(await store.active()).toBeUndefined()
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test("controller drains, switches and releases the barrier; lost response reconciles", async () => {
   const directory = await mkdtemp(join(tmpdir(), "update-controller-"))
   try {

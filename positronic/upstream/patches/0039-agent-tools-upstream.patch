@@ -84,7 +84,7 @@ index a92e4720c0fccbc162ae0ac0a33e9b121fa9fd5a..88b859aba0c8bc9e7d13b6925193c0c7
  
            let diff = ""
 diff --git c/packages/opencode/src/tool/registry.ts i/packages/opencode/src/tool/registry.ts
-index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..abb5bd772a382ed9c5feb3eee6f64723ba3c1384 100644
+index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..bd5bbc318a1a4b9c92b6b08a0ea663adde8f49f9 100644
 --- c/packages/opencode/src/tool/registry.ts
 +++ i/packages/opencode/src/tool/registry.ts
 @@ -1,3 +1,13 @@
@@ -196,7 +196,7 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..abb5bd772a382ed9c5feb3eee6f64723
            patch: Tool.init(patchtool),
            question: Tool.init(question),
            lsp: Tool.init(lsptool),
-@@ -242,6 +318,30 @@ const layer = Layer.effect(
+@@ -242,6 +318,32 @@ const layer = Layer.effect(
              tool.todo,
              tool.search,
              tool.skill,
@@ -216,6 +216,8 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..abb5bd772a382ed9c5feb3eee6f64723
 +            tool.goal_block,
 +            tool.heartbeat_inspect,
 +            tool.runtime_policy_get,
++            tool.deployment_submit,
++            tool.deployment_status,
 +            tool.runtime_policy_update,
 +            tool.runtime_policy_operation,
 +            tool.runtime_capabilities,
@@ -227,7 +229,7 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..abb5bd772a382ed9c5feb3eee6f64723
              tool.patch,
              ...(tool.execute ? [tool.execute] : []),
              ...(flags.experimentalLspTool ? [tool.lsp] : []),
-@@ -428,12 +528,19 @@ export const node = LayerNode.make({
+@@ -428,12 +530,19 @@ export const node = LayerNode.make({
    service: Service,
    layer,
    deps: [
