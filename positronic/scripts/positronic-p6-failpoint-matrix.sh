@@ -30,6 +30,16 @@ BOUNDARIES=(
   before-transition-cancelled
 )
 
+if (($#)); then
+  for requested in "$@"; do
+    if [[ ! " ${BOUNDARIES[*]} " == *" ${requested} "* ]]; then
+      echo "unknown boundary: ${requested}" >&2
+      exit 2
+    fi
+  done
+  BOUNDARIES=("$@")
+fi
+
 failed=()
 for boundary in "${BOUNDARIES[@]}"; do
   echo "== failpoint ${boundary}"

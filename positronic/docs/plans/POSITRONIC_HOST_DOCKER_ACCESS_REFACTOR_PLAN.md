@@ -2,9 +2,9 @@
 
 | Campo              | Valor                                                                                                                                                       |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status             | Em execução: P0–P3 em candidata/fixtures, P4 no código, P5 comprovada para o executor instalado, P6 incompleta e P7 sem corte; ver §9 para evidências e limites |
+| Status             | Em execução: P0–P3 em candidata/fixtures, P4 no código, P5 comprovada para o executor instalado, P6.0–P6.7 em fixture e C11 pendente; P7 sem corte |
 | Data               | 2026-11-09                                                                                                                                                  |
-| Última atualização | 2026-11-10                                                                                                                                                  |
+| Última atualização | 2026-11-11                                                                                                                                                  |
 | Owner e decisor    | Bill Kopp                                                                                                                                                   |
 | Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                 |
 | Fase               | Runtime OCI/operação F5.0 e integração MCP F6.0, sem depender da App Store                                                                                  |
@@ -302,16 +302,22 @@ abertas as pendências sem resultado, sem encerrar issues por disponibilidade de
 
 ### P6 — Atualização autônoma com rollback
 
+P6.0–P6.7 estão concluídos no escopo das provas registradas no
+[plano P6](POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico).
+Os itens gerais abaixo permanecem abertos até consolidar C11 e avaliar a
+identidade dos artefatos finais conforme [§8.1 do plano P6](POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#81-pendências-para-encerrar-p6).
+Os subitens descrevem as entregas históricas e não substituem essa avaliação.
+
 - [ ] Implementar/reusar a interface de atualização definida em P0, com alvo
   explícito, IDs duráveis, status, lock, drain e preservação de settings.
   - [x] Registrar pedidos, transições condicionais e histórico duráveis no
     ledger, com exclusão de pedidos concorrentes e consulta do pedido ativo.
   - [x] Implementar núcleo experimental de reconciliação com lock independente
-    e contrato de driver; integração real de barreira e deployment permanece aberta.
+    e contrato de driver; a integração subsequente está documentada no plano P6.
   - [x] Manter a exclusão de pedidos até confirmar a liberação da barreira,
     recuperando a finalização após falha ou reinício do controlador experimental.
   - [x] Implementar e testar primitivas isoladas de barreira durável e leases
-    entre processos; a integração com as autoridades reais continua pendente.
+    entre processos; a integração subsequente está documentada no plano P6.
 - [ ] Exercitar build canônico do core e atualização do componente host que ainda
   existir; verificar hashes/versões efetivamente em execução após reinício.
 - [ ] Provar em fixture sucesso, falha de preflight, sessão/job ativo, queda de
@@ -433,6 +439,21 @@ cleanup global para "destravar". Preservar release anterior até provar o corte
 final e seu rollback; desativar ponte não apaga dados/recibos/credenciais.
 
 ## 9. Registro de execução
+
+**Consolidação P6, 2026-11-11:** os incrementos P6.0–P6.7 têm provas no
+escopo das fixtures, inclusive matriz em duas passagens e recuperação manual.
+C11/P6 permanecem abertos até mapear as evidências aos critérios, avaliar o
+impacto das alterações posteriores ao build limpo e registrar os artefatos e
+checks ainda necessários. O [plano P6, §8.1](POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#81-pendências-para-encerrar-p6)
+contém as ações; P7 mantém a instalação e o corte real.
+
+**P6.7, 2026-11-11:** recuperação manual e reconciliação explícitas foram
+implementadas e ensaiadas em fixture, incluindo saída de `needs-manual-recovery`
+e liberação da barreira; o [runbook P6](POSITRONIC_P6_RECOVERY_RUNBOOK.md)
+descreve as restrições e o [plano P6](POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico)
+registra as evidências. P6.7/C11.6 estão concluídos no escopo ensaiado; o
+aceite global C11 permanece em avaliação. Nenhuma instalação ou alteração no
+deployment em operação foi realizada.
 
 ### P6 — implementação inicial do ledger, 2026-11-10 (incompleta)
 
@@ -1378,5 +1399,6 @@ candidata limpa da revisão de código `786173f34018`. O registro técnico únic
 comandos, resultados e identidades dos artefatos estão no
 [plano P6, §13](./POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico).
 P6.4 foi concluída para o ciclo provado com SQLite e restart do controller; os
-limites e evidências estão no mesmo registro. P6.5 entregou unit, helper, schema e instalador ensaiados sem instalação; P6.6–P6.7/C11 permanecem abertos;
+limites e evidências estão no mesmo registro. Naquele momento P6.6–P6.7/C11
+estavam abertos; o registro de consolidação acima descreve o progresso posterior.
 P7 não foi executada e o deployment em operação foi preservado.

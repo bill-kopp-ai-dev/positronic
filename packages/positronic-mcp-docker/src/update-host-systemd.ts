@@ -140,8 +140,12 @@ export class Restore {
       for (const name of ["Requires", "After"]) {
         if (properties[name]) properties[name] = properties[name]!.split(" ").filter(Boolean).sort().join(" ")
       }
-      if (properties.ExecStart)
-        properties.ExecStart = properties.ExecStart.replace(/\bpid=\d+/g, "pid=0").replace(/start_time=\[[^\]]*\]/g, "start_time=[]")
+      for (const name of Object.keys(properties).filter((key) => key.startsWith("Exec"))) {
+        properties[name] = properties[name]!.replace(
+          /; start_time=\[[^\]]*\] ; stop_time=\[[^\]]*\] ; pid=\d+ ; code=[^ ;}]+ ; status=[^ ;}]+ }/g,
+          "; start_time=[] ; stop_time=[] ; pid=0 ; code= ; status= }",
+        )
+      }
       const fragment = this.config.files[unit.fragment]
       if (
         !fragment ||

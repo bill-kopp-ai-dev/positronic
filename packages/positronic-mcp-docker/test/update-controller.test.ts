@@ -18,6 +18,125 @@ const request = {
   previous: { release: digest("c"), config: digest("d") },
 }
 
+test("manual recovery keeps exclusion until the previous release is verified and never repeats restoration", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "update-manual-recovery-"))
+  try {
+    const store = new UpdateLedger.Store(directory)
+    const barrier = new UpdateBarrier.Barrier(directory)
+    await store.submit(request)
+    const activeLease = await barrier.admit()
+    await barrier.install(request.id)
+    await store.transition(request.id, "awaiting-barrier", "admitted")
+    await store.transition(request.id, "admitted", "releasing")
+    await store.transition(request.id, "releasing", "needs-manual-recovery")
+    let healthy = false
+    let restores = 0
+    const driver = UpdateHostBarrier.bind(directory, {
+      preflight: async () => true,
+      switchRelease: async () => { throw new Error("unexpected switch") },
+      restore: async () => { restores++; healthy = true },
+      observe: async () => "previous" as const,
+      healthy: async () => healthy,
+    })
+    const controller = new UpdateController.Controller(directory, driver)
+    await expect(controller.reconcileManual(request.id, async () => {})).rejects.toThrow("active leases")
+    await expect(controller.restoreManual(request.id, async () => {})).rejects.toThrow("active leases")
+    await activeLease.close()
+    await expect(controller.reconcileManual(request.id, async () => {})).rejects.toThrow("not healthy")
+    await expect(controller.restoreManual(request.id, async () => { throw new Error("invalid snapshot") })).rejects.toThrow("invalid snapshot")
+    const lease = await barrier.drained(request.id)
+    expect(lease).toBe(true)
+    await controller.restoreManual(request.id, async () => {})
+    await expect(controller.restoreManual(request.id, async () => {})).rejects.toThrow("restore intent already recorded")
+    await expect(controller.reconcileManual(request.id, async () => { throw new Error("configuration drift") })).rejects.toThrow("configuration drift")
+    expect(await barrier.isClosed()).toBe(true)
+    expect((await store.active())?.state).toBe("needs-manual-recovery")
+    expect((await controller.reconcileManual(request.id, async () => {})).state).toBe("rolled-back")
+    expect(await barrier.isClosed()).toBe(false)
+    expect(restores).toBe(1)
+    expect((await store.intents(request.id)).map((intent) => intent.effect)).toEqual(["manual-restore", "manual-reconcile"])
+    expect(await store.active()).toBeUndefined()
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("an uncertain restore intent is not replayed by manual recovery", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "update-manual-uncertain-"))
+  try {
+    const store = new UpdateLedger.Store(directory)
+    const barrier = new UpdateBarrier.Barrier(directory)
+    await store.submit(request)
+    await barrier.install(request.id)
+    await store.transition(request.id, "awaiting-barrier", "admitted")
+    await store.transition(request.id, "admitted", "releasing")
+    await store.intent(request.id, "restore")
+    await store.transition(request.id, "releasing", "needs-manual-recovery")
+    const controller = new UpdateController.Controller(directory, UpdateHostBarrier.bind(directory, {
+      preflight: async () => true, switchRelease: async () => {}, restore: async () => { throw new Error("unexpected restore") },
+      observe: async () => "previous", healthy: async () => true,
+    }))
+    await expect(controller.restoreManual(request.id, async () => {})).rejects.toThrow("restore intent already recorded")
+    expect(await barrier.isClosed()).toBe(true)
+    expect((await controller.reconcileManual(request.id, async () => {})).state).toBe("rolled-back")
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("manual reconciliation resumes finalization after barrier release fails", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "update-manual-finalize-"))
+  try {
+    const store = new UpdateLedger.Store(directory)
+    const barrier = new UpdateBarrier.Barrier(directory)
+    await store.submit(request)
+    await barrier.install(request.id)
+    await store.transition(request.id, "awaiting-barrier", "admitted")
+    await store.transition(request.id, "admitted", "releasing")
+    await store.transition(request.id, "releasing", "needs-manual-recovery")
+    const host = UpdateHostBarrier.bind(directory, {
+      preflight: async () => true, switchRelease: async () => {}, restore: async () => {},
+      observe: async () => "previous", healthy: async () => true,
+    })
+    const failing = new UpdateController.Controller(directory, { ...host, releaseBarrier: async () => { throw new Error("release failed") } })
+    await expect(failing.reconcileManual(request.id, async () => {})).rejects.toThrow("release failed")
+    expect((await store.active())?.state).toBe("finalizing-rollback")
+    expect(await barrier.isClosed()).toBe(true)
+    expect((await new UpdateController.Controller(directory, host).run(request.id))?.state).toBe("rolled-back")
+    expect(await barrier.isClosed()).toBe(false)
+    expect((await store.intents(request.id)).map((intent) => intent.effect)).toEqual(["manual-reconcile"])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("manual recovery rejects a different deployment authorization key", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "update-manual-authorization-"))
+  try {
+    const key = generateKeyPairSync("ed25519")
+    const store = new UpdateLedger.Store(directory)
+    const barrier = new UpdateBarrier.Barrier(directory)
+    await store.submitAuthorized(DeploymentAuthorization.issue(key.privateKey, "submit", request, {
+      sessionID: request.sessionID, requestId: request.id, target: request.target,
+    }), key.publicKey)
+    await barrier.install(request.id)
+    await store.transition(request.id, "awaiting-barrier", "admitted")
+    await store.transition(request.id, "admitted", "releasing")
+    await store.transition(request.id, "releasing", "needs-manual-recovery")
+    const driver = UpdateHostBarrier.bind(directory, {
+      preflight: async () => true, switchRelease: async () => {}, restore: async () => { throw new Error("unexpected restore") },
+      observe: async () => "previous", healthy: async () => true,
+    })
+    const controller = new UpdateController.Controller(directory, driver, generateKeyPairSync("ed25519").publicKey)
+    await expect(controller.restoreManual(request.id, async () => {})).rejects.toThrow()
+    await expect(controller.reconcileManual(request.id, async () => {})).rejects.toThrow()
+    expect(await barrier.isClosed()).toBe(true)
+    expect(await store.intents(request.id)).toEqual([])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test("a failed preflight cancels safely even after an interrupted barrier installation", async () => {
   const directory = await mkdtemp(join(tmpdir(), "update-preflight-interrupted-"))
   try {
@@ -45,11 +164,11 @@ test("controller failpoints cover transition and intent boundaries without repla
   const boundaries = [
     "after-transition-admitted", "after-transition-releasing", "after-transition-drained",
     "after-intent-switch", "after-transition-switching", "after-intent-restore",
-    "after-transition-rolling-back", "before-transition-succeeded", "before-transition-rolled-back",
+    "after-transition-rolling-back", "before-transition-rolled-back",
     "before-preflight", "after-preflight", "before-transition-admitted", "before-transition-releasing",
     "before-transition-drained", "before-intent-switch", "before-transition-verifying",
-    "before-transition-finalizing-success", "before-intent-restore", "before-transition-rolling-back",
-    "before-transition-finalizing-rollback", "before-finalize", "before-transition-cancelled",
+    "before-intent-restore", "before-transition-rolling-back",
+    "before-transition-finalizing-rollback",
   ]
   for (const boundary of boundaries) {
     const directory = await mkdtemp(join(tmpdir(), "update-controller-failpoint-"))
@@ -76,8 +195,7 @@ test("controller failpoints cover transition and intent boundaries without repla
       process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST = current.id
       process.env.NODE_ENV = "test"
       const controller = new UpdateController.Controller(directory, driver)
-      const stopped = await controller.run(current.id)
-      expect(stopped?.state).not.toBe("succeeded")
+      await expect(controller.run(current.id)).rejects.toMatchObject({ boundary })
       process.env.POSITRONIC_UPDATE_FAILPOINT = ""
       process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST = ""
       await controller.run(current.id)

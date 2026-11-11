@@ -221,6 +221,23 @@ export class Store {
     })
   }
 
+  /** Called only after host-side manual reconciliation has verified the previous release. */
+  async finalizeManualRecovery(id: string) {
+    const valid = Schema.decodeUnknownSync(DeploymentSchema.ID)(id)
+    return this.withLock(async (ledger) => {
+      const entry = ledger.entries.find((item) => item.request.id === valid)
+      if (!entry || ledger.active !== valid || entry.state !== "needs-manual-recovery")
+        throw new Conflict("update is not awaiting manual recovery")
+      if (!(await this.readIntents()).some((intent) => intent.requestID === valid && intent.effect === "manual-reconcile"))
+        throw new Conflict("manual reconciliation intent required")
+      const at = Date.now()
+      const updated = { ...entry, state: "finalizing-rollback" as const, updatedAt: at,
+        transitions: [...(entry.transitions ?? []), { state: "finalizing-rollback" as const, at }] }
+      await this.write({ ...ledger, entries: ledger.entries.map((item) => item.request.id === valid ? updated : item) })
+      return updated
+    })
+  }
+
   /**
    * Records the intent to perform an effect before the effect happens, so a
    * controller that dies mid-effect can be reconciled by observation instead of

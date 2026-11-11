@@ -243,6 +243,9 @@ Environment não são registrados. Referências a arquivos de credenciais ficam
 externas e explícitas, sem cópia automática. Configurações acessadas por um
 helper via diretório devem declarar esse diretório e os arquivos dependentes;
 o diretório precisa aparecer nos argumentos efetivos da unit.
+O fingerprint preserva comandos e configuração, mas normaliza dados de
+execução voláteis de `Exec*` (PID, horários e código/status do processo), que
+podem mudar entre a captura e o corte sem alteração da configuração.
 
 O lifecycle para as units em ordem inversa à inicialização declarada, restaura
 o conjunto inteiro, executa daemon-reload e inicia na ordem de dependência
@@ -253,6 +256,15 @@ sem repetição automática de uma restauração incerta. Inventário divergente
 não autoriza apagar drop-ins ou arquivos alheios. Snapshots v1 não são
 convertidos: exigem recaptura explícita antes de um novo pedido, preservando
 as evidências antigas. Nenhum runtime P6 foi instalado por essa evolução.
+
+Na recuperação manual, o operador host pode solicitar uma única restauração
+quando não existe intenção anterior de restauração; a intenção é durável antes
+do efeito. Uma intenção prévia ou resultado incerto impede reenviar a operação.
+Após restaurar e observar a release anterior, a reconciliação explícita valida
+claim, barreira e drain, snapshot, imagem retida, arquivos e configuração efetiva,
+identidade e saúde; registra a reconciliação antes de finalizar o rollback e
+liberar a barreira. Falhas mantêm exclusão e finalização é retomável. O
+[runbook P6](../plans/POSITRONIC_P6_RECOVERY_RUNBOOK.md) descreve o procedimento.
 
 ### Unit e helper do controller (P6.5)
 

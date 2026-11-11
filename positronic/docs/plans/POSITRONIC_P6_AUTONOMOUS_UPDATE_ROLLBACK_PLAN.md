@@ -1,15 +1,15 @@
-# Plano — P6: Atualização autônoma com rollback
+/# Plano — P6: Atualização autônoma com rollback
 
 | Campo              | Valor                                                                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status | P6.0–P6.5 concluídos no escopo provado; P6.6 em execução; P6/C11 incompleta |
+| Status | P6.0–P6.7 concluídos no escopo das provas; aceite global P6/C11 permanece em avaliação |
 | Data               | 2026-11-11                                                                                                                                                             |
-| Última atualização | 2026-11-11 — P6.6: matriz de falhas do controller ampliada; atualização do executor e fixture integrada ainda sem prova ponta a ponta; deployment real inalterado |
+| Última atualização | 2026-11-11 — P6.0–P6.7 comprovados nas fixtures registradas; consolidação C11 pendente |
 | Owner e decisor    | Bill Kopp                                                                                                                                                              |
 | Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                            |
 | Plano pai          | [POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) §5 "P6", §7 C11, §8                                       |
 | Registro técnico   | Este documento; o plano pai recebe o registro cronológico final de execução                                                                                          |
-| Escopo desta rodada | P6.6: sessão real, barreira, controller e Engine de fixture; instalação/corte permanecem em P7. |
+| Escopo desta rodada | P6.7: recuperação manual, ensaio e documentação; instalação/corte permanecem em P7. |
 
 ## 1. Objetivo, autorização e relação com o plano pai
 
@@ -41,8 +41,8 @@ Consequências que se aplicam já neste documento:
   instalar na P7”.
 - P6 não executa troca de release real, não para nem reinicia serviço, não
   promove imagem, não altera `~/.positronic` nem toca no deployment efetivo.
-- P6 não é declarada concluída por este documento. O critério C11 continua
-  aberto até a prova integrada existir.
+- P6 não é declarada concluída: as provas integradas existentes ainda precisam
+  ser consolidadas e avaliadas contra C11 e a revisão final dos artefatos.
 
 ### 1.2. Precedência
 
@@ -140,17 +140,19 @@ invisível ao drain e pode ser perdida no corte.
 | Incremento | Estado | Implementação até agora |
 | --- | --- | --- |
 | P6.0 | Concluído | Contratos de sessão, leases, autorização, request/status, artefatos e transporte chegam do runtime de sessão ao ledger/controller; migração V1 terminal preserva o original |
-| P6.1 | Concluído | Inventário v2 de units/drop-ins e UID/GID, comparação systemd/Compose, restauração com interrupção e candidata limpa da revisão final comprovados |
+| P6.1 | Concluído na revisão então testada | Inventário v2 de units/drop-ins e UID/GID, comparação systemd/Compose, restauração com interrupção e candidata limpa daquela revisão comprovados |
 | P6.2 | Concluído para o binding configurado | Admissões V1/V2, corrida cross-process, restart, entrada pendente, liberação segura e host/container comprovados; fixture Compose valida agent e executor no mesmo diretório |
 | P6.3 | Concluído para o caminho de runtime | Launcher provisiona a chave e fixture percorre autorização RuntimeAccess, executor bridge e controller systemd independente até rollback |
 | P6.4 | Concluído para o ciclo provado | Ferramentas consultam chamada em SQLite real; controller reiniciado com barreira fechada reconcilia pedido repetido e executa troca e rollback uma vez |
 | P6.5 | Concluído | Unit e helper versionados, schema host v2 e instalador com dry-run e validação systemd comprovados em fixture |
-| P6.6 | Parcial — 2 de 4 itens concluídos | Alvo `executor` com identidade, origem, integridade, instalação atômica, observação e rollback (coberto por fixture systemd); concorrência por sessões independentes provada na fixture; matriz de failpoints com queda real e script de 21 fronteiras ainda não verde; entrada V2 pendente no mesmo ciclo ainda aberta |
-| P6.7 | Não iniciado | Runbook de recuperação manual testado, ADR/catálogo/docs e registro no plano pai |
+| P6.6 | Concluído no escopo das provas registradas | Alvo `executor`, concorrência, 21 fronteiras de failpoint e entrada V2 pendente no mesmo ciclo comprovados em fixtures |
+| P6.7 | Concluído no escopo provado | Runbook, restauração explícita e reconciliação verificada, testadas em fixture |
 
-P6.0–P6.5 estão concluídos no escopo das integrações e provas registradas
+P6.0–P6.7 estão concluídos no escopo das integrações e provas registradas
 em §13. P6.1 foi concluída com inventário completo e candidata limpa da revisão
-final, conferida contra o build record, rótulos OCI e versão embutida. P6.6–P6.7 e C11 continuam abertos: o alvo `executor` e a concorrência por sessões independentes já têm prova, mas a matriz completa de falhas por transição e a entrada V2 pendente no mesmo ciclo ainda não foram comprovadas.
+então testada, conferida contra o build record, rótulos OCI e versão embutida;
+essa candidata precede as alterações posteriores de P6.6 e P6.7. C11 continua
+em avaliação; as provas de fixture não equivalem à implantação real.
 
 Quando `POSITRONIC_UPDATE_BARRIER_DIR` aponta para o diretório absoluto comum,
 o grafo de `opencode` usa o adapter de `flock`; sem essa configuração, continua
@@ -516,8 +518,8 @@ Nenhuma unit do deployment atual (`positronic-docker.service`,
 | P6.3 | Transporte e autorização | Grupo `deployment-*` na bridge, schemas e claims Ed25519 de deployment | testes de bridge + rejeição de claim inválido/expirado | Concluído para o caminho de runtime; launcher provisiona autoridade, RuntimeAccess submete, executor acorda controller host independente e status volta à mesma sessão |
 | P6.4 | Controller e driver host | Driver systemd/Compose/Engine e controller executável | testes com unit e Engine de fixture | Concluído no ciclo provado: chamada da sessão SQLite, restart em `admitted`, reconciliação, retry e rollback sem intenções duplicadas |
 | P6.5 | Unit/helper versionada | Unit, instalador e config schema, **sem instalação** | `systemd-analyze --user verify` e render de unit | Concluído; bundle pinado e instalador exercitados em diretório temporário, configuração v2 validada pelo runtime e unit renderizada verificada |
-| P6.6 | Fixture integrada | Cenário completo com sessão real, autorização, barreira, troca, saúde e rollback | fixture `positronic/tests/` | Parcial; runner real, SQLite, bridge, controller systemd, Compose e Engine integrados; matriz focada de failpoints passou. Atualização real do binário do executor, concorrência por sessões independentes e entrada V2 no mesmo ciclo ainda não comprovadas |
-| P6.7 | Recuperação manual e docs | Runbook de recuperação, ADR/catálogo/docs atualizados | revisão do runbook contra os estados da máquina | Não iniciado |
+| P6.6 | Fixture integrada | Cenário completo com sessão real, autorização, barreira, troca, saúde e rollback | fixture integrada OpenCode e fixtures de suporte | Concluído no escopo provado: 21 fronteiras, entrada V2 no mesmo ciclo, executor e concorrência; detalhes e limites em §13 |
+| P6.7 | Recuperação manual e docs | Runbook de recuperação, ADR/catálogo/docs atualizados | revisão do runbook contra os estados da máquina | Concluído no escopo da fixture, com recuperação explícita e sem replay de restauração incerta |
 
 Regras transversais:
 
@@ -619,6 +621,21 @@ Enquanto C11 não tiver evidência integrada, **P6 permanece incompleta** e
 registrada como tal no plano pai. Ledger, controller e barreira isolados não
 substituem essa prova.
 
+### 8.1. Pendências para encerrar P6
+
+1. Consolidar as evidências de §13 por C11.1–C11.7 e I1–I11, identificando
+   explicitamente qualquer caso sem prova aplicável à revisão final. Avaliar
+   os resultados da matriz de 21 fronteiras como duas passagens, não como uma
+   execução única verde.
+2. Avaliar o impacto das alterações de P6.6 e P6.7 sobre os artefatos e as
+   provas anteriores. O build limpo `786173f34018` as precede, e o bundle P6.7
+   foi compilado mas não qualificado como release; gerar e verificar os
+   artefatos finais e repetir somente os checks invalidados, se necessários
+   para comprovar o critério. Não atribuir a eles a identidade do build antigo.
+3. Registrar comandos, identidades, resultados e limites no plano pai; marcar
+   C11/P6 concluídos apenas quando os critérios acima estiverem demonstrados.
+   Instalação da unit e corte do deployment real permanecem na P7.
+
 ## 9. Recuperação manual e rollback
 
 ### 9.1. Quando a recuperação manual é necessária
@@ -628,7 +645,11 @@ substituem essa prova.
 - Falha de liberação da barreira.
 - Falha de restauração da release anterior.
 
-### 9.2. Procedimento (a detalhar e ensaiar em P6.7)
+### 9.2. Procedimento
+
+O [runbook de P6](POSITRONIC_P6_RECOVERY_RUNBOOK.md) detalha diagnóstico,
+restauração explícita e reconciliação do pedido. Não liberar a barreira nem
+editar o ledger para contornar uma falha de verificação.
 
 1. Identificar o pedido ativo no ledger e ler a última intenção gravada.
 2. Observar o estado real: systemd, Compose, image ID em execução, versão,
@@ -688,6 +709,81 @@ P6 está concluída quando, e somente quando:
 | Escopo de P6 crescer até virar P7 | Instalação de unit e corte real estão explicitamente fora de P6 |
 
 ## 13. Status e histórico
+
+**P6.7 — implementação, 2026-11-11:** Bill autorizou a conclusão da
+recuperação manual. O helper host aceita `--manual-restore ID`, uma única vez e
+somente sem intenção anterior de restauração, e `--manual-reconcile ID` depois
+de restaurar. O segundo valida claim, posse e drain da barreira, snapshot,
+imagem retida, arquivos, configuração systemd/Compose, identidade e saúde da
+release anterior. Registra intenção auditável, transição para
+`finalizing-rollback`, libera barreira e termina em `rolled-back`; uma falha de
+liberação retoma pela finalização normal. Nenhuma restauração incerta é
+reenviada automaticamente. O runbook explica intervenção quando uma intenção
+de restauração já existe. A fixture systemd/Engine, a partir de
+`after-intent-switch`, comprovou restauração, recusa de repetição,
+reconciliação, imagem anterior, status da sessão e barreira aberta: 1 teste,
+48 asserções. Nenhuma unit permanente, HOME ou deployment real foi alterado.
+O build limpo de P6.1 precede estas alterações, e não se declara nova identidade
+de release nem implantação.
+
+Verificações finais: 29 testes e 230 asserções de controller/ledger/barreira,
+typechecks dos pacotes MCP Docker e OpenCode, catálogo regenerado, `verify` e
+`check:arch` passaram. O entrypoint do controller também foi empacotado com
+Bun 1.3.14 em container temporário, sem instalar o bundle. A fixture integrada
+usou o código-fonte; o bundle não constitui release de produção qualificada.
+
+**P6.7 — planejamento e execução parcial, 2026-11-11:** Bill autorizou
+planejar e implementar P6.7. O plano é: (1) revisar estados, intent log,
+barreira, snapshot e operações efetivamente disponíveis; (2) documentar
+diagnóstico e retomada seguros por estado; (3) implementar reconciliação manual
+auditável e limitada ao pedido e às evidências verificadas, sem repetir efeitos
+incertos; (4) ensaiar restauração, falhas, retomada e liberação em fixture; e
+(5) atualizar contratos e registro pai conforme as provas. As etapas 1–2 foram
+realizadas no [runbook](POSITRONIC_P6_RECOVERY_RUNBOOK.md). Na etapa 3 foi
+identificada uma lacuna: `needs-manual-recovery` não possui transições de saída,
+e o controlador retorna imediatamente nesse estado. A liberação manual da
+barreira deixaria o ledger ativo e não constitui recuperação. Não se declara
+P6.7 nem C11.6 concluídos sem uma operação de recuperação e seu ensaio completo.
+
+`bun test test/update-controller.test.ts test/update-ledger.test.ts
+test/update-barrier.test.ts`, executado em `packages/positronic-mcp-docker`,
+passou: 25 testes, 203 asserções. Esses testes demonstram os comportamentos
+documentados, inclusive finalização após falha de liberação e retenção da
+exclusão para estado ambíguo; não demonstram recuperação manual integral.
+Nenhum código de runtime ou deployment real foi alterado nesta rodada; os
+artefatos e alterações P6.6 anteriores foram preservados.
+
+**P6.6 — fechamento das duas lacunas, 2026-11-11:** a fixture agora aguarda
+um marcador produzido somente ao alcançar a fronteira, verifica estado
+durável e barreira, reinicia o controller e confere o resultado e as intenções.
+O runner deixou de parar apenas por existir um failpoint configurado. Os 21
+casos passaram individualmente: 18 na primeira passagem e os três iniciais
+em repetição após corrigir a corrida em `before-transition-admitted`. A primeira
+passagem terminou com erro de parsing porque o script foi editado enquanto
+executava; a repetição seletiva terminou com `all 3 boundaries passed`. Não se
+atribui uma saída verde única de 21 casos ao script. Casos de intenção incerta
+mantiveram a barreira e exigiram recuperação manual, sem repetir o efeito.
+
+A fixture integrada também criou entrada V2 durável antes do corte, recusou
+`resume` e verificou a entrada ainda não promovida com a barreira fechada e,
+após rollback e liberação, retomou o runner V2 real e confirmou a promoção no
+SQLite. A fixture final passou (1 teste, 40 asserções no processo principal;
+as verificações V2 rodam em subprocessos). Corrigiu-se ainda o fingerprint
+systemd, que incluía estado volátil de execução em `Exec*`; comandos e
+configuração permanecem comparados. Typechecks dos pacotes MCP e OpenCode e
+os 13 testes focados do controller passaram. O deployment efetivo não foi
+alterado. P6.7 e o aceite C11 permanecem abertos.
+
+**Diagnóstico adicional de P6.6 — 2026-11-11:** uma nova execução da fixture
+com `POSITRONIC_TEST_P6_FAILPOINT=after-transition-drained` falhou na asserção
+de intenções: observou apenas `switch`, enquanto a fixture esperava também
+`restore`. A verificação do failpoint ocorre antes de liberar o lease da sessão
+solicitante, quando o controller ainda não pode alcançar `drained`; em seguida,
+a fixture remove o failpoint da unit antes de liberar esse lease. Portanto a
+execução não demonstra parada nem restart nessa fronteira. A matriz precisa
+sincronizar cada parada com a fronteira efetivamente atingida, incluindo os
+caminhos distintos de sucesso, rollback e cancelamento, antes de ser considerada
+evidência. Os dois itens abertos de P6.6 permanecem abertos.
 
 **Continuação de P6.6 — 2026-11-11:** o runner V1 executa em processo
 separado, gera a chamada `deployment_submit` e possui seu próprio lease. A

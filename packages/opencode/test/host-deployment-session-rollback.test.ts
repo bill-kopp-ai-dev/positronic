@@ -93,12 +93,14 @@ integration(
         executable = join(root, "host-executable")
       const interruptSwitch = process.env.POSITRONIC_TEST_P6_INTERRUPT_SWITCH === "1"
       const interruptRestore = process.env.POSITRONIC_TEST_P6_INTERRUPT_RESTORE === "1"
-      const rejectPreflight = process.env.POSITRONIC_TEST_P6_REJECT_PREFLIGHT === "1"
+      const rejectPreflight = process.env.POSITRONIC_TEST_P6_REJECT_PREFLIGHT === "1" || process.env.POSITRONIC_TEST_P6_FAILPOINT === "before-transition-cancelled"
       const wrongTarget = process.env.POSITRONIC_TEST_P6_WRONG_TARGET === "1"
       // The failpoint boundary the independent controller must stop at. The
       // controller runs in its own unit, so the boundary travels with the
       // unit environment rather than with the process that submits.
       const failpoint = process.env.POSITRONIC_TEST_P6_FAILPOINT
+      const marker = join(root, "failpoint-reached")
+      const successfulCandidate = failpoint === "before-transition-finalizing-success" || failpoint === "before-transition-succeeded"
       const realCandidate = !!process.env.POSITRONIC_P6_CANDIDATE_DIRECTORY
       const containerSession = process.env.POSITRONIC_TEST_P6_CONTAINER_SESSION === "1"
       const realExecutor = process.env.POSITRONIC_TEST_P6_REAL_EXECUTOR === "1"
@@ -117,7 +119,7 @@ integration(
       const oldTokenFile = process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE
       try {
         for (const [index, tag] of tags.entries()) {
-          const health = index === 0 ? "process.exit(0)" : "process.exit(1)"
+          const health = index === 0 || successfulCandidate ? "process.exit(0)" : "process.exit(1)"
           await writeFile(
             join(root, "Dockerfile"),
             `FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\nHEALTHCHECK --start-period=0s --interval=1s --timeout=1s --retries=1 CMD ["bun","-e","${health}"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`,
@@ -235,7 +237,7 @@ integration(
         await writeFile(
           controllerUnitPath,
           `[Unit]\nDescription=P6 independent controller fixture\n[Service]\nType=oneshot\nEnvironment=POSITRONIC_UPDATE_CONTROLLER_CONFIG=${controllerConfigPath}\n${
-             failpoint ? `Environment=NODE_ENV=test\nEnvironment=POSITRONIC_UPDATE_FAILPOINT=${failpoint}\n` : ""
+             failpoint ? `Environment=NODE_ENV=test\nEnvironment=POSITRONIC_UPDATE_FAILPOINT=${failpoint}\nEnvironment=POSITRONIC_UPDATE_FAILPOINT_MARKER=${marker}\n` : ""
            }ExecStart=${process.execPath} ${controllerMain}\n`,
         )
         await run(["/usr/bin/systemd-analyze", "--user", "verify", unitFile, controllerUnitPath])
@@ -364,6 +366,17 @@ integration(
         const runnerStop = join(root, "runner-stop")
         const runnerDone = join(root, "runner-done")
         const runnerStatus = join(root, "runner-status.json")
+        const v2Config = join(root, "v2-config.json")
+        const exerciseV2 = !failpoint && !interruptSwitch && !interruptRestore && !rejectPreflight && !wrongTarget && !realCandidate
+        const runV2 = async (stage: string) => {
+          await writeFile(v2Config, JSON.stringify({ barrier, database: join(root, "v2.sqlite"), idFile: join(root, "v2-id"), stage }))
+          const child = Bun.spawn([Bun.which("bun")!, "test", "test/p6-v2-session.test.ts"], {
+            cwd: resolve(import.meta.dir, ".."), env: { ...process.env, POSITRONIC_P6_V2_CONFIG: v2Config }, stdout: "pipe", stderr: "pipe",
+          })
+          const [exit, output, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+          if (exit !== 0) throw new Error(`V2 fixture ${stage} failed: ${output} ${error}`)
+        }
+        if (exerciseV2) await runV2("create")
         await writeFile(runnerKey, keys.privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 })
         const runnerSettings = { barrier, input, database: runnerDatabase, privateKey: runnerKey, ready: runnerReady, blocked: runnerBlocked, stop: runnerStop, done: runnerDone, status: runnerStatus }
         await writeFile(runnerConfig, JSON.stringify(runnerSettings), { mode: 0o600 })
@@ -400,6 +413,42 @@ integration(
           sessionID: call.sessionID, directory: root, rules: [], messageID: call.messageID, callID: call.callID,
           calls: [{ messageID: call.messageID, callID: call.callID, name: "deployment_submit", input, completed: true }],
         }
+        const resumeAfterFailpoint = async () => {
+          const deadline = Date.now() + 120_000
+          while (!(await Bun.file(marker).exists()) && Date.now() < deadline) await Bun.sleep(100)
+          if (!(await Bun.file(marker).exists())) throw new Error(`controller did not reach failpoint ${failpoint}: ${JSON.stringify(await new UpdateLedger.Store(ledger).status(requestId))}`)
+          expect(await Bun.file(marker).text()).toBe(failpoint!)
+          const expectedStates: Record<string, UpdateLedger.State> = {
+            "before-preflight": "awaiting-barrier", "after-preflight": "awaiting-barrier",
+            "before-transition-admitted": "awaiting-barrier", "after-transition-admitted": "admitted",
+            "before-transition-releasing": "admitted", "after-transition-releasing": "releasing",
+            "before-transition-drained": "releasing", "after-transition-drained": "drained",
+            "before-intent-switch": "drained", "after-intent-switch": "drained",
+            "after-transition-switching": "switching", "before-transition-verifying": "switching",
+            "before-transition-finalizing-success": "verifying", "before-intent-restore": "verifying",
+            "after-intent-restore": "verifying", "after-transition-rolling-back": "rolling-back",
+            "before-transition-finalizing-rollback": "rolling-back", "before-finalize": "finalizing-rollback",
+            "before-transition-succeeded": "finalizing-success", "before-transition-rolled-back": "finalizing-rollback",
+            "before-transition-cancelled": "finalizing-cancellation",
+          }
+          expect((await new UpdateLedger.Store(ledger).status(requestId))?.state).toBe(expectedStates[failpoint!])
+          const released = ["before-preflight", "after-preflight", "before-transition-succeeded", "before-transition-rolled-back", "before-transition-cancelled"]
+          expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(!released.includes(failpoint!))
+          const intents = await new UpdateLedger.Store(ledger).intents(requestId)
+          expect(intents.filter((intent) => intent.effect === "switch").length).toBeLessThanOrEqual(1)
+          expect(intents.filter((intent) => intent.effect === "restore").length).toBeLessThanOrEqual(1)
+          await run(["/usr/bin/systemctl", "--user", "stop", controllerUnit])
+          await writeFile(controllerUnitPath, `[Unit]\nDescription=P6 independent controller fixture\n[Service]\nType=oneshot\nEnvironment=NODE_ENV=test\nEnvironment=POSITRONIC_UPDATE_CONTROLLER_CONFIG=${controllerConfigPath}\nExecStart=${process.execPath} ${controllerMain}\n`)
+          await run(["/usr/bin/systemctl", "--user", "daemon-reload"])
+          await run(["/usr/bin/systemctl", "--user", "start", "--no-block", controllerUnit])
+        }
+        const earlyFailpoint = !!failpoint && ["before-preflight", "after-preflight", "before-transition-admitted", "after-transition-admitted", "before-transition-cancelled"].includes(failpoint)
+        if (earlyFailpoint) await resumeAfterFailpoint()
+        if (earlyFailpoint && !rejectPreflight) {
+          const deadline = Date.now() + 30_000
+          while ((await new UpdateLedger.Store(ledger).status(requestId))?.state !== "admitted" && Date.now() < deadline) await Bun.sleep(100)
+          expect((await new UpdateLedger.Store(ledger).status(requestId))?.state).toBe("admitted")
+        }
         if (rejectPreflight || wrongTarget) {
           let status = await new UpdateLedger.Store(ledger).status(requestId)
           for (let attempt = 0; attempt < 120 && status?.state !== "cancelled"; attempt++) {
@@ -423,20 +472,7 @@ integration(
         }
         expect(await readFile(composeFile, "utf8")).toContain(previousImage)
         expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(true)
-        if (failpoint) {
-          // The controller stopped at the boundary. The durable state must be
-          // consultable, the barrier must stay closed and no effect may have
-          // been applied twice.
-          const stopped = await new UpdateLedger.Store(ledger).status(requestId)
-          expect(stopped?.state).toBeDefined()
-          expect(["admitted", "releasing", "drained", "switching", "verifying", "rolling-back"]).toContain(
-            stopped?.state ?? "",
-          )
-          const intents = await new UpdateLedger.Store(ledger).intents(requestId)
-          expect(intents.filter((intent) => intent.effect === "switch").length).toBeLessThanOrEqual(1)
-          expect(intents.filter((intent) => intent.effect === "restore").length).toBeLessThanOrEqual(1)
-          expect(await readFile(composeFile, "utf8")).toContain(previousImage)
-        }
+        if (exerciseV2) await runV2("blocked")
         const blockedDeadline = Date.now() + 15_000
         while (!(await Bun.file(runnerBlocked).exists()) && Date.now() < blockedDeadline && runner.exitCode === null) await Bun.sleep(50)
         if (!(await Bun.file(runnerBlocked).exists())) {
@@ -497,16 +533,7 @@ integration(
         await run(["/usr/bin/systemctl", "--user", "stop", controllerUnit])
         expect((await new UpdateLedger.Store(ledger).status(requestId))?.state).toBe("admitted")
         expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(true)
-        if (failpoint) {
-          // The controller restarts without the boundary and must reconcile the
-          // request it left behind, without repeating any effect.
-          await writeFile(
-            controllerUnitPath,
-            `[Unit]\nDescription=P6 independent controller fixture\n[Service]\nType=oneshot\nEnvironment=POSITRONIC_UPDATE_CONTROLLER_CONFIG=${controllerConfigPath}\nExecStart=${process.execPath} ${controllerMain}\n`,
-          )
-          await run(["/usr/bin/systemctl", "--user", "daemon-reload"])
-          await run(["/usr/bin/systemctl", "--user", "start", "--no-block", controllerUnit])
-        }
+        if (failpoint) await run(["/usr/bin/systemctl", "--user", "start", "--no-block", controllerUnit])
         expect(await Effect.runPromise(runtime.deploymentStatus(actor, requestId, "reconcile"))).toMatchObject({ requestId, state: "admitted" })
         expect(await Effect.runPromise(runtime.deploymentSubmit(actor, input))).toMatchObject({ requestId, state: "admitted" })
         expect(await readFile(composeFile, "utf8")).toContain(previousImage)
@@ -516,6 +543,7 @@ integration(
         if (runnerExit !== 0) throw new Error(`session runner failed: ${await runnerOutput} ${await runnerError}`)
         expect(await Bun.file(runnerDone).text()).toBe("released")
         runner = undefined
+        if (failpoint && !earlyFailpoint) await resumeAfterFailpoint()
         const reconnect = async (expected: string) => {
           if (realExecutor) {
             const currentPID = await run(["/usr/bin/systemctl", "--user", "show", executorUnit, "--property=MainPID", "--value"])
@@ -581,6 +609,40 @@ integration(
           await reconnect("succeeded")
           return
         }
+        if (successfulCandidate) {
+          expect(status?.state).toBe("succeeded")
+          expect((await layout.observe(["agent"]))[0]?.imageIds).toContain(candidateImage)
+          expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(false)
+          expect((await new UpdateLedger.Store(ledger).intents(requestId)).map((intent) => intent.effect)).toEqual(["switch"])
+          return
+        }
+        if (["after-intent-switch", "after-intent-restore", "after-transition-rolling-back"].includes(failpoint ?? "")) {
+          expect(status?.state).toBe("needs-manual-recovery")
+          expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(true)
+          if (process.env.POSITRONIC_TEST_P6_MANUAL_RECOVERY === "1") {
+            const cli = (command: string) => {
+              const child = Bun.spawn([process.execPath, controllerMain, command, requestId], {
+                env: { ...process.env, POSITRONIC_UPDATE_CONTROLLER_CONFIG: controllerConfigPath }, stdout: "pipe", stderr: "pipe",
+              })
+              return Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+            }
+            const restored = await cli("--manual-restore")
+            if (restored[0] !== 0) throw new Error(`manual restore failed: ${restored[2]}`)
+            expect(JSON.parse(restored[1]).state).toBe("needs-manual-recovery")
+            expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(true)
+            expect((await cli("--manual-restore"))[0]).not.toBe(0)
+            const recovered = await cli("--manual-reconcile")
+            if (recovered[0] !== 0) throw new Error(`manual reconciliation failed: ${recovered[2]}`)
+            expect(JSON.parse(recovered[1]).state).toBe("rolled-back")
+            expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(false)
+            expect((await new UpdateLedger.Store(ledger).intents(requestId)).map((intent) => intent.effect)).toEqual(["switch", "manual-restore", "manual-reconcile"])
+            expect(await readFile(composeFile, "utf8")).toBe(originalCompose)
+            expect((await layout.observe(["agent"]))[0]?.imageIds).toContain(previousImage)
+            expect(await new UpdateLedger.Store(ledger).active()).toBeUndefined()
+            await reconnect("rolled-back")
+          }
+          return
+        }
         if (status?.state !== "rolled-back")
           throw new Error(
             JSON.stringify({
@@ -597,17 +659,18 @@ integration(
         ).toBe("active")
         expect((await layout.observe(["agent"]))[0]?.imageIds).toContain(previousImage)
         expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(false)
+        if (exerciseV2) await runV2("resume")
         // A boundary that stops before the switch effect leaves no restore:
         // the effect never happened, so there is nothing to undo.
         expect((await new UpdateLedger.Store(ledger).intents(requestId)).map((intent) => intent.effect)).toEqual(
-          failpoint === "after-intent-switch" ? ["switch"] : ["switch", "restore"],
+          failpoint === "after-transition-switching" ? ["switch"] : ["switch", "restore"],
         )
         expect(await Effect.runPromise(runtime.deploymentStatus(actor, requestId, "status"))).toMatchObject({
           state: "rolled-back", request: { sessionID: call.sessionID },
         })
         await reconnect("rolled-back")
       } finally {
-        if (runner && runner.exitCode === null) { runner.kill(); await runner.exited }
+        if (runner && runner.exitCode === null) { runner.kill("SIGKILL"); await runner.exited }
         if (oldSocket === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
         else process.env.POSITRONIC_MCP_EXECUTOR_SOCKET = oldSocket
         if (oldTokenFile === undefined) delete process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE

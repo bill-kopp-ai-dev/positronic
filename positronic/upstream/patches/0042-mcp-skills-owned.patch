@@ -4363,10 +4363,10 @@ index 0000000000000000000000000000000000000000..d20945ce0e7458dde982e22e4b33a2b9
 +}
 diff --git c/packages/positronic-mcp-docker/src/deployment-release.ts i/packages/positronic-mcp-docker/src/deployment-release.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..45b8b620736b650a085e8340d891132a04e04dc3
+index 0000000000000000000000000000000000000000..c2ec3ea7fda15fb2dc21ed2b083f7162efa545ff
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/deployment-release.ts
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,109 @@
 +export * as DeploymentRelease from "./deployment-release"
 +
 +import { createHash } from "node:crypto"
@@ -4386,6 +4386,7 @@ index 0000000000000000000000000000000000000000..45b8b620736b650a085e8340d891132a
 +  buildRecord: DeploymentSchema.Digest,
 +  sourceCommit: Schema.String.check(Schema.isMinLength(1)),
 +  sourceTree: Schema.String.check(Schema.isMinLength(1)),
++  hostExecutor: Schema.optional(DeploymentSchema.HostExecutor),
 +}).annotate(strict)
 +
 +export type Manifest = typeof Manifest.Type
@@ -4395,6 +4396,7 @@ index 0000000000000000000000000000000000000000..45b8b620736b650a085e8340d891132a
 +  commit: Schema.String.check(Schema.isMinLength(1)),
 +  sourceTree: Schema.String.check(Schema.isMinLength(1)),
 +  arguments: Schema.Struct({ POSITRONIC_VERSION: Schema.String.check(Schema.isMinLength(1)) }),
++  hostExecutor: Schema.optional(DeploymentSchema.HostExecutor),
 +})
 +
 +export const digest = (data: Uint8Array | string) =>
@@ -4409,6 +4411,7 @@ index 0000000000000000000000000000000000000000..45b8b620736b650a085e8340d891132a
 +  return Schema.decodeUnknownSync(Manifest)({
 +    schemaVersion: 1, version: record.arguments.POSITRONIC_VERSION, imageId: record.imageId,
 +    buildRecord: digest(bytes), sourceCommit: record.commit, sourceTree: record.sourceTree,
++    ...(record.hostExecutor ? { hostExecutor: record.hostExecutor } : {}),
 +  })
 +}
 +
@@ -4421,10 +4424,12 @@ index 0000000000000000000000000000000000000000..45b8b620736b650a085e8340d891132a
 +  readonly imageId: string
 +  readonly buildRecord: string
 +  readonly version: string
++  readonly hostExecutor?: DeploymentSchema.HostExecutor
 +}): DeploymentSchema.Candidate => ({
 +  imageId: input.imageId,
 +  buildRecord: input.buildRecord,
 +  version: input.version,
++  ...(input.hostExecutor ? { hostExecutor: input.hostExecutor } : {}),
 +})
 +
 +/**
@@ -4462,7 +4467,8 @@ index 0000000000000000000000000000000000000000..45b8b620736b650a085e8340d891132a
 +    expected.imageId !== manifest.imageId ||
 +    expected.sourceCommit !== manifest.sourceCommit ||
 +    expected.sourceTree !== manifest.sourceTree ||
-+    expected.version !== manifest.version
++    expected.version !== manifest.version ||
++    JSON.stringify(expected.hostExecutor) !== JSON.stringify(manifest.hostExecutor)
 +  ) throw new Error("deployment release artifact mismatch")
 +  return manifest
 +}
@@ -4472,10 +4478,10 @@ index 0000000000000000000000000000000000000000..45b8b620736b650a085e8340d891132a
 +}
 diff --git c/packages/positronic-mcp-docker/src/deployment-schema.ts i/packages/positronic-mcp-docker/src/deployment-schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c7edbc1dd549863c268209782bb3f554187e0e73
+index 0000000000000000000000000000000000000000..77376ca22e17f37696e7090b3c6b9f2b1a80c39f
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/deployment-schema.ts
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,101 @@
 +export * as DeploymentSchema from "./deployment-schema"
 +
 +import { Schema } from "effect"
@@ -4488,11 +4494,20 @@ index 0000000000000000000000000000000000000000..c7edbc1dd549863c268209782bb3f554
 +/** The deployment target is explicit; no other target is accepted. */
 +export const Target = Schema.Literals(["agent", "executor"])
 +
++/** Identity of the host executable a candidate release ships, when the target is
++ * the executor. The digest names the exact bytes the host must install. */
++export const HostExecutor = Schema.Struct({
++  digest: Digest,
++  version: Schema.String.check(Schema.isMinLength(1)),
++}).annotate(strict)
++export type HostExecutor = typeof HostExecutor.Type
++
 +/** Candidate artifact identity: the immutable image plus the build record that produced it. */
 +export const Candidate = Schema.Struct({
 +  imageId: Digest,
 +  buildRecord: Digest,
 +  version: Schema.String.check(Schema.isMinLength(1)),
++  hostExecutor: Schema.optional(HostExecutor),
 +}).annotate(strict)
 +export type Candidate = typeof Candidate.Type
 +
@@ -10695,10 +10710,10 @@ index 0000000000000000000000000000000000000000..87af074bea8c0a501f71dccb9b3ca704
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-controller-main.ts i/packages/positronic-mcp-docker/src/update-controller-main.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c334d58692feb12bb0d6aac4391b7744bfd06dd
+index 0000000000000000000000000000000000000000..e9a3f3a6052c5dca6e58e37247a361654cf1e9b0
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-controller-main.ts
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,18 @@
 +import { UpdateHostRuntime } from "./update-host-runtime"
 +
 +if (import.meta.main) {
@@ -10706,17 +10721,27 @@ index 0000000000000000000000000000000000000000..3c334d58692feb12bb0d6aac4391b774
 +  if (!config) throw new Error("POSITRONIC_UPDATE_CONTROLLER_CONFIG is required")
 +  const controller = await UpdateHostRuntime.create(config)
 +  if (process.argv.includes("--check-config")) process.exit(0)
++  if (process.argv[2] === "--manual-reconcile" && process.argv.length === 4) {
++    process.stdout.write(`${JSON.stringify(await controller.reconcileManual(process.argv[3]!))}\n`)
++    process.exit(0)
++  }
++  if (process.argv[2] === "--manual-restore" && process.argv.length === 4) {
++    process.stdout.write(`${JSON.stringify(await controller.restoreManual(process.argv[3]!))}\n`)
++    process.exit(0)
++  }
++  if (process.argv.length !== 2) throw new Error("invalid controller arguments")
 +  await controller.serve()
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-controller-runner.ts i/packages/positronic-mcp-docker/src/update-controller-runner.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..545728b104953c6126f721c3ecdb661815f4da88
+index 0000000000000000000000000000000000000000..3b8df9a8ab1998a4dc50a14c811b063297efc72b
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-controller-runner.ts
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,54 @@
 +export * as UpdateControllerRunner from "./update-controller-runner"
 +
 +import { createPublicKey } from "node:crypto"
++import { writeFile } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { open } from "node:fs/promises"
 +import { isAbsolute } from "node:path"
@@ -10733,7 +10758,9 @@ index 0000000000000000000000000000000000000000..545728b104953c6126f721c3ecdb6618
 +      if (!info.isFile() || info.uid !== process.getuid!() || (info.mode & 0o022) || info.size > 4096)
 +        throw new Error("controller public key must be owned and not writable by others")
 +      return await file.readFile()
-+    } finally { await file.close() }
++    } finally {
++      await file.close()
++    }
 +  })()
 +  const key = createPublicKey(bytes)
 +  if (key.asymmetricKeyType !== "ed25519") throw new Error("controller key must be Ed25519")
@@ -10746,10 +10773,19 @@ index 0000000000000000000000000000000000000000..545728b104953c6126f721c3ecdb6618
 +  }
 +  return {
 +    once,
++    restoreManual: (id: string, verifySnapshot: (request: UpdateLedger.Request) => Promise<void>) =>
++      controller.restoreManual(id, verifySnapshot),
++    reconcileManual: (id: string, verifyPrevious: (request: UpdateLedger.Request) => Promise<void>) =>
++      controller.reconcileManual(id, verifyPrevious),
 +    async serve(intervalMs = 500) {
 +      if (!Number.isInteger(intervalMs) || intervalMs < 50 || intervalMs > 60_000) throw new Error("invalid controller poll interval")
 +      while (true) {
-+        const entry = await once()
++        const entry = await once().catch(async (error: unknown) => {
++          if (!(error instanceof UpdateController.Failpoint)) throw error
++          if (process.env.POSITRONIC_UPDATE_FAILPOINT_MARKER)
++            await writeFile(process.env.POSITRONIC_UPDATE_FAILPOINT_MARKER, error.boundary)
++          return undefined
++        })
 +        if (!entry || ["succeeded", "rolled-back", "cancelled", "needs-manual-recovery"].includes(entry.state)) return entry
 +        await new Promise((resolve) => setTimeout(resolve, intervalMs))
 +      }
@@ -10758,10 +10794,10 @@ index 0000000000000000000000000000000000000000..545728b104953c6126f721c3ecdb6618
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-controller.ts i/packages/positronic-mcp-docker/src/update-controller.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2527d37400d72ed15efcc542bc325e96dd99ba94
+index 0000000000000000000000000000000000000000..e45fb67e94896924c0ffe5dc96c2b1e012db79ff
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-controller.ts
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,235 @@
 +export * as UpdateController from "./update-controller"
 +
 +import { join } from "node:path"
@@ -10769,7 +10805,15 @@ index 0000000000000000000000000000000000000000..2527d37400d72ed15efcc542bc325e96
 +import { fileLock } from "./file-lock"
 +import { UpdateLedger } from "./update-ledger"
 +
-+/** Implementations must persist the admission barrier in the session authority.
++/** Raised when a test failpoint stops the controller at a named boundary. */
++export class Failpoint extends Error {
++  constructor(readonly boundary: string) {
++    super(`failpoint ${boundary}`)
++  }
++}
++
++/**
++ * Implementations must persist the admission barrier in the session authority.
 + * Barrier installation and release must be idempotent and scoped to request.id;
 + * drain must confirm that the barrier still belongs to this request. Every
 + * observation is authoritative; an ambiguous observation must be "unknown".
@@ -10796,6 +10840,52 @@ index 0000000000000000000000000000000000000000..2527d37400d72ed15efcc542bc325e96
 +    this.store = new UpdateLedger.Store(directory)
 +  }
 +
++  /** One operator-directed restoration, never retried after an uncertain result. */
++  async restoreManual(id: string, verifySnapshot: (request: UpdateLedger.Request) => Promise<void>) {
++    const lock = await fileLock(join(this.directory, "controller.lock"))
++    try {
++      const entry = await this.store.status(id)
++      if (!entry || entry.state !== "needs-manual-recovery" || (await this.store.active())?.request.id !== id)
++        throw new Error("update is not awaiting manual recovery")
++      if (this.authorizationKey) this.store.verifyAuthorization(entry, this.authorizationKey)
++      if (entry.acceptedClaim && !this.authorizationKey) throw new Error("deployment authorization key required")
++      if (!(await this.driver.drain(entry.request))) throw new Error("update still has active leases")
++      await verifySnapshot(entry.request)
++      const intents = await this.store.intents(id)
++      if (intents.some((intent) => intent.effect === "manual-reconcile"))
++        throw new Error("manual reconciliation already recorded")
++      if (intents.some((intent) => intent.effect === "restore" || intent.effect === "manual-restore"))
++        throw new Error("restore intent already recorded; inspect and restore manually without replay")
++      await this.store.intent(id, "manual-restore")
++      await this.driver.restore(entry.request)
++      return await this.store.status(id)
++    } finally {
++      await lock.close()
++    }
++  }
++
++  /** Explicit host-operator action. Never replays a switch or restore. */
++  async reconcileManual(id: string, verifyPrevious: (request: UpdateLedger.Request) => Promise<void>) {
++    const lock = await fileLock(join(this.directory, "controller.lock"))
++    try {
++      const entry = await this.store.status(id)
++      if (!entry || entry.state !== "needs-manual-recovery" || (await this.store.active())?.request.id !== id)
++        throw new Error("update is not awaiting manual recovery")
++      if (this.authorizationKey) this.store.verifyAuthorization(entry, this.authorizationKey)
++      if (entry.acceptedClaim && !this.authorizationKey) throw new Error("deployment authorization key required")
++      if (!(await this.driver.drain(entry.request))) throw new Error("update still has active leases")
++      await verifyPrevious(entry.request)
++      if (await this.driver.observe(entry.request) !== "previous" || !(await this.driver.healthy(entry.request, "previous")))
++        throw new Error("previous release is not healthy and active")
++      const intents = await this.store.intents(id)
++      if (!intents.some((intent) => intent.effect === "manual-reconcile")) await this.store.intent(id, "manual-reconcile")
++      await this.store.finalizeManualRecovery(id)
++      return await this.finalize(entry.request)
++    } finally {
++      await lock.close()
++    }
++  }
++
 +  async run(id: string) {
 +    const lock = await fileLock(join(this.directory, "controller.lock"))
 +    try {
@@ -10811,22 +10901,30 @@ index 0000000000000000000000000000000000000000..2527d37400d72ed15efcc542bc325e96
 +        // Preflight is read-only. A rejected or unobservable preflight cannot
 +        // authorize a switch, including when a prior attempt installed the
 +        // barrier before recording admission.
++        if (await this.failpoint("before-preflight", request)) return entry
 +        if (!(await this.driver.preflight(request).catch(() => false))) {
 +          await this.store.transition(id, "awaiting-barrier", "finalizing-cancellation")
 +          return await this.finalize(request)
 +        }
++        if (await this.failpoint("after-preflight", request)) return entry
 +        if (!(await this.driver.installBarrier(request))) return entry
++        if (await this.failpoint("before-transition-admitted", request)) return entry
 +        await this.store.transition(id, "awaiting-barrier", "admitted")
++        if (await this.failpoint("after-transition-admitted", request)) return await this.store.status(id)
 +      }
 +      const admitted = await this.store.status(id)
 +      if (admitted?.state === "admitted") {
 +        if (!(await this.driver.requesterReleased(request))) return admitted
++        if (await this.failpoint("before-transition-releasing", request)) return admitted
 +        await this.store.transition(id, "admitted", "releasing")
++        if (await this.failpoint("after-transition-releasing", request)) return await this.store.status(id)
 +      }
 +      const releasing = await this.store.status(id)
 +      if (releasing?.state === "releasing") {
 +        if (!(await this.driver.drain(request))) return releasing
++        if (await this.failpoint("before-transition-drained", request)) return releasing
 +        await this.store.transition(id, "releasing", "drained")
++        if (await this.failpoint("after-transition-drained", request)) return await this.store.status(id)
 +      }
 +      const drained = await this.store.status(id)
 +      if (drained?.state === "drained") {
@@ -10834,8 +10932,11 @@ index 0000000000000000000000000000000000000000..2527d37400d72ed15efcc542bc325e96
 +        // the barrier and ownership again before recording a switch intent.
 +        if (!(await this.driver.drain(request))) return drained
 +        if (intents.some((intent) => intent.effect === "switch")) return await this.store.transition(id, "drained", "needs-manual-recovery")
++        if (await this.failpoint("before-intent-switch", request)) return drained
 +        await this.store.intent(id, "switch")
++        if (await this.failpoint("after-intent-switch", request)) return await this.store.status(id)
 +        await this.store.transition(id, "drained", "switching")
++        if (await this.failpoint("after-transition-switching", request)) return await this.store.status(id)
 +        // A crash from here is reconciled by observation, never by resending.
 +        await this.driver.switchRelease(request).catch(() => undefined)
 +      }
@@ -10843,22 +10944,33 @@ index 0000000000000000000000000000000000000000..2527d37400d72ed15efcc542bc325e96
 +      if (switching?.state === "switching") {
 +        const observed = await this.driver.observe(request)
 +        if (observed === "unknown") return await this.store.transition(id, "switching", "needs-manual-recovery")
-+        if (observed === "previous") await this.store.transition(id, "switching", "rolling-back")
-+        if (observed === "candidate") await this.store.transition(id, "switching", "verifying")
++        if (observed === "previous") {
++          if (await this.failpoint("before-transition-rolling-back", request)) return switching
++          await this.store.transition(id, "switching", "rolling-back")
++        }
++        if (observed === "candidate") {
++          if (await this.failpoint("before-transition-verifying", request)) return switching
++          await this.store.transition(id, "switching", "verifying")
++        }
 +      }
 +      const verifying = await this.store.status(id)
 +      if (verifying?.state === "verifying") {
 +        const observed = await this.driver.observe(request)
 +        if (observed === "unknown") return await this.store.transition(id, "verifying", "needs-manual-recovery")
 +        if (observed === "candidate" && await this.driver.healthy(request, "candidate")) {
++          if (await this.failpoint("before-transition-finalizing-success", request)) return verifying
 +          await this.store.transition(id, "verifying", "finalizing-success")
 +          return await this.finalize(request)
 +        }
 +        if (observed === "candidate") {
 +          if (intents.some((intent) => intent.effect === "restore")) return await this.store.transition(id, "verifying", "needs-manual-recovery")
++          if (await this.failpoint("before-intent-restore", request)) return verifying
 +          await this.store.intent(id, "restore")
++          if (await this.failpoint("after-intent-restore", request)) return await this.store.status(id)
 +        }
++        if (await this.failpoint("before-transition-rolling-back", request)) return verifying
 +        await this.store.transition(id, "verifying", "rolling-back")
++        if (await this.failpoint("after-transition-rolling-back", request)) return await this.store.status(id)
 +        if (observed === "candidate") await this.driver.restore(request).catch(() => undefined)
 +      }
 +      const rollback = await this.store.status(id)
@@ -10868,29 +10980,54 @@ index 0000000000000000000000000000000000000000..2527d37400d72ed15efcc542bc325e96
 +        // recovery unless the driver can prove the previous release is active.
 +        if (observed !== "previous") return await this.store.transition(id, "rolling-back", "needs-manual-recovery")
 +        if (!(await this.driver.healthy(request, "previous"))) return await this.store.transition(id, "rolling-back", "needs-manual-recovery")
++        if (await this.failpoint("before-transition-finalizing-rollback", request)) return rollback
 +        await this.store.transition(id, "rolling-back", "finalizing-rollback")
 +        return await this.finalize(request)
 +      }
-+      if (entry.state.startsWith("finalizing-")) return await this.finalize(request)
++      if (entry.state.startsWith("finalizing-")) {
++        return await this.finalize(request)
++      }
 +      return await this.store.status(id)
 +    } finally {
 +      await lock.close()
 +    }
 +  }
 +
++  /**
++   * A failpoint stops the controller at a named boundary so the durable state
++   * and the host effects can be inspected. It is enabled only when the
++   * controller was started for a test and the boundary names the request. The
++   * request filter is optional: without it the boundary applies to the single
++   * active request, which is what an independent controller observes.
++   *
++   * The controller dies at the boundary instead of returning, because a
++   * controller that keeps running would advance past the boundary and hide the
++   * very state the boundary exists to expose.
++   */
++  private async failpoint(name: string, request: UpdateLedger.Request): Promise<boolean> {
++    if (process.env.NODE_ENV !== "test" || process.env.POSITRONIC_UPDATE_FAILPOINT !== name) return false
++    const scoped = process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST
++    if (scoped && scoped !== request.id) return false
++    throw new Failpoint(name)
++  }
++
 +  private async finalize(request: UpdateLedger.Request) {
 +    const entry = await this.store.status(request.id)
 +    if (!entry) throw new Error("update request not found")
++    if (await this.failpoint("before-finalize", request)) return entry
 +    if (entry.state === "finalizing-success") {
 +      await this.driver.releaseBarrier(request)
++      if (await this.failpoint("before-transition-succeeded", request)) return entry
 +      return this.store.transition(request.id, "finalizing-success", "succeeded")
 +    }
 +    if (entry.state === "finalizing-rollback") {
 +      await this.driver.releaseBarrier(request)
++      if (await this.failpoint("before-transition-rolled-back", request)) return entry
 +      return this.store.transition(request.id, "finalizing-rollback", "rolled-back")
 +    }
 +    if (entry.state === "finalizing-cancellation") {
 +      await this.driver.releaseBarrier(request)
++      if (await this.failpoint("before-transition-cancelled", request)) return entry
 +      return this.store.transition(request.id, "finalizing-cancellation", "cancelled")
 +    }
 +    throw new Error("update request is not finalizing")
@@ -10927,10 +11064,10 @@ index 0000000000000000000000000000000000000000..e1e3adf4ac7566a9e702ec09c73093e5
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-compose.ts i/packages/positronic-mcp-docker/src/update-host-compose.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1058991f4d9961306132d8e0be403d125c1471b4
+index 0000000000000000000000000000000000000000..43c6e268fcdb13a883ba43fb5005e060dfbe78f6
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-compose.ts
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,120 @@
 +export * as UpdateHostCompose from "./update-host-compose"
 +
 +import { constants } from "node:fs"
@@ -11021,6 +11158,17 @@ index 0000000000000000000000000000000000000000..1058991f4d9961306132d8e0be403d12
 +  return {
 +    preflight: async (request: UpdateLedger.Request) => waitHealthy(request, "previous"),
 +    async observe(request: UpdateLedger.Request) {
++      // The deployment settles after the unit restarts. Observation must wait
++      // for the release to appear, otherwise a switch that is still coming up
++      // reads as the previous release and triggers a needless rollback. Only a
++      // settled previous release is reported as previous; anything else waits.
++      const deadline = Date.now() + 120_000
++      while (Date.now() < deadline) {
++        const observed = await inspect(request)
++        if (observed.release === "candidate") return "candidate" as const
++        if (observed.release === "previous" && observed.healthy) return "previous" as const
++        await Bun.sleep(500)
++      }
 +      return (await inspect(request)).release
 +    },
 +    healthy: waitHealthy,
@@ -11127,6 +11275,227 @@ index 0000000000000000000000000000000000000000..9be7c13a11e1e43e2b21f2a2145cfe54
 +    observe: (request) => effects.observe(request),
 +    healthy: (request, release) => effects.healthy(request, release),
 +  })
++}
+diff --git c/packages/positronic-mcp-docker/src/update-host-executor-driver.ts i/packages/positronic-mcp-docker/src/update-host-executor-driver.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb41e6354393ff9c1c12a38b9c9509d0d2643961
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-host-executor-driver.ts
+@@ -0,0 +1,36 @@
++export * as UpdateHostExecutorDriver from "./update-host-executor-driver"
++
++import { UpdateHostBarrier } from "./update-host-barrier"
++import type { UpdateController } from "./update-controller"
++import type { UpdateHostExecutor } from "./update-host-executor"
++import type { UpdateHostPreflight } from "./update-host-preflight"
++import type { UpdateLedger } from "./update-ledger"
++
++/**
++ * The executor target replaces the host executable instead of the Compose
++ * image. The barrier, the drain and the release of the barrier are identical;
++ * only the effects and the observation differ from the image target.
++ */
++export function compose(
++  barrierDirectory: string,
++  host: UpdateHostExecutor.Host,
++  preflight: UpdateHostPreflight.Preflight,
++  checkInventory: (request: UpdateLedger.Request) => Promise<void>,
++): UpdateController.Driver {
++  return UpdateHostBarrier.bind(barrierDirectory, {
++    preflight: async (request) => {
++      await checkInventory(request)
++      // The candidate identity, its origin and the retained image are checked
++      // before any executable byte is replaced.
++      await preflight.check(request)
++      const identity = request.candidate.hostExecutor
++      if (!identity) throw new Error("executor target requires a candidate executable identity")
++      await host.verify(identity)
++      return true
++    },
++    switchRelease: (request) => host.switchRelease(request),
++    restore: (request) => host.restore(request),
++    observe: (request) => host.observe(request),
++    healthy: (request, release) => host.healthy(request, release),
++  })
++}
+diff --git c/packages/positronic-mcp-docker/src/update-host-executor.ts i/packages/positronic-mcp-docker/src/update-host-executor.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..88981078e63c3e98ebc04e96c37f0d4b1b643561
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/update-host-executor.ts
+@@ -0,0 +1,173 @@
++export * as UpdateHostExecutor from "./update-host-executor"
++
++import { constants } from "node:fs"
++import { open, readFile, readlink, rename, unlink } from "node:fs/promises"
++import { dirname, isAbsolute, join } from "node:path"
++import { DeploymentRelease } from "./deployment-release"
++import { DeploymentSchema } from "./deployment-schema"
++import type { UpdateHostSystemd } from "./update-host-systemd"
++import type { UpdateLedger } from "./update-ledger"
++
++/**
++ * The host executor is installed independently of the OCI image, so the image
++ * identity alone cannot prove which executable is running. This module binds
++ * the candidate manifest to the exact bytes on disk and to the process that
++ * runs them, so an update only counts as applied when the running binary is
++ * the candidate.
++ */
++export class Host {
++  constructor(
++    private readonly config: {
++      /** Absolute path of the candidate executable artifact. */
++      artifact: string
++      /** Absolute path of the installed executable the unit runs. */
++      installed: string
++      /** Unit that runs the installed executable. */
++      unit: string
++      /** Directory holding the retained previous executable. */
++      snapshotDirectory: string
++      /** Restore target that retains the previous executable bytes. */
++      retained: string
++      lifecycle: UpdateHostSystemd.Restore
++    },
++  ) {
++    if (!isAbsolute(config.artifact) || !isAbsolute(config.installed) || !isAbsolute(config.snapshotDirectory))
++      throw new Error("host executor paths must be absolute")
++    if (config.artifact === config.installed) throw new Error("host executor artifact and installed path must differ")
++  }
++
++  /** Origin and integrity: the artifact on disk must be the bytes the manifest names. */
++  async verify(identity: DeploymentSchema.HostExecutor) {
++    const bytes = await this.read(this.config.artifact)
++    if (DeploymentRelease.digest(bytes) !== identity.digest) throw new Error("host executor artifact identity mismatch")
++    return bytes
++  }
++
++  /** The digest of the executable currently installed, not of the candidate. */
++  async installedDigest() {
++    return DeploymentRelease.digest(await this.read(this.config.installed))
++  }
++
++  /**
++   * Install the candidate atomically and restart the unit, so the running
++   * process starts from the candidate bytes. The unit never observes a
++   * partially written executable.
++   */
++  async switchRelease(request: UpdateLedger.Request) {
++    const identity = request.candidate.hostExecutor
++    if (!identity) throw new Error("executor target requires a candidate executable identity")
++    const bytes = await this.verify(identity)
++    await this.config.lifecycle.replace(this.config.unit, async () => {
++      await this.write(bytes)
++    })
++  }
++
++  /**
++   * Restore the retained previous executable and restart the unit that runs
++   * it. The previous bytes come from the snapshot, not from the installed
++   * file, which now holds the candidate.
++   */
++  async restore(request: UpdateLedger.Request) {
++    const retained = await this.read(join(this.config.snapshotDirectory, this.config.retained))
++    await this.config.lifecycle.replace(this.config.unit, async () => {
++      await this.write(retained)
++    })
++  }
++
++  /**
++   * Observation is about the file the unit runs, never about a restart: the
++   * installed bytes must be the candidate bytes.
++   */
++  async observe(request: UpdateLedger.Request) {
++    const identity = request.candidate.hostExecutor
++    if (!identity) return "unknown" as const
++    const executable = await this.config.lifecycle.execStart(this.config.unit)
++    if (executable !== this.config.installed) return "unknown" as const
++    const digest = await this.installedDigest()
++    if (digest !== identity.digest) return "previous" as const
++    return "candidate" as const
++  }
++
++  /**
++   * The unit must be active and the running process must be the expected
++   * executable. A restart alone proves nothing: the process is identified by
++   * the binary it actually executes.
++   */
++  async healthy(request: UpdateLedger.Request, release: "candidate" | "previous") {
++    if ((await this.config.lifecycle.activeState(this.config.unit)) !== "active") return false
++    if (release === "previous") {
++      const retained = await this.retainedDigest()
++      if (!retained) return false
++      if ((await this.installedDigest()) !== retained) return false
++      return (await this.runningDigest()) === retained
++    }
++    const identity = request.candidate.hostExecutor
++    if (!identity) return false
++    if ((await this.installedDigest()) !== identity.digest) return false
++    return (await this.runningDigest()) === identity.digest
++  }
++
++  /** The digest of the retained previous executable. */
++  async retainedDigest() {
++    const bytes = await this.read(join(this.config.snapshotDirectory, this.config.retained))
++    return DeploymentRelease.digest(bytes)
++  }
++
++  /**
++   * The digest of the binary the unit's process is actually executing. A
++   * process still holding the replaced inode, or one that never ran the
++   * installed path, cannot prove the candidate is in effect.
++   */
++  private async runningDigest() {
++    const pid = await this.config.lifecycle.mainPID(this.config.unit)
++    if (!pid) return undefined
++    const executable = await readlink(`/proc/${pid}/exe`).catch(() => undefined)
++    if (executable?.endsWith(" (deleted)")) return undefined
++    if (executable === this.config.installed) {
++      const bytes = await readFile(executable).catch(() => undefined)
++      return bytes ? DeploymentRelease.digest(bytes) : undefined
++    }
++    const cmdline = await readFile(`/proc/${pid}/cmdline`).catch(() => undefined)
++    if (!cmdline) return undefined
++    if (!cmdline.toString().split("\0").includes(this.config.installed)) return undefined
++    const bytes = await readFile(this.config.installed).catch(() => undefined)
++    return bytes ? DeploymentRelease.digest(bytes) : undefined
++  }
++
++  private async write(bytes: Uint8Array) {
++    const temporary = join(dirname(this.config.installed), `.positronic-executor-${crypto.randomUUID()}`)
++    const file = await open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o700)
++    try {
++      await file.writeFile(bytes)
++      await file.chmod(0o700)
++      await file.sync()
++    } finally {
++      await file.close()
++    }
++    try {
++      await rename(temporary, this.config.installed)
++      const parent = await open(dirname(this.config.installed), constants.O_RDONLY | constants.O_DIRECTORY)
++      try {
++        await parent.sync()
++      } finally {
++        await parent.close()
++      }
++    } finally {
++      await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
++        if (error.code !== "ENOENT") throw error
++      })
++    }
++  }
++
++  private async read(path: string) {
++    const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
++    try {
++      const info = await file.stat()
++      if (!info.isFile() || info.uid !== process.getuid!() || info.nlink !== 1)
++        throw new Error("host executor file must be an owner-controlled regular file")
++      return await file.readFile()
++    } finally {
++      await file.close()
++    }
++  }
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-layout.ts i/packages/positronic-mcp-docker/src/update-host-layout.ts
 new file mode 100644
@@ -11300,10 +11669,10 @@ index 0000000000000000000000000000000000000000..c191ddee8c0fed1fa9f007abb8a106dc
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-preflight.ts i/packages/positronic-mcp-docker/src/update-host-preflight.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9a178bd6e5ad2359a4e8c75ee12c69c72de5a4f
+index 0000000000000000000000000000000000000000..b5681c8656a51a135522108205758723eb9e6972
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-preflight.ts
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,102 @@
 +export * as UpdateHostPreflight from "./update-host-preflight"
 +
 +import { isAbsolute } from "node:path"
@@ -11357,8 +11726,14 @@ index 0000000000000000000000000000000000000000..c9a178bd6e5ad2359a4e8c75ee12c69c
 +    const candidate = DeploymentRelease.candidate(manifest)
 +    if (candidate.imageId !== request.candidate.imageId || candidate.buildRecord !== request.candidate.buildRecord || candidate.version !== request.candidate.version)
 +      throw new Error("candidate identity mismatch")
-+    await this.verifyImage(candidate.imageId, manifest)
-+    return { candidate, previous: await this.previous(request.previous) }
++    if (JSON.stringify(candidate.hostExecutor) !== JSON.stringify(request.candidate.hostExecutor))
++      throw new Error("candidate host executor identity mismatch")
++    // The executor target replaces the host executable, not the Compose image.
++    if (request.target !== "executor") {
++      await this.verifyImage(candidate.imageId, manifest)
++      return { candidate, previous: await this.previous(request.previous) }
++    }
++    return { candidate, previous: await DeploymentSnapshot.verify(this.config.snapshotDirectory, request.previous) }
 +  }
 +
 +  /** Rollback depends on the previous image even if the candidate disappeared. */
@@ -11471,10 +11846,10 @@ index 0000000000000000000000000000000000000000..b0b2da86c42c2b00309c6b06e792ed60
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-runtime.ts i/packages/positronic-mcp-docker/src/update-host-runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..12edc031f9465c85a519ec0c0e242c9fb4cc69e7
+index 0000000000000000000000000000000000000000..28d7ca54760384f9b45afc0a10f4400826958068
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-runtime.ts
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,269 @@
 +export * as UpdateHostRuntime from "./update-host-runtime"
 +
 +import { constants } from "node:fs"
@@ -11484,6 +11859,8 @@ index 0000000000000000000000000000000000000000..12edc031f9465c85a519ec0c0e242c9f
 +import { UpdateControllerRunner } from "./update-controller-runner"
 +import { UpdateHostCompose } from "./update-host-compose"
 +import { UpdateHostDriver } from "./update-host-driver"
++import { UpdateHostExecutor } from "./update-host-executor"
++import { UpdateHostExecutorDriver } from "./update-host-executor-driver"
 +import { UpdateHostLayout } from "./update-host-layout"
 +import { UpdateHostPreflight } from "./update-host-preflight"
 +import { UpdateHostPrevious } from "./update-host-previous"
@@ -11511,6 +11888,16 @@ index 0000000000000000000000000000000000000000..12edc031f9465c85a519ec0c0e242c9f
 +  targetUnit: Schema.String,
 +  target: Schema.Literals(["agent", "executor"]),
 +  controllerUnit: Schema.String,
++  executor: Schema.optional(
++    Schema.Struct({
++      /** Absolute path of the candidate executable artifact. */
++      artifact: Schema.String,
++      /** Absolute path of the installed executable the unit runs. */
++      installed: Schema.String,
++      /** Restore target that retains the previous executable bytes. */
++      retained: Schema.String,
++    }).annotate(strict),
++  ),
 +  previousSources: Schema.optional(
 +    Schema.Struct({
 +      "release.json": Schema.optional(Schema.String),
@@ -11566,9 +11953,20 @@ index 0000000000000000000000000000000000000000..12edc031f9465c85a519ec0c0e242c9f
 +    config.releaseServices.some((service) => !config.services.includes(service))
 +  )
 +    throw new Error("invalid controller host paths or service inventory")
-+  // The current candidate manifest identifies an OCI image only. It does not
-+  // identify a replacement for the independently installed host executor.
-+  if (config.target === "executor") throw new Error("host executor update is not supported by this release manifest")
++  // The executor target replaces the independently installed host executable,
++  // so it must declare the candidate artifact, the installed path and the
++  // restore target that retains the previous bytes.
++  if (config.target === "executor") {
++    const executor = config.executor
++    if (
++      !executor ||
++      !isAbsolute(executor.artifact) ||
++      !isAbsolute(executor.installed) ||
++      executor.artifact === executor.installed ||
++      !config.restoreTargets[executor.retained]
++    )
++      throw new Error("executor target requires an artifact, an installed path and a retained previous executable")
++  } else if (config.executor) throw new Error("executor configuration is only valid for the executor target")
 +  if (
 +    ["release.json", "build-record.json", "snapshot.json"].some((name) => name in config.restoreTargets) ||
 +    config.composeFile !== config.restoreTargets["compose.json"] ||
@@ -11639,16 +12037,15 @@ index 0000000000000000000000000000000000000000..12edc031f9465c85a519ec0c0e242c9f
 +  }
 +  const checkInventory = async (request: Parameters<typeof DeploymentSnapshot.verify>[1]) => {
 +    const snapshot = await DeploymentSnapshot.verify(config.snapshotDirectory, request)
-+    if (JSON.stringify(snapshot.hostInventory) !== JSON.stringify(hostInventory))
++    if (JSON.stringify(snapshot.hostInventory) !== JSON.stringify(hostInventory)) {
 +      throw new Error("host inventory changed after capture")
++    }
 +  }
-+  const observeConfig = async () =>
-+    DeploymentRelease.digest(
-+      JSON.stringify({
-+        systemd: await lifecycle.inventory(),
-+        compose: await layout.check(),
-+      }),
-+    )
++  const observeConfig = async () => {
++    const systemd = await lifecycle.inventory()
++    const compose = await layout.check()
++    return DeploymentRelease.digest(JSON.stringify({ systemd, compose }))
++  }
 +  const baseObserver = UpdateHostCompose.observer(layout, config.releaseServices, preflight)
 +  const observer = {
 +    ...baseObserver,
@@ -11656,24 +12053,56 @@ index 0000000000000000000000000000000000000000..12edc031f9465c85a519ec0c0e242c9f
 +      if (request.target !== config.target) return false
 +      await checkInventory(request.previous)
 +      const snapshot = await DeploymentSnapshot.verify(config.snapshotDirectory, request.previous)
-+      if (snapshot.effectiveConfig !== (await observeConfig()))
-+        throw new Error("effective deployment changed after capture")
++      const current = await observeConfig()
++      if (snapshot.effectiveConfig !== current) throw new Error("effective deployment changed after capture")
 +      return baseObserver.preflight(request)
 +    },
 +  }
-+  const driver = UpdateHostDriver.compose(
-+    config.barrierDirectory,
-+    preflight,
-+    layout,
-+    config.restoreTargets,
-+    switcher,
-+    lifecycle,
-+    observer,
-+    (request) => checkInventory(request.previous),
-+  )
++  const driver =
++    config.target === "executor"
++      ? UpdateHostExecutorDriver.compose(
++          config.barrierDirectory,
++          new UpdateHostExecutor.Host({
++            artifact: config.executor!.artifact,
++            installed: config.executor!.installed,
++            unit: config.targetUnit,
++            snapshotDirectory: config.snapshotDirectory,
++            retained: config.executor!.retained,
++            lifecycle,
++          }),
++          preflight,
++          (request) => checkInventory(request.previous),
++        )
++      : UpdateHostDriver.compose(
++          config.barrierDirectory,
++          preflight,
++          layout,
++          config.restoreTargets,
++          switcher,
++          lifecycle,
++          observer,
++          (request) => checkInventory(request.previous),
++        )
 +  const controller = await UpdateControllerRunner.create(config.ledgerDirectory, config.publicKeyPath, driver)
 +  return {
 +    ...controller,
++    async restoreManual(id: string) {
++      return controller.restoreManual(id, async (request) => {
++        if (request.target !== config.target) throw new Error("manual recovery target mismatch")
++        await checkInventory(request.previous)
++        await preflight.previous(request.previous)
++      })
++    },
++    async reconcileManual(id: string) {
++      return controller.reconcileManual(id, async (request) => {
++        if (request.target !== config.target) throw new Error("manual recovery target mismatch")
++        await checkInventory(request.previous)
++        const previous = await preflight.previous(request.previous)
++        await DeploymentSnapshot.checkSources(config.snapshotDirectory, request.previous, config.restoreTargets)
++        if (!previous.effectiveConfig || previous.effectiveConfig !== await observeConfig())
++          throw new Error("restored effective configuration mismatch")
++      })
++    },
 +    async resolvePrevious() {
 +      if (!config.previousSources) throw new Error("host previous artifact sources are not configured")
 +      const sources = { ...config.previousSources, ...config.restoreTargets }
@@ -11692,10 +12121,10 @@ index 0000000000000000000000000000000000000000..12edc031f9465c85a519ec0c0e242c9f
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-systemd.ts i/packages/positronic-mcp-docker/src/update-host-systemd.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f5763610c935a936b6124d82278116f8aed9e8f1
+index 0000000000000000000000000000000000000000..c07d1d91b65b5601b1e72f6ed3c3e146435cf6ae
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-systemd.ts
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,226 @@
 +export * as UpdateHostSystemd from "./update-host-systemd"
 +
 +import { dirname, isAbsolute } from "node:path"
@@ -11750,8 +12179,7 @@ index 0000000000000000000000000000000000000000..f5763610c935a936b6124d82278116f8
 +    if (this.config.units) await this.inventory(false)
 +    for (const unit of [...units].reverse()) {
 +      await this.run(["stop", unit])
-+      if ((await this.run(["show", unit, "--property=ActiveState", "--value"])) !== "inactive")
-+        throw new Error("systemd target did not stop")
++      await this.assertStopped(unit)
 +    }
 +    await restoreFiles()
 +    await this.run(["daemon-reload"])
@@ -11761,6 +12189,51 @@ index 0000000000000000000000000000000000000000..f5763610c935a936b6124d82278116f8
 +      if ((await this.run(["show", unit, "--property=ActiveState", "--value"])) !== "active")
 +        throw new Error("systemd target did not start")
 +    }
++  }
++
++  /**
++   * Replace the files a unit runs and restart it. The unit is stopped first so
++   * the running process never observes a partially written executable.
++   */
++  async replace(unit: string, replaceFiles: () => Promise<void>) {
++    if (!/^[a-zA-Z0-9_.@:-]+\.service$/.test(unit)) throw new Error("invalid systemd unit name")
++    await this.run(["stop", unit])
++    await this.assertStopped(unit)
++    await replaceFiles()
++    await this.run(["daemon-reload"])
++    await this.run(["start", unit])
++    if ((await this.run(["show", unit, "--property=ActiveState", "--value"])) !== "active")
++      throw new Error("systemd target did not start")
++  }
++
++  /**
++   * A stopped unit has no process running it. A unit that failed keeps
++   * `failed` as its active state until it is reset, so the process, not the
++   * state name, is what proves the unit stopped.
++   */
++  private async assertStopped(unit: string) {
++    const state = await this.run(["show", unit, "--property=ActiveState", "--value"])
++    if (state !== "inactive" && state !== "failed") throw new Error("systemd target did not stop")
++    if ((await this.mainPID(unit)) !== undefined) throw new Error("systemd target did not stop")
++  }
++
++  /** The executable a unit runs, as systemd itself resolves it. */
++  async execStart(unit: string) {
++    const value = await this.run(["show", unit, "--property=ExecStart", "--value"])
++    const match = value.match(/\{[^}]*path=([^;\s]+)/) ?? value.match(/^(\S+)/)
++    if (!match) throw new Error("systemd unit does not declare an executable")
++    return match[1]!
++  }
++
++  async activeState(unit: string) {
++    return this.run(["show", unit, "--property=ActiveState", "--value"])
++  }
++
++  /** The main process of the unit, which is the process running the executable. */
++  async mainPID(unit: string) {
++    const value = await this.run(["show", unit, "--property=MainPID", "--value"])
++    const pid = Number(value)
++    return Number.isInteger(pid) && pid > 0 ? pid : undefined
 +  }
 +
 +  /** Refuse to snapshot a different unit or silently omit systemd drop-ins. */
@@ -11788,6 +12261,18 @@ index 0000000000000000000000000000000000000000..f5763610c935a936b6124d82278116f8
 +          return [line.slice(0, index), line.slice(index + 1)]
 +        }),
 +      )
++      // The effective binding is what must stay stable. Runtime facts such as
++      // the process id, the activation time and the order of equivalent
++      // dependencies change on every activation and must not be part of it.
++      for (const name of ["Requires", "After"]) {
++        if (properties[name]) properties[name] = properties[name]!.split(" ").filter(Boolean).sort().join(" ")
++      }
++      for (const name of Object.keys(properties).filter((key) => key.startsWith("Exec"))) {
++        properties[name] = properties[name]!.replace(
++          /; start_time=\[[^\]]*\] ; stop_time=\[[^\]]*\] ; pid=\d+ ; code=[^ ;}]+ ; status=[^ ;}]+ }/g,
++          "; start_time=[] ; stop_time=[] ; pid=0 ; code= ; status= }",
++        )
++      }
 +      const fragment = this.config.files[unit.fragment]
 +      if (
 +        !fragment ||
@@ -11840,7 +12325,6 @@ index 0000000000000000000000000000000000000000..f5763610c935a936b6124d82278116f8
 +          inode: info.ino,
 +          mode: info.mode,
 +          size: info.size,
-+          modified: info.mtimeMs,
 +        })
 +      }
 +      const earlier = this.config.units.slice(0, this.config.units.indexOf(unit)).map((entry) => entry.name)
@@ -11869,10 +12353,10 @@ index 0000000000000000000000000000000000000000..f5763610c935a936b6124d82278116f8
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-ledger.ts i/packages/positronic-mcp-docker/src/update-ledger.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f3d384a8a288005203de2d742f7ccce941041a0d
+index 0000000000000000000000000000000000000000..24f3568f04e9591ff02c5065f45d9509f0180311
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-ledger.ts
-@@ -0,0 +1,342 @@
+@@ -0,0 +1,359 @@
 +export * as UpdateLedger from "./update-ledger"
 +
 +import { constants } from "node:fs"
@@ -12092,6 +12576,23 @@ index 0000000000000000000000000000000000000000..f3d384a8a288005203de2d742f7ccce9
 +        active: terminal.has(next) ? undefined : valid,
 +        entries: ledger.entries.map((item) => item.request.id === valid ? updated : item),
 +      })
++      return updated
++    })
++  }
++
++  /** Called only after host-side manual reconciliation has verified the previous release. */
++  async finalizeManualRecovery(id: string) {
++    const valid = Schema.decodeUnknownSync(DeploymentSchema.ID)(id)
++    return this.withLock(async (ledger) => {
++      const entry = ledger.entries.find((item) => item.request.id === valid)
++      if (!entry || ledger.active !== valid || entry.state !== "needs-manual-recovery")
++        throw new Conflict("update is not awaiting manual recovery")
++      if (!(await this.readIntents()).some((intent) => intent.requestID === valid && intent.effect === "manual-reconcile"))
++        throw new Conflict("manual reconciliation intent required")
++      const at = Date.now()
++      const updated = { ...entry, state: "finalizing-rollback" as const, updatedAt: at,
++        transitions: [...(entry.transitions ?? []), { state: "finalizing-rollback" as const, at }] }
++      await this.write({ ...ledger, entries: ledger.entries.map((item) => item.request.id === valid ? updated : item) })
 +      return updated
 +    })
 +  }
@@ -18360,10 +18861,10 @@ index 0000000000000000000000000000000000000000..576678e83c119d4cf6c2694297906a34
 +})
 diff --git c/packages/positronic-mcp-docker/test/update-controller.test.ts i/packages/positronic-mcp-docker/test/update-controller.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8a71480a5635a9f5a5e7f7576ea6b91405fc5de7
+index 0000000000000000000000000000000000000000..48a4729c4518ae6f60ebe615cdeb760b5a1e3442
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-controller.test.ts
-@@ -0,0 +1,370 @@
+@@ -0,0 +1,544 @@
 +import { expect, test } from "bun:test"
 +import { generateKeyPairSync } from "node:crypto"
 +import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -18383,6 +18884,125 @@ index 0000000000000000000000000000000000000000..8a71480a5635a9f5a5e7f7576ea6b914
 +  candidate: { imageId: digest("a"), buildRecord: digest("b"), version: "candidate" },
 +  previous: { release: digest("c"), config: digest("d") },
 +}
++
++test("manual recovery keeps exclusion until the previous release is verified and never repeats restoration", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "update-manual-recovery-"))
++  try {
++    const store = new UpdateLedger.Store(directory)
++    const barrier = new UpdateBarrier.Barrier(directory)
++    await store.submit(request)
++    const activeLease = await barrier.admit()
++    await barrier.install(request.id)
++    await store.transition(request.id, "awaiting-barrier", "admitted")
++    await store.transition(request.id, "admitted", "releasing")
++    await store.transition(request.id, "releasing", "needs-manual-recovery")
++    let healthy = false
++    let restores = 0
++    const driver = UpdateHostBarrier.bind(directory, {
++      preflight: async () => true,
++      switchRelease: async () => { throw new Error("unexpected switch") },
++      restore: async () => { restores++; healthy = true },
++      observe: async () => "previous" as const,
++      healthy: async () => healthy,
++    })
++    const controller = new UpdateController.Controller(directory, driver)
++    await expect(controller.reconcileManual(request.id, async () => {})).rejects.toThrow("active leases")
++    await expect(controller.restoreManual(request.id, async () => {})).rejects.toThrow("active leases")
++    await activeLease.close()
++    await expect(controller.reconcileManual(request.id, async () => {})).rejects.toThrow("not healthy")
++    await expect(controller.restoreManual(request.id, async () => { throw new Error("invalid snapshot") })).rejects.toThrow("invalid snapshot")
++    const lease = await barrier.drained(request.id)
++    expect(lease).toBe(true)
++    await controller.restoreManual(request.id, async () => {})
++    await expect(controller.restoreManual(request.id, async () => {})).rejects.toThrow("restore intent already recorded")
++    await expect(controller.reconcileManual(request.id, async () => { throw new Error("configuration drift") })).rejects.toThrow("configuration drift")
++    expect(await barrier.isClosed()).toBe(true)
++    expect((await store.active())?.state).toBe("needs-manual-recovery")
++    expect((await controller.reconcileManual(request.id, async () => {})).state).toBe("rolled-back")
++    expect(await barrier.isClosed()).toBe(false)
++    expect(restores).toBe(1)
++    expect((await store.intents(request.id)).map((intent) => intent.effect)).toEqual(["manual-restore", "manual-reconcile"])
++    expect(await store.active()).toBeUndefined()
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("an uncertain restore intent is not replayed by manual recovery", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "update-manual-uncertain-"))
++  try {
++    const store = new UpdateLedger.Store(directory)
++    const barrier = new UpdateBarrier.Barrier(directory)
++    await store.submit(request)
++    await barrier.install(request.id)
++    await store.transition(request.id, "awaiting-barrier", "admitted")
++    await store.transition(request.id, "admitted", "releasing")
++    await store.intent(request.id, "restore")
++    await store.transition(request.id, "releasing", "needs-manual-recovery")
++    const controller = new UpdateController.Controller(directory, UpdateHostBarrier.bind(directory, {
++      preflight: async () => true, switchRelease: async () => {}, restore: async () => { throw new Error("unexpected restore") },
++      observe: async () => "previous", healthy: async () => true,
++    }))
++    await expect(controller.restoreManual(request.id, async () => {})).rejects.toThrow("restore intent already recorded")
++    expect(await barrier.isClosed()).toBe(true)
++    expect((await controller.reconcileManual(request.id, async () => {})).state).toBe("rolled-back")
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("manual reconciliation resumes finalization after barrier release fails", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "update-manual-finalize-"))
++  try {
++    const store = new UpdateLedger.Store(directory)
++    const barrier = new UpdateBarrier.Barrier(directory)
++    await store.submit(request)
++    await barrier.install(request.id)
++    await store.transition(request.id, "awaiting-barrier", "admitted")
++    await store.transition(request.id, "admitted", "releasing")
++    await store.transition(request.id, "releasing", "needs-manual-recovery")
++    const host = UpdateHostBarrier.bind(directory, {
++      preflight: async () => true, switchRelease: async () => {}, restore: async () => {},
++      observe: async () => "previous", healthy: async () => true,
++    })
++    const failing = new UpdateController.Controller(directory, { ...host, releaseBarrier: async () => { throw new Error("release failed") } })
++    await expect(failing.reconcileManual(request.id, async () => {})).rejects.toThrow("release failed")
++    expect((await store.active())?.state).toBe("finalizing-rollback")
++    expect(await barrier.isClosed()).toBe(true)
++    expect((await new UpdateController.Controller(directory, host).run(request.id))?.state).toBe("rolled-back")
++    expect(await barrier.isClosed()).toBe(false)
++    expect((await store.intents(request.id)).map((intent) => intent.effect)).toEqual(["manual-reconcile"])
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("manual recovery rejects a different deployment authorization key", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "update-manual-authorization-"))
++  try {
++    const key = generateKeyPairSync("ed25519")
++    const store = new UpdateLedger.Store(directory)
++    const barrier = new UpdateBarrier.Barrier(directory)
++    await store.submitAuthorized(DeploymentAuthorization.issue(key.privateKey, "submit", request, {
++      sessionID: request.sessionID, requestId: request.id, target: request.target,
++    }), key.publicKey)
++    await barrier.install(request.id)
++    await store.transition(request.id, "awaiting-barrier", "admitted")
++    await store.transition(request.id, "admitted", "releasing")
++    await store.transition(request.id, "releasing", "needs-manual-recovery")
++    const driver = UpdateHostBarrier.bind(directory, {
++      preflight: async () => true, switchRelease: async () => {}, restore: async () => { throw new Error("unexpected restore") },
++      observe: async () => "previous", healthy: async () => true,
++    })
++    const controller = new UpdateController.Controller(directory, driver, generateKeyPairSync("ed25519").publicKey)
++    await expect(controller.restoreManual(request.id, async () => {})).rejects.toThrow()
++    await expect(controller.reconcileManual(request.id, async () => {})).rejects.toThrow()
++    expect(await barrier.isClosed()).toBe(true)
++    expect(await store.intents(request.id)).toEqual([])
++  } finally {
++    await rm(directory, { recursive: true, force: true })
++  }
++})
 +
 +test("a failed preflight cancels safely even after an interrupted barrier installation", async () => {
 +  const directory = await mkdtemp(join(tmpdir(), "update-preflight-interrupted-"))
@@ -18404,6 +19024,61 @@ index 0000000000000000000000000000000000000000..8a71480a5635a9f5a5e7f7576ea6b914
 +    expect(await store.active()).toBeUndefined()
 +  } finally {
 +    await rm(directory, { recursive: true, force: true })
++  }
++})
++
++test("controller failpoints cover transition and intent boundaries without replaying effects", async () => {
++  const boundaries = [
++    "after-transition-admitted", "after-transition-releasing", "after-transition-drained",
++    "after-intent-switch", "after-transition-switching", "after-intent-restore",
++    "after-transition-rolling-back", "before-transition-rolled-back",
++    "before-preflight", "after-preflight", "before-transition-admitted", "before-transition-releasing",
++    "before-transition-drained", "before-intent-switch", "before-transition-verifying",
++    "before-intent-restore", "before-transition-rolling-back",
++    "before-transition-finalizing-rollback",
++  ]
++  for (const boundary of boundaries) {
++    const directory = await mkdtemp(join(tmpdir(), "update-controller-failpoint-"))
++    const prior = process.env.POSITRONIC_UPDATE_FAILPOINT
++    const priorRequest = process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST
++    const priorNodeEnv = process.env.NODE_ENV
++    try {
++      const store = new UpdateLedger.Store(directory)
++      const current = { ...request, id: `req-${boundary.replaceAll("_", "-")}` }
++      await store.submit(current)
++      let release = "previous"
++      let switches = 0
++      let restores = 0
++      const driver: UpdateController.Driver = {
++        preflight: async () => true, installBarrier: async () => true, requesterReleased: async () => true,
++        drain: async () => true,
++        switchRelease: async () => { switches++; release = "candidate" },
++        observe: async () => release as "candidate" | "previous",
++        healthy: async (_request, target) => target === "previous",
++        restore: async () => { restores++; release = "previous" },
++        releaseBarrier: async () => {},
++      }
++      process.env.POSITRONIC_UPDATE_FAILPOINT = boundary
++      process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST = current.id
++      process.env.NODE_ENV = "test"
++      const controller = new UpdateController.Controller(directory, driver)
++      await expect(controller.run(current.id)).rejects.toMatchObject({ boundary })
++      process.env.POSITRONIC_UPDATE_FAILPOINT = ""
++      process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST = ""
++      await controller.run(current.id)
++      expect(await store.status(current.id)).toBeDefined()
++      expect(switches).toBeLessThanOrEqual(1)
++      expect(restores).toBeLessThanOrEqual(1)
++      expect((await store.intents(current.id)).filter((intent) => intent.effect === "switch")).toHaveLength(1)
++    } finally {
++      if (prior === undefined) delete process.env.POSITRONIC_UPDATE_FAILPOINT
++      else process.env.POSITRONIC_UPDATE_FAILPOINT = prior
++      if (priorRequest === undefined) delete process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST
++      else process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST = priorRequest
++      if (priorNodeEnv === undefined) delete process.env.NODE_ENV
++      else process.env.NODE_ENV = priorNodeEnv
++      await rm(directory, { recursive: true, force: true })
++    }
 +  }
 +})
 +
@@ -18965,6 +19640,235 @@ index 0000000000000000000000000000000000000000..7014fc91a61b6050ad544c072740bf25
 +    await rm(root, { recursive: true, force: true })
 +  }
 +}, 30_000)
+diff --git c/packages/positronic-mcp-docker/test/update-host-executor.test.ts i/packages/positronic-mcp-docker/test/update-host-executor.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ba4a947e8f921b836e9686d73210eb6a0e26550
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/update-host-executor.test.ts
+@@ -0,0 +1,223 @@
++import { expect, test } from "bun:test"
++import { generateKeyPairSync } from "node:crypto"
++import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { DeploymentAuthorization } from "../src/deployment-authorization"
++import { DeploymentRelease } from "../src/deployment-release"
++import { DeploymentSnapshot } from "../src/deployment-snapshot"
++import { DeploymentTransport } from "../src/deployment-transport"
++import { UpdateBarrier } from "../src/update-barrier"
++import { UpdateControllerRunner } from "../src/update-controller-runner"
++import { UpdateHostExecutor } from "../src/update-host-executor"
++import { UpdateHostExecutorDriver } from "../src/update-host-executor-driver"
++import { UpdateHostPreflight } from "../src/update-host-preflight"
++import { UpdateHostSystemd } from "../src/update-host-systemd"
++
++const digest = (bytes: Uint8Array) => `sha256:${new Bun.CryptoHasher("sha256").update(bytes).digest("hex")}`
++
++/** Two standalone executables with distinct identities, as the host executor is. */
++async function compile(root: string, name: string, marker: string, exit?: number) {
++  const source = join(root, `${name}.ts`)
++  await writeFile(
++    source,
++    exit === undefined
++      ? `console.log(${JSON.stringify(marker)})\nsetInterval(() => {}, 1000)\n`
++      : `console.log(${JSON.stringify(marker)})\nprocess.exit(${exit})\n`,
++  )
++  const output = join(root, name)
++  const child = Bun.spawn([process.execPath, "build", source, "--compile", "--outfile", output], {
++    stdout: "pipe",
++    stderr: "pipe",
++  })
++  const [code, , error] = await Promise.all([
++    child.exited,
++    new Response(child.stdout).text(),
++    new Response(child.stderr).text(),
++  ])
++  if (code !== 0) throw new Error(`executor fixture build failed: ${error}`)
++  return output
++}
++
++test.skipIf(process.env.POSITRONIC_TEST_SYSTEMD_FIXTURE !== "1")(
++  "executor target installs the candidate executable, observes the running binary and restores the previous one",
++  async () => {
++    const root = await mkdtemp(join(tmpdir(), "positronic-host-executor-"))
++    const candidateDir = await mkdtemp(join(root, "candidate-"))
++    const snapshot = await mkdtemp(join(root, "snapshot-"))
++    const locks = await mkdtemp(join(root, "locks-"))
++    const barrier = await mkdtemp(join(root, "barrier-"))
++    const ledger = await mkdtemp(join(root, "ledger-"))
++    const id = crypto.randomUUID().replaceAll("-", "")
++    const unit = `positronic-p6-executor-${id}.service`
++    const unitFile = join(root, unit)
++    const installed = join(root, "host-executable")
++    const keys = generateKeyPairSync("ed25519")
++    const publicKeyPath = join(root, "public.pem")
++    let linked = false
++    const run = async (args: string[]) => {
++      const child = Bun.spawn(args, { stdout: "pipe", stderr: "pipe" })
++      const [exit, output, error] = await Promise.all([
++        child.exited,
++        new Response(child.stdout).text(),
++        new Response(child.stderr).text(),
++      ])
++      if (exit !== 0) throw new Error(`executor fixture failed: ${error}`)
++      return output.trim()
++    }
++    try {
++      const previousArtifact = await compile(root, "previous-executable", "previous")
++      const candidateArtifact = await compile(root, "candidate-executable", "candidate")
++      await Bun.$`cp ${previousArtifact} ${installed}`.quiet()
++      const previousBytes = await readFile(installed)
++      const candidateBytes = await readFile(candidateArtifact)
++      expect(digest(previousBytes)).not.toBe(digest(candidateBytes))
++      const imageId = `sha256:${"a".repeat(64)}`
++      const record = JSON.stringify({
++        imageId,
++        commit: "fixture",
++        sourceTree: "tree0",
++        arguments: { POSITRONIC_VERSION: "v0" },
++        hostExecutor: { digest: digest(candidateBytes), version: "v0" },
++      })
++      await writeFile(join(candidateDir, "build-record.json"), record)
++      await writeFile(
++        join(candidateDir, "release.json"),
++        JSON.stringify(DeploymentRelease.manifestFromBuildRecord(Buffer.from(record))),
++      )
++      await writeFile(
++        unitFile,
++        `[Unit]\nDescription=P6 executor fixture\n[Service]\nType=simple\nExecStart=${installed}\n`,
++      )
++      await run(["/usr/bin/systemd-analyze", "--user", "verify", unitFile])
++      await run(["/usr/bin/systemctl", "--user", "link", "--runtime", unitFile])
++      linked = true
++      await run(["/usr/bin/systemctl", "--user", "daemon-reload"])
++      await run(["/usr/bin/systemctl", "--user", "start", unit])
++      const lifecycle = new UpdateHostSystemd.Restore({
++        systemctl: "/usr/bin/systemctl",
++        unit,
++        target: "executor",
++        controllerUnit: "positronic-update-controller.service",
++      })
++      const composeFile = join(root, "compose.json")
++      await writeFile(composeFile, JSON.stringify({ name: `p6executor${id}`, services: {} }))
++      const previous = await DeploymentSnapshot.capture(snapshot, {
++        "release.json": join(candidateDir, "release.json"),
++        "build-record.json": join(candidateDir, "build-record.json"),
++        "compose.json": composeFile,
++        "host-executable": installed,
++      })
++      expect((await DeploymentSnapshot.verify(snapshot, previous)).files["host-executable"]).toBe(digest(previousBytes))
++      const host = new UpdateHostExecutor.Host({
++        artifact: candidateArtifact,
++        installed,
++        unit,
++        snapshotDirectory: snapshot,
++        retained: "host-executable",
++        lifecycle,
++      })
++      const candidate = DeploymentRelease.candidate(await DeploymentRelease.verifiedManifest(candidateDir))
++      expect(candidate.hostExecutor?.digest).toBe(digest(candidateBytes))
++      const request = {
++        id: "executor-fixture",
++        sessionID: "fixture-session",
++        target: "executor" as const,
++        candidate,
++        previous,
++      }
++      const context = { requestId: request.id, sessionID: request.sessionID, target: request.target }
++      await new DeploymentTransport.Service(ledger, keys.publicKey, async () => {}).execute(
++        "submit",
++        DeploymentAuthorization.issue(keys.privateKey, "submit", request, context),
++      )
++      await writeFile(publicKeyPath, keys.publicKey.export({ type: "spki", format: "pem" }), { mode: 0o600 })
++      const preflight = new UpdateHostPreflight.Preflight({
++        candidateDirectory: candidateDir,
++        snapshotDirectory: snapshot,
++        docker: "/usr/bin/docker",
++        socket: "/var/run/docker.sock",
++        retainedImage: `positronic-update-retained/fixture:${id}`,
++        lockDirectory: locks,
++      })
++      const driver = UpdateHostExecutorDriver.compose(barrier, host, preflight, async () => {})
++      const controller = await UpdateControllerRunner.create(ledger, publicKeyPath, driver)
++      const status = await controller.once()
++      expect(status?.state).toBe("succeeded")
++      // The installed bytes are the candidate bytes and the unit runs them.
++      expect(digest(await readFile(installed))).toBe(digest(candidateBytes))
++      expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(false)
++
++      // A second request whose candidate fails health restores the previous
++      // executable and leaves the unit running it.
++      const failingArtifact = await compile(root, "failing-executable", "failing", 1)
++      const failingBytes = await readFile(failingArtifact)
++      const failingRecord = JSON.stringify({
++        imageId,
++        commit: "fixture",
++        sourceTree: "tree1",
++        arguments: { POSITRONIC_VERSION: "v1" },
++        hostExecutor: { digest: digest(failingBytes), version: "v1" },
++      })
++      const failingDir = await mkdtemp(join(root, "failing-"))
++      await writeFile(join(failingDir, "build-record.json"), failingRecord)
++      await writeFile(
++        join(failingDir, "release.json"),
++        JSON.stringify(DeploymentRelease.manifestFromBuildRecord(Buffer.from(failingRecord))),
++      )
++      const failingHost = new UpdateHostExecutor.Host({
++        artifact: failingArtifact,
++        installed,
++        unit,
++        snapshotDirectory: snapshot,
++        retained: "host-executable",
++        lifecycle,
++      })
++      const failingPreflight = new UpdateHostPreflight.Preflight({
++        candidateDirectory: failingDir,
++        snapshotDirectory: snapshot,
++        docker: "/usr/bin/docker",
++        socket: "/var/run/docker.sock",
++        retainedImage: `positronic-update-retained/fixture:${id}`,
++        lockDirectory: locks,
++      })
++      const failingRequest = {
++        id: "executor-rollback",
++        sessionID: "fixture-session",
++        target: "executor" as const,
++        candidate: DeploymentRelease.candidate(await DeploymentRelease.verifiedManifest(failingDir)),
++        previous,
++      }
++      const failingContext = {
++        requestId: failingRequest.id,
++        sessionID: failingRequest.sessionID,
++        target: failingRequest.target,
++      }
++      const failingLedger = await mkdtemp(join(root, "ledger-failing-"))
++      await new DeploymentTransport.Service(failingLedger, keys.publicKey, async () => {}).execute(
++        "submit",
++        DeploymentAuthorization.issue(keys.privateKey, "submit", failingRequest, failingContext),
++      )
++      const failingController = await UpdateControllerRunner.create(
++        failingLedger,
++        publicKeyPath,
++        UpdateHostExecutorDriver.compose(barrier, failingHost, failingPreflight, async () => {}),
++      )
++      const failingStatus = await failingController.once()
++      expect(failingStatus?.state).toBe("rolled-back")
++      // The previous executable is restored byte for byte and the unit runs it.
++      expect(digest(await readFile(installed))).toBe(digest(previousBytes))
++      expect(await new UpdateBarrier.Barrier(barrier).isClosed()).toBe(false)
++    } finally {
++      await Bun.spawn(["/usr/bin/systemctl", "--user", "disable", "--runtime", "--now", unit], {
++        stdout: "ignore",
++        stderr: "ignore",
++      }).exited
++      if (linked)
++        await Bun.spawn(["/usr/bin/systemctl", "--user", "daemon-reload"], { stdout: "ignore", stderr: "ignore" })
++          .exited
++      await rm(root, { recursive: true, force: true })
++    }
++  },
++  180_000,
++)
 diff --git c/packages/positronic-mcp-docker/test/update-host-layout.test.ts i/packages/positronic-mcp-docker/test/update-host-layout.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6bc202864ddad093d9c0aaa5787cb5c90f64002a

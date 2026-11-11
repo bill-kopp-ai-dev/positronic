@@ -40,6 +40,52 @@ export class Controller {
     this.store = new UpdateLedger.Store(directory)
   }
 
+  /** One operator-directed restoration, never retried after an uncertain result. */
+  async restoreManual(id: string, verifySnapshot: (request: UpdateLedger.Request) => Promise<void>) {
+    const lock = await fileLock(join(this.directory, "controller.lock"))
+    try {
+      const entry = await this.store.status(id)
+      if (!entry || entry.state !== "needs-manual-recovery" || (await this.store.active())?.request.id !== id)
+        throw new Error("update is not awaiting manual recovery")
+      if (this.authorizationKey) this.store.verifyAuthorization(entry, this.authorizationKey)
+      if (entry.acceptedClaim && !this.authorizationKey) throw new Error("deployment authorization key required")
+      if (!(await this.driver.drain(entry.request))) throw new Error("update still has active leases")
+      await verifySnapshot(entry.request)
+      const intents = await this.store.intents(id)
+      if (intents.some((intent) => intent.effect === "manual-reconcile"))
+        throw new Error("manual reconciliation already recorded")
+      if (intents.some((intent) => intent.effect === "restore" || intent.effect === "manual-restore"))
+        throw new Error("restore intent already recorded; inspect and restore manually without replay")
+      await this.store.intent(id, "manual-restore")
+      await this.driver.restore(entry.request)
+      return await this.store.status(id)
+    } finally {
+      await lock.close()
+    }
+  }
+
+  /** Explicit host-operator action. Never replays a switch or restore. */
+  async reconcileManual(id: string, verifyPrevious: (request: UpdateLedger.Request) => Promise<void>) {
+    const lock = await fileLock(join(this.directory, "controller.lock"))
+    try {
+      const entry = await this.store.status(id)
+      if (!entry || entry.state !== "needs-manual-recovery" || (await this.store.active())?.request.id !== id)
+        throw new Error("update is not awaiting manual recovery")
+      if (this.authorizationKey) this.store.verifyAuthorization(entry, this.authorizationKey)
+      if (entry.acceptedClaim && !this.authorizationKey) throw new Error("deployment authorization key required")
+      if (!(await this.driver.drain(entry.request))) throw new Error("update still has active leases")
+      await verifyPrevious(entry.request)
+      if (await this.driver.observe(entry.request) !== "previous" || !(await this.driver.healthy(entry.request, "previous")))
+        throw new Error("previous release is not healthy and active")
+      const intents = await this.store.intents(id)
+      if (!intents.some((intent) => intent.effect === "manual-reconcile")) await this.store.intent(id, "manual-reconcile")
+      await this.store.finalizeManualRecovery(id)
+      return await this.finalize(entry.request)
+    } finally {
+      await lock.close()
+    }
+  }
+
   async run(id: string) {
     const lock = await fileLock(join(this.directory, "controller.lock"))
     try {
@@ -139,15 +185,9 @@ export class Controller {
         return await this.finalize(request)
       }
       if (entry.state.startsWith("finalizing-")) {
-        if (await this.failpoint("before-finalize", request)) return entry
         return await this.finalize(request)
       }
       return await this.store.status(id)
-    } catch (error) {
-      // A failpoint stops the controller at the boundary. The durable state
-      // stays consultable and a later controller reconciles it.
-      if (error instanceof Failpoint) return await this.store.status(id)
-      throw error
     } finally {
       await lock.close()
     }
@@ -174,6 +214,7 @@ export class Controller {
   private async finalize(request: UpdateLedger.Request) {
     const entry = await this.store.status(request.id)
     if (!entry) throw new Error("update request not found")
+    if (await this.failpoint("before-finalize", request)) return entry
     if (entry.state === "finalizing-success") {
       await this.driver.releaseBarrier(request)
       if (await this.failpoint("before-transition-succeeded", request)) return entry

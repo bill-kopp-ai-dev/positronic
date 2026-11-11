@@ -234,6 +234,23 @@ export async function create(configPath: string) {
   const controller = await UpdateControllerRunner.create(config.ledgerDirectory, config.publicKeyPath, driver)
   return {
     ...controller,
+    async restoreManual(id: string) {
+      return controller.restoreManual(id, async (request) => {
+        if (request.target !== config.target) throw new Error("manual recovery target mismatch")
+        await checkInventory(request.previous)
+        await preflight.previous(request.previous)
+      })
+    },
+    async reconcileManual(id: string) {
+      return controller.reconcileManual(id, async (request) => {
+        if (request.target !== config.target) throw new Error("manual recovery target mismatch")
+        await checkInventory(request.previous)
+        const previous = await preflight.previous(request.previous)
+        await DeploymentSnapshot.checkSources(config.snapshotDirectory, request.previous, config.restoreTargets)
+        if (!previous.effectiveConfig || previous.effectiveConfig !== await observeConfig())
+          throw new Error("restored effective configuration mismatch")
+      })
+    },
     async resolvePrevious() {
       if (!config.previousSources) throw new Error("host previous artifact sources are not configured")
       const sources = { ...config.previousSources, ...config.restoreTargets }

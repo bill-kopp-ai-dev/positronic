@@ -511,10 +511,10 @@ index 0000000000000000000000000000000000000000..e0b994db164f4b6a1b84881a2ecb3c48
 +isolated temporary HOME; enabling production remains an operator action.
 diff --git c/packages/positronic-mcp-docker/README.md i/packages/positronic-mcp-docker/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..292bf2211187a3d7f0fb186ab278a17b279d10df
+index 0000000000000000000000000000000000000000..c7d2592ef1c8d1e0f221cf987ad2faa8da3a05ce
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/README.md
-@@ -0,0 +1,327 @@
+@@ -0,0 +1,334 @@
 +# @positronic/mcp-docker
 +
 +Docker MCP integration for alternative-positronic. Positronic manages local
@@ -842,6 +842,13 @@ index 0000000000000000000000000000000000000000..292bf2211187a3d7f0fb186ab278a17b
 +controller keeps its barrier and requires manual reconciliation. Extra drop-ins
 +are refused rather than removed. P6 fixtures use temporary services only;
 +permanent installation belongs to P7.
++
++The [P6 recovery runbook](../../positronic/docs/plans/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
++describes diagnosis and restart of supported states. `needs-manual-recovery`
++requires an explicit host operator: the controller can restore once when no
++restore intent exists, then reconcile only after verifying the retained snapshot,
++effective configuration, drained barrier, running previous release and health.
++An uncertain prior restore is never replayed automatically.
 diff --git c/packages/positronic-memory-explorer/README.md i/packages/positronic-memory-explorer/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..de00e0246ef08b5388f6803df475a50563d38db2
