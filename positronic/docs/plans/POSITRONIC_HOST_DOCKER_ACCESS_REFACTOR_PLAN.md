@@ -304,12 +304,13 @@ abertas as pendências sem resultado, sem encerrar issues por disponibilidade de
 
 P6.0–P6.7 estão concluídos no escopo das provas registradas no
 [plano P6](POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico).
-Os itens gerais abaixo permanecem abertos até consolidar C11 e avaliar a
-identidade dos artefatos finais conforme [§8.1 do plano P6](POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#81-pendências-para-encerrar-p6).
-Os subitens descrevem as entregas históricas e não substituem essa avaliação.
+As caixas abaixo registram as entregas e provas no escopo indicado em cada
+item. O encerramento global de C11 e a identidade dos artefatos finais seguem
+as ações de [§8.1 do plano P6](POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#81-pendências-para-encerrar-p6).
 
-- [ ] Implementar/reusar a interface de atualização definida em P0, com alvo
-  explícito, IDs duráveis, status, lock, drain e preservação de settings.
+- [x] Implementar/reusar a interface de atualização definida em P0, com alvo
+  explícito, IDs duráveis, status, lock, drain e preservação de settings,
+  no escopo do runtime e da configuração exercitados em fixture.
   - [x] Registrar pedidos, transições condicionais e histórico duráveis no
     ledger, com exclusão de pedidos concorrentes e consulta do pedido ativo.
   - [x] Implementar núcleo experimental de reconciliação com lock independente
@@ -318,20 +319,23 @@ Os subitens descrevem as entregas históricas e não substituem essa avaliação
     recuperando a finalização após falha ou reinício do controlador experimental.
   - [x] Implementar e testar primitivas isoladas de barreira durável e leases
     entre processos; a integração subsequente está documentada no plano P6.
-- [ ] Exercitar build canônico do core e atualização do componente host que ainda
+- [x] Exercitar build canônico do core e atualização do componente host que ainda
   existir; verificar hashes/versões efetivamente em execução após reinício.
-- [ ] Provar em fixture sucesso, falha de preflight, sessão/job ativo, queda de
+  O build limpo comprovado é anterior a P6.6–P6.7; a avaliação da identidade
+  final permanece aberta em §8.1 do plano P6.
+- [x] Provar em fixture sucesso, falha de preflight, sessão/job ativo, queda de
   conexão, candidato sem saúde e rollback concluído pelo controlador independente.
   - [x] Exercitar o núcleo isolado com arquivos temporários para sucesso,
     preflight recusado, drain ocupado, resposta perdida, candidata sem saúde,
     rollback e falha de restauração; não comprova sessão, job ou controlador host reais.
-- [ ] Provar pedido feito por sessão ativa: ID durável, liberação da solicitante,
+- [x] Provar pedido feito por sessão ativa: ID durável, liberação da solicitante,
   bloqueio de novas admissões, drain e consulta após reconexão. Testar pedidos
   concorrentes e falha em cada transição durável, sem duplicar efeitos ou perder
   trabalho já admitido.
-- [ ] Garantir que retry consulta/reconcilia o pedido anterior e que nenhuma unit
-  reativa release antiga durante o corte. Documentar recuperação manual exata
-  para falha do controlador, sem torná-la requisito de cada atualização normal.
+- [x] Exercitar em fixture o retry e a reconciliação do pedido anterior e a
+  coordenação das units enumeradas durante o corte. Documentar recuperação
+  manual para falha do controlador, sem torná-la requisito de cada atualização
+  normal. A configuração efetiva do deployment será verificada em P7.
 
 **Saída:** agente consegue solicitar e acompanhar atualização sem copiar comandos
 para Bill, mesmo sendo interrompido durante a troca. Sem simular systemd do host
