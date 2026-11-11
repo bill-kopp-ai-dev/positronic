@@ -41,6 +41,62 @@ test("a failed preflight cancels safely even after an interrupted barrier instal
   }
 })
 
+test("controller failpoints cover transition and intent boundaries without replaying effects", async () => {
+  const boundaries = [
+    "after-transition-admitted", "after-transition-releasing", "after-transition-drained",
+    "after-intent-switch", "after-transition-switching", "after-intent-restore",
+    "after-transition-rolling-back", "before-transition-succeeded", "before-transition-rolled-back",
+    "before-preflight", "after-preflight", "before-transition-admitted", "before-transition-releasing",
+    "before-transition-drained", "before-intent-switch", "before-transition-verifying",
+    "before-transition-finalizing-success", "before-intent-restore", "before-transition-rolling-back",
+    "before-transition-finalizing-rollback", "before-finalize", "before-transition-cancelled",
+  ]
+  for (const boundary of boundaries) {
+    const directory = await mkdtemp(join(tmpdir(), "update-controller-failpoint-"))
+    const prior = process.env.POSITRONIC_UPDATE_FAILPOINT
+    const priorRequest = process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST
+    const priorNodeEnv = process.env.NODE_ENV
+    try {
+      const store = new UpdateLedger.Store(directory)
+      const current = { ...request, id: `req-${boundary.replaceAll("_", "-")}` }
+      await store.submit(current)
+      let release = "previous"
+      let switches = 0
+      let restores = 0
+      const driver: UpdateController.Driver = {
+        preflight: async () => true, installBarrier: async () => true, requesterReleased: async () => true,
+        drain: async () => true,
+        switchRelease: async () => { switches++; release = "candidate" },
+        observe: async () => release as "candidate" | "previous",
+        healthy: async (_request, target) => target === "previous",
+        restore: async () => { restores++; release = "previous" },
+        releaseBarrier: async () => {},
+      }
+      process.env.POSITRONIC_UPDATE_FAILPOINT = boundary
+      process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST = current.id
+      process.env.NODE_ENV = "test"
+      const controller = new UpdateController.Controller(directory, driver)
+      const stopped = await controller.run(current.id)
+      expect(stopped?.state).not.toBe("succeeded")
+      process.env.POSITRONIC_UPDATE_FAILPOINT = ""
+      process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST = ""
+      await controller.run(current.id)
+      expect(await store.status(current.id)).toBeDefined()
+      expect(switches).toBeLessThanOrEqual(1)
+      expect(restores).toBeLessThanOrEqual(1)
+      expect((await store.intents(current.id)).filter((intent) => intent.effect === "switch")).toHaveLength(1)
+    } finally {
+      if (prior === undefined) delete process.env.POSITRONIC_UPDATE_FAILPOINT
+      else process.env.POSITRONIC_UPDATE_FAILPOINT = prior
+      if (priorRequest === undefined) delete process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST
+      else process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST = priorRequest
+      if (priorNodeEnv === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = priorNodeEnv
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+})
+
 test("controller drains, switches and releases the barrier; lost response reconciles", async () => {
   const directory = await mkdtemp(join(tmpdir(), "update-controller-"))
   try {

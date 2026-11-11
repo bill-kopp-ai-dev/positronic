@@ -2,9 +2,9 @@
 
 | Campo              | Valor                                                                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status | P6.0–P6.5 concluídos no escopo provado; P6/C11 incompleta |
+| Status | P6.0–P6.5 concluídos no escopo provado; P6.6 em execução; P6/C11 incompleta |
 | Data               | 2026-11-11                                                                                                                                                             |
-| Última atualização | 2026-11-11 — P6.6 em execução com runner, controller e fixture systemd/Compose integrados; deployment real inalterado |
+| Última atualização | 2026-11-11 — P6.6: matriz de falhas do controller ampliada; atualização do executor e fixture integrada ainda sem prova ponta a ponta; deployment real inalterado |
 | Owner e decisor    | Bill Kopp                                                                                                                                                              |
 | Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                            |
 | Plano pai          | [POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) §5 "P6", §7 C11, §8                                       |
@@ -511,7 +511,7 @@ Nenhuma unit do deployment atual (`positronic-docker.service`,
 | P6.3 | Transporte e autorização | Grupo `deployment-*` na bridge, schemas e claims Ed25519 de deployment | testes de bridge + rejeição de claim inválido/expirado | Concluído para o caminho de runtime; launcher provisiona autoridade, RuntimeAccess submete, executor acorda controller host independente e status volta à mesma sessão |
 | P6.4 | Controller e driver host | Driver systemd/Compose/Engine e controller executável | testes com unit e Engine de fixture | Concluído no ciclo provado: chamada da sessão SQLite, restart em `admitted`, reconciliação, retry e rollback sem intenções duplicadas |
 | P6.5 | Unit/helper versionada | Unit, instalador e config schema, **sem instalação** | `systemd-analyze --user verify` e render de unit | Concluído; bundle pinado e instalador exercitados em diretório temporário, configuração v2 validada pelo runtime e unit renderizada verificada |
-| P6.6 | Fixture integrada | Cenário completo com sessão real, autorização, barreira, troca, saúde e rollback | fixture `positronic/tests/` | Parcial; runner real, SQLite, bridge, controller systemd, Compose e Engine integrados; faltam cenários da matriz I1–I11, inclusive falhas em todas as transições e executor como alvo |
+| P6.6 | Fixture integrada | Cenário completo com sessão real, autorização, barreira, troca, saúde e rollback | fixture `positronic/tests/` | Parcial; runner real, SQLite, bridge, controller systemd, Compose e Engine integrados; matriz focada de failpoints passou. Atualização real do binário do executor, concorrência por sessões independentes e entrada V2 no mesmo ciclo ainda não comprovadas |
 | P6.7 | Recuperação manual e docs | Runbook de recuperação, ADR/catálogo/docs atualizados | revisão do runbook contra os estados da máquina | Não iniciado |
 
 Regras transversais:
@@ -773,6 +773,31 @@ usar um build correspondente ao código que for efetivamente integrado.
 Verificações: teste focado do runner (1 teste, 10 asserções), testes do registro
 de ferramentas (17 testes, 31 asserções), `bun typecheck` em `packages/opencode`,
 regeneração e verificação do catálogo, `bun run check:arch` e `git diff --check`.
+
+**Pausa de implementação — 2026-11-11:** foi ampliada a máquina de estados do
+controller com failpoints internos vinculados ao ID do pedido, antes/depois das
+transições e dos registros de intenção. A fixture focada percorre 25 limites,
+reinicia a reconciliação e confirma que switch/restauração não são duplicados;
+`bun test test/update-controller.test.ts` em `packages/positronic-mcp-docker`
+passou (13 testes, 166 asserções). O `bun typecheck` do mesmo pacote passou.
+
+Começou também o contrato de candidata `hostExecutor` e instalação atômica do
+executável da unit, mas esta linha não foi validada ponta a ponta: a fixture
+existente usa candidatos históricos sem esse artefato, e o caminho ainda não
+tem prova de backup/restauração após interrupção. As alterações experimentais
+desse caminho foram retiradas antes do commit desta pausa. Uma tentativa de
+integrar entrada V2 diretamente ao harness amplo `prompt.test.ts` encontrou
+conflito de substituição dos nodes compartilhados e falhou antes dos testes; a
+alteração foi retirada. Portanto, V2 pendente no ciclo e concorrência entre
+sessões independentes continuam abertas. Nenhuma candidata nova foi construída,
+nenhum deployment foi alterado e P6.6/C11 seguem incompletas.
+
+Arquivos da tentativa inicial de integração V2 no `prompt.test.ts` e do binário
+do executor foram removidos do working tree por não estarem validados. O commit
+desta pausa contém somente failpoints do controller, teste focado e este
+registro; a continuação deve primeiro implementar uma fixture V2 isolada do
+harness compartilhado e definir retenção atômica do executável anterior antes
+de aceitar o alvo `executor`.
 
 **P6.5 concluída — 2026-11-11:** Bill autorizou a unit/helper versionada,
 instalador e schema sem instalação operacional. A unit

@@ -47,22 +47,30 @@ export class Controller {
         // Preflight is read-only. A rejected or unobservable preflight cannot
         // authorize a switch, including when a prior attempt installed the
         // barrier before recording admission.
+        if (await this.failpoint("before-preflight", request)) return entry
         if (!(await this.driver.preflight(request).catch(() => false))) {
           await this.store.transition(id, "awaiting-barrier", "finalizing-cancellation")
           return await this.finalize(request)
         }
+        if (await this.failpoint("after-preflight", request)) return entry
         if (!(await this.driver.installBarrier(request))) return entry
+        if (await this.failpoint("before-transition-admitted", request)) return entry
         await this.store.transition(id, "awaiting-barrier", "admitted")
+        if (await this.failpoint("after-transition-admitted", request)) return await this.store.status(id)
       }
       const admitted = await this.store.status(id)
       if (admitted?.state === "admitted") {
         if (!(await this.driver.requesterReleased(request))) return admitted
+        if (await this.failpoint("before-transition-releasing", request)) return admitted
         await this.store.transition(id, "admitted", "releasing")
+        if (await this.failpoint("after-transition-releasing", request)) return await this.store.status(id)
       }
       const releasing = await this.store.status(id)
       if (releasing?.state === "releasing") {
         if (!(await this.driver.drain(request))) return releasing
+        if (await this.failpoint("before-transition-drained", request)) return releasing
         await this.store.transition(id, "releasing", "drained")
+        if (await this.failpoint("after-transition-drained", request)) return await this.store.status(id)
       }
       const drained = await this.store.status(id)
       if (drained?.state === "drained") {
@@ -70,8 +78,11 @@ export class Controller {
         // the barrier and ownership again before recording a switch intent.
         if (!(await this.driver.drain(request))) return drained
         if (intents.some((intent) => intent.effect === "switch")) return await this.store.transition(id, "drained", "needs-manual-recovery")
+        if (await this.failpoint("before-intent-switch", request)) return drained
         await this.store.intent(id, "switch")
+        if (await this.failpoint("after-intent-switch", request)) return await this.store.status(id)
         await this.store.transition(id, "drained", "switching")
+        if (await this.failpoint("after-transition-switching", request)) return await this.store.status(id)
         // A crash from here is reconciled by observation, never by resending.
         await this.driver.switchRelease(request).catch(() => undefined)
       }
@@ -79,22 +90,33 @@ export class Controller {
       if (switching?.state === "switching") {
         const observed = await this.driver.observe(request)
         if (observed === "unknown") return await this.store.transition(id, "switching", "needs-manual-recovery")
-        if (observed === "previous") await this.store.transition(id, "switching", "rolling-back")
-        if (observed === "candidate") await this.store.transition(id, "switching", "verifying")
+        if (observed === "previous") {
+          if (await this.failpoint("before-transition-rolling-back", request)) return switching
+          await this.store.transition(id, "switching", "rolling-back")
+        }
+        if (observed === "candidate") {
+          if (await this.failpoint("before-transition-verifying", request)) return switching
+          await this.store.transition(id, "switching", "verifying")
+        }
       }
       const verifying = await this.store.status(id)
       if (verifying?.state === "verifying") {
         const observed = await this.driver.observe(request)
         if (observed === "unknown") return await this.store.transition(id, "verifying", "needs-manual-recovery")
         if (observed === "candidate" && await this.driver.healthy(request, "candidate")) {
+          if (await this.failpoint("before-transition-finalizing-success", request)) return verifying
           await this.store.transition(id, "verifying", "finalizing-success")
           return await this.finalize(request)
         }
         if (observed === "candidate") {
           if (intents.some((intent) => intent.effect === "restore")) return await this.store.transition(id, "verifying", "needs-manual-recovery")
+          if (await this.failpoint("before-intent-restore", request)) return verifying
           await this.store.intent(id, "restore")
+          if (await this.failpoint("after-intent-restore", request)) return await this.store.status(id)
         }
+        if (await this.failpoint("before-transition-rolling-back", request)) return verifying
         await this.store.transition(id, "verifying", "rolling-back")
+        if (await this.failpoint("after-transition-rolling-back", request)) return await this.store.status(id)
         if (observed === "candidate") await this.driver.restore(request).catch(() => undefined)
       }
       const rollback = await this.store.status(id)
@@ -104,14 +126,24 @@ export class Controller {
         // recovery unless the driver can prove the previous release is active.
         if (observed !== "previous") return await this.store.transition(id, "rolling-back", "needs-manual-recovery")
         if (!(await this.driver.healthy(request, "previous"))) return await this.store.transition(id, "rolling-back", "needs-manual-recovery")
+        if (await this.failpoint("before-transition-finalizing-rollback", request)) return rollback
         await this.store.transition(id, "rolling-back", "finalizing-rollback")
         return await this.finalize(request)
       }
-      if (entry.state.startsWith("finalizing-")) return await this.finalize(request)
+      if (entry.state.startsWith("finalizing-")) {
+        if (await this.failpoint("before-finalize", request)) return entry
+        return await this.finalize(request)
+      }
       return await this.store.status(id)
     } finally {
       await lock.close()
     }
+  }
+
+  private async failpoint(name: string, request: UpdateLedger.Request) {
+    if (process.env.NODE_ENV !== "test" || process.env.POSITRONIC_UPDATE_FAILPOINT !== name) return false
+    if (process.env.POSITRONIC_UPDATE_FAILPOINT_REQUEST !== request.id) return false
+    return true
   }
 
   private async finalize(request: UpdateLedger.Request) {
@@ -119,14 +151,17 @@ export class Controller {
     if (!entry) throw new Error("update request not found")
     if (entry.state === "finalizing-success") {
       await this.driver.releaseBarrier(request)
+      if (await this.failpoint("before-transition-succeeded", request)) return entry
       return this.store.transition(request.id, "finalizing-success", "succeeded")
     }
     if (entry.state === "finalizing-rollback") {
       await this.driver.releaseBarrier(request)
+      if (await this.failpoint("before-transition-rolled-back", request)) return entry
       return this.store.transition(request.id, "finalizing-rollback", "rolled-back")
     }
     if (entry.state === "finalizing-cancellation") {
       await this.driver.releaseBarrier(request)
+      if (await this.failpoint("before-transition-cancelled", request)) return entry
       return this.store.transition(request.id, "finalizing-cancellation", "cancelled")
     }
     throw new Error("update request is not finalizing")
