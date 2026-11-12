@@ -1,6 +1,6 @@
 # ADR 0055 — Positronic OCI como administrador confiável do Docker do host
 
-- **Status:** Accepted para implementação; implantação ainda não realizada.
+- **Status:** Accepted e implantada localmente; distribuição geral permanece em F5.0.
 - **Data:** 2026-11-09.
 - **Decisor:** Bill Kopp, único owner e decisor.
 - **Autorização:** Bill aceitou expressamente Docker CLI na imagem, acesso direto
@@ -133,15 +133,23 @@ muda permissões e ambiente e fica fora do corte inicial.
 
 ## Implementação e verificação
 
-A decisão arquitetural está aceita; CLI/socket, nova recuperação e rollout ainda
-não estão implementados por este documento. Esta rodada autoriza documentação
-e publicação Git. Implementação/instalação serão executadas quando solicitadas,
-sem reabrir a decisão de confiança já aceita.
+A decisão arquitetural foi implementada e qualificada no deployment local em
+2026-11-11. A imagem ativa e a identidade efetiva de configuração, além das
+verificações de health, MCPs, TUI e rollback, estão registradas na seção P7 do
+[plano](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md). O executor
+host permanece para VCS, policy e manutenção tipada; não é o backend Docker
+operacional. A distribuição geral e App Store continuam nos escopos F5.0/F6.0.
 
-O plano é o único registro de execução deste ciclo. Exige prova OCI real de CLI,
-Buildx/Compose, bind mounts, rede, harnesses Notes/Weather, continuidade MCP,
-recuperação, atualização e rollback. Issues permanecem abertas até suas provas;
-aprovação da arquitetura não é evidência de implantação.
+O plano é o único registro de execução deste ciclo. P7 comprovou CLI,
+Buildx/Compose, socket, harnesses Notes/Weather, continuidade MCP e rollback no
+deployment local. A instalação do controlador e as provas integradas C11 estão
+registradas no plano; isso não declara um serviço geral instalável nem fecha
+F5.0/F6.0.
+
+O histórico de implementação abaixo descreve o desenvolvimento em andamento
+antes da conclusão P6/P7. Os limites atuais são: atualizar distribuição
+instalável e completar os escopos gerais permanecem em F5.0/F6.0; o corte local
+e a compatibilidade de rollback estão qualificados no registro P7.
 
 O ledger de atualização registra transições condicionais duráveis e conserva
 pedidos concluídos para reconciliação de retries. Estados ambíguos mantêm a

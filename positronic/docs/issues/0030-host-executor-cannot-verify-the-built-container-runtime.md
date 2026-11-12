@@ -9,6 +9,13 @@
 > aberta até as provas P5 e a conciliação de critérios em P8. Nenhuma execução
 > ou mudança de pin foi realizada por esta revisão documental.
 
+> **P8 — 2026-11-11:** resolvida para o deployment local. Notes e Weather
+> foram exercitados por harness/smoke contra as identidades registradas na
+> [evidência P5](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p5--conformance-e-cadeia-de-imagens-2026-11-10-parcial),
+> e a imagem ativa final está vinculada a C12 na seção P7. O shell Docker direto
+> substitui a necessidade de adicionar uma fase de harness ao executor. A issue
+> não define requisito geral de F5.0/F6.0 nem altera o pipeline tipado de recibos.
+
 > **P5 — 2026-11-10:** o harness e o smoke passaram para a imagem Weather
 > substituta `sha256:e1b73fa5…`; a imagem antiga `sha256:40fa10ff…` não estava
 > disponível e o resultado não se aplica a ela. Pela ADR 0055, os critérios
@@ -19,7 +26,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — caminho direto aceito pela ADR 0055; implementação e provas de runtime pendentes |
+| Status | **Resolvida localmente em P8** — acesso direto e provas Notes/Weather registrados; distribuição geral permanece em F5.0 |
 | Severidade | **Média** — o ciclo de manutenção fecha com build, scan e SBOM, mas sem evidência de que a imagem construída funciona como container; o passo de smoke previsto no runbook continua manual |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-06, durante o levantamento de cobertura da candidata Weather 0.10.0 |

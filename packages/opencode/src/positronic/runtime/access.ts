@@ -795,7 +795,7 @@ export interface Interface {
   readonly capabilities: ReturnType<typeof make>["capabilities"]
   readonly summary: ReturnType<typeof make>["summary"]
   /**
-   * Executes scoped runtime operations over the authenticated host bridge and reads historical build calls for recovery; retired image_build/image_remove runners are not registered.
+   * Executes remaining scoped host operations and reads historical build calls for recovery; retired image_build/image_remove runners are not registered.
    * @capability experimental.positronic.mcp.runtime.tools
    * @invoker agent
    * @input strict native tool input and server-owned invocation/history Actor

@@ -282,14 +282,14 @@ Inherited ONBUILD on declared local bases is refused without exposing commands.
 
 ### Transição para Docker direto no runtime OCI
 
-A ADR 0055 permite selecionar `POSITRONIC_MCP_DOCKER_BACKEND=direct` com um
-único `DOCKER_HOST=unix:///var/run/docker.sock`, sem `DOCKER_CONTEXT`, no
-agente OCI qualificado. O renderer `positronic/scripts/positronic-docker-access.py`
+A ADR 0055 e o corte P7 qualificam o backend direto com um único
+`DOCKER_HOST=unix:///var/run/docker.sock`, sem `DOCKER_CONTEXT`, no agente OCI.
+O renderer `positronic/scripts/positronic-docker-access.py`
 prepara socket/GID, TMPDIR compartilhado, unit candidata e attach; `unit` apenas
 emite o arquivo e não instala ou habilita serviços. O reconciliador usa HTTP e
 não recebe o socket por consequência dessa seleção. A bridge autenticada
-permanece disponível a VCS, policy e manutenção; ausência da seleção explícita
-mantém o backend anterior.
+continua disponível apenas para VCS, policy e manutenção tipada. O backend Docker
+por bridge é legado e não é o modo operacional qualificado.
 
 Execuções diretas usam registros v2, lease por descritor e exclusão por HOME;
 o inventário usa inode estável com flock. Registros v1 sem namespace, leases

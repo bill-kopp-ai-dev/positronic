@@ -1,21 +1,20 @@
 # Imagem OCI local — F3.A
 
-> **Arquitetura alvo aceita em 2026-11-09:** a [ADR 0055](./decisions/0055-trusted-host-docker-access.md)
+> **Contrato atual:** a [ADR 0055](./decisions/0055-trusted-host-docker-access.md)
 > define Docker CLI/Buildx/Compose na imagem e socket Unix direto para o Engine
 > do host, com o agente como administrador confiável. Substitui restrições de
-> executor Docker exclusivo deste registro. O runtime implantado ainda usa a
-> ponte anterior; implementação, paths, ownership OCI, conformance e atualização
-> com rollback seguem o [novo plano](./plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
-> Não interpretar a decisão documental como CLI/socket já disponíveis.
+> executor Docker exclusivo deste registro. A instalação local foi cortada e
+> qualificada; identidade e evidências finais constam no [plano](./plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
 
-> P4 no checkout removeu `image_build` e `image_remove` dos runners do agente.
-> Essa revisão ainda não está instalada. Depois do corte, Docker geral será
-> executado pelo shell; `positronic mcp maintenance` continua sendo a via tipada
+> `image_build` e `image_remove` foram retirados dos runners do agente.
+> Docker geral é executado pelo shell; `positronic mcp maintenance` continua
+> sendo a via tipada
 > para recibos, scan/SBOM, autorização e remoção managed.
 
 > Contrato da imagem OCI de referência e registro histórico F3.A/F4.0.
-> A implantação operacional local atual foi promovida em 2026-11-05 e está no
-> [plano de migração nativo→Docker](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+> A migração operacional inicial de 2026-11-05 está no
+> [plano de migração nativo→Docker](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md);
+> o corte de acesso direto atual está registrado na P7 acima.
 > Qualificação e remediação de código Stage-2 estão registradas no
 > [plano Stage-2](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 > Build/instalação nativa: [instruções atuais](../../AGENTS.md#native-release-build-and-installation);
@@ -151,11 +150,11 @@ exige preflight/G2; instalação/Compose/backup são F4. Nenhum exemplo publica
 portas. Para acesso pelo host, a opção explícita
 `--publish 127.0.0.1:4096:4096` expõe somente loopback.
 
-O core não contém Docker CLI e não recebe socket/API do Engine. Na implantação
-local descrita no plano de migração, MCP gerenciado usa o executor host
-restrito, autenticado por socket Unix/token e limitado por policy externa; o
-Engine não é montado no agente. Isso qualifica esta implantação local, mas não
-conclui a distribuição geral F5.0 nem a App Store/Native MCP Manager F6.0.
+O agente inclui Docker CLI/Buildx/Compose e recebe o socket Unix do Engine na
+instalação qualificada, conforme a ADR 0055. MCPs gerenciados continuam sem o
+socket; o executor host autenticado permanece para VCS, policy e manutenção
+tipada. Isso qualifica esta instalação local, mas não conclui a distribuição
+geral F5.0 nem a App Store/Native MCP Manager F6.0.
 Shell, Git, CA, ripgrep, libc/libstdc++/libgcc e libcrypto
 são dependências da imagem; Python, Node/npm e toolchains de projetos
 externos não integram o runtime homologado.

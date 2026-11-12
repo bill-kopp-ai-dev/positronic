@@ -13,6 +13,11 @@ context generation; run a safe read such as `docker info` or `docker buildx
 version` when the task requires current health/version evidence. An absent
 recipe does not mean Docker is unavailable.
 
+The qualified local runtime uses Docker CLI/Buildx/Compose through the host
+Engine Unix socket. Managed MCP containers do not receive that socket. The
+authenticated host bridge remains for VCS, policy and typed maintenance; its
+legacy Docker execution path is not the operational backend.
+
 Direct `docker build` does not produce a managed build receipt, scan/SBOM, or
 authorization. Keep using the host-managed maintenance pipeline when a durable
 job, scan/SBOM gate or derived-image authorization is required:

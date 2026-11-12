@@ -1,5 +1,13 @@
 # Issue 0034 — O agente não consegue executar operações Docker aprovadas pelas tools nativas
 
+> **P8 — 2026-11-11:** resolvida para a instalação local. O shell no agente OCI
+> executa Docker geral via socket Unix; os casos `dirty` passaram com recibos
+> usando o executável host instalado, e o corte/health/rollback estão
+> registrados na [seção P7](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p7--fixture-bindings-e-imagem-qualificada-2026-11-11-conclusão).
+> O controlador host-owned instalado concluiu wake sem trabalho. O executor
+> continua para VCS, policy e manutenção tipada. F5.0/F6.0 gerais permanecem
+> abertos; esta resolução local não declara distribuição geral.
+
 > **Nova decisão arquitetural — 2026-11-09:** Bill aceitou o agente OCI como
 > administrador confiável do Docker do host. A [ADR 0055](../decisions/0055-trusted-host-docker-access.md)
 > e o [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
@@ -18,7 +26,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — lacuna operacional confirmada; capacidade nativa necessária ainda não implementada |
+| Status | **Resolvida localmente em P8** — Docker geral e rollout local qualificados; distribuição geral permanece em F5.0/F6.0 |
 | Severidade | **Média-alta** — build, scan, SBOM e gestão do pin existem, mas a validação do container e o rollout do executor continuam dependendo de passos manuais no host |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-10, durante o fechamento da remediação da bateria funcional Notes |

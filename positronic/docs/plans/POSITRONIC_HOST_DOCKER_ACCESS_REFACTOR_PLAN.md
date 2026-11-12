@@ -2,7 +2,7 @@
 
 | Campo              | Valor                                                                                                                                                       |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status             | Em execução: P0–P3 em candidata/fixtures, P4 no código, P5 comprovada para o executor instalado, P6/C11 comprovadas no escopo integrado; corte P7 aplicado localmente, ativação do controller e qualificação final `dirty` pendentes |
+| Status             | P0–P7 concluídas localmente; P8 consolidação documental concluída. Distribuição geral F5.0/F6.0 e atualização autônoma continuam em seus planos próprios |
 | Data               | 2026-11-09                                                                                                                                                  |
 | Última atualização | 2026-11-11                                                                                                                                                  |
 | Owner e decisor    | Bill Kopp                                                                                                                                                   |
@@ -368,19 +368,24 @@ autônoma por pedido durável continua distinta deste corte local.
 
 ### P8 — Consolidação e retirada do legado Docker
 
-- [ ] Atualizar ADRs, runtime/runbook, README do pacote, AGENTS, skill
+- [x] Atualizar ADRs, runtime/runbook, README do pacote, AGENTS, skill
   `mcp-docker-workflow` e instruções geradas pelas fontes autoritativas.
-- [ ] Atualizar descritores/fontes de capabilities e regenerar documentação; não
+- [x] Atualizar descritores/fontes de capabilities e regenerar documentação; não
   editar documentos gerados diretamente. Atualizar SDK somente se API pública mudar.
-- [ ] Remover responsabilidades Docker sem consumidores e fallback já dispensável;
+- [x] Remover responsabilidades Docker sem consumidores e fallback operacional:
+  `image_build`/`image_remove` não são registrados nos runners e o deployment
+  usa acesso direto. A bridge permanece para VCS, policy, manutenção tipada e
+  leitura/reconciliação de chamadas/recibos históricos; o suporte de rollback
+  legado no código permanece compatível, sem ser selecionado pela configuração
+  qualificada. Nenhum consumidor ativo depende da mediação Docker.
   preservar recibos e caminho VCS. Se houver delta de código após qualificação,
   repetir apenas os checks afetados e implantar artefato final correspondente.
-- [ ] Vincular C12 e o estado final à identidade exata do último artefato instalado;
+- [x] Vincular C12 e o estado final à identidade exata do último artefato instalado;
   revalidar os critérios afetados e a compatibilidade do rollback após qualquer
   alteração posterior a P7, antes de declarar o corte concluído.
-- [ ] Conciliar issues 0030/0034 e referências F5/F6 com resultados e limites;
+- [x] Conciliar issues 0030/0034 e referências F5/F6 com resultados e limites;
   não encerrar fases gerais ou reabrir issues resolvidas sem regressão concreta.
-- [ ] Completar matriz de aceite e registro de execução; commit/push quando
+- [x] Completar matriz de aceite e registro de execução; commit/push quando
   solicitados, preservando hooks e sem force-push.
 
 **Saída:** um caminho Docker geral, documentação coerente e estado final sem
@@ -426,6 +431,32 @@ de Protocol/HttpApi exige `bun run generate` em `packages/client`; nunca editar
 Cada linha exige resultado e referência na §9. Checks históricos são reutilizáveis
 somente para artefatos/ambientes equivalentes; novo cliente/backend/namespace
 invalida as provas pertinentes. Não repetir auditorias globais para aceite.
+
+### Registro final P8 — consolidação, 2026-11-11
+
+A imagem operacional permanece exatamente a qualificada em P7: image ID
+`sha256:ebc4a863949c494b20550f631311c23248215ce125a1c681edd7499d2fbbd066`,
+versão `0.1.0-dev.b2654909819f.dirty.069cfd2d951b`. O config efetivo ativo é
+identificado por SHA-256
+`72b59fa7400972ea8476f0cb5b30d2749c0953d8eb18b6f880dff95118f63aac`; release
+atual `sha256:00e6ebb5365167ff1c358514c73ad0d8d170a82aa90fb270ef7459706601d393`.
+Snapshot/backup e as imagens anterior/intermediária estão preservados conforme
+o registro P7. Nenhum código de runtime, configuração do deployment ou artefato
+OCI mudou nesta etapa; portanto a evidência C12 de P7 continua aplicável.
+
+ADR 0055, runtime, README raiz e do pacote, AGENTS e skill agora descrevem o
+socket direto como caminho operacional, a ausência do socket nos MCPs e os
+limites restantes F5.0/F6.0. A fonte do descritor foi atualizada e
+`bun scripts/generate-capabilities-docs.ts` regenerou a documentação. Issues
+0030/0034 e ADRs históricas são conciliadas por adendo abaixo: mantêm evidências
+originais, mas não afirmam que o executor Docker antigo ainda seja requisito.
+O corte local está concluído; atualização geral instalável, App Store e evolução
+do mecanismo autônomo seguem fora deste plano.
+
+Verificação desta consolidação: gerador de capabilities executado e seu modo
+`--check` passou; `git diff --check` passou. Não houve teste, build, scan ou
+mutação operacional, pois só documentação/fontes geradas de documentação
+mudaram. Nenhum commit/push foi solicitado nesta instrução.
 
 ## 8. Rollback e condições de interrupção
 
@@ -1367,7 +1398,7 @@ incluindo a confirmação no backend instalado → P8.
 | P5 | Concluída para o executor host instalado | Conformance Notes/Weather e cadeia passaram em fixture; após substituição do executor, os três casos `dirty` passaram com recibos reais usando o mesmo executável. Mudança posterior de backend exige revalidação em P7. |
 | P6 | Concluída no escopo integrado | C11.1–C11.7 e I1–I11 consolidadas no plano P6; a unit/controller permanece sem instalação até a configuração host-owned de P7. |
 | P7 | Corte local aplicado e qualificado | Imagem `sha256:ebc4a863949c494b20550f631311c23248215ce125a1c681edd7499d2fbbd066` ativa; baseline/backup e snapshots preservados; seis MCPs prontos; fluxo `dirty` revalidado no executor instalado; unit/controller host-owned instalado e wake sem trabalho terminou com status 0. |
-| P8 | Não iniciada | Consolidação continua pendente. |
+| P8 | Concluída | Documentação e capabilities sincronizadas; identidade C12 mantida sem alteração de runtime desde P7. |
 
 Verificação documental desta rodada: links locais da nova ADR e deste plano,
 presença das etapas P0–P8 e critérios C1–C13 conferidos; `git diff --check` passou.
