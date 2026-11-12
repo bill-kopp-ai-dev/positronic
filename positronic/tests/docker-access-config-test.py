@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Check host-owned update and authority bindings in the Compose renderer."""
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "positronic/scripts/positronic-docker-access.py"
+
+with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as temporary:
+    root = Path(temporary)
+    shared = root / "tmp"
+    barrier = root / "barrier"
+    shared.mkdir(mode=0o700)
+    barrier.mkdir(mode=0o700)
+    compose = root / "source.json"
+    output = root / "rendered.json"
+    key = root / "deployment-private.pem"
+    key.write_text("fixture-private-key\n")
+    key.chmod(0o600)
+    socket_path = root / "docker.sock"
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(socket_path))
+    socket_path.chmod(0o660)
+    compose.write_text(json.dumps({"name": "fixture", "services": {
+        "agent-server": {"image": "positronic:test", "environment": {}, "volumes": [
+            {"type": "bind", "source": str(socket_path), "target": "/var/run/docker.sock"},
+            {"type": "bind", "source": str(shared), "target": str(shared)},
+        ]},
+        "mcp-reconciler": {"image": "positronic:test", "environment": {}, "volumes": []},
+    }}))
+    command = ["python3", str(SCRIPT), "--socket", str(socket_path), "--compose", str(compose), "--temp", str(shared),
+               "--output", str(output), "--update-barrier", str(barrier), "--authority-key", str(key)]
+    environment = {key: value for key, value in os.environ.items() if key not in ("DOCKER_CONTEXT", "DOCKER_HOST")}
+    rendered_result = subprocess.run([*command, "render"], env=environment, capture_output=True, text=True)
+    if rendered_result.returncode:
+        raise RuntimeError(rendered_result.stderr)
+    rendered = json.loads(output.read_text())
+    assert rendered["services"]["agent-server"]["environment"]["POSITRONIC_UPDATE_BARRIER_DIR"] == str(barrier)
+    assert rendered["services"]["mcp-reconciler"]["environment"]["POSITRONIC_UPDATE_BARRIER_DIR"] == str(barrier)
+    for name in ("agent-server", "mcp-reconciler"):
+        assert any(volume["source"] == str(barrier) and volume["target"] == str(barrier)
+                   for volume in rendered["services"][name]["volumes"])
+    mounts = rendered["services"]["agent-server"]["volumes"]
+    assert rendered["services"]["agent-server"]["environment"]["POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE"] == "/run/secrets/deployment_authority"
+    assert any(volume["source"] == str(key) and volume["target"] == "/run/secrets/deployment_authority"
+               and volume["read_only"] is True for volume in mounts)
+    unit = subprocess.run([*command, "unit"], check=True, text=True, capture_output=True, env=environment).stdout
+    assert "positronic-docker-access.py" in unit and "run" in unit
+    key.chmod(0o644)
+    denied = subprocess.run([*command, "render"], env=environment, capture_output=True, text=True)
+    assert denied.returncode != 0 and "private owner-controlled" in denied.stderr
+    listener.close()
+    print("PASS shared barrier bindings, read-only authority mount, launch identity and unsafe-key rejection")

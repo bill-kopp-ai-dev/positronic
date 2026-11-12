@@ -346,8 +346,8 @@ por comandos Docker privilegiados.
 - [x] Com execução operacional autorizada, obter baseline atual,
   backup privado e release/Compose/config anterior; confirmar que não havia
   trabalho ativo (nenhum drain era necessário).
-- [ ] Adquirir lock de ownership para a operação autônoma do controller; essa
-  instalação ficou pendente porque a configuração host-owned ainda não existe.
+- [x] Instalar o controller com configuração host-owned privada e lock `flock`
+  próprio; confirmar início on-demand sem alterar política de boot.
 - [x] Instalar candidata explícita pela operação OCI existente, preservando HOME,
   paths, projetos, Journal opt-in, MCPs, startup policy e credenciais por referência.
 - [x] Coordenar a troca de dono, ativar caminho direto e reiniciar somente o
@@ -355,15 +355,16 @@ por comandos Docker privilegiados.
   compartilhada apenas porque seu nome contém Docker/executor.
 - [x] Confirmar versão, Engine, acesso do shell, saúde, todos os MCPs habilitados,
   TUI reaberta e ausência de recursos órfãos.
-- [ ] Revalidar os casos `dirty` de ponta a ponta no backend instalado.
+- [x] Revalidar os casos `dirty` de ponta a ponta no backend instalado.
 - [x] Confirmado que não houve mudança de boot; se uma mudança futura exigir
   reboot real, combinar janela com Bill e registrar essa prova separadamente.
 - [x] Sem falha pós-corte que exigisse rollback; release e backup anterior
   verificados e preservados para recuperação.
 
 **Saída:** acesso Docker direto instalado e saúde do agente/MCP comprovada, sem
-alteração de outros produtos ou perda de estado. A atualização autônoma e a
-qualificação `dirty` seguem pendentes; não confundir versão do checkout com instalada.
+alteração de outros produtos ou perda de estado. O controller e seus bindings
+host-owned estão instalados; a imagem exata qualificada está ativa. A atualização
+autônoma por pedido durável continua distinta deste corte local.
 
 ### P8 — Consolidação e retirada do legado Docker
 
@@ -693,6 +694,122 @@ descreve as restrições e o [plano P6](POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK
 registra as evidências. P6.7/C11.6 estão concluídos no escopo ensaiado; o
 aceite global C11 permanece em avaliação. Nenhuma instalação ou alteração no
 deployment em operação foi realizada.
+
+### P7 — diagnóstico dos gates restantes, 2026-11-11
+
+**Diagnóstico anterior, supersedido pelo registro de conclusão abaixo.**
+
+Bill solicitou revalidar `dirty` no backend instalado e preparar a configuração
+host-owned para ativar o controller. A imagem efetiva é
+`sha256:f5206091fa2c6cf5f42fb74e5969af3b0098bb62e168fe411375a7e43f5b3415`
+(`0.1.0-dev.a3f7c1e99ea9`); o executor host continua ativo com o executável
+qualificado em P5 (`34e5d41ddc0b947edb1e3378e6e32d8bb8ef350edf8e0b7eb5aa33fc9e5d7b84`).
+A unit `positronic-update-controller.service` não existe.
+
+A configuração Compose instalada lista `agent-server` e `mcp-reconciler`, mas
+nenhum deles declara `POSITRONIC_UPDATE_BARRIER_DIR` ou monta um diretório de
+barreira comum. A unit do executor tampouco declara
+`POSITRONIC_DEPLOYMENT_LEDGER_DIR`, `POSITRONIC_DEPLOYMENT_PUBLIC_KEY_FILE` ou
+`POSITRONIC_DEPLOYMENT_CONTROLLER_UNIT`. O `ENTRYPOINT` da imagem é
+`/opt/positronic/bin/positronic`; `positronic/runtime/entrypoint.ts` transfere
+execução diretamente ao OpenCode e não invoca
+`positronic-deployment-authority-launch.py`. Logo, além do config schema v2,
+faltam os bindings operacionais da barreira, do transporte do executor e da
+autoridade Ed25519 do processo de sessão. Instalar/ativar apenas a unit do
+controller deixaria a proteção de admissão e a autorização indisponíveis.
+
+Foi tentada uma fixture descartável em `/tmp` com a imagem instalada e o
+executável instalado, mantendo o serviço real intocado. A CLI da imagem encerrou
+no preflight com `cannot access a required path or secret`, antes de submeter o
+primeiro job; nenhum recibo `dirty` foi produzido e nenhum build de teste pode
+ser alegado. A fixture não usou os projetos de trabalho nem alterou as units,
+Compose, policies ou HOME de produção. A pasta de origem temporária foi
+restaurada/removida. O fluxo `dirty` pós-corte continua aberto.
+
+**Pendências identificadas naquela observação e resolvidas no registro abaixo:** fechar o
+preflight isolado com o seed/config mínimo aceito pela CLI instalada; rodar os
+três jobs em Engine real isolado e remover apenas as imagens identificadas nos
+recibos; acrescentar bindings de barreira a todos os serviços Compose e
+bindings ledger/chave/unit ao executor; prover a autoridade Ed25519 ao processo
+do agente por FD; então capturar/inventariar a configuração efetiva, gerar e
+validar o config v2, instalar a unit e ligar o wake. A implementação da
+autoridade no processo OCI exige um novo artefato de imagem, que deverá ser
+construído e qualificado antes de qualquer restart operacional. Até esses
+passos, não há instalação, ativação ou declaração de conclusão da P7.
+
+### P7 — fixture, bindings e imagem qualificada, 2026-11-11 (conclusão)
+
+Este registro supersede o diagnóstico provisório acima. O preflight da fixture
+foi corrigido para usar o HOME/container layout, secrets e `TMPDIR` esperados
+pela CLI instalada. Com Engine real isolado e o executor host instalado
+(`sha256:118a8a94415471238deb7b5b07c41384b1614cb8ec3ffff76bf13d27c699c20d`),
+os três casos terminaram com recibos: exclusão do `AGENTS.md` excluído pelo
+`.dockerignore` (`dirty=false`), alteração do `Dockerfile` (`dirty=true`) e
+exclusão de payload rastreado (`dirty=true`). Recursos da fixture e imagens
+foram removidos pelos IDs registrados; o resumo sanitizado permanece em `/tmp`.
+
+O launcher C entrega a chave por descritor, valida arquivo privado regular e
+preserva PID no `exec`; testes do launcher e do renderer passaram. O renderer
+agora aceita mounts de socket/TMP já presentes quando source e target coincidem,
+recusando duplicatas conflitantes. O validador Compose identificou uma
+sobreposição quando a barreira ficava sob o bind amplo de `/home/bill`; ela foi
+realocada para `/var/tmp/positronic-update-barrier` (0700, proprietária do
+usuário). A chave Ed25519 host-owned fica em diretório privado 0700; a pública
+vai ao controller e a privada é montada somente read-only no `agent-server`.
+Os dois serviços compartilham a barreira. O executor tem drop-in separado com
+ledger, chave pública e nome da unit; os drop-ins de VCS e policy foram
+preservados.
+
+Imagem construída com `positronic/scripts/positronic-docker-build.py
+--allow-dirty`, Bun 1.3.14: `sha256:7115e1eac4fe4cede6b8a75fcbc22b6a170ad8103f70e3ff410c6ab6fc466d4b`,
+tag `positronic:dev-c175d4776e37-dirty-b2b07c08ace6`, source tree
+`b2b07c08ace63ee0f771bc6541f05e79caa9c1ea43526e735dc21ebf7057dbae`, build
+record `sha256:9a607c661012d058438293c45291e984145da9d2e49c6809acc880fe0eb0cc6e`.
+O smoke executou contra esse digest e passou, incluindo launcher/FD, health,
+seed, configuração estrita, secrets e recriação do runtime. É uma imagem de
+trabalho `dirty`, não release limpa.
+
+O config host v2 passou `--check-config`; o controller foi instalado pela
+sequência dry-run/apply, com helper Bun 1.3.14 (`sha256:4619381411eaa2ce7db7269a4a9c5bb6eec5cb397022c10655c6556e79d51514`)
+e unit `positronic-update-controller.service`. Snapshot da release anterior
+capturado antes do corte: release hash
+`sha256:1f31af5315f2c296b9ed18e02661caaff747d7480a92372796eb75e9db30fe51`,
+config hash
+`sha256:05a69c7d70a998d360c6cb065e20cf54028984daf866c36e62d5104118c6b5c9`.
+Backup privado dos arquivos efetivos: `.../backups/p7-prebindings-20261111`.
+O controller foi acordado por systemd sem pedido pendente e terminou com status
+0; a unit permanece disponível para wake on-demand e não foi habilitada para
+boot. O lock próprio é aplicado por `flock` na unit.
+
+Após o corte, o snapshot ativo do controller foi atualizado para a release nova
+em `.../update-controller/snapshots-qualified-20261111`, sem sobrescrever o
+snapshot pré-corte. Identidade da release atual:
+`sha256:a6bbed9942bd7968a52c89a2616532412e319c8d230045c15c48faffb28027d1`;
+config hash
+`sha256:d6cd2347dd33bd6a1c652fc2b8b8e7d15671090f3db2db36c4d0363c76b9eb68`.
+As tags `positronic-update-retained/p7:previous` e
+`positronic-update-retained/p7:qualified-20261111` preservam, respectivamente,
+a imagem anterior e a imagem ativa qualificada.
+
+Após confirmar zero sessões e nenhum estado de job pendente, o corte foi feito
+com a nova imagem. A unit `positronic-docker.service` completou bootcheck e
+listou prontos os seis MCPs habilitados: AgentMail, Calendar, Deep Research,
+Notes, Weather e OSM. O agente ficou healthy em
+`0.1.0-dev.c175d4776e37.dirty.b2b07c08ace6`; endpoint de sessões retornou HTTP
+200 e zero entradas. O mount da chave foi observado como `RW=false`, o caminho
+da chave foi removido do ambiente do container e o launcher self-test provou
+descritor privado no mesmo PID. A imagem anterior e seus metadados continuam no
+backup e a referência de retenção foi criada pelo snapshot.
+
+Para testes manuais, o endpoint local do agente Docker é `http://localhost:4196`.
+O comando host `positronic` continua apontando para a instalação nativa; este
+corte não migrou o launcher nem o HOME do operador.
+
+Verificações: `bun typecheck` em `packages/opencode`; teste C do launcher;
+fixture do renderer; smoke Docker no digest final; três casos `dirty`; config do
+controller; bootcheck operacional e `git diff --check`, todos aprovados. Nenhum
+teste executado da raiz. A implementação/corte P7 está concluída; P8 e o fluxo
+futuro de atualização autônoma por pedido durável permanecem fora deste registro.
 
 ### P6 — implementação inicial do ledger, 2026-11-10 (incompleta)
 
@@ -1245,7 +1362,7 @@ incluindo a confirmação no backend instalado → P8.
 | P4 | Concluída no código, ainda não implantada | Descoberta direta e runners reduzidos; ponte VCS/policy/manutenção preservada; ver registro acima. |
 | P5 | Concluída para o executor host instalado | Conformance Notes/Weather e cadeia passaram em fixture; após substituição do executor, os três casos `dirty` passaram com recibos reais usando o mesmo executável. Mudança posterior de backend exige revalidação em P7. |
 | P6 | Concluída no escopo integrado | C11.1–C11.7 e I1–I11 consolidadas no plano P6; a unit/controller permanece sem instalação até a configuração host-owned de P7. |
-| P7 | Corte local aplicado; qualificação final pendente | Imagem direta instalada e saudável, baseline/backup verificados, seis MCPs prontos e TUI reaberta. A unit do controller não foi instalada por falta de configuração host-owned completa; revalidação final do fluxo `dirty` também pendente. |
+| P7 | Corte local aplicado e qualificado | Imagem `sha256:7115e1eac4fe4cede6b8a75fcbc22b6a170ad8103f70e3ff410c6ab6fc466d4b` ativa; baseline/backup e snapshot anterior preservados; seis MCPs prontos; fluxo `dirty` revalidado no executor instalado; unit/controller host-owned instalado e wake sem trabalho terminou com status 0. |
 | P8 | Não iniciada | Consolidação continua pendente. |
 
 Verificação documental desta rodada: links locais da nova ADR e deste plano,

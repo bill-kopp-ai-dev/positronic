@@ -8,6 +8,27 @@ import stat
 import sys
 
 ENDPOINT = 'unix:///var/run/docker.sock'
+AUTHORITY_KEY_TARGET = '/run/secrets/deployment_authority'
+
+
+def private_directory(value):
+    path = Path(value)
+    if not path.is_absolute() or path.resolve(strict=True) != path:
+        raise ValueError('update barrier must be an existing canonical absolute path')
+    info = path.stat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError('update barrier must be private and owner-controlled')
+    return path
+
+
+def private_file(value):
+    path = Path(value)
+    if not path.is_absolute() or path.resolve(strict=True) != path:
+        raise ValueError('authority key must be an existing canonical absolute path')
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_nlink != 1:
+        raise ValueError('authority key must be a private owner-controlled regular file')
+    return path, info
 
 
 def socket_info(path):
@@ -26,6 +47,8 @@ def main():
     parser.add_argument('--temp', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--service', default='agent-server')
+    parser.add_argument('--update-barrier', type=Path)
+    parser.add_argument('--authority-key', type=Path)
     parser.add_argument('action', choices=['render', 'run', 'unit', 'attach'])
     parser.add_argument('compose_args', nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -49,13 +72,39 @@ def main():
         if str(info.st_gid) not in [str(group) for group in groups]:
             groups.append(str(info.st_gid))
         volumes = service.setdefault('volumes', [])
-        for target in [str(temp), '/var/run/docker.sock']:
-            if any(isinstance(item, dict) and item.get('target') == target for item in volumes):
-                raise ValueError(f'Mount target already exists: {target}')
-        volumes.extend([
-            {'type': 'bind', 'source': str(socket), 'target': '/var/run/docker.sock', 'bind': {'create_host_path': False}},
-            {'type': 'bind', 'source': str(temp), 'target': str(temp), 'bind': {'create_host_path': False}},
-        ])
+        for target, source in [('/var/run/docker.sock', str(socket)), (str(temp), str(temp))]:
+            existing = [item for item in volumes if isinstance(item, dict) and item.get('target') == target]
+            if existing:
+                if len(existing) != 1 or existing[0].get('type') != 'bind' or existing[0].get('source') != source:
+                    raise ValueError(f'Conflicting mount target: {target}')
+                continue
+            volumes.append({'type': 'bind', 'source': source, 'target': target, 'bind': {'create_host_path': False}})
+        if args.update_barrier:
+            barrier = private_directory(args.update_barrier)
+            for name, entry in stack['services'].items():
+                barrier_environment = entry.setdefault('environment', {})
+                if barrier_environment.get('POSITRONIC_UPDATE_BARRIER_DIR') not in (None, str(barrier)):
+                    raise ValueError(f'Conflicting update barrier in service {name}')
+                barrier_volumes = entry.setdefault('volumes', [])
+                if any(isinstance(item, dict) and item.get('target') == str(barrier) for item in barrier_volumes):
+                    raise ValueError(f'Update barrier mount already exists in service {name}')
+                barrier_environment['POSITRONIC_UPDATE_BARRIER_DIR'] = str(barrier)
+                barrier_volumes.append({'type': 'bind', 'source': str(barrier), 'target': str(barrier),
+                                        'bind': {'create_host_path': False}})
+            stack['x-positronic-update-barrier'] = {'path': str(barrier), 'device': barrier.stat().st_dev,
+                                                    'inode': barrier.stat().st_ino}
+        if args.authority_key:
+            key, key_info = private_file(args.authority_key)
+            authority_environment = service.setdefault('environment', {})
+            if authority_environment.get('POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE') not in (None, AUTHORITY_KEY_TARGET):
+                raise ValueError('Conflicting deployment authority key path')
+            if any(isinstance(item, dict) and item.get('target') == AUTHORITY_KEY_TARGET for item in volumes):
+                raise ValueError('Deployment authority mount already exists')
+            authority_environment['POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE'] = AUTHORITY_KEY_TARGET
+            volumes.append({'type': 'bind', 'source': str(key), 'target': AUTHORITY_KEY_TARGET, 'read_only': True,
+                            'bind': {'create_host_path': False}})
+            stack['x-positronic-deployment-authority'] = {'source': str(key), 'device': key_info.st_dev,
+                                                           'inode': key_info.st_ino}
         if args.output.resolve() == args.compose.resolve():
             raise ValueError('Output must differ from the source deployment')
         stack['x-positronic-docker-socket'] = {'device': info.st_dev, 'inode': info.st_ino}
@@ -75,9 +124,38 @@ def main():
         raise ValueError('Conflicting Docker endpoint or context in rendered service')
     if not any(isinstance(item, dict) and item.get('source') == str(temp) and item.get('target') == str(temp) for item in mounts):
         raise ValueError('Shared temporary path changed; render again')
+    if args.update_barrier:
+        barrier = private_directory(args.update_barrier)
+        identity = stack.get('x-positronic-update-barrier')
+        if identity != {'path': str(barrier), 'device': barrier.stat().st_dev, 'inode': barrier.stat().st_ino}:
+            raise ValueError('Update barrier changed; render again')
+        for service_name, entry in stack['services'].items():
+            if entry.get('environment', {}).get('POSITRONIC_UPDATE_BARRIER_DIR') != str(barrier) or not any(
+                isinstance(item, dict) and item.get('source') == str(barrier) and item.get('target') == str(barrier)
+                for item in entry.get('volumes', [])
+            ):
+                raise ValueError(f'Update barrier binding changed in service {service_name}; render again')
+    elif 'x-positronic-update-barrier' in stack:
+        raise ValueError('Update barrier parameters required to launch this rendered deployment')
+    if args.authority_key:
+        key, key_info = private_file(args.authority_key)
+        identity = stack.get('x-positronic-deployment-authority')
+        if identity != {'source': str(key), 'device': key_info.st_dev, 'inode': key_info.st_ino}:
+            raise ValueError('Deployment authority key changed; render again')
+        if service['environment'].get('POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE') != AUTHORITY_KEY_TARGET or not any(
+            isinstance(item, dict) and item.get('source') == str(key) and item.get('target') == AUTHORITY_KEY_TARGET
+            and item.get('read_only') is True for item in mounts
+        ):
+            raise ValueError('Deployment authority binding changed; render again')
+    elif 'x-positronic-deployment-authority' in stack:
+        raise ValueError('Authority key parameter required to launch this rendered deployment')
     if args.action == 'unit':
         command = [sys.executable, str(Path(__file__).resolve()), '--compose', str(args.compose.resolve()), '--temp', str(temp),
                    '--output', str(args.output.resolve()), '--socket', str(socket), '--service', args.service, 'run']
+        if args.update_barrier:
+            command.extend(['--update-barrier', str(private_directory(args.update_barrier))])
+        if args.authority_key:
+            command.extend(['--authority-key', str(private_file(args.authority_key)[0])])
         quoted = ' '.join(json.dumps(value.replace('%', '%%').replace('$', '$$')) for value in command)
         print('[Unit]\nDescription=Positronic Docker deployment\nAfter=docker.service\n'
               '[Service]\nType=oneshot\nRemainAfterExit=yes\nUMask=0077\n'

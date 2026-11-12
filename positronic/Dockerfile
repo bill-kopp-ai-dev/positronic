@@ -61,6 +61,7 @@ RUN mkdir -p /out/bin /out/runtime /out/build && \
     cp packages/opencode/dist/opencode-linux-x64/bin/opencode /out/bin/opencode && \
     cp /tmp/positronic-mcp-executor /out/bin/positronic-mcp-executor && \
     gcc -std=c11 -O2 -Wall -Wextra -Werror -o /out/bin/positronic-seed positronic/runtime/seed.c -lcrypto && \
+    gcc -std=c11 -O2 -Wall -Wextra -Werror -o /out/bin/positronic-deployment-authority-launch positronic/runtime/deployment-authority-launch.c && \
     cp positronic/runtime/*.ts /out/runtime/ && \
     bun positronic/build/package.ts && \
     bun positronic/build/native-audit.ts && \
@@ -106,7 +107,7 @@ RUN --mount=type=bind,from=build,source=/native-files,target=/native-files,reado
     cp /usr/share/positronic-build/debian-packages.tsv /opt/positronic/build/debian-runtime-packages.tsv && \
     cp /usr/share/positronic-build/debian-indices.sha256 /opt/positronic/build/debian-runtime-indices.sha256 && \
     /opt/positronic/bin/tar --version && ! /usr/bin/tar --version && \
-    ldd /opt/positronic/bin/opencode /opt/positronic/bin/positronic-seed /opt/positronic/bin/tar > /opt/positronic/build/ldd-runtime.txt && \
+    ldd /opt/positronic/bin/opencode /opt/positronic/bin/positronic-seed /opt/positronic/bin/positronic-deployment-authority-launch /opt/positronic/bin/tar > /opt/positronic/build/ldd-runtime.txt && \
     ldd /native-files/* >> /opt/positronic/build/ldd-runtime.txt && \
     sed -i -E 's/0x[[:xdigit:]]+/ASLR/g' /opt/positronic/build/ldd-runtime.txt && \
     ! grep -q 'not found' /opt/positronic/build/ldd-runtime.txt && \

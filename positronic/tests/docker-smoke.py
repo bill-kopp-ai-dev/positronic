@@ -79,8 +79,10 @@ def main():
         assert execute("/opt/positronic/bin/opencode", "--version").stdout.strip() == metadata["version"]
         passed("authenticated Docker healthy, non-TTY server, readonly root and cap-drop ALL")
         assert execute("id", "-u").stdout.strip() == "10001"
+        execute("/opt/positronic/bin/positronic-deployment-authority-launch", "--key", "/run/secrets/server_password", "--", "/bin/sh", "-c",
+                'test "$POSITRONIC_DEPLOYMENT_AUTHORITY_PID" = "$$" && test -n "$POSITRONIC_DEPLOYMENT_AUTHORITY_FD" && test -z "$POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE" && cmp -s "/proc/$$/fd/$POSITRONIC_DEPLOYMENT_AUTHORITY_FD" /run/secrets/server_password')
         execute("/bin/sh", "-c", "test ! -e /var/run/docker.sock && command -v docker && test ! -d /build && test ! -d /opt/positronic/.git")
-        passed("UID 10001, Docker CLI without socket and no source checkout")
+        passed("UID 10001, private FD handoff, Docker CLI without socket and no source checkout")
         installed = json.loads(execute("bun", "-e", '''import {lstatSync,readdirSync} from "node:fs"; const root="/home/positronic/.positronic"; const manifest=await Bun.file("/opt/positronic/assets.json").json(); const installed=manifest.filter(x=>x.target); for(const asset of installed){const file=root+"/"+asset.target; const s=lstatSync(file); if(!s.isFile()||s.uid!==10001||s.gid!==10001||(s.mode&0o777)!==0o600)throw new Error("seed file metadata"); const bytes=await Bun.file(file).arrayBuffer(); if(new Bun.CryptoHasher("sha256").update(bytes).digest("hex")!==asset.sha256)throw new Error("seed content")} if(readdirSync(root+"/journals/global").length)throw new Error("seed must not create journal content"); console.log(JSON.stringify({seedFiles:installed.length,uid:10001,gid:10001,fileMode:"0600",journalEmpty:true}));''').stdout)
         passed("seed manifest content, modes and ownership; empty journal", **installed)
 

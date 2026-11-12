@@ -136,6 +136,16 @@ async function main() {
     : mode === "run"
       ? args.slice(1)
       : command
+  const authorityKey = service ? process.env.POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE : undefined
+  if (authorityKey) {
+    const launcher = join(product, "bin/positronic-deployment-authority-launch")
+    const executable = join(product, "bin/opencode")
+    process.execve(
+      launcher,
+      [launcher, "--key", absolute(authorityKey), "--", executable, ...forwarded],
+      environment,
+    )
+  }
   // exec preserves terminal, signals and exact CLI status; --init reaps children.
   if (!process.execve) throw new Error("Bun execve is unavailable")
   process.execve(join(product, "bin/opencode"), [join(product, "bin/opencode"), ...forwarded], environment)
