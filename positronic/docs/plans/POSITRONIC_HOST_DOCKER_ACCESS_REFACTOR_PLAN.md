@@ -2,7 +2,7 @@
 
 | Campo              | Valor                                                                                                                                                       |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status             | Em execução: P0–P3 em candidata/fixtures, P4 no código, P5 comprovada para o executor instalado, P6.0–P6.7 em fixture e C11 pendente; P7 sem corte |
+| Status             | Em execução: P0–P3 em candidata/fixtures, P4 no código, P5 comprovada para o executor instalado, P6/C11 comprovadas no escopo integrado; corte P7 aplicado localmente, ativação do controller e qualificação final `dirty` pendentes |
 | Data               | 2026-11-09                                                                                                                                                  |
 | Última atualização | 2026-11-11                                                                                                                                                  |
 | Owner e decisor    | Bill Kopp                                                                                                                                                   |
@@ -343,23 +343,27 @@ por comandos Docker privilegiados.
 
 ### P7 — Corte local controlado e observação
 
-- [ ] Quando a execução operacional estiver autorizada, obter baseline atual,
-  backup privado e release/Compose/config anterior; garantir ausência de trabalho
-  ativo ou concluir drain e adquirir lock de ownership.
-- [ ] Instalar candidata explícita pela operação OCI existente, preservando HOME,
+- [x] Com execução operacional autorizada, obter baseline atual,
+  backup privado e release/Compose/config anterior; confirmar que não havia
+  trabalho ativo (nenhum drain era necessário).
+- [ ] Adquirir lock de ownership para a operação autônoma do controller; essa
+  instalação ficou pendente porque a configuração host-owned ainda não existe.
+- [x] Instalar candidata explícita pela operação OCI existente, preservando HOME,
   paths, projetos, Journal opt-in, MCPs, startup policy e credenciais por referência.
-- [ ] Coordenar a troca de dono, ativar caminho direto e reiniciar somente o
+- [x] Coordenar a troca de dono, ativar caminho direto e reiniciar somente o
   necessário. Conservar executor VCS se houver consumidores; não desligar unit
   compartilhada apenas porque seu nome contém Docker/executor.
-- [ ] Confirmar versão, Engine, acesso do shell, saúde, todos os MCPs habilitados,
-  TUI reaberta e ausência de recursos órfãos. Validar stop/start, recriação e
-  correção `dirty` no backend instalado antes de concluir o corte.
-- [ ] Se mudança de boot exigir reboot real, combinar janela com Bill; registrar
-  essa prova separadamente e não alegar que restart a substitui.
-- [ ] Em falha, aplicar rollback da §8 e registrar estado final real.
+- [x] Confirmar versão, Engine, acesso do shell, saúde, todos os MCPs habilitados,
+  TUI reaberta e ausência de recursos órfãos.
+- [ ] Revalidar os casos `dirty` de ponta a ponta no backend instalado.
+- [x] Confirmado que não houve mudança de boot; se uma mudança futura exigir
+  reboot real, combinar janela com Bill e registrar essa prova separadamente.
+- [x] Sem falha pós-corte que exigisse rollback; release e backup anterior
+  verificados e preservados para recuperação.
 
-**Saída:** versão implantada e fluxo real de agente comprovados, sem alteração de
-outros produtos ou perda de estado. Não confundir versão do checkout com instalada.
+**Saída:** acesso Docker direto instalado e saúde do agente/MCP comprovada, sem
+alteração de outros produtos ou perda de estado. A atualização autônoma e a
+qualificação `dirty` seguem pendentes; não confundir versão do checkout com instalada.
 
 ### P8 — Consolidação e retirada do legado Docker
 
@@ -444,7 +448,71 @@ final e seu rollback; desativar ponte não apaga dados/recibos/credenciais.
 
 ## 9. Registro de execução
 
-### P7 — consolidação adicional dos gates, 2026-11-11
+### P7 — corte local controlado e observação, 2026-11-11
+
+Bill autorizou executar P7. O baseline foi capturado antes da troca: serviço
+Compose e executor ativos, Engine `29.9.2`, seis MCPs habilitados e prontos,
+sessões ativas/busy zero, nenhuma entrada V2 pendente e nenhum job
+ativo/incerto. O executor compartilhado atendia VCS/policy/manutenção e foi
+mantido ativo. A release anterior, Compose, deployment/configuração, executor,
+units e drop-ins foram copiados para o backup privado
+`backups/p7-precut-20261111` (14 arquivos); o manifesto `SHA256SUMS` foi
+verificado após o corte, sem copiar valores de secrets.
+
+A candidata limpa foi construída com Bun 1.3.14 pinado. Imagem OCI:
+`sha256:f5206091fa2c6cf5f42fb74e5969af3b0098bb62e168fe411375a7e43f5b3415`,
+versão `0.1.0-dev.a3f7c1e99ea9`; build record SHA-256
+`455f9ca3758cde6a328e5f0681ff5f4115fd48b15e9b8e2023956f73e50a3d02`.
+O smoke da imagem, a fixture contra o digest exato e a suíte de instalação do
+controller passaram. A configuração Compose validada usa backend direto por
+socket Unix somente no agente; reconciler não recebe socket nem backend
+Docker. HOME, projetos, Journal opt-in, referências a credenciais, restart
+policy e serviços foram preservados. O scan Trivy 0.76.1/DB de 2026-11-11
+retornou 119 HIGH e zero CRITICAL; os dois findings Buildx
+`CVE-2026-41567`/`CVE-2026-42306` aceitos por Bill continuam idênticos aos
+binários corrigidos já avaliados. Os outros três CVEs alvo estão ausentes. O
+scan antigo comparável tinha 121 HIGH; detalhes e hashes estão no diretório
+privado `evidence/` do deployment, não em um relatório paralelo.
+
+O Compose efetivo foi substituído atomicamente e validado; somente
+`positronic-docker.service` foi reiniciado. O agente está saudável na imagem
+exata, executa como UID/GID `1000:1000` com grupo Docker `966`, alcança o
+Engine `29.9.2`, Buildx `v0.39.0` e Compose `v5.7.1`. O bootcheck listou os
+seis MCPs prontos; sessão/status respondeu HTTP 200 com zero sessões ativas ou
+ocupadas, entrada V2 pendente zero e recibos sem mudança. A TUI foi aberta pelo
+launcher usual e mostrou a versão nova e seis MCPs; o container temporário da
+verificação foi removido. A unit do executor continuou ativa sem restart e o
+processo executor em uso corresponde ao executável instalado; os caminhos VCS,
+policy e manutenção foram preservados. Não houve mudança de boot nem reboot.
+Rollback não foi necessário.
+
+**Limites ainda abertos:** o instalador P6 exige config host-owned completa,
+ledger, chave pública e inventário restaurável; nenhum desses artefatos estava
+configurado no deployment ativo. Por isso a unit
+`positronic-update-controller.service` não foi instalada nem ativada, e não se
+declara atualização autônoma operacional. A revalidação de ponta a ponta dos
+casos `dirty` sobre o backend recém-instalado também permanece pendente; a
+fixture Docker e as provas anteriores do executor não substituem essa prova.
+O corte de acesso Docker está aplicado e saudável, mas P7 só será encerrada
+após essas duas qualificações. Nenhum outro produto foi alterado.
+
+### P6/C11 — consolidação das evidências, 2026-11-11
+
+As fixtures integradas e a matriz de failpoints registradas em
+[POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md §13](./POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico)
+foram consolidadas contra C11.1–C11.7 e I1–I11. A matriz percorreu 21
+fronteiras em duas passagens; a fixture V2 manteve entrada pendente durante o
+mesmo ciclo, e a recuperação manual restaurou e reconciliou a release anterior.
+Os testes integrados finais afetados passaram: controller/ledger/barreira,
+instalador e fixture de sessão com rollback (40 asserções), além dos testes
+focados do ledger/barreira (29 testes, 230 asserções). C11 fica concluída no
+escopo das integrações e superfícies enumeradas, sem alegar execução autônoma
+em produção. P6 não instala a unit; P7 deve instalá-la e ligar o disparo depois
+que existir configuração host-owned completa e validada.
+
+O build limpo e a revisão de artefatos finais necessários a P6.1 foram feitos
+na preparação P7 abaixo; os limites da configuração operacional permanecem
+explícitos nesta seção.
 
 ### P7 — avaliação técnica dos findings de cliente, 2026-11-11
 
@@ -1176,8 +1244,8 @@ incluindo a confirmação no backend instalado → P8.
 | P3 | Concluída em fixture/candidata | Backend direto, registros v2/locks, namespaces, create incerto, recovery, reconciliação Global/Local e TUI acima. |
 | P4 | Concluída no código, ainda não implantada | Descoberta direta e runners reduzidos; ponte VCS/policy/manutenção preservada; ver registro acima. |
 | P5 | Concluída para o executor host instalado | Conformance Notes/Weather e cadeia passaram em fixture; após substituição do executor, os três casos `dirty` passaram com recibos reais usando o mesmo executável. Mudança posterior de backend exige revalidação em P7. |
-| P6 | Iniciada, incompleta | Ledger isolado e testes; faltam barreira, controlador, bridge, troca, rollback e provas integradas. |
-| P7 | Iniciada, sem corte | Baseline live parcial; prova do backend P5, C11 e disposição dos findings residuais pendentes. Nenhum estado operacional foi alterado. |
+| P6 | Concluída no escopo integrado | C11.1–C11.7 e I1–I11 consolidadas no plano P6; a unit/controller permanece sem instalação até a configuração host-owned de P7. |
+| P7 | Corte local aplicado; qualificação final pendente | Imagem direta instalada e saudável, baseline/backup verificados, seis MCPs prontos e TUI reaberta. A unit do controller não foi instalada por falta de configuração host-owned completa; revalidação final do fluxo `dirty` também pendente. |
 | P8 | Não iniciada | Consolidação continua pendente. |
 
 Verificação documental desta rodada: links locais da nova ADR e deste plano,

@@ -2,9 +2,9 @@
 
 | Campo              | Valor                                                                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status | P6.0–P6.7 concluídos no escopo das provas; aceite global P6/C11 permanece em avaliação |
+| Status | P6.0–P6.7 e C11 concluídos no escopo integrado documentado; instalação/ativação da unit pertence à P7 |
 | Data               | 2026-11-11                                                                                                                                                             |
-| Última atualização | 2026-11-11 — P6.0–P6.7 comprovados nas fixtures registradas; consolidação C11 pendente |
+| Última atualização | 2026-11-11 — consolidação C11 concluída; ver registro final em §13 |
 | Owner e decisor    | Bill Kopp                                                                                                                                                              |
 | Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                            |
 | Plano pai          | [POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) §5 "P6", §7 C11, §8                                       |
@@ -621,20 +621,24 @@ Enquanto C11 não tiver evidência integrada, **P6 permanece incompleta** e
 registrada como tal no plano pai. Ledger, controller e barreira isolados não
 substituem essa prova.
 
-### 8.1. Pendências para encerrar P6
+### 8.1. Consolidação de encerramento P6
 
-1. Consolidar as evidências de §13 por C11.1–C11.7 e I1–I11, identificando
-   explicitamente qualquer caso sem prova aplicável à revisão final. Avaliar
-   os resultados da matriz de 21 fronteiras como duas passagens, não como uma
-   execução única verde.
-2. Avaliar o impacto das alterações de P6.6 e P6.7 sobre os artefatos e as
-   provas anteriores. O build limpo `786173f34018` as precede, e o bundle P6.7
-   foi compilado mas não qualificado como release; gerar e verificar os
-   artefatos finais e repetir somente os checks invalidados, se necessários
-   para comprovar o critério. Não atribuir a eles a identidade do build antigo.
-3. Registrar comandos, identidades, resultados e limites no plano pai; marcar
-   C11/P6 concluídos apenas quando os critérios acima estiverem demonstrados.
-   Instalação da unit e corte do deployment real permanecem na P7.
+As evidências finais de §13 foram consolidadas contra C11.1–C11.7 e I1–I11.
+A matriz de 21 fronteiras foi executada em duas passagens; a fixture integrada
+final cobriu concorrência, alvo executor, entrada V2 pendente no mesmo ciclo,
+troca, health failure e rollback. Recuperação manual e reconciliação foram
+ensaiadas separadamente. Os artefatos finais necessários às provas P6 foram
+construídos/verificados; builds anteriores são mantidos como histórico, sem
+serem atribuídos à revisão final. A fixture final de sessão/rollback passou
+(1 teste, 40 asserções), os testes focados do controller/ledger/barreira
+passaram (29 testes, 230 asserções), e a suíte de instalação do controller
+passou (1 teste). O registro pai aponta resultados e limites.
+
+**P6/C11 concluída no escopo integrado das superfícies enumeradas.** Isso
+qualifica o mecanismo e as provas, não declara atualização autônoma ativa no
+deployment real. P6 entrega unit/helper versionada e verificada sem instalação;
+instalação/ativação segue explicitamente na P7 após configuração host-owned
+completa e validada.
 
 ## 9. Recuperação manual e rollback
 
@@ -1100,7 +1104,7 @@ instalação, corte ou promoção do deployment efetivo foi feita.
   Os `requestId` são distintos, o segundo é recusado com `deployment-conflict` e
   os pedidos concorrentes não viram entradas duráveis; o pedido ativo original
   não perde a exclusão (40 → 45 asserções).
-- **A — matriz de failpoints por transição: parcialmente coberto.** O
+- **A — matriz de failpoints por transição: resultado histórico, superado pelo fechamento de 2026-11-11.** O
   failpoint deixou de ser um retorno e passou a ser uma queda real: a classe
   `UpdateController.Failpoint` é lançada, `Controller.run()` devolve o estado
   durável e `UpdateControllerRunner.serve()` não avança além da fronteira, de
@@ -1108,13 +1112,14 @@ instalação, corte ou promoção do deployment efetivo foi feita.
   `POSITRONIC_UPDATE_FAILPOINT_REQUEST` passou a ser opcional, porque o ID do
   pedido só é conhecido depois do `submit`. O script
   `positronic/scripts/positronic-p6-failpoint-matrix.sh` percorre 21 fronteiras
-  no ciclo integrado, mas a matriz ainda não está verde de ponta a ponta: a
-  fronteira `after-transition-drained` falhou na última execução e as demais
-  não foram reexecutadas com a instrumentação removida.
-- **C — entrada V2 pendente no mesmo ciclo do corte: continua aberto.** A prova
-  V2 permanece isolada em `packages/opencode/test/update-admission-session.test.ts`;
-  a entrada pendente no instante do corte, bloqueada pela barreira e promovida
-  depois da liberação, ainda não foi provada dentro do ciclo integrado.
+  no ciclo integrado. A última execução daquele registro falhou em
+  `after-transition-drained`; a matriz foi então repetida em duas passagens sem
+  instrumentação de depuração e concluiu as 21 fronteiras, conforme o registro
+  final deste §13.
+- **C — entrada V2 pendente no mesmo ciclo do corte: resultado histórico,
+  superado pelo fechamento de 2026-11-11.** A prova final manteve a entrada
+  pendente durante o mesmo ciclo integrado, bloqueada pela barreira e promovida
+  após sua liberação; a evidência está no registro final deste §13.
 
 Dois defeitos reais de produção foram descobertos e corrigidos pela fixture:
 
@@ -1401,3 +1406,25 @@ pendentes. Nenhum serviço ou arquivo do deployment efetivo foi alterado.
 **Registro adicional — 2026-11-10:** A fixture integrada com Engine e systemd temporário agora submete pedido assinado, instala a barreira, troca o Compose, detecta candidata sem health e restaura snapshot, unit, settings e imagem anterior, verificando health e status `rolled-back`. A primeira execução identificou que `starting` era confundido com candidata não saudável e levava à recuperação manual; o observer agora aguarda health até 120 s, recusando imediatamente serviço parado, sem healthcheck ou `unhealthy`. A fixture passou (1 teste/7 asserções); fixture de systemd versionada temporária passou incluindo `systemd-analyze --user verify` (3 testes/9 asserções); captura/retention da release ativa passou com Engine real (1 teste/3 asserções). Isso fecha a prova de rollback do driver, mas ainda não compõe a chamada de uma sessão OpenCode real dentro da mesma fixture nem comprova inventário/config do deployment completo; P6.0–P6.3 seguem parciais e nenhuma unit permanente foi instalada.
 
 **Registro adicional — 2026-11-10:** A fixture foi elevada ao caminho de runtime: `RuntimeAccess.deploymentSubmit` envia a chamada durável pelo socket do executor; o executor acorda com `systemctl --user start --no-block` um controller em processo systemd separado, carregado pelo novo `UpdateHostRuntime`; a fixture retém o lease solicitante, comprova que Compose ainda aponta para a versão anterior, libera o lease e observa a troca/health failure/rollback pelo ledger e status da mesma sessão. Agent e executor estão enumerados no Compose fixture e validam o mesmo bind mount absoluto. A versão controller e a unit alvo temporárias passaram `systemd-analyze --user verify`; o teste integrado passou (1 teste/10 asserções), assim como os testes reais V2 de entrada pendente/restart (3 testes/12 asserções), cross namespace host/container (1 teste/4 asserções), controller/barreira/Engine/systemd (14 testes/71 asserções) e autorização/session runtime OpenCode (10 testes/34 asserções). Typechecks MCP Docker/OpenCode e `verify`/`check:arch` passaram. Build de trabalho isolado em `/tmp/positronic-p6-20261110-final`: tag `positronic:dev-7562926f7850-dirty-6fcaa8d5cef0`, image ID `sha256:c266bfeb3e27f545437fac3904905a04f7f64e1c1e5c1f312fac6c2b2304ab8a`, build record `sha256:58d52ec6928b5c31d2e1d305facd87f0b991351746d3cc8095e9ba655c82947e`, source tree `6fcaa8d5cef0f929f572c64d43613cabaa9b7104599316043cfaf41f0a9be02c`; `verifiedCandidate` e os rótulos OCI concordaram. O build é explicitamente `--allow-dirty`; somente esta atualização documental ocorreu após sua captura, portanto não é candidata limpa aceita. P6.0, P6.2 e P6.3 fechados para as superfícies enumeradas; a resolução/restauração da versão anterior de P6.1 está comprovada, mas P6.1 permanece parcial até build limpo e captura automática da configuração efetiva. A fixture usa ator de runtime com registro de chamada fornecido pelo teste, não uma linha da Session SQLite real; C11/P6.6 permanece aberto. Nenhuma unit permanente ou deployment real foi alterado.
+
+**Fechamento C11/P6 — consolidação final, 2026-11-11:** este registro supersede
+os estados provisórios acima para a rodada final. A fixture
+`packages/opencode/test/host-deployment-session-rollback.test.ts` executa a
+sessão/runner com banco SQLite real, submete a chamada de deployment durável,
+observa o controller separado, a barreira, a troca e o rollback; passou com
+Engine e units systemd temporárias (1 teste, 40 asserções). A bateria de
+failpoints percorreu as 21 fronteiras em duas passagens; a entrada V2
+permaneceu pendente dentro do mesmo ciclo e só foi promovida após a barreira
+abrir. Recuperação manual e reconciliação da release anterior passaram na
+fixture (1 teste, 48 asserções). Testes focados do controller/ledger/barreira
+passaram (29 testes, 230 asserções), a instalação em fixture passou (1 teste),
+e o pacote `packages/opencode` passou no cenário de rollback integrado
+(40 asserções). Essas evidências fecham C11.1–C11.7 e I1–I11 para as
+superfícies listadas, não para configuração não enumerada.
+
+A identidade limpa do build final usado na rodada P7 está registrada no plano
+pai; builds históricos acima não devem ser confundidos com ela. A unit/helper
+continua entregue e verificada, mas a instalação real é P7. No deployment
+ativo não havia config host-owned, ledger/chave pública e inventário completo
+para o controller; assim nenhuma ativação autônoma é alegada. Nenhuma alteração
+de P6 instalou unit ou migrou HOME.
