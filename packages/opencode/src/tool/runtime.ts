@@ -119,6 +119,7 @@ function define<S extends Schema.Decoder<object>>(name: RuntimeContracts.Name, p
 }
 export const RuntimeCapabilitiesTool = define("runtime_capabilities", RuntimeContracts.inputs.runtime_capabilities)
 export const VcsStatusTool = define("vcs_status", RuntimeContracts.inputs.vcs_status)
+export const VcsPreflightTool = define("vcs_preflight", RuntimeContracts.inputs.vcs_preflight)
 export const VcsPublishTool = define("vcs_publish", RuntimeContracts.inputs.vcs_publish)
 export const VcsOperationTool = define("vcs_operation", RuntimeContracts.inputs.vcs_operation)
 export const ImageScanTool = define("image_scan", RuntimeContracts.inputs.image_scan)

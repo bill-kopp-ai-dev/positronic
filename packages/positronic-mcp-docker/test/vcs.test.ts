@@ -677,7 +677,12 @@ test("missing project hook has a durable checks diagnosis and exact retries neve
   const input = { ...f.input, targetOid: await git(f.source, "rev-parse", "HEAD") }
   await expect(f.publisher.dryRun(input)).rejects.toMatchObject({
     code: "checks-failed",
-    diagnostic: { reason: "hook-missing", stage: "checks", expectedPath: ".githooks/pre-push" },
+    diagnostic: {
+      reason: "hook-missing",
+      stage: "checks",
+      expectedPath: ".githooks/pre-push",
+      requirement: { kind: "hook", id: "pre-push-hook", cause: "missing" },
+    },
   })
   const id = createHash("sha256")
     .update(JSON.stringify([input.project, input.repository, input.sessionID, input.requestId]))
@@ -693,6 +698,66 @@ test("missing project hook has a durable checks diagnosis and exact retries neve
     await expect(reopened.submit(input)).rejects.toMatchObject({ code: "request-conflict" })
     expect(await git(f.remote, "rev-parse", "main")).toBe(f.base)
   })().finally(() => reopened.close())
+})
+
+test("dry-run reports the exact host dependency that is unavailable", async () => {
+  await using f = await fixture()
+  await f.publisher.close()
+  const base = f.policy.repositories[0]
+  if (base.checks.type !== "hook") throw new Error("expected hook grant")
+  const publisher = await Vcs.Publisher.open({
+    ...f.policy,
+    repositories: [{ ...base, checks: { ...base.checks, dependencies: ["node_modules"] } }],
+  }, f.home)
+  await (async () => {
+    await expect(publisher.dryRun({ ...f.input, requestId: "missing-dependency-diagnostic" })).rejects.toMatchObject({
+      code: "checks-failed",
+      diagnostic: {
+        reason: "dependency-unavailable",
+        expectedPath: "node_modules",
+        requirement: { kind: "dependency-directory", id: "node_modules", cause: "missing" },
+      },
+    })
+  })().finally(() => publisher.close())
+})
+
+test("preflight reports a missing target hook and host dependency together without admitting a job", async () => {
+  await using f = await fixture()
+  await f.publisher.close()
+  await git(f.source, "rm", ".githooks/pre-push")
+  await git(f.source, "commit", "-qm", "remove hook")
+  const base = f.policy.repositories[0]
+  if (base.checks.type !== "hook") throw new Error("expected hook grant")
+  const policy = {
+    ...f.policy,
+    repositories: [{ ...base, checks: { ...base.checks, dependencies: ["node_modules"] } }],
+  }
+  const publisher = await Vcs.Publisher.open(policy, f.home)
+  await (async () => {
+    const result = await publisher.preflight({
+      version: 1,
+      project: "fixture",
+      repository: "fixture",
+      ref: "refs/heads/main",
+      targetOid: await git(f.source, "rev-parse", "HEAD"),
+      expectedRemoteOid: f.base,
+    })
+    expect(result).toMatchObject({
+      mode: "requirements-only",
+      remoteHealth: "not-probed",
+      executesChecks: false,
+      reservesRef: false,
+      effectiveChecks: { type: "hook", profile: "host-configured", origin: "repository" },
+      requirementsState: "blocked",
+      counts: { blocked: 2 },
+    })
+    expect(result.requirements).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "hook", state: "blocked", cause: "missing", path: ".githooks/pre-push" }),
+      expect.objectContaining({ id: "node_modules", state: "blocked", cause: "missing" }),
+    ]))
+    expect((await readdir(f.policy.stateDirectory)).filter((name) => /^[a-f0-9]{64}$/.test(name))).toEqual([])
+    expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
+  })().finally(() => publisher.close())
 })
 
 test("policy backend selects only host-provisioned VCS profiles without changing refs or credentials", async () => {

@@ -137,6 +137,7 @@ export const layer = Layer.effectDiscard(
         runtime_policy_operation: define("runtime_policy_operation", RuntimeContracts.inputs.runtime_policy_operation),
         runtime_capabilities: define("runtime_capabilities", RuntimeContracts.inputs.runtime_capabilities),
         vcs_status: define("vcs_status", RuntimeContracts.inputs.vcs_status),
+        vcs_preflight: define("vcs_preflight", RuntimeContracts.inputs.vcs_preflight),
         vcs_publish: define("vcs_publish", RuntimeContracts.inputs.vcs_publish),
         vcs_operation: define("vcs_operation", RuntimeContracts.inputs.vcs_operation),
         image_scan: define("image_scan", RuntimeContracts.inputs.image_scan),

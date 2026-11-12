@@ -8,7 +8,7 @@ import { Project } from "@/project/project"
 import { Permission } from "@/permission"
 import { Tool } from "@/tool/tool"
 import { Truncate } from "@/tool/truncate"
-import { VcsPublishTool, RuntimePolicyUpdateTool } from "@/tool/runtime"
+import { VcsPreflightTool, VcsPublishTool, RuntimePolicyUpdateTool } from "@/tool/runtime"
 import { RuntimeAccess } from "@/positronic/runtime/access"
 import { RuntimeContracts } from "@/positronic/runtime/contracts"
 import { testEffect } from "./lib/effect"
@@ -31,7 +31,7 @@ const it = testEffect(
       get: () => Effect.succeed({ id: sessionID, directory: "/fixture" } as Session.Info),
       messages: () =>
         Effect.sync(() => {
-          expect(admission.recorded).toBe(true)
+          expect(admission.recorded || selected.name === "vcs_preflight").toBe(true)
           return [
             {
               info: { id: messageID },
@@ -54,8 +54,36 @@ const it = testEffect(
     Layer.mock(Permission.Service, {}),
     Layer.mock(Truncate.Service, { output: (content) => Effect.succeed({ content, truncated: false }) }),
     Layer.mock(RuntimeAccess.Service, {
-      execute: (_name, _input, actor) =>
+      execute: (name, _input, actor) =>
         Effect.sync(() => {
+          if (name === "vcs_preflight")
+            return {
+              version: 1 as const,
+              selection: { version: 1 as const, project: input.project, repository: input.repository, ref: input.ref },
+              targetOid: input.targetOid,
+              expectedRemoteOid: input.expectedRemoteOid,
+              observedAt: "2026-11-12T00:00:00Z",
+              mode: "requirements-only" as const,
+              executesChecks: false as const,
+              remoteHealth: "not-probed" as const,
+              reservesRef: false as const,
+              effectiveChecks: {
+                type: "none" as const,
+                profile: "none",
+                origin: "fixture",
+                fingerprint: "a".repeat(64),
+              },
+              requirements: [],
+              environment: {
+                network: "disabled" as const,
+                path: "/tools:/usr/bin" as const,
+                dependencies: "read-only" as const,
+              },
+              requirementsState: "ready" as const,
+              counts: { ready: 0, blocked: 0, unknown: 0 },
+              truncated: false,
+              nextSteps: [],
+            }
           expect(admission.recorded).toBe(true)
           expect(actor.calls?.[0].input).toEqual(selected.input)
           expect(actor.calls?.[0].name).toBe(selected.name)
@@ -71,6 +99,29 @@ const it = testEffect(
         }),
     }),
   ),
+)
+it.effect("legacy preflight dispatches a read without durable admission", () =>
+  Effect.gen(function* () {
+    selected.name = "vcs_preflight"
+    selected.input = input
+    admission.recorded = false
+    const definition = yield* Tool.init(yield* VcsPreflightTool)
+    const result = yield* definition.execute(input, {
+      sessionID,
+      messageID,
+      callID,
+      agent: "build",
+      abort: new AbortController().signal,
+      messages: [],
+      ask: () => Effect.void,
+      metadata: () =>
+        Effect.sync(() => {
+          admission.recorded = true
+        }),
+    })
+    expect(admission.recorded).toBe(false)
+    expect(JSON.parse(result.output)).toMatchObject({ mode: "requirements-only", executesChecks: false })
+  }),
 )
 it.effect("legacy execution admits metadata/args before the stream's tool-call event or any bridge dispatch", () =>
   Effect.gen(function* () {

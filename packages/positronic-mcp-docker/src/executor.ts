@@ -269,6 +269,7 @@ export async function startExecutor(options: {
           if (!vcs) throw new Vcs.VcsError("vcs-unavailable")
           if (operation === "vcs-capabilities" && args.length === 0) return vcs.capabilities()
           if (args.length !== 1) throw new Vcs.VcsError("invalid-request")
+          if (operation === "vcs-preflight") return vcs.preflight(args[0])
           if (operation === "vcs-publish") return vcs.submit(args[0])
           if (operation === "vcs-dry-run") return vcs.dryRun(args[0])
           if (operation === "vcs-observe") return vcs.observe(args[0])

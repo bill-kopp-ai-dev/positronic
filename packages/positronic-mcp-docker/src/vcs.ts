@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto"
 import { spawn } from "node:child_process"
 import { constants } from "node:fs"
-import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm } from "node:fs/promises"
+import { link, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm } from "node:fs/promises"
 import { dirname, isAbsolute, join, relative } from "node:path"
+import { tmpdir } from "node:os"
 import { Schema } from "effect"
 import { Paths } from "@positronic/projects"
 import { ProjectRegistry } from "./project-registry"
@@ -98,6 +99,10 @@ export async function loadPolicy(
   const staticRepositories = input.repositories.map((repo) => {
     const selected = resolveAuthentication(repo.authentication, repo.remote, profiles)
     if (!selected) throw new VcsError("policy-denied")
+    const checks = repo.checks ?? defaults?.checks
+    const checksProfile = Object.entries(input.checkProfiles ?? {}).find(
+      ([, profile]) => JSON.stringify(profile) === JSON.stringify(checks),
+    )?.[0]
     return decode(VcsSchema.Repository, {
       checks: defaults?.checks,
       timeoutMs: defaults?.timeoutMs,
@@ -106,6 +111,8 @@ export async function loadPolicy(
       maxCommits: defaults?.maxCommits,
       ...repo,
       ...selected,
+      ...(checksProfile ? { checksProfile } : {}),
+      checksOrigin: repo.checks ? "repository" : "registered-default",
     })
   })
   const dynamic = defaults
@@ -207,6 +214,8 @@ export async function loadPolicy(
               objectFormat,
               ...selected,
               checks,
+              checksProfile: profile ?? "host-configured",
+              checksOrigin: profile ? "project-override" : "registered-default",
               timeoutMs: overrides?.timeoutMs ?? defaults.timeoutMs,
               maxBytes: overrides?.maxBytes ?? defaults.maxBytes,
               maxFiles: overrides?.maxFiles ?? defaults.maxFiles,
@@ -336,7 +345,7 @@ export class Publisher {
     await this.current()
     return {
       version: 1,
-      operations: ["status", "publish", "dry-run"],
+      operations: ["status", "publish", "dry-run", "preflight"],
       maxActive: 1,
       repositories: this.policy.repositories.map((repo) => ({
         project: repo.project,
@@ -365,6 +374,126 @@ export class Publisher {
     if (!grant) throw new VcsError("unknown-repository")
     if (!validRef(input.ref) || !grant.refs.includes(input.ref)) throw new VcsError("policy-denied")
     return grant
+  }
+
+  async preflight(raw: unknown) {
+    const input = decode(VcsSchema.Preflight, raw)
+    await this.current()
+    const grant = this.grant(input)
+    const expectedLength = grant.objectFormat === "sha1" ? 40 : 64
+    if ([input.targetOid, input.expectedRemoteOid].some((oid) => oid.length !== expectedLength || /^0+$/.test(oid)))
+      throw new VcsError("invalid-request")
+    const requirements: typeof VcsSchema.Requirement.Type[] = []
+    let truncated = false
+    const deadline = Date.now() + 5_000
+    const remainingMs = () => Math.max(1, deadline - Date.now())
+    const profile = grant.checks
+    const push = (requirement: typeof VcsSchema.Requirement.Type) => {
+      if (requirements.length < 64) requirements.push(requirement)
+      else truncated = true
+    }
+    const gitConfiguration = async () => {
+      const result = await run(
+        ["/usr/bin/git", "config", "--file", join(grant.hostRoot, ".git/config"), "--no-includes", "--get-regexp", "^(core\\.hooks[Pp]ath|include.*\\.path)$"],
+        grant.hostRoot,
+        { ...grant, timeoutMs: Math.min(grant.timeoutMs, 5_000) },
+      ).catch(() => undefined)
+      const hook = await lstat(join(grant.hostRoot, ".git/hooks/pre-push")).catch(() => undefined)
+      if (!result || (result.code !== 1 && result.code !== 0))
+        push({ id: "git-hook-configuration", kind: "git-config", location: "host", state: "unknown" })
+      else if (result.code === 0 || hook)
+        push({ id: "git-hook-configuration", kind: "git-config", location: "host", state: "blocked" })
+      else push({ id: "git-hook-configuration", kind: "git-config", location: "host", state: "ready" })
+    }
+    if (profile.type === "none") {
+      await gitConfiguration()
+    } else {
+      const directory = await mkdtemp(join(tmpdir(), "positronic-vcs-preflight-"))
+      try {
+        const source = join(directory, "source.git")
+        const boundedGrant = {
+          ...grant,
+          timeoutMs: Math.min(grant.timeoutMs, remainingMs()),
+          maxBytes: Math.min(grant.maxBytes, 32 * 1024 * 1024),
+          maxFiles: Math.min(grant.maxFiles, 2_048),
+        }
+        await command(["/usr/bin/git", "init", "--bare", `--object-format=${grant.objectFormat}`, "--template=", source], directory, boundedGrant)
+        await copyObjects(join(grant.hostRoot, ".git", "objects"), join(source, "objects"), boundedGrant, deadline)
+        const commit = await run(
+          ["/usr/bin/git", "--git-dir=" + source, "cat-file", "-e", `${input.targetOid}^{commit}`],
+          directory,
+          { ...boundedGrant, timeoutMs: Math.min(grant.timeoutMs, remainingMs()) },
+        )
+        if (commit.code !== 0 || commit.timedOut || commit.overflow) {
+          push({ id: "target-commit", kind: "hook", location: "target-commit", state: "unknown", cause: "unclassified", path: profile.hook })
+        } else {
+          const entry = await run(["/usr/bin/git", "--git-dir=" + source, "ls-tree", "-z", input.targetOid, "--", profile.hook], directory, { ...boundedGrant, timeoutMs: Math.min(grant.timeoutMs, remainingMs()) })
+          if (entry.code !== 0 || entry.timedOut || entry.overflow) {
+            push({ id: "hook", kind: "hook", location: "target-commit", state: "unknown", cause: "unclassified", path: profile.hook })
+          } else {
+            const text = entry.out.toString("utf8").replace(/\0$/, "")
+            const match = /^([0-7]{6}) ([^\t ]+) ([a-f0-9]+)\t(.+)$/.exec(text)
+            const cause = hookRequirementCause(match?.[1], match?.[2])
+            push({
+              id: "hook",
+              kind: "hook",
+              location: "target-commit",
+              state: cause ? "blocked" : "ready",
+              ...(cause ? { cause } : {}),
+              path: profile.hook,
+            })
+          }
+        }
+      } catch {
+        push({ id: "target-commit", kind: "hook", location: "target-commit", state: "unknown", cause: "unclassified", path: profile.hook })
+      } finally {
+        await rm(directory, { recursive: true, force: true })
+      }
+      for (const path of profile.dependencies) {
+        const handle = await openDependency(grant, path).catch((cause) => {
+          const diagnostic = cause instanceof VcsError ? cause.diagnostic : undefined
+          push({ id: path, kind: "dependency-directory", location: "host", state: "blocked", cause: diagnostic?.requirement?.cause ?? "unclassified", path })
+          return undefined
+        })
+        if (!handle) continue
+        await handle.close()
+        push({ id: path, kind: "dependency-directory", location: "host", state: "ready", path })
+      }
+      const executable = await probeExecutable(profile.bun)
+      push({ id: "bun", kind: "runtime", location: "host", state: executable.state, ...(executable.cause ? { cause: executable.cause } : {}) })
+      const sandbox = await probeExecutable("/usr/bin/bwrap")
+      push({ id: "bwrap", kind: "sandbox", location: "host", state: sandbox.state, ...(sandbox.cause ? { cause: sandbox.cause } : {}) })
+    }
+    const gitRuntime = await probeExecutable("/usr/bin/git")
+    push({ id: "git", kind: "runtime", location: "host", state: gitRuntime.state, ...(gitRuntime.cause ? { cause: gitRuntime.cause } : {}) })
+    const counts = {
+      ready: requirements.filter((item) => item.state === "ready").length,
+      blocked: requirements.filter((item) => item.state === "blocked").length,
+      unknown: requirements.filter((item) => item.state === "unknown").length,
+    }
+    const requirementsState = counts.blocked ? "blocked" : counts.unknown || truncated ? "unknown" : "ready"
+    const nextSteps = requirements.flatMap((item) => item.state !== "blocked" ? [] : item.kind === "hook" ? ["add-required-hook"] : item.kind === "dependency-directory" ? ["provision-host-dependency"] : item.kind === "runtime" || item.kind === "sandbox" ? ["repair-host-runtime"] : ["review-hook-config"])
+    const checksProjection = profile.type === "hook"
+      ? { type: profile.type, hook: profile.hook, dependencies: profile.dependencies }
+      : { type: profile.type }
+    return {
+      version: 1,
+      selection: { version: 1, project: input.project, repository: input.repository, ref: input.ref },
+      targetOid: input.targetOid,
+      expectedRemoteOid: input.expectedRemoteOid,
+      observedAt: new Date().toISOString(),
+      mode: "requirements-only",
+      remoteHealth: "not-probed",
+      executesChecks: false,
+      reservesRef: false,
+      effectiveChecks: { type: profile.type, profile: grant.checksProfile ?? (profile.type === "none" ? "none" : "host-configured"), origin: grant.checksOrigin ?? "repository", fingerprint: digest(JSON.stringify(checksProjection)) },
+      requirements,
+      environment: { network: "disabled", path: "/tools:/usr/bin", dependencies: "read-only" },
+      requirementsState,
+      counts,
+      truncated,
+      nextSteps: [...new Set(nextSteps)].slice(0, 5),
+    }
   }
 
   async submit(raw: unknown) {
@@ -787,30 +916,43 @@ export class Publisher {
           reason: cause.code === "ENOENT" ? "hook-missing" : "hook-invalid",
           stage: "checks",
           expectedPath: profile.hook,
+          requirement: { kind: "hook", id: "pre-push-hook", cause: requirementCause(cause) },
         })
       })
-      if (!info.isFile() || !(info.mode & 0o111) || (await realpath(hook)) !== hook)
-        throw new VcsError("checks-failed", { reason: "hook-invalid", stage: "checks", expectedPath: profile.hook })
+      const cause = hookRequirementCause(
+        info.isSymbolicLink() ? "120000" : info.isFile() ? (info.mode & 0o111 ? "100755" : "100644") : "other",
+        info.isFile() ? "blob" : "other",
+      ) ?? ((await realpath(hook)) === hook ? undefined : "path-mismatch")
+      if (cause)
+        throw new VcsError("checks-failed", {
+          reason: "hook-invalid", stage: "checks", expectedPath: profile.hook,
+          requirement: { kind: "hook", id: "pre-push-hook", cause },
+        })
       const hookSha256 = digest(await readFile(hook))
       const dependencies: Awaited<ReturnType<typeof open>>[] = []
       await (async () => {
         for (const path of profile.dependencies) {
-          const actual = join(grant.hostRoot, path)
-          const handle = await open(actual, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
-          dependencies.push(handle)
-          if ((await realpath(`/proc/self/fd/${handle.fd}`)) !== actual) throw new VcsError("checks-failed")
+          dependencies.push(await openDependency(grant, path))
         }
-      })().catch(async () => {
+      })().catch(async (cause) => {
         await Promise.all(dependencies.map((handle) => handle.close()))
-        throw new VcsError("checks-failed", { reason: "dependency-unavailable", stage: "checks" })
+        throw cause instanceof VcsError ? cause : new VcsError("checks-failed", { reason: "dependency-unavailable", stage: "checks" })
       })
-      const bun = await open(profile.bun, constants.O_RDONLY | constants.O_NOFOLLOW).catch(async () => {
+      const bun = await open(profile.bun, constants.O_RDONLY | constants.O_NOFOLLOW).catch(async (cause: NodeJS.ErrnoException) => {
         await Promise.all(dependencies.map((handle) => handle.close()))
-        throw new VcsError("checks-failed", { reason: "executable-unavailable", stage: "checks" })
+        throw new VcsError("checks-failed", {
+          reason: "executable-unavailable", stage: "checks",
+          requirement: { kind: "runtime", id: "bun", cause: requirementCause(cause) },
+        })
       })
-      if (!(await bun.stat()).isFile() || (await realpath(`/proc/self/fd/${bun.fd}`)) !== profile.bun) {
+      const bunInfo = await bun.stat()
+      const bunCause = !bunInfo.isFile() ? "not-regular-file" : !(bunInfo.mode & 0o111) ? "not-executable" : (await realpath(`/proc/self/fd/${bun.fd}`)) !== profile.bun ? "path-mismatch" : undefined
+      if (bunCause) {
         await Promise.all([...dependencies, bun].map((handle) => handle.close()))
-        throw new VcsError("checks-failed", { reason: "executable-unavailable", stage: "checks" })
+        throw new VcsError("checks-failed", {
+          reason: "executable-unavailable", stage: "checks",
+          requirement: { kind: "runtime", id: "bun", cause: bunCause },
+        })
       }
       const result = await run(
         [
@@ -1106,6 +1248,54 @@ export async function validateChecks(grant: Grant, directory: string) {
   }
 }
 
+function requirementCause(cause: NodeJS.ErrnoException): typeof Diagnostics.RequirementCause.Type {
+  return cause.code === "ENOENT" ? "missing"
+    : cause.code === "EACCES" || cause.code === "EPERM" ? "permission-denied"
+      : cause.code === "ENOTDIR" ? "not-directory"
+        : cause.code === "ELOOP" ? "symlink-rejected"
+          : "unclassified"
+}
+
+function hookRequirementCause(mode?: string, type?: string): typeof Diagnostics.RequirementCause.Type | undefined {
+  if (!mode) return "missing"
+  if (mode === "120000") return "symlink-rejected"
+  if (type !== "blob" || !["100644", "100755"].includes(mode)) return "not-regular-file"
+  if (mode !== "100755") return "not-executable"
+}
+
+async function openDependency(grant: Grant, path: string) {
+  const actual = join(grant.hostRoot, path)
+  const handle = await open(actual, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW).catch((cause: NodeJS.ErrnoException) => {
+    throw new VcsError("checks-failed", {
+      reason: "dependency-unavailable",
+      stage: "checks",
+      expectedPath: path,
+      requirement: { kind: "dependency-directory", id: path, cause: requirementCause(cause) },
+    })
+  })
+  if ((await realpath(`/proc/self/fd/${handle.fd}`).catch(() => undefined)) !== actual) {
+    await handle.close()
+    throw new VcsError("checks-failed", {
+      reason: "dependency-unavailable",
+      stage: "checks",
+      expectedPath: path,
+      requirement: { kind: "dependency-directory", id: path, cause: "path-mismatch" },
+    })
+  }
+  return handle
+}
+
+async function probeExecutable(path: string) {
+  const info = await lstat(path).catch((cause: NodeJS.ErrnoException) => ({ cause }))
+  if ("cause" in info) return { state: "blocked" as const, cause: requirementCause(info.cause) }
+  if (!info.isFile()) return { state: "blocked" as const, cause: "not-regular-file" as const }
+  if (!(info.mode & 0o111)) return { state: "blocked" as const, cause: "not-executable" as const }
+  const resolved = await realpath(path).catch(() => undefined)
+  return resolved === path
+    ? { state: "ready" as const }
+    : { state: "blocked" as const, cause: "path-mismatch" as const }
+}
+
 function validRelative(path: string) {
   return !isAbsolute(path) && !path.split("/").some((part) => part === ".." || part === "" || part === ".")
 }
@@ -1171,15 +1361,17 @@ export function validatePolicy(policy: Policy, agentRoots: readonly string[]) {
       throw new VcsError("policy-denied")
   }
 }
-async function copyObjects(source: string, destination: string, grant: Grant) {
+async function copyObjects(source: string, destination: string, grant: Grant, deadline = Number.MAX_SAFE_INTEGER) {
   const total = { bytes: 0, files: 0 }
   for (const entry of await readdir(source, { withFileTypes: true })) {
+    if (Date.now() >= deadline) throw new VcsError("timeout")
     if (entry.name === "info") continue
     if (!entry.isDirectory() || !/^(?:[a-f0-9]{2}|pack)$/.test(entry.name)) throw new VcsError("source-invalid")
     const parent = join(source, entry.name)
     if ((await realpath(parent)) !== parent) throw new VcsError("source-invalid")
     await mkdir(join(destination, entry.name), { recursive: true, mode: 0o700 })
     for (const file of await readdir(parent, { withFileTypes: true })) {
+      if (Date.now() >= deadline) throw new VcsError("timeout")
       if (!file.isFile()) throw new VcsError("source-invalid")
       if (
         entry.name === "pack" &&

@@ -455,6 +455,25 @@ o resultado, mudança de payload ou tipo da operação
 conflita, e reconciliação de dry-run é recusada. Recibos contam no limite VCS
 existente; após restart, validação interrompida falha e não é reexecutada.
 
+### Diagnóstico de requisitos VCS — plano 2026-11-12
+
+O incremento descrito no [plano de diagnóstico VCS](../plans/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md)
+mantém a ponte host e adiciona uma leitura `vcs_preflight` tipada, sem efeitos:
+não executa hooks, consulta rede, reserva refs, instala ferramentas nem altera
+policy. Ela observa o hook no commit alvo e dependências/runtime no host, com
+resultado `ready|blocked|unknown`; `ready` significa apenas requisitos
+observados disponíveis, nunca checks executados ou publicação garantida.
+
+Os diagnósticos de execução mantêm `checks-failed` e reasons compatíveis, com
+detalhe opcional limitado a requisito/categoria, causa enumerada e path relativo
+seguro. Os mesmos validadores/classificadores devem servir preflight e execução.
+Resposta incompleta é `unknown`, nunca `ready`. Campos novos são opcionais:
+executor antigo e recibos sem esses campos permanecem explicitamente sem
+diagnóstico adicional. A nova leitura usa autorização VCS existente por
+projeto/repositório/ref; não cria namespace administrativo nem concede escrita.
+ADR 0055 continua substituindo apenas o acesso geral ao Docker; VCS permanece
+host-mediated.
+
 
 A entrega automática em OCI pertence ao mesmo executor, com configuração host
 opcional de container e chave privada no bundle administrativo. A chave pública

@@ -173,6 +173,40 @@ test("native runtime facade uses real authenticated executor, Git CAS, durable r
     const selection = { project: "fixture", repository: "fixture", ref: "refs/heads/main" }
     expect(await run("vcs_status", selection)).toMatchObject({ remoteOid: base, graph: "unavailable" })
     const input = { ...selection, expectedRemoteOid: base, targetOid: target }
+    const preflight = await run("vcs_preflight", input, access, { ...actor, directory: home })
+    expect(preflight).toMatchObject({ mode: "requirements-only", executesChecks: false, remoteHealth: "not-probed" })
+    expect(await run("vcs_preflight", input, access, { ...actor, directory })).toEqual(
+      expect.objectContaining({ targetOid: target, expectedRemoteOid: base }),
+    )
+    expect(
+      projectCapabilities.vcs.state === "available" && projectCapabilities.vcs.grants.repositories[0].refs[0].preflight,
+    ).toBe("allow")
+    await expect(
+      run("vcs_preflight", input, access, {
+        ...actor,
+        rules: [{ permission: "vcs_preflight", pattern: "*", action: "deny" }],
+      }),
+    ).rejects.toMatchObject({ code: "permission-denied" })
+    const scheduleState: { hadAuthorizedTool: boolean; blocked?: { action: "ask" | "deny"; permission: string } } = {
+      hadAuthorizedTool: false,
+    }
+    const scheduled = await Effect.runPromise(
+      Effect.result(
+        access
+          .execute("vcs_preflight", input, actor)
+          .pipe(
+            Effect.provideService(ScheduleAuthorization, {
+              scheduleID: "restricted",
+              runID: "run",
+              state: scheduleState,
+              grants: [],
+            }),
+          ),
+      ),
+    )
+    expect(scheduled._tag).toBe("Failure")
+    expect(scheduleState.blocked?.permission).toBe("vcs_preflight")
+    expect(calls).toHaveLength(0)
     await expect(run("vcs_publish", input)).rejects.toMatchObject({ code: "durable-call-required" })
     const requestId = admit("vcs_publish", input)
     const blocked = await Effect.runPromise(

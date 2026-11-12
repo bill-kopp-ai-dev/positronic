@@ -552,10 +552,10 @@ index 0000000000000000000000000000000000000000..d0912fc21077e64b85d777d00f761405
 +)
 diff --git c/packages/opencode/src/tool/runtime.ts i/packages/opencode/src/tool/runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d3c75aeb0a1bcc719596504c4fdfbc96c0535f56
+index 0000000000000000000000000000000000000000..d2e1c52b5fda20fdcd143742ac74d387ca06064c
 --- /dev/null
 +++ i/packages/opencode/src/tool/runtime.ts
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,136 @@
 +import { Effect, Schema } from "effect"
 +import { InstanceState } from "@/effect/instance-state"
 +import { InstanceRef } from "@/effect/instance-ref"
@@ -677,6 +677,7 @@ index 0000000000000000000000000000000000000000..d3c75aeb0a1bcc719596504c4fdfbc96
 +}
 +export const RuntimeCapabilitiesTool = define("runtime_capabilities", RuntimeContracts.inputs.runtime_capabilities)
 +export const VcsStatusTool = define("vcs_status", RuntimeContracts.inputs.vcs_status)
++export const VcsPreflightTool = define("vcs_preflight", RuntimeContracts.inputs.vcs_preflight)
 +export const VcsPublishTool = define("vcs_publish", RuntimeContracts.inputs.vcs_publish)
 +export const VcsOperationTool = define("vcs_operation", RuntimeContracts.inputs.vcs_operation)
 +export const ImageScanTool = define("image_scan", RuntimeContracts.inputs.image_scan)

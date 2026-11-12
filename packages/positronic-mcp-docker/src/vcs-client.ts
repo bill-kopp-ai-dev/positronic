@@ -15,6 +15,8 @@ export const publish = (input: VcsSchema.Publish) =>
   request<Receipt & { receiptSha256?: string }>("vcs-publish", [input])
 export const dryRun = (input: VcsSchema.Publish) =>
   request<{ valid: true; commits: string[]; checksSha256: string; reservesRef: false }>("vcs-dry-run", [input])
+export const preflight = (input: typeof VcsSchema.Preflight.Type) =>
+  request<typeof VcsSchema.PreflightResult.Type>("vcs-preflight", [input])
 export const status = (id: string) => request<Receipt & { receiptSha256?: string }>("vcs-status", [id])
 export const observe = (input: typeof VcsSchema.Selection.Type) =>
   request<{ remoteOid: string; observedAt: string; graph: "unavailable"; ahead: null; behind: null }>("vcs-observe", [

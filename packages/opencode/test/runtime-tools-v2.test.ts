@@ -118,6 +118,7 @@ it.live(
           .toSorted(),
       )
       expect(materialized.definitions.map((tool) => tool.name)).toContain("image_scan")
+      expect(materialized.definitions.map((tool) => tool.name)).toContain("vcs_preflight")
       expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_build")
       expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_remove")
       expect(
@@ -125,6 +126,39 @@ it.live(
           (tool) => tool.name,
         ),
       ).not.toContain("vcs_publish")
+      expect(
+        (yield* registry.materialize([{ action: "vcs_preflight", resource: "*", effect: "deny" }])).definitions.map(
+          (tool) => tool.name,
+        ),
+      ).not.toContain("vcs_preflight")
+      const deniedPreflight = yield* materialized
+        .settle({
+          sessionID: session.id,
+          agent: AgentV2.ID.make("build"),
+          assistantMessageID: SessionMessage.ID.make("msg_preflight"),
+          call: {
+            type: "tool-call",
+            name: "vcs_preflight",
+            id: "call_preflight",
+            input: {
+              project: "fixture",
+              repository: "fixture",
+              ref: "refs/heads/main",
+              expectedRemoteOid: "a".repeat(40),
+              targetOid: "b".repeat(40),
+            },
+          },
+        })
+        .pipe(
+          Effect.provideService(ScheduleAuthorization, {
+            scheduleID: "restricted",
+            runID: "run",
+            state: { hadAuthorizedTool: false },
+            grants: [],
+          }),
+        )
+      expect(deniedPreflight.result.type).toBe("error")
+      expect(JSON.stringify(deniedPreflight)).toContain("permission-denied")
       const result = yield* materialized.settle({
         sessionID: session.id,
         agent: AgentV2.ID.make("build"),

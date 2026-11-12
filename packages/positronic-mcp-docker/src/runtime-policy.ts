@@ -336,11 +336,23 @@ export class Store {
     if (selection.family === "vcs") {
       const current = target?.values.checks ?? defaults.checks
       const profiles = (raw.checkProfiles ?? {}) as Record<string, unknown>
-      values.checksProfile =
-        Object.entries(profiles).find(
-          ([, profile]) =>
-            RuntimePolicyAuthorization.canonical(profile) === RuntimePolicyAuthorization.canonical(current),
-        )?.[0] ?? ((current as { type?: string } | undefined)?.type === "none" ? "none" : "host-configured")
+      const checks = decode(VcsSchema.Checks, current)
+      values.checksProfile = Object.entries(profiles).find(
+        ([, profile]) => RuntimePolicyAuthorization.canonical(profile) === RuntimePolicyAuthorization.canonical(current),
+      )?.[0] ?? (checks.type === "none" ? "none" : "host-configured")
+      const override = overrides[selection.project ?? ""]
+      const origin = explicitEntry?.checks !== undefined
+        ? "host-repository"
+        : selection.scope === "project" && override?.checksProfile !== undefined
+          ? "host-project-override"
+          : "registered-default"
+      const summary = {
+        type: checks.type,
+        profile: values.checksProfile as string,
+        origin,
+        ...(checks.type === "hook" ? { hook: checks.hook, dependencyCount: checks.dependencies.length, runtime: "bun" as const } : { dependencyCount: 0 }),
+      }
+      values.checksSummary = summary
     }
     const applied = await adapter.reload().then(
       () => true,
@@ -348,12 +360,15 @@ export class Store {
     )
     if (this.revision(await readPrivate(adapter.file)) !== revision)
       throw new RuntimePolicySchema.PolicyError("revision-conflict")
+    const checksSummary = values.checksSummary as typeof RuntimePolicySchema.View.Type["checksSummary"]
+    delete values.checksSummary
     return {
       selection,
       persistedRevision: revision,
       loadedRevision: applied ? revision : null,
       state: applied ? "applied" : "reload-failed",
       values,
+      ...(checksSummary ? { checksSummary } : {}),
       origins: Object.fromEntries(
         Object.keys(values).map((field) => [
           field,

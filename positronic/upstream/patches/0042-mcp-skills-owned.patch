@@ -523,10 +523,10 @@ index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d
 +export * as McpRequest from "./request"
 diff --git c/packages/opencode/src/positronic/runtime/access.ts i/packages/opencode/src/positronic/runtime/access.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4015d32d23fbf287a2b8ca5a8497ef04c86d45dd
+index 0000000000000000000000000000000000000000..322ca8bdeee8af4712803d54f06bb2f1ac51a323
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/access.ts
-@@ -0,0 +1,831 @@
+@@ -0,0 +1,884 @@
 +import { Context, Effect, Layer, Option, Schema } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { Policy } from "@positronic/policy-hierarchy"
@@ -654,6 +654,7 @@ index 0000000000000000000000000000000000000000..4015d32d23fbf287a2b8ca5a8497ef04
 +                  runtime_policy_update: "update",
 +                  runtime_policy_operation: "status",
 +                  vcs_status: "status",
++                  vcs_preflight: "preflight",
 +                  vcs_publish: "publish",
 +                  vcs_operation: "status",
 +                  image_build: "submit",
@@ -750,6 +751,7 @@ index 0000000000000000000000000000000000000000..4015d32d23fbf287a2b8ca5a8497ef04
 +                        return {
 +                          ref,
 +                          status: yield* allowed(actor, "vcs_status", target),
++                          preflight: yield* allowed(actor, "vcs_preflight", target),
 +                          publish: yield* allowed(actor, "vcs_publish", target),
 +                        }
 +                      }),
@@ -874,7 +876,7 @@ index 0000000000000000000000000000000000000000..4015d32d23fbf287a2b8ca5a8497ef04
 +      const vcs =
 +        state.vcs.state === "available" &&
 +        state.vcs.grants.repositories.some((repo) =>
-+          repo.refs.some((ref) => ref.status !== "deny" || ref.publish !== "deny"),
++          repo.refs.some((ref) => ref.status !== "deny" || ref.preflight !== "deny" || ref.publish !== "deny"),
 +        )
 +      const images =
 +        state.images.state === "available" &&
@@ -982,6 +984,18 @@ index 0000000000000000000000000000000000000000..4015d32d23fbf287a2b8ca5a8497ef04
 +        return { requestId, result }
 +      }
 +      const prior = requests(actor)
++      if (command.name === "vcs_preflight") {
++        yield* requirePermission(
++          actor,
++          name,
++          `${command.input.project}/${command.input.repository}/${command.input.ref}`,
++          undefined,
++          [
++            `positronic mcp vcs preflight --project ${command.input.project} --repository ${command.input.repository} --branch ${command.input.ref} --expected-remote ${command.input.expectedRemoteOid} --commit ${command.input.targetOid}`,
++          ],
++        )
++        return yield* invoke("vcs-preflight", [{ version: 1, ...command.input }], VcsSchema.PreflightResult)
++      }
 +      if (command.name === "vcs_status") {
 +        yield* requirePermission(
 +          actor,
@@ -1172,56 +1186,95 @@ index 0000000000000000000000000000000000000000..4015d32d23fbf287a2b8ca5a8497ef04
 +            : yield* invoke(`maintenance-${action}`, [id], RuntimeClient.ImageJob, entry.requestId),
 +      }
 +    })
-+  const deploymentSubmit = (actor: Actor, input: unknown) => Effect.gen(function* () {
-+    const decoded = Schema.decodeUnknownOption(Schema.Struct({
-+      target: DeploymentSchema.Target, candidate: DeploymentSchema.Candidate, previous: DeploymentSchema.Previous,
-+    }).annotate({ parseOptions: { onExcessProperty: "error" } }))(input)
-+    if (decoded._tag === "None") return yield* fail("invalid-input")
-+    const call = actor.calls?.find((entry) => entry.name === "deployment_submit" && entry.messageID === actor.messageID && entry.callID === actor.callID && !entry.rejected)
-+    if (!call || !actor.callID || !actor.messageID) return yield* fail("durable-call-required")
-+    if (RuntimePolicyAuthorization.canonical(call.input) !== RuntimePolicyAuthorization.canonical(decoded.value)) return yield* fail("request-conflict")
-+    const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
-+    if (schedule) return yield* fail("permission-denied")
-+    const target = `deployment/${decoded.value.target}`
-+    const permission = yield* authorize({ permission: "deployment_submit", pattern: target, sessionID: actor.sessionID,
-+      ...(actor.callID ? { callID: actor.callID } : {}), inheritedRules: actor.rules }).pipe(
-+      Effect.map((result) => result.action), Effect.catch(() => Effect.succeed("deny" as const)),
-+    )
-+    if (permission === "deny") return yield* fail("permission-denied")
-+    if (permission === "ask") {
-+      if (!actor.ask) return yield* fail("permission-context-unavailable")
-+      yield* actor.ask("deployment_submit", [target], actor.directory, permission)
-+    }
-+    if (!signDeployment) return yield* fail("deployment-unavailable")
-+    const requestId = RuntimeContracts.requestId(actor.sessionID, call)
-+    const request = { id: requestId, sessionID: actor.sessionID, ...decoded.value }
-+    const envelope = signDeployment("submit", request, { sessionID: actor.sessionID, requestId, target: request.target })
-+    return yield* bridgeCall("deployment-submit", [envelope], DeploymentSchema.Status, requestId, actor.signal)
-+  })
-+  const deploymentStatus = (actor: Actor, requestId: string, action: "status" | "reconcile") => Effect.gen(function* () {
-+    const call = actor.calls?.find((entry) => entry.name === "deployment_submit" && !entry.rejected &&
-+      RuntimeContracts.requestId(actor.sessionID, entry) === requestId)
-+    if (!call) return yield* fail("request-not-found")
-+    const decoded = Schema.decodeUnknownOption(Schema.Struct({ target: DeploymentSchema.Target, candidate: DeploymentSchema.Candidate,
-+      previous: DeploymentSchema.Previous }).annotate({ parseOptions: { onExcessProperty: "error" } }))(call.input)
-+    if (decoded._tag === "None") return yield* fail("invalid-input")
-+    if (Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))) return yield* fail("permission-denied")
-+    const target = `deployment/${decoded.value.target}`
-+    const permissionName = action === "status" ? "deployment_status" : "deployment_reconcile"
-+    const permission = yield* authorize({ permission: permissionName, pattern: target, sessionID: actor.sessionID,
-+      ...(actor.callID ? { callID: actor.callID } : {}), inheritedRules: actor.rules }).pipe(
-+      Effect.map((result) => result.action), Effect.catch(() => Effect.succeed("deny" as const)),
-+    )
-+    if (permission === "deny") return yield* fail("permission-denied")
-+    if (permission === "ask") {
-+      if (!actor.ask) return yield* fail("permission-context-unavailable")
-+      yield* actor.ask(permissionName, [target], actor.directory, permission)
-+    }
-+    if (!signDeployment) return yield* fail("deployment-unavailable")
-+    const lookup = { requestId, sessionID: actor.sessionID, target: decoded.value.target }
-+    const envelope = signDeployment(action, lookup, lookup)
-+    return yield* bridgeCall(`deployment-${action}`, [envelope], DeploymentSchema.Status, requestId, actor.signal)
-+  })
++  const deploymentSubmit = (actor: Actor, input: unknown) =>
++    Effect.gen(function* () {
++      const decoded = Schema.decodeUnknownOption(
++        Schema.Struct({
++          target: DeploymentSchema.Target,
++          candidate: DeploymentSchema.Candidate,
++          previous: DeploymentSchema.Previous,
++        }).annotate({ parseOptions: { onExcessProperty: "error" } }),
++      )(input)
++      if (decoded._tag === "None") return yield* fail("invalid-input")
++      const call = actor.calls?.find(
++        (entry) =>
++          entry.name === "deployment_submit" &&
++          entry.messageID === actor.messageID &&
++          entry.callID === actor.callID &&
++          !entry.rejected,
++      )
++      if (!call || !actor.callID || !actor.messageID) return yield* fail("durable-call-required")
++      if (RuntimePolicyAuthorization.canonical(call.input) !== RuntimePolicyAuthorization.canonical(decoded.value))
++        return yield* fail("request-conflict")
++      const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
++      if (schedule) return yield* fail("permission-denied")
++      const target = `deployment/${decoded.value.target}`
++      const permission = yield* authorize({
++        permission: "deployment_submit",
++        pattern: target,
++        sessionID: actor.sessionID,
++        ...(actor.callID ? { callID: actor.callID } : {}),
++        inheritedRules: actor.rules,
++      }).pipe(
++        Effect.map((result) => result.action),
++        Effect.catch(() => Effect.succeed("deny" as const)),
++      )
++      if (permission === "deny") return yield* fail("permission-denied")
++      if (permission === "ask") {
++        if (!actor.ask) return yield* fail("permission-context-unavailable")
++        yield* actor.ask("deployment_submit", [target], actor.directory, permission)
++      }
++      if (!signDeployment) return yield* fail("deployment-unavailable")
++      const requestId = RuntimeContracts.requestId(actor.sessionID, call)
++      const request = { id: requestId, sessionID: actor.sessionID, ...decoded.value }
++      const envelope = signDeployment("submit", request, {
++        sessionID: actor.sessionID,
++        requestId,
++        target: request.target,
++      })
++      return yield* bridgeCall("deployment-submit", [envelope], DeploymentSchema.Status, requestId, actor.signal)
++    })
++  const deploymentStatus = (actor: Actor, requestId: string, action: "status" | "reconcile") =>
++    Effect.gen(function* () {
++      const call = actor.calls?.find(
++        (entry) =>
++          entry.name === "deployment_submit" &&
++          !entry.rejected &&
++          RuntimeContracts.requestId(actor.sessionID, entry) === requestId,
++      )
++      if (!call) return yield* fail("request-not-found")
++      const decoded = Schema.decodeUnknownOption(
++        Schema.Struct({
++          target: DeploymentSchema.Target,
++          candidate: DeploymentSchema.Candidate,
++          previous: DeploymentSchema.Previous,
++        }).annotate({ parseOptions: { onExcessProperty: "error" } }),
++      )(call.input)
++      if (decoded._tag === "None") return yield* fail("invalid-input")
++      if (Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization)))
++        return yield* fail("permission-denied")
++      const target = `deployment/${decoded.value.target}`
++      const permissionName = action === "status" ? "deployment_status" : "deployment_reconcile"
++      const permission = yield* authorize({
++        permission: permissionName,
++        pattern: target,
++        sessionID: actor.sessionID,
++        ...(actor.callID ? { callID: actor.callID } : {}),
++        inheritedRules: actor.rules,
++      }).pipe(
++        Effect.map((result) => result.action),
++        Effect.catch(() => Effect.succeed("deny" as const)),
++      )
++      if (permission === "deny") return yield* fail("permission-denied")
++      if (permission === "ask") {
++        if (!actor.ask) return yield* fail("permission-context-unavailable")
++        yield* actor.ask(permissionName, [target], actor.directory, permission)
++      }
++      if (!signDeployment) return yield* fail("deployment-unavailable")
++      const lookup = { requestId, sessionID: actor.sessionID, target: decoded.value.target }
++      const envelope = signDeployment(action, lookup, lookup)
++      return yield* bridgeCall(`deployment-${action}`, [envelope], DeploymentSchema.Status, requestId, actor.signal)
++    })
 +  return { capabilities, summary, execute, deploymentSubmit, deploymentStatus }
 +}
 +
@@ -1324,7 +1377,7 @@ index 0000000000000000000000000000000000000000..4015d32d23fbf287a2b8ca5a8497ef04
 +  readonly capabilities: ReturnType<typeof make>["capabilities"]
 +  readonly summary: ReturnType<typeof make>["summary"]
 +  /**
-+   * Executes scoped runtime operations over the authenticated host bridge and reads historical build calls for recovery; retired image_build/image_remove runners are not registered.
++   * Executes remaining scoped host operations and reads historical build calls for recovery; retired image_build/image_remove runners are not registered.
 +   * @capability experimental.positronic.mcp.runtime.tools
 +   * @invoker agent
 +   * @input strict native tool input and server-owned invocation/history Actor
@@ -1360,10 +1413,10 @@ index 0000000000000000000000000000000000000000..4015d32d23fbf287a2b8ca5a8497ef04
 +export const node = makeGlobalNode({ service: Service, layer, deps: [Policy.node, Projects.node, FSUtil.node] })
 diff --git c/packages/opencode/src/positronic/runtime/contracts.ts i/packages/opencode/src/positronic/runtime/contracts.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..edb4f1dd8d9fad8e6ae4dda155986375aad89de6
+index 0000000000000000000000000000000000000000..a4167e5ebbef7885c902e862b3b234219c961d5d
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/contracts.ts
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,166 @@
 +import { createHash } from "node:crypto"
 +import { Schema } from "effect"
 +import { VcsSchema } from "@positronic/mcp-docker/vcs-schema"
@@ -1401,6 +1454,13 @@ index 0000000000000000000000000000000000000000..edb4f1dd8d9fad8e6ae4dda155986375
 +    offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))),
 +  }).annotate(strict),
 +  vcs_status: Schema.Struct({ project: Name, repository: Name, ref: VcsSchema.Selection.fields.ref }).annotate(strict),
++  vcs_preflight: Schema.Struct({
++    project: Name,
++    repository: Name,
++    ref: VcsSchema.Selection.fields.ref,
++    expectedRemoteOid: VcsSchema.Oid,
++    targetOid: VcsSchema.Oid,
++  }).annotate(strict),
 +  vcs_publish: Schema.Struct({
 +    project: Name,
 +    repository: Name,
@@ -1434,6 +1494,8 @@ index 0000000000000000000000000000000000000000..edb4f1dd8d9fad8e6ae4dda155986375
 +    "Discover direct Docker CLI configuration, host-managed Git/image capabilities, exact targets, effective session permissions, applicability, and recoverable requests. Direct Docker shell access does not depend on a registered project or recipe; Engine health and Buildx/Compose availability are reported as not probed. A shell build does not create a managed build/scan/SBOM receipt. Set project to query one registered project and offset to continue its bounded host-grant list. In a global session, name the registered project explicitly for host-managed work; do not infer it from the working directory or substitute a repository/recipe name. refresh bypasses the short cache. Announcements do not prove remote authentication or Engine health.",
 +  vcs_status:
 +    "Observe the remote OID of an existing granted Git branch. Use runtime_capabilities for the exact registered project, repository, and ref identifiers. The project selects the host permission scope; repository identity cannot redirect it. Does not infer ahead/behind without a graph or publish anything.",
++  vcs_preflight:
++    "Inspect host check requirements for an immutable commit and granted branch. This read does not execute checks, probe the remote, reserve a ref or publish. Requirements are revalidated at publication.",
 +  vcs_publish:
 +    "Publish an existing immutable commit only when requested by the user. First observe the ref with vcs_status; supply complete expectedRemoteOid and targetOid. Host enforces checks, fast-forward and exact CAS. dryRun validates without reserving the ref. After timeout/interruption use runtime_capabilities and vcs_operation with the prior requestId; never blindly repeat or set newIntent to retry. retryOf only inspects the identical prior request.",
 +  vcs_operation:
@@ -1455,6 +1517,7 @@ index 0000000000000000000000000000000000000000..edb4f1dd8d9fad8e6ae4dda155986375
 +  Schema.Struct({ name: Schema.Literal("runtime_policy_operation"), input: inputs.runtime_policy_operation }),
 +  Schema.Struct({ name: Schema.Literal("runtime_capabilities"), input: inputs.runtime_capabilities }),
 +  Schema.Struct({ name: Schema.Literal("vcs_status"), input: inputs.vcs_status }),
++  Schema.Struct({ name: Schema.Literal("vcs_preflight"), input: inputs.vcs_preflight }),
 +  Schema.Struct({ name: Schema.Literal("vcs_publish"), input: inputs.vcs_publish }),
 +  Schema.Struct({ name: Schema.Literal("vcs_operation"), input: inputs.vcs_operation }),
 +  Schema.Struct({ name: Schema.Literal("image_build"), input: inputs.image_build }),
@@ -1637,10 +1700,10 @@ index 0000000000000000000000000000000000000000..007dd107b91628f9ba37e61423f6c9af
 +}
 diff --git c/packages/opencode/src/positronic/runtime/tools-v2.ts i/packages/opencode/src/positronic/runtime/tools-v2.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4e60ef8feb21d30a89f94cd1c97362ff3a9d2525
+index 0000000000000000000000000000000000000000..c24dbacd6f6bbe5cd9321df5961895b923447613
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/tools-v2.ts
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,163 @@
 +import { Effect, Layer, Schema } from "effect"
 +import { makeLocationNode } from "@positronic/runtime/app-node"
 +import { Tool } from "@positronic/opencode-core/tool/tool"
@@ -1780,6 +1843,7 @@ index 0000000000000000000000000000000000000000..4e60ef8feb21d30a89f94cd1c97362ff
 +        runtime_policy_operation: define("runtime_policy_operation", RuntimeContracts.inputs.runtime_policy_operation),
 +        runtime_capabilities: define("runtime_capabilities", RuntimeContracts.inputs.runtime_capabilities),
 +        vcs_status: define("vcs_status", RuntimeContracts.inputs.vcs_status),
++        vcs_preflight: define("vcs_preflight", RuntimeContracts.inputs.vcs_preflight),
 +        vcs_publish: define("vcs_publish", RuntimeContracts.inputs.vcs_publish),
 +        vcs_operation: define("vcs_operation", RuntimeContracts.inputs.vcs_operation),
 +        image_scan: define("image_scan", RuntimeContracts.inputs.image_scan),
@@ -3086,10 +3150,10 @@ index 0000000000000000000000000000000000000000..edf1520600eaa97c86a163585ebd2a25
 +})
 diff --git c/packages/opencode/test/runtime-tools-legacy.test.ts i/packages/opencode/test/runtime-tools-legacy.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..67aa65f53a089fb9045028be30d9921a2ad4e6ea
+index 0000000000000000000000000000000000000000..37aa30a88e0396affd712db246a99b2fe2ab82be
 --- /dev/null
 +++ i/packages/opencode/test/runtime-tools-legacy.test.ts
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,182 @@
 +import { expect } from "bun:test"
 +import { Effect, Layer } from "effect"
 +import { SessionV1 } from "@opencode-ai/core/v1/session"
@@ -3100,7 +3164,7 @@ index 0000000000000000000000000000000000000000..67aa65f53a089fb9045028be30d9921a
 +import { Permission } from "@/permission"
 +import { Tool } from "@/tool/tool"
 +import { Truncate } from "@/tool/truncate"
-+import { VcsPublishTool, RuntimePolicyUpdateTool } from "@/tool/runtime"
++import { VcsPreflightTool, VcsPublishTool, RuntimePolicyUpdateTool } from "@/tool/runtime"
 +import { RuntimeAccess } from "@/positronic/runtime/access"
 +import { RuntimeContracts } from "@/positronic/runtime/contracts"
 +import { testEffect } from "./lib/effect"
@@ -3123,7 +3187,7 @@ index 0000000000000000000000000000000000000000..67aa65f53a089fb9045028be30d9921a
 +      get: () => Effect.succeed({ id: sessionID, directory: "/fixture" } as Session.Info),
 +      messages: () =>
 +        Effect.sync(() => {
-+          expect(admission.recorded).toBe(true)
++          expect(admission.recorded || selected.name === "vcs_preflight").toBe(true)
 +          return [
 +            {
 +              info: { id: messageID },
@@ -3146,8 +3210,36 @@ index 0000000000000000000000000000000000000000..67aa65f53a089fb9045028be30d9921a
 +    Layer.mock(Permission.Service, {}),
 +    Layer.mock(Truncate.Service, { output: (content) => Effect.succeed({ content, truncated: false }) }),
 +    Layer.mock(RuntimeAccess.Service, {
-+      execute: (_name, _input, actor) =>
++      execute: (name, _input, actor) =>
 +        Effect.sync(() => {
++          if (name === "vcs_preflight")
++            return {
++              version: 1 as const,
++              selection: { version: 1 as const, project: input.project, repository: input.repository, ref: input.ref },
++              targetOid: input.targetOid,
++              expectedRemoteOid: input.expectedRemoteOid,
++              observedAt: "2026-11-12T00:00:00Z",
++              mode: "requirements-only" as const,
++              executesChecks: false as const,
++              remoteHealth: "not-probed" as const,
++              reservesRef: false as const,
++              effectiveChecks: {
++                type: "none" as const,
++                profile: "none",
++                origin: "fixture",
++                fingerprint: "a".repeat(64),
++              },
++              requirements: [],
++              environment: {
++                network: "disabled" as const,
++                path: "/tools:/usr/bin" as const,
++                dependencies: "read-only" as const,
++              },
++              requirementsState: "ready" as const,
++              counts: { ready: 0, blocked: 0, unknown: 0 },
++              truncated: false,
++              nextSteps: [],
++            }
 +          expect(admission.recorded).toBe(true)
 +          expect(actor.calls?.[0].input).toEqual(selected.input)
 +          expect(actor.calls?.[0].name).toBe(selected.name)
@@ -3163,6 +3255,29 @@ index 0000000000000000000000000000000000000000..67aa65f53a089fb9045028be30d9921a
 +        }),
 +    }),
 +  ),
++)
++it.effect("legacy preflight dispatches a read without durable admission", () =>
++  Effect.gen(function* () {
++    selected.name = "vcs_preflight"
++    selected.input = input
++    admission.recorded = false
++    const definition = yield* Tool.init(yield* VcsPreflightTool)
++    const result = yield* definition.execute(input, {
++      sessionID,
++      messageID,
++      callID,
++      agent: "build",
++      abort: new AbortController().signal,
++      messages: [],
++      ask: () => Effect.void,
++      metadata: () =>
++        Effect.sync(() => {
++          admission.recorded = true
++        }),
++    })
++    expect(admission.recorded).toBe(false)
++    expect(JSON.parse(result.output)).toMatchObject({ mode: "requirements-only", executesChecks: false })
++  }),
 +)
 +it.effect("legacy execution admits metadata/args before the stream's tool-call event or any bridge dispatch", () =>
 +  Effect.gen(function* () {
@@ -3223,10 +3338,10 @@ index 0000000000000000000000000000000000000000..67aa65f53a089fb9045028be30d9921a
 +)
 diff --git c/packages/opencode/test/runtime-tools-v2.test.ts i/packages/opencode/test/runtime-tools-v2.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..37e20cbc17ca7b061bb7c6244b835b3939bd5a0d
+index 0000000000000000000000000000000000000000..1bbc5503243bf68fd4a612acf861ba0f99ab0586
 --- /dev/null
 +++ i/packages/opencode/test/runtime-tools-v2.test.ts
-@@ -0,0 +1,246 @@
+@@ -0,0 +1,280 @@
 +import { expect } from "bun:test"
 +import { DateTime, Effect, Layer } from "effect"
 +import { AppNodeBuilder } from "@positronic/opencode-core/effect/app-node-builder"
@@ -3347,6 +3462,7 @@ index 0000000000000000000000000000000000000000..37e20cbc17ca7b061bb7c6244b835b39
 +          .toSorted(),
 +      )
 +      expect(materialized.definitions.map((tool) => tool.name)).toContain("image_scan")
++      expect(materialized.definitions.map((tool) => tool.name)).toContain("vcs_preflight")
 +      expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_build")
 +      expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_remove")
 +      expect(
@@ -3354,6 +3470,39 @@ index 0000000000000000000000000000000000000000..37e20cbc17ca7b061bb7c6244b835b39
 +          (tool) => tool.name,
 +        ),
 +      ).not.toContain("vcs_publish")
++      expect(
++        (yield* registry.materialize([{ action: "vcs_preflight", resource: "*", effect: "deny" }])).definitions.map(
++          (tool) => tool.name,
++        ),
++      ).not.toContain("vcs_preflight")
++      const deniedPreflight = yield* materialized
++        .settle({
++          sessionID: session.id,
++          agent: AgentV2.ID.make("build"),
++          assistantMessageID: SessionMessage.ID.make("msg_preflight"),
++          call: {
++            type: "tool-call",
++            name: "vcs_preflight",
++            id: "call_preflight",
++            input: {
++              project: "fixture",
++              repository: "fixture",
++              ref: "refs/heads/main",
++              expectedRemoteOid: "a".repeat(40),
++              targetOid: "b".repeat(40),
++            },
++          },
++        })
++        .pipe(
++          Effect.provideService(ScheduleAuthorization, {
++            scheduleID: "restricted",
++            runID: "run",
++            state: { hadAuthorizedTool: false },
++            grants: [],
++          }),
++        )
++      expect(deniedPreflight.result.type).toBe("error")
++      expect(JSON.stringify(deniedPreflight)).toContain("permission-denied")
 +      const result = yield* materialized.settle({
 +        sessionID: session.id,
 +        agent: AgentV2.ID.make("build"),
@@ -3475,10 +3624,10 @@ index 0000000000000000000000000000000000000000..37e20cbc17ca7b061bb7c6244b835b39
 +)
 diff --git c/packages/opencode/test/runtime-tools.test.ts i/packages/opencode/test/runtime-tools.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..508d6ef95e2f0d3900c48f295c7eacd9e7932443
+index 0000000000000000000000000000000000000000..0d19390a2473bdb76e199a8b5b0a145f6a5d77f2
 --- /dev/null
 +++ i/packages/opencode/test/runtime-tools.test.ts
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,375 @@
 +import { expect, test } from "bun:test"
 +import { Effect, Schema } from "effect"
 +import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
@@ -3654,6 +3803,40 @@ index 0000000000000000000000000000000000000000..508d6ef95e2f0d3900c48f295c7eacd9
 +    const selection = { project: "fixture", repository: "fixture", ref: "refs/heads/main" }
 +    expect(await run("vcs_status", selection)).toMatchObject({ remoteOid: base, graph: "unavailable" })
 +    const input = { ...selection, expectedRemoteOid: base, targetOid: target }
++    const preflight = await run("vcs_preflight", input, access, { ...actor, directory: home })
++    expect(preflight).toMatchObject({ mode: "requirements-only", executesChecks: false, remoteHealth: "not-probed" })
++    expect(await run("vcs_preflight", input, access, { ...actor, directory })).toEqual(
++      expect.objectContaining({ targetOid: target, expectedRemoteOid: base }),
++    )
++    expect(
++      projectCapabilities.vcs.state === "available" && projectCapabilities.vcs.grants.repositories[0].refs[0].preflight,
++    ).toBe("allow")
++    await expect(
++      run("vcs_preflight", input, access, {
++        ...actor,
++        rules: [{ permission: "vcs_preflight", pattern: "*", action: "deny" }],
++      }),
++    ).rejects.toMatchObject({ code: "permission-denied" })
++    const scheduleState: { hadAuthorizedTool: boolean; blocked?: { action: "ask" | "deny"; permission: string } } = {
++      hadAuthorizedTool: false,
++    }
++    const scheduled = await Effect.runPromise(
++      Effect.result(
++        access
++          .execute("vcs_preflight", input, actor)
++          .pipe(
++            Effect.provideService(ScheduleAuthorization, {
++              scheduleID: "restricted",
++              runID: "run",
++              state: scheduleState,
++              grants: [],
++            }),
++          ),
++      ),
++    )
++    expect(scheduled._tag).toBe("Failure")
++    expect(scheduleState.blocked?.permission).toBe("vcs_preflight")
++    expect(calls).toHaveLength(0)
 +    await expect(run("vcs_publish", input)).rejects.toMatchObject({ code: "durable-call-required" })
 +    const requestId = admit("vcs_publish", input)
 +    const blocked = await Effect.runPromise(
@@ -4943,13 +5126,24 @@ index 0000000000000000000000000000000000000000..db3a2b251d59c121d7b452a9faf25954
 +}
 diff --git c/packages/positronic-mcp-docker/src/diagnostics.ts i/packages/positronic-mcp-docker/src/diagnostics.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d6539c8f7dc95959ad5ede0a45849d1cdb681595
+index 0000000000000000000000000000000000000000..16c01a3e6ab123a37e180c082f315193961bdd10
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/diagnostics.ts
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,91 @@
 +import { Schema } from "effect"
 +
 +export * as Diagnostics from "./diagnostics"
++
++export const RequirementCause = Schema.Literals([
++  "missing",
++  "not-directory",
++  "not-regular-file",
++  "not-executable",
++  "permission-denied",
++  "symlink-rejected",
++  "path-mismatch",
++  "unclassified",
++])
 +
 +export const Detail = Schema.Struct({
 +  reason: Schema.Literals([
@@ -4985,6 +5179,11 @@ index 0000000000000000000000000000000000000000..d6539c8f7dc95959ad5ede0a45849d1c
 +  exitCode: Schema.optional(Schema.Number),
 +  stderrBytes: Schema.optional(Schema.Number),
 +  truncated: Schema.optional(Schema.Boolean),
++  requirement: Schema.optional(Schema.Struct({
++    kind: Schema.Literals(["hook", "dependency-directory", "runtime", "sandbox", "git-config"]),
++    id: Schema.String.check(Schema.isMaxLength(128)),
++    cause: RequirementCause,
++  })),
 +})
 +
 +/** Keep bounded private bytes, emit only constant classifications. Never echo a matched substring. */
@@ -5379,10 +5578,10 @@ index 0000000000000000000000000000000000000000..2dd6a4fccd9d4c5265bdf2467bef77d1
 +}
 diff --git c/packages/positronic-mcp-docker/src/executor.ts i/packages/positronic-mcp-docker/src/executor.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a92d0a4488f8d35f8feb1c92197bbaead8949898
+index 0000000000000000000000000000000000000000..b32e4dc1191e86567b407f1f07368549770aada4
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/executor.ts
-@@ -0,0 +1,479 @@
+@@ -0,0 +1,480 @@
 +import { connect, createServer, type Socket } from "node:net"
 +import { spawn } from "node:child_process"
 +import { chmod, lstat, readFile, rm } from "node:fs/promises"
@@ -5654,6 +5853,7 @@ index 0000000000000000000000000000000000000000..a92d0a4488f8d35f8feb1c92197bbaea
 +          if (!vcs) throw new Vcs.VcsError("vcs-unavailable")
 +          if (operation === "vcs-capabilities" && args.length === 0) return vcs.capabilities()
 +          if (args.length !== 1) throw new Vcs.VcsError("invalid-request")
++          if (operation === "vcs-preflight") return vcs.preflight(args[0])
 +          if (operation === "vcs-publish") return vcs.submit(args[0])
 +          if (operation === "vcs-dry-run") return vcs.dryRun(args[0])
 +          if (operation === "vcs-observe") return vcs.observe(args[0])
@@ -9636,10 +9836,10 @@ index 0000000000000000000000000000000000000000..43531dd4e49471ef7a5dd9f5d7136a16
 +}
 diff --git c/packages/positronic-mcp-docker/src/runtime-policy-schema.ts i/packages/positronic-mcp-docker/src/runtime-policy-schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..af2d0452b45a4ddd2905517fc77d800399989b34
+index 0000000000000000000000000000000000000000..6ae01abbc7ee08c92f9bb5e501eec7ec8e891344
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/runtime-policy-schema.ts
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,123 @@
 +import { Schema } from "effect"
 +
 +export * as RuntimePolicySchema from "./runtime-policy-schema"
@@ -9734,6 +9934,14 @@ index 0000000000000000000000000000000000000000..af2d0452b45a4ddd2905517fc77d8003
 +  origins: Schema.Record(Schema.String, Schema.String),
 +  editableFields: Schema.Array(Schema.String),
 +  checkProfiles: Schema.Array(Name),
++  checksSummary: Schema.optional(Schema.Struct({
++    type: Schema.Literals(["hook", "none"]),
++    profile: Schema.String.check(Schema.isMaxLength(128)),
++    origin: Schema.String.check(Schema.isMaxLength(64)),
++    hook: Schema.optional(Schema.String.check(Schema.isMaxLength(240))),
++    dependencyCount: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 256 })),
++    runtime: Schema.optional(Schema.Literal("bun")),
++  }).annotate(strict)),
 +  projectConfiguration: Schema.optional(Schema.Literal(".positronic/project.json")),
 +}).annotate(strict)
 +export const Codes = [
@@ -9757,10 +9965,10 @@ index 0000000000000000000000000000000000000000..af2d0452b45a4ddd2905517fc77d8003
 +}
 diff --git c/packages/positronic-mcp-docker/src/runtime-policy.ts i/packages/positronic-mcp-docker/src/runtime-policy.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..db8357b3680d2ce562e264a6c2383307af95108b
+index 0000000000000000000000000000000000000000..cbcb3753e080bc89a5451ab7374804b5de7e4470
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/runtime-policy.ts
-@@ -0,0 +1,506 @@
+@@ -0,0 +1,521 @@
 +import { constants } from "node:fs"
 +import { createHmac, createPublicKey, randomBytes, type KeyObject } from "node:crypto"
 +import { lstat, mkdir, open, readdir, realpath, rename, rm } from "node:fs/promises"
@@ -10099,11 +10307,23 @@ index 0000000000000000000000000000000000000000..db8357b3680d2ce562e264a6c2383307
 +    if (selection.family === "vcs") {
 +      const current = target?.values.checks ?? defaults.checks
 +      const profiles = (raw.checkProfiles ?? {}) as Record<string, unknown>
-+      values.checksProfile =
-+        Object.entries(profiles).find(
-+          ([, profile]) =>
-+            RuntimePolicyAuthorization.canonical(profile) === RuntimePolicyAuthorization.canonical(current),
-+        )?.[0] ?? ((current as { type?: string } | undefined)?.type === "none" ? "none" : "host-configured")
++      const checks = decode(VcsSchema.Checks, current)
++      values.checksProfile = Object.entries(profiles).find(
++        ([, profile]) => RuntimePolicyAuthorization.canonical(profile) === RuntimePolicyAuthorization.canonical(current),
++      )?.[0] ?? (checks.type === "none" ? "none" : "host-configured")
++      const override = overrides[selection.project ?? ""]
++      const origin = explicitEntry?.checks !== undefined
++        ? "host-repository"
++        : selection.scope === "project" && override?.checksProfile !== undefined
++          ? "host-project-override"
++          : "registered-default"
++      const summary = {
++        type: checks.type,
++        profile: values.checksProfile as string,
++        origin,
++        ...(checks.type === "hook" ? { hook: checks.hook, dependencyCount: checks.dependencies.length, runtime: "bun" as const } : { dependencyCount: 0 }),
++      }
++      values.checksSummary = summary
 +    }
 +    const applied = await adapter.reload().then(
 +      () => true,
@@ -10111,12 +10331,15 @@ index 0000000000000000000000000000000000000000..db8357b3680d2ce562e264a6c2383307
 +    )
 +    if (this.revision(await readPrivate(adapter.file)) !== revision)
 +      throw new RuntimePolicySchema.PolicyError("revision-conflict")
++    const checksSummary = values.checksSummary as typeof RuntimePolicySchema.View.Type["checksSummary"]
++    delete values.checksSummary
 +    return {
 +      selection,
 +      persistedRevision: revision,
 +      loadedRevision: applied ? revision : null,
 +      state: applied ? "applied" : "reload-failed",
 +      values,
++      ...(checksSummary ? { checksSummary } : {}),
 +      origins: Object.fromEntries(
 +        Object.keys(values).map((field) => [
 +          field,
@@ -12732,10 +12955,10 @@ index 0000000000000000000000000000000000000000..13339698984d123cb06c84dd05003796
 +}
 diff --git c/packages/positronic-mcp-docker/src/vcs-client.ts i/packages/positronic-mcp-docker/src/vcs-client.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..31aa21ee345fc9c8e71d00f637d78e4190edd4f6
+index 0000000000000000000000000000000000000000..94b21257e888db3f95d53ded297895ce34495613
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/vcs-client.ts
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,31 @@
 +import { request } from "./bridge"
 +import type { VcsSchema } from "./vcs-schema"
 +import type { Receipt } from "./vcs"
@@ -12753,6 +12976,8 @@ index 0000000000000000000000000000000000000000..31aa21ee345fc9c8e71d00f637d78e41
 +  request<Receipt & { receiptSha256?: string }>("vcs-publish", [input])
 +export const dryRun = (input: VcsSchema.Publish) =>
 +  request<{ valid: true; commits: string[]; checksSha256: string; reservesRef: false }>("vcs-dry-run", [input])
++export const preflight = (input: typeof VcsSchema.Preflight.Type) =>
++  request<typeof VcsSchema.PreflightResult.Type>("vcs-preflight", [input])
 +export const status = (id: string) => request<Receipt & { receiptSha256?: string }>("vcs-status", [id])
 +export const observe = (input: typeof VcsSchema.Selection.Type) =>
 +  request<{ remoteOid: string; observedAt: string; graph: "unavailable"; ahead: null; behind: null }>("vcs-observe", [
@@ -12767,10 +12992,10 @@ index 0000000000000000000000000000000000000000..31aa21ee345fc9c8e71d00f637d78e41
 +  }>("vcs-reconcile", [id])
 diff --git c/packages/positronic-mcp-docker/src/vcs-schema.ts i/packages/positronic-mcp-docker/src/vcs-schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c4bf898230678df61ccc2a88a74e4b420525a69e
+index 0000000000000000000000000000000000000000..83280682d45693d23a21e7b0d41f171b699ffb76
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/vcs-schema.ts
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,214 @@
 +import { Schema } from "effect"
 +import { Diagnostics } from "./diagnostics"
 +import { RuntimePolicySchema } from "./runtime-policy-schema"
@@ -12827,6 +13052,8 @@ index 0000000000000000000000000000000000000000..c4bf898230678df61ccc2a88a74e4b42
 +  authentication: Authentication,
 +  authenticationProfile: Schema.optional(Name),
 +  authenticationRevision: Schema.optional(Name),
++  checksProfile: Schema.optional(Name),
++  checksOrigin: Schema.optional(Schema.Literals(["repository", "registered-default", "project-override"])),
 +}).annotate(strict)
 +export const ProjectDiagnostic = Schema.Struct({
 +  project: Name,
@@ -12908,6 +13135,54 @@ index 0000000000000000000000000000000000000000..c4bf898230678df61ccc2a88a74e4b42
 +  requestId: Identity,
 +}).annotate(strict)
 +export type Publish = typeof Publish.Type
++export const Preflight = Schema.Struct({
++  ...Selection.fields,
++  targetOid: Oid,
++  expectedRemoteOid: Oid,
++}).annotate(strict)
++export const Requirement = Schema.Struct({
++  id: Schema.String.check(Schema.isMaxLength(128)),
++  kind: Schema.Literals(["hook", "dependency-directory", "runtime", "sandbox", "git-config"]),
++  location: Schema.Literals(["target-commit", "host"]),
++  state: Schema.Literals(["ready", "blocked", "unknown"]),
++  cause: Schema.optional(Diagnostics.RequirementCause),
++  path: Schema.optional(LocalPath),
++}).annotate(strict)
++export const PreflightResult = Schema.Struct({
++  version: Schema.Literal(1),
++  selection: Selection,
++  targetOid: Oid,
++  expectedRemoteOid: Oid,
++  observedAt: Schema.String,
++  mode: Schema.Literal("requirements-only"),
++  remoteHealth: Schema.Literal("not-probed"),
++  executesChecks: Schema.Literal(false),
++  reservesRef: Schema.Literal(false),
++  effectiveChecks: Schema.Struct({
++    type: Schema.Literals(["hook", "none"]),
++    profile: Schema.String.check(Schema.isMaxLength(128)),
++    origin: Schema.String.check(Schema.isMaxLength(64)),
++    fingerprint: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
++  }).annotate(strict),
++  requirements: Schema.Array(Requirement).check(Schema.isMaxLength(64)),
++  environment: Schema.Struct({
++    network: Schema.Literal("disabled"),
++    path: Schema.Literal("/tools:/usr/bin"),
++    dependencies: Schema.Literal("read-only"),
++  }).annotate(strict),
++  requirementsState: Schema.Literals(["ready", "blocked", "unknown"]),
++  counts: Schema.Struct({ ready: Schema.Number, blocked: Schema.Number, unknown: Schema.Number }).annotate(strict),
++  truncated: Schema.Boolean,
++  nextSteps: Schema.Array(
++    Schema.Literals([
++      "add-required-hook",
++      "provision-host-dependency",
++      "repair-host-runtime",
++      "review-hook-config",
++      "request-profile-decision",
++    ]),
++  ).check(Schema.isMaxLength(5)),
++}).annotate(strict)
 +export const Codes = [
 +  "vcs-unavailable",
 +  "invalid-request",
@@ -12937,15 +13212,16 @@ index 0000000000000000000000000000000000000000..c4bf898230678df61ccc2a88a74e4b42
 +}
 diff --git c/packages/positronic-mcp-docker/src/vcs.ts i/packages/positronic-mcp-docker/src/vcs.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..86a8e4957fdb0b2ff4d9b1b6ab11b2a72768eb60
+index 0000000000000000000000000000000000000000..dae89d128b204ea267716d30a8d30ac72b4e2b48
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/vcs.ts
-@@ -0,0 +1,1351 @@
+@@ -0,0 +1,1543 @@
 +import { createHash } from "node:crypto"
 +import { spawn } from "node:child_process"
 +import { constants } from "node:fs"
-+import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rm } from "node:fs/promises"
++import { link, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm } from "node:fs/promises"
 +import { dirname, isAbsolute, join, relative } from "node:path"
++import { tmpdir } from "node:os"
 +import { Schema } from "effect"
 +import { Paths } from "@positronic/projects"
 +import { ProjectRegistry } from "./project-registry"
@@ -13041,6 +13317,10 @@ index 0000000000000000000000000000000000000000..86a8e4957fdb0b2ff4d9b1b6ab11b2a7
 +  const staticRepositories = input.repositories.map((repo) => {
 +    const selected = resolveAuthentication(repo.authentication, repo.remote, profiles)
 +    if (!selected) throw new VcsError("policy-denied")
++    const checks = repo.checks ?? defaults?.checks
++    const checksProfile = Object.entries(input.checkProfiles ?? {}).find(
++      ([, profile]) => JSON.stringify(profile) === JSON.stringify(checks),
++    )?.[0]
 +    return decode(VcsSchema.Repository, {
 +      checks: defaults?.checks,
 +      timeoutMs: defaults?.timeoutMs,
@@ -13049,6 +13329,8 @@ index 0000000000000000000000000000000000000000..86a8e4957fdb0b2ff4d9b1b6ab11b2a7
 +      maxCommits: defaults?.maxCommits,
 +      ...repo,
 +      ...selected,
++      ...(checksProfile ? { checksProfile } : {}),
++      checksOrigin: repo.checks ? "repository" : "registered-default",
 +    })
 +  })
 +  const dynamic = defaults
@@ -13150,6 +13432,8 @@ index 0000000000000000000000000000000000000000..86a8e4957fdb0b2ff4d9b1b6ab11b2a7
 +              objectFormat,
 +              ...selected,
 +              checks,
++              checksProfile: profile ?? "host-configured",
++              checksOrigin: profile ? "project-override" : "registered-default",
 +              timeoutMs: overrides?.timeoutMs ?? defaults.timeoutMs,
 +              maxBytes: overrides?.maxBytes ?? defaults.maxBytes,
 +              maxFiles: overrides?.maxFiles ?? defaults.maxFiles,
@@ -13279,7 +13563,7 @@ index 0000000000000000000000000000000000000000..86a8e4957fdb0b2ff4d9b1b6ab11b2a7
 +    await this.current()
 +    return {
 +      version: 1,
-+      operations: ["status", "publish", "dry-run"],
++      operations: ["status", "publish", "dry-run", "preflight"],
 +      maxActive: 1,
 +      repositories: this.policy.repositories.map((repo) => ({
 +        project: repo.project,
@@ -13308,6 +13592,126 @@ index 0000000000000000000000000000000000000000..86a8e4957fdb0b2ff4d9b1b6ab11b2a7
 +    if (!grant) throw new VcsError("unknown-repository")
 +    if (!validRef(input.ref) || !grant.refs.includes(input.ref)) throw new VcsError("policy-denied")
 +    return grant
++  }
++
++  async preflight(raw: unknown) {
++    const input = decode(VcsSchema.Preflight, raw)
++    await this.current()
++    const grant = this.grant(input)
++    const expectedLength = grant.objectFormat === "sha1" ? 40 : 64
++    if ([input.targetOid, input.expectedRemoteOid].some((oid) => oid.length !== expectedLength || /^0+$/.test(oid)))
++      throw new VcsError("invalid-request")
++    const requirements: typeof VcsSchema.Requirement.Type[] = []
++    let truncated = false
++    const deadline = Date.now() + 5_000
++    const remainingMs = () => Math.max(1, deadline - Date.now())
++    const profile = grant.checks
++    const push = (requirement: typeof VcsSchema.Requirement.Type) => {
++      if (requirements.length < 64) requirements.push(requirement)
++      else truncated = true
++    }
++    const gitConfiguration = async () => {
++      const result = await run(
++        ["/usr/bin/git", "config", "--file", join(grant.hostRoot, ".git/config"), "--no-includes", "--get-regexp", "^(core\\.hooks[Pp]ath|include.*\\.path)$"],
++        grant.hostRoot,
++        { ...grant, timeoutMs: Math.min(grant.timeoutMs, 5_000) },
++      ).catch(() => undefined)
++      const hook = await lstat(join(grant.hostRoot, ".git/hooks/pre-push")).catch(() => undefined)
++      if (!result || (result.code !== 1 && result.code !== 0))
++        push({ id: "git-hook-configuration", kind: "git-config", location: "host", state: "unknown" })
++      else if (result.code === 0 || hook)
++        push({ id: "git-hook-configuration", kind: "git-config", location: "host", state: "blocked" })
++      else push({ id: "git-hook-configuration", kind: "git-config", location: "host", state: "ready" })
++    }
++    if (profile.type === "none") {
++      await gitConfiguration()
++    } else {
++      const directory = await mkdtemp(join(tmpdir(), "positronic-vcs-preflight-"))
++      try {
++        const source = join(directory, "source.git")
++        const boundedGrant = {
++          ...grant,
++          timeoutMs: Math.min(grant.timeoutMs, remainingMs()),
++          maxBytes: Math.min(grant.maxBytes, 32 * 1024 * 1024),
++          maxFiles: Math.min(grant.maxFiles, 2_048),
++        }
++        await command(["/usr/bin/git", "init", "--bare", `--object-format=${grant.objectFormat}`, "--template=", source], directory, boundedGrant)
++        await copyObjects(join(grant.hostRoot, ".git", "objects"), join(source, "objects"), boundedGrant, deadline)
++        const commit = await run(
++          ["/usr/bin/git", "--git-dir=" + source, "cat-file", "-e", `${input.targetOid}^{commit}`],
++          directory,
++          { ...boundedGrant, timeoutMs: Math.min(grant.timeoutMs, remainingMs()) },
++        )
++        if (commit.code !== 0 || commit.timedOut || commit.overflow) {
++          push({ id: "target-commit", kind: "hook", location: "target-commit", state: "unknown", cause: "unclassified", path: profile.hook })
++        } else {
++          const entry = await run(["/usr/bin/git", "--git-dir=" + source, "ls-tree", "-z", input.targetOid, "--", profile.hook], directory, { ...boundedGrant, timeoutMs: Math.min(grant.timeoutMs, remainingMs()) })
++          if (entry.code !== 0 || entry.timedOut || entry.overflow) {
++            push({ id: "hook", kind: "hook", location: "target-commit", state: "unknown", cause: "unclassified", path: profile.hook })
++          } else {
++            const text = entry.out.toString("utf8").replace(/\0$/, "")
++            const match = /^([0-7]{6}) ([^\t ]+) ([a-f0-9]+)\t(.+)$/.exec(text)
++            const cause = hookRequirementCause(match?.[1], match?.[2])
++            push({
++              id: "hook",
++              kind: "hook",
++              location: "target-commit",
++              state: cause ? "blocked" : "ready",
++              ...(cause ? { cause } : {}),
++              path: profile.hook,
++            })
++          }
++        }
++      } catch {
++        push({ id: "target-commit", kind: "hook", location: "target-commit", state: "unknown", cause: "unclassified", path: profile.hook })
++      } finally {
++        await rm(directory, { recursive: true, force: true })
++      }
++      for (const path of profile.dependencies) {
++        const handle = await openDependency(grant, path).catch((cause) => {
++          const diagnostic = cause instanceof VcsError ? cause.diagnostic : undefined
++          push({ id: path, kind: "dependency-directory", location: "host", state: "blocked", cause: diagnostic?.requirement?.cause ?? "unclassified", path })
++          return undefined
++        })
++        if (!handle) continue
++        await handle.close()
++        push({ id: path, kind: "dependency-directory", location: "host", state: "ready", path })
++      }
++      const executable = await probeExecutable(profile.bun)
++      push({ id: "bun", kind: "runtime", location: "host", state: executable.state, ...(executable.cause ? { cause: executable.cause } : {}) })
++      const sandbox = await probeExecutable("/usr/bin/bwrap")
++      push({ id: "bwrap", kind: "sandbox", location: "host", state: sandbox.state, ...(sandbox.cause ? { cause: sandbox.cause } : {}) })
++    }
++    const gitRuntime = await probeExecutable("/usr/bin/git")
++    push({ id: "git", kind: "runtime", location: "host", state: gitRuntime.state, ...(gitRuntime.cause ? { cause: gitRuntime.cause } : {}) })
++    const counts = {
++      ready: requirements.filter((item) => item.state === "ready").length,
++      blocked: requirements.filter((item) => item.state === "blocked").length,
++      unknown: requirements.filter((item) => item.state === "unknown").length,
++    }
++    const requirementsState = counts.blocked ? "blocked" : counts.unknown || truncated ? "unknown" : "ready"
++    const nextSteps = requirements.flatMap((item) => item.state !== "blocked" ? [] : item.kind === "hook" ? ["add-required-hook"] : item.kind === "dependency-directory" ? ["provision-host-dependency"] : item.kind === "runtime" || item.kind === "sandbox" ? ["repair-host-runtime"] : ["review-hook-config"])
++    const checksProjection = profile.type === "hook"
++      ? { type: profile.type, hook: profile.hook, dependencies: profile.dependencies }
++      : { type: profile.type }
++    return {
++      version: 1,
++      selection: { version: 1, project: input.project, repository: input.repository, ref: input.ref },
++      targetOid: input.targetOid,
++      expectedRemoteOid: input.expectedRemoteOid,
++      observedAt: new Date().toISOString(),
++      mode: "requirements-only",
++      remoteHealth: "not-probed",
++      executesChecks: false,
++      reservesRef: false,
++      effectiveChecks: { type: profile.type, profile: grant.checksProfile ?? (profile.type === "none" ? "none" : "host-configured"), origin: grant.checksOrigin ?? "repository", fingerprint: digest(JSON.stringify(checksProjection)) },
++      requirements,
++      environment: { network: "disabled", path: "/tools:/usr/bin", dependencies: "read-only" },
++      requirementsState,
++      counts,
++      truncated,
++      nextSteps: [...new Set(nextSteps)].slice(0, 5),
++    }
 +  }
 +
 +  async submit(raw: unknown) {
@@ -13730,30 +14134,43 @@ index 0000000000000000000000000000000000000000..86a8e4957fdb0b2ff4d9b1b6ab11b2a7
 +          reason: cause.code === "ENOENT" ? "hook-missing" : "hook-invalid",
 +          stage: "checks",
 +          expectedPath: profile.hook,
++          requirement: { kind: "hook", id: "pre-push-hook", cause: requirementCause(cause) },
 +        })
 +      })
-+      if (!info.isFile() || !(info.mode & 0o111) || (await realpath(hook)) !== hook)
-+        throw new VcsError("checks-failed", { reason: "hook-invalid", stage: "checks", expectedPath: profile.hook })
++      const cause = hookRequirementCause(
++        info.isSymbolicLink() ? "120000" : info.isFile() ? (info.mode & 0o111 ? "100755" : "100644") : "other",
++        info.isFile() ? "blob" : "other",
++      ) ?? ((await realpath(hook)) === hook ? undefined : "path-mismatch")
++      if (cause)
++        throw new VcsError("checks-failed", {
++          reason: "hook-invalid", stage: "checks", expectedPath: profile.hook,
++          requirement: { kind: "hook", id: "pre-push-hook", cause },
++        })
 +      const hookSha256 = digest(await readFile(hook))
 +      const dependencies: Awaited<ReturnType<typeof open>>[] = []
 +      await (async () => {
 +        for (const path of profile.dependencies) {
-+          const actual = join(grant.hostRoot, path)
-+          const handle = await open(actual, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
-+          dependencies.push(handle)
-+          if ((await realpath(`/proc/self/fd/${handle.fd}`)) !== actual) throw new VcsError("checks-failed")
++          dependencies.push(await openDependency(grant, path))
 +        }
-+      })().catch(async () => {
++      })().catch(async (cause) => {
 +        await Promise.all(dependencies.map((handle) => handle.close()))
-+        throw new VcsError("checks-failed", { reason: "dependency-unavailable", stage: "checks" })
++        throw cause instanceof VcsError ? cause : new VcsError("checks-failed", { reason: "dependency-unavailable", stage: "checks" })
 +      })
-+      const bun = await open(profile.bun, constants.O_RDONLY | constants.O_NOFOLLOW).catch(async () => {
++      const bun = await open(profile.bun, constants.O_RDONLY | constants.O_NOFOLLOW).catch(async (cause: NodeJS.ErrnoException) => {
 +        await Promise.all(dependencies.map((handle) => handle.close()))
-+        throw new VcsError("checks-failed", { reason: "executable-unavailable", stage: "checks" })
++        throw new VcsError("checks-failed", {
++          reason: "executable-unavailable", stage: "checks",
++          requirement: { kind: "runtime", id: "bun", cause: requirementCause(cause) },
++        })
 +      })
-+      if (!(await bun.stat()).isFile() || (await realpath(`/proc/self/fd/${bun.fd}`)) !== profile.bun) {
++      const bunInfo = await bun.stat()
++      const bunCause = !bunInfo.isFile() ? "not-regular-file" : !(bunInfo.mode & 0o111) ? "not-executable" : (await realpath(`/proc/self/fd/${bun.fd}`)) !== profile.bun ? "path-mismatch" : undefined
++      if (bunCause) {
 +        await Promise.all([...dependencies, bun].map((handle) => handle.close()))
-+        throw new VcsError("checks-failed", { reason: "executable-unavailable", stage: "checks" })
++        throw new VcsError("checks-failed", {
++          reason: "executable-unavailable", stage: "checks",
++          requirement: { kind: "runtime", id: "bun", cause: bunCause },
++        })
 +      }
 +      const result = await run(
 +        [
@@ -14049,6 +14466,54 @@ index 0000000000000000000000000000000000000000..86a8e4957fdb0b2ff4d9b1b6ab11b2a7
 +  }
 +}
 +
++function requirementCause(cause: NodeJS.ErrnoException): typeof Diagnostics.RequirementCause.Type {
++  return cause.code === "ENOENT" ? "missing"
++    : cause.code === "EACCES" || cause.code === "EPERM" ? "permission-denied"
++      : cause.code === "ENOTDIR" ? "not-directory"
++        : cause.code === "ELOOP" ? "symlink-rejected"
++          : "unclassified"
++}
++
++function hookRequirementCause(mode?: string, type?: string): typeof Diagnostics.RequirementCause.Type | undefined {
++  if (!mode) return "missing"
++  if (mode === "120000") return "symlink-rejected"
++  if (type !== "blob" || !["100644", "100755"].includes(mode)) return "not-regular-file"
++  if (mode !== "100755") return "not-executable"
++}
++
++async function openDependency(grant: Grant, path: string) {
++  const actual = join(grant.hostRoot, path)
++  const handle = await open(actual, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW).catch((cause: NodeJS.ErrnoException) => {
++    throw new VcsError("checks-failed", {
++      reason: "dependency-unavailable",
++      stage: "checks",
++      expectedPath: path,
++      requirement: { kind: "dependency-directory", id: path, cause: requirementCause(cause) },
++    })
++  })
++  if ((await realpath(`/proc/self/fd/${handle.fd}`).catch(() => undefined)) !== actual) {
++    await handle.close()
++    throw new VcsError("checks-failed", {
++      reason: "dependency-unavailable",
++      stage: "checks",
++      expectedPath: path,
++      requirement: { kind: "dependency-directory", id: path, cause: "path-mismatch" },
++    })
++  }
++  return handle
++}
++
++async function probeExecutable(path: string) {
++  const info = await lstat(path).catch((cause: NodeJS.ErrnoException) => ({ cause }))
++  if ("cause" in info) return { state: "blocked" as const, cause: requirementCause(info.cause) }
++  if (!info.isFile()) return { state: "blocked" as const, cause: "not-regular-file" as const }
++  if (!(info.mode & 0o111)) return { state: "blocked" as const, cause: "not-executable" as const }
++  const resolved = await realpath(path).catch(() => undefined)
++  return resolved === path
++    ? { state: "ready" as const }
++    : { state: "blocked" as const, cause: "path-mismatch" as const }
++}
++
 +function validRelative(path: string) {
 +  return !isAbsolute(path) && !path.split("/").some((part) => part === ".." || part === "" || part === ".")
 +}
@@ -14114,15 +14579,17 @@ index 0000000000000000000000000000000000000000..86a8e4957fdb0b2ff4d9b1b6ab11b2a7
 +      throw new VcsError("policy-denied")
 +  }
 +}
-+async function copyObjects(source: string, destination: string, grant: Grant) {
++async function copyObjects(source: string, destination: string, grant: Grant, deadline = Number.MAX_SAFE_INTEGER) {
 +  const total = { bytes: 0, files: 0 }
 +  for (const entry of await readdir(source, { withFileTypes: true })) {
++    if (Date.now() >= deadline) throw new VcsError("timeout")
 +    if (entry.name === "info") continue
 +    if (!entry.isDirectory() || !/^(?:[a-f0-9]{2}|pack)$/.test(entry.name)) throw new VcsError("source-invalid")
 +    const parent = join(source, entry.name)
 +    if ((await realpath(parent)) !== parent) throw new VcsError("source-invalid")
 +    await mkdir(join(destination, entry.name), { recursive: true, mode: 0o700 })
 +    for (const file of await readdir(parent, { withFileTypes: true })) {
++      if (Date.now() >= deadline) throw new VcsError("timeout")
 +      if (!file.isFile()) throw new VcsError("source-invalid")
 +      if (
 +        entry.name === "pack" &&
@@ -20551,10 +21018,10 @@ index 0000000000000000000000000000000000000000..475cf5f3d7599aa80fcd4d39725a7096
 +})
 diff --git c/packages/positronic-mcp-docker/test/vcs.test.ts i/packages/positronic-mcp-docker/test/vcs.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a1e13b85d04412df6b8fd6dad7ed84e2a90ed34
+index 0000000000000000000000000000000000000000..bedddd4ec28b45039e2cee636aac89352c2ca4d5
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/vcs.test.ts
-@@ -0,0 +1,780 @@
+@@ -0,0 +1,845 @@
 +import { expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -21234,7 +21701,12 @@ index 0000000000000000000000000000000000000000..4a1e13b85d04412df6b8fd6dad7ed84e
 +  const input = { ...f.input, targetOid: await git(f.source, "rev-parse", "HEAD") }
 +  await expect(f.publisher.dryRun(input)).rejects.toMatchObject({
 +    code: "checks-failed",
-+    diagnostic: { reason: "hook-missing", stage: "checks", expectedPath: ".githooks/pre-push" },
++    diagnostic: {
++      reason: "hook-missing",
++      stage: "checks",
++      expectedPath: ".githooks/pre-push",
++      requirement: { kind: "hook", id: "pre-push-hook", cause: "missing" },
++    },
 +  })
 +  const id = createHash("sha256")
 +    .update(JSON.stringify([input.project, input.repository, input.sessionID, input.requestId]))
@@ -21250,6 +21722,66 @@ index 0000000000000000000000000000000000000000..4a1e13b85d04412df6b8fd6dad7ed84e
 +    await expect(reopened.submit(input)).rejects.toMatchObject({ code: "request-conflict" })
 +    expect(await git(f.remote, "rev-parse", "main")).toBe(f.base)
 +  })().finally(() => reopened.close())
++})
++
++test("dry-run reports the exact host dependency that is unavailable", async () => {
++  await using f = await fixture()
++  await f.publisher.close()
++  const base = f.policy.repositories[0]
++  if (base.checks.type !== "hook") throw new Error("expected hook grant")
++  const publisher = await Vcs.Publisher.open({
++    ...f.policy,
++    repositories: [{ ...base, checks: { ...base.checks, dependencies: ["node_modules"] } }],
++  }, f.home)
++  await (async () => {
++    await expect(publisher.dryRun({ ...f.input, requestId: "missing-dependency-diagnostic" })).rejects.toMatchObject({
++      code: "checks-failed",
++      diagnostic: {
++        reason: "dependency-unavailable",
++        expectedPath: "node_modules",
++        requirement: { kind: "dependency-directory", id: "node_modules", cause: "missing" },
++      },
++    })
++  })().finally(() => publisher.close())
++})
++
++test("preflight reports a missing target hook and host dependency together without admitting a job", async () => {
++  await using f = await fixture()
++  await f.publisher.close()
++  await git(f.source, "rm", ".githooks/pre-push")
++  await git(f.source, "commit", "-qm", "remove hook")
++  const base = f.policy.repositories[0]
++  if (base.checks.type !== "hook") throw new Error("expected hook grant")
++  const policy = {
++    ...f.policy,
++    repositories: [{ ...base, checks: { ...base.checks, dependencies: ["node_modules"] } }],
++  }
++  const publisher = await Vcs.Publisher.open(policy, f.home)
++  await (async () => {
++    const result = await publisher.preflight({
++      version: 1,
++      project: "fixture",
++      repository: "fixture",
++      ref: "refs/heads/main",
++      targetOid: await git(f.source, "rev-parse", "HEAD"),
++      expectedRemoteOid: f.base,
++    })
++    expect(result).toMatchObject({
++      mode: "requirements-only",
++      remoteHealth: "not-probed",
++      executesChecks: false,
++      reservesRef: false,
++      effectiveChecks: { type: "hook", profile: "host-configured", origin: "repository" },
++      requirementsState: "blocked",
++      counts: { blocked: 2 },
++    })
++    expect(result.requirements).toEqual(expect.arrayContaining([
++      expect.objectContaining({ id: "hook", state: "blocked", cause: "missing", path: ".githooks/pre-push" }),
++      expect.objectContaining({ id: "node_modules", state: "blocked", cause: "missing" }),
++    ]))
++    expect((await readdir(f.policy.stateDirectory)).filter((name) => /^[a-f0-9]{64}$/.test(name))).toEqual([])
++    expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
++  })().finally(() => publisher.close())
 +})
 +
 +test("policy backend selects only host-provisioned VCS profiles without changing refs or credentials", async () => {

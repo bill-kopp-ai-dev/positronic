@@ -125,6 +125,7 @@ export function make(
                   runtime_policy_update: "update",
                   runtime_policy_operation: "status",
                   vcs_status: "status",
+                  vcs_preflight: "preflight",
                   vcs_publish: "publish",
                   vcs_operation: "status",
                   image_build: "submit",
@@ -221,6 +222,7 @@ export function make(
                         return {
                           ref,
                           status: yield* allowed(actor, "vcs_status", target),
+                          preflight: yield* allowed(actor, "vcs_preflight", target),
                           publish: yield* allowed(actor, "vcs_publish", target),
                         }
                       }),
@@ -345,7 +347,7 @@ export function make(
       const vcs =
         state.vcs.state === "available" &&
         state.vcs.grants.repositories.some((repo) =>
-          repo.refs.some((ref) => ref.status !== "deny" || ref.publish !== "deny"),
+          repo.refs.some((ref) => ref.status !== "deny" || ref.preflight !== "deny" || ref.publish !== "deny"),
         )
       const images =
         state.images.state === "available" &&
@@ -453,6 +455,18 @@ export function make(
         return { requestId, result }
       }
       const prior = requests(actor)
+      if (command.name === "vcs_preflight") {
+        yield* requirePermission(
+          actor,
+          name,
+          `${command.input.project}/${command.input.repository}/${command.input.ref}`,
+          undefined,
+          [
+            `positronic mcp vcs preflight --project ${command.input.project} --repository ${command.input.repository} --branch ${command.input.ref} --expected-remote ${command.input.expectedRemoteOid} --commit ${command.input.targetOid}`,
+          ],
+        )
+        return yield* invoke("vcs-preflight", [{ version: 1, ...command.input }], VcsSchema.PreflightResult)
+      }
       if (command.name === "vcs_status") {
         yield* requirePermission(
           actor,
@@ -643,56 +657,95 @@ export function make(
             : yield* invoke(`maintenance-${action}`, [id], RuntimeClient.ImageJob, entry.requestId),
       }
     })
-  const deploymentSubmit = (actor: Actor, input: unknown) => Effect.gen(function* () {
-    const decoded = Schema.decodeUnknownOption(Schema.Struct({
-      target: DeploymentSchema.Target, candidate: DeploymentSchema.Candidate, previous: DeploymentSchema.Previous,
-    }).annotate({ parseOptions: { onExcessProperty: "error" } }))(input)
-    if (decoded._tag === "None") return yield* fail("invalid-input")
-    const call = actor.calls?.find((entry) => entry.name === "deployment_submit" && entry.messageID === actor.messageID && entry.callID === actor.callID && !entry.rejected)
-    if (!call || !actor.callID || !actor.messageID) return yield* fail("durable-call-required")
-    if (RuntimePolicyAuthorization.canonical(call.input) !== RuntimePolicyAuthorization.canonical(decoded.value)) return yield* fail("request-conflict")
-    const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
-    if (schedule) return yield* fail("permission-denied")
-    const target = `deployment/${decoded.value.target}`
-    const permission = yield* authorize({ permission: "deployment_submit", pattern: target, sessionID: actor.sessionID,
-      ...(actor.callID ? { callID: actor.callID } : {}), inheritedRules: actor.rules }).pipe(
-      Effect.map((result) => result.action), Effect.catch(() => Effect.succeed("deny" as const)),
-    )
-    if (permission === "deny") return yield* fail("permission-denied")
-    if (permission === "ask") {
-      if (!actor.ask) return yield* fail("permission-context-unavailable")
-      yield* actor.ask("deployment_submit", [target], actor.directory, permission)
-    }
-    if (!signDeployment) return yield* fail("deployment-unavailable")
-    const requestId = RuntimeContracts.requestId(actor.sessionID, call)
-    const request = { id: requestId, sessionID: actor.sessionID, ...decoded.value }
-    const envelope = signDeployment("submit", request, { sessionID: actor.sessionID, requestId, target: request.target })
-    return yield* bridgeCall("deployment-submit", [envelope], DeploymentSchema.Status, requestId, actor.signal)
-  })
-  const deploymentStatus = (actor: Actor, requestId: string, action: "status" | "reconcile") => Effect.gen(function* () {
-    const call = actor.calls?.find((entry) => entry.name === "deployment_submit" && !entry.rejected &&
-      RuntimeContracts.requestId(actor.sessionID, entry) === requestId)
-    if (!call) return yield* fail("request-not-found")
-    const decoded = Schema.decodeUnknownOption(Schema.Struct({ target: DeploymentSchema.Target, candidate: DeploymentSchema.Candidate,
-      previous: DeploymentSchema.Previous }).annotate({ parseOptions: { onExcessProperty: "error" } }))(call.input)
-    if (decoded._tag === "None") return yield* fail("invalid-input")
-    if (Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))) return yield* fail("permission-denied")
-    const target = `deployment/${decoded.value.target}`
-    const permissionName = action === "status" ? "deployment_status" : "deployment_reconcile"
-    const permission = yield* authorize({ permission: permissionName, pattern: target, sessionID: actor.sessionID,
-      ...(actor.callID ? { callID: actor.callID } : {}), inheritedRules: actor.rules }).pipe(
-      Effect.map((result) => result.action), Effect.catch(() => Effect.succeed("deny" as const)),
-    )
-    if (permission === "deny") return yield* fail("permission-denied")
-    if (permission === "ask") {
-      if (!actor.ask) return yield* fail("permission-context-unavailable")
-      yield* actor.ask(permissionName, [target], actor.directory, permission)
-    }
-    if (!signDeployment) return yield* fail("deployment-unavailable")
-    const lookup = { requestId, sessionID: actor.sessionID, target: decoded.value.target }
-    const envelope = signDeployment(action, lookup, lookup)
-    return yield* bridgeCall(`deployment-${action}`, [envelope], DeploymentSchema.Status, requestId, actor.signal)
-  })
+  const deploymentSubmit = (actor: Actor, input: unknown) =>
+    Effect.gen(function* () {
+      const decoded = Schema.decodeUnknownOption(
+        Schema.Struct({
+          target: DeploymentSchema.Target,
+          candidate: DeploymentSchema.Candidate,
+          previous: DeploymentSchema.Previous,
+        }).annotate({ parseOptions: { onExcessProperty: "error" } }),
+      )(input)
+      if (decoded._tag === "None") return yield* fail("invalid-input")
+      const call = actor.calls?.find(
+        (entry) =>
+          entry.name === "deployment_submit" &&
+          entry.messageID === actor.messageID &&
+          entry.callID === actor.callID &&
+          !entry.rejected,
+      )
+      if (!call || !actor.callID || !actor.messageID) return yield* fail("durable-call-required")
+      if (RuntimePolicyAuthorization.canonical(call.input) !== RuntimePolicyAuthorization.canonical(decoded.value))
+        return yield* fail("request-conflict")
+      const schedule = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
+      if (schedule) return yield* fail("permission-denied")
+      const target = `deployment/${decoded.value.target}`
+      const permission = yield* authorize({
+        permission: "deployment_submit",
+        pattern: target,
+        sessionID: actor.sessionID,
+        ...(actor.callID ? { callID: actor.callID } : {}),
+        inheritedRules: actor.rules,
+      }).pipe(
+        Effect.map((result) => result.action),
+        Effect.catch(() => Effect.succeed("deny" as const)),
+      )
+      if (permission === "deny") return yield* fail("permission-denied")
+      if (permission === "ask") {
+        if (!actor.ask) return yield* fail("permission-context-unavailable")
+        yield* actor.ask("deployment_submit", [target], actor.directory, permission)
+      }
+      if (!signDeployment) return yield* fail("deployment-unavailable")
+      const requestId = RuntimeContracts.requestId(actor.sessionID, call)
+      const request = { id: requestId, sessionID: actor.sessionID, ...decoded.value }
+      const envelope = signDeployment("submit", request, {
+        sessionID: actor.sessionID,
+        requestId,
+        target: request.target,
+      })
+      return yield* bridgeCall("deployment-submit", [envelope], DeploymentSchema.Status, requestId, actor.signal)
+    })
+  const deploymentStatus = (actor: Actor, requestId: string, action: "status" | "reconcile") =>
+    Effect.gen(function* () {
+      const call = actor.calls?.find(
+        (entry) =>
+          entry.name === "deployment_submit" &&
+          !entry.rejected &&
+          RuntimeContracts.requestId(actor.sessionID, entry) === requestId,
+      )
+      if (!call) return yield* fail("request-not-found")
+      const decoded = Schema.decodeUnknownOption(
+        Schema.Struct({
+          target: DeploymentSchema.Target,
+          candidate: DeploymentSchema.Candidate,
+          previous: DeploymentSchema.Previous,
+        }).annotate({ parseOptions: { onExcessProperty: "error" } }),
+      )(call.input)
+      if (decoded._tag === "None") return yield* fail("invalid-input")
+      if (Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization)))
+        return yield* fail("permission-denied")
+      const target = `deployment/${decoded.value.target}`
+      const permissionName = action === "status" ? "deployment_status" : "deployment_reconcile"
+      const permission = yield* authorize({
+        permission: permissionName,
+        pattern: target,
+        sessionID: actor.sessionID,
+        ...(actor.callID ? { callID: actor.callID } : {}),
+        inheritedRules: actor.rules,
+      }).pipe(
+        Effect.map((result) => result.action),
+        Effect.catch(() => Effect.succeed("deny" as const)),
+      )
+      if (permission === "deny") return yield* fail("permission-denied")
+      if (permission === "ask") {
+        if (!actor.ask) return yield* fail("permission-context-unavailable")
+        yield* actor.ask(permissionName, [target], actor.directory, permission)
+      }
+      if (!signDeployment) return yield* fail("deployment-unavailable")
+      const lookup = { requestId, sessionID: actor.sessionID, target: decoded.value.target }
+      const envelope = signDeployment(action, lookup, lookup)
+      return yield* bridgeCall(`deployment-${action}`, [envelope], DeploymentSchema.Status, requestId, actor.signal)
+    })
   return { capabilities, summary, execute, deploymentSubmit, deploymentStatus }
 }
 

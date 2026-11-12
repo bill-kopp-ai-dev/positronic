@@ -78,6 +78,7 @@ import {
   RuntimePolicyOperationTool,
   RuntimeCapabilitiesTool,
   VcsStatusTool,
+  VcsPreflightTool,
   VcsPublishTool,
   VcsOperationTool,
   ImageScanTool,
@@ -162,6 +163,7 @@ const layer = Layer.effect(
     const runtimePolicyOperation = yield* RuntimePolicyOperationTool
     const runtimeCapabilities = yield* RuntimeCapabilitiesTool
     const vcsStatus = yield* VcsStatusTool
+    const vcsPreflight = yield* VcsPreflightTool
     const vcsPublish = yield* VcsPublishTool
     const vcsOperation = yield* VcsOperationTool
     const imageScan = yield* ImageScanTool
@@ -290,6 +292,7 @@ const layer = Layer.effect(
           runtime_policy_operation: Tool.init(runtimePolicyOperation),
           runtime_capabilities: Tool.init(runtimeCapabilities),
           vcs_status: Tool.init(vcsStatus),
+          vcs_preflight: Tool.init(vcsPreflight),
           vcs_publish: Tool.init(vcsPublish),
           vcs_operation: Tool.init(vcsOperation),
           image_scan: Tool.init(imageScan),
@@ -340,6 +343,7 @@ const layer = Layer.effect(
             tool.runtime_policy_operation,
             tool.runtime_capabilities,
             tool.vcs_status,
+            tool.vcs_preflight,
             tool.vcs_publish,
             tool.vcs_operation,
             tool.image_job,

@@ -54,6 +54,8 @@ export const Repository = Schema.Struct({
   authentication: Authentication,
   authenticationProfile: Schema.optional(Name),
   authenticationRevision: Schema.optional(Name),
+  checksProfile: Schema.optional(Name),
+  checksOrigin: Schema.optional(Schema.Literals(["repository", "registered-default", "project-override"])),
 }).annotate(strict)
 export const ProjectDiagnostic = Schema.Struct({
   project: Name,
@@ -135,6 +137,54 @@ export const Publish = Schema.Struct({
   requestId: Identity,
 }).annotate(strict)
 export type Publish = typeof Publish.Type
+export const Preflight = Schema.Struct({
+  ...Selection.fields,
+  targetOid: Oid,
+  expectedRemoteOid: Oid,
+}).annotate(strict)
+export const Requirement = Schema.Struct({
+  id: Schema.String.check(Schema.isMaxLength(128)),
+  kind: Schema.Literals(["hook", "dependency-directory", "runtime", "sandbox", "git-config"]),
+  location: Schema.Literals(["target-commit", "host"]),
+  state: Schema.Literals(["ready", "blocked", "unknown"]),
+  cause: Schema.optional(Diagnostics.RequirementCause),
+  path: Schema.optional(LocalPath),
+}).annotate(strict)
+export const PreflightResult = Schema.Struct({
+  version: Schema.Literal(1),
+  selection: Selection,
+  targetOid: Oid,
+  expectedRemoteOid: Oid,
+  observedAt: Schema.String,
+  mode: Schema.Literal("requirements-only"),
+  remoteHealth: Schema.Literal("not-probed"),
+  executesChecks: Schema.Literal(false),
+  reservesRef: Schema.Literal(false),
+  effectiveChecks: Schema.Struct({
+    type: Schema.Literals(["hook", "none"]),
+    profile: Schema.String.check(Schema.isMaxLength(128)),
+    origin: Schema.String.check(Schema.isMaxLength(64)),
+    fingerprint: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+  }).annotate(strict),
+  requirements: Schema.Array(Requirement).check(Schema.isMaxLength(64)),
+  environment: Schema.Struct({
+    network: Schema.Literal("disabled"),
+    path: Schema.Literal("/tools:/usr/bin"),
+    dependencies: Schema.Literal("read-only"),
+  }).annotate(strict),
+  requirementsState: Schema.Literals(["ready", "blocked", "unknown"]),
+  counts: Schema.Struct({ ready: Schema.Number, blocked: Schema.Number, unknown: Schema.Number }).annotate(strict),
+  truncated: Schema.Boolean,
+  nextSteps: Schema.Array(
+    Schema.Literals([
+      "add-required-hook",
+      "provision-host-dependency",
+      "repair-host-runtime",
+      "review-hook-config",
+      "request-profile-decision",
+    ]),
+  ).check(Schema.isMaxLength(5)),
+}).annotate(strict)
 export const Codes = [
   "vcs-unavailable",
   "invalid-request",

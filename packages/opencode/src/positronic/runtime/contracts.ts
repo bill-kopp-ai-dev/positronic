@@ -35,6 +35,13 @@ export const inputs = {
     offset: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 1_000_000 }))),
   }).annotate(strict),
   vcs_status: Schema.Struct({ project: Name, repository: Name, ref: VcsSchema.Selection.fields.ref }).annotate(strict),
+  vcs_preflight: Schema.Struct({
+    project: Name,
+    repository: Name,
+    ref: VcsSchema.Selection.fields.ref,
+    expectedRemoteOid: VcsSchema.Oid,
+    targetOid: VcsSchema.Oid,
+  }).annotate(strict),
   vcs_publish: Schema.Struct({
     project: Name,
     repository: Name,
@@ -68,6 +75,8 @@ export const descriptions: Record<Name, string> = {
     "Discover direct Docker CLI configuration, host-managed Git/image capabilities, exact targets, effective session permissions, applicability, and recoverable requests. Direct Docker shell access does not depend on a registered project or recipe; Engine health and Buildx/Compose availability are reported as not probed. A shell build does not create a managed build/scan/SBOM receipt. Set project to query one registered project and offset to continue its bounded host-grant list. In a global session, name the registered project explicitly for host-managed work; do not infer it from the working directory or substitute a repository/recipe name. refresh bypasses the short cache. Announcements do not prove remote authentication or Engine health.",
   vcs_status:
     "Observe the remote OID of an existing granted Git branch. Use runtime_capabilities for the exact registered project, repository, and ref identifiers. The project selects the host permission scope; repository identity cannot redirect it. Does not infer ahead/behind without a graph or publish anything.",
+  vcs_preflight:
+    "Inspect host check requirements for an immutable commit and granted branch. This read does not execute checks, probe the remote, reserve a ref or publish. Requirements are revalidated at publication.",
   vcs_publish:
     "Publish an existing immutable commit only when requested by the user. First observe the ref with vcs_status; supply complete expectedRemoteOid and targetOid. Host enforces checks, fast-forward and exact CAS. dryRun validates without reserving the ref. After timeout/interruption use runtime_capabilities and vcs_operation with the prior requestId; never blindly repeat or set newIntent to retry. retryOf only inspects the identical prior request.",
   vcs_operation:
@@ -89,6 +98,7 @@ export const Command = Schema.Union([
   Schema.Struct({ name: Schema.Literal("runtime_policy_operation"), input: inputs.runtime_policy_operation }),
   Schema.Struct({ name: Schema.Literal("runtime_capabilities"), input: inputs.runtime_capabilities }),
   Schema.Struct({ name: Schema.Literal("vcs_status"), input: inputs.vcs_status }),
+  Schema.Struct({ name: Schema.Literal("vcs_preflight"), input: inputs.vcs_preflight }),
   Schema.Struct({ name: Schema.Literal("vcs_publish"), input: inputs.vcs_publish }),
   Schema.Struct({ name: Schema.Literal("vcs_operation"), input: inputs.vcs_operation }),
   Schema.Struct({ name: Schema.Literal("image_build"), input: inputs.image_build }),

@@ -2,6 +2,17 @@ import { Schema } from "effect"
 
 export * as Diagnostics from "./diagnostics"
 
+export const RequirementCause = Schema.Literals([
+  "missing",
+  "not-directory",
+  "not-regular-file",
+  "not-executable",
+  "permission-denied",
+  "symlink-rejected",
+  "path-mismatch",
+  "unclassified",
+])
+
 export const Detail = Schema.Struct({
   reason: Schema.Literals([
     "unclassified",
@@ -36,6 +47,11 @@ export const Detail = Schema.Struct({
   exitCode: Schema.optional(Schema.Number),
   stderrBytes: Schema.optional(Schema.Number),
   truncated: Schema.optional(Schema.Boolean),
+  requirement: Schema.optional(Schema.Struct({
+    kind: Schema.Literals(["hook", "dependency-directory", "runtime", "sandbox", "git-config"]),
+    id: Schema.String.check(Schema.isMaxLength(128)),
+    cause: RequirementCause,
+  })),
 })
 
 /** Keep bounded private bytes, emit only constant classifications. Never echo a matched substring. */

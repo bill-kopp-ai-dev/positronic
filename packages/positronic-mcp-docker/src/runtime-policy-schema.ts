@@ -92,6 +92,14 @@ export const View = Schema.Struct({
   origins: Schema.Record(Schema.String, Schema.String),
   editableFields: Schema.Array(Schema.String),
   checkProfiles: Schema.Array(Name),
+  checksSummary: Schema.optional(Schema.Struct({
+    type: Schema.Literals(["hook", "none"]),
+    profile: Schema.String.check(Schema.isMaxLength(128)),
+    origin: Schema.String.check(Schema.isMaxLength(64)),
+    hook: Schema.optional(Schema.String.check(Schema.isMaxLength(240))),
+    dependencyCount: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 256 })),
+    runtime: Schema.optional(Schema.Literal("bun")),
+  }).annotate(strict)),
   projectConfiguration: Schema.optional(Schema.Literal(".positronic/project.json")),
 }).annotate(strict)
 export const Codes = [

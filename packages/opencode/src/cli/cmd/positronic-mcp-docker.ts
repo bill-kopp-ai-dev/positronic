@@ -2,6 +2,8 @@ import { Effect, Schema } from "effect"
 import { RuntimePolicySchema } from "@positronic/mcp-docker/runtime-policy-schema"
 import { RuntimePolicyAuthorization } from "@positronic/mcp-docker/runtime-policy-authorization"
 import { RuntimeClient } from "@positronic/mcp-docker/runtime-client"
+import { VcsClient } from "@positronic/mcp-docker/vcs-client"
+import { VcsSchema } from "@positronic/mcp-docker/vcs-schema"
 import { Diagnostics } from "@positronic/mcp-docker/diagnostics"
 import { McpDocker } from "@positronic/mcp-docker"
 import type { Mount } from "@positronic/mcp-docker/schema"
@@ -56,7 +58,10 @@ export const PositronicMcpVcsCommand = effectCmd({
   builder: (yargs) =>
     yargs
       .strict()
-      .positional("action", { choices: ["capabilities", "status", "publish"] as const, demandOption: true })
+      .positional("action", {
+        choices: ["capabilities", "status", "preflight", "publish"] as const,
+        demandOption: true,
+      })
       .option("project", {
         type: "string",
         describe: "registered project selector; filters capabilities or selects an operation target",
@@ -96,9 +101,12 @@ export const PositronicMcpVcsCommand = effectCmd({
       })
     if (
       args.action !== "publish" &&
+      args.action !== "preflight" &&
       (args.expectedRemote || args.commit || ((args.session || args.requestId) && !requestJob))
     )
       return yield* new CliError({ message: "Commit, expected OID and request identity are only valid for publish" })
+    if (args.action === "preflight" && (args.session || args.requestId))
+      return yield* new CliError({ message: "preflight does not accept a session or request identity" })
     if (!enabled()) return yield* new CliError({ message: "VCS: executor-unavailable; configure the OCI host bridge" })
     if (args.action === "capabilities") {
       const capabilities = yield* managedCall(() =>
@@ -138,6 +146,17 @@ export const PositronicMcpVcsCommand = effectCmd({
     }
     if (args.action === "status") {
       console.log(JSON.stringify(yield* managedCall(() => request("vcs-observe", [selection])), null, 2))
+      return
+    }
+    if (args.action === "preflight") {
+      const parsed = Schema.decodeUnknownOption(VcsSchema.Preflight)({
+        ...selection,
+        expectedRemoteOid: args.expectedRemote,
+        targetOid: args.commit,
+      })
+      if (parsed._tag === "None")
+        return yield* new CliError({ message: "preflight requires valid --expected-remote and --commit OIDs" })
+      console.log(JSON.stringify(yield* managedCall(() => VcsClient.preflight(parsed.value)), null, 2))
       return
     }
     if (!args.expectedRemote || !args.commit || !args.session || !args.requestId)

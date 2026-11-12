@@ -16,6 +16,24 @@ cliIt.live(
       yield* Effect.promise(() => writeFile(tokenFile, token, { mode: 0o600 }))
       const home = join(fixture.home, "agent-home")
       yield* Effect.promise(() => mkdir(home))
+      const repo = join(fixture.home, "repo")
+      yield* Effect.promise(() => mkdir(repo))
+      for (const args of [
+        ["init", "-q"],
+        [
+          "-c",
+          "user.name=fixture",
+          "-c",
+          "user.email=fixture@example.invalid",
+          "commit",
+          "--allow-empty",
+          "-qm",
+          "fixture",
+        ],
+      ]) {
+        expect(Bun.spawnSync(["git", "-C", repo, ...args]).exitCode).toBe(0)
+      }
+      const oid = Bun.spawnSync(["git", "-C", repo, "rev-parse", "HEAD"]).stdout.toString().trim()
       yield* Effect.acquireRelease(
         Effect.promise(() =>
           startExecutor({
@@ -73,7 +91,30 @@ cliIt.live(
         repositories: [{ project: "demo", repository: "demo", refs: ["refs/heads/main"] }],
       })
       expect(capabilities.stdout).not.toContain(fixture.home)
+      const preflightArgs = [
+        "preflight",
+        "--project",
+        "demo",
+        "--repository",
+        "demo",
+        "--branch",
+        "main",
+        "--expected-remote",
+        oid,
+        "--commit",
+        oid,
+      ]
+      const preflight = yield* fixture.opencode.spawn(["mcp", "vcs", ...preflightArgs], { env })
+      fixture.opencode.expectExit(preflight, 0)
+      expect(JSON.parse(preflight.stdout)).toMatchObject({
+        mode: "requirements-only",
+        executesChecks: false,
+        remoteHealth: "not-probed",
+      })
+      expect(preflight.stdout).not.toContain(fixture.home)
       for (const args of [
+        [...preflightArgs, "--remote", "untrusted"],
+        [...preflightArgs, "--session", "ses_demo"],
         ["publish", "--force"],
         ["publish", "--remote", "git@github.com:evil/evil.git"],
         ["publish", "--project", "demo", "--repository", "demo", "--branch", "main"],
