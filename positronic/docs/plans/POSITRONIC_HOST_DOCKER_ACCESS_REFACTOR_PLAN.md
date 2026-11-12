@@ -760,14 +760,17 @@ Os dois serviços compartilham a barreira. O executor tem drop-in separado com
 ledger, chave pública e nome da unit; os drop-ins de VCS e policy foram
 preservados.
 
-Imagem construída com `positronic/scripts/positronic-docker-build.py
---allow-dirty`, Bun 1.3.14: `sha256:7115e1eac4fe4cede6b8a75fcbc22b6a170ad8103f70e3ff410c6ab6fc466d4b`,
-tag `positronic:dev-c175d4776e37-dirty-b2b07c08ace6`, source tree
-`b2b07c08ace63ee0f771bc6541f05e79caa9c1ea43526e735dc21ebf7057dbae`, build
-record `sha256:9a607c661012d058438293c45291e984145da9d2e49c6809acc880fe0eb0cc6e`.
+Imagem final construída com `positronic/scripts/positronic-docker-build.py
+--allow-dirty`, Bun 1.3.14: `sha256:ebc4a863949c494b20550f631311c23248215ce125a1c681edd7499d2fbbd066`,
+tag `positronic:dev-b2654909819f-dirty-069cfd2d951b`, source tree
+`069cfd2d951b20851f1c54f432eba2294e80ecb11293bcbf492aac75ec94a0c8`, build
+record `sha256:592f4414aa7a50b916846b92be01adebb8a47ac2bace0aa1f687b9c5f3919aae`.
 O smoke executou contra esse digest e passou, incluindo launcher/FD, health,
 seed, configuração estrita, secrets e recriação do runtime. É uma imagem de
-trabalho `dirty`, não release limpa.
+trabalho `dirty`, não release limpa. O primeiro candidato P7 (digest
+`sha256:7115e1eac4fe4cede6b8a75fcbc22b6a170ad8103f70e3ff410c6ab6fc466d4b`)
+foi substituído após o hook de push apontar uma guarda de tipo no entrypoint;
+o typecheck passou após mover a guarda e o smoke foi repetido no digest final.
 
 O config host v2 passou `--check-config`; o controller foi instalado pela
 sequência dry-run/apply, com helper Bun 1.3.14 (`sha256:4619381411eaa2ce7db7269a4a9c5bb6eec5cb397022c10655c6556e79d51514`)
@@ -781,21 +784,22 @@ O controller foi acordado por systemd sem pedido pendente e terminou com status
 0; a unit permanece disponível para wake on-demand e não foi habilitada para
 boot. O lock próprio é aplicado por `flock` na unit.
 
-Após o corte, o snapshot ativo do controller foi atualizado para a release nova
-em `.../update-controller/snapshots-qualified-20261111`, sem sobrescrever o
-snapshot pré-corte. Identidade da release atual:
-`sha256:a6bbed9942bd7968a52c89a2616532412e319c8d230045c15c48faffb28027d1`;
+Após cada corte, o snapshot ativo do controller foi atualizado sem sobrescrever
+os snapshots anteriores. A configuração atual aponta para
+`.../update-controller/snapshots-final-20261111`. Identidade da release atual:
+`sha256:00e6ebb5365167ff1c358514c73ad0d8d170a82aa90fb270ef7459706601d393`;
 config hash
-`sha256:d6cd2347dd33bd6a1c652fc2b8b8e7d15671090f3db2db36c4d0363c76b9eb68`.
-As tags `positronic-update-retained/p7:previous` e
-`positronic-update-retained/p7:qualified-20261111` preservam, respectivamente,
-a imagem anterior e a imagem ativa qualificada.
+`sha256:72b59fa7400972ea8476f0cb5b30d2749c0953d8eb18b6f880dff95118f63aac`.
+As tags `positronic-update-retained/p7:previous`,
+`positronic-update-retained/p7:qualified-20261111` e
+`positronic-update-retained/p7:final-20261111` preservam as imagens anterior,
+intermediária e ativa.
 
 Após confirmar zero sessões e nenhum estado de job pendente, o corte foi feito
 com a nova imagem. A unit `positronic-docker.service` completou bootcheck e
 listou prontos os seis MCPs habilitados: AgentMail, Calendar, Deep Research,
 Notes, Weather e OSM. O agente ficou healthy em
-`0.1.0-dev.c175d4776e37.dirty.b2b07c08ace6`; endpoint de sessões retornou HTTP
+`0.1.0-dev.b2654909819f.dirty.069cfd2d951b`; endpoint de sessões retornou HTTP
 200 e zero entradas. O mount da chave foi observado como `RW=false`, o caminho
 da chave foi removido do ambiente do container e o launcher self-test provou
 descritor privado no mesmo PID. A imagem anterior e seus metadados continuam no
@@ -1362,7 +1366,7 @@ incluindo a confirmação no backend instalado → P8.
 | P4 | Concluída no código, ainda não implantada | Descoberta direta e runners reduzidos; ponte VCS/policy/manutenção preservada; ver registro acima. |
 | P5 | Concluída para o executor host instalado | Conformance Notes/Weather e cadeia passaram em fixture; após substituição do executor, os três casos `dirty` passaram com recibos reais usando o mesmo executável. Mudança posterior de backend exige revalidação em P7. |
 | P6 | Concluída no escopo integrado | C11.1–C11.7 e I1–I11 consolidadas no plano P6; a unit/controller permanece sem instalação até a configuração host-owned de P7. |
-| P7 | Corte local aplicado e qualificado | Imagem `sha256:7115e1eac4fe4cede6b8a75fcbc22b6a170ad8103f70e3ff410c6ab6fc466d4b` ativa; baseline/backup e snapshot anterior preservados; seis MCPs prontos; fluxo `dirty` revalidado no executor instalado; unit/controller host-owned instalado e wake sem trabalho terminou com status 0. |
+| P7 | Corte local aplicado e qualificado | Imagem `sha256:ebc4a863949c494b20550f631311c23248215ce125a1c681edd7499d2fbbd066` ativa; baseline/backup e snapshots preservados; seis MCPs prontos; fluxo `dirty` revalidado no executor instalado; unit/controller host-owned instalado e wake sem trabalho terminou com status 0. |
 | P8 | Não iniciada | Consolidação continua pendente. |
 
 Verificação documental desta rodada: links locais da nova ADR e deste plano,
