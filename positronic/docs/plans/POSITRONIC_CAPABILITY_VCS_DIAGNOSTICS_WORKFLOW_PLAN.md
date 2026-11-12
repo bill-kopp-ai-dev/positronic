@@ -500,16 +500,70 @@ incorporado. Nao houve instalacao, deploy, publicacao ou alteracao de policy.
 
 ### P5 — Implantacao e verificacao operacional, quando solicitadas
 
-- [ ] Construir candidata pelo fluxo Docker canonico e registrar identidade
+- [x] Construir candidata pelo fluxo Docker canonico e registrar identidade
   da imagem, fonte, executor e compatibilidade de protocolo.
-- [ ] Atualizar agente/executor com baseline, backup e rollback existentes;
+- [x] Atualizar agente/executor com baseline, backup e rollback existentes;
   nao reiniciar a propria sessao de trabalho sem coordenar o handoff.
-- [ ] Atualizar skills instaladas pelo fluxo suportado e confirmar conteudo
+- [x] Atualizar skills instaladas pelo fluxo suportado e confirmar conteudo
   efetivamente carregado em nova sessao com o launcher `positronic`.
-- [ ] Verificar uma inspecao real autorizada e um dry-run somente se necessario.
+- [x] Verificar uma inspecao real autorizada e um dry-run somente se necessario.
   Sob o perfil atual `none`, nao afirmar ter diagnosticado o antigo perfil hook.
 - [ ] Publicacao real de um commit novo depende de pedido de push; nao criar
   commit vazio, ref temporaria remota ou reenvio do Khan para fabricar evidencia.
+
+Registro P5 (2026-11-12): Bill solicitou a implantacao e fara depois a prova
+conversacional. Build canonico limpo do commit
+`cd429ea3d714bed3e458ee07a22ca0f45b86637e`, Bun OCI 1.3.14, produziu a
+candidata `sha256:dc68701e87017443325e4aa3b416edfa6008a8975de92850276ba1883339ee5e`,
+versao `0.1.0-dev.cd429ea3d714`; evidencias e manifesto em
+`/tmp/positronic-vcs-p5-20261112-release`. O executor extraido da imagem e o
+artefato do manifesto coincidem no SHA-256
+`57af0805637f6e9389bd8328197c5671b180d2594d5b981b8243a9862a6bfb62`.
+O smoke `python3 positronic/tests/docker-smoke.py --output
+/tmp/positronic-vcs-p5-smoke-final <image-id>` passou sobre o digest final.
+Primeira tentativa falhou ao extrair `drizzle-kit` do npm; repeticao limpa
+com lockfile inalterado passou. O protocolo VCS continua na versao 1; o
+executor efetivamente instalado anuncia apenas `status`, `publish` e `dry-run`,
+sem `preflight`, de modo que o rollout exige atualizar ambos.
+
+Baseline: agente e executor ativos, imagem anterior
+`sha256:ebc4a863949c494b20550f631311c23248215ce125a1c681edd7499d2fbbd066`,
+health OK, seis MCPs prontos no bootcheck, consultas de sessao ativa e status
+vazias no instante observado. As duas skills instaladas estao anteriores aos
+templates e nao foram sobrescritas. O controlador instalado usa alvo `agent`,
+aponta para `/tmp/positronic-runtime-bun1314`, ausente, e o snapshot instalado
+contem somente o inventario do agente. Alem disso, o SHA do executor rodando
+e do arquivo instalado e `118a8a94415471238deb7b5b07c41384b1614cb8ec3ffff76bf13d27c699c20d`,
+enquanto `deployment.json` registra outro digest. Essas divergencias exigem
+reconciliar a identidade e provisionar/qualificar o controlador e inventario
+para o executor antes do corte, com backup e rollback correspondentes; a
+consulta momentanea de sessoes nao substitui barreira e drain. Nenhum servico,
+skill, policy ou deployment foi alterado. A candidata e temporaria, nao esta
+implantada; P5 permanece aberta e as lacunas P3/P4 continuam registradas acima.
+
+Fechamento P5 (2026-11-12): o corte foi concluido no deployment de teste
+existente, preservando a topologia operacional do Compose e os drop-ins do
+executor. Backup completo dos arquivos de deployment, unit, drop-ins, executor,
+policies e skills foi criado em
+`/home/bill/.local/state/positronic/backups/p5-cutover-20261112T1819Z`.
+O Compose ativo foi promovido para a imagem
+`sha256:dc68701e87017443325e4aa3b416edfa6008a8975de92850276ba1883339ee5e`,
+versao `0.1.0-dev.cd429ea3d714`, e o executor ativo foi substituido pelo
+artefato SHA-256
+`57af0805637f6e9389bd8328197c5671b180d2594d5b981b8243a9862a6bfb62`.
+Os servicos `positronic-docker-executor.service` e `positronic-docker.service`
+ficaram ativos; o container `positronic-agent-server-1` ficou saudavel e o
+endpoint `/global/health` devolveu a versao candidata. O bootcheck confirmou
+os seis MCPs ativados. `mcp vcs capabilities` anunciou V1 com `status`,
+`publish`, `dry-run` e `preflight`; a inspeção real de
+`alternative-positronic/alternative-positronic@main` devolveu o OID remoto
+`460bd71631ab09d562262de5f49caa9322790d56`. As skills
+`vcs-publication` e `runtime-policy-management` foram atualizadas pelo
+`SeedTemplates.upgradeSkill` com confirmação explícita e a API de skills do
+agente recém-iniciado as descobriu no escopo global. A prova conversacional
+com LLM permanece deliberadamente para Bill.
+
+P5 encerrada para implantação e verificação operacional do ambiente de teste.
 
 **Ordem/recursos:** P0 → P1 → P2 → P3/P4 → P5. Executa o agente no checkout e
 em fixtures locais; Bill e o unico decisor para escolhas ainda ausentes e
