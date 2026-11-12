@@ -13,7 +13,13 @@ com `version: 1`, `family: maintenance|vcs`, `scope: project`, `project` e `targ
 use `scope: defaults` sem projeto/alvo.
 
 A leitura informa valores efetivos, origens, campos editáveis, perfis de checks e
-revisões persistida/carregada. Respeite campos pertencentes a
+revisões persistida/carregada. Para VCS, `checksSummary` descreve requisitos
+sem expor paths host privados; use `vcs_preflight` para inspecionar os
+requisitos do commit e da ref quando desconhecidos, alterados ou após falha.
+Um exemplo de fixture pode apresentar hook `.githooks/pre-push` ausente no
+commit e dependência host `node_modules` ausente simultaneamente. Preflight
+não executa checks nem consulta o remote, e a execução revalida os requisitos.
+Não o repita como ritual quando já houver evidência válida. Respeite campos pertencentes a
 `.positronic/project.json`: ajuste pelo fluxo de configuração do projeto quando
 necessário. Não crie um segundo valor host para substituir esse nível.
 
@@ -36,7 +42,12 @@ os campos do override. Por exemplo:
   não devem virar mudanças globais por conveniência.
 
 Reutilize a autorização já dada no escopo solicitado. Peça esclarecimento apenas
-se faltar uma decisão essencial. Falha de build não autoriza reduzir gate ou
+se faltar uma decisão essencial; explique o alcance persistente e a consequência
+de uma escolha de perfil. Pedido de push ou falha de checks não escolhe `none`.
+Corrija a causa observada dentro do escopo autorizado; criar diretórios vazios
+não instala dependências. Se o diagnóstico não estiver disponível, relate o
+dado faltante e a ação host necessária, sem buscar indiscriminadamente em logs
+ou bancos privados nem extrair binários. Falha de build não autoriza reduzir gate ou
 remover checks. A decisão de permissão vem do mecanismo do runtime, não de um
 booleano ou ID de sessão fornecido pelo modelo.
 

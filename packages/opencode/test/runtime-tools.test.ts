@@ -85,7 +85,9 @@ test("native runtime facade uses real authenticated executor, Git CAS, durable r
       refs: ["refs/heads/main"],
       objectFormat: "sha1" as const,
       authentication: { type: "local" as const },
-      checks: { type: "none" as const },
+      checks: index === 29
+        ? { type: "hook" as const, hook: ".githooks/pre-push", bun: process.execPath, dependencies: ["node_modules"] }
+        : { type: "none" as const },
       timeoutMs: 5000,
       maxBytes: 1_000_000,
       maxFiles: 100,
@@ -173,6 +175,16 @@ test("native runtime facade uses real authenticated executor, Git CAS, durable r
     const selection = { project: "fixture", repository: "fixture", ref: "refs/heads/main" }
     expect(await run("vcs_status", selection)).toMatchObject({ remoteOid: base, graph: "unavailable" })
     const input = { ...selection, expectedRemoteOid: base, targetOid: target }
+    // A conversational sequence through the actual tools diagnoses both blockers
+    // before any repair or policy decision, without admitting an effect.
+    const diagnostic = await run("vcs_preflight", { ...input, repository: "repo-29" })
+    expect(diagnostic).toMatchObject({ requirementsState: "blocked", counts: { blocked: 2 }, executesChecks: false })
+    expect(diagnostic).toMatchObject({ requirements: expect.arrayContaining([
+      expect.objectContaining({ id: "hook", state: "blocked", cause: "missing" }),
+      expect.objectContaining({ id: "node_modules", state: "blocked", cause: "missing" }),
+    ]) })
+    expect(vcs.repositories[29].checks.type).toBe("hook")
+    expect(await git(remote, "rev-parse", "refs/heads/main")).toBe(base)
     const preflight = await run("vcs_preflight", input, access, { ...actor, directory: home })
     expect(preflight).toMatchObject({ mode: "requirements-only", executesChecks: false, remoteHealth: "not-probed" })
     expect(await run("vcs_preflight", input, access, { ...actor, directory })).toEqual(

@@ -66,7 +66,7 @@ export const inputs = {
 export type Name = keyof typeof inputs
 export const descriptions: Record<Name, string> = {
   runtime_policy_get:
-    "Read effective host executor settings, origins, editable fields, check profiles and persisted/loaded revision. Supply version:1, family maintenance|vcs, scope project with explicit project and target (recipe/repository), or scope defaults only for global configuration. No policy file or credentials are exposed.",
+    "Read effective host executor settings, origins, editable fields, check profiles, safe VCS checks summary and persisted/loaded revision. Supply version:1, family maintenance|vcs, scope project with explicit project and target (recipe/repository), or scope defaults only for global configuration. No policy file or credentials are exposed.",
   runtime_policy_update:
     "Change executor settings only as requested by the user. Read runtime_policy_get first; supply expectedRevision, a typed set delta and reset array for inheritance. Global defaults require explicit global intent. Host validates scopes and CAS, atomically saves and reloads, and returns a durable requestId/receipt. Does not build, push or promote. Preserve existing authorization; ask only for missing decisions. After lost response use runtime_policy_operation; retryOf queries only. rollbackOf references this session's prior backup and requires its current after revision. delivery:cli prepares a short-lived exact-payload authorization envelope for the same backend without writing.",
   runtime_policy_operation:
@@ -76,7 +76,7 @@ export const descriptions: Record<Name, string> = {
   vcs_status:
     "Observe the remote OID of an existing granted Git branch. Use runtime_capabilities for the exact registered project, repository, and ref identifiers. The project selects the host permission scope; repository identity cannot redirect it. Does not infer ahead/behind without a graph or publish anything.",
   vcs_preflight:
-    "Inspect host check requirements for an immutable commit and granted branch. This read does not execute checks, probe the remote, reserve a ref or publish. Requirements are revalidated at publication.",
+    "Inspect host check requirements for an immutable commit and granted branch when requirements are unknown, changed or checks failed. Reports bounded requirement states and causes; it does not execute checks, probe the remote, reserve a ref, change policy or publish. Requirements are revalidated at publication; ready is not a guarantee of success.",
   vcs_publish:
     "Publish an existing immutable commit only when requested by the user. First observe the ref with vcs_status; supply complete expectedRemoteOid and targetOid. Host enforces checks, fast-forward and exact CAS. dryRun validates without reserving the ref. After timeout/interruption use runtime_capabilities and vcs_operation with the prior requestId; never blindly repeat or set newIntent to retry. retryOf only inspects the identical prior request.",
   vcs_operation:

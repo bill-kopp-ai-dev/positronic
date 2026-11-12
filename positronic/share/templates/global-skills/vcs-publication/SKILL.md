@@ -1,46 +1,72 @@
 ---
 name: vcs-publication
-description: Discover allowed remote Git publication, publish an existing commit to GitHub through the host executor, and recover or reconcile interrupted publication.
+description: Diagnose host Git checks, publish an authorized existing commit, and recover interrupted publication through the host executor.
 ---
 
 # Host-mediated Git publication
 
-Use `runtime_capabilities` to discover the exact granted project, repository
-and existing `refs/heads/...` refs, availability and current permissions. If
-the bounded overview is truncated, query `runtime_capabilities(project=...)`
-and advance `offset` by 24 until `truncated` is false. Project enrollment is
-the source of default eligibility; the host still reports operation-specific
-configuration and effective session permissions.
-Publication uses host-held authentication. Missing GitHub SSH keys or SSH/Docker
-binaries in the agent container do not establish that the bridge is unavailable.
-Do not copy keys, mount Docker sockets, or claim general GitHub API access.
+Use `runtime_capabilities` to discover the exact granted project, repository,
+existing `refs/heads/...` ref, permissions and recoverable requests. If the
+overview is truncated, query the project and advance `offset` by 24 until it
+is complete. In a global session specify the project explicitly. If a prior
+effect is uncertain, recover its request before considering a new intention.
+Host authentication stays on the host; missing SSH or Docker in the agent
+container does not establish that the bridge is unavailable.
 
-Publish only an existing commit requested by the user. Read the current remote
-OID with `vcs_status`; fix complete `expectedRemoteOid` and `targetOid`, then
-use `vcs_publish`. Local uncommitted files are excluded. Never reinterpret
-`HEAD` on retry. Host checks, mandatory fast-forward and exact remote CAS remain
-in force. `dryRun` runs validation without writing or reserving the ref. It has
-its own durable receipt, recovered with `vcs_operation(action=status)`; reconciliation
-does not apply. Publishing after validation is a distinct intent with a new request
-identity. Reusing a dry-run request for publication returns `request-conflict`.
+Inspect local status and the commits included in the requested publication.
+Resolve the target to a full immutable OID; do not silently include others'
+changes or publish uncommitted files. Observe the ref using `vcs_status` and
+fix the full `expectedRemoteOid`. A changed ref requires reviewing the new
+state, never silently replacing the expected OID or force pushing.
 
-Keep the returned `requestId`. On timeout, cancellation, connection loss or
-restart, consult `runtime_capabilities`: handles are recoverable from the
-persisted calls even if the first reply was lost. Use `vcs_operation` to query
-or reconcile the original request. Reconciliation never republishes and remote
-observation alone does not prove authorship. `vcs_publish(retryOf=...)` requires
-the identical immutable payload and only queries the previous request.
+When requirements are unknown, changed, or checks fail, use
+`runtime_policy_get` for the effective profile, origin and safe checks summary,
+and `vcs_preflight` with the exact project, repository, ref and both OIDs.
+For example, a fixture repository may report both a missing target hook
+`.githooks/pre-push` and a missing host dependency `node_modules`. Fix the
+observed cause within the authorized scope; an empty directory does not supply
+dependencies, and a new hook must use the required toolchain and sandbox.
+Preflight examines requirements only: it runs no hook, probes no remote, reserves
+no ref and does not guarantee that checks or publication will succeed. The
+host revalidates on execution. Reuse valid evidence for unchanged requirements;
+preflight is not mandatory before every publication. If unavailable on an old
+executor, say what diagnostic is missing and what host action is needed.
 
-Never use a fresh call or `newIntent` to retry an uncertain publication.
-`job-not-found` immediately after a disconnect does not establish that the
-original request cannot still be admitted. Report unresolved outcomes with
-their handle. Read an actual receipt/status before claiming success.
+Changing checks policy is a persistent administrative decision, separate from
+repair and publication. Never select `none` automatically to get past a failure.
+Reuse an existing decision by the user; if a profile choice is missing, explain
+its scope and consequences and ask once. Use `runtime-policy-management` for an
+authorized change. A request to push is not a choice of profile.
 
-Inspect the concrete diagnostic for grant, permission, check, authentication,
-transport or concurrent ref changes. Do not reduce these failures to a generic
-claim that Docker or SSH is missing. Creating repositories, PRs, branches/tags,
-force pushes and credential renewal are outside these tools.
+Run `vcs_publish` with `dryRun` only to resolve a real uncertainty. A dry-run
+executes checks, has its own durable receipt and does not reserve the ref;
+publication is a distinct intent with a new request identity. Publish only an
+existing commit requested by the user, using the observed OIDs. Consult
+`vcs_operation` until terminal or explicitly uncertain. Report the target,
+result, any policy change and limits of the evidence. A stale local
+`origin/main` after host publication does not invalidate a confirmed remote.
 
-The supported fallback is `positronic mcp vcs`: capabilities, status, publish,
-status with `--job`, and `--reconcile`. Keep the same session/request identity
-for an exact CLI retry; never bypass hooks or host grants.
+| Result | Next action |
+| --- | --- |
+| Invalid input | Correct it; do not invent a job when admission failed. |
+| `hook-missing` | Inspect the hook in the target commit and its required toolchain. |
+| `dependency-unavailable` or `executable-unavailable` | Use the returned requirement and cause; repair the host dependency in scope. |
+| Ref conflict | Observe and review the new remote state before another intent. |
+| Authentication or transport failure | Report the actual host diagnostic; do not infer missing container SSH keys. |
+| Timeout or uncertain result | Recover the original request; never resubmit an uncertain effect. |
+
+For a known terminal failure, retry only after correcting the cause or a new
+decision. Keep the returned `requestId`; after a lost response consult
+`runtime_capabilities` and `vcs_operation`. Reconciliation observes the remote,
+never republishes, and observation alone does not prove authorship.
+`job-not-found` immediately after disconnect does not prove admission cannot
+still occur. `retryOf` requires the identical payload and only queries the
+previous request; a fresh call or `newIntent` is not recovery.
+
+The supported fallback is `positronic mcp vcs` including `preflight`,
+`capabilities`, `status`, `publish` and operation status/reconciliation. Keep
+the same session/request identity for an exact CLI retry. Do not extract
+binaries, search private databases or logs indiscriminately, bypass host grants,
+or repeat speculative attempts to compensate for missing product diagnostics.
+These tools do not create repositories, PRs, branches or tags, force push, or
+renew credentials.

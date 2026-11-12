@@ -67,6 +67,29 @@ describe("SeedTemplates", () => {
     expect(result.absent).toEqual([])
   })
 
+  test("current distributed VCS and policy templates seed and offer non-destructive upgrades", async () => {
+    const templates = join(import.meta.dir, "../../../positronic/share/templates/global-skills")
+    const home = await makeHome()
+    const policy = await readFile(join(templates, "runtime-policy-management/SKILL.md"), "utf8")
+    expect(await SeedTemplates.bundledContent("runtime-policy-management")).toBe(policy)
+    await SeedTemplates.seedAll(home)
+    expect(await readFile(globalSkillDirectory(home, "runtime-policy-management"), "utf8")).toBe(policy)
+    const vcs = await readFile(join(templates, "vcs-publication/SKILL.md"), "utf8")
+    const created = await SeedTemplates.seedSkill(home, "vcs-publication", vcs)
+    expect(await readFile(created.path, "utf8")).toBe(vcs)
+    for (const [skill, content] of [["runtime-policy-management", policy], ["vcs-publication", vcs]] as const) {
+      const path = globalSkillDirectory(home, skill)
+      const custom = `# operator customization for ${skill}\n`
+      await writeFile(path, custom)
+      expect((await SeedTemplates.seedSkill(home, skill, content)).outcome).toBe("skipped")
+      const proposal = await SeedTemplates.upgradeSkill(home, skill, content)
+      expect(proposal.applied).toBe(false)
+      expect(proposal.diff.some((line) => line.kind === "removed" && line.text === custom.trim())).toBe(true)
+      expect(proposal.diff.some((line) => line.kind === "added")).toBe(true)
+      expect(await readFile(path, "utf8")).toBe(custom)
+    }
+  })
+
   test("discoverSkills returns the bundled names after a fresh install", async () => {
     const home = await makeHome()
     await SeedTemplates.seedAll(home)

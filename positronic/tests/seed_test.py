@@ -46,6 +46,19 @@ class SeedTest(unittest.TestCase):
         self.assertEqual(file.read_bytes(), b"operator\n")
         self.assertEqual(file.stat(), before)
 
+    def test_distributed_vcs_skills_seed_and_preserve_existing_files(self):
+        templates = Path(__file__).resolve().parents[1] / "share/templates/global-skills"
+        for name in ("vcs-publication", "runtime-policy-management"):
+            with self.subTest(skill=name):
+                target = f"global-skills/{name}/SKILL.md"
+                content = (templates / name / "SKILL.md").read_bytes()
+                result = self.seed(content, target)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((self.root / target).read_bytes(), content)
+                (self.root / target).write_bytes(b"customized\n")
+                self.assertEqual(self.seed(content, target).stdout.strip(), b"skipped")
+                self.assertEqual((self.root / target).read_bytes(), b"customized\n")
+
     def test_concurrent_creators_publish_whole_files(self):
         payloads = [bytes([letter]) * 131072 for letter in range(65, 81)]
         processes = [subprocess.Popen(self.command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in payloads]

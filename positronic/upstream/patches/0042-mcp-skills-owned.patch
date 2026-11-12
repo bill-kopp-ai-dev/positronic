@@ -523,7 +523,7 @@ index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d
 +export * as McpRequest from "./request"
 diff --git c/packages/opencode/src/positronic/runtime/access.ts i/packages/opencode/src/positronic/runtime/access.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..322ca8bdeee8af4712803d54f06bb2f1ac51a323
+index 0000000000000000000000000000000000000000..6894b633a42f9a822eece4d56fc2ab8deba20020
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/access.ts
 @@ -0,0 +1,884 @@
@@ -883,7 +883,7 @@ index 0000000000000000000000000000000000000000..322ca8bdeee8af4712803d54f06bb2f1
 +        state.images.grants.recipes.some((recipe) => recipe.managedSubmit !== "deny" || recipe.scan !== "deny")
 +      const docker = dockerCapabilities()
 +      if (!vcs && !images && docker.state !== "configured") return undefined
-+      return `Runtime capabilities announced: ${[vcs ? "host Git publication" : "", images ? "host-managed image build/scan/SBOM jobs" : "", docker.state === "configured" ? `direct Docker Unix endpoint (CLI ${docker.client})` : ""].filter(Boolean).join(", ")}. Direct Docker is general shell access and does not depend on registered recipes; Engine health and Buildx/Compose plugins are ${docker.engine}. Consult runtime_capabilities for exact host-granted targets, effective session permissions and recoverable requests. A direct shell command is a Docker operation, not a managed build receipt or scan/SBOM gate. In a global session, select a registered project explicitly for host-managed jobs; the active directory, repository name and OCI recipe root do not substitute for project identity. SSH credentials remain host-side. After lost replies inspect the original request; never blindly resubmit.`
++      return `Runtime capabilities announced: ${[vcs ? "host Git publication" : "", images ? "host-managed image build/scan/SBOM jobs" : "", docker.state === "configured" ? `direct Docker Unix endpoint (CLI ${docker.client})` : ""].filter(Boolean).join(", ")}. Direct Docker is general shell access and does not depend on registered recipes; Engine health and Buildx/Compose plugins are ${docker.engine}. Consult runtime_capabilities for exact host-granted targets, effective session permissions and recoverable requests.${vcs ? " Where preflight is supported and permitted, use it to diagnose unknown or failed Git check requirements; it does not execute checks or probe the remote. Do not change checks policy without an authorized decision." : ""} A direct shell command is a Docker operation, not a managed build receipt or scan/SBOM gate. In a global session, select a registered project explicitly for host-managed jobs; the active directory, repository name and OCI recipe root do not substitute for project identity. SSH credentials remain host-side. After lost replies inspect the original request; never blindly resubmit.`
 +    }).pipe(
 +      Effect.timeout("2 seconds"),
 +      Effect.catch(() => Effect.succeed(undefined)),
@@ -1413,7 +1413,7 @@ index 0000000000000000000000000000000000000000..322ca8bdeee8af4712803d54f06bb2f1
 +export const node = makeGlobalNode({ service: Service, layer, deps: [Policy.node, Projects.node, FSUtil.node] })
 diff --git c/packages/opencode/src/positronic/runtime/contracts.ts i/packages/opencode/src/positronic/runtime/contracts.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a4167e5ebbef7885c902e862b3b234219c961d5d
+index 0000000000000000000000000000000000000000..0ba7bb00991dfbf8acad11d4d321f0ede74a60ce
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/contracts.ts
 @@ -0,0 +1,166 @@
@@ -1485,7 +1485,7 @@ index 0000000000000000000000000000000000000000..a4167e5ebbef7885c902e862b3b23421
 +export type Name = keyof typeof inputs
 +export const descriptions: Record<Name, string> = {
 +  runtime_policy_get:
-+    "Read effective host executor settings, origins, editable fields, check profiles and persisted/loaded revision. Supply version:1, family maintenance|vcs, scope project with explicit project and target (recipe/repository), or scope defaults only for global configuration. No policy file or credentials are exposed.",
++    "Read effective host executor settings, origins, editable fields, check profiles, safe VCS checks summary and persisted/loaded revision. Supply version:1, family maintenance|vcs, scope project with explicit project and target (recipe/repository), or scope defaults only for global configuration. No policy file or credentials are exposed.",
 +  runtime_policy_update:
 +    "Change executor settings only as requested by the user. Read runtime_policy_get first; supply expectedRevision, a typed set delta and reset array for inheritance. Global defaults require explicit global intent. Host validates scopes and CAS, atomically saves and reloads, and returns a durable requestId/receipt. Does not build, push or promote. Preserve existing authorization; ask only for missing decisions. After lost response use runtime_policy_operation; retryOf queries only. rollbackOf references this session's prior backup and requires its current after revision. delivery:cli prepares a short-lived exact-payload authorization envelope for the same backend without writing.",
 +  runtime_policy_operation:
@@ -1495,7 +1495,7 @@ index 0000000000000000000000000000000000000000..a4167e5ebbef7885c902e862b3b23421
 +  vcs_status:
 +    "Observe the remote OID of an existing granted Git branch. Use runtime_capabilities for the exact registered project, repository, and ref identifiers. The project selects the host permission scope; repository identity cannot redirect it. Does not infer ahead/behind without a graph or publish anything.",
 +  vcs_preflight:
-+    "Inspect host check requirements for an immutable commit and granted branch. This read does not execute checks, probe the remote, reserve a ref or publish. Requirements are revalidated at publication.",
++    "Inspect host check requirements for an immutable commit and granted branch when requirements are unknown, changed or checks failed. Reports bounded requirement states and causes; it does not execute checks, probe the remote, reserve a ref, change policy or publish. Requirements are revalidated at publication; ready is not a guarantee of success.",
 +  vcs_publish:
 +    "Publish an existing immutable commit only when requested by the user. First observe the ref with vcs_status; supply complete expectedRemoteOid and targetOid. Host enforces checks, fast-forward and exact CAS. dryRun validates without reserving the ref. After timeout/interruption use runtime_capabilities and vcs_operation with the prior requestId; never blindly repeat or set newIntent to retry. retryOf only inspects the identical prior request.",
 +  vcs_operation:
@@ -3624,10 +3624,10 @@ index 0000000000000000000000000000000000000000..1bbc5503243bf68fd4a612acf861ba0f
 +)
 diff --git c/packages/opencode/test/runtime-tools.test.ts i/packages/opencode/test/runtime-tools.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0d19390a2473bdb76e199a8b5b0a145f6a5d77f2
+index 0000000000000000000000000000000000000000..78977cbb944c89946fbf01cd5f82dd11ecda8cc0
 --- /dev/null
 +++ i/packages/opencode/test/runtime-tools.test.ts
-@@ -0,0 +1,375 @@
+@@ -0,0 +1,387 @@
 +import { expect, test } from "bun:test"
 +import { Effect, Schema } from "effect"
 +import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
@@ -3715,7 +3715,9 @@ index 0000000000000000000000000000000000000000..0d19390a2473bdb76e199a8b5b0a145f
 +      refs: ["refs/heads/main"],
 +      objectFormat: "sha1" as const,
 +      authentication: { type: "local" as const },
-+      checks: { type: "none" as const },
++      checks: index === 29
++        ? { type: "hook" as const, hook: ".githooks/pre-push", bun: process.execPath, dependencies: ["node_modules"] }
++        : { type: "none" as const },
 +      timeoutMs: 5000,
 +      maxBytes: 1_000_000,
 +      maxFiles: 100,
@@ -3803,6 +3805,16 @@ index 0000000000000000000000000000000000000000..0d19390a2473bdb76e199a8b5b0a145f
 +    const selection = { project: "fixture", repository: "fixture", ref: "refs/heads/main" }
 +    expect(await run("vcs_status", selection)).toMatchObject({ remoteOid: base, graph: "unavailable" })
 +    const input = { ...selection, expectedRemoteOid: base, targetOid: target }
++    // A conversational sequence through the actual tools diagnoses both blockers
++    // before any repair or policy decision, without admitting an effect.
++    const diagnostic = await run("vcs_preflight", { ...input, repository: "repo-29" })
++    expect(diagnostic).toMatchObject({ requirementsState: "blocked", counts: { blocked: 2 }, executesChecks: false })
++    expect(diagnostic).toMatchObject({ requirements: expect.arrayContaining([
++      expect.objectContaining({ id: "hook", state: "blocked", cause: "missing" }),
++      expect.objectContaining({ id: "node_modules", state: "blocked", cause: "missing" }),
++    ]) })
++    expect(vcs.repositories[29].checks.type).toBe("hook")
++    expect(await git(remote, "rev-parse", "refs/heads/main")).toBe(base)
 +    const preflight = await run("vcs_preflight", input, access, { ...actor, directory: home })
 +    expect(preflight).toMatchObject({ mode: "requirements-only", executesChecks: false, remoteHealth: "not-probed" })
 +    expect(await run("vcs_preflight", input, access, { ...actor, directory })).toEqual(
@@ -4005,10 +4017,10 @@ index 0000000000000000000000000000000000000000..0d19390a2473bdb76e199a8b5b0a145f
 +})
 diff --git c/packages/opencode/test/skill/command.test.ts i/packages/opencode/test/skill/command.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d950c4e779ad2d0008469a142d107fc1ff91ff2e
+index 0000000000000000000000000000000000000000..24c8973322d902de9673c378fbd40ba660c813c3
 --- /dev/null
 +++ i/packages/opencode/test/skill/command.test.ts
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,156 @@
 +import { describe, expect } from "bun:test"
 +import path from "path"
 +import { Effect, Exit } from "effect"
@@ -4050,12 +4062,13 @@ index 0000000000000000000000000000000000000000..d950c4e779ad2d0008469a142d107fc1
 +          [".agents/skills", "global-workflow"],
 +          [".agents/skills", "memory-navigation-workflow"],
 +          [".agents/skills", "runtime-policy-management"],
++          [".agents/skills", "vcs-publication"],
 +          [".positronic/skills", "approved-workflow"],
 +          [".opencode/skills", "explicit-workflow"],
 +        ]
 +        for (const [root, name] of fixtures) {
 +          const content =
-+            name === "memory-navigation-workflow" || name === "runtime-policy-management"
++            name === "memory-navigation-workflow" || name === "runtime-policy-management" || name === "vcs-publication"
 +              ? yield* Effect.promise(() =>
 +                  Bun.file(
 +                    path.resolve(
@@ -4094,8 +4107,8 @@ index 0000000000000000000000000000000000000000..d950c4e779ad2d0008469a142d107fc1
 +          expect(discovered.some((item) => item.name === name)).toBe(true)
 +          expect(available).toContain(`<name>${name}</name>`)
 +          const loaded = yield* tool.execute({ name }, ctx)
-+          if (name === "runtime-policy-management") expect(loaded.metadata.name).toBe(name)
-+          if (name !== "runtime-policy-management")
++          if (name === "runtime-policy-management" || name === "vcs-publication") expect(loaded.metadata.name).toBe(name)
++          if (name !== "runtime-policy-management" && name !== "vcs-publication")
 +            expect(loaded.output).toContain(
 +              name === "memory-navigation-workflow" ? "# Navigate global agent memory" : `Instructions for ${name}.`,
 +            )
@@ -4148,22 +4161,20 @@ index 0000000000000000000000000000000000000000..d950c4e779ad2d0008469a142d107fc1
 +  )
 +})
 +
-+it.instance("runtime policy guidance is discoverable from the supported project skill directory", () =>
++it.instance("VCS and runtime policy guidance are discoverable from the supported project skill directory", () =>
 +  Effect.gen(function* () {
 +    const directory = (yield* TestInstance).directory
-+    const template = yield* Effect.promise(() =>
-+      Bun.file(
-+        path.resolve(
-+          import.meta.dir,
-+          "../../../../positronic/share/templates/global-skills/runtime-policy-management/SKILL.md",
-+        ),
-+      ).text(),
-+    )
-+    const location = path.join(directory, ".positronic/skills/runtime-policy-management/SKILL.md")
-+    yield* Effect.promise(() => Bun.write(location, template))
++    for (const name of ["runtime-policy-management", "vcs-publication"]) {
++      const template = yield* Effect.promise(() =>
++        Bun.file(path.resolve(import.meta.dir, `../../../../positronic/share/templates/global-skills/${name}/SKILL.md`)).text(),
++      )
++      yield* Effect.promise(() => Bun.write(path.join(directory, ".positronic/skills", name, "SKILL.md"), template))
++    }
 +    const skills = yield* Skill.Service
-+    expect((yield* skills.require("runtime-policy-management")).location).toBe(location)
-+    expect((yield* skills.available()).some((skill) => skill.name === "runtime-policy-management")).toBe(true)
++    for (const name of ["runtime-policy-management", "vcs-publication"]) {
++      expect((yield* skills.require(name)).location).toBe(path.join(directory, ".positronic/skills", name, "SKILL.md"))
++      expect((yield* skills.available()).some((skill) => skill.name === name)).toBe(true)
++    }
 +  }),
 +)
 diff --git c/packages/positronic-mcp-docker/bunfig.toml i/packages/positronic-mcp-docker/bunfig.toml
@@ -24440,10 +24451,10 @@ index 0000000000000000000000000000000000000000..ead8e62f86d47a3026592716471f99e2
 +})
 diff --git c/packages/positronic-skill-workshop/test/seed-templates.test.ts i/packages/positronic-skill-workshop/test/seed-templates.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..81b0c80e587da3273c88f19c9f6f9836c3de3426
+index 0000000000000000000000000000000000000000..ac098edbbf103d2f6404ca5a9a433965b68d17c9
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/test/seed-templates.test.ts
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,174 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises"
 +import { dirname, join } from "node:path"
@@ -24511,6 +24522,29 @@ index 0000000000000000000000000000000000000000..81b0c80e587da3273c88f19c9f6f9836
 +    expect(skills).toContain("memory-care")
 +    for (const entry of result.results) expect(entry.outcome).toBe("created")
 +    expect(result.absent).toEqual([])
++  })
++
++  test("current distributed VCS and policy templates seed and offer non-destructive upgrades", async () => {
++    const templates = join(import.meta.dir, "../../../positronic/share/templates/global-skills")
++    const home = await makeHome()
++    const policy = await readFile(join(templates, "runtime-policy-management/SKILL.md"), "utf8")
++    expect(await SeedTemplates.bundledContent("runtime-policy-management")).toBe(policy)
++    await SeedTemplates.seedAll(home)
++    expect(await readFile(globalSkillDirectory(home, "runtime-policy-management"), "utf8")).toBe(policy)
++    const vcs = await readFile(join(templates, "vcs-publication/SKILL.md"), "utf8")
++    const created = await SeedTemplates.seedSkill(home, "vcs-publication", vcs)
++    expect(await readFile(created.path, "utf8")).toBe(vcs)
++    for (const [skill, content] of [["runtime-policy-management", policy], ["vcs-publication", vcs]] as const) {
++      const path = globalSkillDirectory(home, skill)
++      const custom = `# operator customization for ${skill}\n`
++      await writeFile(path, custom)
++      expect((await SeedTemplates.seedSkill(home, skill, content)).outcome).toBe("skipped")
++      const proposal = await SeedTemplates.upgradeSkill(home, skill, content)
++      expect(proposal.applied).toBe(false)
++      expect(proposal.diff.some((line) => line.kind === "removed" && line.text === custom.trim())).toBe(true)
++      expect(proposal.diff.some((line) => line.kind === "added")).toBe(true)
++      expect(await readFile(path, "utf8")).toBe(custom)
++    }
 +  })
 +
 +  test("discoverSkills returns the bundled names after a fresh install", async () => {

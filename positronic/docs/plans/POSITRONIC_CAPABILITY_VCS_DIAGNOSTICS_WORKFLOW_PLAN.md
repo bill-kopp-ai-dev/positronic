@@ -396,20 +396,46 @@ validacao usa fixtures locais e nao implica instalacao ou deploy.
 
 ### P3 — Skills, instrucoes e distribuicao
 
-- [ ] Atualizar templates de `vcs-publication` e `runtime-policy-management`
+- [x] Atualizar templates de `vcs-publication` e `runtime-policy-management`
   com o fluxo da secao 6 e exemplos baseados em fixtures, nao paths reais.
-- [ ] Atualizar descricoes curtas das tools e contexto runtime pertinente.
-- [ ] Sincronizar assets espelhados realmente existentes, inclusive
+- [x] Atualizar descricoes curtas das tools e contexto runtime pertinente.
+- [x] Sincronizar assets espelhados realmente existentes, inclusive
   `packages/positronic-skill-workshop/assets/runtime-policy-management/SKILL.md`;
   conferir caminho de empacotamento do template VCS antes de criar copias.
-- [ ] Validar seed/upgrade em HOME isolado: instalacao nova recebe versao
+- [x] Validar seed/upgrade em HOME isolado: instalacao nova recebe versao
   atual, upgrade mostra diff, personalizacao e arquivo existente sao preservados.
 - [ ] Exercitar roteiro conversacional com tools reais de fixture: diagnostico
   antes da correcao, nenhuma reducao automatica de checks e recovery correto.
-  Nao usar teste de string literal da skill como prova de comportamento.
+  Nao usar teste de string literal da skill como prova de comportamento. Bill
+  informou que fara essa prova diretamente atraves do agente de IA; o resultado
+  ainda nao foi registrado.
 
 **Saida:** orientacao descreve contratos disponiveis e chega ao agente; nao ha
 tool ficticia apresentada como instalada nem upgrade presumido pelo seed.
+
+Registro P3 (2026-11-12): templates descrevem diagnostico, perfil e recovery;
+descricoes e contexto condicionam preflight a suporte e permissao. O asset
+espelhado de policy foi sincronizado. VCS nao tem espelho no Skill Workshop:
+`positronic/build/package.ts` inclui todos os templates e o seed OCI usa o
+manifesto; o seed dev tambem percorre todos os templates. Nao foi criada copia
+redundante. `seedAll`/`upgradeAll` do Skill Workshop listam policy, mas nao VCS;
+para VCS a fixture exercita `seedSkill` e `upgradeSkill` com o template
+distribuido explicitamente. Isto nao comprova uma interface de upgrade em lote
+para VCS nem atualiza uma instalacao existente.
+
+Verificacao P3: Bun 1.4.4; `test/seed-templates.test.ts` passou (13 testes,
+58 assertions), `positronic/tests/seed_test.py` passou (10 testes),
+`test/skill/command.test.ts` passou (2 testes, 58 assertions), e
+`test/runtime-tools.test.ts` passou (3 testes, 55 assertions). Typecheck de
+`packages/positronic-skill-workshop` e `packages/opencode` passou; catalogo foi
+regenerado e `bun run check:arch` e `git diff --check` passaram. A fixture
+usa executor autenticado e Git local: diagnostica dois bloqueios antes de
+qualquer efeito, preserva perfil hook e ref, e exercita recuperacao pelo pedido
+original. Isso e roteiro deterministico por tools, nao evidencia de uma
+conversa executada por LLM; Bill fara essa prova diretamente atraves do agente
+de IA, e o ultimo item permanece pendente ate seu resultado ser registrado.
+Discovery e carregamento das duas skills foram exercitados nas localizacoes
+global de teste e de projeto; nao houve verificacao de sessao implantada.
 
 ### P4 — Integracao, documentacao e fechamento tecnico
 

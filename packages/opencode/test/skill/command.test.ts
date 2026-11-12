@@ -39,12 +39,13 @@ describe("skills and human commands", () => {
           [".agents/skills", "global-workflow"],
           [".agents/skills", "memory-navigation-workflow"],
           [".agents/skills", "runtime-policy-management"],
+          [".agents/skills", "vcs-publication"],
           [".positronic/skills", "approved-workflow"],
           [".opencode/skills", "explicit-workflow"],
         ]
         for (const [root, name] of fixtures) {
           const content =
-            name === "memory-navigation-workflow" || name === "runtime-policy-management"
+            name === "memory-navigation-workflow" || name === "runtime-policy-management" || name === "vcs-publication"
               ? yield* Effect.promise(() =>
                   Bun.file(
                     path.resolve(
@@ -83,8 +84,8 @@ describe("skills and human commands", () => {
           expect(discovered.some((item) => item.name === name)).toBe(true)
           expect(available).toContain(`<name>${name}</name>`)
           const loaded = yield* tool.execute({ name }, ctx)
-          if (name === "runtime-policy-management") expect(loaded.metadata.name).toBe(name)
-          if (name !== "runtime-policy-management")
+          if (name === "runtime-policy-management" || name === "vcs-publication") expect(loaded.metadata.name).toBe(name)
+          if (name !== "runtime-policy-management" && name !== "vcs-publication")
             expect(loaded.output).toContain(
               name === "memory-navigation-workflow" ? "# Navigate global agent memory" : `Instructions for ${name}.`,
             )
@@ -137,21 +138,19 @@ describe("skills and human commands", () => {
   )
 })
 
-it.instance("runtime policy guidance is discoverable from the supported project skill directory", () =>
+it.instance("VCS and runtime policy guidance are discoverable from the supported project skill directory", () =>
   Effect.gen(function* () {
     const directory = (yield* TestInstance).directory
-    const template = yield* Effect.promise(() =>
-      Bun.file(
-        path.resolve(
-          import.meta.dir,
-          "../../../../positronic/share/templates/global-skills/runtime-policy-management/SKILL.md",
-        ),
-      ).text(),
-    )
-    const location = path.join(directory, ".positronic/skills/runtime-policy-management/SKILL.md")
-    yield* Effect.promise(() => Bun.write(location, template))
+    for (const name of ["runtime-policy-management", "vcs-publication"]) {
+      const template = yield* Effect.promise(() =>
+        Bun.file(path.resolve(import.meta.dir, `../../../../positronic/share/templates/global-skills/${name}/SKILL.md`)).text(),
+      )
+      yield* Effect.promise(() => Bun.write(path.join(directory, ".positronic/skills", name, "SKILL.md"), template))
+    }
     const skills = yield* Skill.Service
-    expect((yield* skills.require("runtime-policy-management")).location).toBe(location)
-    expect((yield* skills.available()).some((skill) => skill.name === "runtime-policy-management")).toBe(true)
+    for (const name of ["runtime-policy-management", "vcs-publication"]) {
+      expect((yield* skills.require(name)).location).toBe(path.join(directory, ".positronic/skills", name, "SKILL.md"))
+      expect((yield* skills.available()).some((skill) => skill.name === name)).toBe(true)
+    }
   }),
 )
