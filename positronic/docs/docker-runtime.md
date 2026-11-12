@@ -28,6 +28,20 @@ Contrato/configuração em [MCP README](../../packages/positronic-mcp-docker/REA
 fronteira na ADR 0054 e qualificação no [plano 0031](./plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
 Não habilitar ou declarar implantação com base apenas na presença do código.
 
+Na versão implementada no checkout, consulte `runtime_capabilities` para o
+projeto e o suporte do executor antes de usar `vcs_preflight` ou
+`positronic mcp vcs preflight`. A leitura autorizada por projeto/repositório/ref
+inspeciona o hook no commit alvo e dependências no host, sem executar checks,
+sondar o remoto, reservar ref ou alterar policy. `requirementsState: ready`
+significa apenas requisitos observados disponíveis. `blocked` identifica os
+requisitos conhecidos; `unknown` indica inspeção incompleta. Executor antigo
+pode não oferecer a operação; ausência de campos em recibos antigos é normal.
+`runtime_policy_get` apresenta `checksSummary` seguro e alternativas
+selecionáveis; não altera o perfil. Uma mudança de perfil exige decisão própria.
+Após perda de resposta de uma operação durável, consulte `vcs_operation` com
+o pedido original antes de considerar qualquer nova tentativa. A qualificação
+local e seus limites estão no [plano VCS](./plans/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md).
+
 
 Saídas novas de `image_build` recebem nome reservado, manifesto e referência
 local verificada. `localBases` declara jobs produtores do mesmo projeto;

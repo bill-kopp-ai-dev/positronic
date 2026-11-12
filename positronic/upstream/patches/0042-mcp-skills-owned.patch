@@ -21029,10 +21029,10 @@ index 0000000000000000000000000000000000000000..475cf5f3d7599aa80fcd4d39725a7096
 +})
 diff --git c/packages/positronic-mcp-docker/test/vcs.test.ts i/packages/positronic-mcp-docker/test/vcs.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..bedddd4ec28b45039e2cee636aac89352c2ca4d5
+index 0000000000000000000000000000000000000000..7d0a150bc1fd5cbf10098f0f1cd78388865ac362
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/vcs.test.ts
-@@ -0,0 +1,845 @@
+@@ -0,0 +1,919 @@
 +import { expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -21761,6 +21761,8 @@ index 0000000000000000000000000000000000000000..bedddd4ec28b45039e2cee636aac8935
 +  await f.publisher.close()
 +  await git(f.source, "rm", ".githooks/pre-push")
 +  await git(f.source, "commit", "-qm", "remove hook")
++  await mkdir(join(f.source, ".githooks"))
++  await writeFile(join(f.source, ".githooks/pre-push"), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
 +  const base = f.policy.repositories[0]
 +  if (base.checks.type !== "hook") throw new Error("expected hook grant")
 +  const policy = {
@@ -21792,6 +21794,78 @@ index 0000000000000000000000000000000000000000..bedddd4ec28b45039e2cee636aac8935
 +    ]))
 +    expect((await readdir(f.policy.stateDirectory)).filter((name) => /^[a-f0-9]{64}$/.test(name))).toEqual([])
 +    expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
++  })().finally(() => publisher.close())
++})
++
++test("preflight never runs the target hook and execution revalidates removed host dependencies", async () => {
++  await using f = await fixture('#!/bin/sh\ntouch "$HOME/preflight-marker"\n')
++  await f.publisher.close()
++  const base = f.policy.repositories[0]
++  if (base.checks.type !== "hook") throw new Error("expected hook grant")
++  await mkdir(join(f.source, "node_modules"))
++  const publisher = await Vcs.Publisher.open({
++    ...f.policy,
++    repositories: [{ ...base, checks: { ...base.checks, dependencies: ["node_modules"] } }],
++  }, f.home)
++  await (async () => {
++    const result = await publisher.preflight({ version: 1, project: "fixture", repository: "fixture", ref: "refs/heads/main", targetOid: f.target, expectedRemoteOid: f.base })
++    expect(result.requirements).toEqual(expect.arrayContaining([
++      expect.objectContaining({ id: "hook", state: "ready" }),
++      expect.objectContaining({ id: "node_modules", state: "ready" }),
++    ]))
++    expect(await Bun.file(join(f.home, "preflight-marker")).exists()).toBe(false)
++    await rm(join(f.source, "node_modules"), { recursive: true })
++    await expect(publisher.dryRun({ ...f.input, requestId: "dependency-changed" })).rejects.toMatchObject({
++      code: "checks-failed",
++      diagnostic: { requirement: { kind: "dependency-directory", id: "node_modules", cause: "missing" } },
++    })
++    expect(await git(f.remote, "rev-parse", "refs/heads/main")).toBe(f.base)
++  })().finally(() => publisher.close())
++})
++
++test("preflight with none distinguishes a tracked hook from active host hook configuration", async () => {
++  await using f = await fixture()
++  await f.publisher.close()
++  const base = f.policy.repositories[0]
++  const publisher = await Vcs.Publisher.open({
++    ...f.policy,
++    repositories: [{ ...base, checks: { type: "none" } }],
++  }, f.home)
++  await (async () => {
++    const input = { version: 1, project: "fixture", repository: "fixture", ref: "refs/heads/main", targetOid: f.target, expectedRemoteOid: f.base }
++    expect((await publisher.preflight(input)).requirements).toEqual(expect.arrayContaining([
++      expect.objectContaining({ id: "git-hook-configuration", state: "ready" }),
++    ]))
++    await git(f.source, "config", "core.hooksPath", ".githooks")
++    expect((await publisher.preflight(input)).requirements).toEqual(expect.arrayContaining([
++      expect.objectContaining({ id: "git-hook-configuration", state: "blocked" }),
++    ]))
++  })().finally(() => publisher.close())
++})
++
++test("preflight classifies invalid host dependencies and Bun without exposing host paths", async () => {
++  await using f = await fixture()
++  await f.publisher.close()
++  const base = f.policy.repositories[0]
++  if (base.checks.type !== "hook") throw new Error("expected hook grant")
++  await mkdir(join(f.source, "file"))
++  await mkdir(join(f.source, "link"))
++  await writeFile(join(f.source, "file/node_modules"), "fixture")
++  await symlink(f.directory, join(f.source, "link/node_modules"))
++  await writeFile(join(f.directory, "bun-invalid"), "fixture", { mode: 0o600 })
++  const publisher = await Vcs.Publisher.open({
++    ...f.policy,
++    repositories: [{ ...base, checks: { ...base.checks, bun: join(f.directory, "bun-invalid"), dependencies: ["file/node_modules", "link/node_modules"] } }],
++  }, f.home)
++  await (async () => {
++    const result = await publisher.preflight({ version: 1, project: "fixture", repository: "fixture", ref: "refs/heads/main", targetOid: f.target, expectedRemoteOid: f.base })
++    expect(result.requirementsState).toBe("blocked")
++    expect(result.requirements).toEqual(expect.arrayContaining([
++      expect.objectContaining({ id: "file/node_modules", state: "blocked" }),
++      expect.objectContaining({ id: "link/node_modules", state: "blocked" }),
++      expect.objectContaining({ id: "bun", state: "blocked", cause: "not-executable" }),
++    ]))
++    expect(JSON.stringify(result)).not.toContain(f.directory)
 +  })().finally(() => publisher.close())
 +})
 +

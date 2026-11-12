@@ -441,13 +441,62 @@ global de teste e de projeto; nao houve verificacao de sessao implantada.
 
 - [ ] Executar matriz da secao 8 e checks pertinentes ao delta; registrar
   comandos, runtime, resultados e arquivos modificados neste plano.
-- [ ] Atualizar [capability MCP Docker](../capabilities/mcp-docker.md),
+- [x] Atualizar [capability MCP Docker](../capabilities/mcp-docker.md),
   [runbook runtime](../docker-runtime.md), ADR e instrucoes que realmente mudarem.
-- [ ] Para fontes incorporadas, usar `positronic-fork.py`, regenerar catalogo
+- [x] Para fontes incorporadas, usar `positronic-fork.py`, regenerar catalogo
   e verificar fronteiras. Se alterar Protocol/Server HttpApi, regenerar Client
   pelo fluxo suportado; nao editar arquivos gerados diretamente.
-- [ ] Registrar criterio por criterio; nao confundir testes de fixture,
+- [x] Registrar criterio por criterio; nao confundir testes de fixture,
   comportamento de LLM e disponibilidade na instalacao corrente.
+
+Registro P4 (2026-11-12): integracao local e documentacao atualizadas; a ADR
+0054 ja registra o contrato, sem nova alteracao arquitetural. A capability e
+gerada a partir de `scripts/generate-capabilities-docs.ts`; o runbook explica
+discovery, limites, compatibilidade, policy e recovery. Novos casos em
+`packages/positronic-mcp-docker/test/vcs.test.ts` verificam hook ausente no
+target apesar de presente no working tree, marcador nao executado, remocao de
+dependencia apos preflight e recusa posterior, configuracao de hook no perfil
+`none`, dependencias arquivo/symlink e Bun nao executavel. Nao houve mudanca em
+Protocol/Server HttpApi. Catalogo e patch incorporado regenerados.
+
+Matriz da secao 8: as fixtures existentes e P4 cobrem bloqueios simultaneos,
+origem target/host, ausencia de recibo e mudanca de ref, perfil `none`, stderr
+e segredo sintetico, revalidacao de dependencia/grant, autorizacao e recovery,
+CLI/tools, seed/upgrade e discovery isolados. Nao estao demonstrados por teste
+especifico de preflight: permissao de filesystem negada por UID efetivo,
+Bun ausente, timeout/corte de resposta e vazamento de descritores, executor
+antigo real, ou ausencia de conexao de rede observada por instrumento. As
+fixtures de execucao cobrem limites de objetos, seguranca de symlink, CAS,
+restart e saida nao confiavel; nao sao prova equivalente desses casos no
+preflight. O roteiro deterministico nao comprova comportamento conversacional:
+Bill executara essa prova diretamente pelo agente. Portanto a matriz integral e
+o primeiro item P4 permanecem abertos ate preencher essas lacunas.
+
+Verificacao P4: Bun 1.4.4; `bun test test/vcs.test.ts test/diagnostics.test.ts
+test/runtime-policy.test.ts test/executor.test.ts --timeout 30000` passou
+(33 testes, 180 assertions antes dos casos adicionais); `bun test
+test/vcs.test.ts --timeout 30000` passou apos o delta (23 testes, 121
+assertions). Em `packages/opencode`, suites de runtime da secao 8 passaram
+(11 testes, 114 assertions), assim como suites CLI (3 testes, 24 assertions).
+`bun typecheck` em `packages/positronic-mcp-docker`, `positronic-fork.py
+catalog`, `bun run check:arch` (inclui `verify`), `bun run
+docs:capabilities:check` e `git diff --check` passaram. Reutilizam-se os
+resultados P2/P3 para codigo e ambientes inalterados. Alteracoes desta etapa:
+teste VCS, gerador e capability MCP, runbook, este plano e catalogo/patch
+incorporado. Nao houve instalacao, deploy, publicacao ou alteracao de policy.
+
+| Criterio | Evidencia e limite |
+| --- | --- |
+| C1 | Fixture confirma identificador, path relativo e causa `missing`; outras causas de permissao seguem lacuna da matriz. |
+| C2 | Dois bloqueios e separacao de checks confirmados; timeout e truncamento de preflight ainda nao exercitados. |
+| C3 | Target versus working tree e dependencia removida apos preflight confirmados em fixture. |
+| C4 | Dry-run sem preflight e recovery apos restart cobertos; executor antigo real permanece pendente. |
+| C5 | Backend e autorizacao exercitados por tools/CLI em fixtures; sem prova instrumentada de ausencia de rede. |
+| C6 | Resumo, alternativas e perfil `none` cobertos em fixtures; nenhuma alteracao automatica de policy. |
+| C7 | Templates e roteiro deterministico cobertos; comportamento em conversa com LLM depende da prova que Bill executara. |
+| C8 | Seed, upgrade explicito e discovery em HOME isolado cobertos conforme limites P3; instalacao atual nao verificada. |
+| C9 | Checks executados acima passaram; matriz integral ainda tem lacunas identificadas. |
+| C10 | Codigo e distribuicao no checkout qualificados localmente; deploy e verificacao operacional pertencem a P5, sem repeticao do push Khan. |
 
 ### P5 — Implantacao e verificacao operacional, quando solicitadas
 
