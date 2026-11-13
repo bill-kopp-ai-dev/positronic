@@ -28,13 +28,21 @@ Atalho: `ctrl+shift+p`
 
 ### `/projects-list`
 
-Lista os projetos registrados e o que está disponível para abrir.
+Pede ao agente a listagem dos projetos registrados. Não aceita argumentos ou
+flags. A integração autoritativa ainda não está disponível neste fluxo de
+conversa: se a ferramenta de registry não estiver presente, a listagem não
+pode ser confirmada a partir do contexto da sessão. Use o navegador enquanto
+a [issue 0035](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) estiver aberta.
 
 Atalho: `/projects-navigator` (alias no servidor)
 
 ### `/project-open`
 
-Abre um projeto como o ativo. Aceita nome, chave ou caminho absoluto.
+Pede ao agente para abrir um projeto por nome, chave ou caminho absoluto. A
+integração autoritativa ainda está pendente na issue 0035; use o navegador se
+as ferramentas necessárias não estiverem disponíveis. A seleção persistida
+do operador pode diferir do projeto efetivo de uma sessão já associada a outra
+capsule.
 
 Exemplo: `/project-open cevap-unesp`
 

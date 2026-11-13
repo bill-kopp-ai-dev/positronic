@@ -1,0 +1,107 @@
+# Issue 0035 — Fluxos de projetos e registry autoritativo
+
+| Campo | Valor |
+| --- | --- |
+| Issue | [0035 — fluxos slash sem tools autoritativas](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) |
+| Estado | **Em execução — correção parcial; fronteira de autoridade pendente** |
+| Owner e decisor | Bill Kopp |
+| Criado em | 2026-11-13 |
+| Base da análise | `fd9b94f25a`; issue 0035 não rastreada no checkout |
+| Registro técnico | Este plano; registrar aqui decisões, evidências, comandos e limites da execução |
+
+## 1. Objetivo
+
+Fazer `/projects-list` e `/project-open <name|key|absolute-path>` operarem sobre o registry da instância correta, com resultado e erros verificáveis, sem tratar o contexto injetado como resposta atual. Rejeitar argumentos inválidos de listagem antes de qualquer consulta. Esclarecer o alcance da seleção de projeto e manter autorização e leitura de Journal em suas próprias fronteiras.
+
+Este documento planeja a solução; sua criação não autoriza implantação ou alteração do runtime operacional. A execução deve seguir a instrução de Bill aplicável, sem aceitações adicionais para decisões já autorizadas.
+
+## 2. Diagnóstico e limites da evidência
+
+- A issue relata ausência das tools na sessão afetada, listagem construída do contexto e aceitação de `*`. Não há captura independente neste plano da identidade ou do toolset daquela sessão.
+- [Registry](../../../packages/positronic-projects/src/registry.ts) implementa as operações; [capabilities](../capabilities/project.md) descrevem contratos Effect; [HTTP](../../../packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts) declara identificadores OpenAPI. Nenhuma dessas definições, isoladamente, registra tools para um modelo.
+- [Session tools](../../../packages/opencode/src/session/tools.ts) compõe tools registradas e MCP. A análise do checkout não identificou conversão automática de todas as rotas de Projects em tools. Plugin, configuração, versão ou harness específicos ainda precisam ser verificados; não presumir que um bridge MCP exista ou tenha falhado.
+- [Templates](../../../packages/opencode/src/command/template/positronic/) orientam o modelo; [prompt.ts](../../../packages/opencode/src/session/prompt.ts) substitui argumentos. A rejeição de argumentos de listagem depende atualmente da instrução, não de validação específica comprovada no roteamento.
+- O [contexto global](../../../packages/positronic-global-agent/src/service.ts) pode limitar itens, omitir campos e converter falha de listagem em lista vazia. Ele não é resultado verificável da consulta solicitada no turno.
+- `list()` retorna itens com `summary` opcional ou `issue` e `projectRoot`; campos `createdAt` e `open` pertencem ao summary. A [ADR 0007 §6](../decisions/0007-projects-registry.md) distingue seleção persistida do operador e seleção efetiva da sessão.
+- `info` e `open` no handler HTTP mapeiam falhas para `InternalServerError`; fidelidade da mensagem e classificação no cliente exigem prova. `operator` na documentação não demonstra, sozinho, uma delegação restrita no runtime.
+
+## 3. Escopo e invariantes
+
+**Incluído:** diagnóstico da instância e do caminho de invocação; ligação suportada entre slash e registry; validação determinística de argumentos; apresentação fiel de dados, escopo e falhas; autorização de abertura; tratamento separado do Journal; testes e documentação dos contratos alterados.
+
+**Excluído:** migração de HOME, capsules ou journals; mudança de layout do registry; ampliação de trust, permissões ou grant de Journal para contornar falhas; deployment, publicação ou alteração do estado real fora de autorização própria. Não editar registros privados de gestores ou expor credenciais.
+
+Preservar `opencode serve` como autoridade, configuração e HOME existentes, identidade path-based e precedência da ADR 0007. Uma chamada CLI separada só serve se comprovadamente usa a mesma autoridade e semântica; não pressupor que seu processo compartilhe o estado em memória do servidor. Não criar uma ponte genérica OpenAPI→MCP como pré-condição.
+
+## 4. Contrato pretendido
+
+1. **Listagem:** sem argumentos não vazios, consultar o registry na autoridade adequada e apresentar todos os itens retornados. Para summary, usar `name`, `displayName`, `trust`, `open`, `createdAt`; identificar o escopo de `open`. Para item ilegível, apresentar caminho e `issue`, com campos desconhecidos explícitos. Lista vazia, item ilegível e falha da consulta são resultados distintos.
+2. **Abertura:** resolver por nome, key ou path absoluto via `info`, depois chamar `open` com identificador resolvido estável; ambas operações já resolvem identificadores, sem criar uma chamada `resolve` adicional. Reportar confirmação retornada, path, trust e o efeito sobre a seleção do operador. Não prometer mudança da seleção efetiva de sessão que possui precedência própria. Tratar mudança ou desaparecimento entre `info` e `open` como falha real; não afirmar sucesso antecipadamente.
+3. **Journal:** após abertura, usar somente leitura autorizada de list/index para o `projectKey` retornado. Se indisponível ou negada, informar abertura bem-sucedida e falha separada de Journal; não obter conteúdo por acesso indireto ao bundle nem iniciar journal ou goal.
+4. **Erros:** distinguir entrada inválida, tool/serviço indisponível, transporte, permissão, projeto não encontrado e falha do registry quando a origem fornecer informação suficiente. Preservar a mensagem original quando disponível, sem inventar detalhes; se o transporte a perder, indicar essa limitação e corrigir a fronteira relevante. Não relatar chamada que não ocorreu.
+5. **Autoridade:** `open` representa intenção explícita do operador. O caminho escolhido deve provar a origem e limitar a mutação ao fluxo autorizado, sem confiar em texto produzido pelo modelo como prova de autoridade. Não expor indiscriminadamente um endpoint de operador como tool com o mesmo privilégio.
+
+## 5. Execução
+
+| Etapa | Estado | Evidência e pendência |
+| --- | --- | --- |
+| P0 — Identificar o caminho real | Parcialmente executada | O caminho do checkout e as fronteiras HTTP/autorização foram rastreados. Faltam a identidade da instância afetada, seu toolset e uma reprodução isolada do runtime. |
+| P1 — Escolher e fixar a fronteira | Parcialmente executada | Foi descartada a exposição genérica de `open` como prova de intenção do operador. Falta definir e implementar uma origem confiável para a ação. |
+| P2 — Implementar o fluxo | Parcialmente executada | A validação de argumentos de `/projects-list` foi implementada antes do modelo; templates foram corrigidos. A integração autoritativa de list/info/open permanece pendente. |
+| P3 — Verificar e documentar | Parcialmente executada | O teste focado, typecheck, catálogo e check arquitetural passaram. A integração completa com registry, autorização e Journal não foi exercitada. |
+
+### P0 — Identificar o caminho real — parcialmente executada
+
+- [ ] Registrar SHA, versão/identidade da instância, tipo de sessão/harness, HOME e projects configurados (somente paths necessários), e ferramentas anunciadas ao modelo; não registrar credenciais. Diferenciar checkout, build instalada e processo conectado.
+- [ ] Rastrear registro, seleção/permissões e eventuais plugins/MCPs até o provider. Conferir API publicada da **mesma** instância, adaptadores e filtros; não inferir descoberta de tools por operation ID.
+- [ ] Em fixture isolada, reproduzir `/projects-list *`, listagem sem argumentos e abertura por path, capturando chamadas efetivas, mensagens e efeitos. Se a sessão original não for reproduzível, registrar a limitação e não atribuir causa operacional específica.
+- [ ] Inspecionar o contrato de erro efetivamente transportado, autenticação HTTP, ator, e precedência em sessão global, sessão em capsule e fallback. Registrar causa confirmada e hipóteses descartadas neste plano.
+
+### P1 — Escolher e fixar a fronteira — parcialmente executada
+
+- [ ] Comparar o caminho nativo de comandos determinísticos com tools tipadas já existentes ou adaptador específico, levando em conta descoberta, identidade da instância, autorização e preservação de erros. Reusar o serviço e padrões existentes; escolher a menor integração que satisfaça o contrato e registrar a escolha e seus motivos.
+- [ ] Definir onde argumentos são validados **antes** da consulta e como resultados estruturados chegam à apresentação. Uma instrução em prompt isolada não garante essa propriedade.
+- [ ] Definir o vínculo confiável entre a solicitação do operador e `open`; provar negação para chamada não autorizada e que entrada arbitrária de modelo não fabrica esse vínculo. Se as fronteiras existentes não permitirem isso sem alteração material de política, registrar a decisão necessária antes de ampliar autoridade.
+- [ ] Fixar representação tipada de erros e escopo de seleção de ponta a ponta. Se HTTP público mudar, atualizar schema e consumidores, gerar cliente com `bun run generate` em `packages/client`; nunca editar código gerado à mão. Atualizar ADR 0007 e documentação de capabilities somente se o contrato mudar.
+
+### P2 — Implementar o fluxo — parcialmente executada
+
+- [ ] Implementar o caminho selecionado para list/info/open na autoridade apropriada, com restauração e escopo de seleção explícitos. Não desviar chamadas para o contexto global ou arquivos locais como fallback.
+- [ ] Aplicar validação determinística de argumentos de listagem antes de acesso ao registry; aceitar vazio ou whitespace e rejeitar qualquer token, inclusive `*`.
+- [ ] Preservar `summary`, `issue` e path dos resultados, classificar erros sem perder mensagens disponíveis e impedir alegações de sucesso sem resultado confirmado.
+- [ ] Ajustar templates e apresentação ao mecanismo realmente disponível; separar sucesso de abertura da leitura posterior do Journal. Preservar verificações de autorização do Journal.
+- [ ] Se arquivos incorporados forem modificados, usar `positronic/scripts/positronic-fork.py`, regenerar catálogo e atualizar a ADR da família apropriada conforme as instruções do repositório.
+
+### P3 — Verificar e documentar — parcialmente executada
+
+- [ ] Testar por integração o caminho efetivo até o registry com HOME/projects temporários: lista vazia, múltiplos projetos, cápsula ilegível, campos e datas; resolução por nome, key e path; inexistente; abertura e persistência confirmadas.
+- [ ] Testar `*`, flags e outros tokens, inclusive whitespace: argumentos inválidos produzem erro e **zero chamadas** ao registry; validar também que a resposta não é produzida do contexto injetado.
+- [ ] Testar indisponibilidade, transporte, negação e falhas do registry com seus erros preservados quando disponíveis; testar autorização positiva e negativa de `open`, inclusive tentativa fora do fluxo do operador.
+- [ ] Testar precedência e apresentação: sessão global, sessão associada a projeto diferente e fallback persistido; demonstrar o que muda e o que continua selecionado. Testar abertura bem-sucedida seguida de Journal negado/indisponível e ausência de mutação de Journal.
+- [ ] Exercitar discovery e invocação no harness real escolhido, não apenas chamando o service diretamente. Usar provider/harness controlado para verificar a sequência quando aplicável; não depender de uma resposta probabilística para garantir validação.
+- [ ] Executar testes afetados dos diretórios de seus packages e `bun typecheck` nos packages alterados. Selecionar arquivos de teste existentes após P0, registrando comandos exatos e resultados aqui; executar `bun run check:arch` na raiz se fontes incorporadas, catálogo ou fronteiras mudarem. Executar geração e checks de capabilities quando os contratos exigirem. Reutilizar evidências válidas e não executar auditoria global por aceite.
+- [ ] Atualizar guia de slash commands, issue e documentos de contrato afetados; registrar evidência, escopo da seleção, limites de erros e status neste plano, sem duplicar relatório.
+
+## 6. Critérios de conclusão
+
+- [ ] Causa da sessão original demonstrada ou limitação documentada; mecanismo e identidade da instância para o fluxo corrigido comprovados.
+- [ ] Ambos os fluxos usam fonte autoritativa; ausência ou falha é explícita, sem inventário substituto apresentado como resultado. Itens ilegíveis não desaparecem.
+- [ ] Qualquer argumento de listagem é rejeitado antes da consulta; abertura por nome/key/path faz `info` e `open`, preserva erros disponíveis e aplica somente a autoridade apropriada.
+- [ ] Seleção persistida e seleção efetiva são apresentadas conforme a ADR; resultado de Journal não mascara resultado de abertura.
+- [ ] Testes P3 e checks aplicáveis passam; contratos, geração, catálogo e ADR são atualizados quando exigidos. Issue só é encerrada com evidência correspondente, distinguindo verificação em fixture de instalação real.
+
+## 7. Qualificação operacional e rollback
+
+A execução deste plano não inclui instalar ou reiniciar o serviço real. Se implantação for posteriormente autorizada, identificar deployment ativo e baseline de versão, saúde, conexões e sessões; seguir o procedimento específico ao deployment vigente e preservar HOME/configuração. Validar os dois fluxos na instância nova e registrar identidade e resultados sem secrets. Não aplicar automaticamente o procedimento nativo a uma instalação OCI.
+
+Em falha antes da implantação, reverter apenas o delta da implementação e manter issue aberta. Após implantação autorizada, restaurar a release anterior por seu procedimento e backup, verificar saúde e conexões e registrar qualquer efeito já persistido; rollback de código não desfaz automaticamente seleção de projeto. Não apagar ou migrar dados para facilitar a recuperação.
+
+## 8. Histórico
+
+- 2026-11-13: plano criado a partir da issue e análise do checkout. A execução P0–P3 posterior substitui o estado inicial desta entrada.
+- 2026-11-13: Bill autorizou a execução P0–P3. Checkout `fd9b94f25a58924f76a89ba7555493cf69d49212`; Bun 1.4.4. A sessão original, versão instalada e toolset efetivo não foram capturados, portanto sua causa específica permanece desconhecida.
+- P0: o caminho da TUI envia `session.command` ao servidor; o handler delega a `SessionPrompt.command`. Esse endpoint não verifica uma identidade distinta para operador e agente. A autenticação genérica permite credenciais válidas e, em certas configurações, acesso sem credenciais; o handler HTTP de `project.open` chama o serviço sem controle adicional específico de operador. O próprio código documenta esse HTTP como entrada de operador, mas a documentação não prova que uma chamada originada por um processo do agente possa ser distinguida. Erros de `info`/`open` são convertidos em `InternalServerError` sem mensagem original. Não se verificou a instância operacional nem se alterou seu estado.
+- P1: expor `open` como tool genérica ou executar qualquer `session.command` autenticado como prova de intenção do operador não demonstraria a negação requerida para chamadas arbitrárias do modelo. É necessária uma fronteira confiável de origem ou uma decisão explícita sobre o modelo de autoridade existente; não foi ampliado o privilégio. O plano permanece aberto, inclusive a escolha do mecanismo final para listagem e abertura.
+- P2 parcial: `SessionPrompt.command` rejeita argumentos de `/projects-list` antes de carregar template ou chamar o modelo. Templates instruem a declarar indisponibilidade e não substituir respostas por contexto; isso é mitigação probabilística, não a integração autoritativa. Seleção e falha de Journal são descritas separadamente. Sem alterações no registry ou autorização.
+- P3 parcial: `bun test test/session/prompt.test.ts -t 'projects-list rejects arguments'` em `packages/opencode`: passou, exercitando `*`, flag, texto, quebra de linha e whitespace, com zero chamadas ao modelo nas entradas inválidas. `bun typecheck` no mesmo pacote: passou. O teste não prova consulta ao registry, apresentação pela TUI, autenticação ou Journal. A issue continua aberta; os demais testes P3 continuam pendentes.
+- Catálogo regenerado com `python3 positronic/scripts/positronic-fork.py catalog`; `bun run check:arch` e `git diff --check` passaram após sua conclusão. Uma primeira execução concorrente do check observou o catálogo em atualização e falhou por checksum; a execução sequencial passou.

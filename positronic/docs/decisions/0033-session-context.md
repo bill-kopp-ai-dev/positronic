@@ -71,3 +71,10 @@ composição com o gestor compartilhado da aplicação, chamada protegida e
 preservação de erros no histórico durável. A evidência focal usa MCP stdio real
 e provedor simulado; a matriz E3 e a prova com LLM real E4 permanecem pendentes.
 Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
+
+## Adendo — issue 0035 (2026-11-13)
+
+O roteamento de comandos de sessão rejeita argumentos não vazios em
+`/projects-list` antes de construir ou enviar o prompt. A integração
+autoritativa e a distinção de origem para abertura continuam pendentes no
+[plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md).

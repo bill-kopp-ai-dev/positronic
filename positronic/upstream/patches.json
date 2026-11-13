@@ -7541,7 +7541,7 @@
       "adr": "positronic/docs/decisions/0033-session-context.md",
       "kind": "upstream",
       "path": "patches/0033-session-context-upstream.patch",
-      "sha256": "6505b07c39588a829e310c8fc0ee60e25486bf3e713a25b733153ec50503fe88",
+      "sha256": "608f1613b464c5f9c0e3e3180af311b28108e46f8152b6db9085d70ffb903e05",
       "files": [
         {
           "path": "packages/core/src/session.ts",
@@ -7612,7 +7612,7 @@
         {
           "path": "packages/opencode/src/session/prompt.ts",
           "status": "M",
-          "sha256": "a3264e38aeae4bf294143ffea2e62da07fa1e1ff7d420e7a5103a97762c54486",
+          "sha256": "1fa54a346c805d8380e82d16fa152e4825668dc2f4f26fedf7aef3a25305726e",
           "mode": "100644"
         },
         {
@@ -7654,7 +7654,7 @@
         {
           "path": "packages/opencode/test/session/prompt.test.ts",
           "status": "M",
-          "sha256": "c94d622203d96d32280d481250d52b6bdae63af36fb740fa413151df65cdd5b6",
+          "sha256": "b90dc76449989a9469d554e64121a6417c40a3bd44732b2569aa1ced8a6c1e8c",
           "mode": "100644"
         },
         {
@@ -8900,7 +8900,7 @@
       "adr": "positronic/docs/decisions/0037-cli-commands.md",
       "kind": "owned",
       "path": "patches/0037-cli-commands-owned.patch",
-      "sha256": "4395195971f600e940ff22ac823c0696d4d4bbcd2731785097ec7fc35cbcef7f",
+      "sha256": "42c38cf7a414227f30e3364fa5ea85b76073924adcd5590099a578b954cc2455",
       "files": [
         {
           "path": "packages/opencode/src/cli/cmd/positronic-dream.ts",
@@ -9031,7 +9031,7 @@
         {
           "path": "packages/opencode/src/command/template/positronic/project-open.txt",
           "status": "A",
-          "sha256": "727b9958ac339c37a6f128e0941e822973aa138d67f52e97e7fe74226e1e3b3f",
+          "sha256": "000a005a8ad2619ee3337a98a78c4a9eabed6e88e0c5fad7b85b2b419e4663d0",
           "mode": "100644"
         },
         {
@@ -9043,7 +9043,7 @@
         {
           "path": "packages/opencode/src/command/template/positronic/projects-list.txt",
           "status": "A",
-          "sha256": "f72228e8417658731b9f77e16363f1f6d5e568d2c14924307db7affcc2f964f8",
+          "sha256": "90e5723026578945df9d78283b25c94fb606603ce2f36469e3670b3cf3c67481",
           "mode": "100644"
         },
         {

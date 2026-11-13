@@ -2122,6 +2122,32 @@ it.instance(
 )
 
 it.instance(
+  "projects-list rejects arguments before sending a prompt to the model",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig(providerCfg)
+      const { prompt, chat, sessions } = yield* boot()
+      for (const argumentsText of ["*", "--all", " project ", "\n*\n"]) {
+        const exit = yield* Effect.exit(prompt.command({ sessionID: chat.id, command: "projects-list", arguments: argumentsText }))
+        expect(Exit.isFailure(exit)).toBe(true)
+        if (Exit.isFailure(exit)) {
+          const error = Cause.squash(exit.cause)
+          expect(NamedError.Unknown.isInstance(error)).toBe(true)
+          if (NamedError.Unknown.isInstance(error)) expect(error.data.message).toContain("does not accept arguments or flags")
+        }
+      }
+      expect(yield* llm.calls).toBe(0)
+      expect((yield* sessions.messages({ sessionID: chat.id })).length).toBe(0)
+      yield* llm.text("done")
+      const result = yield* prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "  \n " })
+      expect(result.info.role).toBe("assistant")
+      expect(yield* llm.calls).toBe(1)
+    }),
+  { git: true },
+  30_000,
+)
+
+it.instance(
   "journal commands deliver literal source text without shell or file expansion",
   () =>
     Effect.gen(function* () {

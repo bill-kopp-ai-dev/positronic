@@ -4362,16 +4362,21 @@ index 0000000000000000000000000000000000000000..c35a3f0583e1418c699b843315c317b9
 \ No newline at end of file
 diff --git c/packages/opencode/src/command/template/positronic/project-open.txt i/packages/opencode/src/command/template/positronic/project-open.txt
 new file mode 100644
-index 0000000000000000000000000000000000000000..79e13d0a65dd37b94eb8b810511674d768b47bf4
+index 0000000000000000000000000000000000000000..d6e1151b1247042c8148f8ca8bb177b3e27d2a1f
 --- /dev/null
 +++ i/packages/opencode/src/command/template/positronic/project-open.txt
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,27 @@
 +/project-open $ARGUMENTS
 +
 +The operator invoked `/project-open <name>`. Fetch its details by name, key, or
 +absolute path with `experimental.positronic.project.info`, then mark it as the
-+active project via `experimental.positronic.project.open`. Both capabilities
++persisted operator selection via `experimental.positronic.project.open`. Both capabilities
 +resolve the identifier themselves; do not call a separate resolve capability.
++
++The capability names are not proof that callable tools exist. If either tool
++is unavailable or a call fails, report the failure without claiming success
++or substituting injected project context. A persisted operator selection does
++not necessarily change the effective project of the current session.
 +
 +If the project cannot be resolved, surface the registry error message verbatim
 +and offer the operator a `/projects-list` list so they can pick a valid
@@ -4382,6 +4387,9 @@ index 0000000000000000000000000000000000000000..79e13d0a65dd37b94eb8b810511674d7
 +- absolute path
 +- permission trust level (`full` / `minimal` / `default`)
 +- the journal bundle at `$POSITRONIC_HOME/journals/<projectKey>/`, using authorized journal_read list/index operations
++
++If authorized journal reading fails or is unavailable, report it separately
++from the confirmed opening. Do not read the bundle directly as a fallback.
 +
 +Do not start a goal or journal automatically — the operator may invoke
 +`/journal`, `/goal`, or `/schedule` separately.
@@ -4524,10 +4532,10 @@ index 0000000000000000000000000000000000000000..5b21cc042452960f11c00d7ebacec0fb
 +`/journal <name>` to read the freshly-initialised journal index.
 diff --git c/packages/opencode/src/command/template/positronic/projects-list.txt i/packages/opencode/src/command/template/positronic/projects-list.txt
 new file mode 100644
-index 0000000000000000000000000000000000000000..d812dc4208a7093012d5142992b03ee0e94312b9
+index 0000000000000000000000000000000000000000..12082bf21217f3dfe8fa41189f735a947ff6ee02
 --- /dev/null
 +++ i/packages/opencode/src/command/template/positronic/projects-list.txt
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,21 @@
 +/projects-list $ARGUMENTS
 +
 +The operator invoked the `/projects-list` slash command. List every
@@ -4537,8 +4545,16 @@ index 0000000000000000000000000000000000000000..d812dc4208a7093012d5142992b03ee0
 +non-empty, surface it as an error and explain that `/projects-list`
 +does not take flags.
 +
++The capability name is not proof that a callable tool exists. If the tool is
++unavailable or the call fails, report that explicitly; do not use the injected
++project context, memory, or a previous response as a substitute for the result.
++Never claim the registry was queried unless the call actually completed.
++
 +Render as a markdown table with columns: name, display name, trust, opened,
-+created. After the table, briefly suggest what the operator can do next
++created. Use only fields returned by the current list call. Identify the scope
++of `opened` if known; do not assume it is this session's effective project.
++Include unreadable items with their path and issue, and mark missing fields
++unknown. Distinguish an empty list from a failed call. After the table, briefly suggest what the operator can do next
 +(`/project-open <name>`, `/project-create <name>`,
 +`/journal-read --target <name>`, `/projects-clone <url>`).
 diff --git c/packages/opencode/src/command/template/positronic/projects-navigator.txt i/packages/opencode/src/command/template/positronic/projects-navigator.txt
