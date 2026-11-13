@@ -357,6 +357,22 @@ const projectSlash = testEffect(AppNodeBuilder.build(LayerNode.group([promptRoot
     }),
   ],
 ]))
+const projectSlashFailure = testEffect(AppNodeBuilder.build(LayerNode.group([promptRoot, testLLMServerNode]), [
+  [SessionSummary.node, summary],
+  [LSP.node, lsp],
+  [MCP.node, makeMcp()],
+  [RuntimeFlags.node, runtimeFlags],
+  [
+    Projects.node,
+    Layer.mock(Projects.Service)({
+      withSession: (_input, effect) => effect,
+      opened: () => Effect.succeed([]),
+      restore: () => Effect.succeed([]),
+      list: () => Effect.fail(new Projects.RegistryError({ reason: "io", message: "registry transport unavailable" })),
+    }),
+  ],
+  [JournalAccess.node, journalAccess],
+]))
 const admissionDirectory = mkdtempSync(path.join(tmpdir(), "positronic-v1-admission-"))
 afterAll(() => rmSync(admissionDirectory, { recursive: true, force: true }))
 const admissionBarrier = new UpdateBarrier.Barrier(admissionDirectory)
@@ -2222,6 +2238,9 @@ it.instance(
       expect((yield* sessions.messages({ sessionID: chat.id })).length).toBe(0)
       const result = yield* prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "  \n " })
       expect(result.info.role).toBe("assistant")
+      expect(result.parts.find((part) => part.type === "text")?.type === "text"
+        ? result.parts.find((part) => part.type === "text")?.text
+        : "").toContain('"projects": []')
       expect(yield* llm.calls).toBe(0)
     }),
   { git: true },
@@ -2258,6 +2277,14 @@ projectSlash.instance(
       const { llm } = yield* useServerConfig(providerCfg)
       const { prompt, chat } = yield* boot()
 
+      const invalid = yield* Effect.exit(prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "*" }))
+      expect(Exit.isFailure(invalid)).toBe(true)
+      if (Exit.isFailure(invalid)) {
+        const error = Cause.squash(invalid.cause)
+        expect(error).toBeInstanceOf(ProjectSlashError)
+      }
+      expect(projectSlashCalls).toEqual([])
+
       const listed = yield* prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "" })
       const listText = listed.parts.find((part) => part.type === "text")
       expect(listText?.type === "text" ? listText.text : "").toContain("capsule unreadable")
@@ -2280,6 +2307,28 @@ projectSlash.instance(
         `open:${projectSlashSummary.projectKey}`,
         `journal:${projectSlashSummary.projectKey}`,
       ])
+      expect(yield* llm.calls).toBe(0)
+    }),
+  { git: true },
+  30_000,
+)
+
+projectSlashFailure.instance(
+  "projects-list preserves a registry transport error without calling the provider",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig(providerCfg)
+      const { prompt, chat } = yield* boot()
+      const exit = yield* Effect.exit(prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "" }))
+      expect(Exit.isFailure(exit)).toBe(true)
+      if (Exit.isFailure(exit)) {
+        const error = Cause.squash(exit.cause)
+        expect(error).toBeInstanceOf(ProjectSlashError)
+        if (error instanceof ProjectSlashError) {
+          expect(error.reason).toBe("registry")
+          expect(error.message).toBe("registry transport unavailable")
+        }
+      }
       expect(yield* llm.calls).toBe(0)
     }),
   { git: true },

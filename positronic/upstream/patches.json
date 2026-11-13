@@ -3464,6 +3464,7 @@
     "packages/opencode/test/server/httpapi-positronic-memory.test.ts",
     "packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts",
     "packages/opencode/test/server/httpapi-positronic-schedule.test.ts",
+    "packages/opencode/test/server/httpapi-project-slash.test.ts",
     "packages/opencode/test/server/httpapi-promptasync-context.test.ts",
     "packages/opencode/test/server/httpapi-provider.test.ts",
     "packages/opencode/test/server/httpapi-pty.test.ts",
@@ -7541,7 +7542,7 @@
       "adr": "positronic/docs/decisions/0033-session-context.md",
       "kind": "upstream",
       "path": "patches/0033-session-context-upstream.patch",
-      "sha256": "63851ee77b5cc8d4124fff6b7ea5c4b85f9397480a5aa63f88bf062bad675fb3",
+      "sha256": "317b24225c93daec8645605aab9eabbebf4b1da816509db5d96d70772eae8bf2",
       "files": [
         {
           "path": "packages/core/src/session.ts",
@@ -7612,7 +7613,7 @@
         {
           "path": "packages/opencode/src/session/prompt.ts",
           "status": "M",
-          "sha256": "3038f9599c5f50d3a50ea272f54179b46ea7b596b7db6ab63f8efeb195ed0432",
+          "sha256": "5aaab7cb1f6c1501eb5c8da0ba0c3aa25092a6f59de270f8488d27f296acf24e",
           "mode": "100644"
         },
         {
@@ -7654,7 +7655,7 @@
         {
           "path": "packages/opencode/test/session/prompt.test.ts",
           "status": "M",
-          "sha256": "b8d3668d29d1241922b1ae970f092a9add7c49dd2ef6373cebfa3629dc5e5655",
+          "sha256": "678a04252eece3b7d5ff420ece7753fd3df008271f3f2522a61d1e36cfdc87a1",
           "mode": "100644"
         },
         {
@@ -9338,7 +9339,7 @@
       "adr": "positronic/docs/decisions/0038-http-sdk.md",
       "kind": "owned",
       "path": "patches/0038-http-sdk-owned.patch",
-      "sha256": "9e84739562857544cab8b5e2bdddd0877518bae45fb3c73ef205aefbc19f4149",
+      "sha256": "8ec1e1c267d4de8e60976fa04fd4c07751c00527a4985bceab9e95ad5c555ce5",
       "files": [
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts",
@@ -9440,6 +9441,12 @@
           "path": "packages/opencode/test/server/httpapi-positronic-schedule.test.ts",
           "status": "A",
           "sha256": "a550a12285ec2f0b556d44148a516fc4090774680faa128bdbdb86a8ebef27fe",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/server/httpapi-project-slash.test.ts",
+          "status": "A",
+          "sha256": "21f4b271fa708bd9eab52c14fe77ab970f0a7d61e01287c4ee33d4e2843fcb5e",
           "mode": "100644"
         },
         {

@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — fluxo autoritativo implementado; validação de integração e instalação pendente** |
+| Status | **Aberta — P3 verificada em fixture isolada; qualificação da instalação pendente** |
 | Severidade | **Alta** — comandos de navegação podem falhar ou apresentar estado incompleto sem consultar o registry que deveria ser a fonte de verdade |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
@@ -11,7 +11,7 @@
 
 ## Resumo
 
-Execução e evidências estão no [plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md). Os dois comandos agora são adaptados antes do modelo na instância que possui `Projects.Service`: listagem usa `restore() → list()` e abertura usa `restore() → info() → open(projectKey)`. `open` requer `ServerAuth.LocalOperator`; attach HTTP comum falha fechado. A issue permanece aberta somente até a validação completa de integração e da instalação.
+Execução e evidências estão no [plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md). Os dois comandos agora são adaptados antes do modelo na instância que possui `Projects.Service`: listagem usa `restore() → list()` e abertura usa `restore() → info() → open(projectKey)`. `open` requer `ServerAuth.LocalOperator`; attach HTTP comum falha fechado. A integração foi verificada em fixture isolada com listener HTTP real, seleção, falhas e Journal separado. A issue permanece aberta somente até a qualificação da instalação operacional; nenhuma release ativa foi alterada.
 
 Os fluxos de conversa `/project-open <name>` e `/projects-list` foram instruídos
 a usar as capabilities autoritativas de Projects, mas essas tools não estavam

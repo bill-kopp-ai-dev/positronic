@@ -435,7 +435,7 @@ index 9f8530929c154a3718b135bd481d7e2e492cb7ff..29f0c3742c33f3df8b2ad5e5b98f7222
 +
  export * as SessionProcessor from "./processor"
 diff --git c/packages/opencode/src/session/prompt.ts i/packages/opencode/src/session/prompt.ts
-index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..b7cc89dd181fdba7e8533fbf2abe6006dba37198 100644
+index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db9079f3483af 100644
 --- c/packages/opencode/src/session/prompt.ts
 +++ i/packages/opencode/src/session/prompt.ts
 @@ -25,6 +25,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
@@ -615,7 +615,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..b7cc89dd181fdba7e8533fbf2abe6006
 +        sessionID: input.sessionID,
 +        error: new NamedError.Unknown({ message: `[${reason}] ${message}` }).toObject(),
 +      })
-+      throw error
++      return yield* Effect.fail(error)
 +    })
 +
      const runLoop: (sessionID: SessionID) => Effect.Effect<SessionV1.WithParts> = Effect.fn("SessionPrompt.run")(
@@ -1461,7 +1461,7 @@ index c67f82d9c71b2b3c265e51384ed9ac0945a16113..42026bbe539e32c50f8e45dceb8fcf02
    provideTmpdirServer(
      ({ dir, llm }) =>
 diff --git c/packages/opencode/test/session/prompt.test.ts i/packages/opencode/test/session/prompt.test.ts
-index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d4d1836b3 100644
+index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..79b4e1a86a4cc0667be6b71f41151976cb02fcb1 100644
 --- c/packages/opencode/test/session/prompt.test.ts
 +++ i/packages/opencode/test/session/prompt.test.ts
 @@ -1,3 +1,4 @@
@@ -1615,7 +1615,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d
  }
  
  function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking" }) {
-@@ -240,6 +300,99 @@ function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[
+@@ -240,6 +300,115 @@ function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[
  }
  
  const it = testEffect(makeHttp())
@@ -1676,6 +1676,22 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d
 +    }),
 +  ],
 +]))
++const projectSlashFailure = testEffect(AppNodeBuilder.build(LayerNode.group([promptRoot, testLLMServerNode]), [
++  [SessionSummary.node, summary],
++  [LSP.node, lsp],
++  [MCP.node, makeMcp()],
++  [RuntimeFlags.node, runtimeFlags],
++  [
++    Projects.node,
++    Layer.mock(Projects.Service)({
++      withSession: (_input, effect) => effect,
++      opened: () => Effect.succeed([]),
++      restore: () => Effect.succeed([]),
++      list: () => Effect.fail(new Projects.RegistryError({ reason: "io", message: "registry transport unavailable" })),
++    }),
++  ],
++  [JournalAccess.node, journalAccess],
++]))
 +const admissionDirectory = mkdtempSync(path.join(tmpdir(), "positronic-v1-admission-"))
 +afterAll(() => rmSync(admissionDirectory, { recursive: true, force: true }))
 +const admissionBarrier = new UpdateBarrier.Barrier(admissionDirectory)
@@ -1715,7 +1731,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d
  const noLLMServer = testEffect(makeHttpNoLLMServer())
  const raceNoLLMServer = testEffect(makeHttpNoLLMServer({ processor: "blocking" }))
  const withMcpInstructions = testEffect(
-@@ -444,6 +597,138 @@ const boot = Effect.fn("test.boot")(function* (input?: { title?: string }) {
+@@ -444,6 +613,138 @@ const boot = Effect.fn("test.boot")(function* (input?: { title?: string }) {
  
  // Loop semantics
  
@@ -1854,7 +1870,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d
  noLLMServer.instance(
    "loop exits immediately when last assistant has stop finish",
    () =>
-@@ -554,6 +839,110 @@ it.instance("loop calls LLM and returns assistant message", () =>
+@@ -554,6 +855,110 @@ it.instance("loop calls LLM and returns assistant message", () =>
    }),
  )
  
@@ -1965,7 +1981,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d
  withMcpInstructions.instance(
    "loop includes MCP instructions in model system context",
    () =>
-@@ -729,7 +1118,7 @@ noLLMServer.instance.skip(
+@@ -729,7 +1134,7 @@ noLLMServer.instance.skip(
  
        const messages = yield* SessionV2.Service.use((session) => session.messages({ sessionID: chat.id })).pipe(
          Effect.provide(
@@ -1974,7 +1990,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d
              [SessionExecution.node, SessionExecution.noopLayer],
              [LocationServiceMap.node, locationServiceMapLayer],
            ]),
-@@ -1811,6 +2200,119 @@ it.instance(
+@@ -1811,6 +2216,152 @@ it.instance(
    10_000,
  )
  
@@ -2000,6 +2016,9 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d
 +      expect((yield* sessions.messages({ sessionID: chat.id })).length).toBe(0)
 +      const result = yield* prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "  \n " })
 +      expect(result.info.role).toBe("assistant")
++      expect(result.parts.find((part) => part.type === "text")?.type === "text"
++        ? result.parts.find((part) => part.type === "text")?.text
++        : "").toContain('"projects": []')
 +      expect(yield* llm.calls).toBe(0)
 +    }),
 +  { git: true },
@@ -2036,6 +2055,14 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d
 +      const { llm } = yield* useServerConfig(providerCfg)
 +      const { prompt, chat } = yield* boot()
 +
++      const invalid = yield* Effect.exit(prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "*" }))
++      expect(Exit.isFailure(invalid)).toBe(true)
++      if (Exit.isFailure(invalid)) {
++        const error = Cause.squash(invalid.cause)
++        expect(error).toBeInstanceOf(ProjectSlashError)
++      }
++      expect(projectSlashCalls).toEqual([])
++
 +      const listed = yield* prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "" })
 +      const listText = listed.parts.find((part) => part.type === "text")
 +      expect(listText?.type === "text" ? listText.text : "").toContain("capsule unreadable")
@@ -2058,6 +2085,28 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d
 +        `open:${projectSlashSummary.projectKey}`,
 +        `journal:${projectSlashSummary.projectKey}`,
 +      ])
++      expect(yield* llm.calls).toBe(0)
++    }),
++  { git: true },
++  30_000,
++)
++
++projectSlashFailure.instance(
++  "projects-list preserves a registry transport error without calling the provider",
++  () =>
++    Effect.gen(function* () {
++      const { llm } = yield* useServerConfig(providerCfg)
++      const { prompt, chat } = yield* boot()
++      const exit = yield* Effect.exit(prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "" }))
++      expect(Exit.isFailure(exit)).toBe(true)
++      if (Exit.isFailure(exit)) {
++        const error = Cause.squash(exit.cause)
++        expect(error).toBeInstanceOf(ProjectSlashError)
++        if (error instanceof ProjectSlashError) {
++          expect(error.reason).toBe("registry")
++          expect(error.message).toBe("registry transport unavailable")
++        }
++      }
 +      expect(yield* llm.calls).toBe(0)
 +    }),
 +  { git: true },
@@ -2094,7 +2143,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d
  unix(
    "command ! expansion uses configured shell over env shell",
    () =>
-@@ -2468,3 +2970,38 @@ noLLMServer.instance(
+@@ -2468,3 +3019,38 @@ noLLMServer.instance(
      }),
    30_000,
  )

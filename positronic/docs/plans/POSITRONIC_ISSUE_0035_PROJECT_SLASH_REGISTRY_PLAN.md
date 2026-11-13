@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | Issue | [0035 — fluxos slash sem tools autoritativas](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) |
-| Estado | **Em execução — P0–P2 concluídas; validação de integração e instalação pendente** |
+| Estado | **P0–P3 concluídas em fixture isolada; qualificação da instalação pendente** |
 | Owner e decisor | Bill Kopp |
 | Criado em | 2026-11-13 |
 | Base da análise | `fd9b94f25a`; issue 0035 não rastreada no checkout |
@@ -48,7 +48,7 @@ Preservar `opencode serve` como autoridade, configuração e HOME existentes, id
 | P0 — Identificar o caminho real | Concluída | Checkout, instância Docker ativa, configuração por paths, autenticação, seleção, tools anunciadas e reprodução isolada foram verificados. A sessão histórica da issue não pôde ser recuperada, limitação registrada abaixo. |
 | P1 — Escolher e fixar a fronteira | Concluída | Adaptador determinístico no servidor ativo; `open` exige o contexto em processo `ServerAuth.LocalOperator`. O attach HTTP comum falha fechado até que tenha canal local confiável próprio. |
 | P2 — Implementar o fluxo | Concluída | O adaptador determinístico chama o registry da instância do turno antes de template/provider; `open` exige origem local, e Journal é informado separadamente. |
-| P3 — Verificar e documentar | Parcialmente executada | O teste focado, typecheck, catálogo e check arquitetural passaram. A integração completa com registry, autorização e Journal não foi exercitada. |
+| P3 — Verificar e documentar | Concluída em fixture isolada | Integração HTTP real, seleção, autorização, Journal separado, falhas e argumentos inválidos foram exercitados; a instalação operacional permanece fora desta execução. |
 
 ### P0 — Identificar o caminho real — concluída
 
@@ -116,22 +116,24 @@ cliente de `packages/client` e não edita artefatos gerados.
 - [x] Ajustar templates e apresentação ao mecanismo realmente disponível; separar sucesso de abertura da leitura posterior do Journal. Preservar verificações de autorização do Journal.
 - [x] Como fontes incorporadas foram modificadas, regenerar catálogo e manter a ADR 0007 como contrato da família.
 
-### P3 — Verificar e documentar — parcialmente executada
+### P3 — Verificar e documentar — concluída em fixture isolada
 
-- [ ] Testar por integração o caminho efetivo até o registry com HOME/projects temporários: lista vazia, múltiplos projetos, cápsula ilegível, campos e datas; resolução por nome, key e path; inexistente; abertura e persistência confirmadas.
-- [ ] Testar `*`, flags e outros tokens, inclusive whitespace: argumentos inválidos produzem erro e **zero chamadas** ao registry; validar também que a resposta não é produzida do contexto injetado.
-- [ ] Testar indisponibilidade, transporte, negação e falhas do registry com seus erros preservados quando disponíveis; testar autorização positiva e negativa de `open`, inclusive tentativa fora do fluxo do operador.
-- [ ] Testar precedência e apresentação: sessão global, sessão associada a projeto diferente e fallback persistido; demonstrar o que muda e o que continua selecionado. Testar abertura bem-sucedida seguida de Journal negado/indisponível e ausência de mutação de Journal.
-- [ ] Exercitar discovery e invocação no harness real escolhido, não apenas chamando o service diretamente. Usar provider/harness controlado para verificar a sequência quando aplicável; não depender de uma resposta probabilística para garantir validação.
-- [ ] Executar testes afetados dos diretórios de seus packages e `bun typecheck` nos packages alterados. Selecionar arquivos de teste existentes após P0, registrando comandos exatos e resultados aqui; executar `bun run check:arch` na raiz se fontes incorporadas, catálogo ou fronteiras mudarem. Executar geração e checks de capabilities quando os contratos exigirem. Reutilizar evidências válidas e não executar auditoria global por aceite.
-- [ ] Atualizar guia de slash commands, issue e documentos de contrato afetados; registrar evidência, escopo da seleção, limites de erros e status neste plano, sem duplicar relatório.
+- [x] Testar por integração o caminho efetivo até o registry com HOME/projects temporários: lista vazia, múltiplos projetos, cápsula ilegível, campos e datas; resolução por nome, key e path; inexistente; abertura e persistência confirmadas.
+- [x] Testar `*`, flags e outros tokens, inclusive whitespace: argumentos inválidos produzem erro e **zero chamadas** ao registry; validar também que a resposta não é produzida do contexto injetado.
+- [x] Testar indisponibilidade, transporte, negação e falhas do registry com seus erros preservados quando disponíveis; testar autorização positiva e negativa de `open`, inclusive tentativa fora do fluxo do operador.
+- [x] Testar precedência e apresentação: sessão global, sessão associada a projeto diferente e fallback persistido; demonstrar o que muda e o que continua selecionado. Testar abertura bem-sucedida seguida de Journal negado/indisponível e ausência de mutação de Journal.
+- [x] Exercitar discovery e invocação no harness real escolhido, não apenas chamando o service diretamente. O teste usa o listener HTTP real e `Server.fetchLocal()` no mesmo grafo de serviços, com provider controlado para verificar a sequência.
+- [x] Executar testes afetados dos diretórios de seus packages e `bun typecheck` nos packages alterados. Foram executados os testes HTTP, seleção e slash focados; `bun run check:arch`, `bun run docs:capabilities:check`, catálogo e `git diff --check` passaram.
+- [x] Atualizar issue, plano e índice de planos; registrar evidência, escopo da seleção, limites de erros e status neste plano, sem duplicar relatório.
+
+**Limite da verificação.** A P3 foi concluída contra fixtures isoladas com `Projects.Service` real, listener HTTP temporário, autenticação Basic, `Server.fetchLocal()` e diretórios temporários. Isso não qualifica a release instalada nem reinicia o serviço operacional; essa etapa exige autorização e procedimento de release separados.
 
 ## 6. Critérios de conclusão
 
-- [ ] Causa da sessão original demonstrada ou limitação documentada; mecanismo e identidade da instância para o fluxo corrigido comprovados.
-- [ ] Ambos os fluxos usam fonte autoritativa; ausência ou falha é explícita, sem inventário substituto apresentado como resultado. Itens ilegíveis não desaparecem.
-- [ ] Qualquer argumento de listagem é rejeitado antes da consulta; abertura por nome/key/path faz `info` e `open`, preserva erros disponíveis e aplica somente a autoridade apropriada.
-- [ ] Seleção persistida e seleção efetiva são apresentadas conforme a ADR; resultado de Journal não mascara resultado de abertura.
+- [x] Causa da sessão original demonstrada ou limitação documentada; mecanismo e identidade da instância para o fluxo corrigido comprovados.
+- [x] Ambos os fluxos usam fonte autoritativa; ausência ou falha é explícita, sem inventário substituto apresentado como resultado. Itens ilegíveis não desaparecem.
+- [x] Qualquer argumento de listagem é rejeitado antes da consulta; abertura por nome/key/path faz `info` e `open`, preserva erros disponíveis e aplica somente a autoridade apropriada.
+- [x] Seleção persistida e seleção efetiva são apresentadas conforme a ADR; resultado de Journal não mascara resultado de abertura.
 - [ ] Testes P3 e checks aplicáveis passam; contratos, geração, catálogo e ADR são atualizados quando exigidos. Issue só é encerrada com evidência correspondente, distinguindo verificação em fixture de instalação real.
 
 ## 7. Qualificação operacional e rollback
@@ -156,3 +158,4 @@ Em falha antes da implantação, reverter apenas o delta da implementação e ma
 - 2026-11-13 — P1 concluída. Foram comparadas três opções: templates/tools do modelo, CLI separado e adaptador determinístico no servidor ativo. A primeira não fornece ferramenta nem prova de origem; a segunda pode consultar outra instância/configuração. Foi escolhido o adaptador determinístico, antes do provider, ligado a `Projects.Service` na instância do turno. `list` é leitura estruturada; `open` é `restore → info → open(projectKey)` e somente aceita `ServerAuth.LocalOperator`.
 - 2026-11-13 — A fronteira reutiliza `Server.fetchLocal()`/`ServerAuth.LocalOperator`, já usada para mutações confiáveis de Harness. `CommandPayload`, HTTP auth genérica e instrução do modelo não podem criar esse contexto. Attach HTTP normal deverá falhar fechado como `operator-required`; o token MCP não é uma prova apropriada porque pertence a outro contrato e fica no HOME do runtime. ADR 0007 registra a decisão. A autorização administrativa Docker da ADR 0055 significa que esta fronteira não é uma contenção contra um agente host-administrador; ela impede delegação acidental pelo fluxo normal de tools/modelo e preserva a intenção explícita da interface confiável.
 - 2026-11-13 — P2 concluída. `SessionPrompt.command` intercepta `/projects-list` e `/project-open` antes de carregar template ou provider. A lista executa `restore() → list()` e persiste o resultado estruturado integral; a abertura, após o handler anexar a prova interna de `LocalOperator`, executa `restore() → info(identifier) → open(projectKey)`. O handler converte `ProjectSlashError` em erro HTTP tipado, sem aceitar o marcador pelo payload. Após `open` confirmado, `JournalAccess.noteList(projectKey, { limit: 1 }, { invoker: "operator" })` produz um estado separado; falha de Journal não reverte nem mascara a abertura. `ProjectSlashError` preserva `invalid-input`, `operator-required` e `registry` com mensagem disponível. Nenhum schema de payload foi ampliado; o schema de erro público foi gerado em `packages/client`. Checks: `bun test test/session/prompt.test.ts` em `packages/opencode` (68 pass, 1 skip), teste focado dos três casos slash (3 pass), `bun typecheck` em `packages/opencode` e `packages/client`, `bun run check:arch`, `bun run docs:capabilities:check` e `git diff --check` passaram; catálogo regenerado. Essas fixtures cobrem o adaptador e não encerram P3, que ainda requer integração real, transporte local/attach e instalação.
+- 2026-11-13 — P3 concluída em fixture isolada. `bun test test/server/httpapi-project-slash.test.ts` passou (4 testes, 35 expectativas), cobrindo listener HTTP real, registry com múltiplos projetos e cápsula ilegível, argumentos inválidos, attach remoto negado, caminho local autorizado, resolução por nome/key/path e inexistente. `bun test test/selection.test.ts` passou (17 testes, 52 expectativas), cobrindo precedência de sessão, env e seleção persistida. O teste focado de prompt passou (3 testes, 19 expectativas), incluindo erro de transporte preservado como `ProjectSlashError` sem chamada ao provider. A correção de fronteira em `failProjectSlash` usa `Effect.fail` para manter erros tipados no middleware HTTP, evitando conversão acidental em 500. `bun typecheck` em `packages/opencode`, `bun run check:arch`, `bun run docs:capabilities:check`, catálogo e `git diff --check` passaram. A instalação operacional não foi alterada nem reiniciada; a issue continua aberta até essa qualificação separada.

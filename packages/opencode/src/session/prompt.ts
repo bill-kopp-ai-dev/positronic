@@ -1175,7 +1175,7 @@ const layer = Layer.effect(
         sessionID: input.sessionID,
         error: new NamedError.Unknown({ message: `[${reason}] ${message}` }).toObject(),
       })
-      throw error
+      return yield* Effect.fail(error)
     })
 
     const runLoop: (sessionID: SessionID) => Effect.Effect<SessionV1.WithParts> = Effect.fn("SessionPrompt.run")(
