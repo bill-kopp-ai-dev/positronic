@@ -2148,6 +2148,29 @@ it.instance(
 )
 
 it.instance(
+  "project slash commands reach the provider without project registry tools",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig(providerCfg)
+      const { prompt, chat, sessions } = yield* boot()
+      yield* llm.text("The project registry tool is unavailable.")
+      yield* prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "" })
+      yield* llm.text("The project registry tool is unavailable.")
+      yield* prompt.command({ sessionID: chat.id, command: "project-open", arguments: "/tmp/issue-0035-project" })
+
+      const inputs = yield* llm.inputs
+      expect(inputs).toHaveLength(2)
+      expect(JSON.stringify(inputs.map((input) => input.tools))).not.toContain("positronic.project")
+      expect(JSON.stringify(inputs[0]?.messages)).toContain("experimental.positronic.project.list")
+      expect(JSON.stringify(inputs[1]?.messages)).toContain("experimental.positronic.project.info")
+      expect(JSON.stringify(inputs[1]?.messages)).toContain("/tmp/issue-0035-project")
+      expect((yield* sessions.messages({ sessionID: chat.id })).some((message) => message.parts.some((part) => part.type === "tool"))).toBe(false)
+    }),
+  { git: true },
+  30_000,
+)
+
+it.instance(
   "journal commands deliver literal source text without shell or file expansion",
   () =>
     Effect.gen(function* () {

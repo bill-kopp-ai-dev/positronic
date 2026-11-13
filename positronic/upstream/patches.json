@@ -7541,7 +7541,7 @@
       "adr": "positronic/docs/decisions/0033-session-context.md",
       "kind": "upstream",
       "path": "patches/0033-session-context-upstream.patch",
-      "sha256": "608f1613b464c5f9c0e3e3180af311b28108e46f8152b6db9085d70ffb903e05",
+      "sha256": "52f16b7247a06ccef75ff25b396c8e73254a34b8bbb7da61a09a652672973130",
       "files": [
         {
           "path": "packages/core/src/session.ts",
@@ -7654,7 +7654,7 @@
         {
           "path": "packages/opencode/test/session/prompt.test.ts",
           "status": "M",
-          "sha256": "b90dc76449989a9469d554e64121a6417c40a3bd44732b2569aa1ced8a6c1e8c",
+          "sha256": "7ac6a53b3ed097900f060b7f28d6a3380540b8eb126f19d7ba8654ed5d5389fa",
           "mode": "100644"
         },
         {

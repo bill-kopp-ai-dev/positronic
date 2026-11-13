@@ -2,7 +2,7 @@
 
 | Plano | Status | Fase |
 |---|---|---|
-| [Issue 0035 — fluxos slash de projetos e registry](./POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md) | execução parcial em 2026-11-13; validação de argumentos implementada, integração autoritativa e fronteira de abertura pendentes | Integração autoritativa, autorização, seleção e erros de Projects |
+| [Issue 0035 — fluxos slash de projetos e registry](./POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md) | P0 concluída em 2026-11-13; validação de argumentos implementada, integração autoritativa e fronteira de abertura pendentes | Integração autoritativa, autorização, seleção e erros de Projects |
 | [VCS — requisitos de checks, diagnostico e fluxo de publicacao](./POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md) | planejado em 2026-11-12; implementacao nao iniciada | Inspecao sem efeitos, diagnostico acionavel, tools/CLI e skills de publicacao/policy |
 | [Workflow skill para Docker direto e MCP Positronic](./POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | planejado em 2026-11-13; template e skill instalada ainda não atualizados | Fonte versionada, build/scan/SBOM direto, autorização local, pin CAS e distribuição da Global Skill |
 | [Acesso administrativo ao Docker do host](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) | planejado; ADR 0055 aceita em 2026-11-09; implementação/implantação não iniciadas | CLI/Buildx/Compose e socket direto, ownership OCI, conformance, redução da ponte e atualização com rollback |

@@ -1287,7 +1287,7 @@ index c67f82d9c71b2b3c265e51384ed9ac0945a16113..42026bbe539e32c50f8e45dceb8fcf02
    provideTmpdirServer(
      ({ dir, llm }) =>
 diff --git c/packages/opencode/test/session/prompt.test.ts i/packages/opencode/test/session/prompt.test.ts
-index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..8d460ebed6c41d28685f5d98a85803e4974c4b48 100644
+index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca42fa8e93e 100644
 --- c/packages/opencode/test/session/prompt.test.ts
 +++ i/packages/opencode/test/session/prompt.test.ts
 @@ -1,3 +1,4 @@
@@ -1704,7 +1704,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..8d460ebed6c41d28685f5d98a85803e4
              [SessionExecution.node, SessionExecution.noopLayer],
              [LocationServiceMap.node, locationServiceMapLayer],
            ]),
-@@ -1811,6 +2121,59 @@ it.instance(
+@@ -1811,6 +2121,82 @@ it.instance(
    10_000,
  )
  
@@ -1729,6 +1729,29 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..8d460ebed6c41d28685f5d98a85803e4
 +      const result = yield* prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "  \n " })
 +      expect(result.info.role).toBe("assistant")
 +      expect(yield* llm.calls).toBe(1)
++    }),
++  { git: true },
++  30_000,
++)
++
++it.instance(
++  "project slash commands reach the provider without project registry tools",
++  () =>
++    Effect.gen(function* () {
++      const { llm } = yield* useServerConfig(providerCfg)
++      const { prompt, chat, sessions } = yield* boot()
++      yield* llm.text("The project registry tool is unavailable.")
++      yield* prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "" })
++      yield* llm.text("The project registry tool is unavailable.")
++      yield* prompt.command({ sessionID: chat.id, command: "project-open", arguments: "/tmp/issue-0035-project" })
++
++      const inputs = yield* llm.inputs
++      expect(inputs).toHaveLength(2)
++      expect(JSON.stringify(inputs.map((input) => input.tools))).not.toContain("positronic.project")
++      expect(JSON.stringify(inputs[0]?.messages)).toContain("experimental.positronic.project.list")
++      expect(JSON.stringify(inputs[1]?.messages)).toContain("experimental.positronic.project.info")
++      expect(JSON.stringify(inputs[1]?.messages)).toContain("/tmp/issue-0035-project")
++      expect((yield* sessions.messages({ sessionID: chat.id })).some((message) => message.parts.some((part) => part.type === "tool"))).toBe(false)
 +    }),
 +  { git: true },
 +  30_000,
@@ -1764,7 +1787,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..8d460ebed6c41d28685f5d98a85803e4
  unix(
    "command ! expansion uses configured shell over env shell",
    () =>
-@@ -2468,3 +2831,38 @@ noLLMServer.instance(
+@@ -2468,3 +2854,38 @@ noLLMServer.instance(
      }),
    30_000,
  )
