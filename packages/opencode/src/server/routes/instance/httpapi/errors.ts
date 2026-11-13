@@ -10,6 +10,15 @@ export class InvalidRequestError extends Schema.TaggedErrorClass<InvalidRequestE
   { httpApiStatus: 400 },
 ) {}
 
+export class ProjectSlashCommandError extends Schema.TaggedErrorClass<ProjectSlashCommandError>()(
+  "ProjectSlashCommandError",
+  {
+    reason: Schema.Literals(["invalid-input", "operator-required", "registry", "journal"]),
+    message: Schema.String,
+  },
+  { httpApiStatus: 400 },
+) {}
+
 export class UnauthorizedError extends Schema.TaggedErrorClass<UnauthorizedError>()(
   "UnauthorizedError",
   { message: Schema.String },

@@ -435,7 +435,7 @@ index 9f8530929c154a3718b135bd481d7e2e492cb7ff..29f0c3742c33f3df8b2ad5e5b98f7222
 +
  export * as SessionProcessor from "./processor"
 diff --git c/packages/opencode/src/session/prompt.ts i/packages/opencode/src/session/prompt.ts
-index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b6801cc63 100644
+index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..b7cc89dd181fdba7e8533fbf2abe6006dba37198 100644
 --- c/packages/opencode/src/session/prompt.ts
 +++ i/packages/opencode/src/session/prompt.ts
 @@ -25,6 +25,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
@@ -446,15 +446,38 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
  import { pathToFileURL, fileURLToPath } from "url"
  import { Config } from "@/config/config"
  import { ConfigMarkdown } from "@/config/markdown"
-@@ -54,6 +55,7 @@ import { ProviderV2 } from "@opencode-ai/core/provider"
+@@ -54,8 +55,11 @@ import { ProviderV2 } from "@opencode-ai/core/provider"
  import { eq } from "drizzle-orm"
  import { SessionTable } from "@opencode-ai/core/session/sql"
  import { SessionReminders } from "./reminders"
 +import { SessionAdmission } from "@opencode-ai/core/session/admission"
  import { SessionTools } from "./tools"
  import { LLMEvent } from "@opencode-ai/llm"
++import { Projects } from "@positronic/projects"
++import { JournalAccess } from "@/positronic/journal/access"
  
-@@ -100,11 +102,17 @@ function isOrphanedInterruptedTool(part: SessionV1.ToolPart) {
+ // @ts-ignore
+ globalThis.AI_SDK_LOG_WARNINGS = false
+@@ -71,6 +75,18 @@ const SUPPORTED_MCP_RESOURCE_ATTACHMENT_MIMES = new Set([
+   "image/webp",
+ ])
+ 
++export class ProjectSlashError extends Schema.TaggedErrorClass<ProjectSlashError>()("ProjectSlashError", {
++  reason: Schema.Literals(["invalid-input", "operator-required", "registry", "journal"]),
++  message: Schema.String,
++}) {}
++
++function projectSlashMessage(cause: unknown, fallback: string) {
++  if (cause instanceof Error && cause.message) return cause.message
++  if (cause && typeof cause === "object" && "message" in cause && typeof cause.message === "string" && cause.message)
++    return cause.message
++  return fallback
++}
++
+ const STRUCTURED_OUTPUT_DESCRIPTION = `Use this tool to return your final response in the requested structured format.
+ 
+ IMPORTANT:
+@@ -100,11 +116,17 @@ function isOrphanedInterruptedTool(part: SessionV1.ToolPart) {
  }
  
  export interface Interface {
@@ -472,11 +495,11 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
 +  ) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed>
 +  readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed>
 +  readonly shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed>
-+  readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error | SessionAdmission.Closed>
++  readonly command: (input: CommandInvocation) => Effect.Effect<SessionV1.WithParts, Image.Error | ProjectSlashError | SessionAdmission.Closed>
    readonly resolvePromptParts: (template: string) => Effect.Effect<PromptInput["parts"]>
  }
  
-@@ -133,6 +141,9 @@ const layer = Layer.effect(
+@@ -133,6 +155,9 @@ const layer = Layer.effect(
      const scope = yield* Scope.Scope
      const instruction = yield* Instruction.Service
      const state = yield* SessionRunState.Service
@@ -486,7 +509,16 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
      const revert = yield* SessionRevert.Service
      const summary = yield* SessionSummary.Service
      const sys = yield* SystemPrompt.Service
-@@ -1049,9 +1060,9 @@ const layer = Layer.effect(
+@@ -140,6 +165,8 @@ const layer = Layer.effect(
+     const events = yield* EventV2Bridge.Service
+     const flags = yield* RuntimeFlags.Service
+     const database = yield* Database.Service
++    const projects = yield* Projects.Service
++    const journalAccess = yield* JournalAccess.Service
+     const { db } = database
+     const ops = Effect.fn("SessionPrompt.ops")(function* () {
+       return {
+@@ -1049,9 +1076,9 @@ const layer = Layer.effect(
        return { info, parts }
      }, Effect.scoped)
  
@@ -498,7 +530,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
        const session = yield* sessions.get(input.sessionID).pipe(Effect.orDie)
        yield* revert.cleanup(session)
        const message = yield* createUserMessage(input)
-@@ -1066,10 +1077,31 @@ const layer = Layer.effect(
+@@ -1066,10 +1093,31 @@ const layer = Layer.effect(
          yield* sessions.setPermission({ sessionID: session.id, permission: permissions })
        }
  
@@ -530,7 +562,66 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
      const lastAssistant = Effect.fnUntraced(function* (sessionID: SessionID) {
        const match = yield* sessions.findMessage(sessionID, (m) => m.info.role !== "user").pipe(Effect.orDie)
        if (Option.isSome(match)) return match.value
-@@ -1131,12 +1163,12 @@ const layer = Layer.effect(
+@@ -1078,6 +1126,58 @@ const layer = Layer.effect(
+       throw new Error("Impossible")
+     })
+ 
++    const persistProjectSlashResult = Effect.fn("SessionPrompt.persistProjectSlashResult")(function* (
++      input: CommandInput,
++      output: unknown,
++    ) {
++      const user = yield* createUserMessage({
++        sessionID: input.sessionID,
++        messageID: input.messageID,
++        agent: input.agent,
++        model: input.model ? Provider.parseModel(input.model) : undefined,
++        variant: input.variant,
++        parts: [{ type: "text", text: `/${input.command}${input.arguments.trim() ? ` ${input.arguments.trim()}` : ""}` }],
++      })
++      const ctx = yield* InstanceState.context
++      const assistant: SessionV1.Assistant = yield* sessions.updateMessage({
++        id: MessageID.ascending(),
++        role: "assistant",
++        parentID: user.info.id,
++        sessionID: input.sessionID,
++        mode: user.info.agent,
++        agent: user.info.agent,
++        variant: user.info.model.variant,
++        path: { cwd: ctx.directory, root: ctx.worktree },
++        cost: 0,
++        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
++        modelID: user.info.model.modelID,
++        providerID: user.info.model.providerID,
++        time: { created: Date.now() },
++      })
++      const part = yield* sessions.updatePart({
++        id: PartID.ascending(),
++        messageID: assistant.id,
++        sessionID: input.sessionID,
++        type: "text",
++        text: JSON.stringify(output, undefined, 2),
++      } satisfies SessionV1.TextPart)
++      yield* sessions.touch(input.sessionID)
++      return { info: assistant, parts: [part] }
++    })
++
++    const failProjectSlash = Effect.fn("SessionPrompt.failProjectSlash")(function* (
++      input: CommandInput,
++      reason: ProjectSlashError["reason"],
++      message: string,
++    ) {
++      const error = new ProjectSlashError({ reason, message })
++      yield* events.publish(Session.Event.Error, {
++        sessionID: input.sessionID,
++        error: new NamedError.Unknown({ message: `[${reason}] ${message}` }).toObject(),
++      })
++      throw error
++    })
++
+     const runLoop: (sessionID: SessionID) => Effect.Effect<SessionV1.WithParts> = Effect.fn("SessionPrompt.run")(
+       function* (sessionID: SessionID) {
+         const ctx = yield* InstanceState.context
+@@ -1131,12 +1231,12 @@ const layer = Layer.effect(
  
            step++
            if (step === 1)
@@ -545,7 +636,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
  
            const model = yield* getModel(lastUser.model.providerID, lastUser.model.modelID, sessionID)
            const task = tasks.pop()
-@@ -1250,22 +1282,38 @@ const layer = Layer.effect(
+@@ -1250,22 +1350,38 @@ const layer = Layer.effect(
              }
  
              if (step === 1)
@@ -592,7 +683,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
              ]
              const format = lastUser.format ?? { type: "text" as const }
              if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
-@@ -1335,18 +1383,18 @@ const layer = Layer.effect(
+@@ -1335,25 +1451,25 @@ const layer = Layer.effect(
            continue
          }
  
@@ -614,14 +705,85 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
        "SessionPrompt.shell",
      )(function* (input: ShellInput) {
        const ready = yield* Latch.make()
-@@ -1367,11 +1415,19 @@ const layer = Layer.effect(
+       return yield* state.startShell(input.sessionID, lastAssistant(input.sessionID), shellImpl(input, ready), ready)
+     })
+ 
+-    const command = Effect.fn("SessionPrompt.command")(function* (input: CommandInput) {
++    const command = Effect.fn("SessionPrompt.command")(function* (input: CommandInvocation) {
+       yield* Effect.logInfo("command", {
+         "session.id": input.sessionID,
+         command: input.command,
+@@ -1367,11 +1483,82 @@ const layer = Layer.effect(
          yield* events.publish(Session.Event.Error, { sessionID: input.sessionID, error: error.toObject() })
          throw error
        }
 +      if (input.command === Command.Positronic.PROJECTS_LIST && input.arguments.trim()) {
-+        const error = new NamedError.Unknown({ message: "/projects-list does not accept arguments or flags" })
-+        yield* events.publish(Session.Event.Error, { sessionID: input.sessionID, error: error.toObject() })
-+        throw error
++        return yield* failProjectSlash(input, "invalid-input", "/projects-list does not accept arguments or flags")
++      }
++      if (input.command === Command.Positronic.PROJECTS_LIST) {
++        yield* projects.restore().pipe(Effect.provideService(FSUtil.Service, fsys))
++        const listed = yield* projects.list().pipe(
++          Effect.provideService(FSUtil.Service, fsys),
++          Effect.mapError((cause) => new ProjectSlashError({ reason: "registry", message: projectSlashMessage(cause, "project registry unavailable") })),
++        )
++        const result = yield* persistProjectSlashResult(input, {
++          operation: "projects-list",
++          selectionScope: "persisted operator selection; effective session selection follows ADR 0007 precedence",
++          projects: listed,
++        })
++        yield* events.publish(Command.Event.Executed, {
++          name: input.command,
++          sessionID: input.sessionID,
++          arguments: input.arguments,
++          messageID: result.info.id,
++        })
++        return result
++      }
++      if (input.command === Command.Positronic.PROJECT_OPEN) {
++        const raw = input.arguments.match(argsRegex) ?? []
++        const args = raw.map((arg) => arg.replace(quoteTrimRegex, ""))
++        if (args.length !== 1 || !args[0])
++          return yield* failProjectSlash(input, "invalid-input", "/project-open requires exactly one project name, key, or absolute path")
++        if (!input.localOperator)
++          return yield* failProjectSlash(input, "operator-required", "/project-open is available only from the local operator interface")
++        yield* projects.restore().pipe(Effect.provideService(FSUtil.Service, fsys))
++        const resolved = yield* projects.info(args[0]).pipe(
++          Effect.provideService(FSUtil.Service, fsys),
++          Effect.mapError((cause) => new ProjectSlashError({ reason: "registry", message: projectSlashMessage(cause, "project registry unavailable") })),
++        )
++        const opened = yield* projects.open(resolved.projectKey).pipe(
++          Effect.provideService(FSUtil.Service, fsys),
++          Effect.mapError((cause) => new ProjectSlashError({ reason: "registry", message: projectSlashMessage(cause, "project registry unavailable") })),
++        )
++        const journal = yield* journalAccess.noteList(opened.projectKey, { limit: 1 }, { invoker: "operator" }).pipe(
++          Effect.map(
++            (page) => ({
++              status: "available" as const,
++              noteCount: page.total,
++              nextCursor: page.nextCursor,
++            }),
++          ),
++          Effect.catch((cause) =>
++            Effect.succeed({
++              status: "unavailable" as const,
++              reason: cause.reason,
++              message: projectSlashMessage(cause, "journal unavailable"),
++            }),
++          ),
++        )
++        const result = yield* persistProjectSlashResult(input, {
++          operation: "project-open",
++          selectionScope: "persisted operator selection; effective session selection follows ADR 0007 precedence",
++          project: opened,
++          journal,
++        })
++        yield* events.publish(Command.Event.Executed, {
++          name: input.command,
++          sessionID: input.sessionID,
++          arguments: input.arguments,
++          messageID: result.info.id,
++        })
++        return result
 +      }
        const agentName = cmd.agent ?? input.agent
  
@@ -634,7 +796,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
  
        const placeholders = templateCommand.match(placeholderRegex) ?? []
        let last = 0
-@@ -1388,13 +1444,14 @@ const layer = Layer.effect(
+@@ -1388,13 +1575,14 @@ const layer = Layer.effect(
          return args[argIndex]
        })
        const usesArgumentsPlaceholder = templateCommand.includes("$ARGUMENTS")
@@ -651,7 +813,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
        if (shellMatches.length > 0) {
          const cfg = yield* config.get()
          const sh = Shell.preferred(cfg.shell)
-@@ -1429,7 +1486,10 @@ const layer = Layer.effect(
+@@ -1429,7 +1617,10 @@ const layer = Layer.effect(
          throw error
        }
  
@@ -663,7 +825,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
        const inputFiles = new Set(
          input.parts?.filter((part) => new URL(part.url).protocol === "file:").map((part) => fileURLToPath(part.url)),
        )
-@@ -1481,11 +1541,14 @@ const layer = Layer.effect(
+@@ -1481,11 +1672,14 @@ const layer = Layer.effect(
      })
  
      return Service.of({
@@ -682,11 +844,23 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..695fbfce25d4398daea8b1439404ca7b
        resolvePromptParts,
      })
    }),
-@@ -1625,6 +1688,7 @@ export const node = LayerNode.make({
+@@ -1561,6 +1755,9 @@ export const CommandInput = Schema.Struct({
+ })
+ export type CommandInput = Schema.Schema.Type<typeof CommandInput>
+ 
++/** @internal Set exclusively by the authenticated server handler. */
++type CommandInvocation = CommandInput & { readonly localOperator?: boolean }
++
+ /** @internal Exported for testing */
+ export function createStructuredOutputTool(input: {
+   schema: Record<string, any>
+@@ -1625,6 +1822,9 @@ export const node = LayerNode.make({
      EventV2Bridge.node,
      RuntimeFlags.node,
      Database.node,
 +    SessionAdmission.node,
++    Projects.node,
++    JournalAccess.node,
    ],
  })
  
@@ -1287,7 +1461,7 @@ index c67f82d9c71b2b3c265e51384ed9ac0945a16113..42026bbe539e32c50f8e45dceb8fcf02
    provideTmpdirServer(
      ({ dir, llm }) =>
 diff --git c/packages/opencode/test/session/prompt.test.ts i/packages/opencode/test/session/prompt.test.ts
-index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca42fa8e93e 100644
+index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..a63372af979b68fd80f05de8eb1d430d4d1836b3 100644
 --- c/packages/opencode/test/session/prompt.test.ts
 +++ i/packages/opencode/test/session/prompt.test.ts
 @@ -1,3 +1,4 @@
@@ -1306,7 +1480,15 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
  import { Cause, Deferred, Duration, Effect, Exit, Fiber, Layer } from "effect"
  import path from "path"
  import { fileURLToPath } from "url"
-@@ -41,7 +44,11 @@ import { MessageID, PartID, SessionID } from "../../src/session/schema"
+@@ -34,14 +37,18 @@ import { SessionCompaction } from "../../src/session/compaction"
+ import { SessionSummary } from "../../src/session/summary"
+ import { Instruction } from "../../src/session/instruction"
+ import { SessionProcessor } from "../../src/session/processor"
+-import { SessionPrompt } from "../../src/session/prompt"
++import { ProjectSlashError, SessionPrompt } from "../../src/session/prompt"
+ import { SessionRevert } from "../../src/session/revert"
+ import { SessionRunState } from "../../src/session/run-state"
+ import { MessageID, PartID, SessionID } from "../../src/session/schema"
  import { SessionStatus } from "../../src/session/status"
  import { SessionV2 } from "@opencode-ai/core/session"
  import { SessionExecution } from "@opencode-ai/core/session/execution"
@@ -1318,7 +1500,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
  import { SystemPrompt } from "../../src/session/system"
  import { Shell } from "@opencode-ai/core/shell"
  import { Snapshot } from "../../src/snapshot"
-@@ -57,6 +64,17 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
+@@ -57,6 +64,20 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
  import { ProviderV2 } from "@opencode-ai/core/provider"
  import { ModelV2 } from "@opencode-ai/core/model"
  import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
@@ -1333,10 +1515,13 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
 +import { UpdateHostBarrier } from "@positronic/mcp-docker/update-host-barrier"
 +import { DeploymentStatusTool } from "../../src/tool/deployment"
 +import { Tool } from "../../src/tool/tool"
++import { Projects } from "@positronic/projects"
++import { Note } from "@positronic/journal"
++import { JournalAccess } from "../../src/positronic/journal/access"
  
  const summary = Layer.succeed(
    SessionSummary.Service,
-@@ -113,7 +131,11 @@ function makeMcp(instructions: MCP.ServerInstructions[] = []) {
+@@ -113,7 +134,11 @@ function makeMcp(instructions: MCP.ServerInstructions[] = []) {
    return Layer.succeed(
      MCP.Service,
      MCP.Service.of({
@@ -1348,8 +1533,32 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
        clients: () => Effect.succeed({}),
        instructions: () => Effect.succeed(instructions),
        tools: () => Effect.succeed({}),
-@@ -208,20 +230,23 @@ const promptRoot = LayerNode.group([
+@@ -166,6 +191,19 @@ const blockingProcessor = Layer.succeed(
+ 
+ const runtimeFlags = RuntimeFlags.layer({ experimentalEventSystem: true })
+ 
++const projectRegistry = Layer.mock(Projects.Service)({
++  withSession: (_input, effect) => effect,
++  restore: () => Effect.succeed([]),
++  opened: () => Effect.succeed([]),
++  list: () => Effect.succeed([]),
++  info: () => Effect.fail(new Projects.RegistryError({ reason: "not-found", message: "project not found" })),
++  open: () => Effect.fail(new Projects.RegistryError({ reason: "not-found", message: "project not found" })),
++})
++
++const journalAccess = Layer.mock(JournalAccess.Service)({
++  noteList: () => Effect.fail(Note.fail("disabled", "journal disabled")),
++})
++
+ const testLLMServerNode = LayerNode.make({ service: TestLLMServer, layer: TestLLMServer.layer, deps: [] })
+ 
+ const promptRoot = LayerNode.group([
+@@ -206,33 +244,55 @@ const promptRoot = LayerNode.group([
+   SystemPrompt.node,
+   CrossSpawnSpawner.node,
    RuntimeFlags.node,
++  Projects.node,
++  JournalAccess.node,
  ])
  
 -function makePrompt(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking" }) {
@@ -1359,6 +1568,8 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
      [LSP.node, lsp],
      [MCP.node, makeMcp(input?.mcpInstructions)],
      [RuntimeFlags.node, runtimeFlags],
++    [Projects.node, projectRegistry],
++    [JournalAccess.node, journalAccess],
    ] as const
 +  if (input?.admissionDirectory && input.processor === "blocking")
 +    return AppNodeBuilder.build(promptRoot, [...replacements, [SessionAdmission.node, UpdateAdmission.layer(input.admissionDirectory)], [SessionProcessor.node, blockingProcessor]])
@@ -1376,9 +1587,11 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
    const root = LayerNode.group([promptRoot, testLLMServerNode])
    const replacements = [
      [SessionSummary.node, summary],
-@@ -229,10 +254,23 @@ function makeHttp(input?: { mcpInstructions?: MCP.ServerInstructions[]; processo
+     [LSP.node, lsp],
      [MCP.node, makeMcp(input?.mcpInstructions)],
      [RuntimeFlags.node, runtimeFlags],
++    [Projects.node, projectRegistry],
++    [JournalAccess.node, journalAccess],
    ] as const
 +  if (input?.recall)
 +    return AppNodeBuilder.build(root, [
@@ -1402,10 +1615,67 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
  }
  
  function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking" }) {
-@@ -240,6 +278,42 @@ function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[
+@@ -240,6 +300,99 @@ function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[
  }
  
  const it = testEffect(makeHttp())
++const projectSlashCalls: string[] = []
++const projectSlashSummary = {
++  name: "issue-0035",
++  displayName: "Issue 0035",
++  projectKey: "a".repeat(43),
++  projectRoot: "/tmp/Projects/issue-0035",
++  createdAt: 1_700_000_000_000,
++  trust: "full" as const,
++  open: false,
++  git: true,
++  stats: { fileCount: 1, dirCount: 0, sensitiveCount: 0, treeTruncated: false },
++}
++const projectSlash = testEffect(AppNodeBuilder.build(LayerNode.group([promptRoot, testLLMServerNode]), [
++  [SessionSummary.node, summary],
++  [LSP.node, lsp],
++  [MCP.node, makeMcp()],
++  [RuntimeFlags.node, runtimeFlags],
++  [
++    Projects.node,
++    Layer.mock(Projects.Service)({
++      restore: () => Effect.sync(() => {
++        projectSlashCalls.push("restore")
++        return []
++      }),
++      list: () => Effect.sync(() => {
++        projectSlashCalls.push("list")
++        return [{ summary: projectSlashSummary, projectRoot: projectSlashSummary.projectRoot }, { issue: "capsule unreadable", projectRoot: "/tmp/Projects/broken" }]
++      }),
++      info: (identifier) =>
++        Effect.sync(() => {
++          projectSlashCalls.push(`info:${identifier}`)
++          return projectSlashSummary
++        }),
++      open: (key) =>
++        Effect.sync(() => {
++          projectSlashCalls.push(`open:${key}`)
++          return { ...projectSlashSummary, open: true }
++        }),
++    }),
++  ],
++  [
++    JournalAccess.node,
++    Layer.mock(JournalAccess.Service)({
++      noteList: (key) =>
++        Effect.sync(() => {
++          projectSlashCalls.push(`journal:${key}`)
++          return {
++            bundle: { id: null, createdAt: 0, lastEntryAt: 0 },
++            items: [],
++            total: 0,
++            generation: "empty",
++            projectionStatus: { index: "current" as const, memory: "unavailable" as const },
++          }
++        }),
++    }),
++  ],
++]))
 +const admissionDirectory = mkdtempSync(path.join(tmpdir(), "positronic-v1-admission-"))
 +afterAll(() => rmSync(admissionDirectory, { recursive: true, force: true }))
 +const admissionBarrier = new UpdateBarrier.Barrier(admissionDirectory)
@@ -1445,7 +1715,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
  const noLLMServer = testEffect(makeHttpNoLLMServer())
  const raceNoLLMServer = testEffect(makeHttpNoLLMServer({ processor: "blocking" }))
  const withMcpInstructions = testEffect(
-@@ -444,6 +518,138 @@ const boot = Effect.fn("test.boot")(function* (input?: { title?: string }) {
+@@ -444,6 +597,138 @@ const boot = Effect.fn("test.boot")(function* (input?: { title?: string }) {
  
  // Loop semantics
  
@@ -1584,7 +1854,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
  noLLMServer.instance(
    "loop exits immediately when last assistant has stop finish",
    () =>
-@@ -554,6 +760,110 @@ it.instance("loop calls LLM and returns assistant message", () =>
+@@ -554,6 +839,110 @@ it.instance("loop calls LLM and returns assistant message", () =>
    }),
  )
  
@@ -1695,7 +1965,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
  withMcpInstructions.instance(
    "loop includes MCP instructions in model system context",
    () =>
-@@ -729,7 +1039,7 @@ noLLMServer.instance.skip(
+@@ -729,7 +1118,7 @@ noLLMServer.instance.skip(
  
        const messages = yield* SessionV2.Service.use((session) => session.messages({ sessionID: chat.id })).pipe(
          Effect.provide(
@@ -1704,7 +1974,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
              [SessionExecution.node, SessionExecution.noopLayer],
              [LocationServiceMap.node, locationServiceMapLayer],
            ]),
-@@ -1811,6 +2121,82 @@ it.instance(
+@@ -1811,6 +2200,119 @@ it.instance(
    10_000,
  )
  
@@ -1719,39 +1989,76 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
 +        expect(Exit.isFailure(exit)).toBe(true)
 +        if (Exit.isFailure(exit)) {
 +          const error = Cause.squash(exit.cause)
-+          expect(NamedError.Unknown.isInstance(error)).toBe(true)
-+          if (NamedError.Unknown.isInstance(error)) expect(error.data.message).toContain("does not accept arguments or flags")
++          expect(error).toBeInstanceOf(ProjectSlashError)
++          if (error instanceof ProjectSlashError) {
++            expect(error.reason).toBe("invalid-input")
++            expect(error.message).toContain("does not accept arguments or flags")
++          }
 +        }
 +      }
 +      expect(yield* llm.calls).toBe(0)
 +      expect((yield* sessions.messages({ sessionID: chat.id })).length).toBe(0)
-+      yield* llm.text("done")
 +      const result = yield* prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "  \n " })
 +      expect(result.info.role).toBe("assistant")
-+      expect(yield* llm.calls).toBe(1)
++      expect(yield* llm.calls).toBe(0)
 +    }),
 +  { git: true },
 +  30_000,
 +)
 +
 +it.instance(
-+  "project slash commands reach the provider without project registry tools",
++  "project slash commands do not reach the provider",
 +  () =>
 +    Effect.gen(function* () {
 +      const { llm } = yield* useServerConfig(providerCfg)
 +      const { prompt, chat, sessions } = yield* boot()
-+      yield* llm.text("The project registry tool is unavailable.")
 +      yield* prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "" })
-+      yield* llm.text("The project registry tool is unavailable.")
-+      yield* prompt.command({ sessionID: chat.id, command: "project-open", arguments: "/tmp/issue-0035-project" })
++      const open = yield* Effect.exit(prompt.command({ sessionID: chat.id, command: "project-open", arguments: "/tmp/issue-0035-project" }))
 +
-+      const inputs = yield* llm.inputs
-+      expect(inputs).toHaveLength(2)
-+      expect(JSON.stringify(inputs.map((input) => input.tools))).not.toContain("positronic.project")
-+      expect(JSON.stringify(inputs[0]?.messages)).toContain("experimental.positronic.project.list")
-+      expect(JSON.stringify(inputs[1]?.messages)).toContain("experimental.positronic.project.info")
-+      expect(JSON.stringify(inputs[1]?.messages)).toContain("/tmp/issue-0035-project")
++      expect(Exit.isFailure(open)).toBe(true)
++      if (Exit.isFailure(open)) {
++        const error = Cause.squash(open.cause)
++        expect(error).toBeInstanceOf(ProjectSlashError)
++        if (error instanceof ProjectSlashError) expect(error.reason).toBe("operator-required")
++      }
++      expect(yield* llm.calls).toBe(0)
 +      expect((yield* sessions.messages({ sessionID: chat.id })).some((message) => message.parts.some((part) => part.type === "tool"))).toBe(false)
++    }),
++  { git: true },
++  30_000,
++)
++
++projectSlash.instance(
++  "project slash commands query the registry before persisting deterministic responses",
++  () =>
++    Effect.gen(function* () {
++      projectSlashCalls.length = 0
++      const { llm } = yield* useServerConfig(providerCfg)
++      const { prompt, chat } = yield* boot()
++
++      const listed = yield* prompt.command({ sessionID: chat.id, command: "projects-list", arguments: "" })
++      const listText = listed.parts.find((part) => part.type === "text")
++      expect(listText?.type === "text" ? listText.text : "").toContain("capsule unreadable")
++      expect(listText?.type === "text" ? listText.text : "").toContain(projectSlashSummary.projectKey)
++      expect(projectSlashCalls).toEqual(["restore", "list"])
++
++      const opened = yield* prompt.command({
++        sessionID: chat.id,
++        command: "project-open",
++        arguments: projectSlashSummary.projectRoot,
++        localOperator: true,
++      })
++      const openText = opened.parts.find((part) => part.type === "text")
++      expect(openText?.type === "text" ? openText.text : "").toContain('"status": "available"')
++      expect(projectSlashCalls).toEqual([
++        "restore",
++        "list",
++        "restore",
++        `info:${projectSlashSummary.projectRoot}`,
++        `open:${projectSlashSummary.projectKey}`,
++        `journal:${projectSlashSummary.projectKey}`,
++      ])
++      expect(yield* llm.calls).toBe(0)
 +    }),
 +  { git: true },
 +  30_000,
@@ -1787,7 +2094,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..5482e854306f07e9f052592e26df3ca4
  unix(
    "command ! expansion uses configured shell over env shell",
    () =>
-@@ -2468,3 +2854,38 @@ noLLMServer.instance(
+@@ -2468,3 +2970,38 @@ noLLMServer.instance(
      }),
    30_000,
  )

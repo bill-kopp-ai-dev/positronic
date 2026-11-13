@@ -28,21 +28,21 @@ Atalho: `ctrl+shift+p`
 
 ### `/projects-list`
 
-Pede ao agente a listagem dos projetos registrados. Não aceita argumentos ou
-flags. A integração autoritativa ainda não está disponível neste fluxo de
-conversa: se a ferramenta de registry não estiver presente, a listagem não
-pode ser confirmada a partir do contexto da sessão. Use o navegador enquanto
-a [issue 0035](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) estiver aberta.
+Lista deterministicamente os projetos do registry da instância ativa; não
+consulta o modelo nem usa o contexto da sessão como fallback. Não aceita
+argumentos ou flags. A resposta preserva summaries e entradas de capsule
+ilegível (`projectRoot` e `issue`); a seleção efetiva da sessão continua sob a
+precedência da ADR 0007.
 
 Atalho: `/projects-navigator` (alias no servidor)
 
 ### `/project-open`
 
-Pede ao agente para abrir um projeto por nome, chave ou caminho absoluto. A
-integração autoritativa ainda está pendente na issue 0035; use o navegador se
-as ferramentas necessárias não estiverem disponíveis. A seleção persistida
-do operador pode diferir do projeto efetivo de uma sessão já associada a outra
-capsule.
+Abre deterministicamente um projeto por nome, chave ou caminho absoluto, na
+interface local do operador. Attach HTTP comum é recusado; o modelo não recebe
+uma tool para realizar essa mutação. A resposta separa a confirmação da seleção
+persistida do operador da leitura autorizada de Journal. A seleção efetiva de
+uma sessão já associada a outra capsule pode continuar diferente.
 
 Exemplo: `/project-open cevap-unesp`
 

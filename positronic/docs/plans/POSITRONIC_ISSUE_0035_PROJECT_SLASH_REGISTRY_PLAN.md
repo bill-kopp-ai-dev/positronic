@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | Issue | [0035 — fluxos slash sem tools autoritativas](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) |
-| Estado | **Em execução — correção parcial; fronteira de autoridade definida** |
+| Estado | **Em execução — P0–P2 concluídas; validação de integração e instalação pendente** |
 | Owner e decisor | Bill Kopp |
 | Criado em | 2026-11-13 |
 | Base da análise | `fd9b94f25a`; issue 0035 não rastreada no checkout |
@@ -47,7 +47,7 @@ Preservar `opencode serve` como autoridade, configuração e HOME existentes, id
 | --- | --- | --- |
 | P0 — Identificar o caminho real | Concluída | Checkout, instância Docker ativa, configuração por paths, autenticação, seleção, tools anunciadas e reprodução isolada foram verificados. A sessão histórica da issue não pôde ser recuperada, limitação registrada abaixo. |
 | P1 — Escolher e fixar a fronteira | Concluída | Adaptador determinístico no servidor ativo; `open` exige o contexto em processo `ServerAuth.LocalOperator`. O attach HTTP comum falha fechado até que tenha canal local confiável próprio. |
-| P2 — Implementar o fluxo | Parcialmente executada | A validação de argumentos de `/projects-list` foi implementada antes do modelo; templates foram corrigidos. A integração autoritativa de list/info/open permanece pendente. |
+| P2 — Implementar o fluxo | Concluída | O adaptador determinístico chama o registry da instância do turno antes de template/provider; `open` exige origem local, e Journal é informado separadamente. |
 | P3 — Verificar e documentar | Parcialmente executada | O teste focado, typecheck, catálogo e check arquitetural passaram. A integração completa com registry, autorização e Journal não foi exercitada. |
 
 ### P0 — Identificar o caminho real — concluída
@@ -108,13 +108,13 @@ que a seleção efetiva do turno continua obedecendo à precedência da ADR 0007
 P2 decide se esse erro precisa entrar no schema HTTP público; se entrar, gera o
 cliente de `packages/client` e não edita artefatos gerados.
 
-### P2 — Implementar o fluxo — parcialmente executada
+### P2 — Implementar o fluxo — concluída
 
-- [ ] Implementar o caminho selecionado para list/info/open na autoridade apropriada, com restauração e escopo de seleção explícitos. Não desviar chamadas para o contexto global ou arquivos locais como fallback.
-- [ ] Aplicar validação determinística de argumentos de listagem antes de acesso ao registry; aceitar vazio ou whitespace e rejeitar qualquer token, inclusive `*`.
-- [ ] Preservar `summary`, `issue` e path dos resultados, classificar erros sem perder mensagens disponíveis e impedir alegações de sucesso sem resultado confirmado.
-- [ ] Ajustar templates e apresentação ao mecanismo realmente disponível; separar sucesso de abertura da leitura posterior do Journal. Preservar verificações de autorização do Journal.
-- [ ] Se arquivos incorporados forem modificados, usar `positronic/scripts/positronic-fork.py`, regenerar catálogo e atualizar a ADR da família apropriada conforme as instruções do repositório.
+- [x] Implementar o caminho selecionado para list/info/open na autoridade apropriada, com restauração e escopo de seleção explícitos. Não desviar chamadas para o contexto global ou arquivos locais como fallback.
+- [x] Aplicar validação determinística de argumentos de listagem antes de acesso ao registry; aceitar vazio ou whitespace e rejeitar qualquer token, inclusive `*`.
+- [x] Preservar `summary`, `issue` e path dos resultados, classificar erros sem perder mensagens disponíveis e impedir alegações de sucesso sem resultado confirmado.
+- [x] Ajustar templates e apresentação ao mecanismo realmente disponível; separar sucesso de abertura da leitura posterior do Journal. Preservar verificações de autorização do Journal.
+- [x] Como fontes incorporadas foram modificadas, regenerar catálogo e manter a ADR 0007 como contrato da família.
 
 ### P3 — Verificar e documentar — parcialmente executada
 
@@ -155,3 +155,4 @@ Em falha antes da implantação, reverter apenas o delta da implementação e ma
 - 2026-11-13 — Reprodução isolada: `bun test test/session/prompt.test.ts -t 'project slash commands reach the provider without project registry tools'` em `packages/opencode` passou. `/projects-list *` continua rejeitado antes do modelo pelo teste anterior; `/projects-list` vazio e `/project-open /tmp/issue-0035-project` enviaram seus templates ao provider simulado, cada qual sem tool de Projects e sem `tool` part persistida. A sessão histórica da issue não pode ser reaberta retroativamente; a causa acima foi confirmada tanto no runtime ativo quanto no harness controlado.
 - 2026-11-13 — P1 concluída. Foram comparadas três opções: templates/tools do modelo, CLI separado e adaptador determinístico no servidor ativo. A primeira não fornece ferramenta nem prova de origem; a segunda pode consultar outra instância/configuração. Foi escolhido o adaptador determinístico, antes do provider, ligado a `Projects.Service` na instância do turno. `list` é leitura estruturada; `open` é `restore → info → open(projectKey)` e somente aceita `ServerAuth.LocalOperator`.
 - 2026-11-13 — A fronteira reutiliza `Server.fetchLocal()`/`ServerAuth.LocalOperator`, já usada para mutações confiáveis de Harness. `CommandPayload`, HTTP auth genérica e instrução do modelo não podem criar esse contexto. Attach HTTP normal deverá falhar fechado como `operator-required`; o token MCP não é uma prova apropriada porque pertence a outro contrato e fica no HOME do runtime. ADR 0007 registra a decisão. A autorização administrativa Docker da ADR 0055 significa que esta fronteira não é uma contenção contra um agente host-administrador; ela impede delegação acidental pelo fluxo normal de tools/modelo e preserva a intenção explícita da interface confiável.
+- 2026-11-13 — P2 concluída. `SessionPrompt.command` intercepta `/projects-list` e `/project-open` antes de carregar template ou provider. A lista executa `restore() → list()` e persiste o resultado estruturado integral; a abertura, após o handler anexar a prova interna de `LocalOperator`, executa `restore() → info(identifier) → open(projectKey)`. O handler converte `ProjectSlashError` em erro HTTP tipado, sem aceitar o marcador pelo payload. Após `open` confirmado, `JournalAccess.noteList(projectKey, { limit: 1 }, { invoker: "operator" })` produz um estado separado; falha de Journal não reverte nem mascara a abertura. `ProjectSlashError` preserva `invalid-input`, `operator-required` e `registry` com mensagem disponível. Nenhum schema de payload foi ampliado; o schema de erro público foi gerado em `packages/client`. Checks: `bun test test/session/prompt.test.ts` em `packages/opencode` (68 pass, 1 skip), teste focado dos três casos slash (3 pass), `bun typecheck` em `packages/opencode` e `packages/client`, `bun run check:arch`, `bun run docs:capabilities:check` e `git diff --check` passaram; catálogo regenerado. Essas fixtures cobrem o adaptador e não encerram P3, que ainda requer integração real, transporte local/attach e instalação.

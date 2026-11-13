@@ -98,13 +98,13 @@ qualquer consulta.
 Abrir altera a seleção persistida do operador. Por isso requer
 `ServerAuth.LocalOperator`, contexto atribuído exclusivamente pelo transporte
 em processo `Server.fetchLocal()` e nunca por payload, header ou texto do
-modelo. O attach HTTP autenticado não recebe esse contexto e deve falhar
-fechado sem chamar o registry mutante. Não expor `open` como tool e não aceitar
+modelo. O attach HTTP autenticado não recebe esse contexto e falha fechado sem
+chamar o registry mutante. Não expor `open` como tool nem aceitar
 `session.command` genérico como prova de intenção do operador. Esta fronteira
 evita delegação acidental no fluxo normal de modelo/tools; não é uma promessa
 de contenção contra o agente OCI que a ADR 0055 autoriza como administrador do
-host. A implementação deste contrato é a P2 da issue 0035; até ela, os
-templates atuais não são a superfície autoritativa descrita nesta seção.
+host. A P2 da issue 0035 implementa este contrato; os templates não são a
+superfície autoritativa.
 
 O resultado de abertura declara a seleção persistida e não promete alterar a
 seleção efetiva do turno: ela continua sob a precedência capsule → env → estado

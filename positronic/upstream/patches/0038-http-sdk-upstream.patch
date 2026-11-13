@@ -32,6 +32,48 @@ index f5076ad080823c7a7b4d19ff98b6b57a877607a6..771a1f66a2998df02a87dd596af3f1e4
    .addHttpApi(ProjectApi)
    .addHttpApi(ProjectCopyApi)
    .addHttpApi(PtyApi)
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/errors.ts i/packages/opencode/src/server/routes/instance/httpapi/errors.ts
+index 5e35d6a79a3ca0547e05b6eb3b35b9de82ef8ceb..8e3ce7a0e8efa5333310e9f24bfd4a790ecfdf66 100644
+--- c/packages/opencode/src/server/routes/instance/httpapi/errors.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/errors.ts
+@@ -10,6 +10,15 @@ export class InvalidRequestError extends Schema.TaggedErrorClass<InvalidRequestE
+   { httpApiStatus: 400 },
+ ) {}
+ 
++export class ProjectSlashCommandError extends Schema.TaggedErrorClass<ProjectSlashCommandError>()(
++  "ProjectSlashCommandError",
++  {
++    reason: Schema.Literals(["invalid-input", "operator-required", "registry", "journal"]),
++    message: Schema.String,
++  },
++  { httpApiStatus: 400 },
++) {}
++
+ export class UnauthorizedError extends Schema.TaggedErrorClass<UnauthorizedError>()(
+   "UnauthorizedError",
+   { message: Schema.String },
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts
+index 959a303dc964e97c02056ea634213b39d9da3f08..13b6b607b3e537aa39f0370ecf7934a33fc3a6b6 100644
+--- c/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts
+@@ -20,7 +20,7 @@ import {
+   WorkspaceRoutingQuery,
+   WorkspaceRoutingQueryFields,
+ } from "../middleware/workspace-routing"
+-import { ApiNotFoundError, PermissionNotFoundError, SessionBusyError } from "../errors"
++import { ApiNotFoundError, PermissionNotFoundError, ProjectSlashCommandError, SessionBusyError } from "../errors"
+ import { described } from "./metadata"
+ import { QueryBoolean } from "./query"
+ import { ProviderV2 } from "@opencode-ai/core/provider"
+@@ -345,7 +345,7 @@ export const SessionApi = HttpApi.make("session")
+           query: WorkspaceRoutingQuery,
+           payload: CommandPayload,
+           success: described(SessionV1.WithParts, "Created message"),
+-          error: [HttpApiError.BadRequest, ApiNotFoundError],
++          error: [HttpApiError.BadRequest, ApiNotFoundError, ProjectSlashCommandError],
+         }).annotateMerge(
+           OpenApi.annotations({
+             identifier: "session.command",
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
 index ac909032f90bf1f372a58cd39badb7f0ff62427c..9780bfb9703f5a90e59f8b1f17bb450d2cdc123f 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
@@ -77,10 +119,19 @@ index e297bdd0a84310fe521a3a30945a1c95333bdfeb..f797c97c24fc2eadba6a0932e3a1ecfa
 +  )
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts
-index 662585020a643d5d2e933a9f74e391d32a7afac7..232562d1d61c3d2e79729d48a7d8357a6c891af6 100644
+index 662585020a643d5d2e933a9f74e391d32a7afac7..6ef3acd1322cf84c694e291ef73da4ece9017c81 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts
-@@ -16,7 +16,7 @@ import { SessionSummary } from "@/session/summary"
+@@ -8,7 +8,7 @@ import { SessionShare } from "@/share/session"
+ import { Session } from "@/session/session"
+ import { SessionCompaction } from "@/session/compaction"
+ import { MessageV2 } from "@/session/message-v2"
+-import { SessionPrompt } from "@/session/prompt"
++import { ProjectSlashError, SessionPrompt } from "@/session/prompt"
+ import { SessionRevert } from "@/session/revert"
+ import { SessionRunState } from "@/session/run-state"
+ import { SessionStatus } from "@/session/status"
+@@ -16,9 +16,10 @@ import { SessionSummary } from "@/session/summary"
  import { Todo } from "@/session/todo"
  import { MessageID, PartID, SessionID } from "@/session/schema"
  import { NamedError } from "@opencode-ai/core/util/error"
@@ -88,8 +139,20 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..232562d1d61c3d2e79729d48a7d8357a
 +import { Cause, Deferred, Effect, Option, Schema, Scope } from "effect"
  import * as Stream from "effect/Stream"
  import { InstanceState } from "@/effect/instance-state"
++import { ServerAuth } from "@/server/auth"
  import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
-@@ -274,6 +274,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+ import { HttpApiBuilder, HttpApiError, HttpApiSchema } from "effect/unstable/httpapi"
+ import { InstanceHttpApi } from "../api"
+@@ -36,7 +37,7 @@ import {
+   SummarizePayload,
+   UpdatePayload,
+ } from "../groups/session"
+-import { PermissionNotFoundError } from "../errors"
++import { PermissionNotFoundError, ProjectSlashCommandError } from "../errors"
+ import * as SessionError from "./session-errors"
+ 
+ const tryParseJson = (text: string) =>
+@@ -274,6 +275,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
        params: { sessionID: SessionID }
        payload: typeof SummarizePayload.Type
      }) {
@@ -97,7 +160,7 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..232562d1d61c3d2e79729d48a7d8357a
        yield* revertSvc.cleanup(yield* requireSession(ctx.params.sessionID))
        const messages = yield* SessionError.mapStorageNotFound(session.messages({ sessionID: ctx.params.sessionID }))
        const defaultAgent = yield* agentSvc.defaultAgent()
-@@ -290,6 +291,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+@@ -290,6 +292,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
        })
        yield* promptSvc.loop({ sessionID: ctx.params.sessionID })
        return true
@@ -105,7 +168,7 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..232562d1d61c3d2e79729d48a7d8357a
      })
  
      const prompt = Effect.fn("SessionHttpApi.prompt")(function* (ctx: {
-@@ -313,9 +315,14 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+@@ -313,9 +316,14 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
        payload: typeof PromptPayload.Type
      }) {
        yield* requireSession(ctx.params.sessionID)
@@ -121,7 +184,7 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..232562d1d61c3d2e79729d48a7d8357a
              yield* Effect.logError("prompt_async failed", { sessionID: ctx.params.sessionID, cause })
              yield* events.publish(Session.Event.Error, {
                sessionID: ctx.params.sessionID,
-@@ -325,6 +332,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+@@ -325,6 +333,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
          ),
          Effect.forkIn(scope, { startImmediately: true }),
        )
@@ -129,7 +192,24 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..232562d1d61c3d2e79729d48a7d8357a
        return HttpApiSchema.NoContent.make()
      })
  
-@@ -343,7 +351,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+@@ -334,8 +343,14 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+     }) {
+       yield* requireSession(ctx.params.sessionID)
+       return yield* promptSvc
+-        .command({ ...ctx.payload, sessionID: ctx.params.sessionID })
+-        .pipe(Effect.mapError(() => new HttpApiError.BadRequest({})))
++        .command({ ...ctx.payload, sessionID: ctx.params.sessionID, localOperator: yield* ServerAuth.LocalOperator })
++        .pipe(
++          Effect.mapError((error) =>
++            error instanceof ProjectSlashError
++              ? new ProjectSlashCommandError({ reason: error.reason, message: error.message })
++              : new HttpApiError.BadRequest({}),
++          ),
++        )
+     })
+ 
+     const shell = Effect.fn("SessionHttpApi.shell")(function* (ctx: {
+@@ -343,7 +358,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
        payload: typeof ShellPayload.Type
      }) {
        yield* requireSession(ctx.params.sessionID)

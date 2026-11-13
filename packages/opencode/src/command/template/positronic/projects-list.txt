@@ -1,21 +1,6 @@
-/projects-list $ARGUMENTS
+/projects-list
 
-The operator invoked the `/projects-list` slash command. List every
-project currently registered under `$POSITRONIC_PROJECTS/Projects/` via the
-`experimental.positronic.project.list` capability and present the result to
-the operator. The listing flow accepts no arguments; if `$ARGUMENTS` is
-non-empty, surface it as an error and explain that `/projects-list`
-does not take flags.
-
-The capability name is not proof that a callable tool exists. If the tool is
-unavailable or the call fails, report that explicitly; do not use the injected
-project context, memory, or a previous response as a substitute for the result.
-Never claim the registry was queried unless the call actually completed.
-
-Render as a markdown table with columns: name, display name, trust, opened,
-created. Use only fields returned by the current list call. Identify the scope
-of `opened` if known; do not assume it is this session's effective project.
-Include unreadable items with their path and issue, and mark missing fields
-unknown. Distinguish an empty list from a failed call. After the table, briefly suggest what the operator can do next
-(`/project-open <name>`, `/project-create <name>`,
-`/journal-read --target <name>`, `/projects-clone <url>`).
+This command is rendered deterministically by the active server before any
+template or provider is loaded. It accepts no arguments and returns the active
+server registry response, including unreadable capsule entries. It is not a
+model tool request and must not be used as one.

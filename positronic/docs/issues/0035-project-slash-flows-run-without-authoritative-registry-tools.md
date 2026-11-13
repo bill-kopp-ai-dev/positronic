@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — mitigação parcial; integração e autoridade pendentes** |
+| Status | **Aberta — fluxo autoritativo implementado; validação de integração e instalação pendente** |
 | Severidade | **Alta** — comandos de navegação podem falhar ou apresentar estado incompleto sem consultar o registry que deveria ser a fonte de verdade |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
@@ -11,7 +11,7 @@
 
 ## Resumo
 
-Execução parcial e evidências estão no [plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md). Argumentos de listagem são rejeitados no servidor antes do modelo e a fronteira foi definida: o futuro adaptador determinístico usa o registry da instância ativa, e `open` requer `ServerAuth.LocalOperator`. A fonte autoritativa e essa fronteira ainda serão implementadas na P2.
+Execução e evidências estão no [plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md). Os dois comandos agora são adaptados antes do modelo na instância que possui `Projects.Service`: listagem usa `restore() → list()` e abertura usa `restore() → info() → open(projectKey)`. `open` requer `ServerAuth.LocalOperator`; attach HTTP comum falha fechado. A issue permanece aberta somente até a validação completa de integração e da instalação.
 
 Os fluxos de conversa `/project-open <name>` e `/projects-list` foram instruídos
 a usar as capabilities autoritativas de Projects, mas essas tools não estavam

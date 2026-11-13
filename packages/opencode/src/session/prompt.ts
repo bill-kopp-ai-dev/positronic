@@ -58,6 +58,8 @@ import { SessionReminders } from "./reminders"
 import { SessionAdmission } from "@opencode-ai/core/session/admission"
 import { SessionTools } from "./tools"
 import { LLMEvent } from "@opencode-ai/llm"
+import { Projects } from "@positronic/projects"
+import { JournalAccess } from "@/positronic/journal/access"
 
 // @ts-ignore
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -72,6 +74,18 @@ const SUPPORTED_MCP_RESOURCE_ATTACHMENT_MIMES = new Set([
   "image/png",
   "image/webp",
 ])
+
+export class ProjectSlashError extends Schema.TaggedErrorClass<ProjectSlashError>()("ProjectSlashError", {
+  reason: Schema.Literals(["invalid-input", "operator-required", "registry", "journal"]),
+  message: Schema.String,
+}) {}
+
+function projectSlashMessage(cause: unknown, fallback: string) {
+  if (cause instanceof Error && cause.message) return cause.message
+  if (cause && typeof cause === "object" && "message" in cause && typeof cause.message === "string" && cause.message)
+    return cause.message
+  return fallback
+}
 
 const STRUCTURED_OUTPUT_DESCRIPTION = `Use this tool to return your final response in the requested structured format.
 
@@ -112,7 +126,7 @@ export interface Interface {
   ) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed>
   readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts, SessionAdmission.Closed>
   readonly shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError | SessionAdmission.Closed>
-  readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error | SessionAdmission.Closed>
+  readonly command: (input: CommandInvocation) => Effect.Effect<SessionV1.WithParts, Image.Error | ProjectSlashError | SessionAdmission.Closed>
   readonly resolvePromptParts: (template: string) => Effect.Effect<PromptInput["parts"]>
 }
 
@@ -151,6 +165,8 @@ const layer = Layer.effect(
     const events = yield* EventV2Bridge.Service
     const flags = yield* RuntimeFlags.Service
     const database = yield* Database.Service
+    const projects = yield* Projects.Service
+    const journalAccess = yield* JournalAccess.Service
     const { db } = database
     const ops = Effect.fn("SessionPrompt.ops")(function* () {
       return {
@@ -1110,6 +1126,58 @@ const layer = Layer.effect(
       throw new Error("Impossible")
     })
 
+    const persistProjectSlashResult = Effect.fn("SessionPrompt.persistProjectSlashResult")(function* (
+      input: CommandInput,
+      output: unknown,
+    ) {
+      const user = yield* createUserMessage({
+        sessionID: input.sessionID,
+        messageID: input.messageID,
+        agent: input.agent,
+        model: input.model ? Provider.parseModel(input.model) : undefined,
+        variant: input.variant,
+        parts: [{ type: "text", text: `/${input.command}${input.arguments.trim() ? ` ${input.arguments.trim()}` : ""}` }],
+      })
+      const ctx = yield* InstanceState.context
+      const assistant: SessionV1.Assistant = yield* sessions.updateMessage({
+        id: MessageID.ascending(),
+        role: "assistant",
+        parentID: user.info.id,
+        sessionID: input.sessionID,
+        mode: user.info.agent,
+        agent: user.info.agent,
+        variant: user.info.model.variant,
+        path: { cwd: ctx.directory, root: ctx.worktree },
+        cost: 0,
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        modelID: user.info.model.modelID,
+        providerID: user.info.model.providerID,
+        time: { created: Date.now() },
+      })
+      const part = yield* sessions.updatePart({
+        id: PartID.ascending(),
+        messageID: assistant.id,
+        sessionID: input.sessionID,
+        type: "text",
+        text: JSON.stringify(output, undefined, 2),
+      } satisfies SessionV1.TextPart)
+      yield* sessions.touch(input.sessionID)
+      return { info: assistant, parts: [part] }
+    })
+
+    const failProjectSlash = Effect.fn("SessionPrompt.failProjectSlash")(function* (
+      input: CommandInput,
+      reason: ProjectSlashError["reason"],
+      message: string,
+    ) {
+      const error = new ProjectSlashError({ reason, message })
+      yield* events.publish(Session.Event.Error, {
+        sessionID: input.sessionID,
+        error: new NamedError.Unknown({ message: `[${reason}] ${message}` }).toObject(),
+      })
+      throw error
+    })
+
     const runLoop: (sessionID: SessionID) => Effect.Effect<SessionV1.WithParts> = Effect.fn("SessionPrompt.run")(
       function* (sessionID: SessionID) {
         const ctx = yield* InstanceState.context
@@ -1401,7 +1469,7 @@ const layer = Layer.effect(
       return yield* state.startShell(input.sessionID, lastAssistant(input.sessionID), shellImpl(input, ready), ready)
     })
 
-    const command = Effect.fn("SessionPrompt.command")(function* (input: CommandInput) {
+    const command = Effect.fn("SessionPrompt.command")(function* (input: CommandInvocation) {
       yield* Effect.logInfo("command", {
         "session.id": input.sessionID,
         command: input.command,
@@ -1416,9 +1484,72 @@ const layer = Layer.effect(
         throw error
       }
       if (input.command === Command.Positronic.PROJECTS_LIST && input.arguments.trim()) {
-        const error = new NamedError.Unknown({ message: "/projects-list does not accept arguments or flags" })
-        yield* events.publish(Session.Event.Error, { sessionID: input.sessionID, error: error.toObject() })
-        throw error
+        return yield* failProjectSlash(input, "invalid-input", "/projects-list does not accept arguments or flags")
+      }
+      if (input.command === Command.Positronic.PROJECTS_LIST) {
+        yield* projects.restore().pipe(Effect.provideService(FSUtil.Service, fsys))
+        const listed = yield* projects.list().pipe(
+          Effect.provideService(FSUtil.Service, fsys),
+          Effect.mapError((cause) => new ProjectSlashError({ reason: "registry", message: projectSlashMessage(cause, "project registry unavailable") })),
+        )
+        const result = yield* persistProjectSlashResult(input, {
+          operation: "projects-list",
+          selectionScope: "persisted operator selection; effective session selection follows ADR 0007 precedence",
+          projects: listed,
+        })
+        yield* events.publish(Command.Event.Executed, {
+          name: input.command,
+          sessionID: input.sessionID,
+          arguments: input.arguments,
+          messageID: result.info.id,
+        })
+        return result
+      }
+      if (input.command === Command.Positronic.PROJECT_OPEN) {
+        const raw = input.arguments.match(argsRegex) ?? []
+        const args = raw.map((arg) => arg.replace(quoteTrimRegex, ""))
+        if (args.length !== 1 || !args[0])
+          return yield* failProjectSlash(input, "invalid-input", "/project-open requires exactly one project name, key, or absolute path")
+        if (!input.localOperator)
+          return yield* failProjectSlash(input, "operator-required", "/project-open is available only from the local operator interface")
+        yield* projects.restore().pipe(Effect.provideService(FSUtil.Service, fsys))
+        const resolved = yield* projects.info(args[0]).pipe(
+          Effect.provideService(FSUtil.Service, fsys),
+          Effect.mapError((cause) => new ProjectSlashError({ reason: "registry", message: projectSlashMessage(cause, "project registry unavailable") })),
+        )
+        const opened = yield* projects.open(resolved.projectKey).pipe(
+          Effect.provideService(FSUtil.Service, fsys),
+          Effect.mapError((cause) => new ProjectSlashError({ reason: "registry", message: projectSlashMessage(cause, "project registry unavailable") })),
+        )
+        const journal = yield* journalAccess.noteList(opened.projectKey, { limit: 1 }, { invoker: "operator" }).pipe(
+          Effect.map(
+            (page) => ({
+              status: "available" as const,
+              noteCount: page.total,
+              nextCursor: page.nextCursor,
+            }),
+          ),
+          Effect.catch((cause) =>
+            Effect.succeed({
+              status: "unavailable" as const,
+              reason: cause.reason,
+              message: projectSlashMessage(cause, "journal unavailable"),
+            }),
+          ),
+        )
+        const result = yield* persistProjectSlashResult(input, {
+          operation: "project-open",
+          selectionScope: "persisted operator selection; effective session selection follows ADR 0007 precedence",
+          project: opened,
+          journal,
+        })
+        yield* events.publish(Command.Event.Executed, {
+          name: input.command,
+          sessionID: input.sessionID,
+          arguments: input.arguments,
+          messageID: result.info.id,
+        })
+        return result
       }
       const agentName = cmd.agent ?? input.agent
 
@@ -1624,6 +1755,9 @@ export const CommandInput = Schema.Struct({
 })
 export type CommandInput = Schema.Schema.Type<typeof CommandInput>
 
+/** @internal Set exclusively by the authenticated server handler. */
+type CommandInvocation = CommandInput & { readonly localOperator?: boolean }
+
 /** @internal Exported for testing */
 export function createStructuredOutputTool(input: {
   schema: Record<string, any>
@@ -1689,6 +1823,8 @@ export const node = LayerNode.make({
     RuntimeFlags.node,
     Database.node,
     SessionAdmission.node,
+    Projects.node,
+    JournalAccess.node,
   ],
 })
 
