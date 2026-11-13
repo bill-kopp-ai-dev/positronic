@@ -11,7 +11,7 @@
 
 ## Resumo
 
-Execução parcial e evidências estão no [plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md). Argumentos de listagem são rejeitados no servidor antes do modelo; a fonte autoritativa e a distinção confiável de origem para abertura ainda não foram implementadas.
+Execução parcial e evidências estão no [plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md). Argumentos de listagem são rejeitados no servidor antes do modelo e a fronteira foi definida: o futuro adaptador determinístico usa o registry da instância ativa, e `open` requer `ServerAuth.LocalOperator`. A fonte autoritativa e essa fronteira ainda serão implementadas na P2.
 
 Os fluxos de conversa `/project-open <name>` e `/projects-list` foram instruídos
 a usar as capabilities autoritativas de Projects, mas essas tools não estavam

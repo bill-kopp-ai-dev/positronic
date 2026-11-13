@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | Issue | [0035 — fluxos slash sem tools autoritativas](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) |
-| Estado | **Em execução — correção parcial; fronteira de autoridade pendente** |
+| Estado | **Em execução — correção parcial; fronteira de autoridade definida** |
 | Owner e decisor | Bill Kopp |
 | Criado em | 2026-11-13 |
 | Base da análise | `fd9b94f25a`; issue 0035 não rastreada no checkout |
@@ -46,7 +46,7 @@ Preservar `opencode serve` como autoridade, configuração e HOME existentes, id
 | Etapa | Estado | Evidência e pendência |
 | --- | --- | --- |
 | P0 — Identificar o caminho real | Concluída | Checkout, instância Docker ativa, configuração por paths, autenticação, seleção, tools anunciadas e reprodução isolada foram verificados. A sessão histórica da issue não pôde ser recuperada, limitação registrada abaixo. |
-| P1 — Escolher e fixar a fronteira | Parcialmente executada | Foi descartada a exposição genérica de `open` como prova de intenção do operador. Falta definir e implementar uma origem confiável para a ação. |
+| P1 — Escolher e fixar a fronteira | Concluída | Adaptador determinístico no servidor ativo; `open` exige o contexto em processo `ServerAuth.LocalOperator`. O attach HTTP comum falha fechado até que tenha canal local confiável próprio. |
 | P2 — Implementar o fluxo | Parcialmente executada | A validação de argumentos de `/projects-list` foi implementada antes do modelo; templates foram corrigidos. A integração autoritativa de list/info/open permanece pendente. |
 | P3 — Verificar e documentar | Parcialmente executada | O teste focado, typecheck, catálogo e check arquitetural passaram. A integração completa com registry, autorização e Journal não foi exercitada. |
 
@@ -57,12 +57,56 @@ Preservar `opencode serve` como autoridade, configuração e HOME existentes, id
 - [x] Em fixture isolada, reproduzir `/projects-list *`, listagem sem argumentos e abertura por path, capturando chamadas efetivas, mensagens e efeitos. Se a sessão original não for reproduzível, registrar a limitação e não atribuir causa operacional específica.
 - [x] Inspecionar o contrato de erro efetivamente transportado, autenticação HTTP, ator, e precedência em sessão global, sessão em capsule e fallback. Registrar causa confirmada e hipóteses descartadas neste plano.
 
-### P1 — Escolher e fixar a fronteira — parcialmente executada
+### P1 — Escolher e fixar a fronteira — concluída
 
-- [ ] Comparar o caminho nativo de comandos determinísticos com tools tipadas já existentes ou adaptador específico, levando em conta descoberta, identidade da instância, autorização e preservação de erros. Reusar o serviço e padrões existentes; escolher a menor integração que satisfaça o contrato e registrar a escolha e seus motivos.
-- [ ] Definir onde argumentos são validados **antes** da consulta e como resultados estruturados chegam à apresentação. Uma instrução em prompt isolada não garante essa propriedade.
-- [ ] Definir o vínculo confiável entre a solicitação do operador e `open`; provar negação para chamada não autorizada e que entrada arbitrária de modelo não fabrica esse vínculo. Se as fronteiras existentes não permitirem isso sem alteração material de política, registrar a decisão necessária antes de ampliar autoridade.
-- [ ] Fixar representação tipada de erros e escopo de seleção de ponta a ponta. Se HTTP público mudar, atualizar schema e consumidores, gerar cliente com `bun run generate` em `packages/client`; nunca editar código gerado à mão. Atualizar ADR 0007 e documentação de capabilities somente se o contrato mudar.
+- [x] Comparar o caminho nativo de comandos determinísticos com tools tipadas já existentes ou adaptador específico, levando em conta descoberta, identidade da instância, autorização e preservação de erros. Reusar o serviço e padrões existentes; escolher a menor integração que satisfaça o contrato e registrar a escolha e seus motivos.
+- [x] Definir onde argumentos são validados **antes** da consulta e como resultados estruturados chegam à apresentação. Uma instrução em prompt isolada não garante essa propriedade.
+- [x] Definir o vínculo confiável entre a solicitação do operador e `open`; provar negação para chamada não autorizada e que entrada arbitrária de modelo não fabrica esse vínculo. Se as fronteiras existentes não permitirem isso sem alteração material de política, registrar a decisão necessária antes de ampliar autoridade.
+- [x] Fixar representação tipada de erros e escopo de seleção de ponta a ponta. Se HTTP público mudar, atualizar schema e consumidores, gerar cliente com `bun run generate` em `packages/client`; nunca editar código gerado à mão. Atualizar ADR 0007 e documentação de capabilities somente se o contrato mudar.
+
+**Decisão P1.** Os dois slash commands passam a ser adaptados de modo
+determinístico pelo servidor que possui o registry: não são prompts para o
+provider, tools do `ToolRegistry`, nem uma bridge genérica de OpenAPI/MCP.
+Essa é a menor ligação que mantém a instância, HOME e `Projects.Service` que
+efetivamente respondem ao turno. Expor `info`/`open` como tools daria ao modelo
+um canal reutilizável de mutação; delegar a um CLI separado poderia atingir
+outro processo ou outra configuração.
+
+O adaptador será chamado antes de carregar template ou provider. `/projects-list`
+aceita somente argumentos vazios/whitespace e executa `restore()` seguido de
+`list()`; `/project-open` exige um único identificador não vazio, executa
+`restore()`, `info()` e `open()` pelo `projectKey` retornado por `info()`.
+Assim, a consulta e a mutação usam a mesma resolução e uma troca entre as duas
+é um erro real, não uma confirmação antecipada. A apresentação recebe um
+resultado estruturado do adaptador, preservando cada `ProjectListItem` (inclusive
+`issue` e `projectRoot`) e o `ProjectSummary` retornado; ela não consulta o
+contexto global como fallback.
+
+`open` somente é aceito quando o handler da requisição carrega
+`ServerAuth.LocalOperator`. Esse contexto é atribuído exclusivamente por
+`Server.fetchLocal()` ao chamador em processo; não pode ser definido por
+`CommandPayload`, header ou texto produzido pelo modelo. O HTTP attach comum,
+mesmo autenticado, continua sem essa prova e deve receber o erro tipado
+`operator-required`, sem chamar `info()` ou `open()`. A ferramenta/modelo não
+receberá adaptador que construa uma chamada `session.command`, logo não pode
+fabricar a origem apenas escolhendo argumentos. A prova de P3 deve cobrir tanto
+o caminho local positivo quanto o attach negativo.
+
+O contexto `LocalOperator` não atravessa a fronteira de processo. Portanto, um
+cliente conectado ao servidor Docker por HTTP não ganha implicitamente esse
+privilégio; P2 deve falhar fechado nesse modo. Um futuro canal remoto de
+operador exigirá desenho próprio com prova não exposta ao agente e atualização
+da ADR antes de ser aceito. O token em `$POSITRONIC_HOME/mcp/operator.token`
+não é reutilizável aqui: ele foi criado para o gestor MCP, reside no HOME do
+runtime e não prova por si só que a solicitação veio da interação do operador.
+
+Os resultados e erros serão valores de domínio do adaptador: `invalid-input`,
+`operator-required`, `registry` (com a mensagem/categoria original quando o
+serviço a fornecer) e `journal` separado após uma abertura confirmada. A
+seleção retornada é a seleção persistida do operador; o adaptador deve declarar
+que a seleção efetiva do turno continua obedecendo à precedência da ADR 0007.
+P2 decide se esse erro precisa entrar no schema HTTP público; se entrar, gera o
+cliente de `packages/client` e não edita artefatos gerados.
 
 ### P2 — Implementar o fluxo — parcialmente executada
 
@@ -109,3 +153,5 @@ Em falha antes da implantação, reverter apenas o delta da implementação e ma
 - 2026-11-13 — P0 confirmou a causa imediata. A API HTTP Projects está registrada em `PositronicApi`, mas `ToolRegistry` monta somente built-ins, plugins/config e tools MCP; não há adaptador de rotas OpenAPI/HTTP de Projects para `ToolRegistry`. Na instância ativa, `GET /experimental/tool/ids` autenticado não retornou IDs de Projects, e `GET /experimental/tool` para o modelo/harness ativo retornou lista vazia após filtro por `project|positronic`. Os MCPs conectados são `agentmail`, `khan-calendar`, `deep-research`, `notes`, `weather` e `osm`; nenhum é uma bridge de Projects. Sem autenticação, o discovery retornou `401`.
 - 2026-11-13 — P0 também observou a fonte e os erros reais. `GET /experimental/positronic/projects` autenticado retornou 15 itens, em duas formas (`summary` ou `issue` com `projectRoot`); consulta de identificador inexistente retornou somente `{ "_tag": "InternalServerError" }`, confirmando que `asInternal` elimina a mensagem original. A política HTTP aceita credencial de servidor ou bearer válido; não há sinal de origem operador/agente nessa chamada. ADR 0007 §6 e `selection.test.ts` confirmam a precedência capsule da sessão → env → seleção persistida, isolada por `withSession`.
 - 2026-11-13 — Reprodução isolada: `bun test test/session/prompt.test.ts -t 'project slash commands reach the provider without project registry tools'` em `packages/opencode` passou. `/projects-list *` continua rejeitado antes do modelo pelo teste anterior; `/projects-list` vazio e `/project-open /tmp/issue-0035-project` enviaram seus templates ao provider simulado, cada qual sem tool de Projects e sem `tool` part persistida. A sessão histórica da issue não pode ser reaberta retroativamente; a causa acima foi confirmada tanto no runtime ativo quanto no harness controlado.
+- 2026-11-13 — P1 concluída. Foram comparadas três opções: templates/tools do modelo, CLI separado e adaptador determinístico no servidor ativo. A primeira não fornece ferramenta nem prova de origem; a segunda pode consultar outra instância/configuração. Foi escolhido o adaptador determinístico, antes do provider, ligado a `Projects.Service` na instância do turno. `list` é leitura estruturada; `open` é `restore → info → open(projectKey)` e somente aceita `ServerAuth.LocalOperator`.
+- 2026-11-13 — A fronteira reutiliza `Server.fetchLocal()`/`ServerAuth.LocalOperator`, já usada para mutações confiáveis de Harness. `CommandPayload`, HTTP auth genérica e instrução do modelo não podem criar esse contexto. Attach HTTP normal deverá falhar fechado como `operator-required`; o token MCP não é uma prova apropriada porque pertence a outro contrato e fica no HOME do runtime. ADR 0007 registra a decisão. A autorização administrativa Docker da ADR 0055 significa que esta fronteira não é uma contenção contra um agente host-administrador; ela impede delegação acidental pelo fluxo normal de tools/modelo e preserva a intenção explícita da interface confiável.

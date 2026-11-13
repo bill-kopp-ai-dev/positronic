@@ -78,6 +78,41 @@ CAS da policy privada. Navigator apenas encaminha para esse canal enquanto não
 houver transporte local confiável; HTTP, bearer e cápsula não podem alterar
 policy host.
 
+## Slash commands autoritativos — 2026-11-13
+
+O contrato definido para `/projects-list` e `/project-open` não usa prompts que
+dependam de o modelo descobrir uma tool. A implementação adapta os dois
+comandos de forma determinística para a mesma instância de `Projects.Service`
+que possui o registry: `restore() → list()` para a lista, e `restore() →
+info() → open(projectKey)` para abertura. A resolução de `info()` fixa o
+identificador estável da mutação; desaparecimento ou mudança entre as duas
+chamadas falha em vez de confirmar abertura antecipadamente.
+
+O adaptador roda antes do template/provider. Ele recebe e apresenta somente o
+resultado estruturado do registry: cada item ilegível mantém `projectRoot` e
+`issue`; summaries mantêm seus campos reais. Contexto global injetado nunca é
+fallback de listagem. `/projects-list` aceita apenas vazio/whitespace;
+`/project-open` exige um identificador não vazio. Essas validações precedem
+qualquer consulta.
+
+Abrir altera a seleção persistida do operador. Por isso requer
+`ServerAuth.LocalOperator`, contexto atribuído exclusivamente pelo transporte
+em processo `Server.fetchLocal()` e nunca por payload, header ou texto do
+modelo. O attach HTTP autenticado não recebe esse contexto e deve falhar
+fechado sem chamar o registry mutante. Não expor `open` como tool e não aceitar
+`session.command` genérico como prova de intenção do operador. Esta fronteira
+evita delegação acidental no fluxo normal de modelo/tools; não é uma promessa
+de contenção contra o agente OCI que a ADR 0055 autoriza como administrador do
+host. A implementação deste contrato é a P2 da issue 0035; até ela, os
+templates atuais não são a superfície autoritativa descrita nesta seção.
+
+O resultado de abertura declara a seleção persistida e não promete alterar a
+seleção efetiva do turno: ela continua sob a precedência capsule → env → estado
+desta ADR. Journal é uma operação de leitura posterior, autorizada
+separadamente; sua falha não altera o sucesso ou falha de `open`. Um cliente
+remoto que precise abrir projeto requer um canal de operador confiável próprio;
+não se reutiliza o token privado do gestor MCP como identidade de interface.
+
 ## Context
 
 O OS agent precisa manter uma noção de "projeto ativo" e permitir que o
