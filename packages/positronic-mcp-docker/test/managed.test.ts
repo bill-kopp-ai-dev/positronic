@@ -95,6 +95,7 @@ describe("managed MCP servers", () => {
     const command = await managed.discoveryCommand(server.id, undefined, { network: "none", mounts: [] })
     expect(command).toContain("--cap-drop=ALL")
     expect(command).toContain("--security-opt=no-new-privileges:true")
+    expect(command).toContain("/app/.local:rw,nosuid,nodev")
     expect(command.slice(command.indexOf("--network"), command.indexOf("--network") + 2)).toEqual(["--network", "none"])
     expect(Schema.decodeUnknownOption(ServerConfig)({ schemaVersion: 2, serverId: server.id, revision: 1,
       network: "host", mounts: [], allowedTools: [] })._tag).toBe("None")

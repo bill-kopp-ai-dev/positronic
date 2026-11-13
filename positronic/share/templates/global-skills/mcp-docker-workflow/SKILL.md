@@ -18,9 +18,11 @@ Engine Unix socket. Managed MCP containers do not receive that socket. The
 authenticated host bridge remains for VCS, policy and typed maintenance; its
 legacy Docker execution path is not the operational backend.
 
-Direct `docker build` does not produce a managed build receipt, scan/SBOM, or
-authorization. Keep using the host-managed maintenance pipeline when a durable
-job, scan/SBOM gate or derived-image authorization is required:
+Direct Docker builds do not produce a managed build receipt. They can be
+scanned and have an SBOM generated locally, but that evidence is not a managed
+scan receipt or derived-image authorization. Use the host-managed maintenance
+pipeline when a durable job, host-enforced scan gate, or derived-image
+authorization is required:
 `positronic mcp maintenance submit` (or `scan`) returns a request ID, and
 `status`, `cancel`, `authorize` and `remove` operate on that ID. Reuse the same
 request ID after an uncertain response. Submit takes `--project`, `--recipe`,
@@ -29,6 +31,54 @@ admitted by historical `image_build` tool calls; `runtime_capabilities` keeps
 those receipts recoverable. `image_scan`, `image_job` and `image_authorize`
 remain native tools; `image_build` and `image_remove` have been removed from
 the native tool runners.
+
+## Choose a build path
+
+- Use direct Docker CLI/Buildx when the task needs a local candidate and the
+  host Engine is available. This path does not require a registered project or
+  recipe, but it does require honoring the effective host/project policy and
+  obtaining explicit permission for the requested effects.
+- Use the host-managed maintenance pipeline when a durable job receipt,
+  host-enforced vulnerability gate, or managed derived-image authorization is
+  needed. Do not describe a direct build as a managed job or use
+  `image_authorize` for it.
+- `association: not-configured` for a recipe/server does not block a direct
+  Docker build. Local image authorization and server pin/configuration are
+  separate manager operations; do not bypass either one.
+
+## Direct local build, scan, and SBOM
+
+1. Confirm the Positronic owner, source checkout, desired release and effective
+   project policy. Read `runtime_capabilities`, then verify the actual Engine
+   (`docker version`), context (`docker context show`) and Buildx (`docker
+   buildx version`). Capability announcements alone do not prove Engine health.
+2. Record `git rev-parse HEAD`, `git status --short`, and the source diff. Derive
+   `VERSION` from the project's `pyproject.toml` and `GIT_SHA` from Git; mark a
+   dirty candidate explicitly (for example, append `-dirty`). Pass both as
+   `--build-arg VERSION=... --build-arg GIT_SHA=...`. Reject release labels
+   `0.0.0`, `unknown`, or `local`. Record the exact command, platform, network,
+   builder/context and local bases. Honor effective network/base-image policy;
+   `network: none` for RUN is not proof of no egress during base, frontend or
+   cache resolution.
+3. Build a uniquely tagged local candidate with an explicit platform and
+   `--load`; inspect its full Engine image ID and OCI labels. Do not use a tag
+   as the image identity. A shell build creates no managed receipt.
+4. Scan that exact image ID and generate an SBOM for the same image. Record
+   scanner and vulnerability database versions, findings/severities, SBOM
+   format and hash. A report-only scan or successful SBOM generation is not a
+   clean scan. Apply the effective policy; do not invent a threshold or waiver.
+5. Validate the candidate functionally. If it is to become a Positronic MCP
+   server image, reread `positronic mcp server local-images` and the current
+   server/config revisions, authorize the full local image ID through
+   `authorize-local`, then use the manager's `update-image` with the observed
+   revision/CAS. Reapply any configuration invalidated by the update, discover
+   tools, and smoke `initialize`, `tools/list`, and a safe read tool. Preserve
+   the previous image ID and configuration for rollback.
+
+Do not operate Percival containers or registries, edit manager registry/config/
+audit files, weaken policy, or use `image_authorize` as a substitute for local
+authorization. Docker access is not authorization for unrelated destructive
+effects or publication.
 
 Use `image_scan` for an existing pinned image only when its exact ID is already
 associated with the selected project by managed inventory or a completed build

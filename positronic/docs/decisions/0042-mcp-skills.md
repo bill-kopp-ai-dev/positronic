@@ -224,3 +224,12 @@ durável. Seu único estado é `awaiting-barrier`: não expõe rollout nem inici
 efeitos até integrar e provar a barreira da autoridade de sessões, drain e
 controlador independente. A implementação parcial e suas limitações constam
 do plano ativo; não constitui suporte operacional a atualização ou rollback.
+
+## Adendo — recuperação OCI e HOME efêmero (2026-11-13)
+
+Leases de execução OCI continuam exigindo o inode do arquivo de lease, mas não
+comparam `st_dev`: um HOME bind-mounted pode receber outro device number quando
+um namespace OCI é recriado, embora o inode do caminho permaneça estável. Leases
+host ainda exigem device e inode. O executor também fornece um tmpfs privado em
+`/app/.local` para imagens não-root cujo HOME interno é root-owned; dados do
+MCP continuam persistindo somente nos bind mounts declarados pelo perfil.

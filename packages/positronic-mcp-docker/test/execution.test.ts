@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { containerName, Executions, homeIdentity, isManagedCommand } from "../src/execution"
+import { containerName, Executions, homeIdentity, isManagedCommand, leaseIdentityMatches } from "../src/execution"
 
 test("only the stable managed command for this HOME acquires ownership", () => {
   const command = [
@@ -28,6 +28,13 @@ test("container names include a validated server ID and a unique run suffix", ()
   expect(containerName("eec8e6b0-a091-4c17-a8b0-df2e2fce6b10", ["io.positronic.server-name=notes"])).toBe(
     "positronic-mcp-notes-eec8e6b0a091",
   )
+})
+
+test("OCI lease recovery tolerates device remapping but still requires the inode", () => {
+  const record = { instance: { kind: "oci" as const }, lease: { device: "53", inode: "17161825" } }
+  expect(leaseIdentityMatches(record, { device: "55", inode: "17161825" })).toBe(true)
+  expect(leaseIdentityMatches(record, { device: "55", inode: "17161826" })).toBe(false)
+  expect(leaseIdentityMatches({ ...record, instance: { kind: "host" as const } }, { device: "55", inode: "17161825" })).toBe(false)
 })
 
 test("container names fall back to the full run UUID when the server label is missing or invalid", () => {

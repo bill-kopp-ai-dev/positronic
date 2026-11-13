@@ -1793,3 +1793,27 @@ P6.4 foi concluída para o ciclo provado com SQLite e restart do controller; os
 limites e evidências estão no mesmo registro. Naquele momento P6.6–P6.7/C11
 estavam abertos; o registro de consolidação acima descreve o progresso posterior.
 P7 não foi executada e o deployment em operação foi preservado.
+
+### Incidente de startup — recuperação de leases OCI, 2026-11-13
+
+O deployment Docker real entrou em loop porque `execution.ts` comparava o
+`st_dev` observado dentro de um namespace OCI recriado com o device number
+persistido no lease anterior. O inode permanecia estável, mas o device number
+mudava legitimamente no bind mount; os seis registros `cleanup-pending` eram
+classificados como ambíguos e o agente recusava iniciar. A recuperação agora
+exige o inode e aceita remapeamento de device somente para leases OCI; leases
+host continuam exigindo ambos.
+
+Durante a validação também foi identificado que a imagem Khan aprovada roda
+como não-root, mas não tinha `/app/.local` gravável. O comando Docker gerenciado
+passa a fornecer um tmpfs privado nesse caminho, sem alterar o usuário do
+container ou a persistência dos bind mounts.
+
+`packages/positronic-mcp-docker` passou em 43 testes focados e `bun typecheck`.
+A candidata foi construída com `positronic-docker-build.py --allow-dirty`,
+imagem `sha256:26180269dc9166fd3ae3b962e9d5667393079ad0e4879f512a0c764503429f49`,
+versão `0.1.0-dev.f09a5cdfbbfc.dirty.d027147f21d6` e registro em
+`/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/evidence/repair-build-record.json`.
+O corte preservou rollback em
+`.../backups/repair-20261113T1127Z`; bootcheck, health, os seis MCPs e o
+launcher `positronic --help/--version` passaram após a instalação.

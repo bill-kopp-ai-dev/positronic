@@ -3,6 +3,7 @@
 | Plano | Status | Fase |
 |---|---|---|
 | [VCS — requisitos de checks, diagnostico e fluxo de publicacao](./POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md) | planejado em 2026-11-12; implementacao nao iniciada | Inspecao sem efeitos, diagnostico acionavel, tools/CLI e skills de publicacao/policy |
+| [Workflow skill para Docker direto e MCP Positronic](./POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | planejado em 2026-11-13; template e skill instalada ainda não atualizados | Fonte versionada, build/scan/SBOM direto, autorização local, pin CAS e distribuição da Global Skill |
 | [Acesso administrativo ao Docker do host](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) | planejado; ADR 0055 aceita em 2026-11-09; implementação/implantação não iniciadas | CLI/Buildx/Compose e socket direto, ownership OCI, conformance, redução da ponte e atualização com rollback |
 | [Issue 0033 — referências de imagens construídas](./POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md) | concluído em 2026-11-09; P0–P6, implantação OCI e prova offline Notes concluídas | Nome reservado, manifesto verificado, consumo por builds seguintes, diagnóstico de bases locais e remoção seletiva |
 | [Issue 0032 — diagnóstico do executor host](./POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) | concluído; evidência Notes conciliada em 2026-11-09 no plano 0033 | Diagnóstico de builds e VCS, receita efetiva e administração de policy pelo agente |

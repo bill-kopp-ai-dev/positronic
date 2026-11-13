@@ -5234,10 +5234,10 @@ index 0000000000000000000000000000000000000000..16c01a3e6ab123a37e180c082f315193
 +}
 diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2dd6a4fccd9d4c5265bdf2467bef77d11ad09ed1
+index 0000000000000000000000000000000000000000..9f505c42fe564f4881270af9033beccf4c54944d
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/execution.ts
-@@ -0,0 +1,349 @@
+@@ -0,0 +1,358 @@
 +import { createHash } from "node:crypto"
 +import { mkdir, open, readFile, readdir, readlink, rename, rm } from "node:fs/promises"
 +import { join, resolve } from "node:path"
@@ -5276,6 +5276,7 @@ index 0000000000000000000000000000000000000000..2dd6a4fccd9d4c5265bdf2467bef77d1
 +const nonce = crypto.randomUUID()
 +const backends = new Map<string, { pending: ReturnType<typeof fileLock>; users: number }>()
 +type RunRecord = Schema.Schema.Type<typeof RecordSchema>
++type LeaseRecord = Extract<RunRecord, { version: 2 }>
 +
 +export class CleanupPending extends Error {
 +  constructor(
@@ -5289,6 +5290,14 @@ index 0000000000000000000000000000000000000000..2dd6a4fccd9d4c5265bdf2467bef77d1
 +/** Stable identity only. Per-execution labels are added during acquisition. */
 +export function homeIdentity(home: string) {
 +  return createHash("sha256").update(resolve(home)).digest("hex")
++}
++
++export function leaseIdentityMatches(
++  record: Pick<LeaseRecord, "instance" | "lease">,
++  observed: Pick<LeaseRecord["lease"], "device" | "inode">,
++) {
++  if (record.lease.inode !== observed.inode) return false
++  return record.instance.kind === "oci" || record.lease.device === observed.device
 +}
 +
 +export function isManagedCommand(home: string, command: readonly string[]) {
@@ -5463,7 +5472,7 @@ index 0000000000000000000000000000000000000000..2dd6a4fccd9d4c5265bdf2467bef77d1
 +          ? "live" as const : "ambiguous" as const,
 +      }
 +      try {
-+        if (guard.device !== value.lease.device || guard.inode !== value.lease.inode)
++        if (!leaseIdentityMatches(value, guard))
 +          return { run, status: "ambiguous" as const }
 +        // The original process's flock is gone. This is namespace-independent
 +        // proof that this run has no owner, even if its OCI instance still lives.
@@ -7769,10 +7778,10 @@ index 0000000000000000000000000000000000000000..d58a90c8d33e7bf049c80f5f1cc79da4
 +export * as MaintenanceJobs from "./maintenance"
 diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cd743244f1e004654974797f9d5ae7a46709b472
+index 0000000000000000000000000000000000000000..69607aa94e622275da4aeee767f48b4240b7d5f7
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,987 @@
+@@ -0,0 +1,991 @@
 +import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { dirname, isAbsolute, join, resolve } from "node:path"
@@ -8547,6 +8556,10 @@ index 0000000000000000000000000000000000000000..cd743244f1e004654974797f9d5ae7a4
 +    return [
 +      "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
 +      "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
++      // Some approved images set HOME inside a root-owned application path.
++      // Keep that image-local cache writable without granting the container
++      // access to host state; configured bind mounts remain the persistence boundary.
++      "--tmpfs", "/app/.local:rw,nosuid,nodev",
 +      ...ContainerResources.argumentsFor(config.resources),
 +      "--label", "io.positronic.managed=mcp", "--label", `io.positronic.home=${homeIdentity(this.paths.home)}`,
 +      "--label", `io.positronic.server-name=${server.id}`,
@@ -15223,15 +15236,15 @@ index 0000000000000000000000000000000000000000..fea0fc44deb604053f1f2f03aedb125f
 +})
 diff --git c/packages/positronic-mcp-docker/test/execution.test.ts i/packages/positronic-mcp-docker/test/execution.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0376cbbce38e15a8d979ba8dd450d06af3a82b95
+index 0000000000000000000000000000000000000000..3474450fe622e57a3d86f18daacaa0a51ea56fd3
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/execution.test.ts
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,89 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
-+import { containerName, Executions, homeIdentity, isManagedCommand } from "../src/execution"
++import { containerName, Executions, homeIdentity, isManagedCommand, leaseIdentityMatches } from "../src/execution"
 +
 +test("only the stable managed command for this HOME acquires ownership", () => {
 +  const command = [
@@ -15257,6 +15270,13 @@ index 0000000000000000000000000000000000000000..0376cbbce38e15a8d979ba8dd450d06a
 +  expect(containerName("eec8e6b0-a091-4c17-a8b0-df2e2fce6b10", ["io.positronic.server-name=notes"])).toBe(
 +    "positronic-mcp-notes-eec8e6b0a091",
 +  )
++})
++
++test("OCI lease recovery tolerates device remapping but still requires the inode", () => {
++  const record = { instance: { kind: "oci" as const }, lease: { device: "53", inode: "17161825" } }
++  expect(leaseIdentityMatches(record, { device: "55", inode: "17161825" })).toBe(true)
++  expect(leaseIdentityMatches(record, { device: "55", inode: "17161826" })).toBe(false)
++  expect(leaseIdentityMatches({ ...record, instance: { kind: "host" as const } }, { device: "55", inode: "17161825" })).toBe(false)
 +})
 +
 +test("container names fall back to the full run UUID when the server label is missing or invalid", () => {
@@ -17832,10 +17852,10 @@ index 0000000000000000000000000000000000000000..89ee5a588c447d6c63715e3e64806aee
 +})
 diff --git c/packages/positronic-mcp-docker/test/managed.test.ts i/packages/positronic-mcp-docker/test/managed.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..27dbc6a09dc83b7fcf95c175bdbf986ea0e6037f
+index 0000000000000000000000000000000000000000..5a4881ce697b4acd80fb80d8312eb7934f241101
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/managed.test.ts
-@@ -0,0 +1,691 @@
+@@ -0,0 +1,692 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -17933,6 +17953,7 @@ index 0000000000000000000000000000000000000000..27dbc6a09dc83b7fcf95c175bdbf986e
 +    const command = await managed.discoveryCommand(server.id, undefined, { network: "none", mounts: [] })
 +    expect(command).toContain("--cap-drop=ALL")
 +    expect(command).toContain("--security-opt=no-new-privileges:true")
++    expect(command).toContain("/app/.local:rw,nosuid,nodev")
 +    expect(command.slice(command.indexOf("--network"), command.indexOf("--network") + 2)).toEqual(["--network", "none"])
 +    expect(Schema.decodeUnknownOption(ServerConfig)({ schemaVersion: 2, serverId: server.id, revision: 1,
 +      network: "host", mounts: [], allowedTools: [] })._tag).toBe("None")

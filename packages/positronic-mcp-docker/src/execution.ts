@@ -36,6 +36,7 @@ const RecordSchema = Schema.Union([
 const nonce = crypto.randomUUID()
 const backends = new Map<string, { pending: ReturnType<typeof fileLock>; users: number }>()
 type RunRecord = Schema.Schema.Type<typeof RecordSchema>
+type LeaseRecord = Extract<RunRecord, { version: 2 }>
 
 export class CleanupPending extends Error {
   constructor(
@@ -49,6 +50,14 @@ export class CleanupPending extends Error {
 /** Stable identity only. Per-execution labels are added during acquisition. */
 export function homeIdentity(home: string) {
   return createHash("sha256").update(resolve(home)).digest("hex")
+}
+
+export function leaseIdentityMatches(
+  record: Pick<LeaseRecord, "instance" | "lease">,
+  observed: Pick<LeaseRecord["lease"], "device" | "inode">,
+) {
+  if (record.lease.inode !== observed.inode) return false
+  return record.instance.kind === "oci" || record.lease.device === observed.device
 }
 
 export function isManagedCommand(home: string, command: readonly string[]) {
@@ -223,7 +232,7 @@ export class Executions {
           ? "live" as const : "ambiguous" as const,
       }
       try {
-        if (guard.device !== value.lease.device || guard.inode !== value.lease.inode)
+        if (!leaseIdentityMatches(value, guard))
           return { run, status: "ambiguous" as const }
         // The original process's flock is gone. This is namespace-independent
         // proof that this run has no owner, even if its OCI instance still lives.

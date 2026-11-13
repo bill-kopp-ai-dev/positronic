@@ -772,6 +772,10 @@ export class ManagedServers {
     return [
       "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
       "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
+      // Some approved images set HOME inside a root-owned application path.
+      // Keep that image-local cache writable without granting the container
+      // access to host state; configured bind mounts remain the persistence boundary.
+      "--tmpfs", "/app/.local:rw,nosuid,nodev",
       ...ContainerResources.argumentsFor(config.resources),
       "--label", "io.positronic.managed=mcp", "--label", `io.positronic.home=${homeIdentity(this.paths.home)}`,
       "--label", `io.positronic.server-name=${server.id}`,
