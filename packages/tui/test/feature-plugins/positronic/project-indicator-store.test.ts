@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { createSignal } from "solid-js"
+import { batch, createSignal } from "solid-js"
 import {
   createProjectIndicator,
   type IndicatorSchedule,
   type IndicatorState,
 } from "../../../src/feature-plugins/positronic/project-indicator/store"
 import { fit, shortVersion } from "../../../src/feature-plugins/positronic/project-indicator/format"
-import { makeSummary } from "./__fixtures__"
+import { makeSummary, projectSelectionFixture as fixture } from "./__fixtures__"
 
 const cleanup: (() => void)[] = []
 afterEach(() => cleanup.splice(0).forEach((dispose) => dispose()))
@@ -98,6 +98,47 @@ describe("project indicator presentation", () => {
 })
 
 describe("project indicator store", () => {
+  test("switching from the operator's Home to a failed session read never retains the operator project", async () => {
+    const view = setup()
+    await flush()
+    view.respond({ projects: [fixture.operator] })
+    await flush()
+    await flush()
+    expect(view.state().active?.projectKey).toBe(fixture.operator.projectKey)
+    batch(() => {
+      view.setRoute("session")
+      view.setSessionID(fixture.sessionA)
+    })
+    await flush()
+    view.respond({}, 403)
+    await flush()
+    expect(view.state().active).toBeUndefined()
+    expect(view.state().error).toBeDefined()
+  })
+
+  test("a second global session does not inherit the first session's project", async () => {
+    const view = setup()
+    await flush()
+    view.respond({ projects: [] })
+    await flush()
+    await flush()
+    batch(() => {
+      view.setRoute("session")
+      view.setSessionID(fixture.sessionA)
+    })
+    await flush()
+    view.respond({ selection: "project", projectKey: fixture.weather.projectKey, revision: 2, directory: fixture.weather.projectRoot, availability: "available" })
+    await flush()
+    await flush()
+    expect(view.state().active?.projectKey).toBe(fixture.weather.projectKey)
+    view.setSessionID(fixture.sessionB)
+    await flush()
+    view.respond({ selection: "global", revision: 3, directory: "/home/bill/.positronic", availability: "available" })
+    await flush()
+    expect(view.state().active).toBeUndefined()
+    expect(view.state().confirmed).toBeTrue()
+  })
+
   test("reads the effective session placement and discards a prior session response", async () => {
     const view = setup()
     await flush()

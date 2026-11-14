@@ -1,6 +1,6 @@
 # Seleção explícita de projeto por sessão
 
-**Status:** P0–P7 executadas; correção operacional de autorização/launcher e seleção verificada em 2026-11-14, conforme retificação P7.11 abaixo.
+**Status:** P0–P7 têm entregas e evidências registradas; seleção/contexto operacional confirmados por Bill em 2026-11-14. A apresentação do projeto e o Navigator permanecem defeituosos: P8.1 registrou regressões, e as correções P8.2–P8.7 estão pendentes. A conclusão visual de P4/P7.6/P7.11 fica retificada pelo diagnóstico P8 abaixo.
 **Data:** 2026-11-13, America/Sao_Paulo.  
 **Origem:** Bill relatou abertura bem-sucedida por `/project-open percival-deep-research`, indicador mostrando o projeto e resposta do agente informando ausência de projeto ativo.  
 **Predecessor:** [plano da Issue 0036](POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md).  
@@ -398,7 +398,137 @@ O canal assinado exige TLS autenticado com identidade do servidor fixada pelo la
 
 **Ameaça e limite verificáveis:** texto do modelo, prompt, chamada comum de tool e cliente HTTP sem acesso à chave privada não podem produzir uma operação privilegiada, mesmo conhecendo Basic, token MCP, chave pública e formato de assinatura. Essa garantia depende de confirmar o isolamento da chave no deployment candidato e de não entregar o assinador a plugins não confiáveis. Não protege contra controle do mesmo processo ou UID com acesso ao segredo, ptrace, controle do servidor, launcher/host ou Docker administrativo; também não transforma plugins carregados no processo confiável em adversários isolados. A configuração operacional observada não possui esse canal e não demonstra proteção: na numeração revisada, P7.3–P7.5 implementam e verificam transporte/provisionamento/autorização; P7.9 reúne a regressão integrada antes da qualificação da candidata. Se o ambiente não permitir a segregação, o attach permanece sem capacidade, com erro explícito; não substituir por token compartilhado ou confirmação automática.
 
-**Saída de P7:** seleção por sessão funcional na TUI operacional, sem alteração global incidental, com fronteira de autoridade demonstrada dentro do adversário declarado e resultados incertos reconciliáveis. As verificações P7.2–P7.11 e P6 estão registradas nos itens correspondentes, incluindo a retificação e a prova operacional acima.
+**Saída de P7 — limite revisto após teste de Bill:** a seleção por sessão e a localização/contexto operacional funcionam, com as evidências de autorização/launcher acima. Isso não conclui a coerência visual nem o Navigator. P8 registra os defeitos de integração que sobreviveram aos testes, incluindo a divergência entre o cliente de reconciliação testado e o exportado ao runtime. As evidências anteriores permanecem válidas somente para os caminhos efetivamente exercitados.
+
+### P8 — Alinhar indicador, Navigator e capacidade efetivamente instalada
+
+**Solicitação e escopo — 2026-11-14:** Bill confirmou que `/project-open percival-weather-mcp` e o contexto do agente funcionaram, apresentou cinco novas capturas e solicitou diagnóstico e plano detalhado neste arquivo. Esta revisão executa somente investigação, consultas locais e documentação. Implementação, build e implantação desta fase permanecem pendentes de solicitação de execução; não houve edição de sessão, `state.json`, configuração de deployment ou containers nesta investigação.
+
+#### P8.A — Evidências e causas identificadas
+
+Capturas examinadas em `/home/bill/Pictures/Screenshots/{1,2,3,4,5}.png`:
+
+| Evidência | Observação | Interpretação e limite |
+| --- | --- | --- |
+| `1.png` e recortes `2.png`/`3.png` | Agente identifica Weather e rodapé do prompt mostra `/home/bill/Projects/percival-weather-mcp` | Corrobora o aceite funcional de Bill e as provas operacionais de P7; não prova a atualização dos slots laterais |
+| `1.png` e `4.png` | Bloco `Project` e footer lateral mostram `cevap-unesp`, com `Project unavailable · stale` | A apresentação conserva dado anterior e perdeu a leitura autoritativa da conversa; não indica que a sessão voltou a CEVAP |
+| `5.png` | Lista substituída por `registry-unavailable: project registry did not return a response`, footer informa `15 projects`, painel direito mostra `alternative-positronic` | Há contradição dentro da mesma tela. Lista indisponível não pode ser inferida da mensagem isolada; os dados e detalhes já foram carregados |
+
+Checkout auditado: `518071029870a0f9bc49081c6c7d9836304193d6`. O launcher instalado continua apontando para a deployment `real-434c69d4c7c9`; seu manifesto informa imagem `sha256:2fc3709fa71cee9b4854a7d8490b26376dff842ff2c44f359854803a7fa5249c`, versão `0.1.0-dev.44c16d3dab44`. A inspeção Docker confirmou o servidor nessa imagem, saudável. Consultas HTTPS locais com CA validada e autenticação geral, sem assinatura de placement, retornaram:
+
+| Consulta | Resultado observado |
+| --- | --- |
+| `GET /global/health` | `200`, `healthy=true`, versão `0.1.0-dev.44c16d3dab44` |
+| `GET /experimental/positronic/projects` | `200`, 15 itens, incluindo `percival-weather-mcp` |
+| `GET /experimental/positronic/projects/opened` | `200`, seleção do operador ainda `cevap-unesp` |
+| `GET /experimental/positronic/sessions/:sessionID/project`, sem assinatura | `403`, conforme a fronteira de confiança existente |
+
+Não foram coletados headers, credenciais, assinaturas ou conteúdo de mensagens no registro. A recusa sem assinatura é esperada e deve permanecer; a correção pertence ao consumidor confiável, sem relaxar a autorização no servidor. Não foi capturado o tráfego do processo TUI de Bill: a atribuição do indicador ao canal sem assinatura decorre da composição de código abaixo, compatível com as capturas e a resposta HTTP observada.
+
+**1. O indicador continua fora da capacidade interna usada pelo prompt.** `packages/opencode/src/cli/cmd/attach.ts` cria um cliente com `placementFetch` e o injeta na TUI. `packages/tui/src/context/placement.tsx` entrega essa instância a `Prompt` e ao Navigator renderizado pelo núcleo em `app.tsx`. Porém `feature-plugins/positronic/routes.tsx` ainda chama `registerProjectIndicator(api)`, e `project-indicator/index.ts` cria outro `createPlacementClient(api)`. `api.request` vem de `plugin/adapters.tsx` → `sdk.request`, sem o transporte assinante injetado. Na Home ele consegue ler `/projects/opened` e carregar CEVAP; ao entrar no Chat, tenta o endpoint protegido sem assinatura. `store.ts` conserva `active` ao falhar e os componentes exibem o dado anterior como `stale`. Isso explica por que o prompt funciona e os dois indicadores laterais divergem. A transferência completa do controlador para o núcleo, declarada em P7.6, não está efetivamente concluída.
+
+**2. O Navigator fabrica um erro no caminho de sucesso.** Em `routes/projects-navigator.tsx`, `projectRegistryError(undefined)` retorna a string `registry-unavailable: project registry did not return a response`. O caminho normal passa incondicionalmente `error={projectRegistryError(data()?.error)}` para `ProjectsBrowse`. Este componente prioriza qualquer `error !== undefined` sobre a lista; assim oculta os itens mesmo quando `data().value.items` está disponível. Os detalhes e a contagem usam os dados corretos e continuam renderizando. A chamada direta do helper reproduziu exatamente essa string sem erro de entrada. Um ensaio de `ProjectsLayout` com `testRender`, resposta HTTP simulada válida com um item e detalhes válidos reproduziu simultaneamente `1 projects`, `Audit Fixture` no detalhe e o falso erro no painel esquerdo. Não há evidência de falha do registry nesse cenário.
+
+**3. Faltam atualização imediata e isolamento de identidade na apresentação.** O prompt não invalida o indicador após `select/close`; a instância do indicador só atualiza por timer ou mudança de rota/sessão. `app.tsx` não passa `onProjectChange` ao Navigator, embora este o invoque após transições. O `sync.tsx` trata `session.next.moved`, mas não `session.next.placement.changed`. O store compartilha um único `active` entre Home e chats e preserva-o na falha: descartar resposta atrasada não basta para impedir que um dado de outro escopo continue visível. Além disso, o snapshot vira um `ProjectSummary` sintético cujo nome é o `projectKey`, e `ProjectHome` prioriza esse `active` sobre o destino local pendente. Corrigir somente a assinatura deixaria problemas de atualização, rótulo e origem dos dados.
+
+**4. O Navigator ainda apresenta estado global como abertura de projeto.** A navegação inicial usa índice zero; não lê o snapshot para identificar o projeto efetivo da conversa. Lista e cartões usam `summary.open`, vindo do registry do operador. Isso não corresponde à seleção por sessão: Weather pode estar ativo no Chat e continuar `closed` no registry. As ações de placement já recebem a capacidade interna no caminho do núcleo, portanto não é necessário reintroduzir `projects.open/close` global para navegar. É preciso distinguir cursor de inspeção, projeto efetivo da conversa e destino pendente da Home, e preservar essa distinção ao retornar ao chat.
+
+**5. Há duas implementações de cliente com garantias diferentes.** `src/placement.ts` é a implementação exportada por `src/index.tsx` e usada pelo launcher/contexto/Navigator. Já `feature-plugins/positronic/session-project.ts` contém o estado pendente e a reconciliação de P7.8, sendo importado por `session-project.test.ts` e por testes do Navigator. Não é apenas reexport de compatibilidade. O cliente exportado gera novo request ID a cada chamada e só consulta recibo em resposta 5xx; não retém a operação em exceção de rede. Não atribuir suas garantias aos testes da outra implementação. Essa divergência não explica o falso erro da lista, mas precisa ser eliminada na integração que será usada pelos novos consumidores.
+
+**Cobertura auditada e lacunas:** em `packages/tui`, a execução de `bun test test/feature-plugins/positronic/project-indicator-store.test.ts test/feature-plugins/positronic/project-indicator-wireframes.test.tsx test/feature-plugins/positronic/projects-loading-integration.test.tsx test/feature-plugins/positronic/projects-bindings.test.ts` terminou com **48 pass, 1 fail, 187 asserções**, usando Bun local `1.4.4`. A falha preexistente de `projects bindings match each navigator mode` espera uma lista de abas anterior à adição de `project.json`, `capabilities` e refresh. O ensaio do layout também emite `duplicate-command` para `positronic.projects.view.refresh`, pois `r` e `shift+r` geram duas definições do mesmo comando. Corrigir ambos no delta afetado, sem tratar o conjunto atual como verde.
+
+Os testes de slots rotulados como Chat mantêm `api.route.current.name="home"` e devolvem `{ projects: [...] }` para qualquer request; passam sem exercer uma leitura assinada por sessão. Os testes de carregamento verificam componentes isolados com erro fornecido explicitamente, não o sucesso do layout completo. Os testes do Navigator verificam chamadas de placement, mas não exigem lista visível nem marcador de projeto efetivo após a confirmação. `positronic/tests/docker-placement-tui.py` verifica diretório, isolamento e hash de `state.json`, mas não analisa os indicadores nem interage com o Navigator. Estas lacunas explicam a aceitação anterior incompleta; não invalidam a prova de localização/contexto que Bill confirmou.
+
+#### P8.B — Contrato de correção
+
+- O **Chat**, seus dois indicadores e o Navigator aberto a partir dele derivam projeto, diretório, revisão e disponibilidade do mesmo snapshot autoritativo, identificado por sessão e instância do servidor. O registry fornece nome e metadados descritivos, nunca substitui o vínculo confirmado.
+- A **Home** e seu Navigator mostram o destino local da próxima sessão. Uma seleção global do operador só pode ser usada quando o contrato de inicialização a adotar explicitamente; não pode sobrepor um destino local nem aparecer como seleção de um chat. Fechar/abrir nesses fluxos continua sem escrever `state.json`.
+- Cursor da lista e painel de detalhes identificam o projeto inspecionado; um marcador/rótulo separado identifica o projeto efetivo ou destino pendente. Movimentar o cursor não muda sessão, permissões nem arquivos. Confirmar `Enter` aplica a seleção pelo mesmo serviço do comando slash; `c` fecha a seleção correspondente, com a validação já existente.
+- Sucesso de leitura sem erro não gera `ErrorView`. Loading, lista vazia, zero resultados do filtro, cápsula inválida e falha real de transporte/autorização/payload são estados distintos. Não ocultar a lista carregada com mensagem de indisponibilidade inventada.
+- Uma transição confirmada atualiza a apresentação imediatamente, sem aguardar o poll de 15 s, o próximo prompt ou uma reabertura da TUI. Reconsulta, eventos e poll continuam úteis para mudanças externas e reconnect; nenhum resultado de outra sessão/instância/revisão pode sobrescrever a tela atual.
+- Dados anteriores podem ser apresentados como última confirmação apenas no mesmo escopo, com indisponibilidade explícita. Troca Home → Chat ou A → B não conserva o nome anterior como projeto efetivo. `availability=unavailable` do snapshot é diferente de falha de autorização ou leitura.
+- TLS, assinatura, nonce, recibo e revisão permanecem no núcleo confiável. Slots e plugins recebem dados derivados e callbacks de UI; não recebem chave, assinador, transporte privilegiado genérico ou uma nova autorização no servidor.
+
+#### P8.C — Etapas propostas, dependências e critérios de saída
+
+- [x] **P8.1 — Fixar regressões que reproduzem as capturas.**
+  - Registrar fixtures com seleção do operador CEVAP, sessão A em Weather e sessão B global ou em Deep Research; usar `projectKey` diferente de nome para detectar rótulo incorreto.
+  - Acrescentar teste do layout completo com HTTP 200 e itens válidos: nomes visíveis na esquerda, detalhes coerentes e ausência de erro do registry; incluir lista vazia e erro verdadeiro seguido de retry.
+  - Corrigir a fixture de slots Chat para rota `session` com `sessionID` real da fixture e respostas diferentes por endpoint; reproduzir Home/CEVAP → Chat/Weather com request comum recusado e capacidade interna disponível.
+  - **Arquivos:** testes de `project-indicator-{store,wireframes}`, `projects-loading-integration`, `projects-route`, `plugin-api-fixtures`, novos testes de composição quando necessários.
+  - **Saída:** testes novos falham nos defeitos identificados antes da correção; as falhas preexistentes ficam registradas separadamente. Não alterar o comportamento esperado para conservar CEVAP no Chat.
+
+  **Registro P8.1:** fixtures identificam CEVAP como seleção do operador, sessão A em Weather com key opaca e sessão B global. O teste de slots troca Home → Chat com rota e sessão reais, request comum 403 e uma capacidade interna que responde corretamente em controle separado; a composição atual não a entrega ao indicador. O layout completo cobre lista com três projetos, vazio e 503 seguido de retry pelo teclado; o teste verifica os painéis separadamente. A fixture anterior de Chat agora usa rota `session` e respostas distintas por endpoint, revelando a exibição indevida da key e a perda de metadados. A sessão B global passa no teste isolado de troca de sessão.
+
+  Em `packages/tui`, Bun 1.4.4: os cinco arquivos dirigidos tiveram **46 testes aprovados e 9 falhas**, com 192 asserções: oito falhas expõem o comportamento atual e são esperadas nesta etapa vermelha (quatro regressões do layout/composição novas, uma de isolamento do store e três testes existentes cuja fixture Chat foi corrigida); a nona, `projects bindings match each navigator mode`, já falhava antes por expectativa de atalhos desatualizada. O warning de comando `positronic.projects.view.refresh` duplicado também permanece para P8.4. `bun typecheck`, regeneração/verificação do catálogo e `bun run check:arch` passaram. Nenhuma correção de runtime, implantação ou mudança na seleção global foi realizada. As falhas de produto devem passar nas etapas seguintes, sem marcar a suíte como aprovada antes disso.
+
+- [ ] **P8.2 — Consolidar o cliente realmente consumido pelo runtime.** Depende de P8.1.
+  - Manter uma implementação canônica em `src/placement.ts`, reunindo reconciliação, tipos e a API necessária. O caminho legado vira reexport de compatibilidade; atualizar imports de consumidores e testes para o módulo canônico.
+  - Preservar request ID/payload/revisão em resultado incerto, consultar recibo e impedir operação conflitante enquanto não houver reconciliação. Delimitar operações pendentes pela instância/cliente e sessão, evitando Map compartilhado entre servidores e ciclos de vida distintos.
+  - Verificar que `attach.ts`, export público da TUI e `PlacementProvider` entregam a mesma implementação; conservar a assinatura restrita a placement, sem encaminhá-la para `api.request` de plugins.
+  - **Saída:** teste de transporte perdido/5xx/retry passa pelo export usado pelo launcher; nenhum consumidor operacional usa a implementação antiga. Esta etapa fecha a lacuna da evidência P7.8, sem alterar a autoridade HTTP.
+
+- [ ] **P8.3 — Mover a leitura e atualização dos indicadores para o núcleo.** Depende de P8.2.
+  - Criar o controlador no contexto interno de placement ou em contexto interno próximo, inicializado com a capacidade injetada. Retirar a criação de cliente privilegiado de `registerProjectIndicator(api)`/`PositronicRoutes`; manter os componentes visuais e registrar seus slots com estado derivado, sem ampliar `TuiPluginApi`.
+  - Identificar snapshots por instância do servidor/sessão/revisão. Cancelar e descartar trabalho obsoleto ao mudar chat, rota, destino ou encerrar a TUI; impedir que `finally` de uma requisição anterior limpe o controle da requisição atual.
+  - Invalidar/publicar o snapshot após transição confirmada de comando, Navigator e criação na Home. Usar `session.next.placement.changed` como invalidação por sessão quando disponível no canal de eventos, mais reconsulta no reconnect e poll limitado; o evento não substitui a leitura autorizada.
+  - Resolver nome/displayName pela identidade confirmada usando a API de Projects existente, sem transformar `projectKey` em nome nem substituir diretório efetivo por outro path. Distinguir falha de metadados da disponibilidade do placement.
+  - Fazer `ProjectHome` derivar seu rótulo/caminho do `HomeSessionDestination`; ao limpar destino, representar o destino global/efetivo conforme o contrato, sem recuperar CEVAP incidentalmente.
+  - **Arquivos:** `context/placement.tsx`, `app.tsx`, `project-indicator/{index,store,home,sidebar,chat-footer}`, `routes.tsx`, `component/prompt/index.tsx`, `routes/home/session-destination.tsx` e tratamento de eventos afetado.
+  - **Saída:** ambos os slots laterais mostram Weather logo após confirmação e na reabertura da sessão; Home e outra sessão continuam independentes; plugin request sem assinatura permanece recusado.
+
+- [ ] **P8.4 — Corrigir estados de lista, erro e teclado do Navigator.** Depende de P8.1; pode ser desenvolvida antes de P8.3.
+  - Fazer `projectRegistryError` preservar ausência de erro, e passar erro apenas quando houver falha real. Caso um payload válido não tenha `items`, classificar erro de payload no carregamento, sem recorrer ao fallback do caminho de sucesso.
+  - Tratar loading, sucesso vazio, sucesso com itens, cápsula inválida, filtro sem resultados e erro/retry de forma explícita no layout. Preservar diagnósticos de cápsulas inválidas como linhas não selecionáveis; não reparar/remover cápsulas operacionais para satisfazer o teste.
+  - Deduplicar registro de comandos por ação mantendo os bindings `r`/`shift+r`; ajustar a expectativa desatualizada das abas ao contrato atual. Assegurar que retry e saída funcionam em estado de erro e que uma falha parcial dos detalhes não remove a lista válida.
+  - **Arquivos:** `routes/projects-navigator.tsx`, `projects/{browse,filter,loading,bindings}`, testes de carregamento/layout/keymap afetados.
+  - **Saída:** a resposta de 15 itens permite navegar e filtrar; não há falso `registry-unavailable` nem warning de comando duplicado; teclado e retry são exercitados pelo renderer.
+
+- [ ] **P8.5 — Integrar seleção efetiva e retorno do Navigator.** Depende de P8.3 e P8.4.
+  - Completar ownership no núcleo da entrada `/projects-navigator`, atalho e rota, retirando registro concorrente do plugin quando a entrada migrar. Capturar `sessionID` e retorno da origem; não aplicar resultado à sessão aberta depois.
+  - Ao abrir a partir do Chat, ler seu snapshot, marcar Weather como efetivo e alinhar o cursor inicial quando o item existir. Depois disso, cursor/filtro são inspeção local; metadados/árvore devem corresponder ao item realçado, com proteção contra respostas atrasadas.
+  - Derivar o marcador ativo da sessão/destino, separado de `summary.open` global. Revisar seções OPEN/CLOSED e cartões para que o texto informe seu escopo; preferir rótulos explícitos de seleção/destino, sem afirmar que Weather está fechado na conversa que o utiliza.
+  - `Enter` seleciona o item pela capacidade interna, conserva erro recuperável em busy/conflito/resultado incerto e atualiza snapshot/indicadores somente após confirmação. `c` valida e fecha a seleção efetiva, sem fechar outro projeto por causa do cursor. Retorno com `q`/`Esc` preserva conversa e seleção; navegar na lista ou cancelar não muda placement.
+  - Sem sessão, `Enter`/fechar alteram somente o destino da Home; ao voltar, rótulo/caminho correspondem ao destino. Preservar bloqueio do primeiro prompt até vínculo confirmado e reconciliação de sessão recém-criada.
+  - **Saída:** navegador permite inspecionar, selecionar, trocar e fechar projetos tanto no Chat quanto na Home, com origem/retorno corretos e `state.json` intacto.
+
+- [ ] **P8.6 — Executar regressão integrada de composição e apresentação.** Depende de P8.2–P8.5.
+  - Executar a matriz P8.D com o host/slots/rota reais; incluir transporte TLS/assinatura em fixture isolada para demonstrar a composição entre cliente injetado e consumidor visual. Reutilizar provas criptográficas/servidor inalteradas de P7, acrescentando apenas o necessário ao delta.
+  - Atualizar o ensaio `positronic/tests/docker-placement-tui.py` ou acrescentar ensaio equivalente para dirigir o Navigator pelo teclado e verificar a tela renderizada, incluindo os dois indicadores. Usar captura do frame atual; achar um nome no transcript acumulado não prova que ele continua na tela.
+  - Rodar `bun test` dos testes afetados e `bun typecheck` em `packages/tui`; executar checks dos pacotes adicionais apenas se alterados. Se o contrato público HttpApi mudar, gerar cliente em `packages/client` e SDK conforme instruções; não alterar contrato apenas para contornar composição da TUI.
+  - Atualizar ADR 0049 e documentação Projects/Slash somente no contrato afetado; manter este plano como registro principal. Regenerar/verificar catálogo com `positronic-fork.py` e executar `bun run check:arch` se houver fontes incorporadas alteradas.
+  - **Saída:** testes exercitam o export e a composição operacionais, sem falso sucesso do layout nem fixtures Chat disfarçadas de Home; falhas anteriores resolvidas ou explicitamente delimitadas, sem declarar suíte verde quando houver falha.
+
+- [ ] **P8.7 — Qualificar candidata e validar a apresentação instalada.** Depende de P8.6 e autorização de execução/implantação correspondente.
+  - Construir imagem a partir de fonte identificada pelo pipeline Docker versionado/pinado. Registrar commit, sourceTree, versão, digest e buildRecord; revisar somente checks invalidados pelo novo artefato e reutilizar os demais resultados equivalentes.
+  - Exercitar a candidata em deployment isolada com attach assinado, lista/árvore e transições via Navigator; verificar mounts e fronteira de plugin preservados. Renderizar em dimensões representativas, incluindo 80×24 e sidebar estreita, além da tela ampla das capturas.
+  - Para implantação autorizada, consultar baseline, health, MCPs e trabalho ativo, fazer backup consistente e preservar HOME, launcher, TLS/chaves e configuração. Atualizar imagem/manifesto conjuntamente pelo fluxo existente, sem migrar para deployment nativa ou alterar containers alheios.
+  - Abrir nova TUI pelo comando habitual `positronic` e repetir comandos e Navigator na mesma sessão, com segunda sessão de controle. Conferir snapshot/revisão/diretório, indicadores, nome legível e hash de `state.json`; verificar Home e reconnect/reabertura. Encerrar somente processos de teste identificados; solicitar reabertura da TUI do operador quando necessária.
+  - Registrar frame/captura e resultado de cada cenário efetivamente executado, versão/digest e health/MCPs final. Se falhar, reconciliar operações antes de rollback de imagem/launcher/configuração; não restaurar histórico recente automaticamente.
+  - **Saída:** comportamento visual e navegação comprovados na release instalada e recém-iniciada. Home renderizada, toast de sucesso ou diretório correto isoladamente não encerram esta etapa.
+
+**Ordem:** P8.1 concluída → P8.2 → P8.3; P8.4 depende de P8.1; P8.5 reúne controlador e lista corrigidos; P8.6 → P8.7. As correções de runtime permanecem pendentes.
+
+#### P8.D — Matriz específica de aceitação
+
+| Cenário | Resultado exigido |
+| --- | --- |
+| Registry HTTP 200 com 15 itens ou fixture equivalente | Lista visível, contagem coerente, detalhes do cursor e nenhum erro inventado |
+| Registry vazio, cápsula inválida, payload inválido e erro real + retry | Estados distintos; diagnóstico inválido não selecionável; recuperação sem remontar aplicação |
+| Home/CEVAP → Chat/Weather, request comum 403 | Leitura do núcleo aceita; os dois indicadores mostram Weather; CEVAP não é mantido como contexto do Chat |
+| `/project-open A`, A → B e `/project-close` na mesma rota | Atualização imediata de nome/caminho/revisão/estado global após confirmação, sem aguardar timer |
+| `projectKey` opaco e displayName diferente | Nome legível correto; identidade continua key; diretório continua o placement confirmado |
+| Navigator aberto no Chat/Weather | Item efetivo identificado; cursor inicial coerente; mover/filtrar altera só inspeção e detalhes |
+| Navigator Enter em B, fechar B e retornar | Sessão de origem transicionada; lista/cartões/indicadores coerentes; retorno mantém sessionID/histórico |
+| Navigator na Home, selecionar B, voltar e criar sessão | Destino B visível; nenhuma mutação global; vínculo confirmado antes do primeiro prompt |
+| Duas sessões, troca rápida, saída da rota e respostas atrasadas | Nenhum nome/erro/resposta de A ou da Home contamina B; outra sessão e `state.json` intactos |
+| Busy, conflito, recibo perdido/5xx/exceção e nova operação | Sem sucesso otimista; reconciliação com mesma identidade; operação incompatível bloqueada; indicadores convergem ao snapshot atual |
+| Cápsula do vínculo indisponível e falha de metadados/leitura | Estados distinguidos; nenhum fallback para projeto do operador; stale apenas dentro do mesmo escopo |
+| Reconnect/reabertura da TUI e restart da instância | Releitura autorizada e invalidação de dados da instância anterior; sem contornar expiração/assinatura |
+| Teclado e dimensões | ↑/↓, filtro, Enter, c, retry, q/Esc e Tab funcionam; sem comando duplicado e sem perder a seleção em sidebar estreita |
+| Cliente/plugin sem capacidade | Placement continua recusado; nenhum assinador ou chave exposto ao plugin para corrigir o indicador |
+
+**Conclusão P8:** P8.1 concluída com regressões vermelhas; P8.2–P8.7 permanecem pendentes. O critério de produto é concordância observável entre sessão, indicadores e Navigator, com navegação e seleção reais e sem efeitos globais. A confirmação funcional de Bill para comando/contexto foi preservada; o aceite da apresentação fica reaberto para este delta.
 
 ## 6. Matriz mínima de testes
 

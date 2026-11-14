@@ -4744,6 +4744,7 @@
     "packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts",
     "packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts",
     "packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx",
+    "packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx",
     "packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts",
     "packages/tui/test/feature-plugins/positronic/projects-browse.test.tsx",
     "packages/tui/test/feature-plugins/positronic/projects-confirm.test.tsx",
@@ -9840,7 +9841,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "54ec413e9160dacde0c7e231222dde14dad9359bdaf1fce14a87e738f4a7e77b",
+      "sha256": "4f42a18e46baf3c796b6debd3b40f70411a3fa67760630600e4ff540181a46db",
       "files": [
         {
           "path": "packages/tui/src/component/prompt/commands.ts",
@@ -10439,7 +10440,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/__fixtures__.ts",
           "status": "A",
-          "sha256": "e2be14053872da4242741a9f2342e03609f59eb9a85ab6e2d2f2616e36d0e127",
+          "sha256": "f2a737083f05f9867ab3099a094cbb910d971f66ca94a05b463184e5ea0a6a6c",
           "mode": "100644"
         },
         {
@@ -10745,13 +10746,19 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts",
           "status": "A",
-          "sha256": "7fcf7b71dabaa713d592c8645a3f1a4894949e4e99670ff48f5ac915581e4181",
+          "sha256": "91462334905b763908b80b6de96e4c936e000dd4df574822e9f1e3aa38d09763",
           "mode": "100644"
         },
         {
           "path": "packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx",
           "status": "A",
-          "sha256": "144ec92c82c0b2aedce66eae6d94724d403c5b714125b68f586b610f5581251f",
+          "sha256": "66ccf00aca877b94c789a3ba5c2bd61699de57b04ef23641b1c4714e3413d3f5",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx",
+          "status": "A",
+          "sha256": "b9d4b058a0ecaaf00a1552de6bc926f9d8271d184df236f74cf515ee1e547a76",
           "mode": "100644"
         },
         {

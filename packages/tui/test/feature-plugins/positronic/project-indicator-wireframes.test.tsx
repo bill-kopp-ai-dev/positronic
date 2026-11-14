@@ -101,7 +101,7 @@ async function setup(
           commands.push(command)
         },
       },
-      route: { current: { name: "home" } },
+      route: { current: options.screen === "chat" ? { name: "session", params: { sessionID: "ses_wireframe" } } : { name: "home" } },
       lifecycle: {
         signal: lifecycle.signal,
         onDispose(fn: () => void | Promise<void>) {
@@ -109,10 +109,17 @@ async function setup(
           return () => {}
         },
       },
-      request: async () => {
+      request: async (path: string) => {
         control.calls++
         if (response.pending) return new Promise<Response>(() => {})
-        return Response.json({ projects: response.projects }, { status: response.status })
+        if (path.endsWith("/opened")) return Response.json({ projects: response.projects }, { status: response.status })
+        if (path.endsWith("/sessions/ses_wireframe/project")) {
+          const selected = response.projects[0] as typeof project | undefined
+          return Response.json(selected
+            ? { selection: "project", projectKey: selected.projectKey, revision: 1, projectID: "fixture", directory: selected.projectRoot, availability: "available" }
+            : { selection: "global", revision: 1, projectID: "global", directory: "/home/bill/.positronic", availability: "available" }, { status: response.status })
+        }
+        return new Response(null, { status: 404 })
       },
       slots: {
         register(plugin: TuiSlotPlugin) {

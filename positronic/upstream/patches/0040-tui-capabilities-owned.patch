@@ -17682,10 +17682,10 @@ index 0000000000000000000000000000000000000000..1988b62f537ca73bf787bf8f7cb75057
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/__fixtures__.ts i/packages/tui/test/feature-plugins/positronic/__fixtures__.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ee3a89533296653dbf6580f0e7a9a04278ecc5ed
+index 0000000000000000000000000000000000000000..3efef79a3c226ca68ff4df180d388aa34e696dc1
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__fixtures__.ts
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,87 @@
 +/** Shared test fixtures for the Positronic projects TUI tests.
 + *
 + * Keeping these in one file avoids per-test duplication of the
@@ -17761,6 +17761,15 @@ index 0000000000000000000000000000000000000000..ee3a89533296653dbf6580f0e7a9a042
 +      projectRoot: override.projectRoot ?? `/home/bill/Projects/${override.displayName}`,
 +    }
 +  })
++}
++
++// The operator's registry selection is deliberately different from both sessions.
++export const projectSelectionFixture = {
++  operator: makeSummary({ displayName: "cevap-unesp", projectKey: "operator-key", open: true }),
++  weather: makeSummary({ displayName: "percival-weather-mcp", projectKey: "opaque-weather-key", open: false }),
++  research: makeSummary({ displayName: "percival-deep-research", projectKey: "opaque-research-key", open: false }),
++  sessionA: "ses_weather_fixture",
++  sessionB: "ses_global_fixture",
 +}
 +
 +export * as Fixtures from "./__fixtures__"
@@ -26146,19 +26155,19 @@ index 0000000000000000000000000000000000000000..9033e7bc7334722f665e78d11cf5638e
 +}
 diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts i/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..94ce1e5db5fa75c6fb8c4d896366d437e71b7b7f
+index 0000000000000000000000000000000000000000..9e6b04a6e8854c8082f4f7fe34a9a18adbd816de
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,303 @@
 +import { afterEach, describe, expect, test } from "bun:test"
-+import { createSignal } from "solid-js"
++import { batch, createSignal } from "solid-js"
 +import {
 +  createProjectIndicator,
 +  type IndicatorSchedule,
 +  type IndicatorState,
 +} from "../../../src/feature-plugins/positronic/project-indicator/store"
 +import { fit, shortVersion } from "../../../src/feature-plugins/positronic/project-indicator/format"
-+import { makeSummary } from "./__fixtures__"
++import { makeSummary, projectSelectionFixture as fixture } from "./__fixtures__"
 +
 +const cleanup: (() => void)[] = []
 +afterEach(() => cleanup.splice(0).forEach((dispose) => dispose()))
@@ -26250,6 +26259,47 @@ index 0000000000000000000000000000000000000000..94ce1e5db5fa75c6fb8c4d896366d437
 +})
 +
 +describe("project indicator store", () => {
++  test("switching from the operator's Home to a failed session read never retains the operator project", async () => {
++    const view = setup()
++    await flush()
++    view.respond({ projects: [fixture.operator] })
++    await flush()
++    await flush()
++    expect(view.state().active?.projectKey).toBe(fixture.operator.projectKey)
++    batch(() => {
++      view.setRoute("session")
++      view.setSessionID(fixture.sessionA)
++    })
++    await flush()
++    view.respond({}, 403)
++    await flush()
++    expect(view.state().active).toBeUndefined()
++    expect(view.state().error).toBeDefined()
++  })
++
++  test("a second global session does not inherit the first session's project", async () => {
++    const view = setup()
++    await flush()
++    view.respond({ projects: [] })
++    await flush()
++    await flush()
++    batch(() => {
++      view.setRoute("session")
++      view.setSessionID(fixture.sessionA)
++    })
++    await flush()
++    view.respond({ selection: "project", projectKey: fixture.weather.projectKey, revision: 2, directory: fixture.weather.projectRoot, availability: "available" })
++    await flush()
++    await flush()
++    expect(view.state().active?.projectKey).toBe(fixture.weather.projectKey)
++    view.setSessionID(fixture.sessionB)
++    await flush()
++    view.respond({ selection: "global", revision: 3, directory: "/home/bill/.positronic", availability: "available" })
++    await flush()
++    expect(view.state().active).toBeUndefined()
++    expect(view.state().confirmed).toBeTrue()
++  })
++
 +  test("reads the effective session placement and discards a prior session response", async () => {
 +    const view = setup()
 +    await flush()
@@ -26414,10 +26464,10 @@ index 0000000000000000000000000000000000000000..94ce1e5db5fa75c6fb8c4d896366d437
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..8aa0a4e50bf7f0c4606b78519e529dbf49e5e906
+index 0000000000000000000000000000000000000000..f5854b173d550362822c44907de576979a71897a
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
-@@ -0,0 +1,389 @@
+@@ -0,0 +1,396 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
 +import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from "@opencode-ai/plugin/tui"
@@ -26521,7 +26571,7 @@ index 0000000000000000000000000000000000000000..8aa0a4e50bf7f0c4606b78519e529dbf
 +          commands.push(command)
 +        },
 +      },
-+      route: { current: { name: "home" } },
++      route: { current: options.screen === "chat" ? { name: "session", params: { sessionID: "ses_wireframe" } } : { name: "home" } },
 +      lifecycle: {
 +        signal: lifecycle.signal,
 +        onDispose(fn: () => void | Promise<void>) {
@@ -26529,10 +26579,17 @@ index 0000000000000000000000000000000000000000..8aa0a4e50bf7f0c4606b78519e529dbf
 +          return () => {}
 +        },
 +      },
-+      request: async () => {
++      request: async (path: string) => {
 +        control.calls++
 +        if (response.pending) return new Promise<Response>(() => {})
-+        return Response.json({ projects: response.projects }, { status: response.status })
++        if (path.endsWith("/opened")) return Response.json({ projects: response.projects }, { status: response.status })
++        if (path.endsWith("/sessions/ses_wireframe/project")) {
++          const selected = response.projects[0] as typeof project | undefined
++          return Response.json(selected
++            ? { selection: "project", projectKey: selected.projectKey, revision: 1, projectID: "fixture", directory: selected.projectRoot, availability: "available" }
++            : { selection: "global", revision: 1, projectID: "global", directory: "/home/bill/.positronic", availability: "available" }, { status: response.status })
++        }
++        return new Response(null, { status: 404 })
 +      },
 +      slots: {
 +        register(plugin: TuiSlotPlugin) {
@@ -26806,6 +26863,152 @@ index 0000000000000000000000000000000000000000..8aa0a4e50bf7f0c4606b78519e529dbf
 +  await settle(app)
 +  expect(operations).toEqual(["GET", "POST"])
 +  expect(requests.filter((path) => path.includes("/sessions/"))).toEqual([])
++})
+diff --git c/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx i/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..de3d1e763fba42709c670463a36735f6e7b94d46
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx
+@@ -0,0 +1,140 @@
++/** @jsxImportSource @opentui/solid */
++import { afterEach, expect, test } from "bun:test"
++import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from "@opencode-ai/plugin/tui"
++import { createSlot, createSolidSlotRegistry, testRender, useRenderer } from "@opentui/solid"
++import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
++import { createSignal, Show } from "solid-js"
++import { OpencodeKeymapProvider } from "../../../src/keymap"
++import { TuiPathsProvider } from "../../../src/context/runtime"
++import { SyncContext, useSync } from "../../../src/context/sync"
++import { HomeSessionDestinationProvider } from "../../../src/routes/home/session-destination"
++import { registerProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator"
++import { ProjectsLayout } from "../../../src/routes/projects-navigator"
++import { createPlacementClient } from "../../../src/placement"
++import { api, projectSelectionFixture as fixture } from "./__fixtures__"
++
++const cleanup: (() => void)[] = []
++afterEach(() => cleanup.splice(0).forEach((dispose) => dispose()))
++
++async function settle(app: Awaited<ReturnType<typeof testRender>>) {
++  for (let i = 0; i < 4; i++) {
++    await Bun.sleep(0)
++    await app.renderOnce()
++  }
++}
++
++async function navigator(options: { empty?: boolean; failFirst?: boolean } = {}) {
++  const state = { requests: 0 }
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    const local = {
++      ...api,
++      renderer,
++      route: { current: { name: "projects", params: { sessionID: fixture.sessionA } }, navigate() {} },
++      request: async (path: string) => {
++        if (path.endsWith("/projects")) {
++          state.requests++
++          if (options.failFirst && state.requests === 1) return new Response(null, { status: 503, statusText: "unavailable" })
++          const projects = options.empty ? [] : [fixture.operator, fixture.weather, fixture.research]
++          return Response.json({ items: projects.map((summary) => ({ summary, projectRoot: summary.projectRoot })) })
++        }
++        if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false, depth: 3 })
++        if (path.includes("/journal/")) return Response.json({ entries: [], header: { displayName: fixture.operator.displayName } })
++        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
++      },
++    } as unknown as TuiPluginApi
++    return <OpencodeKeymapProvider keymap={keymap}><ProjectsLayout api={local} /></OpencodeKeymapProvider>
++  }
++  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
++  cleanup.push(() => app.renderer.destroy())
++  await settle(app)
++  return { app, state, frame: () => app.captureCharFrame() }
++}
++
++test("Navigator renders the successful registry response in the list and coherent details", async () => {
++  const view = await navigator()
++  const lines = view.frame().split("\n")
++  const left = lines.map((line) => line.slice(0, 42)).join("\n")
++  const right = lines.map((line) => line.slice(42)).join("\n")
++  expect(view.frame()).toContain("3 projects")
++  expect(right).toContain(fixture.operator.displayName)
++  expect(left).toContain(fixture.operator.displayName)
++  expect(left).toContain(fixture.weather.displayName)
++  expect(left).toContain(fixture.research.displayName)
++  expect(left).not.toContain("registry-unavailable")
++})
++
++test("Navigator distinguishes a successful empty registry from an error", async () => {
++  const view = await navigator({ empty: true })
++  expect(view.frame()).toContain("0 projects")
++  expect(view.frame()).toContain("No projects registered.")
++  expect(view.frame()).not.toContain("registry-unavailable")
++})
++
++test("Navigator retries a real registry failure and renders recovered items", async () => {
++  const view = await navigator({ failFirst: true })
++  expect(view.frame()).toContain("503 unavailable")
++  expect(view.frame()).toContain("retry")
++  view.app.mockInput.pressKey("r")
++  await settle(view.app)
++  expect(view.state.requests).toBeGreaterThan(1)
++  const left = view.frame().split("\n").map((line) => line.slice(0, 42)).join("\n")
++  expect(left).toContain(fixture.weather.displayName)
++  expect(left).not.toContain("registry-unavailable")
++})
++
++test("Home to Chat uses the internal session capability and both slots show Weather, not CEVAP", async () => {
++  const lifecycle = new AbortController()
++  const disposers: (() => void | Promise<void>)[] = []
++  const requests: string[] = []
++  const privileged: string[] = []
++  const placement = createPlacementClient({ request: async (path) => {
++    privileged.push(path)
++    return Response.json({ selection: "project", projectKey: fixture.weather.projectKey, revision: 2,
++      projectID: "weather-project", directory: fixture.weather.projectRoot, availability: "available" })
++  } })
++  const [route, setRoute] = createSignal<{ name: "home" } | { name: "session"; params: { sessionID: string } }>({ name: "home" })
++  function Harness() {
++    const renderer = useRenderer()
++    const registry = createSolidSlotRegistry<TuiHostSlotMap, TuiSlotContext>(renderer, { theme: api.theme })
++    const Slot = createSlot(registry)
++    const local = {
++      ...api, renderer,
++      app: { version: "0.1.0" },
++      state: { path: { directory: "/home/bill/.positronic" }, vcs: {}, mcp: () => [], provider: [],
++        session: { get: () => ({ directory: fixture.weather.projectRoot }) } },
++      kv: { get: () => true, set() {} },
++      route: { get current() { return route() } },
++      lifecycle: { signal: lifecycle.signal, onDispose: (fn: () => void | Promise<void>) => { disposers.push(fn); return () => {} } },
++      request: async (path: string) => {
++        requests.push(path)
++        if (path.includes("/sessions/")) return new Response(null, { status: 403 })
++        if (path.endsWith("/opened")) return Response.json({ projects: [fixture.operator] })
++        if (path.endsWith("/projects")) return Response.json({ items: [fixture.operator, fixture.weather, fixture.research].map((summary) => ({ summary, projectRoot: summary.projectRoot })) })
++        return new Response(null, { status: 404 })
++      },
++      slots: { register: (plugin: TuiSlotPlugin) => { registry.register({ ...plugin, id: "indicator" }); return "indicator" } },
++    } as unknown as TuiPluginApi
++    registerProjectIndicator(local)
++    return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
++      <Show when={route().name === "session"} fallback={<SyncContext.Provider value={{ path: local.state.path } as ReturnType<typeof useSync>}><HomeSessionDestinationProvider><Slot name="home_footer" mode="single_winner" /></HomeSessionDestinationProvider></SyncContext.Provider>}>
++        <box width={60}><Slot name="sidebar_content" session_id={fixture.sessionA} /><Slot name="sidebar_footer" mode="single_winner" session_id={fixture.sessionA} /></box>
++      </Show>
++    </TuiPathsProvider>
++  }
++  const app = await testRender(() => <Harness />, { width: 120, height: 35 })
++  cleanup.push(() => { lifecycle.abort(); disposers.forEach((fn) => void fn()); app.renderer.destroy() })
++  await settle(app)
++  expect(app.captureCharFrame()).toContain(fixture.operator.displayName)
++  // The host has a working privileged capability; ordinary plugin requests are refused.
++  expect((await placement.read(fixture.sessionA)).projectKey).toBe(fixture.weather.projectKey)
++  setRoute({ name: "session", params: { sessionID: fixture.sessionA } })
++  await settle(app)
++  const frame = app.captureCharFrame()
++  expect(frame.match(/percival-weather-mcp/g)?.length).toBe(2)
++  expect(frame).not.toContain(fixture.operator.displayName)
++  expect(frame).not.toContain(fixture.weather.projectKey)
++  expect(requests.filter((path) => path.includes("/sessions/"))).toEqual([])
++  expect(privileged).toContain(`/experimental/positronic/sessions/${fixture.sessionA}/project`)
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts i/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts
 new file mode 100644

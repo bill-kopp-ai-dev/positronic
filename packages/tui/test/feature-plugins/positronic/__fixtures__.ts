@@ -75,4 +75,13 @@ export function makeItems(
   })
 }
 
+// The operator's registry selection is deliberately different from both sessions.
+export const projectSelectionFixture = {
+  operator: makeSummary({ displayName: "cevap-unesp", projectKey: "operator-key", open: true }),
+  weather: makeSummary({ displayName: "percival-weather-mcp", projectKey: "opaque-weather-key", open: false }),
+  research: makeSummary({ displayName: "percival-deep-research", projectKey: "opaque-research-key", open: false }),
+  sessionA: "ses_weather_fixture",
+  sessionB: "ses_global_fixture",
+}
+
 export * as Fixtures from "./__fixtures__"
