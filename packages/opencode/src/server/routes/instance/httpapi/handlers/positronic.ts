@@ -459,14 +459,20 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return { projects: yield* projects.opened() }
     })
 
-    const requirePlacementOperator = Effect.fn("PositronicHttpApi.requirePlacementOperator")(function* (payload?: unknown) {
+    const requirePlacementOperator = Effect.fn("PositronicHttpApi.requirePlacementOperator")(function* () {
       if (yield* ServerAuth.LocalOperator) return
       const request = yield* HttpServerRequest.HttpServerRequest
+      const contentLength = request.headers["content-length"]
+      if (contentLength !== undefined && (!/^\d+$/.test(contentLength) || Number(contentLength) > 1_000_000))
+        return yield* new HttpApiError.Forbidden({})
       const url = new URL(request.url, "https://placement.invalid")
+      const body = request.method === "GET" || request.method === "HEAD"
+        ? ""
+        : new TextDecoder().decode(yield* request.arrayBuffer.pipe(Effect.mapError(() => new HttpApiError.Forbidden({}))))
       if (PlacementAuthority.verify({
         method: request.method,
         path: url.pathname + url.search,
-        body: payload === undefined ? "" : JSON.stringify(payload),
+        body,
         origin: request.headers.origin,
         value: request.headers["x-positronic-placement"],
       })) return
@@ -517,7 +523,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       params: { sessionID: string }
       payload: { requestID: string; expectedRevision: number; selection: { kind: "global" } | { kind: "project"; keyOrName: string } }
     }) {
-      yield* requirePlacementOperator(ctx.payload)
+      yield* requirePlacementOperator()
       const target = ctx.payload.selection.kind === "global"
         ? {
             selection: "global" as const,
