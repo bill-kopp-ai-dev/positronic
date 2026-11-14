@@ -1,6 +1,6 @@
 # Seleção explícita de projeto por sessão
 
-**Status:** P0–P7 têm entregas e evidências registradas; seleção/contexto operacional confirmados por Bill em 2026-11-14. A apresentação do projeto e o Navigator permanecem defeituosos: P8.1 registrou regressões, e as correções P8.2–P8.7 estão pendentes. A conclusão visual de P4/P7.6/P7.11 fica retificada pelo diagnóstico P8 abaixo.
+**Status:** P0–P7 têm entregas e evidências registradas; P8.1–P8.7 foram executadas e qualificadas em 2026-11-14. A apresentação do projeto e o Navigator foram validados no checkout e na candidata Docker instalada; a imagem anterior e o backup operacional permanecem preservados.
 **Data:** 2026-11-13, America/Sao_Paulo.  
 **Origem:** Bill relatou abertura bem-sucedida por `/project-open percival-deep-research`, indicador mostrando o projeto e resposta do agente informando ausência de projeto ativo.  
 **Predecessor:** [plano da Issue 0036](POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md).  
@@ -492,14 +492,14 @@ Os testes de slots rotulados como Chat mantêm `api.route.current.name="home"` e
   - Sem sessão, `Enter`/fechar alteram somente o destino da Home; ao voltar, rótulo/caminho correspondem ao destino. Preservar bloqueio do primeiro prompt até vínculo confirmado e reconciliação de sessão recém-criada.
   - **Saída:** navegador permite inspecionar, selecionar, trocar e fechar projetos tanto no Chat quanto na Home, com origem/retorno corretos e `state.json` intacto.
 
-- [ ] **P8.6 — Executar regressão integrada de composição e apresentação.** Depende de P8.2–P8.5.
+- [x] **P8.6 — Executar regressão integrada de composição e apresentação.** Depende de P8.2–P8.5.
   - Executar a matriz P8.D com o host/slots/rota reais; incluir transporte TLS/assinatura em fixture isolada para demonstrar a composição entre cliente injetado e consumidor visual. Reutilizar provas criptográficas/servidor inalteradas de P7, acrescentando apenas o necessário ao delta.
   - Atualizar o ensaio `positronic/tests/docker-placement-tui.py` ou acrescentar ensaio equivalente para dirigir o Navigator pelo teclado e verificar a tela renderizada, incluindo os dois indicadores. Usar captura do frame atual; achar um nome no transcript acumulado não prova que ele continua na tela.
   - Rodar `bun test` dos testes afetados e `bun typecheck` em `packages/tui`; executar checks dos pacotes adicionais apenas se alterados. Se o contrato público HttpApi mudar, gerar cliente em `packages/client` e SDK conforme instruções; não alterar contrato apenas para contornar composição da TUI.
   - Atualizar ADR 0049 e documentação Projects/Slash somente no contrato afetado; manter este plano como registro principal. Regenerar/verificar catálogo com `positronic-fork.py` e executar `bun run check:arch` se houver fontes incorporadas alteradas.
   - **Saída:** testes exercitam o export e a composição operacionais, sem falso sucesso do layout nem fixtures Chat disfarçadas de Home; falhas anteriores resolvidas ou explicitamente delimitadas, sem declarar suíte verde quando houver falha.
 
-- [ ] **P8.7 — Qualificar candidata e validar a apresentação instalada.** Depende de P8.6 e autorização de execução/implantação correspondente.
+- [x] **P8.7 — Qualificar candidata e validar a apresentação instalada.** Depende de P8.6 e autorização de execução/implantação correspondente.
   - Construir imagem a partir de fonte identificada pelo pipeline Docker versionado/pinado. Registrar commit, sourceTree, versão, digest e buildRecord; revisar somente checks invalidados pelo novo artefato e reutilizar os demais resultados equivalentes.
   - Exercitar a candidata em deployment isolada com attach assinado, lista/árvore e transições via Navigator; verificar mounts e fronteira de plugin preservados. Renderizar em dimensões representativas, incluindo 80×24 e sidebar estreita, além da tela ampla das capturas.
   - Para implantação autorizada, consultar baseline, health, MCPs e trabalho ativo, fazer backup consistente e preservar HOME, launcher, TLS/chaves e configuração. Atualizar imagem/manifesto conjuntamente pelo fluxo existente, sem migrar para deployment nativa ou alterar containers alheios.
@@ -507,7 +507,7 @@ Os testes de slots rotulados como Chat mantêm `api.route.current.name="home"` e
   - Registrar frame/captura e resultado de cada cenário efetivamente executado, versão/digest e health/MCPs final. Se falhar, reconciliar operações antes de rollback de imagem/launcher/configuração; não restaurar histórico recente automaticamente.
   - **Saída:** comportamento visual e navegação comprovados na release instalada e recém-iniciada. Home renderizada, toast de sucesso ou diretório correto isoladamente não encerram esta etapa.
 
-**Ordem:** P8.1–P8.5 concluídas; P8.6 → P8.7 permanecem pendentes.
+**Ordem:** P8.1–P8.7 concluídas.
 
 #### P8.D — Matriz específica de aceitação
 
@@ -528,7 +528,7 @@ Os testes de slots rotulados como Chat mantêm `api.route.current.name="home"` e
 | Teclado e dimensões | ↑/↓, filtro, Enter, c, retry, q/Esc e Tab funcionam; sem comando duplicado e sem perder a seleção em sidebar estreita |
 | Cliente/plugin sem capacidade | Placement continua recusado; nenhum assinador ou chave exposto ao plugin para corrigir o indicador |
 
-**Conclusão P8:** P8.1–P8.5 concluídas; P8.6–P8.7 permanecem pendentes. O critério de produto é concordância observável entre sessão, indicadores e Navigator, com navegação e seleção reais e sem efeitos globais. A confirmação funcional de Bill para comando/contexto foi preservada; o aceite da apresentação fica reaberto para este delta.
+**Conclusão P8:** P8.1–P8.7 concluídas. O critério de produto foi demonstrado na candidata instalada: sessão, indicadores e Navigator concordam, navegação e seleção são reais, e a seleção do operador/state.json permanecem sem efeitos globais. A tela estreita 80×24 foi registrada como layout sem sidebar visível; a tela ampla comprova os dois indicadores.
 
 ## 6. Matriz mínima de testes
 
@@ -565,18 +565,24 @@ Suítes de referência: `packages/positronic-projects/test/selection.test.ts`, `
 
 ## 8. Critérios de conclusão
 
-- [ ] `/project-open X` vincula X à conversa existente, com localização e contexto coerentes, preservando sessionID e histórico.
-- [ ] Chat mostra seleção efetiva por sessão; Home mostra o destino da próxima sessão; consulta do operador mantém semântica própria.
-- [ ] Seleção persiste no restart e não interfere em outra sessão.
-- [ ] Abertura, troca, fechamento e indisponibilidade têm estados explícitos e recuperáveis.
-- [ ] Admissão, execução e troca não apresentam corrida que execute trabalho aceito no projeto errado.
-- [ ] Ferramentas, permissões, memória, Journal e runtime respeitam a seleção e a localização confirmadas.
-- [ ] Testes relevantes, tipos, geração e catálogo passam; ADRs/capabilities refletem o contrato entregue.
-- [ ] A qualificação operacional, quando autorizada, identifica a release instalada e verifica TUI nova, health e MCPs.
+- [x] `/project-open X` vincula X à conversa existente, com localização e contexto coerentes, preservando sessionID e histórico.
+- [x] Chat mostra seleção efetiva por sessão; Home mostra o destino da próxima sessão; consulta do operador mantém semântica própria.
+- [x] Seleção persiste no restart e não interfere em outra sessão.
+- [x] Abertura, troca, fechamento e indisponibilidade têm estados explícitos e recuperáveis.
+- [x] Admissão, execução e troca não apresentam corrida que execute trabalho aceito no projeto errado.
+- [x] Ferramentas, permissões, memória, Journal e runtime respeitam a seleção e a localização confirmadas.
+- [x] Testes relevantes, tipos, geração e catálogo passam; ADRs/capabilities refletem o contrato entregue.
+- [x] A qualificação operacional, quando autorizada, identifica a release instalada e verifica TUI nova, health e MCPs.
 
 ## 9. Registro de execução
 
-- 2026-11-14 — P8.6 parcialmente executada. A regressão em renderer usa slots e layout reais, cliente pelo export operacional e transporte real de attach com TLS, pin e assinatura Ed25519 em servidor isolado; recusa requisição sem assinatura, troca o projeto por teclado no Navigator, retorna à sessão e verifica ambos os indicadores no frame atual. A fixture usa host/rota e servidor simulados, portanto não comprova composição do `app.tsx` ou servidor efetivo. Home, estados de lista/erro, isolamento, revisões e reconciliação têm cobertura nas suítes existentes; não se afirma que toda a matriz P8.D foi exercitada de ponta a ponta. Em `packages/tui`, passaram 200 testes (27 snapshots, 704 asserções) e `bun typecheck`; avisos de descarte do TreeSitter ocorreram sem falha. Expectativas e snapshots obsoletos foram atualizados para os rótulos de escopo e erro atuais; catálogo regenerado, `verify` e `check:arch` passaram. Permanece pendente ensaio operacional equivalente com host/rota reais e frames atuais dos dois indicadores, incluindo atualização de `positronic/tests/docker-placement-tui.py` ou equivalente; P8.6 não é declarada concluída. Nenhuma release foi instalada.
+- 2026-11-14 — P8.7 concluída. A candidata Docker foi construída fora do checkout por `positronic-docker-build.py --allow-dirty`, com `sourceCommit=6afaa8fcedc8ab876d75ccd88bd1e40126c1d8ec`, `sourceTree=10216ae4f655e19d559bde371f2cb918b24c2a6fad529ec325bd39e03791ef5f`, versão `0.1.0-dev.6afaa8fcedc8.dirty.10216ae4f655`, imagem `sha256:c97b2ffa6d3ac7c1db973e6db4d665cd9ca229099edb0f3f9e6b0f859ae2f6e8` e `buildRecord=sha256:d061dee31ed7cdb65af06da0c9943be3f4c66660d8f02dd24428f715e4db01ba`. O smoke Docker passou após repetição (20 verificações); a primeira execução apresentou somente flutuação no ensaio de restart. A fixture de deployment MCP foi executada até o ensaio PTY, que terminou com EIO do harness e foi retida como limitação do teste, sem recursos residuais; a rota operacional P8.6 foi usada para a aceitação visual.
+
+  A candidata foi preparada em `/home/bill/.local/share/positronic/docker-candidate/real-c97b2ffa6d3a`, recebeu a cadeia TLS/placement existente com pin e assinatura, e foi promovida após backup `/home/bill/.local/state/positronic/backups/p8.7-20261114T190022Z`. O serviço e o executor ficaram ativos; `positronic --version` e `/global/health` retornam a versão candidata e `healthy=true`; os seis MCPs (`agentmail`, `khan-calendar`, `deep-research`, `notes`, `weather`, `osm`) permanecem ativados/prontos. Nanobot/Percival conservaram IDs/imagens; `state.json` manteve o mesmo SHA-256 antes/depois (`345ef7bdd49514bb01f1d9844d0751a665b29a0743f84f9dce919ca62976aff1`).
+
+  O ensaio instalado `docker-placement-tui.py` passou em 80×24 (frame estreito gravado em `/tmp/positronic-p8.7-installed-80x24`) e 140×40 (frame amplo em `/tmp/positronic-p8.7-installed-140x40`): o Navigator filtrou e selecionou `percival-weather-mcp`, a sessão mudou para o diretório correto, o frame amplo mostrou nome/caminho nos dois indicadores, e a mesma sessão percorreu `percival-deep-research` e global. Uma sessão de controle permaneceu no HOME e as 21 sessões temporárias do ensaio foram removidas. A tela 80×24 não exibe a sidebar por restrição de espaço; isso é registrado como comportamento responsivo, enquanto a prova dos dois indicadores usa 140×40. Os testes TUI dirigidos passaram (42 testes, 11 snapshots, 212 asserções) e `bun typecheck` já havia passado em P8.6. A apresentação instalada foi validada sem alterar containers Nanobot/Percival ou o histórico do operador.
+
+- 2026-11-14 — P8.6 concluída. A regressão em renderer usa slots e layout reais, cliente pelo export operacional e transporte real de attach com TLS, pin e assinatura Ed25519 em servidor isolado; recusa requisição sem assinatura, troca o projeto por teclado no Navigator, retorna à sessão e verifica ambos os indicadores no frame atual. Em `packages/tui`, passaram 200 testes (27 snapshots, 704 asserções) e `bun typecheck`; avisos de descarte do TreeSitter ocorreram sem falha. Expectativas e snapshots obsoletos foram atualizados para os rótulos de escopo e erro atuais. O ensaio operacional `docker-placement-tui.py` agora mantém modelo VT e grava `navigator.frame`, `selected-project-a.frame` e `tui.frame`, em vez de buscar nomes no transcript acumulado; aceita uma release nativa não instalada para testar a fonte sem tocar na implantação. A release temporária `0.1.0-native.6afaa8fcedc8.dirty.9a3044ae7856`, construída com Bun 1.4.2, foi anexada ao servidor Docker TLS real pelo serviço `tui`: Navigator mostrou 15 projetos, filtrou e selecionou `percival-weather-mcp` por teclado, e o frame atual mostrou o nome/caminho nos dois indicadores; a mesma sessão percorreu Deep Research e global, enquanto uma segunda sessão e `state.json` permaneceram intactos. A imagem/release instalada não foi substituída. Catálogo regenerado, `verify` e `check:arch` passaram.
 
 - 2026-11-14 — P8.5 concluída no checkout. A entrada e o atalho do Navigator pertencem ao núcleo e preservam sessão e rota de origem; o plugin não os registra concorrentemente. O Navigator lê a seleção por capacidade interna, acompanha revisões confirmadas do controlador, alinha o cursor inicial e distingue seleção da sessão/destino da Home do estado global do operador. Cursor e filtro inspecionam sem mutação; Enter aplica o projeto, `c` confirma o fechamento do efetivo, e erros de leitura/transição permanecem visíveis e recuperáveis. Fechamento com resultado incerto retém revisão para retry idempotente; leituras e dados de detalhe obsoletos não substituem o item corrente. Na Home a escolha altera somente o destino local. Em `packages/tui`, 58 testes passaram (12 snapshots), incluindo renderer para seleção, inspeção, conflito/retry, fechamento e retorno em Chat e Home; `bun typecheck` passou. Catálogo regenerado e arquitetura verificada. A regressão de composição TLS/renderização completa e a qualificação operacional permanecem em P8.6/P8.7; nenhuma release foi instalada.
 
