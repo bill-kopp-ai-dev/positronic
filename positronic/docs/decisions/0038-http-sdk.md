@@ -134,3 +134,24 @@ P2 adicionará schemas Effect e endpoints/handlers juntos, então executará
 `bun run generate` em `packages/client` e a regeneração do SDK legado somente
 se sua superfície for exposta. Até então este é um contrato de arquitetura,
 não uma rota publicada sem handler.
+
+## Adendo — autoridade de placement no attach local (2026-11-14)
+
+Os três endpoints implementados exigem hoje `LocalOperator`, inclusive leitura
+e recibo. O attach HTTP operacional não recebe esse contexto. A P7.1 do
+[plano de seleção](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#p71--inventário-e-decisão-de-transporte--2026-11-14)
+decide acrescentar uma capacidade específica para essas três operações, sem
+conceder `LocalOperator` ao HTTP: assinatura pela TUI com chave privada entregue
+somente pelo launcher local, verificada pelo servidor com chave pública fixada
+na inicialização, sobre TLS com identidade de servidor fixada. A assinatura é
+vinculada à instância, método, caminho, corpo, expiração e nonce; concorrência,
+replay, rotação, revogação e falhas seguem o plano. Autenticação geral continua
+necessária quando configurada; Basic, Bearer, token MCP, localhost e payload
+não concedem essa capacidade. Attach remoto permanece sem ela por padrão.
+
+A fronteira depende de isolar a chave da execução normal do agente e do acesso
+de plugins não confiáveis; não contém controle do mesmo processo/UID com acesso
+ao segredo, host, servidor ou Docker administrativo. A chave identifica o canal,
+não uma pessoa. O deployment atual ainda não implementa nem demonstra essa
+separação ou TLS; o attach atual continua falhando fechado. Implementação e
+testes integrados são P7.2/P7.5, sem presumir que a decisão já foi entregue.

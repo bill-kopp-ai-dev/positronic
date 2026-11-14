@@ -113,6 +113,14 @@ separadamente; sua falha não altera o sucesso ou falha de `open`. Um cliente
 remoto que precise abrir projeto requer um canal de operador confiável próprio;
 não se reutiliza o token privado do gestor MCP como identidade de interface.
 
+### Seleção por sessão no attach local — 2026-11-14
+
+A capacidade de placement específica planejada na [ADR 0038](./0038-http-sdk.md)
+permitirá à TUI local mudar o vínculo de uma sessão sem chamar `open` global.
+Ela não concede `LocalOperator`, não autoriza o adaptador global descrito
+acima e não reutiliza o token MCP. O transporte, suas dependências de isolamento
+e seu estado de implementação constam no [plano P7.1](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#p71--inventário-e-decisão-de-transporte--2026-11-14).
+
 ## Context
 
 O OS agent precisa manter uma noção de "projeto ativo" e permitir que o
