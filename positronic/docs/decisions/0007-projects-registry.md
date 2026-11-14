@@ -317,6 +317,37 @@ como ausência de seleção. A limpeza persistida continua pertencendo ao
 do operador, sem alterar snapshots de turnos já em execução; o próximo
 turno resolve novamente a precedência.
 
+**Revisão normativa R2 — seleção explícita por sessão (2026-11-14).** Para
+uma sessão que possua vínculo durável de placement, esse vínculo é a única
+seleção efetiva. Ele contém `project` (key e raiz canônica) ou `global`, a
+`Location` confirmada, `projectID`, subpath e uma revisão monotônica. A
+seleção é escrita somente pela transição autenticada da sessão; não é derivada
+de texto do modelo, headers, metadata copiada ou do Map do operador. Uma
+sessão legada sem vínculo continua sob R1 até sua primeira transição
+confirmada.
+
+O vínculo `global` é explícito: fechar um projeto na sessão fixa o contexto
+global e não permite que `OPENCODE_PROJECT`, `state.json` ou a seleção do
+operador reabram o projeto. Se a capsule, raiz canônica ou identidade Git de
+um vínculo de projeto deixar de validar, a sessão fica **indisponível** com o
+vínculo preservado; ela não troca silenciosamente para outro projeto nem para
+o fallback global. O operador pode continuar a abrir/fechar seu Map global
+para CLI, compatibilidade e destino da Home, mas isso não modifica sessões já
+vinculadas.
+
+As regras de confinamento permanecem as de R1: raiz registrada sem symlink,
+filho direto de `Projects/`, validação por caminho real e worktree somente
+quando `ProjectV2.resolve()` prova o mesmo `commonDirectory` da capsule.
+`projectID`, branch, remote, nome e metadata isolados não são prova de
+identidade. A transição revalida essas condições imediatamente antes do
+commit; falha de registry/capsule não apaga dados duráveis nem amplia grants.
+
+O estado do operador e o destino da Home são superfícies próprias. A Home
+pode apresentar o destino para a próxima criação, mas não representa uma
+sessão até que a criação a persista com sua localização e vínculo. A consulta
+de uma sessão apresenta exclusivamente seu placement efetivo, sua origem,
+revisão, localização e disponibilidade.
+
 **Integração:**
 
 - V2: `packages/opencode/src/system-context/positronic.ts`, callback

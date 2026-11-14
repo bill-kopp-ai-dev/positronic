@@ -73,3 +73,61 @@ no Engine; falha de consulta degrada a observação. O SDK é regenerado.
 A [ADR 0053](./0053-trusted-vps-mcp-policy.md) registra as decisões aprovadas
 para VPS dedicada, identidade/lock, hardening e chamadas MCP. A execução, os
 checks e os limites de qualificação ficam no plano Stage-2 ativo.
+
+## Adendo — contrato HTTP de placement por sessão (2026-11-14)
+
+P1 declara, para implementação em P2, a seguinte superfície autenticada. A
+autenticação normal do servidor é necessária, e a mutação exige também
+`ServerAuth.LocalOperator`, atribuído pelo transporte local confiável; payload,
+header e conteúdo de modelo não podem fornecer esse marcador.
+
+```text
+GET  /experimental/positronic/sessions/:sessionID/project
+POST /experimental/positronic/sessions/:sessionID/project
+GET  /experimental/positronic/sessions/:sessionID/project/requests/:requestID
+```
+
+`POST` recebe `{ requestID, expectedRevision, selection }`, onde `selection`
+é `{ scope: "project", keyOrName: string }` ou `{ scope: "global" }`.
+`keyOrName` é somente uma solicitação de resolução server-side: nunca inclui
+`projectID`, diretório, root, worktree ou grant. `requestID` é opaco, não vazio
+e estável entre retries; `expectedRevision` é inteiro não negativo. A resposta
+de mutação e a consulta de recibo retornam o mesmo `PlacementResult`:
+
+```text
+{
+  receipt: { requestID, payloadHash, committedAt },
+  state: {
+    selection: { scope: "global" } |
+      { scope: "project", projectKey, projectRoot },
+    origin: "session-placement" | "legacy-location",
+    revision: number,
+    location: { directory, projectID, subpath? },
+    availability: "available" | "unavailable",
+    availabilityReason?: "project-unavailable" | "registry-unavailable"
+  },
+  journal: "not-configured" | "recorded" | "failed-after-open"
+}
+```
+
+O `GET` de estado retorna `state` mesmo quando indisponível e não consulta nem
+altera a seleção global do operador. Superfícies que exibem a seleção do
+operador (`projects/opened`) ou o destino da Home mantêm schemas distintos;
+elas não são campos alternativos de `state`. Após um `POST` confirmado,
+`journal: "failed-after-open"` é sucesso parcial: seleção, revisão e recibo
+continuam confirmados.
+
+Erros de domínio usam resposta sanitizada `{ code }`, sem path bruto ou dados
+de capsule, com este mapeamento: `invalid-input` → 400;
+`operator-required` → 403; `session-not-found` e `project-not-found` → 404;
+`session-busy` e `selection-conflict` → 409; `project-unavailable` → 409;
+`registry-unavailable` → 503; `persistence-failure` → 500. Reuso de request
+ID com payload diferente e revisão obsoleta são ambos
+`selection-conflict`; retry de payload idêntico retorna o recibo antes da
+comparação de revisão. As rotas globais atuais de Projects continuam estáveis
+e descrevem seleção do operador, nunca uma mutação anônima de sessão.
+
+P2 adicionará schemas Effect e endpoints/handlers juntos, então executará
+`bun run generate` em `packages/client` e a regeneração do SDK legado somente
+se sua superfície for exposta. Até então este é um contrato de arquitetura,
+não uma rota publicada sem handler.

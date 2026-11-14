@@ -78,3 +78,38 @@ O roteamento de comandos de sessão rejeita argumentos não vazios em
 `/projects-list` antes de construir ou enviar o prompt. A integração
 autoritativa e a distinção de origem para abertura continuam pendentes no
 [plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md).
+
+## Adendo — placement transacional de sessão (2026-11-14)
+
+O core passa a possuir a operação genérica `SessionPlacement.transition`.
+Ela recebe uma seleção opaca já resolvida pelo adapter, localização, `projectID`,
+subpath, `requestID` estável e revisão esperada; não importa `Projects`, não
+aceita IDs upstream fornecidos como prova pelo cliente e não conhece policy de
+capsule. O adapter Positronic resolve e valida capsule/worktree com
+`ProjectV2` antes da chamada e a revalida sob a exclusão imediatamente antes
+do commit.
+
+A implementação persistirá um evento versionado `PlacementChanged` e
+projeções aditivas de vínculo, revisão e recibo. Uma transação atualiza a
+localização, `projectID`, vínculo, revisão e reset de epoch; o recibo é
+indexado por `(sessionID, requestID)` e armazena hash do payload canônico.
+Retry com o mesmo hash devolve o mesmo resultado antes da comparação de
+revisão; mesmo request ID com outro payload ou revisão obsoleta conflita.
+Ausência de projeção significa sessão legada, não migração automática.
+
+`SessionPlacementGuard` será process-global e por sessionID. Sob uma ordem
+única `SessionAdmission` → guard, ele reserva admissão/início e término de
+drain e serializa o commit da transição. A troca recusa sessão ativa, inbox
+pendente e revert staged; não mantém o lock durante execução de modelo. Após
+uma troca, snapshots de arquivos e forks não podem restaurar a localização
+anterior sem validação de compatibilidade. O Journal é posterior ao commit:
+falha nele retorna aviso parcial e nunca desfaz placement confirmado.
+
+As fontes incorporadas previstas pertencem às famílias já auditadas:
+`packages/core/src/session/{placement-guard,projector,sql,store,execution/*}`
+e `packages/schema/src/session-event.ts` em `session-context`; os adapters
+`packages/opencode/src/positronic/project-context.ts`, routes/handlers e
+testes HTTP em `http-sdk`. Ao alterar qualquer fonte incorporada, P2 deve
+regenerar `positronic/upstream/patches.json` e patches com
+`python3 positronic/scripts/positronic-fork.py catalog`, e verificar com o
+mesmo script; este adendo, por ser somente decisão, não altera o catálogo.

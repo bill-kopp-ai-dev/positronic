@@ -74,3 +74,22 @@ manual, contraste certificado ou convergência de fechamento entre processos.
 Bill confirmou as verificações manuais realizadas anteriormente e o fechamento
 do plano. O [registro do aceite](../plans/closed/POSITRONIC_CAPABILITY_TUI_PROJECT_INDICATOR_PLAN.md#112-aceite-e-encerramento--2026-11-08)
 preserva os limites das informações disponíveis.
+
+## Revisão de contrato — seleção por sessão (2026-11-14)
+
+Esta revisão substitui apenas a decisão de usar exclusivamente
+`GET /experimental/positronic/projects/opened` como indicador de Chat. O
+indicador do **Chat** consulta o snapshot efetivo e autoritativo da sessão
+selecionada (`GET /experimental/positronic/sessions/:sessionID/project`),
+incluindo revisão e disponibilidade. O indicador da **Home** mostra o destino
+explícito da próxima criação, que pode vir da seleção do operador, e deve ser
+rotulado como destino — não como contexto de uma conversa inexistente.
+
+`projects/opened` permanece a rota de compatibilidade para CLI, Navigator e
+seleção do operador; não é evidência do placement de uma sessão. Ao alternar
+chat, reconectar ou receber uma resposta atrasada, a TUI descarta dados cuja
+sessão ou revisão não corresponda à tela atual. `busy`, conflito, projeto
+indisponível e falha de persistência são estados apresentados, sem sucesso
+otimista pelo nome enviado. Layout, ordens dos slots, `<positronic>_`,
+formatação por células/grafemas e os fallbacks nativos desta ADR permanecem
+inalterados.
