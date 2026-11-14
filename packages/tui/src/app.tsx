@@ -88,7 +88,7 @@ import { destroyRenderer } from "./util/renderer"
 import { cliErrorMessage, errorFormat } from "./util/error"
 import { PlacementProvider, usePlacement } from "./context/placement"
 import { ProjectsLayout } from "./routes/projects-navigator"
-import type { PlacementClient } from "./feature-plugins/positronic/session-project"
+import type { PlacementClient } from "./placement"
 
 registerOpencodeSpinner()
 

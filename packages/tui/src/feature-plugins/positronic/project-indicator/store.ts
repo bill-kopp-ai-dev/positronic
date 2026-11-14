@@ -3,6 +3,7 @@ import { Option, Schema } from "effect"
 import { createEffect, createRoot, createSignal, onCleanup } from "solid-js"
 import { EMPTY_PROJECT_STATS, type ProjectSummary } from "../projects/types"
 import type { SessionProjectState } from "../session-project"
+import type { PlacementClient } from "../../../placement"
 
 // Decode the wire boundary locally without importing the registry's filesystem services.
 const Summary = Schema.Struct({
@@ -55,6 +56,7 @@ const schedule: IndicatorSchedule = {
 
 export function createProjectIndicator(input: {
   request: TuiPluginApi["request"]
+  placement?: Pick<PlacementClient, "read"> & Partial<Pick<PlacementClient, "readGlobal">>
   signal: AbortSignal
   route?: () => string
   sessionID?: () => string | undefined
@@ -94,6 +96,11 @@ export function createProjectIndicator(input: {
       const request = Promise.resolve()
         .then(() => {
           if (controller.signal.aborted) throw new Error("disposed")
+          if (input.placement) {
+            if (sessionID) return input.placement.read(sessionID, controller.signal).then((value) => Response.json(value))
+            if (!input.placement.readGlobal) throw new Error("unavailable")
+            return input.placement.readGlobal(controller.signal).then((value) => Response.json(value))
+          }
           return input.request(
             sessionID
               ? `/experimental/positronic/sessions/${encodeURIComponent(sessionID)}/project`

@@ -4,10 +4,13 @@ import { ProjectHome } from "./home"
 import { ProjectSidebar } from "./sidebar"
 import { ProjectChatFooter } from "./chat-footer"
 import { createProjectIndicator } from "./store"
+import { createPlacementClient } from "../../../placement"
 
 export function registerProjectIndicator(api: TuiPluginApi) {
+  const placement = createPlacementClient(api)
   const indicator = createProjectIndicator({
     request: (path, init) => api.request(path, init),
+    placement,
     signal: api.lifecycle.signal,
     route: () => api.route.current.name,
     sessionID: () => {

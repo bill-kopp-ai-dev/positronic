@@ -21,7 +21,7 @@ import {
   type EditStatus,
 } from "../feature-plugins/positronic/projects/edit"
 import { actionFor, describeAction } from "../feature-plugins/positronic/projects/trust"
-import { createPlacementClient, type PlacementClient } from "../feature-plugins/positronic/session-project"
+import { createPlacementClient, type PlacementClient } from "../placement"
 import type {
   FileResponse,
   JournalResponse,
