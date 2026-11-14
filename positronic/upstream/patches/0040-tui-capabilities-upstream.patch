@@ -39,20 +39,21 @@ index bc8c1181e9e5cc7cabcad5ca14b6ec7166415e72..ca39346c287beecd1af1f26e5730194e
      "opentui-spinner": "catalog:",
      "remeda": "catalog:",
 diff --git c/packages/tui/src/app.tsx i/packages/tui/src/app.tsx
-index 6852311f9e845639027804d8d18c7b3c23475b6e..978301e7a1807ffffb118bb0d521c62b6859afbc 100644
+index 6852311f9e845639027804d8d18c7b3c23475b6e..9d4e10530861e21be03efcc8b5b3549e08d3b461 100644
 --- c/packages/tui/src/app.tsx
 +++ i/packages/tui/src/app.tsx
-@@ -86,6 +86,9 @@ import * as TuiAudio from "./audio"
+@@ -86,6 +86,10 @@ import * as TuiAudio from "./audio"
  import { win32DisableProcessedInput, win32FlushInputBuffer } from "./terminal-win32"
  import { destroyRenderer } from "./util/renderer"
  import { cliErrorMessage, errorFormat } from "./util/error"
 +import { PlacementProvider, usePlacement } from "./context/placement"
 +import { ProjectsLayout } from "./routes/projects-navigator"
-+import type { PlacementClient } from "./feature-plugins/positronic/session-project"
++import type { PlacementClient } from "./placement"
++import { HomeSessionDestinationProvider } from "./routes/home/session-destination"
  
  registerOpencodeSpinner()
  
-@@ -146,6 +149,7 @@ export type TuiInput = {
+@@ -146,6 +150,7 @@ export type TuiInput = {
    onSnapshot?: () => Promise<string[]>
    directory?: string
    fetch?: typeof fetch
@@ -60,7 +61,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..978301e7a1807ffffb118bb0d521c62b
    headers?: RequestInit["headers"]
    events?: EventSource
    pluginHost: TuiPluginHost
-@@ -302,6 +306,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
+@@ -302,6 +307,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                            headers={input.headers}
                                            events={input.events}
                                          >
@@ -68,7 +69,24 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..978301e7a1807ffffb118bb0d521c62b
                                            <PermissionProvider>
                                              <ProjectProvider>
                                                <SyncProvider>
-@@ -332,6 +337,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
+@@ -315,10 +321,12 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
+                                                               <PromptRefProvider>
+                                                                 <EditorContextProvider>
+                                                                   <LocationProvider>
+-                                                                    <App
+-                                                                      onSnapshot={input.onSnapshot}
+-                                                                      pluginHost={input.pluginHost}
+-                                                                    />
++                                                                    <HomeSessionDestinationProvider>
++                                                                      <App
++                                                                        onSnapshot={input.onSnapshot}
++                                                                        pluginHost={input.pluginHost}
++                                                                      />
++                                                                    </HomeSessionDestinationProvider>
+                                                                   </LocationProvider>
+                                                                 </EditorContextProvider>
+                                                               </PromptRefProvider>
+@@ -332,6 +340,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                </SyncProvider>
                                              </ProjectProvider>
                                            </PermissionProvider>
@@ -76,7 +94,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..978301e7a1807ffffb118bb0d521c62b
                                          </SDKProvider>
                                        </PluginRuntimeProvider>
                                      </TuiConfigProvider>
-@@ -376,6 +382,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -376,6 +385,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const keymap = useOpencodeKeymap()
    const event = useEvent()
    const sdk = useSDK()
@@ -84,7 +102,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..978301e7a1807ffffb118bb0d521c62b
    const toast = useToast()
    const themeState = useTheme()
    const { theme, mode, setMode, locked, lock, unlock } = themeState
-@@ -456,24 +463,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -456,24 +466,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      if (!terminalTitleEnabled() || Flag.OPENCODE_DISABLE_TERMINAL_TITLE) return
  
      if (route.data.type === "home") {
@@ -113,7 +131,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..978301e7a1807ffffb118bb0d521c62b
      }
    })
  
-@@ -1072,7 +1079,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1072,7 +1082,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      await DialogAlert.show(
        dialog,
        "Update Complete",
@@ -122,7 +140,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..978301e7a1807ffffb118bb0d521c62b
      )
  
      void exit()
-@@ -1081,6 +1088,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1081,6 +1091,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const plugin = createMemo(() => {
      if (!ready()) return
      if (route.data.type !== "plugin") return
@@ -201,7 +219,7 @@ index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5154acbcccb3eac5e2be146c268944f0d97076a 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..e24026ac8412864d44dbe80dde8d040c667e2160 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
 @@ -33,6 +33,8 @@ import { createStore, produce, unwrap } from "solid-js/store"
@@ -348,10 +366,22 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5154acbcccb3eac5e2be146c268944f
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -1021,6 +1098,21 @@ export function Prompt(props: PromptProps) {
+@@ -987,7 +1064,7 @@ export function Prompt(props: PromptProps) {
+     }
+ 
+     const variant = local.model.variant.current()
+-    let sessionID = props.sessionID
++    let sessionID = props.sessionID ?? homeDestination?.sessionID()
+     let finishMoveProgress = false
+     if (sessionID == null) {
+       const selectedWorkspace = workspace.selection()
+@@ -1021,6 +1098,24 @@ export function Prompt(props: PromptProps) {
        }
  
        sessionID = res.data.id
++      homeDestination?.setSessionID(sessionID)
++    }
++    if (!props.sessionID) {
 +      const destination = homeDestination?.destination()
 +      if (destination?.type === "directory" && destination.projectKey) {
 +        try {
@@ -370,7 +400,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5154acbcccb3eac5e2be146c268944f
      }
  
      const inputText = expandTrackedPastedText(
-@@ -1076,9 +1168,7 @@ export function Prompt(props: PromptProps) {
+@@ -1076,9 +1171,7 @@ export function Prompt(props: PromptProps) {
        // Parse command from first line, preserve multi-line content in arguments
        const firstLineEnd = inputText.indexOf("\n")
        const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
@@ -381,7 +411,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5154acbcccb3eac5e2be146c268944f
  
        void sdk.client.session.command({
          sessionID,
-@@ -1714,3 +1804,11 @@ export function Prompt(props: PromptProps) {
+@@ -1714,3 +1807,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }
@@ -856,12 +886,12 @@ index c59046a01722d985e71bc17346995f30c673e0ea..80c007e6fff6a02c61966cdccb142233
                Connect from 75+ providers to use other models, including Claude, GPT, Gemini etc
              </text>
 diff --git c/packages/tui/src/index.tsx i/packages/tui/src/index.tsx
-index 722c2baf51b08d6b830a386176ce36dc298f4fe5..1505c82233987ed2b63675f5e71eaf912c90bb9b 100644
+index 722c2baf51b08d6b830a386176ce36dc298f4fe5..d53aa9585b06c59a6ede603d6244102a397a8c2b 100644
 --- c/packages/tui/src/index.tsx
 +++ i/packages/tui/src/index.tsx
 @@ -1 +1,2 @@
  export { run, type TuiInput } from "./app"
-+export { createPlacementClient, type PlacementClient } from "./feature-plugins/positronic/session-project"
++export { createPlacementClient, type PlacementClient } from "./placement"
 diff --git c/packages/tui/src/keymap.tsx i/packages/tui/src/keymap.tsx
 index 8d0aefc8f5dcc9f9800c3668b629a11ddd14a99c..cc379297fe2862e60f1e809eb843a9fb975d6b72 100644
 --- c/packages/tui/src/keymap.tsx
@@ -930,10 +960,18 @@ index fef0ec8eb8ddc7c5f269668cc5200452fd6c8ceb..235bfe4b04b263b4de1a16aeda724b56
      command: createCommandShim(input.keymap, input.dialog, input.tuiConfig.keybinds),
      keys: {
 diff --git c/packages/tui/src/routes/home.tsx i/packages/tui/src/routes/home.tsx
-index d4145e2d87be4d36a645e18226824b7bbcf321a6..1e425284ed117db6c247c5ac1368dc68fef9626d 100644
+index d4145e2d87be4d36a645e18226824b7bbcf321a6..b8540dcc4a1144093b3057e600665d2306c57a5f 100644
 --- c/packages/tui/src/routes/home.tsx
 +++ i/packages/tui/src/routes/home.tsx
-@@ -44,12 +44,12 @@ export function Home() {
+@@ -11,7 +11,6 @@ import { usePluginRuntime } from "../plugin/runtime"
+ import { useEditorContext } from "../context/editor"
+ import { useTerminalDimensions } from "@opentui/solid"
+ import { useTuiConfig } from "../config"
+-import { HomeSessionDestinationProvider } from "./home/session-destination"
+ 
+ let once = false
+ const placeholder = {
+@@ -44,12 +43,12 @@ export function Home() {
    const bind = (r: PromptRef | undefined) => {
      setRef(r)
      promptRef.set(r)
@@ -948,11 +986,28 @@ index d4145e2d87be4d36a645e18226824b7bbcf321a6..1e425284ed117db6c247c5ac1368dc68
      if (!args.prompt) return
      r.set({ input: args.prompt, parts: [] })
      once = true
+@@ -68,7 +67,7 @@ export function Home() {
+   })
+ 
+   return (
+-    <HomeSessionDestinationProvider>
++    <>
+       <box flexGrow={1} alignItems="center" paddingLeft={2} paddingRight={2}>
+         <box flexGrow={1} minHeight={0} />
+         <box height={4} minHeight={0} flexShrink={1} />
+@@ -90,6 +89,6 @@ export function Home() {
+       <box width="100%" flexShrink={0}>
+         <pluginRuntime.Slot name="home_footer" mode="single_winner" />
+       </box>
+-    </HomeSessionDestinationProvider>
++    </>
+   )
+ }
 diff --git c/packages/tui/src/routes/home/session-destination.tsx i/packages/tui/src/routes/home/session-destination.tsx
-index 352010840ba0a5c6a4053c83ca67bd480e9819b8..681e8918d84337d1df737878dbf295e980c1efcc 100644
+index 352010840ba0a5c6a4053c83ca67bd480e9819b8..b6c40040679bb4ae852fa519b002054904504aaa 100644
 --- c/packages/tui/src/routes/home/session-destination.tsx
 +++ i/packages/tui/src/routes/home/session-destination.tsx
-@@ -10,7 +10,9 @@ import {
+@@ -10,11 +10,15 @@ import {
  import { useSync } from "../../context/sync"
  import { useTuiPaths } from "../../context/runtime"
  
@@ -963,6 +1018,27 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..681e8918d84337d1df737878dbf295e9
  
  type Context = {
    destination: Accessor<HomeSessionDestination | undefined>
+   setDestination: Setter<HomeSessionDestination | undefined>
++  sessionID: Accessor<string | undefined>
++  setSessionID: Setter<string | undefined>
+   clear: () => void
+ }
+ 
+@@ -24,12 +28,13 @@ export function HomeSessionDestinationProvider(props: ParentProps) {
+   const sync = useSync()
+   const paths = useTuiPaths()
+   const [selected, setDestination] = createSignal<HomeSessionDestination>()
++  const [sessionID, setSessionID] = createSignal<string>()
+   const destination = createMemo<HomeSessionDestination>(
+     () => selected() ?? { type: "directory", directory: sync.path.directory || paths.cwd, subdirectory: false },
+   )
+   return (
+     <HomeSessionDestinationContext.Provider
+-      value={{ destination, setDestination, clear: () => setDestination(undefined) }}
++      value={{ destination, setDestination, sessionID, setSessionID, clear: () => setDestination(undefined) }}
+     >
+       {props.children}
+     </HomeSessionDestinationContext.Provider>
 diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
 index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..e7f0645f1be49edbec9a5d78dba408940053096e 100644
 --- c/packages/tui/src/routes/session/index.tsx

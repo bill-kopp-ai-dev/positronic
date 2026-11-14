@@ -34,13 +34,13 @@ index 0000000000000000000000000000000000000000..e94a09090d8ec4f8a71e57d7d7ca54ad
 +}
 diff --git c/packages/tui/src/context/placement.tsx i/packages/tui/src/context/placement.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..83f253982b33fc1724ef544bd81f881aa52c840d
+index 0000000000000000000000000000000000000000..69d198fc07ffef19cd2b4baf76d253fa97407727
 --- /dev/null
 +++ i/packages/tui/src/context/placement.tsx
 @@ -0,0 +1,11 @@
 +import { createSimpleContext } from "./helper"
 +import { useSDK } from "./sdk"
-+import { createPlacementClient, type PlacementClient } from "../feature-plugins/positronic/session-project"
++import { createPlacementClient, type PlacementClient } from "../placement"
 +
 +export const { use: usePlacement, provider: PlacementProvider } = createSimpleContext({
 +  name: "Placement",
@@ -8993,20 +8993,23 @@ index 0000000000000000000000000000000000000000..6a42720d8019d8394cb70505fec27b6e
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..96ac165b2afc839c302f4ada61b6b213a5f8cd83
+index 0000000000000000000000000000000000000000..7e7e0d4f00480792250fa5ccf0e57d07c76d1d93
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,40 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createComponent } from "solid-js"
 +import { ProjectHome } from "./home"
 +import { ProjectSidebar } from "./sidebar"
 +import { ProjectChatFooter } from "./chat-footer"
 +import { createProjectIndicator } from "./store"
++import { createPlacementClient } from "../../../placement"
 +
 +export function registerProjectIndicator(api: TuiPluginApi) {
++  const placement = createPlacementClient(api)
 +  const indicator = createProjectIndicator({
 +    request: (path, init) => api.request(path, init),
++    placement,
 +    signal: api.lifecycle.signal,
 +    route: () => api.route.current.name,
 +    sessionID: () => {
@@ -9096,15 +9099,16 @@ index 0000000000000000000000000000000000000000..61ecdeb8d68105743cc45294f19ffd59
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8bb18e77c47f6f3c50a626084b74d81446ae672b
+index 0000000000000000000000000000000000000000..9fd2d8c5ecf13df94843391b5ed0a072cedce279
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
-@@ -0,0 +1,197 @@
+@@ -0,0 +1,204 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Option, Schema } from "effect"
 +import { createEffect, createRoot, createSignal, onCleanup } from "solid-js"
 +import { EMPTY_PROJECT_STATS, type ProjectSummary } from "../projects/types"
 +import type { SessionProjectState } from "../session-project"
++import type { PlacementClient } from "../../../placement"
 +
 +// Decode the wire boundary locally without importing the registry's filesystem services.
 +const Summary = Schema.Struct({
@@ -9157,6 +9161,7 @@ index 0000000000000000000000000000000000000000..8bb18e77c47f6f3c50a626084b74d814
 +
 +export function createProjectIndicator(input: {
 +  request: TuiPluginApi["request"]
++  placement?: Pick<PlacementClient, "read"> & Partial<Pick<PlacementClient, "readGlobal">>
 +  signal: AbortSignal
 +  route?: () => string
 +  sessionID?: () => string | undefined
@@ -9196,6 +9201,11 @@ index 0000000000000000000000000000000000000000..8bb18e77c47f6f3c50a626084b74d814
 +      const request = Promise.resolve()
 +        .then(() => {
 +          if (controller.signal.aborted) throw new Error("disposed")
++          if (input.placement) {
++            if (sessionID) return input.placement.read(sessionID, controller.signal).then((value) => Response.json(value))
++            if (!input.placement.readGlobal) throw new Error("unavailable")
++            return input.placement.readGlobal(controller.signal).then((value) => Response.json(value))
++          }
 +          return input.request(
 +            sessionID
 +              ? `/experimental/positronic/sessions/${encodeURIComponent(sessionID)}/project`
@@ -13153,10 +13163,10 @@ index 0000000000000000000000000000000000000000..6a4ea2e442249f8b3f869d815a917a99
 +export type Mode = "browse" | "dialog" | "edit" | "help" | "confirm-delete" | "grants-view"
 diff --git c/packages/tui/src/feature-plugins/positronic/session-project.ts i/packages/tui/src/feature-plugins/positronic/session-project.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9afc1ea4c50deadf31ee8a167d0f46735a7db00c
+index 0000000000000000000000000000000000000000..feb50a0f124b880c6e3864f675f45d08ec2a5c6d
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/session-project.ts
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,121 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +
 +export type SessionProjectState = {
@@ -13174,6 +13184,10 @@ index 0000000000000000000000000000000000000000..9afc1ea4c50deadf31ee8a167d0f4673
 +  state: SessionProjectState
 +  journal: { status: "recorded"; noteID: string } | { status: "not-configured" | "journal-failure-after-open" }
 +}
++
++type TransitionInput = { sessionID: string; expectedRevision: number; selection: { kind: "global" } | { kind: "project"; keyOrName: string } }
++type PendingTransition = { requestID: string; input: TransitionInput; promise?: Promise<SessionProjectResult>; indeterminate?: boolean }
++const pendingTransitions = new Map<string, PendingTransition>()
 +
 +export function sessionProjectPath(sessionID: string) {
 +  return `/experimental/positronic/sessions/${encodeURIComponent(sessionID)}/project`
@@ -13213,31 +13227,61 @@ index 0000000000000000000000000000000000000000..9afc1ea4c50deadf31ee8a167d0f4673
 +
 +export async function transitionSessionProject(
 +  api: Pick<TuiPluginApi, "request">,
-+  input: { sessionID: string; expectedRevision: number; selection: { kind: "global" } | { kind: "project"; keyOrName: string } },
++  input: TransitionInput,
 +) {
-+  const requestID = crypto.randomUUID()
-+  const response = await api.request(sessionProjectPath(input.sessionID), {
-+    method: "POST",
-+    headers: { "content-type": "application/json" },
-+    body: JSON.stringify({ requestID, expectedRevision: input.expectedRevision, selection: input.selection }),
++  const key = JSON.stringify([input.sessionID, input.expectedRevision, input.selection])
++  const existing = pendingTransitions.get(key)
++  if (existing?.promise) return existing.promise
++  const unresolved = [...pendingTransitions.values()].find((value) => value.input.sessionID === input.sessionID && value.indeterminate)
++  if (unresolved && unresolved.requestID !== existing?.requestID)
++    throw new SessionProjectError(0, "placement-result-indeterminate", unresolved.requestID)
++  const operation = existing ?? { requestID: crypto.randomUUID(), input }
++  const promise = resolveTransition(api, operation).finally(() => {
++    if (pendingTransitions.get(key)?.requestID !== operation.requestID) return
++    operation.promise = undefined
++    if (!operation.indeterminate) pendingTransitions.delete(key)
 +  })
-+  if (response.ok) return (await response.json()) as SessionProjectResult
-+  // A transport can lose the POST response after its commit. The receipt is
-+  // authoritative before presenting a definitive failure to the operator.
-+  if (response.status >= 500) {
-+    const receipt = await api.request(`${sessionProjectPath(input.sessionID)}/requests/${encodeURIComponent(requestID)}`)
-+    if (receipt.ok) return (await receipt.json()) as SessionProjectResult
++  operation.promise = promise
++  pendingTransitions.set(key, operation)
++  return promise
++}
++
++async function resolveTransition(api: Pick<TuiPluginApi, "request">, operation: PendingTransition) {
++  const body = JSON.stringify({ requestID: operation.requestID, expectedRevision: operation.input.expectedRevision, selection: operation.input.selection })
++  let response: Response
++  try {
++    response = await api.request(sessionProjectPath(operation.input.sessionID), {
++      method: "POST",
++      headers: { "content-type": "application/json" },
++      body,
++    })
++  } catch (cause) {
++    return reconcileTransition(api, operation, cause)
 +  }
++  if (response.ok) return (await response.json()) as SessionProjectResult
++  if (response.status >= 500) return reconcileTransition(api, operation, new SessionProjectError(response.status, response.statusText))
 +  throw new SessionProjectError(response.status, response.statusText)
 +}
 +
++async function reconcileTransition(api: Pick<TuiPluginApi, "request">, operation: PendingTransition, cause: unknown) {
++  try {
++    const receipt = await api.request(`${sessionProjectPath(operation.input.sessionID)}/requests/${encodeURIComponent(operation.requestID)}`)
++    if (receipt.ok) return (await receipt.json()) as SessionProjectResult
++  } catch {
++    // Keep the operation identity so a later retry can reconcile it again.
++  }
++  operation.indeterminate = true
++  throw new SessionProjectError(0, "placement-result-indeterminate", operation.requestID, cause)
++}
++
 +export class SessionProjectError extends Error {
-+  constructor(readonly status: number, statusText: string) {
++  constructor(readonly status: number, statusText: string, readonly requestID?: string, readonly originalCause?: unknown) {
 +    super(sessionProjectErrorMessage(status, statusText))
 +  }
 +}
 +
 +export function sessionProjectErrorMessage(status: number, statusText: string) {
++  if (status === 0 && statusText === "placement-result-indeterminate") return "placement-result-indeterminate: reconcile and retry"
 +  if (status === 409) return "session-busy-or-conflict: refresh and retry"
 +  if (status === 404) return "project-or-session-unavailable"
 +  if (status === 401 || status === 403) return "operator-required"
@@ -16250,12 +16294,65 @@ index 0000000000000000000000000000000000000000..1ec6534412d33261d0b5f3bfafd2ed44
 +export type Pane = "list" | "detail"
 +
 +export type DetailTab = "skill-md" | "frontmatter" | "meta"
+diff --git c/packages/tui/src/placement.ts i/packages/tui/src/placement.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddd169afdc27ee9391673eb45f9ef4a854dcd67f
+--- /dev/null
++++ i/packages/tui/src/placement.ts
+@@ -0,0 +1,47 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++
++export type SessionProjectState = { selection: "global" | "project"; projectKey?: string; revision: number; projectID: string; directory: string; subpath?: string; availability: "available" | "unavailable" }
++export type SessionProjectResult = { receipt: { requestID: string; revision: number }; state: SessionProjectState; journal: { status: "recorded"; noteID: string } | { status: "not-configured" | "journal-failure-after-open" } }
++export function sessionProjectPath(sessionID: string) { return `/experimental/positronic/sessions/${encodeURIComponent(sessionID)}/project` }
++export function createPlacementClient(api: Pick<TuiPluginApi, "request">) {
++  return {
++    read: (sessionID: string, signal?: AbortSignal) => readSessionProject(api, sessionID, signal),
++    readGlobal: async (signal?: AbortSignal) => {
++      const response = await api.request("/experimental/positronic/projects/opened", { signal })
++      if (!response.ok) throw new SessionProjectError(response.status, response.statusText)
++      return response.json()
++    },
++    select: (sessionID: string, keyOrName: string) => selectSessionProject(api, sessionID, keyOrName),
++    close: (sessionID: string, expectedRevision: number) => transitionSessionProject(api, { sessionID, expectedRevision, selection: { kind: "global" } }),
++    transition: (input: Parameters<typeof transitionSessionProject>[1]) => transitionSessionProject(api, input),
++    receipt: async (sessionID: string, requestID: string) => {
++      const response = await api.request(`${sessionProjectPath(sessionID)}/requests/${encodeURIComponent(requestID)}`)
++      if (!response.ok) throw new SessionProjectError(response.status, response.statusText)
++      return (await response.json()) as SessionProjectResult
++    },
++  }
++}
++export type PlacementClient = Omit<ReturnType<typeof createPlacementClient>, "readGlobal"> & {
++  readGlobal?: ReturnType<typeof createPlacementClient>["readGlobal"]
++}
++export async function readSessionProject(api: Pick<TuiPluginApi, "request">, sessionID: string, signal?: AbortSignal) {
++  const response = await api.request(sessionProjectPath(sessionID), { signal })
++  if (!response.ok) throw new SessionProjectError(response.status, response.statusText)
++  return (await response.json()) as SessionProjectState
++}
++export async function selectSessionProject(api: Pick<TuiPluginApi, "request">, sessionID: string, keyOrName: string) {
++  const current = await readSessionProject(api, sessionID)
++  return transitionSessionProject(api, { sessionID, expectedRevision: current.revision, selection: { kind: "project", keyOrName } })
++}
++export async function transitionSessionProject(api: Pick<TuiPluginApi, "request">, input: { sessionID: string; expectedRevision: number; selection: { kind: "global" } | { kind: "project"; keyOrName: string } }) {
++  const requestID = crypto.randomUUID()
++  const response = await api.request(sessionProjectPath(input.sessionID), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ requestID, expectedRevision: input.expectedRevision, selection: input.selection }) })
++  if (response.ok) return (await response.json()) as SessionProjectResult
++  if (response.status >= 500) {
++    const receipt = await api.request(`${sessionProjectPath(input.sessionID)}/requests/${encodeURIComponent(requestID)}`)
++    if (receipt.ok) return (await receipt.json()) as SessionProjectResult
++  }
++  throw new SessionProjectError(response.status, response.statusText)
++}
++export class SessionProjectError extends Error { constructor(readonly status: number, statusText: string) { super(sessionProjectErrorMessage(status, statusText)) } }
++export function sessionProjectErrorMessage(status: number, statusText: string) { if (status === 409) return "session-busy-or-conflict: refresh and retry"; if (status === 404) return "project-or-session-unavailable"; if (status === 401 || status === 403) return "operator-required"; if (status >= 500) return "placement-persistence-unavailable"; return `${status} ${statusText}` }
 diff --git c/packages/tui/src/routes/projects-navigator.tsx i/packages/tui/src/routes/projects-navigator.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..66059c5d3d0e211efa2bd92c2d0ca443d2b219bd
+index 0000000000000000000000000000000000000000..2ad0e35aea05691fb3fe20715565df10424b98ad
 --- /dev/null
 +++ i/packages/tui/src/routes/projects-navigator.tsx
-@@ -0,0 +1,1263 @@
+@@ -0,0 +1,1193 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -16279,7 +16376,7 @@ index 0000000000000000000000000000000000000000..66059c5d3d0e211efa2bd92c2d0ca443
 +  type EditStatus,
 +} from "../feature-plugins/positronic/projects/edit"
 +import { actionFor, describeAction } from "../feature-plugins/positronic/projects/trust"
-+import { createPlacementClient, type PlacementClient } from "../feature-plugins/positronic/session-project"
++import { createPlacementClient, type PlacementClient } from "../placement"
 +import type {
 +  FileResponse,
 +  JournalResponse,
@@ -16290,6 +16387,7 @@ index 0000000000000000000000000000000000000000..66059c5d3d0e211efa2bd92c2d0ca443
 +  TreeResponse,
 +  WriteFileRequest,
 +} from "../feature-plugins/positronic/projects/types"
++import { useHomeSessionDestination } from "./home/session-destination"
 +
 +async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
 +  const response = await api.request(path)
@@ -16373,6 +16471,7 @@ index 0000000000000000000000000000000000000000..66059c5d3d0e211efa2bd92c2d0ca443
 +
 +export function ProjectsLayout(props: { api: TuiPluginApi; placement?: PlacementClient; onProjectChange?: () => void }) {
 +  const placement = props.placement ?? createPlacementClient(props.api)
++  const homeDestination = useHomeSessionDestination()
 +  const [mode, setMode] = createSignal<Mode>("browse")
 +  const [selectedIndex, setSelectedIndex] = createSignal(0)
 +  const [filterText, setFilterText] = createSignal("")
@@ -16395,27 +16494,11 @@ index 0000000000000000000000000000000000000000..66059c5d3d0e211efa2bd92c2d0ca443
 +  const [data, { refetch }] = createResource(() =>
 +    settle(request<ProjectsResponse>(props.api, "/experimental/positronic/projects")),
 +  )
-+  // Optimistic UI keeps the desired open state (not merely a set of opened
-+  // keys), so closing the sole open project can immediately remove `*` too.
-+  const [optimisticOpenStates, setOptimisticOpenStates] = createSignal<Map<string, boolean>>(new Map())
-+  const itemsWithOptimistic = createMemo<ProjectListItem[]>(() => {
-+    const items = data()?.value?.items ?? []
-+    const optimistic = optimisticOpenStates()
-+    if (optimistic.size === 0) return items
-+    return items.map((item) => {
-+      const key = item.summary?.name ?? item.projectRoot
-+      if (!item.summary) return item
-+      const isOpen = optimistic.get(key)
-+      if (isOpen === undefined) return item
-+      if (item.summary.open === isOpen) return item
-+      return { ...item, summary: { ...item.summary, open: isOpen } }
-+    })
-+  })
-+  const filteredItems = createMemo(() => filterProjects(itemsWithOptimistic(), filterText()))
++  const filteredItems = createMemo(() => filterProjects(data()?.value?.items ?? [], filterText()))
 +  // Invalid registry capsules remain visible in the browse pane as diagnostic
 +  // rows, but never enter the keyboard-selection model or any project action.
 +  const navigableItems = createMemo(() =>
-+    (mode() === "filter" ? filteredItems() : itemsWithOptimistic()).filter((item) => item.summary !== undefined),
++    (mode() === "filter" ? filteredItems() : (data()?.value?.items ?? [])).filter((item) => item.summary !== undefined),
 +  )
 +  const selected = createMemo(() => navigableItems().at(selectedIndex()))
 +  const selectedSummary = createMemo(() => selected()?.summary)
@@ -16531,54 +16614,18 @@ index 0000000000000000000000000000000000000000..66059c5d3d0e211efa2bd92c2d0ca443
 +      }
 +      return
 +    }
-+    if (!item.summary?.open) {
-+      // Optimistic UI: flip the marker locally before the POST/refetch
-+      // so the operator sees the `*` immediately. The refetch below
-+      // reconciles; the optimistic entry is cleared as soon as the new
-+      // data arrives (see `clearOptimisticOnRefetch` below).
-+      const optimistic = new Map(optimisticOpenStates())
-+      optimistic.set(key, true)
-+      setOptimisticOpenStates(optimistic)
-+      try {
-+        await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/open`, {
-+          method: "POST",
-+        })
-+        if (!sessionID()) props.onProjectChange?.()
-+      } catch (error) {
-+        const restored = new Map(optimisticOpenStates())
-+        restored.delete(key)
-+        setOptimisticOpenStates(restored)
-+        batch(() => {
-+          setPending(false)
-+          setActionError(`unable to open: ${stringify(error)}`)
-+        })
-+        return
-+      }
-+      try {
-+        const refreshed = await refetch()
-+        if (refreshed?.error) throw new Error(refreshed.error)
-+      } catch (error) {
-+        setOptimisticOpenStates(new Map())
-+        batch(() => {
-+          setPending(false)
-+          setActionError(`unable to refresh projects: ${stringify(error)}`)
-+        })
-+        return
-+      }
-+      // The server confirmed the open state. Subsequent renders
-+      // consult the refreshed list; drop the optimistic entry so we
-+      // don't mask future divergence.
-+      setOptimisticOpenStates(new Map())
-+    }
-+    if (item.summary?.open) props.onProjectChange?.()
++    homeDestination?.setDestination({
++      type: "directory",
++      directory: item.projectRoot,
++      subdirectory: false,
++      projectKey: item.summary?.projectKey,
++    })
 +    batch(() => {
 +      setSelected(key)
 +      setPending(false)
-+      // The TUI is a single-page layout now: opening a project keeps
-+      // the operator in `browse` because the tree pane is already
-+      // visible on the right side.
 +      setMode("browse")
 +    })
++    return
 +  }
 +
 +  async function closeProject(item: ProjectListItem | undefined) {
@@ -16609,33 +16656,13 @@ index 0000000000000000000000000000000000000000..66059c5d3d0e211efa2bd92c2d0ca443
 +      }
 +      return
 +    }
-+    // Optimistic UI: drop the `*` locally before the DELETE/refetch.
-+    const optimistic = new Map(optimisticOpenStates())
-+    optimistic.set(key, false)
-+    setOptimisticOpenStates(optimistic)
-+    try {
-+      await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/open`, {
-+        method: "DELETE",
-+      })
-+      props.onProjectChange?.()
-+      const refreshed = await refetch()
-+      if (refreshed?.error) throw new Error(refreshed.error)
-+      setOptimisticOpenStates(new Map())
-+      batch(() => {
-+        setPending(false)
-+        setMode("browse")
-+        setActiveTab("PROJECT.md")
-+      })
-+    } catch (error) {
-+      // Revert optimistic state on failure.
-+      const restored = new Map(optimisticOpenStates())
-+      restored.delete(key)
-+      setOptimisticOpenStates(restored)
-+      batch(() => {
-+        setPending(false)
-+        setActionError(`unable to close: ${stringify(error)}`)
-+      })
-+    }
++    homeDestination?.clear()
++    batch(() => {
++      setPending(false)
++      setMode("browse")
++      setActiveTab("PROJECT.md")
++    })
++    return
 +  }
 +
 +  function startClose(item: ProjectListItem | undefined) {
@@ -17317,7 +17344,7 @@ index 0000000000000000000000000000000000000000..66059c5d3d0e211efa2bd92c2d0ca443
 +            <Match when={mode() === "filter"}>
 +              <ProjectsFilter
 +                api={props.api}
-+                items={itemsWithOptimistic()}
++                items={data()?.value?.items ?? []}
 +                filterText={filterText()}
 +                selectedIndex={Math.min(selectedIndex(), Math.max(navigableItems().length - 1, 0))}
 +                selectedProjectRoot={selected()?.projectRoot}
@@ -17334,7 +17361,7 @@ index 0000000000000000000000000000000000000000..66059c5d3d0e211efa2bd92c2d0ca443
 +            <Match when={true}>
 +              <ProjectsBrowse
 +                api={props.api}
-+                items={itemsWithOptimistic()}
++                items={data()?.value?.items ?? []}
 +                selectedIndex={selectedIndex()}
 +                selectedProjectRoot={selected()?.projectRoot}
 +                focused={pane() === "list"}
@@ -26387,10 +26414,10 @@ index 0000000000000000000000000000000000000000..94ce1e5db5fa75c6fb8c4d896366d437
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..6f7fb805124fd702ee9ff6d950bf7e4bd844bfd3
+index 0000000000000000000000000000000000000000..8aa0a4e50bf7f0c4606b78519e529dbf49e5e906
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
-@@ -0,0 +1,460 @@
+@@ -0,0 +1,389 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
 +import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from "@opencode-ai/plugin/tui"
@@ -26710,77 +26737,6 @@ index 0000000000000000000000000000000000000000..6f7fb805124fd702ee9ff6d950bf7e4b
 +  expect(names).toHaveLength(2)
 +  expect(Bun.stringWidth(names[0]!.trim())).toBeLessThanOrEqual(37)
 +  expect(Bun.stringWidth(names[1]!.trim())).toBeLessThanOrEqual(38)
-+})
-+
-+// Use the real Navigator and its keymap, so the callback is checked at the mutation boundary.
-+async function navigator(method: "POST" | "DELETE", failure = false, leave = false) {
-+  const mutation = Promise.withResolvers<Response>()
-+  const events: string[] = []
-+  const control = { hide: () => {} }
-+  const summary = makeSummary({ ...project, open: method === "DELETE" })
-+  function Harness() {
-+    const renderer = useRenderer()
-+    const keymap = createDefaultOpenTuiKeymap(renderer)
-+    const [visible, setVisible] = createSignal(true)
-+    control.hide = () => setVisible(false)
-+    const local = {
-+      ...api,
-+      renderer,
-+      route: { current: { name: "projects" }, navigate() {} },
-+      request: async (path: string, init?: RequestInit) => {
-+        if (init?.method === method) {
-+          events.push(method)
-+          return mutation.promise
-+        }
-+        if (path.endsWith("/projects")) {
-+          if (events.includes(method)) {
-+            events.push("refetch")
-+            return new Response("failed", { status: 503 })
-+          }
-+          return Response.json({ items: [{ summary, projectRoot: summary.projectRoot }] })
-+        }
-+        if (path.includes("/tree?"))
-+          return Response.json({ nodes: [], truncated: false, projectRoot: summary.projectRoot, depth: 3 })
-+        if (path.includes("/journal/"))
-+          return Response.json({ entries: [], header: { displayName: summary.displayName } })
-+        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
-+      },
-+    } as unknown as TuiPluginApi
-+    return (
-+      <OpencodeKeymapProvider keymap={keymap}>
-+        <Show when={visible()}>
-+          <ProjectsLayout api={local} onProjectChange={() => events.push("invalidate")} />
-+        </Show>
-+      </OpencodeKeymapProvider>
-+    )
-+  }
-+  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
-+  cleanup.push(() => app.renderer.destroy())
-+  await settle(app)
-+  if (method === "DELETE") {
-+    app.mockInput.pressKey("c")
-+    await settle(app)
-+    app.mockInput.pressKey("y")
-+  }
-+  if (method === "POST") app.mockInput.pressEnter()
-+  await settle(app)
-+  expect(events).toContain(method)
-+  if (leave) control.hide()
-+  mutation.resolve(new Response(null, { status: failure ? 503 : 204 }))
-+  await settle(app)
-+  return events
-+}
-+
-+test.each(["POST", "DELETE"] as const)("Navigator %s invalidates before a failing list refetch", async (method) => {
-+  expect(await navigator(method)).toEqual([method, "invalidate", "refetch"])
-+})
-+
-+test.each(["POST", "DELETE"] as const)("Navigator %s failure does not invent selection", async (method) => {
-+  expect(await navigator(method, true)).toEqual([method])
-+})
-+
-+test("Navigator mutation completing after unmount still invalidates", async () => {
-+  expect(await navigator("POST", false, true)).toEqual(["POST", "invalidate", "refetch"])
 +})
 +
 +test("Navigator in a session fails closed without changing global project state", async () => {
@@ -30645,10 +30601,10 @@ index 0000000000000000000000000000000000000000..f5828cd8056d06f4ff96efbcaff06d40
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/session-project.test.ts i/packages/tui/test/feature-plugins/positronic/session-project.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..080a7e5451e12a764352f295190dfaadae771a29
+index 0000000000000000000000000000000000000000..10680b73c5c1401f72cee7f7832628192172436f
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/session-project.test.ts
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,83 @@
 +import { expect, test } from "bun:test"
 +import { readSessionProject, selectSessionProject, transitionSessionProject } from "../../../src/feature-plugins/positronic/session-project"
 +
@@ -30711,6 +30667,26 @@ index 0000000000000000000000000000000000000000..080a7e5451e12a764352f295190dfaad
 +  expect(result.receipt.revision).toBe(3)
 +  expect(calls).toHaveLength(2)
 +  expect(calls[1]).toStartWith("/experimental/positronic/sessions/ses/project/requests/")
++})
++
++test("transport uncertainty keeps the request identity for a later reconciliation", async () => {
++  const calls: { path: string; method?: string; body?: string }[] = []
++  let attempt = 0
++  const api = {
++    async request(path: string, init?: RequestInit) {
++      calls.push({ path, method: init?.method, body: String(init?.body ?? "") })
++      if (init?.method === "POST" && attempt++ === 0) throw new Error("connection lost")
++      if (init?.method === "POST") return Response.json({ receipt: { requestID: "same", revision: 3 }, state: { ...state, revision: 3 }, journal: { status: "not-configured" } })
++      return new Response(null, { status: 404 })
++    },
++  }
++  await expect(transitionSessionProject(api, { sessionID: "uncertain", expectedRevision: 2, selection: { kind: "global" } })).rejects.toThrow("placement-result-indeterminate")
++  await expect(transitionSessionProject(api, { sessionID: "uncertain", expectedRevision: 2, selection: { kind: "project", keyOrName: "other" } })).rejects.toThrow("placement-result-indeterminate")
++  const result = await transitionSessionProject(api, { sessionID: "uncertain", expectedRevision: 2, selection: { kind: "global" } })
++  const posts = calls.filter((call) => call.method === "POST")
++  expect(posts).toHaveLength(2)
++  expect(JSON.parse(posts[0].body ?? "").requestID).toBe(JSON.parse(posts[1].body ?? "").requestID)
++  expect(result.receipt.revision).toBe(3)
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/skills-actions.test.ts i/packages/tui/test/feature-plugins/positronic/skills-actions.test.ts
 new file mode 100644

@@ -2716,10 +2716,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..aae61d7666316d6333cadd6f5461865dc07d9ea5
+index 0000000000000000000000000000000000000000..1225037b4e249366277b2334e832ea1168dd5499
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1844 @@
+@@ -0,0 +1,1850 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -3181,14 +3181,20 @@ index 0000000000000000000000000000000000000000..aae61d7666316d6333cadd6f5461865d
 +      return { projects: yield* projects.opened() }
 +    })
 +
-+    const requirePlacementOperator = Effect.fn("PositronicHttpApi.requirePlacementOperator")(function* (payload?: unknown) {
++    const requirePlacementOperator = Effect.fn("PositronicHttpApi.requirePlacementOperator")(function* () {
 +      if (yield* ServerAuth.LocalOperator) return
 +      const request = yield* HttpServerRequest.HttpServerRequest
++      const contentLength = request.headers["content-length"]
++      if (contentLength !== undefined && (!/^\d+$/.test(contentLength) || Number(contentLength) > 1_000_000))
++        return yield* new HttpApiError.Forbidden({})
 +      const url = new URL(request.url, "https://placement.invalid")
++      const body = request.method === "GET" || request.method === "HEAD"
++        ? ""
++        : new TextDecoder().decode(yield* request.arrayBuffer.pipe(Effect.mapError(() => new HttpApiError.Forbidden({}))))
 +      if (PlacementAuthority.verify({
 +        method: request.method,
 +        path: url.pathname + url.search,
-+        body: payload === undefined ? "" : JSON.stringify(payload),
++        body,
 +        origin: request.headers.origin,
 +        value: request.headers["x-positronic-placement"],
 +      })) return
@@ -3239,7 +3245,7 @@ index 0000000000000000000000000000000000000000..aae61d7666316d6333cadd6f5461865d
 +      params: { sessionID: string }
 +      payload: { requestID: string; expectedRevision: number; selection: { kind: "global" } | { kind: "project"; keyOrName: string } }
 +    }) {
-+      yield* requirePlacementOperator(ctx.payload)
++      yield* requirePlacementOperator()
 +      const target = ctx.payload.selection.kind === "global"
 +        ? {
 +            selection: "global" as const,

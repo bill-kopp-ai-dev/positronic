@@ -1,5 +1,5 @@
 diff --git c/packages/opencode/src/cli/cmd/attach.ts i/packages/opencode/src/cli/cmd/attach.ts
-index 6f5aea6a1248dc5cf511365082800cdc07fd53d6..01daf294a8feeb8cd7e2ab7eaf0cefe57ca0853d 100644
+index 6f5aea6a1248dc5cf511365082800cdc07fd53d6..369cd8150f46ca23db36be13c78d88d082ba2781 100644
 --- c/packages/opencode/src/cli/cmd/attach.ts
 +++ i/packages/opencode/src/cli/cmd/attach.ts
 @@ -105,6 +105,7 @@ export const AttachCommand = cmd({
@@ -10,26 +10,19 @@ index 6f5aea6a1248dc5cf511365082800cdc07fd53d6..01daf294a8feeb8cd7e2ab7eaf0cefe5
      if (args.fork && !args.continue && !args.session) {
        UI.error("--fork requires --continue or --session")
        process.exitCode = 1
-@@ -112,6 +113,18 @@ export const AttachCommand = cmd({
+@@ -112,6 +113,11 @@ export const AttachCommand = cmd({
      }
  
      const headers = ServerAuth.headers({ password: args.password, username: args.username })
 +    const placement = await placementFetch({
 +      url: args.url,
 +      privateKeyFile: process.env.POSITRONIC_PLACEMENT_PRIVATE_KEY_FILE,
-+      fetch: headers
-+        ? ((input, init) => {
-+            const request = new Request(input, init)
-+            const merged = new Headers(headers)
-+            request.headers.forEach((value, key) => merged.set(key, value))
-+            return fetch(new Request(request, { headers: merged }))
-+          }) as typeof fetch
-+        : undefined,
++      headers,
 +    })
      const config = await TuiConfig.get()
  
      try {
-@@ -129,6 +142,7 @@ export const AttachCommand = cmd({
+@@ -129,6 +135,7 @@ export const AttachCommand = cmd({
  
      const { Effect } = await import("effect")
      const { run } = await import("../tui/layer")
@@ -37,7 +30,7 @@ index 6f5aea6a1248dc5cf511365082800cdc07fd53d6..01daf294a8feeb8cd7e2ab7eaf0cefe5
      const { createLegacyTuiPluginHost } = await import("@/plugin/tui/runtime")
      await Effect.runPromise(
        run({
-@@ -142,6 +156,15 @@ export const AttachCommand = cmd({
+@@ -142,6 +149,15 @@ export const AttachCommand = cmd({
          },
          directory,
          headers,
