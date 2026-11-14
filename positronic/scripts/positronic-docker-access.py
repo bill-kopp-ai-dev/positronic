@@ -46,6 +46,39 @@ def private_file(value):
     return path, info
 
 
+def placement_files(directory):
+    placement = private_directory(directory)
+    files = {name: placement / name for name in ('placement-private.pem', 'placement-public.pem', 'tls-ca.pem', 'tls-server.pem', 'tls-server-key.pem')}
+    infos = {name: private_file(path)[1] for name, path in files.items()}
+    if infos['placement-private.pem'].st_nlink != 1 or infos['placement-public.pem'].st_nlink != 1:
+        raise ValueError('Placement keys must not have hard links')
+    public = subprocess.run(['/usr/bin/openssl', 'pkey', '-pubout', '-in', str(files['placement-private.pem'])], check=True, capture_output=True).stdout
+    expected = files['placement-public.pem'].read_bytes()
+    normalized = subprocess.run(['/usr/bin/openssl', 'pkey', '-pubin', '-pubout'], input=expected, check=True, capture_output=True).stdout
+    if public != normalized:
+        raise ValueError('Placement key pair does not match')
+    cert = subprocess.run(['/usr/bin/openssl', 'x509', '-in', str(files['tls-server.pem']), '-noout', '-checkend', '0', '-ext', 'subjectAltName'], check=True, capture_output=True, text=True).stdout
+    if 'DNS:agent-server' not in cert:
+        raise ValueError('TLS server certificate must contain SAN agent-server')
+    cert_public = subprocess.run(['/usr/bin/openssl', 'x509', '-in', str(files['tls-server.pem']), '-pubkey', '-noout'], check=True, capture_output=True).stdout
+    key_public = subprocess.run(['/usr/bin/openssl', 'pkey', '-in', str(files['tls-server-key.pem']), '-pubout'], check=True, capture_output=True).stdout
+    if cert_public != key_public:
+        raise ValueError('TLS server certificate and key do not match')
+    return placement, files, infos
+
+
+def assert_no_broad_mount(service, placement):
+    for volume in service.get('volumes', []):
+        if not isinstance(volume, dict) or volume.get('type', 'bind') != 'bind' or not volume.get('source'):
+            continue
+        source = Path(volume['source'])
+        try:
+            placement.relative_to(source.resolve())
+        except ValueError:
+            continue
+        raise ValueError('Placement directory is covered by a broad service mount')
+
+
 def socket_info(path):
     info = path.stat()
     if not stat.S_ISSOCK(info.st_mode):
@@ -135,9 +168,8 @@ def main():
             stack['x-positronic-deployment-authority'] = {'source': str(key), 'device': key_info.st_dev,
                                                            'inode': key_info.st_ino}
         if args.placement_directory:
-            placement = private_directory(args.placement_directory)
-            files = {name: placement / name for name in ('placement-private.pem', 'placement-public.pem', 'tls-ca.pem', 'tls-server.pem', 'tls-server-key.pem')}
-            for path in files.values(): private_file(path)
+            placement, files, file_infos = placement_files(args.placement_directory)
+            assert_no_broad_mount(service, placement)
             targets = {
                 'placement-public.pem': '/run/positronic-placement/public.pem',
                 'tls-server.pem': '/run/positronic-placement/server.pem',
@@ -175,8 +207,13 @@ def main():
                 {'type': 'bind', 'source': str(files['tls-server.pem']), 'target': targets['tls-server.pem'], 'read_only': True, 'bind': {'create_host_path': False}},
             ])
             stack['services']['tui'] = tui
+            assert_no_broad_mount(tui, placement)
             assert_tui_boundary(tui)
-            stack['x-positronic-placement-channel'] = {'directory': str(placement), 'device': placement.stat().st_dev, 'inode': placement.stat().st_ino}
+            stack['x-positronic-placement-channel'] = {
+                'directory': str(placement), 'device': placement.stat().st_dev, 'inode': placement.stat().st_ino,
+                'files': {name: {'device': info.st_dev, 'inode': info.st_ino} for name, info in file_infos.items()},
+                'server_cert_sha256': cert_pin,
+            }
         if args.output.resolve() == args.compose.resolve():
             raise ValueError('Output must differ from the source deployment')
         stack['x-positronic-docker-socket'] = {'device': info.st_dev, 'inode': info.st_ino}
@@ -221,6 +258,20 @@ def main():
             raise ValueError('Deployment authority binding changed; render again')
     elif 'x-positronic-deployment-authority' in stack:
         raise ValueError('Authority key parameter required to launch this rendered deployment')
+    placement_identity = stack.get('x-positronic-placement-channel')
+    if args.placement_directory:
+        placement, files, file_infos = placement_files(args.placement_directory)
+        if not placement_identity or placement_identity.get('directory') != str(placement) or placement_identity.get('device') != placement.stat().st_dev or placement_identity.get('inode') != placement.stat().st_ino:
+            raise ValueError('Placement directory changed; render again')
+        expected_files = placement_identity.get('files', {})
+        if any(expected_files.get(name) != {'device': info.st_dev, 'inode': info.st_ino} for name, info in file_infos.items()):
+            raise ValueError('Placement material changed; render again')
+        cert_der = subprocess.run(['/usr/bin/openssl', 'x509', '-in', str(files['tls-server.pem']), '-outform', 'DER'], check=True, capture_output=True).stdout
+        if placement_identity.get('server_cert_sha256') != hashlib.sha256(cert_der).hexdigest():
+            raise ValueError('Placement certificate changed; render again')
+        assert_no_broad_mount(service, placement)
+    elif placement_identity:
+        raise ValueError('Placement parameters required to launch this rendered deployment')
     if args.action == 'unit':
         command = [sys.executable, str(Path(__file__).resolve()), '--compose', str(args.compose.resolve()), '--temp', str(temp),
                    '--output', str(args.output.resolve()), '--socket', str(socket), '--service', args.service, 'run']

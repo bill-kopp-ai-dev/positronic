@@ -23,8 +23,9 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     key.chmod(0o600)
     placement = root / "placement"
     placement.mkdir(mode=0o700)
+    subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(placement / "placement-private.pem")], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "pkey", "-in", str(placement / "placement-private.pem"), "-pubout", "-out", str(placement / "placement-public.pem")], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for name in ("placement-private.pem", "placement-public.pem"):
-        (placement / name).write_text("fixture\n")
         (placement / name).chmod(0o600)
     subprocess.run(["openssl", "req", "-x509", "-new", "-nodes", "-subj", "/CN=placement-ca", "-days", "1", "-keyout", str(placement / "ca-key.pem"), "-out", str(placement / "tls-ca.pem")], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run(["openssl", "req", "-new", "-nodes", "-subj", "/CN=agent-server", "-addext", "subjectAltName=DNS:agent-server", "-keyout", str(placement / "tls-server-key.pem"), "-out", str(placement / "server.csr")], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -72,6 +73,12 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     assert "/run/positronic-placement/server-key.pem" not in tui_targets
     unit = subprocess.run([*command, "unit"], check=True, text=True, capture_output=True, env=environment).stdout
     assert "positronic-docker-access.py" in unit and "run" in unit
+    replacement = placement / "tls-server.replacement.pem"
+    replacement.write_bytes((placement / "tls-server.pem").read_bytes())
+    replacement.chmod(0o600)
+    os.replace(replacement, placement / "tls-server.pem")
+    changed = subprocess.run([*command, "unit"], env=environment, capture_output=True, text=True)
+    assert changed.returncode != 0 and "Placement material changed" in changed.stderr
     key.chmod(0o644)
     denied = subprocess.run([*command, "render"], env=environment, capture_output=True, text=True)
     assert denied.returncode != 0 and "private owner-controlled" in denied.stderr
