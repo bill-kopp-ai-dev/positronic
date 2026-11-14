@@ -61,3 +61,23 @@ test("session placement reconciles a lost server response through its receipt", 
   expect(calls).toHaveLength(2)
   expect(calls[1]).toStartWith("/experimental/positronic/sessions/ses/project/requests/")
 })
+
+test("transport uncertainty keeps the request identity for a later reconciliation", async () => {
+  const calls: { path: string; method?: string; body?: string }[] = []
+  let attempt = 0
+  const api = {
+    async request(path: string, init?: RequestInit) {
+      calls.push({ path, method: init?.method, body: String(init?.body ?? "") })
+      if (init?.method === "POST" && attempt++ === 0) throw new Error("connection lost")
+      if (init?.method === "POST") return Response.json({ receipt: { requestID: "same", revision: 3 }, state: { ...state, revision: 3 }, journal: { status: "not-configured" } })
+      return new Response(null, { status: 404 })
+    },
+  }
+  await expect(transitionSessionProject(api, { sessionID: "uncertain", expectedRevision: 2, selection: { kind: "global" } })).rejects.toThrow("placement-result-indeterminate")
+  await expect(transitionSessionProject(api, { sessionID: "uncertain", expectedRevision: 2, selection: { kind: "project", keyOrName: "other" } })).rejects.toThrow("placement-result-indeterminate")
+  const result = await transitionSessionProject(api, { sessionID: "uncertain", expectedRevision: 2, selection: { kind: "global" } })
+  const posts = calls.filter((call) => call.method === "POST")
+  expect(posts).toHaveLength(2)
+  expect(JSON.parse(posts[0].body ?? "").requestID).toBe(JSON.parse(posts[1].body ?? "").requestID)
+  expect(result.receipt.revision).toBe(3)
+})

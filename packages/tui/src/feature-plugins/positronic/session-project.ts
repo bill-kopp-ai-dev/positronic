@@ -16,6 +16,10 @@ export type SessionProjectResult = {
   journal: { status: "recorded"; noteID: string } | { status: "not-configured" | "journal-failure-after-open" }
 }
 
+type TransitionInput = { sessionID: string; expectedRevision: number; selection: { kind: "global" } | { kind: "project"; keyOrName: string } }
+type PendingTransition = { requestID: string; input: TransitionInput; promise?: Promise<SessionProjectResult>; indeterminate?: boolean }
+const pendingTransitions = new Map<string, PendingTransition>()
+
 export function sessionProjectPath(sessionID: string) {
   return `/experimental/positronic/sessions/${encodeURIComponent(sessionID)}/project`
 }
@@ -54,31 +58,61 @@ export async function selectSessionProject(api: Pick<TuiPluginApi, "request">, s
 
 export async function transitionSessionProject(
   api: Pick<TuiPluginApi, "request">,
-  input: { sessionID: string; expectedRevision: number; selection: { kind: "global" } | { kind: "project"; keyOrName: string } },
+  input: TransitionInput,
 ) {
-  const requestID = crypto.randomUUID()
-  const response = await api.request(sessionProjectPath(input.sessionID), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ requestID, expectedRevision: input.expectedRevision, selection: input.selection }),
+  const key = JSON.stringify([input.sessionID, input.expectedRevision, input.selection])
+  const existing = pendingTransitions.get(key)
+  if (existing?.promise) return existing.promise
+  const unresolved = [...pendingTransitions.values()].find((value) => value.input.sessionID === input.sessionID && value.indeterminate)
+  if (unresolved && unresolved.requestID !== existing?.requestID)
+    throw new SessionProjectError(0, "placement-result-indeterminate", unresolved.requestID)
+  const operation = existing ?? { requestID: crypto.randomUUID(), input }
+  const promise = resolveTransition(api, operation).finally(() => {
+    if (pendingTransitions.get(key)?.requestID !== operation.requestID) return
+    operation.promise = undefined
+    if (!operation.indeterminate) pendingTransitions.delete(key)
   })
-  if (response.ok) return (await response.json()) as SessionProjectResult
-  // A transport can lose the POST response after its commit. The receipt is
-  // authoritative before presenting a definitive failure to the operator.
-  if (response.status >= 500) {
-    const receipt = await api.request(`${sessionProjectPath(input.sessionID)}/requests/${encodeURIComponent(requestID)}`)
-    if (receipt.ok) return (await receipt.json()) as SessionProjectResult
+  operation.promise = promise
+  pendingTransitions.set(key, operation)
+  return promise
+}
+
+async function resolveTransition(api: Pick<TuiPluginApi, "request">, operation: PendingTransition) {
+  const body = JSON.stringify({ requestID: operation.requestID, expectedRevision: operation.input.expectedRevision, selection: operation.input.selection })
+  let response: Response
+  try {
+    response = await api.request(sessionProjectPath(operation.input.sessionID), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    })
+  } catch (cause) {
+    return reconcileTransition(api, operation, cause)
   }
+  if (response.ok) return (await response.json()) as SessionProjectResult
+  if (response.status >= 500) return reconcileTransition(api, operation, new SessionProjectError(response.status, response.statusText))
   throw new SessionProjectError(response.status, response.statusText)
 }
 
+async function reconcileTransition(api: Pick<TuiPluginApi, "request">, operation: PendingTransition, cause: unknown) {
+  try {
+    const receipt = await api.request(`${sessionProjectPath(operation.input.sessionID)}/requests/${encodeURIComponent(operation.requestID)}`)
+    if (receipt.ok) return (await receipt.json()) as SessionProjectResult
+  } catch {
+    // Keep the operation identity so a later retry can reconcile it again.
+  }
+  operation.indeterminate = true
+  throw new SessionProjectError(0, "placement-result-indeterminate", operation.requestID, cause)
+}
+
 export class SessionProjectError extends Error {
-  constructor(readonly status: number, statusText: string) {
+  constructor(readonly status: number, statusText: string, readonly requestID?: string, readonly originalCause?: unknown) {
     super(sessionProjectErrorMessage(status, statusText))
   }
 }
 
 export function sessionProjectErrorMessage(status: number, statusText: string) {
+  if (status === 0 && statusText === "placement-result-indeterminate") return "placement-result-indeterminate: reconcile and retry"
   if (status === 409) return "session-busy-or-conflict: refresh and retry"
   if (status === 404) return "project-or-session-unavailable"
   if (status === 401 || status === 403) return "operator-required"
