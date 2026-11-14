@@ -18,3 +18,11 @@ export function parseProjectOpen(input: string): { identifier?: string; error?: 
   if (/^[^\s"'<>][^\s"<>]*$/.test(argument) && !argument.endsWith("'")) return { identifier: argument }
   return { error: "informe exatamente um identificador; use aspas para caminhos com espaços" }
 }
+
+export function parseProjectClose(input: string): { error?: string } | undefined {
+  const trimmed = input.trim()
+  if (!trimmed.startsWith("/project-close")) return undefined
+  if (trimmed === "/project-close") return {}
+  if (/^\/project-close\s/.test(trimmed)) return { error: "project-close não aceita argumentos" }
+  return undefined
+}

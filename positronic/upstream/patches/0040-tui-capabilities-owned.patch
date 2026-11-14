@@ -1,9 +1,9 @@
 diff --git c/packages/tui/src/component/prompt/commands.ts i/packages/tui/src/component/prompt/commands.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..82d5fa57d08b7f039ac784828293e04f90ee868c
+index 0000000000000000000000000000000000000000..e94a09090d8ec4f8a71e57d7d7ca54ad82f7df41
 --- /dev/null
 +++ i/packages/tui/src/component/prompt/commands.ts
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,28 @@
 +export function parseSlashCommandInput(firstLine: string, restOfInput: string): [string, string] {
 +  const [command, ...firstLineArgs] = firstLine.trimEnd().split(/\s+/)
 +  return [command!, [firstLineArgs.join(" "), restOfInput.trim()].filter(Boolean).join("\n")]
@@ -23,6 +23,14 @@ index 0000000000000000000000000000000000000000..82d5fa57d08b7f039ac784828293e04f
 +  if (unclosed) return { identifier: unclosed[1] }
 +  if (/^[^\s"'<>][^\s"<>]*$/.test(argument) && !argument.endsWith("'")) return { identifier: argument }
 +  return { error: "informe exatamente um identificador; use aspas para caminhos com espaços" }
++}
++
++export function parseProjectClose(input: string): { error?: string } | undefined {
++  const trimmed = input.trim()
++  if (!trimmed.startsWith("/project-close")) return undefined
++  if (trimmed === "/project-close") return {}
++  if (/^\/project-close\s/.test(trimmed)) return { error: "project-close não aceita argumentos" }
++  return undefined
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts i/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts
 new file mode 100644
@@ -8968,10 +8976,10 @@ index 0000000000000000000000000000000000000000..6a42720d8019d8394cb70505fec27b6e
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..36c4272d7825c8841e3438bc15e5c2df2b0886d1
+index 0000000000000000000000000000000000000000..96ac165b2afc839c302f4ada61b6b213a5f8cd83
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,37 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createComponent } from "solid-js"
 +import { ProjectHome } from "./home"
@@ -8984,6 +8992,10 @@ index 0000000000000000000000000000000000000000..36c4272d7825c8841e3438bc15e5c2df
 +    request: (path, init) => api.request(path, init),
 +    signal: api.lifecycle.signal,
 +    route: () => api.route.current.name,
++    sessionID: () => {
++      const params: Record<string, unknown> | undefined = "params" in api.route.current ? api.route.current.params : undefined
++      return typeof params?.sessionID === "string" ? params.sessionID : undefined
++    },
 +    report: (code) => console.error(`[positronic.project-indicator] ${code}`),
 +  })
 +  api.lifecycle.onDispose(indicator.dispose)
@@ -9067,14 +9079,15 @@ index 0000000000000000000000000000000000000000..61ecdeb8d68105743cc45294f19ffd59
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666a3ee33b4
+index 0000000000000000000000000000000000000000..8bb18e77c47f6f3c50a626084b74d81446ae672b
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
-@@ -0,0 +1,165 @@
+@@ -0,0 +1,197 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Option, Schema } from "effect"
 +import { createEffect, createRoot, createSignal, onCleanup } from "solid-js"
 +import { EMPTY_PROJECT_STATS, type ProjectSummary } from "../projects/types"
++import type { SessionProjectState } from "../session-project"
 +
 +// Decode the wire boundary locally without importing the registry's filesystem services.
 +const Summary = Schema.Struct({
@@ -9105,7 +9118,7 @@ index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666
 +  active?: ProjectSummary
 +  confirmed: boolean
 +  loading: boolean
-+  error?: "http" | "payload" | "network" | "timeout"
++  error?: "http" | "payload" | "network" | "timeout" | "unavailable"
 +}
 +
 +/** Local scheduling seams keep tests independent of the process clock and network. */
@@ -9129,6 +9142,7 @@ index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666
 +  request: TuiPluginApi["request"]
 +  signal: AbortSignal
 +  route?: () => string
++  sessionID?: () => string | undefined
 +  schedule?: IndicatorSchedule
 +  report?: (code: NonNullable<IndicatorState["error"]>) => void
 +}) {
@@ -9140,13 +9154,14 @@ index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666
 +      revision: 0,
 +      queued: false,
 +      controller: undefined as AbortController | undefined,
-+      previousRoute: input.route?.(),
++      previousRoute: [input.route?.(), input.sessionID?.()].join(":"),
 +      reported: undefined as IndicatorState["error"],
 +    }
 +
 +    function load() {
 +      if (runtime.disposed || runtime.controller) return
 +      const revision = runtime.revision
++      const sessionID = input.sessionID?.()
 +      const controller = new AbortController()
 +      runtime.controller = controller
 +      setState((value) => ({ ...value, loading: true }))
@@ -9164,7 +9179,12 @@ index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666
 +      const request = Promise.resolve()
 +        .then(() => {
 +          if (controller.signal.aborted) throw new Error("disposed")
-+          return input.request("/experimental/positronic/projects/opened", { signal: controller.signal })
++          return input.request(
++            sessionID
++              ? `/experimental/positronic/sessions/${encodeURIComponent(sessionID)}/project`
++              : "/experimental/positronic/projects/opened",
++            { signal: controller.signal },
++          )
 +        })
 +        .then(async (response) => {
 +          if (controller.signal.aborted) throw new Error("disposed")
@@ -9172,6 +9192,30 @@ index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666
 +          const payload = await response.json().catch(() => {
 +            throw new Error("payload")
 +          })
++          if (sessionID) {
++            const placement = payload as SessionProjectState
++            if (
++              (placement.selection !== "global" && placement.selection !== "project") ||
++              typeof placement.revision !== "number" ||
++              typeof placement.directory !== "string" ||
++              (placement.availability !== "available" && placement.availability !== "unavailable")
++            )
++              throw new Error("payload")
++            if (placement.selection === "global") return undefined
++            if (!placement.projectKey) throw new Error("payload")
++            if (placement.availability === "unavailable") throw new Error("unavailable")
++            return {
++              name: placement.projectKey,
++              displayName: placement.projectKey,
++              projectKey: placement.projectKey,
++              projectRoot: placement.directory,
++              createdAt: 0,
++              trust: "default" as const,
++              open: true,
++              git: false,
++              stats: { ...EMPTY_PROJECT_STATS },
++            }
++          }
 +          const decoded = decode(payload)
 +          if (Option.isNone(decoded) || decoded.value.projects.length > 1) throw new Error("payload")
 +          const project = decoded.value.projects[0]
@@ -9180,7 +9224,7 @@ index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666
 +      void Promise.race([request, deadline.promise])
 +        .then(
 +          (active) => {
-+            if (runtime.disposed || revision !== runtime.revision) return
++            if (runtime.disposed || revision !== runtime.revision || sessionID !== input.sessionID?.()) return
 +            runtime.reported = undefined
 +            setState({ active, confirmed: true, loading: false })
 +          },
@@ -9188,7 +9232,7 @@ index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666
 +            if (runtime.disposed || revision !== runtime.revision) return
 +            const error =
 +              cause instanceof Error &&
-+              (cause.message === "http" || cause.message === "payload" || cause.message === "timeout")
++              (cause.message === "http" || cause.message === "payload" || cause.message === "timeout" || cause.message === "unavailable")
 +                ? cause.message
 +                : "network"
 +            setState((value) => ({ ...value, loading: false, error }))
@@ -9227,8 +9271,8 @@ index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666
 +    })
 +    input.signal.addEventListener("abort", dispose, { once: true })
 +    createEffect(() => {
-+      const current = input.route?.()
-+      if (runtime.previousRoute === "projects" && current !== "projects") refresh()
++      const current = [input.route?.(), input.sessionID?.()].join(":")
++      if (runtime.previousRoute !== current) refresh()
 +      runtime.previousRoute = current
 +    })
 +    if (input.signal.aborted) dispose()
@@ -10884,10 +10928,10 @@ index 0000000000000000000000000000000000000000..c72d5b75b120a60a4463356f1132f693
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/layout.tsx i/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..55cb1f2571c0ad5cfcce499a4d8c5a5030c7c0b5
+index 0000000000000000000000000000000000000000..235d45ca33ef4d87e242644bb4dff180c79014a2
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
-@@ -0,0 +1,1217 @@
+@@ -0,0 +1,1240 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -10911,6 +10955,7 @@ index 0000000000000000000000000000000000000000..55cb1f2571c0ad5cfcce499a4d8c5a50
 +  type EditStatus,
 +} from "./edit"
 +import { actionFor, describeAction } from "./trust"
++import { readSessionProject, transitionSessionProject } from "../session-project"
 +import type {
 +  FileResponse,
 +  JournalResponse,
@@ -11124,6 +11169,10 @@ index 0000000000000000000000000000000000000000..55cb1f2571c0ad5cfcce499a4d8c5a50
 +    return mode()
 +  })
 +  const createdAt = createMemo(() => selectedSummary()?.createdAt ?? 0)
++  const sessionID = () => {
++    const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
++    return typeof params?.sessionID === "string" ? params.sessionID : undefined
++  }
 +
 +  function setSelected(name: string) {
 +    const items = navigableItems()
@@ -11151,7 +11200,7 @@ index 0000000000000000000000000000000000000000..55cb1f2571c0ad5cfcce499a4d8c5a50
 +        await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/open`, {
 +          method: "POST",
 +        })
-+        props.onProjectChange?.()
++        if (!sessionID()) props.onProjectChange?.()
 +      } catch (error) {
 +        const restored = new Map(optimisticOpenStates())
 +        restored.delete(key)
@@ -11178,6 +11227,24 @@ index 0000000000000000000000000000000000000000..55cb1f2571c0ad5cfcce499a4d8c5a50
 +      // don't mask future divergence.
 +      setOptimisticOpenStates(new Map())
 +    }
++    const currentSessionID = sessionID()
++    if (currentSessionID && item.summary) {
++      try {
++        const placement = await readSessionProject(props.api, currentSessionID)
++        await transitionSessionProject(props.api, {
++          sessionID: currentSessionID,
++          expectedRevision: placement.revision,
++          selection: { kind: "project", keyOrName: item.summary.projectKey },
++        })
++      } catch (error) {
++        batch(() => {
++          setPending(false)
++          setActionError(`unable to select session project: ${stringify(error)}`)
++        })
++        return
++      }
++    }
++    if (currentSessionID || item.summary?.open) props.onProjectChange?.()
 +    batch(() => {
 +      setSelected(key)
 +      setPending(false)
@@ -14310,6 +14377,73 @@ index 0000000000000000000000000000000000000000..6a4ea2e442249f8b3f869d815a917a99
 +  events?: { at: number; status: string; attempt: number; detail?: string; reasonCode?: string }[]
 +}
 +export type Mode = "browse" | "dialog" | "edit" | "help" | "confirm-delete" | "grants-view"
+diff --git c/packages/tui/src/feature-plugins/positronic/session-project.ts i/packages/tui/src/feature-plugins/positronic/session-project.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7dfdd59d7e0ce6f2c2356ca71981ed4e32d9ac8d
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/session-project.ts
+@@ -0,0 +1,61 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++
++export type SessionProjectState = {
++  selection: "global" | "project"
++  projectKey?: string
++  revision: number
++  projectID: string
++  directory: string
++  subpath?: string
++  availability: "available" | "unavailable"
++}
++
++export type SessionProjectResult = {
++  receipt: { requestID: string; revision: number }
++  state: SessionProjectState
++  journal: { status: "recorded"; noteID: string } | { status: "not-configured" | "journal-failure-after-open" }
++}
++
++export function sessionProjectPath(sessionID: string) {
++  return `/experimental/positronic/sessions/${encodeURIComponent(sessionID)}/project`
++}
++
++export async function readSessionProject(api: Pick<TuiPluginApi, "request">, sessionID: string, signal?: AbortSignal) {
++  const response = await api.request(sessionProjectPath(sessionID), { signal })
++  if (!response.ok) throw new SessionProjectError(response.status, response.statusText)
++  return (await response.json()) as SessionProjectState
++}
++
++export async function transitionSessionProject(
++  api: Pick<TuiPluginApi, "request">,
++  input: { sessionID: string; expectedRevision: number; selection: { kind: "global" } | { kind: "project"; keyOrName: string } },
++) {
++  const requestID = crypto.randomUUID()
++  const response = await api.request(sessionProjectPath(input.sessionID), {
++    method: "POST",
++    headers: { "content-type": "application/json" },
++    body: JSON.stringify({ requestID, expectedRevision: input.expectedRevision, selection: input.selection }),
++  })
++  if (response.ok) return (await response.json()) as SessionProjectResult
++  // A transport can lose the POST response after its commit. The receipt is
++  // authoritative before presenting a definitive failure to the operator.
++  if (response.status >= 500) {
++    const receipt = await api.request(`${sessionProjectPath(input.sessionID)}/requests/${encodeURIComponent(requestID)}`)
++    if (receipt.ok) return (await receipt.json()) as SessionProjectResult
++  }
++  throw new SessionProjectError(response.status, response.statusText)
++}
++
++export class SessionProjectError extends Error {
++  constructor(readonly status: number, statusText: string) {
++    super(sessionProjectErrorMessage(status, statusText))
++  }
++}
++
++export function sessionProjectErrorMessage(status: number, statusText: string) {
++  if (status === 409) return "session-busy-or-conflict: refresh and retry"
++  if (status === 404) return "project-or-session-unavailable"
++  if (status === 401 || status === 403) return "operator-required"
++  if (status >= 500) return "placement-persistence-unavailable"
++  return `${status} ${statusText}`
++}
 diff --git c/packages/tui/src/feature-plugins/positronic/skills/actions.ts i/packages/tui/src/feature-plugins/positronic/skills/actions.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4f9cfee3812dccadb0cb168a060f2681248a949b
@@ -17410,12 +17544,12 @@ index 0000000000000000000000000000000000000000..5e1a61275a785d55f72a162c7125c557
 +})
 diff --git c/packages/tui/test/component/prompt/commands.test.ts i/packages/tui/test/component/prompt/commands.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c986a11c8e4c6ee5147a1b8125d3584b3b4a0943
+index 0000000000000000000000000000000000000000..1988b62f537ca73bf787bf8f7cb750575960b86c
 --- /dev/null
 +++ i/packages/tui/test/component/prompt/commands.test.ts
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,36 @@
 +import { expect, test } from "bun:test"
-+import { parseProjectOpen, parseSlashCommandInput } from "../../../src/component/prompt/commands"
++import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "../../../src/component/prompt/commands"
 +
 +test("project-open accepts spacing and quoted identifiers without accepting extra arguments", () => {
 +  for (const input of ['/project-open cevap-unesp', '/project-open "cevap-unesp"', '/project-open  "cevap-unesp', '/project-open   cevap-unesp  ']) {
@@ -17435,6 +17569,13 @@ index 0000000000000000000000000000000000000000..c986a11c8e4c6ee5147a1b8125d3584b
 +test("parseSlashCommandInput omits involuntary whitespace arguments", () => {
 +  expect(parseSlashCommandInput("/projects-list   ", "  \n")).toEqual(["/projects-list", ""])
 +  expect(parseSlashCommandInput("/projects-list", "")).toEqual(["/projects-list", ""])
++})
++
++test("project-close accepts no target and rejects an accidental target", () => {
++  expect(parseProjectClose("/project-close")).toEqual({})
++  expect(parseProjectClose("/project-close   ")).toEqual({})
++  expect(parseProjectClose("/project-close alpha")?.error).toBeDefined()
++  expect(parseProjectClose("/other-command")).toBeUndefined()
 +})
 +
 +test("parseSlashCommandInput preserves explicit arguments and multiline content", () => {
@@ -25909,10 +26050,10 @@ index 0000000000000000000000000000000000000000..9033e7bc7334722f665e78d11cf5638e
 +}
 diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts i/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ec97d44d48d67113b080e211859624a51676aa28
+index 0000000000000000000000000000000000000000..94ce1e5db5fa75c6fb8c4d896366d437e71b7b7f
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
-@@ -0,0 +1,242 @@
+@@ -0,0 +1,262 @@
 +import { afterEach, describe, expect, test } from "bun:test"
 +import { createSignal } from "solid-js"
 +import {
@@ -25953,6 +26094,7 @@ index 0000000000000000000000000000000000000000..ec97d44d48d67113b080e211859624a5
 +  const errors: IndicatorState["error"][] = []
 +  const lifecycle = new AbortController()
 +  const [route, setRoute] = createSignal("home")
++  const [sessionID, setSessionID] = createSignal<string>()
 +  const store = createProjectIndicator({
 +    request: (path, init) => {
 +      const result = Promise.withResolvers<Response>()
@@ -25961,6 +26103,7 @@ index 0000000000000000000000000000000000000000..ec97d44d48d67113b080e211859624a5
 +    },
 +    signal: lifecycle.signal,
 +    route,
++    sessionID,
 +    schedule: clock,
 +    report: (error) => errors.push(error),
 +  })
@@ -25971,6 +26114,7 @@ index 0000000000000000000000000000000000000000..ec97d44d48d67113b080e211859624a5
 +    errors,
 +    lifecycle,
 +    setRoute,
++    setSessionID,
 +    jobs,
 +    respond(value: unknown, status = 200) {
 +      calls.at(-1)!.result.resolve(Response.json(value, { status }))
@@ -26010,6 +26154,23 @@ index 0000000000000000000000000000000000000000..ec97d44d48d67113b080e211859624a5
 +})
 +
 +describe("project indicator store", () => {
++  test("reads the effective session placement and discards a prior session response", async () => {
++    const view = setup()
++    await flush()
++    view.respond({ projects: [] })
++    await flush()
++    view.setSessionID("session-a")
++    await flush()
++    expect(view.calls.at(-1)?.path).toBe("/experimental/positronic/sessions/session-a/project")
++    view.setSessionID("session-b")
++    view.respond({ selection: "project", projectKey: "alpha", revision: 1, directory: "/projects/alpha", availability: "available" })
++    await flush()
++    expect(view.calls.at(-1)?.path).toBe("/experimental/positronic/sessions/session-b/project")
++    view.respond({ selection: "global", revision: 2, directory: "/projects", availability: "available" })
++    await flush()
++    expect(view.state()).toEqual({ active: undefined, confirmed: true, loading: false })
++  })
++
 +  test("loads the opened project, confirms empty and recovers from stale errors", async () => {
 +    const view = setup()
 +    expect(view.state()).toEqual({ confirmed: false, loading: true })
@@ -30342,6 +30503,63 @@ index 0000000000000000000000000000000000000000..f5828cd8056d06f4ff96efbcaff06d40
 +  } finally {
 +    app.renderer.destroy()
 +  }
++})
+diff --git c/packages/tui/test/feature-plugins/positronic/session-project.test.ts i/packages/tui/test/feature-plugins/positronic/session-project.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c9c5c8a741743ce05215ec47a9d40a5975d0ad4f
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/session-project.test.ts
+@@ -0,0 +1,51 @@
++import { expect, test } from "bun:test"
++import { readSessionProject, transitionSessionProject } from "../../../src/feature-plugins/positronic/session-project"
++
++const state = {
++  selection: "project" as const,
++  projectKey: "alpha",
++  revision: 2,
++  projectID: "proj_alpha",
++  directory: "/projects/alpha",
++  availability: "available" as const,
++}
++
++test("session placement reads and sends an authenticated revisioned transition", async () => {
++  const calls: { path: string; init?: RequestInit }[] = []
++  const api = {
++    async request(path: string, init?: RequestInit) {
++      calls.push({ path, init })
++      if (!init?.method) return Response.json(state)
++      return Response.json({ receipt: { requestID: "r", revision: 3 }, state: { ...state, revision: 3 }, journal: { status: "not-configured" } })
++    },
++  }
++  expect(await readSessionProject(api, "ses alpha")).toEqual(state)
++  const result = await transitionSessionProject(api, {
++    sessionID: "ses alpha",
++    expectedRevision: state.revision,
++    selection: { kind: "project", keyOrName: "alpha" },
++  })
++  expect(result.state.revision).toBe(3)
++  expect(calls[0]?.path).toBe("/experimental/positronic/sessions/ses%20alpha/project")
++  expect(calls[1]?.init?.method).toBe("POST")
++  expect(JSON.parse(String(calls[1]?.init?.body))).toMatchObject({ expectedRevision: 2, selection: { kind: "project", keyOrName: "alpha" } })
++})
++
++test("session placement reconciles a lost server response through its receipt", async () => {
++  const calls: string[] = []
++  const api = {
++    async request(path: string, init?: RequestInit) {
++      calls.push(path)
++      if (init?.method === "POST") return new Response("unavailable", { status: 503 })
++      return Response.json({ receipt: { requestID: "r", revision: 3 }, state: { ...state, revision: 3 }, journal: { status: "recorded", noteID: "note" } })
++    },
++  }
++  const result = await transitionSessionProject(api, {
++    sessionID: "ses",
++    expectedRevision: 2,
++    selection: { kind: "global" },
++  })
++  expect(result.receipt.revision).toBe(3)
++  expect(calls).toHaveLength(2)
++  expect(calls[1]).toStartWith("/experimental/positronic/sessions/ses/project/requests/")
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/skills-actions.test.ts i/packages/tui/test/feature-plugins/positronic/skills-actions.test.ts
 new file mode 100644

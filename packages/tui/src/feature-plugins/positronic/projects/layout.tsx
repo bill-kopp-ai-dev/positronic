@@ -21,6 +21,7 @@ import {
   type EditStatus,
 } from "./edit"
 import { actionFor, describeAction } from "./trust"
+import { readSessionProject, transitionSessionProject } from "../session-project"
 import type {
   FileResponse,
   JournalResponse,
@@ -234,6 +235,10 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     return mode()
   })
   const createdAt = createMemo(() => selectedSummary()?.createdAt ?? 0)
+  const sessionID = () => {
+    const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
+    return typeof params?.sessionID === "string" ? params.sessionID : undefined
+  }
 
   function setSelected(name: string) {
     const items = navigableItems()
@@ -261,7 +266,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
         await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/open`, {
           method: "POST",
         })
-        props.onProjectChange?.()
+        if (!sessionID()) props.onProjectChange?.()
       } catch (error) {
         const restored = new Map(optimisticOpenStates())
         restored.delete(key)
@@ -288,6 +293,24 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
       // don't mask future divergence.
       setOptimisticOpenStates(new Map())
     }
+    const currentSessionID = sessionID()
+    if (currentSessionID && item.summary) {
+      try {
+        const placement = await readSessionProject(props.api, currentSessionID)
+        await transitionSessionProject(props.api, {
+          sessionID: currentSessionID,
+          expectedRevision: placement.revision,
+          selection: { kind: "project", keyOrName: item.summary.projectKey },
+        })
+      } catch (error) {
+        batch(() => {
+          setPending(false)
+          setActionError(`unable to select session project: ${stringify(error)}`)
+        })
+        return
+      }
+    }
+    if (currentSessionID || item.summary?.open) props.onProjectChange?.()
     batch(() => {
       setSelected(key)
       setPending(false)

@@ -4533,6 +4533,7 @@
     "packages/tui/src/feature-plugins/positronic/schedules/reconcile.ts",
     "packages/tui/src/feature-plugins/positronic/schedules/tabs.tsx",
     "packages/tui/src/feature-plugins/positronic/schedules/types.ts",
+    "packages/tui/src/feature-plugins/positronic/session-project.ts",
     "packages/tui/src/feature-plugins/positronic/skills/README.md",
     "packages/tui/src/feature-plugins/positronic/skills/actions.ts",
     "packages/tui/src/feature-plugins/positronic/skills/bindings.ts",
@@ -4754,6 +4755,7 @@
     "packages/tui/test/feature-plugins/positronic/projects-unified-layout.test.tsx",
     "packages/tui/test/feature-plugins/positronic/projects-wireframes.test.tsx",
     "packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx",
+    "packages/tui/test/feature-plugins/positronic/session-project.test.ts",
     "packages/tui/test/feature-plugins/positronic/skills-actions.test.ts",
     "packages/tui/test/feature-plugins/positronic/skills-browse.test.tsx",
     "packages/tui/test/feature-plugins/positronic/skills-frontmatter.test.ts",
@@ -9801,12 +9803,12 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "d3578296746f3434169cc22ab687cef4b36025f3445df31c5a48691654614a24",
+      "sha256": "b78033ae78c47be26f54ae5c6a7daafe99b33cce76a7c1ee5914152f21c6f8bf",
       "files": [
         {
           "path": "packages/tui/src/component/prompt/commands.ts",
           "status": "A",
-          "sha256": "046f167843d0bf4450cce342b95ea6d6fcae7b4d500abcf226b26ab348887ab0",
+          "sha256": "e38aa4da888eac27d6fde892022a8fe36a3ff8d0196824c5fb64b4a5908822e8",
           "mode": "100644"
         },
         {
@@ -10094,7 +10096,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/project-indicator/index.ts",
           "status": "A",
-          "sha256": "0022d20f9493e41a0d8065afe6eddbe313c18bd54b025a455d74afdaead92abb",
+          "sha256": "d93aa0abe0300d843aec9f6c3df060f8fa8d8c8857cb6cf2ba0396c16349f557",
           "mode": "100644"
         },
         {
@@ -10106,7 +10108,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/project-indicator/store.ts",
           "status": "A",
-          "sha256": "9873131ead23967034a29d9980fd4ffa4919931fc90f6fb9aa6ade9796162e5f",
+          "sha256": "878a415c7cf2b8e6b731a2f270eae4ab232282503aa860f5f7032dbcadd42434",
           "mode": "100644"
         },
         {
@@ -10166,7 +10168,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/projects/layout.tsx",
           "status": "A",
-          "sha256": "acd03f8b226069002b0757d7543a0f49d10c18fc71fe005aa960fee5c87dc7b1",
+          "sha256": "dd6ca3606ebbc3c2852e6cde0525271dd95c949fa1f96d568e53efcfe6c8e8dc",
           "mode": "100644"
         },
         {
@@ -10284,6 +10286,12 @@
           "mode": "100644"
         },
         {
+          "path": "packages/tui/src/feature-plugins/positronic/session-project.ts",
+          "status": "A",
+          "sha256": "b090e44cd41eee14e3a59080d6f29b65c0f3d80da2340dbcb07f0963e3c2e552",
+          "mode": "100644"
+        },
+        {
           "path": "packages/tui/src/feature-plugins/positronic/skills/actions.ts",
           "status": "A",
           "sha256": "88f54711a265099b1b87f4d693425ee5156f8594d43fa3e2c8567ffd7ed51674",
@@ -10370,7 +10378,7 @@
         {
           "path": "packages/tui/test/component/prompt/commands.test.ts",
           "status": "A",
-          "sha256": "1a6cbe27f23b2be84d706a46a69d5cf82734b52845afc7bbea0472546ed6251c",
+          "sha256": "dca2743ef13c83543b39ce52cd910b4b0e13afe43cc7b9a4f1828feffb161243",
           "mode": "100644"
         },
         {
@@ -10682,7 +10690,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts",
           "status": "A",
-          "sha256": "09d338acba1132c43faffaa48e70ab9407929c49ba462cd59cc003fa081fbb79",
+          "sha256": "7fcf7b71dabaa713d592c8645a3f1a4894949e4e99670ff48f5ac915581e4181",
           "mode": "100644"
         },
         {
@@ -10800,6 +10808,12 @@
           "mode": "100644"
         },
         {
+          "path": "packages/tui/test/feature-plugins/positronic/session-project.test.ts",
+          "status": "A",
+          "sha256": "b1306d966768f51641f0f9d8105fa1f8a5f77d711f98f5b399ddce642daad65a",
+          "mode": "100644"
+        },
+        {
           "path": "packages/tui/test/feature-plugins/positronic/skills-actions.test.ts",
           "status": "A",
           "sha256": "fc58f28a68a26caa54e20d78c0f177820658dfa25c3aa72eafb5cf89a529d119",
@@ -10866,7 +10880,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "upstream",
       "path": "patches/0040-tui-capabilities-upstream.patch",
-      "sha256": "c29ebd1a1808b03d373324d994ad9f420779a72edc0a0aa7ce0c06dc9fcfbd1a",
+      "sha256": "b785b2c6079cf0546cd6685e2b831c448ccf69069a69293ea8e38dee312fad40",
       "files": [
         {
           "path": "packages/plugin/src/tui.ts",
@@ -10907,7 +10921,7 @@
         {
           "path": "packages/tui/src/component/prompt/index.tsx",
           "status": "M",
-          "sha256": "677ceb4732bc012d0d14b1bbea4ae61bf30c463a2ba8e372441bd4d4bdf29d45",
+          "sha256": "ce9fef6143dd90513c45c81ba51394f4c5b344ac8044c74c722aa0c1a82280a3",
           "mode": "100644"
         },
         {
@@ -10974,6 +10988,12 @@
           "path": "packages/tui/src/routes/home.tsx",
           "status": "M",
           "sha256": "2901e55392a0eab33ea8be27003c073a53e96dcf3448e24df84e27bc628a1827",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/src/routes/home/session-destination.tsx",
+          "status": "M",
+          "sha256": "e4508fbf58537b66933f1581acfdd8ac3cb249617ac670d0e14014324ee36047",
           "mode": "100644"
         },
         {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { parseProjectOpen, parseSlashCommandInput } from "../../../src/component/prompt/commands"
+import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "../../../src/component/prompt/commands"
 
 test("project-open accepts spacing and quoted identifiers without accepting extra arguments", () => {
   for (const input of ['/project-open cevap-unesp', '/project-open "cevap-unesp"', '/project-open  "cevap-unesp', '/project-open   cevap-unesp  ']) {
@@ -19,6 +19,13 @@ test("project-open accepts spacing and quoted identifiers without accepting extr
 test("parseSlashCommandInput omits involuntary whitespace arguments", () => {
   expect(parseSlashCommandInput("/projects-list   ", "  \n")).toEqual(["/projects-list", ""])
   expect(parseSlashCommandInput("/projects-list", "")).toEqual(["/projects-list", ""])
+})
+
+test("project-close accepts no target and rejects an accidental target", () => {
+  expect(parseProjectClose("/project-close")).toEqual({})
+  expect(parseProjectClose("/project-close   ")).toEqual({})
+  expect(parseProjectClose("/project-close alpha")?.error).toBeDefined()
+  expect(parseProjectClose("/other-command")).toBeUndefined()
 })
 
 test("parseSlashCommandInput preserves explicit arguments and multiline content", () => {

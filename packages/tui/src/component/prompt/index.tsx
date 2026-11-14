@@ -33,7 +33,8 @@ import { createStore, produce, unwrap } from "solid-js/store"
 import { usePromptHistory, type PromptInfo } from "../../prompt/history"
 import { computePromptTraits } from "../../prompt/traits"
 import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
-import { parseProjectOpen, parseSlashCommandInput } from "./commands"
+import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
+import { readSessionProject, transitionSessionProject } from "../../feature-plugins/positronic/session-project"
 import { usePromptStash } from "../../prompt/stash"
 import { DialogStash } from "../dialog-stash"
 import { type AutocompleteRef, Autocomplete } from "./autocomplete"
@@ -58,6 +59,7 @@ import { usePromptWorkspace } from "./workspace"
 import { usePromptMove } from "./move"
 import { readLocalAttachment } from "./local-attachment"
 import { useLocation } from "../../context/location"
+import { useHomeSessionDestination } from "../../routes/home/session-destination"
 
 registerOpencodeSpinner()
 
@@ -211,6 +213,7 @@ export function Prompt(props: PromptProps) {
   const [auto, setAuto] = createSignal<AutocompleteRef>()
   const workspace = usePromptWorkspace(props.sessionID)
   const move = usePromptMove({ projectID: project.project, sessionID: () => props.sessionID })
+  const homeDestination = useHomeSessionDestination()
   const [cursorVersion, setCursorVersion] = createSignal(0)
   const currentProviderLabel = createMemo(() => local.model.parsed().provider)
   const hasRightContent = createMemo(() => Boolean(props.right))
@@ -984,19 +987,62 @@ export function Prompt(props: PromptProps) {
       // the typed Projects endpoint instead of smuggling authority through a
       // session command payload; the server's Authorization middleware remains
       // the authority for the request.
-      input.extmarks.clear()
-      input.clear()
-      setStore("prompt", { input: "", parts: [] })
-      setStore("extmarkToPartIndex", new Map())
       try {
         const response = await sdk.request(`/experimental/positronic/projects/${encodeURIComponent(identifier)}/open`, {
           method: "POST",
         })
         if (!response.ok) throw new Error(projectOpenError(response.status, response.statusText))
-        const project = (await response.json()) as { displayName?: string; projectRoot: string }
-        toast.show({ message: `Opened ${project.displayName ?? project.projectRoot}`, variant: "success" })
+        const opened = (await response.json()) as { displayName?: string; projectKey: string; projectRoot: string }
+        if (props.sessionID) {
+          const current = await readSessionProject(sdk, props.sessionID)
+          const result = await transitionSessionProject(sdk, {
+            sessionID: props.sessionID,
+            expectedRevision: current.revision,
+            selection: { kind: "project", keyOrName: opened.projectKey },
+          })
+          if (result.state.availability === "unavailable") throw new Error("project-unavailable-after-open")
+        } else {
+          homeDestination?.setDestination({
+            type: "directory",
+            directory: opened.projectRoot,
+            subdirectory: false,
+            projectKey: opened.projectKey,
+          })
+        }
+        input.extmarks.clear()
+        input.clear()
+        setStore("prompt", { input: "", parts: [] })
+        setStore("extmarkToPartIndex", new Map())
+        toast.show({ message: `Opened ${opened.displayName ?? opened.projectRoot}`, variant: "success" })
       } catch (error) {
         toast.show({ message: `Unable to open project: ${errorMessage(error)}`, variant: "error" })
+      }
+      return true
+    }
+    const projectClose = store.mode === "normal" ? parseProjectClose(store.prompt.input) : undefined
+    if (projectClose) {
+      if (projectClose.error) {
+        toast.show({ message: `invalid-input: ${projectClose.error}`, variant: "error" })
+        return false
+      }
+      try {
+        if (props.sessionID) {
+          const current = await readSessionProject(sdk, props.sessionID)
+          await transitionSessionProject(sdk, {
+            sessionID: props.sessionID,
+            expectedRevision: current.revision,
+            selection: { kind: "global" },
+          })
+        } else {
+          homeDestination?.clear()
+        }
+        input.extmarks.clear()
+        input.clear()
+        setStore("prompt", { input: "", parts: [] })
+        setStore("extmarkToPartIndex", new Map())
+        toast.show({ message: "Project closed", variant: "success" })
+      } catch (error) {
+        toast.show({ message: `Unable to close project: ${errorMessage(error)}`, variant: "error" })
       }
       return true
     }
@@ -1063,6 +1109,21 @@ export function Prompt(props: PromptProps) {
       }
 
       sessionID = res.data.id
+      const destination = homeDestination?.destination()
+      if (destination?.type === "directory" && destination.projectKey) {
+        try {
+          const current = await readSessionProject(sdk, sessionID)
+          await transitionSessionProject(sdk, {
+            sessionID,
+            expectedRevision: current.revision,
+            selection: { kind: "project", keyOrName: destination.projectKey },
+          })
+        } catch (error) {
+          if (finishMoveProgress) move.finishSubmit()
+          toast.show({ message: `Project selection failed: ${errorMessage(error)}`, variant: "error" })
+          return false
+        }
+      }
     }
 
     const inputText = expandTrackedPastedText(

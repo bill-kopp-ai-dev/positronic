@@ -2,6 +2,7 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { Option, Schema } from "effect"
 import { createEffect, createRoot, createSignal, onCleanup } from "solid-js"
 import { EMPTY_PROJECT_STATS, type ProjectSummary } from "../projects/types"
+import type { SessionProjectState } from "../session-project"
 
 // Decode the wire boundary locally without importing the registry's filesystem services.
 const Summary = Schema.Struct({
@@ -32,7 +33,7 @@ export type IndicatorState = {
   active?: ProjectSummary
   confirmed: boolean
   loading: boolean
-  error?: "http" | "payload" | "network" | "timeout"
+  error?: "http" | "payload" | "network" | "timeout" | "unavailable"
 }
 
 /** Local scheduling seams keep tests independent of the process clock and network. */
@@ -56,6 +57,7 @@ export function createProjectIndicator(input: {
   request: TuiPluginApi["request"]
   signal: AbortSignal
   route?: () => string
+  sessionID?: () => string | undefined
   schedule?: IndicatorSchedule
   report?: (code: NonNullable<IndicatorState["error"]>) => void
 }) {
@@ -67,13 +69,14 @@ export function createProjectIndicator(input: {
       revision: 0,
       queued: false,
       controller: undefined as AbortController | undefined,
-      previousRoute: input.route?.(),
+      previousRoute: [input.route?.(), input.sessionID?.()].join(":"),
       reported: undefined as IndicatorState["error"],
     }
 
     function load() {
       if (runtime.disposed || runtime.controller) return
       const revision = runtime.revision
+      const sessionID = input.sessionID?.()
       const controller = new AbortController()
       runtime.controller = controller
       setState((value) => ({ ...value, loading: true }))
@@ -91,7 +94,12 @@ export function createProjectIndicator(input: {
       const request = Promise.resolve()
         .then(() => {
           if (controller.signal.aborted) throw new Error("disposed")
-          return input.request("/experimental/positronic/projects/opened", { signal: controller.signal })
+          return input.request(
+            sessionID
+              ? `/experimental/positronic/sessions/${encodeURIComponent(sessionID)}/project`
+              : "/experimental/positronic/projects/opened",
+            { signal: controller.signal },
+          )
         })
         .then(async (response) => {
           if (controller.signal.aborted) throw new Error("disposed")
@@ -99,6 +107,30 @@ export function createProjectIndicator(input: {
           const payload = await response.json().catch(() => {
             throw new Error("payload")
           })
+          if (sessionID) {
+            const placement = payload as SessionProjectState
+            if (
+              (placement.selection !== "global" && placement.selection !== "project") ||
+              typeof placement.revision !== "number" ||
+              typeof placement.directory !== "string" ||
+              (placement.availability !== "available" && placement.availability !== "unavailable")
+            )
+              throw new Error("payload")
+            if (placement.selection === "global") return undefined
+            if (!placement.projectKey) throw new Error("payload")
+            if (placement.availability === "unavailable") throw new Error("unavailable")
+            return {
+              name: placement.projectKey,
+              displayName: placement.projectKey,
+              projectKey: placement.projectKey,
+              projectRoot: placement.directory,
+              createdAt: 0,
+              trust: "default" as const,
+              open: true,
+              git: false,
+              stats: { ...EMPTY_PROJECT_STATS },
+            }
+          }
           const decoded = decode(payload)
           if (Option.isNone(decoded) || decoded.value.projects.length > 1) throw new Error("payload")
           const project = decoded.value.projects[0]
@@ -107,7 +139,7 @@ export function createProjectIndicator(input: {
       void Promise.race([request, deadline.promise])
         .then(
           (active) => {
-            if (runtime.disposed || revision !== runtime.revision) return
+            if (runtime.disposed || revision !== runtime.revision || sessionID !== input.sessionID?.()) return
             runtime.reported = undefined
             setState({ active, confirmed: true, loading: false })
           },
@@ -115,7 +147,7 @@ export function createProjectIndicator(input: {
             if (runtime.disposed || revision !== runtime.revision) return
             const error =
               cause instanceof Error &&
-              (cause.message === "http" || cause.message === "payload" || cause.message === "timeout")
+              (cause.message === "http" || cause.message === "payload" || cause.message === "timeout" || cause.message === "unavailable")
                 ? cause.message
                 : "network"
             setState((value) => ({ ...value, loading: false, error }))
@@ -154,8 +186,8 @@ export function createProjectIndicator(input: {
     })
     input.signal.addEventListener("abort", dispose, { once: true })
     createEffect(() => {
-      const current = input.route?.()
-      if (runtime.previousRoute === "projects" && current !== "projects") refresh()
+      const current = [input.route?.(), input.sessionID?.()].join(":")
+      if (runtime.previousRoute !== current) refresh()
       runtime.previousRoute = current
     })
     if (input.signal.aborted) dispose()

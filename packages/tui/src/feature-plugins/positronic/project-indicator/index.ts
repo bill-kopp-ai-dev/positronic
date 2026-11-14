@@ -10,6 +10,10 @@ export function registerProjectIndicator(api: TuiPluginApi) {
     request: (path, init) => api.request(path, init),
     signal: api.lifecycle.signal,
     route: () => api.route.current.name,
+    sessionID: () => {
+      const params: Record<string, unknown> | undefined = "params" in api.route.current ? api.route.current.params : undefined
+      return typeof params?.sessionID === "string" ? params.sessionID : undefined
+    },
     report: (code) => console.error(`[positronic.project-indicator] ${code}`),
   })
   api.lifecycle.onDispose(indicator.dispose)

@@ -38,6 +38,7 @@ function setup() {
   const errors: IndicatorState["error"][] = []
   const lifecycle = new AbortController()
   const [route, setRoute] = createSignal("home")
+  const [sessionID, setSessionID] = createSignal<string>()
   const store = createProjectIndicator({
     request: (path, init) => {
       const result = Promise.withResolvers<Response>()
@@ -46,6 +47,7 @@ function setup() {
     },
     signal: lifecycle.signal,
     route,
+    sessionID,
     schedule: clock,
     report: (error) => errors.push(error),
   })
@@ -56,6 +58,7 @@ function setup() {
     errors,
     lifecycle,
     setRoute,
+    setSessionID,
     jobs,
     respond(value: unknown, status = 200) {
       calls.at(-1)!.result.resolve(Response.json(value, { status }))
@@ -95,6 +98,23 @@ describe("project indicator presentation", () => {
 })
 
 describe("project indicator store", () => {
+  test("reads the effective session placement and discards a prior session response", async () => {
+    const view = setup()
+    await flush()
+    view.respond({ projects: [] })
+    await flush()
+    view.setSessionID("session-a")
+    await flush()
+    expect(view.calls.at(-1)?.path).toBe("/experimental/positronic/sessions/session-a/project")
+    view.setSessionID("session-b")
+    view.respond({ selection: "project", projectKey: "alpha", revision: 1, directory: "/projects/alpha", availability: "available" })
+    await flush()
+    expect(view.calls.at(-1)?.path).toBe("/experimental/positronic/sessions/session-b/project")
+    view.respond({ selection: "global", revision: 2, directory: "/projects", availability: "available" })
+    await flush()
+    expect(view.state()).toEqual({ active: undefined, confirmed: true, loading: false })
+  })
+
   test("loads the opened project, confirms empty and recovers from stale errors", async () => {
     const view = setup()
     expect(view.state()).toEqual({ confirmed: false, loading: true })

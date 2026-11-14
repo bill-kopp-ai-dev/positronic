@@ -151,18 +151,19 @@ index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..e0f782a5f4db231f3fd1f62f8df1f2be11210c53 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d8574d908a0 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
-@@ -33,6 +33,7 @@ import { createStore, produce, unwrap } from "solid-js/store"
+@@ -33,6 +33,8 @@ import { createStore, produce, unwrap } from "solid-js/store"
  import { usePromptHistory, type PromptInfo } from "../../prompt/history"
  import { computePromptTraits } from "../../prompt/traits"
  import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
-+import { parseProjectOpen, parseSlashCommandInput } from "./commands"
++import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
++import { readSessionProject, transitionSessionProject } from "../../feature-plugins/positronic/session-project"
  import { usePromptStash } from "../../prompt/stash"
  import { DialogStash } from "../dialog-stash"
  import { type AutocompleteRef, Autocomplete } from "./autocomplete"
-@@ -51,7 +52,7 @@ import { createFadeIn } from "../../util/signal"
+@@ -51,12 +53,13 @@ import { createFadeIn } from "../../util/signal"
  import { DialogSkill } from "../dialog-skill"
  import { DialogWorkspaceUnavailable } from "../dialog-workspace-unavailable"
  import { useArgs } from "../../context/args"
@@ -171,7 +172,13 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..e0f782a5f4db231f3fd1f62f8df1f2be
  import { useTuiConfig } from "../../config"
  import { usePromptWorkspace } from "./workspace"
  import { usePromptMove } from "./move"
-@@ -145,6 +146,7 @@ export function Prompt(props: PromptProps) {
+ import { readLocalAttachment } from "./local-attachment"
+ import { useLocation } from "../../context/location"
++import { useHomeSessionDestination } from "../../routes/home/session-destination"
+ 
+ registerOpencodeSpinner()
+ 
+@@ -145,6 +148,7 @@ export function Prompt(props: PromptProps) {
    let anchor: BoxRenderable
    const [inputTarget, setInputTarget] = createSignal<TextareaRenderable | undefined>()
  
@@ -179,7 +186,15 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..e0f782a5f4db231f3fd1f62f8df1f2be
    const leader = useLeaderActive()
    const local = useLocal()
    const args = useArgs()
-@@ -439,7 +441,7 @@ export function Prompt(props: PromptProps) {
+@@ -209,6 +213,7 @@ export function Prompt(props: PromptProps) {
+   const [auto, setAuto] = createSignal<AutocompleteRef>()
+   const workspace = usePromptWorkspace(props.sessionID)
+   const move = usePromptMove({ projectID: project.project, sessionID: () => props.sessionID })
++  const homeDestination = useHomeSessionDestination()
+   const [cursorVersion, setCursorVersion] = createSignal(0)
+   const currentProviderLabel = createMemo(() => local.model.parsed().provider)
+   const hasRightContent = createMemo(() => Boolean(props.right))
+@@ -439,7 +444,7 @@ export function Prompt(props: PromptProps) {
            const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
  
            const value = text
@@ -188,7 +203,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..e0f782a5f4db231f3fd1f62f8df1f2be
              renderer,
              value,
              cwd:
-@@ -447,7 +449,9 @@ export function Prompt(props: PromptProps) {
+@@ -447,7 +452,9 @@ export function Prompt(props: PromptProps) {
                project.instance.directory() ||
                paths.cwd,
            })
@@ -199,7 +214,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..e0f782a5f4db231f3fd1f62f8df1f2be
            const normalized = normalizePromptContent(content)
  
            input.setText(normalized)
-@@ -958,6 +962,44 @@ export function Prompt(props: PromptProps) {
+@@ -958,6 +965,87 @@ export function Prompt(props: PromptProps) {
      if (workspace.creating() || move.creating()) return false
      if (auto()?.visible) return false
      if (!store.prompt.input) return false
@@ -225,26 +240,91 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..e0f782a5f4db231f3fd1f62f8df1f2be
 +      // the typed Projects endpoint instead of smuggling authority through a
 +      // session command payload; the server's Authorization middleware remains
 +      // the authority for the request.
-+      input.extmarks.clear()
-+      input.clear()
-+      setStore("prompt", { input: "", parts: [] })
-+      setStore("extmarkToPartIndex", new Map())
 +      try {
 +        const response = await sdk.request(`/experimental/positronic/projects/${encodeURIComponent(identifier)}/open`, {
 +          method: "POST",
 +        })
 +        if (!response.ok) throw new Error(projectOpenError(response.status, response.statusText))
-+        const project = (await response.json()) as { displayName?: string; projectRoot: string }
-+        toast.show({ message: `Opened ${project.displayName ?? project.projectRoot}`, variant: "success" })
++        const opened = (await response.json()) as { displayName?: string; projectKey: string; projectRoot: string }
++        if (props.sessionID) {
++          const current = await readSessionProject(sdk, props.sessionID)
++          const result = await transitionSessionProject(sdk, {
++            sessionID: props.sessionID,
++            expectedRevision: current.revision,
++            selection: { kind: "project", keyOrName: opened.projectKey },
++          })
++          if (result.state.availability === "unavailable") throw new Error("project-unavailable-after-open")
++        } else {
++          homeDestination?.setDestination({
++            type: "directory",
++            directory: opened.projectRoot,
++            subdirectory: false,
++            projectKey: opened.projectKey,
++          })
++        }
++        input.extmarks.clear()
++        input.clear()
++        setStore("prompt", { input: "", parts: [] })
++        setStore("extmarkToPartIndex", new Map())
++        toast.show({ message: `Opened ${opened.displayName ?? opened.projectRoot}`, variant: "success" })
 +      } catch (error) {
 +        toast.show({ message: `Unable to open project: ${errorMessage(error)}`, variant: "error" })
++      }
++      return true
++    }
++    const projectClose = store.mode === "normal" ? parseProjectClose(store.prompt.input) : undefined
++    if (projectClose) {
++      if (projectClose.error) {
++        toast.show({ message: `invalid-input: ${projectClose.error}`, variant: "error" })
++        return false
++      }
++      try {
++        if (props.sessionID) {
++          const current = await readSessionProject(sdk, props.sessionID)
++          await transitionSessionProject(sdk, {
++            sessionID: props.sessionID,
++            expectedRevision: current.revision,
++            selection: { kind: "global" },
++          })
++        } else {
++          homeDestination?.clear()
++        }
++        input.extmarks.clear()
++        input.clear()
++        setStore("prompt", { input: "", parts: [] })
++        setStore("extmarkToPartIndex", new Map())
++        toast.show({ message: "Project closed", variant: "success" })
++      } catch (error) {
++        toast.show({ message: `Unable to close project: ${errorMessage(error)}`, variant: "error" })
 +      }
 +      return true
 +    }
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -1076,9 +1118,7 @@ export function Prompt(props: PromptProps) {
+@@ -1021,6 +1109,21 @@ export function Prompt(props: PromptProps) {
+       }
+ 
+       sessionID = res.data.id
++      const destination = homeDestination?.destination()
++      if (destination?.type === "directory" && destination.projectKey) {
++        try {
++          const current = await readSessionProject(sdk, sessionID)
++          await transitionSessionProject(sdk, {
++            sessionID,
++            expectedRevision: current.revision,
++            selection: { kind: "project", keyOrName: destination.projectKey },
++          })
++        } catch (error) {
++          if (finishMoveProgress) move.finishSubmit()
++          toast.show({ message: `Project selection failed: ${errorMessage(error)}`, variant: "error" })
++          return false
++        }
++      }
+     }
+ 
+     const inputText = expandTrackedPastedText(
+@@ -1076,9 +1179,7 @@ export function Prompt(props: PromptProps) {
        // Parse command from first line, preserve multi-line content in arguments
        const firstLineEnd = inputText.indexOf("\n")
        const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
@@ -255,7 +335,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..e0f782a5f4db231f3fd1f62f8df1f2be
  
        void sdk.client.session.command({
          sessionID,
-@@ -1714,3 +1754,11 @@ export function Prompt(props: PromptProps) {
+@@ -1714,3 +1815,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }
@@ -815,6 +895,21 @@ index d4145e2d87be4d36a645e18226824b7bbcf321a6..1e425284ed117db6c247c5ac1368dc68
      if (!args.prompt) return
      r.set({ input: args.prompt, parts: [] })
      once = true
+diff --git c/packages/tui/src/routes/home/session-destination.tsx i/packages/tui/src/routes/home/session-destination.tsx
+index 352010840ba0a5c6a4053c83ca67bd480e9819b8..681e8918d84337d1df737878dbf295e980c1efcc 100644
+--- c/packages/tui/src/routes/home/session-destination.tsx
++++ i/packages/tui/src/routes/home/session-destination.tsx
+@@ -10,7 +10,9 @@ import {
+ import { useSync } from "../../context/sync"
+ import { useTuiPaths } from "../../context/runtime"
+ 
+-export type HomeSessionDestination = { type: "directory"; directory: string; subdirectory: boolean } | { type: "new" }
++export type HomeSessionDestination =
++  | { type: "directory"; directory: string; subdirectory: boolean; projectKey?: string }
++  | { type: "new" }
+ 
+ type Context = {
+   destination: Accessor<HomeSessionDestination | undefined>
 diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
 index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..e7f0645f1be49edbec9a5d78dba408940053096e 100644
 --- c/packages/tui/src/routes/session/index.tsx
