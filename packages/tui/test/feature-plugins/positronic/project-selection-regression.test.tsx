@@ -24,22 +24,24 @@ async function settle(app: Awaited<ReturnType<typeof testRender>>) {
   }
 }
 
-async function navigator(options: { empty?: boolean; failFirst?: boolean } = {}) {
-  const state = { requests: 0 }
+async function navigator(options: { empty?: boolean; failFirst?: boolean; invalid?: boolean; orphan?: boolean; detailFailure?: boolean; many?: boolean } = {}) {
+  const state = { requests: 0, navigated: false }
   function Harness() {
     const renderer = useRenderer()
     const keymap = createDefaultOpenTuiKeymap(renderer)
     const local = {
       ...api,
       renderer,
-      route: { current: { name: "projects", params: { sessionID: fixture.sessionA } }, navigate() {} },
+      route: { current: { name: "projects", params: { sessionID: fixture.sessionA } }, navigate() { state.navigated = true } },
       request: async (path: string) => {
         if (path.endsWith("/projects")) {
           state.requests++
           if (options.failFirst && state.requests === 1) return new Response(null, { status: 503, statusText: "unavailable" })
-          const projects = options.empty ? [] : [fixture.operator, fixture.weather, fixture.research]
-          return Response.json({ items: projects.map((summary) => ({ summary, projectRoot: summary.projectRoot })) })
+          if (options.invalid) return Response.json({})
+          const projects = options.empty ? [] : options.many ? Array.from({ length: 15 }, (_, i) => ({ ...fixture.weather, name: `project-${i}`, projectKey: `key-${i}`, displayName: `Project ${i}`, projectRoot: `/projects/project-${i}` })) : [fixture.operator, fixture.weather, fixture.research]
+          return Response.json({ items: [...projects.map((summary) => ({ summary, projectRoot: summary.projectRoot })), ...(options.orphan ? [{ projectRoot: "/projects/broken", issue: "invalid capsule" }] : [])] })
         }
+        if (options.detailFailure) return new Response(null, { status: 503, statusText: "details unavailable" })
         if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false, depth: 3 })
         if (path.includes("/journal/")) return Response.json({ entries: [], header: { displayName: fixture.operator.displayName } })
         return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
@@ -83,6 +85,46 @@ test("Navigator retries a real registry failure and renders recovered items", as
   const left = view.frame().split("\n").map((line) => line.slice(0, 42)).join("\n")
   expect(left).toContain(fixture.weather.displayName)
   expect(left).not.toContain("registry-unavailable")
+})
+
+test("Navigator identifies malformed payload and permits exit on error", async () => {
+  const view = await navigator({ invalid: true })
+  expect(view.frame()).toContain("invalid-")
+  expect(view.frame()).toContain("payload:")
+  expect(view.frame()).not.toContain("No projects registered")
+  view.app.mockInput.pressKey("q")
+  await settle(view.app)
+  expect(view.state.navigated).toBe(true)
+})
+
+test("Navigator retains valid entries alongside invalid capsules and failed details", async () => {
+  const view = await navigator({ orphan: true, detailFailure: true })
+  expect(view.frame()).toContain(fixture.weather.displayName)
+  expect(view.frame()).toContain("invalid capsule")
+  expect(view.frame()).not.toContain("registry-unavailable")
+})
+
+test("Navigator filters a registry of 15 projects and handles arrows", async () => {
+  const view = await navigator({ many: true })
+  expect(view.frame()).toContain("15 projects")
+  view.app.mockInput.pressArrow("down")
+  await settle(view.app)
+  expect(view.frame().split("\n").map((line) => line.slice(42)).join("\n")).toContain("Project 1")
+  for (let i = 0; i < 13; i++) view.app.mockInput.pressArrow("down")
+  await settle(view.app)
+  expect(view.frame().split("\n").map((line) => line.slice(0, 42)).join("\n")).toContain("Project 14")
+  view.app.mockInput.pressKey("/")
+  await settle(view.app)
+  await view.app.mockInput.typeText("Project 14")
+  await settle(view.app)
+  expect(view.frame()).toContain("Project 14")
+  expect(view.frame()).not.toContain("no matches")
+  await view.app.mockInput.typeText("zzzz")
+  await settle(view.app)
+  expect(view.frame()).toContain("no matches")
+  view.app.mockInput.pressEscape()
+  await settle(view.app)
+  expect(view.frame()).toContain("15 projects")
 })
 
 test("Home to Chat uses the internal session capability and both slots show Weather, not CEVAP", async () => {

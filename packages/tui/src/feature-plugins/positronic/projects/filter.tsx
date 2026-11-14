@@ -42,6 +42,7 @@ export function ProjectsFilter(props: ProjectsFilterProps) {
       >
         <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>Search projects  </text>
         <input
+          focused
           ref={(el) => {
             if (props.inputRef) props.inputRef(el)
           }}

@@ -137,14 +137,23 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
   // A rejected Solid resource throws when read during TUI rendering. Keep
   // failures as values so each pane can show its own error and retry action.
   const [data, { refetch }] = createResource(() =>
-    settle(request<ProjectsResponse>(props.api, "/experimental/positronic/projects")),
+    settle(request<unknown>(props.api, "/experimental/positronic/projects").then((value) => {
+      if (!value || typeof value !== "object" || !("items" in value) || !Array.isArray(value.items) ||
+        !value.items.every((item: unknown) => item && typeof item === "object" && "projectRoot" in item && typeof item.projectRoot === "string" &&
+          (!("summary" in item) || item.summary === undefined || (item.summary && typeof item.summary === "object" &&
+            "name" in item.summary && typeof item.summary.name === "string" && "displayName" in item.summary && typeof item.summary.displayName === "string" &&
+            "projectKey" in item.summary && typeof item.summary.projectKey === "string"))))
+        throw new Error("invalid-payload: project registry must return valid items")
+      return value as ProjectsResponse
+    })),
   )
   const filteredItems = createMemo(() => filterProjects(data()?.value?.items ?? [], filterText()))
   // Invalid registry capsules remain visible in the browse pane as diagnostic
   // rows, but never enter the keyboard-selection model or any project action.
-  const navigableItems = createMemo(() =>
-    (mode() === "filter" ? filteredItems() : (data()?.value?.items ?? [])).filter((item) => item.summary !== undefined),
-  )
+  const navigableItems = createMemo(() => {
+    const items = (mode() === "filter" ? filteredItems() : (data()?.value?.items ?? [])).filter((item) => item.summary !== undefined)
+    return [...items.filter((item) => item.summary?.open), ...items.filter((item) => !item.summary?.open)]
+  })
   const selected = createMemo(() => navigableItems().at(selectedIndex()))
   const selectedSummary = createMemo(() => selected()?.summary)
   const selectedKey = createMemo(() => selectedSummary()?.projectKey)
@@ -691,11 +700,12 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     setActiveTab("PROJECT.md")
   }
 
-  useProjectsBindings(mode, {
+  useProjectsBindings(viewMode, {
     movePrevious: () => moveList(-1),
     moveNext: () => moveList(1),
     open: activateFocused,
     filter: () => {
+      setPane("list")
       setMode("filter")
       setHint(undefined)
     },
@@ -734,6 +744,10 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     },
     create: showCreateHint,
     refresh: () => {
+      if (viewMode() === "error") {
+        void refetch()
+        return
+      }
       if (mode() === "tabs") {
         if (activeTab() === "capabilities") void refetchCapabilities()
         else if (activeTab() === "project.json") void refetchMetadata()
@@ -842,6 +856,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
   // focus + the project count. Stays short so the footer keymap on
   // the right remains readable.
   const frameStatus = (): string => {
+    if (viewMode() === "error") return "Project registry error"
+    if (viewMode() === "loading") return "Loading projects"
     if (mode() === "confirm-close") {
       return `Close confirmation · ${selectedSummary()?.displayName ?? "project"}`
     }
@@ -1185,8 +1201,9 @@ function stringify(error: unknown): string {
   return String(error)
 }
 
-export function projectRegistryError(error: string | undefined): string {
-  if (!error) return "registry-unavailable: project registry did not return a response"
+export function projectRegistryError(error: string | undefined): string | undefined {
+  if (!error) return undefined
+  if (error.startsWith("invalid-payload:")) return error
   if (/\b400\b/.test(error)) return "invalid-input: registry rejected the project request"
   if (/\b401\b|\b403\b/.test(error)) return "operator-required: project registry requires operator authorization"
   if (/\b404\b/.test(error)) return "project-not-found: project registry entry was not found"

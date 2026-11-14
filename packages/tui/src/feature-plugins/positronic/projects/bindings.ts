@@ -78,9 +78,12 @@ const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
     // tree once the unified layout is in place.
     { key: "tab", action: "focusPane", desc: "Toggle list/tree focus" },
     { key: "q", action: "closeRoute", desc: "Close Projects Navigator" },
+    { key: "escape", action: "closeRoute", desc: "Close Projects Navigator" },
     { key: "?", action: "help", desc: "Show project keybindings" },
   ],
   filter: [
+    { key: "up", action: "movePrevious", desc: "Move selection up" },
+    { key: "down", action: "moveNext", desc: "Move selection down" },
     { key: "escape", action: "clearFilter", desc: "Clear filter" },
     { key: "return", action: "open", desc: "Open project" },
     { key: "q", action: "exitFilter", desc: "Exit filter" },
@@ -128,7 +131,11 @@ const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
   "edit-arbitrary": [],
   journal: [],
   loading: [],
-  error: [],
+  error: [
+    { key: "r", action: "refresh", desc: "Retry loading projects" },
+    { key: "q", action: "closeRoute", desc: "Close Projects Navigator" },
+    { key: "escape", action: "closeRoute", desc: "Close Projects Navigator" },
+  ],
 }
 
 export function projectsBindings(mode: Mode) {
@@ -143,7 +150,7 @@ export function useProjectsBindings(mode: Accessor<Mode>, actions: ProjectsBindi
   useBindings(() => {
     const bindings = projectsBindings(mode())
     return {
-      commands: bindings.map((binding) => ({
+      commands: bindings.filter((binding, index) => bindings.findIndex((item) => item.action === binding.action) === index).map((binding) => ({
         name: projectBindingCommand(binding.action),
         title: binding.desc,
         category: "Positronic Projects",

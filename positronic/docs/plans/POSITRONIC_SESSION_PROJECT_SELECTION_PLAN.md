@@ -477,7 +477,7 @@ Os testes de slots rotulados como Chat mantêm `api.route.current.name="home"` e
   - **Arquivos:** `context/placement.tsx`, `app.tsx`, `project-indicator/{index,store,home,sidebar,chat-footer}`, `routes.tsx`, `component/prompt/index.tsx`, `routes/home/session-destination.tsx` e tratamento de eventos afetado.
   - **Saída:** ambos os slots laterais mostram Weather logo após confirmação e na reabertura da sessão; Home e outra sessão continuam independentes; plugin request sem assinatura permanece recusado.
 
-- [ ] **P8.4 — Corrigir estados de lista, erro e teclado do Navigator.** Depende de P8.1; pode ser desenvolvida antes de P8.3.
+- [x] **P8.4 — Corrigir estados de lista, erro e teclado do Navigator.** Depende de P8.1; pode ser desenvolvida antes de P8.3.
   - Fazer `projectRegistryError` preservar ausência de erro, e passar erro apenas quando houver falha real. Caso um payload válido não tenha `items`, classificar erro de payload no carregamento, sem recorrer ao fallback do caminho de sucesso.
   - Tratar loading, sucesso vazio, sucesso com itens, cápsula inválida, filtro sem resultados e erro/retry de forma explícita no layout. Preservar diagnósticos de cápsulas inválidas como linhas não selecionáveis; não reparar/remover cápsulas operacionais para satisfazer o teste.
   - Deduplicar registro de comandos por ação mantendo os bindings `r`/`shift+r`; ajustar a expectativa desatualizada das abas ao contrato atual. Assegurar que retry e saída funcionam em estado de erro e que uma falha parcial dos detalhes não remove a lista válida.
@@ -507,7 +507,7 @@ Os testes de slots rotulados como Chat mantêm `api.route.current.name="home"` e
   - Registrar frame/captura e resultado de cada cenário efetivamente executado, versão/digest e health/MCPs final. Se falhar, reconciliar operações antes de rollback de imagem/launcher/configuração; não restaurar histórico recente automaticamente.
   - **Saída:** comportamento visual e navegação comprovados na release instalada e recém-iniciada. Home renderizada, toast de sucesso ou diretório correto isoladamente não encerram esta etapa.
 
-**Ordem:** P8.1 concluída → P8.2 → P8.3; P8.4 depende de P8.1; P8.5 reúne controlador e lista corrigidos; P8.6 → P8.7. As correções de runtime permanecem pendentes.
+**Ordem:** P8.1–P8.4 concluídas; P8.5 reúne controlador e lista corrigidos; P8.6 → P8.7 permanecem pendentes.
 
 #### P8.D — Matriz específica de aceitação
 
@@ -528,7 +528,7 @@ Os testes de slots rotulados como Chat mantêm `api.route.current.name="home"` e
 | Teclado e dimensões | ↑/↓, filtro, Enter, c, retry, q/Esc e Tab funcionam; sem comando duplicado e sem perder a seleção em sidebar estreita |
 | Cliente/plugin sem capacidade | Placement continua recusado; nenhum assinador ou chave exposto ao plugin para corrigir o indicador |
 
-**Conclusão P8:** P8.1 concluída com regressões vermelhas; P8.2–P8.7 permanecem pendentes. O critério de produto é concordância observável entre sessão, indicadores e Navigator, com navegação e seleção reais e sem efeitos globais. A confirmação funcional de Bill para comando/contexto foi preservada; o aceite da apresentação fica reaberto para este delta.
+**Conclusão P8:** P8.1–P8.4 concluídas; P8.5–P8.7 permanecem pendentes. O critério de produto é concordância observável entre sessão, indicadores e Navigator, com navegação e seleção reais e sem efeitos globais. A confirmação funcional de Bill para comando/contexto foi preservada; o aceite da apresentação fica reaberto para este delta.
 
 ## 6. Matriz mínima de testes
 
@@ -575,6 +575,8 @@ Suítes de referência: `packages/positronic-projects/test/selection.test.ts`, `
 - [ ] A qualificação operacional, quando autorizada, identifica a release instalada e verifica TUI nova, health e MCPs.
 
 ## 9. Registro de execução
+
+- 2026-11-14 — P8.4 concluída no checkout. O registry preserva ausência de erro e valida o payload antes da apresentação; lista vazia, cápsula inválida, ausência de resultados, falha e retry são distintos. Falhas dos detalhes não descartam a lista. O filtro recebe foco, setas acompanham a ordem visual e a lista rola até o projeto selecionado; comandos são registrados uma vez por ação, preservando `r` e `shift+r`, e o estado de erro aceita retry e saída. No renderer, uma fixture de 15 projetos cobre rolagem, filtro e teclado, além de erro 503/retry, payload inválido e cápsula inválida; 70 testes direcionados passaram (254 asserções, 3 snapshots), assim como `bun typecheck`. Uma suíte ampliada teve 145 testes aprovados e duas falhas preexistentes em expectativas não alteradas: `projects-detail.test.tsx` espera texto antigo de erro Journal e `projects-route.test.ts` espera registro da rota no plugin. A integração da entrada e retorno pertence a P8.5; não se afirma aprovação dessa suíte ampliada. Catálogo regenerado e arquitetura verificada. Nenhuma release foi instalada.
 
 - 2026-11-14 — P8.3 concluída no checkout. O controlador e os slots são registrados pelo núcleo com a capacidade de placement injetada, sem entregar o transporte assinado à API de plugins. Transições confirmadas notificam o controlador; eventos de placement invalidam a sessão correspondente, reconexão descarta a confirmação anterior, e poll continua limitado a 15 s. Mudança de escopo descarta a seleção anterior, cancela consultas obsoletas e protege a requisição corrente contra `finally` antigo; revisões inferiores não substituem confirmação. O nome vem do registry por projectKey, mantendo o diretório confirmado; falha de metadados é indicada separadamente. Home usa somente o destino local e seus metadados, sem recuperar a seleção global do operador. Testes direcionados cobrem a composição Home → Chat com request comum recusado, os dois slots, sessão independente, revisão antiga e falha de metadados; tipo e arquitetura foram verificados. A lista e teclado do Navigator permanecem pendentes de P8.4, e esta etapa não instala release.
 

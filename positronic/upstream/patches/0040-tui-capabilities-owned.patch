@@ -9351,10 +9351,10 @@ index 0000000000000000000000000000000000000000..884bd8bcae4db814130b4db516f42a69
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/bindings.ts i/packages/tui/src/feature-plugins/positronic/projects/bindings.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4da23ae2773bc8975cc1558b40e0dd63c707335b
+index 0000000000000000000000000000000000000000..4b253403d9b159345bb0dc2a90fa824b244b2e0e
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/bindings.ts
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,166 @@
 +import type { Accessor } from "solid-js"
 +import { useBindings } from "../../../keymap"
 +import type { Mode } from "./types"
@@ -9435,9 +9435,12 @@ index 0000000000000000000000000000000000000000..4da23ae2773bc8975cc1558b40e0dd63
 +    // tree once the unified layout is in place.
 +    { key: "tab", action: "focusPane", desc: "Toggle list/tree focus" },
 +    { key: "q", action: "closeRoute", desc: "Close Projects Navigator" },
++    { key: "escape", action: "closeRoute", desc: "Close Projects Navigator" },
 +    { key: "?", action: "help", desc: "Show project keybindings" },
 +  ],
 +  filter: [
++    { key: "up", action: "movePrevious", desc: "Move selection up" },
++    { key: "down", action: "moveNext", desc: "Move selection down" },
 +    { key: "escape", action: "clearFilter", desc: "Clear filter" },
 +    { key: "return", action: "open", desc: "Open project" },
 +    { key: "q", action: "exitFilter", desc: "Exit filter" },
@@ -9485,7 +9488,11 @@ index 0000000000000000000000000000000000000000..4da23ae2773bc8975cc1558b40e0dd63
 +  "edit-arbitrary": [],
 +  journal: [],
 +  loading: [],
-+  error: [],
++  error: [
++    { key: "r", action: "refresh", desc: "Retry loading projects" },
++    { key: "q", action: "closeRoute", desc: "Close Projects Navigator" },
++    { key: "escape", action: "closeRoute", desc: "Close Projects Navigator" },
++  ],
 +}
 +
 +export function projectsBindings(mode: Mode) {
@@ -9500,7 +9507,7 @@ index 0000000000000000000000000000000000000000..4da23ae2773bc8975cc1558b40e0dd63
 +  useBindings(() => {
 +    const bindings = projectsBindings(mode())
 +    return {
-+      commands: bindings.map((binding) => ({
++      commands: bindings.filter((binding, index) => bindings.findIndex((item) => item.action === binding.action) === index).map((binding) => ({
 +        name: projectBindingCommand(binding.action),
 +        title: binding.desc,
 +        category: "Positronic Projects",
@@ -9516,14 +9523,14 @@ index 0000000000000000000000000000000000000000..4da23ae2773bc8975cc1558b40e0dd63
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/browse.tsx i/packages/tui/src/feature-plugins/positronic/projects/browse.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..c6a7e2616b166373e8807d829cf601b3e8feb7f5
+index 0000000000000000000000000000000000000000..3c41ea40a476919d52c639e6830495c603ef50ad
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/browse.tsx
-@@ -0,0 +1,246 @@
+@@ -0,0 +1,264 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-+import { TextAttributes } from "@opentui/core"
-+import { createMemo, For, Match, Show, Switch } from "solid-js"
++import { TextAttributes, type BoxRenderable, type ScrollBoxRenderable } from "@opentui/core"
++import { createEffect, createMemo, For, Match, onCleanup, Show, Switch } from "solid-js"
 +import { safeStats, type ProjectListItem } from "./types"
 +import { Loading, ErrorView } from "./loading"
 +import { SectionHeader } from "./chrome"
@@ -9620,11 +9627,26 @@ index 0000000000000000000000000000000000000000..c6a7e2616b166373e8807d829cf601b3
 +  selectedProjectRoot?: string
 +  focused: boolean
 +}) {
++  let scroll: ScrollBoxRenderable | undefined
++  const rows = new Map<string, BoxRenderable>()
++  createEffect(() => {
++    const selected = props.selectedProjectRoot
++    if (!selected) return
++    const frame = requestAnimationFrame(() => {
++      const row = rows.get(selected)
++      if (!row || !scroll) return
++      const top = row.y - scroll.viewport.y
++      if (top < 0 || top + row.height > scroll.viewport.height)
++        scroll.scrollTo(Math.max(0, scroll.scrollTop + top - 1))
++    })
++    onCleanup(() => cancelAnimationFrame(frame))
++  })
 +  const indexed = createMemo(() => props.items.map((item, index) => ({ item, index })))
 +  const open = createMemo(() => indexed().filter(({ item }) => item.summary?.open === true))
 +  const closed = createMemo(() => indexed().filter(({ item }) => item.summary?.open !== true))
 +  return (
 +    <scrollbox
++      ref={(value) => (scroll = value)}
 +      data-testid="projects-browse-scrollbox"
 +      flexGrow={1}
 +      minHeight={0}
@@ -9641,6 +9663,7 @@ index 0000000000000000000000000000000000000000..c6a7e2616b166373e8807d829cf601b3
 +            <ProjectRow
 +              api={props.api}
 +              item={item}
++              rowRef={(value) => rows.set(item.projectRoot, value)}
 +              selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
 +              focused={props.focused}
 +            />
@@ -9656,6 +9679,7 @@ index 0000000000000000000000000000000000000000..c6a7e2616b166373e8807d829cf601b3
 +            <ProjectRow
 +              api={props.api}
 +              item={item}
++              rowRef={(value) => rows.set(item.projectRoot, value)}
 +              selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
 +              focused={props.focused}
 +            />
@@ -9666,7 +9690,7 @@ index 0000000000000000000000000000000000000000..c6a7e2616b166373e8807d829cf601b3
 +  )
 +}
 +
-+function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected: boolean; focused: boolean }) {
++function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected: boolean; focused: boolean; rowRef: (value: BoxRenderable) => void }) {
 +  const item = props.item
 +  const summary = item.summary
 +  // Open is a project state, not a selection state. Keeping those two
@@ -9678,6 +9702,7 @@ index 0000000000000000000000000000000000000000..c6a7e2616b166373e8807d829cf601b3
 +    <Show when={summary} fallback={<OrphanRow api={props.api} item={item} />}>
 +      {(s) => (
 +        <box
++          ref={props.rowRef}
 +          data-testid="projects-browse-item"
 +          data-selected={props.selected ? "true" : "false"}
 +          flexDirection="column"
@@ -10769,10 +10794,10 @@ index 0000000000000000000000000000000000000000..3c5f398d4213eb610f423c753955de3d
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/filter.tsx i/packages/tui/src/feature-plugins/positronic/projects/filter.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..8b2b49484884584885de1e520d6096e2e02f0b25
+index 0000000000000000000000000000000000000000..5a4d707ba28889efff72c9c7dcb752b02c22c186
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/filter.tsx
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,70 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -10817,6 +10842,7 @@ index 0000000000000000000000000000000000000000..8b2b49484884584885de1e520d6096e2
 +      >
 +        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>Search projects  </text>
 +        <input
++          focused
 +          ref={(el) => {
 +            if (props.inputRef) props.inputRef(el)
 +          }}
@@ -16357,10 +16383,10 @@ index 0000000000000000000000000000000000000000..c96d485b9b3525683ef601e2aaa5277c
 +}
 diff --git c/packages/tui/src/routes/projects-navigator.tsx i/packages/tui/src/routes/projects-navigator.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..1d5f0dae72b074a82dea587b4460f9954bb1dde2
+index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06f1336c48
 --- /dev/null
 +++ i/packages/tui/src/routes/projects-navigator.tsx
-@@ -0,0 +1,1194 @@
+@@ -0,0 +1,1211 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -16500,14 +16526,23 @@ index 0000000000000000000000000000000000000000..1d5f0dae72b074a82dea587b4460f995
 +  // A rejected Solid resource throws when read during TUI rendering. Keep
 +  // failures as values so each pane can show its own error and retry action.
 +  const [data, { refetch }] = createResource(() =>
-+    settle(request<ProjectsResponse>(props.api, "/experimental/positronic/projects")),
++    settle(request<unknown>(props.api, "/experimental/positronic/projects").then((value) => {
++      if (!value || typeof value !== "object" || !("items" in value) || !Array.isArray(value.items) ||
++        !value.items.every((item: unknown) => item && typeof item === "object" && "projectRoot" in item && typeof item.projectRoot === "string" &&
++          (!("summary" in item) || item.summary === undefined || (item.summary && typeof item.summary === "object" &&
++            "name" in item.summary && typeof item.summary.name === "string" && "displayName" in item.summary && typeof item.summary.displayName === "string" &&
++            "projectKey" in item.summary && typeof item.summary.projectKey === "string"))))
++        throw new Error("invalid-payload: project registry must return valid items")
++      return value as ProjectsResponse
++    })),
 +  )
 +  const filteredItems = createMemo(() => filterProjects(data()?.value?.items ?? [], filterText()))
 +  // Invalid registry capsules remain visible in the browse pane as diagnostic
 +  // rows, but never enter the keyboard-selection model or any project action.
-+  const navigableItems = createMemo(() =>
-+    (mode() === "filter" ? filteredItems() : (data()?.value?.items ?? [])).filter((item) => item.summary !== undefined),
-+  )
++  const navigableItems = createMemo(() => {
++    const items = (mode() === "filter" ? filteredItems() : (data()?.value?.items ?? [])).filter((item) => item.summary !== undefined)
++    return [...items.filter((item) => item.summary?.open), ...items.filter((item) => !item.summary?.open)]
++  })
 +  const selected = createMemo(() => navigableItems().at(selectedIndex()))
 +  const selectedSummary = createMemo(() => selected()?.summary)
 +  const selectedKey = createMemo(() => selectedSummary()?.projectKey)
@@ -17054,11 +17089,12 @@ index 0000000000000000000000000000000000000000..1d5f0dae72b074a82dea587b4460f995
 +    setActiveTab("PROJECT.md")
 +  }
 +
-+  useProjectsBindings(mode, {
++  useProjectsBindings(viewMode, {
 +    movePrevious: () => moveList(-1),
 +    moveNext: () => moveList(1),
 +    open: activateFocused,
 +    filter: () => {
++      setPane("list")
 +      setMode("filter")
 +      setHint(undefined)
 +    },
@@ -17097,6 +17133,10 @@ index 0000000000000000000000000000000000000000..1d5f0dae72b074a82dea587b4460f995
 +    },
 +    create: showCreateHint,
 +    refresh: () => {
++      if (viewMode() === "error") {
++        void refetch()
++        return
++      }
 +      if (mode() === "tabs") {
 +        if (activeTab() === "capabilities") void refetchCapabilities()
 +        else if (activeTab() === "project.json") void refetchMetadata()
@@ -17205,6 +17245,8 @@ index 0000000000000000000000000000000000000000..1d5f0dae72b074a82dea587b4460f995
 +  // focus + the project count. Stays short so the footer keymap on
 +  // the right remains readable.
 +  const frameStatus = (): string => {
++    if (viewMode() === "error") return "Project registry error"
++    if (viewMode() === "loading") return "Loading projects"
 +    if (mode() === "confirm-close") {
 +      return `Close confirmation · ${selectedSummary()?.displayName ?? "project"}`
 +    }
@@ -17548,8 +17590,9 @@ index 0000000000000000000000000000000000000000..1d5f0dae72b074a82dea587b4460f995
 +  return String(error)
 +}
 +
-+export function projectRegistryError(error: string | undefined): string {
-+  if (!error) return "registry-unavailable: project registry did not return a response"
++export function projectRegistryError(error: string | undefined): string | undefined {
++  if (!error) return undefined
++  if (error.startsWith("invalid-payload:")) return error
 +  if (/\b400\b/.test(error)) return "invalid-input: registry rejected the project request"
 +  if (/\b401\b|\b403\b/.test(error)) return "operator-required: project registry requires operator authorization"
 +  if (/\b404\b/.test(error)) return "project-not-found: project registry entry was not found"
@@ -26913,10 +26956,10 @@ index 0000000000000000000000000000000000000000..f2e509412bd9c34237c2ba9de9e90941
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx i/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..1a26bb8d0667e28edcb6b2393382bfa8d811eece
+index 0000000000000000000000000000000000000000..4dc01d64869efa5309398a24a297dc38da3da881
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,184 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
 +import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from "@opencode-ai/plugin/tui"
@@ -26943,22 +26986,24 @@ index 0000000000000000000000000000000000000000..1a26bb8d0667e28edcb6b2393382bfa8
 +  }
 +}
 +
-+async function navigator(options: { empty?: boolean; failFirst?: boolean } = {}) {
-+  const state = { requests: 0 }
++async function navigator(options: { empty?: boolean; failFirst?: boolean; invalid?: boolean; orphan?: boolean; detailFailure?: boolean; many?: boolean } = {}) {
++  const state = { requests: 0, navigated: false }
 +  function Harness() {
 +    const renderer = useRenderer()
 +    const keymap = createDefaultOpenTuiKeymap(renderer)
 +    const local = {
 +      ...api,
 +      renderer,
-+      route: { current: { name: "projects", params: { sessionID: fixture.sessionA } }, navigate() {} },
++      route: { current: { name: "projects", params: { sessionID: fixture.sessionA } }, navigate() { state.navigated = true } },
 +      request: async (path: string) => {
 +        if (path.endsWith("/projects")) {
 +          state.requests++
 +          if (options.failFirst && state.requests === 1) return new Response(null, { status: 503, statusText: "unavailable" })
-+          const projects = options.empty ? [] : [fixture.operator, fixture.weather, fixture.research]
-+          return Response.json({ items: projects.map((summary) => ({ summary, projectRoot: summary.projectRoot })) })
++          if (options.invalid) return Response.json({})
++          const projects = options.empty ? [] : options.many ? Array.from({ length: 15 }, (_, i) => ({ ...fixture.weather, name: `project-${i}`, projectKey: `key-${i}`, displayName: `Project ${i}`, projectRoot: `/projects/project-${i}` })) : [fixture.operator, fixture.weather, fixture.research]
++          return Response.json({ items: [...projects.map((summary) => ({ summary, projectRoot: summary.projectRoot })), ...(options.orphan ? [{ projectRoot: "/projects/broken", issue: "invalid capsule" }] : [])] })
 +        }
++        if (options.detailFailure) return new Response(null, { status: 503, statusText: "details unavailable" })
 +        if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false, depth: 3 })
 +        if (path.includes("/journal/")) return Response.json({ entries: [], header: { displayName: fixture.operator.displayName } })
 +        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
@@ -27002,6 +27047,46 @@ index 0000000000000000000000000000000000000000..1a26bb8d0667e28edcb6b2393382bfa8
 +  const left = view.frame().split("\n").map((line) => line.slice(0, 42)).join("\n")
 +  expect(left).toContain(fixture.weather.displayName)
 +  expect(left).not.toContain("registry-unavailable")
++})
++
++test("Navigator identifies malformed payload and permits exit on error", async () => {
++  const view = await navigator({ invalid: true })
++  expect(view.frame()).toContain("invalid-")
++  expect(view.frame()).toContain("payload:")
++  expect(view.frame()).not.toContain("No projects registered")
++  view.app.mockInput.pressKey("q")
++  await settle(view.app)
++  expect(view.state.navigated).toBe(true)
++})
++
++test("Navigator retains valid entries alongside invalid capsules and failed details", async () => {
++  const view = await navigator({ orphan: true, detailFailure: true })
++  expect(view.frame()).toContain(fixture.weather.displayName)
++  expect(view.frame()).toContain("invalid capsule")
++  expect(view.frame()).not.toContain("registry-unavailable")
++})
++
++test("Navigator filters a registry of 15 projects and handles arrows", async () => {
++  const view = await navigator({ many: true })
++  expect(view.frame()).toContain("15 projects")
++  view.app.mockInput.pressArrow("down")
++  await settle(view.app)
++  expect(view.frame().split("\n").map((line) => line.slice(42)).join("\n")).toContain("Project 1")
++  for (let i = 0; i < 13; i++) view.app.mockInput.pressArrow("down")
++  await settle(view.app)
++  expect(view.frame().split("\n").map((line) => line.slice(0, 42)).join("\n")).toContain("Project 14")
++  view.app.mockInput.pressKey("/")
++  await settle(view.app)
++  await view.app.mockInput.typeText("Project 14")
++  await settle(view.app)
++  expect(view.frame()).toContain("Project 14")
++  expect(view.frame()).not.toContain("no matches")
++  await view.app.mockInput.typeText("zzzz")
++  await settle(view.app)
++  expect(view.frame()).toContain("no matches")
++  view.app.mockInput.pressEscape()
++  await settle(view.app)
++  expect(view.frame()).toContain("15 projects")
 +})
 +
 +test("Home to Chat uses the internal session capability and both slots show Weather, not CEVAP", async () => {
@@ -27061,10 +27146,10 @@ index 0000000000000000000000000000000000000000..1a26bb8d0667e28edcb6b2393382bfa8
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts i/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..51985f9235c2411da552996bab2590f9d62b0209
+index 0000000000000000000000000000000000000000..cd0aadedb1496a073e6bfcccaa0ed5f2aef3e835
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,100 @@
 +import { expect, test } from "bun:test"
 +import { projectBindingCommand, projectsBindings } from "../../../src/feature-plugins/positronic/projects/bindings"
 +
@@ -27086,9 +27171,12 @@ index 0000000000000000000000000000000000000000..51985f9235c2411da552996bab2590f9
 +    { key: "shift+d", action: "delete" },
 +    { key: "tab", action: "focusPane" },
 +    { key: "q", action: "closeRoute" },
++    { key: "escape", action: "closeRoute" },
 +    { key: "?", action: "help" },
 +  ])
 +  expect(projectsBindings("filter")).toMatchObject([
++    { key: "up", action: "movePrevious" },
++    { key: "down", action: "moveNext" },
 +    { key: "escape", action: "clearFilter" },
 +    { key: "return", action: "open" },
 +    { key: "q", action: "exitFilter" },
@@ -27097,6 +27185,9 @@ index 0000000000000000000000000000000000000000..51985f9235c2411da552996bab2590f9
 +    { key: "1", action: "tab1" },
 +    { key: "2", action: "tab2" },
 +    { key: "3", action: "tab3" },
++    { key: "4", action: "tab4" },
++    { key: "5", action: "tab5" },
++    { key: "r", action: "refresh" },
 +    { key: "e", action: "edit" },
 +    { key: "h,escape", action: "collapse" },
 +    { key: "q", action: "closeRoute" },
@@ -27113,7 +27204,11 @@ index 0000000000000000000000000000000000000000..51985f9235c2411da552996bab2590f9
 +  expect(projectsBindings("edit-arbitrary")).toEqual([])
 +  expect(projectsBindings("journal")).toEqual([])
 +  expect(projectsBindings("loading")).toEqual([])
-+  expect(projectsBindings("error")).toEqual([])
++  expect(projectsBindings("error")).toMatchObject([
++    { key: "r", action: "refresh" },
++    { key: "q", action: "closeRoute" },
++    { key: "escape", action: "closeRoute" },
++  ])
 +})
 +
 +test("projects bindings use the dedicated command namespace", () => {
@@ -28177,7 +28272,7 @@ index 0000000000000000000000000000000000000000..9375b2b1537bd3b0f40713112deff479
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts i/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7977647a11dedce3f8857079dc8f57098b2478b
+index 0000000000000000000000000000000000000000..63f5e5ff889baef5b69e57f178749f63de387307
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts
 @@ -0,0 +1,256 @@
@@ -28386,7 +28481,7 @@ index 0000000000000000000000000000000000000000..f7977647a11dedce3f8857079dc8f570
 +    // `q`, `escape`, and `return` are modal-only — the dispatcher
 +    // routes them by `mode()`, so the same key name living in two
 +    // modes is intentional and unambiguous.
-+    const allowed = new Set(["q", "escape", "return"])
++    const allowed = new Set(["q", "escape", "return", "up", "down"])
 +    for (const k of filterKeys) {
 +      expect(allowed.has(k) || !browseKeys.has(k)).toBe(true)
 +    }

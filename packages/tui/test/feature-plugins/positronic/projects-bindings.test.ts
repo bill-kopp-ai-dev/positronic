@@ -19,9 +19,12 @@ test("projects bindings match each navigator mode", () => {
     { key: "shift+d", action: "delete" },
     { key: "tab", action: "focusPane" },
     { key: "q", action: "closeRoute" },
+    { key: "escape", action: "closeRoute" },
     { key: "?", action: "help" },
   ])
   expect(projectsBindings("filter")).toMatchObject([
+    { key: "up", action: "movePrevious" },
+    { key: "down", action: "moveNext" },
     { key: "escape", action: "clearFilter" },
     { key: "return", action: "open" },
     { key: "q", action: "exitFilter" },
@@ -30,6 +33,9 @@ test("projects bindings match each navigator mode", () => {
     { key: "1", action: "tab1" },
     { key: "2", action: "tab2" },
     { key: "3", action: "tab3" },
+    { key: "4", action: "tab4" },
+    { key: "5", action: "tab5" },
+    { key: "r", action: "refresh" },
     { key: "e", action: "edit" },
     { key: "h,escape", action: "collapse" },
     { key: "q", action: "closeRoute" },
@@ -46,7 +52,11 @@ test("projects bindings match each navigator mode", () => {
   expect(projectsBindings("edit-arbitrary")).toEqual([])
   expect(projectsBindings("journal")).toEqual([])
   expect(projectsBindings("loading")).toEqual([])
-  expect(projectsBindings("error")).toEqual([])
+  expect(projectsBindings("error")).toMatchObject([
+    { key: "r", action: "refresh" },
+    { key: "q", action: "closeRoute" },
+    { key: "escape", action: "closeRoute" },
+  ])
 })
 
 test("projects bindings use the dedicated command namespace", () => {

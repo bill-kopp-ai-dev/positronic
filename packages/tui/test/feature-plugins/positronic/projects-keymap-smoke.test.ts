@@ -203,7 +203,7 @@ describe("keystrokes are unambiguous across the active modes", () => {
     // `q`, `escape`, and `return` are modal-only — the dispatcher
     // routes them by `mode()`, so the same key name living in two
     // modes is intentional and unambiguous.
-    const allowed = new Set(["q", "escape", "return"])
+    const allowed = new Set(["q", "escape", "return", "up", "down"])
     for (const k of filterKeys) {
       expect(allowed.has(k) || !browseKeys.has(k)).toBe(true)
     }

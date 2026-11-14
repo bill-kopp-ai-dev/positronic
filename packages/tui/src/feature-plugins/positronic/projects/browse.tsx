@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { TextAttributes } from "@opentui/core"
-import { createMemo, For, Match, Show, Switch } from "solid-js"
+import { TextAttributes, type BoxRenderable, type ScrollBoxRenderable } from "@opentui/core"
+import { createEffect, createMemo, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { safeStats, type ProjectListItem } from "./types"
 import { Loading, ErrorView } from "./loading"
 import { SectionHeader } from "./chrome"
@@ -98,11 +98,26 @@ function ProjectList(props: {
   selectedProjectRoot?: string
   focused: boolean
 }) {
+  let scroll: ScrollBoxRenderable | undefined
+  const rows = new Map<string, BoxRenderable>()
+  createEffect(() => {
+    const selected = props.selectedProjectRoot
+    if (!selected) return
+    const frame = requestAnimationFrame(() => {
+      const row = rows.get(selected)
+      if (!row || !scroll) return
+      const top = row.y - scroll.viewport.y
+      if (top < 0 || top + row.height > scroll.viewport.height)
+        scroll.scrollTo(Math.max(0, scroll.scrollTop + top - 1))
+    })
+    onCleanup(() => cancelAnimationFrame(frame))
+  })
   const indexed = createMemo(() => props.items.map((item, index) => ({ item, index })))
   const open = createMemo(() => indexed().filter(({ item }) => item.summary?.open === true))
   const closed = createMemo(() => indexed().filter(({ item }) => item.summary?.open !== true))
   return (
     <scrollbox
+      ref={(value) => (scroll = value)}
       data-testid="projects-browse-scrollbox"
       flexGrow={1}
       minHeight={0}
@@ -119,6 +134,7 @@ function ProjectList(props: {
             <ProjectRow
               api={props.api}
               item={item}
+              rowRef={(value) => rows.set(item.projectRoot, value)}
               selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
               focused={props.focused}
             />
@@ -134,6 +150,7 @@ function ProjectList(props: {
             <ProjectRow
               api={props.api}
               item={item}
+              rowRef={(value) => rows.set(item.projectRoot, value)}
               selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
               focused={props.focused}
             />
@@ -144,7 +161,7 @@ function ProjectList(props: {
   )
 }
 
-function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected: boolean; focused: boolean }) {
+function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected: boolean; focused: boolean; rowRef: (value: BoxRenderable) => void }) {
   const item = props.item
   const summary = item.summary
   // Open is a project state, not a selection state. Keeping those two
@@ -156,6 +173,7 @@ function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected:
     <Show when={summary} fallback={<OrphanRow api={props.api} item={item} />}>
       {(s) => (
         <box
+          ref={props.rowRef}
           data-testid="projects-browse-item"
           data-selected={props.selected ? "true" : "false"}
           flexDirection="column"
