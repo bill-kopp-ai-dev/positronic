@@ -1,8 +1,9 @@
-import { Cause, Context, Effect, Layer, Scope } from "effect"
+import { Cause, Context, Effect, Layer, Option, Scope } from "effect"
 import { join } from "node:path"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import { makeGlobalNode } from "@positronic/runtime/app-node"
 import { SessionStore } from "@positronic/opencode-core/session/store"
+import { SessionV2 } from "@positronic/opencode-core/session"
 import { AgentV2 } from "@positronic/opencode-core/agent"
 import { PluginV2 } from "@positronic/opencode-core/plugin"
 import { LocationServiceMap } from "@positronic/opencode-core/location-service-map"
@@ -789,6 +790,17 @@ export const layer = Layer.effect(
       }).pipe(Effect.provideService(FSUtil.Service, fs))
     const sessionProject = (sessionID: string) =>
       Effect.gen(function* () {
+        const sessionV2 = Option.getOrUndefined(yield* Effect.serviceOption(SessionV2.Service))
+        const placement = sessionV2
+          ? yield* sessionV2.placement(SessionSchema.ID.make(sessionID)).pipe(Effect.catch(() => Effect.succeed(undefined)))
+          : undefined
+        if (placement?.selection === "global") return undefined
+        if (placement?.selection === "project") {
+          if (!placement.projectKey) return undefined
+          return yield* projects
+            .owner(placement.projectKey)
+            .pipe(Effect.map((owner) => owner.projectKey), Effect.catch(() => Effect.succeed(undefined)))
+        }
         const modern = yield* v2
           .get(SessionSchema.ID.make(sessionID))
           .pipe(Effect.catch(() => Effect.succeed(undefined)))

@@ -1,9 +1,10 @@
 import { withLock } from "@positronic/memory-graphify/lock"
 import { GlobalGraphOperations } from "./global-graph-operations"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Option, Schema } from "effect"
 import { makeGlobalNode } from "@positronic/runtime/app-node"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import { SessionStore } from "@positronic/opencode-core/session/store"
+import { SessionV2 } from "@positronic/opencode-core/session"
 import { SessionSchema } from "@positronic/opencode-core/session/schema"
 import { MemoryEvidence, MemoryGraph } from "@positronic/memory-graphify"
 import { JournalSource } from "@positronic/journal"
@@ -237,16 +238,26 @@ export const layer = Layer.effect(
         return instance?.directory
       })
     const activeProject = (actor: Actor) =>
-      directory(actor).pipe(
-        Effect.flatMap((path) =>
-          path
-            ? owner(path).pipe(
-                Effect.map((value) => value.projectKey),
-                Effect.catch(() => Effect.succeed(undefined)),
-              )
-            : Effect.succeed(undefined),
-        ),
-      )
+      Effect.gen(function* () {
+        const sessionV2 = Option.getOrUndefined(yield* Effect.serviceOption(SessionV2.Service))
+        const placement = actor.sessionID && sessionV2
+          ? yield* sessionV2.placement(SessionSchema.ID.make(actor.sessionID)).pipe(Effect.catch(() => Effect.succeed(undefined)))
+          : undefined
+        if (placement?.selection === "global") return undefined
+        if (placement?.selection === "project") {
+          if (!placement.projectKey) return undefined
+          return yield* owner(placement.projectKey).pipe(
+            Effect.map((value) => value.projectKey),
+            Effect.catch(() => Effect.succeed(undefined)),
+          )
+        }
+        const path = yield* directory(actor)
+        if (!path) return undefined
+        return yield* owner(path).pipe(
+          Effect.map((value) => value.projectKey),
+          Effect.catch(() => Effect.succeed(undefined)),
+        )
+      })
     const allowed = (actor: Actor, permission: string, projectPath?: string, projectKey?: string) =>
       policy
         .authorize({

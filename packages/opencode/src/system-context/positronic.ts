@@ -6,10 +6,11 @@ import { RuntimeAccess } from "@/positronic/runtime/access"
 import { PositronicProjectContext } from "@/positronic/project-context"
 export * as PositronicSystemContext from "./positronic"
 
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Option } from "effect"
 import { makeGlobalNode } from "@positronic/runtime/app-node"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import { ProjectV2 } from "@positronic/opencode-core/project"
+import { SessionV2 } from "@positronic/opencode-core/session"
 import { SystemContext } from "@positronic/opencode-core/system-context"
 import { SystemContextExtension } from "@positronic/opencode-core/system-context/extension"
 import { GlobalAgent } from "@positronic/global-agent"
@@ -25,21 +26,31 @@ const layer = Layer.effect(
     const projects = yield* Projects.Service
     const upstream = yield* ProjectV2.Service
     const runtime = yield* RuntimeAccess.Service
+    const effectiveDirectory = (sessionID: string, directory: string) =>
+      Effect.serviceOption(SessionV2.Service).pipe(
+        Effect.flatMap((sessions) =>
+          Option.isSome(sessions)
+            ? sessions.value.placement(SessionV2.ID.make(sessionID))
+            : Effect.succeed(undefined),
+        ),
+          Effect.map((placement) => placement?.location.directory ?? directory),
+          Effect.catch(() => Effect.succeed(directory)),
+      )
     return SystemContextExtension.Service.of({
       install: (registry) =>
         Effect.gen(function* () {
           yield* registry.registerTurn({
             key: SystemContext.Key.make("positronic/runtime-capabilities"),
             load: (input) =>
-              runtime.summary({
+              effectiveDirectory(input.sessionID, input.directory).pipe(Effect.flatMap((directory) => runtime.summary({
                 sessionID: input.sessionID,
-                directory: input.directory,
+                directory,
                 rules: input.permissions.map((rule) => ({
                   permission: rule.action,
                   pattern: rule.resource,
                   action: rule.effect,
                 })),
-              }),
+              }))),
           })
           yield* registry.registerActivity({
             key: SystemContext.Key.make("positronic/session-activity"),
@@ -48,11 +59,11 @@ const layer = Layer.effect(
           yield* registry.registerTurn({
             key: SystemContext.Key.make("positronic/memory-recall"),
             load: (input) =>
-              recall.load(
+              effectiveDirectory(input.sessionID, input.directory).pipe(Effect.flatMap((directory) => recall.load(
                 {
                   invoker: "agent",
                   sessionID: input.sessionID,
-                  directory: input.directory,
+                  directory,
                   inheritedRules: input.permissions.map((rule) => ({
                     permission: rule.action,
                     pattern: rule.resource,
@@ -60,27 +71,32 @@ const layer = Layer.effect(
                   })),
                 },
                 input.text,
-              ),
+              ))),
           })
           yield* registry.registerTurn({
             key: SystemContext.Key.make("positronic/global-agent"),
             load: (input) =>
-              PositronicProjectContext.withSession(
-                projects,
-                upstream,
-                input.directory,
-                globalAgent.context({
-                  journal: JournalContext.provider(journal, {
-                    invoker: "agent",
-                    sessionID: input.sessionID,
-                    inheritedRules: input.permissions.map((rule) => ({
-                      permission: rule.action,
-                      pattern: rule.resource,
-                      action: rule.effect,
-                    })),
+              Effect.gen(function* () {
+                const directory = yield* effectiveDirectory(input.sessionID, input.directory)
+                return yield* PositronicProjectContext.withSession(
+                  projects,
+                  upstream,
+                  Option.getOrUndefined(yield* Effect.serviceOption(SessionV2.Service)),
+                  input.sessionID,
+                  directory,
+                  globalAgent.context({
+                    journal: JournalContext.provider(journal, {
+                      invoker: "agent",
+                      sessionID: input.sessionID,
+                      inheritedRules: input.permissions.map((rule) => ({
+                        permission: rule.action,
+                        pattern: rule.resource,
+                        action: rule.effect,
+                      })),
+                    }),
                   }),
-                }),
-              ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.provideService(Projects.Service, projects)),
+                ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.provideService(Projects.Service, projects))
+              }),
           })
         }),
     })

@@ -96,7 +96,7 @@ async function fixture(env: Readonly<Record<string, string | undefined>> = {}) {
       ],
       // These tests create durable V2 sessions and load their turn context;
       // they never schedule model execution or load project references.
-      [SessionExecution.node, Layer.mock(SessionExecution.Service)({})],
+      [SessionExecution.node, Layer.mock(SessionExecution.Service)({ active: Effect.succeed(new Set()) })],
       [Reference.node, Layer.mock(Reference.Service)({ list: () => Effect.succeed([]) })],
       [SystemContextExtension.node, PositronicSystemContext.node],
     ],
@@ -153,12 +153,13 @@ describe("upstream session project reconciliation", () => {
     await Effect.runPromise(
       Effect.gen(function* () {
         const upstream = yield* ProjectV2.Service
+        const sessions = yield* SessionV2.Service
         const original = yield* upstream.resolve(AbsolutePath.make(f.beta.projectRoot))
         const copied = yield* upstream.resolve(AbsolutePath.make(clone))
         expect(original.id).toBe(copied.id)
         expect(original.vcs?.store).not.toBe(copied.vcs?.store)
         expect(
-          yield* PositronicProjectContext.withSession(f.projects, upstream, clone, f.projects.opened()),
+          yield* PositronicProjectContext.withSession(f.projects, upstream, sessions, undefined, clone, f.projects.opened()),
         ).toMatchObject([{ name: "alpha" }])
       }).pipe(Effect.provide(f.layer)),
     )
@@ -198,6 +199,45 @@ describe("upstream session project reconciliation", () => {
       }).pipe(Effect.provide(f.layer)),
     )
     expect(await f.state()).toBe(before)
+  })
+
+  test("explicit placement overrides a stale caller directory and explicit global suppresses operator fallback", async () => {
+    await using f = await fixture({ OPENCODE_PROJECT: "beta" })
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const sessions = yield* SessionV2.Service
+        const upstream = yield* ProjectV2.Service
+        const context = yield* SystemContextRegistry.Service
+        const session = yield* sessions.create({
+          location: Location.Ref.make({ directory: AbsolutePath.make(f.paths.home) }),
+        })
+        const alpha = yield* upstream.resolve(AbsolutePath.make(f.alpha.projectRoot))
+        yield* sessions.transitionPlacement({
+          sessionID: session.id,
+          requestID: "select-alpha",
+          expectedRevision: 0,
+          target: { selection: "project", projectKey: f.alpha.projectKey, projectID: alpha.id, location: Location.Ref.make({ directory: alpha.directory }) },
+        })
+        const selected = (yield* context.loadTurn({ sessionID: session.id, directory: f.paths.home, text: "", permissions: [] })).join("\n")
+        expect(selected).toContain("ALPHA_CAPSULE")
+        expect(selected).not.toContain("BETA_CAPSULE")
+        expect(f.targets.get(session.id)).toBe(f.alpha.projectKey)
+        yield* sessions.transitionPlacement({
+          sessionID: session.id,
+          requestID: "select-global",
+          expectedRevision: 1,
+          target: {
+            selection: "global",
+            projectID: ProjectV2.ID.global,
+            location: Location.Ref.make({ directory: AbsolutePath.make(f.paths.home) }),
+          },
+        })
+        const global = (yield* context.loadTurn({ sessionID: session.id, directory: f.alpha.projectRoot, text: "", permissions: [] })).join("\n")
+        expect(global).toContain("<positronic_active_project>none</positronic_active_project>")
+        expect(global).not.toContain("BETA_CAPSULE")
+        expect(f.targets.get(session.id)).toBe("global")
+      }).pipe(Effect.provide(f.layer)),
+    )
   })
 
   test("legacy environment and Global Agent use the same session placement and global exception", async () => {

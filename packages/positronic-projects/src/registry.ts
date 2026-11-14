@@ -98,6 +98,8 @@ export type RegistryErrorOrFs = RegistryError | Clone.CloneError | FSUtil.Error 
 export interface SessionSelection {
   readonly directory?: string
   readonly commonDirectory?: string
+  /** A server-validated capsule identity. It suppresses env/operator fallback. */
+  readonly projectRoot?: string
   readonly scope?: "global"
 }
 
@@ -867,6 +869,7 @@ export class RegistryImpl implements Interface {
       )
     return Effect.gen(function* () {
       if (input.scope === "global") return
+      if (input.projectRoot) return yield* valid(input.projectRoot)
       if (input.directory) {
         const directory = yield* canonical(input.directory)
         const home = yield* canonical(self.paths.home)

@@ -4,8 +4,9 @@ import { MemoryRecall } from "@/positronic/memory/recall"
 import { RuntimeAccess } from "@/positronic/runtime/access"
 import { PositronicProjectContext } from "@/positronic/project-context"
 import { ProjectV2 } from "@positronic/opencode-core/project"
+import { SessionV2 } from "@positronic/opencode-core/session"
 import { LayerNode } from "@positronic/runtime/layer-node"
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, Layer, Option } from "effect"
 
 import { InstanceState } from "@/effect/instance-state"
 
@@ -104,6 +105,8 @@ const layer = Layer.effect(
         const opened = yield* PositronicProjectContext.withSession(
           projects,
           upstream,
+          Option.getOrUndefined(yield* Effect.serviceOption(SessionV2.Service)),
+          sessionID,
           ctx.directory,
           projects.opened(),
         ).pipe(Effect.provideService(FSUtil.Service, fs))
@@ -253,6 +256,8 @@ const layer = Layer.effect(
         return yield* PositronicProjectContext.withSession(
           projects,
           upstream,
+          Option.getOrUndefined(yield* Effect.serviceOption(SessionV2.Service)),
+          sessionID,
           instance?.directory,
           globalAgent.context({
             journal: sessionID
