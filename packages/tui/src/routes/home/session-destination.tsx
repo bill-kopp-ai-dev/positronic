@@ -17,6 +17,8 @@ export type HomeSessionDestination =
 type Context = {
   destination: Accessor<HomeSessionDestination | undefined>
   setDestination: Setter<HomeSessionDestination | undefined>
+  sessionID: Accessor<string | undefined>
+  setSessionID: Setter<string | undefined>
   clear: () => void
 }
 
@@ -26,12 +28,13 @@ export function HomeSessionDestinationProvider(props: ParentProps) {
   const sync = useSync()
   const paths = useTuiPaths()
   const [selected, setDestination] = createSignal<HomeSessionDestination>()
+  const [sessionID, setSessionID] = createSignal<string>()
   const destination = createMemo<HomeSessionDestination>(
     () => selected() ?? { type: "directory", directory: sync.path.directory || paths.cwd, subdirectory: false },
   )
   return (
     <HomeSessionDestinationContext.Provider
-      value={{ destination, setDestination, clear: () => setDestination(undefined) }}
+      value={{ destination, setDestination, sessionID, setSessionID, clear: () => setDestination(undefined) }}
     >
       {props.children}
     </HomeSessionDestinationContext.Provider>

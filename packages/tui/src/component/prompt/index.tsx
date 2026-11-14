@@ -1064,7 +1064,7 @@ export function Prompt(props: PromptProps) {
     }
 
     const variant = local.model.variant.current()
-    let sessionID = props.sessionID
+    let sessionID = props.sessionID ?? homeDestination?.sessionID()
     let finishMoveProgress = false
     if (sessionID == null) {
       const selectedWorkspace = workspace.selection()
@@ -1098,6 +1098,9 @@ export function Prompt(props: PromptProps) {
       }
 
       sessionID = res.data.id
+      homeDestination?.setSessionID(sessionID)
+    }
+    if (!props.sessionID) {
       const destination = homeDestination?.destination()
       if (destination?.type === "directory" && destination.projectKey) {
         try {

@@ -32,6 +32,7 @@ import type {
   TreeResponse,
   WriteFileRequest,
 } from "../feature-plugins/positronic/projects/types"
+import { useHomeSessionDestination } from "./home/session-destination"
 
 async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   const response = await api.request(path)
@@ -115,6 +116,7 @@ export type Pane = "list" | "tree"
 
 export function ProjectsLayout(props: { api: TuiPluginApi; placement?: PlacementClient; onProjectChange?: () => void }) {
   const placement = props.placement ?? createPlacementClient(props.api)
+  const homeDestination = useHomeSessionDestination()
   const [mode, setMode] = createSignal<Mode>("browse")
   const [selectedIndex, setSelectedIndex] = createSignal(0)
   const [filterText, setFilterText] = createSignal("")
@@ -137,27 +139,11 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
   const [data, { refetch }] = createResource(() =>
     settle(request<ProjectsResponse>(props.api, "/experimental/positronic/projects")),
   )
-  // Optimistic UI keeps the desired open state (not merely a set of opened
-  // keys), so closing the sole open project can immediately remove `*` too.
-  const [optimisticOpenStates, setOptimisticOpenStates] = createSignal<Map<string, boolean>>(new Map())
-  const itemsWithOptimistic = createMemo<ProjectListItem[]>(() => {
-    const items = data()?.value?.items ?? []
-    const optimistic = optimisticOpenStates()
-    if (optimistic.size === 0) return items
-    return items.map((item) => {
-      const key = item.summary?.name ?? item.projectRoot
-      if (!item.summary) return item
-      const isOpen = optimistic.get(key)
-      if (isOpen === undefined) return item
-      if (item.summary.open === isOpen) return item
-      return { ...item, summary: { ...item.summary, open: isOpen } }
-    })
-  })
-  const filteredItems = createMemo(() => filterProjects(itemsWithOptimistic(), filterText()))
+  const filteredItems = createMemo(() => filterProjects(data()?.value?.items ?? [], filterText()))
   // Invalid registry capsules remain visible in the browse pane as diagnostic
   // rows, but never enter the keyboard-selection model or any project action.
   const navigableItems = createMemo(() =>
-    (mode() === "filter" ? filteredItems() : itemsWithOptimistic()).filter((item) => item.summary !== undefined),
+    (mode() === "filter" ? filteredItems() : (data()?.value?.items ?? [])).filter((item) => item.summary !== undefined),
   )
   const selected = createMemo(() => navigableItems().at(selectedIndex()))
   const selectedSummary = createMemo(() => selected()?.summary)
@@ -273,54 +259,18 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
       }
       return
     }
-    if (!item.summary?.open) {
-      // Optimistic UI: flip the marker locally before the POST/refetch
-      // so the operator sees the `*` immediately. The refetch below
-      // reconciles; the optimistic entry is cleared as soon as the new
-      // data arrives (see `clearOptimisticOnRefetch` below).
-      const optimistic = new Map(optimisticOpenStates())
-      optimistic.set(key, true)
-      setOptimisticOpenStates(optimistic)
-      try {
-        await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/open`, {
-          method: "POST",
-        })
-        if (!sessionID()) props.onProjectChange?.()
-      } catch (error) {
-        const restored = new Map(optimisticOpenStates())
-        restored.delete(key)
-        setOptimisticOpenStates(restored)
-        batch(() => {
-          setPending(false)
-          setActionError(`unable to open: ${stringify(error)}`)
-        })
-        return
-      }
-      try {
-        const refreshed = await refetch()
-        if (refreshed?.error) throw new Error(refreshed.error)
-      } catch (error) {
-        setOptimisticOpenStates(new Map())
-        batch(() => {
-          setPending(false)
-          setActionError(`unable to refresh projects: ${stringify(error)}`)
-        })
-        return
-      }
-      // The server confirmed the open state. Subsequent renders
-      // consult the refreshed list; drop the optimistic entry so we
-      // don't mask future divergence.
-      setOptimisticOpenStates(new Map())
-    }
-    if (item.summary?.open) props.onProjectChange?.()
+    homeDestination?.setDestination({
+      type: "directory",
+      directory: item.projectRoot,
+      subdirectory: false,
+      projectKey: item.summary?.projectKey,
+    })
     batch(() => {
       setSelected(key)
       setPending(false)
-      // The TUI is a single-page layout now: opening a project keeps
-      // the operator in `browse` because the tree pane is already
-      // visible on the right side.
       setMode("browse")
     })
+    return
   }
 
   async function closeProject(item: ProjectListItem | undefined) {
@@ -351,33 +301,13 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
       }
       return
     }
-    // Optimistic UI: drop the `*` locally before the DELETE/refetch.
-    const optimistic = new Map(optimisticOpenStates())
-    optimistic.set(key, false)
-    setOptimisticOpenStates(optimistic)
-    try {
-      await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(key)}/open`, {
-        method: "DELETE",
-      })
-      props.onProjectChange?.()
-      const refreshed = await refetch()
-      if (refreshed?.error) throw new Error(refreshed.error)
-      setOptimisticOpenStates(new Map())
-      batch(() => {
-        setPending(false)
-        setMode("browse")
-        setActiveTab("PROJECT.md")
-      })
-    } catch (error) {
-      // Revert optimistic state on failure.
-      const restored = new Map(optimisticOpenStates())
-      restored.delete(key)
-      setOptimisticOpenStates(restored)
-      batch(() => {
-        setPending(false)
-        setActionError(`unable to close: ${stringify(error)}`)
-      })
-    }
+    homeDestination?.clear()
+    batch(() => {
+      setPending(false)
+      setMode("browse")
+      setActiveTab("PROJECT.md")
+    })
+    return
   }
 
   function startClose(item: ProjectListItem | undefined) {
@@ -1059,7 +989,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
             <Match when={mode() === "filter"}>
               <ProjectsFilter
                 api={props.api}
-                items={itemsWithOptimistic()}
+                items={data()?.value?.items ?? []}
                 filterText={filterText()}
                 selectedIndex={Math.min(selectedIndex(), Math.max(navigableItems().length - 1, 0))}
                 selectedProjectRoot={selected()?.projectRoot}
@@ -1076,7 +1006,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
             <Match when={true}>
               <ProjectsBrowse
                 api={props.api}
-                items={itemsWithOptimistic()}
+                items={data()?.value?.items ?? []}
                 selectedIndex={selectedIndex()}
                 selectedProjectRoot={selected()?.projectRoot}
                 focused={pane() === "list"}

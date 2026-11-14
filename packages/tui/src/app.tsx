@@ -89,6 +89,7 @@ import { cliErrorMessage, errorFormat } from "./util/error"
 import { PlacementProvider, usePlacement } from "./context/placement"
 import { ProjectsLayout } from "./routes/projects-navigator"
 import type { PlacementClient } from "./placement"
+import { HomeSessionDestinationProvider } from "./routes/home/session-destination"
 
 registerOpencodeSpinner()
 
@@ -320,10 +321,12 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                               <PromptRefProvider>
                                                                 <EditorContextProvider>
                                                                   <LocationProvider>
-                                                                    <App
-                                                                      onSnapshot={input.onSnapshot}
-                                                                      pluginHost={input.pluginHost}
-                                                                    />
+                                                                    <HomeSessionDestinationProvider>
+                                                                      <App
+                                                                        onSnapshot={input.onSnapshot}
+                                                                        pluginHost={input.pluginHost}
+                                                                      />
+                                                                    </HomeSessionDestinationProvider>
                                                                   </LocationProvider>
                                                                 </EditorContextProvider>
                                                               </PromptRefProvider>
