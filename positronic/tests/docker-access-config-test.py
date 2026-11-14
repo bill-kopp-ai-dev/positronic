@@ -23,8 +23,13 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     key.chmod(0o600)
     placement = root / "placement"
     placement.mkdir(mode=0o700)
-    for name in ("placement-private.pem", "placement-public.pem", "tls-ca.pem", "tls-server.pem", "tls-server-key.pem"):
+    for name in ("placement-private.pem", "placement-public.pem"):
         (placement / name).write_text("fixture\n")
+        (placement / name).chmod(0o600)
+    subprocess.run(["openssl", "req", "-x509", "-new", "-nodes", "-subj", "/CN=placement-ca", "-days", "1", "-keyout", str(placement / "ca-key.pem"), "-out", str(placement / "tls-ca.pem")], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "req", "-new", "-nodes", "-subj", "/CN=agent-server", "-addext", "subjectAltName=DNS:agent-server", "-keyout", str(placement / "tls-server-key.pem"), "-out", str(placement / "server.csr")], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["openssl", "x509", "-req", "-days", "1", "-CA", str(placement / "tls-ca.pem"), "-CAkey", str(placement / "ca-key.pem"), "-CAcreateserial", "-in", str(placement / "server.csr"), "-out", str(placement / "tls-server.pem"), "-extfile", "/dev/stdin"], input="subjectAltName=DNS:agent-server\n", text=True, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for name in ("tls-ca.pem", "tls-server.pem", "tls-server-key.pem"):
         (placement / name).chmod(0o600)
     socket_path = root / "docker.sock"
     listener = socket.socket(socket.AF_UNIX)

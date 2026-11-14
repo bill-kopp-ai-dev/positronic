@@ -16,6 +16,7 @@ import { PublicApi } from "./routes/instance/httpapi/public"
 import type { CorsOptions } from "@opencode-ai/server/cors"
 import { lazy } from "@/util/lazy"
 import { ServerAuth } from "./auth"
+import { PlacementAuthority } from "./placement-authority"
 
 // @ts-ignore This global is needed to prevent ai-sdk from logging warnings to stdout https://github.com/vercel/ai/blob/2dc67e0ef538307f21368db32d5a12345d98831b/packages/ai/src/logger/log-warnings.ts#L85
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -209,6 +210,9 @@ function serverLayer(opts: { port: number; hostname: string }) {
   const cert = process.env.POSITRONIC_TLS_CERT_FILE
   const key = process.env.POSITRONIC_TLS_KEY_FILE
   if (Boolean(cert) !== Boolean(key)) throw new Error("both POSITRONIC_TLS_CERT_FILE and POSITRONIC_TLS_KEY_FILE are required")
+  if (PlacementAuthority.enabled() && (!cert || !key || !process.env.POSITRONIC_TLS_CA_FILE)) {
+    throw new Error("placement authority requires authenticated TLS configuration")
+  }
   const server = cert && key ? createHttpsServer({ cert: readFileSync(cert), key: readFileSync(key) }) : createHttpServer()
   const serverRef = { closeStarted: false, forceStop: false }
   const close = server.close.bind(server)

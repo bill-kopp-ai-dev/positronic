@@ -116,14 +116,7 @@ export const AttachCommand = cmd({
     const placement = await placementFetch({
       url: args.url,
       privateKeyFile: process.env.POSITRONIC_PLACEMENT_PRIVATE_KEY_FILE,
-      fetch: headers
-        ? ((input, init) => {
-            const request = new Request(input, init)
-            const merged = new Headers(headers)
-            request.headers.forEach((value, key) => merged.set(key, value))
-            return fetch(new Request(request, { headers: merged }))
-          }) as typeof fetch
-        : undefined,
+      headers,
     })
     const config = await TuiConfig.get()
 

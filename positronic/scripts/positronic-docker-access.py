@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Render a Docker-access deployment and its unit; launch the explicit candidate."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import stat
+import subprocess
 import sys
 
 ENDPOINT = 'unix:///var/run/docker.sock'
@@ -12,6 +14,7 @@ AUTHORITY_KEY_TARGET = '/run/secrets/deployment_authority'
 PLACEMENT_PRIVATE_KEY_TARGET = '/run/positronic-placement/private.pem'
 PRIVILEGED_TUI_TARGETS = frozenset(('/var/run/docker.sock', AUTHORITY_KEY_TARGET))
 SERVER_TLS_KEY_TARGET = '/run/positronic-placement/server-key.pem'
+SERVER_TLS_CERT_TARGET = '/run/positronic-placement/server.pem'
 PRIVILEGED_TUI_ENVIRONMENT = frozenset((
     'DOCKER_HOST',
     'DOCKER_CONTEXT',
@@ -141,12 +144,17 @@ def main():
                 'tls-server-key.pem': '/run/positronic-placement/server-key.pem',
                 'tls-ca.pem': '/run/positronic-placement/ca.pem',
             }
+            cert_der = subprocess.run(['/usr/bin/openssl', 'x509', '-in', str(files['tls-server.pem']), '-outform', 'DER'], check=True, capture_output=True).stdout
+            cert_pin = hashlib.sha256(cert_der).hexdigest()
             for name, target in targets.items():
                 volumes.append({'type': 'bind', 'source': str(files[name]), 'target': target, 'read_only': True, 'bind': {'create_host_path': False}})
             environment.update({
                 'POSITRONIC_PLACEMENT_PUBLIC_KEY_FILE': targets['placement-public.pem'],
                 'POSITRONIC_TLS_CERT_FILE': targets['tls-server.pem'],
                 'POSITRONIC_TLS_KEY_FILE': targets['tls-server-key.pem'],
+                'POSITRONIC_TLS_CA_FILE': targets['tls-ca.pem'],
+                'POSITRONIC_TLS_SERVER_NAME': 'agent-server',
+                'POSITRONIC_TLS_SERVER_CERT_SHA256': cert_pin,
             })
             tui = {**service, 'environment': dict(environment), 'volumes': [volume for volume in volumes if volume.get('target') not in ('/var/run/docker.sock', str(temp), AUTHORITY_KEY_TARGET, SERVER_TLS_KEY_TARGET)]}
             tui['environment'].pop('DOCKER_HOST', None)
@@ -157,9 +165,14 @@ def main():
             tui['environment'].pop('POSITRONIC_TLS_KEY_FILE', None)
             tui['environment']['POSITRONIC_PLACEMENT_PRIVATE_KEY_FILE'] = '/run/positronic-placement/private.pem'
             tui['environment']['NODE_EXTRA_CA_CERTS'] = targets['tls-ca.pem']
+            tui['environment']['POSITRONIC_TLS_CA_FILE'] = targets['tls-ca.pem']
+            tui['environment']['POSITRONIC_TLS_SERVER_NAME'] = 'agent-server'
+            tui['environment']['POSITRONIC_TLS_SERVER_CERT_SHA256'] = cert_pin
+            tui['environment']['POSITRONIC_TLS_SERVER_CERT_FILE'] = targets['tls-server.pem']
             tui['volumes'].extend([
                 {'type': 'bind', 'source': str(files['placement-private.pem']), 'target': '/run/positronic-placement/private.pem', 'read_only': True, 'bind': {'create_host_path': False}},
                 {'type': 'bind', 'source': str(files['tls-ca.pem']), 'target': targets['tls-ca.pem'], 'read_only': True, 'bind': {'create_host_path': False}},
+                {'type': 'bind', 'source': str(files['tls-server.pem']), 'target': targets['tls-server.pem'], 'read_only': True, 'bind': {'create_host_path': False}},
             ])
             stack['services']['tui'] = tui
             assert_tui_boundary(tui)
