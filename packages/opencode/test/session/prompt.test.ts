@@ -2240,7 +2240,7 @@ it.instance(
       expect(result.info.role).toBe("assistant")
       expect(result.parts.find((part) => part.type === "text")?.type === "text"
         ? result.parts.find((part) => part.type === "text")?.text
-        : "").toContain('"projects": []')
+        : "").toContain("Nenhum projeto válido encontrado")
       expect(yield* llm.calls).toBe(0)
     }),
   { git: true },

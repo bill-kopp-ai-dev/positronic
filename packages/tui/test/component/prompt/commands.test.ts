@@ -1,5 +1,20 @@
 import { expect, test } from "bun:test"
-import { parseSlashCommandInput } from "../../../src/component/prompt/commands"
+import { parseProjectOpen, parseSlashCommandInput } from "../../../src/component/prompt/commands"
+
+test("project-open accepts spacing and quoted identifiers without accepting extra arguments", () => {
+  for (const input of ['/project-open cevap-unesp', '/project-open "cevap-unesp"', '/project-open  "cevap-unesp', '/project-open   cevap-unesp  ']) {
+    expect(parseProjectOpen(input)).toEqual({ identifier: 'cevap-unesp' })
+  }
+  expect(parseProjectOpen('/project-open "/tmp/my project"')).toEqual({ identifier: '/tmp/my project' })
+  expect(parseProjectOpen('/project-open <cevap-unesp>')).toEqual({ identifier: 'cevap-unesp' })
+  expect(parseProjectOpen('/project-open <cevap-unesp')).toEqual({ identifier: 'cevap-unesp' })
+  expect(parseProjectOpen('/project-open project#1')).toEqual({ identifier: 'project#1' })
+  expect(parseProjectOpen("/project-open bill's-project")).toEqual({ identifier: "bill's-project" })
+  expect(parseProjectOpen("/project-open '/tmp/bill#1' ")).toEqual({ identifier: '/tmp/bill#1' })
+  for (const input of ['/project-open', '/project-open alpha beta', '/project-open "alpha" beta', '/project-open "alpha beta', '/project-open <alpha> beta', '/project-open <>']) {
+    expect(parseProjectOpen(input)?.error).toBeDefined()
+  }
+})
 
 test("parseSlashCommandInput omits involuntary whitespace arguments", () => {
   expect(parseSlashCommandInput("/projects-list   ", "  \n")).toEqual(["/projects-list", ""])

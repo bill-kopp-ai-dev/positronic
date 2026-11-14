@@ -87,6 +87,20 @@ function projectSlashMessage(cause: unknown, fallback: string) {
   return fallback
 }
 
+function formatProjectList(items: readonly Projects.ProjectListItem[]) {
+  const valid = items.filter((item) => item.summary)
+  const invalid = items.filter((item) => !item.summary)
+  return [
+    "## Projetos registrados",
+    "Seleção persistida do operador; a seleção efetiva da sessão segue a precedência da ADR 0007.",
+    ...(valid.length ? valid.map((item) => {
+      const project = item.summary!
+      return `- **${project.name}**${project.displayName !== project.name ? ` (${project.displayName})` : ""} — ${project.open ? "aberto" : "fechado"}, confiança: ${project.trust}\n  - Caminho: ${project.projectRoot}\n  - Chave: ${project.projectKey}\n  - Criado: ${new Date(project.createdAt).toISOString()}${project.description ? `\n  - ${project.description}` : ""}`
+    }) : ["Nenhum projeto válido encontrado."]),
+    ...(invalid.length ? ["\n### Avisos: cápsulas inválidas", ...invalid.map((item) => `- **${item.projectRoot}** — ${item.issue ?? "cápsula inválida"}`)] : []),
+  ].join("\n")
+}
+
 const STRUCTURED_OUTPUT_DESCRIPTION = `Use this tool to return your final response in the requested structured format.
 
 IMPORTANT:
@@ -1159,7 +1173,7 @@ const layer = Layer.effect(
         messageID: assistant.id,
         sessionID: input.sessionID,
         type: "text",
-        text: JSON.stringify(output, undefined, 2),
+        text: typeof output === "string" ? output : JSON.stringify(output, undefined, 2),
       } satisfies SessionV1.TextPart)
       yield* sessions.touch(input.sessionID)
       return { info: assistant, parts: [part] }
@@ -1492,11 +1506,7 @@ const layer = Layer.effect(
           Effect.provideService(FSUtil.Service, fsys),
           Effect.mapError((cause) => new ProjectSlashError({ reason: "registry", message: projectSlashMessage(cause, "project registry unavailable") })),
         )
-        const result = yield* persistProjectSlashResult(input, {
-          operation: "projects-list",
-          selectionScope: "persisted operator selection; effective session selection follows ADR 0007 precedence",
-          projects: listed,
-        })
+        const result = yield* persistProjectSlashResult(input, formatProjectList(listed))
         yield* events.publish(Command.Event.Executed, {
           name: input.command,
           sessionID: input.sessionID,

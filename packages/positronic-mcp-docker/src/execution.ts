@@ -232,10 +232,13 @@ export class Executions {
           ? "live" as const : "ambiguous" as const,
       }
       try {
-        if (!leaseIdentityMatches(value, guard))
+        const currentBoot = (await readFile("/proc/sys/kernel/random/boot_id", "utf8").catch(() => "")).trim()
+        const previousBoot = value.boot.length > 0 && currentBoot.length > 0 && value.boot !== currentBoot
+        if (!leaseIdentityMatches(value, guard) && !previousBoot)
           return { run, status: "ambiguous" as const }
-        // The original process's flock is gone. This is namespace-independent
-        // proof that this run has no owner, even if its OCI instance still lives.
+        // A different boot proves that the recorded host process cannot still
+        // own the lease. cleanup() independently verifies the exact Engine,
+        // labels, and container identity before removing anything.
         await cleanup(location, value).catch(async (cause) => {
           await save(location, { ...value, state: "cleanup-pending" })
           throw new CleanupPending(run, cause)

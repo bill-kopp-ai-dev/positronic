@@ -107,13 +107,14 @@ test("projects-list uses the active registry and preserves unreadable entries", 
   const response = await request(created.id, "projects-list", "")
   expect(response.status).toBe(200)
   const text = await responseText(response)
-  const result = JSON.parse(text) as { projects: Array<{ summary?: Projects.ProjectSummary; issue?: string }> }
-  const listedAlpha = result.projects.find((item) => item.summary?.projectKey === alpha.projectKey)?.summary
-  expect(listedAlpha).toMatchObject({ createdAt: alpha.createdAt, trust: alpha.trust, open: false })
+  expect(text).toContain(`**${alpha.name}**`)
+  expect(text).toContain(new Date(alpha.createdAt).toISOString())
+  expect(text).toContain(`confiança: ${alpha.trust}`)
   expect(text).toContain(alpha.projectKey)
   expect(text).toContain(beta.projectRoot)
   expect(text).toContain("slash-broken-")
-  expect(text).toContain('"issue"')
+  expect(text).toContain("Avisos: cápsulas inválidas")
+  expect(text).not.toContain('"operation"')
 
   const whitespace = await request(created.id, "projects-list", " \n ")
   expect(whitespace.status).toBe(200)

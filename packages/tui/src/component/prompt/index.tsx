@@ -33,7 +33,7 @@ import { createStore, produce, unwrap } from "solid-js/store"
 import { usePromptHistory, type PromptInfo } from "../../prompt/history"
 import { computePromptTraits } from "../../prompt/traits"
 import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
-import { parseSlashCommandInput } from "./commands"
+import { parseProjectOpen, parseSlashCommandInput } from "./commands"
 import { usePromptStash } from "../../prompt/stash"
 import { DialogStash } from "../dialog-stash"
 import { type AutocompleteRef, Autocomplete } from "./autocomplete"
@@ -973,9 +973,13 @@ export function Prompt(props: PromptProps) {
       slash.onSelect?.()
       return true
     }
-    const projectOpen = /^\/project-open\s+(.+?)\s*$/.exec(store.prompt.input)
+    const projectOpen = store.mode === "normal" ? parseProjectOpen(store.prompt.input) : undefined
     if (projectOpen) {
-      const identifier = projectOpen[1]!.trim()
+      if (!projectOpen.identifier) {
+        toast.show({ message: `invalid-input: ${projectOpen.error}`, variant: "error" })
+        return false
+      }
+      const identifier = projectOpen.identifier
       // This is the authenticated TUI action boundary. It deliberately calls
       // the typed Projects endpoint instead of smuggling authority through a
       // session command payload; the server's Authorization middleware remains
@@ -1749,11 +1753,6 @@ export function Prompt(props: PromptProps) {
       />
     </>
   )
-}
-
-export function parseSlashCommandInput(firstLine: string, restOfInput: string): [string, string] {
-  const [command, ...firstLineArgs] = firstLine.trimEnd().split(/\s+/)
-  return [command!, [firstLineArgs.join(" "), restOfInput.trim()].filter(Boolean).join("\n")]
 }
 
 export function projectOpenError(status: number, statusText: string): string {

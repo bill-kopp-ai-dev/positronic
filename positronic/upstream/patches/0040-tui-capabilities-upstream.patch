@@ -151,10 +151,18 @@ index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8ee07d68aabfb4ee85989bd5df57ccd3a25cba1e 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..e0f782a5f4db231f3fd1f62f8df1f2be11210c53 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
-@@ -51,7 +51,7 @@ import { createFadeIn } from "../../util/signal"
+@@ -33,6 +33,7 @@ import { createStore, produce, unwrap } from "solid-js/store"
+ import { usePromptHistory, type PromptInfo } from "../../prompt/history"
+ import { computePromptTraits } from "../../prompt/traits"
+ import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
++import { parseProjectOpen, parseSlashCommandInput } from "./commands"
+ import { usePromptStash } from "../../prompt/stash"
+ import { DialogStash } from "../dialog-stash"
+ import { type AutocompleteRef, Autocomplete } from "./autocomplete"
+@@ -51,7 +52,7 @@ import { createFadeIn } from "../../util/signal"
  import { DialogSkill } from "../dialog-skill"
  import { DialogWorkspaceUnavailable } from "../dialog-workspace-unavailable"
  import { useArgs } from "../../context/args"
@@ -163,7 +171,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8ee07d68aabfb4ee85989bd5df57ccd3
  import { useTuiConfig } from "../../config"
  import { usePromptWorkspace } from "./workspace"
  import { usePromptMove } from "./move"
-@@ -145,6 +145,7 @@ export function Prompt(props: PromptProps) {
+@@ -145,6 +146,7 @@ export function Prompt(props: PromptProps) {
    let anchor: BoxRenderable
    const [inputTarget, setInputTarget] = createSignal<TextareaRenderable | undefined>()
  
@@ -171,7 +179,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8ee07d68aabfb4ee85989bd5df57ccd3
    const leader = useLeaderActive()
    const local = useLocal()
    const args = useArgs()
-@@ -439,7 +440,7 @@ export function Prompt(props: PromptProps) {
+@@ -439,7 +441,7 @@ export function Prompt(props: PromptProps) {
            const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
  
            const value = text
@@ -180,7 +188,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8ee07d68aabfb4ee85989bd5df57ccd3
              renderer,
              value,
              cwd:
-@@ -447,7 +448,9 @@ export function Prompt(props: PromptProps) {
+@@ -447,7 +449,9 @@ export function Prompt(props: PromptProps) {
                project.instance.directory() ||
                paths.cwd,
            })
@@ -191,7 +199,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8ee07d68aabfb4ee85989bd5df57ccd3
            const normalized = normalizePromptContent(content)
  
            input.setText(normalized)
-@@ -958,6 +961,17 @@ export function Prompt(props: PromptProps) {
+@@ -958,6 +962,44 @@ export function Prompt(props: PromptProps) {
      if (workspace.creating() || move.creating()) return false
      if (auto()?.visible) return false
      if (!store.prompt.input) return false
@@ -206,9 +214,59 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8ee07d68aabfb4ee85989bd5df57ccd3
 +      slash.onSelect?.()
 +      return true
 +    }
++    const projectOpen = store.mode === "normal" ? parseProjectOpen(store.prompt.input) : undefined
++    if (projectOpen) {
++      if (!projectOpen.identifier) {
++        toast.show({ message: `invalid-input: ${projectOpen.error}`, variant: "error" })
++        return false
++      }
++      const identifier = projectOpen.identifier
++      // This is the authenticated TUI action boundary. It deliberately calls
++      // the typed Projects endpoint instead of smuggling authority through a
++      // session command payload; the server's Authorization middleware remains
++      // the authority for the request.
++      input.extmarks.clear()
++      input.clear()
++      setStore("prompt", { input: "", parts: [] })
++      setStore("extmarkToPartIndex", new Map())
++      try {
++        const response = await sdk.request(`/experimental/positronic/projects/${encodeURIComponent(identifier)}/open`, {
++          method: "POST",
++        })
++        if (!response.ok) throw new Error(projectOpenError(response.status, response.statusText))
++        const project = (await response.json()) as { displayName?: string; projectRoot: string }
++        toast.show({ message: `Opened ${project.displayName ?? project.projectRoot}`, variant: "success" })
++      } catch (error) {
++        toast.show({ message: `Unable to open project: ${errorMessage(error)}`, variant: "error" })
++      }
++      return true
++    }
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
+@@ -1076,9 +1118,7 @@ export function Prompt(props: PromptProps) {
+       // Parse command from first line, preserve multi-line content in arguments
+       const firstLineEnd = inputText.indexOf("\n")
+       const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
+-      const [command, ...firstLineArgs] = firstLine.split(" ")
+-      const restOfInput = firstLineEnd === -1 ? "" : inputText.slice(firstLineEnd + 1)
+-      const args = firstLineArgs.join(" ") + (restOfInput ? "\n" + restOfInput : "")
++      const [command, args] = parseSlashCommandInput(firstLine, firstLineEnd === -1 ? "" : inputText.slice(firstLineEnd + 1))
+ 
+       void sdk.client.session.command({
+         sessionID,
+@@ -1714,3 +1754,11 @@ export function Prompt(props: PromptProps) {
+     </>
+   )
+ }
++
++export function projectOpenError(status: number, statusText: string): string {
++  if (status === 400) return "invalid-input: informe nome, chave ou caminho absoluto"
++  if (status === 401 || status === 403) return "operator-required: esta ação exige autorização do operador"
++  if (status === 404) return "project-not-found: projeto não encontrado no registry"
++  if (status >= 500) return `registry-unavailable: ${status} ${statusText}`
++  return `${status} ${statusText}`
++}
 diff --git c/packages/tui/src/config/keybind.ts i/packages/tui/src/config/keybind.ts
 index 5dd7e4b5aafe91a13d033839025b3be836f5e448..6c382fa2a824fa170d5ea759c4fde5ee429df200 100644
 --- c/packages/tui/src/config/keybind.ts

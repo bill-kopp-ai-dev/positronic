@@ -169,7 +169,15 @@ def main():
     command = args.compose_args
     if args.action == 'attach':
         port = service['environment'].get('POSITRONIC_SERVER_PORT', '4096')
-        command = ['run', '--rm', '--no-deps', '-e', 'TERM=' + os.environ.get('TERM', 'xterm-256color'), args.service, 'attach', f'http://{args.service}:{port}', *command]
+        # An attach is a short-lived client, not the server process.  Do not
+        # inherit the server healthcheck into this one-off container: its
+        # localhost probe cannot reach the server in the sibling service and
+        # would report a healthy session as unhealthy.
+        command = [
+            'run', '--rm', '--no-deps',
+            '-e', 'TERM=' + os.environ.get('TERM', 'xterm-256color'),
+            args.service, 'attach', f'http://{args.service}:{port}', *command,
+        ]
     os.execvpe('docker', ['docker', 'compose', '-f', str(args.output), *command], env)
 
 

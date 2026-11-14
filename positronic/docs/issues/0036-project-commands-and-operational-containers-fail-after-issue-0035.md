@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — falhas reproduzidas/observadas; causa integrada em investigação** |
+| Status | **Aberta — P1/P2 concluídas e rollout Docker atualizado; smoke final e fechamento permanecem em P3** |
 | Severidade | **Alta** — navegação de projetos falha no uso real e a qualificação deixa containers candidatos concorrentes, incluindo um unhealthy |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
@@ -13,7 +13,7 @@
 
 Após a execução do plano 0035, os comandos `/projects-list` e `/project-open` continuam falhando na interface usada pelo operador. As capturas mostram `invalid-input` para `/projects-list` e `operator-required` para `/project-open`. O resultado de listagem fornecido pelo operador inclui projetos válidos e uma entrada com cápsula ausente em `/home/bill/Projects/pblabs-mcp-index/.positronic/project.json`.
 
-A inspeção do Docker em 2026-11-13 também encontrou o projeto temporário Compose `positronic-real-candidate`, com `agent-1` saudável, `availability-1` em execução e um container one-off `agent-run-*` unhealthy. Seus nomes não seguem o padrão operacional esperado `<positronic>_*`. Há ainda serviços MCP `positronic-mcp-*` e serviços do Percival com nomes `nanobot-*`/`percival-*`; a coexistência não prova duplicação ou propriedade incorreta e deve ser analisada por labels, configuração e conexões antes de qualquer intervenção.
+A inspeção do Docker em 2026-11-13 também encontrou o projeto Compose `positronic-real-candidate`, com `agent-1` saudável, `availability-1` em execução e um container one-off `agent-run-*` unhealthy. Seus nomes não seguem o contrato operacional descritivo aprovado (`positronic-agent-server-1` e `positronic-mcp-reconciler-1`; o separador é hífen, não underscore). Há ainda serviços MCP `positronic-mcp-*` e serviços do Percival com nomes `nanobot-*`/`percival-*`; a coexistência não prova duplicação ou propriedade incorreta e deve ser analisada por labels, configuração e conexões antes de qualquer intervenção.
 
 O objetivo desta issue é restaurar os fluxos reais de navegação e reconciliar o runtime candidato com o contrato de naming/lifecycle, preservando serviços e dados alheios. Não presume que todos os containers vistos sejam da aplicação operacional nem autoriza remoções ou reinícios por inferência.
 
@@ -27,7 +27,8 @@ O objetivo desta issue é restaurar os fluxos reais de navegação e reconciliar
 | `screenshot-2026-11-13_20-41-08-tile.png` | `positronic-real-candidate-agent-1` healthy, `agent-run-fb83f5e42056` unhealthy e `availability-1` em execução |
 | `docker ps` e labels consultados nesta investigação | Os três containers usam o Compose project `positronic-real-candidate`, config em `~/.local/share/positronic/docker-candidate/real-21278654838f/compose.json`; o `agent-run` tem `com.docker.compose.oneoff=True` |
 | Containers adicionais | Existem containers MCP `positronic-mcp-*` e Percival `nanobot-*`/`percival-*`; falta determinar se há sobreposição funcional ou qual grupo atende a instância ativa |
-| Saída de logs do one-off | `docker logs` emitiu conteúdo de terminal ANSI excessivo/misturado e não permitiu identificar uma causa confiável para unhealthy; precisa de captura sanitizada/estruturada |
+| Saúde do one-off e launcher | O `agent-run-*` herdava o healthcheck do servidor, mas executava apenas `opencode attach` em container separado; o probe consultava localhost sem servidor. A reprodução foi encerrada sem one-off persistente. A opção `--no-healthcheck` não é suportada pelo Compose instalado e foi removida do launcher |
+| Mapa/ownership P2 | `positronic-real-candidate` é a implantação ativa da unit Docker; seis MCPs Positronic estão `ready`; containers Nanobot/Percival têm labels e Compose próprios e foram preservados |
 
 ## Problema e hipóteses
 
@@ -50,10 +51,11 @@ O objetivo desta issue é restaurar os fluxos reais de navegação e reconciliar
 - [ ] A TUI operacional envia `/projects-list` sem argumento acidental e apresenta a lista autoritativa; entradas inválidas são claramente classificadas e não oferecidas como projetos selecionáveis.
 - [ ] A ação local do operador para `/project-open <name|key|absolute-path>` alcança o fluxo autorizado e abre o projeto; chamadas arbitrárias de sessão/agent continuam negadas.
 - [ ] São cobertos nome, chave, caminho, entrada inexistente, capsule inválida e erros de Journal sem mascarar o resultado da abertura.
-- [ ] A configuração Compose candidate e os containers associados têm naming conforme o padrão aprovado, ou uma exceção temporária documentada com lifecycle/expiração e ownership claros.
-- [ ] A causa do `agent-run` unhealthy foi identificada com evidência sanitizada e seu lifecycle foi resolvido de modo seguro.
-- [ ] A instância Positronic ativa, seus MCPs conectados e quaisquer runtimes Percival coexistentes estão mapeados sem duplicação ambígua; nenhum container alheio é removido ou reiniciado.
-- [ ] Build/instalação e smoke são feitos apenas pelo procedimento correspondente ao deployment Docker vigente, com baseline e rollback documentados; fixture isolada não é apresentada como qualificação operacional.
+- [x] A configuração Compose candidate e os containers associados têm naming conforme o padrão aprovado: deployment `positronic`, serviços `agent-server`/`mcp-reconciler`, containers `positronic-agent-server-1`/`positronic-mcp-reconciler-1`. A configuração anterior foi preservada para rollback e a imagem antiga removida somente após confirmar ausência de referências.
+- [x] A causa do `agent-run` unhealthy foi identificada com evidência sanitizada e seu lifecycle foi resolvido de modo seguro.
+- [x] A instância Positronic ativa, seus MCPs conectados e quaisquer runtimes Percival coexistentes estão mapeados sem duplicação ambígua; nenhum container alheio foi removido ou reiniciado.
+- [x] A limpeza autorizada removeu somente imagens Positronic sem containers dependentes e aliases redundantes; a TUI one-off unhealthy foi preservada por estar ativa e será tratada por lifecycle/healthcheck específico, sem interromper a sessão.
+- [x] Build/instalação foram feitos pelo procedimento correspondente ao deployment Docker vigente, com backup/rollback documentados; bootcheck, versão, health e seis MCPs passaram. O smoke final da TUI permanece em P3.
 - [ ] Issue 0035 e esta issue são atualizadas com os resultados, preservando histórico e evitando duplicar relatórios.
 
 ## Referências

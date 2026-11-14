@@ -435,7 +435,7 @@ index 9f8530929c154a3718b135bd481d7e2e492cb7ff..29f0c3742c33f3df8b2ad5e5b98f7222
 +
  export * as SessionProcessor from "./processor"
 diff --git c/packages/opencode/src/session/prompt.ts i/packages/opencode/src/session/prompt.ts
-index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db9079f3483af 100644
+index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..7d713e7df634c225f5dc4e68e92afb8ffbdc9833 100644
 --- c/packages/opencode/src/session/prompt.ts
 +++ i/packages/opencode/src/session/prompt.ts
 @@ -25,6 +25,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
@@ -458,7 +458,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
  
  // @ts-ignore
  globalThis.AI_SDK_LOG_WARNINGS = false
-@@ -71,6 +75,18 @@ const SUPPORTED_MCP_RESOURCE_ATTACHMENT_MIMES = new Set([
+@@ -71,6 +75,32 @@ const SUPPORTED_MCP_RESOURCE_ATTACHMENT_MIMES = new Set([
    "image/webp",
  ])
  
@@ -474,10 +474,24 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
 +  return fallback
 +}
 +
++function formatProjectList(items: readonly Projects.ProjectListItem[]) {
++  const valid = items.filter((item) => item.summary)
++  const invalid = items.filter((item) => !item.summary)
++  return [
++    "## Projetos registrados",
++    "Seleção persistida do operador; a seleção efetiva da sessão segue a precedência da ADR 0007.",
++    ...(valid.length ? valid.map((item) => {
++      const project = item.summary!
++      return `- **${project.name}**${project.displayName !== project.name ? ` (${project.displayName})` : ""} — ${project.open ? "aberto" : "fechado"}, confiança: ${project.trust}\n  - Caminho: ${project.projectRoot}\n  - Chave: ${project.projectKey}\n  - Criado: ${new Date(project.createdAt).toISOString()}${project.description ? `\n  - ${project.description}` : ""}`
++    }) : ["Nenhum projeto válido encontrado."]),
++    ...(invalid.length ? ["\n### Avisos: cápsulas inválidas", ...invalid.map((item) => `- **${item.projectRoot}** — ${item.issue ?? "cápsula inválida"}`)] : []),
++  ].join("\n")
++}
++
  const STRUCTURED_OUTPUT_DESCRIPTION = `Use this tool to return your final response in the requested structured format.
  
  IMPORTANT:
-@@ -100,11 +116,17 @@ function isOrphanedInterruptedTool(part: SessionV1.ToolPart) {
+@@ -100,11 +130,17 @@ function isOrphanedInterruptedTool(part: SessionV1.ToolPart) {
  }
  
  export interface Interface {
@@ -499,7 +513,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
    readonly resolvePromptParts: (template: string) => Effect.Effect<PromptInput["parts"]>
  }
  
-@@ -133,6 +155,9 @@ const layer = Layer.effect(
+@@ -133,6 +169,9 @@ const layer = Layer.effect(
      const scope = yield* Scope.Scope
      const instruction = yield* Instruction.Service
      const state = yield* SessionRunState.Service
@@ -509,7 +523,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
      const revert = yield* SessionRevert.Service
      const summary = yield* SessionSummary.Service
      const sys = yield* SystemPrompt.Service
-@@ -140,6 +165,8 @@ const layer = Layer.effect(
+@@ -140,6 +179,8 @@ const layer = Layer.effect(
      const events = yield* EventV2Bridge.Service
      const flags = yield* RuntimeFlags.Service
      const database = yield* Database.Service
@@ -518,7 +532,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
      const { db } = database
      const ops = Effect.fn("SessionPrompt.ops")(function* () {
        return {
-@@ -1049,9 +1076,9 @@ const layer = Layer.effect(
+@@ -1049,9 +1090,9 @@ const layer = Layer.effect(
        return { info, parts }
      }, Effect.scoped)
  
@@ -530,7 +544,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
        const session = yield* sessions.get(input.sessionID).pipe(Effect.orDie)
        yield* revert.cleanup(session)
        const message = yield* createUserMessage(input)
-@@ -1066,10 +1093,31 @@ const layer = Layer.effect(
+@@ -1066,10 +1107,31 @@ const layer = Layer.effect(
          yield* sessions.setPermission({ sessionID: session.id, permission: permissions })
        }
  
@@ -562,7 +576,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
      const lastAssistant = Effect.fnUntraced(function* (sessionID: SessionID) {
        const match = yield* sessions.findMessage(sessionID, (m) => m.info.role !== "user").pipe(Effect.orDie)
        if (Option.isSome(match)) return match.value
-@@ -1078,6 +1126,58 @@ const layer = Layer.effect(
+@@ -1078,6 +1140,58 @@ const layer = Layer.effect(
        throw new Error("Impossible")
      })
  
@@ -599,7 +613,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
 +        messageID: assistant.id,
 +        sessionID: input.sessionID,
 +        type: "text",
-+        text: JSON.stringify(output, undefined, 2),
++        text: typeof output === "string" ? output : JSON.stringify(output, undefined, 2),
 +      } satisfies SessionV1.TextPart)
 +      yield* sessions.touch(input.sessionID)
 +      return { info: assistant, parts: [part] }
@@ -621,7 +635,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
      const runLoop: (sessionID: SessionID) => Effect.Effect<SessionV1.WithParts> = Effect.fn("SessionPrompt.run")(
        function* (sessionID: SessionID) {
          const ctx = yield* InstanceState.context
-@@ -1131,12 +1231,12 @@ const layer = Layer.effect(
+@@ -1131,12 +1245,12 @@ const layer = Layer.effect(
  
            step++
            if (step === 1)
@@ -636,7 +650,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
  
            const model = yield* getModel(lastUser.model.providerID, lastUser.model.modelID, sessionID)
            const task = tasks.pop()
-@@ -1250,22 +1350,38 @@ const layer = Layer.effect(
+@@ -1250,22 +1364,38 @@ const layer = Layer.effect(
              }
  
              if (step === 1)
@@ -683,7 +697,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
              ]
              const format = lastUser.format ?? { type: "text" as const }
              if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
-@@ -1335,25 +1451,25 @@ const layer = Layer.effect(
+@@ -1335,25 +1465,25 @@ const layer = Layer.effect(
            continue
          }
  
@@ -713,7 +727,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
        yield* Effect.logInfo("command", {
          "session.id": input.sessionID,
          command: input.command,
-@@ -1367,11 +1483,82 @@ const layer = Layer.effect(
+@@ -1367,11 +1497,78 @@ const layer = Layer.effect(
          yield* events.publish(Session.Event.Error, { sessionID: input.sessionID, error: error.toObject() })
          throw error
        }
@@ -726,11 +740,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
 +          Effect.provideService(FSUtil.Service, fsys),
 +          Effect.mapError((cause) => new ProjectSlashError({ reason: "registry", message: projectSlashMessage(cause, "project registry unavailable") })),
 +        )
-+        const result = yield* persistProjectSlashResult(input, {
-+          operation: "projects-list",
-+          selectionScope: "persisted operator selection; effective session selection follows ADR 0007 precedence",
-+          projects: listed,
-+        })
++        const result = yield* persistProjectSlashResult(input, formatProjectList(listed))
 +        yield* events.publish(Command.Event.Executed, {
 +          name: input.command,
 +          sessionID: input.sessionID,
@@ -796,7 +806,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
  
        const placeholders = templateCommand.match(placeholderRegex) ?? []
        let last = 0
-@@ -1388,13 +1575,14 @@ const layer = Layer.effect(
+@@ -1388,13 +1585,14 @@ const layer = Layer.effect(
          return args[argIndex]
        })
        const usesArgumentsPlaceholder = templateCommand.includes("$ARGUMENTS")
@@ -813,7 +823,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
        if (shellMatches.length > 0) {
          const cfg = yield* config.get()
          const sh = Shell.preferred(cfg.shell)
-@@ -1429,7 +1617,10 @@ const layer = Layer.effect(
+@@ -1429,7 +1627,10 @@ const layer = Layer.effect(
          throw error
        }
  
@@ -825,7 +835,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
        const inputFiles = new Set(
          input.parts?.filter((part) => new URL(part.url).protocol === "file:").map((part) => fileURLToPath(part.url)),
        )
-@@ -1481,11 +1672,14 @@ const layer = Layer.effect(
+@@ -1481,11 +1682,14 @@ const layer = Layer.effect(
      })
  
      return Service.of({
@@ -844,7 +854,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
        resolvePromptParts,
      })
    }),
-@@ -1561,6 +1755,9 @@ export const CommandInput = Schema.Struct({
+@@ -1561,6 +1765,9 @@ export const CommandInput = Schema.Struct({
  })
  export type CommandInput = Schema.Schema.Type<typeof CommandInput>
  
@@ -854,7 +864,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..d709fcc174ca87c18d9d02fae74db907
  /** @internal Exported for testing */
  export function createStructuredOutputTool(input: {
    schema: Record<string, any>
-@@ -1625,6 +1822,9 @@ export const node = LayerNode.make({
+@@ -1625,6 +1832,9 @@ export const node = LayerNode.make({
      EventV2Bridge.node,
      RuntimeFlags.node,
      Database.node,
@@ -1461,7 +1471,7 @@ index c67f82d9c71b2b3c265e51384ed9ac0945a16113..42026bbe539e32c50f8e45dceb8fcf02
    provideTmpdirServer(
      ({ dir, llm }) =>
 diff --git c/packages/opencode/test/session/prompt.test.ts i/packages/opencode/test/session/prompt.test.ts
-index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..79b4e1a86a4cc0667be6b71f41151976cb02fcb1 100644
+index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e1b49bcce 100644
 --- c/packages/opencode/test/session/prompt.test.ts
 +++ i/packages/opencode/test/session/prompt.test.ts
 @@ -1,3 +1,4 @@
@@ -2018,7 +2028,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..79b4e1a86a4cc0667be6b71f41151976
 +      expect(result.info.role).toBe("assistant")
 +      expect(result.parts.find((part) => part.type === "text")?.type === "text"
 +        ? result.parts.find((part) => part.type === "text")?.text
-+        : "").toContain('"projects": []')
++        : "").toContain("Nenhum projeto válido encontrado")
 +      expect(yield* llm.calls).toBe(0)
 +    }),
 +  { git: true },

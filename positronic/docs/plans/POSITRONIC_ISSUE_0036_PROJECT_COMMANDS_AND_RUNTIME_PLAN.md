@@ -1,6 +1,6 @@
 # Issue 0036 — Plano para restaurar comandos de projetos e reconciliar runtime Docker
 
-**Status:** P1 concluída — integração autenticada, apresentação do registry, estados de erro e testes focados aplicados; qualificação operacional permanece em P2/P3
+**Status:** P3 parcialmente concluída — P2 reconciliada e deployment Docker atualizado para a imagem canônica; testes operacionais finais e fechamento documental permanecem
 **Issue:** [0036](../issues/0036-project-commands-and-operational-containers-fail-after-issue-0035.md)  
 **Issue relacionada:** [0035](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md)  
 **Data:** 2026-11-13
@@ -70,12 +70,29 @@ O trabalho deve primeiro identificar a instância e o caminho real da TUI. Em pa
 
 ### P2 — Reconciliar containers e naming
 
-- [ ] Documentar mapa de instâncias: serviço ativo, projeto Compose, containers, imagens/digests, redes/ports, labels de ownership, dependências e MCPs observados.
-- [ ] Determinar se `positronic-real-candidate` é fixture/qualificação temporária ou runtime pretendido. Confirmar por código, scripts, labels e configuração; não inferir pelo prefixo.
-- [ ] Resolver a causa do container `agent-run-*` unhealthy e verificar se sua permanência é esperada. Só realizar stop/remove após confirmar que é recurso one-off descartável sem sessão/dado ativo e que o procedimento local autoriza a ação.
-- [ ] Identificar o contrato de nomes esperado (incluindo distinção entre container de aplicação, MCP Positronic e Percival). Corrigir gerador/configuração de nomes para novas instâncias e planejar reconciliação existente sem colisões.
-- [ ] Verificar conectividade e contagem de MCPs de cada agente. Preservar containers pertencentes ao Percival ou outros projetos e explicar coexistência legítima.
-- [ ] Se o candidate não deveria permanecer, elaborar cleanup reversível e registrar comando/efeito antes de executar; manter evidência e rollback. Não executar limpeza por padrão.
+- [x] Documentar mapa de instâncias: serviço ativo, projeto Compose, containers, imagens/digests, redes/ports, labels de ownership, dependências e MCPs observados.
+- [x] Determinar se `positronic-real-candidate` é fixture/qualificação temporária ou runtime pretendido. Labels do Compose, unit `positronic-docker.service`, launcher instalado e mounts do HOME confirmam que é a implantação operacional ativa; o prefixo do diretório não é critério de descarte.
+- [x] Resolver a causa do container `agent-run-*` unhealthy e verificar se sua permanência é esperada. O probe do servidor era herdado por um cliente `attach`; a reprodução controlada foi encerrada e não há one-off `agent-run-*` persistente no baseline atual. A tentativa de usar `--no-healthcheck` foi revertida porque o Compose instalado não suporta essa opção; o launcher permanece compatível com a versão efetiva.
+- [x] Identificar o contrato de nomes esperado (incluindo distinção entre container de aplicação, MCP Positronic e Percival). A configuração aprovada usa projeto Compose `positronic`, serviços `agent-server`/`mcp-reconciler` e nomes `positronic-agent-server-1`/`positronic-mcp-reconciler-1`; MCPs Positronic usam `positronic-mcp-<server>-<run-suffix>`, enquanto Percival mantém ownership e nomes próprios. A configuração instalada `real-21278654838f` é uma geração anterior (`positronic-real-candidate`, `agent`/`availability`) e será reconciliada no rollout qualificado de P3, sem renomear containers em execução.
+- [x] Verificar conectividade e contagem de MCPs de cada agente. O agente ativo reporta seis MCPs Positronic `ready`; containers `positronic-mcp-*`, `nanobot-*` e `percival-*` têm labels/projetos distintos. Os recursos Percival/Nanobot foram preservados.
+- [x] Se o candidate não deveria permanecer, elaborar cleanup reversível e registrar comando/efeito antes de executar; manter evidência e rollback. O candidate é necessário à unit ativa, portanto nenhum `down`, rename ou remoção foi executado; one-offs criados pela reprodução foram removidos explicitamente após confirmar ausência de sessão/dado ativo.
+
+#### Registro P2 — 2026-11-13
+
+- **Mapa reconciliado:** `positronic-real-candidate-agent-1` usa o digest `sha256:212786…`, publica `127.0.0.1:4196→4096`, está healthy e carrega labels OCI/Compose `io.positronic.contract=pblabs-agent-runtime-v0.1`, `com.docker.compose.project=positronic-real-candidate`, `com.docker.compose.service=agent`. `positronic-real-candidate-availability-1` usa a mesma imagem, depende de `agent:service_healthy`, não possui healthcheck e executa `mcp-reconcile.ts`. Rede: `positronic-real-candidate_default`.
+- **Coexistência:** o Compose `nanobot` contém `nanobot-percival-mcp-broker-1` e `nanobot-nanobot-gateway-1`, ambos saudáveis e rotulados com origem Percival/Nanobot. Os seis MCPs Positronic são identificados por `io.positronic.managed=mcp`, `io.positronic.server-name` e `io.positronic.run`; um container Percival de mesmo domínio funcional não é duplicação, pois tem labels `percival.mcp-docker.*`, imagem e ownership distintos.
+- **Naming:** `README.md`, fixtures de deployment e `positronic-docker-access.py` já definem o contrato canônico descritivo e não usam `container_name`, preservando sufixos Compose para unicidade. O launcher usa somente opções suportadas pelo Compose instalado; o healthcheck permanece obrigatório no serviço servidor. A unidade instalada aponta para o deployment canônico.
+- **Não mutação:** nenhum serviço persistente, MCP, volume, rede ou estado foi reiniciado/renomeado nesta etapa. A limpeza limitada aos one-offs da reprodução não afetou containers alheios.
+
+#### Rollout autorizado — 2026-11-14
+
+- Bill autorizou explicitamente a substituição dos containers e da imagem antiga. Foi criado backup consistente em `/home/bill/.local/state/positronic/backups/docker-step3-20261114T015335Z` antes do corte.
+- A candidata foi construída pelo pipeline `positronic-docker-build.py --allow-dirty`, após regeneração/verificação do catálogo de patches. Imagem ativa: `sha256:a49630932e60e410e1ca949c15a8635817b2bb12f5d5ddaf606008f5cc7d2da2`; versão `0.1.0-dev.da4ef8ee2701.dirty.ae9c6f56ea41`.
+- O deployment foi recriado com Compose project `positronic`, serviços `agent-server` e `mcp-reconciler`, rede `positronic_default`, nomes `positronic-agent-server-1` e `positronic-mcp-reconciler-1`. O bootcheck confirmou os seis MCPs habilitados como `ready`.
+- A unit `positronic-docker.service` e o launcher `~/.local/bin/positronic` apontam para `real-a49630932e60`; `positronic --version` reporta a versão nova. A imagem anterior `sha256:212786…`/tag `positronic:dev-151b49acd742-dirty-d0d98ad1b1ab` foi removida somente depois de confirmar zero containers referenciando-a.
+- O executor persistente e containers Nanobot/Percival não foram removidos. O deployment anterior permanece preservado no diretório de rollback e no backup; nenhum dado de HOME/projeto foi apagado.
+- A captura posterior mostrou `positronic-agent-server-run-c936…` como cliente TUI ativo (`opencode attach`) com o healthcheck do servidor, portanto unhealthy por incompatibilidade de papel e não por falha do agente. Ele foi preservado para não encerrar a sessão do operador. A limpeza removeu a imagem Positronic obsoleta `dev-f09…`, oito aliases de artefatos `positronic-build/*` sem containers e duas tags redundantes já cobertas pelo rollback; não houve prune global.
+- Após a limpeza, o inventário passou de 77 para 71 imagens e o uso reportado caiu de 15.83 GB para 14.55 GB. Permanecem somente a imagem ativa `dev-da4ef8…`, a imagem de rollback `dev-151b49…`, MCPs em uso e imagens externas não pertencentes ao Positronic core.
 
 ### P3 — Build, qualificação e registro
 
@@ -112,6 +129,9 @@ Reverter somente o delta de código/configuration produzido nesta issue, usando 
 
 ## 8. Histórico
 
+- 2026-11-14 — Imagem `sha256:91077e36ccaa02e90188a3e0080888af9f2cabfa3f7db08ef17caf62e5a481a1` construída com as correções de listagem e parser, smoke Docker aprovado e instalada como `0.1.0-dev.da4ef8ee2701.dirty.eee20aeffbd4`. Backup: `/home/bill/.local/state/positronic/backups/docker-step3-20261114T023241Z`. A primeira tentativa acionou rollback porque agentmail ainda não estava conectado; nova tentativa aguardou reconciliação e bootcheck confirmou seis MCPs prontos. Validação interativa dos dois comandos permanece pendente.
+- 2026-11-14 — `/project-open` na TUI interpreta espaços adicionais, aspas e delimitadores `<...>`, aceita delimitador inicial incompleto para identificador sem espaços e preserva `#` e apóstrofos internos; múltiplos argumentos continuam inválidos. Teste focado e typecheck da TUI passaram. A correção ainda exige build e rollout para alcançar a instalação ativa.
+- 2026-11-14 — Corrigida a resposta do próprio `/projects-list`: o servidor formata os projetos retornados pelo registry em Markdown e separa cápsulas inválidas em avisos, sem consultar o modelo. O teste HTTP cobre projetos válidos e inválidos e `bun typecheck` passou. A imagem instalada anterior ainda não contém esta correção; validação operacional após novo rollout permanece pendente.
 - 2026-11-13 — issue/plano criados após evidência operacional de falha de `/projects-list` (`invalid-input`), `/project-open` (`operator-required`), capsule ausente de `pblabs-mcp-index`, e Compose candidate com um container unhealthy. Nenhuma alteração de código, serviço ou container foi realizada nesta etapa.
 - 2026-11-13 — P0: baseline de imagem, serviços, launcher, containers, ownership, health e observação MCP registrado acima. Reprodução adicional continua pendente; nenhuma mutação operacional foi realizada.
 - 2026-11-13 — P1: o adaptador de comando da TUI passou a normalizar whitespace e descartar linhas vazias ao construir `arguments`; argumentos reais continuam sendo encaminhados e rejeitados pelo interceptor quando inválidos. A autorização de `/project-open` permanece fail-closed para attach HTTP, aguardando uma fronteira local confiável específica.
@@ -119,3 +139,6 @@ Reverter somente o delta de código/configuration produzido nesta issue, usando 
 - 2026-11-13 — P1: a navegação do browse de projetos passou a excluir itens sem `summary` do modelo de seleção, enquanto a lista continua renderizando a capsule inválida como linha de erro destacada com caminho/motivo truncados. A seleção visual usa o projeto válido selecionado, evitando que a linha diagnóstica seja alvo de abrir/fechar/editar.
 - 2026-11-13 — P1: mensagens da TUI passaram a classificar respostas HTTP de `/project-open` e do registry em `invalid-input`, `operator-required`, `project-not-found` e `registry-unavailable`; falhas de Journal são exibidas como `journal-failure-after-open`, deixando explícito que a abertura não foi desfeita.
 - 2026-11-13 — P1 concluída: extraído e testado o parser de argumentos slash da TUI; o browse ganhou teste de capsule inválida visível e não selecionável; a suíte HTTP existente confirmou listagem, rejeição de argumentos, negação remota, autorização local e resolução por nome/chave/caminho. TUI: 8 testes aprovados; HTTP Projects: 4 testes aprovados.
+- 2026-11-13 — P2: mapa de instâncias, ownership, saúde, MCPs e naming reconciliados contra Docker/Compose e units ativas. O `agent-run-*` unhealthy foi explicado como cliente attach com healthcheck de servidor. A opção inicialmente adicionada para desativá-lo foi removida após o Compose efetivo rejeitá-la como flag desconhecida.
+- 2026-11-14 — Rollout autorizado: catálogo regenerado/verificado, imagem atual construída e deployment promovido para Compose `positronic` com nomes canônicos. Backup e rollback preservados; imagem antiga removida após reconciliação sem referências. Bootcheck, health, launcher e seis MCPs passaram.
+- 2026-11-14 — Limpeza autorizada: imagem antiga sem containers, aliases redundantes e artefatos de build sem uso removidos. A sessão TUI one-off unhealthy foi identificada e preservada por estar ativa; o estado será corrigido por lifecycle/healthcheck específico em trabalho posterior, sem interromper o operador.
