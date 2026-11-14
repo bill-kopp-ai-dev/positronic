@@ -170,7 +170,7 @@ function JournalCardBody(props: {
     <>
       <text fg={props.api.theme.current.text}>{summary()}</text>
       <Show when={props.journalError}>
-        {(message) => <text fg={props.api.theme.current.error ?? "red"}>journal error: {message()}</text>}
+        {(message) => <text fg={props.api.theme.current.error ?? "red"}>journal-failure-after-open: project opened, but Journal is unavailable: {message()}</text>}
       </Show>
       <Show when={props.journal && (props.journal.entries.length ?? 0) > 0}>
         <JournalEntries api={props.api} journal={props.journal as JournalResponse} />

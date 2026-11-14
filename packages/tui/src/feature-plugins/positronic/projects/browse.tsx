@@ -10,6 +10,7 @@ export type ProjectsBrowseProps = {
   api: TuiPluginApi
   items: ProjectListItem[]
   selectedIndex: number
+  selectedProjectRoot?: string
   filterText?: string
   emptyMessage?: string
   focusable?: boolean
@@ -70,7 +71,13 @@ export function ProjectsBrowse(props: ProjectsBrowseProps) {
           <Loading api={props.api} label="projects" />
         </Match>
         <Match when={visible().length > 0}>
-          <ProjectList api={props.api} items={visible()} selectedIndex={props.selectedIndex} focused={props.focused ?? true} />
+          <ProjectList
+            api={props.api}
+            items={visible()}
+            selectedIndex={props.selectedIndex}
+            selectedProjectRoot={props.selectedProjectRoot}
+            focused={props.focused ?? true}
+          />
         </Match>
         <Match when={true}>
           <box flexGrow={1} alignItems="center" justifyContent="center">
@@ -84,7 +91,13 @@ export function ProjectsBrowse(props: ProjectsBrowseProps) {
   )
 }
 
-function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selectedIndex: number; focused: boolean }) {
+function ProjectList(props: {
+  api: TuiPluginApi
+  items: ProjectListItem[]
+  selectedIndex: number
+  selectedProjectRoot?: string
+  focused: boolean
+}) {
   const indexed = createMemo(() => props.items.map((item, index) => ({ item, index })))
   const open = createMemo(() => indexed().filter(({ item }) => item.summary?.open === true))
   const closed = createMemo(() => indexed().filter(({ item }) => item.summary?.open !== true))
@@ -103,7 +116,12 @@ function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selec
         </box>
         <For each={open()}>
           {({ item, index }) => (
-            <ProjectRow api={props.api} item={item} selected={index === props.selectedIndex} focused={props.focused} />
+            <ProjectRow
+              api={props.api}
+              item={item}
+              selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
+              focused={props.focused}
+            />
           )}
         </For>
       </Show>
@@ -113,7 +131,12 @@ function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selec
         </box>
         <For each={closed()}>
           {({ item, index }) => (
-            <ProjectRow api={props.api} item={item} selected={index === props.selectedIndex} focused={props.focused} />
+            <ProjectRow
+              api={props.api}
+              item={item}
+              selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
+              focused={props.focused}
+            />
           )}
         </For>
       </Show>

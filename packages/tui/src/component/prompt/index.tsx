@@ -33,6 +33,7 @@ import { createStore, produce, unwrap } from "solid-js/store"
 import { usePromptHistory, type PromptInfo } from "../../prompt/history"
 import { computePromptTraits } from "../../prompt/traits"
 import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
+import { parseSlashCommandInput } from "./commands"
 import { usePromptStash } from "../../prompt/stash"
 import { DialogStash } from "../dialog-stash"
 import { type AutocompleteRef, Autocomplete } from "./autocomplete"
@@ -987,7 +988,7 @@ export function Prompt(props: PromptProps) {
         const response = await sdk.request(`/experimental/positronic/projects/${encodeURIComponent(identifier)}/open`, {
           method: "POST",
         })
-        if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+        if (!response.ok) throw new Error(projectOpenError(response.status, response.statusText))
         const project = (await response.json()) as { displayName?: string; projectRoot: string }
         toast.show({ message: `Opened ${project.displayName ?? project.projectRoot}`, variant: "success" })
       } catch (error) {
@@ -1113,9 +1114,7 @@ export function Prompt(props: PromptProps) {
       // Parse command from first line, preserve multi-line content in arguments
       const firstLineEnd = inputText.indexOf("\n")
       const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
-      const [command, ...firstLineArgs] = firstLine.trimEnd().split(/\s+/)
-      const restOfInput = firstLineEnd === -1 ? "" : inputText.slice(firstLineEnd + 1)
-      const args = [firstLineArgs.join(" "), restOfInput.trim()].filter(Boolean).join("\n")
+      const [command, args] = parseSlashCommandInput(firstLine, firstLineEnd === -1 ? "" : inputText.slice(firstLineEnd + 1))
 
       void sdk.client.session.command({
         sessionID,
@@ -1750,4 +1749,17 @@ export function Prompt(props: PromptProps) {
       />
     </>
   )
+}
+
+export function parseSlashCommandInput(firstLine: string, restOfInput: string): [string, string] {
+  const [command, ...firstLineArgs] = firstLine.trimEnd().split(/\s+/)
+  return [command!, [firstLineArgs.join(" "), restOfInput.trim()].filter(Boolean).join("\n")]
+}
+
+export function projectOpenError(status: number, statusText: string): string {
+  if (status === 400) return "invalid-input: informe nome, chave ou caminho absoluto"
+  if (status === 401 || status === 403) return "operator-required: esta ação exige autorização do operador"
+  if (status === 404) return "project-not-found: projeto não encontrado no registry"
+  if (status >= 500) return `registry-unavailable: ${status} ${statusText}`
+  return `${status} ${statusText}`
 }

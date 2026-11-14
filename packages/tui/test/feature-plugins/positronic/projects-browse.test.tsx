@@ -107,6 +107,31 @@ test("ProjectsBrowse marks the cursor, not merely an open project", async () => 
   }
 })
 
+test("ProjectsBrowse keeps invalid capsules visible but never selected", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectsBrowse
+          api={api}
+          items={items}
+          selectedIndex={1}
+          selectedProjectRoot="/home/bill/Projects/myproject"
+        />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    expect(frame).toContain("┃ ○ My Project")
+    expect(frame).toContain("!  /home/bill/Projects/orphan")
+    expect(frame).not.toContain("┃ !")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
 test("ProjectsBrowse falls back to a no-matches message when nothing matches", async () => {
   const app = await testRender(
     () => (

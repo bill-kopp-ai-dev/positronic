@@ -152,7 +152,11 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
     })
   })
   const filteredItems = createMemo(() => filterProjects(itemsWithOptimistic(), filterText()))
-  const navigableItems = createMemo(() => (mode() === "filter" ? filteredItems() : itemsWithOptimistic()))
+  // Invalid registry capsules remain visible in the browse pane as diagnostic
+  // rows, but never enter the keyboard-selection model or any project action.
+  const navigableItems = createMemo(() =>
+    (mode() === "filter" ? filteredItems() : itemsWithOptimistic()).filter((item) => item.summary !== undefined),
+  )
   const selected = createMemo(() => navigableItems().at(selectedIndex()))
   const selectedSummary = createMemo(() => selected()?.summary)
   const selectedKey = createMemo(() => selectedSummary()?.projectKey)
@@ -232,7 +236,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
   const createdAt = createMemo(() => selectedSummary()?.createdAt ?? 0)
 
   function setSelected(name: string) {
-    const items = data()?.value?.items ?? []
+    const items = navigableItems()
     const index = items.findIndex((item) => item.summary?.name === name)
     if (index >= 0) setSelectedIndex(index)
   }
@@ -1004,14 +1008,15 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
               <ProjectsMessage message={pending() ? "Working..." : "Loading projects..."} />
             </Match>
             <Match when={viewMode() === "error"}>
-              <ErrorView api={props.api} error={data()?.error} label="projects" retry={() => void refetch()} />
+              <ErrorView api={props.api} error={projectRegistryError(data()?.error)} label="projects" retry={() => void refetch()} />
             </Match>
             <Match when={mode() === "filter"}>
               <ProjectsFilter
                 api={props.api}
                 items={itemsWithOptimistic()}
                 filterText={filterText()}
-                selectedIndex={Math.min(selectedIndex(), Math.max(filteredItems().length - 1, 0))}
+                selectedIndex={Math.min(selectedIndex(), Math.max(navigableItems().length - 1, 0))}
+                selectedProjectRoot={selected()?.projectRoot}
                 onFilterChange={(value) => {
                   setFilterText(value)
                   setSelectedIndex(0)
@@ -1027,10 +1032,11 @@ export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () 
                 api={props.api}
                 items={itemsWithOptimistic()}
                 selectedIndex={selectedIndex()}
+                selectedProjectRoot={selected()?.projectRoot}
                 focused={pane() === "list"}
                 focusable={mode() !== "confirm-close" && mode() !== "confirm-delete" && mode() !== "confirm-edit"}
                 pending={data.loading}
-                error={data()?.error}
+                error={projectRegistryError(data()?.error)}
                 onRetry={() => void refetch()}
                 onActivate={(item) => void openProject(item)}
                 onClose={startClose}
@@ -1200,4 +1206,12 @@ export function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean)
 function stringify(error: unknown): string {
   if (error instanceof Error) return error.message
   return String(error)
+}
+
+export function projectRegistryError(error: string | undefined): string {
+  if (!error) return "registry-unavailable: project registry did not return a response"
+  if (/\b400\b/.test(error)) return "invalid-input: registry rejected the project request"
+  if (/\b401\b|\b403\b/.test(error)) return "operator-required: project registry requires operator authorization"
+  if (/\b404\b/.test(error)) return "project-not-found: project registry entry was not found"
+  return `registry-unavailable: ${error}`
 }
