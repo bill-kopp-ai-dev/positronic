@@ -7,12 +7,13 @@ import type {
 import type { TuiConfig } from "../config"
 import { createContext, createSignal, useContext, type JSX, type ParentProps } from "solid-js"
 import { createPluginRoutes } from "./api"
-import { createSlots, type HostSlots } from "./slots"
+import { createSlots, type HostSlots, type HostSlotPlugin } from "./slots"
 
 export function createPluginRuntime() {
   const [commands, setCommands] = createSignal<PluginRuntimeCommands>(emptyCommands)
   const [status, setStatus] = createSignal<ReadonlyArray<TuiPluginStatus>>([])
   const slots = createSlots()
+  const coreSlots = new Set<HostSlotPlugin>()
 
   return {
     Slot: slots.Slot,
@@ -28,8 +29,14 @@ export function createPluginRuntime() {
       setStatus([])
       slots.clear()
     },
+    registerCoreSlot(plugin: HostSlotPlugin) {
+      coreSlots.add(plugin)
+      return () => coreSlots.delete(plugin)
+    },
     setupSlots(api: TuiPluginApi): HostSlots {
-      return slots.setup(api)
+      const host = slots.setup(api)
+      for (const plugin of coreSlots) host.register(plugin)
+      return host
     },
   }
 }

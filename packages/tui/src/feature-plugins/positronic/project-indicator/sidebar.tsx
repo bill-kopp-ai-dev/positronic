@@ -43,6 +43,9 @@ export function ProjectSidebar(props: { api: TuiPluginApi; state: Accessor<Indic
             </>
           )}
         </Show>
+        <Show when={props.state().metadataError}>
+          <text fg={props.api.theme.current.textMuted}>Project details unavailable</text>
+        </Show>
         <Show when={props.state().error}>
           <text fg={props.api.theme.current.textMuted} wrapMode="none">
             {fit(props.state().active ? "Project unavailable · stale" : "Project unavailable", width())}

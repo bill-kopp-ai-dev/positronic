@@ -9,7 +9,6 @@ import { McpLayout } from "./mcp/layout"
 import { HeartbeatLayout } from "./heartbeat/layout"
 import { ScheduleWorkshopLayout } from "./schedules/layout"
 import { JournalWorkspace } from "./journal/workspace"
-import { registerProjectIndicator } from "./project-indicator"
 
 const ROUTES = [
   "projects",
@@ -45,7 +44,7 @@ function sessionID(api: TuiPluginApi) {
   return typeof value?.sessionID === "string" ? value.sessionID : undefined
 }
 
-function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number]; refreshProject: () => void }) {
+function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] }) {
   return (
     <Switch>
       <Match when={props.route === "journal-navigator"}>
@@ -74,11 +73,10 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number]; r
 }
 
 const tui: TuiPlugin = async (api) => {
-  const refreshProject = registerProjectIndicator(api)
   api.route.register(
     ROUTES.filter((route) => route !== "projects").map((route) => ({
       name: route,
-      render: () => <RouteView api={api} route={route} refreshProject={refreshProject} />,
+      render: () => <RouteView api={api} route={route} />,
     })),
   )
   api.keymap.registerLayer({

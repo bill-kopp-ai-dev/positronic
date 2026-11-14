@@ -995,6 +995,7 @@ export function Prompt(props: PromptProps) {
               directory: opened.projectRoot,
               subdirectory: false,
               projectKey: opened.projectKey,
+              displayName: opened.displayName,
             })
             return opened.displayName ?? opened.projectRoot
           }

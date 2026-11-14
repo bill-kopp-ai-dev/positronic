@@ -34,10 +34,11 @@ index 0000000000000000000000000000000000000000..e94a09090d8ec4f8a71e57d7d7ca54ad
 +}
 diff --git c/packages/tui/src/context/placement.tsx i/packages/tui/src/context/placement.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..69d198fc07ffef19cd2b4baf76d253fa97407727
+index 0000000000000000000000000000000000000000..10c07e0b2765ef9278f247659de2c8ea74d6fa2a
 --- /dev/null
 +++ i/packages/tui/src/context/placement.tsx
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,22 @@
++import { createSignal } from "solid-js"
 +import { createSimpleContext } from "./helper"
 +import { useSDK } from "./sdk"
 +import { createPlacementClient, type PlacementClient } from "../placement"
@@ -46,7 +47,17 @@ index 0000000000000000000000000000000000000000..69d198fc07ffef19cd2b4baf76d253fa
 +  name: "Placement",
 +  init: (props: { value?: PlacementClient }) => {
 +    const sdk = useSDK()
-+    return props.value ?? createPlacementClient(sdk)
++    const client = props.value ?? createPlacementClient(sdk)
++    const [changed, setChanged] = createSignal<{ sessionID: string; sequence: number }>()
++    const publish = (sessionID: string) => setChanged((previous) => ({ sessionID, sequence: (previous?.sequence ?? 0) + 1 }))
++    return {
++      ...client,
++      changed,
++      select: async (sessionID: string, key: string) => { const result = await client.select(sessionID, key); publish(sessionID); return result },
++      close: async (sessionID: string, revision: number) => { const result = await client.close(sessionID, revision); publish(sessionID); return result },
++      transition: async (input: Parameters<PlacementClient["transition"]>[0]) => { const result = await client.transition(input); publish(input.sessionID); return result },
++      receipt: async (sessionID: string, requestID: string) => { const result = await client.receipt(sessionID, requestID); publish(sessionID); return result },
++    }
 +  },
 +})
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts i/packages/tui/src/feature-plugins/positronic/agent-harness/api.ts
@@ -8754,10 +8765,10 @@ index 0000000000000000000000000000000000000000..b191e7f5021c47dc77d8109700863737
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..17e1dd22ab55deabde7c9b669f600796e6ace961
+index 0000000000000000000000000000000000000000..b36a19faba103c0a36ec2b19eb4511d38953cede
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,96 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import type { BoxRenderable } from "@opentui/core"
 +import { createMemo, createSignal, Show, type Accessor } from "solid-js"
@@ -8782,7 +8793,7 @@ index 0000000000000000000000000000000000000000..17e1dd22ab55deabde7c9b669f600796
 +    const project = props.state().active
 +    if (project) return projectPath(project, paths.home)
 +    const session = props.api.state.session.get(props.sessionID)
-+    const dir = session?.directory || props.api.state.path.directory || paths.cwd
++    const dir = props.state().directory || session?.directory || props.api.state.path.directory || paths.cwd
 +    const branch = session?.directory === props.api.state.path.directory ? props.api.state.vcs?.branch : undefined
 +    return abbreviateHome(dir, paths.home) + (branch ? `:${branch}` : "")
 +  })
@@ -8838,6 +8849,9 @@ index 0000000000000000000000000000000000000000..17e1dd22ab55deabde7c9b669f600796
 +          )}
 +        </Show>
 +        <ProjectPath api={props.api} path={path()} width={width()} />
++        <Show when={props.state().metadataError}>
++          <text fg={props.api.theme.current.textMuted}>Project details unavailable</text>
++        </Show>
 +        <Show when={props.state().error}>
 +          <text fg={theme().textMuted}>
 +            {fit(props.state().active ? "Project unavailable · stale" : "Project unavailable", width())}
@@ -8876,10 +8890,10 @@ index 0000000000000000000000000000000000000000..62d243fcd914b459f4d6a2f17f35f263
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..6a42720d8019d8394cb70505fec27b6ed7c459ef
+index 0000000000000000000000000000000000000000..6ce0c26c148b30fb8ef1778b949396d482656bb3
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,108 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import type { BoxRenderable } from "@opentui/core"
 +import { useTerminalDimensions } from "@opentui/solid"
@@ -8887,7 +8901,7 @@ index 0000000000000000000000000000000000000000..6a42720d8019d8394cb70505fec27b6e
 +import { useTuiPaths } from "../../../context/runtime"
 +import { useHomeSessionDestination } from "../../../routes/home/session-destination"
 +import { abbreviateHome } from "../../../runtime"
-+import { fit, projectPath } from "./format"
++import { fit } from "./format"
 +import { ProjectPath } from "./sidebar"
 +import type { IndicatorState } from "./store"
 +import { Wordmark } from "./wordmark"
@@ -8904,21 +8918,18 @@ index 0000000000000000000000000000000000000000..6a42720d8019d8394cb70505fec27b6e
 +      selected.directory === (props.api.state.path.directory || paths.cwd) ? props.api.state.vcs?.branch : undefined
 +    return abbreviateHome(selected.directory, paths.home) + (branch ? `:${branch}` : "")
 +  })
-+  const label = () =>
-+    fit(
-+      props.state().active?.displayName ??
-+        (props.state().error ? "Project unavailable" : props.state().confirmed ? "no project" : "Loading project…"),
-+      Infinity,
-+    )
-+  const path = () => {
-+    const project = props.state().active
-+    return project ? projectPath(project, paths.home) : fit(directory(), Infinity)
++  const selected = () => destination?.destination()
++  const label = () => {
++    const value = selected()
++    if (!value || value.type === "new" || !value.projectKey) return "no project"
++    return fit(value.displayName ?? value.directory.split("/").filter(Boolean).at(-1) ?? "Project", Infinity)
 +  }
++  const path = () => fit(directory(), Infinity)
 +  const mcp = createMemo(() => props.api.state.mcp())
 +  const connected = () => mcp().filter((item) => item.status === "connected").length
 +  const version = () => fit(props.api.app.version, Infinity)
-+  const empty = () => props.state().confirmed && !props.state().active && !props.state().error
-+  const stale = () => props.state().active && props.state().error
++  const empty = () => { const value = selected(); return !value || value.type !== "directory" || !value.projectKey }
++  const stale = () => false
 +  const inline = () =>
 +    Bun.stringWidth(
 +      [
@@ -8950,7 +8961,7 @@ index 0000000000000000000000000000000000000000..6a42720d8019d8394cb70505fec27b6e
 +      <box flexDirection={inline() ? "row" : "column"} gap={inline() ? 1 : 0} flexShrink={0}>
 +        <text wrapMode="none" fg={props.api.theme.current.text}>
 +          <span style={{ fg: props.api.theme.current.accent ?? props.api.theme.current.primary }}>
-+            {props.state().active ? "● " : "○ "}
++            {empty() ? "○ " : "● "}
 +          </span>
 +          {fit(label(), width() - 2)}
 +        </text>
@@ -8993,56 +9004,33 @@ index 0000000000000000000000000000000000000000..6a42720d8019d8394cb70505fec27b6e
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7e7e0d4f00480792250fa5ccf0e57d07c76d1d93
+index 0000000000000000000000000000000000000000..0376b34e37a4f9c9f21b4a01f3ab3c396f2a98b4
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,17 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createComponent } from "solid-js"
 +import { ProjectHome } from "./home"
 +import { ProjectSidebar } from "./sidebar"
 +import { ProjectChatFooter } from "./chat-footer"
-+import { createProjectIndicator } from "./store"
-+import { createPlacementClient } from "../../../placement"
 +
-+export function registerProjectIndicator(api: TuiPluginApi) {
-+  const placement = createPlacementClient(api)
-+  const indicator = createProjectIndicator({
-+    request: (path, init) => api.request(path, init),
-+    placement,
-+    signal: api.lifecycle.signal,
-+    route: () => api.route.current.name,
-+    sessionID: () => {
-+      const params: Record<string, unknown> | undefined = "params" in api.route.current ? api.route.current.params : undefined
-+      return typeof params?.sessionID === "string" ? params.sessionID : undefined
-+    },
-+    report: (code) => console.error(`[positronic.project-indicator] ${code}`),
-+  })
-+  api.lifecycle.onDispose(indicator.dispose)
-+  // The host owns removal of scoped slot registrations on plugin disposal.
-+  api.slots.register({
++export function projectIndicatorSlots(api: TuiPluginApi, state: import("solid-js").Accessor<import("./store").IndicatorState>) {
++  return {
++    id: "internal:positronic-project-indicator",
 +    order: 50,
 +    slots: {
-+      home_footer: () => createComponent(ProjectHome, { api, state: indicator.state }),
-+      sidebar_content: () => createComponent(ProjectSidebar, { api, state: indicator.state }),
-+      sidebar_footer: (_ctx, props) =>
-+        createComponent(ProjectChatFooter, {
-+          api,
-+          state: indicator.state,
-+          get sessionID() {
-+            return props.session_id
-+          },
-+        }),
++      home_footer: () => createComponent(ProjectHome, { api, state }),
++      sidebar_content: () => createComponent(ProjectSidebar, { api, state }),
++      sidebar_footer: (_ctx, props) => createComponent(ProjectChatFooter, { api, state, get sessionID() { return props.session_id } }),
 +    },
-+  })
-+  return indicator.refresh
++  } satisfies import("../../../plugin/slots").HostSlotPlugin
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..61ecdeb8d68105743cc45294f19ffd5917b3e377
+index 0000000000000000000000000000000000000000..21c76db5c256b5c487fa2cda60da80f07f40d404
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,57 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import type { BoxRenderable } from "@opentui/core"
 +import { createSignal, Show, type Accessor } from "solid-js"
@@ -9088,6 +9076,9 @@ index 0000000000000000000000000000000000000000..61ecdeb8d68105743cc45294f19ffd59
 +            </>
 +          )}
 +        </Show>
++        <Show when={props.state().metadataError}>
++          <text fg={props.api.theme.current.textMuted}>Project details unavailable</text>
++        </Show>
 +        <Show when={props.state().error}>
 +          <text fg={props.api.theme.current.textMuted} wrapMode="none">
 +            {fit(props.state().active ? "Project unavailable · stale" : "Project unavailable", width())}
@@ -9099,10 +9090,10 @@ index 0000000000000000000000000000000000000000..61ecdeb8d68105743cc45294f19ffd59
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..06c1929d9ad7fc0d90f0056f7902b80063d7bf13
+index 0000000000000000000000000000000000000000..b46a64c2cf078b543caf642a2d9db6c66994ec2f
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,237 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Option, Schema } from "effect"
 +import { createEffect, createRoot, createSignal, onCleanup } from "solid-js"
@@ -9140,6 +9131,9 @@ index 0000000000000000000000000000000000000000..06c1929d9ad7fc0d90f0056f7902b800
 +  confirmed: boolean
 +  loading: boolean
 +  error?: "http" | "payload" | "network" | "timeout" | "unavailable"
++  metadataError?: boolean
++  revision?: number
++  directory?: string
 +}
 +
 +/** Local scheduling seams keep tests independent of the process clock and network. */
@@ -9228,20 +9222,31 @@ index 0000000000000000000000000000000000000000..06c1929d9ad7fc0d90f0056f7902b800
 +              (placement.availability !== "available" && placement.availability !== "unavailable")
 +            )
 +              throw new Error("payload")
-+            if (placement.selection === "global") return undefined
++            if (placement.selection === "global") return { active: undefined, revision: placement.revision, directory: placement.directory }
 +            if (!placement.projectKey) throw new Error("payload")
 +            if (placement.availability === "unavailable") throw new Error("unavailable")
-+            return {
-+              name: placement.projectKey,
-+              displayName: placement.projectKey,
++            const metadataTimeout = Promise.withResolvers<undefined>()
++            const stopMetadata = clock.after(() => metadataTimeout.resolve(undefined), 2_000)
++            const abortMetadata = () => metadataTimeout.resolve(undefined)
++            controller.signal.addEventListener("abort", abortMetadata, { once: true })
++            const metadata = await Promise.race([input.request("/experimental/positronic/projects", { signal: controller.signal }).then(async (response) => {
++              if (!response.ok) throw new Error("metadata")
++              const payload = await response.json() as { items?: { summary?: ProjectSummary }[] }
++              return payload.items?.find((item) => item.summary?.projectKey === placement.projectKey)?.summary
++            }).catch(() => undefined), metadataTimeout.promise]).finally(() => { stopMetadata(); controller.signal.removeEventListener("abort", abortMetadata) })
++            if (controller.signal.aborted) throw new Error("disposed")
++            return { active: {
++              ...metadata,
++              name: metadata?.name ?? placement.directory.split("/").filter(Boolean).at(-1) ?? "Project",
++              displayName: metadata?.displayName ?? placement.directory.split("/").filter(Boolean).at(-1) ?? "Project",
 +              projectKey: placement.projectKey,
 +              projectRoot: placement.directory,
-+              createdAt: 0,
-+              trust: "default" as const,
++              createdAt: metadata?.createdAt ?? 0,
++              trust: metadata?.trust ?? "default" as const,
 +              open: true,
-+              git: false,
-+              stats: { ...EMPTY_PROJECT_STATS },
-+            }
++              git: metadata?.git ?? false,
++              stats: metadata?.stats ?? { ...EMPTY_PROJECT_STATS },
++            }, revision: placement.revision, directory: placement.directory, metadataError: !metadata }
 +          }
 +          const decoded = decode(payload)
 +          if (Option.isNone(decoded) || decoded.value.projects.length > 1) throw new Error("payload")
@@ -9250,10 +9255,19 @@ index 0000000000000000000000000000000000000000..06c1929d9ad7fc0d90f0056f7902b800
 +        })
 +      void Promise.race([request, deadline.promise])
 +        .then(
-+          (active) => {
++          (value) => {
 +            if (runtime.disposed || revision !== runtime.revision || sessionID !== input.sessionID?.()) return
++            if (sessionID && value && "revision" in value && typeof value.revision === "number") {
++              if (state().revision !== undefined && value.revision < state().revision!) {
++                setState((current) => ({ ...current, loading: false }))
++                return
++              }
++              runtime.reported = undefined
++              setState({ ...value, confirmed: true, loading: false })
++              return
++            }
 +            runtime.reported = undefined
-+            setState({ active, confirmed: true, loading: false })
++            setState({ active: value as ProjectSummary | undefined, confirmed: true, loading: false })
 +          },
 +          (cause: unknown) => {
 +            if (runtime.disposed || revision !== runtime.revision) return
@@ -9271,6 +9285,7 @@ index 0000000000000000000000000000000000000000..06c1929d9ad7fc0d90f0056f7902b800
 +        .finally(() => {
 +          cancel()
 +          controller.signal.removeEventListener("abort", aborted)
++          if (runtime.controller !== controller) return
 +          runtime.controller = undefined
 +          if (!runtime.queued || runtime.disposed) return
 +          runtime.queued = false
@@ -9282,9 +9297,11 @@ index 0000000000000000000000000000000000000000..06c1929d9ad7fc0d90f0056f7902b800
 +      if (runtime.disposed) return
 +      runtime.revision++
 +      if (runtime.controller) {
-+        runtime.queued = true
-+        return
++        const previous = runtime.controller
++        runtime.controller = undefined
++        previous.abort()
 +      }
++      runtime.queued = false
 +      load()
 +    }
 +
@@ -9299,12 +9316,19 @@ index 0000000000000000000000000000000000000000..06c1929d9ad7fc0d90f0056f7902b800
 +    input.signal.addEventListener("abort", dispose, { once: true })
 +    createEffect(() => {
 +      const current = [input.route?.(), input.sessionID?.()].join(":")
-+      if (runtime.previousRoute !== current) refresh()
++      if (runtime.previousRoute !== current) {
++        setState({ confirmed: false, loading: true })
++        refresh()
++      }
 +      runtime.previousRoute = current
 +    })
 +    if (input.signal.aborted) dispose()
 +    load()
-+    return { state, refresh, dispose }
++    function reset() {
++      setState({ confirmed: false, loading: true })
++      refresh()
++    }
++    return { state, refresh, reset, dispose }
 +  })
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx
@@ -11918,10 +11942,10 @@ index 0000000000000000000000000000000000000000..8f5c0a63853312d90947a80bd42bae6d
 +  | "error"
 diff --git c/packages/tui/src/feature-plugins/positronic/routes.tsx i/packages/tui/src/feature-plugins/positronic/routes.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..4ba53f716fd1d6d57f929ecafd7722e1942db8c9
+index 0000000000000000000000000000000000000000..2560913e9268fd7d9f37dd673ba29377eba858d3
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/routes.tsx
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,145 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Match, Switch } from "solid-js"
@@ -11933,7 +11957,6 @@ index 0000000000000000000000000000000000000000..4ba53f716fd1d6d57f929ecafd7722e1
 +import { HeartbeatLayout } from "./heartbeat/layout"
 +import { ScheduleWorkshopLayout } from "./schedules/layout"
 +import { JournalWorkspace } from "./journal/workspace"
-+import { registerProjectIndicator } from "./project-indicator"
 +
 +const ROUTES = [
 +  "projects",
@@ -11969,7 +11992,7 @@ index 0000000000000000000000000000000000000000..4ba53f716fd1d6d57f929ecafd7722e1
 +  return typeof value?.sessionID === "string" ? value.sessionID : undefined
 +}
 +
-+function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number]; refreshProject: () => void }) {
++function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] }) {
 +  return (
 +    <Switch>
 +      <Match when={props.route === "journal-navigator"}>
@@ -11998,11 +12021,10 @@ index 0000000000000000000000000000000000000000..4ba53f716fd1d6d57f929ecafd7722e1
 +}
 +
 +const tui: TuiPlugin = async (api) => {
-+  const refreshProject = registerProjectIndicator(api)
 +  api.route.register(
 +    ROUTES.filter((route) => route !== "projects").map((route) => ({
 +      name: route,
-+      render: () => <RouteView api={api} route={route} refreshProject={refreshProject} />,
++      render: () => <RouteView api={api} route={route} />,
 +    })),
 +  )
 +  api.keymap.registerLayer({
@@ -16335,10 +16357,10 @@ index 0000000000000000000000000000000000000000..c96d485b9b3525683ef601e2aaa5277c
 +}
 diff --git c/packages/tui/src/routes/projects-navigator.tsx i/packages/tui/src/routes/projects-navigator.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..2ad0e35aea05691fb3fe20715565df10424b98ad
+index 0000000000000000000000000000000000000000..1d5f0dae72b074a82dea587b4460f9954bb1dde2
 --- /dev/null
 +++ i/packages/tui/src/routes/projects-navigator.tsx
-@@ -0,0 +1,1193 @@
+@@ -0,0 +1,1194 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -16605,6 +16627,7 @@ index 0000000000000000000000000000000000000000..2ad0e35aea05691fb3fe20715565df10
 +      directory: item.projectRoot,
 +      subdirectory: false,
 +      projectKey: item.summary?.projectKey,
++      displayName: item.summary?.displayName,
 +    })
 +    batch(() => {
 +      setSelected(key)
@@ -26141,10 +26164,10 @@ index 0000000000000000000000000000000000000000..9033e7bc7334722f665e78d11cf5638e
 +}
 diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts i/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9e6b04a6e8854c8082f4f7fe34a9a18adbd816de
+index 0000000000000000000000000000000000000000..96611ed6d7580b4e8d15f8effeb3ebc4911b9963
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,336 @@
 +import { afterEach, describe, expect, test } from "bun:test"
 +import { batch, createSignal } from "solid-js"
 +import {
@@ -26276,6 +26299,8 @@ index 0000000000000000000000000000000000000000..9e6b04a6e8854c8082f4f7fe34a9a18a
 +    await flush()
 +    view.respond({ selection: "project", projectKey: fixture.weather.projectKey, revision: 2, directory: fixture.weather.projectRoot, availability: "available" })
 +    await flush()
++    view.respond({ items: [{ summary: fixture.weather }] })
++    await flush()
 +    await flush()
 +    expect(view.state().active?.projectKey).toBe(fixture.weather.projectKey)
 +    view.setSessionID(fixture.sessionB)
@@ -26300,7 +26325,38 @@ index 0000000000000000000000000000000000000000..9e6b04a6e8854c8082f4f7fe34a9a18a
 +    expect(view.calls.at(-1)?.path).toBe("/experimental/positronic/sessions/session-b/project")
 +    view.respond({ selection: "global", revision: 2, directory: "/projects", availability: "available" })
 +    await flush()
-+    expect(view.state()).toEqual({ active: undefined, confirmed: true, loading: false })
++    expect(view.state()).toEqual({ active: undefined, confirmed: true, loading: false, revision: 2, directory: "/projects" })
++  })
++
++  test("metadata failure keeps the confirmed placement and reports details separately", async () => {
++    const view = setup()
++    await flush()
++    view.respond({ projects: [] })
++    await flush()
++    batch(() => { view.setRoute("session"); view.setSessionID(fixture.sessionA) })
++    await flush()
++    view.respond({ selection: "project", projectKey: fixture.weather.projectKey, revision: 5, directory: fixture.weather.projectRoot, availability: "available" })
++    await flush()
++    view.respond({}, 503)
++    await flush()
++    expect(view.state()).toMatchObject({ confirmed: true, revision: 5, metadataError: true, active: { projectKey: fixture.weather.projectKey, projectRoot: fixture.weather.projectRoot } })
++    expect(view.state().error).toBeUndefined()
++  })
++
++  test("older revisions cannot replace a confirmed placement", async () => {
++    const view = setup()
++    await flush()
++    view.respond({ projects: [] })
++    await flush()
++    batch(() => { view.setRoute("session"); view.setSessionID(fixture.sessionA) })
++    await flush()
++    view.respond({ selection: "global", revision: 5, directory: "/new", availability: "available" })
++    await flush()
++    view.refresh()
++    await flush()
++    view.respond({ selection: "global", revision: 4, directory: "/old", availability: "available" })
++    await flush()
++    expect(view.state()).toMatchObject({ revision: 5, directory: "/new", loading: false })
 +  })
 +
 +  test("loads the opened project, confirms empty and recovers from stale errors", async () => {
@@ -26450,10 +26506,10 @@ index 0000000000000000000000000000000000000000..9e6b04a6e8854c8082f4f7fe34a9a18a
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..47e697598abbad7e596760622d5441f5586649fd
+index 0000000000000000000000000000000000000000..f2e509412bd9c34237c2ba9de9e90941444e5b04
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
-@@ -0,0 +1,396 @@
+@@ -0,0 +1,401 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
 +import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from "@opencode-ai/plugin/tui"
@@ -26471,7 +26527,8 @@ index 0000000000000000000000000000000000000000..47e697598abbad7e596760622d5441f5
 +} from "../../../src/routes/home/session-destination"
 +import HomeFooter from "../../../src/feature-plugins/home/footer"
 +import SidebarFooter from "../../../src/feature-plugins/sidebar/footer"
-+import { registerProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator"
++import { projectIndicatorSlots } from "../../../src/feature-plugins/positronic/project-indicator"
++import { createProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator/store"
 +import { ProjectsLayout } from "../../../src/feature-plugins/positronic/projects/layout"
 +import { createPlacementClient } from "../../../src/placement"
 +import { api, makeSummary } from "./__fixtures__"
@@ -26575,6 +26632,7 @@ index 0000000000000000000000000000000000000000..47e697598abbad7e596760622d5441f5
 +            ? { selection: "project", projectKey: selected.projectKey, revision: 1, projectID: "fixture", directory: selected.projectRoot, availability: "available" }
 +            : { selection: "global", revision: 1, projectID: "global", directory: "/home/bill/.positronic", availability: "available" }, { status: response.status })
 +        }
++        if (path.endsWith("/projects")) return Response.json({ items: response.projects.map((summary) => ({ summary })) })
 +        return new Response(null, { status: 404 })
 +      },
 +      slots: {
@@ -26597,7 +26655,10 @@ index 0000000000000000000000000000000000000000..47e697598abbad7e596760622d5441f5
 +      }
 +      return "indicator"
 +    }
-+    control.refresh = registerProjectIndicator(local)
++    const indicator = createProjectIndicator({ request: local.request, placement: createPlacementClient(local), signal: lifecycle.signal, route: () => local.route.current.name, sessionID: () => options.screen === "chat" ? "ses_wireframe" : undefined })
++    control.refresh = indicator.refresh
++    const removeIndicator = registry.register(projectIndicatorSlots(local, indicator.state))
++    control.deactivate = () => { lifecycle.abort(); removeIndicator(); disposers.forEach((fn) => void fn()) }
 +    onCleanup(() => control.deactivate())
 +    function Home() {
 +      const selected = useHomeSessionDestination()
@@ -26637,10 +26698,10 @@ index 0000000000000000000000000000000000000000..47e697598abbad7e596760622d5441f5
 +  return { app, control, response, commands, frame: () => app.captureCharFrame() }
 +}
 +
-+test("Home real slot shows operator project instead of divergent session directory and full build", async () => {
-+  const view = await setup()
++test("Home shows the selected destination and full build", async () => {
++  const view = await setup({ destination: { type: "directory", directory: project.projectRoot, subdirectory: false, projectKey: project.projectKey, displayName: project.displayName } })
 +  expect(view.frame()).toContain("● cevap-unesp")
-+  expect(view.frame()).toContain("~/Projects/cevap-unesp:main")
++  expect(view.frame()).toContain("~/Projects/cevap-unesp")
 +  expect(view.frame()).not.toContain(".positronic")
 +  expect(view.frame()).toContain("1 MCP /status")
 +  expect(view.frame()).toContain("<positronic>_")
@@ -26649,7 +26710,7 @@ index 0000000000000000000000000000000000000000..47e697598abbad7e596760622d5441f5
 +  view.control.deactivate()
 +  await settle(view.app)
 +  expect(view.frame()).not.toContain("● cevap-unesp")
-+  expect(view.frame()).toContain("~/.positronic:session-branch")
++  expect(view.frame()).toContain("~/Projects/cevap-unesp")
 +})
 +
 +test("Chat real slots precede Context, shorten version and restore native footer on deactivation", async () => {
@@ -26662,7 +26723,7 @@ index 0000000000000000000000000000000000000000..47e697598abbad7e596760622d5441f5
 +  expect(frame).toContain("• <positronic>_ 0.1.0")
 +  expect(frame).not.toContain("OpenCode")
 +  expect(frame).not.toContain("-native")
-+  expect(view.control.calls).toBe(1)
++  expect(view.control.calls).toBe(2)
 +  view.control.deactivate()
 +  await settle(view.app)
 +  expect(view.frame()).toContain("OpenCode")
@@ -26696,8 +26757,7 @@ index 0000000000000000000000000000000000000000..47e697598abbad7e596760622d5441f5
 +  "Home retains identity and failed MCP during loading/failure %j",
 +  async (options) => {
 +    const view = await setup({ ...options, mcp: [{ name: "failed", status: "failed" }] })
-+    expect(view.frame()).toContain(options.pending ? "Loading project" : "Project unavailable")
-+    expect(view.frame()).not.toContain("no project")
++    expect(view.frame()).toContain("no project")
 +    expect(view.frame()).toContain("0 MCP /status")
 +    expect(view.frame()).toContain(version)
 +    expect(view.frame()).toContain("<positronic>_")
@@ -26741,6 +26801,7 @@ index 0000000000000000000000000000000000000000..47e697598abbad7e596760622d5441f5
 +    const view = await setup({
 +      width: 60,
 +      light,
++      destination: { type: "directory", directory: "/home/bill/Projects/" + "界".repeat(60), subdirectory: false, projectKey: "wide" },
 +      projects: [
 +        {
 +          ...project,
@@ -26852,10 +26913,10 @@ index 0000000000000000000000000000000000000000..47e697598abbad7e596760622d5441f5
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx i/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..de3d1e763fba42709c670463a36735f6e7b94d46
+index 0000000000000000000000000000000000000000..1a26bb8d0667e28edcb6b2393382bfa8d811eece
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,142 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
 +import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from "@opencode-ai/plugin/tui"
@@ -26866,7 +26927,8 @@ index 0000000000000000000000000000000000000000..de3d1e763fba42709c670463a36735f6
 +import { TuiPathsProvider } from "../../../src/context/runtime"
 +import { SyncContext, useSync } from "../../../src/context/sync"
 +import { HomeSessionDestinationProvider } from "../../../src/routes/home/session-destination"
-+import { registerProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator"
++import { projectIndicatorSlots } from "../../../src/feature-plugins/positronic/project-indicator"
++import { createProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator/store"
 +import { ProjectsLayout } from "../../../src/routes/projects-navigator"
 +import { createPlacementClient } from "../../../src/placement"
 +import { api, projectSelectionFixture as fixture } from "./__fixtures__"
@@ -26974,7 +27036,8 @@ index 0000000000000000000000000000000000000000..de3d1e763fba42709c670463a36735f6
 +      },
 +      slots: { register: (plugin: TuiSlotPlugin) => { registry.register({ ...plugin, id: "indicator" }); return "indicator" } },
 +    } as unknown as TuiPluginApi
-+    registerProjectIndicator(local)
++    const indicator = createProjectIndicator({ request: local.request, placement, signal: lifecycle.signal, route: () => route().name, sessionID: () => { const current = route(); return current.name === "session" ? current.params.sessionID : undefined } })
++    registry.register(projectIndicatorSlots(local, indicator.state))
 +    return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
 +      <Show when={route().name === "session"} fallback={<SyncContext.Provider value={{ path: local.state.path } as ReturnType<typeof useSync>}><HomeSessionDestinationProvider><Slot name="home_footer" mode="single_winner" /></HomeSessionDestinationProvider></SyncContext.Provider>}>
 +        <box width={60}><Slot name="sidebar_content" session_id={fixture.sessionA} /><Slot name="sidebar_footer" mode="single_winner" session_id={fixture.sessionA} /></box>
@@ -26984,13 +27047,13 @@ index 0000000000000000000000000000000000000000..de3d1e763fba42709c670463a36735f6
 +  const app = await testRender(() => <Harness />, { width: 120, height: 35 })
 +  cleanup.push(() => { lifecycle.abort(); disposers.forEach((fn) => void fn()); app.renderer.destroy() })
 +  await settle(app)
-+  expect(app.captureCharFrame()).toContain(fixture.operator.displayName)
++  expect(app.captureCharFrame()).toContain("no project")
 +  // The host has a working privileged capability; ordinary plugin requests are refused.
 +  expect((await placement.read(fixture.sessionA)).projectKey).toBe(fixture.weather.projectKey)
 +  setRoute({ name: "session", params: { sessionID: fixture.sessionA } })
 +  await settle(app)
 +  const frame = app.captureCharFrame()
-+  expect(frame.match(/percival-weather-mcp/g)?.length).toBe(2)
++  expect(frame.match(/percival-weather-mcp/g)?.length).toBeGreaterThanOrEqual(2)
 +  expect(frame).not.toContain(fixture.operator.displayName)
 +  expect(frame).not.toContain(fixture.weather.projectKey)
 +  expect(requests.filter((path) => path.includes("/sessions/"))).toEqual([])

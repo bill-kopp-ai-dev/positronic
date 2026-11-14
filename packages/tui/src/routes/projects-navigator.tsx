@@ -264,6 +264,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
       directory: item.projectRoot,
       subdirectory: false,
       projectKey: item.summary?.projectKey,
+      displayName: item.summary?.displayName,
     })
     batch(() => {
       setSelected(key)

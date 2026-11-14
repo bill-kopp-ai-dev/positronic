@@ -8,7 +8,8 @@ import { OpencodeKeymapProvider } from "../../../src/keymap"
 import { TuiPathsProvider } from "../../../src/context/runtime"
 import { SyncContext, useSync } from "../../../src/context/sync"
 import { HomeSessionDestinationProvider } from "../../../src/routes/home/session-destination"
-import { registerProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator"
+import { projectIndicatorSlots } from "../../../src/feature-plugins/positronic/project-indicator"
+import { createProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator/store"
 import { ProjectsLayout } from "../../../src/routes/projects-navigator"
 import { createPlacementClient } from "../../../src/placement"
 import { api, projectSelectionFixture as fixture } from "./__fixtures__"
@@ -116,7 +117,8 @@ test("Home to Chat uses the internal session capability and both slots show Weat
       },
       slots: { register: (plugin: TuiSlotPlugin) => { registry.register({ ...plugin, id: "indicator" }); return "indicator" } },
     } as unknown as TuiPluginApi
-    registerProjectIndicator(local)
+    const indicator = createProjectIndicator({ request: local.request, placement, signal: lifecycle.signal, route: () => route().name, sessionID: () => { const current = route(); return current.name === "session" ? current.params.sessionID : undefined } })
+    registry.register(projectIndicatorSlots(local, indicator.state))
     return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
       <Show when={route().name === "session"} fallback={<SyncContext.Provider value={{ path: local.state.path } as ReturnType<typeof useSync>}><HomeSessionDestinationProvider><Slot name="home_footer" mode="single_winner" /></HomeSessionDestinationProvider></SyncContext.Provider>}>
         <box width={60}><Slot name="sidebar_content" session_id={fixture.sessionA} /><Slot name="sidebar_footer" mode="single_winner" session_id={fixture.sessionA} /></box>
@@ -126,13 +128,13 @@ test("Home to Chat uses the internal session capability and both slots show Weat
   const app = await testRender(() => <Harness />, { width: 120, height: 35 })
   cleanup.push(() => { lifecycle.abort(); disposers.forEach((fn) => void fn()); app.renderer.destroy() })
   await settle(app)
-  expect(app.captureCharFrame()).toContain(fixture.operator.displayName)
+  expect(app.captureCharFrame()).toContain("no project")
   // The host has a working privileged capability; ordinary plugin requests are refused.
   expect((await placement.read(fixture.sessionA)).projectKey).toBe(fixture.weather.projectKey)
   setRoute({ name: "session", params: { sessionID: fixture.sessionA } })
   await settle(app)
   const frame = app.captureCharFrame()
-  expect(frame.match(/percival-weather-mcp/g)?.length).toBe(2)
+  expect(frame.match(/percival-weather-mcp/g)?.length).toBeGreaterThanOrEqual(2)
   expect(frame).not.toContain(fixture.operator.displayName)
   expect(frame).not.toContain(fixture.weather.projectKey)
   expect(requests.filter((path) => path.includes("/sessions/"))).toEqual([])

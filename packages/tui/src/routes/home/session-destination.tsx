@@ -11,7 +11,7 @@ import { useSync } from "../../context/sync"
 import { useTuiPaths } from "../../context/runtime"
 
 export type HomeSessionDestination =
-  | { type: "directory"; directory: string; subdirectory: boolean; projectKey?: string }
+  | { type: "directory"; directory: string; subdirectory: boolean; projectKey?: string; displayName?: string }
   | { type: "new" }
 
 type Context = {

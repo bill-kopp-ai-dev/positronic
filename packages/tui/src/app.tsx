@@ -89,6 +89,8 @@ import { cliErrorMessage, errorFormat } from "./util/error"
 import { PlacementProvider, usePlacement } from "./context/placement"
 import { ProjectsLayout } from "./routes/projects-navigator"
 import type { PlacementClient } from "./placement"
+import { createProjectIndicator } from "./feature-plugins/positronic/project-indicator/store"
+import { projectIndicatorSlots } from "./feature-plugins/positronic/project-indicator"
 import { HomeSessionDestinationProvider } from "./routes/home/session-destination"
 
 registerOpencodeSpinner()
@@ -416,6 +418,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
       Slot: pluginRuntime.Slot,
     }),
   )
+  const indicatorLifecycle = new AbortController()
+  const indicatorSession = () => {
+    if (route.data.type === "session") return route.data.sessionID
+    if (route.data.type === "plugin" && typeof route.data.data?.sessionID === "string") return route.data.data.sessionID
+    return undefined
+  }
+  const indicator = createProjectIndicator({ request: sdk.request, placement: { ...placement, readGlobal: async () => ({ projects: [] }) }, signal: indicatorLifecycle.signal, route: () => route.data.type, sessionID: indicatorSession })
+  const removeIndicator = pluginRuntime.registerCoreSlot(projectIndicatorSlots(api, indicator.state))
+  createEffect(() => {
+    const change = placement.changed()
+    if (change && change.sessionID === indicatorSession()) indicator.refresh()
+  })
+  const offPlacement = event.on("session.next.placement.changed", (event) => {
+    if (event.properties.sessionID === indicatorSession()) indicator.refresh()
+  })
+  const offReconnect = event.on("server.connected", () => indicator.reset())
+  onCleanup(() => { offPlacement(); offReconnect(); indicatorLifecycle.abort(); removeIndicator() })
+
   const [ready, setReady] = createSignal(false)
   props.pluginHost
     .start({
@@ -1091,7 +1111,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   const plugin = createMemo(() => {
     if (!ready()) return
     if (route.data.type !== "plugin") return
-    if (route.data.id === "projects") return <ProjectsLayout api={api} placement={placement} />
+    if (route.data.id === "projects") return <ProjectsLayout api={api} placement={placement} onProjectChange={indicator.refresh} />
     const render = pluginRuntime.routes.get(route.data.id)
     if (!render) return <PluginRouteMissing id={route.data.id} onHome={() => route.navigate({ type: "home" })} />
     return render({ params: route.data.data })

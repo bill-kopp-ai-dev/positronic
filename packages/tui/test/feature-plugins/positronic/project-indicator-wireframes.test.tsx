@@ -15,7 +15,8 @@ import {
 } from "../../../src/routes/home/session-destination"
 import HomeFooter from "../../../src/feature-plugins/home/footer"
 import SidebarFooter from "../../../src/feature-plugins/sidebar/footer"
-import { registerProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator"
+import { projectIndicatorSlots } from "../../../src/feature-plugins/positronic/project-indicator"
+import { createProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator/store"
 import { ProjectsLayout } from "../../../src/feature-plugins/positronic/projects/layout"
 import { createPlacementClient } from "../../../src/placement"
 import { api, makeSummary } from "./__fixtures__"
@@ -119,6 +120,7 @@ async function setup(
             ? { selection: "project", projectKey: selected.projectKey, revision: 1, projectID: "fixture", directory: selected.projectRoot, availability: "available" }
             : { selection: "global", revision: 1, projectID: "global", directory: "/home/bill/.positronic", availability: "available" }, { status: response.status })
         }
+        if (path.endsWith("/projects")) return Response.json({ items: response.projects.map((summary) => ({ summary })) })
         return new Response(null, { status: 404 })
       },
       slots: {
@@ -141,7 +143,10 @@ async function setup(
       }
       return "indicator"
     }
-    control.refresh = registerProjectIndicator(local)
+    const indicator = createProjectIndicator({ request: local.request, placement: createPlacementClient(local), signal: lifecycle.signal, route: () => local.route.current.name, sessionID: () => options.screen === "chat" ? "ses_wireframe" : undefined })
+    control.refresh = indicator.refresh
+    const removeIndicator = registry.register(projectIndicatorSlots(local, indicator.state))
+    control.deactivate = () => { lifecycle.abort(); removeIndicator(); disposers.forEach((fn) => void fn()) }
     onCleanup(() => control.deactivate())
     function Home() {
       const selected = useHomeSessionDestination()
@@ -181,10 +186,10 @@ async function setup(
   return { app, control, response, commands, frame: () => app.captureCharFrame() }
 }
 
-test("Home real slot shows operator project instead of divergent session directory and full build", async () => {
-  const view = await setup()
+test("Home shows the selected destination and full build", async () => {
+  const view = await setup({ destination: { type: "directory", directory: project.projectRoot, subdirectory: false, projectKey: project.projectKey, displayName: project.displayName } })
   expect(view.frame()).toContain("● cevap-unesp")
-  expect(view.frame()).toContain("~/Projects/cevap-unesp:main")
+  expect(view.frame()).toContain("~/Projects/cevap-unesp")
   expect(view.frame()).not.toContain(".positronic")
   expect(view.frame()).toContain("1 MCP /status")
   expect(view.frame()).toContain("<positronic>_")
@@ -193,7 +198,7 @@ test("Home real slot shows operator project instead of divergent session directo
   view.control.deactivate()
   await settle(view.app)
   expect(view.frame()).not.toContain("● cevap-unesp")
-  expect(view.frame()).toContain("~/.positronic:session-branch")
+  expect(view.frame()).toContain("~/Projects/cevap-unesp")
 })
 
 test("Chat real slots precede Context, shorten version and restore native footer on deactivation", async () => {
@@ -206,7 +211,7 @@ test("Chat real slots precede Context, shorten version and restore native footer
   expect(frame).toContain("• <positronic>_ 0.1.0")
   expect(frame).not.toContain("OpenCode")
   expect(frame).not.toContain("-native")
-  expect(view.control.calls).toBe(1)
+  expect(view.control.calls).toBe(2)
   view.control.deactivate()
   await settle(view.app)
   expect(view.frame()).toContain("OpenCode")
@@ -240,8 +245,7 @@ test.each([{ pending: true }, { status: 503 }])(
   "Home retains identity and failed MCP during loading/failure %j",
   async (options) => {
     const view = await setup({ ...options, mcp: [{ name: "failed", status: "failed" }] })
-    expect(view.frame()).toContain(options.pending ? "Loading project" : "Project unavailable")
-    expect(view.frame()).not.toContain("no project")
+    expect(view.frame()).toContain("no project")
     expect(view.frame()).toContain("0 MCP /status")
     expect(view.frame()).toContain(version)
     expect(view.frame()).toContain("<positronic>_")
@@ -285,6 +289,7 @@ test.each([false, true])(
     const view = await setup({
       width: 60,
       light,
+      destination: { type: "directory", directory: "/home/bill/Projects/" + "界".repeat(60), subdirectory: false, projectKey: "wide" },
       projects: [
         {
           ...project,

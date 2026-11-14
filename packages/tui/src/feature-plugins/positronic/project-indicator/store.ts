@@ -35,6 +35,9 @@ export type IndicatorState = {
   confirmed: boolean
   loading: boolean
   error?: "http" | "payload" | "network" | "timeout" | "unavailable"
+  metadataError?: boolean
+  revision?: number
+  directory?: string
 }
 
 /** Local scheduling seams keep tests independent of the process clock and network. */
@@ -123,20 +126,31 @@ export function createProjectIndicator(input: {
               (placement.availability !== "available" && placement.availability !== "unavailable")
             )
               throw new Error("payload")
-            if (placement.selection === "global") return undefined
+            if (placement.selection === "global") return { active: undefined, revision: placement.revision, directory: placement.directory }
             if (!placement.projectKey) throw new Error("payload")
             if (placement.availability === "unavailable") throw new Error("unavailable")
-            return {
-              name: placement.projectKey,
-              displayName: placement.projectKey,
+            const metadataTimeout = Promise.withResolvers<undefined>()
+            const stopMetadata = clock.after(() => metadataTimeout.resolve(undefined), 2_000)
+            const abortMetadata = () => metadataTimeout.resolve(undefined)
+            controller.signal.addEventListener("abort", abortMetadata, { once: true })
+            const metadata = await Promise.race([input.request("/experimental/positronic/projects", { signal: controller.signal }).then(async (response) => {
+              if (!response.ok) throw new Error("metadata")
+              const payload = await response.json() as { items?: { summary?: ProjectSummary }[] }
+              return payload.items?.find((item) => item.summary?.projectKey === placement.projectKey)?.summary
+            }).catch(() => undefined), metadataTimeout.promise]).finally(() => { stopMetadata(); controller.signal.removeEventListener("abort", abortMetadata) })
+            if (controller.signal.aborted) throw new Error("disposed")
+            return { active: {
+              ...metadata,
+              name: metadata?.name ?? placement.directory.split("/").filter(Boolean).at(-1) ?? "Project",
+              displayName: metadata?.displayName ?? placement.directory.split("/").filter(Boolean).at(-1) ?? "Project",
               projectKey: placement.projectKey,
               projectRoot: placement.directory,
-              createdAt: 0,
-              trust: "default" as const,
+              createdAt: metadata?.createdAt ?? 0,
+              trust: metadata?.trust ?? "default" as const,
               open: true,
-              git: false,
-              stats: { ...EMPTY_PROJECT_STATS },
-            }
+              git: metadata?.git ?? false,
+              stats: metadata?.stats ?? { ...EMPTY_PROJECT_STATS },
+            }, revision: placement.revision, directory: placement.directory, metadataError: !metadata }
           }
           const decoded = decode(payload)
           if (Option.isNone(decoded) || decoded.value.projects.length > 1) throw new Error("payload")
@@ -145,10 +159,19 @@ export function createProjectIndicator(input: {
         })
       void Promise.race([request, deadline.promise])
         .then(
-          (active) => {
+          (value) => {
             if (runtime.disposed || revision !== runtime.revision || sessionID !== input.sessionID?.()) return
+            if (sessionID && value && "revision" in value && typeof value.revision === "number") {
+              if (state().revision !== undefined && value.revision < state().revision!) {
+                setState((current) => ({ ...current, loading: false }))
+                return
+              }
+              runtime.reported = undefined
+              setState({ ...value, confirmed: true, loading: false })
+              return
+            }
             runtime.reported = undefined
-            setState({ active, confirmed: true, loading: false })
+            setState({ active: value as ProjectSummary | undefined, confirmed: true, loading: false })
           },
           (cause: unknown) => {
             if (runtime.disposed || revision !== runtime.revision) return
@@ -166,6 +189,7 @@ export function createProjectIndicator(input: {
         .finally(() => {
           cancel()
           controller.signal.removeEventListener("abort", aborted)
+          if (runtime.controller !== controller) return
           runtime.controller = undefined
           if (!runtime.queued || runtime.disposed) return
           runtime.queued = false
@@ -177,9 +201,11 @@ export function createProjectIndicator(input: {
       if (runtime.disposed) return
       runtime.revision++
       if (runtime.controller) {
-        runtime.queued = true
-        return
+        const previous = runtime.controller
+        runtime.controller = undefined
+        previous.abort()
       }
+      runtime.queued = false
       load()
     }
 
@@ -194,11 +220,18 @@ export function createProjectIndicator(input: {
     input.signal.addEventListener("abort", dispose, { once: true })
     createEffect(() => {
       const current = [input.route?.(), input.sessionID?.()].join(":")
-      if (runtime.previousRoute !== current) refresh()
+      if (runtime.previousRoute !== current) {
+        setState({ confirmed: false, loading: true })
+        refresh()
+      }
       runtime.previousRoute = current
     })
     if (input.signal.aborted) dispose()
     load()
-    return { state, refresh, dispose }
+    function reset() {
+      setState({ confirmed: false, loading: true })
+      refresh()
+    }
+    return { state, refresh, reset, dispose }
   })
 }

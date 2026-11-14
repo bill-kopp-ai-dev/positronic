@@ -5,7 +5,7 @@ import { createMemo, createSignal, Show, type Accessor } from "solid-js"
 import { useTuiPaths } from "../../../context/runtime"
 import { useHomeSessionDestination } from "../../../routes/home/session-destination"
 import { abbreviateHome } from "../../../runtime"
-import { fit, projectPath } from "./format"
+import { fit } from "./format"
 import { ProjectPath } from "./sidebar"
 import type { IndicatorState } from "./store"
 import { Wordmark } from "./wordmark"
@@ -22,21 +22,18 @@ export function ProjectHome(props: { api: TuiPluginApi; state: Accessor<Indicato
       selected.directory === (props.api.state.path.directory || paths.cwd) ? props.api.state.vcs?.branch : undefined
     return abbreviateHome(selected.directory, paths.home) + (branch ? `:${branch}` : "")
   })
-  const label = () =>
-    fit(
-      props.state().active?.displayName ??
-        (props.state().error ? "Project unavailable" : props.state().confirmed ? "no project" : "Loading project…"),
-      Infinity,
-    )
-  const path = () => {
-    const project = props.state().active
-    return project ? projectPath(project, paths.home) : fit(directory(), Infinity)
+  const selected = () => destination?.destination()
+  const label = () => {
+    const value = selected()
+    if (!value || value.type === "new" || !value.projectKey) return "no project"
+    return fit(value.displayName ?? value.directory.split("/").filter(Boolean).at(-1) ?? "Project", Infinity)
   }
+  const path = () => fit(directory(), Infinity)
   const mcp = createMemo(() => props.api.state.mcp())
   const connected = () => mcp().filter((item) => item.status === "connected").length
   const version = () => fit(props.api.app.version, Infinity)
-  const empty = () => props.state().confirmed && !props.state().active && !props.state().error
-  const stale = () => props.state().active && props.state().error
+  const empty = () => { const value = selected(); return !value || value.type !== "directory" || !value.projectKey }
+  const stale = () => false
   const inline = () =>
     Bun.stringWidth(
       [
@@ -68,7 +65,7 @@ export function ProjectHome(props: { api: TuiPluginApi; state: Accessor<Indicato
       <box flexDirection={inline() ? "row" : "column"} gap={inline() ? 1 : 0} flexShrink={0}>
         <text wrapMode="none" fg={props.api.theme.current.text}>
           <span style={{ fg: props.api.theme.current.accent ?? props.api.theme.current.primary }}>
-            {props.state().active ? "● " : "○ "}
+            {empty() ? "○ " : "● "}
           </span>
           {fit(label(), width() - 2)}
         </text>

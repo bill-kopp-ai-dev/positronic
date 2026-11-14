@@ -22,7 +22,7 @@ export function ProjectChatFooter(props: { api: TuiPluginApi; state: Accessor<In
     const project = props.state().active
     if (project) return projectPath(project, paths.home)
     const session = props.api.state.session.get(props.sessionID)
-    const dir = session?.directory || props.api.state.path.directory || paths.cwd
+    const dir = props.state().directory || session?.directory || props.api.state.path.directory || paths.cwd
     const branch = session?.directory === props.api.state.path.directory ? props.api.state.vcs?.branch : undefined
     return abbreviateHome(dir, paths.home) + (branch ? `:${branch}` : "")
   })
@@ -78,6 +78,9 @@ export function ProjectChatFooter(props: { api: TuiPluginApi; state: Accessor<In
           )}
         </Show>
         <ProjectPath api={props.api} path={path()} width={width()} />
+        <Show when={props.state().metadataError}>
+          <text fg={props.api.theme.current.textMuted}>Project details unavailable</text>
+        </Show>
         <Show when={props.state().error}>
           <text fg={theme().textMuted}>
             {fit(props.state().active ? "Project unavailable · stale" : "Project unavailable", width())}
