@@ -413,6 +413,14 @@ export interface Principal {
         readonly key: string
         readonly sourceNotes: readonly { readonly noteId: string; readonly revision: string }[]
       }
+    | {
+        /** Server-created receipt for a confirmed session placement. */
+        readonly task: "session-placement"
+        readonly key: string
+        readonly sessionID: string
+        readonly requestID: string
+        readonly revision: number
+      }
 }
 
 export * as Note from "./note"

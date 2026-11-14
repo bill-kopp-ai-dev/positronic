@@ -3756,10 +3756,10 @@ index 0000000000000000000000000000000000000000..fcbdaab29fcc1dfa02ae58a90ee2c9da
 +export * as Paths from "./paths"
 diff --git c/packages/positronic-projects/src/registry.ts i/packages/positronic-projects/src/registry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..eaab2bfffafa3d71ad818be76f70fddada49f5c2
+index 0000000000000000000000000000000000000000..f10dc9a19bc6817e8097ff12e5a411061a590a4c
 --- /dev/null
 +++ i/packages/positronic-projects/src/registry.ts
-@@ -0,0 +1,1362 @@
+@@ -0,0 +1,1365 @@
 +import { Effect, Layer, Schema, Context, Semaphore } from "effect"
 +import { resolve, join, relative, sep, isAbsolute, dirname, basename } from "node:path"
 +import { lstat, realpath, rename, writeFile as fsWriteFile } from "node:fs/promises"
@@ -3860,6 +3860,8 @@ index 0000000000000000000000000000000000000000..eaab2bfffafa3d71ad818be76f70fdda
 +export interface SessionSelection {
 +  readonly directory?: string
 +  readonly commonDirectory?: string
++  /** A server-validated capsule identity. It suppresses env/operator fallback. */
++  readonly projectRoot?: string
 +  readonly scope?: "global"
 +}
 +
@@ -4629,6 +4631,7 @@ index 0000000000000000000000000000000000000000..eaab2bfffafa3d71ad818be76f70fdda
 +      )
 +    return Effect.gen(function* () {
 +      if (input.scope === "global") return
++      if (input.projectRoot) return yield* valid(input.projectRoot)
 +      if (input.directory) {
 +        const directory = yield* canonical(input.directory)
 +        const home = yield* canonical(self.paths.home)

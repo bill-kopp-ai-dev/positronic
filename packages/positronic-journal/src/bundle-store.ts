@@ -1458,12 +1458,14 @@ export class BundleJournalStore {
       if (JournalPause.isPausedSync(this.home) && principal.invoker !== "operator")
         throw Note.fail("disabled", "journal-paused")
       const dreamAppend = principal.delegation?.task === "journalize-dream" && kind === "append" && "input" in raw && raw.input.type === "JournalEntry:DreamSystem"
+      const placementAppend = principal.delegation?.task === "session-placement" && kind === "append" && "input" in raw &&
+        raw.input.type === "JournalEntry:SessionPlacement"
       const delegatedCompactArchive = principal.delegation?.task === "journal-compact" && kind === "archive" &&
         !!noteId && principal.delegation.sourceNotes?.some((source) => source.noteId === noteId && "expectedRevision" in raw && source.revision === raw.expectedRevision)
       const maintenanceArchive = principal.delegation?.task === "memory-maintenance" && kind === "archive" &&
         principal.delegation.action === "archive" && principal.delegation.noteId === noteId &&
         "expectedRevision" in raw && principal.delegation.revision === raw.expectedRevision
-      if (principal.delegation && !dreamAppend && !delegatedCompactArchive && !maintenanceArchive)
+      if (principal.delegation && !dreamAppend && !placementAppend && !delegatedCompactArchive && !maintenanceArchive)
         throw Note.fail("forbidden", "delegation-append-only")
       if (!(kind === "append" ? principal.append : kind === "update" ? principal.update : principal.archive))
         throw Note.fail("forbidden")

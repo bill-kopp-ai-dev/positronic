@@ -2087,6 +2087,60 @@ index 0000000000000000000000000000000000000000..f11adf501e9935021486620851d3338d
 +    false,
 +  )
 +})
+diff --git c/packages/opencode/test/session-placement-journal.test.ts i/packages/opencode/test/session-placement-journal.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a664b5a1a9f7bf85e5d952cb8075898afbe75db0
+--- /dev/null
++++ i/packages/opencode/test/session-placement-journal.test.ts
+@@ -0,0 +1,48 @@
++import { expect, test } from "bun:test"
++import { mkdtemp, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { Effect } from "effect"
++import { Journal, Note } from "@positronic/journal"
++import { Paths } from "@positronic/projects"
++import { Policy } from "@positronic/policy-hierarchy"
++import { SessionPlacementJournal } from "../src/positronic/journal/session-placement"
++
++test("confirmed placement writes one canonical Journal receipt only with current grants", async () => {
++  const home = await mkdtemp(join(tmpdir(), "session-placement-journal-"))
++  const paths = Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home })
++  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "full" }))
++  const journal = Journal.make(paths, { enabled: () => true })
++  const policy = Policy.make(paths)
++  const input = {
++    sessionID: "ses_placement",
++    requestID: "request-1",
++    revision: 1,
++    selection: "project" as const,
++    projectKey: "alpha",
++    journal,
++    policy,
++  }
++  const first = await Effect.runPromise(SessionPlacementJournal.record(input))
++  const second = await Effect.runPromise(SessionPlacementJournal.record(input))
++  expect(first).toMatchObject({ status: "recorded" })
++  expect(second).toEqual(first)
++  const reader: Note.Principal = {
++    id: "operator",
++    invoker: "operator",
++    read: true,
++    provenance: true,
++    append: false,
++    update: false,
++    archive: false,
++    authorizationRevision: "fixture",
++  }
++  const page = await Effect.runPromise(journal.noteList({ key: "alpha", projectKey: "alpha", displayName: "alpha" }, {}, reader))
++  expect(page.items).toHaveLength(1)
++  expect(page.items[0]?.type).toBe("JournalEntry:SessionPlacement")
++
++  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "minimal" }))
++  const skipped = await Effect.runPromise(SessionPlacementJournal.record({ ...input, requestID: "request-2", revision: 2 }))
++  expect(skipped).toEqual({ status: "not-configured" })
++  expect((await Effect.runPromise(journal.noteList({ key: "alpha", projectKey: "alpha", displayName: "alpha" }, {}, reader))).items).toHaveLength(1)
++})
 diff --git c/packages/opencode/test/update-admission-session.test.ts i/packages/opencode/test/update-admission-session.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4ae2d55e403cf1b3c8b418f1b6b29addd148d4b4

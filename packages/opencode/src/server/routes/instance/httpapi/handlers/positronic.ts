@@ -17,6 +17,7 @@ import { Paths } from "@positronic/projects"
 import { Config } from "@/config/config"
 import { Journal } from "@positronic/journal"
 import { JournalAccess } from "@/positronic/journal/access"
+import { SessionPlacementJournal } from "@/positronic/journal/session-placement"
 import { makeJournalHandlers, legacyComposite, legacyEnvelope } from "./journal"
 import { asJournalError } from "../groups/journal"
 import { Goal } from "@positronic/goal"
@@ -382,6 +383,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
   Effect.gen(function* () {
     const projects = yield* Projects.Service
     const runtimeAccess = yield* RuntimeAccess.Service
+    const journal = yield* Journal.Service
     const journalAccess = yield* JournalAccess.Service
     const journalHttp = makeJournalHandlers(journalAccess)
     const goal = yield* Goal.Service
@@ -537,7 +539,16 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         return asInternal(cause)
       }))
       const formatted = yield* formatPlacement(ctx.params.sessionID).pipe(Effect.mapError(asInternal))
-      return { receipt: { requestID: ctx.payload.requestID, revision: state.revision }, state: formatted, journal: { status: "not-requested" as const } }
+      const journalResult = yield* SessionPlacementJournal.record({
+        sessionID: ctx.params.sessionID,
+        requestID: ctx.payload.requestID,
+        revision: state.revision,
+        selection: state.selection,
+        ...(state.projectKey ? { projectKey: state.projectKey } : {}),
+        journal,
+        policy,
+      })
+      return { receipt: { requestID: ctx.payload.requestID, revision: state.revision }, state: formatted, journal: journalResult }
     })
     const sessionProjectRequest = Effect.fn("PositronicHttpApi.sessionProjectRequest")(function* (ctx: {
       params: { sessionID: string; requestID: string }
@@ -549,7 +560,16 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       }).pipe(Effect.mapError(asNotFoundOrInternal))
       if (!receipt) return yield* new HttpApiError.NotFound({})
       const state = yield* formatPlacement(ctx.params.sessionID).pipe(Effect.mapError(asInternal))
-      return { receipt: { requestID: receipt.requestID, revision: receipt.revision }, state, journal: { status: "not-requested" as const } }
+      const journalResult = yield* SessionPlacementJournal.record({
+        sessionID: ctx.params.sessionID,
+        requestID: receipt.requestID,
+        revision: receipt.revision,
+        selection: receipt.state.selection,
+        ...(receipt.state.projectKey ? { projectKey: receipt.state.projectKey } : {}),
+        journal,
+        policy,
+      })
+      return { receipt: { requestID: receipt.requestID, revision: receipt.revision }, state, journal: journalResult }
     })
 
     const openProject = Effect.fn("PositronicHttpApi.openProject")(function* (ctx: { params: { keyOrName: string } }) {

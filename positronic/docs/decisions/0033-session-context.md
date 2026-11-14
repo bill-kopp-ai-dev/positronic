@@ -103,7 +103,12 @@ drain e serializa o commit da transição. A troca recusa sessão ativa, inbox
 pendente e revert staged; não mantém o lock durante execução de modelo. Após
 uma troca, snapshots de arquivos e forks não podem restaurar a localização
 anterior sem validação de compatibilidade. O Journal é posterior ao commit:
-falha nele retorna aviso parcial e nunca desfaz placement confirmado.
+falha nele retorna aviso parcial e nunca desfaz placement confirmado. O recibo
+é um `JournalEntry:SessionPlacement` criado exclusivamente pelo servidor após o
+commit: sua delegação runtime é limitada a sessão, request ID, revisão e target,
+e o bundle aceita somente esse tipo canônico. Ele exige os grants vigentes de
+leitura, proveniência e append; ausência deles resulta em `not-configured` e
+falha posterior em `journal-failure-after-open`, sem alterar a seleção.
 
 As fontes incorporadas previstas pertencem às famílias já auditadas:
 `packages/core/src/session/{placement-guard,projector,sql,store,execution/*}`

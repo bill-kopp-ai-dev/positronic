@@ -106,7 +106,10 @@ de mutação e a consulta de recibo retornam o mesmo `PlacementResult`:
     availability: "available" | "unavailable",
     availabilityReason?: "project-unavailable" | "registry-unavailable"
   },
-  journal: "not-configured" | "recorded" | "failed-after-open"
+  journal:
+    { status: "not-configured" } |
+    { status: "recorded", noteID } |
+    { status: "journal-failure-after-open" }
 }
 ```
 
@@ -114,7 +117,7 @@ O `GET` de estado retorna `state` mesmo quando indisponível e não consulta nem
 altera a seleção global do operador. Superfícies que exibem a seleção do
 operador (`projects/opened`) ou o destino da Home mantêm schemas distintos;
 elas não são campos alternativos de `state`. Após um `POST` confirmado,
-`journal: "failed-after-open"` é sucesso parcial: seleção, revisão e recibo
+`journal.status: "journal-failure-after-open"` é sucesso parcial: seleção, revisão e recibo
 continuam confirmados.
 
 Erros de domínio usam resposta sanitizada `{ code }`, sem path bruto ou dados

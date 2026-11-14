@@ -103,23 +103,49 @@ index 0000000000000000000000000000000000000000..05ec8f86e9ffafc3b590388d2d9b2d96
 +)
 diff --git c/packages/opencode/src/positronic/project-context.ts i/packages/opencode/src/positronic/project-context.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0cb6682ff2f2937b170a92491ea3e01ef4d105d2
+index 0000000000000000000000000000000000000000..a1a8c87e9d7bc0ed09e8be84192326675482f745
 --- /dev/null
 +++ i/packages/opencode/src/positronic/project-context.ts
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,45 @@
 +import { Effect } from "effect"
 +import { AbsolutePath } from "@positronic/opencode-core/schema"
 +import { ProjectV2 } from "@positronic/opencode-core/project"
++import { SessionV2 } from "@positronic/opencode-core/session"
 +import { Projects } from "@positronic/projects"
 +
 +/** Shares the upstream resolver between V2 turns and the legacy system prompt. */
 +export function withSession<A, E, R>(
 +  projects: Projects.Interface,
 +  upstream: ProjectV2.Interface,
++  sessions: SessionV2.Interface | undefined,
++  sessionID: string | undefined,
 +  directory: string | undefined,
 +  effect: Effect.Effect<A, E, R>,
 +) {
 +  return Effect.gen(function* () {
++    const placement = sessionID && sessions
++      ? yield* sessions.placement(SessionV2.ID.make(sessionID)).pipe(Effect.catch(() => Effect.succeed(undefined)))
++      : undefined
++    if (placement?.selection === "global") return yield* projects.withSession({ scope: "global" }, effect)
++    if (placement?.selection === "project" && placement.projectKey) {
++      const owner = yield* projects.owner(placement.projectKey).pipe(Effect.catch(() => Effect.succeed(undefined)))
++      const resolved = owner
++        ? yield* upstream.resolve(AbsolutePath.make(placement.location.directory)).pipe(Effect.catch(() => Effect.succeed(undefined)))
++        : undefined
++      const ownerProject = owner
++        ? yield* upstream.resolve(AbsolutePath.make(owner.projectRoot)).pipe(Effect.catch(() => Effect.succeed(undefined)))
++        : undefined
++      if (!owner || !resolved || !ownerProject || resolved.id !== placement.projectID || ownerProject.id !== placement.projectID)
++        return yield* projects.withSession({ scope: "global" }, effect)
++      return yield* projects.withSession(
++        {
++          directory: placement.location.directory,
++          commonDirectory: resolved.vcs?.store,
++          projectRoot: owner.projectRoot,
++        },
++        effect,
++      )
++    }
 +    const resolved = directory ? yield* upstream.resolve(AbsolutePath.make(directory)) : undefined
 +    return yield* projects.withSession({ directory, commonDirectory: resolved?.vcs?.store }, effect)
 +  })
@@ -128,10 +154,10 @@ index 0000000000000000000000000000000000000000..0cb6682ff2f2937b170a92491ea3e01e
 +export * as PositronicProjectContext from "./project-context"
 diff --git c/packages/opencode/src/system-context/positronic.ts i/packages/opencode/src/system-context/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fb3c7ca9872b448bede80a4c919581ec38457924
+index 0000000000000000000000000000000000000000..0a98deeee4e84dddc9976b4a823abb160d83886d
 --- /dev/null
 +++ i/packages/opencode/src/system-context/positronic.ts
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,118 @@
 +import { JournalAccess } from "@/positronic/journal/access"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { setActivity } from "@/positronic/memory/activity"
@@ -140,10 +166,11 @@ index 0000000000000000000000000000000000000000..fb3c7ca9872b448bede80a4c919581ec
 +import { PositronicProjectContext } from "@/positronic/project-context"
 +export * as PositronicSystemContext from "./positronic"
 +
-+import { Effect, Layer } from "effect"
++import { Effect, Layer, Option } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { FSUtil } from "@positronic/opencode-core/fs-util"
 +import { ProjectV2 } from "@positronic/opencode-core/project"
++import { SessionV2 } from "@positronic/opencode-core/session"
 +import { SystemContext } from "@positronic/opencode-core/system-context"
 +import { SystemContextExtension } from "@positronic/opencode-core/system-context/extension"
 +import { GlobalAgent } from "@positronic/global-agent"
@@ -159,21 +186,31 @@ index 0000000000000000000000000000000000000000..fb3c7ca9872b448bede80a4c919581ec
 +    const projects = yield* Projects.Service
 +    const upstream = yield* ProjectV2.Service
 +    const runtime = yield* RuntimeAccess.Service
++    const effectiveDirectory = (sessionID: string, directory: string) =>
++      Effect.serviceOption(SessionV2.Service).pipe(
++        Effect.flatMap((sessions) =>
++          Option.isSome(sessions)
++            ? sessions.value.placement(SessionV2.ID.make(sessionID))
++            : Effect.succeed(undefined),
++        ),
++          Effect.map((placement) => placement?.location.directory ?? directory),
++          Effect.catch(() => Effect.succeed(directory)),
++      )
 +    return SystemContextExtension.Service.of({
 +      install: (registry) =>
 +        Effect.gen(function* () {
 +          yield* registry.registerTurn({
 +            key: SystemContext.Key.make("positronic/runtime-capabilities"),
 +            load: (input) =>
-+              runtime.summary({
++              effectiveDirectory(input.sessionID, input.directory).pipe(Effect.flatMap((directory) => runtime.summary({
 +                sessionID: input.sessionID,
-+                directory: input.directory,
++                directory,
 +                rules: input.permissions.map((rule) => ({
 +                  permission: rule.action,
 +                  pattern: rule.resource,
 +                  action: rule.effect,
 +                })),
-+              }),
++              }))),
 +          })
 +          yield* registry.registerActivity({
 +            key: SystemContext.Key.make("positronic/session-activity"),
@@ -182,11 +219,11 @@ index 0000000000000000000000000000000000000000..fb3c7ca9872b448bede80a4c919581ec
 +          yield* registry.registerTurn({
 +            key: SystemContext.Key.make("positronic/memory-recall"),
 +            load: (input) =>
-+              recall.load(
++              effectiveDirectory(input.sessionID, input.directory).pipe(Effect.flatMap((directory) => recall.load(
 +                {
 +                  invoker: "agent",
 +                  sessionID: input.sessionID,
-+                  directory: input.directory,
++                  directory,
 +                  inheritedRules: input.permissions.map((rule) => ({
 +                    permission: rule.action,
 +                    pattern: rule.resource,
@@ -194,27 +231,32 @@ index 0000000000000000000000000000000000000000..fb3c7ca9872b448bede80a4c919581ec
 +                  })),
 +                },
 +                input.text,
-+              ),
++              ))),
 +          })
 +          yield* registry.registerTurn({
 +            key: SystemContext.Key.make("positronic/global-agent"),
 +            load: (input) =>
-+              PositronicProjectContext.withSession(
-+                projects,
-+                upstream,
-+                input.directory,
-+                globalAgent.context({
-+                  journal: JournalContext.provider(journal, {
-+                    invoker: "agent",
-+                    sessionID: input.sessionID,
-+                    inheritedRules: input.permissions.map((rule) => ({
-+                      permission: rule.action,
-+                      pattern: rule.resource,
-+                      action: rule.effect,
-+                    })),
++              Effect.gen(function* () {
++                const directory = yield* effectiveDirectory(input.sessionID, input.directory)
++                return yield* PositronicProjectContext.withSession(
++                  projects,
++                  upstream,
++                  Option.getOrUndefined(yield* Effect.serviceOption(SessionV2.Service)),
++                  input.sessionID,
++                  directory,
++                  globalAgent.context({
++                    journal: JournalContext.provider(journal, {
++                      invoker: "agent",
++                      sessionID: input.sessionID,
++                      inheritedRules: input.permissions.map((rule) => ({
++                        permission: rule.action,
++                        pattern: rule.resource,
++                        action: rule.effect,
++                      })),
++                    }),
 +                  }),
-+                }),
-+              ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.provideService(Projects.Service, projects)),
++                ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.provideService(Projects.Service, projects))
++              }),
 +          })
 +        }),
 +    })
@@ -236,10 +278,10 @@ index 0000000000000000000000000000000000000000..fb3c7ca9872b448bede80a4c919581ec
 +})
 diff --git c/packages/opencode/test/system-context/positronic-project.test.ts i/packages/opencode/test/system-context/positronic-project.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2e99d0de03c12358eca6e146e81000e685ddf5fc
+index 0000000000000000000000000000000000000000..b681bb510748a12c819bf28725dff27aa9df41bc
 --- /dev/null
 +++ i/packages/opencode/test/system-context/positronic-project.test.ts
-@@ -0,0 +1,235 @@
+@@ -0,0 +1,275 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdtemp, readFile, rm } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -338,7 +380,7 @@ index 0000000000000000000000000000000000000000..2e99d0de03c12358eca6e146e81000e6
 +      ],
 +      // These tests create durable V2 sessions and load their turn context;
 +      // they never schedule model execution or load project references.
-+      [SessionExecution.node, Layer.mock(SessionExecution.Service)({})],
++      [SessionExecution.node, Layer.mock(SessionExecution.Service)({ active: Effect.succeed(new Set()) })],
 +      [Reference.node, Layer.mock(Reference.Service)({ list: () => Effect.succeed([]) })],
 +      [SystemContextExtension.node, PositronicSystemContext.node],
 +    ],
@@ -395,12 +437,13 @@ index 0000000000000000000000000000000000000000..2e99d0de03c12358eca6e146e81000e6
 +    await Effect.runPromise(
 +      Effect.gen(function* () {
 +        const upstream = yield* ProjectV2.Service
++        const sessions = yield* SessionV2.Service
 +        const original = yield* upstream.resolve(AbsolutePath.make(f.beta.projectRoot))
 +        const copied = yield* upstream.resolve(AbsolutePath.make(clone))
 +        expect(original.id).toBe(copied.id)
 +        expect(original.vcs?.store).not.toBe(copied.vcs?.store)
 +        expect(
-+          yield* PositronicProjectContext.withSession(f.projects, upstream, clone, f.projects.opened()),
++          yield* PositronicProjectContext.withSession(f.projects, upstream, sessions, undefined, clone, f.projects.opened()),
 +        ).toMatchObject([{ name: "alpha" }])
 +      }).pipe(Effect.provide(f.layer)),
 +    )
@@ -440,6 +483,45 @@ index 0000000000000000000000000000000000000000..2e99d0de03c12358eca6e146e81000e6
 +      }).pipe(Effect.provide(f.layer)),
 +    )
 +    expect(await f.state()).toBe(before)
++  })
++
++  test("explicit placement overrides a stale caller directory and explicit global suppresses operator fallback", async () => {
++    await using f = await fixture({ OPENCODE_PROJECT: "beta" })
++    await Effect.runPromise(
++      Effect.gen(function* () {
++        const sessions = yield* SessionV2.Service
++        const upstream = yield* ProjectV2.Service
++        const context = yield* SystemContextRegistry.Service
++        const session = yield* sessions.create({
++          location: Location.Ref.make({ directory: AbsolutePath.make(f.paths.home) }),
++        })
++        const alpha = yield* upstream.resolve(AbsolutePath.make(f.alpha.projectRoot))
++        yield* sessions.transitionPlacement({
++          sessionID: session.id,
++          requestID: "select-alpha",
++          expectedRevision: 0,
++          target: { selection: "project", projectKey: f.alpha.projectKey, projectID: alpha.id, location: Location.Ref.make({ directory: alpha.directory }) },
++        })
++        const selected = (yield* context.loadTurn({ sessionID: session.id, directory: f.paths.home, text: "", permissions: [] })).join("\n")
++        expect(selected).toContain("ALPHA_CAPSULE")
++        expect(selected).not.toContain("BETA_CAPSULE")
++        expect(f.targets.get(session.id)).toBe(f.alpha.projectKey)
++        yield* sessions.transitionPlacement({
++          sessionID: session.id,
++          requestID: "select-global",
++          expectedRevision: 1,
++          target: {
++            selection: "global",
++            projectID: ProjectV2.ID.global,
++            location: Location.Ref.make({ directory: AbsolutePath.make(f.paths.home) }),
++          },
++        })
++        const global = (yield* context.loadTurn({ sessionID: session.id, directory: f.alpha.projectRoot, text: "", permissions: [] })).join("\n")
++        expect(global).toContain("<positronic_active_project>none</positronic_active_project>")
++        expect(global).not.toContain("BETA_CAPSULE")
++        expect(f.targets.get(session.id)).toBe("global")
++      }).pipe(Effect.provide(f.layer)),
++    )
 +  })
 +
 +  test("legacy environment and Global Agent use the same session placement and global exception", async () => {

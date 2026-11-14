@@ -1499,22 +1499,25 @@ index 11140acfeef55bfbc46ea342752f71dc353ecc96..dbbaaf309c546e5708b7cfb2b690b2c0
        if (status.type === "idle") {
          yield* events.publish(Event.Idle, { sessionID })
 diff --git c/packages/opencode/src/session/system.ts i/packages/opencode/src/session/system.ts
-index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..df95af549d0bf46b3f4f07cc9ceb896a26f3d448 100644
+index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..9674a6fda7ffa6e92552437896c41dd701d17b13 100644
 --- c/packages/opencode/src/session/system.ts
 +++ i/packages/opencode/src/session/system.ts
-@@ -1,4 +1,10 @@
+@@ -1,5 +1,12 @@
 -import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+-import { Context, Effect, Layer } from "effect"
 +import { JournalAccess } from "@/positronic/journal/access"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryRecall } from "@/positronic/memory/recall"
 +import { RuntimeAccess } from "@/positronic/runtime/access"
 +import { PositronicProjectContext } from "@/positronic/project-context"
 +import { ProjectV2 } from "@positronic/opencode-core/project"
++import { SessionV2 } from "@positronic/opencode-core/session"
 +import { LayerNode } from "@positronic/runtime/layer-node"
- import { Context, Effect, Layer } from "effect"
++import { Context, Effect, Layer, Option } from "effect"
  
  import { InstanceState } from "@/effect/instance-state"
-@@ -16,14 +22,19 @@ import PROMPT_CODEX from "./prompt/codex.txt"
+ 
+@@ -16,14 +23,19 @@ import PROMPT_CODEX from "./prompt/codex.txt"
  import PROMPT_TRINITY from "./prompt/trinity.txt"
  import type { Provider } from "@/provider/provider"
  import type { Agent } from "@/agent/agent"
@@ -1539,7 +1542,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..df95af549d0bf46b3f4f07cc9ceb896a
  
  export function provider(model: Provider.Model) {
    if (model.api.id.includes("muse")) {
-@@ -51,9 +62,17 @@ export function provider(model: Provider.Model) {
+@@ -51,9 +63,17 @@ export function provider(model: Provider.Model) {
  }
  
  export interface Interface {
@@ -1558,7 +1561,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..df95af549d0bf46b3f4f07cc9ceb896a
  }
  
  export class Service extends Context.Service<Service, Interface>()("@opencode/SystemPrompt") {}
-@@ -61,16 +80,54 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Sy
+@@ -61,16 +81,56 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Sy
  const layer = Layer.effect(
    Service,
    Effect.gen(function* () {
@@ -1587,6 +1590,8 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..df95af549d0bf46b3f4f07cc9ceb896a
 +        const opened = yield* PositronicProjectContext.withSession(
 +          projects,
 +          upstream,
++          Option.getOrUndefined(yield* Effect.serviceOption(SessionV2.Service)),
++          sessionID,
 +          ctx.directory,
 +          projects.opened(),
 +        ).pipe(Effect.provideService(FSUtil.Service, fs))
@@ -1614,7 +1619,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..df95af549d0bf46b3f4f07cc9ceb896a
          return [
            [
              `You are powered by the model named ${model.api.id}. The exact model ID is ${model.providerID}/${model.api.id}`,
-@@ -81,7 +138,38 @@ const layer = Layer.effect(
+@@ -81,7 +141,38 @@ const layer = Layer.effect(
              `  Is directory a git repo: ${ctx.project.vcs === "git" ? "yes" : "no"}`,
              `  Platform: ${process.platform}`,
              `  Today's date: ${new Date().toDateString()}`,
@@ -1653,7 +1658,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..df95af549d0bf46b3f4f07cc9ceb896a
            ].join("\n"),
            references.length === 0
              ? undefined
-@@ -135,6 +223,44 @@ const layer = Layer.effect(
+@@ -135,6 +226,46 @@ const layer = Layer.effect(
            "</mcp_instructions>",
          ].join("\n")
        }),
@@ -1687,6 +1692,8 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..df95af549d0bf46b3f4f07cc9ceb896a
 +        return yield* PositronicProjectContext.withSession(
 +          projects,
 +          upstream,
++          Option.getOrUndefined(yield* Effect.serviceOption(SessionV2.Service)),
++          sessionID,
 +          instance?.directory,
 +          globalAgent.context({
 +            journal: sessionID
@@ -1698,7 +1705,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..df95af549d0bf46b3f4f07cc9ceb896a
      })
    }),
  )
-@@ -148,7 +274,19 @@ const locationServiceMapNode = LayerNode.make({
+@@ -148,7 +279,19 @@ const locationServiceMapNode = LayerNode.make({
  export const node = LayerNode.make({
    service: Service,
    layer: layer,

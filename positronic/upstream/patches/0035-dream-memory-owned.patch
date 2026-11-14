@@ -925,15 +925,16 @@ index 0000000000000000000000000000000000000000..f51d8208f53252b5e224172215593aa7
 +export * as Dream from "./dream"
 diff --git c/packages/opencode/src/positronic/journal/access.ts i/packages/opencode/src/positronic/journal/access.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d4135b1c69ff3598b9d9fcb521a1afd3f464fc06
+index 0000000000000000000000000000000000000000..293bb6c8fa0feabd7e5576c76688c2a03da66805
 --- /dev/null
 +++ i/packages/opencode/src/positronic/journal/access.ts
-@@ -0,0 +1,1058 @@
-+import { Cause, Context, Effect, Layer, Scope } from "effect"
+@@ -0,0 +1,1070 @@
++import { Cause, Context, Effect, Layer, Option, Scope } from "effect"
 +import { join } from "node:path"
 +import { FSUtil } from "@positronic/opencode-core/fs-util"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { SessionStore } from "@positronic/opencode-core/session/store"
++import { SessionV2 } from "@positronic/opencode-core/session"
 +import { AgentV2 } from "@positronic/opencode-core/agent"
 +import { PluginV2 } from "@positronic/opencode-core/plugin"
 +import { LocationServiceMap } from "@positronic/opencode-core/location-service-map"
@@ -1720,6 +1721,17 @@ index 0000000000000000000000000000000000000000..d4135b1c69ff3598b9d9fcb521a1afd3
 +      }).pipe(Effect.provideService(FSUtil.Service, fs))
 +    const sessionProject = (sessionID: string) =>
 +      Effect.gen(function* () {
++        const sessionV2 = Option.getOrUndefined(yield* Effect.serviceOption(SessionV2.Service))
++        const placement = sessionV2
++          ? yield* sessionV2.placement(SessionSchema.ID.make(sessionID)).pipe(Effect.catch(() => Effect.succeed(undefined)))
++          : undefined
++        if (placement?.selection === "global") return undefined
++        if (placement?.selection === "project") {
++          if (!placement.projectKey) return undefined
++          return yield* projects
++            .owner(placement.projectKey)
++            .pipe(Effect.map((owner) => owner.projectKey), Effect.catch(() => Effect.succeed(undefined)))
++        }
 +        const modern = yield* v2
 +          .get(SessionSchema.ID.make(sessionID))
 +          .pipe(Effect.catch(() => Effect.succeed(undefined)))
@@ -2953,6 +2965,95 @@ index 0000000000000000000000000000000000000000..b59545ddd465bfa3eec26904e7723fab
 +export const node = makeGlobalNode({ service: Service, layer: Layer.effect(Service, make),
 +  deps: [JournalAccess.node, Journal.node, MemoryAccess.node, Session.node, SessionStore.node, Projects.node, FSUtil.node, Policy.node, Heartbeat.node] })
 +export * as JournalMaintenanceRuntime from "./maintenance-runtime"
+diff --git c/packages/opencode/src/positronic/journal/session-placement.ts i/packages/opencode/src/positronic/journal/session-placement.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..50f4d6186b40d86b6f6ef68e08d3235a2a73df66
+--- /dev/null
++++ i/packages/opencode/src/positronic/journal/session-placement.ts
+@@ -0,0 +1,83 @@
++import { Effect } from "effect"
++import { Journal, Note } from "@positronic/journal"
++import { Policy } from "@positronic/policy-hierarchy"
++
++export type Result =
++  | { readonly status: "recorded"; readonly noteID: string }
++  | { readonly status: "not-configured" }
++  | { readonly status: "journal-failure-after-open" }
++
++interface Input {
++  readonly sessionID: string
++  readonly requestID: string
++  readonly revision: number
++  readonly selection: "global" | "project"
++  readonly projectKey?: string
++  readonly journal: Pick<Journal.Interface, "request" | "noteAppend">
++  readonly policy: Policy.Interface
++}
++
++/** Emits only the server-derived receipt of an already-committed placement. */
++export const record = Effect.fn("SessionPlacementJournal.record")(function* (input: Input) {
++  const target: Note.Target = input.selection === "project"
++    ? { key: input.projectKey!, projectKey: input.projectKey!, displayName: input.projectKey! }
++    : { key: "global", displayName: "Global" }
++  const permissions = yield* Effect.all(
++    ["journal_read", "journal_provenance", "journal_append"].map((permission) =>
++      input.policy.authorize({
++        permission,
++        pattern: input.selection === "project" ? `project:${input.projectKey}` : "global",
++        sessionID: input.sessionID,
++      }).pipe(Effect.map((decision) => decision.action === "allow")),
++    ),
++  ).pipe(Effect.catch(() => Effect.succeed([false, false, false])))
++  if (permissions.some((allowed) => !allowed)) return { status: "not-configured" } as const
++  const principal: Note.Principal = {
++    id: `process:positronic-session-placement:${input.sessionID}`,
++    invoker: "runtime",
++    sessionID: input.sessionID,
++    read: true,
++    provenance: true,
++    append: true,
++    update: false,
++    archive: false,
++    authorizationRevision: Journal.fingerprint(JSON.stringify([input.sessionID, input.requestID, input.revision, target.key])),
++    delegation: {
++      task: "session-placement",
++      key: `session-placement:${target.key}:${input.sessionID}:${input.requestID}`,
++      sessionID: input.sessionID,
++      requestID: input.requestID,
++      revision: input.revision,
++    },
++    revalidate: () => Effect.runPromise(
++      Effect.all(
++        ["journal_read", "journal_provenance", "journal_append"].map((permission) =>
++          input.policy.authorize({
++            permission,
++            pattern: input.selection === "project" ? `project:${input.projectKey}` : "global",
++            sessionID: input.sessionID,
++          }).pipe(Effect.map((decision) => decision.action === "allow")),
++        ),
++      ).pipe(Effect.map((permissions) => permissions.every(Boolean)), Effect.catch(() => Effect.succeed(false))),
++    ),
++  }
++  return yield* input.journal.request(target, principal).pipe(
++    Effect.flatMap((handle) =>
++      input.journal.noteAppend(target, {
++        requestId: handle.requestId,
++        ifAbsent: true,
++        input: {
++          type: "JournalEntry:SessionPlacement",
++          title: "Session project selection confirmed",
++          description: `Session placement revision ${input.revision} confirmed.`,
++          tags: ["session-placement"],
++          body: JSON.stringify({ sessionID: input.sessionID, requestID: input.requestID, revision: input.revision, selection: input.selection, projectKey: input.projectKey }),
++        },
++      }, principal),
++    ),
++    Effect.map((result) => ({ status: "recorded" as const, noteID: result.noteId })),
++    Effect.catch(() => Effect.succeed({ status: "journal-failure-after-open" as const })),
++  )
++})
++
++export * as SessionPlacementJournal from "./session-placement"
 diff --git c/packages/opencode/src/positronic/journal/tool-contracts.ts i/packages/opencode/src/positronic/journal/tool-contracts.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..49e1c672f9b0b5c6ba614c0eecf95c682ba8a79f
@@ -3265,16 +3366,17 @@ index 0000000000000000000000000000000000000000..f16fc78db1439279f68a7f004558e703
 +export * as JournalToolsV2 from "./tools-v2"
 diff --git c/packages/opencode/src/positronic/memory/access.ts i/packages/opencode/src/positronic/memory/access.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7beb1cbaaad5bea3e337b3f7f99764eeb1d69d08
+index 0000000000000000000000000000000000000000..415ed4353bf786bd0d9183f2d1d832ffb29e5639
 --- /dev/null
 +++ i/packages/opencode/src/positronic/memory/access.ts
-@@ -0,0 +1,903 @@
+@@ -0,0 +1,914 @@
 +import { withLock } from "@positronic/memory-graphify/lock"
 +import { GlobalGraphOperations } from "./global-graph-operations"
-+import { Context, Effect, Layer, Schema } from "effect"
++import { Context, Effect, Layer, Option, Schema } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { FSUtil } from "@positronic/opencode-core/fs-util"
 +import { SessionStore } from "@positronic/opencode-core/session/store"
++import { SessionV2 } from "@positronic/opencode-core/session"
 +import { SessionSchema } from "@positronic/opencode-core/session/schema"
 +import { MemoryEvidence, MemoryGraph } from "@positronic/memory-graphify"
 +import { JournalSource } from "@positronic/journal"
@@ -3508,16 +3610,26 @@ index 0000000000000000000000000000000000000000..7beb1cbaaad5bea3e337b3f7f99764ee
 +        return instance?.directory
 +      })
 +    const activeProject = (actor: Actor) =>
-+      directory(actor).pipe(
-+        Effect.flatMap((path) =>
-+          path
-+            ? owner(path).pipe(
-+                Effect.map((value) => value.projectKey),
-+                Effect.catch(() => Effect.succeed(undefined)),
-+              )
-+            : Effect.succeed(undefined),
-+        ),
-+      )
++      Effect.gen(function* () {
++        const sessionV2 = Option.getOrUndefined(yield* Effect.serviceOption(SessionV2.Service))
++        const placement = actor.sessionID && sessionV2
++          ? yield* sessionV2.placement(SessionSchema.ID.make(actor.sessionID)).pipe(Effect.catch(() => Effect.succeed(undefined)))
++          : undefined
++        if (placement?.selection === "global") return undefined
++        if (placement?.selection === "project") {
++          if (!placement.projectKey) return undefined
++          return yield* owner(placement.projectKey).pipe(
++            Effect.map((value) => value.projectKey),
++            Effect.catch(() => Effect.succeed(undefined)),
++          )
++        }
++        const path = yield* directory(actor)
++        if (!path) return undefined
++        return yield* owner(path).pipe(
++          Effect.map((value) => value.projectKey),
++          Effect.catch(() => Effect.succeed(undefined)),
++        )
++      })
 +    const allowed = (actor: Actor, permission: string, projectPath?: string, projectKey?: string) =>
 +      policy
 +        .authorize({
@@ -13548,10 +13660,10 @@ index 0000000000000000000000000000000000000000..1ecf44f1bb1bd9f2103421c947946f6b
 +}
 diff --git c/packages/positronic-journal/src/bundle-store.ts i/packages/positronic-journal/src/bundle-store.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..49db5d1e200c8bb9ec2ba15729eb78b744ca167f
+index 0000000000000000000000000000000000000000..567eaff6a119b0706d8c34e7f97217960e75739f
 --- /dev/null
 +++ i/packages/positronic-journal/src/bundle-store.ts
-@@ -0,0 +1,1823 @@
+@@ -0,0 +1,1825 @@
 +import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 +import { lstat, mkdir, open, readFile, readdir, rename, statfs, unlink } from "node:fs/promises"
 +import { dirname, join, relative, resolve, sep } from "node:path"
@@ -15012,12 +15124,14 @@ index 0000000000000000000000000000000000000000..49db5d1e200c8bb9ec2ba15729eb78b7
 +      if (JournalPause.isPausedSync(this.home) && principal.invoker !== "operator")
 +        throw Note.fail("disabled", "journal-paused")
 +      const dreamAppend = principal.delegation?.task === "journalize-dream" && kind === "append" && "input" in raw && raw.input.type === "JournalEntry:DreamSystem"
++      const placementAppend = principal.delegation?.task === "session-placement" && kind === "append" && "input" in raw &&
++        raw.input.type === "JournalEntry:SessionPlacement"
 +      const delegatedCompactArchive = principal.delegation?.task === "journal-compact" && kind === "archive" &&
 +        !!noteId && principal.delegation.sourceNotes?.some((source) => source.noteId === noteId && "expectedRevision" in raw && source.revision === raw.expectedRevision)
 +      const maintenanceArchive = principal.delegation?.task === "memory-maintenance" && kind === "archive" &&
 +        principal.delegation.action === "archive" && principal.delegation.noteId === noteId &&
 +        "expectedRevision" in raw && principal.delegation.revision === raw.expectedRevision
-+      if (principal.delegation && !dreamAppend && !delegatedCompactArchive && !maintenanceArchive)
++      if (principal.delegation && !dreamAppend && !placementAppend && !delegatedCompactArchive && !maintenanceArchive)
 +        throw Note.fail("forbidden", "delegation-append-only")
 +      if (!(kind === "append" ? principal.append : kind === "update" ? principal.update : principal.archive))
 +        throw Note.fail("forbidden")
@@ -16884,10 +16998,10 @@ index 0000000000000000000000000000000000000000..03fa1ccad91dad22d8b4feb5fb45fa29
 +export * as NoteIndex from "./note-index"
 diff --git c/packages/positronic-journal/src/note.ts i/packages/positronic-journal/src/note.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..46829df0b64ed2ea7aecf169e373a5392b27c027
+index 0000000000000000000000000000000000000000..0c9986406d480bc1b40e30fb71af20c825bb84a7
 --- /dev/null
 +++ i/packages/positronic-journal/src/note.ts
-@@ -0,0 +1,418 @@
+@@ -0,0 +1,426 @@
 +import { Schema } from "effect"
 +
 +export const API_VERSION = 1
@@ -17302,6 +17416,14 @@ index 0000000000000000000000000000000000000000..46829df0b64ed2ea7aecf169e373a539
 +        readonly task: "journal-compact"
 +        readonly key: string
 +        readonly sourceNotes: readonly { readonly noteId: string; readonly revision: string }[]
++      }
++    | {
++        /** Server-created receipt for a confirmed session placement. */
++        readonly task: "session-placement"
++        readonly key: string
++        readonly sessionID: string
++        readonly requestID: string
++        readonly revision: number
 +      }
 +}
 +

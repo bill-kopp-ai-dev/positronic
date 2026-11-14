@@ -839,7 +839,11 @@ const SessionProjectState = Schema.Struct({
 const SessionProjectResult = Schema.Struct({
   receipt: Schema.Struct({ requestID: Schema.String, revision: Schema.Number }),
   state: SessionProjectState,
-  journal: Schema.Struct({ status: Schema.Literal("not-requested") }),
+  journal: Schema.Union([
+    Schema.Struct({ status: Schema.Literal("recorded"), noteID: Schema.String }),
+    Schema.Struct({ status: Schema.Literal("not-configured") }),
+    Schema.Struct({ status: Schema.Literal("journal-failure-after-open") }),
+  ]),
 }).annotate({ identifier: "PositronicSessionProjectResult" })
 
 const SessionProjectErrors = [

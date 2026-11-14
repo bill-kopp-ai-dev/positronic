@@ -623,10 +623,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c8d2836356fd14fa4ec5b4ecaac499d63801ef2
+index 0000000000000000000000000000000000000000..0bf84ec6078c09a02979d1ed90182ebcd182a2c8
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1687 @@
+@@ -0,0 +1,1691 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -1468,7 +1468,11 @@ index 0000000000000000000000000000000000000000..3c8d2836356fd14fa4ec5b4ecaac499d
 +const SessionProjectResult = Schema.Struct({
 +  receipt: Schema.Struct({ requestID: Schema.String, revision: Schema.Number }),
 +  state: SessionProjectState,
-+  journal: Schema.Struct({ status: Schema.Literal("not-requested") }),
++  journal: Schema.Union([
++    Schema.Struct({ status: Schema.Literal("recorded"), noteID: Schema.String }),
++    Schema.Struct({ status: Schema.Literal("not-configured") }),
++    Schema.Struct({ status: Schema.Literal("journal-failure-after-open") }),
++  ]),
 +}).annotate({ identifier: "PositronicSessionProjectResult" })
 +
 +const SessionProjectErrors = [
@@ -2561,10 +2565,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8ad32d5751ab6be8c2aa01a121ce1a31dcbbff40
+index 0000000000000000000000000000000000000000..b0762451855547b6712da8f59c0be1620436edf9
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1809 @@
+@@ -0,0 +1,1829 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -2584,6 +2588,7 @@ index 0000000000000000000000000000000000000000..8ad32d5751ab6be8c2aa01a121ce1a31
 +import { Config } from "@/config/config"
 +import { Journal } from "@positronic/journal"
 +import { JournalAccess } from "@/positronic/journal/access"
++import { SessionPlacementJournal } from "@/positronic/journal/session-placement"
 +import { makeJournalHandlers, legacyComposite, legacyEnvelope } from "./journal"
 +import { asJournalError } from "../groups/journal"
 +import { Goal } from "@positronic/goal"
@@ -2949,6 +2954,7 @@ index 0000000000000000000000000000000000000000..8ad32d5751ab6be8c2aa01a121ce1a31
 +  Effect.gen(function* () {
 +    const projects = yield* Projects.Service
 +    const runtimeAccess = yield* RuntimeAccess.Service
++    const journal = yield* Journal.Service
 +    const journalAccess = yield* JournalAccess.Service
 +    const journalHttp = makeJournalHandlers(journalAccess)
 +    const goal = yield* Goal.Service
@@ -3104,7 +3110,16 @@ index 0000000000000000000000000000000000000000..8ad32d5751ab6be8c2aa01a121ce1a31
 +        return asInternal(cause)
 +      }))
 +      const formatted = yield* formatPlacement(ctx.params.sessionID).pipe(Effect.mapError(asInternal))
-+      return { receipt: { requestID: ctx.payload.requestID, revision: state.revision }, state: formatted, journal: { status: "not-requested" as const } }
++      const journalResult = yield* SessionPlacementJournal.record({
++        sessionID: ctx.params.sessionID,
++        requestID: ctx.payload.requestID,
++        revision: state.revision,
++        selection: state.selection,
++        ...(state.projectKey ? { projectKey: state.projectKey } : {}),
++        journal,
++        policy,
++      })
++      return { receipt: { requestID: ctx.payload.requestID, revision: state.revision }, state: formatted, journal: journalResult }
 +    })
 +    const sessionProjectRequest = Effect.fn("PositronicHttpApi.sessionProjectRequest")(function* (ctx: {
 +      params: { sessionID: string; requestID: string }
@@ -3116,7 +3131,16 @@ index 0000000000000000000000000000000000000000..8ad32d5751ab6be8c2aa01a121ce1a31
 +      }).pipe(Effect.mapError(asNotFoundOrInternal))
 +      if (!receipt) return yield* new HttpApiError.NotFound({})
 +      const state = yield* formatPlacement(ctx.params.sessionID).pipe(Effect.mapError(asInternal))
-+      return { receipt: { requestID: receipt.requestID, revision: receipt.revision }, state, journal: { status: "not-requested" as const } }
++      const journalResult = yield* SessionPlacementJournal.record({
++        sessionID: ctx.params.sessionID,
++        requestID: receipt.requestID,
++        revision: receipt.revision,
++        selection: receipt.state.selection,
++        ...(receipt.state.projectKey ? { projectKey: receipt.state.projectKey } : {}),
++        journal,
++        policy,
++      })
++      return { receipt: { requestID: receipt.requestID, revision: receipt.revision }, state, journal: journalResult }
 +    })
 +
 +    const openProject = Effect.fn("PositronicHttpApi.openProject")(function* (ctx: { params: { keyOrName: string } }) {
