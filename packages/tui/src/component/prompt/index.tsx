@@ -34,7 +34,7 @@ import { usePromptHistory, type PromptInfo } from "../../prompt/history"
 import { computePromptTraits } from "../../prompt/traits"
 import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
 import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
-import { readSessionProject, transitionSessionProject } from "../../feature-plugins/positronic/session-project"
+import { usePlacement } from "../../context/placement"
 import { usePromptStash } from "../../prompt/stash"
 import { DialogStash } from "../dialog-stash"
 import { type AutocompleteRef, Autocomplete } from "./autocomplete"
@@ -157,6 +157,7 @@ export function Prompt(props: PromptProps) {
   const terminalEnvironment = useTuiTerminalEnvironment()
   const clipboard = useClipboard()
   const sdk = useSDK()
+  const placement = usePlacement()
   const editor = useEditorContext()
   const route = useRoute()
   const project = useProject()
@@ -983,37 +984,29 @@ export function Prompt(props: PromptProps) {
         return false
       }
       const identifier = projectOpen.identifier
-      // This is the authenticated TUI action boundary. It deliberately calls
-      // the typed Projects endpoint instead of smuggling authority through a
-      // session command payload; the server's Authorization middleware remains
-      // the authority for the request.
       try {
-        const response = await sdk.request(`/experimental/positronic/projects/${encodeURIComponent(identifier)}/open`, {
-          method: "POST",
-        })
-        if (!response.ok) throw new Error(projectOpenError(response.status, response.statusText))
-        const opened = (await response.json()) as { displayName?: string; projectKey: string; projectRoot: string }
-        if (props.sessionID) {
-          const current = await readSessionProject(sdk, props.sessionID)
-          const result = await transitionSessionProject(sdk, {
-            sessionID: props.sessionID,
-            expectedRevision: current.revision,
-            selection: { kind: "project", keyOrName: opened.projectKey },
-          })
+        const label = await (async () => {
+          if (!props.sessionID) {
+            const response = await sdk.request(`/experimental/positronic/projects/${encodeURIComponent(identifier)}`)
+            if (!response.ok) throw new Error(projectOpenError(response.status, response.statusText))
+            const opened = (await response.json()) as { displayName?: string; projectKey: string; projectRoot: string }
+            homeDestination?.setDestination({
+              type: "directory",
+              directory: opened.projectRoot,
+              subdirectory: false,
+              projectKey: opened.projectKey,
+            })
+            return opened.displayName ?? opened.projectRoot
+          }
+          const result = await placement.select(props.sessionID, identifier)
           if (result.state.availability === "unavailable") throw new Error("project-unavailable-after-open")
-        } else {
-          homeDestination?.setDestination({
-            type: "directory",
-            directory: opened.projectRoot,
-            subdirectory: false,
-            projectKey: opened.projectKey,
-          })
-        }
+          return result.state.projectKey ?? result.state.directory
+        })()
         input.extmarks.clear()
         input.clear()
         setStore("prompt", { input: "", parts: [] })
         setStore("extmarkToPartIndex", new Map())
-        toast.show({ message: `Opened ${opened.displayName ?? opened.projectRoot}`, variant: "success" })
+        toast.show({ message: `Opened ${label}`, variant: "success" })
       } catch (error) {
         toast.show({ message: `Unable to open project: ${errorMessage(error)}`, variant: "error" })
       }
@@ -1027,12 +1020,8 @@ export function Prompt(props: PromptProps) {
       }
       try {
         if (props.sessionID) {
-          const current = await readSessionProject(sdk, props.sessionID)
-          await transitionSessionProject(sdk, {
-            sessionID: props.sessionID,
-            expectedRevision: current.revision,
-            selection: { kind: "global" },
-          })
+          const current = await placement.read(props.sessionID)
+          await placement.close(props.sessionID, current.revision)
         } else {
           homeDestination?.clear()
         }
@@ -1112,8 +1101,8 @@ export function Prompt(props: PromptProps) {
       const destination = homeDestination?.destination()
       if (destination?.type === "directory" && destination.projectKey) {
         try {
-          const current = await readSessionProject(sdk, sessionID)
-          await transitionSessionProject(sdk, {
+          const current = await placement.read(sessionID)
+          await placement.transition({
             sessionID,
             expectedRevision: current.revision,
             selection: { kind: "project", keyOrName: destination.projectKey },

@@ -3,7 +3,6 @@ import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { Match, Switch } from "solid-js"
 import type { BuiltinTuiPlugin } from "../builtins"
 import { AgentHarnessLayout } from "./agent-harness/layout"
-import { ProjectsLayout } from "./projects/layout"
 import { SkillsLayout } from "./skills/layout"
 import { GoalWorkshopLayout } from "./goals/layout"
 import { McpLayout } from "./mcp/layout"
@@ -49,9 +48,6 @@ function sessionID(api: TuiPluginApi) {
 function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number]; refreshProject: () => void }) {
   return (
     <Switch>
-      <Match when={props.route === "projects"}>
-        <ProjectsLayout api={props.api} onProjectChange={props.refreshProject} />
-      </Match>
       <Match when={props.route === "journal-navigator"}>
         <JournalWorkspace api={props.api} />
       </Match>
@@ -80,7 +76,7 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number]; r
 const tui: TuiPlugin = async (api) => {
   const refreshProject = registerProjectIndicator(api)
   api.route.register(
-    ROUTES.map((route) => ({
+    ROUTES.filter((route) => route !== "projects").map((route) => ({
       name: route,
       render: () => <RouteView api={api} route={route} refreshProject={refreshProject} />,
     })),

@@ -5,7 +5,9 @@ import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { ConfigProvider, Context, Effect, Exit, Layer, Scope } from "effect"
 import { HttpRouter, HttpServer } from "effect/unstable/http"
 import { OpenApi } from "effect/unstable/httpapi"
-import { createServer } from "node:http"
+import { createServer as createHttpServer } from "node:http"
+import { createServer as createHttpsServer } from "node:https"
+import { readFileSync } from "node:fs"
 import { MDNS } from "./mdns"
 import { HttpApiApp } from "./routes/instance/httpapi/server"
 import { disposeMiddleware } from "./routes/instance/httpapi/lifecycle"
@@ -152,7 +154,8 @@ function tcpAddress(state: ListenerState) {
 }
 
 function makeURL(hostname: string, port: number) {
-  const result = new URL("http://localhost")
+  const tls = process.env.POSITRONIC_TLS_CERT_FILE && process.env.POSITRONIC_TLS_KEY_FILE
+  const result = new URL(tls ? "https://localhost" : "http://localhost")
   result.hostname = hostname
   result.port = String(port)
   return result
@@ -203,7 +206,10 @@ function forceClose(state: ListenerState) {
 }
 
 function serverLayer(opts: { port: number; hostname: string }) {
-  const server = createServer()
+  const cert = process.env.POSITRONIC_TLS_CERT_FILE
+  const key = process.env.POSITRONIC_TLS_KEY_FILE
+  if (Boolean(cert) !== Boolean(key)) throw new Error("both POSITRONIC_TLS_CERT_FILE and POSITRONIC_TLS_KEY_FILE are required")
+  const server = cert && key ? createHttpsServer({ cert: readFileSync(cert), key: readFileSync(key) }) : createHttpServer()
   const serverRef = { closeStarted: false, forceStop: false }
   const close = server.close.bind(server)
   // Keep shutdown owned by NodeHttpServer, but honor listener.stop(true) by

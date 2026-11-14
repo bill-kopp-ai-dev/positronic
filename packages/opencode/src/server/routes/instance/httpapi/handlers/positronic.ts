@@ -34,6 +34,7 @@ import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent } from "@positronic/global-agent"
 import { Tokens } from "@positronic/global-agent/tokens"
 import { ServerAuth } from "@/server/auth"
+import { PlacementAuthority } from "@/server/placement-authority"
 import { McpDocker, McpSchema } from "@positronic/mcp-docker"
 import { MCP } from "@/mcp"
 import { RuntimeAccess } from "@/positronic/runtime/access"
@@ -458,8 +459,17 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return { projects: yield* projects.opened() }
     })
 
-    const requireLocalOperator = Effect.fn("PositronicHttpApi.requireLocalOperator")(function* () {
+    const requirePlacementOperator = Effect.fn("PositronicHttpApi.requirePlacementOperator")(function* (payload?: unknown) {
       if (yield* ServerAuth.LocalOperator) return
+      const request = yield* HttpServerRequest.HttpServerRequest
+      const url = new URL(request.url, "https://placement.invalid")
+      if (PlacementAuthority.verify({
+        method: request.method,
+        path: url.pathname + url.search,
+        body: payload === undefined ? "" : JSON.stringify(payload),
+        origin: request.headers.origin,
+        value: request.headers["x-positronic-placement"],
+      })) return
       return yield* new HttpApiError.Forbidden({})
     })
     const formatPlacement = Effect.fn("PositronicHttpApi.formatPlacement")(function* (sessionID: string) {
@@ -500,14 +510,14 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       }
     })
     const sessionProject = Effect.fn("PositronicHttpApi.sessionProject")(function* (ctx: { params: { sessionID: string } }) {
-      yield* requireLocalOperator()
+      yield* requirePlacementOperator()
       return yield* formatPlacement(ctx.params.sessionID).pipe(Effect.mapError(asNotFoundOrInternal))
     })
     const transitionSessionProject = Effect.fn("PositronicHttpApi.transitionSessionProject")(function* (ctx: {
       params: { sessionID: string }
       payload: { requestID: string; expectedRevision: number; selection: { kind: "global" } | { kind: "project"; keyOrName: string } }
     }) {
-      yield* requireLocalOperator()
+      yield* requirePlacementOperator(ctx.payload)
       const target = ctx.payload.selection.kind === "global"
         ? {
             selection: "global" as const,
@@ -553,7 +563,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const sessionProjectRequest = Effect.fn("PositronicHttpApi.sessionProjectRequest")(function* (ctx: {
       params: { sessionID: string; requestID: string }
     }) {
-      yield* requireLocalOperator()
+      yield* requirePlacementOperator()
       const receipt = yield* sessionV2.placementReceipt({
         sessionID: SessionV2.ID.make(ctx.params.sessionID),
         requestID: ctx.params.requestID,
@@ -570,6 +580,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         policy,
       })
       return { receipt: { requestID: receipt.requestID, revision: receipt.revision }, state, journal: journalResult }
+    })
+    const placementInstance = Effect.fn("PositronicHttpApi.placementInstance")(function* () {
+      if (!PlacementAuthority.enabled()) return yield* new HttpApiError.Forbidden({})
+      return { instance: PlacementAuthority.instanceID() }
     })
 
     const openProject = Effect.fn("PositronicHttpApi.openProject")(function* (ctx: { params: { keyOrName: string } }) {
@@ -1578,6 +1592,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("infoProject", infoProject)
       .handle("openedProjects", openedProjects)
       .handle("getSessionProject", sessionProject)
+      .handle("getPlacementInstance", placementInstance)
       .handle("transitionSessionProject", transitionSessionProject)
       .handle("getSessionProjectRequest", sessionProjectRequest)
       .handle("openProject", openProject)

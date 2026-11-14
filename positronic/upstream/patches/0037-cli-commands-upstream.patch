@@ -1,3 +1,58 @@
+diff --git c/packages/opencode/src/cli/cmd/attach.ts i/packages/opencode/src/cli/cmd/attach.ts
+index 6f5aea6a1248dc5cf511365082800cdc07fd53d6..01daf294a8feeb8cd7e2ab7eaf0cefe57ca0853d 100644
+--- c/packages/opencode/src/cli/cmd/attach.ts
++++ i/packages/opencode/src/cli/cmd/attach.ts
+@@ -105,6 +105,7 @@ export const AttachCommand = cmd({
+     }
+ 
+     const { TuiConfig } = await import("@/config/tui")
++    const { placementFetch } = await import("../placement-attach")
+     if (args.fork && !args.continue && !args.session) {
+       UI.error("--fork requires --continue or --session")
+       process.exitCode = 1
+@@ -112,6 +113,18 @@ export const AttachCommand = cmd({
+     }
+ 
+     const headers = ServerAuth.headers({ password: args.password, username: args.username })
++    const placement = await placementFetch({
++      url: args.url,
++      privateKeyFile: process.env.POSITRONIC_PLACEMENT_PRIVATE_KEY_FILE,
++      fetch: headers
++        ? ((input, init) => {
++            const request = new Request(input, init)
++            const merged = new Headers(headers)
++            request.headers.forEach((value, key) => merged.set(key, value))
++            return fetch(new Request(request, { headers: merged }))
++          }) as typeof fetch
++        : undefined,
++    })
+     const config = await TuiConfig.get()
+ 
+     try {
+@@ -129,6 +142,7 @@ export const AttachCommand = cmd({
+ 
+     const { Effect } = await import("effect")
+     const { run } = await import("../tui/layer")
++    const { createPlacementClient } = await import("@opencode-ai/tui")
+     const { createLegacyTuiPluginHost } = await import("@/plugin/tui/runtime")
+     await Effect.runPromise(
+       run({
+@@ -142,6 +156,15 @@ export const AttachCommand = cmd({
+         },
+         directory,
+         headers,
++        placement: placement
++          ? createPlacementClient({
++              request: (path, init) => {
++                const url = new URL(path, args.url)
++                if (directory && !url.searchParams.has("directory")) url.searchParams.set("directory", directory)
++                return placement(url, init)
++              },
++            })
++          : undefined,
+       }),
+     )
+   },
 diff --git c/packages/opencode/src/cli/cmd/mcp.ts i/packages/opencode/src/cli/cmd/mcp.ts
 index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..bbcd49c55e67a3c2d58e456b25c737cd8c82e9ee 100644
 --- c/packages/opencode/src/cli/cmd/mcp.ts
@@ -248,7 +303,7 @@ index 141ff6fc5537b267d83d1fb8fee6b1684a296233..13d937267a600a776c1aa77f50a56ab5
  
    const root = new BoxRenderable(ctx.renderContext, {
 diff --git c/packages/opencode/src/cli/cmd/serve.ts i/packages/opencode/src/cli/cmd/serve.ts
-index c0f62b3ca0714a74b6280f0f0197621ece8d9312..c4816fe294d918602915fab4eccdb040db6ccfa2 100644
+index c0f62b3ca0714a74b6280f0f0197621ece8d9312..2fd2b3c6c25ebd6aeb123e55220a361770cae224 100644
 --- c/packages/opencode/src/cli/cmd/serve.ts
 +++ i/packages/opencode/src/cli/cmd/serve.ts
 @@ -1,7 +1,12 @@
@@ -293,7 +348,7 @@ index c0f62b3ca0714a74b6280f0f0197621ece8d9312..c4816fe294d918602915fab4eccdb040
 +        }
 +        const opts = yield* resolveNetworkOptions(args)
 +        const server = yield* Effect.promise(() => Server.listen(opts))
-+        console.log(`opencode server listening on http://${server.hostname}:${server.port}`)
++        console.log(`opencode server listening on ${server.url}`)
  
 -    yield* Effect.never
 +        yield* Effect.callback<void>((resume) => {

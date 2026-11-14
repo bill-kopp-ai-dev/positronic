@@ -137,6 +137,10 @@ não uma rota publicada sem handler.
 
 ## Adendo — autoridade de placement no attach local (2026-11-14)
 
+A base de assinatura Ed25519 em `packages/opencode/src/server/placement-signature.ts`
+é um componente isolado: enquanto não estiver ligada a TLS autenticado,
+provisionamento segregado e verificação nas rotas, não concede autoridade ao attach.
+
 Os três endpoints implementados exigem hoje `LocalOperator`, inclusive leitura
 e recibo. O attach HTTP operacional não recebe esse contexto. A P7.1 do
 [plano de seleção](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#p71--inventário-e-decisão-de-transporte--2026-11-14)

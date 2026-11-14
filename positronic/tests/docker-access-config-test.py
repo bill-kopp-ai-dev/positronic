@@ -21,6 +21,11 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     key = root / "deployment-private.pem"
     key.write_text("fixture-private-key\n")
     key.chmod(0o600)
+    placement = root / "placement"
+    placement.mkdir(mode=0o700)
+    for name in ("placement-private.pem", "placement-public.pem", "tls-ca.pem", "tls-server.pem", "tls-server-key.pem"):
+        (placement / name).write_text("fixture\n")
+        (placement / name).chmod(0o600)
     socket_path = root / "docker.sock"
     listener = socket.socket(socket.AF_UNIX)
     listener.bind(str(socket_path))
@@ -33,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
         "mcp-reconciler": {"image": "positronic:test", "environment": {}, "volumes": []},
     }}))
     command = ["python3", str(SCRIPT), "--socket", str(socket_path), "--compose", str(compose), "--temp", str(shared),
-               "--output", str(output), "--update-barrier", str(barrier), "--authority-key", str(key)]
+               "--output", str(output), "--update-barrier", str(barrier), "--authority-key", str(key), "--placement-directory", str(placement)]
     environment = {key: value for key, value in os.environ.items() if key not in ("DOCKER_CONTEXT", "DOCKER_HOST")}
     rendered_result = subprocess.run([*command, "render"], env=environment, capture_output=True, text=True)
     if rendered_result.returncode:
@@ -48,6 +53,18 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     assert rendered["services"]["agent-server"]["environment"]["POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE"] == "/run/secrets/deployment_authority"
     assert any(volume["source"] == str(key) and volume["target"] == "/run/secrets/deployment_authority"
                and volume["read_only"] is True for volume in mounts)
+    assert "tui" in rendered["services"]
+    assert rendered["services"]["agent-server"]["environment"]["POSITRONIC_TLS_CERT_FILE"] == "/run/positronic-placement/server.pem"
+    assert rendered["services"]["tui"]["environment"]["POSITRONIC_PLACEMENT_PRIVATE_KEY_FILE"] == "/run/positronic-placement/private.pem"
+    assert not any(volume["target"] == "/run/positronic-placement/private.pem" for volume in mounts)
+    assert any(volume["target"] == "/run/positronic-placement/private.pem" for volume in rendered["services"]["tui"]["volumes"])
+    tui_environment = rendered["services"]["tui"]["environment"]
+    assert "DOCKER_HOST" not in tui_environment
+    assert "POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE" not in tui_environment
+    tui_targets = {volume["target"] for volume in rendered["services"]["tui"]["volumes"]}
+    assert "/var/run/docker.sock" not in tui_targets
+    assert "/run/secrets/deployment_authority" not in tui_targets
+    assert "/run/positronic-placement/server-key.pem" not in tui_targets
     unit = subprocess.run([*command, "unit"], check=True, text=True, capture_output=True, env=environment).stdout
     assert "positronic-docker-access.py" in unit and "run" in unit
     key.chmod(0o644)

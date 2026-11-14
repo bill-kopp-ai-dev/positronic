@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { readSessionProject, transitionSessionProject } from "../../../src/feature-plugins/positronic/session-project"
+import { readSessionProject, selectSessionProject, transitionSessionProject } from "../../../src/feature-plugins/positronic/session-project"
 
 const state = {
   selection: "project" as const,
@@ -9,6 +9,18 @@ const state = {
   directory: "/projects/alpha",
   availability: "available" as const,
 }
+
+test("selection without placement authority does not mutate project state", async () => {
+  const calls: { path: string; method: string }[] = []
+  const api = {
+    async request(path: string, init?: RequestInit) {
+      calls.push({ path, method: init?.method ?? "GET" })
+      return new Response(null, { status: 403 })
+    },
+  }
+  await expect(selectSessionProject(api, "ses", "alpha")).rejects.toThrow("operator-required")
+  expect(calls).toEqual([{ path: "/experimental/positronic/sessions/ses/project", method: "GET" }])
+})
 
 test("session placement reads and sends an authenticated revisioned transition", async () => {
   const calls: { path: string; init?: RequestInit }[] = []

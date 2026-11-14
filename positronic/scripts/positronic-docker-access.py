@@ -9,6 +9,18 @@ import sys
 
 ENDPOINT = 'unix:///var/run/docker.sock'
 AUTHORITY_KEY_TARGET = '/run/secrets/deployment_authority'
+PLACEMENT_PRIVATE_KEY_TARGET = '/run/positronic-placement/private.pem'
+PRIVILEGED_TUI_TARGETS = frozenset(('/var/run/docker.sock', AUTHORITY_KEY_TARGET))
+SERVER_TLS_KEY_TARGET = '/run/positronic-placement/server-key.pem'
+PRIVILEGED_TUI_ENVIRONMENT = frozenset((
+    'DOCKER_HOST',
+    'DOCKER_CONTEXT',
+    'POSITRONIC_MCP_DOCKER_BACKEND',
+    'POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE',
+    'POSITRONIC_PLACEMENT_PUBLIC_KEY_FILE',
+    'POSITRONIC_TLS_CERT_FILE',
+    'POSITRONIC_TLS_KEY_FILE',
+))
 
 
 def private_directory(value):
@@ -40,6 +52,19 @@ def socket_info(path):
     return info
 
 
+def assert_tui_boundary(service):
+    environment = service.get('environment', {})
+    if PRIVILEGED_TUI_ENVIRONMENT.intersection(environment):
+        raise ValueError('TUI service crosses the placement trust boundary')
+    for volume in service.get('volumes', []):
+        if not isinstance(volume, dict):
+            continue
+        if volume.get('target') in PRIVILEGED_TUI_TARGETS or volume.get('target') == SERVER_TLS_KEY_TARGET:
+            raise ValueError('TUI service crosses the placement trust boundary')
+        if volume.get('target') == PLACEMENT_PRIVATE_KEY_TARGET and volume.get('read_only') is not True:
+            raise ValueError('Placement private key must be read-only in the TUI service')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--socket', default='/var/run/docker.sock')
@@ -49,6 +74,7 @@ def main():
     parser.add_argument('--service', default='agent-server')
     parser.add_argument('--update-barrier', type=Path)
     parser.add_argument('--authority-key', type=Path)
+    parser.add_argument('--placement-directory', type=Path)
     parser.add_argument('action', choices=['render', 'run', 'unit', 'attach'])
     parser.add_argument('compose_args', nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -105,6 +131,39 @@ def main():
                             'bind': {'create_host_path': False}})
             stack['x-positronic-deployment-authority'] = {'source': str(key), 'device': key_info.st_dev,
                                                            'inode': key_info.st_ino}
+        if args.placement_directory:
+            placement = private_directory(args.placement_directory)
+            files = {name: placement / name for name in ('placement-private.pem', 'placement-public.pem', 'tls-ca.pem', 'tls-server.pem', 'tls-server-key.pem')}
+            for path in files.values(): private_file(path)
+            targets = {
+                'placement-public.pem': '/run/positronic-placement/public.pem',
+                'tls-server.pem': '/run/positronic-placement/server.pem',
+                'tls-server-key.pem': '/run/positronic-placement/server-key.pem',
+                'tls-ca.pem': '/run/positronic-placement/ca.pem',
+            }
+            for name, target in targets.items():
+                volumes.append({'type': 'bind', 'source': str(files[name]), 'target': target, 'read_only': True, 'bind': {'create_host_path': False}})
+            environment.update({
+                'POSITRONIC_PLACEMENT_PUBLIC_KEY_FILE': targets['placement-public.pem'],
+                'POSITRONIC_TLS_CERT_FILE': targets['tls-server.pem'],
+                'POSITRONIC_TLS_KEY_FILE': targets['tls-server-key.pem'],
+            })
+            tui = {**service, 'environment': dict(environment), 'volumes': [volume for volume in volumes if volume.get('target') not in ('/var/run/docker.sock', str(temp), AUTHORITY_KEY_TARGET, SERVER_TLS_KEY_TARGET)]}
+            tui['environment'].pop('DOCKER_HOST', None)
+            tui['environment'].pop('POSITRONIC_MCP_DOCKER_BACKEND', None)
+            tui['environment'].pop('POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE', None)
+            tui['environment'].pop('POSITRONIC_PLACEMENT_PUBLIC_KEY_FILE', None)
+            tui['environment'].pop('POSITRONIC_TLS_CERT_FILE', None)
+            tui['environment'].pop('POSITRONIC_TLS_KEY_FILE', None)
+            tui['environment']['POSITRONIC_PLACEMENT_PRIVATE_KEY_FILE'] = '/run/positronic-placement/private.pem'
+            tui['environment']['NODE_EXTRA_CA_CERTS'] = targets['tls-ca.pem']
+            tui['volumes'].extend([
+                {'type': 'bind', 'source': str(files['placement-private.pem']), 'target': '/run/positronic-placement/private.pem', 'read_only': True, 'bind': {'create_host_path': False}},
+                {'type': 'bind', 'source': str(files['tls-ca.pem']), 'target': targets['tls-ca.pem'], 'read_only': True, 'bind': {'create_host_path': False}},
+            ])
+            stack['services']['tui'] = tui
+            assert_tui_boundary(tui)
+            stack['x-positronic-placement-channel'] = {'directory': str(placement), 'device': placement.stat().st_dev, 'inode': placement.stat().st_ino}
         if args.output.resolve() == args.compose.resolve():
             raise ValueError('Output must differ from the source deployment')
         stack['x-positronic-docker-socket'] = {'device': info.st_dev, 'inode': info.st_ino}
@@ -156,6 +215,8 @@ def main():
             command.extend(['--update-barrier', str(private_directory(args.update_barrier))])
         if args.authority_key:
             command.extend(['--authority-key', str(private_file(args.authority_key)[0])])
+        if args.placement_directory:
+            command.extend(['--placement-directory', str(private_directory(args.placement_directory))])
         quoted = ' '.join(json.dumps(value.replace('%', '%%').replace('$', '$$')) for value in command)
         print('[Unit]\nDescription=Positronic Docker deployment\nAfter=docker.service\n'
               '[Service]\nType=oneshot\nRemainAfterExit=yes\nUMask=0077\n'
@@ -176,7 +237,8 @@ def main():
         command = [
             'run', '--rm', '--no-deps',
             '-e', 'TERM=' + os.environ.get('TERM', 'xterm-256color'),
-            args.service, 'attach', f'http://{args.service}:{port}', *command,
+            'tui' if 'tui' in json.loads(args.output.read_text())['services'] else args.service,
+            'attach', f'https://{args.service}:{port}', *command,
         ]
     os.execvpe('docker', ['docker', 'compose', '-f', str(args.output), *command], env)
 

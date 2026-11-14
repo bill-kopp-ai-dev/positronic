@@ -517,3 +517,10 @@ F1.1 não implementa autorização separada — toda chamada vem do
 - OpenCode upstream `packages/opencode/src/project/project.ts` — efeito service pattern
 - OpenCode upstream `packages/core/src/fs-util.ts` — `FSUtil.Service` reusado
 - OpenCode upstream `packages/opencode/src/effect/layer-node.ts` — `LayerNode.make` pattern
+# Atualização de implementação — seleção em conversa
+
+O comando `/project-open` em uma conversa e as ações do Navigator originado
+de sessão usam o placement da própria sessão sem abrir ou fechar o projeto no
+estado global. Na Home, o comando consulta o projeto sem escrita global. A autoridade
+assinada para o attach e os demais ajustes de interface permanecem pendentes no
+[plano de seleção por sessão](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md).

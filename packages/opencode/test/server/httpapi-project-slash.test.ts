@@ -145,6 +145,26 @@ test("project-open rejects remote attach and accepts only the local operator pat
   expect(await Bun.file(join(process.env.POSITRONIC_HOME!, "journals", alpha.projectKey, "journal.json")).exists()).toBe(false)
 })
 
+test("ordinary authenticated HTTP cannot read, change, or retrieve a placement receipt", async () => {
+  const created = await remoteSession()
+  const path = `/experimental/positronic/sessions/${encodeURIComponent(created.id)}/project`
+  const headers = {
+    "x-opencode-directory": alpha.projectRoot,
+    "content-type": "application/json",
+    authorization: `Basic ${btoa(`${auth.username}:${auth.password}`)}`,
+  }
+  const state = await AppRuntime.runPromise(projects.restore())
+  for (const [suffix, init] of [
+    ["", {}],
+    ["", { method: "POST", body: JSON.stringify({ requestID: crypto.randomUUID(), expectedRevision: 0, selection: { kind: "global" } }) }],
+    [`/requests/${crypto.randomUUID()}`, {}],
+  ] as const) {
+    const response = await fetch(new URL(path + suffix, listener.url), { ...init, headers })
+    expect(response.status).toBe(403)
+  }
+  expect(await AppRuntime.runPromise(projects.restore())).toEqual(state)
+})
+
 test("project-open resolves name, key, and absolute path through the local handler", async () => {
   for (const identifier of [beta.name, beta.projectKey, beta.projectRoot]) {
     const created = await session()

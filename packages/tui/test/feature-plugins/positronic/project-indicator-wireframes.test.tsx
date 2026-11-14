@@ -17,6 +17,7 @@ import HomeFooter from "../../../src/feature-plugins/home/footer"
 import SidebarFooter from "../../../src/feature-plugins/sidebar/footer"
 import { registerProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator"
 import { ProjectsLayout } from "../../../src/feature-plugins/positronic/projects/layout"
+import { createPlacementClient } from "../../../src/feature-plugins/positronic/session-project"
 import { api, makeSummary } from "./__fixtures__"
 
 const cleanup: (() => void)[] = []
@@ -387,4 +388,73 @@ test.each(["POST", "DELETE"] as const)("Navigator %s failure does not invent sel
 
 test("Navigator mutation completing after unmount still invalidates", async () => {
   expect(await navigator("POST", false, true)).toEqual(["POST", "invalidate", "refetch"])
+})
+
+test("Navigator in a session fails closed without changing global project state", async () => {
+  const calls: { path: string; method: string }[] = []
+  const summary = makeSummary({ ...project, open: false })
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    const local = {
+      ...api,
+      renderer,
+      route: { current: { name: "projects", params: { sessionID: "ses_alpha" } }, navigate() {} },
+      request: async (path: string, init?: RequestInit) => {
+        calls.push({ path, method: init?.method ?? "GET" })
+        if (path.includes("/sessions/")) return new Response(null, { status: 403 })
+        if (path.endsWith("/projects")) return Response.json({ items: [{ summary, projectRoot: summary.projectRoot }] })
+        if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false, projectRoot: summary.projectRoot, depth: 3 })
+        if (path.includes("/journal/")) return Response.json({ entries: [], header: { displayName: summary.displayName } })
+        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
+      },
+    } as unknown as TuiPluginApi
+    return <OpencodeKeymapProvider keymap={keymap}><ProjectsLayout api={local} /></OpencodeKeymapProvider>
+  }
+  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
+  cleanup.push(() => app.renderer.destroy())
+  await settle(app)
+  app.mockInput.pressEnter()
+  await settle(app)
+  expect(calls.filter((call) => call.path.includes("/sessions/"))).toEqual([
+    { path: "/experimental/positronic/sessions/ses_alpha/project", method: "GET" },
+  ])
+  expect(calls.filter((call) => call.method !== "GET")).toEqual([])
+})
+
+test("Navigator uses its internal placement capability instead of plugin requests", async () => {
+  const requests: string[] = []
+  const operations: string[] = []
+  const summary = makeSummary({ ...project, open: false })
+  const placement = createPlacementClient({
+    request: async (_path, init) => {
+      operations.push(init?.method ?? "GET")
+      if (!init?.method) return Response.json({ revision: 1, selection: "global" })
+      return Response.json({ state: { selection: "project", projectKey: summary.projectKey, availability: "available" } })
+    },
+  })
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    const local = {
+      ...api,
+      renderer,
+      route: { current: { name: "projects", params: { sessionID: "ses_alpha" } }, navigate() {} },
+      request: async (path: string) => {
+        requests.push(path)
+        if (path.endsWith("/projects")) return Response.json({ items: [{ summary, projectRoot: summary.projectRoot }] })
+        if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false, projectRoot: summary.projectRoot, depth: 3 })
+        if (path.includes("/journal/")) return Response.json({ entries: [], header: { displayName: summary.displayName } })
+        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
+      },
+    } as unknown as TuiPluginApi
+    return <OpencodeKeymapProvider keymap={keymap}><ProjectsLayout api={local} placement={placement} /></OpencodeKeymapProvider>
+  }
+  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
+  cleanup.push(() => app.renderer.destroy())
+  await settle(app)
+  app.mockInput.pressEnter()
+  await settle(app)
+  expect(operations).toEqual(["GET", "POST"])
+  expect(requests.filter((path) => path.includes("/sessions/"))).toEqual([])
 })

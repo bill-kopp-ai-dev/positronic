@@ -20,10 +20,36 @@ export function sessionProjectPath(sessionID: string) {
   return `/experimental/positronic/sessions/${encodeURIComponent(sessionID)}/project`
 }
 
+export function createPlacementClient(api: Pick<TuiPluginApi, "request">) {
+  return {
+    read: (sessionID: string, signal?: AbortSignal) => readSessionProject(api, sessionID, signal),
+    select: (sessionID: string, keyOrName: string) => selectSessionProject(api, sessionID, keyOrName),
+    close: (sessionID: string, expectedRevision: number) =>
+      transitionSessionProject(api, { sessionID, expectedRevision, selection: { kind: "global" } }),
+    transition: (input: Parameters<typeof transitionSessionProject>[1]) => transitionSessionProject(api, input),
+    receipt: async (sessionID: string, requestID: string) => {
+      const response = await api.request(`${sessionProjectPath(sessionID)}/requests/${encodeURIComponent(requestID)}`)
+      if (!response.ok) throw new SessionProjectError(response.status, response.statusText)
+      return (await response.json()) as SessionProjectResult
+    },
+  }
+}
+
+export type PlacementClient = ReturnType<typeof createPlacementClient>
+
 export async function readSessionProject(api: Pick<TuiPluginApi, "request">, sessionID: string, signal?: AbortSignal) {
   const response = await api.request(sessionProjectPath(sessionID), { signal })
   if (!response.ok) throw new SessionProjectError(response.status, response.statusText)
   return (await response.json()) as SessionProjectState
+}
+
+export async function selectSessionProject(api: Pick<TuiPluginApi, "request">, sessionID: string, keyOrName: string) {
+  const current = await readSessionProject(api, sessionID)
+  return transitionSessionProject(api, {
+    sessionID,
+    expectedRevision: current.revision,
+    selection: { kind: "project", keyOrName },
+  })
 }
 
 export async function transitionSessionProject(

@@ -32,6 +32,7 @@ export const PositronicPaths = {
   projectMetadata: "/experimental/positronic/projects/:keyOrName/metadata",
   sessionProject: "/experimental/positronic/sessions/:sessionID/project",
   sessionProjectRequest: "/experimental/positronic/sessions/:sessionID/project/requests/:requestID",
+  placementInstance: "/experimental/positronic/placement/instance",
   context: "/experimental/positronic/context",
   identity: "/experimental/positronic/agent/identity",
   journal: "/experimental/positronic/journal/:keyOrName",
@@ -836,6 +837,8 @@ const SessionProjectState = Schema.Struct({
   availability: Schema.Literals(["available", "unavailable"]),
 }).annotate({ identifier: "PositronicSessionProjectState" })
 
+const PlacementInstance = Schema.Struct({ instance: Schema.String }).annotate({ identifier: "PositronicPlacementInstance" })
+
 const SessionProjectResult = Schema.Struct({
   receipt: Schema.Struct({ requestID: Schema.String, revision: Schema.Number }),
   state: SessionProjectState,
@@ -946,6 +949,13 @@ export const PositronicApi = HttpApi.make("positronic")
         }).annotateMerge(OpenApi.annotations({
           identifier: "experimental.positronic.session.project.get",
           summary: "Get the durable project placement for one session",
+        })),
+        HttpApiEndpoint.get("getPlacementInstance", PositronicPaths.placementInstance, {
+          success: described(PlacementInstance, "Authenticated placement server instance"),
+          error: HttpApiError.Forbidden,
+        }).annotateMerge(OpenApi.annotations({
+          identifier: "experimental.positronic.placement.instance",
+          summary: "Get the current TLS placement authority instance",
         })),
         HttpApiEndpoint.post("transitionSessionProject", PositronicPaths.sessionProject, {
           params: SessionIDPath,

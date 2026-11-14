@@ -86,6 +86,9 @@ import * as TuiAudio from "./audio"
 import { win32DisableProcessedInput, win32FlushInputBuffer } from "./terminal-win32"
 import { destroyRenderer } from "./util/renderer"
 import { cliErrorMessage, errorFormat } from "./util/error"
+import { PlacementProvider, usePlacement } from "./context/placement"
+import { ProjectsLayout } from "./routes/projects-navigator"
+import type { PlacementClient } from "./feature-plugins/positronic/session-project"
 
 registerOpencodeSpinner()
 
@@ -146,6 +149,7 @@ export type TuiInput = {
   onSnapshot?: () => Promise<string[]>
   directory?: string
   fetch?: typeof fetch
+  placement?: PlacementClient
   headers?: RequestInit["headers"]
   events?: EventSource
   pluginHost: TuiPluginHost
@@ -302,6 +306,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                           headers={input.headers}
                                           events={input.events}
                                         >
+                                          <PlacementProvider value={input.placement}>
                                           <PermissionProvider>
                                             <ProjectProvider>
                                               <SyncProvider>
@@ -332,6 +337,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                               </SyncProvider>
                                             </ProjectProvider>
                                           </PermissionProvider>
+                                          </PlacementProvider>
                                         </SDKProvider>
                                       </PluginRuntimeProvider>
                                     </TuiConfigProvider>
@@ -376,6 +382,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   const keymap = useOpencodeKeymap()
   const event = useEvent()
   const sdk = useSDK()
+  const placement = usePlacement()
   const toast = useToast()
   const themeState = useTheme()
   const { theme, mode, setMode, locked, lock, unlock } = themeState
@@ -1081,6 +1088,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   const plugin = createMemo(() => {
     if (!ready()) return
     if (route.data.type !== "plugin") return
+    if (route.data.id === "projects") return <ProjectsLayout api={api} placement={placement} />
     const render = pluginRuntime.routes.get(route.data.id)
     if (!render) return <PluginRouteMissing id={route.data.id} onHome={() => route.navigate({ type: "home" })} />
     return render({ params: route.data.data })

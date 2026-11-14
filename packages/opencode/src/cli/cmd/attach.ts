@@ -105,6 +105,7 @@ export const AttachCommand = cmd({
     }
 
     const { TuiConfig } = await import("@/config/tui")
+    const { placementFetch } = await import("../placement-attach")
     if (args.fork && !args.continue && !args.session) {
       UI.error("--fork requires --continue or --session")
       process.exitCode = 1
@@ -112,6 +113,18 @@ export const AttachCommand = cmd({
     }
 
     const headers = ServerAuth.headers({ password: args.password, username: args.username })
+    const placement = await placementFetch({
+      url: args.url,
+      privateKeyFile: process.env.POSITRONIC_PLACEMENT_PRIVATE_KEY_FILE,
+      fetch: headers
+        ? ((input, init) => {
+            const request = new Request(input, init)
+            const merged = new Headers(headers)
+            request.headers.forEach((value, key) => merged.set(key, value))
+            return fetch(new Request(request, { headers: merged }))
+          }) as typeof fetch
+        : undefined,
+    })
     const config = await TuiConfig.get()
 
     try {
@@ -129,6 +142,7 @@ export const AttachCommand = cmd({
 
     const { Effect } = await import("effect")
     const { run } = await import("../tui/layer")
+    const { createPlacementClient } = await import("@opencode-ai/tui")
     const { createLegacyTuiPluginHost } = await import("@/plugin/tui/runtime")
     await Effect.runPromise(
       run({
@@ -142,6 +156,15 @@ export const AttachCommand = cmd({
         },
         directory,
         headers,
+        placement: placement
+          ? createPlacementClient({
+              request: (path, init) => {
+                const url = new URL(path, args.url)
+                if (directory && !url.searchParams.has("directory")) url.searchParams.set("directory", directory)
+                return placement(url, init)
+              },
+            })
+          : undefined,
       }),
     )
   },

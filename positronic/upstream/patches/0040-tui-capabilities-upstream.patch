@@ -39,10 +39,52 @@ index bc8c1181e9e5cc7cabcad5ca14b6ec7166415e72..ca39346c287beecd1af1f26e5730194e
      "opentui-spinner": "catalog:",
      "remeda": "catalog:",
 diff --git c/packages/tui/src/app.tsx i/packages/tui/src/app.tsx
-index 6852311f9e845639027804d8d18c7b3c23475b6e..05929e3a29e05321244d8ce17080a3b7755c4e24 100644
+index 6852311f9e845639027804d8d18c7b3c23475b6e..978301e7a1807ffffb118bb0d521c62b6859afbc 100644
 --- c/packages/tui/src/app.tsx
 +++ i/packages/tui/src/app.tsx
-@@ -456,24 +456,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -86,6 +86,9 @@ import * as TuiAudio from "./audio"
+ import { win32DisableProcessedInput, win32FlushInputBuffer } from "./terminal-win32"
+ import { destroyRenderer } from "./util/renderer"
+ import { cliErrorMessage, errorFormat } from "./util/error"
++import { PlacementProvider, usePlacement } from "./context/placement"
++import { ProjectsLayout } from "./routes/projects-navigator"
++import type { PlacementClient } from "./feature-plugins/positronic/session-project"
+ 
+ registerOpencodeSpinner()
+ 
+@@ -146,6 +149,7 @@ export type TuiInput = {
+   onSnapshot?: () => Promise<string[]>
+   directory?: string
+   fetch?: typeof fetch
++  placement?: PlacementClient
+   headers?: RequestInit["headers"]
+   events?: EventSource
+   pluginHost: TuiPluginHost
+@@ -302,6 +306,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
+                                           headers={input.headers}
+                                           events={input.events}
+                                         >
++                                          <PlacementProvider value={input.placement}>
+                                           <PermissionProvider>
+                                             <ProjectProvider>
+                                               <SyncProvider>
+@@ -332,6 +337,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
+                                               </SyncProvider>
+                                             </ProjectProvider>
+                                           </PermissionProvider>
++                                          </PlacementProvider>
+                                         </SDKProvider>
+                                       </PluginRuntimeProvider>
+                                     </TuiConfigProvider>
+@@ -376,6 +382,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+   const keymap = useOpencodeKeymap()
+   const event = useEvent()
+   const sdk = useSDK()
++  const placement = usePlacement()
+   const toast = useToast()
+   const themeState = useTheme()
+   const { theme, mode, setMode, locked, lock, unlock } = themeState
+@@ -456,24 +463,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      if (!terminalTitleEnabled() || Flag.OPENCODE_DISABLE_TERMINAL_TITLE) return
  
      if (route.data.type === "home") {
@@ -71,7 +113,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..05929e3a29e05321244d8ce17080a3b7
      }
    })
  
-@@ -1072,7 +1072,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1072,7 +1079,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      await DialogAlert.show(
        dialog,
        "Update Complete",
@@ -80,6 +122,14 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..05929e3a29e05321244d8ce17080a3b7
      )
  
      void exit()
+@@ -1081,6 +1088,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+   const plugin = createMemo(() => {
+     if (!ready()) return
+     if (route.data.type !== "plugin") return
++    if (route.data.id === "projects") return <ProjectsLayout api={api} placement={placement} />
+     const render = pluginRuntime.routes.get(route.data.id)
+     if (!render) return <PluginRouteMissing id={route.data.id} onHome={() => route.navigate({ type: "home" })} />
+     return render({ params: route.data.data })
 diff --git c/packages/tui/src/component/dialog-provider.tsx i/packages/tui/src/component/dialog-provider.tsx
 index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..a727595ee9cff09ba63ce1a2de01ba08eb75ae67 100644
 --- c/packages/tui/src/component/dialog-provider.tsx
@@ -151,7 +201,7 @@ index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d8574d908a0 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5154acbcccb3eac5e2be146c268944f0d97076a 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
 @@ -33,6 +33,8 @@ import { createStore, produce, unwrap } from "solid-js/store"
@@ -159,7 +209,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d85
  import { computePromptTraits } from "../../prompt/traits"
  import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
 +import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
-+import { readSessionProject, transitionSessionProject } from "../../feature-plugins/positronic/session-project"
++import { usePlacement } from "../../context/placement"
  import { usePromptStash } from "../../prompt/stash"
  import { DialogStash } from "../dialog-stash"
  import { type AutocompleteRef, Autocomplete } from "./autocomplete"
@@ -186,7 +236,15 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d85
    const leader = useLeaderActive()
    const local = useLocal()
    const args = useArgs()
-@@ -209,6 +213,7 @@ export function Prompt(props: PromptProps) {
+@@ -153,6 +157,7 @@ export function Prompt(props: PromptProps) {
+   const terminalEnvironment = useTuiTerminalEnvironment()
+   const clipboard = useClipboard()
+   const sdk = useSDK()
++  const placement = usePlacement()
+   const editor = useEditorContext()
+   const route = useRoute()
+   const project = useProject()
+@@ -209,6 +214,7 @@ export function Prompt(props: PromptProps) {
    const [auto, setAuto] = createSignal<AutocompleteRef>()
    const workspace = usePromptWorkspace(props.sessionID)
    const move = usePromptMove({ projectID: project.project, sessionID: () => props.sessionID })
@@ -194,7 +252,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d85
    const [cursorVersion, setCursorVersion] = createSignal(0)
    const currentProviderLabel = createMemo(() => local.model.parsed().provider)
    const hasRightContent = createMemo(() => Boolean(props.right))
-@@ -439,7 +444,7 @@ export function Prompt(props: PromptProps) {
+@@ -439,7 +445,7 @@ export function Prompt(props: PromptProps) {
            const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
  
            const value = text
@@ -203,7 +261,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d85
              renderer,
              value,
              cwd:
-@@ -447,7 +452,9 @@ export function Prompt(props: PromptProps) {
+@@ -447,7 +453,9 @@ export function Prompt(props: PromptProps) {
                project.instance.directory() ||
                paths.cwd,
            })
@@ -214,7 +272,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d85
            const normalized = normalizePromptContent(content)
  
            input.setText(normalized)
-@@ -958,6 +965,87 @@ export function Prompt(props: PromptProps) {
+@@ -958,6 +966,75 @@ export function Prompt(props: PromptProps) {
      if (workspace.creating() || move.creating()) return false
      if (auto()?.visible) return false
      if (!store.prompt.input) return false
@@ -236,37 +294,29 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d85
 +        return false
 +      }
 +      const identifier = projectOpen.identifier
-+      // This is the authenticated TUI action boundary. It deliberately calls
-+      // the typed Projects endpoint instead of smuggling authority through a
-+      // session command payload; the server's Authorization middleware remains
-+      // the authority for the request.
 +      try {
-+        const response = await sdk.request(`/experimental/positronic/projects/${encodeURIComponent(identifier)}/open`, {
-+          method: "POST",
-+        })
-+        if (!response.ok) throw new Error(projectOpenError(response.status, response.statusText))
-+        const opened = (await response.json()) as { displayName?: string; projectKey: string; projectRoot: string }
-+        if (props.sessionID) {
-+          const current = await readSessionProject(sdk, props.sessionID)
-+          const result = await transitionSessionProject(sdk, {
-+            sessionID: props.sessionID,
-+            expectedRevision: current.revision,
-+            selection: { kind: "project", keyOrName: opened.projectKey },
-+          })
++        const label = await (async () => {
++          if (!props.sessionID) {
++            const response = await sdk.request(`/experimental/positronic/projects/${encodeURIComponent(identifier)}`)
++            if (!response.ok) throw new Error(projectOpenError(response.status, response.statusText))
++            const opened = (await response.json()) as { displayName?: string; projectKey: string; projectRoot: string }
++            homeDestination?.setDestination({
++              type: "directory",
++              directory: opened.projectRoot,
++              subdirectory: false,
++              projectKey: opened.projectKey,
++            })
++            return opened.displayName ?? opened.projectRoot
++          }
++          const result = await placement.select(props.sessionID, identifier)
 +          if (result.state.availability === "unavailable") throw new Error("project-unavailable-after-open")
-+        } else {
-+          homeDestination?.setDestination({
-+            type: "directory",
-+            directory: opened.projectRoot,
-+            subdirectory: false,
-+            projectKey: opened.projectKey,
-+          })
-+        }
++          return result.state.projectKey ?? result.state.directory
++        })()
 +        input.extmarks.clear()
 +        input.clear()
 +        setStore("prompt", { input: "", parts: [] })
 +        setStore("extmarkToPartIndex", new Map())
-+        toast.show({ message: `Opened ${opened.displayName ?? opened.projectRoot}`, variant: "success" })
++        toast.show({ message: `Opened ${label}`, variant: "success" })
 +      } catch (error) {
 +        toast.show({ message: `Unable to open project: ${errorMessage(error)}`, variant: "error" })
 +      }
@@ -280,12 +330,8 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d85
 +      }
 +      try {
 +        if (props.sessionID) {
-+          const current = await readSessionProject(sdk, props.sessionID)
-+          await transitionSessionProject(sdk, {
-+            sessionID: props.sessionID,
-+            expectedRevision: current.revision,
-+            selection: { kind: "global" },
-+          })
++          const current = await placement.read(props.sessionID)
++          await placement.close(props.sessionID, current.revision)
 +        } else {
 +          homeDestination?.clear()
 +        }
@@ -302,15 +348,15 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d85
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -1021,6 +1109,21 @@ export function Prompt(props: PromptProps) {
+@@ -1021,6 +1098,21 @@ export function Prompt(props: PromptProps) {
        }
  
        sessionID = res.data.id
 +      const destination = homeDestination?.destination()
 +      if (destination?.type === "directory" && destination.projectKey) {
 +        try {
-+          const current = await readSessionProject(sdk, sessionID)
-+          await transitionSessionProject(sdk, {
++          const current = await placement.read(sessionID)
++          await placement.transition({
 +            sessionID,
 +            expectedRevision: current.revision,
 +            selection: { kind: "project", keyOrName: destination.projectKey },
@@ -324,7 +370,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d85
      }
  
      const inputText = expandTrackedPastedText(
-@@ -1076,9 +1179,7 @@ export function Prompt(props: PromptProps) {
+@@ -1076,9 +1168,7 @@ export function Prompt(props: PromptProps) {
        // Parse command from first line, preserve multi-line content in arguments
        const firstLineEnd = inputText.indexOf("\n")
        const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
@@ -335,7 +381,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..a5f430390025316a8f5080b37d698d85
  
        void sdk.client.session.command({
          sessionID,
-@@ -1714,3 +1815,11 @@ export function Prompt(props: PromptProps) {
+@@ -1714,3 +1804,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }
@@ -809,6 +855,13 @@ index c59046a01722d985e71bc17346995f30c673e0ea..80c007e6fff6a02c61966cdccb142233
              <text fg={theme().textMuted}>
                Connect from 75+ providers to use other models, including Claude, GPT, Gemini etc
              </text>
+diff --git c/packages/tui/src/index.tsx i/packages/tui/src/index.tsx
+index 722c2baf51b08d6b830a386176ce36dc298f4fe5..1505c82233987ed2b63675f5e71eaf912c90bb9b 100644
+--- c/packages/tui/src/index.tsx
++++ i/packages/tui/src/index.tsx
+@@ -1 +1,2 @@
+ export { run, type TuiInput } from "./app"
++export { createPlacementClient, type PlacementClient } from "./feature-plugins/positronic/session-project"
 diff --git c/packages/tui/src/keymap.tsx i/packages/tui/src/keymap.tsx
 index 8d0aefc8f5dcc9f9800c3668b629a11ddd14a99c..cc379297fe2862e60f1e809eb843a9fb975d6b72 100644
 --- c/packages/tui/src/keymap.tsx

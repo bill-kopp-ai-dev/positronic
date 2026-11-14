@@ -4001,6 +4001,33 @@ index 0000000000000000000000000000000000000000..42ac569b96420896c17ed98e2dbdab25
 +    console.log([proposal.status, proposal.scopeLabel, proposal.name, proposal.agentID, proposal.createdAt].join("\t"))
 +  }
 +}
+diff --git c/packages/opencode/src/cli/placement-attach.ts i/packages/opencode/src/cli/placement-attach.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fde512a9d91d7d3685e86a829d3d5d40d9607c0c
+--- /dev/null
++++ i/packages/opencode/src/cli/placement-attach.ts
+@@ -0,0 +1,21 @@
++import { readFile } from "node:fs/promises"
++import { PlacementSignature } from "@/server/placement-signature"
++
++const instancePath = "/experimental/positronic/placement/instance"
++
++export async function placementFetch(input: { url: string; fetch?: typeof fetch; privateKeyFile?: string }) {
++  if (!input.privateKeyFile || !input.url.startsWith("https://")) return undefined
++  const request = input.fetch ?? fetch
++  const response = await request(new URL(instancePath, input.url))
++  if (!response.ok) return undefined
++  const payload = (await response.json()) as { instance?: unknown }
++  if (typeof payload.instance !== "string" || !/^[a-f0-9]{64}$/.test(payload.instance)) return undefined
++  const instance = payload.instance
++  const privateKey = await readFile(input.privateKeyFile, "utf8")
++  const sign = PlacementSignature.signer(privateKey)
++  return async (url: string | URL | Request, init?: RequestInit) => {
++    const current = url instanceof Request ? new Request(url, init) : new Request(url, init)
++    if (!PlacementSignature.isPlacementPath(current.method, current.url, current.headers.get("origin") ?? undefined)) return request(current)
++    return request(await sign(current, instance))
++  }
++}
 diff --git c/packages/opencode/src/cli/tui/fetch.ts i/packages/opencode/src/cli/tui/fetch.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..ed77c8f8ebfc9a35858d9615f94e1c452ec26085
