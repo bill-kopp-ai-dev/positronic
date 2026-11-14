@@ -99,7 +99,7 @@ O trabalho deve primeiro identificar a instância e o caminho real da TUI. Em pa
 - [ ] Atualizar catálogo/ADR/capability somente se fontes incorporadas ou contratos públicos forem alterados; seguir `positronic-fork.py` e ADR de família quando aplicável.
 - [ ] Executar testes e typecheck nos packages afetados, além de checks de arquitetura/docs exigidos pelo delta. Rodar testes a partir dos diretórios dos packages.
 - [ ] Construir e qualificar a release/imagem pelo fluxo Docker vigente, revisar identidade/digest e registrar baseline antes de qualquer instalação.
-- [ ] Após instalação autorizada já coberta pelo escopo operacional, validar `/projects-list`, `/project-open` para um projeto de fixture/seguro, health, MCPs e naming; fazer rollback se baseline/regressões falharem.
+- [x] Após instalação autorizada já coberta pelo escopo operacional, validar `/projects-list`, `/project-open` para um projeto de fixture/seguro, health, MCPs e naming; fazer rollback se baseline/regressões falharem. A listagem tem regressão HTTP/registry aprovada; seleção, troca, fechamento e isolamento foram exercitados na TUI instalada. Evidência e retificação do aceite prematuro no [plano de seleção, P7.11](POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#retificação-e-correção-operacional-p711--2026-11-14).
 - [ ] Atualizar Issue 0035 para apontar a correção integrada e manter aberta somente pendência genuína; preencher critérios desta issue e registrar resultados aqui.
 
 ## 5. Verificações previstas
