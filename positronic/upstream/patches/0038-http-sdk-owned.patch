@@ -2716,7 +2716,7 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1225037b4e249366277b2334e832ea1168dd5499
+index 0000000000000000000000000000000000000000..4d8350991c4d6917b421c43f32fad47aea291b61
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 @@ -0,0 +1,1850 @@
@@ -3250,7 +3250,7 @@ index 0000000000000000000000000000000000000000..1225037b4e249366277b2334e832ea11
 +        ? {
 +            selection: "global" as const,
 +            projectID: ProjectV2.ID.global,
-+            location: Location.Ref.make({ directory: AbsolutePath.make(Paths.resolvePositronicPaths().projects) }),
++            location: Location.Ref.make({ directory: AbsolutePath.make(Paths.resolvePositronicPaths().home) }),
 +          }
 +        : yield* projects.owner(ctx.payload.selection.keyOrName).pipe(
 +            Effect.flatMap((owner) =>

@@ -37,11 +37,11 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     listener.bind(str(socket_path))
     socket_path.chmod(0o660)
     compose.write_text(json.dumps({"name": "fixture", "services": {
-        "agent-server": {"image": "positronic:test", "environment": {}, "volumes": [
+        "agent-server": {"image": "positronic:test", "environment": {}, "ports": ["127.0.0.1:4196:4096"], "healthcheck": {"test": ["CMD", "server-health"]}, "volumes": [
             {"type": "bind", "source": str(socket_path), "target": "/var/run/docker.sock"},
             {"type": "bind", "source": str(shared), "target": str(shared)},
         ]},
-        "mcp-reconciler": {"image": "positronic:test", "environment": {}, "volumes": []},
+        "mcp-reconciler": {"image": "positronic:test", "environment": {"POSITRONIC_AGENT_URL": "http://agent-server:4096"}, "volumes": []},
     }}))
     command = ["python3", str(SCRIPT), "--socket", str(socket_path), "--compose", str(compose), "--temp", str(shared),
                "--output", str(output), "--update-barrier", str(barrier), "--authority-key", str(key), "--placement-directory", str(placement)]
@@ -60,6 +60,13 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     assert any(volume["source"] == str(key) and volume["target"] == "/run/secrets/deployment_authority"
                and volume["read_only"] is True for volume in mounts)
     assert "tui" in rendered["services"]
+    assert rendered["services"]["tui"]["profiles"] == ["interactive"]
+    assert rendered["services"]["tui"]["healthcheck"] == {"disable": True}
+    assert "ports" not in rendered["services"]["tui"]
+    assert rendered["services"]["tui"]["command"] == ["attach", "https://agent-server:4096"]
+    assert rendered["services"]["mcp-reconciler"]["environment"]["POSITRONIC_AGENT_URL"] == "https://agent-server:4096"
+    assert rendered["services"]["mcp-reconciler"]["environment"]["NODE_EXTRA_CA_CERTS"] == "/run/positronic-placement/ca.pem"
+    assert len({volume["target"] for volume in rendered["services"]["tui"]["volumes"]}) == len(rendered["services"]["tui"]["volumes"])
     assert rendered["services"]["agent-server"]["environment"]["POSITRONIC_TLS_CERT_FILE"] == "/run/positronic-placement/server.pem"
     assert rendered["services"]["tui"]["environment"]["POSITRONIC_PLACEMENT_PRIVATE_KEY_FILE"] == "/run/positronic-placement/private.pem"
     assert not any(volume["target"] == "/run/positronic-placement/private.pem" for volume in mounts)
@@ -73,6 +80,11 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     assert "/run/positronic-placement/server-key.pem" not in tui_targets
     unit = subprocess.run([*command, "unit"], check=True, text=True, capture_output=True, env=environment).stdout
     assert "positronic-docker-access.py" in unit and "run" in unit
+    subprocess.run([*command, "--placement-only", "render"], check=True, env=environment)
+    bridge = json.loads(output.read_text())
+    assert "POSITRONIC_MCP_DOCKER_BACKEND" not in bridge["services"]["agent-server"]["environment"]
+    subprocess.run([*command, "--placement-only", "unit"], check=True, capture_output=True, env=environment)
+    subprocess.run([*command, "render"], check=True, env=environment)
     replacement = placement / "tls-server.replacement.pem"
     replacement.write_bytes((placement / "tls-server.pem").read_bytes())
     replacement.chmod(0o600)

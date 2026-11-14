@@ -1,7 +1,10 @@
 import { password, port } from "./common"
 
 async function check() {
-  const response = await fetch(`http://127.0.0.1:${port()}/global/health`, {
+  const tls = process.env.POSITRONIC_TLS_CA_FILE
+  const hostname = tls ? process.env.POSITRONIC_TLS_SERVER_NAME ?? "agent-server" : "127.0.0.1"
+  const response = await fetch(`${tls ? "https" : "http"}://${hostname}:${port()}/global/health`, {
+    ...(tls ? { tls: { ca: await Bun.file(tls).text(), rejectUnauthorized: true } } : {}),
     headers: {
       Authorization: `Basic ${Buffer.from(`${process.env.OPENCODE_SERVER_USERNAME ?? "opencode"}:${password()}`).toString("base64")}`,
     },

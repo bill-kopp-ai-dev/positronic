@@ -111,6 +111,7 @@ def main():
     parser.add_argument('--update-barrier', type=Path)
     parser.add_argument('--authority-key', type=Path)
     parser.add_argument('--placement-directory', type=Path)
+    parser.add_argument('--placement-only', action='store_true', help='Keep the existing Docker backend while enabling the authenticated TUI channel')
     parser.add_argument('action', choices=['render', 'run', 'unit', 'attach'])
     parser.add_argument('compose_args', nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -129,12 +130,13 @@ def main():
         environment = service.setdefault('environment', {})
         if environment.get('DOCKER_CONTEXT') or environment.get('DOCKER_HOST', ENDPOINT) != ENDPOINT:
             raise ValueError('Conflicting Docker endpoint or context in service')
-        environment.update({'DOCKER_HOST': ENDPOINT, 'TMPDIR': str(temp), 'POSITRONIC_MCP_DOCKER_BACKEND': 'direct'})
+        if not args.placement_only:
+            environment.update({'DOCKER_HOST': ENDPOINT, 'TMPDIR': str(temp), 'POSITRONIC_MCP_DOCKER_BACKEND': 'direct'})
         groups = service.setdefault('group_add', [])
-        if str(info.st_gid) not in [str(group) for group in groups]:
+        if not args.placement_only and str(info.st_gid) not in [str(group) for group in groups]:
             groups.append(str(info.st_gid))
         volumes = service.setdefault('volumes', [])
-        for target, source in [('/var/run/docker.sock', str(socket)), (str(temp), str(temp))]:
+        for target, source in ([] if args.placement_only else [('/var/run/docker.sock', str(socket)), (str(temp), str(temp))]):
             existing = [item for item in volumes if isinstance(item, dict) and item.get('target') == target]
             if existing:
                 if len(existing) != 1 or existing[0].get('type') != 'bind' or existing[0].get('source') != source:
@@ -201,12 +203,27 @@ def main():
             tui['environment']['POSITRONIC_TLS_SERVER_NAME'] = 'agent-server'
             tui['environment']['POSITRONIC_TLS_SERVER_CERT_SHA256'] = cert_pin
             tui['environment']['POSITRONIC_TLS_SERVER_CERT_FILE'] = targets['tls-server.pem']
+            tui['profiles'] = ['interactive']
+            tui['healthcheck'] = {'disable': True}
+            tui['command'] = ['attach', 'https://agent-server:' + environment.get('POSITRONIC_SERVER_PORT', '4096')]
+            tui.pop('ports', None)
+            tui.pop('hostname', None)
+            tui.pop('depends_on', None)
+            tui['volumes'] = [volume for volume in tui['volumes'] if volume.get('target') not in (targets['tls-ca.pem'], targets['tls-server.pem'])]
             tui['volumes'].extend([
                 {'type': 'bind', 'source': str(files['placement-private.pem']), 'target': '/run/positronic-placement/private.pem', 'read_only': True, 'bind': {'create_host_path': False}},
                 {'type': 'bind', 'source': str(files['tls-ca.pem']), 'target': targets['tls-ca.pem'], 'read_only': True, 'bind': {'create_host_path': False}},
                 {'type': 'bind', 'source': str(files['tls-server.pem']), 'target': targets['tls-server.pem'], 'read_only': True, 'bind': {'create_host_path': False}},
             ])
             stack['services']['tui'] = tui
+            for name, companion in stack['services'].items():
+                if name in (args.service, 'tui'):
+                    continue
+                companion_env = companion.setdefault('environment', {})
+                if companion_env.get('POSITRONIC_AGENT_URL', '').startswith('http://' + args.service + ':'):
+                    companion_env['POSITRONIC_AGENT_URL'] = companion_env['POSITRONIC_AGENT_URL'].replace('http://', 'https://', 1)
+                    companion_env['NODE_EXTRA_CA_CERTS'] = targets['tls-ca.pem']
+                    companion.setdefault('volumes', []).append({'type': 'bind', 'source': str(files['tls-ca.pem']), 'target': targets['tls-ca.pem'], 'read_only': True, 'bind': {'create_host_path': False}})
             assert_no_broad_mount(tui, placement)
             assert_tui_boundary(tui)
             stack['x-positronic-placement-channel'] = {
@@ -225,13 +242,13 @@ def main():
     stack = json.loads(args.output.read_text())
     service = stack['services'][args.service]
     mounts = service['volumes']
-    mount = next(item for item in mounts if isinstance(item, dict) and item.get('target') == '/var/run/docker.sock')
+    mount = next((item for item in mounts if isinstance(item, dict) and item.get('target') == '/var/run/docker.sock'), None)
     identity = stack['x-positronic-docker-socket']
-    if identity != {'device': info.st_dev, 'inode': info.st_ino} or mount['source'] != str(socket) or str(info.st_gid) not in [str(group) for group in service['group_add']]:
+    if not args.placement_only and (identity != {'device': info.st_dev, 'inode': info.st_ino} or not mount or mount['source'] != str(socket) or str(info.st_gid) not in [str(group) for group in service['group_add']]):
         raise ValueError('Socket or GID changed; render again and recreate the agent')
-    if service['environment']['DOCKER_HOST'] != ENDPOINT or service['environment'].get('DOCKER_CONTEXT'):
+    if not args.placement_only and (service['environment']['DOCKER_HOST'] != ENDPOINT or service['environment'].get('DOCKER_CONTEXT')):
         raise ValueError('Conflicting Docker endpoint or context in rendered service')
-    if not any(isinstance(item, dict) and item.get('source') == str(temp) and item.get('target') == str(temp) for item in mounts):
+    if not args.placement_only and not any(isinstance(item, dict) and item.get('source') == str(temp) and item.get('target') == str(temp) for item in mounts):
         raise ValueError('Shared temporary path changed; render again')
     if args.update_barrier:
         barrier = private_directory(args.update_barrier)
@@ -274,13 +291,16 @@ def main():
         raise ValueError('Placement parameters required to launch this rendered deployment')
     if args.action == 'unit':
         command = [sys.executable, str(Path(__file__).resolve()), '--compose', str(args.compose.resolve()), '--temp', str(temp),
-                   '--output', str(args.output.resolve()), '--socket', str(socket), '--service', args.service, 'run']
+                   '--output', str(args.output.resolve()), '--socket', str(socket), '--service', args.service]
         if args.update_barrier:
             command.extend(['--update-barrier', str(private_directory(args.update_barrier))])
         if args.authority_key:
             command.extend(['--authority-key', str(private_file(args.authority_key)[0])])
         if args.placement_directory:
             command.extend(['--placement-directory', str(private_directory(args.placement_directory))])
+        if args.placement_only:
+            command.append('--placement-only')
+        command.append('run')
         quoted = ' '.join(json.dumps(value.replace('%', '%%').replace('$', '$$')) for value in command)
         print('[Unit]\nDescription=Positronic Docker deployment\nAfter=docker.service\n'
               '[Service]\nType=oneshot\nRemainAfterExit=yes\nUMask=0077\n'
@@ -293,6 +313,8 @@ def main():
     env['DOCKER_HOST'] = f'unix://{socket}'
     command = args.compose_args
     if args.action == 'attach':
+        if 'tui' in stack['services']:
+            assert_tui_boundary(stack['services']['tui'])
         port = service['environment'].get('POSITRONIC_SERVER_PORT', '4096')
         # An attach is a short-lived client, not the server process.  Do not
         # inherit the server healthcheck into this one-off container: its

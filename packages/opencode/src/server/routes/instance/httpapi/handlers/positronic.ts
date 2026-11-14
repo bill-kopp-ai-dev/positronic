@@ -528,7 +528,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         ? {
             selection: "global" as const,
             projectID: ProjectV2.ID.global,
-            location: Location.Ref.make({ directory: AbsolutePath.make(Paths.resolvePositronicPaths().projects) }),
+            location: Location.Ref.make({ directory: AbsolutePath.make(Paths.resolvePositronicPaths().home) }),
           }
         : yield* projects.owner(ctx.payload.selection.keyOrName).pipe(
             Effect.flatMap((owner) =>

@@ -9414,7 +9414,7 @@
       "adr": "positronic/docs/decisions/0038-http-sdk.md",
       "kind": "owned",
       "path": "patches/0038-http-sdk-owned.patch",
-      "sha256": "e7b03cb086f946320178a83194ee745e5a02d1c6bf1ad54466f53399172afc76",
+      "sha256": "b9a5a413338467d5f832271f1f9ff0a1393de665315b3d9275fac83b041c2cb6",
       "files": [
         {
           "path": "packages/opencode/src/server/placement-authority.ts",
@@ -9467,7 +9467,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts",
           "status": "A",
-          "sha256": "a355d28ce9b762687699fecd4f69518e2c9791eab6433e78e4eb914e8602cc63",
+          "sha256": "87757e441691288e188cdfa71ea70092d1e1543e62f02b25fe10a47b9cdeb60d",
           "mode": "100644"
         },
         {
