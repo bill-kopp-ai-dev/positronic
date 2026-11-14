@@ -24,6 +24,10 @@ import { Schedule } from "@positronic/schedule"
 import { Heartbeat } from "@positronic/heartbeat"
 import { Session } from "@/session/session"
 import { SessionID } from "@/session/schema"
+import { SessionV2 } from "@opencode-ai/core/session"
+import { ProjectV2 } from "@opencode-ai/core/project"
+import { Location } from "@opencode-ai/core/location"
+import { AbsolutePath } from "@opencode-ai/core/schema"
 import { resolve } from "node:path"
 import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent } from "@positronic/global-agent"
@@ -384,6 +388,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const schedule = yield* Schedule.Service
     const heartbeat = yield* Heartbeat.Service
     const sessions = yield* Session.Service
+    const sessionV2 = yield* SessionV2.Service
+    const upstreamProjects = yield* ProjectV2.Service
     const policy = yield* Policy.Service
     const globalAgent = yield* GlobalAgent.Service
     const tokens = yield* Tokens.Service
@@ -448,6 +454,102 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const openedProjects = Effect.fn("PositronicHttpApi.openedProjects")(function* () {
       yield* projects.restore()
       return { projects: yield* projects.opened() }
+    })
+
+    const requireLocalOperator = Effect.fn("PositronicHttpApi.requireLocalOperator")(function* () {
+      if (yield* ServerAuth.LocalOperator) return
+      return yield* new HttpApiError.Forbidden({})
+    })
+    const formatPlacement = Effect.fn("PositronicHttpApi.formatPlacement")(function* (sessionID: string) {
+      const state = yield* sessionV2.placement(SessionV2.ID.make(sessionID))
+      if (!state) {
+        const session = yield* sessionV2.get(SessionV2.ID.make(sessionID))
+        return {
+          selection: "global" as const,
+          revision: 0,
+          projectID: session.projectID,
+          directory: session.location.directory,
+          ...(session.subpath ? { subpath: session.subpath } : {}),
+          availability: "available" as const,
+        }
+      }
+      if (state.selection === "global") {
+        return {
+          selection: state.selection,
+          revision: state.revision,
+          projectID: state.projectID,
+          directory: state.location.directory,
+          ...(state.subpath ? { subpath: state.subpath } : {}),
+          availability: "available" as const,
+        }
+      }
+      const available = yield* projects.owner(state.projectKey ?? "").pipe(
+        Effect.as("available" as const),
+        Effect.catch(() => Effect.succeed("unavailable" as const)),
+      )
+      return {
+        selection: state.selection,
+        ...(state.projectKey ? { projectKey: state.projectKey } : {}),
+        revision: state.revision,
+        projectID: state.projectID,
+        directory: state.location.directory,
+        ...(state.subpath ? { subpath: state.subpath } : {}),
+        availability: available,
+      }
+    })
+    const sessionProject = Effect.fn("PositronicHttpApi.sessionProject")(function* (ctx: { params: { sessionID: string } }) {
+      yield* requireLocalOperator()
+      return yield* formatPlacement(ctx.params.sessionID).pipe(Effect.mapError(asNotFoundOrInternal))
+    })
+    const transitionSessionProject = Effect.fn("PositronicHttpApi.transitionSessionProject")(function* (ctx: {
+      params: { sessionID: string }
+      payload: { requestID: string; expectedRevision: number; selection: { kind: "global" } | { kind: "project"; keyOrName: string } }
+    }) {
+      yield* requireLocalOperator()
+      const target = ctx.payload.selection.kind === "global"
+        ? {
+            selection: "global" as const,
+            projectID: ProjectV2.ID.global,
+            location: Location.Ref.make({ directory: AbsolutePath.make(Paths.resolvePositronicPaths().projects) }),
+          }
+        : yield* projects.owner(ctx.payload.selection.keyOrName).pipe(
+            Effect.flatMap((owner) =>
+              upstreamProjects.resolve(AbsolutePath.make(owner.projectRoot)).pipe(
+                Effect.map((resolved) => ({
+                  selection: "project" as const,
+                  projectKey: owner.projectKey,
+                  projectID: resolved.id,
+                  location: Location.Ref.make({ directory: resolved.directory }),
+                })),
+              ),
+            ),
+            Effect.mapError(asNotFoundOrInternal),
+          )
+      const state = yield* sessionV2.transitionPlacement({
+        sessionID: SessionV2.ID.make(ctx.params.sessionID),
+        requestID: ctx.payload.requestID,
+        expectedRevision: ctx.payload.expectedRevision,
+        target,
+      }).pipe(Effect.mapError((cause) => {
+        if (cause instanceof SessionV2.NotFoundError) return new HttpApiError.NotFound({})
+        if (cause instanceof SessionV2.PlacementBusyError || cause instanceof SessionV2.PlacementConflictError)
+          return new HttpApiError.Conflict({})
+        return asInternal(cause)
+      }))
+      const formatted = yield* formatPlacement(ctx.params.sessionID).pipe(Effect.mapError(asInternal))
+      return { receipt: { requestID: ctx.payload.requestID, revision: state.revision }, state: formatted, journal: { status: "not-requested" as const } }
+    })
+    const sessionProjectRequest = Effect.fn("PositronicHttpApi.sessionProjectRequest")(function* (ctx: {
+      params: { sessionID: string; requestID: string }
+    }) {
+      yield* requireLocalOperator()
+      const receipt = yield* sessionV2.placementReceipt({
+        sessionID: SessionV2.ID.make(ctx.params.sessionID),
+        requestID: ctx.params.requestID,
+      }).pipe(Effect.mapError(asNotFoundOrInternal))
+      if (!receipt) return yield* new HttpApiError.NotFound({})
+      const state = yield* formatPlacement(ctx.params.sessionID).pipe(Effect.mapError(asInternal))
+      return { receipt: { requestID: receipt.requestID, revision: receipt.revision }, state, journal: { status: "not-requested" as const } }
     })
 
     const openProject = Effect.fn("PositronicHttpApi.openProject")(function* (ctx: { params: { keyOrName: string } }) {
@@ -1455,6 +1557,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("listProjects", listProjects)
       .handle("infoProject", infoProject)
       .handle("openedProjects", openedProjects)
+      .handle("getSessionProject", sessionProject)
+      .handle("transitionSessionProject", transitionSessionProject)
+      .handle("getSessionProjectRequest", sessionProjectRequest)
       .handle("openProject", openProject)
       .handle("closeProject", closeProject)
       .handle("deleteProject", deleteProject)

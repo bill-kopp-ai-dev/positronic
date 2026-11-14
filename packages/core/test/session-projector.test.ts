@@ -19,7 +19,7 @@ import { SessionMessageUpdater } from "@opencode-ai/core/session/message-updater
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { SessionExecution } from "@opencode-ai/core/session/execution"
 import { SessionInput } from "@opencode-ai/core/session/input"
-import { SessionInputTable, SessionMessageTable, SessionTable } from "@opencode-ai/core/session/sql"
+import { SessionInputTable, SessionMessageTable, SessionPlacementReceiptTable, SessionTable } from "@opencode-ai/core/session/sql"
 import { testEffect } from "./lib/effect"
 import { Snapshot } from "@opencode-ai/core/snapshot"
 import { Location } from "@opencode-ai/core/location"
@@ -76,6 +76,78 @@ describe("SessionProjector", () => {
         directory: "/project/subdir",
       })
     }),
+  )
+
+  it.effect("projects an explicit placement and its idempotency receipt atomically", () =>
+    Effect.gen(function* () {
+      const { db } = yield* Database.Service
+      const events = yield* EventV2.Service
+      yield* db
+        .insert(ProjectTable)
+        .values([
+          { id: Project.ID.global, worktree: AbsolutePath.make("/global"), sandboxes: [] },
+          { id: Project.ID.make("project-b"), worktree: AbsolutePath.make("/project-b"), sandboxes: [] },
+        ])
+        .run()
+      yield* db
+        .insert(SessionTable)
+        .values({ id: sessionID, project_id: Project.ID.global, slug: "test", directory: "/global", title: "test", version: "test" })
+        .run()
+      yield* events.publish(SessionEvent.PlacementChanged, {
+        sessionID,
+        requestID: "placement-request",
+        expectedRevision: 0,
+        revision: 1,
+        selection: "project",
+        projectKey: "project-key-b",
+        projectID: "project-b",
+        location: Location.Ref.make({ directory: AbsolutePath.make("/project-b") }),
+        timestamp: DateTime.makeUnsafe(1),
+      })
+      expect(
+        yield* db
+          .select({ projectID: SessionTable.project_id, directory: SessionTable.directory, key: SessionTable.placement_key, revision: SessionTable.placement_revision })
+          .from(SessionTable)
+          .get(),
+      ).toEqual({ projectID: Project.ID.make("project-b"), directory: "/project-b", key: "project-key-b", revision: 1 })
+      expect(yield* db.select().from(SessionPlacementReceiptTable).get()).toMatchObject({
+        session_id: sessionID,
+        request_id: "placement-request",
+        selection: "project",
+        revision: 1,
+      })
+    }),
+  )
+
+  it.effect("serializes placement revisions and returns the original receipt on retry", () =>
+    Effect.gen(function* () {
+      const { db } = yield* Database.Service
+      yield* db
+        .insert(ProjectTable)
+        .values({ id: Project.ID.global, worktree: AbsolutePath.make("/global"), sandboxes: [] })
+        .run()
+      yield* db
+        .insert(SessionTable)
+        .values({ id: sessionID, project_id: Project.ID.global, slug: "test", directory: "/global", title: "test", version: "test" })
+        .run()
+      const sessions = yield* SessionV2.Service
+      const input = {
+        sessionID,
+        requestID: "stable-request",
+        expectedRevision: 0,
+        target: {
+          selection: "project" as const,
+          projectKey: "project-key-b",
+          projectID: Project.ID.make("project-b"),
+          location: Location.Ref.make({ directory: AbsolutePath.make("/project-b") }),
+        },
+      }
+      expect((yield* sessions.transitionPlacement(input)).revision).toBe(1)
+      expect((yield* sessions.transitionPlacement(input)).revision).toBe(1)
+      expect(
+        yield* Effect.flip(sessions.transitionPlacement({ ...input, requestID: "stale-request", expectedRevision: 0 })),
+      ).toBeInstanceOf(SessionV2.PlacementConflictError)
+    }).pipe(Effect.provide(sessionsLayer)),
   )
 
   it.effect("projects staged, cleared, and committed reverts", () =>

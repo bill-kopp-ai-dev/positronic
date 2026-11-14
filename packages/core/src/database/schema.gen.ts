@@ -182,6 +182,9 @@ export default {
         CREATE TABLE \`session\` (
           \`id\` text PRIMARY KEY,
           \`project_id\` text NOT NULL,
+          \`placement_kind\` text,
+          \`placement_key\` text,
+          \`placement_revision\` integer DEFAULT 0 NOT NULL,
           \`workspace_id\` text,
           \`parent_id\` text,
           \`slug\` text NOT NULL,
@@ -210,6 +213,18 @@ export default {
           \`time_compacting\` integer,
           \`time_archived\` integer,
           CONSTRAINT \`fk_session_project_id_project_id_fk\` FOREIGN KEY (\`project_id\`) REFERENCES \`project\`(\`id\`) ON DELETE CASCADE
+        );
+      `)
+      yield* tx.run(`
+        CREATE TABLE \`session_placement_receipt\` (
+          \`session_id\` text NOT NULL,
+          \`request_id\` text NOT NULL,
+          \`selection\` text NOT NULL,
+          \`project_key\` text,
+          \`revision\` integer NOT NULL,
+          \`time_created\` integer NOT NULL,
+          CONSTRAINT \`session_placement_receipt_pk\` PRIMARY KEY(\`session_id\`, \`request_id\`),
+          CONSTRAINT \`fk_session_placement_receipt_session_id_session_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session\`(\`id\`) ON DELETE CASCADE
         );
       `)
       yield* tx.run(`

@@ -7,6 +7,7 @@ import { SessionSchema } from "../schema"
 import { SessionStore } from "../store"
 import { SessionExecution } from "../execution"
 import { SessionAdmission } from "../admission"
+import { SessionPlacementGuard } from "../placement-guard"
 
 /** Current-process routing for implicit-local Locations. Future remote placement belongs here. */
 const layer = Layer.effect(
@@ -15,8 +16,9 @@ const layer = Layer.effect(
     const store = yield* SessionStore.Service
     const locations = yield* LocationServiceMap.Service
     const admission = yield* SessionAdmission.Service
+    const placementGuard = yield* SessionPlacementGuard.Service
     const coordinator = yield* SessionRunCoordinator.make<SessionSchema.ID, SessionRunner.RunError>({
-      drain: (sessionID: SessionSchema.ID, force) => Effect.acquireUseRelease(
+      drain: (sessionID: SessionSchema.ID, force) => placementGuard.withLock(sessionID, Effect.acquireUseRelease(
         admission.acquire(sessionID),
         () => Effect.gen(function* () {
           const session = yield* store.get(sessionID)
@@ -31,7 +33,7 @@ const layer = Layer.effect(
           )
         }),
         (lease) => lease.release,
-      ),
+      )),
     })
 
     return SessionExecution.Service.of({
@@ -46,7 +48,7 @@ const layer = Layer.effect(
 export const node = makeGlobalNode({
   service: SessionExecution.Service,
   layer,
-  deps: [SessionStore.node, LocationServiceMap.node, SessionAdmission.node],
+  deps: [SessionStore.node, LocationServiceMap.node, SessionAdmission.node, SessionPlacementGuard.node],
 })
 
 export * as SessionExecutionLocal from "./local"

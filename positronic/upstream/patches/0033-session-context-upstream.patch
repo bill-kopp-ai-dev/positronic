@@ -1,16 +1,58 @@
 diff --git c/packages/core/src/session.ts i/packages/core/src/session.ts
-index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..afa78f30b306381f4fdc9ea0a5162d4f6b8770fb 100644
+index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..1ae6782e9a14e285135ed9adf9442b93d1742352 100644
 --- c/packages/core/src/session.ts
 +++ i/packages/core/src/session.ts
-@@ -32,6 +32,7 @@ import { LocationServiceMap } from "./location-service-map"
+@@ -3,7 +3,7 @@ export * from "./session/schema"
+ 
+ import { DateTime, Effect, Layer, Schema, Context, Stream } from "effect"
+ import { ListAnchor } from "@opencode-ai/schema/session"
+-import { and, asc, desc, eq, gt, like, lt, or, type SQL } from "drizzle-orm"
++import { and, asc, desc, eq, gt, isNull, like, lt, or, type SQL } from "drizzle-orm"
+ import { ProjectV2 } from "./project"
+ import { WorkspaceV2 } from "./workspace"
+ import { ModelV2 } from "./model"
+@@ -14,7 +14,7 @@ import { PromptInput } from "@opencode-ai/schema/prompt-input"
+ import { EventV2 } from "./event"
+ import { Database } from "./database/database"
+ import { SessionProjector } from "./session/projector"
+-import { SessionMessageTable, SessionTable } from "./session/sql"
++import { SessionInputTable, SessionMessageTable, SessionPlacementReceiptTable, SessionTable } from "./session/sql"
+ import { SessionSchema } from "./session/schema"
+ import { AbsolutePath, PositiveInt, RelativePath } from "./schema"
+ import { AgentV2 } from "./agent"
+@@ -32,6 +32,8 @@ import { LocationServiceMap } from "./location-service-map"
  import { MessageDecodeError } from "./session/error"
  import { SessionEvent } from "./session/event"
  import { SessionInput } from "./session/input"
 +import { SessionAdmission } from "./session/admission"
++import { SessionPlacementGuard } from "./session/placement-guard"
  import { Snapshot } from "./snapshot"
  import { SessionRevert } from "./session/revert"
  import { Revert } from "@opencode-ai/schema/revert"
-@@ -108,7 +109,7 @@ export class PromptConflictError extends Schema.TaggedErrorClass<PromptConflictE
+@@ -105,10 +107,30 @@ export class PromptConflictError extends Schema.TaggedErrorClass<PromptConflictE
+   sessionID: SessionSchema.ID,
+   messageID: SessionMessage.ID,
+ }) {}
++export class PlacementBusyError extends Schema.TaggedErrorClass<PlacementBusyError>()("Session.PlacementBusyError", {
++  sessionID: SessionSchema.ID,
++}) {}
++export class PlacementConflictError extends Schema.TaggedErrorClass<PlacementConflictError>()("Session.PlacementConflictError", {
++  sessionID: SessionSchema.ID,
++  requestID: Schema.String,
++}) {}
++export class PlacementRevertError extends Schema.TaggedErrorClass<PlacementRevertError>()("Session.PlacementRevertError", {
++  sessionID: SessionSchema.ID,
++}) {}
++
++export type PlacementState = {
++  readonly selection: "global" | "project"
++  readonly projectKey?: string
++  readonly revision: number
++  readonly projectID: ProjectV2.ID
++  readonly location: Location.Ref
++  readonly subpath?: RelativePath
++}
++type PlacementTarget = Omit<PlacementState, "revision">
  export const MessageNotFoundError = SessionRevert.MessageNotFoundError
  export type MessageNotFoundError = SessionRevert.MessageNotFoundError
  
@@ -19,7 +61,25 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..afa78f30b306381f4fdc9ea0a5162d4f
  
  export interface Interface {
    readonly list: (input?: ListInput) => Effect.Effect<SessionSchema.Info[]>
-@@ -150,7 +151,7 @@ export interface Interface {
+@@ -130,6 +152,17 @@ export interface Interface {
+   readonly context: (
+     sessionID: SessionSchema.ID,
+   ) => Effect.Effect<SessionMessage.Message[], NotFoundError | MessageDecodeError>
++  readonly placement: (sessionID: SessionSchema.ID) => Effect.Effect<PlacementState | undefined, NotFoundError>
++  readonly placementReceipt: (input: {
++    sessionID: SessionSchema.ID
++    requestID: string
++  }) => Effect.Effect<{ readonly requestID: string; readonly revision: number; readonly state: PlacementState } | undefined, NotFoundError>
++  readonly transitionPlacement: (input: {
++    sessionID: SessionSchema.ID
++    requestID: string
++    expectedRevision: number
++    target: PlacementTarget
++  }) => Effect.Effect<PlacementState, NotFoundError | PlacementBusyError | PlacementConflictError>
+   readonly events: (input: {
+     sessionID: SessionSchema.ID
+     after?: number
+@@ -150,7 +183,7 @@ export interface Interface {
      prompt: PromptInput.Prompt
      delivery?: SessionInput.Delivery
      resume?: boolean
@@ -28,59 +88,183 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..afa78f30b306381f4fdc9ea0a5162d4f
    readonly shell: (input: {
      id?: EventV2.ID
      sessionID: SessionSchema.ID
-@@ -189,6 +190,7 @@ const layer = Layer.effect(
+@@ -173,8 +206,8 @@ export interface Interface {
+       sessionID: SessionSchema.ID
+       messageID: SessionMessage.ID
+       files?: boolean
+-    }) => Effect.Effect<Revert.State, NotFoundError | MessageNotFoundError | Snapshot.Error>
+-    readonly clear: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError | Snapshot.Error>
++    }) => Effect.Effect<Revert.State, NotFoundError | MessageNotFoundError | Snapshot.Error | PlacementRevertError>
++    readonly clear: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError | Snapshot.Error | PlacementRevertError>
+     readonly commit: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
+   }
+ }
+@@ -189,6 +222,8 @@ const layer = Layer.effect(
      const events = yield* EventV2.Service
      const projects = yield* ProjectV2.Service
      const execution = yield* SessionExecution.Service
 +    const admission = yield* SessionAdmission.Service
++    const placementGuard = yield* SessionPlacementGuard.Service
      const store = yield* SessionStore.Service
      const locations = yield* LocationServiceMap.Service
      const decodeMessage = Schema.decodeUnknownEffect(SessionMessage.Message)
-@@ -358,7 +360,9 @@ const layer = Layer.effect(
+@@ -343,6 +378,88 @@ const layer = Layer.effect(
+         yield* result.get(sessionID)
+         return yield* store.context(sessionID)
+       }),
++      placement: Effect.fn("V2Session.placement")(function* (sessionID) {
++        const session = yield* result.get(sessionID)
++        const row = yield* db
++          .select({ kind: SessionTable.placement_kind, key: SessionTable.placement_key, revision: SessionTable.placement_revision })
++          .from(SessionTable)
++          .where(eq(SessionTable.id, sessionID))
++          .get()
++          .pipe(Effect.orDie)
++        if (!row?.kind) return undefined
++        return {
++          selection: row.kind,
++          ...(row.key ? { projectKey: row.key } : {}),
++          revision: row.revision,
++          projectID: session.projectID,
++          location: session.location,
++          ...(session.subpath ? { subpath: session.subpath } : {}),
++        }
++      }),
++      placementReceipt: Effect.fn("V2Session.placementReceipt")(function* (input) {
++        yield* result.get(input.sessionID)
++        const receipt = yield* db
++          .select()
++          .from(SessionPlacementReceiptTable)
++          .where(and(eq(SessionPlacementReceiptTable.session_id, input.sessionID), eq(SessionPlacementReceiptTable.request_id, input.requestID)))
++          .get()
++          .pipe(Effect.orDie)
++        if (!receipt) return undefined
++        const state = yield* result.placement(input.sessionID)
++        if (!state || state.revision !== receipt.revision) return undefined
++        return { requestID: receipt.request_id, revision: receipt.revision, state }
++      }),
++      transitionPlacement: Effect.fn("V2Session.transitionPlacement")(function* (input) {
++        if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0)
++          return yield* new PlacementConflictError({ sessionID: input.sessionID, requestID: input.requestID })
++        return yield* placementGuard.withLock(input.sessionID, Effect.gen(function* () {
++          yield* result.get(input.sessionID)
++          const receipt = yield* db
++            .select()
++            .from(SessionPlacementReceiptTable)
++            .where(and(eq(SessionPlacementReceiptTable.session_id, input.sessionID), eq(SessionPlacementReceiptTable.request_id, input.requestID)))
++            .get()
++            .pipe(Effect.orDie)
++          if (receipt) {
++            if (receipt.selection !== input.target.selection || (receipt.project_key ?? undefined) !== input.target.projectKey)
++              return yield* new PlacementConflictError({ sessionID: input.sessionID, requestID: input.requestID })
++            const state = yield* result.placement(input.sessionID)
++            if (!state) return yield* new PlacementConflictError({ sessionID: input.sessionID, requestID: input.requestID })
++            return state
++          }
++          const current = yield* result.placement(input.sessionID)
++          if (input.expectedRevision !== (current?.revision ?? 0))
++            return yield* new PlacementConflictError({ sessionID: input.sessionID, requestID: input.requestID })
++          if ((yield* execution.active).has(input.sessionID)) return yield* new PlacementBusyError({ sessionID: input.sessionID })
++          const pending = yield* db
++            .select({ id: SessionInputTable.id })
++            .from(SessionInputTable)
++            .where(and(eq(SessionInputTable.session_id, input.sessionID), isNull(SessionInputTable.promoted_seq)))
++            .get()
++            .pipe(Effect.orDie)
++          if (pending) return yield* new PlacementBusyError({ sessionID: input.sessionID })
++          yield* db
++            .insert(ProjectTable)
++            .values({ id: input.target.projectID, worktree: input.target.location.directory, sandboxes: [] })
++            .onConflictDoNothing()
++            .run()
++            .pipe(Effect.orDie)
++          const revision = input.expectedRevision + 1
++          yield* events.publish(SessionEvent.PlacementChanged, {
++            sessionID: input.sessionID,
++            requestID: input.requestID,
++            expectedRevision: input.expectedRevision,
++            revision,
++            selection: input.target.selection,
++            projectKey: input.target.projectKey,
++            projectID: input.target.projectID,
++            location: input.target.location,
++            subdirectory: input.target.subpath,
++            timestamp: yield* DateTime.now,
++          })
++          return { ...input.target, revision }
++        }))
++      }),
+       events: (input) =>
+         Stream.unwrap(
+           result
+@@ -358,7 +475,9 @@ const layer = Layer.effect(
          })
        }),
        prompt: Effect.fn("V2Session.prompt")((input) =>
 -        Effect.uninterruptible(
-+        Effect.acquireUseRelease(
++        placementGuard.withLock(input.sessionID, Effect.acquireUseRelease(
 +          admission.acquire(input.sessionID),
 +          () => Effect.uninterruptible(
            Effect.gen(function* () {
              yield* result.get(input.sessionID)
              const prompt = resolvePrompt(input.prompt)
-@@ -382,6 +386,8 @@ const layer = Layer.effect(
+@@ -382,7 +501,9 @@ const layer = Layer.effect(
              if (input.resume !== false) yield* execution.wake(admitted.sessionID)
              return admitted
            }),
+-        ),
 +          ),
 +          (lease) => lease.release,
-         ),
++        )),
        ),
        shell: Effect.fn("V2Session.shell")(function* () {
-@@ -479,6 +485,7 @@ export const node = makeGlobalNode({
+         return yield* new OperationUnavailableError({ operation: "shell" })
+@@ -433,6 +554,8 @@ const layer = Layer.effect(
+       revert: {
+         stage: Effect.fn("V2Session.revert.stage")(function* (input) {
+           const session = yield* result.get(input.sessionID)
++          const placement = yield* result.placement(input.sessionID)
++          if (placement && input.files) return yield* new PlacementRevertError({ sessionID: input.sessionID })
+           return yield* SessionRevert.stage({ session, messageID: input.messageID, files: input.files }).pipe(
+             Effect.provideService(Database.Service, database),
+             Effect.provideService(EventV2.Service, events),
+@@ -441,6 +564,8 @@ const layer = Layer.effect(
+         }),
+         clear: Effect.fn("V2Session.revert.clear")(function* (sessionID) {
+           const session = yield* result.get(sessionID)
++          const placement = yield* result.placement(sessionID)
++          if (placement) return yield* new PlacementRevertError({ sessionID })
+           yield* SessionRevert.clear(session).pipe(
+             Effect.provideService(EventV2.Service, events),
+             Effect.provide(locations.get(session.location)),
+@@ -479,6 +604,8 @@ export const node = makeGlobalNode({
      EventV2.node,
      ProjectV2.node,
      SessionExecution.node,
 +    SessionAdmission.node,
++    SessionPlacementGuard.node,
      SessionStore.node,
      LocationServiceMap.node,
      SessionProjector.node,
 diff --git c/packages/core/src/session/execution/local.ts i/packages/core/src/session/execution/local.ts
-index d874c40832a3571297e78e912c2ae137fb7acc12..a3172e1b92d36b8bf4b4a592601b6ac8ce667a3a 100644
+index d874c40832a3571297e78e912c2ae137fb7acc12..aa727ac7fe385e025abec49960eb11c17ade1704 100644
 --- c/packages/core/src/session/execution/local.ts
 +++ i/packages/core/src/session/execution/local.ts
-@@ -6,6 +6,7 @@ import { SessionRunner } from "../runner"
+@@ -6,6 +6,8 @@ import { SessionRunner } from "../runner"
  import { SessionSchema } from "../schema"
  import { SessionStore } from "../store"
  import { SessionExecution } from "../execution"
 +import { SessionAdmission } from "../admission"
++import { SessionPlacementGuard } from "../placement-guard"
  
  /** Current-process routing for implicit-local Locations. Future remote placement belongs here. */
  const layer = Layer.effect(
-@@ -13,19 +14,24 @@ const layer = Layer.effect(
+@@ -13,19 +15,25 @@ const layer = Layer.effect(
    Effect.gen(function* () {
      const store = yield* SessionStore.Service
      const locations = yield* LocationServiceMap.Service
 +    const admission = yield* SessionAdmission.Service
++    const placementGuard = yield* SessionPlacementGuard.Service
      const coordinator = yield* SessionRunCoordinator.make<SessionSchema.ID, SessionRunner.RunError>({
 -      drain: Effect.fnUntraced(function* (sessionID: SessionSchema.ID, force) {
 -        const session = yield* store.get(sessionID)
@@ -94,7 +278,7 @@ index d874c40832a3571297e78e912c2ae137fb7acc12..a3172e1b92d36b8bf4b4a592601b6ac8
 -          ),
 -        )
 -      }),
-+      drain: (sessionID: SessionSchema.ID, force) => Effect.acquireUseRelease(
++      drain: (sessionID: SessionSchema.ID, force) => placementGuard.withLock(sessionID, Effect.acquireUseRelease(
 +        admission.acquire(sessionID),
 +        () => Effect.gen(function* () {
 +          const session = yield* store.get(sessionID)
@@ -109,24 +293,32 @@ index d874c40832a3571297e78e912c2ae137fb7acc12..a3172e1b92d36b8bf4b4a592601b6ac8
 +          )
 +        }),
 +        (lease) => lease.release,
-+      ),
++      )),
      })
  
      return SessionExecution.Service.of({
-@@ -40,7 +46,7 @@ const layer = Layer.effect(
+@@ -40,7 +48,7 @@ const layer = Layer.effect(
  export const node = makeGlobalNode({
    service: SessionExecution.Service,
    layer,
 -  deps: [SessionStore.node, LocationServiceMap.node],
-+  deps: [SessionStore.node, LocationServiceMap.node, SessionAdmission.node],
++  deps: [SessionStore.node, LocationServiceMap.node, SessionAdmission.node, SessionPlacementGuard.node],
  })
  
  export * as SessionExecutionLocal from "./local"
 diff --git c/packages/core/src/session/message-updater.ts i/packages/core/src/session/message-updater.ts
-index 46118a89fe4bea5aa13ef585b154626cc069980f..e5d310e887518e3705b9162d971362a1a59ba4df 100644
+index 46118a89fe4bea5aa13ef585b154626cc069980f..9ef06c349d920114c0e12627e969bebf9dca4843 100644
 --- c/packages/core/src/session/message-updater.ts
 +++ i/packages/core/src/session/message-updater.ts
-@@ -331,9 +331,10 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
+@@ -123,6 +123,7 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
+         )
+       },
+       "session.next.moved": () => Effect.void,
++      "session.next.placement.changed": () => Effect.void,
+       "session.next.prompted": (event) => {
+         return adapter.appendMessage(
+           SessionMessage.User.make({
+@@ -331,9 +332,10 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
                SessionMessage.ToolStateError.make({
                  status: "error",
                  error: event.data.error,
@@ -139,6 +331,62 @@ index 46118a89fe4bea5aa13ef585b154626cc069980f..e5d310e887518e3705b9162d971362a1
                  result: event.data.result,
                }),
              )
+diff --git c/packages/core/src/session/projector.ts i/packages/core/src/session/projector.ts
+index 792067017d14739f3d16ff1611c8d03b4ef247d7..25f303e98b0929d7cbd0dac8ff45f90930261d75 100644
+--- c/packages/core/src/session/projector.ts
++++ i/packages/core/src/session/projector.ts
+@@ -11,8 +11,10 @@ import { WorkspaceTable } from "../control-plane/workspace.sql"
+ import { SessionMessage } from "./message"
+ import { SessionMessageUpdater } from "./message-updater"
+ import { SessionInput } from "./input"
++import { SessionContextEpoch } from "./context-epoch"
+ import { WorkspaceV2 } from "../workspace"
+-import { MessageTable, PartTable, SessionInputTable, SessionMessageTable, SessionTable } from "./sql"
++import { ProjectV2 } from "../project"
++import { MessageTable, PartTable, SessionInputTable, SessionMessageTable, SessionPlacementReceiptTable, SessionTable } from "./sql"
+ import type { DeepMutable } from "../schema"
+ 
+ type DatabaseService = Database.Interface["db"]
+@@ -254,6 +256,39 @@ const layer = Layer.effectDiscard(
+           .pipe(Effect.orDie)
+       }),
+     )
++    yield* events.project(SessionEvent.PlacementChanged, (event) =>
++      Effect.gen(function* () {
++        yield* db
++          .update(SessionTable)
++          .set({
++            project_id: ProjectV2.ID.make(event.data.projectID),
++            directory: event.data.location.directory,
++            path: event.data.subdirectory,
++            workspace_id: event.data.location.workspaceID ? WorkspaceV2.ID.make(event.data.location.workspaceID) : null,
++            placement_kind: event.data.selection,
++            placement_key: event.data.projectKey ?? null,
++            placement_revision: event.data.revision,
++            revert: null,
++            time_updated: DateTime.toEpochMillis(event.data.timestamp),
++          })
++          .where(eq(SessionTable.id, event.data.sessionID))
++          .run()
++          .pipe(Effect.orDie)
++        yield* db
++          .insert(SessionPlacementReceiptTable)
++          .values({
++            session_id: event.data.sessionID,
++            request_id: event.data.requestID,
++            selection: event.data.selection,
++            project_key: event.data.projectKey,
++            revision: event.data.revision,
++            time_created: DateTime.toEpochMillis(event.data.timestamp),
++          })
++          .run()
++          .pipe(Effect.orDie)
++        yield* SessionContextEpoch.reset(db, event.data.sessionID)
++      }),
++    )
+     yield* events.project(SessionV1.Event.Deleted, (event) =>
+       db.delete(SessionTable).where(eq(SessionTable.id, event.data.sessionID)).run().pipe(Effect.orDie),
+     )
 diff --git c/packages/core/src/session/runner/index.ts i/packages/core/src/session/runner/index.ts
 index 634075dd91b2d6d49ff947413cb9d6286abfc25f..21ee81d934b092a0c15cc4b58602889589ab0c02 100644
 --- c/packages/core/src/session/runner/index.ts
@@ -235,6 +483,135 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..71234fb4e6cd4c7ba672e6251a242763
              result: event.result,
              provider,
            })
+diff --git c/packages/core/src/session/sql.ts i/packages/core/src/session/sql.ts
+index 264a1d2cca0a351c158600c45cfe4ec475f224d8..9687806b8f83b4bfa2e745e3da9e22471ae00381 100644
+--- c/packages/core/src/session/sql.ts
++++ i/packages/core/src/session/sql.ts
+@@ -27,6 +27,9 @@ export const SessionTable = sqliteTable(
+       .$type<ProjectV2.ID>()
+       .notNull()
+       .references(() => ProjectTable.id, { onDelete: "cascade" }),
++    placement_kind: text().$type<"global" | "project">(),
++    placement_key: text(),
++    placement_revision: integer().notNull().default(0),
+     workspace_id: text().$type<WorkspaceV2.ID>(),
+     parent_id: text().$type<SessionSchema.ID>(),
+     slug: text().notNull(),
+@@ -65,6 +68,22 @@ export const SessionTable = sqliteTable(
+   ],
+ )
+ 
++export const SessionPlacementReceiptTable = sqliteTable(
++  "session_placement_receipt",
++  {
++    session_id: text()
++      .$type<SessionSchema.ID>()
++      .notNull()
++      .references(() => SessionTable.id, { onDelete: "cascade" }),
++    request_id: text().notNull(),
++    selection: text().$type<"global" | "project">().notNull(),
++    project_key: text(),
++    revision: integer().notNull(),
++    time_created: integer().notNull(),
++  },
++  (table) => [primaryKey({ columns: [table.session_id, table.request_id] })],
++)
++
+ export const MessageTable = sqliteTable(
+   "message",
+   {
+diff --git c/packages/core/test/session-projector.test.ts i/packages/core/test/session-projector.test.ts
+index 7ebcd97314e202cf0d341b7bc155aee372dd078b..dc1b7aeefce6113248490de1d446248d51cfc1e9 100644
+--- c/packages/core/test/session-projector.test.ts
++++ i/packages/core/test/session-projector.test.ts
+@@ -19,7 +19,7 @@ import { SessionMessageUpdater } from "@opencode-ai/core/session/message-updater
+ import { SessionProjector } from "@opencode-ai/core/session/projector"
+ import { SessionExecution } from "@opencode-ai/core/session/execution"
+ import { SessionInput } from "@opencode-ai/core/session/input"
+-import { SessionInputTable, SessionMessageTable, SessionTable } from "@opencode-ai/core/session/sql"
++import { SessionInputTable, SessionMessageTable, SessionPlacementReceiptTable, SessionTable } from "@opencode-ai/core/session/sql"
+ import { testEffect } from "./lib/effect"
+ import { Snapshot } from "@opencode-ai/core/snapshot"
+ import { Location } from "@opencode-ai/core/location"
+@@ -78,6 +78,78 @@ describe("SessionProjector", () => {
+     }),
+   )
+ 
++  it.effect("projects an explicit placement and its idempotency receipt atomically", () =>
++    Effect.gen(function* () {
++      const { db } = yield* Database.Service
++      const events = yield* EventV2.Service
++      yield* db
++        .insert(ProjectTable)
++        .values([
++          { id: Project.ID.global, worktree: AbsolutePath.make("/global"), sandboxes: [] },
++          { id: Project.ID.make("project-b"), worktree: AbsolutePath.make("/project-b"), sandboxes: [] },
++        ])
++        .run()
++      yield* db
++        .insert(SessionTable)
++        .values({ id: sessionID, project_id: Project.ID.global, slug: "test", directory: "/global", title: "test", version: "test" })
++        .run()
++      yield* events.publish(SessionEvent.PlacementChanged, {
++        sessionID,
++        requestID: "placement-request",
++        expectedRevision: 0,
++        revision: 1,
++        selection: "project",
++        projectKey: "project-key-b",
++        projectID: "project-b",
++        location: Location.Ref.make({ directory: AbsolutePath.make("/project-b") }),
++        timestamp: DateTime.makeUnsafe(1),
++      })
++      expect(
++        yield* db
++          .select({ projectID: SessionTable.project_id, directory: SessionTable.directory, key: SessionTable.placement_key, revision: SessionTable.placement_revision })
++          .from(SessionTable)
++          .get(),
++      ).toEqual({ projectID: Project.ID.make("project-b"), directory: "/project-b", key: "project-key-b", revision: 1 })
++      expect(yield* db.select().from(SessionPlacementReceiptTable).get()).toMatchObject({
++        session_id: sessionID,
++        request_id: "placement-request",
++        selection: "project",
++        revision: 1,
++      })
++    }),
++  )
++
++  it.effect("serializes placement revisions and returns the original receipt on retry", () =>
++    Effect.gen(function* () {
++      const { db } = yield* Database.Service
++      yield* db
++        .insert(ProjectTable)
++        .values({ id: Project.ID.global, worktree: AbsolutePath.make("/global"), sandboxes: [] })
++        .run()
++      yield* db
++        .insert(SessionTable)
++        .values({ id: sessionID, project_id: Project.ID.global, slug: "test", directory: "/global", title: "test", version: "test" })
++        .run()
++      const sessions = yield* SessionV2.Service
++      const input = {
++        sessionID,
++        requestID: "stable-request",
++        expectedRevision: 0,
++        target: {
++          selection: "project" as const,
++          projectKey: "project-key-b",
++          projectID: Project.ID.make("project-b"),
++          location: Location.Ref.make({ directory: AbsolutePath.make("/project-b") }),
++        },
++      }
++      expect((yield* sessions.transitionPlacement(input)).revision).toBe(1)
++      expect((yield* sessions.transitionPlacement(input)).revision).toBe(1)
++      expect(
++        yield* Effect.flip(sessions.transitionPlacement({ ...input, requestID: "stale-request", expectedRevision: 0 })),
++      ).toBeInstanceOf(SessionV2.PlacementConflictError)
++    }).pipe(Effect.provide(sessionsLayer)),
++  )
++
+   it.effect("projects staged, cleared, and committed reverts", () =>
+     Effect.gen(function* () {
+       const db = (yield* Database.Service).db
 diff --git c/packages/core/test/session-prompt.test.ts i/packages/core/test/session-prompt.test.ts
 index c6bc9430b3ac0467db3e00d437d2b321ad963e47..9105c0150c87d519fbef4a35743e7c049234abfd 100644
 --- c/packages/core/test/session-prompt.test.ts

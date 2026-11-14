@@ -84,6 +84,24 @@ export const Moved = Event.define({
 })
 export type Moved = typeof Moved.Type
 
+/** Durable, explicit Positronic placement. Unlike Moved this is an identity boundary. */
+export const PlacementChanged = Event.define({
+  type: "session.next.placement.changed",
+  ...options,
+  schema: {
+    ...Base,
+    requestID: Schema.String,
+    expectedRevision: NonNegativeInt,
+    revision: NonNegativeInt,
+    selection: Schema.Literals(["global", "project"]),
+    projectKey: Schema.String.pipe(optional),
+    projectID: Schema.String,
+    location: Location.Ref,
+    subdirectory: RelativePath.pipe(optional),
+  },
+})
+export type PlacementChanged = typeof PlacementChanged.Type
+
 export const Prompted = Event.define({
   type: "session.next.prompted",
   ...options,
@@ -452,6 +470,7 @@ export const DurableDefinitions = Event.inventory(
   AgentSwitched,
   ModelSwitched,
   Moved,
+  PlacementChanged,
   Prompted,
   PromptAdmitted,
   ContextUpdated,
@@ -483,6 +502,7 @@ export const Definitions = Event.inventory(
   AgentSwitched,
   ModelSwitched,
   Moved,
+  PlacementChanged,
   Prompted,
   PromptAdmitted,
   ContextUpdated,

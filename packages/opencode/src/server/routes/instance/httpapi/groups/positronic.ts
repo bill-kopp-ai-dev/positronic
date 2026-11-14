@@ -30,6 +30,8 @@ export const PositronicPaths = {
   projectCapabilities: "/experimental/positronic/projects/:keyOrName/capabilities",
   projectFile: "/experimental/positronic/projects/:keyOrName/file",
   projectMetadata: "/experimental/positronic/projects/:keyOrName/metadata",
+  sessionProject: "/experimental/positronic/sessions/:sessionID/project",
+  sessionProjectRequest: "/experimental/positronic/sessions/:sessionID/project/requests/:requestID",
   context: "/experimental/positronic/context",
   identity: "/experimental/positronic/agent/identity",
   journal: "/experimental/positronic/journal/:keyOrName",
@@ -808,6 +810,46 @@ const SessionIDPath = Schema.Struct({
   sessionID: Schema.String,
 })
 
+const SessionProjectRequestPath = Schema.Struct({
+  sessionID: Schema.String,
+  requestID: Schema.String,
+})
+
+const SessionProjectSelection = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("global") }),
+  Schema.Struct({ kind: Schema.Literal("project"), keyOrName: Schema.String }),
+]).annotate({ identifier: "PositronicSessionProjectSelection" })
+
+const SessionProjectTransitionRequest = Schema.Struct({
+  requestID: Schema.String,
+  expectedRevision: Schema.Number,
+  selection: SessionProjectSelection,
+}).annotate({ identifier: "PositronicSessionProjectTransitionRequest" })
+
+const SessionProjectState = Schema.Struct({
+  selection: Schema.Literals(["global", "project"]),
+  projectKey: Schema.optional(Schema.String),
+  revision: Schema.Number,
+  projectID: Schema.String,
+  directory: Schema.String,
+  subpath: Schema.optional(Schema.String),
+  availability: Schema.Literals(["available", "unavailable"]),
+}).annotate({ identifier: "PositronicSessionProjectState" })
+
+const SessionProjectResult = Schema.Struct({
+  receipt: Schema.Struct({ requestID: Schema.String, revision: Schema.Number }),
+  state: SessionProjectState,
+  journal: Schema.Struct({ status: Schema.Literal("not-requested") }),
+}).annotate({ identifier: "PositronicSessionProjectResult" })
+
+const SessionProjectErrors = [
+  HttpApiError.BadRequest,
+  HttpApiError.Forbidden,
+  HttpApiError.NotFound,
+  HttpApiError.Conflict,
+  HttpApiError.InternalServerError,
+] as const
+
 const HeartbeatRoutingQuery = Schema.Struct(WorkspaceRoutingQueryFields)
 const HeartbeatHistoryQuery = Schema.Struct({
   ...WorkspaceRoutingQueryFields,
@@ -893,6 +935,31 @@ export const PositronicApi = HttpApi.make("positronic")
             description: "Return the currently active Positronic project, if one is selected.",
           }),
         ),
+        HttpApiEndpoint.get("getSessionProject", PositronicPaths.sessionProject, {
+          params: SessionIDPath,
+          success: described(SessionProjectState, "Effective session project placement"),
+          error: SessionProjectErrors,
+        }).annotateMerge(OpenApi.annotations({
+          identifier: "experimental.positronic.session.project.get",
+          summary: "Get the durable project placement for one session",
+        })),
+        HttpApiEndpoint.post("transitionSessionProject", PositronicPaths.sessionProject, {
+          params: SessionIDPath,
+          payload: SessionProjectTransitionRequest,
+          success: described(SessionProjectResult, "Committed session project placement"),
+          error: SessionProjectErrors,
+        }).annotateMerge(OpenApi.annotations({
+          identifier: "experimental.positronic.session.project.transition",
+          summary: "Select or explicitly close a session project",
+        })),
+        HttpApiEndpoint.get("getSessionProjectRequest", PositronicPaths.sessionProjectRequest, {
+          params: SessionProjectRequestPath,
+          success: described(SessionProjectResult, "Session project transition receipt"),
+          error: SessionProjectErrors,
+        }).annotateMerge(OpenApi.annotations({
+          identifier: "experimental.positronic.session.project.receipt",
+          summary: "Read a session project transition receipt",
+        })),
         HttpApiEndpoint.post("openProject", PositronicPaths.openProject, {
           params: ProjectKeyOrNamePath,
           success: described(ProjectSummarySchema, "Opened Positronic project"),

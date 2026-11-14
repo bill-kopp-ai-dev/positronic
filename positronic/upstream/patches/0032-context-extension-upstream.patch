@@ -20,6 +20,50 @@ index 2b465e5852fdb7dbaf013fc419e96a2c4ac43655..027a6247851e0abcf56e0fd20f425d7a
      "npm-package-arg": "13.0.2",
      "semver": "^7.6.3",
      "turndown": "7.2.0",
+diff --git c/packages/core/src/database/migration.gen.ts i/packages/core/src/database/migration.gen.ts
+index e6ea4eaa1477e80397c8cc5c6808f2ac1214891a..3da24f184e14a5e47627f41d058dd91976eee12b 100644
+--- c/packages/core/src/database/migration.gen.ts
++++ i/packages/core/src/database/migration.gen.ts
+@@ -40,5 +40,6 @@ export const migrations = (
+     import("./migration/20260622142730_simplify_session_context_epoch"),
+     import("./migration/20260622170816_reset_v2_session_state"),
+     import("./migration/20260622202450_simplify_session_input"),
++    import("./migration/20261114000000_session_placement"),
+   ])
+ ).map((module) => module.default) satisfies DatabaseMigration.Migration[]
+diff --git c/packages/core/src/database/schema.gen.ts i/packages/core/src/database/schema.gen.ts
+index ed60fde6c55fe4df217bba241ed9e8fa1ba323d5..53cf6d57c8d3f5b45f9a9a1d9c6b644b4160eaab 100644
+--- c/packages/core/src/database/schema.gen.ts
++++ i/packages/core/src/database/schema.gen.ts
+@@ -182,6 +182,9 @@ export default {
+         CREATE TABLE \`session\` (
+           \`id\` text PRIMARY KEY,
+           \`project_id\` text NOT NULL,
++          \`placement_kind\` text,
++          \`placement_key\` text,
++          \`placement_revision\` integer DEFAULT 0 NOT NULL,
+           \`workspace_id\` text,
+           \`parent_id\` text,
+           \`slug\` text NOT NULL,
+@@ -212,6 +215,18 @@ export default {
+           CONSTRAINT \`fk_session_project_id_project_id_fk\` FOREIGN KEY (\`project_id\`) REFERENCES \`project\`(\`id\`) ON DELETE CASCADE
+         );
+       `)
++      yield* tx.run(`
++        CREATE TABLE \`session_placement_receipt\` (
++          \`session_id\` text NOT NULL,
++          \`request_id\` text NOT NULL,
++          \`selection\` text NOT NULL,
++          \`project_key\` text,
++          \`revision\` integer NOT NULL,
++          \`time_created\` integer NOT NULL,
++          CONSTRAINT \`session_placement_receipt_pk\` PRIMARY KEY(\`session_id\`, \`request_id\`),
++          CONSTRAINT \`fk_session_placement_receipt_session_id_session_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session\`(\`id\`) ON DELETE CASCADE
++        );
++      `)
+       yield* tx.run(`
+         CREATE TABLE \`todo\` (
+           \`session_id\` text NOT NULL,
 diff --git c/packages/core/src/location-services.ts i/packages/core/src/location-services.ts
 index 7da67673c31982abafc856f34fb52a2c82891525..f744879a1776bd2ad999d926d54b439546a22681 100644
 --- c/packages/core/src/location-services.ts

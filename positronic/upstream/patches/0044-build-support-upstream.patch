@@ -2093,7 +2093,7 @@ index a3f9544410da3e258778f7968641ed0bbbd6d442..7f2cdbce86956eedfa6e29440555a8fb
 +  "version": "0.1.0"
  }
 diff --git c/packages/client/src/generated/types.ts i/packages/client/src/generated/types.ts
-index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..2d926b18726b70e8a5e41a88413b8d218ffdfc07 100644
+index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..73901d338b894d3c3647e706cdab0943c2d9a6f4 100644
 --- c/packages/client/src/generated/types.ts
 +++ i/packages/client/src/generated/types.ts
 @@ -643,6 +643,7 @@ export type SessionsContextOutput = {
@@ -2104,7 +2104,33 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..2d926b18726b70e8a5e41a88413b8d21
                      readonly result?: JsonValue
                    }
                readonly time: {
-@@ -1008,6 +1009,12 @@ export type SessionsHistoryOutput = {
+@@ -723,6 +724,25 @@ export type SessionsHistoryOutput = {
+           readonly subdirectory?: string
+         }
+       }
++    | {
++        readonly id: string
++        readonly metadata?: { readonly [x: string]: JsonValue }
++        readonly type: "session.next.placement.changed"
++        readonly durable?: { readonly aggregateID: string; readonly seq: number; readonly version: number }
++        readonly location?: { readonly directory: string; readonly workspaceID?: string }
++        readonly data: {
++          readonly timestamp: number
++          readonly sessionID: string
++          readonly requestID: string
++          readonly expectedRevision: number
++          readonly revision: number
++          readonly selection: "global" | "project"
++          readonly projectKey?: string
++          readonly projectID: string
++          readonly location: { readonly directory: string; readonly workspaceID?: string }
++          readonly subdirectory?: string
++        }
++      }
+     | {
+         readonly id: string
+         readonly metadata?: { readonly [x: string]: JsonValue }
+@@ -1008,6 +1028,12 @@ export type SessionsHistoryOutput = {
            readonly assistantMessageID: string
            readonly callID: string
            readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2117,7 +2143,33 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..2d926b18726b70e8a5e41a88413b8d21
            readonly result?: JsonValue
            readonly provider: {
              readonly executed: boolean
-@@ -1466,6 +1473,12 @@ export type SessionsEventsOutput =
+@@ -1181,6 +1207,25 @@ export type SessionsEventsOutput =
+         readonly subdirectory?: string
+       }
+     }
++  | {
++      readonly id: string
++      readonly metadata?: { readonly [x: string]: unknown }
++      readonly type: "session.next.placement.changed"
++      readonly durable?: { readonly aggregateID: string; readonly seq: number; readonly version: number }
++      readonly location?: { readonly directory: string; readonly workspaceID?: string }
++      readonly data: {
++        readonly timestamp: number
++        readonly sessionID: string
++        readonly requestID: string
++        readonly expectedRevision: number
++        readonly revision: number
++        readonly selection: "global" | "project"
++        readonly projectKey?: string
++        readonly projectID: string
++        readonly location: { readonly directory: string; readonly workspaceID?: string }
++        readonly subdirectory?: string
++      }
++    }
+   | {
+       readonly id: string
+       readonly metadata?: { readonly [x: string]: unknown }
+@@ -1466,6 +1511,12 @@ export type SessionsEventsOutput =
          readonly assistantMessageID: string
          readonly callID: string
          readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2130,7 +2182,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..2d926b18726b70e8a5e41a88413b8d21
          readonly result?: unknown
          readonly provider: {
            readonly executed: boolean
-@@ -1721,6 +1734,7 @@ export type SessionsMessageOutput = {
+@@ -1721,6 +1772,7 @@ export type SessionsMessageOutput = {
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
                      readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2138,7 +2190,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..2d926b18726b70e8a5e41a88413b8d21
                      readonly result?: JsonValue
                    }
                readonly time: {
-@@ -1893,6 +1907,7 @@ export type MessagesListOutput = {
+@@ -1893,6 +1945,7 @@ export type MessagesListOutput = {
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
                      readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2533,10 +2585,35 @@ index 675f09969c6008c339b99a97b1debd2d7f9a461e..ea2737b002edd356886bdccac03ee97e
 +  "version": "0.0.0-positronic.f38"
  }
 diff --git c/packages/schema/src/session-event.ts i/packages/schema/src/session-event.ts
-index 3a559c3e38a401218ac36e3f79051172df4dbe3d..f4576c4c2127f9ac4150d5c5e7c2b81c73ea0ef7 100644
+index 3a559c3e38a401218ac36e3f79051172df4dbe3d..d863fd7605788117d3cf332d58c9ff0c807d626c 100644
 --- c/packages/schema/src/session-event.ts
 +++ i/packages/schema/src/session-event.ts
-@@ -362,6 +362,9 @@ export namespace Tool {
+@@ -84,6 +84,24 @@ export const Moved = Event.define({
+ })
+ export type Moved = typeof Moved.Type
+ 
++/** Durable, explicit Positronic placement. Unlike Moved this is an identity boundary. */
++export const PlacementChanged = Event.define({
++  type: "session.next.placement.changed",
++  ...options,
++  schema: {
++    ...Base,
++    requestID: Schema.String,
++    expectedRevision: NonNegativeInt,
++    revision: NonNegativeInt,
++    selection: Schema.Literals(["global", "project"]),
++    projectKey: Schema.String.pipe(optional),
++    projectID: Schema.String,
++    location: Location.Ref,
++    subdirectory: RelativePath.pipe(optional),
++  },
++})
++export type PlacementChanged = typeof PlacementChanged.Type
++
+ export const Prompted = Event.define({
+   type: "session.next.prompted",
+   ...options,
+@@ -362,6 +380,9 @@ export namespace Tool {
      schema: {
        ...ToolBase,
        error: UnknownError,
@@ -2546,6 +2623,22 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..f4576c4c2127f9ac4150d5c5e7c2b81c
        result: Schema.Unknown.pipe(optional),
        provider: Schema.Struct({
          executed: Schema.Boolean,
+@@ -449,6 +470,7 @@ export const DurableDefinitions = Event.inventory(
+   AgentSwitched,
+   ModelSwitched,
+   Moved,
++  PlacementChanged,
+   Prompted,
+   PromptAdmitted,
+   ContextUpdated,
+@@ -480,6 +502,7 @@ export const Definitions = Event.inventory(
+   AgentSwitched,
+   ModelSwitched,
+   Moved,
++  PlacementChanged,
+   Prompted,
+   PromptAdmitted,
+   ContextUpdated,
 diff --git c/packages/schema/src/session-message.ts i/packages/schema/src/session-message.ts
 index 58ff532063a0232f91d278ec0e8773ee906c7460..8f7505dbd191f8173083ce80d1c152164f14278b 100644
 --- c/packages/schema/src/session-message.ts

@@ -1,3 +1,34 @@
+diff --git c/packages/core/src/database/migration/20261114000000_session_placement.ts i/packages/core/src/database/migration/20261114000000_session_placement.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..963127ce1bd9903fe35431a93a010d4930b80744
+--- /dev/null
++++ i/packages/core/src/database/migration/20261114000000_session_placement.ts
+@@ -0,0 +1,25 @@
++import { Effect } from "effect"
++import type { DatabaseMigration } from "../migration"
++
++export default {
++  id: "20261114000000_session_placement",
++  up(tx) {
++    return Effect.gen(function* () {
++      yield* tx.run("ALTER TABLE `session` ADD `placement_kind` text;")
++      yield* tx.run("ALTER TABLE `session` ADD `placement_key` text;")
++      yield* tx.run("ALTER TABLE `session` ADD `placement_revision` integer NOT NULL DEFAULT 0;")
++      yield* tx.run(`
++        CREATE TABLE \`session_placement_receipt\` (
++          \`session_id\` text NOT NULL,
++          \`request_id\` text NOT NULL,
++          \`selection\` text NOT NULL,
++          \`project_key\` text,
++          \`revision\` integer NOT NULL,
++          \`time_created\` integer NOT NULL,
++          CONSTRAINT \`session_placement_receipt_pk\` PRIMARY KEY(\`session_id\`, \`request_id\`),
++          CONSTRAINT \`fk_session_placement_receipt_session_id_session_id_fk\` FOREIGN KEY (\`session_id\`) REFERENCES \`session\`(\`id\`) ON DELETE CASCADE
++        );
++      `)
++    })
++  },
++} satisfies DatabaseMigration.Migration
 diff --git c/packages/core/src/session/admission.ts i/packages/core/src/session/admission.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..0d1d5f822dbbb4e7ea668a6f4e03e0f534b9306d
@@ -42,6 +73,34 @@ index 0000000000000000000000000000000000000000..0d1d5f822dbbb4e7ea668a6f4e03e0f5
 +)
 +
 +export const node = makeGlobalNode({ service: Service, layer: noopLayer, deps: [] })
+diff --git c/packages/core/src/session/placement-guard.ts i/packages/core/src/session/placement-guard.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..67910e14f411a418954778982e401b0e62bcbe60
+--- /dev/null
++++ i/packages/core/src/session/placement-guard.ts
+@@ -0,0 +1,22 @@
++export * as SessionPlacementGuard from "./placement-guard"
++
++import { Context, Effect, Layer } from "effect"
++import { makeGlobalNode } from "../effect/app-node"
++import { KeyedMutex } from "../effect/keyed-mutex"
++import { SessionSchema } from "./schema"
++
++export interface Interface {
++  readonly withLock: <A, E, R>(
++    sessionID: SessionSchema.ID,
++    effect: Effect.Effect<A, E, R>,
++  ) => Effect.Effect<A, E, R>
++}
++
++export class Service extends Context.Service<Service, Interface>()("@opencode/v2/SessionPlacementGuard") {}
++
++const layer = Layer.sync(Service, () => {
++  const mutex = KeyedMutex.makeUnsafe<SessionSchema.ID>()
++  return Service.of({ withLock: (sessionID, effect) => mutex.withLock(sessionID)(effect) })
++})
++
++export const node = makeGlobalNode({ service: Service, layer, deps: [] })
 diff --git c/packages/core/test/session-execution-admission.test.ts i/packages/core/test/session-execution-admission.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f91532aa6f81fc3650c0f8092aa251570f605ff2

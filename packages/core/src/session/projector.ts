@@ -11,8 +11,10 @@ import { WorkspaceTable } from "../control-plane/workspace.sql"
 import { SessionMessage } from "./message"
 import { SessionMessageUpdater } from "./message-updater"
 import { SessionInput } from "./input"
+import { SessionContextEpoch } from "./context-epoch"
 import { WorkspaceV2 } from "../workspace"
-import { MessageTable, PartTable, SessionInputTable, SessionMessageTable, SessionTable } from "./sql"
+import { ProjectV2 } from "../project"
+import { MessageTable, PartTable, SessionInputTable, SessionMessageTable, SessionPlacementReceiptTable, SessionTable } from "./sql"
 import type { DeepMutable } from "../schema"
 
 type DatabaseService = Database.Interface["db"]
@@ -252,6 +254,39 @@ const layer = Layer.effectDiscard(
           .where(eq(SessionTable.id, event.data.sessionID))
           .run()
           .pipe(Effect.orDie)
+      }),
+    )
+    yield* events.project(SessionEvent.PlacementChanged, (event) =>
+      Effect.gen(function* () {
+        yield* db
+          .update(SessionTable)
+          .set({
+            project_id: ProjectV2.ID.make(event.data.projectID),
+            directory: event.data.location.directory,
+            path: event.data.subdirectory,
+            workspace_id: event.data.location.workspaceID ? WorkspaceV2.ID.make(event.data.location.workspaceID) : null,
+            placement_kind: event.data.selection,
+            placement_key: event.data.projectKey ?? null,
+            placement_revision: event.data.revision,
+            revert: null,
+            time_updated: DateTime.toEpochMillis(event.data.timestamp),
+          })
+          .where(eq(SessionTable.id, event.data.sessionID))
+          .run()
+          .pipe(Effect.orDie)
+        yield* db
+          .insert(SessionPlacementReceiptTable)
+          .values({
+            session_id: event.data.sessionID,
+            request_id: event.data.requestID,
+            selection: event.data.selection,
+            project_key: event.data.projectKey,
+            revision: event.data.revision,
+            time_created: DateTime.toEpochMillis(event.data.timestamp),
+          })
+          .run()
+          .pipe(Effect.orDie)
+        yield* SessionContextEpoch.reset(db, event.data.sessionID)
       }),
     )
     yield* events.project(SessionV1.Event.Deleted, (event) =>

@@ -27,6 +27,9 @@ export const SessionTable = sqliteTable(
       .$type<ProjectV2.ID>()
       .notNull()
       .references(() => ProjectTable.id, { onDelete: "cascade" }),
+    placement_kind: text().$type<"global" | "project">(),
+    placement_key: text(),
+    placement_revision: integer().notNull().default(0),
     workspace_id: text().$type<WorkspaceV2.ID>(),
     parent_id: text().$type<SessionSchema.ID>(),
     slug: text().notNull(),
@@ -63,6 +66,22 @@ export const SessionTable = sqliteTable(
     index("session_workspace_idx").on(table.workspace_id),
     index("session_parent_idx").on(table.parent_id),
   ],
+)
+
+export const SessionPlacementReceiptTable = sqliteTable(
+  "session_placement_receipt",
+  {
+    session_id: text()
+      .$type<SessionSchema.ID>()
+      .notNull()
+      .references(() => SessionTable.id, { onDelete: "cascade" }),
+    request_id: text().notNull(),
+    selection: text().$type<"global" | "project">().notNull(),
+    project_key: text(),
+    revision: integer().notNull(),
+    time_created: integer().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.session_id, table.request_id] })],
 )
 
 export const MessageTable = sqliteTable(

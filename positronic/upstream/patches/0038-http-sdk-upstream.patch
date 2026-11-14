@@ -12671,7 +12671,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
    body?: never
    path?: never
 diff --git c/packages/server/src/handlers/session.ts i/packages/server/src/handlers/session.ts
-index 5b7d354b04fc32567e41582e6a8e74537be6e57d..98d05c95d2a57a3311c515677d9e068d1cf17368 100644
+index 5b7d354b04fc32567e41582e6a8e74537be6e57d..3e4f49895c7e38ef12f604d14008e39217c75fde 100644
 --- c/packages/server/src/handlers/session.ts
 +++ i/packages/server/src/handlers/session.ts
 @@ -165,6 +165,9 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
@@ -12684,3 +12684,25 @@ index 5b7d354b04fc32567e41582e6a8e74537be6e57d..98d05c95d2a57a3311c515677d9e068d
                ),
            }
          }),
+@@ -239,6 +242,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+                     message: `Message not found: ${error.messageID}`,
+                   }),
+               ),
++              Effect.catchTag(
++                "Session.PlacementRevertError",
++                (error) => new UnknownError({ message: "Cannot restore files across a session placement transition", ref: error.sessionID }),
++              ),
+               Effect.catchTag("Snapshot.Error", (error) => {
+                 const ref = `err_${crypto.randomUUID().slice(0, 8)}`
+                 return Effect.logError("failed to stage session revert", { cause: error }).pipe(
+@@ -268,6 +275,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+                   message: `Session not found: ${error.sessionID}`,
+                 }),
+             ),
++            Effect.catchTag(
++              "Session.PlacementRevertError",
++              (error) => new UnknownError({ message: "Cannot clear a revert across a session placement transition", ref: error.sessionID }),
++            ),
+             Effect.catchTag("Snapshot.Error", (error) => {
+               const ref = `err_${crypto.randomUUID().slice(0, 8)}`
+               return Effect.logError("failed to clear session revert", { cause: error }).pipe(

@@ -3,7 +3,7 @@ export * from "./session/schema"
 
 import { DateTime, Effect, Layer, Schema, Context, Stream } from "effect"
 import { ListAnchor } from "@opencode-ai/schema/session"
-import { and, asc, desc, eq, gt, like, lt, or, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, gt, isNull, like, lt, or, type SQL } from "drizzle-orm"
 import { ProjectV2 } from "./project"
 import { WorkspaceV2 } from "./workspace"
 import { ModelV2 } from "./model"
@@ -14,7 +14,7 @@ import { PromptInput } from "@opencode-ai/schema/prompt-input"
 import { EventV2 } from "./event"
 import { Database } from "./database/database"
 import { SessionProjector } from "./session/projector"
-import { SessionMessageTable, SessionTable } from "./session/sql"
+import { SessionInputTable, SessionMessageTable, SessionPlacementReceiptTable, SessionTable } from "./session/sql"
 import { SessionSchema } from "./session/schema"
 import { AbsolutePath, PositiveInt, RelativePath } from "./schema"
 import { AgentV2 } from "./agent"
@@ -33,6 +33,7 @@ import { MessageDecodeError } from "./session/error"
 import { SessionEvent } from "./session/event"
 import { SessionInput } from "./session/input"
 import { SessionAdmission } from "./session/admission"
+import { SessionPlacementGuard } from "./session/placement-guard"
 import { Snapshot } from "./snapshot"
 import { SessionRevert } from "./session/revert"
 import { Revert } from "@opencode-ai/schema/revert"
@@ -106,6 +107,26 @@ export class PromptConflictError extends Schema.TaggedErrorClass<PromptConflictE
   sessionID: SessionSchema.ID,
   messageID: SessionMessage.ID,
 }) {}
+export class PlacementBusyError extends Schema.TaggedErrorClass<PlacementBusyError>()("Session.PlacementBusyError", {
+  sessionID: SessionSchema.ID,
+}) {}
+export class PlacementConflictError extends Schema.TaggedErrorClass<PlacementConflictError>()("Session.PlacementConflictError", {
+  sessionID: SessionSchema.ID,
+  requestID: Schema.String,
+}) {}
+export class PlacementRevertError extends Schema.TaggedErrorClass<PlacementRevertError>()("Session.PlacementRevertError", {
+  sessionID: SessionSchema.ID,
+}) {}
+
+export type PlacementState = {
+  readonly selection: "global" | "project"
+  readonly projectKey?: string
+  readonly revision: number
+  readonly projectID: ProjectV2.ID
+  readonly location: Location.Ref
+  readonly subpath?: RelativePath
+}
+type PlacementTarget = Omit<PlacementState, "revision">
 export const MessageNotFoundError = SessionRevert.MessageNotFoundError
 export type MessageNotFoundError = SessionRevert.MessageNotFoundError
 
@@ -131,6 +152,17 @@ export interface Interface {
   readonly context: (
     sessionID: SessionSchema.ID,
   ) => Effect.Effect<SessionMessage.Message[], NotFoundError | MessageDecodeError>
+  readonly placement: (sessionID: SessionSchema.ID) => Effect.Effect<PlacementState | undefined, NotFoundError>
+  readonly placementReceipt: (input: {
+    sessionID: SessionSchema.ID
+    requestID: string
+  }) => Effect.Effect<{ readonly requestID: string; readonly revision: number; readonly state: PlacementState } | undefined, NotFoundError>
+  readonly transitionPlacement: (input: {
+    sessionID: SessionSchema.ID
+    requestID: string
+    expectedRevision: number
+    target: PlacementTarget
+  }) => Effect.Effect<PlacementState, NotFoundError | PlacementBusyError | PlacementConflictError>
   readonly events: (input: {
     sessionID: SessionSchema.ID
     after?: number
@@ -174,8 +206,8 @@ export interface Interface {
       sessionID: SessionSchema.ID
       messageID: SessionMessage.ID
       files?: boolean
-    }) => Effect.Effect<Revert.State, NotFoundError | MessageNotFoundError | Snapshot.Error>
-    readonly clear: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError | Snapshot.Error>
+    }) => Effect.Effect<Revert.State, NotFoundError | MessageNotFoundError | Snapshot.Error | PlacementRevertError>
+    readonly clear: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError | Snapshot.Error | PlacementRevertError>
     readonly commit: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
   }
 }
@@ -191,6 +223,7 @@ const layer = Layer.effect(
     const projects = yield* ProjectV2.Service
     const execution = yield* SessionExecution.Service
     const admission = yield* SessionAdmission.Service
+    const placementGuard = yield* SessionPlacementGuard.Service
     const store = yield* SessionStore.Service
     const locations = yield* LocationServiceMap.Service
     const decodeMessage = Schema.decodeUnknownEffect(SessionMessage.Message)
@@ -345,6 +378,88 @@ const layer = Layer.effect(
         yield* result.get(sessionID)
         return yield* store.context(sessionID)
       }),
+      placement: Effect.fn("V2Session.placement")(function* (sessionID) {
+        const session = yield* result.get(sessionID)
+        const row = yield* db
+          .select({ kind: SessionTable.placement_kind, key: SessionTable.placement_key, revision: SessionTable.placement_revision })
+          .from(SessionTable)
+          .where(eq(SessionTable.id, sessionID))
+          .get()
+          .pipe(Effect.orDie)
+        if (!row?.kind) return undefined
+        return {
+          selection: row.kind,
+          ...(row.key ? { projectKey: row.key } : {}),
+          revision: row.revision,
+          projectID: session.projectID,
+          location: session.location,
+          ...(session.subpath ? { subpath: session.subpath } : {}),
+        }
+      }),
+      placementReceipt: Effect.fn("V2Session.placementReceipt")(function* (input) {
+        yield* result.get(input.sessionID)
+        const receipt = yield* db
+          .select()
+          .from(SessionPlacementReceiptTable)
+          .where(and(eq(SessionPlacementReceiptTable.session_id, input.sessionID), eq(SessionPlacementReceiptTable.request_id, input.requestID)))
+          .get()
+          .pipe(Effect.orDie)
+        if (!receipt) return undefined
+        const state = yield* result.placement(input.sessionID)
+        if (!state || state.revision !== receipt.revision) return undefined
+        return { requestID: receipt.request_id, revision: receipt.revision, state }
+      }),
+      transitionPlacement: Effect.fn("V2Session.transitionPlacement")(function* (input) {
+        if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0)
+          return yield* new PlacementConflictError({ sessionID: input.sessionID, requestID: input.requestID })
+        return yield* placementGuard.withLock(input.sessionID, Effect.gen(function* () {
+          yield* result.get(input.sessionID)
+          const receipt = yield* db
+            .select()
+            .from(SessionPlacementReceiptTable)
+            .where(and(eq(SessionPlacementReceiptTable.session_id, input.sessionID), eq(SessionPlacementReceiptTable.request_id, input.requestID)))
+            .get()
+            .pipe(Effect.orDie)
+          if (receipt) {
+            if (receipt.selection !== input.target.selection || (receipt.project_key ?? undefined) !== input.target.projectKey)
+              return yield* new PlacementConflictError({ sessionID: input.sessionID, requestID: input.requestID })
+            const state = yield* result.placement(input.sessionID)
+            if (!state) return yield* new PlacementConflictError({ sessionID: input.sessionID, requestID: input.requestID })
+            return state
+          }
+          const current = yield* result.placement(input.sessionID)
+          if (input.expectedRevision !== (current?.revision ?? 0))
+            return yield* new PlacementConflictError({ sessionID: input.sessionID, requestID: input.requestID })
+          if ((yield* execution.active).has(input.sessionID)) return yield* new PlacementBusyError({ sessionID: input.sessionID })
+          const pending = yield* db
+            .select({ id: SessionInputTable.id })
+            .from(SessionInputTable)
+            .where(and(eq(SessionInputTable.session_id, input.sessionID), isNull(SessionInputTable.promoted_seq)))
+            .get()
+            .pipe(Effect.orDie)
+          if (pending) return yield* new PlacementBusyError({ sessionID: input.sessionID })
+          yield* db
+            .insert(ProjectTable)
+            .values({ id: input.target.projectID, worktree: input.target.location.directory, sandboxes: [] })
+            .onConflictDoNothing()
+            .run()
+            .pipe(Effect.orDie)
+          const revision = input.expectedRevision + 1
+          yield* events.publish(SessionEvent.PlacementChanged, {
+            sessionID: input.sessionID,
+            requestID: input.requestID,
+            expectedRevision: input.expectedRevision,
+            revision,
+            selection: input.target.selection,
+            projectKey: input.target.projectKey,
+            projectID: input.target.projectID,
+            location: input.target.location,
+            subdirectory: input.target.subpath,
+            timestamp: yield* DateTime.now,
+          })
+          return { ...input.target, revision }
+        }))
+      }),
       events: (input) =>
         Stream.unwrap(
           result
@@ -360,7 +475,7 @@ const layer = Layer.effect(
         })
       }),
       prompt: Effect.fn("V2Session.prompt")((input) =>
-        Effect.acquireUseRelease(
+        placementGuard.withLock(input.sessionID, Effect.acquireUseRelease(
           admission.acquire(input.sessionID),
           () => Effect.uninterruptible(
           Effect.gen(function* () {
@@ -388,7 +503,7 @@ const layer = Layer.effect(
           }),
           ),
           (lease) => lease.release,
-        ),
+        )),
       ),
       shell: Effect.fn("V2Session.shell")(function* () {
         return yield* new OperationUnavailableError({ operation: "shell" })
@@ -439,6 +554,8 @@ const layer = Layer.effect(
       revert: {
         stage: Effect.fn("V2Session.revert.stage")(function* (input) {
           const session = yield* result.get(input.sessionID)
+          const placement = yield* result.placement(input.sessionID)
+          if (placement && input.files) return yield* new PlacementRevertError({ sessionID: input.sessionID })
           return yield* SessionRevert.stage({ session, messageID: input.messageID, files: input.files }).pipe(
             Effect.provideService(Database.Service, database),
             Effect.provideService(EventV2.Service, events),
@@ -447,6 +564,8 @@ const layer = Layer.effect(
         }),
         clear: Effect.fn("V2Session.revert.clear")(function* (sessionID) {
           const session = yield* result.get(sessionID)
+          const placement = yield* result.placement(sessionID)
+          if (placement) return yield* new PlacementRevertError({ sessionID })
           yield* SessionRevert.clear(session).pipe(
             Effect.provideService(EventV2.Service, events),
             Effect.provide(locations.get(session.location)),
@@ -486,6 +605,7 @@ export const node = makeGlobalNode({
     ProjectV2.node,
     SessionExecution.node,
     SessionAdmission.node,
+    SessionPlacementGuard.node,
     SessionStore.node,
     LocationServiceMap.node,
     SessionProjector.node,
