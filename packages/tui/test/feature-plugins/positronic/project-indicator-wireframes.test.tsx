@@ -359,6 +359,7 @@ test("Navigator in a session fails closed without changing global project state"
   await settle(app)
   expect(calls.filter((call) => call.path.includes("/sessions/"))).toEqual([
     { path: "/experimental/positronic/sessions/ses_alpha/project", method: "GET" },
+    { path: "/experimental/positronic/sessions/ses_alpha/project", method: "GET" },
   ])
   expect(calls.filter((call) => call.method !== "GET")).toEqual([])
 })
@@ -396,6 +397,6 @@ test("Navigator uses its internal placement capability instead of plugin request
   await settle(app)
   app.mockInput.pressEnter()
   await settle(app)
-  expect(operations).toEqual(["GET", "POST"])
+  expect(operations).toEqual(["GET", "GET", "POST"])
   expect(requests.filter((path) => path.includes("/sessions/"))).toEqual([])
 })

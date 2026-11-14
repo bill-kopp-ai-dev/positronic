@@ -182,3 +182,117 @@ test("Home to Chat uses the internal session capability and both slots show Weat
   expect(requests.filter((path) => path.includes("/sessions/"))).toEqual([])
   expect(privileged).toContain(`/experimental/positronic/sessions/${fixture.sessionA}/project`)
 })
+
+test("Navigator keeps inspection separate from session selection and closes the effective project", async () => {
+  const operations: string[] = []
+  const navigations: { name: string; params?: Record<string, unknown> }[] = []
+  const state = { failNext: false, loseClose: true, revisions: [] as number[], current: { selection: "project", projectKey: fixture.weather.projectKey, revision: 1, projectID: "weather", directory: fixture.weather.projectRoot, availability: "available" } }
+  const placement = createPlacementClient({ request: async (path, init) => {
+    operations.push(`${init?.method ?? "GET"} ${path}`)
+    if (path.includes("/requests/")) return new Response(null, { status: 503 })
+    if (!init?.method) return Response.json(state.current)
+    if (state.failNext) { state.failNext = false; return new Response(null, { status: 409, statusText: "busy" }) }
+    const input = JSON.parse(String(init.body)) as { selection: { kind: string; keyOrName?: string }; expectedRevision: number }
+    state.revisions.push(input.expectedRevision)
+    const summary = [fixture.weather, fixture.research].find((item) => item.projectKey === input.selection.keyOrName)
+    state.current = input.selection.kind === "global"
+      ? { selection: "global", projectKey: "", revision: input.expectedRevision + 1, projectID: "global", directory: "/home", availability: "available" }
+      : { selection: "project", projectKey: summary!.projectKey, revision: input.expectedRevision + 1, projectID: "project", directory: summary!.projectRoot, availability: "available" }
+    if (input.selection.kind === "global" && state.loseClose) {
+      state.loseClose = false
+      return new Response(null, { status: 503 })
+    }
+    return Response.json({ state: state.current, receipt: { requestID: "request", revision: state.current.revision }, journal: { status: "not-configured" } })
+  } })
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    const local = { ...api, renderer,
+      route: { current: { name: "projects", params: { sessionID: fixture.sessionA, returnRoute: { name: "session", params: { sessionID: fixture.sessionA } } } }, navigate(name: string, params?: Record<string, unknown>) { navigations.push({ name, params }) } },
+      request: async (path: string) => {
+        if (path.endsWith("/projects")) return Response.json({ items: [fixture.operator, fixture.weather, fixture.research].map((summary) => ({ summary, projectRoot: summary.projectRoot })) })
+        if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false })
+        if (path.includes("/journal/")) return Response.json({ entries: [] })
+        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
+      },
+    } as unknown as TuiPluginApi
+    return <OpencodeKeymapProvider keymap={keymap}><ProjectsLayout api={local} placement={placement} /></OpencodeKeymapProvider>
+  }
+  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
+  cleanup.push(() => app.renderer.destroy())
+  await settle(app)
+  expect(app.captureCharFrame()).toContain("[session]")
+  expect(app.captureCharFrame().split("\n").map((line) => line.slice(42)).join("\n")).toContain(fixture.weather.displayName)
+  app.mockInput.pressArrow("down")
+  await settle(app)
+  expect(state.current.projectKey).toBe(fixture.weather.projectKey)
+  app.mockInput.pressKey("c")
+  await settle(app)
+  expect(app.captureCharFrame()).toContain(fixture.weather.displayName)
+  app.mockInput.pressKey("y")
+  await settle(app)
+  expect(state.current.selection).toBe("global")
+  expect(app.captureCharFrame()).toContain("unable to close")
+  app.mockInput.pressKey("y")
+  await settle(app)
+  expect(state.revisions.slice(0, 2)).toEqual([1, 1])
+  expect(app.captureCharFrame()).not.toContain("[session]")
+  state.failNext = true
+  app.mockInput.pressEnter()
+  await settle(app)
+  expect(state.current.selection).toBe("global")
+  expect(app.captureCharFrame()).toContain("busy-or-conflict")
+  app.mockInput.pressEnter()
+  await settle(app)
+  expect(state.current.projectKey).toBe(fixture.research.projectKey)
+  expect(app.captureCharFrame()).toContain("[session]")
+  app.mockInput.pressKey("q")
+  await settle(app)
+  expect(navigations).toEqual([{ name: "session", params: { sessionID: fixture.sessionA } }])
+  expect(operations.filter((value) => value.startsWith("POST"))).toHaveLength(4)
+  expect(operations.every((value) => value.includes(fixture.sessionA))).toBe(true)
+})
+
+test("Navigator on Home selects and clears only the local destination", async () => {
+  const requests: string[] = []
+  const navigations: string[] = []
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    const local = { ...api, renderer,
+      route: { current: { name: "projects", params: { returnRoute: { name: "home" } } }, navigate(name: string) { navigations.push(name) } },
+      request: async (path: string, init?: RequestInit) => {
+        requests.push(`${init?.method ?? "GET"} ${path}`)
+        if (path.endsWith("/projects")) return Response.json({ items: [fixture.weather, fixture.research].map((summary) => ({ summary, projectRoot: summary.projectRoot })) })
+        if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false })
+        if (path.includes("/journal/")) return Response.json({ entries: [] })
+        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
+      },
+    } as unknown as TuiPluginApi
+    return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
+      <SyncContext.Provider value={{ path: { directory: "/work" } } as ReturnType<typeof useSync>}>
+        <HomeSessionDestinationProvider><OpencodeKeymapProvider keymap={keymap}><ProjectsLayout api={local} /></OpencodeKeymapProvider></HomeSessionDestinationProvider>
+      </SyncContext.Provider>
+    </TuiPathsProvider>
+  }
+  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
+  cleanup.push(() => app.renderer.destroy())
+  await settle(app)
+  app.mockInput.pressEnter()
+  await settle(app)
+  expect(app.captureCharFrame()).toContain("[destination]")
+  app.mockInput.pressArrow("down")
+  app.mockInput.pressKey("c")
+  await settle(app)
+  expect(app.captureCharFrame()).toContain(fixture.weather.displayName)
+  app.mockInput.pressKey("y")
+  await settle(app)
+  expect(app.captureCharFrame()).not.toContain("[destination]")
+  app.mockInput.pressEnter()
+  await settle(app)
+  expect(app.captureCharFrame()).toContain("[destination]")
+  app.mockInput.pressKey("q")
+  await settle(app)
+  expect(navigations).toEqual(["home"])
+  expect(requests.every((request) => request.startsWith("GET ") && !request.includes("/sessions/") && !request.endsWith("/opened"))).toBe(true)
+})

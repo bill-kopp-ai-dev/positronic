@@ -87,10 +87,10 @@ export function ConfirmClose(props: ConfirmCloseProps) {
                     {`⎇ ${safeStats(s()).branch ?? "git"}`}
                   </text>
                 </Show>
-                <text fg={props.api.theme.current.textMuted}>Open project</text>
+                <text fg={props.api.theme.current.textMuted}>Effective selection</text>
               </box>
               <text fg={props.api.theme.current.text}>
-                Closing removes this project from Open projects.
+                Closing clears the current session selection or Home destination.
               </text>
               <text fg={props.api.theme.current.textMuted}>
                 Files, Git history, journal, and project data remain untouched.

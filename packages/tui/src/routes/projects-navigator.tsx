@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes } from "@opentui/core"
-import { batch, createEffect, createMemo, createResource, createSignal, For, Match, Show, Switch } from "solid-js"
+import { batch, createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { navigateToReturnRoute, Frame } from "../feature-plugins/positronic/projects/frame"
 import { useProjectsBindings } from "../feature-plugins/positronic/projects/bindings"
 import { filterProjects, ProjectsBrowse } from "../feature-plugins/positronic/projects/browse"
@@ -21,7 +21,8 @@ import {
   type EditStatus,
 } from "../feature-plugins/positronic/projects/edit"
 import { actionFor, describeAction } from "../feature-plugins/positronic/projects/trust"
-import { createPlacementClient, type PlacementClient } from "../placement"
+import { createPlacementClient, SessionProjectError, type PlacementClient } from "../placement"
+import type { IndicatorState } from "../feature-plugins/positronic/project-indicator/store"
 import type {
   FileResponse,
   JournalResponse,
@@ -33,6 +34,17 @@ import type {
   WriteFileRequest,
 } from "../feature-plugins/positronic/projects/types"
 import { useHomeSessionDestination } from "./home/session-destination"
+
+export function openProjectsNavigator(api: TuiPluginApi) {
+  const current = api.route.current
+  const params: Record<string, unknown> | undefined = "params" in current ? current.params : undefined
+  const origin = current.name === "projects" && params?.returnRoute ? params.returnRoute : current
+  api.route.navigate("projects", {
+    sessionID: typeof params?.sessionID === "string" ? params.sessionID : undefined,
+    returnRoute: origin,
+  })
+  api.ui.dialog.clear()
+}
 
 async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   const response = await api.request(path)
@@ -114,15 +126,57 @@ function isConflictError(error: unknown): error is Error & { __conflict: { curre
  */
 export type Pane = "list" | "tree"
 
-export function ProjectsLayout(props: { api: TuiPluginApi; placement?: PlacementClient; onProjectChange?: () => void }) {
+export function ProjectsLayout(props: { api: TuiPluginApi; placement?: PlacementClient; indicator?: () => IndicatorState; onProjectChange?: () => void }) {
   const placement = props.placement ?? createPlacementClient(props.api)
   const homeDestination = useHomeSessionDestination()
+  const params = "params" in props.api.route.current ? props.api.route.current.params : undefined
+  const originSessionID = typeof params?.sessionID === "string" ? params.sessionID : undefined
+  const [placementState, setPlacementState] = createSignal<import("../placement").SessionProjectState>()
+  const [placementError, setPlacementError] = createSignal<string>()
+  const lifecycle = { active: true, revision: 0 }
+  onCleanup(() => { lifecycle.active = false })
+  function refreshPlacement() {
+    if (!originSessionID) return
+    const revision = ++lifecycle.revision
+    void placement.read(originSessionID).then(
+      (state) => {
+        if (!lifecycle.active || lifecycle.revision !== revision || (placementState()?.revision ?? -1) > state.revision) return
+        setPlacementState(state)
+        setPlacementError(undefined)
+      },
+      (error) => { if (lifecycle.active && lifecycle.revision === revision) setPlacementError(stringify(error)) },
+    )
+  }
+  refreshPlacement()
+  createEffect(() => {
+    const state = props.indicator?.()
+    if (!originSessionID || !state?.confirmed || state.error || state.revision === undefined || !state.directory) return
+    if (placementState() && placementState()!.revision >= state.revision) return
+    lifecycle.revision++
+    setPlacementState({
+      selection: state.active ? "project" : "global",
+      projectKey: state.active?.projectKey,
+      revision: state.revision,
+      directory: state.directory,
+      projectID: "",
+      availability: "available",
+    })
+    setPlacementError(undefined)
+  })
+  const effectiveKey = () => {
+    if (originSessionID) return placementState()?.selection === "project" ? placementState()?.projectKey : undefined
+    const destination = homeDestination?.destination()
+    return destination?.type === "directory" ? destination.projectKey : undefined
+  }
+  const effectiveItem = () => data()?.value?.items.find((item) => item.summary?.projectKey === effectiveKey())
+  const [aligned, setAligned] = createSignal(false)
   const [mode, setMode] = createSignal<Mode>("browse")
   const [selectedIndex, setSelectedIndex] = createSignal(0)
   const [filterText, setFilterText] = createSignal("")
   const [hint, setHint] = createSignal<string | undefined>()
   const [pending, setPending] = createSignal(false)
   const [actionError, setActionError] = createSignal<string | undefined>()
+  const [closeTarget, setCloseTarget] = createSignal<ProjectListItem>()
   // `typedName` accumulates the operator's keystrokes while in the
   // `confirm-delete` mode. `submitConfirmDelete` reads this buffer
   // and only fires the destructive HTTP call when the buffer
@@ -153,6 +207,12 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
   const navigableItems = createMemo(() => {
     const items = (mode() === "filter" ? filteredItems() : (data()?.value?.items ?? [])).filter((item) => item.summary !== undefined)
     return [...items.filter((item) => item.summary?.open), ...items.filter((item) => !item.summary?.open)]
+  })
+  createEffect(() => {
+    if (aligned() || !data()?.value || (originSessionID && !placementState() && !placementError())) return
+    const index = navigableItems().findIndex((item) => item.summary?.projectKey === effectiveKey())
+    if (index >= 0) setSelectedIndex(index)
+    setAligned(true)
   })
   const selected = createMemo(() => navigableItems().at(selectedIndex()))
   const selectedSummary = createMemo(() => selected()?.summary)
@@ -212,10 +272,16 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
       return settle(request<TreeResponse>(props.api, url))
     },
   )
+  createEffect(() => {
+    selectedKey()
+    setPreviousTree(undefined)
+    setExpanded(new Map())
+    setSelectedTreePath(".")
+  })
   // Keep the preceding successful snapshot: comparing the current tree with
   // itself would prevent modified markers from ever rendering after refresh.
   createEffect((previous: Map<string, { size: number; mtime: number }> | undefined) => {
-    const value = tree()?.value
+    const value = (tree.loading ? undefined : tree())?.value
     if (!value) return previous
     const map = new Map<string, { size: number; mtime: number }>()
     for (const node of value.nodes) {
@@ -231,10 +297,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     return mode()
   })
   const createdAt = createMemo(() => selectedSummary()?.createdAt ?? 0)
-  const sessionID = () => {
-    const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
-    return typeof params?.sessionID === "string" ? params.sessionID : undefined
-  }
+
 
   function setSelected(name: string) {
     const items = navigableItems()
@@ -250,10 +313,14 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
       setActionError(undefined)
       setHint(undefined)
     })
-    const currentSessionID = sessionID()
+    const currentSessionID = originSessionID
     if (currentSessionID) {
       try {
-        await placement.select(currentSessionID, item.summary?.projectKey ?? item.projectRoot)
+        const result = await placement.select(currentSessionID, item.summary?.projectKey ?? item.projectRoot)
+        lifecycle.revision++
+        if (!lifecycle.active) return
+        setPlacementState(result.state)
+        setPlacementError(undefined)
         props.onProjectChange?.()
         batch(() => {
           setSelected(key)
@@ -283,6 +350,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     return
   }
 
+  const pendingClose: { key?: string; revision?: number } = {}
   async function closeProject(item: ProjectListItem | undefined) {
     if (!item?.summary) return
     const key = item.summary.name
@@ -290,13 +358,23 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
       setPending(true)
       setActionError(undefined)
     })
-    const currentSessionID = sessionID()
+    const currentSessionID = originSessionID
     if (currentSessionID) {
       try {
-        const current = await placement.read(currentSessionID)
-        if (current.selection !== "project" || current.projectKey !== item.summary.projectKey)
-          throw new Error("selected project is not active in this session")
-        await placement.close(currentSessionID, current.revision)
+        if (pendingClose.revision === undefined || pendingClose.key !== item.summary.projectKey) {
+          const current = await placement.read(currentSessionID)
+          if (current.selection !== "project" || current.projectKey !== item.summary.projectKey)
+            throw new Error("selected project is not active in this session")
+          pendingClose.key = item.summary.projectKey
+          pendingClose.revision = current.revision
+        }
+        const result = await placement.close(currentSessionID, pendingClose.revision)
+        pendingClose.key = undefined
+        pendingClose.revision = undefined
+        lifecycle.revision++
+        if (!lifecycle.active) return
+        setPlacementState(result.state)
+        setPlacementError(undefined)
         props.onProjectChange?.()
         batch(() => {
           setPending(false)
@@ -304,6 +382,10 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
           setActiveTab("PROJECT.md")
         })
       } catch (error) {
+        if (!(error instanceof SessionProjectError && error.requestID)) {
+          pendingClose.key = undefined
+          pendingClose.revision = undefined
+        }
         batch(() => {
           setPending(false)
           setActionError(`unable to close: ${stringify(error)}`)
@@ -320,9 +402,13 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     return
   }
 
-  function startClose(item: ProjectListItem | undefined) {
-    if (!item?.summary) return
-    setSelected(item.summary.name)
+  function startClose() {
+    const item = effectiveItem()
+    if (!item) {
+      setHint(placementError() ? `Unable to read session selection: ${placementError()}` : "No effective project to close.")
+      return
+    }
+    setCloseTarget(item)
     setMode("confirm-close")
     setActionError(undefined)
   }
@@ -470,7 +556,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
   function startArbitraryEdit(relpath: string) {
     const summary = selectedSummary()
     if (!summary) return
-    const sensitive = tree()?.value?.nodes.find((n) => n.path === relpath)?.sensitive ?? false
+    const sensitive = (tree.loading ? undefined : tree())?.value?.nodes.find((n) => n.path === relpath)?.sensitive ?? false
     const action = actionFor({ trust: summary.trust, sensitive })
     if (action._tag === "block") {
       setHint(`editing ${relpath} is blocked by trust (${describeAction(action)})`)
@@ -569,7 +655,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     //    tree), fall back to the tree's selection
     //  - if the operator is focused on the tree, edit that node
     const path = selectedTreePath()
-    const node = (tree()?.value?.nodes ?? []).find((entry) => entry.path === path)
+    const node = ((tree.loading ? undefined : tree())?.value?.nodes ?? []).find((entry) => entry.path === path)
     if (!node || node.type !== "file") {
       showEditHint("file")
       return
@@ -631,7 +717,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
   }
 
   function navigateTree(direction: 1 | -1) {
-    const rows = buildRows(tree()?.value?.nodes ?? [], expanded(), treeDepth())
+    const rows = buildRows((tree.loading ? undefined : tree())?.value?.nodes ?? [], expanded(), treeDepth())
     if (rows.length === 0) return
     const index = rows.findIndex((row) => row.path === selectedTreePath())
     const target = direction === 1 ? Math.min(rows.length - 1, index + 1) : Math.max(0, index - 1)
@@ -648,6 +734,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
   }
 
   function moveList(direction: 1 | -1) {
+    setAligned(true)
     if (isTreeFocused()) {
       navigateTree(direction)
       return
@@ -664,7 +751,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
   function activateFocused() {
     if (isTreeFocused()) {
       const path = selectedTreePath()
-      const node = (tree()?.value?.nodes ?? []).find((entry) => entry.path === path)
+      const node = ((tree.loading ? undefined : tree())?.value?.nodes ?? []).find((entry) => entry.path === path)
       if (!node) return
       if (node.type === "dir") toggleExpanded(path)
       else startArbitraryEdit(path)
@@ -687,7 +774,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
       // directory; if we are at the root node, drop focus back to the
       // project list.
       const path = selectedTreePath()
-      const node = (tree()?.value?.nodes ?? []).find((entry) => entry.path === path)
+      const node = ((tree.loading ? undefined : tree())?.value?.nodes ?? []).find((entry) => entry.path === path)
       if (node?.type === "dir" && expanded().get(path)) {
         toggleExpanded(path)
         return
@@ -705,11 +792,12 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     moveNext: () => moveList(1),
     open: activateFocused,
     filter: () => {
+      setAligned(true)
       setPane("list")
       setMode("filter")
       setHint(undefined)
     },
-    close: () => startClose(selected()),
+    close: startClose,
     delete: () => {
       const item = selected()
       if (!item?.summary) return
@@ -717,7 +805,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
       // confirmation while the project is active. The server
       // enforces the same guard so the HTTP surface stays safe
       // under concurrent calls.
-      if (item.summary.open) {
+      if (item.summary.open || item.summary.projectKey === effectiveKey()) {
         setHint("Cannot delete an open project. Press c to close it first.")
         return
       }
@@ -744,6 +832,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     },
     create: showCreateHint,
     refresh: () => {
+      refreshPlacement()
       if (viewMode() === "error") {
         void refetch()
         return
@@ -796,7 +885,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
       toggleIgnoredFiles()
     },
     focusPane: () => setPane((current) => (current === "list" ? "tree" : "list")),
-    confirmClose: () => void closeProject(selected()),
+    confirmClose: () => void closeProject(closeTarget()),
     cancelClose: () => {
       setMode("browse")
       setActionError(undefined)
@@ -859,7 +948,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     if (viewMode() === "error") return "Project registry error"
     if (viewMode() === "loading") return "Loading projects"
     if (mode() === "confirm-close") {
-      return `Close confirmation · ${selectedSummary()?.displayName ?? "project"}`
+      return `Close confirmation · ${closeTarget()?.summary?.displayName ?? "project"}`
     }
     if (mode() === "confirm-delete") {
       return `Delete confirmation · ${selectedSummary()?.displayName ?? "project"}`
@@ -933,11 +1022,11 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
         >
           <ProjectTree
             api={props.api}
-            nodes={tree()?.value?.nodes ?? []}
+            nodes={(tree.loading ? undefined : tree())?.value?.nodes ?? []}
             previous={previousTree()}
             expanded={expanded()}
             selectedPath={selectedTreePath()}
-            truncated={tree()?.value?.truncated ?? false}
+            truncated={(tree.loading ? undefined : tree())?.value?.truncated ?? false}
             showHidden={showHidden()}
             showIgnored={showIgnored()}
             depth={treeDepth()}
@@ -952,7 +1041,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
             onToggleIgnored={toggleIgnoredFiles}
             onRefresh={refreshTree}
             onBack={() => setPane("list")}
-            errorMessage={tree()?.error}
+            errorMessage={(tree.loading ? undefined : tree())?.error}
             pending={tree.loading}
             onRetry={() => void refetchTree()}
           />
@@ -962,10 +1051,11 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
             <ProjectDetail
               api={props.api}
               summary={summary()}
-              journal={journal()?.value}
-              journalError={journal()?.error}
+              effectiveLabel={summary().projectKey === effectiveKey() ? (originSessionID ? "session selection" : "Home destination") : undefined}
+              journal={(journal.loading ? undefined : journal())?.value}
+              journalError={(journal.loading ? undefined : journal())?.error}
               ageMs={Math.max(0, Date.now() - createdAt())}
-              sensitivePaths={parsePolicySensitivePaths(policyFile()?.value)}
+              sensitivePaths={parsePolicySensitivePaths((policyFile.loading ? undefined : policyFile())?.value)}
             />
           )}
         </Show>
@@ -977,7 +1067,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     <Frame
       api={props.api}
       title={frameTitle()}
-      hint={hint()}
+      hint={actionError() && (mode() === "browse" || mode() === "filter") ? actionError() : placementError() ? `Session selection unavailable: ${placementError()}` : placementState()?.availability === "unavailable" ? "Session project unavailable" : hint()}
       status={frameStatus()}
       keymap={footer(viewMode(), mode(), pane(), !!hint())}
       headerHint={mode() === "confirm-close" ? "esc cancel" : undefined}
@@ -1010,6 +1100,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
                 filterText={filterText()}
                 selectedIndex={Math.min(selectedIndex(), Math.max(navigableItems().length - 1, 0))}
                 selectedProjectRoot={selected()?.projectRoot}
+                effectiveProjectKey={effectiveKey()}
+                effectiveLabel={originSessionID ? "session" : "destination"}
                 onFilterChange={(value) => {
                   setFilterText(value)
                   setSelectedIndex(0)
@@ -1026,6 +1118,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
                 items={data()?.value?.items ?? []}
                 selectedIndex={selectedIndex()}
                 selectedProjectRoot={selected()?.projectRoot}
+                effectiveProjectKey={effectiveKey()}
+                effectiveLabel={originSessionID ? "session" : "destination"}
                 focused={pane() === "list"}
                 focusable={mode() !== "confirm-close" && mode() !== "confirm-delete" && mode() !== "confirm-edit"}
                 pending={data.loading}
@@ -1052,7 +1146,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
             <Match when={mode() === "confirm-close"}>
               <ConfirmClose
                 api={props.api}
-                item={selected()}
+                item={closeTarget()}
                 status={pending() ? "loading" : actionError() ? "error" : "idle"}
                 errorMessage={actionError()}
               />
@@ -1099,23 +1193,23 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
                 summary={selectedSummary()!}
                 active={activeTab()}
                 onSelect={(next) => setActiveTab(next)}
-                journal={journal()?.value}
+                journal={(journal.loading ? undefined : journal())?.value}
                 journalPending={journal.loading}
-                journalError={journal()?.error}
+                journalError={(journal.loading ? undefined : journal())?.error}
                 onJournalRetry={() => void refetchJournal()}
-                instructions={instructionsFile()?.value?.content}
+                instructions={(instructionsFile.loading ? undefined : instructionsFile())?.value?.content}
                 instructionsLoading={instructionsFile.loading}
-                instructionsError={instructionsFile()?.error}
-                metadataContent={metadataFile()?.value?.content}
+                instructionsError={(instructionsFile.loading ? undefined : instructionsFile())?.error}
+                metadataContent={(metadataFile.loading ? undefined : metadataFile())?.value?.content}
                 metadataLoading={metadataFile.loading}
-                metadataError={metadataFile()?.error}
-                capabilities={capabilities()?.value}
+                metadataError={(metadataFile.loading ? undefined : metadataFile())?.error}
+                capabilities={(capabilities.loading ? undefined : capabilities())?.value}
                 capabilitiesLoading={capabilities.loading}
-                capabilitiesError={capabilities()?.error}
+                capabilitiesError={(capabilities.loading ? undefined : capabilities())?.error}
                 onCapabilitiesRetry={() => void refetchCapabilities()}
-                policyContent={policyFile()?.value?.content}
+                policyContent={(policyFile.loading ? undefined : policyFile())?.value?.content}
                 policyLoading={policyFile.loading}
-                policyError={policyFile()?.error}
+                policyError={(policyFile.loading ? undefined : policyFile())?.error}
               />
             </Match>
             <Match when={showUnifiedBrowse() && !selectedSummary()}>

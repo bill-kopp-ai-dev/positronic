@@ -87,7 +87,7 @@ import { win32DisableProcessedInput, win32FlushInputBuffer } from "./terminal-wi
 import { destroyRenderer } from "./util/renderer"
 import { cliErrorMessage, errorFormat } from "./util/error"
 import { PlacementProvider, usePlacement } from "./context/placement"
-import { ProjectsLayout } from "./routes/projects-navigator"
+import { openProjectsNavigator, ProjectsLayout } from "./routes/projects-navigator"
 import type { PlacementClient } from "./placement"
 import { createProjectIndicator } from "./feature-plugins/positronic/project-indicator/store"
 import { projectIndicatorSlots } from "./feature-plugins/positronic/project-indicator"
@@ -600,6 +600,13 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
         },
       },
       {
+        name: "positronic.projects-navigator.open",
+        title: "Open Projects Navigator",
+        category: "Positronic",
+        slashName: "projects-navigator",
+        run: () => openProjectsNavigator(api),
+      },
+      {
         name: "session.list",
         title: "Switch session",
         category: "Session",
@@ -996,6 +1003,10 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   }))
 
   useBindings(() => ({
+    bindings: tuiConfig.keybinds.gather("positronic.routes", ["positronic.projects-navigator.open"]),
+  }))
+
+  useBindings(() => ({
     mode: OPENCODE_BASE_MODE,
     bindings: tuiConfig.keybinds.gather("app", appBindingCommands),
   }))
@@ -1111,7 +1122,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   const plugin = createMemo(() => {
     if (!ready()) return
     if (route.data.type !== "plugin") return
-    if (route.data.id === "projects") return <ProjectsLayout api={api} placement={placement} onProjectChange={indicator.refresh} />
+    if (route.data.id === "projects") return <ProjectsLayout api={api} placement={placement} indicator={indicator.state} />
     const render = pluginRuntime.routes.get(route.data.id)
     if (!render) return <PluginRouteMissing id={route.data.id} onHome={() => route.navigate({ type: "home" })} />
     return render({ params: route.data.data })

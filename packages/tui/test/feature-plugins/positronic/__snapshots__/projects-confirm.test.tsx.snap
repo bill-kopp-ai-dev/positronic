@@ -10,10 +10,10 @@ exports[`ConfirmClose centers a safe, consequence-aware prompt for an open proje
              │                                                    │
              │   /home/bill/Projects/alternative-positronic       │
              │                                                    │
-             │   ⎇ git Open project                               │
+             │   ⎇ git Effective selection                        │
              │                                                    │
-             │   Closing removes this project from Open           │
-             │   projects.                                        │
+             │   Closing clears the current session selection     │
+             │   or Home destination.                             │
              │                                                    │
              │   Files, Git history, journal, and project data    │
              │   remain untouched.                                │

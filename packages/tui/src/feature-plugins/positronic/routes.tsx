@@ -11,7 +11,6 @@ import { ScheduleWorkshopLayout } from "./schedules/layout"
 import { JournalWorkspace } from "./journal/workspace"
 
 const ROUTES = [
-  "projects",
   "journal-navigator",
   "goal-workshop",
   "schedule-workshop",
@@ -74,7 +73,7 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
 
 const tui: TuiPlugin = async (api) => {
   api.route.register(
-    ROUTES.filter((route) => route !== "projects").map((route) => ({
+    ROUTES.map((route) => ({
       name: route,
       render: () => <RouteView api={api} route={route} />,
     })),
@@ -82,16 +81,11 @@ const tui: TuiPlugin = async (api) => {
   api.keymap.registerLayer({
     commands: [
       ...ROUTES.map((route) => ({
-        name:
-          route === "projects"
-            ? "positronic.projects-navigator.open"
-            : route === "heartbeat-monitor"
-              ? "positronic.heartbeat-monitor.open"
-              : route === "journal-navigator"
-                ? "positronic.journal.open"
-                : `positronic.${route}.open`,
-        title: route === "projects" ? "Open Projects Navigator" : `Open ${routeTitle(route)}`,
-        slashName: route === "projects" ? "projects-navigator" : route === "agent" ? "agent-harness" : route,
+        name: route === "heartbeat-monitor"
+          ? "positronic.heartbeat-monitor.open"
+          : route === "journal-navigator" ? "positronic.journal.open" : `positronic.${route}.open`,
+        title: `Open ${routeTitle(route)}`,
+        slashName: route === "agent" ? "agent-harness" : route,
         ...(route === "journal-navigator" ? { slashAliases: ["journal"] } : {}),
         category: "Positronic",
         namespace: "palette" as const,
@@ -128,7 +122,6 @@ const tui: TuiPlugin = async (api) => {
       })),
     ],
     bindings: api.tuiConfig.keybinds.gather("positronic.routes", [
-      "positronic.projects-navigator.open",
       "positronic.journal.open",
       "positronic.goal-workshop.open",
       "positronic.schedule-workshop.open",

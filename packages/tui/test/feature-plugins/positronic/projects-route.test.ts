@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
 import { stubPluginApi } from "./plugin-api-fixtures"
 import plugin from "../../../src/feature-plugins/positronic/routes"
+import { openProjectsNavigator } from "../../../src/routes/projects-navigator"
 
 type RouteCommand = {
   name: string
@@ -54,18 +55,9 @@ test("Projects Navigator keeps projects as its internal route", async () => {
 
   await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
 
-  expect(routes).toContainEqual({ name: "projects", render: expect.any(Function) })
-  const command = commands.find(
-    (value) => isRouteCommand(value) && value.name === "positronic.projects-navigator.open",
-  )
-  expect(command).toMatchObject({
-    name: "positronic.projects-navigator.open",
-    title: "Open Projects Navigator",
-    slashName: "projects-navigator",
-  })
-  if (!isRouteCommand(command)) throw new Error("Projects Navigator command was not registered")
-
-  command.run()
+  expect(routes.some((route) => route.name === "projects")).toBe(false)
+  expect(commands.some((command) => isRouteCommand(command) && command.name === "positronic.projects-navigator.open")).toBe(false)
+  openProjectsNavigator(fixture.api)
 
   expect(navigations).toEqual([{ name: "projects", params: { sessionID: undefined, returnRoute: { name: "home" } } }])
   expect(cleared).toBe(true)

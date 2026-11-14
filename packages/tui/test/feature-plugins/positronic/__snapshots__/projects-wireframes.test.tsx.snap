@@ -2,16 +2,16 @@
 
 exports[`projects wireframes (80x24) 1. browse — list of registered projects 1`] = `
 "
-  ▼ OPEN (1)
+  ▼ OPERATOR OPEN (1)
  ──────────────────────────────────────────────────────────────────────────────
  ┃ ● Alternative Positronic
-     ⎇ main  ·  open · 1043d ago
+     ⎇ main  ·  operator open · 1043d ago
 
 
-  ▼ CLOSED (1)
+  ▼ OPERATOR CLOSED (1)
  ──────────────────────────────────────────────────────────────────────────────
    ○ Demo Capsule
-     no git  ·  closed · 1043d ago"
+     no git  ·  operator closed · 1043d ago"
 `;
 
 exports[`projects wireframes (80x24) 2. filter — input + matched projects 1`] = `
@@ -21,10 +21,10 @@ exports[`projects wireframes (80x24) 2. filter — input + matched projects 1`] 
 
 ────────────────────────────────────────────────────────────────────────────────
 
-  ▼ CLOSED (1)
+  ▼ OPERATOR CLOSED (1)
  ──────────────────────────────────────────────────────────────────────────────
  ┃ ○ Demo Capsule
-     no git  ·  closed · 1043d ago"
+     no git  ·  operator closed · 1043d ago"
 `;
 
 exports[`projects wireframes (80x24) 3. confirm-close — [Y/n] prompt for an open project 1`] = `
@@ -37,10 +37,10 @@ exports[`projects wireframes (80x24) 3. confirm-close — [Y/n] prompt for an op
              │                                                    │
              │   /home/bill/Projects/alternative-positronic       │
              │                                                    │
-             │   ⎇ main Open project                              │
+             │   ⎇ main Effective selection                       │
              │                                                    │
-             │   Closing removes this project from Open           │
-             │   projects.                                        │
+             │   Closing clears the current session selection     │
+             │   or Home destination.                             │
              │                                                    │
              │   Files, Git history, journal, and project data    │
              │   remain untouched.                                │
@@ -181,9 +181,8 @@ exports[`projects wireframes (80x24) detail — falls back to loading state when
 │  Alternative Positronic      │  trust [full]  ⎇ git repo
 │  /home/bill/Projects/        │  Positronic-capable opencode fork for the
 │  alternative-positronic      │  alternative-positronic project.
-│  [alt-pos●      since 1m     │
-│          opened ago
-│
+│  [alt- operator ● since      │
+│  pos]  opened     1m ago
 │
 
 │                                         │
@@ -198,7 +197,8 @@ exports[`projects wireframes (80x24) detail — falls back to loading state when
                                           │  project-bootstrap
                                           │
 
-│"
+│
+│  ACTIVITY"
 `;
 
 exports[`projects wireframes (80x24) confirm-edit — [Y/n] prompt for sensitive path on default trust 1`] = `

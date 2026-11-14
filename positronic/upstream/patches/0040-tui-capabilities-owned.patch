@@ -9523,10 +9523,10 @@ index 0000000000000000000000000000000000000000..4b253403d9b159345bb0dc2a90fa824b
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/browse.tsx i/packages/tui/src/feature-plugins/positronic/projects/browse.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c41ea40a476919d52c639e6830495c603ef50ad
+index 0000000000000000000000000000000000000000..b9d0d1a28836d03486a72660fb871e19b36ea889
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/browse.tsx
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,275 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes, type BoxRenderable, type ScrollBoxRenderable } from "@opentui/core"
@@ -9540,6 +9540,8 @@ index 0000000000000000000000000000000000000000..3c41ea40a476919d52c639e6830495c6
 +  items: ProjectListItem[]
 +  selectedIndex: number
 +  selectedProjectRoot?: string
++  effectiveProjectKey?: string
++  effectiveLabel?: string
 +  filterText?: string
 +  emptyMessage?: string
 +  focusable?: boolean
@@ -9605,6 +9607,8 @@ index 0000000000000000000000000000000000000000..3c41ea40a476919d52c639e6830495c6
 +            items={visible()}
 +            selectedIndex={props.selectedIndex}
 +            selectedProjectRoot={props.selectedProjectRoot}
++            effectiveProjectKey={props.effectiveProjectKey}
++            effectiveLabel={props.effectiveLabel}
 +            focused={props.focused ?? true}
 +          />
 +        </Match>
@@ -9625,6 +9629,8 @@ index 0000000000000000000000000000000000000000..3c41ea40a476919d52c639e6830495c6
 +  items: ProjectListItem[]
 +  selectedIndex: number
 +  selectedProjectRoot?: string
++  effectiveProjectKey?: string
++  effectiveLabel?: string
 +  focused: boolean
 +}) {
 +  let scroll: ScrollBoxRenderable | undefined
@@ -9656,13 +9662,15 @@ index 0000000000000000000000000000000000000000..3c41ea40a476919d52c639e6830495c6
 +    >
 +      <Show when={open().length > 0}>
 +        <box flexShrink={0} paddingTop={1}>
-+          <SectionHeader api={props.api} label="OPEN" count={open().length} />
++          <SectionHeader api={props.api} label="OPERATOR OPEN" count={open().length} />
 +        </box>
 +        <For each={open()}>
 +          {({ item, index }) => (
 +            <ProjectRow
 +              api={props.api}
 +              item={item}
++              effective={item.summary?.projectKey === props.effectiveProjectKey}
++              effectiveLabel={props.effectiveLabel}
 +              rowRef={(value) => rows.set(item.projectRoot, value)}
 +              selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
 +              focused={props.focused}
@@ -9672,13 +9680,15 @@ index 0000000000000000000000000000000000000000..3c41ea40a476919d52c639e6830495c6
 +      </Show>
 +      <Show when={closed().length > 0}>
 +        <box flexShrink={0} paddingTop={1}>
-+          <SectionHeader api={props.api} label="CLOSED" count={closed().length} />
++          <SectionHeader api={props.api} label="OPERATOR CLOSED" count={closed().length} />
 +        </box>
 +        <For each={closed()}>
 +          {({ item, index }) => (
 +            <ProjectRow
 +              api={props.api}
 +              item={item}
++              effective={item.summary?.projectKey === props.effectiveProjectKey}
++              effectiveLabel={props.effectiveLabel}
 +              rowRef={(value) => rows.set(item.projectRoot, value)}
 +              selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
 +              focused={props.focused}
@@ -9690,7 +9700,7 @@ index 0000000000000000000000000000000000000000..3c41ea40a476919d52c639e6830495c6
 +  )
 +}
 +
-+function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected: boolean; focused: boolean; rowRef: (value: BoxRenderable) => void }) {
++function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected: boolean; focused: boolean; effective: boolean; effectiveLabel?: string; rowRef: (value: BoxRenderable) => void }) {
 +  const item = props.item
 +  const summary = item.summary
 +  // Open is a project state, not a selection state. Keeping those two
@@ -9724,6 +9734,7 @@ index 0000000000000000000000000000000000000000..3c41ea40a476919d52c639e6830495c6
 +            >
 +              {s().open ? "● " : "○ "}
 +            </text>
++            <Show when={props.effective}><text fg={props.api.theme.current.primary}>{`[${props.effectiveLabel ?? "selected"}] `}</text></Show>
 +            <text attributes={TextAttributes.BOLD} fg={props.selected ? props.api.theme.current.primary : props.api.theme.current.text}>
 +              {s().displayName}
 +            </text>
@@ -9735,7 +9746,7 @@ index 0000000000000000000000000000000000000000..3c41ea40a476919d52c639e6830495c6
 +              </text>
 +            </Show>
 +            <text fg={props.api.theme.current.textMuted}>
-+              {`  ·  ${s().open ? "open" : "closed"} · ${activityLabel(safeStats(s()).lastActivityAt)}`}
++              {`  ·  operator ${s().open ? "open" : "closed"} · ${activityLabel(safeStats(s()).lastActivityAt)}`}
 +            </text>
 +          </box>
 +        </box>
@@ -9984,7 +9995,7 @@ index 0000000000000000000000000000000000000000..7169338076b83c607f02e951830f265e
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/confirm.tsx i/packages/tui/src/feature-plugins/positronic/projects/confirm.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..9062765691236f2555f0da2496827e963a2db661
+index 0000000000000000000000000000000000000000..125fb0a584ffccb4125aaf35b6591ff24d8228ac
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/confirm.tsx
 @@ -0,0 +1,296 @@
@@ -10077,10 +10088,10 @@ index 0000000000000000000000000000000000000000..9062765691236f2555f0da2496827e96
 +                    {`⎇ ${safeStats(s()).branch ?? "git"}`}
 +                  </text>
 +                </Show>
-+                <text fg={props.api.theme.current.textMuted}>Open project</text>
++                <text fg={props.api.theme.current.textMuted}>Effective selection</text>
 +              </box>
 +              <text fg={props.api.theme.current.text}>
-+                Closing removes this project from Open projects.
++                Closing clears the current session selection or Home destination.
 +              </text>
 +              <text fg={props.api.theme.current.textMuted}>
 +                Files, Git history, journal, and project data remain untouched.
@@ -10286,10 +10297,10 @@ index 0000000000000000000000000000000000000000..9062765691236f2555f0da2496827e96
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/detail.tsx i/packages/tui/src/feature-plugins/positronic/projects/detail.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..cc51fdd23184d16b5350d38c6ec4cd68bbcacde2
+index 0000000000000000000000000000000000000000..031314c5a71680214d2c09b0622a6f5f426185bb
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/detail.tsx
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,270 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -10302,6 +10313,7 @@ index 0000000000000000000000000000000000000000..cc51fdd23184d16b5350d38c6ec4cd68
 +export type ProjectDetailProps = {
 +  api: TuiPluginApi
 +  summary: ProjectSummary
++  effectiveLabel?: string
 +  journal?: JournalResponse
 +  journalError?: string
 +  ageMs: number
@@ -10364,8 +10376,9 @@ index 0000000000000000000000000000000000000000..cc51fdd23184d16b5350d38c6ec4cd68
 +                attributes={TextAttributes.BOLD}
 +                fg={props.api.theme.current.accent ?? props.api.theme.current.primary}
 +              >
-+                {`${props.summary.open ? "● opened" : "○ closed"}  `}
++                {`operator ${props.summary.open ? "● opened" : "○ closed"}  `}
 +              </text>
++              <Show when={props.effectiveLabel}><text fg={props.api.theme.current.primary}>{props.effectiveLabel}</text></Show>
 +              <Show when={props.summary.open}>
 +                <text fg={props.api.theme.current.textMuted}>
 +                  {`since ${age()}`}
@@ -10794,10 +10807,10 @@ index 0000000000000000000000000000000000000000..3c5f398d4213eb610f423c753955de3d
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/filter.tsx i/packages/tui/src/feature-plugins/positronic/projects/filter.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a4d707ba28889efff72c9c7dcb752b02c22c186
+index 0000000000000000000000000000000000000000..9475fb77ce929828b68a82f924302093a603ebb7
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/filter.tsx
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,74 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -10810,6 +10823,8 @@ index 0000000000000000000000000000000000000000..5a4d707ba28889efff72c9c7dcb752b0
 +  filterText: string
 +  selectedIndex: number
 +  selectedProjectRoot?: string
++  effectiveProjectKey?: string
++  effectiveLabel?: string
 +  onFilterChange: (next: string) => void
 +  onActivate?: (item: ProjectListItem, index: number) => void
 +  onClose?: (item: ProjectListItem, index: number) => void
@@ -10858,6 +10873,8 @@ index 0000000000000000000000000000000000000000..5a4d707ba28889efff72c9c7dcb752b0
 +        items={props.items}
 +        selectedIndex={props.selectedIndex}
 +        selectedProjectRoot={props.selectedProjectRoot}
++        effectiveProjectKey={props.effectiveProjectKey}
++        effectiveLabel={props.effectiveLabel}
 +        filterText={props.filterText}
 +        emptyMessage="No projects registered."
 +        onActivate={props.onActivate}
@@ -11968,10 +11985,10 @@ index 0000000000000000000000000000000000000000..8f5c0a63853312d90947a80bd42bae6d
 +  | "error"
 diff --git c/packages/tui/src/feature-plugins/positronic/routes.tsx i/packages/tui/src/feature-plugins/positronic/routes.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..2560913e9268fd7d9f37dd673ba29377eba858d3
+index 0000000000000000000000000000000000000000..88ac063406e32c5bb7212237a1e15e202321d26f
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/routes.tsx
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,138 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Match, Switch } from "solid-js"
@@ -11985,7 +12002,6 @@ index 0000000000000000000000000000000000000000..2560913e9268fd7d9f37dd673ba29377
 +import { JournalWorkspace } from "./journal/workspace"
 +
 +const ROUTES = [
-+  "projects",
 +  "journal-navigator",
 +  "goal-workshop",
 +  "schedule-workshop",
@@ -12048,7 +12064,7 @@ index 0000000000000000000000000000000000000000..2560913e9268fd7d9f37dd673ba29377
 +
 +const tui: TuiPlugin = async (api) => {
 +  api.route.register(
-+    ROUTES.filter((route) => route !== "projects").map((route) => ({
++    ROUTES.map((route) => ({
 +      name: route,
 +      render: () => <RouteView api={api} route={route} />,
 +    })),
@@ -12056,16 +12072,11 @@ index 0000000000000000000000000000000000000000..2560913e9268fd7d9f37dd673ba29377
 +  api.keymap.registerLayer({
 +    commands: [
 +      ...ROUTES.map((route) => ({
-+        name:
-+          route === "projects"
-+            ? "positronic.projects-navigator.open"
-+            : route === "heartbeat-monitor"
-+              ? "positronic.heartbeat-monitor.open"
-+              : route === "journal-navigator"
-+                ? "positronic.journal.open"
-+                : `positronic.${route}.open`,
-+        title: route === "projects" ? "Open Projects Navigator" : `Open ${routeTitle(route)}`,
-+        slashName: route === "projects" ? "projects-navigator" : route === "agent" ? "agent-harness" : route,
++        name: route === "heartbeat-monitor"
++          ? "positronic.heartbeat-monitor.open"
++          : route === "journal-navigator" ? "positronic.journal.open" : `positronic.${route}.open`,
++        title: `Open ${routeTitle(route)}`,
++        slashName: route === "agent" ? "agent-harness" : route,
 +        ...(route === "journal-navigator" ? { slashAliases: ["journal"] } : {}),
 +        category: "Positronic",
 +        namespace: "palette" as const,
@@ -12102,7 +12113,6 @@ index 0000000000000000000000000000000000000000..2560913e9268fd7d9f37dd673ba29377
 +      })),
 +    ],
 +    bindings: api.tuiConfig.keybinds.gather("positronic.routes", [
-+      "positronic.projects-navigator.open",
 +      "positronic.journal.open",
 +      "positronic.goal-workshop.open",
 +      "positronic.schedule-workshop.open",
@@ -16383,14 +16393,14 @@ index 0000000000000000000000000000000000000000..c96d485b9b3525683ef601e2aaa5277c
 +}
 diff --git c/packages/tui/src/routes/projects-navigator.tsx i/packages/tui/src/routes/projects-navigator.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06f1336c48
+index 0000000000000000000000000000000000000000..a692455ef1bdf60098d86ff5ded6cedf254a0f8a
 --- /dev/null
 +++ i/packages/tui/src/routes/projects-navigator.tsx
-@@ -0,0 +1,1211 @@
+@@ -0,0 +1,1305 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
-+import { batch, createEffect, createMemo, createResource, createSignal, For, Match, Show, Switch } from "solid-js"
++import { batch, createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 +import { navigateToReturnRoute, Frame } from "../feature-plugins/positronic/projects/frame"
 +import { useProjectsBindings } from "../feature-plugins/positronic/projects/bindings"
 +import { filterProjects, ProjectsBrowse } from "../feature-plugins/positronic/projects/browse"
@@ -16410,7 +16420,8 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +  type EditStatus,
 +} from "../feature-plugins/positronic/projects/edit"
 +import { actionFor, describeAction } from "../feature-plugins/positronic/projects/trust"
-+import { createPlacementClient, type PlacementClient } from "../placement"
++import { createPlacementClient, SessionProjectError, type PlacementClient } from "../placement"
++import type { IndicatorState } from "../feature-plugins/positronic/project-indicator/store"
 +import type {
 +  FileResponse,
 +  JournalResponse,
@@ -16422,6 +16433,17 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +  WriteFileRequest,
 +} from "../feature-plugins/positronic/projects/types"
 +import { useHomeSessionDestination } from "./home/session-destination"
++
++export function openProjectsNavigator(api: TuiPluginApi) {
++  const current = api.route.current
++  const params: Record<string, unknown> | undefined = "params" in current ? current.params : undefined
++  const origin = current.name === "projects" && params?.returnRoute ? params.returnRoute : current
++  api.route.navigate("projects", {
++    sessionID: typeof params?.sessionID === "string" ? params.sessionID : undefined,
++    returnRoute: origin,
++  })
++  api.ui.dialog.clear()
++}
 +
 +async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
 +  const response = await api.request(path)
@@ -16503,15 +16525,57 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 + */
 +export type Pane = "list" | "tree"
 +
-+export function ProjectsLayout(props: { api: TuiPluginApi; placement?: PlacementClient; onProjectChange?: () => void }) {
++export function ProjectsLayout(props: { api: TuiPluginApi; placement?: PlacementClient; indicator?: () => IndicatorState; onProjectChange?: () => void }) {
 +  const placement = props.placement ?? createPlacementClient(props.api)
 +  const homeDestination = useHomeSessionDestination()
++  const params = "params" in props.api.route.current ? props.api.route.current.params : undefined
++  const originSessionID = typeof params?.sessionID === "string" ? params.sessionID : undefined
++  const [placementState, setPlacementState] = createSignal<import("../placement").SessionProjectState>()
++  const [placementError, setPlacementError] = createSignal<string>()
++  const lifecycle = { active: true, revision: 0 }
++  onCleanup(() => { lifecycle.active = false })
++  function refreshPlacement() {
++    if (!originSessionID) return
++    const revision = ++lifecycle.revision
++    void placement.read(originSessionID).then(
++      (state) => {
++        if (!lifecycle.active || lifecycle.revision !== revision || (placementState()?.revision ?? -1) > state.revision) return
++        setPlacementState(state)
++        setPlacementError(undefined)
++      },
++      (error) => { if (lifecycle.active && lifecycle.revision === revision) setPlacementError(stringify(error)) },
++    )
++  }
++  refreshPlacement()
++  createEffect(() => {
++    const state = props.indicator?.()
++    if (!originSessionID || !state?.confirmed || state.error || state.revision === undefined || !state.directory) return
++    if (placementState() && placementState()!.revision >= state.revision) return
++    lifecycle.revision++
++    setPlacementState({
++      selection: state.active ? "project" : "global",
++      projectKey: state.active?.projectKey,
++      revision: state.revision,
++      directory: state.directory,
++      projectID: "",
++      availability: "available",
++    })
++    setPlacementError(undefined)
++  })
++  const effectiveKey = () => {
++    if (originSessionID) return placementState()?.selection === "project" ? placementState()?.projectKey : undefined
++    const destination = homeDestination?.destination()
++    return destination?.type === "directory" ? destination.projectKey : undefined
++  }
++  const effectiveItem = () => data()?.value?.items.find((item) => item.summary?.projectKey === effectiveKey())
++  const [aligned, setAligned] = createSignal(false)
 +  const [mode, setMode] = createSignal<Mode>("browse")
 +  const [selectedIndex, setSelectedIndex] = createSignal(0)
 +  const [filterText, setFilterText] = createSignal("")
 +  const [hint, setHint] = createSignal<string | undefined>()
 +  const [pending, setPending] = createSignal(false)
 +  const [actionError, setActionError] = createSignal<string | undefined>()
++  const [closeTarget, setCloseTarget] = createSignal<ProjectListItem>()
 +  // `typedName` accumulates the operator's keystrokes while in the
 +  // `confirm-delete` mode. `submitConfirmDelete` reads this buffer
 +  // and only fires the destructive HTTP call when the buffer
@@ -16542,6 +16606,12 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +  const navigableItems = createMemo(() => {
 +    const items = (mode() === "filter" ? filteredItems() : (data()?.value?.items ?? [])).filter((item) => item.summary !== undefined)
 +    return [...items.filter((item) => item.summary?.open), ...items.filter((item) => !item.summary?.open)]
++  })
++  createEffect(() => {
++    if (aligned() || !data()?.value || (originSessionID && !placementState() && !placementError())) return
++    const index = navigableItems().findIndex((item) => item.summary?.projectKey === effectiveKey())
++    if (index >= 0) setSelectedIndex(index)
++    setAligned(true)
 +  })
 +  const selected = createMemo(() => navigableItems().at(selectedIndex()))
 +  const selectedSummary = createMemo(() => selected()?.summary)
@@ -16601,10 +16671,16 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +      return settle(request<TreeResponse>(props.api, url))
 +    },
 +  )
++  createEffect(() => {
++    selectedKey()
++    setPreviousTree(undefined)
++    setExpanded(new Map())
++    setSelectedTreePath(".")
++  })
 +  // Keep the preceding successful snapshot: comparing the current tree with
 +  // itself would prevent modified markers from ever rendering after refresh.
 +  createEffect((previous: Map<string, { size: number; mtime: number }> | undefined) => {
-+    const value = tree()?.value
++    const value = (tree.loading ? undefined : tree())?.value
 +    if (!value) return previous
 +    const map = new Map<string, { size: number; mtime: number }>()
 +    for (const node of value.nodes) {
@@ -16620,10 +16696,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +    return mode()
 +  })
 +  const createdAt = createMemo(() => selectedSummary()?.createdAt ?? 0)
-+  const sessionID = () => {
-+    const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
-+    return typeof params?.sessionID === "string" ? params.sessionID : undefined
-+  }
++
 +
 +  function setSelected(name: string) {
 +    const items = navigableItems()
@@ -16639,10 +16712,14 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +      setActionError(undefined)
 +      setHint(undefined)
 +    })
-+    const currentSessionID = sessionID()
++    const currentSessionID = originSessionID
 +    if (currentSessionID) {
 +      try {
-+        await placement.select(currentSessionID, item.summary?.projectKey ?? item.projectRoot)
++        const result = await placement.select(currentSessionID, item.summary?.projectKey ?? item.projectRoot)
++        lifecycle.revision++
++        if (!lifecycle.active) return
++        setPlacementState(result.state)
++        setPlacementError(undefined)
 +        props.onProjectChange?.()
 +        batch(() => {
 +          setSelected(key)
@@ -16672,6 +16749,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +    return
 +  }
 +
++  const pendingClose: { key?: string; revision?: number } = {}
 +  async function closeProject(item: ProjectListItem | undefined) {
 +    if (!item?.summary) return
 +    const key = item.summary.name
@@ -16679,13 +16757,23 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +      setPending(true)
 +      setActionError(undefined)
 +    })
-+    const currentSessionID = sessionID()
++    const currentSessionID = originSessionID
 +    if (currentSessionID) {
 +      try {
-+        const current = await placement.read(currentSessionID)
-+        if (current.selection !== "project" || current.projectKey !== item.summary.projectKey)
-+          throw new Error("selected project is not active in this session")
-+        await placement.close(currentSessionID, current.revision)
++        if (pendingClose.revision === undefined || pendingClose.key !== item.summary.projectKey) {
++          const current = await placement.read(currentSessionID)
++          if (current.selection !== "project" || current.projectKey !== item.summary.projectKey)
++            throw new Error("selected project is not active in this session")
++          pendingClose.key = item.summary.projectKey
++          pendingClose.revision = current.revision
++        }
++        const result = await placement.close(currentSessionID, pendingClose.revision)
++        pendingClose.key = undefined
++        pendingClose.revision = undefined
++        lifecycle.revision++
++        if (!lifecycle.active) return
++        setPlacementState(result.state)
++        setPlacementError(undefined)
 +        props.onProjectChange?.()
 +        batch(() => {
 +          setPending(false)
@@ -16693,6 +16781,10 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +          setActiveTab("PROJECT.md")
 +        })
 +      } catch (error) {
++        if (!(error instanceof SessionProjectError && error.requestID)) {
++          pendingClose.key = undefined
++          pendingClose.revision = undefined
++        }
 +        batch(() => {
 +          setPending(false)
 +          setActionError(`unable to close: ${stringify(error)}`)
@@ -16709,9 +16801,13 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +    return
 +  }
 +
-+  function startClose(item: ProjectListItem | undefined) {
-+    if (!item?.summary) return
-+    setSelected(item.summary.name)
++  function startClose() {
++    const item = effectiveItem()
++    if (!item) {
++      setHint(placementError() ? `Unable to read session selection: ${placementError()}` : "No effective project to close.")
++      return
++    }
++    setCloseTarget(item)
 +    setMode("confirm-close")
 +    setActionError(undefined)
 +  }
@@ -16859,7 +16955,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +  function startArbitraryEdit(relpath: string) {
 +    const summary = selectedSummary()
 +    if (!summary) return
-+    const sensitive = tree()?.value?.nodes.find((n) => n.path === relpath)?.sensitive ?? false
++    const sensitive = (tree.loading ? undefined : tree())?.value?.nodes.find((n) => n.path === relpath)?.sensitive ?? false
 +    const action = actionFor({ trust: summary.trust, sensitive })
 +    if (action._tag === "block") {
 +      setHint(`editing ${relpath} is blocked by trust (${describeAction(action)})`)
@@ -16958,7 +17054,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +    //    tree), fall back to the tree's selection
 +    //  - if the operator is focused on the tree, edit that node
 +    const path = selectedTreePath()
-+    const node = (tree()?.value?.nodes ?? []).find((entry) => entry.path === path)
++    const node = ((tree.loading ? undefined : tree())?.value?.nodes ?? []).find((entry) => entry.path === path)
 +    if (!node || node.type !== "file") {
 +      showEditHint("file")
 +      return
@@ -17020,7 +17116,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +  }
 +
 +  function navigateTree(direction: 1 | -1) {
-+    const rows = buildRows(tree()?.value?.nodes ?? [], expanded(), treeDepth())
++    const rows = buildRows((tree.loading ? undefined : tree())?.value?.nodes ?? [], expanded(), treeDepth())
 +    if (rows.length === 0) return
 +    const index = rows.findIndex((row) => row.path === selectedTreePath())
 +    const target = direction === 1 ? Math.min(rows.length - 1, index + 1) : Math.max(0, index - 1)
@@ -17037,6 +17133,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +  }
 +
 +  function moveList(direction: 1 | -1) {
++    setAligned(true)
 +    if (isTreeFocused()) {
 +      navigateTree(direction)
 +      return
@@ -17053,7 +17150,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +  function activateFocused() {
 +    if (isTreeFocused()) {
 +      const path = selectedTreePath()
-+      const node = (tree()?.value?.nodes ?? []).find((entry) => entry.path === path)
++      const node = ((tree.loading ? undefined : tree())?.value?.nodes ?? []).find((entry) => entry.path === path)
 +      if (!node) return
 +      if (node.type === "dir") toggleExpanded(path)
 +      else startArbitraryEdit(path)
@@ -17076,7 +17173,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +      // directory; if we are at the root node, drop focus back to the
 +      // project list.
 +      const path = selectedTreePath()
-+      const node = (tree()?.value?.nodes ?? []).find((entry) => entry.path === path)
++      const node = ((tree.loading ? undefined : tree())?.value?.nodes ?? []).find((entry) => entry.path === path)
 +      if (node?.type === "dir" && expanded().get(path)) {
 +        toggleExpanded(path)
 +        return
@@ -17094,11 +17191,12 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +    moveNext: () => moveList(1),
 +    open: activateFocused,
 +    filter: () => {
++      setAligned(true)
 +      setPane("list")
 +      setMode("filter")
 +      setHint(undefined)
 +    },
-+    close: () => startClose(selected()),
++    close: startClose,
 +    delete: () => {
 +      const item = selected()
 +      if (!item?.summary) return
@@ -17106,7 +17204,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +      // confirmation while the project is active. The server
 +      // enforces the same guard so the HTTP surface stays safe
 +      // under concurrent calls.
-+      if (item.summary.open) {
++      if (item.summary.open || item.summary.projectKey === effectiveKey()) {
 +        setHint("Cannot delete an open project. Press c to close it first.")
 +        return
 +      }
@@ -17133,6 +17231,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +    },
 +    create: showCreateHint,
 +    refresh: () => {
++      refreshPlacement()
 +      if (viewMode() === "error") {
 +        void refetch()
 +        return
@@ -17185,7 +17284,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +      toggleIgnoredFiles()
 +    },
 +    focusPane: () => setPane((current) => (current === "list" ? "tree" : "list")),
-+    confirmClose: () => void closeProject(selected()),
++    confirmClose: () => void closeProject(closeTarget()),
 +    cancelClose: () => {
 +      setMode("browse")
 +      setActionError(undefined)
@@ -17248,7 +17347,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +    if (viewMode() === "error") return "Project registry error"
 +    if (viewMode() === "loading") return "Loading projects"
 +    if (mode() === "confirm-close") {
-+      return `Close confirmation · ${selectedSummary()?.displayName ?? "project"}`
++      return `Close confirmation · ${closeTarget()?.summary?.displayName ?? "project"}`
 +    }
 +    if (mode() === "confirm-delete") {
 +      return `Delete confirmation · ${selectedSummary()?.displayName ?? "project"}`
@@ -17322,11 +17421,11 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +        >
 +          <ProjectTree
 +            api={props.api}
-+            nodes={tree()?.value?.nodes ?? []}
++            nodes={(tree.loading ? undefined : tree())?.value?.nodes ?? []}
 +            previous={previousTree()}
 +            expanded={expanded()}
 +            selectedPath={selectedTreePath()}
-+            truncated={tree()?.value?.truncated ?? false}
++            truncated={(tree.loading ? undefined : tree())?.value?.truncated ?? false}
 +            showHidden={showHidden()}
 +            showIgnored={showIgnored()}
 +            depth={treeDepth()}
@@ -17341,7 +17440,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +            onToggleIgnored={toggleIgnoredFiles}
 +            onRefresh={refreshTree}
 +            onBack={() => setPane("list")}
-+            errorMessage={tree()?.error}
++            errorMessage={(tree.loading ? undefined : tree())?.error}
 +            pending={tree.loading}
 +            onRetry={() => void refetchTree()}
 +          />
@@ -17351,10 +17450,11 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +            <ProjectDetail
 +              api={props.api}
 +              summary={summary()}
-+              journal={journal()?.value}
-+              journalError={journal()?.error}
++              effectiveLabel={summary().projectKey === effectiveKey() ? (originSessionID ? "session selection" : "Home destination") : undefined}
++              journal={(journal.loading ? undefined : journal())?.value}
++              journalError={(journal.loading ? undefined : journal())?.error}
 +              ageMs={Math.max(0, Date.now() - createdAt())}
-+              sensitivePaths={parsePolicySensitivePaths(policyFile()?.value)}
++              sensitivePaths={parsePolicySensitivePaths((policyFile.loading ? undefined : policyFile())?.value)}
 +            />
 +          )}
 +        </Show>
@@ -17366,7 +17466,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +    <Frame
 +      api={props.api}
 +      title={frameTitle()}
-+      hint={hint()}
++      hint={actionError() && (mode() === "browse" || mode() === "filter") ? actionError() : placementError() ? `Session selection unavailable: ${placementError()}` : placementState()?.availability === "unavailable" ? "Session project unavailable" : hint()}
 +      status={frameStatus()}
 +      keymap={footer(viewMode(), mode(), pane(), !!hint())}
 +      headerHint={mode() === "confirm-close" ? "esc cancel" : undefined}
@@ -17399,6 +17499,8 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +                filterText={filterText()}
 +                selectedIndex={Math.min(selectedIndex(), Math.max(navigableItems().length - 1, 0))}
 +                selectedProjectRoot={selected()?.projectRoot}
++                effectiveProjectKey={effectiveKey()}
++                effectiveLabel={originSessionID ? "session" : "destination"}
 +                onFilterChange={(value) => {
 +                  setFilterText(value)
 +                  setSelectedIndex(0)
@@ -17415,6 +17517,8 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +                items={data()?.value?.items ?? []}
 +                selectedIndex={selectedIndex()}
 +                selectedProjectRoot={selected()?.projectRoot}
++                effectiveProjectKey={effectiveKey()}
++                effectiveLabel={originSessionID ? "session" : "destination"}
 +                focused={pane() === "list"}
 +                focusable={mode() !== "confirm-close" && mode() !== "confirm-delete" && mode() !== "confirm-edit"}
 +                pending={data.loading}
@@ -17441,7 +17545,7 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +            <Match when={mode() === "confirm-close"}>
 +              <ConfirmClose
 +                api={props.api}
-+                item={selected()}
++                item={closeTarget()}
 +                status={pending() ? "loading" : actionError() ? "error" : "idle"}
 +                errorMessage={actionError()}
 +              />
@@ -17488,23 +17592,23 @@ index 0000000000000000000000000000000000000000..0fb5df31cb2cbe6230482a850f000d06
 +                summary={selectedSummary()!}
 +                active={activeTab()}
 +                onSelect={(next) => setActiveTab(next)}
-+                journal={journal()?.value}
++                journal={(journal.loading ? undefined : journal())?.value}
 +                journalPending={journal.loading}
-+                journalError={journal()?.error}
++                journalError={(journal.loading ? undefined : journal())?.error}
 +                onJournalRetry={() => void refetchJournal()}
-+                instructions={instructionsFile()?.value?.content}
++                instructions={(instructionsFile.loading ? undefined : instructionsFile())?.value?.content}
 +                instructionsLoading={instructionsFile.loading}
-+                instructionsError={instructionsFile()?.error}
-+                metadataContent={metadataFile()?.value?.content}
++                instructionsError={(instructionsFile.loading ? undefined : instructionsFile())?.error}
++                metadataContent={(metadataFile.loading ? undefined : metadataFile())?.value?.content}
 +                metadataLoading={metadataFile.loading}
-+                metadataError={metadataFile()?.error}
-+                capabilities={capabilities()?.value}
++                metadataError={(metadataFile.loading ? undefined : metadataFile())?.error}
++                capabilities={(capabilities.loading ? undefined : capabilities())?.value}
 +                capabilitiesLoading={capabilities.loading}
-+                capabilitiesError={capabilities()?.error}
++                capabilitiesError={(capabilities.loading ? undefined : capabilities())?.error}
 +                onCapabilitiesRetry={() => void refetchCapabilities()}
-+                policyContent={policyFile()?.value?.content}
++                policyContent={(policyFile.loading ? undefined : policyFile())?.value?.content}
 +                policyLoading={policyFile.loading}
-+                policyError={policyFile()?.error}
++                policyError={(policyFile.loading ? undefined : policyFile())?.error}
 +              />
 +            </Match>
 +            <Match when={showUnifiedBrowse() && !selectedSummary()}>
@@ -19490,7 +19594,7 @@ index 0000000000000000000000000000000000000000..e2f6e5ea08d3ef184f2867a089e16bd1
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-confirm.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-confirm.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..c80bd8a7ec5d77b9f211d04800f9047832657943
+index 0000000000000000000000000000000000000000..bc67ab001321eb4cb8ba8e41d00308d68991f14d
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-confirm.test.tsx.snap
 @@ -0,0 +1,25 @@
@@ -19506,10 +19610,10 @@ index 0000000000000000000000000000000000000000..c80bd8a7ec5d77b9f211d04800f90478
 +             │                                                    │
 +             │   /home/bill/Projects/alternative-positronic       │
 +             │                                                    │
-+             │   ⎇ git Open project                               │
++             │   ⎇ git Effective selection                        │
 +             │                                                    │
-+             │   Closing removes this project from Open           │
-+             │   projects.                                        │
++             │   Closing clears the current session selection     │
++             │   or Home destination.                             │
 +             │                                                    │
 +             │   Files, Git history, journal, and project data    │
 +             │   remain untouched.                                │
@@ -19888,7 +19992,7 @@ index 0000000000000000000000000000000000000000..87c1bc98d9d2f4407934fc27d3236950
 +`;
 diff --git c/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap
 new file mode 100644
-index 0000000000000000000000000000000000000000..57c1dce519e77b59675c233b9266247e63669a81
+index 0000000000000000000000000000000000000000..7bf5299566db8e6d144a515513a8c1aa00c53deb
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap
 @@ -0,0 +1,211 @@
@@ -19896,16 +20000,16 @@ index 0000000000000000000000000000000000000000..57c1dce519e77b59675c233b9266247e
 +
 +exports[`projects wireframes (80x24) 1. browse — list of registered projects 1`] = `
 +"
-+  ▼ OPEN (1)
++  ▼ OPERATOR OPEN (1)
 + ──────────────────────────────────────────────────────────────────────────────
 + ┃ ● Alternative Positronic
-+     ⎇ main  ·  open · 1043d ago
++     ⎇ main  ·  operator open · 1043d ago
 +
 +
-+  ▼ CLOSED (1)
++  ▼ OPERATOR CLOSED (1)
 + ──────────────────────────────────────────────────────────────────────────────
 +   ○ Demo Capsule
-+     no git  ·  closed · 1043d ago"
++     no git  ·  operator closed · 1043d ago"
 +`;
 +
 +exports[`projects wireframes (80x24) 2. filter — input + matched projects 1`] = `
@@ -19915,10 +20019,10 @@ index 0000000000000000000000000000000000000000..57c1dce519e77b59675c233b9266247e
 +
 +────────────────────────────────────────────────────────────────────────────────
 +
-+  ▼ CLOSED (1)
++  ▼ OPERATOR CLOSED (1)
 + ──────────────────────────────────────────────────────────────────────────────
 + ┃ ○ Demo Capsule
-+     no git  ·  closed · 1043d ago"
++     no git  ·  operator closed · 1043d ago"
 +`;
 +
 +exports[`projects wireframes (80x24) 3. confirm-close — [Y/n] prompt for an open project 1`] = `
@@ -19931,10 +20035,10 @@ index 0000000000000000000000000000000000000000..57c1dce519e77b59675c233b9266247e
 +             │                                                    │
 +             │   /home/bill/Projects/alternative-positronic       │
 +             │                                                    │
-+             │   ⎇ main Open project                              │
++             │   ⎇ main Effective selection                       │
 +             │                                                    │
-+             │   Closing removes this project from Open           │
-+             │   projects.                                        │
++             │   Closing clears the current session selection     │
++             │   or Home destination.                             │
 +             │                                                    │
 +             │   Files, Git history, journal, and project data    │
 +             │   remain untouched.                                │
@@ -20075,9 +20179,8 @@ index 0000000000000000000000000000000000000000..57c1dce519e77b59675c233b9266247e
 +│  Alternative Positronic      │  trust [full]  ⎇ git repo
 +│  /home/bill/Projects/        │  Positronic-capable opencode fork for the
 +│  alternative-positronic      │  alternative-positronic project.
-+│  [alt-pos●      since 1m     │
-+│          opened ago
-+│
++│  [alt- operator ● since      │
++│  pos]  opened     1m ago
 +│
 +
 +│                                         │
@@ -20092,7 +20195,8 @@ index 0000000000000000000000000000000000000000..57c1dce519e77b59675c233b9266247e
 +                                          │  project-bootstrap
 +                                          │
 +
-+│"
++│
++│  ACTIVITY"
 +`;
 +
 +exports[`projects wireframes (80x24) confirm-edit — [Y/n] prompt for sensitive path on default trust 1`] = `
@@ -26549,10 +26653,10 @@ index 0000000000000000000000000000000000000000..96611ed6d7580b4e8d15f8effeb3ebc4
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..f2e509412bd9c34237c2ba9de9e90941444e5b04
+index 0000000000000000000000000000000000000000..71ace41e2ff453bcbed9faa4e290a99ca70a735a
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
-@@ -0,0 +1,401 @@
+@@ -0,0 +1,402 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
 +import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from "@opencode-ai/plugin/tui"
@@ -26914,6 +27018,7 @@ index 0000000000000000000000000000000000000000..f2e509412bd9c34237c2ba9de9e90941
 +  await settle(app)
 +  expect(calls.filter((call) => call.path.includes("/sessions/"))).toEqual([
 +    { path: "/experimental/positronic/sessions/ses_alpha/project", method: "GET" },
++    { path: "/experimental/positronic/sessions/ses_alpha/project", method: "GET" },
 +  ])
 +  expect(calls.filter((call) => call.method !== "GET")).toEqual([])
 +})
@@ -26951,15 +27056,15 @@ index 0000000000000000000000000000000000000000..f2e509412bd9c34237c2ba9de9e90941
 +  await settle(app)
 +  app.mockInput.pressEnter()
 +  await settle(app)
-+  expect(operations).toEqual(["GET", "POST"])
++  expect(operations).toEqual(["GET", "GET", "POST"])
 +  expect(requests.filter((path) => path.includes("/sessions/"))).toEqual([])
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx i/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..4dc01d64869efa5309398a24a297dc38da3da881
+index 0000000000000000000000000000000000000000..585263a3fc18365abc9bac8058e91a6e2b2c6f71
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,298 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
 +import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from "@opencode-ai/plugin/tui"
@@ -27143,6 +27248,120 @@ index 0000000000000000000000000000000000000000..4dc01d64869efa5309398a24a297dc38
 +  expect(frame).not.toContain(fixture.weather.projectKey)
 +  expect(requests.filter((path) => path.includes("/sessions/"))).toEqual([])
 +  expect(privileged).toContain(`/experimental/positronic/sessions/${fixture.sessionA}/project`)
++})
++
++test("Navigator keeps inspection separate from session selection and closes the effective project", async () => {
++  const operations: string[] = []
++  const navigations: { name: string; params?: Record<string, unknown> }[] = []
++  const state = { failNext: false, loseClose: true, revisions: [] as number[], current: { selection: "project", projectKey: fixture.weather.projectKey, revision: 1, projectID: "weather", directory: fixture.weather.projectRoot, availability: "available" } }
++  const placement = createPlacementClient({ request: async (path, init) => {
++    operations.push(`${init?.method ?? "GET"} ${path}`)
++    if (path.includes("/requests/")) return new Response(null, { status: 503 })
++    if (!init?.method) return Response.json(state.current)
++    if (state.failNext) { state.failNext = false; return new Response(null, { status: 409, statusText: "busy" }) }
++    const input = JSON.parse(String(init.body)) as { selection: { kind: string; keyOrName?: string }; expectedRevision: number }
++    state.revisions.push(input.expectedRevision)
++    const summary = [fixture.weather, fixture.research].find((item) => item.projectKey === input.selection.keyOrName)
++    state.current = input.selection.kind === "global"
++      ? { selection: "global", projectKey: "", revision: input.expectedRevision + 1, projectID: "global", directory: "/home", availability: "available" }
++      : { selection: "project", projectKey: summary!.projectKey, revision: input.expectedRevision + 1, projectID: "project", directory: summary!.projectRoot, availability: "available" }
++    if (input.selection.kind === "global" && state.loseClose) {
++      state.loseClose = false
++      return new Response(null, { status: 503 })
++    }
++    return Response.json({ state: state.current, receipt: { requestID: "request", revision: state.current.revision }, journal: { status: "not-configured" } })
++  } })
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    const local = { ...api, renderer,
++      route: { current: { name: "projects", params: { sessionID: fixture.sessionA, returnRoute: { name: "session", params: { sessionID: fixture.sessionA } } } }, navigate(name: string, params?: Record<string, unknown>) { navigations.push({ name, params }) } },
++      request: async (path: string) => {
++        if (path.endsWith("/projects")) return Response.json({ items: [fixture.operator, fixture.weather, fixture.research].map((summary) => ({ summary, projectRoot: summary.projectRoot })) })
++        if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false })
++        if (path.includes("/journal/")) return Response.json({ entries: [] })
++        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
++      },
++    } as unknown as TuiPluginApi
++    return <OpencodeKeymapProvider keymap={keymap}><ProjectsLayout api={local} placement={placement} /></OpencodeKeymapProvider>
++  }
++  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
++  cleanup.push(() => app.renderer.destroy())
++  await settle(app)
++  expect(app.captureCharFrame()).toContain("[session]")
++  expect(app.captureCharFrame().split("\n").map((line) => line.slice(42)).join("\n")).toContain(fixture.weather.displayName)
++  app.mockInput.pressArrow("down")
++  await settle(app)
++  expect(state.current.projectKey).toBe(fixture.weather.projectKey)
++  app.mockInput.pressKey("c")
++  await settle(app)
++  expect(app.captureCharFrame()).toContain(fixture.weather.displayName)
++  app.mockInput.pressKey("y")
++  await settle(app)
++  expect(state.current.selection).toBe("global")
++  expect(app.captureCharFrame()).toContain("unable to close")
++  app.mockInput.pressKey("y")
++  await settle(app)
++  expect(state.revisions.slice(0, 2)).toEqual([1, 1])
++  expect(app.captureCharFrame()).not.toContain("[session]")
++  state.failNext = true
++  app.mockInput.pressEnter()
++  await settle(app)
++  expect(state.current.selection).toBe("global")
++  expect(app.captureCharFrame()).toContain("busy-or-conflict")
++  app.mockInput.pressEnter()
++  await settle(app)
++  expect(state.current.projectKey).toBe(fixture.research.projectKey)
++  expect(app.captureCharFrame()).toContain("[session]")
++  app.mockInput.pressKey("q")
++  await settle(app)
++  expect(navigations).toEqual([{ name: "session", params: { sessionID: fixture.sessionA } }])
++  expect(operations.filter((value) => value.startsWith("POST"))).toHaveLength(4)
++  expect(operations.every((value) => value.includes(fixture.sessionA))).toBe(true)
++})
++
++test("Navigator on Home selects and clears only the local destination", async () => {
++  const requests: string[] = []
++  const navigations: string[] = []
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    const local = { ...api, renderer,
++      route: { current: { name: "projects", params: { returnRoute: { name: "home" } } }, navigate(name: string) { navigations.push(name) } },
++      request: async (path: string, init?: RequestInit) => {
++        requests.push(`${init?.method ?? "GET"} ${path}`)
++        if (path.endsWith("/projects")) return Response.json({ items: [fixture.weather, fixture.research].map((summary) => ({ summary, projectRoot: summary.projectRoot })) })
++        if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false })
++        if (path.includes("/journal/")) return Response.json({ entries: [] })
++        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
++      },
++    } as unknown as TuiPluginApi
++    return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
++      <SyncContext.Provider value={{ path: { directory: "/work" } } as ReturnType<typeof useSync>}>
++        <HomeSessionDestinationProvider><OpencodeKeymapProvider keymap={keymap}><ProjectsLayout api={local} /></OpencodeKeymapProvider></HomeSessionDestinationProvider>
++      </SyncContext.Provider>
++    </TuiPathsProvider>
++  }
++  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
++  cleanup.push(() => app.renderer.destroy())
++  await settle(app)
++  app.mockInput.pressEnter()
++  await settle(app)
++  expect(app.captureCharFrame()).toContain("[destination]")
++  app.mockInput.pressArrow("down")
++  app.mockInput.pressKey("c")
++  await settle(app)
++  expect(app.captureCharFrame()).toContain(fixture.weather.displayName)
++  app.mockInput.pressKey("y")
++  await settle(app)
++  expect(app.captureCharFrame()).not.toContain("[destination]")
++  app.mockInput.pressEnter()
++  await settle(app)
++  expect(app.captureCharFrame()).toContain("[destination]")
++  app.mockInput.pressKey("q")
++  await settle(app)
++  expect(navigations).toEqual(["home"])
++  expect(requests.every((request) => request.startsWith("GET ") && !request.includes("/sessions/") && !request.endsWith("/opened"))).toBe(true)
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts i/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts
 new file mode 100644
@@ -29073,14 +29292,15 @@ index 0000000000000000000000000000000000000000..ab20f3c3440a57b2be9dab922e9025d2
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/projects-route.test.ts i/packages/tui/test/feature-plugins/positronic/projects-route.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e924696081c5df6902675bf0c0c8137330683fe7
+index 0000000000000000000000000000000000000000..15a53fbf7b1aa106272a023a44612a0eebf62382
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/projects-route.test.ts
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,64 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
 +import { stubPluginApi } from "./plugin-api-fixtures"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
++import { openProjectsNavigator } from "../../../src/routes/projects-navigator"
 +
 +type RouteCommand = {
 +  name: string
@@ -29133,18 +29353,9 @@ index 0000000000000000000000000000000000000000..e924696081c5df6902675bf0c0c81373
 +
 +  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
 +
-+  expect(routes).toContainEqual({ name: "projects", render: expect.any(Function) })
-+  const command = commands.find(
-+    (value) => isRouteCommand(value) && value.name === "positronic.projects-navigator.open",
-+  )
-+  expect(command).toMatchObject({
-+    name: "positronic.projects-navigator.open",
-+    title: "Open Projects Navigator",
-+    slashName: "projects-navigator",
-+  })
-+  if (!isRouteCommand(command)) throw new Error("Projects Navigator command was not registered")
-+
-+  command.run()
++  expect(routes.some((route) => route.name === "projects")).toBe(false)
++  expect(commands.some((command) => isRouteCommand(command) && command.name === "positronic.projects-navigator.open")).toBe(false)
++  openProjectsNavigator(fixture.api)
 +
 +  expect(navigations).toEqual([{ name: "projects", params: { sessionID: undefined, returnRoute: { name: "home" } } }])
 +  expect(cleared).toBe(true)
@@ -29898,7 +30109,7 @@ index 0000000000000000000000000000000000000000..d7c919580ba86d4673efc01dd60f6570
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/projects-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/projects-wireframes.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..19d2afad704af02e4b2c1cc3310094fe80f932d3
+index 0000000000000000000000000000000000000000..ff0af9a9c00b2ef42bc0d0cd65be86779908c172
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/projects-wireframes.test.tsx
 @@ -0,0 +1,474 @@
@@ -30051,8 +30262,8 @@ index 0000000000000000000000000000000000000000..19d2afad704af02e4b2c1cc3310094fe
 +        .trimEnd()
 +      expect(frame).toMatchSnapshot()
 +      // Section headers split open vs closed projects.
-+      expect(frame).toContain("▼ OPEN (1)")
-+      expect(frame).toContain("▼ CLOSED (1)")
++      expect(frame).toContain("▼ OPERATOR OPEN (1)")
++      expect(frame).toContain("▼ OPERATOR CLOSED (1)")
 +      // The redesigned rows prioritize displayName, Git state and
 +      // activity. The full root and trust stay in the detail pane.
 +      expect(frame).toContain("Alternative Positronic")

@@ -11,6 +11,8 @@ export type ProjectsBrowseProps = {
   items: ProjectListItem[]
   selectedIndex: number
   selectedProjectRoot?: string
+  effectiveProjectKey?: string
+  effectiveLabel?: string
   filterText?: string
   emptyMessage?: string
   focusable?: boolean
@@ -76,6 +78,8 @@ export function ProjectsBrowse(props: ProjectsBrowseProps) {
             items={visible()}
             selectedIndex={props.selectedIndex}
             selectedProjectRoot={props.selectedProjectRoot}
+            effectiveProjectKey={props.effectiveProjectKey}
+            effectiveLabel={props.effectiveLabel}
             focused={props.focused ?? true}
           />
         </Match>
@@ -96,6 +100,8 @@ function ProjectList(props: {
   items: ProjectListItem[]
   selectedIndex: number
   selectedProjectRoot?: string
+  effectiveProjectKey?: string
+  effectiveLabel?: string
   focused: boolean
 }) {
   let scroll: ScrollBoxRenderable | undefined
@@ -127,13 +133,15 @@ function ProjectList(props: {
     >
       <Show when={open().length > 0}>
         <box flexShrink={0} paddingTop={1}>
-          <SectionHeader api={props.api} label="OPEN" count={open().length} />
+          <SectionHeader api={props.api} label="OPERATOR OPEN" count={open().length} />
         </box>
         <For each={open()}>
           {({ item, index }) => (
             <ProjectRow
               api={props.api}
               item={item}
+              effective={item.summary?.projectKey === props.effectiveProjectKey}
+              effectiveLabel={props.effectiveLabel}
               rowRef={(value) => rows.set(item.projectRoot, value)}
               selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
               focused={props.focused}
@@ -143,13 +151,15 @@ function ProjectList(props: {
       </Show>
       <Show when={closed().length > 0}>
         <box flexShrink={0} paddingTop={1}>
-          <SectionHeader api={props.api} label="CLOSED" count={closed().length} />
+          <SectionHeader api={props.api} label="OPERATOR CLOSED" count={closed().length} />
         </box>
         <For each={closed()}>
           {({ item, index }) => (
             <ProjectRow
               api={props.api}
               item={item}
+              effective={item.summary?.projectKey === props.effectiveProjectKey}
+              effectiveLabel={props.effectiveLabel}
               rowRef={(value) => rows.set(item.projectRoot, value)}
               selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
               focused={props.focused}
@@ -161,7 +171,7 @@ function ProjectList(props: {
   )
 }
 
-function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected: boolean; focused: boolean; rowRef: (value: BoxRenderable) => void }) {
+function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected: boolean; focused: boolean; effective: boolean; effectiveLabel?: string; rowRef: (value: BoxRenderable) => void }) {
   const item = props.item
   const summary = item.summary
   // Open is a project state, not a selection state. Keeping those two
@@ -195,6 +205,7 @@ function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected:
             >
               {s().open ? "● " : "○ "}
             </text>
+            <Show when={props.effective}><text fg={props.api.theme.current.primary}>{`[${props.effectiveLabel ?? "selected"}] `}</text></Show>
             <text attributes={TextAttributes.BOLD} fg={props.selected ? props.api.theme.current.primary : props.api.theme.current.text}>
               {s().displayName}
             </text>
@@ -206,7 +217,7 @@ function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected:
               </text>
             </Show>
             <text fg={props.api.theme.current.textMuted}>
-              {`  ·  ${s().open ? "open" : "closed"} · ${activityLabel(safeStats(s()).lastActivityAt)}`}
+              {`  ·  operator ${s().open ? "open" : "closed"} · ${activityLabel(safeStats(s()).lastActivityAt)}`}
             </text>
           </box>
         </box>

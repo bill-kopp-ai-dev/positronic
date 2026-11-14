@@ -10,6 +10,8 @@ export type ProjectsFilterProps = {
   filterText: string
   selectedIndex: number
   selectedProjectRoot?: string
+  effectiveProjectKey?: string
+  effectiveLabel?: string
   onFilterChange: (next: string) => void
   onActivate?: (item: ProjectListItem, index: number) => void
   onClose?: (item: ProjectListItem, index: number) => void
@@ -58,6 +60,8 @@ export function ProjectsFilter(props: ProjectsFilterProps) {
         items={props.items}
         selectedIndex={props.selectedIndex}
         selectedProjectRoot={props.selectedProjectRoot}
+        effectiveProjectKey={props.effectiveProjectKey}
+        effectiveLabel={props.effectiveLabel}
         filterText={props.filterText}
         emptyMessage="No projects registered."
         onActivate={props.onActivate}

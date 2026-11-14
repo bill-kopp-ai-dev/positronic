@@ -39,7 +39,7 @@ index bc8c1181e9e5cc7cabcad5ca14b6ec7166415e72..ca39346c287beecd1af1f26e5730194e
      "opentui-spinner": "catalog:",
      "remeda": "catalog:",
 diff --git c/packages/tui/src/app.tsx i/packages/tui/src/app.tsx
-index 6852311f9e845639027804d8d18c7b3c23475b6e..c8960ed9fc0a29f7655faeb88c0189bea23e4a87 100644
+index 6852311f9e845639027804d8d18c7b3c23475b6e..b6f7e5dda5d898940baf626fc619b78d621dcead 100644
 --- c/packages/tui/src/app.tsx
 +++ i/packages/tui/src/app.tsx
 @@ -86,6 +86,12 @@ import * as TuiAudio from "./audio"
@@ -47,7 +47,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..c8960ed9fc0a29f7655faeb88c0189be
  import { destroyRenderer } from "./util/renderer"
  import { cliErrorMessage, errorFormat } from "./util/error"
 +import { PlacementProvider, usePlacement } from "./context/placement"
-+import { ProjectsLayout } from "./routes/projects-navigator"
++import { openProjectsNavigator, ProjectsLayout } from "./routes/projects-navigator"
 +import type { PlacementClient } from "./placement"
 +import { createProjectIndicator } from "./feature-plugins/positronic/project-indicator/store"
 +import { projectIndicatorSlots } from "./feature-plugins/positronic/project-indicator"
@@ -158,7 +158,32 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..c8960ed9fc0a29f7655faeb88c0189be
      }
    })
  
-@@ -1072,7 +1102,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -569,6 +599,13 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+           dialog.replace(() => <CommandPaletteDialog />)
+         },
+       },
++      {
++        name: "positronic.projects-navigator.open",
++        title: "Open Projects Navigator",
++        category: "Positronic",
++        slashName: "projects-navigator",
++        run: () => openProjectsNavigator(api),
++      },
+       {
+         name: "session.list",
+         title: "Switch session",
+@@ -965,6 +1002,10 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+     commands: appCommands(),
+   }))
+ 
++  useBindings(() => ({
++    bindings: tuiConfig.keybinds.gather("positronic.routes", ["positronic.projects-navigator.open"]),
++  }))
++
+   useBindings(() => ({
+     mode: OPENCODE_BASE_MODE,
+     bindings: tuiConfig.keybinds.gather("app", appBindingCommands),
+@@ -1072,7 +1113,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      await DialogAlert.show(
        dialog,
        "Update Complete",
@@ -167,11 +192,11 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..c8960ed9fc0a29f7655faeb88c0189be
      )
  
      void exit()
-@@ -1081,6 +1111,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1081,6 +1122,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const plugin = createMemo(() => {
      if (!ready()) return
      if (route.data.type !== "plugin") return
-+    if (route.data.id === "projects") return <ProjectsLayout api={api} placement={placement} onProjectChange={indicator.refresh} />
++    if (route.data.id === "projects") return <ProjectsLayout api={api} placement={placement} indicator={indicator.state} />
      const render = pluginRuntime.routes.get(route.data.id)
      if (!render) return <PluginRouteMissing id={route.data.id} onHome={() => route.navigate({ type: "home" })} />
      return render({ params: route.data.data })

@@ -484,7 +484,7 @@ Os testes de slots rotulados como Chat mantêm `api.route.current.name="home"` e
   - **Arquivos:** `routes/projects-navigator.tsx`, `projects/{browse,filter,loading,bindings}`, testes de carregamento/layout/keymap afetados.
   - **Saída:** a resposta de 15 itens permite navegar e filtrar; não há falso `registry-unavailable` nem warning de comando duplicado; teclado e retry são exercitados pelo renderer.
 
-- [ ] **P8.5 — Integrar seleção efetiva e retorno do Navigator.** Depende de P8.3 e P8.4.
+- [x] **P8.5 — Integrar seleção efetiva e retorno do Navigator.** Depende de P8.3 e P8.4.
   - Completar ownership no núcleo da entrada `/projects-navigator`, atalho e rota, retirando registro concorrente do plugin quando a entrada migrar. Capturar `sessionID` e retorno da origem; não aplicar resultado à sessão aberta depois.
   - Ao abrir a partir do Chat, ler seu snapshot, marcar Weather como efetivo e alinhar o cursor inicial quando o item existir. Depois disso, cursor/filtro são inspeção local; metadados/árvore devem corresponder ao item realçado, com proteção contra respostas atrasadas.
   - Derivar o marcador ativo da sessão/destino, separado de `summary.open` global. Revisar seções OPEN/CLOSED e cartões para que o texto informe seu escopo; preferir rótulos explícitos de seleção/destino, sem afirmar que Weather está fechado na conversa que o utiliza.
@@ -507,7 +507,7 @@ Os testes de slots rotulados como Chat mantêm `api.route.current.name="home"` e
   - Registrar frame/captura e resultado de cada cenário efetivamente executado, versão/digest e health/MCPs final. Se falhar, reconciliar operações antes de rollback de imagem/launcher/configuração; não restaurar histórico recente automaticamente.
   - **Saída:** comportamento visual e navegação comprovados na release instalada e recém-iniciada. Home renderizada, toast de sucesso ou diretório correto isoladamente não encerram esta etapa.
 
-**Ordem:** P8.1–P8.4 concluídas; P8.5 reúne controlador e lista corrigidos; P8.6 → P8.7 permanecem pendentes.
+**Ordem:** P8.1–P8.5 concluídas; P8.6 → P8.7 permanecem pendentes.
 
 #### P8.D — Matriz específica de aceitação
 
@@ -528,7 +528,7 @@ Os testes de slots rotulados como Chat mantêm `api.route.current.name="home"` e
 | Teclado e dimensões | ↑/↓, filtro, Enter, c, retry, q/Esc e Tab funcionam; sem comando duplicado e sem perder a seleção em sidebar estreita |
 | Cliente/plugin sem capacidade | Placement continua recusado; nenhum assinador ou chave exposto ao plugin para corrigir o indicador |
 
-**Conclusão P8:** P8.1–P8.4 concluídas; P8.5–P8.7 permanecem pendentes. O critério de produto é concordância observável entre sessão, indicadores e Navigator, com navegação e seleção reais e sem efeitos globais. A confirmação funcional de Bill para comando/contexto foi preservada; o aceite da apresentação fica reaberto para este delta.
+**Conclusão P8:** P8.1–P8.5 concluídas; P8.6–P8.7 permanecem pendentes. O critério de produto é concordância observável entre sessão, indicadores e Navigator, com navegação e seleção reais e sem efeitos globais. A confirmação funcional de Bill para comando/contexto foi preservada; o aceite da apresentação fica reaberto para este delta.
 
 ## 6. Matriz mínima de testes
 
@@ -575,6 +575,8 @@ Suítes de referência: `packages/positronic-projects/test/selection.test.ts`, `
 - [ ] A qualificação operacional, quando autorizada, identifica a release instalada e verifica TUI nova, health e MCPs.
 
 ## 9. Registro de execução
+
+- 2026-11-14 — P8.5 concluída no checkout. A entrada e o atalho do Navigator pertencem ao núcleo e preservam sessão e rota de origem; o plugin não os registra concorrentemente. O Navigator lê a seleção por capacidade interna, acompanha revisões confirmadas do controlador, alinha o cursor inicial e distingue seleção da sessão/destino da Home do estado global do operador. Cursor e filtro inspecionam sem mutação; Enter aplica o projeto, `c` confirma o fechamento do efetivo, e erros de leitura/transição permanecem visíveis e recuperáveis. Fechamento com resultado incerto retém revisão para retry idempotente; leituras e dados de detalhe obsoletos não substituem o item corrente. Na Home a escolha altera somente o destino local. Em `packages/tui`, 58 testes passaram (12 snapshots), incluindo renderer para seleção, inspeção, conflito/retry, fechamento e retorno em Chat e Home; `bun typecheck` passou. Catálogo regenerado e arquitetura verificada. A regressão de composição TLS/renderização completa e a qualificação operacional permanecem em P8.6/P8.7; nenhuma release foi instalada.
 
 - 2026-11-14 — P8.4 concluída no checkout. O registry preserva ausência de erro e valida o payload antes da apresentação; lista vazia, cápsula inválida, ausência de resultados, falha e retry são distintos. Falhas dos detalhes não descartam a lista. O filtro recebe foco, setas acompanham a ordem visual e a lista rola até o projeto selecionado; comandos são registrados uma vez por ação, preservando `r` e `shift+r`, e o estado de erro aceita retry e saída. No renderer, uma fixture de 15 projetos cobre rolagem, filtro e teclado, além de erro 503/retry, payload inválido e cápsula inválida; 70 testes direcionados passaram (254 asserções, 3 snapshots), assim como `bun typecheck`. Uma suíte ampliada teve 145 testes aprovados e duas falhas preexistentes em expectativas não alteradas: `projects-detail.test.tsx` espera texto antigo de erro Journal e `projects-route.test.ts` espera registro da rota no plugin. A integração da entrada e retorno pertence a P8.5; não se afirma aprovação dessa suíte ampliada. Catálogo regenerado e arquitetura verificada. Nenhuma release foi instalada.
 

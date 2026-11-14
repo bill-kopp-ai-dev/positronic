@@ -10,6 +10,7 @@ import { Card, TrustBadge } from "./chrome"
 export type ProjectDetailProps = {
   api: TuiPluginApi
   summary: ProjectSummary
+  effectiveLabel?: string
   journal?: JournalResponse
   journalError?: string
   ageMs: number
@@ -72,8 +73,9 @@ export function ProjectDetail(props: ProjectDetailProps) {
                 attributes={TextAttributes.BOLD}
                 fg={props.api.theme.current.accent ?? props.api.theme.current.primary}
               >
-                {`${props.summary.open ? "● opened" : "○ closed"}  `}
+                {`operator ${props.summary.open ? "● opened" : "○ closed"}  `}
               </text>
+              <Show when={props.effectiveLabel}><text fg={props.api.theme.current.primary}>{props.effectiveLabel}</text></Show>
               <Show when={props.summary.open}>
                 <text fg={props.api.theme.current.textMuted}>
                   {`since ${age()}`}

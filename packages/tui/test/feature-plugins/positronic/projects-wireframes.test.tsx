@@ -147,8 +147,8 @@ describe("projects wireframes (80x24)", () => {
         .trimEnd()
       expect(frame).toMatchSnapshot()
       // Section headers split open vs closed projects.
-      expect(frame).toContain("▼ OPEN (1)")
-      expect(frame).toContain("▼ CLOSED (1)")
+      expect(frame).toContain("▼ OPERATOR OPEN (1)")
+      expect(frame).toContain("▼ OPERATOR CLOSED (1)")
       // The redesigned rows prioritize displayName, Git state and
       // activity. The full root and trust stay in the detail pane.
       expect(frame).toContain("Alternative Positronic")
