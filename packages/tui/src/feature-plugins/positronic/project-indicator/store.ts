@@ -2,7 +2,7 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { Option, Schema } from "effect"
 import { createEffect, createRoot, createSignal, onCleanup } from "solid-js"
 import { EMPTY_PROJECT_STATS, type ProjectSummary } from "../projects/types"
-import type { SessionProjectState } from "../session-project"
+import type { SessionProjectState } from "../../../placement"
 import type { PlacementClient } from "../../../placement"
 
 // Decode the wire boundary locally without importing the registry's filesystem services.

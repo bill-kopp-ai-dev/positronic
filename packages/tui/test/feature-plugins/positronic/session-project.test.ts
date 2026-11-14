@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { readSessionProject, selectSessionProject, transitionSessionProject } from "../../../src/feature-plugins/positronic/session-project"
+import { createPlacementClient } from "../../../src/index"
+import { readSessionProject, selectSessionProject, transitionSessionProject } from "../../../src/placement"
 
 const state = {
   selection: "project" as const,
@@ -52,7 +53,7 @@ test("session placement reconciles a lost server response through its receipt", 
       return Response.json({ receipt: { requestID: "r", revision: 3 }, state: { ...state, revision: 3 }, journal: { status: "recorded", noteID: "note" } })
     },
   }
-  const result = await transitionSessionProject(api, {
+  const result = await createPlacementClient(api).transition({
     sessionID: "ses",
     expectedRevision: 2,
     selection: { kind: "global" },
@@ -73,11 +74,67 @@ test("transport uncertainty keeps the request identity for a later reconciliatio
       return new Response(null, { status: 404 })
     },
   }
-  await expect(transitionSessionProject(api, { sessionID: "uncertain", expectedRevision: 2, selection: { kind: "global" } })).rejects.toThrow("placement-result-indeterminate")
-  await expect(transitionSessionProject(api, { sessionID: "uncertain", expectedRevision: 2, selection: { kind: "project", keyOrName: "other" } })).rejects.toThrow("placement-result-indeterminate")
-  const result = await transitionSessionProject(api, { sessionID: "uncertain", expectedRevision: 2, selection: { kind: "global" } })
+  const client = createPlacementClient(api)
+  await expect(client.transition({ sessionID: "uncertain", expectedRevision: 2, selection: { kind: "global" } })).rejects.toThrow("placement-result-indeterminate")
+  await expect(client.transition({ sessionID: "uncertain", expectedRevision: 2, selection: { kind: "project", keyOrName: "other" } })).rejects.toThrow("placement-result-indeterminate")
+  const result = await client.transition({ sessionID: "uncertain", expectedRevision: 2, selection: { kind: "global" } })
   const posts = calls.filter((call) => call.method === "POST")
   expect(posts).toHaveLength(2)
   expect(JSON.parse(posts[0].body ?? "").requestID).toBe(JSON.parse(posts[1].body ?? "").requestID)
   expect(result.receipt.revision).toBe(3)
+})
+
+
+test("pending transitions are isolated by client and session and block concurrent conflicts", async () => {
+  let release: ((response: Response) => void) | undefined
+  const first = createPlacementClient({ request: async (path) => path.includes("another")
+    ? Response.json({ receipt: { requestID: "another", revision: 3 }, state, journal: { status: "not-configured" } })
+    : new Promise<Response>((resolve) => { release = resolve }) })
+  const second = createPlacementClient({ request: async () => Response.json({ receipt: { requestID: "other", revision: 3 }, state, journal: { status: "not-configured" } }) })
+  const input = { sessionID: "same", expectedRevision: 2, selection: { kind: "global" as const } }
+  const pending = first.transition(input)
+  await expect(first.transition({ ...input, selection: { kind: "project", keyOrName: "other" } })).rejects.toThrow("placement-result-indeterminate")
+  expect((await second.transition(input)).receipt.requestID).toBe("other")
+  expect((await first.transition({ ...input, sessionID: "another" })).receipt.requestID).toBe("another")
+  release?.(Response.json({ receipt: { requestID: "first", revision: 3 }, state, journal: { status: "not-configured" } }))
+  await pending
+})
+
+test("selection retries the original revision after an uncertain response", async () => {
+  const bodies: string[] = []
+  let reads = 0
+  const client = createPlacementClient({ request: async (path, init) => {
+    if (init?.method === "POST") {
+      bodies.push(String(init.body))
+      if (bodies.length === 1) throw new Error("lost")
+      return Response.json({ receipt: { requestID: "r", revision: 3 }, state, journal: { status: "not-configured" } })
+    }
+    if (path.includes("/requests/")) return new Response(null, { status: 404 })
+    reads++
+    return Response.json({ ...state, revision: reads === 1 ? 2 : 3 })
+  } })
+  await expect(client.select("ses", "alpha")).rejects.toThrow("placement-result-indeterminate")
+  await client.select("ses", "alpha")
+  expect(reads).toBe(1)
+  expect(bodies[0]).toBe(bodies[1])
+  await client.select("ses", "alpha")
+  expect(reads).toBe(2)
+})
+
+test("a confirmed receipt clears the unresolved operation for its session", async () => {
+  let requestID = ""
+  let reconciled = false
+  const client = createPlacementClient({ request: async (_path, init) => {
+    if (init?.method === "POST") {
+      requestID = JSON.parse(String(init.body)).requestID
+      if (!reconciled) throw new Error("lost")
+      return Response.json({ receipt: { requestID, revision: 4 }, state, journal: { status: "not-configured" } })
+    }
+    if (!reconciled) return new Response(null, { status: 503 })
+    return Response.json({ receipt: { requestID, revision: 3 }, state, journal: { status: "not-configured" } })
+  } })
+  await expect(client.transition({ sessionID: "ses", expectedRevision: 2, selection: { kind: "global" } })).rejects.toThrow("placement-result-indeterminate")
+  reconciled = true
+  expect((await client.receipt("ses", requestID)).receipt.revision).toBe(3)
+  expect((await client.transition({ sessionID: "ses", expectedRevision: 3, selection: { kind: "project", keyOrName: "alpha" } })).receipt.revision).toBe(4)
 })

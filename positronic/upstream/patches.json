@@ -9841,7 +9841,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "4f42a18e46baf3c796b6debd3b40f70411a3fa67760630600e4ff540181a46db",
+      "sha256": "31db3493a37ca9eee77cc8af2c950d8e5b79e0acbea1fbee9a14cbf17bcd1bed",
       "files": [
         {
           "path": "packages/tui/src/component/prompt/commands.ts",
@@ -10152,7 +10152,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/project-indicator/store.ts",
           "status": "A",
-          "sha256": "26dd7007121783f982272a88fece7ac236f8d49525f9be0f3f9ec1822c56d408",
+          "sha256": "50112283fb36bcf37629885dbd46b34033aa8acf00685a838c7a59c1e237c215",
           "mode": "100644"
         },
         {
@@ -10332,7 +10332,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/session-project.ts",
           "status": "A",
-          "sha256": "4e432a5930bebbbd88ef3a9c5442ca94508508c80ed57410d6fa619065ae6894",
+          "sha256": "cbe38b74236fc6e790655c5964b2debab9f1dc6416f4dd77a4d7c66377e47dc3",
           "mode": "100644"
         },
         {
@@ -10416,7 +10416,7 @@
         {
           "path": "packages/tui/src/placement.ts",
           "status": "A",
-          "sha256": "ff151e5ebee7a99a9aaf98c2f8f8052d583be2faa3058fd8c1aa19e37c5d8759",
+          "sha256": "9cce5c82366a0cd01bdc59207fc96aac27a356de6f4d007bb1952c59075d74eb",
           "mode": "100644"
         },
         {
@@ -10752,7 +10752,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx",
           "status": "A",
-          "sha256": "66ccf00aca877b94c789a3ba5c2bd61699de57b04ef23641b1c4714e3413d3f5",
+          "sha256": "915de26dd702d717117afca9bfa5ceed0d72ec02d23ea7ce9a3d5f0ef804c1d0",
           "mode": "100644"
         },
         {
@@ -10872,7 +10872,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/session-project.test.ts",
           "status": "A",
-          "sha256": "be253e33ee6375a659723b578e5daeabbe7df9bf369d17e5992ddc9a239da199",
+          "sha256": "b42215177708e966d3dc971e53b2516000e563711994c16a65486e358c6fb816",
           "mode": "100644"
         },
         {

@@ -17,7 +17,7 @@ import HomeFooter from "../../../src/feature-plugins/home/footer"
 import SidebarFooter from "../../../src/feature-plugins/sidebar/footer"
 import { registerProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator"
 import { ProjectsLayout } from "../../../src/feature-plugins/positronic/projects/layout"
-import { createPlacementClient } from "../../../src/feature-plugins/positronic/session-project"
+import { createPlacementClient } from "../../../src/placement"
 import { api, makeSummary } from "./__fixtures__"
 
 const cleanup: (() => void)[] = []
