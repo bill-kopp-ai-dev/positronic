@@ -2,24 +2,24 @@
 
 exports[`ProjectsBrowse renders open markers and orphan rows 1`] = `
 "
-  ▼ OPEN (1)
+  ▼ OPERATOR OPEN (1)
  ──────────────────────────────────────────────────────────────────────────────
  ┃ ● Alternative Positronic
-     ⎇ git  ·  open · no recent activity
+     ⎇ git  ·  operator open · no recent activity
 
 
-  ▼ CLOSED (2)
+  ▼ OPERATOR CLOSED (2)
  ──────────────────────────────────────────────────────────────────────────────
    ○ My Project
-     no git  ·  closed · no recent activity
+     no git  ·  operator closed · no recent activity
 
  !  /home/bill/Projects/orphan  missing PROJECT.md"
 `;
 
 exports[`ProjectsBrowse applies the filter text and hides non-matching projects 1`] = `
 "
-  ▼ OPEN (1)
+  ▼ OPERATOR OPEN (1)
  ──────────────────────────────────────────────────────────────────────────────
  ┃ ● Alternative Positronic
-     ⎇ git  ·  open · no recent activity"
+     ⎇ git  ·  operator open · no recent activity"
 `;

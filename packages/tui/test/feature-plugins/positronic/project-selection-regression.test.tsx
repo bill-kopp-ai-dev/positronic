@@ -4,6 +4,11 @@ import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from
 import { createSlot, createSolidSlotRegistry, testRender, useRenderer } from "@opentui/solid"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import { createSignal, Show } from "solid-js"
+import { createHash, generateKeyPairSync, X509Certificate } from "node:crypto"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { PlacementSignature } from "../../../../opencode/src/server/placement-signature"
 import { OpencodeKeymapProvider } from "../../../src/keymap"
 import { TuiPathsProvider } from "../../../src/context/runtime"
 import { SyncContext, useSync } from "../../../src/context/sync"
@@ -128,18 +133,57 @@ test("Navigator filters a registry of 15 projects and handles arrows", async () 
 })
 
 test("Home to Chat uses the internal session capability and both slots show Weather, not CEVAP", async () => {
+  // Resolve in the opencode package so its own @/ alias applies to the attach transport.
+  const attachModule = "../../../../opencode/src/cli/placement-attach.ts"
+  const { placementFetch } = await import(attachModule)
+  const dir = await mkdtemp(join(tmpdir(), "positronic-placement-tls-"))
+  const cert = join(dir, "cert.pem")
+  const key = join(dir, "key.pem")
+  const generated = Bun.spawnSync(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", key, "-out", cert], { stdout: "ignore", stderr: "ignore" })
+  expect(generated.exitCode).toBe(0)
+  const keys = generateKeyPairSync("ed25519", { privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } })
+  const privateKeyFile = join(dir, "placement.pem")
+  await writeFile(privateKeyFile, keys.privateKey)
+  const authority = PlacementSignature.verifier(keys.publicKey)
+  const signed: string[] = []
+  const current = { projectKey: fixture.weather.projectKey, directory: fixture.weather.projectRoot, revision: 2 }
+  const server = Bun.serve({ hostname: "localhost", port: 0, tls: { cert: await readFile(cert), key: await readFile(key) }, async fetch(request) {
+    if (new URL(request.url).pathname.endsWith("/placement/instance")) return Response.json({ instance: authority.instance })
+    if (!await authority.verify(request)) return new Response(null, { status: 403 })
+    signed.push(new URL(request.url).pathname)
+    if (request.method === "POST") {
+      const input = await request.json() as { requestID: string; expectedRevision: number; selection: { keyOrName: string } }
+      if (input.expectedRevision !== current.revision) return new Response(null, { status: 409 })
+      const selected = [fixture.weather, fixture.research].find((item) => item.projectKey === input.selection.keyOrName)!
+      current.projectKey = selected.projectKey
+      current.directory = selected.projectRoot
+      current.revision++
+      return Response.json({ state: { selection: "project", ...current, projectID: "project", availability: "available" }, receipt: { requestID: input.requestID, revision: current.revision }, journal: { status: "not-configured" } })
+    }
+    return Response.json({ selection: "project", ...current, projectID: "project", availability: "available" })
+  } })
+  const vars = ["POSITRONIC_TLS_CA_FILE", "POSITRONIC_TLS_SERVER_NAME", "POSITRONIC_TLS_SERVER_CERT_SHA256", "POSITRONIC_TLS_SERVER_CERT_FILE"] as const
+  const previous = vars.map((name) => process.env[name])
+  process.env.POSITRONIC_TLS_CA_FILE = cert
+  process.env.POSITRONIC_TLS_SERVER_NAME = "localhost"
+  process.env.POSITRONIC_TLS_SERVER_CERT_SHA256 = createHash("sha256").update(new X509Certificate(await readFile(cert)).raw).digest("hex")
+  process.env.POSITRONIC_TLS_SERVER_CERT_FILE = cert
+  cleanup.push(() => { server.stop(true); vars.forEach((name, i) => { if (previous[i] === undefined) delete process.env[name]; else process.env[name] = previous[i] }); void rm(dir, { recursive: true, force: true }) })
+  const base = `https://localhost:${server.port}`
+  const transport = await placementFetch({ url: base, privateKeyFile })
+  expect(transport).toBeDefined()
   const lifecycle = new AbortController()
   const disposers: (() => void | Promise<void>)[] = []
   const requests: string[] = []
   const privileged: string[] = []
-  const placement = createPlacementClient({ request: async (path) => {
+  const placement = createPlacementClient({ request: async (path, init) => {
     privileged.push(path)
-    return Response.json({ selection: "project", projectKey: fixture.weather.projectKey, revision: 2,
-      projectID: "weather-project", directory: fixture.weather.projectRoot, availability: "available" })
+    return transport!(new URL(path, base), init)
   } })
-  const [route, setRoute] = createSignal<{ name: "home" } | { name: "session"; params: { sessionID: string } }>({ name: "home" })
+  const [route, setRoute] = createSignal<{ name: "home" } | { name: "session"; params: { sessionID: string } } | { name: "projects"; params: { sessionID: string; returnRoute: { name: "session"; params: { sessionID: string } } } }>({ name: "home" })
   function Harness() {
     const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
     const registry = createSolidSlotRegistry<TuiHostSlotMap, TuiSlotContext>(renderer, { theme: api.theme })
     const Slot = createSlot(registry)
     const local = {
@@ -148,24 +192,27 @@ test("Home to Chat uses the internal session capability and both slots show Weat
       state: { path: { directory: "/home/bill/.positronic" }, vcs: {}, mcp: () => [], provider: [],
         session: { get: () => ({ directory: fixture.weather.projectRoot }) } },
       kv: { get: () => true, set() {} },
-      route: { get current() { return route() } },
+      route: { get current() { return route() }, navigate(name: string, params: { sessionID: string }) { if (name === "session") setRoute({ name, params }) } },
       lifecycle: { signal: lifecycle.signal, onDispose: (fn: () => void | Promise<void>) => { disposers.push(fn); return () => {} } },
       request: async (path: string) => {
         requests.push(path)
         if (path.includes("/sessions/")) return new Response(null, { status: 403 })
         if (path.endsWith("/opened")) return Response.json({ projects: [fixture.operator] })
         if (path.endsWith("/projects")) return Response.json({ items: [fixture.operator, fixture.weather, fixture.research].map((summary) => ({ summary, projectRoot: summary.projectRoot })) })
+        if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false })
+        if (path.includes("/journal/")) return Response.json({ entries: [] })
         return new Response(null, { status: 404 })
       },
       slots: { register: (plugin: TuiSlotPlugin) => { registry.register({ ...plugin, id: "indicator" }); return "indicator" } },
     } as unknown as TuiPluginApi
     const indicator = createProjectIndicator({ request: local.request, placement, signal: lifecycle.signal, route: () => route().name, sessionID: () => { const current = route(); return current.name === "session" ? current.params.sessionID : undefined } })
     registry.register(projectIndicatorSlots(local, indicator.state))
-    return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
+    return <OpencodeKeymapProvider keymap={keymap}><TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
+      <Show when={route().name === "projects"} fallback={
       <Show when={route().name === "session"} fallback={<SyncContext.Provider value={{ path: local.state.path } as ReturnType<typeof useSync>}><HomeSessionDestinationProvider><Slot name="home_footer" mode="single_winner" /></HomeSessionDestinationProvider></SyncContext.Provider>}>
         <box width={60}><Slot name="sidebar_content" session_id={fixture.sessionA} /><Slot name="sidebar_footer" mode="single_winner" session_id={fixture.sessionA} /></box>
-      </Show>
-    </TuiPathsProvider>
+      </Show>}><ProjectsLayout api={local} placement={placement} /></Show>
+    </TuiPathsProvider></OpencodeKeymapProvider>
   }
   const app = await testRender(() => <Harness />, { width: 120, height: 35 })
   cleanup.push(() => { lifecycle.abort(); disposers.forEach((fn) => void fn()); app.renderer.destroy() })
@@ -181,6 +228,21 @@ test("Home to Chat uses the internal session capability and both slots show Weat
   expect(frame).not.toContain(fixture.weather.projectKey)
   expect(requests.filter((path) => path.includes("/sessions/"))).toEqual([])
   expect(privileged).toContain(`/experimental/positronic/sessions/${fixture.sessionA}/project`)
+  expect(signed).toContain(`/experimental/positronic/sessions/${fixture.sessionA}/project`)
+  setRoute({ name: "projects", params: { sessionID: fixture.sessionA, returnRoute: { name: "session", params: { sessionID: fixture.sessionA } } } })
+  await settle(app)
+  expect(app.captureCharFrame()).toContain("[session]")
+  app.mockInput.pressArrow("down")
+  await settle(app)
+  app.mockInput.pressEnter()
+  await Bun.sleep(30)
+  await settle(app)
+  expect(current.projectKey).toBe(fixture.research.projectKey)
+  expect(app.captureCharFrame()).toContain("[session]")
+  app.mockInput.pressKey("q")
+  await Bun.sleep(30)
+  await settle(app)
+  expect(app.captureCharFrame().match(new RegExp(fixture.research.displayName, "g"))?.length).toBeGreaterThanOrEqual(2)
 })
 
 test("Navigator keeps inspection separate from session selection and closes the effective project", async () => {

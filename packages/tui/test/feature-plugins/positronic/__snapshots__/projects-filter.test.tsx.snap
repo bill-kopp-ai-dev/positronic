@@ -7,8 +7,8 @@ exports[`ProjectsFilter renders the input + filtered list 1`] = `
 
 ────────────────────────────────────────────────────────────────────────────────
 
-  ▼ OPEN (1)
+  ▼ OPERATOR OPEN (1)
  ──────────────────────────────────────────────────────────────────────────────
  ┃ ● Alternative Positronic
-     ⎇ git  ·  open · no recent activity"
+     ⎇ git  ·  operator open · no recent activity"
 `;

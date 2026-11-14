@@ -116,7 +116,8 @@ test("ProjectDetail renders the journal error message when loading failed", asyn
     const normalized = frame.replaceAll(/\s+/g, " ")
     // The error line may wrap if the right pane is narrow — normalize
     // whitespace before substring matching.
-    expect(normalized).toContain("journal error: 404 Not Found")
+    expect(normalized).toContain("journal-failure-after-open: project opened, but Journal is unavailable: 404 Not")
+    expect(normalized).toContain("Found")
   } finally {
     app.renderer.destroy()
   }

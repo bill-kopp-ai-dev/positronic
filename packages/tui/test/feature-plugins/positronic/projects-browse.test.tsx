@@ -45,8 +45,8 @@ test("ProjectsBrowse renders open markers and orphan rows", async () => {
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
     // OPEN/CLOSED section headers — visual separation lazygit-style.
-    expect(frame).toContain("▼ OPEN (1)")
-    expect(frame).toContain("▼ CLOSED (2)")
+    expect(frame).toContain("▼ OPERATOR OPEN (1)")
+    expect(frame).toContain("▼ OPERATOR CLOSED (2)")
     // Open project: name plus the compact Git/activity metadata.
     expect(frame).toContain("Alternative Positronic")
     expect(frame).toContain("⎇ git")

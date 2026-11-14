@@ -27,8 +27,8 @@ describe("ProjectsBrowse open marker (optimistic)", () => {
     try {
       await app.renderOnce()
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-      expect(frame).toContain("▼ OPEN (1)")
-      expect(frame).toContain("▼ CLOSED (1)")
+      expect(frame).toContain("▼ OPERATOR OPEN (1)")
+      expect(frame).toContain("▼ OPERATOR CLOSED (1)")
       expect(frame).toContain("Alt Pos")
       expect(frame).toContain("My Project")
       // The trust badge moved to the detail pane in F4 — the row only

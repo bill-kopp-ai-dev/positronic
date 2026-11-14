@@ -82,7 +82,7 @@ Esta revisão substitui apenas a decisão de usar exclusivamente
 indicador do **Chat** consulta o snapshot efetivo e autoritativo da sessão
 selecionada (`GET /experimental/positronic/sessions/:sessionID/project`),
 incluindo revisão e disponibilidade. O indicador da **Home** mostra o destino
-explícito da próxima criação, que pode vir da seleção do operador, e deve ser
+explícito da próxima criação, independente da seleção do operador, e deve ser
 rotulado como destino — não como contexto de uma conversa inexistente.
 
 `projects/opened` permanece a rota de compatibilidade para CLI, Navigator e
@@ -93,3 +93,9 @@ indisponível e falha de persistência são estados apresentados, sem sucesso
 otimista pelo nome enviado. Layout, ordens dos slots, `<positronic>_`,
 formatação por células/grafemas e os fallbacks nativos desta ADR permanecem
 inalterados.
+
+O núcleo possui a capacidade de placement e a entrada do Navigator; plugins não
+recebem o assinador. No Navigator, cursor e filtro apenas inspecionam: Enter
+seleciona para a sessão de origem ou define o destino local da Home; `c` pede
+confirmação para fechar a seleção efetiva. Os estados de abertura global do
+operador são rotulados separadamente da seleção da conversa ou do destino.

@@ -2,19 +2,18 @@
 
 exports[`unified layout: list + tree + detail share the page snapshots the unified layout with list focused (default state) 1`] = `
 "
-  ▼ OPEN (1)                                         ▾ FILES  depth 3 · 4 row(s)
+  ▼ OPERATOR OPEN (1)                                ▾ FILES  depth 3 · 4 row(s)
  ───────────────────────────────────────────────
  ┃ ● Alternative Positronic                        ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-     ⎇ main  ·  open · 1043d ago
+     ⎇ main  ·  operator open · 1043d ago
 
 
-  ▼ CLOSED (1)
+  ▼ OPERATOR CLOSED (1)
  ───────────────────────────────────────────────
    ○ Demo Capsule                                       · README.md
-     no git  ·  closed · 1043d ago                      ▾ src
+     no git  ·  operator closed · 1043d ago             ▾ src
                                                      ┃   ·· main.ts
                                                         · .env ⚠ sense
-
 
 
 
@@ -26,7 +25,8 @@ exports[`unified layout: list + tree + detail share the page snapshots the unifi
                                                    │  Alternative Positronic                  │  trust [full]  ⎇ git repo
                                                    │  /home/bill/Projects/alternative-        │  Positronic-capable opencode fork for the alternative-
                                                    │  positronic                              │  positronic project.
-                                                   │  [alt-pos]  ● opened  since 1m ago       │
+                                                   │  [alt-pos]operator ● openesince 1m       │
+                                                   │                           ago
                                                    │
 
                                                    │                                                          │
@@ -44,19 +44,18 @@ exports[`unified layout: list + tree + detail share the page snapshots the unifi
 
 exports[`unified layout: list + tree + detail share the page snapshots the unified layout with tree focused 1`] = `
 "
-  ▼ OPEN (1)                                         ▾ FILES  depth 3 · 4 row(s)
+  ▼ OPERATOR OPEN (1)                                ▾ FILES  depth 3 · 4 row(s)
  ───────────────────────────────────────────────
  ┃ ● Alternative Positronic                        ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-     ⎇ main  ·  open · 1043d ago
+     ⎇ main  ·  operator open · 1043d ago
 
 
-  ▼ CLOSED (1)
+  ▼ OPERATOR CLOSED (1)
  ───────────────────────────────────────────────
    ○ Demo Capsule                                       · README.md
-     no git  ·  closed · 1043d ago                      ▾ src
+     no git  ·  operator closed · 1043d ago             ▾ src
                                                      ┃   ·· main.ts
                                                         · .env ⚠ sense
-
 
 
 
@@ -68,7 +67,8 @@ exports[`unified layout: list + tree + detail share the page snapshots the unifi
                                                    │  Alternative Positronic                  │  trust [full]  ⎇ git repo
                                                    │  /home/bill/Projects/alternative-        │  Positronic-capable opencode fork for the alternative-
                                                    │  positronic                              │  positronic project.
-                                                   │  [alt-pos]  ● opened  since 1m ago       │
+                                                   │  [alt-pos]operator ● openesince 1m       │
+                                                   │                           ago
                                                    │
 
                                                    │                                                          │
