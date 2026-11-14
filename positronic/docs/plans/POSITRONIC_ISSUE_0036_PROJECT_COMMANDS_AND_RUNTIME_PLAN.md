@@ -1,0 +1,115 @@
+# Issue 0036 — Plano para restaurar comandos de projetos e reconciliar runtime Docker
+
+**Status:** P0 em andamento — baseline levantado; reprodução e payload pendentes  
+**Issue:** [0036](../issues/0036-project-commands-and-operational-containers-fail-after-issue-0035.md)  
+**Issue relacionada:** [0035](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md)  
+**Data:** 2026-11-13
+
+## 1. Contexto e motivação
+
+Depois do plano 0035, as capturas reais ainda mostram `/projects-list` rejeitando input e `/project-open` negando a origem. A listagem inclui uma cápsula inválida. A inspeção do Docker encontrou três containers `positronic-real-candidate-*`, incluindo um `agent-run-*` unhealthy, criados por Compose em diretório candidate temporário e fora do padrão de nomes esperado pelo operador. Também existem grupos Positronic MCP e Percival, cuja relação com o agente ativo ainda não foi estabelecida.
+
+O trabalho deve primeiro identificar a instância e o caminho real da TUI. Em paralelo, deve qualificar ownership, origem e lifecycle dos containers. Não deduzir que containers diferentes são duplicados apenas pelo nome; não parar, remover, renomear ou reinstalar serviços até haver plano de ação sustentado pelo baseline e autorização existente.
+
+## 2. Estado atual
+
+- Issue 0035 implementou interceptores determinísticos antes do modelo: `projects-list` executa `restore() → list()`; `project-open` executa `restore() → info() → open(projectKey)` e exige `ServerAuth.LocalOperator`.
+- Testes de fixture e typecheck passaram conforme o histórico do plano 0035, mas a instalação operacional não foi atualizada/validada.
+- A UI observada enviou input rejeitado para `projects-list` e não transmitiu contexto local autorizado para `project-open`.
+- A resposta do registry inclui itens válidos e item de erro para `pblabs-mcp-index` sem `.positronic/project.json`.
+- Docker: Compose project `positronic-real-candidate`, arquivo em `~/.local/share/positronic/docker-candidate/real-21278654838f/compose.json`; `agent-1` healthy, `availability-1` running, `agent-run-*` unhealthy e one-off. Containers `positronic-mcp-*` e `nanobot-*`/`percival-*` coexistem.
+- Ver instruções operacionais em [`positronic/AGENTS.md`](../../AGENTS.md), ADR 0007 e, para deployment/instalação OCI, ADR 0055 e plano Docker vigente.
+
+## 3. Escopo
+
+### Incluído
+
+1. Reproduzir e corrigir o parser/roteamento TUI de `/projects-list` e integrar `/project-open` à origem local autorizada do operador.
+2. Definir a apresentação de itens de registry inválidos e preservar erro útil sem convertê-los em projetos selecionáveis.
+3. Mapear runtime Positronic ativo, containers candidate, MCPs conectados, labels/owners, saúde e dependências Percival.
+4. Identificar causa do healthcheck unhealthy, origem do Compose candidate e política de naming aplicável; propor/resolver lifecycle com evidência e rollback.
+5. Atualizar docs/contratos apenas se a implementação alterar contrato; atualizar Issue 0035 e esta issue com evidência operacional.
+
+### Fora de escopo
+
+- Migração de HOME, alteração de dados de projeto/Journal ou mudança do registro de MCP privado.
+- Remoção/renomeação de containers de Percival, MCPs ou qualquer container sem ownership inequívoco.
+- Publicação/deploy externo, alteração de startup policy, ou reinício de runtime sem seguir o procedimento autorizado da instalação ativa.
+- Reabrir decisões de autoridade da ADR 0007/0055 sem evidência de conflito real.
+
+## 4. Etapas
+
+### P0 — Baseline e reprodução
+
+- [x] Identificar versão/build da TUI e servidor realmente ativos e como o launcher os inicia; distinguir checkout de runtime.
+- [ ] Reproduzir ambos os comandos na interface real e capturar payload/tokenização sem credenciais; determinar se argumentos são inseridos por binding, autocomplete, template ou parser.
+- [x] Capturar `docker ps` compacto, `docker inspect` sanitizado (labels, healthcheck, mounts, networks, ports, owner) e status dos serviços systemd relevantes.
+- [x] Identificar Compose project/config e propósito dos containers candidate; correlacionar agentes a endpoints/MCPs ativos. Não alterar estado nesta etapa.
+- [x] Inspecionar healthcheck e logs do `agent-run` em formato legível, limitado e sem secrets; distinguir falha real de incompatibilidade de healthcheck.
+
+#### Registro P0 — 2026-11-13
+
+- **Identidade:** `positronic-docker.service` está enabled e active (exited), com `compose up` e bootcheck concluídos; usa `~/.local/share/positronic/docker-candidate/real-21278654838f/compose.json`. O executor está active (running), com arquivos em `real-5e4558514812`; `positronic-broker-native.service` está disabled/inactive. O prefixo candidate não significa que o serviço seja descartável: é a implantação operacional ativa.
+- **Build:** servidor, reconciliador e cliente usam a imagem local `sha256:21278654838f85367307abca42ff91f1b597073448bd9bff169b9e8b2d97fb8a`, tag `positronic:dev-151b49acd742-dirty-d0d98ad1b1ab`, revisão `151b49acd742091b789c7cc10d99618f62806d65`, árvore `d0d98ad1b1ab8c82d0192cd49ac01a644505cada6db05d234de97a901ba34de2`. O HEAD do checkout tem a mesma revisão, mas há alterações locais: igualdade do commit não demonstra igualdade da árvore ou do binário. A versão reportada no bootcheck é `0.1.0-dev.151b49acd742.dirty.d0d98ad1b1ab`.
+- **Topologia:** `agent-1` executa `positronic server`, healthy, publica `127.0.0.1:4196 → 4096`; `availability-1` executa `mcp-reconcile.ts`, sem healthcheck próprio, depende do agent e está running. Ambos pertencem ao Compose `positronic-real-candidate`, rede `positronic-real-candidate_default`; compartilham binds do HOME Positronic, projetos, process-home, bridge e arquivo de senha montado read-only. O launcher `~/.local/bin/positronic` chama `operate.py attach`, que executa `docker compose run --rm --no-deps agent attach http://agent:4096 --dir ...`. O container `agent-run-fb83f5e42056` é one-off com TTY/stdin abertos e processo `opencode attach` ativo: corresponde a uma TUI, não há evidência de que esteja órfão. Nenhum container foi modificado.
+- **Health do one-off:** herdou o mesmo `/opt/positronic/bin/positronic-healthcheck` do servidor. A implementação consulta `127.0.0.1:<porta>/global/health` no próprio container; o processo ali é somente cliente attach e o servidor está no container `agent`. As últimas verificações retornaram exit 1 e `positronic health: unavailable`, enquanto o servidor está healthy. A evidência explica incompatibilidade do probe com o papel do cliente, não demonstra defeito do servidor nem prova que a sessão esteja totalmente funcional. O log limitado do one-off contém redesenhos ANSI da TUI, não diagnóstico independente; nenhum conteúdo de sessão ou segredo foi registrado.
+- **MCP e ownership:** consulta autenticada de leitura ao endpoint `/experimental/positronic/mcp/installed` no agent retornou seis servidores globais habilitados, todos com `status=ready` e `runtime=ready`: `agentmail`, `khan-calendar`, `deep-research`, `notes`, `weather` e `osm`. É a observação atual do runtime; não foi feita invocação independente de ferramenta. Os seis containers `positronic-mcp-*` têm label `io.positronic.managed=mcp`, nomes correspondentes e mesma identidade de instância; weather, agentmail, deep-research e osm usam `bridge`, notes e khan-calendar usam `none`. Os cinco `percival-mcp-*` inspecionados têm `percival.mcp-docker.owner=percival` e `managed-by=percival-broker`; gateway e broker pertencem ao Compose `nanobot`. Nomes de capacidades coincidentes não demonstram duplicação indevida.
+- **Caminho dos comandos:** no checkout, `packages/tui/src/component/prompt/index.tsx` separa a primeira linha no primeiro espaço e preserva texto posterior como `arguments`; `/projects-list` exatamente sozinho gera argumento vazio, enquanto texto após espaço ou em linha subsequente é encaminhado. O handler rejeita argumento cujo `trim()` não é vazio. A captura original mostra apenas o erro, não o texto digitado nem payload: não permite atribuir a causa a autocomplete, binding, template ou parser. O resultado de listagem fornecido pelo operador demonstra que uma invocação também retornou dados; a causa da rejeição específica permanece aberta.
+- **Autoridade:** o cliente observado faz attach por HTTP ao servidor. No checkout, o handler de sessão obtém `LocalOperator` do contexto do servidor; `fetchLocal` o concede somente in-process e listeners HTTP mantêm o default falso. Isso explica, pelo caminho de código e arquitetura observada, a recusa `operator-required` na TUI attach, sem assumir que bearer ou localhost concedam autoridade. O fluxo precisa de solução segura em P1.
+- **Limites e pendências:** as capturas e os logs originais são observações reais, mas não foi feita nova reprodução nem captura do payload na TUI. Enviar comandos na sessão operacional persistiria mensagens e `restore()` pode alterar registry; abrir projeto alteraria seleção, contrariando o limite de P0 de não alterar estado. Falta qualificar os dois comandos em ambiente isolado ou definir uma janela operacional apropriada e capturar apenas entrada/payload sanitizados. Sem essas evidências, P0 permanece parcialmente aberta.
+
+### P1 — Corrigir integração dos comandos
+
+- [ ] Fazer `/projects-list` chegar ao interceptor sem argumentos involuntários, preservando rejeição explícita de argumentos digitados pelo operador.
+- [ ] Ligar a ação de `/project-open` originada na TUI ao canal local confiável `LocalOperator`, sem aceitar marcador de autoridade em `CommandPayload`, conteúdo de sessão ou chamada arbitrária do modelo.
+- [ ] Se a TUI não oferecer uma fronteira autenticável no fluxo de sessão, criar ação local/command handler que invoque a operação tipada diretamente na instância correta; não degradar a autorização.
+- [ ] Renderizar a lista estruturada do registry. Expor capsule inválida como erro destacado, não como summary selecionável; preservar restantes projetos válidos.
+- [ ] Corrigir mensagens/estados para distinguir `invalid-input`, `operator-required`, registry indisponível, projeto inexistente e falha de Journal posterior à abertura.
+- [ ] Cobrir parser TUI, rota local autorizada, negação de sessão remota, resolução por nome/key/path e capsule inválida com testes focados.
+
+### P2 — Reconciliar containers e naming
+
+- [ ] Documentar mapa de instâncias: serviço ativo, projeto Compose, containers, imagens/digests, redes/ports, labels de ownership, dependências e MCPs observados.
+- [ ] Determinar se `positronic-real-candidate` é fixture/qualificação temporária ou runtime pretendido. Confirmar por código, scripts, labels e configuração; não inferir pelo prefixo.
+- [ ] Resolver a causa do container `agent-run-*` unhealthy e verificar se sua permanência é esperada. Só realizar stop/remove após confirmar que é recurso one-off descartável sem sessão/dado ativo e que o procedimento local autoriza a ação.
+- [ ] Identificar o contrato de nomes esperado (incluindo distinção entre container de aplicação, MCP Positronic e Percival). Corrigir gerador/configuração de nomes para novas instâncias e planejar reconciliação existente sem colisões.
+- [ ] Verificar conectividade e contagem de MCPs de cada agente. Preservar containers pertencentes ao Percival ou outros projetos e explicar coexistência legítima.
+- [ ] Se o candidate não deveria permanecer, elaborar cleanup reversível e registrar comando/efeito antes de executar; manter evidência e rollback. Não executar limpeza por padrão.
+
+### P3 — Build, qualificação e registro
+
+- [ ] Atualizar catálogo/ADR/capability somente se fontes incorporadas ou contratos públicos forem alterados; seguir `positronic-fork.py` e ADR de família quando aplicável.
+- [ ] Executar testes e typecheck nos packages afetados, além de checks de arquitetura/docs exigidos pelo delta. Rodar testes a partir dos diretórios dos packages.
+- [ ] Construir e qualificar a release/imagem pelo fluxo Docker vigente, revisar identidade/digest e registrar baseline antes de qualquer instalação.
+- [ ] Após instalação autorizada já coberta pelo escopo operacional, validar `/projects-list`, `/project-open` para um projeto de fixture/seguro, health, MCPs e naming; fazer rollback se baseline/regressões falharem.
+- [ ] Atualizar Issue 0035 para apontar a correção integrada e manter aberta somente pendência genuína; preencher critérios desta issue e registrar resultados aqui.
+
+## 5. Verificações previstas
+
+Os comandos exatos serão definidos após P0 localizar os packages e scripts envolvidos. Espera-se, no mínimo:
+
+- testes do parser/bindings da TUI e integração HTTP/local de Projects;
+- `bun typecheck` nos packages alterados;
+- `bun run check:arch`, geração do client se HttpApi público mudar, catálogo e docs checks quando aplicáveis;
+- smokes operacionais no runtime instalado: listar, abrir por nome, erro de nome inexistente, recusa de invocação sem autoridade e conectividade MCP;
+- Docker: comparar `docker ps`/labels/health/Compose project antes e depois e verificar que não houve alteração em containers alheios.
+
+Não rodar auditorias ou scans globais sem relação com os arquivos/artefatos modificados.
+
+## 6. Definition of Done
+
+- [ ] Fluxos de projeto funcionam na interface instalada por operador e falham de modo explícito/seguro para chamada sem autoridade.
+- [ ] Listagem autoritativa mantém projetos válidos acessíveis e identifica cápsulas inválidas sem tratá-las como projetos normais.
+- [ ] Origem, finalidade, saúde e naming dos containers candidate estão explicados; unhealthy foi corrigido ou removido por lifecycle sustentado e autorizado.
+- [ ] Instância ativa e grupos Positronic/Percival estão mapeados; nenhuma dependência válida foi interrompida.
+- [ ] Checks proporcionais passam, release/runtime verificado corresponde à build qualificada, documentação registra evidência e rollback.
+- [ ] Issue 0035 e Issue 0036 têm status coerente com a cobertura operacional real.
+
+## 7. Rollback e limites
+
+Reverter somente o delta de código/configuration produzido nesta issue, usando release anterior e backup conforme procedimento Docker vigente. Não tentar “limpar” o registry por remoção de diretórios, não deletar dados para tornar testes verdes e não usar `docker compose down` em projeto cujo ownership/escopo não foi confirmado. Para qualquer mudança operacional, preservar imagem anterior, settings, volumes, networks e baseline de MCPs; se a restauração depender de intervenção manual, parar e informar a ação exata.
+
+## 8. Histórico
+
+- 2026-11-13 — issue/plano criados após evidência operacional de falha de `/projects-list` (`invalid-input`), `/project-open` (`operator-required`), capsule ausente de `pblabs-mcp-index`, e Compose candidate com um container unhealthy. Nenhuma alteração de código, serviço ou container foi realizada nesta etapa.
+- 2026-11-13 — P0: baseline de imagem, serviços, launcher, containers, ownership, health e observação MCP registrado acima. Reprodução adicional continua pendente; nenhuma mutação operacional foi realizada.

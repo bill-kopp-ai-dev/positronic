@@ -1,0 +1,63 @@
+# Issue 0036 — Comandos de projetos falham e runtime candidato deixa containers inconsistentes
+
+| Campo | Valor |
+| --- | --- |
+| Status | **Aberta — falhas reproduzidas/observadas; causa integrada em investigação** |
+| Severidade | **Alta** — navegação de projetos falha no uso real e a qualificação deixa containers candidatos concorrentes, incluindo um unhealthy |
+| Owner e decisor | Bill Kopp |
+| Aberta em | 2026-11-13 |
+| Componentes | Comandos slash de Projects, TUI/local operator routing, Projects registry/capsules, implantação Docker/qualificação candidate, naming e lifecycle de containers |
+| Relações | [Issue 0035](./0035-project-slash-flows-run-without-authoritative-registry-tools.md); [ADR 0007 — Projects registry](../decisions/0007-projects-registry.md); [plano desta issue](../plans/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md) |
+
+## Resumo
+
+Após a execução do plano 0035, os comandos `/projects-list` e `/project-open` continuam falhando na interface usada pelo operador. As capturas mostram `invalid-input` para `/projects-list` e `operator-required` para `/project-open`. O resultado de listagem fornecido pelo operador inclui projetos válidos e uma entrada com cápsula ausente em `/home/bill/Projects/pblabs-mcp-index/.positronic/project.json`.
+
+A inspeção do Docker em 2026-11-13 também encontrou o projeto temporário Compose `positronic-real-candidate`, com `agent-1` saudável, `availability-1` em execução e um container one-off `agent-run-*` unhealthy. Seus nomes não seguem o padrão operacional esperado `<positronic>_*`. Há ainda serviços MCP `positronic-mcp-*` e serviços do Percival com nomes `nanobot-*`/`percival-*`; a coexistência não prova duplicação ou propriedade incorreta e deve ser analisada por labels, configuração e conexões antes de qualquer intervenção.
+
+O objetivo desta issue é restaurar os fluxos reais de navegação e reconciliar o runtime candidato com o contrato de naming/lifecycle, preservando serviços e dados alheios. Não presume que todos os containers vistos sejam da aplicação operacional nem autoriza remoções ou reinícios por inferência.
+
+## Evidências
+
+| Evidência | Resultado |
+| --- | --- |
+| `screenshot-2026-11-13_20-36-09-foot.png` | `/projects-list` retorna `[invalid-input] /projects-list does not accept arguments or flags` |
+| `screenshot-2026-11-13_20-36-25-foot.png` | `/project-open` retorna `[operator-required] ... available only from the local operator interface` |
+| Resposta real de `projects-list` fornecida pelo operador | Registro retornou projetos estruturados e uma entrada `issue` para cápsula ausente de `pblabs-mcp-index`; a resposta contém `summary`/`issue` junto de `projectRoot` |
+| `screenshot-2026-11-13_20-41-08-tile.png` | `positronic-real-candidate-agent-1` healthy, `agent-run-fb83f5e42056` unhealthy e `availability-1` em execução |
+| `docker ps` e labels consultados nesta investigação | Os três containers usam o Compose project `positronic-real-candidate`, config em `~/.local/share/positronic/docker-candidate/real-21278654838f/compose.json`; o `agent-run` tem `com.docker.compose.oneoff=True` |
+| Containers adicionais | Existem containers MCP `positronic-mcp-*` e Percival `nanobot-*`/`percival-*`; falta determinar se há sobreposição funcional ou qual grupo atende a instância ativa |
+| Saída de logs do one-off | `docker logs` emitiu conteúdo de terminal ANSI excessivo/misturado e não permitiu identificar uma causa confiável para unhealthy; precisa de captura sanitizada/estruturada |
+
+## Problema e hipóteses
+
+1. O handler determinístico de `/projects-list` rejeita argumentos, mas a interface/fluxo do operador pode estar anexando conteúdo ao comando, ou o parser pode estar transmitindo whitespace/argumentos inesperados. O requisito de UX e a forma exata de invocação precisam ser verificados na TUI instalada.
+2. `/project-open` requer `ServerAuth.LocalOperator`, mas a ação iniciada pelo operador aparentemente chega ao handler pelo fluxo de sessão comum sem essa prova. A TUI precisa fornecer uma ação local confiável que não possa ser forjada pelo modelo/payload de sessão.
+3. O registro devolve cápsulas inválidas como itens `issue`, misturadas com summaries válidos. A apresentação pode induzir o operador a tratar erro de configuração como projeto selecionável; o comportamento deve ser explícito e estável.
+4. O Compose candidate pode ser um deployment de qualificação esperado, mas seus nomes contradizem o padrão esperado e o `agent-run` unhealthy pode indicar execução órfã, falha de healthcheck ou fixture ainda ativa. Labels e diretório temporário mostram sua origem, porém não bastam para decidir remoção.
+5. Há múltiplos grupos de containers com prefixos distintos. Precisamos mapear serviço ativo, conexões MCP e ownership antes de afirmar duplicação ou alterar estado.
+
+## Impacto
+
+- O operador não consegue concluir a navegação pelos comandos que foram corrigidos no plano 0035.
+- A mensagem de erro não orienta claramente qual superfície/entrada do operador deve ser usada.
+- Entradas inválidas do registro reduzem a confiança na listagem e na resolução de projetos.
+- Containers candidate com nomes inesperados dificultam reconhecer a instância ativa; um container unhealthy em execução pode confundir diagnóstico e consumo de recursos.
+- Limpeza precipitada pode interromper agente, MCPs, dados ou serviços de outro projeto.
+
+## Critérios de resolução
+
+- [ ] A TUI operacional envia `/projects-list` sem argumento acidental e apresenta a lista autoritativa; entradas inválidas são claramente classificadas e não oferecidas como projetos selecionáveis.
+- [ ] A ação local do operador para `/project-open <name|key|absolute-path>` alcança o fluxo autorizado e abre o projeto; chamadas arbitrárias de sessão/agent continuam negadas.
+- [ ] São cobertos nome, chave, caminho, entrada inexistente, capsule inválida e erros de Journal sem mascarar o resultado da abertura.
+- [ ] A configuração Compose candidate e os containers associados têm naming conforme o padrão aprovado, ou uma exceção temporária documentada com lifecycle/expiração e ownership claros.
+- [ ] A causa do `agent-run` unhealthy foi identificada com evidência sanitizada e seu lifecycle foi resolvido de modo seguro.
+- [ ] A instância Positronic ativa, seus MCPs conectados e quaisquer runtimes Percival coexistentes estão mapeados sem duplicação ambígua; nenhum container alheio é removido ou reiniciado.
+- [ ] Build/instalação e smoke são feitos apenas pelo procedimento correspondente ao deployment Docker vigente, com baseline e rollback documentados; fixture isolada não é apresentada como qualificação operacional.
+- [ ] Issue 0035 e esta issue são atualizadas com os resultados, preservando histórico e evitando duplicar relatórios.
+
+## Referências
+
+- [Plano de execução 0036](../plans/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md)
+- [Issue 0035 — fluxos slash e registry](./0035-project-slash-flows-run-without-authoritative-registry-tools.md)
+- Capturas em `/home/bill/Pictures/Screenshots/screenshot-2026-11-13_20-36-09-foot.png`, `screenshot-2026-11-13_20-36-25-foot.png` e `screenshot-2026-11-13_20-41-08-tile.png`
