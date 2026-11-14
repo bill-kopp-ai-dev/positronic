@@ -1,6 +1,6 @@
 # Issue 0036 — Plano para restaurar comandos de projetos e reconciliar runtime Docker
 
-**Status:** P0 em andamento — baseline levantado; reprodução e payload pendentes  
+**Status:** P1 em andamento — integração autenticada da TUI aplicada; testes focados e qualificação operacional ainda pendentes
 **Issue:** [0036](../issues/0036-project-commands-and-operational-containers-fail-after-issue-0035.md)  
 **Issue relacionada:** [0035](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md)  
 **Data:** 2026-11-13
@@ -60,9 +60,9 @@ O trabalho deve primeiro identificar a instância e o caminho real da TUI. Em pa
 
 ### P1 — Corrigir integração dos comandos
 
-- [ ] Fazer `/projects-list` chegar ao interceptor sem argumentos involuntários, preservando rejeição explícita de argumentos digitados pelo operador.
-- [ ] Ligar a ação de `/project-open` originada na TUI ao canal local confiável `LocalOperator`, sem aceitar marcador de autoridade em `CommandPayload`, conteúdo de sessão ou chamada arbitrária do modelo.
-- [ ] Se a TUI não oferecer uma fronteira autenticável no fluxo de sessão, criar ação local/command handler que invoque a operação tipada diretamente na instância correta; não degradar a autorização.
+- [x] Fazer `/projects-list` chegar ao interceptor sem argumentos involuntários, preservando rejeição explícita de argumentos digitados pelo operador. A TUI agora normaliza whitespace da primeira linha e linhas vazias antes de montar `CommandPayload.arguments`.
+- [x] Ligar a ação de `/project-open` originada na TUI ao endpoint tipado de projetos, usando a mesma requisição autenticada da TUI e sem aceitar marcador de autoridade em `CommandPayload`, conteúdo de sessão ou chamada arbitrária do modelo.
+- [x] Como o fluxo de sessão HTTP não fornece `LocalOperator`, a TUI agora intercepta `/project-open <identificador>` antes de criar/admitir uma mensagem e invoca diretamente a operação tipada `POST /experimental/positronic/projects/:keyOrName/open`; a rota continua protegida pelo middleware de autorização.
 - [ ] Renderizar a lista estruturada do registry. Expor capsule inválida como erro destacado, não como summary selecionável; preservar restantes projetos válidos.
 - [ ] Corrigir mensagens/estados para distinguir `invalid-input`, `operator-required`, registry indisponível, projeto inexistente e falha de Journal posterior à abertura.
 - [ ] Cobrir parser TUI, rota local autorizada, negação de sessão remota, resolução por nome/key/path e capsule inválida com testes focados.
@@ -113,3 +113,5 @@ Reverter somente o delta de código/configuration produzido nesta issue, usando 
 
 - 2026-11-13 — issue/plano criados após evidência operacional de falha de `/projects-list` (`invalid-input`), `/project-open` (`operator-required`), capsule ausente de `pblabs-mcp-index`, e Compose candidate com um container unhealthy. Nenhuma alteração de código, serviço ou container foi realizada nesta etapa.
 - 2026-11-13 — P0: baseline de imagem, serviços, launcher, containers, ownership, health e observação MCP registrado acima. Reprodução adicional continua pendente; nenhuma mutação operacional foi realizada.
+- 2026-11-13 — P1: o adaptador de comando da TUI passou a normalizar whitespace e descartar linhas vazias ao construir `arguments`; argumentos reais continuam sendo encaminhados e rejeitados pelo interceptor quando inválidos. A autorização de `/project-open` permanece fail-closed para attach HTTP, aguardando uma fronteira local confiável específica.
+- 2026-11-13 — P1: consolidada a fronteira autenticável: a TUI intercepta `/project-open <identificador>` antes do fluxo de sessão e chama a operação tipada mantendo os cabeçalhos/autorização configurados no cliente. Nenhum campo de autoridade foi adicionado ao payload de sessão; `/project-open` sem identificador continua sujeito à validação segura do servidor.

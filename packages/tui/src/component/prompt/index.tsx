@@ -972,6 +972,29 @@ export function Prompt(props: PromptProps) {
       slash.onSelect?.()
       return true
     }
+    const projectOpen = /^\/project-open\s+(.+?)\s*$/.exec(store.prompt.input)
+    if (projectOpen) {
+      const identifier = projectOpen[1]!.trim()
+      // This is the authenticated TUI action boundary. It deliberately calls
+      // the typed Projects endpoint instead of smuggling authority through a
+      // session command payload; the server's Authorization middleware remains
+      // the authority for the request.
+      input.extmarks.clear()
+      input.clear()
+      setStore("prompt", { input: "", parts: [] })
+      setStore("extmarkToPartIndex", new Map())
+      try {
+        const response = await sdk.request(`/experimental/positronic/projects/${encodeURIComponent(identifier)}/open`, {
+          method: "POST",
+        })
+        if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+        const project = (await response.json()) as { displayName?: string; projectRoot: string }
+        toast.show({ message: `Opened ${project.displayName ?? project.projectRoot}`, variant: "success" })
+      } catch (error) {
+        toast.show({ message: `Unable to open project: ${errorMessage(error)}`, variant: "error" })
+      }
+      return true
+    }
     const agent = local.agent.current()
     if (!agent) return false
     const trimmed = store.prompt.input.trim()
@@ -1090,9 +1113,9 @@ export function Prompt(props: PromptProps) {
       // Parse command from first line, preserve multi-line content in arguments
       const firstLineEnd = inputText.indexOf("\n")
       const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
-      const [command, ...firstLineArgs] = firstLine.split(" ")
+      const [command, ...firstLineArgs] = firstLine.trimEnd().split(/\s+/)
       const restOfInput = firstLineEnd === -1 ? "" : inputText.slice(firstLineEnd + 1)
-      const args = firstLineArgs.join(" ") + (restOfInput ? "\n" + restOfInput : "")
+      const args = [firstLineArgs.join(" "), restOfInput.trim()].filter(Boolean).join("\n")
 
       void sdk.client.session.command({
         sessionID,
