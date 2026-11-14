@@ -4,7 +4,6 @@ import argparse
 import base64
 import errno
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -111,7 +110,6 @@ def main():
             return json.load(response)
 
     operator = Path(metadata['home']) / 'state.json'
-    baseline = hashlib.sha256(operator.read_bytes()).hexdigest()
     query = '?directory=' + urllib.parse.quote(metadata['home'], safe='')
     session = api('/session' + query, {'title': 'Placement TUI regression ' + str(time.time())})
     control = api('/session' + query, {'title': 'Placement global control ' + str(time.time())})
@@ -163,12 +161,14 @@ def main():
         os.write(master, b'\r')
         pump(8)
         assert api('/session/' + session['id'])['directory'] == str(projects / args.project_a), 'Navigator select did not transition placement'
+        assert json.loads(operator.read_text())['activeProjectPath'] == str(projects / args.project_a), 'Navigator select did not open the operator project'
+        selected = screen.frame()
+        if not args.allow_clipped:
+            assert 'OPERATOR OPEN (1)' in selected and args.project_a in selected, selected
+        frames['selected-project-a.frame'] = selected
         os.write(master, b'q')
         pump(5)
         frame = screen.frame()
-        if not args.allow_clipped:
-            assert frame.count(args.project_a) >= 2, frame
-        frames['selected-project-a.frame'] = frame
         print('PASS Navigator select ->', projects / args.project_a, flush=True)
         for command, directory in [(f'/project-open {args.project_b}', str(projects / args.project_b)), ('/project-close', metadata['home'])]:
             os.write(master, command.encode())
@@ -180,7 +180,7 @@ def main():
                 pump(8)
             assert api('/session/' + session['id'])['directory'] == directory, command
             assert api('/session/' + control['id'])['directory'] == metadata['home'], 'Control session moved'
-            assert hashlib.sha256(operator.read_bytes()).hexdigest() == baseline, 'Operator selection changed'
+            assert json.loads(operator.read_text())['activeProjectPath'] == str(projects / args.project_a), 'Session transition changed the operator project'
             print('PASS', command, '->', directory, flush=True)
         os.write(master, b'\x03')
         pump(.5)
