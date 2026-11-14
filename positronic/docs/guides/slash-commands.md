@@ -46,9 +46,18 @@ uma sessão já associada a outra capsule pode continuar diferente.
 
 Exemplo: `/project-open cevap-unesp`
 
+Com uma sessão aberta, a seleção é enviada para o `sessionID` atual com revisão
+esperada e request ID idempotente. O histórico permanece na mesma sessão e a
+localização efetiva muda somente após confirmação durável. Se a sessão estiver
+ocupada, a revisão estiver obsoleta ou a cápsula estiver indisponível, o comando
+preserva o texto para retry e mostra o erro; não marca sucesso pelo nome enviado.
+
 ### `/project-close`
 
-Desativa o projeto atual — ou o projeto nomeado no comando.
+Desativa o projeto atual — ou o projeto nomeado no comando. Em uma sessão aberta,
+isso grava a seleção global explícita (`global`) no mesmo `sessionID`, mantendo o
+histórico e a localização HOME; na Home, apenas limpa o destino da próxima
+sessão. O fechamento não é reaberto pelo fallback da seleção do operador.
 
 ### `/project-create`
 

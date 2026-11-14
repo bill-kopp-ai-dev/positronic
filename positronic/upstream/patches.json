@@ -9518,7 +9518,7 @@
       "adr": "positronic/docs/decisions/0038-http-sdk.md",
       "kind": "upstream",
       "path": "patches/0038-http-sdk-upstream.patch",
-      "sha256": "13ec8613fcd97ea9f33e84cc40903d4561b0d1f72bbeb0ca4715d60080efea6f",
+      "sha256": "0f206654b735773deb5219ea8d807828d4fd9913ee3800bc5330dc7ace5e7dbf",
       "files": [
         {
           "path": "packages/opencode/src/server/auth.ts",
@@ -9649,13 +9649,13 @@
         {
           "path": "packages/sdk/js/src/v2/gen/sdk.gen.ts",
           "status": "M",
-          "sha256": "10a8e058ea9bb63feb81dd9751822a759ae6e82044ce33394b1bfb5489dd5f0b",
+          "sha256": "7cdf24947c49d27e5354ba8c6bf2d0b5222ce4cccedb98ec26a2a2a114c417ae",
           "mode": "100644"
         },
         {
           "path": "packages/sdk/js/src/v2/gen/types.gen.ts",
           "status": "M",
-          "sha256": "807a9afb6dbcdf6229b65123c0a2d9584ef8e5f55d6e22cdfc83809121c653a2",
+          "sha256": "007e673f174ae6ea86cd4b16bec70637320374f73cb19efd0cf004f5307233f5",
           "mode": "100644"
         },
         {
@@ -12458,7 +12458,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "775aec050d353cfebd879cb41ac8aefcc2062aad5f2b4999862891af4ce803aa",
+      "sha256": "fc3515f799ab3e066667723818266ba746168763cb885c5f7bcb8619a6a3916e",
       "files": [
         {
           "path": "packages/opencode/script/stage2-mcp-smoke.ts",
@@ -12613,7 +12613,7 @@
         {
           "path": "scripts/generate-capabilities-docs.ts",
           "status": "A",
-          "sha256": "c5d5e3382547148120f4bcd2c21674ff402b2f34e5a7e3f3b5d0e5b7c0c1f13a",
+          "sha256": "5bd4e439d75ead18f169b46664c644bf79a2482b50c8ba23fa2e87214e83dba7",
           "mode": "100644"
         },
         {
@@ -12812,7 +12812,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "owned",
       "path": "patches/0045-documentation-assets-owned.patch",
-      "sha256": "5609e4b936130e732840ba08a562d86df89bcb3d7542a56a30d632783a58a29d",
+      "sha256": "4b933b8b50b564afa23d5345a7fbbf32e8cea34f2c69258e31b25f71b817fbe8",
       "files": [
         {
           "path": "packages/positronic-global-agent/README.md",
@@ -12943,7 +12943,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/projects/README.md",
           "status": "A",
-          "sha256": "043119c6a997e8ed1920d8b221b4021f0b01112ef6f27bfbff71ec767954d51f",
+          "sha256": "f1fa10c3c33231d0f8ce1ce6f08d724659dc30fbbcec7192a7ceddca1f3a7576",
           "mode": "100644"
         },
         {

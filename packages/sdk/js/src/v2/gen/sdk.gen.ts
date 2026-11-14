@@ -102,16 +102,16 @@ import type {
   ExperimentalPositronicMcpApplyProjectSelectionResponses,
   ExperimentalPositronicMcpApplyScopeTransitionErrors,
   ExperimentalPositronicMcpApplyScopeTransitionResponses,
-  ExperimentalPositronicMcpCatalogsErrors,
-  ExperimentalPositronicMcpCatalogServersErrors,
-  ExperimentalPositronicMcpCatalogServersResponses,
-  ExperimentalPositronicMcpCatalogShowErrors,
-  ExperimentalPositronicMcpCatalogShowResponses,
-  ExperimentalPositronicMcpCatalogsResponses,
-  ExperimentalPositronicMcpCatalogVerifyErrors,
-  ExperimentalPositronicMcpCatalogVerifyResponses,
   ExperimentalPositronicMcpImagesErrors,
   ExperimentalPositronicMcpImagesResponses,
+  ExperimentalPositronicMcpIndexListErrors,
+  ExperimentalPositronicMcpIndexListResponses,
+  ExperimentalPositronicMcpIndexShowErrors,
+  ExperimentalPositronicMcpIndexShowResponses,
+  ExperimentalPositronicMcpIndexSnapshotErrors,
+  ExperimentalPositronicMcpIndexSnapshotResponses,
+  ExperimentalPositronicMcpIndexVerifyErrors,
+  ExperimentalPositronicMcpIndexVerifyResponses,
   ExperimentalPositronicMcpInstalledErrors,
   ExperimentalPositronicMcpInstalledResponses,
   ExperimentalPositronicMcpManagedCommandErrors,
@@ -122,16 +122,6 @@ import type {
   ExperimentalPositronicMcpPreviewProjectSelectionResponses,
   ExperimentalPositronicMcpPreviewScopeTransitionErrors,
   ExperimentalPositronicMcpPreviewScopeTransitionResponses,
-  ExperimentalPositronicMcpProfilePreviewErrors,
-  ExperimentalPositronicMcpProfilePreviewResponses,
-  ExperimentalPositronicMcpProfilesErrors,
-  ExperimentalPositronicMcpProfileShowErrors,
-  ExperimentalPositronicMcpProfileShowResponses,
-  ExperimentalPositronicMcpProfilesResponses,
-  ExperimentalPositronicMcpProfileValidateErrors,
-  ExperimentalPositronicMcpProfileValidateResponses,
-  ExperimentalPositronicMcpServerInspectErrors,
-  ExperimentalPositronicMcpServerInspectResponses,
   ExperimentalPositronicMemoryAdminArchiveErrors,
   ExperimentalPositronicMemoryAdminArchiveResponses,
   ExperimentalPositronicMemoryDeleteErrors,
@@ -160,6 +150,8 @@ import type {
   ExperimentalPositronicMemoryUpsertResponses,
   ExperimentalPositronicPolicyAuthorizeErrors,
   ExperimentalPositronicPolicyAuthorizeResponses,
+  ExperimentalPositronicProjectCapabilitiesErrors,
+  ExperimentalPositronicProjectCapabilitiesResponses,
   ExperimentalPositronicProjectCloneAnalyzeErrors,
   ExperimentalPositronicProjectCloneAnalyzeResponses,
   ExperimentalPositronicProjectCloneErrors,
@@ -220,6 +212,8 @@ import type {
   ExperimentalPositronicProjectJournalRequestResponses,
   ExperimentalPositronicProjectListErrors,
   ExperimentalPositronicProjectListResponses,
+  ExperimentalPositronicProjectMetadataUpdateErrors,
+  ExperimentalPositronicProjectMetadataUpdateResponses,
   ExperimentalPositronicProjectOpenedErrors,
   ExperimentalPositronicProjectOpenedResponses,
   ExperimentalPositronicProjectOpenErrors,
@@ -246,6 +240,12 @@ import type {
   ExperimentalPositronicScheduleRetryRunResponses,
   ExperimentalPositronicScheduleUpdatePromptErrors,
   ExperimentalPositronicScheduleUpdatePromptResponses,
+  ExperimentalPositronicSessionProjectGetErrors,
+  ExperimentalPositronicSessionProjectGetResponses,
+  ExperimentalPositronicSessionProjectReceiptErrors,
+  ExperimentalPositronicSessionProjectReceiptResponses,
+  ExperimentalPositronicSessionProjectTransitionErrors,
+  ExperimentalPositronicSessionProjectTransitionResponses,
   ExperimentalPositronicSkillDeleteErrors,
   ExperimentalPositronicSkillDeleteResponses,
   ExperimentalPositronicSkillEditErrors,
@@ -364,11 +364,8 @@ import type {
   PositronicHarnessWrite,
   PositronicHeartbeatSetRequest,
   PositronicJournalReconcileRequest,
-  PositronicMcpProfileRequest,
-  PositronicMcpProjectRequest,
-  PositronicMcpReferenceRequest,
-  PositronicMcpServerRequest,
-  PositronicMcpVerifyRequest,
+  PositronicMcpIndexIdRequest,
+  PositronicMcpIndexVerifyRequest,
   PositronicMemoryEdge,
   PositronicMemoryMetadata,
   PositronicMemoryNodeKind,
@@ -376,9 +373,11 @@ import type {
   PositronicScheduleAuthorizationRequest,
   PositronicScheduleCreateRequest,
   PositronicScheduleUpdateRequest,
+  PositronicSessionProjectTransitionRequest,
   PositronicSkillDeleteRequest,
   PositronicSkillEditRequest,
   PositronicTraversalOptions,
+  PositronicUpdateProjectMetadata,
   PositronicWorkshopApproveRequest,
   PositronicWorkshopRejectRequest,
   PositronicWriteFileRequest,
@@ -2982,6 +2981,47 @@ export class File extends HeyApiClient {
   }
 }
 
+export class Metadata extends HeyApiClient {
+  /**
+   * Update project metadata
+   *
+   * Update display name, description, or bounded operational hints through the validated project adapter. Uses expectedMtime compare-and-swap and preserves identity and unrelated metadata.
+   */
+  public update<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      positronicUpdateProjectMetadata?: PositronicUpdateProjectMetadata
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { key: "positronicUpdateProjectMetadata", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicProjectMetadataUpdateResponses,
+      ExperimentalPositronicProjectMetadataUpdateErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/projects/{keyOrName}/metadata",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
 export class Project extends HeyApiClient {
   /**
    * List Positronic projects
@@ -3008,6 +3048,16 @@ export class Project extends HeyApiClient {
       displayName?: string
       instructions?: string
       trust?: "full" | "minimal" | "default"
+      operations?: {
+        schemaVersion: 1
+        image?: {
+          dockerfile?: string
+          context?: string
+          platform?: "linux/amd64" | "linux/arm64"
+          localBases?: Array<string>
+        }
+        managedServerId?: string
+      }
       git?: {
         enabled?: boolean
         commitInitial?: boolean
@@ -3032,6 +3082,7 @@ export class Project extends HeyApiClient {
             { in: "body", key: "displayName" },
             { in: "body", key: "instructions" },
             { in: "body", key: "trust" },
+            { in: "body", key: "operations" },
             { in: "body", key: "git" },
             { in: "body", key: "analyze" },
             { in: "body", key: "skipBootstrap" },
@@ -3199,6 +3250,29 @@ export class Project extends HeyApiClient {
     })
   }
 
+  /**
+   * Inspect registered project capabilities
+   *
+   * Return sanitized host VCS/image announcements and project-policy decisions for one registered project. Session authorization is rechecked by native tools at invocation.
+   */
+  public capabilities<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "keyOrName" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectCapabilitiesResponses,
+      ExperimentalPositronicProjectCapabilitiesErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/projects/{keyOrName}/capabilities",
+      ...options,
+      ...params,
+    })
+  }
+
   private _journal?: Journal
   get journal(): Journal {
     return (this._journal ??= new Journal({ client: this.client }))
@@ -3212,6 +3286,110 @@ export class Project extends HeyApiClient {
   private _file?: File
   get file(): File {
     return (this._file ??= new File({ client: this.client }))
+  }
+
+  private _metadata?: Metadata
+  get metadata(): Metadata {
+    return (this._metadata ??= new Metadata({ client: this.client }))
+  }
+}
+
+export class Project2 extends HeyApiClient {
+  /**
+   * Get the durable project placement for one session
+   */
+  public get<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "sessionID" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicSessionProjectGetResponses,
+      ExperimentalPositronicSessionProjectGetErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/sessions/{sessionID}/project",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Select or explicitly close a session project
+   */
+  public transition<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      positronicSessionProjectTransitionRequest?: PositronicSessionProjectTransitionRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { key: "positronicSessionProjectTransitionRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicSessionProjectTransitionResponses,
+      ExperimentalPositronicSessionProjectTransitionErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/sessions/{sessionID}/project",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Read a session project transition receipt
+   */
+  public receipt<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      requestID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { in: "path", key: "requestID" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicSessionProjectReceiptResponses,
+      ExperimentalPositronicSessionProjectReceiptErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/sessions/{sessionID}/project/requests/{requestID}",
+      ...options,
+      ...params,
+    })
+  }
+}
+
+export class Session2 extends HeyApiClient {
+  private _project?: Project2
+  get project(): Project2 {
+    return (this._project ??= new Project2({ client: this.client }))
   }
 }
 
@@ -4301,16 +4479,50 @@ export class Managed extends HeyApiClient {
             action: "save-config"
             id: string
             projectRoot?: string
-            network: "none" | "bridge" | "host"
+            network: "none" | "bridge"
             mounts: Array<{
               source: string
               target: string
               readonly?: boolean
+              kind?: "secret"
+              name?: string
             }>
             env?: {
               [key: string]: string
             }
             allowedTools: Array<string>
+            requestPolicy?: {
+              discovery?: {
+                idleMs: number
+                totalMs: number
+              }
+              read?: {
+                idleMs: number
+                totalMs: number
+              }
+              tool?: {
+                idleMs: number
+                totalMs: number
+              }
+              tools?: {
+                [key: string]: {
+                  idleMs: number
+                  totalMs: number
+                }
+              }
+            }
+            permissions?: {
+              resources?: Array<string>
+              resourceTemplates?: Array<string>
+              prompts?: Array<string>
+            }
+            resources?: {
+              memoryMiB?: number
+              cpus?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+              cpuShares?: number
+              pidsLimit?: number
+              readOnly?: boolean
+            }
             revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
           }
         | {
@@ -4340,16 +4552,22 @@ export class Managed extends HeyApiClient {
             action: "discover"
             id: string
             projectRoot?: string
-            network?: "none" | "bridge" | "host"
+            network?: "none" | "bridge"
             mounts?: Array<{
               source: string
               target: string
               readonly?: boolean
+              kind?: "secret"
+              name?: string
             }>
           }
         | {
             action: "browse-path"
             directory: string
+          }
+        | {
+            action: "reconnect"
+            id: string
           }
     },
     options?: Options<never, ThrowOnError>,
@@ -4372,25 +4590,38 @@ export class Managed extends HeyApiClient {
   }
 }
 
-export class Catalog extends HeyApiClient {
+export class Index extends HeyApiClient {
   /**
-   * Show MCP catalog
+   * List MCP apps published in the PBLabs index
    *
-   * Read-only lookup; the OCI reference is supplied in the request body.
+   * Read-only metadata from the locally pinned PBLabs index. No image is acquired.
+   */
+  public list<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMcpIndexListResponses,
+      ExperimentalPositronicMcpIndexListErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/mcp/index", ...options })
+  }
+
+  /**
+   * Show an MCP app published in the PBLabs index
+   *
+   * Read-only metadata for one indexed app; the app id is supplied in the request body.
    */
   public show<ThrowOnError extends boolean = false>(
     parameters?: {
-      positronicMcpReferenceRequest?: PositronicMcpReferenceRequest
+      positronicMcpIndexIdRequest?: PositronicMcpIndexIdRequest
     },
     options?: Options<never, ThrowOnError>,
   ) {
-    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpReferenceRequest", map: "body" }] }])
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpIndexIdRequest", map: "body" }] }])
     return (options?.client ?? this.client).post<
-      ExperimentalPositronicMcpCatalogShowResponses,
-      ExperimentalPositronicMcpCatalogShowErrors,
+      ExperimentalPositronicMcpIndexShowResponses,
+      ExperimentalPositronicMcpIndexShowErrors,
       ThrowOnError
     >({
-      url: "/experimental/positronic/mcp/catalog/show",
+      url: "/experimental/positronic/mcp/index/show",
       ...options,
       ...params,
       headers: {
@@ -4402,111 +4633,26 @@ export class Catalog extends HeyApiClient {
   }
 
   /**
-   * List catalog servers
+   * Verify an indexed MCP app against a recorded metadata digest
    *
-   * Read-only server summaries for one installed catalog.
-   */
-  public servers<ThrowOnError extends boolean = false>(
-    parameters?: {
-      positronicMcpReferenceRequest?: PositronicMcpReferenceRequest
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpReferenceRequest", map: "body" }] }])
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMcpCatalogServersResponses,
-      ExperimentalPositronicMcpCatalogServersErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/mcp/catalog/servers",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-
-  /**
-   * Verify catalog digest
-   *
-   * Read-only comparison with an expected sha256 digest.
+   * Read-only comparison with an expected sha256 digest; it never pulls an image.
    */
   public verify<ThrowOnError extends boolean = false>(
     parameters?: {
-      positronicMcpVerifyRequest?: PositronicMcpVerifyRequest
+      positronicMcpIndexVerifyRequest?: PositronicMcpIndexVerifyRequest
     },
     options?: Options<never, ThrowOnError>,
   ) {
-    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpVerifyRequest", map: "body" }] }])
+    const params = buildClientParams(
+      [parameters],
+      [{ args: [{ key: "positronicMcpIndexVerifyRequest", map: "body" }] }],
+    )
     return (options?.client ?? this.client).post<
-      ExperimentalPositronicMcpCatalogVerifyResponses,
-      ExperimentalPositronicMcpCatalogVerifyErrors,
+      ExperimentalPositronicMcpIndexVerifyResponses,
+      ExperimentalPositronicMcpIndexVerifyErrors,
       ThrowOnError
     >({
-      url: "/experimental/positronic/mcp/catalog/verify",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-}
-
-export class Server extends HeyApiClient {
-  /**
-   * Inspect catalog server
-   *
-   * Read-only inspection of one server in an installed catalog.
-   */
-  public inspect<ThrowOnError extends boolean = false>(
-    parameters?: {
-      positronicMcpServerRequest?: PositronicMcpServerRequest
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpServerRequest", map: "body" }] }])
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMcpServerInspectResponses,
-      ExperimentalPositronicMcpServerInspectErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/mcp/server/inspect",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-}
-
-export class Profile extends HeyApiClient {
-  /**
-   * Show Docker MCP profile
-   *
-   * Read-only Docker profile detail.
-   */
-  public show<ThrowOnError extends boolean = false>(
-    parameters?: {
-      positronicMcpProfileRequest?: PositronicMcpProfileRequest
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpProfileRequest", map: "body" }] }])
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMcpProfileShowResponses,
-      ExperimentalPositronicMcpProfileShowErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/mcp/profile/show",
+      url: "/experimental/positronic/mcp/index/verify",
       ...options,
       ...params,
       headers: {
@@ -4518,59 +4664,16 @@ export class Profile extends HeyApiClient {
   }
 
   /**
-   * Preview project MCP profile
+   * Print the pinned PBLabs index snapshot
    *
-   * Compose a project profile without changing Docker state.
+   * Read-only view of the pinned catalog, including the schema pins in force.
    */
-  public preview<ThrowOnError extends boolean = false>(
-    parameters?: {
-      positronicMcpProjectRequest?: PositronicMcpProjectRequest
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpProjectRequest", map: "body" }] }])
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMcpProfilePreviewResponses,
-      ExperimentalPositronicMcpProfilePreviewErrors,
+  public snapshot<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMcpIndexSnapshotResponses,
+      ExperimentalPositronicMcpIndexSnapshotErrors,
       ThrowOnError
-    >({
-      url: "/experimental/positronic/mcp/profile/preview",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-
-  /**
-   * Validate project MCP profile
-   *
-   * Verify catalog digests, images and tools without changing Docker state.
-   */
-  public validate<ThrowOnError extends boolean = false>(
-    parameters?: {
-      positronicMcpProjectRequest?: PositronicMcpProjectRequest
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpProjectRequest", map: "body" }] }])
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMcpProfileValidateResponses,
-      ExperimentalPositronicMcpProfileValidateErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/mcp/profile/validate",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
+    >({ url: "/experimental/positronic/mcp/index/snapshot", ...options })
   }
 }
 
@@ -4809,50 +4912,14 @@ export class Mcp extends HeyApiClient {
     })
   }
 
-  /**
-   * List installed MCP catalogs
-   *
-   * Read-only Docker MCP catalog summaries.
-   */
-  public catalogs<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
-    return (options?.client ?? this.client).get<
-      ExperimentalPositronicMcpCatalogsResponses,
-      ExperimentalPositronicMcpCatalogsErrors,
-      ThrowOnError
-    >({ url: "/experimental/positronic/mcp/catalogs", ...options })
-  }
-
-  /**
-   * List Docker MCP profiles
-   *
-   * Read-only Docker profile summaries.
-   */
-  public profiles<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
-    return (options?.client ?? this.client).get<
-      ExperimentalPositronicMcpProfilesResponses,
-      ExperimentalPositronicMcpProfilesErrors,
-      ThrowOnError
-    >({ url: "/experimental/positronic/mcp/profiles", ...options })
-  }
-
   private _managed?: Managed
   get managed(): Managed {
     return (this._managed ??= new Managed({ client: this.client }))
   }
 
-  private _catalog?: Catalog
-  get catalog(): Catalog {
-    return (this._catalog ??= new Catalog({ client: this.client }))
-  }
-
-  private _server?: Server
-  get server(): Server {
-    return (this._server ??= new Server({ client: this.client }))
-  }
-
-  private _profile?: Profile
-  get profile(): Profile {
-    return (this._profile ??= new Profile({ client: this.client }))
+  private _index?: Index
+  get index(): Index {
+    return (this._index ??= new Index({ client: this.client }))
   }
 }
 
@@ -5134,6 +5201,11 @@ export class Positronic extends HeyApiClient {
   private _project?: Project
   get project(): Project {
     return (this._project ??= new Project({ client: this.client }))
+  }
+
+  private _session?: Session2
+  get session(): Session2 {
+    return (this._session ??= new Session2({ client: this.client }))
   }
 
   private _context?: Context
@@ -6792,7 +6864,7 @@ export class Mcp2 extends HeyApiClient {
   }
 }
 
-export class Project2 extends HeyApiClient {
+export class Project3 extends HeyApiClient {
   /**
    * List all projects
    *
@@ -7624,7 +7696,7 @@ export class Provider extends HeyApiClient {
   }
 }
 
-export class Session2 extends HeyApiClient {
+export class Session3 extends HeyApiClient {
   /**
    * List sessions
    *
@@ -9688,7 +9760,7 @@ export class Question2 extends HeyApiClient {
   }
 }
 
-export class Session3 extends HeyApiClient {
+export class Session4 extends HeyApiClient {
   /**
    * List sessions
    *
@@ -11268,9 +11340,9 @@ export class V2 extends HeyApiClient {
     return (this._agent ??= new Agent2({ client: this.client }))
   }
 
-  private _session?: Session3
-  get session(): Session3 {
-    return (this._session ??= new Session3({ client: this.client }))
+  private _session?: Session4
+  get session(): Session4 {
+    return (this._session ??= new Session4({ client: this.client }))
   }
 
   private _model?: Model
@@ -11432,9 +11504,9 @@ export class OpencodeClient extends HeyApiClient {
     return (this._mcp ??= new Mcp2({ client: this.client }))
   }
 
-  private _project?: Project2
-  get project(): Project2 {
-    return (this._project ??= new Project2({ client: this.client }))
+  private _project?: Project3
+  get project(): Project3 {
+    return (this._project ??= new Project3({ client: this.client }))
   }
 
   private _pty?: Pty
@@ -11457,9 +11529,9 @@ export class OpencodeClient extends HeyApiClient {
     return (this._provider ??= new Provider({ client: this.client }))
   }
 
-  private _session?: Session2
-  get session(): Session2 {
-    return (this._session ??= new Session2({ client: this.client }))
+  private _session?: Session3
+  get session(): Session3 {
+    return (this._session ??= new Session3({ client: this.client }))
   }
 
   private _part?: Part

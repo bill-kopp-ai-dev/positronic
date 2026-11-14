@@ -43,6 +43,10 @@ The full ASCII preview (state `browse + project selected`) lives in
   `*` (open), ` ` (closed) and `!` (orphan / broken capsule) indicators.
 - **Open and close projects** — `enter` opens the selected project;
   `c` starts an inline `[Y/n]` confirmation prompt in the right pane.
+- **Session-aware selection** — in a chat route, opening or closing a project
+  transitions the current session through the authenticated session-placement
+  endpoint. The Navigator displays the session's effective project; Home only
+  stages the destination for the next session.
 - **Filter the list** — `/` enters `filter` mode with a live search
   input; `esc` exits.
 - **Inspect a project** — right pane shows metadata, three sub-tabs
@@ -63,6 +67,12 @@ The full ASCII preview (state `browse + project selected`) lives in
 - **Loading and error states** — every async resource is rendered
   through the shared `<Loading>` / `<ErrorView>` components (see
   [`loading.tsx`](./loading.tsx)).
+
+Session transitions use the durable revision and request receipt. Busy sessions,
+revision conflicts, missing/unavailable capsules, registry failures and
+persistence failures remain recoverable UI states; a failed transition does not
+invent a selection or discard the operator's input. A lost response is
+reconciled by request ID, and stale responses from another chat are ignored.
 
 ## Descriptive metadata
 

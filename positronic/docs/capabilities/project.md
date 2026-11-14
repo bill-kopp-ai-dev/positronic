@@ -150,3 +150,12 @@ Writes a single file under the project root. Compares `expectedMtime` before the
 ```ts
 const file = yield* registry.writeFile("demo", { relpath: "README.md", content: "Hello", expectedMtime: 0 })
 ```
+
+
+### Seleção por sessão e apresentação do operador
+
+A seleção do operador (`project.open`/`project.close`) é distinta do vínculo efetivo de uma sessão. A TUI usa `GET /experimental/positronic/sessions/:sessionID/project` para ler o estado autoritativo e `POST` para selecionar uma cápsula ou fechar explicitamente em `global`, sempre com `requestID` estável e `expectedRevision`. A troca preserva o mesmo `sessionID` e histórico, atualiza `location`, `projectID`, subpath e revisão atomicamente, e só confirma o Journal depois do commit.
+
+`/project-open <name|key|path>` e o Navigator mantêm o input quando a seleção falha; reportam `session-busy`, conflito de revisão, `project-not-found`, `project-unavailable`, `registry-unavailable` ou falha de persistência sem inventar sucesso. `/project-close` torna a localização global explícita. Na Home, o destino é apenas a seleção da próxima sessão até a criação; no Chat, o indicador consulta o vínculo da sessão atual. Respostas perdidas são reconciliadas pelo recibo antes de anunciar falha definitiva, e respostas atrasadas de outro chat são descartadas.
+
+A resolução de localização usa a cápsula registrada e `ProjectV2`, inclusive worktrees válidos; cápsula removida, symlink, path fora do registry ou identidade divergente resulta em indisponibilidade explícita, sem fallback para outro projeto. Selecionar uma sessão não amplia grants, não transfere sockets a MCPs e não altera a seleção de outra sessão.

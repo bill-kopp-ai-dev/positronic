@@ -1022,7 +1022,7 @@ index 29c22038c3b6aaf7f4c26a38a4b8f95e0a819375..d9d3f70417e4364a8878894cf257ec53
      const url = new URL("http://localhost/session/status")
      expect(getWorkspaceRouteSessionID(url)).toBeNull()
 diff --git c/packages/sdk/js/src/v2/gen/sdk.gen.ts i/packages/sdk/js/src/v2/gen/sdk.gen.ts
-index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab729f2032b 100644
+index a2bcd4252c6d8a185469dcda23a8cccc819218f0..4d7aab846247d8eff791618171832a2e5df484b1 100644
 --- c/packages/sdk/js/src/v2/gen/sdk.gen.ts
 +++ i/packages/sdk/js/src/v2/gen/sdk.gen.ts
 @@ -38,6 +38,230 @@ import type {
@@ -1093,16 +1093,16 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  ExperimentalPositronicMcpApplyProjectSelectionResponses,
 +  ExperimentalPositronicMcpApplyScopeTransitionErrors,
 +  ExperimentalPositronicMcpApplyScopeTransitionResponses,
-+  ExperimentalPositronicMcpCatalogsErrors,
-+  ExperimentalPositronicMcpCatalogServersErrors,
-+  ExperimentalPositronicMcpCatalogServersResponses,
-+  ExperimentalPositronicMcpCatalogShowErrors,
-+  ExperimentalPositronicMcpCatalogShowResponses,
-+  ExperimentalPositronicMcpCatalogsResponses,
-+  ExperimentalPositronicMcpCatalogVerifyErrors,
-+  ExperimentalPositronicMcpCatalogVerifyResponses,
 +  ExperimentalPositronicMcpImagesErrors,
 +  ExperimentalPositronicMcpImagesResponses,
++  ExperimentalPositronicMcpIndexListErrors,
++  ExperimentalPositronicMcpIndexListResponses,
++  ExperimentalPositronicMcpIndexShowErrors,
++  ExperimentalPositronicMcpIndexShowResponses,
++  ExperimentalPositronicMcpIndexSnapshotErrors,
++  ExperimentalPositronicMcpIndexSnapshotResponses,
++  ExperimentalPositronicMcpIndexVerifyErrors,
++  ExperimentalPositronicMcpIndexVerifyResponses,
 +  ExperimentalPositronicMcpInstalledErrors,
 +  ExperimentalPositronicMcpInstalledResponses,
 +  ExperimentalPositronicMcpManagedCommandErrors,
@@ -1113,16 +1113,6 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  ExperimentalPositronicMcpPreviewProjectSelectionResponses,
 +  ExperimentalPositronicMcpPreviewScopeTransitionErrors,
 +  ExperimentalPositronicMcpPreviewScopeTransitionResponses,
-+  ExperimentalPositronicMcpProfilePreviewErrors,
-+  ExperimentalPositronicMcpProfilePreviewResponses,
-+  ExperimentalPositronicMcpProfilesErrors,
-+  ExperimentalPositronicMcpProfileShowErrors,
-+  ExperimentalPositronicMcpProfileShowResponses,
-+  ExperimentalPositronicMcpProfilesResponses,
-+  ExperimentalPositronicMcpProfileValidateErrors,
-+  ExperimentalPositronicMcpProfileValidateResponses,
-+  ExperimentalPositronicMcpServerInspectErrors,
-+  ExperimentalPositronicMcpServerInspectResponses,
 +  ExperimentalPositronicMemoryAdminArchiveErrors,
 +  ExperimentalPositronicMemoryAdminArchiveResponses,
 +  ExperimentalPositronicMemoryDeleteErrors,
@@ -1151,6 +1141,8 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  ExperimentalPositronicMemoryUpsertResponses,
 +  ExperimentalPositronicPolicyAuthorizeErrors,
 +  ExperimentalPositronicPolicyAuthorizeResponses,
++  ExperimentalPositronicProjectCapabilitiesErrors,
++  ExperimentalPositronicProjectCapabilitiesResponses,
 +  ExperimentalPositronicProjectCloneAnalyzeErrors,
 +  ExperimentalPositronicProjectCloneAnalyzeResponses,
 +  ExperimentalPositronicProjectCloneErrors,
@@ -1211,6 +1203,8 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  ExperimentalPositronicProjectJournalRequestResponses,
 +  ExperimentalPositronicProjectListErrors,
 +  ExperimentalPositronicProjectListResponses,
++  ExperimentalPositronicProjectMetadataUpdateErrors,
++  ExperimentalPositronicProjectMetadataUpdateResponses,
 +  ExperimentalPositronicProjectOpenedErrors,
 +  ExperimentalPositronicProjectOpenedResponses,
 +  ExperimentalPositronicProjectOpenErrors,
@@ -1237,6 +1231,12 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  ExperimentalPositronicScheduleRetryRunResponses,
 +  ExperimentalPositronicScheduleUpdatePromptErrors,
 +  ExperimentalPositronicScheduleUpdatePromptResponses,
++  ExperimentalPositronicSessionProjectGetErrors,
++  ExperimentalPositronicSessionProjectGetResponses,
++  ExperimentalPositronicSessionProjectReceiptErrors,
++  ExperimentalPositronicSessionProjectReceiptResponses,
++  ExperimentalPositronicSessionProjectTransitionErrors,
++  ExperimentalPositronicSessionProjectTransitionResponses,
 +  ExperimentalPositronicSkillDeleteErrors,
 +  ExperimentalPositronicSkillDeleteResponses,
 +  ExperimentalPositronicSkillEditErrors,
@@ -1256,7 +1256,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
    ExperimentalProjectCopyGenerateNameErrors,
    ExperimentalProjectCopyGenerateNameResponses,
    ExperimentalResourceListErrors,
-@@ -130,6 +354,34 @@ import type {
+@@ -130,6 +354,33 @@ import type {
    PermissionRuleset,
    PermissionV2Reply,
    PermissionV2Source,
@@ -1270,11 +1270,8 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  PositronicHarnessWrite,
 +  PositronicHeartbeatSetRequest,
 +  PositronicJournalReconcileRequest,
-+  PositronicMcpProfileRequest,
-+  PositronicMcpProjectRequest,
-+  PositronicMcpReferenceRequest,
-+  PositronicMcpServerRequest,
-+  PositronicMcpVerifyRequest,
++  PositronicMcpIndexIdRequest,
++  PositronicMcpIndexVerifyRequest,
 +  PositronicMemoryEdge,
 +  PositronicMemoryMetadata,
 +  PositronicMemoryNodeKind,
@@ -1282,16 +1279,18 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  PositronicScheduleAuthorizationRequest,
 +  PositronicScheduleCreateRequest,
 +  PositronicScheduleUpdateRequest,
++  PositronicSessionProjectTransitionRequest,
 +  PositronicSkillDeleteRequest,
 +  PositronicSkillEditRequest,
 +  PositronicTraversalOptions,
++  PositronicUpdateProjectMetadata,
 +  PositronicWorkshopApproveRequest,
 +  PositronicWorkshopRejectRequest,
 +  PositronicWriteFileRequest,
    ProjectCommands,
    ProjectCurrentErrors,
    ProjectCurrentResponses,
-@@ -922,6 +1174,4014 @@ export class Resource extends HeyApiClient {
+@@ -922,6 +1173,4087 @@ export class Resource extends HeyApiClient {
    }
  }
  
@@ -3103,6 +3102,47 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  }
 +}
 +
++export class Metadata extends HeyApiClient {
++  /**
++   * Update project metadata
++   *
++   * Update display name, description, or bounded operational hints through the validated project adapter. Uses expectedMtime compare-and-swap and preserves identity and unrelated metadata.
++   */
++  public update<ThrowOnError extends boolean = false>(
++    parameters: {
++      keyOrName: string
++      positronicUpdateProjectMetadata?: PositronicUpdateProjectMetadata
++    },
++    options?: Options<never, ThrowOnError>,
++  ) {
++    const params = buildClientParams(
++      [parameters],
++      [
++        {
++          args: [
++            { in: "path", key: "keyOrName" },
++            { key: "positronicUpdateProjectMetadata", map: "body" },
++          ],
++        },
++      ],
++    )
++    return (options?.client ?? this.client).post<
++      ExperimentalPositronicProjectMetadataUpdateResponses,
++      ExperimentalPositronicProjectMetadataUpdateErrors,
++      ThrowOnError
++    >({
++      url: "/experimental/positronic/projects/{keyOrName}/metadata",
++      ...options,
++      ...params,
++      headers: {
++        "Content-Type": "application/json",
++        ...options?.headers,
++        ...params.headers,
++      },
++    })
++  }
++}
++
 +export class Project extends HeyApiClient {
 +  /**
 +   * List Positronic projects
@@ -3129,6 +3169,16 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +      displayName?: string
 +      instructions?: string
 +      trust?: "full" | "minimal" | "default"
++      operations?: {
++        schemaVersion: 1
++        image?: {
++          dockerfile?: string
++          context?: string
++          platform?: "linux/amd64" | "linux/arm64"
++          localBases?: Array<string>
++        }
++        managedServerId?: string
++      }
 +      git?: {
 +        enabled?: boolean
 +        commitInitial?: boolean
@@ -3153,6 +3203,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +            { in: "body", key: "displayName" },
 +            { in: "body", key: "instructions" },
 +            { in: "body", key: "trust" },
++            { in: "body", key: "operations" },
 +            { in: "body", key: "git" },
 +            { in: "body", key: "analyze" },
 +            { in: "body", key: "skipBootstrap" },
@@ -3320,6 +3371,29 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +    })
 +  }
 +
++  /**
++   * Inspect registered project capabilities
++   *
++   * Return sanitized host VCS/image announcements and project-policy decisions for one registered project. Session authorization is rechecked by native tools at invocation.
++   */
++  public capabilities<ThrowOnError extends boolean = false>(
++    parameters: {
++      keyOrName: string
++    },
++    options?: Options<never, ThrowOnError>,
++  ) {
++    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "keyOrName" }] }])
++    return (options?.client ?? this.client).get<
++      ExperimentalPositronicProjectCapabilitiesResponses,
++      ExperimentalPositronicProjectCapabilitiesErrors,
++      ThrowOnError
++    >({
++      url: "/experimental/positronic/projects/{keyOrName}/capabilities",
++      ...options,
++      ...params,
++    })
++  }
++
 +  private _journal?: Journal
 +  get journal(): Journal {
 +    return (this._journal ??= new Journal({ client: this.client }))
@@ -3333,6 +3407,110 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  private _file?: File
 +  get file(): File {
 +    return (this._file ??= new File({ client: this.client }))
++  }
++
++  private _metadata?: Metadata
++  get metadata(): Metadata {
++    return (this._metadata ??= new Metadata({ client: this.client }))
++  }
++}
++
++export class Project2 extends HeyApiClient {
++  /**
++   * Get the durable project placement for one session
++   */
++  public get<ThrowOnError extends boolean = false>(
++    parameters: {
++      sessionID: string
++    },
++    options?: Options<never, ThrowOnError>,
++  ) {
++    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "sessionID" }] }])
++    return (options?.client ?? this.client).get<
++      ExperimentalPositronicSessionProjectGetResponses,
++      ExperimentalPositronicSessionProjectGetErrors,
++      ThrowOnError
++    >({
++      url: "/experimental/positronic/sessions/{sessionID}/project",
++      ...options,
++      ...params,
++    })
++  }
++
++  /**
++   * Select or explicitly close a session project
++   */
++  public transition<ThrowOnError extends boolean = false>(
++    parameters: {
++      sessionID: string
++      positronicSessionProjectTransitionRequest?: PositronicSessionProjectTransitionRequest
++    },
++    options?: Options<never, ThrowOnError>,
++  ) {
++    const params = buildClientParams(
++      [parameters],
++      [
++        {
++          args: [
++            { in: "path", key: "sessionID" },
++            { key: "positronicSessionProjectTransitionRequest", map: "body" },
++          ],
++        },
++      ],
++    )
++    return (options?.client ?? this.client).post<
++      ExperimentalPositronicSessionProjectTransitionResponses,
++      ExperimentalPositronicSessionProjectTransitionErrors,
++      ThrowOnError
++    >({
++      url: "/experimental/positronic/sessions/{sessionID}/project",
++      ...options,
++      ...params,
++      headers: {
++        "Content-Type": "application/json",
++        ...options?.headers,
++        ...params.headers,
++      },
++    })
++  }
++
++  /**
++   * Read a session project transition receipt
++   */
++  public receipt<ThrowOnError extends boolean = false>(
++    parameters: {
++      sessionID: string
++      requestID: string
++    },
++    options?: Options<never, ThrowOnError>,
++  ) {
++    const params = buildClientParams(
++      [parameters],
++      [
++        {
++          args: [
++            { in: "path", key: "sessionID" },
++            { in: "path", key: "requestID" },
++          ],
++        },
++      ],
++    )
++    return (options?.client ?? this.client).get<
++      ExperimentalPositronicSessionProjectReceiptResponses,
++      ExperimentalPositronicSessionProjectReceiptErrors,
++      ThrowOnError
++    >({
++      url: "/experimental/positronic/sessions/{sessionID}/project/requests/{requestID}",
++      ...options,
++      ...params,
++    })
++  }
++}
++
++export class Session2 extends HeyApiClient {
++  private _project?: Project2
++  get project(): Project2 {
++    return (this._project ??= new Project2({ client: this.client }))
 +  }
 +}
 +
@@ -4422,16 +4600,50 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +            action: "save-config"
 +            id: string
 +            projectRoot?: string
-+            network: "none" | "bridge" | "host"
++            network: "none" | "bridge"
 +            mounts: Array<{
 +              source: string
 +              target: string
 +              readonly?: boolean
++              kind?: "secret"
++              name?: string
 +            }>
 +            env?: {
 +              [key: string]: string
 +            }
 +            allowedTools: Array<string>
++            requestPolicy?: {
++              discovery?: {
++                idleMs: number
++                totalMs: number
++              }
++              read?: {
++                idleMs: number
++                totalMs: number
++              }
++              tool?: {
++                idleMs: number
++                totalMs: number
++              }
++              tools?: {
++                [key: string]: {
++                  idleMs: number
++                  totalMs: number
++                }
++              }
++            }
++            permissions?: {
++              resources?: Array<string>
++              resourceTemplates?: Array<string>
++              prompts?: Array<string>
++            }
++            resources?: {
++              memoryMiB?: number
++              cpus?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++              cpuShares?: number
++              pidsLimit?: number
++              readOnly?: boolean
++            }
 +            revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
 +          }
 +        | {
@@ -4461,16 +4673,22 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +            action: "discover"
 +            id: string
 +            projectRoot?: string
-+            network?: "none" | "bridge" | "host"
++            network?: "none" | "bridge"
 +            mounts?: Array<{
 +              source: string
 +              target: string
 +              readonly?: boolean
++              kind?: "secret"
++              name?: string
 +            }>
 +          }
 +        | {
 +            action: "browse-path"
 +            directory: string
++          }
++        | {
++            action: "reconnect"
++            id: string
 +          }
 +    },
 +    options?: Options<never, ThrowOnError>,
@@ -4493,25 +4711,38 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  }
 +}
 +
-+export class Catalog extends HeyApiClient {
++export class Index extends HeyApiClient {
 +  /**
-+   * Show MCP catalog
++   * List MCP apps published in the PBLabs index
 +   *
-+   * Read-only lookup; the OCI reference is supplied in the request body.
++   * Read-only metadata from the locally pinned PBLabs index. No image is acquired.
++   */
++  public list<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
++    return (options?.client ?? this.client).get<
++      ExperimentalPositronicMcpIndexListResponses,
++      ExperimentalPositronicMcpIndexListErrors,
++      ThrowOnError
++    >({ url: "/experimental/positronic/mcp/index", ...options })
++  }
++
++  /**
++   * Show an MCP app published in the PBLabs index
++   *
++   * Read-only metadata for one indexed app; the app id is supplied in the request body.
 +   */
 +  public show<ThrowOnError extends boolean = false>(
 +    parameters?: {
-+      positronicMcpReferenceRequest?: PositronicMcpReferenceRequest
++      positronicMcpIndexIdRequest?: PositronicMcpIndexIdRequest
 +    },
 +    options?: Options<never, ThrowOnError>,
 +  ) {
-+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpReferenceRequest", map: "body" }] }])
++    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpIndexIdRequest", map: "body" }] }])
 +    return (options?.client ?? this.client).post<
-+      ExperimentalPositronicMcpCatalogShowResponses,
-+      ExperimentalPositronicMcpCatalogShowErrors,
++      ExperimentalPositronicMcpIndexShowResponses,
++      ExperimentalPositronicMcpIndexShowErrors,
 +      ThrowOnError
 +    >({
-+      url: "/experimental/positronic/mcp/catalog/show",
++      url: "/experimental/positronic/mcp/index/show",
 +      ...options,
 +      ...params,
 +      headers: {
@@ -4523,111 +4754,26 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  }
 +
 +  /**
-+   * List catalog servers
++   * Verify an indexed MCP app against a recorded metadata digest
 +   *
-+   * Read-only server summaries for one installed catalog.
-+   */
-+  public servers<ThrowOnError extends boolean = false>(
-+    parameters?: {
-+      positronicMcpReferenceRequest?: PositronicMcpReferenceRequest
-+    },
-+    options?: Options<never, ThrowOnError>,
-+  ) {
-+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpReferenceRequest", map: "body" }] }])
-+    return (options?.client ?? this.client).post<
-+      ExperimentalPositronicMcpCatalogServersResponses,
-+      ExperimentalPositronicMcpCatalogServersErrors,
-+      ThrowOnError
-+    >({
-+      url: "/experimental/positronic/mcp/catalog/servers",
-+      ...options,
-+      ...params,
-+      headers: {
-+        "Content-Type": "application/json",
-+        ...options?.headers,
-+        ...params.headers,
-+      },
-+    })
-+  }
-+
-+  /**
-+   * Verify catalog digest
-+   *
-+   * Read-only comparison with an expected sha256 digest.
++   * Read-only comparison with an expected sha256 digest; it never pulls an image.
 +   */
 +  public verify<ThrowOnError extends boolean = false>(
 +    parameters?: {
-+      positronicMcpVerifyRequest?: PositronicMcpVerifyRequest
++      positronicMcpIndexVerifyRequest?: PositronicMcpIndexVerifyRequest
 +    },
 +    options?: Options<never, ThrowOnError>,
 +  ) {
-+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpVerifyRequest", map: "body" }] }])
++    const params = buildClientParams(
++      [parameters],
++      [{ args: [{ key: "positronicMcpIndexVerifyRequest", map: "body" }] }],
++    )
 +    return (options?.client ?? this.client).post<
-+      ExperimentalPositronicMcpCatalogVerifyResponses,
-+      ExperimentalPositronicMcpCatalogVerifyErrors,
++      ExperimentalPositronicMcpIndexVerifyResponses,
++      ExperimentalPositronicMcpIndexVerifyErrors,
 +      ThrowOnError
 +    >({
-+      url: "/experimental/positronic/mcp/catalog/verify",
-+      ...options,
-+      ...params,
-+      headers: {
-+        "Content-Type": "application/json",
-+        ...options?.headers,
-+        ...params.headers,
-+      },
-+    })
-+  }
-+}
-+
-+export class Server extends HeyApiClient {
-+  /**
-+   * Inspect catalog server
-+   *
-+   * Read-only inspection of one server in an installed catalog.
-+   */
-+  public inspect<ThrowOnError extends boolean = false>(
-+    parameters?: {
-+      positronicMcpServerRequest?: PositronicMcpServerRequest
-+    },
-+    options?: Options<never, ThrowOnError>,
-+  ) {
-+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpServerRequest", map: "body" }] }])
-+    return (options?.client ?? this.client).post<
-+      ExperimentalPositronicMcpServerInspectResponses,
-+      ExperimentalPositronicMcpServerInspectErrors,
-+      ThrowOnError
-+    >({
-+      url: "/experimental/positronic/mcp/server/inspect",
-+      ...options,
-+      ...params,
-+      headers: {
-+        "Content-Type": "application/json",
-+        ...options?.headers,
-+        ...params.headers,
-+      },
-+    })
-+  }
-+}
-+
-+export class Profile extends HeyApiClient {
-+  /**
-+   * Show Docker MCP profile
-+   *
-+   * Read-only Docker profile detail.
-+   */
-+  public show<ThrowOnError extends boolean = false>(
-+    parameters?: {
-+      positronicMcpProfileRequest?: PositronicMcpProfileRequest
-+    },
-+    options?: Options<never, ThrowOnError>,
-+  ) {
-+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpProfileRequest", map: "body" }] }])
-+    return (options?.client ?? this.client).post<
-+      ExperimentalPositronicMcpProfileShowResponses,
-+      ExperimentalPositronicMcpProfileShowErrors,
-+      ThrowOnError
-+    >({
-+      url: "/experimental/positronic/mcp/profile/show",
++      url: "/experimental/positronic/mcp/index/verify",
 +      ...options,
 +      ...params,
 +      headers: {
@@ -4639,59 +4785,16 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +  }
 +
 +  /**
-+   * Preview project MCP profile
++   * Print the pinned PBLabs index snapshot
 +   *
-+   * Compose a project profile without changing Docker state.
++   * Read-only view of the pinned catalog, including the schema pins in force.
 +   */
-+  public preview<ThrowOnError extends boolean = false>(
-+    parameters?: {
-+      positronicMcpProjectRequest?: PositronicMcpProjectRequest
-+    },
-+    options?: Options<never, ThrowOnError>,
-+  ) {
-+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpProjectRequest", map: "body" }] }])
-+    return (options?.client ?? this.client).post<
-+      ExperimentalPositronicMcpProfilePreviewResponses,
-+      ExperimentalPositronicMcpProfilePreviewErrors,
++  public snapshot<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
++    return (options?.client ?? this.client).get<
++      ExperimentalPositronicMcpIndexSnapshotResponses,
++      ExperimentalPositronicMcpIndexSnapshotErrors,
 +      ThrowOnError
-+    >({
-+      url: "/experimental/positronic/mcp/profile/preview",
-+      ...options,
-+      ...params,
-+      headers: {
-+        "Content-Type": "application/json",
-+        ...options?.headers,
-+        ...params.headers,
-+      },
-+    })
-+  }
-+
-+  /**
-+   * Validate project MCP profile
-+   *
-+   * Verify catalog digests, images and tools without changing Docker state.
-+   */
-+  public validate<ThrowOnError extends boolean = false>(
-+    parameters?: {
-+      positronicMcpProjectRequest?: PositronicMcpProjectRequest
-+    },
-+    options?: Options<never, ThrowOnError>,
-+  ) {
-+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpProjectRequest", map: "body" }] }])
-+    return (options?.client ?? this.client).post<
-+      ExperimentalPositronicMcpProfileValidateResponses,
-+      ExperimentalPositronicMcpProfileValidateErrors,
-+      ThrowOnError
-+    >({
-+      url: "/experimental/positronic/mcp/profile/validate",
-+      ...options,
-+      ...params,
-+      headers: {
-+        "Content-Type": "application/json",
-+        ...options?.headers,
-+        ...params.headers,
-+      },
-+    })
++    >({ url: "/experimental/positronic/mcp/index/snapshot", ...options })
 +  }
 +}
 +
@@ -4930,50 +5033,14 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +    })
 +  }
 +
-+  /**
-+   * List installed MCP catalogs
-+   *
-+   * Read-only Docker MCP catalog summaries.
-+   */
-+  public catalogs<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
-+    return (options?.client ?? this.client).get<
-+      ExperimentalPositronicMcpCatalogsResponses,
-+      ExperimentalPositronicMcpCatalogsErrors,
-+      ThrowOnError
-+    >({ url: "/experimental/positronic/mcp/catalogs", ...options })
-+  }
-+
-+  /**
-+   * List Docker MCP profiles
-+   *
-+   * Read-only Docker profile summaries.
-+   */
-+  public profiles<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
-+    return (options?.client ?? this.client).get<
-+      ExperimentalPositronicMcpProfilesResponses,
-+      ExperimentalPositronicMcpProfilesErrors,
-+      ThrowOnError
-+    >({ url: "/experimental/positronic/mcp/profiles", ...options })
-+  }
-+
 +  private _managed?: Managed
 +  get managed(): Managed {
 +    return (this._managed ??= new Managed({ client: this.client }))
 +  }
 +
-+  private _catalog?: Catalog
-+  get catalog(): Catalog {
-+    return (this._catalog ??= new Catalog({ client: this.client }))
-+  }
-+
-+  private _server?: Server
-+  get server(): Server {
-+    return (this._server ??= new Server({ client: this.client }))
-+  }
-+
-+  private _profile?: Profile
-+  get profile(): Profile {
-+    return (this._profile ??= new Profile({ client: this.client }))
++  private _index?: Index
++  get index(): Index {
++    return (this._index ??= new Index({ client: this.client }))
 +  }
 +}
 +
@@ -5257,6 +5324,11 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +    return (this._project ??= new Project({ client: this.client }))
 +  }
 +
++  private _session?: Session2
++  get session(): Session2 {
++    return (this._session ??= new Session2({ client: this.client }))
++  }
++
 +  private _context?: Context
 +  get context(): Context {
 +    return (this._context ??= new Context({ client: this.client }))
@@ -5306,7 +5378,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
  export class ProjectCopy extends HeyApiClient {
    /**
     * Generate project copy name
-@@ -1266,6 +5526,11 @@ export class Experimental extends HeyApiClient {
+@@ -1266,6 +5598,11 @@ export class Experimental extends HeyApiClient {
      return (this._resource ??= new Resource({ client: this.client }))
    }
  
@@ -5318,7 +5390,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
    private _projectCopy?: ProjectCopy
    get projectCopy(): ProjectCopy {
      return (this._projectCopy ??= new ProjectCopy({ client: this.client }))
-@@ -1826,7 +6091,7 @@ export class Find extends HeyApiClient {
+@@ -1826,7 +6163,7 @@ export class Find extends HeyApiClient {
    }
  }
  
@@ -5327,7 +5399,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
    /**
     * List files
     *
-@@ -2391,7 +6656,7 @@ export class Auth2 extends HeyApiClient {
+@@ -2391,7 +6728,7 @@ export class Auth2 extends HeyApiClient {
    }
  }
  
@@ -5336,16 +5408,25 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
    /**
     * Get MCP status
     *
-@@ -2527,7 +6792,7 @@ export class Mcp extends HeyApiClient {
+@@ -2527,7 +6864,7 @@ export class Mcp extends HeyApiClient {
    }
  }
  
 -export class Project extends HeyApiClient {
-+export class Project2 extends HeyApiClient {
++export class Project3 extends HeyApiClient {
    /**
     * List all projects
     *
-@@ -5059,7 +9324,7 @@ export class Location extends HeyApiClient {
+@@ -3359,7 +7696,7 @@ export class Provider extends HeyApiClient {
+   }
+ }
+ 
+-export class Session2 extends HeyApiClient {
++export class Session3 extends HeyApiClient {
+   /**
+    * List sessions
+    *
+@@ -5059,7 +9396,7 @@ export class Location extends HeyApiClient {
    }
  }
  
@@ -5354,7 +5435,16 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
    /**
     * List agents
     *
-@@ -6522,7 +10787,7 @@ export class Command2 extends HeyApiClient {
+@@ -5423,7 +9760,7 @@ export class Question2 extends HeyApiClient {
+   }
+ }
+ 
+-export class Session3 extends HeyApiClient {
++export class Session4 extends HeyApiClient {
+   /**
+    * List sessions
+    *
+@@ -6522,7 +10859,7 @@ export class Command2 extends HeyApiClient {
    }
  }
  
@@ -5363,7 +5453,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
    /**
     * List skills
     *
-@@ -6998,9 +11263,9 @@ export class V2 extends HeyApiClient {
+@@ -6998,14 +11335,14 @@ export class V2 extends HeyApiClient {
      return (this._location ??= new Location({ client: this.client }))
    }
  
@@ -5375,8 +5465,16 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 +    return (this._agent ??= new Agent2({ client: this.client }))
    }
  
-   private _session?: Session3
-@@ -7043,9 +11308,9 @@ export class V2 extends HeyApiClient {
+-  private _session?: Session3
+-  get session(): Session3 {
+-    return (this._session ??= new Session3({ client: this.client }))
++  private _session?: Session4
++  get session(): Session4 {
++    return (this._session ??= new Session4({ client: this.client }))
+   }
+ 
+   private _model?: Model
+@@ -7043,9 +11380,9 @@ export class V2 extends HeyApiClient {
      return (this._command ??= new Command2({ client: this.client }))
    }
  
@@ -5389,7 +5487,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
    }
  
    private _event?: Event2
-@@ -7127,9 +11392,9 @@ export class OpencodeClient extends HeyApiClient {
+@@ -7127,9 +11464,9 @@ export class OpencodeClient extends HeyApiClient {
      return (this._find ??= new Find({ client: this.client }))
    }
  
@@ -5402,7 +5500,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
    }
  
    private _instance?: Instance
-@@ -7162,14 +11427,14 @@ export class OpencodeClient extends HeyApiClient {
+@@ -7162,14 +11499,14 @@ export class OpencodeClient extends HeyApiClient {
      return (this._formatter ??= new Formatter({ client: this.client }))
    }
  
@@ -5417,17 +5515,81 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..d8c76ccef54a3c06e3461a505bf8aab7
 -  private _project?: Project
 -  get project(): Project {
 -    return (this._project ??= new Project({ client: this.client }))
-+  private _project?: Project2
-+  get project(): Project2 {
-+    return (this._project ??= new Project2({ client: this.client }))
++  private _project?: Project3
++  get project(): Project3 {
++    return (this._project ??= new Project3({ client: this.client }))
    }
  
    private _pty?: Pty
+@@ -7192,9 +11529,9 @@ export class OpencodeClient extends HeyApiClient {
+     return (this._provider ??= new Provider({ client: this.client }))
+   }
+ 
+-  private _session?: Session2
+-  get session(): Session2 {
+-    return (this._session ??= new Session2({ client: this.client }))
++  private _session?: Session3
++  get session(): Session3 {
++    return (this._session ??= new Session3({ client: this.client }))
+   }
+ 
+   private _part?: Part
 diff --git c/packages/sdk/js/src/v2/gen/types.gen.ts i/packages/sdk/js/src/v2/gen/types.gen.ts
-index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea56549ba8eec 100644
+index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..0617783bd107ad6ef488b3dfd22bd12f4987dbcb 100644
 --- c/packages/sdk/js/src/v2/gen/types.gen.ts
 +++ i/packages/sdk/js/src/v2/gen/types.gen.ts
-@@ -1680,6 +1680,18 @@ export type PermissionConfig =
+@@ -19,6 +19,7 @@ export type Event =
+   | EventSessionNextAgentSwitched
+   | EventSessionNextModelSwitched
+   | EventSessionNextMoved
++  | EventSessionNextPlacementChanged
+   | EventSessionNextPrompted
+   | EventSessionNextPromptAdmitted
+   | EventSessionNextContextUpdated
+@@ -848,6 +849,22 @@ export type GlobalEvent = {
+           subdirectory?: string
+         }
+       }
++    | {
++        id: string
++        type: "session.next.placement.changed"
++        properties: {
++          timestamp: number
++          sessionID: string
++          requestID: string
++          expectedRevision: number
++          revision: number
++          selection: "global" | "project"
++          projectKey?: string
++          projectID: string
++          location: LocationRef
++          subdirectory?: string
++        }
++      }
+     | {
+         id: string
+         type: "session.next.prompted"
+@@ -1115,6 +1132,11 @@ export type GlobalEvent = {
+           assistantMessageID: string
+           callID: string
+           error: SessionErrorUnknown
++          content?: Array<LlmToolContent>
++          structured?: {
++            [key: string]: unknown
++          }
++          outputPaths?: Array<string>
+           result?: unknown
+           provider: {
+             executed: boolean
+@@ -1611,6 +1633,7 @@ export type GlobalEvent = {
+     | SyncEventSessionNextAgentSwitched
+     | SyncEventSessionNextModelSwitched
+     | SyncEventSessionNextMoved
++    | SyncEventSessionNextPlacementChanged
+     | SyncEventSessionNextPrompted
+     | SyncEventSessionNextPromptAdmitted
+     | SyncEventSessionNextContextUpdated
+@@ -1680,6 +1703,21 @@ export type PermissionConfig =
        lsp?: PermissionRuleConfig
        doom_loop?: PermissionActionConfig
        skill?: PermissionRuleConfig
@@ -5443,10 +5605,13 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +      journal_archive?: PermissionRuleConfig
 +      dream_run?: PermissionRuleConfig
 +      dream_status?: PermissionRuleConfig
++      runtime_policy_get?: PermissionRuleConfig
++      runtime_policy_update?: PermissionRuleConfig
++      runtime_policy_operation?: PermissionRuleConfig
        [key: string]: PermissionRuleConfig | PermissionActionConfig | undefined
      }
  
-@@ -2029,6 +2041,31 @@ export type Config = {
+@@ -2029,6 +2067,31 @@ export type Config = {
      continue_loop_on_deny?: boolean
      mcp_timeout?: number
      policies?: Array<ConfigV2ExperimentalPolicy>
@@ -5478,7 +5643,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
    }
  }
  
-@@ -2424,6 +2461,1015 @@ export type McpServerNotFoundError = {
+@@ -2424,6 +2487,1092 @@ export type McpServerNotFoundError = {
    message: string
  }
  
@@ -5784,6 +5949,54 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +  projects: Array<PositronicProjectSummary>
 +}
 +
++export type PositronicSessionProjectState = {
++  selection: "global" | "project"
++  projectKey?: string
++  revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++  projectID: string
++  directory: string
++  subpath?: string
++  availability: "available" | "unavailable"
++}
++
++export type EffectHttpApiErrorForbidden = {
++  _tag: "Forbidden"
++}
++
++export type PositronicSessionProjectSelection =
++  | {
++      kind: "global"
++    }
++  | {
++      kind: "project"
++      keyOrName: string
++    }
++
++export type PositronicSessionProjectTransitionRequest = {
++  requestID: string
++  expectedRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++  selection: PositronicSessionProjectSelection
++}
++
++export type PositronicSessionProjectResult = {
++  receipt: {
++    requestID: string
++    revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++  }
++  state: PositronicSessionProjectState
++  journal:
++    | {
++        status: "recorded"
++        noteID: string
++      }
++    | {
++        status: "not-configured"
++      }
++    | {
++        status: "journal-failure-after-open"
++      }
++}
++
 +export type PositronicCloseProject = {
 +  closed: boolean
 +}
@@ -5808,6 +6021,79 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +  truncated: boolean
 +}
 +
++export type PositronicProjectCapabilities = {
++  project: {
++    name: string
++    projectKey: string
++    registered: boolean
++  }
++  observedAt: string
++  vcs: {
++    state: "available" | "unconfigured" | "unavailable" | "incompatible"
++    observedAt: string
++    code?: string
++    repositories: Array<{
++      repository: string
++      refs: Array<{
++        ref: string
++        status: "allow" | "ask" | "deny"
++        publish: "allow" | "ask" | "deny"
++      }>
++      truncated: boolean
++    }>
++    projectDiagnostics: Array<{
++      state:
++        | "granted"
++        | "static-override"
++        | "no-git"
++        | "no-remote"
++        | "unsupported-remote"
++        | "owner-profile-missing"
++        | "authentication-incompatible"
++        | "no-refs"
++        | "invalid-repository"
++      githubOwner?: string
++      authenticationProfile?: string
++      authenticationRevision?: string
++    }>
++    truncated: boolean
++  }
++  images: {
++    state: "available" | "unconfigured" | "unavailable" | "incompatible"
++    observedAt: string
++    code?: string
++    recipes: Array<{
++      recipe: string
++      serverId?: string
++      association?:
++        | {
++            state: "verified"
++            serverId: string
++          }
++        | {
++            state: "unverified"
++            serverId: string
++          }
++        | {
++            state: "not-configured"
++          }
++      buildAvailable: boolean
++      buildIssue?:
++        | "context-unavailable"
++        | "dockerfile-unavailable"
++        | "dockerignore-unavailable"
++        | "dockerfile-outside-context"
++      scanGate: string | Array<string>
++      build: "allow" | "ask" | "deny"
++      scan: "allow" | "ask" | "deny"
++      authorize: "allow" | "ask" | "deny"
++      remove: "allow" | "ask" | "deny"
++    }>
++    truncated: boolean
++  }
++  sessionAuthorization: "rechecked-at-tool-call"
++}
++
 +export type PositronicFileResponse = {
 +  path: string
 +  content: string
@@ -5818,6 +6104,24 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +export type PositronicWriteFileRequest = {
 +  path: string
 +  content: string
++  expectedMtime: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++}
++
++export type PositronicUpdateProjectMetadata = {
++  metadata: {
++    displayName?: string
++    description?: string
++    operations?: {
++      schemaVersion: 1
++      image?: {
++        dockerfile?: string
++        context?: string
++        platform?: "linux/amd64" | "linux/arm64"
++        localBases?: Array<string>
++      }
++      managedServerId?: string
++    }
++  }
 +  expectedMtime: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
 +}
 +
@@ -6291,101 +6595,43 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +  _tag: "Unauthorized"
 +}
 +
-+export type DockerMcpCatalogIdentity = {
-+  ref: string
-+  digest: string
-+  title?: string
-+}
-+
-+export type PositronicMcpCatalogs = {
-+  catalogs: Array<DockerMcpCatalogIdentity>
-+}
-+
-+export type PositronicMcpReferenceRequest = {
-+  reference: string
-+}
-+
-+export type DockerMcpCatalogServerSummary = {
-+  name: string
-+  image?: string
-+  type?: string
-+}
-+
-+export type PositronicMcpServers = {
-+  servers: Array<DockerMcpCatalogServerSummary>
-+}
-+
-+export type PositronicMcpVerifyRequest = {
-+  reference: string
-+  digest: string
-+}
-+
-+export type PositronicMcpServerRequest = {
-+  reference: string
-+  server: string
-+}
-+
-+export type DockerMcpCatalogServerDetail = {
-+  type: string
-+  image?: string
-+  source?: string
-+  snapshot: {
-+    server: {
-+      name: string
-+      image?: string
-+      tools?: Array<{
-+        name: string
-+      }>
-+    }
-+  }
-+}
-+
-+export type DockerMcpProfileSummary = {
-+  id: string
-+  name?: string
-+}
-+
-+export type PositronicMcpProfiles = {
-+  profiles: Array<DockerMcpProfileSummary>
-+}
-+
-+export type PositronicMcpProfileRequest = {
-+  profile: string
-+}
-+
-+export type DockerMcpProfileDetail = {
-+  id: string
-+  name: string
-+  servers: Array<{
-+    type: string
-+    image?: string
-+    source?: string
-+    catalogRef?: string
-+    tools?: Array<string>
-+    snapshot?: {
-+      server: {
-+        name: string
-+        image?: string
-+      }
-+    }
-+  }>
-+}
-+
-+export type PositronicMcpProjectRequest = {
-+  projectPath: string
-+}
-+
-+export type PositronicMcpProjection = {
-+  dockerProfile: string
-+  servers: Array<{
++export type PositronicMcpIndexApps = {
++  apps: Array<{
 +    id: string
-+    catalog: string
-+    catalogDigest: string
-+    image: string
-+    tools: Array<string>
-+    scope: "global" | "local"
-+    profile: string
++    mcpName: string
++    version: string
++    publisher: string
++    sourceClass: "official" | "community"
++    repositoryDigest: string
++    platform: string
++    needsNetwork: boolean
++    writableData: boolean
++    requiredSecrets: Array<string>
++    environmentVariables: Array<{
++      name: string
++      required: boolean
++      secret: boolean
++      format?: string
++    }>
++    mounts: Array<{
++      target: string
++      kind: "data" | "cache" | "secret"
++      access: "read-only" | "read-write"
++      required: boolean
++    }>
++    manifestSha256: string
++    serverJsonSha256: string
++    snapshotSha256: string
 +  }>
++}
++
++export type PositronicMcpIndexIdRequest = {
++  id: string
++}
++
++export type PositronicMcpIndexVerifyRequest = {
++  id: string
++  digest: string
 +}
 +
 +export type PositronicWorkshopList = {
@@ -6425,10 +6671,6 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +export type PositronicWorkshopApproveRequest = {
 +  note?: string
 +  acknowledgeGlobal?: boolean
-+}
-+
-+export type EffectHttpApiErrorForbidden = {
-+  _tag: "Forbidden"
 +}
 +
 +export type PositronicWorkshopRejectRequest = {
@@ -6494,7 +6736,20 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
  export type Project = {
    id: string
    worktree: string
-@@ -2720,12 +3766,6 @@ export type ConflictError = {
+@@ -2598,6 +3747,12 @@ export type SubtaskPartInput = {
+   command?: string
+ }
+ 
++export type ProjectSlashCommandError = {
++  _tag: "ProjectSlashCommandError"
++  reason: "invalid-input" | "operator-required" | "registry" | "journal"
++  message: string
++}
++
+ export type SessionBusyError = {
+   _tag: "SessionBusyError"
+   sessionID: string
+@@ -2720,12 +3875,6 @@ export type ConflictError = {
    resource?: string
  }
  
@@ -6507,7 +6762,23 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
  export type MessageNotFoundError = {
    _tag: "MessageNotFoundError"
    sessionID: string
-@@ -2960,10 +4000,6 @@ export type ProjectCopyError = {
+@@ -2743,6 +3892,7 @@ export type SessionDurableEvent =
+   | SessionNextAgentSwitched
+   | SessionNextModelSwitched
+   | SessionNextMoved
++  | SessionNextPlacementChanged
+   | SessionNextPrompted
+   | SessionNextPromptAdmitted
+   | SessionNextContextUpdated
+@@ -2870,6 +4020,7 @@ export type V2Event =
+   | SessionNextAgentSwitched
+   | SessionNextModelSwitched
+   | SessionNextMoved
++  | SessionNextPlacementChanged
+   | SessionNextPrompted
+   | SessionNextPromptAdmitted
+   | SessionNextContextUpdated
+@@ -2960,10 +4111,6 @@ export type ProjectCopyError = {
    }
  }
  
@@ -6518,7 +6789,138 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
  export type EventTuiPromptAppend2 = {
    id: string
    type: "tui.prompt.append"
-@@ -8705,6 +9741,6151 @@ export type McpDisconnectResponses = {
+@@ -3352,6 +4499,29 @@ export type SyncEventSessionNextMoved = {
+   }
+ }
+ 
++export type SyncEventSessionNextPlacementChanged = {
++  type: "sync"
++  id: string
++  syncEvent: {
++    type: "session.next.placement.changed.1"
++    id: string
++    seq: number
++    aggregateID: string
++    data: {
++      timestamp: number
++      sessionID: string
++      requestID: string
++      expectedRevision: number
++      revision: number
++      selection: "global" | "project"
++      projectKey?: string
++      projectID: string
++      location: LocationRef
++      subdirectory?: string
++    }
++  }
++}
++
+ export type SyncEventSessionNextPrompted = {
+   type: "sync"
+   id: string
+@@ -3717,6 +4887,11 @@ export type SyncEventSessionNextToolFailed = {
+       assistantMessageID: string
+       callID: string
+       error: SessionErrorUnknown
++      content?: Array<LlmToolContent>
++      structured?: {
++        [key: string]: unknown
++      }
++      outputPaths?: Array<string>
+       result?: unknown
+       provider: {
+         executed: boolean
+@@ -4084,6 +5259,7 @@ export type SessionMessageToolStateError = {
+     [key: string]: unknown
+   }
+   error: SessionErrorUnknown
++  outputPaths?: Array<string>
+   result?: unknown
+ }
+ 
+@@ -4225,6 +5401,32 @@ export type SessionNextMoved = {
+   }
+ }
+ 
++export type SessionNextPlacementChanged = {
++  id: string
++  metadata?: {
++    [key: string]: unknown
++  }
++  type: "session.next.placement.changed"
++  durable?: {
++    aggregateID: string
++    seq: number
++    version: number
++  }
++  location?: LocationRef
++  data: {
++    timestamp: number
++    sessionID: string
++    requestID: string
++    expectedRevision: number
++    revision: number
++    selection: "global" | "project"
++    projectKey?: string
++    projectID: string
++    location: LocationRef
++    subdirectory?: string
++  }
++}
++
+ export type SessionNextPrompted = {
+   id: string
+   metadata?: {
+@@ -4605,6 +5807,11 @@ export type SessionNextToolFailed = {
+     assistantMessageID: string
+     callID: string
+     error: SessionErrorUnknown
++    content?: Array<LlmToolContent>
++    structured?: {
++      [key: string]: unknown
++    }
++    outputPaths?: Array<string>
+     result?: unknown
+     provider: {
+       executed: boolean
+@@ -6284,6 +7491,23 @@ export type EventSessionNextMoved = {
+   }
+ }
+ 
++export type EventSessionNextPlacementChanged = {
++  id: string
++  type: "session.next.placement.changed"
++  properties: {
++    timestamp: number
++    sessionID: string
++    requestID: string
++    expectedRevision: number
++    revision: number
++    selection: "global" | "project"
++    projectKey?: string
++    projectID: string
++    location: LocationRef
++    subdirectory?: string
++  }
++}
++
+ export type EventSessionNextPrompted = {
+   id: string
+   type: "session.next.prompted"
+@@ -6572,6 +7796,11 @@ export type EventSessionNextToolFailed = {
+     assistantMessageID: string
+     callID: string
+     error: SessionErrorUnknown
++    content?: Array<LlmToolContent>
++    structured?: {
++      [key: string]: unknown
++    }
++    outputPaths?: Array<string>
+     result?: unknown
+     provider: {
+       executed: boolean
+@@ -8705,6 +9934,6647 @@ export type McpDisconnectResponses = {
  
  export type McpDisconnectResponse = McpDisconnectResponses[keyof McpDisconnectResponses]
  
@@ -7854,6 +8256,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +   * Success
 +   */
 +  200: {
++    contentAssessment?: {
++      state: "no-signal" | "review-required"
++      ruleVersion: "journal-quality-v1"
++      fields: Array<"body" | "description">
++      factualVerification: "not-assessed"
++    }
 +    operationId: string
 +    noteId: string
 +    committed: boolean
@@ -8050,6 +8458,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +   * Success
 +   */
 +  200: {
++    contentAssessment?: {
++      state: "no-signal" | "review-required"
++      ruleVersion: "journal-quality-v1"
++      fields: Array<"body" | "description">
++      factualVerification: "not-assessed"
++    }
 +    operationId: string
 +    noteId: string
 +    committed: boolean
@@ -8196,6 +8610,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +   * Success
 +   */
 +  200: {
++    contentAssessment?: {
++      state: "no-signal" | "review-required"
++      ruleVersion: "journal-quality-v1"
++      fields: Array<"body" | "description">
++      factualVerification: "not-assessed"
++    }
 +    operationId: string
 +    noteId: string
 +    committed: boolean
@@ -8270,6 +8690,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +   * Success
 +   */
 +  200: {
++    contentAssessment?: {
++      state: "no-signal" | "review-required"
++      ruleVersion: "journal-quality-v1"
++      fields: Array<"body" | "description">
++      factualVerification: "not-assessed"
++    }
 +    operationId: string
 +    noteId: string
 +    committed: boolean
@@ -8348,6 +8774,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +   * Success
 +   */
 +  200: {
++    contentAssessment?: {
++      state: "no-signal" | "review-required"
++      ruleVersion: "journal-quality-v1"
++      fields: Array<"body" | "description">
++      factualVerification: "not-assessed"
++    }
 +    operationId: string
 +    noteId: string
 +    committed: boolean
@@ -8424,6 +8856,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +   * Success
 +   */
 +  200: {
++    contentAssessment?: {
++      state: "no-signal" | "review-required"
++      ruleVersion: "journal-quality-v1"
++      fields: Array<"body" | "description">
++      factualVerification: "not-assessed"
++    }
 +    operationId: string
 +    noteId: string
 +    committed: boolean
@@ -8499,6 +8937,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +   * Success
 +   */
 +  200: {
++    contentAssessment?: {
++      state: "no-signal" | "review-required"
++      ruleVersion: "journal-quality-v1"
++      fields: Array<"body" | "description">
++      factualVerification: "not-assessed"
++    }
 +    operationId: string
 +    noteId: string
 +    committed: boolean
@@ -8572,6 +9016,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +   * Success
 +   */
 +  200: {
++    contentAssessment?: {
++      state: "no-signal" | "review-required"
++      ruleVersion: "journal-quality-v1"
++      fields: Array<"body" | "description">
++      factualVerification: "not-assessed"
++    }
 +    operationId: string
 +    noteId: string
 +    committed: boolean
@@ -8645,6 +9095,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +   * Success
 +   */
 +  200: {
++    contentAssessment?: {
++      state: "no-signal" | "review-required"
++      ruleVersion: "journal-quality-v1"
++      fields: Array<"body" | "description">
++      factualVerification: "not-assessed"
++    }
 +    operationId: string
 +    noteId: string
 +    committed: boolean
@@ -9042,6 +9498,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +    estimatedReductionBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
 +    operationId?: string
 +    synthesis?: {
++      contentAssessment?: {
++        state: "no-signal" | "review-required"
++        ruleVersion: "journal-quality-v1"
++        fields: Array<"body" | "description">
++        factualVerification: "not-assessed"
++      }
 +      operationId: string
 +      noteId: string
 +      committed: boolean
@@ -9176,6 +9638,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +   * Success
 +   */
 +  200: {
++    contentAssessment?: {
++      state: "no-signal" | "review-required"
++      ruleVersion: "journal-quality-v1"
++      fields: Array<"body" | "description">
++      factualVerification: "not-assessed"
++    }
 +    operationId: string
 +    noteId: string
 +    committed: boolean
@@ -9245,6 +9713,12 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +   * Success
 +   */
 +  200: {
++    contentAssessment?: {
++      state: "no-signal" | "review-required"
++      ruleVersion: "journal-quality-v1"
++      fields: Array<"body" | "description">
++      factualVerification: "not-assessed"
++    }
 +    operationId: string
 +    noteId: string
 +    committed: boolean
@@ -9307,6 +9781,16 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +    displayName?: string
 +    instructions?: string
 +    trust?: "full" | "minimal" | "default"
++    operations?: {
++      schemaVersion: 1
++      image?: {
++        dockerfile?: string
++        context?: string
++        platform?: "linux/amd64" | "linux/arm64"
++        localBases?: Array<string>
++      }
++      managedServerId?: string
++    }
 +    git?: {
 +      enabled?: boolean
 +      commitInitial?: boolean
@@ -9453,6 +9937,142 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +export type ExperimentalPositronicProjectOpenedResponse =
 +  ExperimentalPositronicProjectOpenedResponses[keyof ExperimentalPositronicProjectOpenedResponses]
 +
++export type ExperimentalPositronicSessionProjectGetData = {
++  body?: never
++  path: {
++    sessionID: string
++  }
++  query?: never
++  url: "/experimental/positronic/sessions/{sessionID}/project"
++}
++
++export type ExperimentalPositronicSessionProjectGetErrors = {
++  /**
++   * BadRequest | InvalidRequestError
++   */
++  400: EffectHttpApiErrorBadRequest | InvalidRequestError
++  /**
++   * Forbidden
++   */
++  403: EffectHttpApiErrorForbidden
++  /**
++   * Not found
++   */
++  404: NotFoundError
++  /**
++   * Conflict
++   */
++  409: EffectHttpApiErrorConflict
++  /**
++   * InternalServerError
++   */
++  500: EffectHttpApiErrorInternalServerError
++}
++
++export type ExperimentalPositronicSessionProjectGetError =
++  ExperimentalPositronicSessionProjectGetErrors[keyof ExperimentalPositronicSessionProjectGetErrors]
++
++export type ExperimentalPositronicSessionProjectGetResponses = {
++  /**
++   * Effective session project placement
++   */
++  200: PositronicSessionProjectState
++}
++
++export type ExperimentalPositronicSessionProjectGetResponse =
++  ExperimentalPositronicSessionProjectGetResponses[keyof ExperimentalPositronicSessionProjectGetResponses]
++
++export type ExperimentalPositronicSessionProjectTransitionData = {
++  body?: PositronicSessionProjectTransitionRequest
++  path: {
++    sessionID: string
++  }
++  query?: never
++  url: "/experimental/positronic/sessions/{sessionID}/project"
++}
++
++export type ExperimentalPositronicSessionProjectTransitionErrors = {
++  /**
++   * BadRequest | InvalidRequestError
++   */
++  400: EffectHttpApiErrorBadRequest | InvalidRequestError
++  /**
++   * Forbidden
++   */
++  403: EffectHttpApiErrorForbidden
++  /**
++   * Not found
++   */
++  404: NotFoundError
++  /**
++   * Conflict
++   */
++  409: EffectHttpApiErrorConflict
++  /**
++   * InternalServerError
++   */
++  500: EffectHttpApiErrorInternalServerError
++}
++
++export type ExperimentalPositronicSessionProjectTransitionError =
++  ExperimentalPositronicSessionProjectTransitionErrors[keyof ExperimentalPositronicSessionProjectTransitionErrors]
++
++export type ExperimentalPositronicSessionProjectTransitionResponses = {
++  /**
++   * Committed session project placement
++   */
++  200: PositronicSessionProjectResult
++}
++
++export type ExperimentalPositronicSessionProjectTransitionResponse =
++  ExperimentalPositronicSessionProjectTransitionResponses[keyof ExperimentalPositronicSessionProjectTransitionResponses]
++
++export type ExperimentalPositronicSessionProjectReceiptData = {
++  body?: never
++  path: {
++    sessionID: string
++    requestID: string
++  }
++  query?: never
++  url: "/experimental/positronic/sessions/{sessionID}/project/requests/{requestID}"
++}
++
++export type ExperimentalPositronicSessionProjectReceiptErrors = {
++  /**
++   * BadRequest | InvalidRequestError
++   */
++  400: EffectHttpApiErrorBadRequest | InvalidRequestError
++  /**
++   * Forbidden
++   */
++  403: EffectHttpApiErrorForbidden
++  /**
++   * Not found
++   */
++  404: NotFoundError
++  /**
++   * Conflict
++   */
++  409: EffectHttpApiErrorConflict
++  /**
++   * InternalServerError
++   */
++  500: EffectHttpApiErrorInternalServerError
++}
++
++export type ExperimentalPositronicSessionProjectReceiptError =
++  ExperimentalPositronicSessionProjectReceiptErrors[keyof ExperimentalPositronicSessionProjectReceiptErrors]
++
++export type ExperimentalPositronicSessionProjectReceiptResponses = {
++  /**
++   * Session project transition receipt
++   */
++  200: PositronicSessionProjectResult
++}
++
++export type ExperimentalPositronicSessionProjectReceiptResponse =
++  ExperimentalPositronicSessionProjectReceiptResponses[keyof ExperimentalPositronicSessionProjectReceiptResponses]
++
 +export type ExperimentalPositronicProjectCloseData = {
 +  body?: never
 +  path: {
@@ -9597,6 +10217,43 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +export type ExperimentalPositronicProjectTreeResponse =
 +  ExperimentalPositronicProjectTreeResponses[keyof ExperimentalPositronicProjectTreeResponses]
 +
++export type ExperimentalPositronicProjectCapabilitiesData = {
++  body?: never
++  path: {
++    keyOrName: string
++  }
++  query?: never
++  url: "/experimental/positronic/projects/{keyOrName}/capabilities"
++}
++
++export type ExperimentalPositronicProjectCapabilitiesErrors = {
++  /**
++   * Bad request
++   */
++  400: BadRequestError
++  /**
++   * Not found
++   */
++  404: NotFoundError
++  /**
++   * InternalServerError
++   */
++  500: EffectHttpApiErrorInternalServerError
++}
++
++export type ExperimentalPositronicProjectCapabilitiesError =
++  ExperimentalPositronicProjectCapabilitiesErrors[keyof ExperimentalPositronicProjectCapabilitiesErrors]
++
++export type ExperimentalPositronicProjectCapabilitiesResponses = {
++  /**
++   * Read-only project operational capabilities
++   */
++  200: PositronicProjectCapabilities
++}
++
++export type ExperimentalPositronicProjectCapabilitiesResponse =
++  ExperimentalPositronicProjectCapabilitiesResponses[keyof ExperimentalPositronicProjectCapabilitiesResponses]
++
 +export type ExperimentalPositronicProjectFileReadData = {
 +  body?: never
 +  path: {
@@ -9676,6 +10333,47 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +
 +export type ExperimentalPositronicProjectFileWriteResponse =
 +  ExperimentalPositronicProjectFileWriteResponses[keyof ExperimentalPositronicProjectFileWriteResponses]
++
++export type ExperimentalPositronicProjectMetadataUpdateData = {
++  body?: PositronicUpdateProjectMetadata
++  path: {
++    keyOrName: string
++  }
++  query?: never
++  url: "/experimental/positronic/projects/{keyOrName}/metadata"
++}
++
++export type ExperimentalPositronicProjectMetadataUpdateErrors = {
++  /**
++   * Bad request
++   */
++  400: BadRequestError
++  /**
++   * Not found
++   */
++  404: NotFoundError
++  /**
++   * Conflict
++   */
++  409: EffectHttpApiErrorConflict
++  /**
++   * InternalServerError
++   */
++  500: EffectHttpApiErrorInternalServerError
++}
++
++export type ExperimentalPositronicProjectMetadataUpdateError =
++  ExperimentalPositronicProjectMetadataUpdateErrors[keyof ExperimentalPositronicProjectMetadataUpdateErrors]
++
++export type ExperimentalPositronicProjectMetadataUpdateResponses = {
++  /**
++   * Positronic project metadata after validated update
++   */
++  200: PositronicFileResponse
++}
++
++export type ExperimentalPositronicProjectMetadataUpdateResponse =
++  ExperimentalPositronicProjectMetadataUpdateResponses[keyof ExperimentalPositronicProjectMetadataUpdateResponses]
 +
 +export type ExperimentalPositronicContextGetData = {
 +  body?: never
@@ -11217,6 +11915,20 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +        reason?: string
 +      }
 +    }
++    runtime: {
++      [key: string]: {
++        status: "not-started" | "starting" | "ready" | "degraded"
++        generation?: string
++        cause?:
++          | "connection-failed"
++          | "transport-closed"
++          | "generation-mismatch"
++          | "observation-unavailable"
++          | "identity-mismatch"
++        message?: string
++        warnings?: Array<string>
++      }
++    }
 +    projectStatuses: {
 +      [key: string]: {
 +        [key: string]: {
@@ -11347,16 +12059,50 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +      serverId: string
 +      revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
 +      configurationId?: string
-+      network: "none" | "bridge" | "host"
++      network: "none" | "bridge"
 +      mounts: Array<{
 +        source: string
 +        target: string
 +        readonly?: boolean
++        kind?: "secret"
++        name?: string
 +      }>
 +      env?: {
 +        [key: string]: string
 +      }
 +      allowedTools: Array<string>
++      requestPolicy?: {
++        discovery?: {
++          idleMs: number
++          totalMs: number
++        }
++        read?: {
++          idleMs: number
++          totalMs: number
++        }
++        tool?: {
++          idleMs: number
++          totalMs: number
++        }
++        tools?: {
++          [key: string]: {
++            idleMs: number
++            totalMs: number
++          }
++        }
++      }
++      permissions?: {
++        resources?: Array<string>
++        resourceTemplates?: Array<string>
++        prompts?: Array<string>
++      }
++      resources?: {
++        memoryMiB?: number
++        cpus?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++        cpuShares?: number
++        pidsLimit?: number
++        readOnly?: boolean
++      }
 +    }
 +  }
 +}
@@ -11415,16 +12161,50 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +        action: "save-config"
 +        id: string
 +        projectRoot?: string
-+        network: "none" | "bridge" | "host"
++        network: "none" | "bridge"
 +        mounts: Array<{
 +          source: string
 +          target: string
 +          readonly?: boolean
++          kind?: "secret"
++          name?: string
 +        }>
 +        env?: {
 +          [key: string]: string
 +        }
 +        allowedTools: Array<string>
++        requestPolicy?: {
++          discovery?: {
++            idleMs: number
++            totalMs: number
++          }
++          read?: {
++            idleMs: number
++            totalMs: number
++          }
++          tool?: {
++            idleMs: number
++            totalMs: number
++          }
++          tools?: {
++            [key: string]: {
++              idleMs: number
++              totalMs: number
++            }
++          }
++        }
++        permissions?: {
++          resources?: Array<string>
++          resourceTemplates?: Array<string>
++          prompts?: Array<string>
++        }
++        resources?: {
++          memoryMiB?: number
++          cpus?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++          cpuShares?: number
++          pidsLimit?: number
++          readOnly?: boolean
++        }
 +        revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
 +      }
 +    | {
@@ -11454,16 +12234,22 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +        action: "discover"
 +        id: string
 +        projectRoot?: string
-+        network?: "none" | "bridge" | "host"
++        network?: "none" | "bridge"
 +        mounts?: Array<{
 +          source: string
 +          target: string
 +          readonly?: boolean
++          kind?: "secret"
++          name?: string
 +        }>
 +      }
 +    | {
 +        action: "browse-path"
 +        directory: string
++      }
++    | {
++        action: "reconnect"
++        id: string
 +      }
 +  path?: never
 +  query?: never
@@ -11527,22 +12313,70 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +        serverId: string
 +        revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
 +        configurationId?: string
-+        network: "none" | "bridge" | "host"
++        network: "none" | "bridge"
 +        mounts: Array<{
 +          source: string
 +          target: string
 +          readonly?: boolean
++          kind?: "secret"
++          name?: string
 +        }>
 +        env?: {
 +          [key: string]: string
 +        }
 +        allowedTools: Array<string>
++        requestPolicy?: {
++          discovery?: {
++            idleMs: number
++            totalMs: number
++          }
++          read?: {
++            idleMs: number
++            totalMs: number
++          }
++          tool?: {
++            idleMs: number
++            totalMs: number
++          }
++          tools?: {
++            [key: string]: {
++              idleMs: number
++              totalMs: number
++            }
++          }
++        }
++        permissions?: {
++          resources?: Array<string>
++          resourceTemplates?: Array<string>
++          prompts?: Array<string>
++        }
++        resources?: {
++          memoryMiB?: number
++          cpus?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++          cpuShares?: number
++          pidsLimit?: number
++          readOnly?: boolean
++        }
 +      }
 +    | {
 +        forgotten: true
 +      }
 +    | {
 +        backup: string
++      }
++    | {
++        [key: string]: {
++          status: "not-started" | "starting" | "ready" | "degraded"
++          generation?: string
++          cause?:
++            | "connection-failed"
++            | "transport-closed"
++            | "generation-mismatch"
++            | "observation-unavailable"
++            | "identity-mismatch"
++          message?: string
++          warnings?: Array<string>
++        }
 +      }
 +    | {
 +        tools: Array<{
@@ -11647,16 +12481,50 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +        serverId: string
 +        revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
 +        configurationId?: string
-+        network: "none" | "bridge" | "host"
++        network: "none" | "bridge"
 +        mounts: Array<{
 +          source: string
 +          target: string
 +          readonly?: boolean
++          kind?: "secret"
++          name?: string
 +        }>
 +        env?: {
 +          [key: string]: string
 +        }
 +        allowedTools: Array<string>
++        requestPolicy?: {
++          discovery?: {
++            idleMs: number
++            totalMs: number
++          }
++          read?: {
++            idleMs: number
++            totalMs: number
++          }
++          tool?: {
++            idleMs: number
++            totalMs: number
++          }
++          tools?: {
++            [key: string]: {
++              idleMs: number
++              totalMs: number
++            }
++          }
++        }
++        permissions?: {
++          resources?: Array<string>
++          resourceTemplates?: Array<string>
++          prompts?: Array<string>
++        }
++        resources?: {
++          memoryMiB?: number
++          cpus?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++          cpuShares?: number
++          pidsLimit?: number
++          readOnly?: boolean
++        }
 +      }
 +    }>
 +    destinationProfiles: Array<{
@@ -11666,16 +12534,50 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +        serverId: string
 +        revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
 +        configurationId?: string
-+        network: "none" | "bridge" | "host"
++        network: "none" | "bridge"
 +        mounts: Array<{
 +          source: string
 +          target: string
 +          readonly?: boolean
++          kind?: "secret"
++          name?: string
 +        }>
 +        env?: {
 +          [key: string]: string
 +        }
 +        allowedTools: Array<string>
++        requestPolicy?: {
++          discovery?: {
++            idleMs: number
++            totalMs: number
++          }
++          read?: {
++            idleMs: number
++            totalMs: number
++          }
++          tool?: {
++            idleMs: number
++            totalMs: number
++          }
++          tools?: {
++            [key: string]: {
++              idleMs: number
++              totalMs: number
++            }
++          }
++        }
++        permissions?: {
++          resources?: Array<string>
++          resourceTemplates?: Array<string>
++          prompts?: Array<string>
++        }
++        resources?: {
++          memoryMiB?: number
++          cpus?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++          cpuShares?: number
++          pidsLimit?: number
++          readOnly?: boolean
++        }
 +      }
 +      availability:
 +        | "disabled"
@@ -11692,6 +12594,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +      tools: boolean
 +      mounts: boolean
 +      env: boolean
++      resources: boolean
 +    }>
 +    warnings: Array<string>
 +    blockers: Array<string>
@@ -11782,6 +12685,20 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +    }
 +    backup: string
 +    idempotencyKey: string
++    runtime?: {
++      [key: string]: {
++        status: "not-started" | "starting" | "ready" | "degraded"
++        generation?: string
++        cause?:
++          | "connection-failed"
++          | "transport-closed"
++          | "generation-mismatch"
++          | "observation-unavailable"
++          | "identity-mismatch"
++        message?: string
++        warnings?: Array<string>
++      }
++    }
 +  }
 +}
 +
@@ -11872,16 +12789,50 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +        serverId: string
 +        revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
 +        configurationId?: string
-+        network: "none" | "bridge" | "host"
++        network: "none" | "bridge"
 +        mounts: Array<{
 +          source: string
 +          target: string
 +          readonly?: boolean
++          kind?: "secret"
++          name?: string
 +        }>
 +        env?: {
 +          [key: string]: string
 +        }
 +        allowedTools: Array<string>
++        requestPolicy?: {
++          discovery?: {
++            idleMs: number
++            totalMs: number
++          }
++          read?: {
++            idleMs: number
++            totalMs: number
++          }
++          tool?: {
++            idleMs: number
++            totalMs: number
++          }
++          tools?: {
++            [key: string]: {
++              idleMs: number
++              totalMs: number
++            }
++          }
++        }
++        permissions?: {
++          resources?: Array<string>
++          resourceTemplates?: Array<string>
++          prompts?: Array<string>
++        }
++        resources?: {
++          memoryMiB?: number
++          cpus?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++          cpuShares?: number
++          pidsLimit?: number
++          readOnly?: boolean
++        }
 +      }
 +    }>
 +    destinationProfiles: Array<{
@@ -11891,16 +12842,50 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +        serverId: string
 +        revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
 +        configurationId?: string
-+        network: "none" | "bridge" | "host"
++        network: "none" | "bridge"
 +        mounts: Array<{
 +          source: string
 +          target: string
 +          readonly?: boolean
++          kind?: "secret"
++          name?: string
 +        }>
 +        env?: {
 +          [key: string]: string
 +        }
 +        allowedTools: Array<string>
++        requestPolicy?: {
++          discovery?: {
++            idleMs: number
++            totalMs: number
++          }
++          read?: {
++            idleMs: number
++            totalMs: number
++          }
++          tool?: {
++            idleMs: number
++            totalMs: number
++          }
++          tools?: {
++            [key: string]: {
++              idleMs: number
++              totalMs: number
++            }
++          }
++        }
++        permissions?: {
++          resources?: Array<string>
++          resourceTemplates?: Array<string>
++          prompts?: Array<string>
++        }
++        resources?: {
++          memoryMiB?: number
++          cpus?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++          cpuShares?: number
++          pidsLimit?: number
++          readOnly?: boolean
++        }
 +      }
 +      availability:
 +        | "disabled"
@@ -11917,6 +12902,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +      tools: boolean
 +      mounts: boolean
 +      env: boolean
++      resources: boolean
 +    }>
 +    warnings: Array<string>
 +    blockers: Array<string>
@@ -12007,20 +12993,34 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +    }
 +    backup: string
 +    idempotencyKey: string
++    runtime?: {
++      [key: string]: {
++        status: "not-started" | "starting" | "ready" | "degraded"
++        generation?: string
++        cause?:
++          | "connection-failed"
++          | "transport-closed"
++          | "generation-mismatch"
++          | "observation-unavailable"
++          | "identity-mismatch"
++        message?: string
++        warnings?: Array<string>
++      }
++    }
 +  }
 +}
 +
 +export type ExperimentalPositronicMcpApplyProjectSelectionResponse =
 +  ExperimentalPositronicMcpApplyProjectSelectionResponses[keyof ExperimentalPositronicMcpApplyProjectSelectionResponses]
 +
-+export type ExperimentalPositronicMcpCatalogsData = {
++export type ExperimentalPositronicMcpIndexListData = {
 +  body?: never
 +  path?: never
 +  query?: never
-+  url: "/experimental/positronic/mcp/catalogs"
++  url: "/experimental/positronic/mcp/index"
 +}
 +
-+export type ExperimentalPositronicMcpCatalogsErrors = {
++export type ExperimentalPositronicMcpIndexListErrors = {
 +  /**
 +   * BadRequest | InvalidRequestError
 +   */
@@ -12035,27 +13035,27 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +  500: EffectHttpApiErrorInternalServerError
 +}
 +
-+export type ExperimentalPositronicMcpCatalogsError =
-+  ExperimentalPositronicMcpCatalogsErrors[keyof ExperimentalPositronicMcpCatalogsErrors]
++export type ExperimentalPositronicMcpIndexListError =
++  ExperimentalPositronicMcpIndexListErrors[keyof ExperimentalPositronicMcpIndexListErrors]
 +
-+export type ExperimentalPositronicMcpCatalogsResponses = {
++export type ExperimentalPositronicMcpIndexListResponses = {
 +  /**
-+   * Installed Docker MCP catalogs
++   * MCP apps published in the PBLabs index
 +   */
-+  200: PositronicMcpCatalogs
++  200: PositronicMcpIndexApps
 +}
 +
-+export type ExperimentalPositronicMcpCatalogsResponse =
-+  ExperimentalPositronicMcpCatalogsResponses[keyof ExperimentalPositronicMcpCatalogsResponses]
++export type ExperimentalPositronicMcpIndexListResponse =
++  ExperimentalPositronicMcpIndexListResponses[keyof ExperimentalPositronicMcpIndexListResponses]
 +
-+export type ExperimentalPositronicMcpCatalogShowData = {
-+  body?: PositronicMcpReferenceRequest
++export type ExperimentalPositronicMcpIndexShowData = {
++  body?: PositronicMcpIndexIdRequest
 +  path?: never
 +  query?: never
-+  url: "/experimental/positronic/mcp/catalog/show"
++  url: "/experimental/positronic/mcp/index/show"
 +}
 +
-+export type ExperimentalPositronicMcpCatalogShowErrors = {
++export type ExperimentalPositronicMcpIndexShowErrors = {
 +  /**
 +   * BadRequest | InvalidRequestError
 +   */
@@ -12070,27 +13070,53 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +  500: EffectHttpApiErrorInternalServerError
 +}
 +
-+export type ExperimentalPositronicMcpCatalogShowError =
-+  ExperimentalPositronicMcpCatalogShowErrors[keyof ExperimentalPositronicMcpCatalogShowErrors]
++export type ExperimentalPositronicMcpIndexShowError =
++  ExperimentalPositronicMcpIndexShowErrors[keyof ExperimentalPositronicMcpIndexShowErrors]
 +
-+export type ExperimentalPositronicMcpCatalogShowResponses = {
++export type ExperimentalPositronicMcpIndexShowResponses = {
 +  /**
-+   * Docker MCP catalog
++   * MCP app published in the PBLabs index
 +   */
-+  200: DockerMcpCatalogIdentity
++  200: {
++    id: string
++    mcpName: string
++    version: string
++    publisher: string
++    sourceClass: "official" | "community"
++    repositoryDigest: string
++    platform: string
++    needsNetwork: boolean
++    writableData: boolean
++    requiredSecrets: Array<string>
++    environmentVariables: Array<{
++      name: string
++      required: boolean
++      secret: boolean
++      format?: string
++    }>
++    mounts: Array<{
++      target: string
++      kind: "data" | "cache" | "secret"
++      access: "read-only" | "read-write"
++      required: boolean
++    }>
++    manifestSha256: string
++    serverJsonSha256: string
++    snapshotSha256: string
++  }
 +}
 +
-+export type ExperimentalPositronicMcpCatalogShowResponse =
-+  ExperimentalPositronicMcpCatalogShowResponses[keyof ExperimentalPositronicMcpCatalogShowResponses]
++export type ExperimentalPositronicMcpIndexShowResponse =
++  ExperimentalPositronicMcpIndexShowResponses[keyof ExperimentalPositronicMcpIndexShowResponses]
 +
-+export type ExperimentalPositronicMcpCatalogServersData = {
-+  body?: PositronicMcpReferenceRequest
++export type ExperimentalPositronicMcpIndexVerifyData = {
++  body?: PositronicMcpIndexVerifyRequest
 +  path?: never
 +  query?: never
-+  url: "/experimental/positronic/mcp/catalog/servers"
++  url: "/experimental/positronic/mcp/index/verify"
 +}
 +
-+export type ExperimentalPositronicMcpCatalogServersErrors = {
++export type ExperimentalPositronicMcpIndexVerifyErrors = {
 +  /**
 +   * BadRequest | InvalidRequestError
 +   */
@@ -12105,97 +13131,53 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +  500: EffectHttpApiErrorInternalServerError
 +}
 +
-+export type ExperimentalPositronicMcpCatalogServersError =
-+  ExperimentalPositronicMcpCatalogServersErrors[keyof ExperimentalPositronicMcpCatalogServersErrors]
++export type ExperimentalPositronicMcpIndexVerifyError =
++  ExperimentalPositronicMcpIndexVerifyErrors[keyof ExperimentalPositronicMcpIndexVerifyErrors]
 +
-+export type ExperimentalPositronicMcpCatalogServersResponses = {
++export type ExperimentalPositronicMcpIndexVerifyResponses = {
 +  /**
-+   * Docker MCP catalog servers
++   * Verified MCP app from the PBLabs index
 +   */
-+  200: PositronicMcpServers
++  200: {
++    id: string
++    mcpName: string
++    version: string
++    publisher: string
++    sourceClass: "official" | "community"
++    repositoryDigest: string
++    platform: string
++    needsNetwork: boolean
++    writableData: boolean
++    requiredSecrets: Array<string>
++    environmentVariables: Array<{
++      name: string
++      required: boolean
++      secret: boolean
++      format?: string
++    }>
++    mounts: Array<{
++      target: string
++      kind: "data" | "cache" | "secret"
++      access: "read-only" | "read-write"
++      required: boolean
++    }>
++    manifestSha256: string
++    serverJsonSha256: string
++    snapshotSha256: string
++  }
 +}
 +
-+export type ExperimentalPositronicMcpCatalogServersResponse =
-+  ExperimentalPositronicMcpCatalogServersResponses[keyof ExperimentalPositronicMcpCatalogServersResponses]
++export type ExperimentalPositronicMcpIndexVerifyResponse =
++  ExperimentalPositronicMcpIndexVerifyResponses[keyof ExperimentalPositronicMcpIndexVerifyResponses]
 +
-+export type ExperimentalPositronicMcpCatalogVerifyData = {
-+  body?: PositronicMcpVerifyRequest
-+  path?: never
-+  query?: never
-+  url: "/experimental/positronic/mcp/catalog/verify"
-+}
-+
-+export type ExperimentalPositronicMcpCatalogVerifyErrors = {
-+  /**
-+   * BadRequest | InvalidRequestError
-+   */
-+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-+  /**
-+   * Not found
-+   */
-+  404: NotFoundError
-+  /**
-+   * InternalServerError
-+   */
-+  500: EffectHttpApiErrorInternalServerError
-+}
-+
-+export type ExperimentalPositronicMcpCatalogVerifyError =
-+  ExperimentalPositronicMcpCatalogVerifyErrors[keyof ExperimentalPositronicMcpCatalogVerifyErrors]
-+
-+export type ExperimentalPositronicMcpCatalogVerifyResponses = {
-+  /**
-+   * Verified Docker MCP catalog
-+   */
-+  200: DockerMcpCatalogIdentity
-+}
-+
-+export type ExperimentalPositronicMcpCatalogVerifyResponse =
-+  ExperimentalPositronicMcpCatalogVerifyResponses[keyof ExperimentalPositronicMcpCatalogVerifyResponses]
-+
-+export type ExperimentalPositronicMcpServerInspectData = {
-+  body?: PositronicMcpServerRequest
-+  path?: never
-+  query?: never
-+  url: "/experimental/positronic/mcp/server/inspect"
-+}
-+
-+export type ExperimentalPositronicMcpServerInspectErrors = {
-+  /**
-+   * BadRequest | InvalidRequestError
-+   */
-+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-+  /**
-+   * Not found
-+   */
-+  404: NotFoundError
-+  /**
-+   * InternalServerError
-+   */
-+  500: EffectHttpApiErrorInternalServerError
-+}
-+
-+export type ExperimentalPositronicMcpServerInspectError =
-+  ExperimentalPositronicMcpServerInspectErrors[keyof ExperimentalPositronicMcpServerInspectErrors]
-+
-+export type ExperimentalPositronicMcpServerInspectResponses = {
-+  /**
-+   * Docker MCP server detail
-+   */
-+  200: DockerMcpCatalogServerDetail
-+}
-+
-+export type ExperimentalPositronicMcpServerInspectResponse =
-+  ExperimentalPositronicMcpServerInspectResponses[keyof ExperimentalPositronicMcpServerInspectResponses]
-+
-+export type ExperimentalPositronicMcpProfilesData = {
++export type ExperimentalPositronicMcpIndexSnapshotData = {
 +  body?: never
 +  path?: never
 +  query?: never
-+  url: "/experimental/positronic/mcp/profiles"
++  url: "/experimental/positronic/mcp/index/snapshot"
 +}
 +
-+export type ExperimentalPositronicMcpProfilesErrors = {
++export type ExperimentalPositronicMcpIndexSnapshotErrors = {
 +  /**
 +   * BadRequest | InvalidRequestError
 +   */
@@ -12210,123 +13192,39 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
 +  500: EffectHttpApiErrorInternalServerError
 +}
 +
-+export type ExperimentalPositronicMcpProfilesError =
-+  ExperimentalPositronicMcpProfilesErrors[keyof ExperimentalPositronicMcpProfilesErrors]
++export type ExperimentalPositronicMcpIndexSnapshotError =
++  ExperimentalPositronicMcpIndexSnapshotErrors[keyof ExperimentalPositronicMcpIndexSnapshotErrors]
 +
-+export type ExperimentalPositronicMcpProfilesResponses = {
++export type ExperimentalPositronicMcpIndexSnapshotResponses = {
 +  /**
-+   * Docker MCP profiles
++   * Pinned PBLabs index snapshot
 +   */
-+  200: PositronicMcpProfiles
++  200: {
++    schemaVersion: string
++    appSchema: {
++      version: string
++      sha256: string
++    }
++    serverSchema: {
++      path: string
++      sha256: string
++    }
++    entries: Array<{
++      id: string
++      sourceClass: "official" | "community"
++      version: string
++      manifest: string
++      manifestSha256: string
++      serverJson: string
++      serverJsonSha256: string
++      documentation: string
++      documentationSha256: string
++    }>
++  }
 +}
 +
-+export type ExperimentalPositronicMcpProfilesResponse =
-+  ExperimentalPositronicMcpProfilesResponses[keyof ExperimentalPositronicMcpProfilesResponses]
-+
-+export type ExperimentalPositronicMcpProfileShowData = {
-+  body?: PositronicMcpProfileRequest
-+  path?: never
-+  query?: never
-+  url: "/experimental/positronic/mcp/profile/show"
-+}
-+
-+export type ExperimentalPositronicMcpProfileShowErrors = {
-+  /**
-+   * BadRequest | InvalidRequestError
-+   */
-+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-+  /**
-+   * Not found
-+   */
-+  404: NotFoundError
-+  /**
-+   * InternalServerError
-+   */
-+  500: EffectHttpApiErrorInternalServerError
-+}
-+
-+export type ExperimentalPositronicMcpProfileShowError =
-+  ExperimentalPositronicMcpProfileShowErrors[keyof ExperimentalPositronicMcpProfileShowErrors]
-+
-+export type ExperimentalPositronicMcpProfileShowResponses = {
-+  /**
-+   * Docker MCP profile detail
-+   */
-+  200: DockerMcpProfileDetail
-+}
-+
-+export type ExperimentalPositronicMcpProfileShowResponse =
-+  ExperimentalPositronicMcpProfileShowResponses[keyof ExperimentalPositronicMcpProfileShowResponses]
-+
-+export type ExperimentalPositronicMcpProfilePreviewData = {
-+  body?: PositronicMcpProjectRequest
-+  path?: never
-+  query?: never
-+  url: "/experimental/positronic/mcp/profile/preview"
-+}
-+
-+export type ExperimentalPositronicMcpProfilePreviewErrors = {
-+  /**
-+   * BadRequest | InvalidRequestError
-+   */
-+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-+  /**
-+   * Not found
-+   */
-+  404: NotFoundError
-+  /**
-+   * InternalServerError
-+   */
-+  500: EffectHttpApiErrorInternalServerError
-+}
-+
-+export type ExperimentalPositronicMcpProfilePreviewError =
-+  ExperimentalPositronicMcpProfilePreviewErrors[keyof ExperimentalPositronicMcpProfilePreviewErrors]
-+
-+export type ExperimentalPositronicMcpProfilePreviewResponses = {
-+  /**
-+   * Projected Positronic MCP profile
-+   */
-+  200: PositronicMcpProjection
-+}
-+
-+export type ExperimentalPositronicMcpProfilePreviewResponse =
-+  ExperimentalPositronicMcpProfilePreviewResponses[keyof ExperimentalPositronicMcpProfilePreviewResponses]
-+
-+export type ExperimentalPositronicMcpProfileValidateData = {
-+  body?: PositronicMcpProjectRequest
-+  path?: never
-+  query?: never
-+  url: "/experimental/positronic/mcp/profile/validate"
-+}
-+
-+export type ExperimentalPositronicMcpProfileValidateErrors = {
-+  /**
-+   * BadRequest | InvalidRequestError
-+   */
-+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
-+  /**
-+   * Not found
-+   */
-+  404: NotFoundError
-+  /**
-+   * InternalServerError
-+   */
-+  500: EffectHttpApiErrorInternalServerError
-+}
-+
-+export type ExperimentalPositronicMcpProfileValidateError =
-+  ExperimentalPositronicMcpProfileValidateErrors[keyof ExperimentalPositronicMcpProfileValidateErrors]
-+
-+export type ExperimentalPositronicMcpProfileValidateResponses = {
-+  /**
-+   * Validated Positronic MCP profile
-+   */
-+  200: PositronicMcpProjection
-+}
-+
-+export type ExperimentalPositronicMcpProfileValidateResponse =
-+  ExperimentalPositronicMcpProfileValidateResponses[keyof ExperimentalPositronicMcpProfileValidateResponses]
++export type ExperimentalPositronicMcpIndexSnapshotResponse =
++  ExperimentalPositronicMcpIndexSnapshotResponses[keyof ExperimentalPositronicMcpIndexSnapshotResponses]
 +
 +export type ExperimentalPositronicSkillWorkshopListData = {
 +  body?: never
@@ -12670,6 +13568,18 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..d2fbe34b31628f876748c525821ea565
  export type ProjectListData = {
    body?: never
    path?: never
+@@ -10219,9 +18089,9 @@ export type SessionCommandData = {
+ 
+ export type SessionCommandErrors = {
+   /**
+-   * BadRequest | InvalidRequestError
++   * BadRequest | ProjectSlashCommandError | InvalidRequestError
+    */
+-  400: EffectHttpApiErrorBadRequest | InvalidRequestError
++  400: EffectHttpApiErrorBadRequest | ProjectSlashCommandError | InvalidRequestError
+   /**
+    * NotFoundError
+    */
 diff --git c/packages/server/src/handlers/session.ts i/packages/server/src/handlers/session.ts
 index 5b7d354b04fc32567e41582e6a8e74537be6e57d..3e4f49895c7e38ef12f604d14008e39217c75fde 100644
 --- c/packages/server/src/handlers/session.ts
