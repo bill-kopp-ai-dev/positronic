@@ -315,9 +315,10 @@ test("Navigator keeps inspection separate from session selection and closes the 
   expect(operations.every((value) => value.includes(fixture.sessionA))).toBe(true)
 })
 
-test("Navigator on Home selects and clears only the local destination", async () => {
+test("Navigator on Home opens the operator project and selects the destination", async () => {
   const requests: string[] = []
   const navigations: string[] = []
+  const operator = { key: "" }
   function Harness() {
     const renderer = useRenderer()
     const keymap = createDefaultOpenTuiKeymap(renderer)
@@ -325,7 +326,8 @@ test("Navigator on Home selects and clears only the local destination", async ()
       route: { current: { name: "projects", params: { returnRoute: { name: "home" } } }, navigate(name: string) { navigations.push(name) } },
       request: async (path: string, init?: RequestInit) => {
         requests.push(`${init?.method ?? "GET"} ${path}`)
-        if (path.endsWith("/projects")) return Response.json({ items: [fixture.weather, fixture.research].map((summary) => ({ summary, projectRoot: summary.projectRoot })) })
+        if (path.endsWith("/open") && init?.method === "POST") { operator.key = decodeURIComponent(path.split("/").at(-2)!); return new Response(null, { status: 204 }) }
+        if (path.endsWith("/projects")) return Response.json({ items: [fixture.weather, fixture.research].map((summary) => ({ summary: { ...summary, open: summary.projectKey === operator.key }, projectRoot: summary.projectRoot })) })
         if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false })
         if (path.includes("/journal/")) return Response.json({ entries: [] })
         return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
@@ -343,6 +345,8 @@ test("Navigator on Home selects and clears only the local destination", async ()
   app.mockInput.pressEnter()
   await settle(app)
   expect(app.captureCharFrame()).toContain("[destination]")
+  expect(operator.key).toBe(fixture.weather.projectKey)
+  expect(app.captureCharFrame()).toContain("OPERATOR OPEN")
   app.mockInput.pressArrow("down")
   app.mockInput.pressKey("c")
   await settle(app)
@@ -356,5 +360,6 @@ test("Navigator on Home selects and clears only the local destination", async ()
   app.mockInput.pressKey("q")
   await settle(app)
   expect(navigations).toEqual(["home"])
-  expect(requests.every((request) => request.startsWith("GET ") && !request.includes("/sessions/") && !request.endsWith("/opened"))).toBe(true)
+  expect(requests.some((request) => request.startsWith("POST ") && request.endsWith("/open"))).toBe(true)
+  expect(requests.every((request) => !request.includes("/sessions/"))).toBe(true)
 })

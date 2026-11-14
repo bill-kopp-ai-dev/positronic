@@ -10,7 +10,7 @@
 
 Fazer a seleção explícita de projeto na conversa produzir uma única realidade verificável: projeto apresentado na TUI, capsule entregue ao modelo e localização utilizada pelas ferramentas devem corresponder à sessão selecionada.
 
-Bill solicitou este plano após concordar com a proposta de vincular o projeto à sessão, dar prioridade à seleção explícita e preservar conversas paralelas. Este documento registra o trabalho proposto; sua criação não executa migração, implementação, build, instalação, reinício ou alteração de sessões operacionais. A execução posterior deve seguir a autorização de Bill para o escopo solicitado, sem aprovação adicional por etapa técnica rotineira.
+Bill solicitou este plano após concordar com a proExcelenteposta de vincular o projeto à sessão, dar prioridade à seleção explícita e preservar conversas paralelas. Este documento registra o trabalho proposto; sua criação não executa migração, implementação, build, instalação, reinício ou alteração de sessões operacionais. A execução posterior deve seguir a autorização de Bill para o escopo solicitado, sem aprovação adicional por etapa técnica rotineira.
 
 Este plano será o registro técnico principal dessa melhoria. A Issue 0036 mantém o histórico da correção de comandos e runtime. Não criar relatórios paralelos nem presumir um número de issue ainda não reservado.
 
@@ -20,14 +20,14 @@ As capturas `screenshot-2026-11-13_23-39-{06,12,24}-foot.png`, em `/home/bill/Pi
 
 O caminho de código explica a divergência:
 
-| Componente | Comportamento atual | Consequência |
-| --- | --- | --- |
-| TUI, `component/prompt/index.tsx` | Intercepta `/project-open` e chama `POST /experimental/positronic/projects/:keyOrName/open` sem vínculo à sessão | Abre a seleção do operador, sem mudar a conversa |
-| Handler de Projects e `RegistryImpl.open()` | Atualizam seleção do processo e persistem `state.json` | O sucesso não prova seleção efetiva da sessão |
-| Indicador, `project-indicator/store.ts` | Consulta `/projects/opened` | Exibe a seleção do operador, conforme ADR 0049 |
-| `RegistryImpl.sessionSelection()` | Sessão no HOME Positronic ou escopo global explícito seleciona nenhum projeto antes dos fallbacks | A seleção persistida não alcança essa sessão |
-| `system-context/positronic.ts` | Resolve a seleção a cada turno a partir do diretório da sessão | O contexto pode conter `positronic_active_project=none` |
-| `GlobalAgent.context()` | Usa a seleção efetiva para capsule e target de Journal | Instruções e Journal do projeto não são selecionados |
+| Componente                                  | Comportamento atual                                                                                              | Consequência                                            |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| TUI, `component/prompt/index.tsx`           | Intercepta `/project-open` e chama `POST /experimental/positronic/projects/:keyOrName/open` sem vínculo à sessão | Abre a seleção do operador, sem mudar a conversa        |
+| Handler de Projects e `RegistryImpl.open()` | Atualizam seleção do processo e persistem `state.json`                                                           | O sucesso não prova seleção efetiva da sessão           |
+| Indicador, `project-indicator/store.ts`     | Consulta `/projects/opened`                                                                                      | Exibe a seleção do operador, conforme ADR 0049          |
+| `RegistryImpl.sessionSelection()`           | Sessão no HOME Positronic ou escopo global explícito seleciona nenhum projeto antes dos fallbacks                | A seleção persistida não alcança essa sessão            |
+| `system-context/positronic.ts`              | Resolve a seleção a cada turno a partir do diretório da sessão                                                   | O contexto pode conter `positronic_active_project=none` |
+| `GlobalAgent.context()`                     | Usa a seleção efetiva para capsule e target de Journal                                                           | Instruções e Journal do projeto não são selecionados    |
 
 Limite da investigação: não houve captura do prompt interno daquela chamada ao modelo. O diagnóstico combina capturas, estado persistido e leitura estática; P0 deve reproduzir o contexto com fixture real, sem depender da resposta probabilística do modelo.
 
@@ -575,6 +575,8 @@ Suítes de referência: `packages/positronic-projects/test/selection.test.ts`, `
 - [x] A qualificação operacional, quando autorizada, identifica a release instalada e verifica TUI nova, health e MCPs.
 
 ## 9. Registro de execução
+
+- 2026-11-14 — Bill solicitou que Enter no Navigator também abra o projeto na seleção global do operador, para apresentá-lo em OPERATOR OPEN. Essa decisão substitui o contrato P8 de ausência de escrita global para essa ação específica. A seleção confirmada da conversa precede a abertura global; falha posterior é mostrada como resultado parcial e permite retry. Na Home, a abertura global confirmada acompanha o destino local. A seleção explícita de outras sessões não é modificada.
 
 - 2026-11-14 — P8.7 concluída. A candidata Docker foi construída fora do checkout por `positronic-docker-build.py --allow-dirty`, com `sourceCommit=6afaa8fcedc8ab876d75ccd88bd1e40126c1d8ec`, `sourceTree=10216ae4f655e19d559bde371f2cb918b24c2a6fad529ec325bd39e03791ef5f`, versão `0.1.0-dev.6afaa8fcedc8.dirty.10216ae4f655`, imagem `sha256:c97b2ffa6d3ac7c1db973e6db4d665cd9ca229099edb0f3f9e6b0f859ae2f6e8` e `buildRecord=sha256:d061dee31ed7cdb65af06da0c9943be3f4c66660d8f02dd24428f715e4db01ba`. O smoke Docker passou após repetição (20 verificações); a primeira execução apresentou somente flutuação no ensaio de restart. A fixture de deployment MCP foi executada até o ensaio PTY, que terminou com EIO do harness e foi retida como limitação do teste, sem recursos residuais; a rota operacional P8.6 foi usada para a aceitação visual.
 

@@ -9841,7 +9841,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "56e4ffad6ea0b36a5112e7c2e11e632e794d4262bad8a57f987d09d5c08ef31d",
+      "sha256": "2ab5b65bb7405dcfbb2989d463ea52c3cbd5ddaed9b93bc4816e9e4998cd8b9e",
       "files": [
         {
           "path": "packages/tui/src/component/prompt/commands.ts",
@@ -10422,7 +10422,7 @@
         {
           "path": "packages/tui/src/routes/projects-navigator.tsx",
           "status": "A",
-          "sha256": "224828547f83d8d493f010e45365c85dcc6814164700ce081334e85e6157819c",
+          "sha256": "ee53449a64ca99ddedbc6019f337e19e32381570f1cb7c01e4d6629151d4e960",
           "mode": "100644"
         },
         {
@@ -10758,7 +10758,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx",
           "status": "A",
-          "sha256": "582e09658674991ca98fb9b261368d5a31c5007be868b0ca801545f473c6c45b",
+          "sha256": "c59cccc01134aa031e7fac20d814a94beb19985d9df898d6d0949fd246ddb639",
           "mode": "100644"
         },
         {

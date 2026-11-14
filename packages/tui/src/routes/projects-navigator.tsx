@@ -305,6 +305,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     if (index >= 0) setSelectedIndex(index)
   }
 
+  const pendingOperatorOpen: { key?: string } = {}
   async function openProject(item: ProjectListItem | undefined) {
     if (!item) return
     const key = item.summary?.name ?? item.projectRoot
@@ -314,40 +315,41 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
       setHint(undefined)
     })
     const currentSessionID = originSessionID
-    if (currentSessionID) {
-      try {
+    try {
+      if (currentSessionID && pendingOperatorOpen.key !== item.summary?.projectKey) {
         const result = await placement.select(currentSessionID, item.summary?.projectKey ?? item.projectRoot)
         lifecycle.revision++
         if (!lifecycle.active) return
         setPlacementState(result.state)
         setPlacementError(undefined)
         props.onProjectChange?.()
-        batch(() => {
-          setSelected(key)
-          setPending(false)
-          setMode("browse")
-        })
-      } catch (error) {
-        batch(() => {
-          setPending(false)
-          setActionError(`unable to select session project: ${stringify(error)}`)
-        })
+        pendingOperatorOpen.key = item.summary?.projectKey
       }
+    } catch (error) {
+      setPending(false)
+      setActionError(`unable to select session project: ${stringify(error)}`)
       return
     }
-    homeDestination?.setDestination({
-      type: "directory",
-      directory: item.projectRoot,
-      subdirectory: false,
-      projectKey: item.summary?.projectKey,
-      displayName: item.summary?.displayName,
-    })
-    batch(() => {
-      setSelected(key)
+    try {
+      await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(item.summary?.projectKey ?? key)}/open`, { method: "POST" })
+      if (!currentSessionID) homeDestination?.setDestination({
+        type: "directory", directory: item.projectRoot, subdirectory: false,
+        projectKey: item.summary?.projectKey, displayName: item.summary?.displayName,
+      })
+      const refreshed = await refetch()
+      if (!lifecycle.active) return
+      if (!refreshed?.value) throw new Error(refreshed?.error ?? "registry refresh failed")
+      pendingOperatorOpen.key = undefined
+      batch(() => {
+        setSelected(key)
+        setPending(false)
+        setMode("browse")
+      })
+    } catch (error) {
+      if (!lifecycle.active) return
       setPending(false)
-      setMode("browse")
-    })
-    return
+      setActionError(`${currentSessionID ? "Session selected; " : ""}unable to confirm operator project: ${stringify(error)}. Press Enter to retry.`)
+    }
   }
 
   const pendingClose: { key?: string; revision?: number } = {}
