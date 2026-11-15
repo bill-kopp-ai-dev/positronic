@@ -1,6 +1,6 @@
 # Recuperação do agente e reconexão MCP limitada
 
-**Status revisado em 2026-11-15:** P0 parcial; P0.1, P1 e P2 concluídas nos limites registrados. A candidata Deep Research já foi reconstruída e qualificada em isolamento (registro P3); sua aquisição pela instalação continua pendente. D1–D6 do plano Docker first entregaram configuração, tools/CLI, aquisição direta, recovery e preparação operacional no checkout, com limites locais explícitos. P4 tem provas locais de renderer, Engine e attach; falta integração operacional. V0–V3, reconciliação da sessão OOM, reintegração e limpeza seletiva permanecem abertas. Saúde e cinco MCPs prontos descritos abaixo são observações históricas, não um baseline atual.
+**Status revisado em 2026-11-15, após qualificação operacional:** P0 parcial; P0.1, P1 e P2 concluídas nos limites registrados. Deep Research agora está adquirido pelo backend direto, com owner/CID/Engine corretos, cinco tools e seis MCPs `ready`; P3 permanece parcial para o bootcheck host e demais critérios operacionais explícitos. P4 conserva integração systemd pendente. V1–V3 estão parciais: policy/skill, Docker direto, scan e readiness foram comprovados; build gerenciado, tools V2, integração, bootcheck e restart controlado continuam abertos. Bill definiu a imagem atual como única base viável e dispensou rollback para versões anteriores defeituosas como gate do fechamento Docker first (§13 desse plano). Reconciliação da sessão OOM, investigação causal, P5.1 e P6 deste incidente permanecem abertas nos seus escopos. As observações históricas abaixo não são o baseline atual.
 
 ## Contrato vigente e entregas incorporadas
 
@@ -12,12 +12,12 @@ no checkout não comprova disponibilidade na release instalada.
 
 | Entrega no checkout | Uso neste incidente | Prova ainda necessária |
 | --- | --- | --- |
-| D1: renderer de servidor/reconciliador, socket/GID/staging, endpoint e Engine ID; upgrade de fixture e attach HTTPS | P4 seleciona o Engine pelo deployment e preserva placement/TLS/HOME; TUI não recebe socket | Integração systemd/Engine alternativo e configuração instalada |
-| D2: paridade legado/V2 e request real do runner com provider determinístico; dispatcher da CLI OCI | Descobrir interfaces, permissões, autoridade e saúde separadamente; usar a CLI da release correspondente | Catálogo/CLI da release executada e prova de sessão V2 |
-| D2: policy por entrega one-shot sem mount da chave privada | Ler revisões loaded/persisted pela interface suportada | Entrega e revisões no servidor instalado |
-| D3: aquisição direta e recovery com Engine/CID/owner, CAS e perfil | Adquirir a imagem fixada pelo gestor/reconciliador sem depender da allowlist legada do executor | Aquisição efetiva, cinco tools e bootcheck V3 |
-| D4: instruções e atualização preservando skill local | Atualizar pelo preview e preservar customizações | Aplicação na instalação durante V1 |
-| D5: harness com Engine/deployment/release explícitos, sessão com IDs/prazo, controller e corte/rollback preparados | Reusar os procedimentos e manifests de D5, sem criar outra sequência operacional | V0–V3 ainda não executadas |
+| D1: renderer de servidor/reconciliador, socket/GID/staging, endpoint e Engine ID; upgrade de fixture e attach HTTPS | P4 seleciona o Engine pelo deployment e preserva placement/TLS/HOME; TUI não recebe socket | Integração systemd e bootcheck host; Engine direto atual já confirmado |
+| D2: paridade legado/V2 e request real do runner com provider determinístico; dispatcher da CLI OCI | Descobrir interfaces, permissões, autoridade e saúde separadamente; usar a CLI da release correspondente | Catálogo legado e CLI comprovados; sessão V2 terminou antes de tool calls |
+| D2: policy por entrega one-shot sem mount da chave privada | Ler revisões loaded/persisted pela interface suportada | Nenhuma para consumo da autoridade: loaded=persisted comprovado; não repetir entrega |
+| D3: aquisição direta e recovery com Engine/CID/owner, CAS e perfil | Adquirir a imagem fixada pelo gestor/reconciliador sem depender da allowlist legada do executor | Aquisição e cinco tools comprovadas; bootcheck V3 pendente |
+| D4: instruções e atualização preservando skill local | Atualizar pelo preview e preservar customizações | Nenhuma para a skill desta candidata: fonte/asset/instalada coincidem |
+| D5: harness com Engine/deployment/release explícitos, sessão com IDs/prazo, controller e corte/rollback preparados | Reusar os procedimentos e manifests de D5; conclusão local em Q1–Q6 do plano Docker first | Equivalente Docker direto concluído; integração, V2 e restart pendentes; rollback anterior dispensado no fechamento local |
 
 Docker geral usa shell, CLI, Buildx e Compose pelo socket do Engine autorizado.
 Manutenção tipada continua responsável por recibos, scan/SBOM e autorização;
@@ -465,16 +465,20 @@ declarar P3 completa nem prosseguir para limpeza de imagens até o bootcheck
 concluir com Deep Research pronto, ou até o diagnóstico suportado explicar e
 corrigir essa divergência.
 
-- [ ] Revisar fonte, commit, Dockerfile, dependências fixadas, entrypoint, transporte stdio, ferramentas e envelopes, incluindo a remediação de batch. Distinguir defeito do servidor, recusa de aquisição pelo executor e defeito de reconexão do agente; DR-BATCH-01 requer evidência própria.
-- [ ] Construir candidata pelo caminho versionado do projeto, com commit/tree/dirty state, build record e identidade OCI registrados. Validar runtime, importações e dependências necessárias dentro da imagem; manter stdout exclusivo do protocolo e logs em stderr.
-- [ ] Em fixture isolada, verificar inicialização, handshake MCP, descoberta das cinco ferramentas esperadas e schemas/envelopes. Fazer uma chamada controlada compatível com o escopo e custos autorizados; registrar resultado sanitizado. Não usar health de container de outra stack como prova do stdio desta candidata.
-- [ ] Exigir êxito dos checks afetados e evidência funcional antes da seleção no agente. Se falhar, manter desativado, preservar diagnóstico e corrigir a candidata; não promover apenas porque o build terminou.
+- [x] Revisar fonte, commit, Dockerfile, dependências fixadas, entrypoint, transporte stdio, ferramentas e envelopes, incluindo a remediação de batch. Distinguir defeito do servidor, recusa de aquisição pelo executor e defeito de reconexão do agente; DR-BATCH-01 requer evidência própria.
+- [x] Construir candidata pelo caminho versionado do projeto, com commit/tree/dirty state, build record e identidade OCI registrados. Validar runtime, importações e dependências necessárias dentro da imagem; manter stdout exclusivo do protocolo e logs em stderr.
+- [x] Em fixture isolada, verificar inicialização, handshake MCP, descoberta das cinco ferramentas esperadas e schemas/envelopes. Fazer uma chamada controlada compatível com o escopo e custos autorizados; registrar resultado sanitizado. Não usar health de container de outra stack como prova do stdio desta candidata.
+- [x] Exigir êxito dos checks afetados e evidência funcional antes da seleção no agente. Se falhar, manter desativado, preservar diagnóstico e corrigir a candidata; não promover apenas porque o build terminou.
 
-- [ ] Inspecionar registry, revisão, configuração, autorização da imagem, política/receitas e recibos atuais pela interface suportada. Confirmar imagem candidata, baseline e disponibilidade para rollback no mesmo Engine; não presumir que autorização local de imagem altera a política do executor.
-- [ ] Confirmar o backend direto entregue em D3 na instalação e a aquisição pelo gestor/reconciliador com a imagem selecionada. Preservar rede, mounts, ambiente, tools e fronteira de segurança; diagnosticar divergência de backend sem editar registros privados.
-- [ ] Reler a identidade imutável da candidata fixada pelo gestor: ID completo para `local-image` ou digest suportado para imagem de registry. Preservar CAS, backup e configuração; no backend direto, comprovar seleção/autorização e aquisição sem exigir atualização da allowlist legada. Não ativar antes da qualificação aplicável.
-- [ ] Em fixture, provar que imagem aprovada e perfil idêntico são aceitos, alterações não autorizadas continuam recusadas e uma troca autorizada preserva CAS/ownership. Reconciliar quaisquer resultados ambíguos antes de reenviar operações.
-- [ ] Após recuperação operacional, verificar handshake e cinco tools; uma única quick search pública pode verificar o envelope se estiver no escopo autorizado, registrando resultado sanitizado. Handshake não prova execução do pipeline. Não repetir erros ambíguos nem executar pesquisa profunda paga como teste implícito; DR-BATCH-01 continua sem causa demonstrada.
+- [x] Inspecionar registry, revisão, configuração, autorização da imagem, política/receitas e recibos atuais pela interface suportada. Confirmar imagem candidata, baseline e disponibilidade para rollback no mesmo Engine; não presumir que autorização local de imagem altera a política do executor.
+- [x] Confirmar o backend direto entregue em D3 na instalação e a aquisição pelo gestor/reconciliador com a imagem selecionada. Preservar rede, mounts, ambiente, tools e fronteira de segurança; diagnosticar divergência de backend sem editar registros privados.
+- [x] Reler a identidade imutável da candidata fixada pelo gestor: ID completo para `local-image` ou digest suportado para imagem de registry. Preservar CAS, backup e configuração; no backend direto, comprovar seleção/autorização e aquisição sem exigir atualização da allowlist legada. Não ativar antes da qualificação aplicável.
+- [x] Em fixture, provar que imagem aprovada e perfil idêntico são aceitos, alterações não autorizadas continuam recusadas e uma troca autorizada preserva CAS/ownership. Reconciliar quaisquer resultados ambíguos antes de reenviar operações.
+- [x] Após recuperação operacional, verificar handshake e cinco tools; uma única quick search pública pode verificar o envelope se estiver no escopo autorizado, registrando resultado sanitizado. Handshake não prova execução do pipeline. Não repetir erros ambíguos nem executar pesquisa profunda paga como teste implícito; DR-BATCH-01 continua sem causa demonstrada.
+
+Os itens acima reutilizam as evidências válidas da mesma imagem e a aquisição
+operacional atual. Eles não fecham P3: o critério vigente ainda exige o
+bootcheck host dos seis MCPs, pendente conforme o registro antes de P5.1.
 
 ### Registro P3 — autorização do executor bloqueada, 2026-11-15
 
@@ -566,13 +570,24 @@ reusar checks válidos e não presumir que os scripts já estejam instalados.
 
 ## P5 — Qualificação e recuperação operacional
 
+**Decisão posterior do owner:** a sequência vigente para fechar a qualificação
+Docker first é Q1–Q6 de [§13 do plano principal](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#13-revisão-dos-achados-e-sequência-de-fechamento--2026-11-15).
+A imagem atual é a única base viável informada por Bill. Requisitos históricos
+abaixo de voltar a uma release anterior defeituosa não são gates desse
+fechamento local. Preservar imagem/configuração atuais e provar retorno à mesma
+base após restart. A qualificação geral do controller P6 mantém seus próprios
+contratos; dispensar rollback anterior não comprova esse mecanismo nem autoriza
+ignorar pedido/barreira ativa. Reconciliação da sessão OOM continua separada.
+
 Executar os comandos concretos de D5 e §7 (V0–V3) do
 [plano Docker first](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md).
-Controller, harness e rollback estão preparados, não executados. Admissão ou
-efeito incerto encerra o harness com IDs preservados para reconciliação, sem
-reenviar o efeito ou provocar novo trabalho do provider. Cleanup limita-se a
-recursos comprovadamente criados pela execução; timeout e resultado incompleto
-não contam como sucesso.
+Controller e rollback continuam preparados/não executados; o harness V2 foi
+executado uma vez e falhou antes de tool calls. Admissão ou efeito incerto
+encerra o harness com IDs preservados para reconciliação, sem reenviar o efeito
+ou provocar novo trabalho do provider. Cleanup limita-se a recursos
+comprovadamente criados pela execução; timeout e resultado incompleto não
+contam como sucesso. O equivalente Docker direto e o scan são evidências
+independentes das fixtures oficiais ainda pendentes.
 
 Realizar dois momentos: primeiro recuperar o Positronic com Deep Research
 desativado após P1/P2/P4; depois reintegrar o MCP qualificado em P3. Registrar
@@ -582,9 +597,46 @@ baseline, rollback e resultados de cada momento, sem repetir checks inalterados.
 - [ ] Imediatamente antes do corte, inspecionar estado e sessões novamente; conferir backups consistentes, rollback de imagem/configuração e compatibilidade de eventos/migrações. Preservar HOME, projetos, TLS, bridge, Journal, perfis e recursos Nanobot/Percival. Não parar serviços ou sobrescrever estado enquanto houver trabalho ativo sem coordenar sua interrupção.
 - [ ] Aplicar o procedimento suportado de deployment e reconciliação do executor/autorizações, com revisões atuais e ownership. Se houver registros órfãos, usar somente recovery suportado após verificar identidade e ausência de execução viva. Registrar cada comando operacional, recibo, resultado e identidade sem secrets.
 - [ ] Confirmar Engine, versão/digest, health, todas as conexões pretendidas e TUI recém-aberta. Acompanhar intervalo registrado de observação sob falha MCP controlada e uso normal: tentativas/eventos limitados, memória e CPU estáveis no período, audit sem tempestade e ferramentas saudáveis funcionais. Comparar com baseline; não declarar resolvida a causa de memória se os dados não sustentarem.
-- [ ] Depois de P3, reler revisões e ativar Deep Research pelo gestor suportado; confirmar que a identidade executada coincide com a candidata autorizada, handshake e cinco tools. Validar a chamada controlada e observar tentativas, eventos, audit, CPU e memória pelo intervalo registrado. Se houver falha, desativar pelo gestor e reconciliar operações incertas antes de rollback.
+- [x] Depois de P3, reler revisões e ativar Deep Research pelo gestor suportado; confirmar que a identidade executada coincide com a candidata autorizada, handshake e cinco tools. Validar a chamada controlada e observar tentativas, eventos, audit, CPU e memória pelo intervalo registrado. Se houver falha, desativar pelo gestor e reconciliar operações incertas antes de rollback.
 - [ ] Inspecionar sessão interrompida e apresentar seu estado e operações incertas. Qualquer continuação de trabalho externo deve respeitar a decisão do operador e os contratos duráveis; nunca reexecutar automaticamente um efeito ambíguo.
 - [ ] Se falhar, interromper a promoção, reconciliar operações e restaurar a deployment anterior pelo procedimento suportado, preservando dados novos. Registrar limites do rollback, versão, health e estado MCP; não restaurar histórico de sessão automaticamente.
+
+### Registro operacional atual V1–V3 — 2026-11-15, 20:56–21:18 UTC
+
+Este registro resume somente o recorte deste incidente. Identidades completas,
+call IDs, request IDs, comandos e limites estão em §12 do
+[plano Docker first](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md), que é o
+registro técnico único da qualificação. A candidata instalada é
+`0.1.0-dev.87e97929d4c1`, imagem
+`sha256:3f52aeb02c362c472b8ecf63ec02d158ea834efb2e7013f02e5e7f1400ec168e`,
+no Engine `omarchy-main`/`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`.
+Não houve build da release, corte, restart, rollback, alteração de policy,
+quick search adicional ou efeito na stack Percival.
+
+| Critério | Estado atual | Evidência/limite |
+| --- | --- | --- |
+| P3: imagem, autorização e perfil | Satisfeito | Revisão 27, imagem `sha256:3c8f1c69…`, revisão `64e00549…`, baseline `55e0cec2…` preservado; bridge, mount RO e cinco tools inalterados |
+| P3: aquisição direta | Satisfeito | Servidor/reconciliador com backend `direct`; owners `9b001004…` e `d4bf271d…` adquiridos no Engine correto, com CIDs `5ebc9134…` e `4a32a9c7…` e nonce comum do servidor atual |
+| P3: handshake/tools/readiness | Satisfeito | Seis MCPs `ready`, cinco tools Deep Research na sessão e discovery/conformance históricos da mesma imagem; quick search anterior reutilizada |
+| P3: bootcheck host | **Pendente** | Launcher e arquivos privados do deployment/systemd não estão disponíveis nesta sessão; comando exato está em §12.5 do plano principal |
+| P4: Engine explícito | Satisfeito no runtime observado | Socket Unix e Engine ID conferidos mesmo com `DOCKER_CONTEXT=desktop-linux` divergente; nenhum mount de socket nos MCPs |
+| P4: units/launcher/restart | **Parcial** | Evidências locais anteriores preservadas, mas unit, bootcheck e restart controlado não foram exercitados agora |
+| P5: policy/skill | Satisfeito | `authorityConfigured=true`, revisão policy loaded=persisted `09845563…`; skill fonte/asset/instalada `14729fa9…`, anterior preservada em backup |
+| P5: Docker/maintenance | **Parcial** | Build/staging/inspect/logs/exec/copy/bind/rede/Compose/stop/start diretos concluídos e recursos removidos; scan Notes `succeeded`, sem HIGH/CRITICAL; build separado `policy-denied`, sem job |
+| P5: sessão V2 | **Parcial/bloqueado** | Sessão/mensagem persistidas e provider iniciado, mas `provider-step-failed`, zero tool calls; nenhum retry/wake |
+| P5: observação | Parcial | 32,027 s sem novos eventos/tentativas Deep Research ou crescimento do audit; memória/PIDs estáveis na janela, todos OOM=false |
+| P5: recovery/sessão histórica | **Aberto no incidente** | Sessão OOM e operações ambíguas não foram retomadas. A ausência de `93f40474…` e a qualificação de rollback/controller deixam de bloquear o fechamento Docker first por decisão de Bill (§13); não são marcadas como prova realizada |
+
+P3 permanece aberta somente para os gates operacionais ainda explícitos, em
+especial o bootcheck; os itens de build, fixture, autorização, backend direto,
+aquisição, handshake e chamada controlada foram marcados conforme suas provas.
+P4/P5 continuam parciais pelos itens compostos ainda não executados. A janela
+sem retries não demonstra contenção sob falha persistente e não fecha a causa
+do OOM. DR-BATCH-01 permanece sem causa demonstrada.
+
+Não houve cleanup de imagens históricas: P5.1 continua bloqueada pela
+reintegração/bootcheck e exige inventário cruzado antes de qualquer remoção.
+P6 continua aberto; nenhum gate geral de F5/F6 foi encerrado por esta prova.
 
 ## P5.1 — Limpeza das imagens obsoletas
 
@@ -601,6 +653,6 @@ build, instalação, provider, scan ou operação no agente. P0, P3/P4 operacion
 P5/P5.1/P6, investigação OOM e DR-BATCH-01 permanecem abertos nos critérios
 aplicáveis. Verificação desta edição: revisão do diff e `git diff --check`.
 
-- [ ] Registrar neste plano resultados efetivos, contagens, métricas, versões, testes, limitações e riscos residuais; atualizar contratos/ADR/capabilities apenas se mudarem. Referenciar este plano no diagnóstico anterior.
+- [x] Registrar neste plano resultados efetivos, contagens, métricas, versões, testes, limitações e riscos residuais; atualizar contratos/ADR/capabilities apenas se mudarem. Referenciar este plano no diagnóstico anterior.
 - [ ] Considerar concluído quando a regressão falhar antes e passar depois, a recuperação for qualificada, autorização e Engine estiverem coerentes, não houver tempestade observada e o estado da sessão estiver esclarecido. Se memória continuar sem explicação, manter investigação aberta com evidências e critérios próprios.
 - [ ] Registrar a sequência completa de isolamento, recuperação do agente, revisão/build do servidor, reintegração e limpeza seletiva. Identificar imagens preservadas por uso/rollback e pendências reais; retomar as demais atividades do plano a partir de seus critérios ainda abertos.
