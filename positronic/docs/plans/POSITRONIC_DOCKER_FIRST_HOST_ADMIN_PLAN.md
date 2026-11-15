@@ -2,7 +2,7 @@
 
 | Campo                 | Valor                                                                                                                                             |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status                | D0 executada; prova de tools V2 e leitura suportada da policy do executor seguem bloqueadas pelas interfaces da release, conforme §8. D1–D6 não iniciadas |
+| Status                | D0 executada; D1 parcialmente executada. Prova de tools V2 e leitura suportada da policy do executor seguem bloqueadas pelas interfaces da release, conforme §8. D2–D6 não iniciadas |
 | Data                  | 2026-11-15                                                                                                                                        |
 | Owner e único decisor | Bill Kopp                                                                                                                                         |
 | Decisão               | Acesso administrativo amplo ao Docker do host; funcionalidade tem prioridade sobre restrições que inviabilizam operações autorizadas              |
@@ -174,12 +174,44 @@ mínima; separar infraestrutura, exposição de tools e contrato de autorizaçã
 
 ### D1 — Endpoint persistente e toolchain funcional
 
-- [ ] Corrigir geradores, install/upgrade, launcher e units para usar configuração
+- [~] Corrigir geradores, install/upgrade, launcher e units para usar configuração
   única do Engine; integrar com P4 do plano do incidente, sem patch manual isolado.
-- [ ] Qualificar socket/grupo, builder/plugins, caches e paths compartilhados.
-- [ ] Verificar start/stop/attach/`--version`, HTTPS/CA/porta e contexto externo
-  conflitante; o outro Engine deve permanecer intacto.
+  O launcher e o instalador de placement agora fixam `DOCKER_HOST` do Compose nas
+  chamadas Docker, inclusive `--version` e nas linhas Docker da unit gerada.
+  **Pendente:** a unit live ainda usa `docker info` e `docker compose` sem endpoint;
+  localizar/integrar o gerador autoritativo do deployment e promover pelo caminho
+  de upgrade versionado.
+- [~] Qualificar socket/grupo, builder/plugins, caches e paths compartilhados.
+  Socket `/var/run/docker.sock`, GID 966 e builder `default` no Engine `omarchy-main`
+  foram observados; o contexto e builder `desktop-linux` são distintos. Não se
+  aplicou alteração no daemon alternativo. Plugins e o caminho de cache/staging
+  ainda precisam de prova na sessão/container.
+- [~] Verificar start/stop/attach/`--version`, HTTPS/CA/porta e contexto externo
+  conflitante; o outro Engine deve permanecer intacto. Fixture verifica que
+  `--version` força o Engine configurado mesmo com `DOCKER_CONTEXT=desktop-linux`;
+  TLS/CA/4196 e status do serviço foram evidenciados no D0. Start/stop/attach reais
+  permanecem pendentes até a unit ser corrigida pelo deployment e testada.
 - [ ] Provar build com acesso à rede, bind mount do staging e Compose pela sessão.
+
+**Registro parcial D1 — 2026-11-15.** A unit instalada em
+`~/.config/systemd/user/positronic-docker.service` chama `docker info` e
+`docker compose up/down` sem `--host`; o contexto global permanece
+`desktop-linux`, enquanto o deployment configura `unix:///var/run/docker.sock`.
+Isto reproduz a divergência de Engine prevista em P4. A correção do launcher
+versionado fixa o endpoint do serviço para `positronic --version`; o instalador
+de placement aplica o endpoint único às chamadas de validação Compose e às linhas
+Docker da unit e falha se não encontra os três comandos esperados. A fixture
+`positronic/tests/docker-launch-engine-test.py` passou com contexto externo
+conflitante; `positronic/tests/docker-access-config-test.py` também passou.
+
+O Engine configurado respondeu Docker 29.9.2, Engine ID
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, storage `overlayfs`; builder `default`
+estava ativo. `desktop-linux` aparece como Engine/builder separado. O sandbox não
+consegue abrir o socket para consulta de containers nem conectar ao user bus
+systemd, portanto não foi possível promover unit ou verificar start/stop/attach
+no serviço live. Não houve build, criação de recursos, mudança de contexto global,
+restart ou alteração do Engine `desktop-linux`. A prova de rede, staging e Compose
+pela sessão Positronic permanece em aberto; host CLI não substitui essa evidência.
 
 **Saída:** Docker geral funcional sem recipes por projeto.
 
@@ -295,6 +327,7 @@ demonstrar funcionalidade, consistência e preservação dos dados do owner.
 |---|---|---|
 | 2026-11-15 | Planejamento | Bill confirmou escopo ampliado e prioridade funcional; plano e adendo da ADR 0055 criados, sem implantação |
 | 2026-11-15 | D0 | Baseline live, sessão diagnóstica, recusa concreta e mapa de correções em §8; duas verificações parciais preservadas, sem corte |
+| 2026-11-15 | D1 | Correções versionadas para fixar Engine no launcher/instalador e fixtures aprovadas; instalação live e prova via sessão permanecem abertas conforme §5, D1 |
 
 ## 8. Registro D0 — baseline real de 2026-11-15
 

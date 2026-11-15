@@ -20,6 +20,10 @@ def main():
     root = args.deployment.resolve(strict=True)
     metadata = json.loads((root / 'deployment.json').read_text())
     stack = json.loads((root / 'compose.json').read_text())
+    environment = stack['services']['agent-server']['environment']
+    docker_host = environment.get('DOCKER_HOST')
+    if not docker_host or not docker_host.startswith('unix:///') or environment.get('DOCKER_CONTEXT'):
+        raise ValueError('Deployment must configure one absolute Unix Docker endpoint')
     channel = stack['x-positronic-placement-channel']
     context = ssl.create_default_context(cafile=str(Path(channel['directory']) / 'tls-ca.pem'))
     password = (root / 'server-password').read_text().strip()
@@ -31,7 +35,7 @@ def main():
             return json.load(response)
 
     if args.arguments == ['--version']:
-        os.execvp('docker', ['docker', 'run', '--rm', '--network', 'none', metadata['image'], 'version'])
+        os.execvp('docker', ['docker', '--host', docker_host, 'run', '--rm', '--network', 'none', metadata['image'], 'version'])
     health = read('/global/health')
     if not health.get('healthy') or health.get('version') != metadata['version']:
         raise ValueError('Installed server identity/version is not healthy')

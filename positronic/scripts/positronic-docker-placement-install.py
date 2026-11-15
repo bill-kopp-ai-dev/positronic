@@ -19,6 +19,12 @@ def main():
     os.umask(0o077)
     root = args.deployment.resolve(strict=True)
     metadata = json.loads((root / 'deployment.json').read_text())
+    stack = json.loads((root / 'compose.json').read_text())
+    service_environment = stack['services']['agent-server'].get('environment', {})
+    docker_host = service_environment.get('DOCKER_HOST')
+    if not docker_host or not docker_host.startswith('unix:///') or service_environment.get('DOCKER_CONTEXT'):
+        raise ValueError('Deployment must configure one absolute Unix Docker endpoint')
+    docker = ['/usr/bin/docker', '--host', docker_host]
     unit = Path.home() / '.config/systemd/user/positronic-docker.service'
     text = unit.read_text()
     old = 'ExecStartPost=/usr/bin/python3 ' + str(root / 'operate.py') + ' bootcheck ' + str(root)
@@ -26,6 +32,17 @@ def main():
         raise ValueError('Unexpected unit bootcheck; inspect existing deployment before installation')
     if 'x-positronic-placement-channel' in json.loads((root / 'compose.json').read_text()):
         raise ValueError('Placement already installed; preserve existing keys and use the installed launcher')
+    unit_lines = text.splitlines()
+    unit_lines = [line.replace('/usr/bin/docker info', '/usr/bin/docker --host ' + docker_host + ' info')
+                  .replace('/usr/bin/docker compose', '/usr/bin/docker --host ' + docker_host + ' compose')
+                  for line in unit_lines]
+    if not any(line.startswith('ExecStartPre=/usr/bin/docker --host ' + docker_host + ' info') for line in unit_lines):
+        raise ValueError('Docker info preflight not found in service unit')
+    if not any(line.startswith('ExecStart=/usr/bin/docker --host ' + docker_host + ' compose') for line in unit_lines):
+        raise ValueError('Docker Compose start not found in service unit')
+    if not any(line.startswith('ExecStop=/usr/bin/docker --host ' + docker_host + ' compose') for line in unit_lines):
+        raise ValueError('Docker Compose stop not found in service unit')
+    text = '\n'.join(unit_lines) + '\n'
     password = (root / 'server-password').read_text().strip()
     headers = {'Authorization': 'Basic ' + base64.b64encode(('opencode:' + password).encode()).decode()}
     for route, expected in [('/api/session/active', {'data': {}}), ('/session/status', {})]:
@@ -60,7 +77,7 @@ def main():
     stack['services']['agent-server']['volumes'].append({'type': 'bind', 'source': str(root / 'healthcheck.ts'), 'target': '/opt/positronic/runtime/healthcheck.ts', 'read_only': True, 'bind': {'create_host_path': False}})
     (root / 'compose-source.json').write_text(json.dumps(stack, indent=2) + '\n')
     subprocess.run(['python3', str(root / 'positronic-docker-access.py'), '--compose', str(root / 'compose-source.json'), '--output', str(root / 'compose.json'), '--temp', metadata['home'] + '/runtime/tmp', '--placement-only', '--placement-directory', str(placement), 'render'], check=True)
-    subprocess.run(['docker', 'compose', '-f', str(root / 'compose.json'), 'config', '--quiet'], check=True)
+    subprocess.run([*docker, 'compose', '-f', str(root / 'compose.json'), 'config', '--quiet'], check=True)
     subprocess.run(['systemctl', '--user', 'stop', 'positronic-docker.service'], check=True)
     shutil.copytree(metadata['home'], backup / 'home', symlinks=True, ignore=shutil.ignore_patterns('cache', 'tmp', '*.sock'))
     launcher = Path.home() / '.local/bin/positronic'
