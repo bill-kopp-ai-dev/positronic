@@ -13,6 +13,13 @@
 
 ## 1. Objetivo, autorização e precedência
 
+**Continuação de 2026-11-15:** Bill reafirmou acesso amplo ao Engine do host e
+prioridade à funcionalidade. O novo ciclo de correção da disponibilidade real
+de Docker, tools e aquisição MCP está no
+[plano Docker first](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md).
+P0–P8 deste documento preservam suas evidências históricas; o novo plano é o
+registro técnico das regressões e mudanças posteriores.
+
 Entregar Docker CLI, Buildx e Compose na imagem do Positronic, conectados ao
 Engine do host pelo socket Unix. O agente deve executar scripts e operações
 Docker gerais pelo shell, sem exigir uma nova operação tipada para cada tarefa.

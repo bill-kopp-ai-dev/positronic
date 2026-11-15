@@ -31,6 +31,31 @@ agente com credencial administrativa do Engine.
 
 ## Decisão
 
+### Ampliação confirmada em 2026-11-15
+
+Bill confirmou expressamente o escopo ampliado de administração do Docker do
+host e determinou priorizar funcionalidade sobre segurança nas decisões desse
+domínio. O agente é um administrador confiável do Engine, com CLI/Buildx/Compose,
+shell e socket direto utilizáveis na sessão real. Recipes, allowlists legadas
+ou ferramentas anunciadas sem interface acessível não podem inviabilizar
+operações Docker ordinárias autorizadas. Não exigir nova aprovação por comando
+ou pacote dentro do escopo já pedido pelo owner.
+
+O [plano Docker first](../plans/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md)
+registra o novo ciclo: provar acesso efetivo, alinhar catálogo legado/V2 e CLI,
+resolver aquisição MCP e entregar a release correspondente. As qualificações
+anteriores continuam históricas; não demonstram por si a ausência de regressões
+no deployment atual. O risco administrativo do Engine rootful permanece aceito.
+Identidade do Engine, consistência/CAS, ownership, backups e recuperação são
+mecanismos de operação confiável. Acesso amplo não constitui instrução genérica
+para apagar dados ou publicar imagens sem relação com a tarefa do usuário.
+
+Para a rota direta qualificada, autorização e configuração pelo gestor MCP
+devem permitir aquisição sem uma segunda aprovação opaca de argv no executor
+legado. Manter compatibilidade de recibos e consumidores remanescentes; verificar
+o contrato real de cada operação antes de atribuir a `image_authorize` o efeito
+de atualizar a autorização do comando do executor.
+
 ### Cliente Docker completo e acesso direto
 
 Incorporar Docker CLI, Buildx e Compose à imagem OCI, com versões e procedência

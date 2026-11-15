@@ -473,6 +473,17 @@ gere o comando com o digest novo e o bootcheck confirme os seis MCPs em
 `ready`. A imagem, o perfil, o baseline de rollback e a evidência funcional
 permanecem preservados enquanto o impedimento é resolvido.
 
+**Revisão de encaminhamento — 2026-11-15.** O
+[plano Docker first](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md) registra a
+decisão ampliada de Bill e assume a investigação/correção das superfícies de
+acesso. A exigência acima de novo recibo `succeeded` como solução obrigatória
+para aquisição fica condicionada à revisão do contrato real: no checkout,
+`MaintenanceJobs.authorizeImage` chama `managed.authorizeLocalImage` e rejeita
+scan-only; isso não comprova atualização da allowlist do executor. Priorizar a
+rota direta qualificada já prevista na ADR 0055 e identificar o backend e a
+razão concreta da recusa antes de construir ou escanear novamente. P3 permanece
+aberta para aquisição efetiva, runtime ready e bootcheck dos seis MCPs.
+
 ## P4 — Identidade do Engine no ciclo de vida
 
 - [ ] Revisar gerador/instalador das units e launcher: `info`, compose up/down, bootcheck, attach e executor devem usar explicitamente o Engine pretendido pela deployment, sem depender de mudança global de contexto Docker. Tratar variáveis conflitantes de forma consistente com o contrato existente e preservar verificação de identidade/socket.
