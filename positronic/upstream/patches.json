@@ -3426,6 +3426,7 @@
     "packages/opencode/test/runtime-policy-authority.test.ts",
     "packages/opencode/test/runtime-policy-tools.test.ts",
     "packages/opencode/test/runtime-tools-legacy.test.ts",
+    "packages/opencode/test/runtime-tools-v2-runner.test.ts",
     "packages/opencode/test/runtime-tools-v2.test.ts",
     "packages/opencode/test/runtime-tools.test.ts",
     "packages/opencode/test/server/AGENTS.md",
@@ -3884,6 +3885,7 @@
     "packages/positronic-skill-workshop/README.md",
     "packages/positronic-skill-workshop/assets/journaling-dream-worker/SKILL.md",
     "packages/positronic-skill-workshop/assets/journaling-workflow/SKILL.md",
+    "packages/positronic-skill-workshop/assets/mcp-docker-workflow/SKILL.md",
     "packages/positronic-skill-workshop/assets/memory-care/SKILL.md",
     "packages/positronic-skill-workshop/assets/memory-maintenance/SKILL.md",
     "packages/positronic-skill-workshop/assets/memory-navigation-workflow/SKILL.md",
@@ -11161,7 +11163,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "2be1467e5e2420b21fcd8ae897259e2102c94dda919c453ed08d6b997206346b",
+      "sha256": "59f209b59354029d3da48d13e943cf9157595cbef65a6a9a5117fa7a11e3b6d9",
       "files": [
         {
           "path": "packages/opencode/src/mcp/location-tools.ts",
@@ -11184,7 +11186,7 @@
         {
           "path": "packages/opencode/src/positronic/runtime/access.ts",
           "status": "A",
-          "sha256": "1e3811987add83097a6f78bd35aa5eb66b92bd5e8811a472b82eb443cdae5e65",
+          "sha256": "06cdb113393db43f366e188ec5738831b5ef8f5cef4bcd65e392599b30759e71",
           "mode": "100644"
         },
         {
@@ -11208,7 +11210,7 @@
         {
           "path": "packages/opencode/src/positronic/runtime/tools-v2.ts",
           "status": "A",
-          "sha256": "726fcd103cb065025e47f6a6167be27117f87ae2379ccd735b923cc9b23cc453",
+          "sha256": "8a092d1e1e5d46b14ca1337697d9ce744ceff7c649618df09d1e5f24b2b54bca",
           "mode": "100644"
         },
         {
@@ -11260,9 +11262,15 @@
           "mode": "100644"
         },
         {
+          "path": "packages/opencode/test/runtime-tools-v2-runner.test.ts",
+          "status": "A",
+          "sha256": "3472c6777380cdb2c7fee1c4b295e40531b3e754f2ae938fbf8b167c55cd0479",
+          "mode": "100644"
+        },
+        {
           "path": "packages/opencode/test/runtime-tools-v2.test.ts",
           "status": "A",
-          "sha256": "e8be1a8f46c1a18f9e41a63c630a13f0b1b69f65e8057082f17a66daac7790a6",
+          "sha256": "ba0408bea408e8c13d9ef4015cbe0bd4cec5d59b2c416f07570db6413ffe28c9",
           "mode": "100644"
         },
         {
@@ -11352,7 +11360,7 @@
         {
           "path": "packages/positronic-mcp-docker/src/execution.ts",
           "status": "A",
-          "sha256": "ac1442398f349b0ceb5599555956ae15d05c27016da2bb180eb5310f0e2a7c27",
+          "sha256": "10ad966abbf6e1003f14e652472818f9dee6e568532e9f9683c7e80419ce7c91",
           "mode": "100644"
         },
         {
@@ -11628,7 +11636,7 @@
         {
           "path": "packages/positronic-mcp-docker/test/execution.test.ts",
           "status": "A",
-          "sha256": "3a85cf1c963da9a199113e442b5912217636aed7ae4fec0bab3a6ddf17404d0b",
+          "sha256": "ad9a35f7a547002745f76263215dfd14afea34cc575e708a9ad31e29446cdd73",
           "mode": "100644"
         },
         {
@@ -11844,7 +11852,7 @@
         {
           "path": "packages/positronic-skill-workshop/src/seed-templates.ts",
           "status": "A",
-          "sha256": "5874b75a408a20402723a3c31b162b921e20468d0464ba5b00af002e108d6a9c",
+          "sha256": "08d6f6f1bb30a6daa084ae80882fd87a576409b3287dffe173e87e427597397c",
           "mode": "100644"
         },
         {
@@ -11880,7 +11888,7 @@
         {
           "path": "packages/positronic-skill-workshop/test/seed-templates.test.ts",
           "status": "A",
-          "sha256": "600e841dac4680e3ef135b45d743737d32caba1969a56d62e1305bb491f47122",
+          "sha256": "dcd0822b8ae579bbdff6cff2e8203d31b8daeb310e2fc6e540edb4cc876d4c42",
           "mode": "100644"
         },
         {
@@ -12532,7 +12540,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "fc3515f799ab3e066667723818266ba746168763cb885c5f7bcb8619a6a3916e",
+      "sha256": "99047eb821b1c28bcddd74ec7655d5b04e1b82e256f3e6a3b199f51dbb351542",
       "files": [
         {
           "path": "packages/opencode/script/stage2-mcp-smoke.ts",
@@ -12687,7 +12695,7 @@
         {
           "path": "scripts/generate-capabilities-docs.ts",
           "status": "A",
-          "sha256": "5bd4e439d75ead18f169b46664c644bf79a2482b50c8ba23fa2e87214e83dba7",
+          "sha256": "4f9ad7a99ccebb52d00003daf1a9a443ef931b62727c68518349fea98042d1b2",
           "mode": "100644"
         },
         {
@@ -12886,7 +12894,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "owned",
       "path": "patches/0045-documentation-assets-owned.patch",
-      "sha256": "4b933b8b50b564afa23d5345a7fbbf32e8cea34f2c69258e31b25f71b817fbe8",
+      "sha256": "39fb4ebac0efb85a31722b0e035c8427f8e2e97a2199dfbe8bb3be92271388ce",
       "files": [
         {
           "path": "packages/positronic-global-agent/README.md",
@@ -12951,7 +12959,7 @@
         {
           "path": "packages/positronic-skill-workshop/README.md",
           "status": "A",
-          "sha256": "9b5cb9e16c2ff5f35cc0f0227409c1da7e0d71b2b0e6a370915d9f4257cd7983",
+          "sha256": "74a51d465c3cbfc4c0d349f7b6e82433af17f5a84c65151c28072eef389cb0de",
           "mode": "100644"
         },
         {
@@ -12964,6 +12972,12 @@
           "path": "packages/positronic-skill-workshop/assets/journaling-workflow/SKILL.md",
           "status": "A",
           "sha256": "4d5e6b4fd969b71c3bffdec054f0972ae84ea5291f15e8540bee78a98e7c49b7",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/positronic-skill-workshop/assets/mcp-docker-workflow/SKILL.md",
+          "status": "A",
+          "sha256": "14729fa937a93e7ec4ef66a99b69a275ecb56d5814c358e2565b43eac3476f48",
           "mode": "100644"
         },
         {

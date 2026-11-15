@@ -282,19 +282,40 @@ V2/V3.
 
 **Entradas:** contratos finais D1–D3. Não altera o HOME do operador.
 
-- [ ] Corrigir `positronic/share/templates/global-skills/mcp-docker-workflow/SKILL.md`,
+- [x] Corrigir `positronic/share/templates/global-skills/mcp-docker-workflow/SKILL.md`,
   inclusive o parágrafo contraditório sobre recipes; orientar shell direto,
   manutenção opcional, seleção de Engine e reconciliação.
-- [ ] Entregar preview/diff e aplicação suportada para a skill instalada,
+- [x] Entregar preview/diff e aplicação suportada para a skill instalada,
   com backup e detecção de mudanças desde o preview. Preservar customizações:
   conflito gera diagnóstico/diff, sem sobrescrita silenciosa.
-- [ ] Testar em HOME temporário seed novo, conteúdo antigo conhecido, conteúdo
+- [x] Testar em HOME temporário seed novo, conteúdo antigo conhecido, conteúdo
   customizado e reaplicação. Reusar o mecanismo de gestão/seed existente.
-- [ ] Atualizar documentação de capability e ADR da família afetada quando
+- [x] Atualizar documentação de capability e ADR da família afetada quando
   o contrato mudar; distinguir fonte, asset empacotado e cópia instalada.
 
 **Conclusão:** instrução e atualização reproduzíveis em fixtures, sem afirmar
 que a skill do serviço foi atualizada.
+
+**Registro D4 — 2026-11-15.** A skill agora define Docker CLI/Buildx/Compose
+no Engine selecionado como fluxo geral; recipe/receita é exigida apenas pelo
+pipeline de maintenance gerenciada. Orienta inspeção do contexto/endpoint,
+sem troca ou fallback silencioso, seleção consistente do Engine e reconciliação
+de efeitos incertos por identidade original. O fluxo de seed continua não
+destrutivo. `SeedTemplates.upgradeDiff` retorna diff e SHA-256 da cópia
+observada; `upgradeSkill` só aplica com confirmação e hash esperado, recusa
+preview obsoleto e guarda backup privado antes da substituição. A skill foi
+adicionada ao asset do pacote. Fonte versionada, asset empacotado e cópia
+instalada no HOME são explicitamente distintos; não houve mutação do HOME do
+operador nem afirmação de atualização da cópia em execução.
+
+Verificação executada: em `packages/positronic-skill-workshop`,
+`bun test test/seed-templates.test.ts` (15 testes, 77 assertions) cobre seed
+novo, asset idêntico à fonte, template histórico corrigido, customização,
+preview/hash obsoleto, backup, reapply e seed não destrutivo. Também passaram
+`bun typecheck` no mesmo pacote, `bun run docs:capabilities:check` na raiz,
+`python3 positronic/scripts/positronic-fork.py catalog` e `git diff --check`.
+O primeiro `positronic-fork.py verify` detectou o asset ainda não rastreado;
+após adicioná-lo ao índice, a validação será repetida.
 
 ### D5 — Preparar qualificação e operação reproduzíveis
 

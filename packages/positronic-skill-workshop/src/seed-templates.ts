@@ -1,4 +1,5 @@
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
+import { chmod, copyFile, mkdir, readFile, writeFile } from "node:fs/promises"
+import { createHash, randomUUID } from "node:crypto"
 import { dirname, isAbsolute, relative, resolve } from "node:path"
 import { assertSkillName, globalSkillDirectory, globalSkillsRoot } from "./paths"
 import { InstallationChannel } from "@positronic/opencode-core/installation/version"
@@ -40,6 +41,7 @@ export interface UpgradeResult {
   readonly skill: string
   readonly path: string
   readonly identical: boolean
+  readonly currentHash: string | null
   readonly diff: readonly UpgradeDiffLine[]
 }
 
@@ -153,14 +155,16 @@ export async function upgradeDiff(home: string, skill: string, proposed: string)
   const path = globalSkillDirectory(safeHome, name)
   assertUnderRoot(safeHome, path)
   const existing = await readIfExists(path)
+  const currentHash = existing === null ? null : contentHash(existing)
   if (existing === proposed) {
-    return { skill: name, path, identical: true, diff: [] }
+    return { skill: name, path, identical: true, currentHash, diff: [] }
   }
   if (existing === null) {
     return {
       skill: name,
       path,
       identical: false,
+      currentHash,
       diff: proposed.split("\n").map((text) => ({ kind: "added" as const, text })),
     }
   }
@@ -168,6 +172,7 @@ export async function upgradeDiff(home: string, skill: string, proposed: string)
     skill: name,
     path,
     identical: false,
+    currentHash,
     diff: lineDiff(existing, proposed),
   }
 }
@@ -199,11 +204,14 @@ function lineDiff(before: string, after: string): readonly UpgradeDiffLine[] {
 export interface UpgradeOptions {
   /** Required to apply the upgrade. Without it the call returns the diff but does not write. */
   readonly confirm?: boolean
+  /** Hash returned by the reviewed preview; required for an apply. */
+  readonly expectedCurrentHash?: string | null
 }
 
 export interface UpgradeApplyResult extends UpgradeResult {
   readonly applied: boolean
   readonly outcome: SeedOutcome
+  readonly backupPath?: string
 }
 
 /**
@@ -228,13 +236,29 @@ export async function upgradeSkill(
   if (!options.confirm) {
     return { ...diff, applied: false, outcome: "absent" }
   }
+  if (options.expectedCurrentHash === undefined || options.expectedCurrentHash !== diff.currentHash) {
+    throw new Error("installed skill changed since preview; request a new diff")
+  }
   const safeHome = assertSafeHome(home)
+  const current = await readIfExists(diff.path)
+  if ((current === null ? null : contentHash(current)) !== options.expectedCurrentHash) {
+    throw new Error("installed skill changed since preview; request a new diff")
+  }
   await ensureRoot(safeHome)
   await mkdir(dirname(diff.path), { recursive: true, mode: DIRECTORY_MODE })
   await chmod(dirname(diff.path), DIRECTORY_MODE)
+  const backupPath = current === null ? undefined : `${diff.path}.backup-${Date.now()}-${randomUUID()}`
+  if (backupPath) {
+    await copyFile(diff.path, backupPath)
+    await chmod(backupPath, FILE_MODE)
+  }
   await writeFile(diff.path, proposed, { mode: FILE_MODE })
   await chmod(diff.path, FILE_MODE)
-  return { ...diff, applied: true, outcome: "created" }
+  return { ...diff, applied: true, outcome: "created", ...(backupPath ? { backupPath } : {}) }
+}
+
+function contentHash(content: string): string {
+  return createHash("sha256").update(content).digest("hex")
 }
 
 /**
@@ -249,6 +273,7 @@ export const BUNDLED_SKILLS = [
   "memory-maintenance",
   "memory-care",
   "runtime-policy-management",
+  "mcp-docker-workflow",
 ] as const
 export type BundledSkill = (typeof BUNDLED_SKILLS)[number]
 

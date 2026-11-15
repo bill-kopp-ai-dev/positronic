@@ -63,6 +63,7 @@ describe("SeedTemplates", () => {
     expect(skills).toContain("memory-navigation-workflow")
     expect(skills).toContain("memory-maintenance")
     expect(skills).toContain("memory-care")
+    expect(skills).toContain("mcp-docker-workflow")
     for (const entry of result.results) expect(entry.outcome).toBe("created")
     expect(result.absent).toEqual([])
   })
@@ -102,6 +103,7 @@ describe("SeedTemplates", () => {
         "memory-maintenance",
         "memory-care",
         "runtime-policy-management",
+        "mcp-docker-workflow",
       ]),
     )
   })
@@ -148,12 +150,74 @@ describe("SeedTemplates", () => {
     const home = await makeHome()
     await SeedTemplates.seedSkill(home, SKILL, CONTENT)
     const proposed = "---\nname: journaling-workflow\ndescription: fixture\n---\n\n# Fixture v2\n"
-    const result = await SeedTemplates.upgradeSkill(home, SKILL, proposed, { confirm: true })
+    const preview = await SeedTemplates.upgradeDiff(home, SKILL, proposed)
+    const result = await SeedTemplates.upgradeSkill(home, SKILL, proposed, {
+      confirm: true,
+      expectedCurrentHash: preview.currentHash,
+    })
     expect(result.applied).toBe(true)
     expect(result.outcome).toBe("created")
     const onDisk = await readFile(result.path, "utf8")
     expect(onDisk).toBe(proposed)
     expect(await readMode(result.path)).toBe(0o600)
+    expect(result.backupPath).toBeDefined()
+    expect(await readFile(result.backupPath!, "utf8")).toBe(CONTENT)
+  })
+
+  test("upgradeSkill rejects stale previews and leaves operator changes intact", async () => {
+    const home = await makeHome()
+    await SeedTemplates.seedSkill(home, SKILL, CONTENT)
+    const proposed = `${CONTENT}\nUpdated\n`
+    const preview = await SeedTemplates.upgradeDiff(home, SKILL, proposed)
+    const custom = `${CONTENT}\nOperator change\n`
+    await writeFile(preview.path, custom)
+    await expect(
+      SeedTemplates.upgradeSkill(home, SKILL, proposed, {
+        confirm: true,
+        expectedCurrentHash: preview.currentHash,
+      }),
+    ).rejects.toThrow(/changed since preview/i)
+    expect(await readFile(preview.path, "utf8")).toBe(custom)
+  })
+
+  test("mcp Docker skill seeds fresh, previews historical/custom content, backs up, and reapplies", async () => {
+    const templates = join(import.meta.dir, "../../../positronic/share/templates/global-skills")
+    const source = await readFile(join(templates, "mcp-docker-workflow/SKILL.md"), "utf8")
+    expect(await SeedTemplates.bundledContent("mcp-docker-workflow")).toBe(source)
+
+    const freshHome = await makeHome()
+    const fresh = await SeedTemplates.seedSkill(freshHome, "mcp-docker-workflow", source)
+    expect(fresh.outcome).toBe("created")
+    expect(await readFile(fresh.path, "utf8")).toBe(source)
+    expect((await SeedTemplates.seedSkill(freshHome, "mcp-docker-workflow", source)).outcome).toBe("skipped")
+
+    const historicalHome = await makeHome()
+    const historical = "# Previous Docker workflow\nRecipe is required for all builds.\n"
+    const installed = await SeedTemplates.seedSkill(historicalHome, "mcp-docker-workflow", historical)
+    const preview = await SeedTemplates.upgradeDiff(historicalHome, "mcp-docker-workflow", source)
+    expect(preview.diff.some((line) => line.kind === "removed" && line.text.includes("Recipe"))).toBe(true)
+    const applied = await SeedTemplates.upgradeSkill(historicalHome, "mcp-docker-workflow", source, {
+      confirm: true,
+      expectedCurrentHash: preview.currentHash,
+    })
+    expect(await readFile(applied.path, "utf8")).toBe(source)
+    expect(await readFile(applied.backupPath!, "utf8")).toBe(historical)
+    expect((await SeedTemplates.upgradeDiff(historicalHome, "mcp-docker-workflow", source)).identical).toBe(true)
+
+    const customizedHome = await makeHome()
+    const customized = await SeedTemplates.seedSkill(customizedHome, "mcp-docker-workflow", source)
+    const custom = `${source}\n# Operator notes\n`
+    await writeFile(customized.path, custom)
+    const customPreview = await SeedTemplates.upgradeDiff(customizedHome, "mcp-docker-workflow", source)
+    expect(customPreview.diff.some((line) => line.kind === "removed" && line.text === "# Operator notes")).toBe(true)
+    expect(await readFile(customized.path, "utf8")).toBe(custom)
+    await expect(
+      SeedTemplates.upgradeSkill(customizedHome, "mcp-docker-workflow", source, {
+        confirm: true,
+        expectedCurrentHash: "stale-preview",
+      }),
+    ).rejects.toThrow(/changed since preview/i)
+    expect(await readFile(customized.path, "utf8")).toBe(custom)
   })
 
   test("upgradeAll never writes; every per-skill entry is unconfirmed", async () => {
@@ -168,6 +232,7 @@ describe("SeedTemplates", () => {
       "memory-maintenance",
       "memory-care",
       "runtime-policy-management",
+      "mcp-docker-workflow",
     ])
     for (const entry of proposal.results) expect(entry.applied).toBe(false)
   })

@@ -36,6 +36,23 @@ proposal targets a Global destination.
 | [`test/store.test.ts`](./test/store.test.ts) | Lifecycle v2: create, update, delete, conflict, mtime, drafts. |
 | [`test/protect.test.ts`](./test/protect.test.ts) | Guard de proteção: global sem/com acknowledgement, local sempre passa, mapeamento HTTP/CLI. |
 
+## Bundled skill seeds and upgrades
+
+`positronic/share/templates/global-skills/<name>/SKILL.md` is the reviewed
+source. Skills distributed by this package are mirrored in `assets/` and
+loaded through `SeedTemplates.bundledContent`; the installed copy lives at
+`$POSITRONIC_HOME/global-skills/<name>/SKILL.md`. Initial seed only creates a
+missing file and preserves existing content. For updates, `upgradeDiff`
+returns a diff and SHA-256 of the installed snapshot. Pass that exact
+`currentHash` to `upgradeSkill(..., { confirm: true, expectedCurrentHash })`;
+the apply refuses stale previews and saves the previous file beside it as a
+private `.backup-<timestamp>-<uuid>` copy. Repreview after a conflict. This
+helper does not imply that a running service's installed HOME copy was updated.
+
+The `mcp-docker-workflow` template and package asset are kept byte-identical;
+its seed, historical-content upgrade, custom-content conflict and reapply
+fixtures are covered by `test/seed-templates.test.ts`.
+
 ## Capabilities
 
 Capabilities são declaradas via TSDoc `@capability` nas interfaces Effect

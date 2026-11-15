@@ -544,7 +544,7 @@ index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d
 +export * as McpRequest from "./request"
 diff --git c/packages/opencode/src/positronic/runtime/access.ts i/packages/opencode/src/positronic/runtime/access.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6894b633a42f9a822eece4d56fc2ab8deba20020
+index 0000000000000000000000000000000000000000..2316f81e76e3d37bf0bc14d4dca111c6f7d59960
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/access.ts
 @@ -0,0 +1,884 @@
@@ -872,7 +872,7 @@ index 0000000000000000000000000000000000000000..6894b633a42f9a822eece4d56fc2ab8d
 +        policy: {
 +          ...state.policy,
 +          authorityConfigured: !!sign,
-+          tools: ["runtime_policy_get", "runtime_policy_update", "runtime_policy_operation"],
++          tools: sign ? ["runtime_policy_get", "runtime_policy_update", "runtime_policy_operation"] : [],
 +          note: "Host policy administration also requires a configured executor authority. Query get at the explicit scope; bridge credentials alone do not grant policy access.",
 +        },
 +        requests: [
@@ -1721,10 +1721,10 @@ index 0000000000000000000000000000000000000000..007dd107b91628f9ba37e61423f6c9af
 +}
 diff --git c/packages/opencode/src/positronic/runtime/tools-v2.ts i/packages/opencode/src/positronic/runtime/tools-v2.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c24dbacd6f6bbe5cd9321df5961895b923447613
+index 0000000000000000000000000000000000000000..5a4dc0275bbcb51bbb46074a2dd8c41320032b99
 --- /dev/null
 +++ i/packages/opencode/src/positronic/runtime/tools-v2.ts
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,261 @@
 +import { Effect, Layer, Schema } from "effect"
 +import { makeLocationNode } from "@positronic/runtime/app-node"
 +import { Tool } from "@positronic/opencode-core/tool/tool"
@@ -1737,6 +1737,7 @@ index 0000000000000000000000000000000000000000..c24dbacd6f6bbe5cd9321df5961895b9
 +import { SessionID } from "@/session/schema"
 +import { InstanceRef } from "@/effect/instance-ref"
 +import { Project } from "@/project/project"
++import { DeploymentSchema } from "@positronic/mcp-docker/deployment-schema"
 +import { RuntimeAccess } from "./access"
 +import { RuntimeContracts } from "./contracts"
 +
@@ -1751,6 +1752,75 @@ index 0000000000000000000000000000000000000000..c24dbacd6f6bbe5cd9321df5961895b9
 +    const sessions = yield* SessionStore.Service
 +    const runtime = yield* RuntimeAccess.Service
 +    const projects = yield* Project.Service
++    const deploymentActor = (ctx: Tool.Context) =>
++      Effect.gen(function* () {
++        const session = yield* sessions.get(ctx.sessionID)
++        if (!session) return yield* new Tool.Failure({ message: "runtime: session-not-found" })
++        const agent = yield* agents.get(ctx.agent)
++        const rules = (agent?.permissions ?? [{ action: "*", resource: "*", effect: "deny" as const }]).map(
++          (rule) => ({ permission: rule.action, pattern: rule.resource, action: rule.effect }),
++        )
++        const history = yield* sessions.context(ctx.sessionID)
++        return {
++          sessionID: ctx.sessionID,
++          directory: session.location.directory,
++          rules,
++          calls: history.flatMap((message) =>
++            message.type !== "assistant"
++              ? []
++              : message.content.flatMap((part) =>
++                  part.type !== "tool" || part.state.status === "pending"
++                    ? []
++                    : [{
++                        messageID: message.id,
++                        callID: part.id,
++                        name: part.name,
++                        input: part.state.input,
++                        completed: part.state.status === "completed",
++                        rejected:
++                          part.state.status === "error" &&
++                          RuntimeContracts.safeFailure(part.state.error.message, part.name),
++                      }],
++                ),
++          ),
++          messageID: ctx.assistantMessageID,
++          callID: ctx.toolCallID,
++          ask: (permission: string, patterns: string[], directory: string, decision: "allow" | "ask") =>
++            Effect.gen(function* () {
++              if (decision === "allow")
++                return yield* permissions
++                  .assert({
++                    action: permission,
++                    resources: patterns,
++                    save: patterns,
++                    sessionID: ctx.sessionID,
++                    agent: ctx.agent,
++                    source: { type: "tool", messageID: ctx.assistantMessageID, callID: ctx.toolCallID },
++                  })
++                  .pipe(Effect.mapError(() => new RuntimeAccess.AccessError({ code: "permission-denied" })))
++              const project = yield* projects.fromDirectory(directory)
++              yield* legacyPermissions
++                .ask({
++                  permission,
++                  patterns,
++                  always: patterns,
++                  metadata: {},
++                  sessionID: SessionID.make(ctx.sessionID),
++                  tool: { messageID: ctx.assistantMessageID, callID: ctx.toolCallID },
++                  ruleset: rules,
++                })
++                .pipe(
++                  Effect.provideService(Permission.AuthorizationScope, "location"),
++                  Effect.provideService(InstanceRef, {
++                    directory,
++                    worktree: project.sandbox,
++                    project: project.project,
++                  }),
++                  Effect.mapError(() => new RuntimeAccess.AccessError({ code: "permission-denied" })),
++                )
++            }),
++        }
++      })
 +    const define = <S extends Schema.Codec<object>>(name: RuntimeContracts.Name, input: S) =>
 +      Tool.make({
 +        description: RuntimeContracts.descriptions[name],
@@ -1857,6 +1927,32 @@ index 0000000000000000000000000000000000000000..c24dbacd6f6bbe5cd9321df5961895b9
 +            ),
 +          ),
 +      })
++    const deploymentSubmit = Tool.make({
++      description: "Submit one authorized deployment update. Returns a durable request ID; after an uncertain response inspect the original request rather than resubmitting.",
++      input: Schema.Struct({ target: DeploymentSchema.Target, candidate: DeploymentSchema.Candidate, previous: DeploymentSchema.Previous }),
++      output: Schema.String,
++      execute: (input, ctx) =>
++        Effect.gen(function* () {
++          return JSON.stringify(yield* runtime.deploymentSubmit(yield* deploymentActor(ctx), input))
++        }).pipe(Effect.mapError((error) => new Tool.Failure({
++          message: error instanceof RuntimeAccess.AccessError
++            ? JSON.stringify({ code: error.code, requestId: error.requestId, next: "Inspect runtime_capabilities and prior request; do not blindly resubmit." })
++            : "runtime: deployment-unavailable",
++        }))),
++    })
++    const deploymentStatus = Tool.make({
++      description: "Inspect or reconcile this session's prior deployment request by its durable ID. Reconciliation signals the controller without resubmitting a switch.",
++      input: Schema.Struct({ requestId: DeploymentSchema.ID, action: Schema.Literals(["status", "reconcile"]) }),
++      output: Schema.String,
++      execute: (input, ctx) =>
++        Effect.gen(function* () {
++          return JSON.stringify(yield* runtime.deploymentStatus(yield* deploymentActor(ctx), input.requestId, input.action))
++        }).pipe(Effect.mapError((error) => new Tool.Failure({
++          message: error instanceof RuntimeAccess.AccessError
++            ? JSON.stringify({ code: error.code, requestId: error.requestId, next: "Inspect runtime_capabilities and prior request; do not blindly resubmit." })
++            : "runtime: deployment-unavailable",
++        }))),
++    })
 +    yield* tools
 +      .register({
 +        runtime_policy_get: define("runtime_policy_get", RuntimeContracts.inputs.runtime_policy_get),
@@ -1870,6 +1966,8 @@ index 0000000000000000000000000000000000000000..c24dbacd6f6bbe5cd9321df5961895b9
 +        image_scan: define("image_scan", RuntimeContracts.inputs.image_scan),
 +        image_job: define("image_job", RuntimeContracts.inputs.image_job),
 +        image_authorize: define("image_authorize", RuntimeContracts.inputs.image_authorize),
++        deployment_submit: deploymentSubmit,
++        deployment_status: deploymentStatus,
 +      })
 +      .pipe(Effect.orDie)
 +  }),
@@ -3548,12 +3646,171 @@ index 0000000000000000000000000000000000000000..37aa30a88e0396affd712db246a99b2f
 +    expect(result.metadata.runtimeRequestId).toBe(RuntimeContracts.requestId(sessionID, { messageID, callID }))
 +  }),
 +)
+diff --git c/packages/opencode/test/runtime-tools-v2-runner.test.ts i/packages/opencode/test/runtime-tools-v2-runner.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c3409881dfd3b5aeeca3ee7ca5776746faf72586
+--- /dev/null
++++ i/packages/opencode/test/runtime-tools-v2-runner.test.ts
+@@ -0,0 +1,153 @@
++import { afterAll, expect } from "bun:test"
++import { mkdtempSync, rmSync } from "node:fs"
++import { join } from "node:path"
++import { tmpdir } from "node:os"
++import { Effect, Layer, Stream } from "effect"
++import { LLMClient, Model, type LLMClientShape, type LLMRequest } from "@opencode-ai/llm"
++import { OpenAIChat } from "@opencode-ai/llm/protocols/openai-chat"
++import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
++import { LayerNode } from "@positronic/runtime/layer-node"
++import { LayerNodePlatform } from "@opencode-ai/core/effect/app-node-platform"
++import { Database } from "@opencode-ai/core/database/database"
++import { EventV2 } from "@opencode-ai/core/event"
++import { AgentV2 } from "@opencode-ai/core/agent"
++import { PermissionV2 } from "@opencode-ai/core/permission"
++import { Project } from "@opencode-ai/core/project"
++import { AbsolutePath } from "@opencode-ai/core/schema"
++import { SessionTable } from "@opencode-ai/core/session/sql"
++import { ProjectTable } from "@opencode-ai/core/project/sql"
++import { SessionProjector } from "@opencode-ai/core/session/projector"
++import { SessionStore } from "@opencode-ai/core/session/store"
++import { SessionSchema } from "@opencode-ai/core/session/schema"
++import { SessionRunnerLLM } from "@opencode-ai/core/session/runner/llm"
++import { SessionRunner } from "@opencode-ai/core/session/runner"
++import { SessionRunnerModel } from "@opencode-ai/core/session/runner/model"
++import { SystemContext } from "@opencode-ai/core/system-context/index"
++import { SystemContextRegistry } from "@opencode-ai/core/system-context/registry"
++import { SkillGuidance } from "@opencode-ai/core/skill/guidance"
++import { ReferenceGuidance } from "@opencode-ai/core/reference/guidance"
++import { ToolRegistry } from "@opencode-ai/core/tool/registry"
++import { ToolOutputStore } from "@opencode-ai/core/tool-output-store"
++import { Snapshot } from "@opencode-ai/core/snapshot"
++import { Location } from "@opencode-ai/core/location"
++import { Config } from "@opencode-ai/core/config"
++import { Permission } from "@/permission"
++import { Project as ProductProject } from "@/project/project"
++import { RuntimeAccess } from "../src/positronic/runtime/access"
++import { RuntimeToolsV2 } from "../src/positronic/runtime/tools-v2"
++import { Policy } from "@positronic/policy-hierarchy"
++import { testEffect } from "./lib/effect"
++
++const root = mkdtempSync(join(tmpdir(), "positronic-v2-runner-tools-"))
++afterAll(() => rmSync(root, { recursive: true, force: true }))
++const directory = AbsolutePath.make(root)
++const sessionIDs = ["ses_v2_tools_admin", "ses_v2_tools_restricted"].map((value) => SessionSchema.ID.make(value))
++const requests: LLMRequest[] = []
++const client = Layer.succeed(LLMClient.Service, LLMClient.Service.of({
++    prepare: () => Effect.die("unused"),
++    generate: () => Effect.die("unused"),
++    stream: ((request: LLMRequest) => {
++      requests.push(request)
++      return Stream.empty
++    }) as unknown as LLMClientShape["stream"],
++  }))
++  const model = SessionRunnerModel.layerWith(() => Effect.succeed(Model.make({
++    id: "fixture-model",
++    provider: "fixture-provider",
++    route: OpenAIChat.route,
++  })))
++  const profile = (id: AgentV2.ID) => ({
++    ...AgentV2.Info.empty(id),
++    permissions: id === AgentV2.ID.make("restricted")
++      ? [
++          { action: "deployment_submit", resource: "*", effect: "deny" as const },
++          { action: "deployment_status", resource: "*", effect: "deny" as const },
++          { action: "image_scan", resource: "*", effect: "deny" as const },
++        ]
++      : [{ action: "*", resource: "*", effect: "allow" as const }],
++  })
++  const agents = Layer.mock(AgentV2.Service, {
++    get: (id) => Effect.succeed(profile(id)),
++    select: (id) => {
++      const selected = AgentV2.ID.make(id ?? "build")
++      return Effect.succeed({ id: selected, info: profile(selected) })
++    },
++  })
++const app = AppNodeBuilder.build(LayerNode.group([
++    Database.node,
++    EventV2.node,
++    SessionProjector.node,
++    SessionStore.node,
++    AgentV2.node,
++    ToolRegistry.node,
++    ToolRegistry.toolsNode,
++    SessionRunnerModel.node,
++    SystemContextRegistry.node,
++    SkillGuidance.node,
++    ReferenceGuidance.node,
++    Config.node,
++    Snapshot.node,
++    SessionRunnerLLM.node,
++    RuntimeToolsV2.node,
++    RuntimeAccess.node,
++    PermissionV2.node,
++    Permission.node,
++    ProductProject.node,
++  ]), [
++    [Database.node, Database.layerFromPath(join(root, "sessions.sqlite"))],
++    [LayerNodePlatform.llmClient, client],
++    [SessionRunnerModel.node, model],
++    [Location.node, Location.boundNode({ directory })],
++    [AgentV2.node, agents],
++    [PermissionV2.node, Layer.mock(PermissionV2.Service, {})],
++    [Permission.node, Layer.mock(Permission.Service, {})],
++    [ProductProject.node, Layer.mock(ProductProject.Service, {})],
++    [RuntimeAccess.node, Layer.succeed(RuntimeAccess.Service, RuntimeAccess.make(
++      Policy.make({ home: root, projects: root, source: { home: "env", projects: "env" } }).authorize,
++      () => Effect.succeed(root),
++    ))],
++    [ToolOutputStore.node, ToolOutputStore.nodeWithoutConfig],
++    [SkillGuidance.node, Layer.mock(SkillGuidance.Service, { load: () => Effect.succeed(SystemContext.empty) })],
++    [ReferenceGuidance.node, Layer.mock(ReferenceGuidance.Service, { load: () => Effect.succeed(SystemContext.empty) })],
++    [Config.node, Layer.succeed(Config.Service, Config.Service.of({ entries: () => Effect.succeed([]) }))],
++    [Snapshot.node, Snapshot.noopLayer],
++  ])
++const it = testEffect(app)
++it.effect("SessionRunnerLLM sends materialized Positronic V2 tools to the deterministic provider per agent profile", () =>
++  Effect.gen(function* () {
++    const db = (yield* Database.Service).db
++    const runner = yield* SessionRunner.Service
++    yield* db.insert(ProjectTable).values({
++      id: Project.ID.global,
++      worktree: directory,
++      sandboxes: [],
++    }).onConflictDoNothing().run().pipe(Effect.orDie)
++    for (const [index, sessionID] of sessionIDs.entries())
++      yield* db.insert(SessionTable).values({
++        id: sessionID,
++        project_id: Project.ID.global,
++        slug: sessionID,
++        directory,
++        title: "V2 tool request",
++        version: "fixture",
++        agent: index === 0 ? "build" : "restricted",
++      }).run().pipe(Effect.orDie)
++    for (const sessionID of sessionIDs) yield* runner.run({ sessionID, force: true })
++
++    expect(requests).toHaveLength(2)
++    const buildTools = requests[0].tools?.map((tool) => tool.name) ?? []
++    expect(buildTools).toContain("deployment_submit")
++    expect(buildTools).toContain("deployment_status")
++    expect(buildTools).toContain("image_scan")
++    expect(buildTools).toContain("image_job")
++    expect(buildTools).toContain("image_authorize")
++    expect(buildTools).not.toContain("image_build")
++    expect(buildTools).not.toContain("image_remove")
++
++    const restrictedTools = requests[1].tools?.map((tool) => tool.name) ?? []
++    expect(restrictedTools).toContain("runtime_capabilities")
++    expect(restrictedTools).not.toContain("deployment_submit")
++    expect(restrictedTools).not.toContain("deployment_status")
++    expect(restrictedTools).not.toContain("image_scan")
++  }).pipe(Effect.ensuring(Effect.sync(() => { requests.length = 0 }))),
++)
 diff --git c/packages/opencode/test/runtime-tools-v2.test.ts i/packages/opencode/test/runtime-tools-v2.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1bbc5503243bf68fd4a612acf861ba0f99ab0586
+index 0000000000000000000000000000000000000000..3c44985b70ed10d1d56a729f291dea7159bcc483
 --- /dev/null
 +++ i/packages/opencode/test/runtime-tools-v2.test.ts
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,348 @@
 +import { expect } from "bun:test"
 +import { DateTime, Effect, Layer } from "effect"
 +import { AppNodeBuilder } from "@positronic/opencode-core/effect/app-node-builder"
@@ -3671,12 +3928,15 @@ index 0000000000000000000000000000000000000000..1bbc5503243bf68fd4a612acf861ba0f
 +      expect(materialized.definitions.map((tool) => tool.name).toSorted()).toEqual(
 +        Object.keys(RuntimeContracts.inputs)
 +          .filter((name) => name !== "image_build" && name !== "image_remove")
++          .concat(["deployment_submit", "deployment_status"])
 +          .toSorted(),
 +      )
 +      expect(materialized.definitions.map((tool) => tool.name)).toContain("image_scan")
 +      expect(materialized.definitions.map((tool) => tool.name)).toContain("vcs_preflight")
 +      expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_build")
 +      expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_remove")
++      expect(materialized.definitions.map((tool) => tool.name)).toContain("deployment_submit")
++      expect(materialized.definitions.map((tool) => tool.name)).toContain("deployment_status")
 +      expect(
 +        (yield* registry.materialize([{ action: "vcs_publish", resource: "*", effect: "deny" }])).definitions.map(
 +          (tool) => tool.name,
@@ -3687,6 +3947,11 @@ index 0000000000000000000000000000000000000000..1bbc5503243bf68fd4a612acf861ba0f
 +          (tool) => tool.name,
 +        ),
 +      ).not.toContain("vcs_preflight")
++      expect(
++        (yield* registry.materialize([{ action: "deployment_submit", resource: "*", effect: "deny" }])).definitions.map(
++          (tool) => tool.name,
++        ),
++      ).not.toContain("deployment_submit")
 +      const deniedPreflight = yield* materialized
 +        .settle({
 +          sessionID: session.id,
@@ -3725,6 +3990,10 @@ index 0000000000000000000000000000000000000000..1bbc5503243bf68fd4a612acf861ba0f
 +      expect(JSON.stringify(result)).toContain(
 +        RuntimeContracts.requestId(session.id, { messageID: "msg_before_crash", callID: "call_before_crash" }),
 +      )
++      expect(JSON.parse(result.result.type === "text" ? result.result.value : "{}").policy).toMatchObject({
++        authorityConfigured: false,
++        tools: [],
++      })
 +      expect(permissionCalls).toContainEqual(
 +        expect.objectContaining({
 +          action: "runtime_capabilities",
@@ -3808,6 +4077,62 @@ index 0000000000000000000000000000000000000000..1bbc5503243bf68fd4a612acf861ba0f
 +        }),
 +      )
 +    expect(sessionDenied.result.type).toBe("error")
++  }),
++)
++
++it.live("V2 deployment tools preserve the durable submit/status contract", () =>
++  Effect.gen(function* () {
++    const registry = yield* ToolRegistry.Service
++    const materialized = yield* registry.materialize()
++    const input = {
++      target: "agent",
++      candidate: { imageId: `sha256:${"a".repeat(64)}`, buildRecord: `sha256:${"b".repeat(64)}`, version: "fixture" },
++      previous: { release: `sha256:${"c".repeat(64)}`, config: `sha256:${"d".repeat(64)}` },
++    }
++    history.push({
++      id: SessionMessage.ID.make("msg_deployment_v2"),
++      type: "assistant",
++      agent: "build",
++      model: {
++        id: ModelV2.ID.make("fixture"),
++        providerID: ProviderV2.ID.make("fixture"),
++        variant: ModelV2.VariantID.make("default"),
++      },
++      time: { created: DateTime.makeUnsafe(1) },
++      content: [{
++        type: "tool",
++        id: "call_deployment_v2",
++        name: "deployment_submit",
++        time: { created: DateTime.makeUnsafe(1) },
++        state: { status: "completed", input, structured: {}, content: [] },
++      }],
++    })
++    const submitted = yield* materialized.settle({
++      sessionID: session.id,
++      agent: AgentV2.ID.make("build"),
++      assistantMessageID: SessionMessage.ID.make("msg_deployment_v2"),
++      call: { type: "tool-call", name: "deployment_submit", id: "call_deployment_v2", input },
++    })
++    expect(submitted.result.type).toBe("error")
++    expect(JSON.stringify(submitted)).toContain("deployment-unavailable")
++    const requestId = RuntimeContracts.requestId(session.id, {
++      messageID: "msg_deployment_v2",
++      callID: "call_deployment_v2",
++    })
++    const status = yield* materialized.settle({
++      sessionID: session.id,
++      agent: AgentV2.ID.make("build"),
++      assistantMessageID: SessionMessage.ID.make("msg_deployment_status_read"),
++      call: {
++        type: "tool-call",
++        name: "deployment_status",
++        id: "call_deployment_status_v2",
++        input: { requestId, action: "status" },
++      },
++    })
++    expect(status.result.type).toBe("error")
++    expect(JSON.stringify(status)).toContain("deployment-unavailable")
++    history.pop()
 +  }),
 +)
 +
@@ -5446,10 +5771,10 @@ index 0000000000000000000000000000000000000000..16c01a3e6ab123a37e180c082f315193
 +}
 diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3af49bebf851bf4eb93ebbe477177b0bb2bc2119
+index 0000000000000000000000000000000000000000..52c419f329c876293e267f81da9d013ecd87eb28
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/execution.ts
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,376 @@
 +import { createHash } from "node:crypto"
 +import { mkdir, open, readFile, readdir, readlink, rename, rm } from "node:fs/promises"
 +import { join, resolve } from "node:path"
@@ -5510,6 +5835,22 @@ index 0000000000000000000000000000000000000000..3af49bebf851bf4eb93ebbe477177b0b
 +) {
 +  if (record.lease.inode !== observed.inode) return false
 +  return record.instance.kind === "oci" || record.lease.device === observed.device
++}
++
++export function leaseOwnerState(
++  record: Pick<LeaseRecord, "nonce" | "pid" | "boot" | "instance" | "lease">,
++  observed: { busy: boolean; device: string; inode: string },
++  current: { nonce: string; pid: number; boot: string },
++) {
++  if (observed.busy)
++    return record.nonce === current.nonce && record.pid === current.pid &&
++      observed.device === record.lease.device && observed.inode === record.lease.inode
++      ? "live" as const
++      : "ambiguous" as const
++  if (leaseIdentityMatches(record, observed) ||
++    (record.boot.length > 0 && current.boot.length > 0 && record.boot !== current.boot))
++    return "dead" as const
++  return "ambiguous" as const
 +}
 +
 +export function isManagedCommand(home: string, command: readonly string[]) {
@@ -5670,23 +6011,22 @@ index 0000000000000000000000000000000000000000..3af49bebf851bf4eb93ebbe477177b0b
 +        return { run, status: "ambiguous" as const }
 +      if (value.docker.length !== 2 || !["--host", "--context"].includes(value.docker[0]!))
 +        return { run, status: "ambiguous" as const }
-+      const engines = await Promise.all([
-+        invoke([], ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined),
-+        invoke(value.docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined),
-+      ])
-+      if (engines.some((engine) => !engine || engine.trim() !== value.engine)) return { run, status: "ambiguous" as const }
++      const engine = await invoke(value.docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
++      if (!engine || engine.trim() !== value.engine) return { run, status: "ambiguous" as const }
 +      const guard = await fileLock(join(location, "lease.flock"), 0, true).catch((cause) => cause instanceof LockBusy ? cause : undefined)
 +      // Contention, missing file or an unreadable inode cannot establish death.
 +      if (!guard) return { run, status: "ambiguous" as const }
 +      if (guard instanceof LockBusy) return {
 +        run,
-+        status: value.nonce === nonce && value.pid === process.pid && guard.device === value.lease.device && guard.inode === value.lease.inode
-+          ? "live" as const : "ambiguous" as const,
++        status: leaseOwnerState(value, { busy: true, device: guard.device, inode: guard.inode }, {
++          nonce, pid: process.pid, boot: "",
++        }),
 +      }
 +      try {
 +        const currentBoot = (await readFile("/proc/sys/kernel/random/boot_id", "utf8").catch(() => "")).trim()
-+        const previousBoot = value.boot.length > 0 && currentBoot.length > 0 && value.boot !== currentBoot
-+        if (!leaseIdentityMatches(value, guard) && !previousBoot)
++        if (leaseOwnerState(value, { busy: false, device: guard.device, inode: guard.inode }, {
++          nonce, pid: process.pid, boot: currentBoot,
++        }) !== "dead")
 +          return { run, status: "ambiguous" as const }
 +        // A different boot proves that the recorded host process cannot still
 +        // own the lease. cleanup() independently verifies the exact Engine,
@@ -15451,15 +15791,16 @@ index 0000000000000000000000000000000000000000..fea0fc44deb604053f1f2f03aedb125f
 +})
 diff --git c/packages/positronic-mcp-docker/test/execution.test.ts i/packages/positronic-mcp-docker/test/execution.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3474450fe622e57a3d86f18daacaa0a51ea56fd3
+index 0000000000000000000000000000000000000000..9fa15c90aa65ca73c24cd6761e9ef4f5878b9b22
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/execution.test.ts
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,193 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
-+import { containerName, Executions, homeIdentity, isManagedCommand, leaseIdentityMatches } from "../src/execution"
++import { containerName, Executions, homeIdentity, isManagedCommand, leaseIdentityMatches, leaseOwnerState } from "../src/execution"
++import { fileLock } from "../src/file-lock"
 +
 +test("only the stable managed command for this HOME acquires ownership", () => {
 +  const command = [
@@ -15492,6 +15833,28 @@ index 0000000000000000000000000000000000000000..3474450fe622e57a3d86f18daacaa0a5
 +  expect(leaseIdentityMatches(record, { device: "55", inode: "17161825" })).toBe(true)
 +  expect(leaseIdentityMatches(record, { device: "55", inode: "17161826" })).toBe(false)
 +  expect(leaseIdentityMatches({ ...record, instance: { kind: "host" as const } }, { device: "55", inode: "17161825" })).toBe(false)
++})
++
++test("OCI lease ownership distinguishes this live owner, dead lease, and ambiguity", () => {
++  const record = {
++    nonce: "owner-nonce",
++    pid: 41,
++    boot: "boot-a",
++    instance: { kind: "oci" as const },
++    lease: { device: "53", inode: "17161825" },
++  }
++  expect(leaseOwnerState(record, { busy: true, device: "53", inode: "17161825" }, {
++    nonce: "owner-nonce", pid: 41, boot: "boot-a",
++  })).toBe("live")
++  expect(leaseOwnerState(record, { busy: true, device: "53", inode: "17161825" }, {
++    nonce: "another-owner", pid: 42, boot: "boot-a",
++  })).toBe("ambiguous")
++  expect(leaseOwnerState(record, { busy: false, device: "55", inode: "17161825" }, {
++    nonce: "new-process", pid: 99, boot: "boot-a",
++  })).toBe("dead")
++  expect(leaseOwnerState(record, { busy: false, device: "55", inode: "different-inode" }, {
++    nonce: "new-process", pid: 99, boot: "",
++  })).toBe("ambiguous")
 +})
 +
 +test("container names fall back to the full run UUID when the server label is missing or invalid", () => {
@@ -15543,6 +15906,87 @@ index 0000000000000000000000000000000000000000..3474450fe622e57a3d86f18daacaa0a5
 +    expect(await new Executions(home).recover()).toEqual([{ run, status: "ambiguous" }])
 +    expect(JSON.parse(await readFile(join(location, "owner.json"), "utf8")).state).toBe("acquired")
 +  } finally { await rm(home, { recursive: true, force: true }) }
++})
++
++test("direct recovery uses only the Engine recorded by the execution lease", async () => {
++  const home = await mkdtemp(join(tmpdir(), "positronic-d3-direct-recovery-"))
++  const run = crypto.randomUUID()
++  const location = join(home, "mcp/executions", run)
++  const bin = join(home, "bin")
++  const log = join(home, "docker-args.log")
++  const endpoint = "unix:///fixture/deployment.sock"
++  const container = "a".repeat(64)
++  await mkdir(location, { recursive: true })
++  await mkdir(bin, { recursive: true })
++  await writeFile(join(bin, "docker"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "$POSITRONIC_D3_DOCKER_LOG"\nif [ "$1" = "--host" ]; then shift 2; fi\ncase "$1" in\n  info) if [ "$POSITRONIC_MCP_DOCKER_BACKEND" = direct ]; then echo configured-engine; else echo global-engine; fi ;;\n  ps) if [ "$POSITRONIC_D3_DOCKER_MODE" = alien ]; then echo ${"f".repeat(64)}; fi ;;\n  inspect) echo foreign-home foreign-run foreign-owner foreign-instance ;;\n  stop|rm) exit 3 ;;\n  *) exit 2 ;;\nesac\n`)
++  await Bun.$`chmod 700 ${join(bin, "docker")}`
++  const lease = await fileLock(join(location, "lease.flock"), 0)
++  await lease.close()
++  const owner = {
++    version: 2,
++    lease: { device: lease.device, inode: lease.inode },
++    run,
++    home: homeIdentity(home),
++    context: homeIdentity(home),
++    server: "managed",
++    machine: "host-machine",
++    boot: "previous-boot",
++    pid: 987654,
++    start: "stale-host-pid",
++    namespace: "pid:[fixture-host-namespace]",
++    nonce: crypto.randomUUID(),
++    instance: { kind: "oci", container },
++    docker: ["--host", endpoint],
++    engine: "configured-engine",
++    state: "acquired",
++    container,
++  }
++  await writeFile(join(location, "owner.json"), JSON.stringify(owner))
++  try {
++    const recover = (mode: "empty" | "alien") => Bun.spawn([process.execPath, "-e", `import { Executions } from ${JSON.stringify(new URL("../src/execution.ts", import.meta.url).pathname)}; const result = await new Executions(process.env.POSITRONIC_D3_HOME).recover().then((value) => ({ value }), (cause) => ({ error: String(cause) })); console.log(JSON.stringify(result));`], {
++      env: {
++        ...process.env,
++        PATH: `${bin}:${process.env.PATH}`,
++        POSITRONIC_D3_HOME: home,
++        POSITRONIC_D3_DOCKER_LOG: log,
++        POSITRONIC_MCP_DOCKER_BACKEND: "direct",
++        DOCKER_HOST: endpoint,
++        DOCKER_CONTEXT: undefined,
++        POSITRONIC_MCP_EXECUTOR_SOCKET: "/fixture/maintenance-bridge.sock",
++        POSITRONIC_D3_DOCKER_MODE: mode,
++      },
++      stdout: "pipe",
++      stderr: "inherit",
++    })
++    const child = recover("empty")
++    expect(await new Response(child.stdout).json()).toEqual({ value: [{ run, status: "recovered" }] })
++    expect(await child.exited).toBe(0)
++    const calls = (await readFile(log, "utf8")).trim().split("\n")
++    expect(calls.length).toBeGreaterThan(1)
++    expect(calls.every((call) => call.startsWith(`--host ${endpoint} `))).toBe(true)
++    expect(await Bun.file(join(location, "owner.json")).exists()).toBe(false)
++
++    const foreignRun = crypto.randomUUID()
++    const foreignLocation = join(home, "mcp/executions", foreignRun)
++    await mkdir(foreignLocation, { recursive: true })
++    const foreignLease = await fileLock(join(foreignLocation, "lease.flock"), 0)
++    await foreignLease.close()
++    await writeFile(join(foreignLocation, "owner.json"), JSON.stringify({
++      ...owner,
++      run: foreignRun,
++      lease: { device: foreignLease.device, inode: foreignLease.inode },
++      container: "b".repeat(64),
++      boot: "previous-boot",
++    }))
++    const foreign = recover("alien")
++    expect((await new Response(foreign.stdout).json()).error).toContain("MCP cleanup-pending")
++    expect(await foreign.exited).toBe(0)
++    expect(JSON.parse(await readFile(join(foreignLocation, "owner.json"), "utf8")).state).toBe("cleanup-pending")
++    const allCalls = (await readFile(log, "utf8")).trim().split("\n")
++    expect(allCalls.some((call) => /(?:^|\s)(stop|rm)(?:\s|$)/.test(call))).toBe(false)
++  } finally {
++    await rm(home, { recursive: true, force: true })
++  }
 +})
 diff --git c/packages/positronic-mcp-docker/test/executor.test.ts i/packages/positronic-mcp-docker/test/executor.test.ts
 new file mode 100644
@@ -23164,11 +23608,12 @@ index 0000000000000000000000000000000000000000..b75ba633855b151e22e840eaa55d2469
 +export * as Schema from "./schema"
 diff --git c/packages/positronic-skill-workshop/src/seed-templates.ts i/packages/positronic-skill-workshop/src/seed-templates.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4f91d1ecc1437574d7b266fd1154f03bf535f866
+index 0000000000000000000000000000000000000000..1d4d65d58226cb08cf6b059c93eb063953338f64
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/src/seed-templates.ts
-@@ -0,0 +1,332 @@
-+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
+@@ -0,0 +1,357 @@
++import { chmod, copyFile, mkdir, readFile, writeFile } from "node:fs/promises"
++import { createHash, randomUUID } from "node:crypto"
 +import { dirname, isAbsolute, relative, resolve } from "node:path"
 +import { assertSkillName, globalSkillDirectory, globalSkillsRoot } from "./paths"
 +import { InstallationChannel } from "@positronic/opencode-core/installation/version"
@@ -23210,6 +23655,7 @@ index 0000000000000000000000000000000000000000..4f91d1ecc1437574d7b266fd1154f03b
 +  readonly skill: string
 +  readonly path: string
 +  readonly identical: boolean
++  readonly currentHash: string | null
 +  readonly diff: readonly UpgradeDiffLine[]
 +}
 +
@@ -23323,14 +23769,16 @@ index 0000000000000000000000000000000000000000..4f91d1ecc1437574d7b266fd1154f03b
 +  const path = globalSkillDirectory(safeHome, name)
 +  assertUnderRoot(safeHome, path)
 +  const existing = await readIfExists(path)
++  const currentHash = existing === null ? null : contentHash(existing)
 +  if (existing === proposed) {
-+    return { skill: name, path, identical: true, diff: [] }
++    return { skill: name, path, identical: true, currentHash, diff: [] }
 +  }
 +  if (existing === null) {
 +    return {
 +      skill: name,
 +      path,
 +      identical: false,
++      currentHash,
 +      diff: proposed.split("\n").map((text) => ({ kind: "added" as const, text })),
 +    }
 +  }
@@ -23338,6 +23786,7 @@ index 0000000000000000000000000000000000000000..4f91d1ecc1437574d7b266fd1154f03b
 +    skill: name,
 +    path,
 +    identical: false,
++    currentHash,
 +    diff: lineDiff(existing, proposed),
 +  }
 +}
@@ -23369,11 +23818,14 @@ index 0000000000000000000000000000000000000000..4f91d1ecc1437574d7b266fd1154f03b
 +export interface UpgradeOptions {
 +  /** Required to apply the upgrade. Without it the call returns the diff but does not write. */
 +  readonly confirm?: boolean
++  /** Hash returned by the reviewed preview; required for an apply. */
++  readonly expectedCurrentHash?: string | null
 +}
 +
 +export interface UpgradeApplyResult extends UpgradeResult {
 +  readonly applied: boolean
 +  readonly outcome: SeedOutcome
++  readonly backupPath?: string
 +}
 +
 +/**
@@ -23398,13 +23850,29 @@ index 0000000000000000000000000000000000000000..4f91d1ecc1437574d7b266fd1154f03b
 +  if (!options.confirm) {
 +    return { ...diff, applied: false, outcome: "absent" }
 +  }
++  if (options.expectedCurrentHash === undefined || options.expectedCurrentHash !== diff.currentHash) {
++    throw new Error("installed skill changed since preview; request a new diff")
++  }
 +  const safeHome = assertSafeHome(home)
++  const current = await readIfExists(diff.path)
++  if ((current === null ? null : contentHash(current)) !== options.expectedCurrentHash) {
++    throw new Error("installed skill changed since preview; request a new diff")
++  }
 +  await ensureRoot(safeHome)
 +  await mkdir(dirname(diff.path), { recursive: true, mode: DIRECTORY_MODE })
 +  await chmod(dirname(diff.path), DIRECTORY_MODE)
++  const backupPath = current === null ? undefined : `${diff.path}.backup-${Date.now()}-${randomUUID()}`
++  if (backupPath) {
++    await copyFile(diff.path, backupPath)
++    await chmod(backupPath, FILE_MODE)
++  }
 +  await writeFile(diff.path, proposed, { mode: FILE_MODE })
 +  await chmod(diff.path, FILE_MODE)
-+  return { ...diff, applied: true, outcome: "created" }
++  return { ...diff, applied: true, outcome: "created", ...(backupPath ? { backupPath } : {}) }
++}
++
++function contentHash(content: string): string {
++  return createHash("sha256").update(content).digest("hex")
 +}
 +
 +/**
@@ -23419,6 +23887,7 @@ index 0000000000000000000000000000000000000000..4f91d1ecc1437574d7b266fd1154f03b
 +  "memory-maintenance",
 +  "memory-care",
 +  "runtime-policy-management",
++  "mcp-docker-workflow",
 +] as const
 +export type BundledSkill = (typeof BUNDLED_SKILLS)[number]
 +
@@ -24761,10 +25230,10 @@ index 0000000000000000000000000000000000000000..ead8e62f86d47a3026592716471f99e2
 +})
 diff --git c/packages/positronic-skill-workshop/test/seed-templates.test.ts i/packages/positronic-skill-workshop/test/seed-templates.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ac098edbbf103d2f6404ca5a9a433965b68d17c9
+index 0000000000000000000000000000000000000000..6d25715c7397528038dde9435ee893c07e093703
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/test/seed-templates.test.ts
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,239 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises"
 +import { dirname, join } from "node:path"
@@ -24830,6 +25299,7 @@ index 0000000000000000000000000000000000000000..ac098edbbf103d2f6404ca5a9a433965
 +    expect(skills).toContain("memory-navigation-workflow")
 +    expect(skills).toContain("memory-maintenance")
 +    expect(skills).toContain("memory-care")
++    expect(skills).toContain("mcp-docker-workflow")
 +    for (const entry of result.results) expect(entry.outcome).toBe("created")
 +    expect(result.absent).toEqual([])
 +  })
@@ -24869,6 +25339,7 @@ index 0000000000000000000000000000000000000000..ac098edbbf103d2f6404ca5a9a433965
 +        "memory-maintenance",
 +        "memory-care",
 +        "runtime-policy-management",
++        "mcp-docker-workflow",
 +      ]),
 +    )
 +  })
@@ -24915,12 +25386,74 @@ index 0000000000000000000000000000000000000000..ac098edbbf103d2f6404ca5a9a433965
 +    const home = await makeHome()
 +    await SeedTemplates.seedSkill(home, SKILL, CONTENT)
 +    const proposed = "---\nname: journaling-workflow\ndescription: fixture\n---\n\n# Fixture v2\n"
-+    const result = await SeedTemplates.upgradeSkill(home, SKILL, proposed, { confirm: true })
++    const preview = await SeedTemplates.upgradeDiff(home, SKILL, proposed)
++    const result = await SeedTemplates.upgradeSkill(home, SKILL, proposed, {
++      confirm: true,
++      expectedCurrentHash: preview.currentHash,
++    })
 +    expect(result.applied).toBe(true)
 +    expect(result.outcome).toBe("created")
 +    const onDisk = await readFile(result.path, "utf8")
 +    expect(onDisk).toBe(proposed)
 +    expect(await readMode(result.path)).toBe(0o600)
++    expect(result.backupPath).toBeDefined()
++    expect(await readFile(result.backupPath!, "utf8")).toBe(CONTENT)
++  })
++
++  test("upgradeSkill rejects stale previews and leaves operator changes intact", async () => {
++    const home = await makeHome()
++    await SeedTemplates.seedSkill(home, SKILL, CONTENT)
++    const proposed = `${CONTENT}\nUpdated\n`
++    const preview = await SeedTemplates.upgradeDiff(home, SKILL, proposed)
++    const custom = `${CONTENT}\nOperator change\n`
++    await writeFile(preview.path, custom)
++    await expect(
++      SeedTemplates.upgradeSkill(home, SKILL, proposed, {
++        confirm: true,
++        expectedCurrentHash: preview.currentHash,
++      }),
++    ).rejects.toThrow(/changed since preview/i)
++    expect(await readFile(preview.path, "utf8")).toBe(custom)
++  })
++
++  test("mcp Docker skill seeds fresh, previews historical/custom content, backs up, and reapplies", async () => {
++    const templates = join(import.meta.dir, "../../../positronic/share/templates/global-skills")
++    const source = await readFile(join(templates, "mcp-docker-workflow/SKILL.md"), "utf8")
++    expect(await SeedTemplates.bundledContent("mcp-docker-workflow")).toBe(source)
++
++    const freshHome = await makeHome()
++    const fresh = await SeedTemplates.seedSkill(freshHome, "mcp-docker-workflow", source)
++    expect(fresh.outcome).toBe("created")
++    expect(await readFile(fresh.path, "utf8")).toBe(source)
++    expect((await SeedTemplates.seedSkill(freshHome, "mcp-docker-workflow", source)).outcome).toBe("skipped")
++
++    const historicalHome = await makeHome()
++    const historical = "# Previous Docker workflow\nRecipe is required for all builds.\n"
++    const installed = await SeedTemplates.seedSkill(historicalHome, "mcp-docker-workflow", historical)
++    const preview = await SeedTemplates.upgradeDiff(historicalHome, "mcp-docker-workflow", source)
++    expect(preview.diff.some((line) => line.kind === "removed" && line.text.includes("Recipe"))).toBe(true)
++    const applied = await SeedTemplates.upgradeSkill(historicalHome, "mcp-docker-workflow", source, {
++      confirm: true,
++      expectedCurrentHash: preview.currentHash,
++    })
++    expect(await readFile(applied.path, "utf8")).toBe(source)
++    expect(await readFile(applied.backupPath!, "utf8")).toBe(historical)
++    expect((await SeedTemplates.upgradeDiff(historicalHome, "mcp-docker-workflow", source)).identical).toBe(true)
++
++    const customizedHome = await makeHome()
++    const customized = await SeedTemplates.seedSkill(customizedHome, "mcp-docker-workflow", source)
++    const custom = `${source}\n# Operator notes\n`
++    await writeFile(customized.path, custom)
++    const customPreview = await SeedTemplates.upgradeDiff(customizedHome, "mcp-docker-workflow", source)
++    expect(customPreview.diff.some((line) => line.kind === "removed" && line.text === "# Operator notes")).toBe(true)
++    expect(await readFile(customized.path, "utf8")).toBe(custom)
++    await expect(
++      SeedTemplates.upgradeSkill(customizedHome, "mcp-docker-workflow", source, {
++        confirm: true,
++        expectedCurrentHash: "stale-preview",
++      }),
++    ).rejects.toThrow(/changed since preview/i)
++    expect(await readFile(customized.path, "utf8")).toBe(custom)
 +  })
 +
 +  test("upgradeAll never writes; every per-skill entry is unconfirmed", async () => {
@@ -24935,6 +25468,7 @@ index 0000000000000000000000000000000000000000..ac098edbbf103d2f6404ca5a9a433965
 +      "memory-maintenance",
 +      "memory-care",
 +      "runtime-policy-management",
++      "mcp-docker-workflow",
 +    ])
 +    for (const entry of proposal.results) expect(entry.applied).toBe(false)
 +  })

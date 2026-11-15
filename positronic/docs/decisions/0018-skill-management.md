@@ -96,7 +96,9 @@ Quatro decisões compõem a F4:
 - Schema v2 compatível v1 — staging existente continua legível.
 - Helpers de seed/upgrade resolvem o destino Global como o arquivo
   `$POSITRONIC_HOME/global-skills/<name>/SKILL.md`; upgrades retornam o diff
-  antes de qualquer escrita e preservam o modo privado do arquivo.
+  antes de qualquer escrita, exigem o hash observado no preview para aplicar,
+  preservam uma cópia de backup e recusam conteúdo que mudou desde a revisão.
+  O seed da instalação nunca substitui uma skill existente.
 
 ## Alternatives Considered
 
