@@ -186,12 +186,12 @@ user bus systemd (`Operation not permitted`). Nenhuma instalação live foi feit
 
 **Entradas:** D0; integração final com D1. Não depende da sessão diagnóstica antiga.
 
-- [~] Completar paridade administrativa legado/V2: `bash`, `image_scan`,
+- [x] Completar paridade administrativa legado/V2: `bash`, `image_scan`,
   `image_job`, `image_authorize`, runtime/policy e deployment conforme o
   contrato existente. Exercitar filtros de modelo, code mode quando aplicável,
   permissões e Location. Documentar diferenças deliberadas; não recriar
   `image_build`/`image_remove`.
-- [ ] Testar o request efetivamente entregue ao provider no runner local,
+- [x] Testar o request efetivamente entregue ao provider no runner local,
   usando implementação real do runner e provider determinístico no limite de
   teste. Conferir tools e exclusões por perfil; teste de array builtin sozinho
   não basta. Não usar provider pago.
@@ -204,7 +204,7 @@ user bus systemd (`Operation not permitted`). Nenhuma instalação live foi feit
   materializadas no runner/CLI correspondente. Separar permissão, autoridade,
   configuração e saúde desconhecida; rotular recuperação como limitada à sessão,
   sem prometer listagem global de jobs.
-- [ ] Integrar a entrega da autoridade de manutenção pelo launcher suportado,
+- [x] Integrar a entrega da autoridade de manutenção pelo launcher suportado,
   sem compartilhar chave privada em mounts do agente. Testar ausência de
   autoridade e leitura de revisões loaded/persisted pela interface em fixture
   isolada. Não exigir projeção da allowlist estática para adquirir pelo direto.
@@ -789,16 +789,30 @@ Em `packages/opencode`, passaram os testes afetados de registry/runtime V2
 (20 testes) e `bun typecheck`. A fixture Python do dispatcher passou e
 `git diff --check` passou.
 
-D2 permanece **parcial**. Ainda não foi exercitado o request do provider através
-do `SessionRunnerLLM` real com toolset/permissões por perfil; o teste existente
-de runtime V2 verifica materialização/settlement do registry, não a requisição
-capturada pelo provider. O dispatcher não substitui o CLI host instalado nem
-testa help/dispatch/validação de todas as ações na CLI OCI. A tool de deployment
-segue fora de `RuntimeToolsV2`, portanto a paridade runner V2 não está completa.
-Por fim, não há entrega suportada do signer de policy para o servidor OCI em
-execução sem mount da chave: o launcher versionado atual aceita descritor apenas
-no processo iniciado localmente, e o serviço Compose já iniciado não recebe
-esse descritor. `policy-authority-launch.py` não é integrado ao lifecycle OCI.
-Não foram fabricadas assinaturas, montada chave privada, atualizada policy,
-submetido/escaneado job, nem alterado deployment. Essas pendências permanecem
-para continuidade de D2; V2 operacional não foi executada.
+### Complemento D2 — 2026-11-15
+
+`RuntimeToolsV2` agora registra `deployment_submit` e `deployment_status` com o
+mesmo contrato durável de `RuntimeAccess`; os testes verificam a indisponibilidade
+explícita sem autoridade e o status/recibo do request. O teste
+`runtime-tools-v2-runner.test.ts` executa o `SessionRunnerLLM` real em duas
+sessões com provider determinístico, captura os requests enviados e comprova
+tools V2 e exclusões por perfil, incluindo `image_build`/`image_remove` e denies
+de deployment/scan.
+
+O renderer Compose versionado agora aceita `--policy-authority-delivery`, emite
+os bindings OCI de descriptor/stdin/TTY/label e registra serviço e nome do
+container esperado pelo executor. O validador exige correspondência integral e
+rejeita mounts conhecidos da chave privada. A chave continua no bundle privado
+do host e a entrega one-shot existente usa attach restrito; nenhum valor ou
+arquivo privado é passado ao agente. A documentação operacional descreve o
+contrato e como alinhar `POSITRONIC_EXECUTOR_POLICY_AUTHORITY_CONTAINER`.
+
+Verificações desta execução: `bun typecheck` e testes de runner/runtime V2 em
+`packages/opencode`; testes de bootstrap de policy em
+`packages/positronic-mcp-docker`; fixture do renderer Compose em Python; e
+`git diff --check`. Os testes comprovam wiring/contratos em fixtures locais,
+não consumo por um servidor OCI instalado. Permanecem fora desta execução a
+qualificação operacional da release, alterações de deployment e ações reais de
+build/scan/policy. O dispatcher CLI host e os demais itens ainda marcados
+parciais seguem registrados separadamente; este complemento fecha as três
+pendências específicas listadas para D2.

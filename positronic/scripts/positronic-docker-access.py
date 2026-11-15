@@ -16,11 +16,14 @@ PLACEMENT_PRIVATE_KEY_TARGET = '/run/positronic-placement/private.pem'
 PRIVILEGED_TUI_TARGETS = frozenset(('/var/run/docker.sock', AUTHORITY_KEY_TARGET))
 SERVER_TLS_KEY_TARGET = '/run/positronic-placement/server-key.pem'
 SERVER_TLS_CERT_TARGET = '/run/positronic-placement/server.pem'
+POLICY_AUTHORITY_LABEL = 'io.positronic.policy-authority'
+POLICY_AUTHORITY_VALUE = 'ed25519-fd-v1'
 PRIVILEGED_TUI_ENVIRONMENT = frozenset((
     'DOCKER_HOST',
     'DOCKER_CONTEXT',
     'POSITRONIC_MCP_DOCKER_BACKEND',
     'POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE',
+    'POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD',
     'POSITRONIC_PLACEMENT_PUBLIC_KEY_FILE',
     'POSITRONIC_TLS_CERT_FILE',
     'POSITRONIC_TLS_KEY_FILE',
@@ -121,6 +124,7 @@ def main():
     parser.add_argument('--direct-services')
     parser.add_argument('--update-barrier', type=Path)
     parser.add_argument('--authority-key', type=Path)
+    parser.add_argument('--policy-authority-delivery', action='store_true', help='configure one-shot stdin delivery by the host executor; never mounts the private key')
     parser.add_argument('--placement-directory', type=Path)
     parser.add_argument('--placement-only', action='store_true', help='Keep the existing Docker backend while enabling the authenticated TUI channel')
     parser.add_argument('action', choices=['render', 'run', 'unit', 'attach'])
@@ -198,6 +202,27 @@ def main():
                             'bind': {'create_host_path': False}})
             stack['x-positronic-deployment-authority'] = {'source': str(key), 'device': key_info.st_dev,
                                                            'inode': key_info.st_ino}
+        if args.policy_authority_delivery:
+            if not isinstance(stack.get('name'), str) or not stack['name']:
+                raise ValueError('Compose project name is required for policy authority delivery')
+            policy_environment = service.setdefault('environment', {})
+            if policy_environment.get('POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD') not in (None, '0'):
+                raise ValueError('Conflicting runtime policy authority descriptor')
+            policy_environment['POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD'] = '0'
+            service['stdin_open'] = True
+            service['tty'] = False
+            labels = service.setdefault('labels', {})
+            if not isinstance(labels, dict) or labels.get(POLICY_AUTHORITY_LABEL) not in (None, POLICY_AUTHORITY_VALUE):
+                raise ValueError('Conflicting runtime policy authority image label')
+            labels[POLICY_AUTHORITY_LABEL] = POLICY_AUTHORITY_VALUE
+            stack['x-positronic-policy-authority'] = {
+                'service': args.service,
+                'container': f"{stack['name']}-{args.service}-1",
+                'delivery': 'host-executor-attach-once',
+                'privateKeyMount': False,
+            }
+        elif 'x-positronic-policy-authority' in stack:
+            raise ValueError('Policy authority delivery flag required for this rendered deployment')
         if args.placement_directory:
             placement, files, file_infos = placement_files(args.placement_directory)
             assert_no_broad_mount(service, placement)
@@ -219,11 +244,12 @@ def main():
                 'POSITRONIC_TLS_SERVER_NAME': 'agent-server',
                 'POSITRONIC_TLS_SERVER_CERT_SHA256': cert_pin,
             })
-            tui = {**service, 'environment': dict(environment), 'volumes': [volume for volume in volumes if volume.get('target') not in ('/var/run/docker.sock', str(temp), AUTHORITY_KEY_TARGET, SERVER_TLS_KEY_TARGET)]}
+            tui = {**service, 'environment': dict(environment), 'labels': dict(service.get('labels', {})), 'volumes': [volume for volume in volumes if volume.get('target') not in ('/var/run/docker.sock', str(temp), AUTHORITY_KEY_TARGET, SERVER_TLS_KEY_TARGET)]}
             tui['environment'].pop('DOCKER_HOST', None)
             tui['environment'].pop('TMPDIR', None)
             tui['environment'].pop('POSITRONIC_MCP_DOCKER_BACKEND', None)
             tui['environment'].pop('POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE', None)
+            tui['environment'].pop('POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD', None)
             tui['environment'].pop('POSITRONIC_PLACEMENT_PUBLIC_KEY_FILE', None)
             tui['environment'].pop('POSITRONIC_TLS_CERT_FILE', None)
             tui['environment'].pop('POSITRONIC_TLS_KEY_FILE', None)
@@ -234,6 +260,11 @@ def main():
             tui['environment']['POSITRONIC_TLS_SERVER_CERT_SHA256'] = cert_pin
             tui['environment']['POSITRONIC_TLS_SERVER_CERT_FILE'] = targets['tls-server.pem']
             tui['profiles'] = ['interactive']
+            tui['stdin_open'] = True
+            tui['tty'] = False
+            tui_labels = tui.get('labels')
+            if isinstance(tui_labels, dict):
+                tui_labels.pop(POLICY_AUTHORITY_LABEL, None)
             tui['healthcheck'] = {'disable': True}
             tui['command'] = ['attach', 'https://agent-server:' + environment.get('POSITRONIC_SERVER_PORT', '4096')]
             tui.pop('ports', None)
@@ -324,6 +355,20 @@ def main():
             raise ValueError('Deployment authority binding changed; render again')
     elif 'x-positronic-deployment-authority' in stack:
         raise ValueError('Authority key parameter required to launch this rendered deployment')
+    policy_delivery = stack.get('x-positronic-policy-authority')
+    if args.policy_authority_delivery:
+        expected = {
+            'service': args.service,
+            'container': f"{stack.get('name')}-{args.service}-1",
+            'delivery': 'host-executor-attach-once',
+            'privateKeyMount': False,
+        }
+        if policy_delivery != expected or service.get('stdin_open') is not True or service.get('tty') is not False or service.get('environment', {}).get('POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD') != '0' or service.get('labels', {}).get(POLICY_AUTHORITY_LABEL) != POLICY_AUTHORITY_VALUE:
+            raise ValueError('Runtime policy authority delivery changed; render again')
+        if any(isinstance(item, dict) and item.get('target') in ('/run/secrets/runtime_policy_authority', '/run/secrets/policy_authority') for item in mounts):
+            raise ValueError('Runtime policy private key must not be mounted in the agent')
+    elif policy_delivery:
+        raise ValueError('Policy authority delivery parameters required for this rendered deployment')
     placement_identity = stack.get('x-positronic-placement-channel')
     if args.placement_directory:
         placement, files, file_infos = placement_files(args.placement_directory)
@@ -349,6 +394,8 @@ def main():
             command.extend(['--update-barrier', str(private_directory(args.update_barrier))])
         if args.authority_key:
             command.extend(['--authority-key', str(private_file(args.authority_key)[0])])
+        if args.policy_authority_delivery:
+            command.append('--policy-authority-delivery')
         if args.placement_directory:
             command.extend(['--placement-directory', str(private_directory(args.placement_directory))])
         if args.placement_only:

@@ -115,12 +115,15 @@ it.live(
       expect(materialized.definitions.map((tool) => tool.name).toSorted()).toEqual(
         Object.keys(RuntimeContracts.inputs)
           .filter((name) => name !== "image_build" && name !== "image_remove")
+          .concat(["deployment_submit", "deployment_status"])
           .toSorted(),
       )
       expect(materialized.definitions.map((tool) => tool.name)).toContain("image_scan")
       expect(materialized.definitions.map((tool) => tool.name)).toContain("vcs_preflight")
       expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_build")
       expect(materialized.definitions.map((tool) => tool.name)).not.toContain("image_remove")
+      expect(materialized.definitions.map((tool) => tool.name)).toContain("deployment_submit")
+      expect(materialized.definitions.map((tool) => tool.name)).toContain("deployment_status")
       expect(
         (yield* registry.materialize([{ action: "vcs_publish", resource: "*", effect: "deny" }])).definitions.map(
           (tool) => tool.name,
@@ -131,6 +134,11 @@ it.live(
           (tool) => tool.name,
         ),
       ).not.toContain("vcs_preflight")
+      expect(
+        (yield* registry.materialize([{ action: "deployment_submit", resource: "*", effect: "deny" }])).definitions.map(
+          (tool) => tool.name,
+        ),
+      ).not.toContain("deployment_submit")
       const deniedPreflight = yield* materialized
         .settle({
           sessionID: session.id,
@@ -256,6 +264,62 @@ it.live("V2 runtime discovery honors session denies and explicit schedule grants
         }),
       )
     expect(sessionDenied.result.type).toBe("error")
+  }),
+)
+
+it.live("V2 deployment tools preserve the durable submit/status contract", () =>
+  Effect.gen(function* () {
+    const registry = yield* ToolRegistry.Service
+    const materialized = yield* registry.materialize()
+    const input = {
+      target: "agent",
+      candidate: { imageId: `sha256:${"a".repeat(64)}`, buildRecord: `sha256:${"b".repeat(64)}`, version: "fixture" },
+      previous: { release: `sha256:${"c".repeat(64)}`, config: `sha256:${"d".repeat(64)}` },
+    }
+    history.push({
+      id: SessionMessage.ID.make("msg_deployment_v2"),
+      type: "assistant",
+      agent: "build",
+      model: {
+        id: ModelV2.ID.make("fixture"),
+        providerID: ProviderV2.ID.make("fixture"),
+        variant: ModelV2.VariantID.make("default"),
+      },
+      time: { created: DateTime.makeUnsafe(1) },
+      content: [{
+        type: "tool",
+        id: "call_deployment_v2",
+        name: "deployment_submit",
+        time: { created: DateTime.makeUnsafe(1) },
+        state: { status: "completed", input, structured: {}, content: [] },
+      }],
+    })
+    const submitted = yield* materialized.settle({
+      sessionID: session.id,
+      agent: AgentV2.ID.make("build"),
+      assistantMessageID: SessionMessage.ID.make("msg_deployment_v2"),
+      call: { type: "tool-call", name: "deployment_submit", id: "call_deployment_v2", input },
+    })
+    expect(submitted.result.type).toBe("error")
+    expect(JSON.stringify(submitted)).toContain("deployment-unavailable")
+    const requestId = RuntimeContracts.requestId(session.id, {
+      messageID: "msg_deployment_v2",
+      callID: "call_deployment_v2",
+    })
+    const status = yield* materialized.settle({
+      sessionID: session.id,
+      agent: AgentV2.ID.make("build"),
+      assistantMessageID: SessionMessage.ID.make("msg_deployment_status_read"),
+      call: {
+        type: "tool-call",
+        name: "deployment_status",
+        id: "call_deployment_status_v2",
+        input: { requestId, action: "status" },
+      },
+    })
+    expect(status.result.type).toBe("error")
+    expect(JSON.stringify(status)).toContain("deployment-unavailable")
+    history.pop()
   }),
 )
 

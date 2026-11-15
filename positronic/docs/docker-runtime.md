@@ -382,6 +382,13 @@ ficam dentro do bundle `POSITRONIC_EXECUTOR_POLICY_ADMIN_DIRECTORY` privado
 (0700, arquivos 0600), fora de mounts do agente. Configure `stdin_open: true`,
 TTY desligado e `POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD=0` somente no servidor,
 com a imagem que anuncia `io.positronic.policy-authority=ed25519-fd-v1`.
+O renderer versionado `positronic-docker-access.py --policy-authority-delivery`
+gera e valida esses bindings e registra `x-positronic-policy-authority` com
+serviço/container OCI, entrega `host-executor-attach-once` e
+`privateKeyMount: false`. Configure
+`POSITRONIC_EXECUTOR_POLICY_AUTHORITY_CONTAINER` com o container registrado
+nesse bloco; o executor obtém a chave privada somente do bundle host. O
+renderer recusa divergência entre o bloco, env, stdin, TTY e label da imagem.
 Reconciliador e tools de shell não recebem a autoridade. O executor entrega o
 frame por attach restrito, sem proxy de sinais, uma única vez por ID/StartedAt;
 health e uma tool autenticada confirmam o consumo. A chave não é montada e a

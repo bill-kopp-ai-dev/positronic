@@ -89,6 +89,27 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     assert "positronic-docker-access.py" in unit and "run" in unit
     assert "--socket" in unit and str(socket_path) in unit
     assert "up -d --wait --wait-timeout 180" in unit and "stop --timeout 60" in unit
+    subprocess.run([*command, "--policy-authority-delivery", "render"], check=True, env=environment)
+    policy_stack = json.loads(output.read_text())
+    policy_server = policy_stack["services"]["agent-server"]
+    assert policy_server["stdin_open"] is True and policy_server["tty"] is False
+    assert policy_server["environment"]["POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD"] == "0"
+    assert policy_server["labels"]["io.positronic.policy-authority"] == "ed25519-fd-v1"
+    assert policy_stack["x-positronic-policy-authority"] == {
+        "service": "agent-server",
+        "container": "fixture-agent-server-1",
+        "delivery": "host-executor-attach-once",
+        "privateKeyMount": False,
+    }
+    assert not any(volume.get("target") in ("/run/secrets/runtime_policy_authority", "/run/secrets/policy_authority")
+                   for volume in policy_server["volumes"])
+    policy_tui = policy_stack["services"]["tui"]
+    assert "POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD" not in policy_tui["environment"]
+    assert "io.positronic.policy-authority" not in policy_tui.get("labels", {})
+    policy_unit = subprocess.run([*command, "--policy-authority-delivery", "unit"], check=True, text=True,
+                                 capture_output=True, env=environment).stdout
+    assert "--policy-authority-delivery" in policy_unit
+    subprocess.run([*command, "render"], check=True, env=environment)
     external_context = subprocess.run([*command, "render"], env={**environment, "DOCKER_CONTEXT": "desktop-linux"}, capture_output=True, text=True)
     assert external_context.returncode != 0 and "Conflicting Docker endpoint or context" in external_context.stderr
     subprocess.run([*command, "--placement-only", "render"], check=True, env=environment)
