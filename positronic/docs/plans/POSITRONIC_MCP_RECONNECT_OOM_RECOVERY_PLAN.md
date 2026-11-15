@@ -19,6 +19,11 @@ preservado. Identificar o MCP gerenciado pelo ID do registry (historicamente
 
 O [diagnóstico e suas evidências](./POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#incidente-operacional--diagnóstico-de-2026-11-15) são o ponto de partida. Este plano é o registro técnico da correção: anotar resultados, identidades, decisões e desvios nas etapas abaixo, sem duplicar relatórios.
 
+O fechamento de implementação no checkout e a preparação da qualificação
+Docker estão registrados em [D6 do plano Docker first](POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#d6--fechar-a-entrega-de-implementação).
+Isso não encerra P0, P3 operacional, a investigação de OOM, P4, reintegração,
+limpeza seletiva ou os demais critérios deste plano.
+
 ## Ordem de execução revisada
 
 Preservar os identificadores P0–P6 para manter as referências existentes. A ordem

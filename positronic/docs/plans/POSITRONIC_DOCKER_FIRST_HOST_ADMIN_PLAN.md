@@ -477,16 +477,37 @@ prova da instalação.
 
 ### D6 — Fechar a entrega de implementação
 
-- [ ] Executar os checks afetados de §6 e resolver falhas introduzidas.
-- [ ] Conferir D1–D5 contra suas entregas e registrar arquivos, resultados e
-  limites neste plano. Não marcar item de implementação ausente como concluído.
-- [ ] Atualizar o plano do incidente por link, preservando P3 operacional,
-  investigação de OOM e demais pendências sem encerrá-las por testes locais.
-- [ ] Entregar o estado de V0–V3 e, se bloqueado, a operação concreta preparada
-  que requer acesso externo. Commit/push somente conforme solicitação vigente.
+- [x] Conferir D1–D5 e os respectivos arquivos, resultados e limites nos
+  registros das etapas e em §8–§9. D1 permanece parcial: upgrade geral,
+  attach em fixture de deployment e prova integrada de systemd/Engine alternativo
+  seguem pendentes. D2 permanece parcial: faltam a integração/CLI de manutenção
+  host contra a release OCI e o teste de IDs estáveis, resposta perdida,
+  reconciliação sem reenvio, elegibilidade scan-only e separação de build/scan.
+  D3 e D4 estão concluídas no checkout; D5 preparou fixtures, prova de sessão,
+  geração/configuração temporária do controller e sequência de corte/rollback.
+- [x] Reusar os checks já registrados para deltas D1–D5 inalterados. D6 altera
+  apenas documentação; `git diff --check` e verificação de links locais são os
+  checks aplicáveis conforme §6. Nenhuma falha nova foi introduzida.
+- [x] Manter o plano do incidente ligado e aberto: P0/P3/P4/P5/P5.1/P6 e a
+  investigação da causa de OOM conservam seus próprios critérios. Os testes
+  locais deste plano não os encerram.
+- [x] Registrar V0–V3 como não executadas. A operação preparada e ainda
+  dependente de acesso ao host/Engine, deployment e provider está em §5 D5:
+  build/preflight V0; validação e corte/recuperação controlados V1; fixtures e
+  sessão, scan/build com IDs próprios V2; bootcheck, MCPs e observação V3.
+  Ausência dessas provas mantém a qualificação operacional aberta.
 
 **Conclusão:** implementação entregue e verificada no checkout. O objetivo
 operacional só será entregue quando V0–V3 tiverem as provas aplicáveis.
+
+**Registro D6 — 2026-11-15.** O checkout contém os deltas D1–D5 e os resultados
+locais descritos acima. D1/D2 não são declaradas completas onde há itens
+explicitamente pendentes; D3/D4 concluídas e D5 concluída como preparação. V0,
+V1, V2 e V3 não foram executadas: não houve build/scan OCI, corte, restart,
+rollback, provider real ou qualificação da instalação. A sequência concreta,
+parâmetros e critérios de bloqueio estão em §5 D5 e §7. O plano do incidente
+continua sendo a autoridade para reconciliação da sessão OOM, P3 operacional,
+reintegração e limpeza seletiva.
 
 ## 6. Verificação proporcional e ordem de execução
 
