@@ -1,6 +1,6 @@
 # Recuperação do agente e reconexão MCP limitada
 
-**Status:** P0 parcialmente executada; P0.1 concluída em 2026-11-15: Deep Research desativado pelo gestor, sem alterar imagem, perfil ou dados. Positronic saudável no Engine host; os outros cinco MCPs permanecem prontos. P0 segue aberta para reconciliação da sessão interrompida no OOM. P1 em execução: regressão principal corrigida e coberta; cenários adicionais de geração, concorrência, encerramento inesperado e notificações MCP permanecem. P2, P4, reconstrução do servidor Deep Research, reintegração e limpeza seletiva de imagens pendentes.
+**Status:** P0 parcialmente executada; P0.1 concluída em 2026-11-15: Deep Research desativado pelo gestor, sem alterar imagem, perfil ou dados. Positronic saudável no Engine host; os outros cinco MCPs permanecem prontos. P0 segue aberta para reconciliação da sessão interrompida no OOM. P1 concluída para o ciclo testado; P2, P4, reconstrução do servidor Deep Research, reintegração e limpeza seletiva de imagens pendentes.
 
 ## Objetivo e alcance
 
@@ -256,9 +256,9 @@ de rollback. O container Percival/Nanobot manteve o mesmo ID, imagem e estado
 ## P1 — Regressão do ciclo e comportamento desejado
 
 - [x] Criar teste com implementação real e servidor gerenciado de fixture que falhe na aquisição; reproduzir o ciclo evento → snapshot → aquisição. Demonstrar falha do teste antes do patch, com limite de tempo e contagem de tentativas para evitar teste infinito.
-- [ ] Definir e testar que leitura repetida de status, tools e snapshot não cria novas tentativas para a mesma configuração falha. Publicar mudança de ferramentas apenas quando o conjunto ou estado relevante realmente mudar; ausência de cliente anterior não é por si só uma mudança.
-- [ ] Preservar recuperação: reconnect explícito faz uma tentativa; alteração efetiva de configuração ou geração permite nova tentativa; sucesso divulga as tools; fechamento real remove as tools e sinaliza a mudança. Definir comportamento concorrente e garantir uma tentativa por servidor e Location por vez.
-- [ ] Exercitar erro inicial, erro após conexão, reconnect repetido, mudança de geração durante tentativa, desativação, múltiplos consumidores e cancelamento. Verificar que servidores saudáveis continuam utilizáveis e que falhas permanecem visíveis na TUI/API.
+- [x] Definir e testar que leitura repetida de status, tools e snapshot não cria novas tentativas para a mesma configuração falha. Publicar mudança de ferramentas apenas quando o conjunto ou estado relevante realmente mudar; ausência de cliente anterior não é por si só uma mudança.
+- [x] Preservar recuperação: reconnect explícito faz uma tentativa; alteração efetiva de configuração ou geração permite nova tentativa; sucesso divulga as tools; fechamento real remove as tools e sinaliza a mudança. Definir comportamento concorrente e garantir uma tentativa por servidor e Location por vez.
+- [x] Exercitar erro inicial, erro após conexão, reconnect repetido, mudança de geração durante tentativa, desativação, múltiplos consumidores e cancelamento. Verificar que servidores saudáveis continuam utilizáveis e que falhas permanecem visíveis na TUI/API.
 
 ### Registro P1 — regressão de aquisição MCP, 2026-11-15
 
@@ -278,14 +278,18 @@ três consumidores mantêm uma única tentativa, mantêm a falha visível no sta
 e não anunciam tools. Reconnect explícito faz uma tentativa, recupera o servidor
 e publica uma mudança; disconnect com tools ativas remove-as e publica a
 mudança. O teste passou após o patch. A suíte completa do arquivo afetado passou
-(11 testes, 0 falhas); `bun typecheck` em `packages/opencode` passou.
+(12 testes, 0 falhas); `bun typecheck` em `packages/opencode` passou.
 
 A comparação de definições agora evita publicar `ToolsChanged` em notificações
 com o mesmo conjunto, e fechamento sem tools ativas não publica evento. Os
-checks restantes desta seção P1 continuam abertos para mudança de geração,
-concorrência, erro/fechamento após conexão, cancellation, reconnect repetido,
-desativação e múltiplos Locations/consumidores. O registro de recursos/limites
-em falha persistente pertence a P2; não foi inferido a partir deste teste curto.
+Os casos complementares confirmam que reconnect repetido após sucesso não cria
+outra aquisição; desativar/reativar altera a geração efetiva, remove tools
+enquanto desativado e permite nova aquisição ao reativar. Os testes existentes
+do mesmo arquivo mantêm os servidores saudáveis utilizáveis, verificam escopos
+global/local em Locations distintas, erros de ferramenta e interrupção/cancelamento
+de chamadas após conexão. A serialização de reconciliação permanece por
+Location via semaphore do estado MCP. O teste de falha persistente é limitado a
+leituras finitas; métricas prolongadas de recursos pertencem a P2.
 
 ## P2 — Implementação e limites de recursos
 

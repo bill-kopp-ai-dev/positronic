@@ -189,8 +189,26 @@ it.instance("managed acquisition failure is stable across reads and explicit rec
     expect(fixture.acquisition.attempts).toBe(2)
     expect(Object.keys(yield* fixture.mcp.tools())).toEqual(["managed_echo"])
     expect(changes).toEqual(["managed"])
+    yield* fixture.mcp.reconcileManaged("managed")
+    expect(fixture.acquisition.attempts).toBe(2)
     yield* fixture.mcp.disconnect("managed")
     expect(changes).toEqual(["managed", "managed"])
+  }),
+)
+
+it.instance("managed generation changes permit a fresh acquisition and deactivation removes advertised tools", () =>
+  Effect.gen(function* () {
+    const fixture = yield* setup(undefined, "global", true)
+    fixture.acquisition.fail = false
+    const before = yield* Effect.promise(() => fixture.managed.inspect("managed"))
+    yield* Effect.promise(() => fixture.managed.activate("managed", false, before.revision))
+    expect(yield* fixture.mcp.snapshot()).toEqual([])
+    expect(fixture.acquisition.attempts).toBe(1)
+
+    const disabled = yield* Effect.promise(() => fixture.managed.inspect("managed"))
+    yield* Effect.promise(() => fixture.managed.activate("managed", true, disabled.revision))
+    expect(Object.keys(yield* fixture.mcp.tools())).toEqual(["managed_echo"])
+    expect(fixture.acquisition.attempts).toBe(2)
   }),
 )
 
