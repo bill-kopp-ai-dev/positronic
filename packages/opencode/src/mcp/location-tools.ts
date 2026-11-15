@@ -43,6 +43,8 @@ export function node(mcp: MCP.Interface, instances: InstanceStore.Interface) {
               const owner = yield* Scope.Scope
               const mutex = yield* Semaphore.make(1)
               const active = new Map<string, { generation: object; scope: Scope.Closeable }>()
+              let refreshRequested = false
+              let refreshing = false
               const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
                 instances
                   .load({ directory: location.directory })
@@ -156,11 +158,27 @@ export function node(mcp: MCP.Interface, instances: InstanceStore.Interface) {
                   }
                 }),
               )
-              const unsubscribe = yield* events.listen((event) =>
-                event.type === MCP.ToolsChanged.type && event.location?.directory === location.directory
-                  ? refresh.pipe(Effect.forkIn(owner), Effect.asVoid)
-                  : Effect.void,
-              )
+              function drainRefresh() {
+                return Effect.gen(function* () {
+                  while (refreshRequested) {
+                    refreshRequested = false
+                    yield* refresh.pipe(
+                      Effect.catch((cause) =>
+                        Effect.logWarning("MCP V2 tools refresh failed", { directory: location.directory, cause }),
+                      ),
+                    )
+                  }
+                  refreshing = false
+                })
+              }
+              const unsubscribe = yield* events.listen((event) => {
+                if (event.type !== MCP.ToolsChanged.type || event.location?.directory !== location.directory)
+                  return Effect.void
+                refreshRequested = true
+                if (refreshing) return Effect.void
+                refreshing = true
+                return drainRefresh().pipe(Effect.forkIn(owner), Effect.asVoid)
+              })
               yield* Effect.addFinalizer(() => unsubscribe)
               return refresh
             }),

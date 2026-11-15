@@ -134,7 +134,10 @@ export class ManagedStdioTransport implements Transport {
   close() {
     this.closed = true
     return (this.closing ??= (async () => {
-      const execution = await this.acquiring
+      // A rejected acquisition has no handle to clean up. Keep its original
+      // failure in `start()`/`failed()`; only report cleanup when an owned
+      // stdio process or execution actually rejects its close operation.
+      const execution = await this.acquiring?.catch(() => undefined)
       await this.starting?.catch(() => {})
       const failure = await this.stdio?.close().then(
         () => undefined,

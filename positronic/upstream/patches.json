@@ -11161,18 +11161,18 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "9f5b8b7bec67dbc1ce0d8afbaf3029f1fcd46fff434f5198b82dd6dee681c360",
+      "sha256": "2be1467e5e2420b21fcd8ae897259e2102c94dda919c453ed08d6b997206346b",
       "files": [
         {
           "path": "packages/opencode/src/mcp/location-tools.ts",
           "status": "A",
-          "sha256": "d941ffc44f20160ae5700613005db946f8ed642cf0b4d0d13de5e80863749b37",
+          "sha256": "df43af81519df93be1dc5323f3e92465a01dce9257e937d8c1bd59f4f61aad42",
           "mode": "100644"
         },
         {
           "path": "packages/opencode/src/mcp/managed-stdio.ts",
           "status": "A",
-          "sha256": "b23368954329c3403e8d18c1604d545633f247cc556018ddee5aecf7822b5de8",
+          "sha256": "3ba46aebb9324a6627eb0e3c59969aadd2ae56cf540564077ce4c70a852ab579",
           "mode": "100644"
         },
         {
@@ -11226,7 +11226,7 @@
         {
           "path": "packages/opencode/test/mcp/location-tools-managed.test.ts",
           "status": "A",
-          "sha256": "0d7ae93223c712521536b40fd41a17c9620629ecc27939f2253fc23f14d899fd",
+          "sha256": "d5ad2254e06456cf1bd165b8f9ee5299874e1b0f4a1a4a20c170f57ab50c521f",
           "mode": "100644"
         },
         {
@@ -11902,7 +11902,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "upstream",
       "path": "patches/0042-mcp-skills-upstream.patch",
-      "sha256": "c0664e3da53a5b2fc6d620976888c0d41dd761b6e96cefcbd34faeba5d3999f4",
+      "sha256": "cc743fc5a44b738f35bbf2e8fa7eb5db1b7cab59680848141b9809082bc5c87b",
       "files": [
         {
           "path": "packages/opencode/src/acp/service.ts",
@@ -11919,7 +11919,7 @@
         {
           "path": "packages/opencode/src/mcp/index.ts",
           "status": "M",
-          "sha256": "e8ee6201ae2295680d98541de79f075b489cce2b4cce6627c419cce9447b7112",
+          "sha256": "564eb1ce69f7c48166a84d3c8bc6fc7faacae56f89ceb1ef6fcd67d7e95fefad",
           "mode": "100644"
         },
         {

@@ -233,3 +233,14 @@ um namespace OCI é recriado, embora o inode do caminho permaneça estável. Lea
 host ainda exigem device e inode. O executor também fornece um tmpfs privado em
 `/app/.local` para imagens não-root cujo HOME interno é root-owned; dados do
 MCP continuam persistindo somente nos bind mounts declarados pelo perfil.
+
+## Adendo — reconciliação limitada e cleanup após aquisição rejeitada (2026-11-15)
+
+Refresh de tools por Location usa um worker coalescido: notificações recebidas
+durante uma leitura solicitam nova leitura no mesmo worker, evitando uma fiber
+pendente por evento. Cleanup de transporte distingue uma aquisição sem handle
+de uma execução adquirida cujo close falhou. A primeira continua registrada no
+lifecycle audit como falha de aquisição; a segunda permanece erro de cleanup
+para recuperação pelo ownership existente. Sem retry implícito ou ampliação de
+permissões. Método e limites da qualificação estão no
+[plano de recuperação MCP §P2](../plans/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md#p2--implementação-e-limites-de-recursos).

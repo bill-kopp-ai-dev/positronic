@@ -10,6 +10,7 @@ import { EventV2 } from "@opencode-ai/core/event"
 import { PermissionV2 } from "@opencode-ai/core/permission"
 import { Context, Effect, Fiber, Layer, Schema } from "effect"
 import { MCP } from "../../src/mcp"
+import { ManagedStdioTransport } from "../../src/mcp/managed-stdio"
 import { McpLocationTools } from "../../src/mcp/location-tools"
 import { InstanceStore } from "../../src/project/instance-store"
 import { TestInstance, tmpdirScoped } from "../fixture/fixture"
@@ -34,27 +35,41 @@ function setup(
     const applications = yield* ApplicationTools.Service
     const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: `${root}/home` })
     const authorization = { wait: undefined as (() => Promise<void>) | undefined }
+    const fixtureCommand = [
+      process.execPath,
+      `${import.meta.dir}/../fixture/mcp-v2-controlled-stdio.ts`,
+      `${directory}/calls.jsonl`,
+    ]
     class PausingManagedServers extends Managed.ManagedServers {
       override async authorize(...args: Parameters<Managed.ManagedServers["authorize"]>) {
         await super.authorize(...args)
         await authorization.wait?.()
       }
     }
-    const acquisition = { attempts: 0, fail: failFirstAcquisition }
+    const acquisition = { attempts: 0, fail: failFirstAcquisition, closeFails: false }
     class CountingManagedServers extends PausingManagedServers {
       override ownsCommand() {
         return true
       }
-      override async recordLifecycle() {}
+      override async recordLifecycle(
+        command: readonly string[],
+        directory: string | undefined,
+        result: "started" | "succeeded" | "failed",
+        event: Parameters<Managed.ManagedServers["recordLifecycle"]>[3],
+      ) {
+        await super.recordLifecycle(command, directory, result, event)
+      }
       override async execution(command: readonly string[], directory?: string) {
         acquisition.attempts++
         if (acquisition.fail) throw new Error("fixture acquisition failure")
         return {
           run: crypto.randomUUID(),
           container: "fixture-container",
-          command: [...command],
+          command: fixtureCommand,
           observe: async () => "running" as const,
-          close: async () => {},
+          close: async () => {
+            if (acquisition.closeFails) throw new Error("fixture cleanup pending")
+          },
         }
       }
     }
@@ -121,9 +136,13 @@ function setup(
                         type: "local" as const,
                         enabled: true as const,
                         command: [
-                          process.execPath,
-                          `${import.meta.dir}/../fixture/mcp-v2-controlled-stdio.ts`,
-                          callsFile,
+                          "docker",
+                          "run",
+                          "--label",
+                          "io.positronic.managed=mcp",
+                          "--label",
+                          "io.positronic.server-name=managed",
+                          "fixture",
                         ],
                         refreshKey: item.refreshKey,
                         requestPolicy: item.requestPolicy,
@@ -161,6 +180,7 @@ function setup(
       invoke: (text = "synthetic") => session.invoke(catalog, name, { text }),
       calls: Effect.promise(() => Bun.file(callsFile).text()),
       audit: Effect.promise(() => Bun.file(`${paths.home}/logs/audit.jsonl`).text()),
+      command: ["docker", "run", "--label", "io.positronic.server-name=managed", "fixture"],
     }
   })
 }
@@ -193,6 +213,107 @@ it.instance("managed acquisition failure is stable across reads and explicit rec
     expect(fixture.acquisition.attempts).toBe(2)
     yield* fixture.mcp.disconnect("managed")
     expect(changes).toEqual(["managed", "managed"])
+  }),
+)
+
+it.instance("rejected managed acquisition is audited without reporting cleanup pending", () =>
+  Effect.gen(function* () {
+    const fixture = yield* setup(undefined, "global", true)
+    const transport = new ManagedStdioTransport(
+      { command: fixture.command[0]!, args: fixture.command.slice(1), cwd: fixture.directory },
+      fixture.managed,
+    )
+    const failure = yield* Effect.promise(() =>
+      transport.start().then(
+        () => undefined,
+        (cause) => cause,
+      ),
+    )
+    expect(failure).toBeInstanceOf(Error)
+    yield* Effect.promise(() => transport.failed(failure))
+    expect(yield* Effect.promise(() => transport.close())).toBeUndefined()
+    const audit = yield* fixture.audit
+    expect(audit).toContain('"result":"started"')
+    expect(audit).toContain('"result":"failed"')
+    expect(audit).toContain('"code":"execution-acquire-failed"')
+    expect(audit).not.toContain("cleanup-pending")
+  }),
+)
+
+it.instance("rejected managed execution close remains a real cleanup failure", () =>
+  Effect.gen(function* () {
+    const fixture = yield* setup()
+    fixture.acquisition.closeFails = true
+    const transport = new ManagedStdioTransport(
+      { command: fixture.command[0]!, args: fixture.command.slice(1), cwd: fixture.directory },
+      fixture.managed,
+    )
+    yield* Effect.promise(() => transport.start())
+    const failure = yield* Effect.promise(() =>
+      transport.close().then(
+        () => undefined,
+        (cause) => cause,
+      ),
+    )
+    expect(failure).toBeInstanceOf(Error)
+    expect(String(failure)).toContain("fixture cleanup pending")
+  }),
+)
+
+it.instance("persistent managed failure stays bounded during repeated reads and MCP change events", () =>
+  Effect.gen(function* () {
+    const fixture = yield* setup(undefined, "global", true)
+    const initialAttempts = fixture.acquisition.attempts
+    const runWindow = () =>
+      Effect.gen(function* () {
+        const auditBefore = Buffer.byteLength(yield* fixture.audit)
+        const cpuStart = process.cpuUsage()
+        const startedAt = performance.now()
+        const memoryBefore = process.memoryUsage()
+        let peakRss = memoryBefore.rss
+        let peakHeap = memoryBefore.heapUsed
+        let generatedEvents = 0
+        for (let cycle = 0; cycle < 20; cycle++) {
+          expect((yield* fixture.mcp.status()).managed?.status).toBe(fixture.acquisition.fail ? "failed" : "connected")
+          expect(Object.keys(yield* fixture.mcp.tools())).toEqual(fixture.acquisition.fail ? [] : ["managed_echo"])
+          expect(yield* fixture.mcp.snapshot()).toHaveLength(fixture.acquisition.fail ? 0 : 1)
+          for (let index = 0; index < 5; index++) {
+            yield* fixture.events.publish(MCP.ToolsChanged, { server: "managed" })
+            generatedEvents++
+          }
+          const memory = process.memoryUsage()
+          peakRss = Math.max(peakRss, memory.rss)
+          peakHeap = Math.max(peakHeap, memory.heapUsed)
+          yield* Effect.sleep(20)
+        }
+        yield* Effect.sleep(50)
+        const cpu = process.cpuUsage(cpuStart)
+        const memoryAfter = process.memoryUsage()
+        return {
+          durationMs: Math.round(performance.now() - startedAt),
+          generatedEvents,
+          auditBytes: Buffer.byteLength(yield* fixture.audit) - auditBefore,
+          cpuMs: Math.round((cpu.user + cpu.system) / 1_000),
+          rssBytes: { before: memoryBefore.rss, peak: peakRss, after: memoryAfter.rss },
+          heapBytes: { before: memoryBefore.heapUsed, peak: peakHeap, after: memoryAfter.heapUsed },
+        }
+      })
+
+    const failed = yield* runWindow()
+    expect(fixture.acquisition.attempts - initialAttempts).toBe(0)
+    expect(failed.auditBytes).toBe(0)
+    fixture.acquisition.fail = false
+    expect((yield* fixture.mcp.reconcileManaged("managed")).managed?.status).toBe("ready")
+    const baselineAttempts = fixture.acquisition.attempts
+    const healthy = yield* runWindow()
+    console.info("P2 managed MCP bounded-failure comparison", JSON.stringify({ failed, healthy }))
+    expect(failed.durationMs).toBeGreaterThan(0)
+    expect(healthy.durationMs).toBeGreaterThan(0)
+    expect(failed.generatedEvents).toBe(100)
+    expect(failed.generatedEvents).toBe(healthy.generatedEvents)
+    expect(healthy.auditBytes).toBe(0)
+    expect(fixture.acquisition.attempts).toBe(baselineAttempts)
+    expect(fixture.acquisition.attempts).toBe(initialAttempts + 1)
   }),
 )
 

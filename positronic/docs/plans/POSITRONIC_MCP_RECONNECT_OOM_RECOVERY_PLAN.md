@@ -1,6 +1,6 @@
 # Recuperação do agente e reconexão MCP limitada
 
-**Status:** P0 parcialmente executada; P0.1 concluída em 2026-11-15: Deep Research desativado pelo gestor, sem alterar imagem, perfil ou dados. Positronic saudável no Engine host; os outros cinco MCPs permanecem prontos. P0 segue aberta para reconciliação da sessão interrompida no OOM. P1 concluída para o ciclo testado; P2, P4, reconstrução do servidor Deep Research, reintegração e limpeza seletiva de imagens pendentes.
+**Status:** P0 parcialmente executada; P0.1 concluída em 2026-11-15: Deep Research desativado pelo gestor, sem alterar imagem, perfil ou dados. Positronic saudável no Engine host; os outros cinco MCPs permanecem prontos. P0 segue aberta para reconciliação da sessão interrompida no OOM. P1 e P2 concluídas para o ciclo e a fixture limitados; P4, reconstrução do servidor Deep Research, reintegração e limpeza seletiva de imagens pendentes.
 
 ## Objetivo e alcance
 
@@ -293,10 +293,49 @@ leituras finitas; métricas prolongadas de recursos pertencem a P2.
 
 ## P2 — Implementação e limites de recursos
 
-- [ ] Corrigir o ciclo em `packages/opencode/src/mcp/index.ts` e, se necessário, `location-tools.ts`, mantendo isolamento por Location e o contrato de lifecycle/ownership MCP. Evitar disparo ilimitado de fibers; qualquer retry automático deve ser limitado, coalescido e testado. Não mascarar falhas nem ampliar autorizações.
-- [ ] Verificar cleanup de transporte com aquisição rejeitada, inclusive rejeição durante `close`, sem confundir falha de aquisição com cleanup pendente real. Preservar auditoria relevante e não inundá-la com leituras.
-- [ ] Em fixture isolada, manter falha persistente por intervalo definido, medir tentativas, eventos, crescimento do audit, CPU e memória, e comparar com baseline equivalente. Investigar retenção se o crescimento continuar; registrar método, duração, amostras e limites, sem afirmar que ausência de crescimento curto prova ausência de vazamento.
-- [ ] Rodar testes afetados e `bun typecheck` nos respectivos diretórios de pacote. Para fontes incorporadas, usar `positronic/scripts/positronic-fork.py`, regenerar catálogo e atualizar ADR da família aplicável conforme instruções do repositório; executar verificação de catálogo e arquitetura quando pertinentes.
+- [x] Corrigir o ciclo em `packages/opencode/src/mcp/index.ts` e, se necessário, `location-tools.ts`, mantendo isolamento por Location e o contrato de lifecycle/ownership MCP. Evitar disparo ilimitado de fibers; qualquer retry automático deve ser limitado, coalescido e testado. Não mascarar falhas nem ampliar autorizações.
+- [x] Verificar cleanup de transporte com aquisição rejeitada, inclusive rejeição durante `close`, sem confundir falha de aquisição com cleanup pendente real. Preservar auditoria relevante e não inundá-la com leituras.
+- [x] Em fixture isolada, manter falha persistente por intervalo definido, medir tentativas, eventos, crescimento do audit, CPU e memória, e comparar com baseline equivalente. Investigar retenção se o crescimento continuar; registrar método, duração, amostras e limites, sem afirmar que ausência de crescimento curto prova ausência de vazamento.
+- [x] Rodar testes afetados e `bun typecheck` nos respectivos diretórios de pacote. Para fontes incorporadas, usar `positronic/scripts/positronic-fork.py`, regenerar catálogo e atualizar ADR da família aplicável conforme instruções do repositório; executar verificação de catálogo e arquitetura quando pertinentes.
+
+### Registro P2 — ciclo e medição limitada, 2026-11-15
+
+`location-tools.ts` agora mantém, por Location, no máximo um worker de refresh
+para eventos `ToolsChanged`: eventos recebidos durante o refresh marcam trabalho
+pendente, e o worker repete uma única vez sobre o snapshot atual. A falha de
+refresh continua visível em log; nenhuma permissão ou retry automático foi
+adicionado. `ManagedStdioTransport.close()` absorve somente a rejeição da
+aquisição sem handle, mantendo rejeições do `stdio.close()` e do fechamento de
+uma execução adquirida como falhas reais de cleanup. Falhas de aquisição seguem
+no lifecycle audit como `started`/`failed`, incluindo código e etapa.
+
+**Método e resultado.** A fixture usa inventário/manager MCP e transporte stdio
+reais do teste; a aquisição OCI é substituída por sucesso ou falha sintética.
+Cada janela executa 20 ciclos de `status`, `tools` e `snapshot`, publica 100
+eventos `ToolsChanged`, e amostra `process.cpuUsage()` e
+`process.memoryUsage()` antes, pico e depois. Na execução focada: janela falha
+de 1.673 ms, zero aquisições adicionais, 0 bytes novos no `logs/audit.jsonl`,
+CPU do processo Bun de teste 2.050 ms; RSS 631.169.024 / 722.014.208 /
+603.852.800 bytes e heap 309.781.147 / 309.781.147 / 147.818.319 bytes.
+Baseline saudável equivalente: 1.255 ms, mesmos 100 eventos, zero aquisições e
+0 bytes novos no audit; CPU 1.072 ms; RSS 594.907.136 / 611.422.208 /
+501.555.200 bytes e heap 147.818.319 / 173.577.831 / 173.577.831 bytes. A
+tentativa única de reconexão entre janelas foi auditada e divulgou a tool.
+
+São amostras curtas do processo Bun de teste, não da memória do container
+Positronic. A queda do heap após a primeira janela é compatível com GC; picos e
+RSS variam entre janelas. Os dados demonstram contagens e bytes de audit
+estáveis neste workload, mas não excluem retenção de longa duração nem explicam
+sozinhos o OOM operacional.
+
+**Verificações.** Os quatro cenários P2 focados passaram, assim como a execução
+final completa: 15 testes, 0 falhas. Durante a iteração, uma execução falhou
+somente por um limite de duração de relógio removido; outra rodada sob carga
+teve falhas transitórias de conexão das fixtures. `bun typecheck` passou em
+`packages/opencode`. `positronic-fork.py catalog` regenerou o catálogo (27
+patches; 1.414 caminhos alterados; 7.361 fontes gerenciadas) e
+`positronic-fork.py verify` passou, cobrindo replay, ADR/testes, fontes e
+fronteira de dependências.
 
 ## P3 — Revisão, reconstrução e autorização Deep Research
 
