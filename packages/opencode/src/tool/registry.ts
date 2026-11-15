@@ -346,6 +346,7 @@ const layer = Layer.effect(
             tool.vcs_preflight,
             tool.vcs_publish,
             tool.vcs_operation,
+            tool.image_scan,
             tool.image_job,
             tool.image_authorize,
             tool.patch,

@@ -1,335 +1,376 @@
 # Plano — Positronic Docker first e administração ampla do Engine host
 
-| Campo                 | Valor                                                                                                                                             |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status                | D0 executada; D1 parcialmente executada. Prova de tools V2 e leitura suportada da policy do executor seguem bloqueadas pelas interfaces da release, conforme §8. D2–D6 não iniciadas |
-| Data                  | 2026-11-15                                                                                                                                        |
-| Owner e único decisor | Bill Kopp                                                                                                                                         |
-| Decisão               | Acesso administrativo amplo ao Docker do host; funcionalidade tem prioridade sobre restrições que inviabilizam operações autorizadas              |
-| Base                  | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                       |
-| Fase                  | Runtime OCI/F5.0 e gestão MCP/F6.0, sem depender da App Store                                                                                     |
-| Registro técnico      | Este plano para o novo ciclo; evidências históricas permanecem nos planos vinculados                                                              |
+| Campo | Valor |
+| --- | --- |
+| Status | Proposta revisada para execução no checkout; D0 registrado, D1/D2 com deltas parciais. Implantação e resultado operacional não concluídos |
+| Revisão | 2026-11-15, solicitada por Bill após os bloqueios de execução |
+| Owner e único decisor | Bill Kopp |
+| Decisão preservada | Agente administrador confiável do Engine host, com Docker CLI/Buildx/Compose e socket direto |
+| Base | [ADR 0055](../decisions/0055-trusted-host-docker-access.md) |
+| Escopo | Correções de runtime OCI e gestão MCP; não encerra F5.0/F6.0 gerais |
+| Registro técnico | Este arquivo; baseline histórico em §8 e deltas anteriores em §9 |
 
-## 1. Decisão e resultado exigido
+## 1. Objetivo e correção do planejamento
 
-Bill autorizou expressamente em 2026-11-15 o escopo ampliado: o agente deve ter
-acesso amplo ao Docker do host e priorizar funcionalidade sobre segurança nas
-decisões deste domínio. O modelo é de administrador confiável do Engine,
-incluindo os poderes equivalentes a root que um socket rootful permite.
-Essa decisão é reutilizada durante a execução, sem nova aprovação por operação
-Docker ordinária, receita ou pacote. A criação deste plano registra o desenho;
-a implementação e o corte serão executados nas etapas abaixo quando solicitados.
+O objetivo operacional permanece: uma sessão do Positronic instalado consegue
+administrar o Engine correto e adquirir os MCPs configurados, incluindo Deep
+Research, com diagnóstico e recuperação utilizáveis. Esse resultado ainda não
+foi demonstrado na instalação atual.
 
-O resultado é uma sessão real do Positronic que consegue inspecionar, construir,
-executar, depurar, atualizar e remover recursos Docker autorizados pelo usuário,
-incluindo imagens MCP próprias, pelo Engine correto. Um anúncio de capacidade,
-um teste no host pelo Codex ou uma imagem com CLI instalada não concluem a entrega.
+O plano anterior colocou implementação, implantação e provas no ambiente real
+na mesma etapa. Exigiu também interfaces ausentes na release como condição para
+avançar na implementação que deveria corrigir essas ausências. O encerramento
+prematuro de D2 foi falha de execução do agente: havia trabalho independente no
+repositório além da inclusão de `image_scan`.
 
-O agente terá Docker CLI, Buildx e Compose completos, acesso direto ao socket e
-shell funcional para argumentos gerais. Recipes por projeto não serão condição
-para builds ou execução gerais. Tools administrativas complementam esse acesso
-para inventário MCP, recibos e recuperação, sem se tornarem gargalo obrigatório.
+Esta revisão propõe duas trilhas, com conclusões distintas:
 
-O acesso amplo abrange todos os recursos e operações disponibilizados pelo
-Engine configurado, conforme a tarefa do owner: containers, imagens, redes,
-volumes, logs, exec, copy, build/cache, Compose, pull/tag/push e diagnóstico.
-Publicação, remoção de dados e mudanças em stacks alheias continuam exigindo
-intenção correspondente na tarefa; disponibilidade técnica não é ordem para
-executá-las. Não acrescentar confirmações repetidas para o mesmo escopo.
+- **D0–D6: implementação verificável no checkout.** Entregas em arquivos
+  versionados, testes do código efetivo e ferramentas de operação. Cada etapa
+  tem conclusão própria, sem exigir acesso à instalação para comprová-la.
+- **V0–V3: qualificação operacional.** Build OCI real, instalação, sessão
+  instalada e recuperação de Deep Research. Executar quando os acessos e
+  interfaces necessários estiverem disponíveis. Não são pré-requisitos para
+  concluir a implementação; permanecem necessários para declarar o objetivo
+  operacional entregue.
 
-## 2. Relação com os planos existentes
+A solicitação atual autoriza revisar e propor o plano. Não inicia sua nova
+implementação nem autoriza instalação, restart, publicação ou alteração de HOME.
+As decisões e autorizações anteriores continuam válidas em seus escopos; não se
+pede nova aprovação para trabalho já autorizado.
+
+## 2. Capacidade de execução e tratamento de limites
+
+O workspace permite alterações no repositório e em `/tmp`. As execuções
+anteriores comprovaram testes de pacotes, typecheck e fixtures Python locais.
+Não comprovaram acesso utilizável ao socket/systemd para concluir D1, drain V2
+na release ou leitura da policy carregada do executor. São limites observados,
+não prova de impossibilidade permanente. Não repetir consultas ao host apenas
+para revisar este documento.
+
+| Dependência anterior | Tratamento executável proposto | Limite da evidência |
+| --- | --- | --- |
+| Socket Docker e user bus systemd do host | Gerar configuração e testar renderer/launcher em diretórios temporários; reservar efeitos reais para V0/V1 | Fixture não prova conectividade ou serviço instalado |
+| Provider externo, quota e sessão V2 que não drenou | Exercitar runner real com provider de teste determinístico e capturar seu request de tools; sessão nova na qualificação | Teste local não prova execução da release instalada |
+| Endpoint público de wake/resume ausente | Não depender dele nem criar recovery de provider neste plano; preservar a admissão antiga sem reenvio | Sessão diagnóstica histórica continua sem execução observada |
+| Policy indisponível no servidor | Corrigir entrega suportada da autoridade para manutenção; testar interface e revisões em ambiente isolado | Arquivo persistido não comprova estado carregado no serviço atual |
+| Allowlist estática da ponte bloqueando acquire | Selecionar o backend direto já existente no gestor/reconciliador e testar essa seleção | Não é necessário ampliar a ponte de acquire para liberar a rota direta |
+| Scan/build e provenance reais | Testar semântica, transporte e reconciliação localmente; executar scanner/build reais apenas em V2 | IDs e recibos sintéticos de teste nunca viram prova operacional |
+| Skill instalada divergente | Entregar atualização com preview/diff e preservação de customizações em HOME temporário | Não altera a skill da instalação atual |
+| Corte e restart do próprio servidor | Preparar operação host-owned e rollback pelo fluxo existente | Socket Docker não concede acesso ao systemd host |
+
+Uma falha de sandbox/rede em comando necessário deve usar o mecanismo de
+escalonamento suportado, quando disponível, conforme as instruções da sessão.
+Não usar container privilegiado, mount geral do host ou edição de estado privado
+para contornar uma negativa. Se o acesso continuar indisponível, registrar o
+comando, o erro sanitizado e a dependência exata; prosseguir com as entregas D
+que não dependem dele. Não reenviar ações com efeito incerto.
+
+Intervenção externa, quando indispensável, limita-se à operação que requer o
+acesso ausente. Antes de solicitá-la, preparar e testar o procedimento, com
+entradas concretas, preflight, resultado esperado e rollback. Não transferir
+implementação, diagnóstico ou uma lista aberta de tarefas ao owner. Se a
+instalação não tiver caminho suportado utilizável, V1 fica bloqueada com essa
+razão; não inventar um comando de implantação.
+
+## 3. Contratos preservados e escopo reduzido
+
+A [ADR 0055](../decisions/0055-trusted-host-docker-access.md) continua definindo
+acesso amplo ao Engine configurado: shell Docker geral sem recipe por projeto,
+CLI/Buildx/Compose, socket Unix e grupo suplementar adequado. Preservar UID/GID,
+HOME, secrets, pins/CAS, ownership e dados. MCPs comuns não recebem o socket.
+Contexto global do operador não seleciona o Engine do deployment.
+
+O gestor MCP continua autoridade de imagem/configuração e lifecycle. Sua rota
+direta não depende de atualizar a allowlist estática da ponte. A ponte permanece
+para VCS, manutenção tipada, policy e consumidores históricos que precisarem
+dela. Não criar outro executor, segundo owner ou controller concorrente.
+
+Manutenção tipada conserva IDs estáveis e reconciliação: scan de imagem exata
+não é build, recibo de scan-only não habilita `authorizeImage`, e autorização
+local não significa atualização da allowlist estática de acquire. CLI geral
+não fabrica recibo gerenciado. Publicação e remoção material dependem da intenção
+correspondente na tarefa; acesso administrativo não é ordem para executá-las.
+
+O catálogo respeita permissões efetivas por agente/sessão/Location. Corrigir
+exposição não significa remover denies de outros perfis. Descoberta distingue
+suporte, interface oferecida, permissão, configuração/autoridade e saúde não
+verificada. Histórico da sessão não é inventário global do owner.
+
+Ficam fora da trilha D: retomada de provider após crash, novo protocolo de
+wake/resume, inventário administrativo global novo, reconciliação adicional da
+allowlist estática de acquire e ampliação da atualização autônoma. Se a rota
+direta ou o controller existente revelarem um defeito necessário ao objetivo,
+corrigir o delta identificado e testá-lo; não antecipar uma reimplementação.
+
+Reusar os registros e contratos relacionados:
 
 - [Refatoração Docker anterior](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md):
-  conservar P0–P8 como evidência histórica; reaproveitar endpoint, toolchain,
-  ownership, controller e testes válidos. Este ciclo corrige disponibilidade
-  efetiva e regressões, sem reabrir provas equivalentes já válidas.
-- [Recuperação MCP/OOM](./POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md):
-  continua sendo o registro do incidente, sessão interrompida, reconexão e P3.
-  Este plano fornece o caminho operacional que desbloqueia sua reintegração.
+  endpoint, toolchain, ownership e qualificações históricas.
+- [Incidente MCP/OOM](./POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md):
+  reconexão, P3 e investigação do incidente, sem duplicar seu registro.
 - [Workflow Docker/MCP](./POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md):
-  incorporar aqui as tarefas necessárias de empacotamento/distribuição,
-  referenciando a evidência naquele plano, sem duas implementações concorrentes.
-- Atualização autônoma e rollback usam o controller existente; socket Docker
-  não concede acesso direto ao systemd do host. VCS/SSH conservam seus contratos.
+  distribuição da skill incorporada a D4, sem execução concorrente.
+- [Controller existente](./POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md) e
+  [runbook de recuperação](./POSITRONIC_P6_RECOVERY_RUNBOOK.md):
+  caminho de implantação/rollback a preparar em D5 e executar em V1.
 
-## 3. Evidência e correções de diagnóstico
+## 4. Evidência existente e migração das pendências
 
-| Observação | Consequência para o desenho |
-|---|---|
-| ADR 0055 declara acesso direto qualificado; incidente ainda falha em `execution-acquire-failed (acquire)` | Comparar checkout, release instalada e backend escolhido no processo que falha |
-| Host `default` alcançou `omarchy-main`, enquanto `desktop-linux` não continha a candidata | Resolver endpoint por deployment e conferir Engine ID em todos os consumidores |
-| Binário `positronic-server-cli` expõe gestão MCP, mas não `maintenance` | Inventariar versão/identidade de cada executável; entregar CLI compatível na release |
-| Sessão anuncia submit/scan, mas não oferece interface invocável | Separar operação backend, tool exposta, permissão e saúde observada na descoberta |
-| Checkout inicializa `image_scan` em `tool/registry.ts`, mas a omite da lista builtin; registro V2 a inclui | Corrigir paridade dos runners e testar o catálogo efetivamente enviado ao modelo |
-| `image_build` foi retirada deliberadamente no plano anterior | Não reintroduzir por reflexo; build geral usa shell e pipeline gerenciado precisa de entrada realmente acessível |
-| `MaintenanceJobs.authorizeImage` rejeita scan-only e termina em `managed.authorizeLocalImage` | `image_scan` não produz autorização de build; `image_authorize` não prova atualização da allowlist estática do executor |
+Reusar o baseline de §8, sem tratá-lo como snapshot atual. D0 produziu o mapa de
+regressões, mas não concluiu as duas provas operacionais antigas. Elas não serão
+marcadas como realizadas nesta revisão.
 
-A recomendação anterior de que gerar um recibo e chamar `image_authorize`
-resolveria necessariamente a aquisição não está demonstrada pelo contrato.
-Antes de pedir novo build/scan, rastrear `allows`, associação `recipe.serverId`,
-perfil aprovado, backend direto/ponte e versão carregada. Um rebuild pode gerar
-outra identidade OCI; não prometer recibo de build para um digest pré-existente.
+| Item do plano anterior | Destino na revisão |
+| --- | --- |
+| D0: catálogo V2 entregue ao provider instalado | D2 testa o request no runner local; V2 observa a release, com sessão nova e prazo limitado |
+| D0: policy loaded/persisted do processo atual | D2 implementa/testa autoridade e leitura de manutenção; V2 verifica revisões reais. Projeção estática de acquire deixa de bloquear a rota direta |
+| D1: endpoint, gerador, launcher e units | D1 implementa e verifica configuração; V1 aplica e observa o serviço |
+| D1: rede, build, staging e Compose na sessão | Harness em D5; execução real em V2 |
+| D2: paridade, CLI, descoberta e pedidos | D2 implementa/testa; V2 qualifica scan/build reais |
+| D3: aquisição, recovery e contenção de retries | D3 testa seleção/lifecycle; V2/V3 observam a instalação |
+| D4: template e upgrade da skill instalada | D4 entrega atualização testada; V1/V2 aplicam e conferem conteúdo |
+| D5: build, corte e rollback reais | D5 prepara ferramentas; V0/V1 executam |
+| D6: fechamento Deep Research | V3; D6 passa a fechar somente a entrega da implementação |
 
-Os IDs e revisões no plano do incidente são históricos. D0 deve relê-los.
-Também reconciliar seu smoke: houve chamada anterior com resposta perdida por
-fechamento do stdin e nova chamada posterior; não registrar ambas como uma
-única execução comprovada nem repetir pesquisa para corrigir documentação.
+**Estado reaproveitável:** D1 tem correções commitadas no launcher e instalador
+de placement (`84145d6db1`) e fixtures aprovadas, mas o caminho geral de upgrade
+continua por concluir. D2 tem alteração local não commitada de `image_scan`, teste
+e catálogo regenerado; é um delta parcial. Resultados anteriores constam em §9.
+Não repetir suites de artefatos inalterados sem motivo.
 
-## 4. Contrato operacional alvo
+## 5. Trilha D — entregas executáveis no checkout
 
-### 4.1 Engine único e Docker completo
+Estados usados: `[x]` comprovado no escopo indicado; `[~]` delta parcial;
+`[ ]` pendente. Uma etapa só termina com todos os seus itens e checks aplicáveis
+concluídos. Falha de teste local exige correção ou registro explícito de bloqueio;
+não pode ser reclassificada como dependência operacional para encerrar a etapa.
 
-Uma configuração de deployment resolve socket, Engine ID, contexto/builder e
-área compartilhada. Shell, gestor MCP, reconciliador, launcher, bootcheck e
-helpers usam esse alvo. O contexto global do operador pode continuar em
-`desktop-linux`; isso não muda o alvo do Positronic. Conflito explícito tem
-diagnóstico acionável, sem fallback silencioso para outro daemon.
+### D0 — Consolidar o diagnóstico existente
 
-CLI/Buildx/Compose são entregues na imagem com versões/procedência fixadas.
-O UID/GID do operador e o grupo do socket são preservados. O socket dá acesso
-administrativo real: não haverá proxy enumerando comandos, recipe obrigatória
-para Docker geral ou nova aprovação por argv. MCP comum não recebe o socket
-automaticamente. Execução não-root e rootfs read-only podem permanecer desde que
-tmp, caches, configuração CLI, credenciais e plugins funcionem normalmente.
+- [x] Preservar o baseline, a recusa concreta `policy-denied`, as divergências
+  e os limites de observação em §8.
+- [x] Mapear as pendências antigas para entregas D ou verificações V em §4.
 
-### 4.2 Sessão e superfícies administrativas utilizáveis
+**Conclusão proposta:** diagnóstico suficiente para implementar. Não declara
+catálogo V2 live, leitura da policy carregada ou recovery realizados.
 
-O shell deve estar disponível no agente administrativo padrão e seu ambiente
-deve permitir Docker geral dentro do escopo pedido. Rastrear regras globais,
-por projeto/agente, filtros de modelo, code mode e runners legado/V2: uma regra
-restritiva herdada não pode anular silenciosamente o perfil administrativo.
-Perfis deliberadamente restritos devem indicar o motivo e caminho de ajuste.
+### D1 — Configuração única e operação do deployment
 
-`runtime_capabilities` distingue: backend suporta, interface disponível nesta
-sessão, permissão efetiva, configuração presente e última saúde observada.
-Fornece operação invocável/CLI real ou motivo de indisponibilidade. Não chamar
-operação de disponível ao agente só porque o executor a anuncia; probes caros
-ficam sob demanda e informações não verificadas são marcadas como tal.
+**Entradas:** D0 e correções parciais em §9. Não depende de Docker/systemd live.
 
-Entregar as tools úteis `image_scan`, `image_job`, `image_authorize` e gestão
-MCP nos caminhos utilizados. Submissão gerenciada pode usar CLI sobre o mesmo
-backend, sem recriar `image_build` apenas para compensar CLI ausente. Histórico
-mantém request IDs, sessão, escopo, status terminal e reconciliação após falha.
+- [~] Completar a resolução única de endpoint nos caminhos versionados de
+  renderização, instalação/upgrade, launcher e unit. Localizar o gerador
+  autoritativo; o instalador de placement já aplicado não é upgrade geral.
+- [ ] Preservar placement/TLS, HOME, overrides, ponte remanescente e backup;
+  explicitar socket/grupo/backend direto do servidor e reconciliador, com
+  staging absoluto compartilhado e caches graváveis. TUI cliente não precisa
+  receber socket nem autoridade do servidor.
+- [ ] Testar geração/validação e argv de start/stop/attach/version com contexto
+  externo conflitante, configuração inválida e divergência do Engine ID esperado.
+  Testar o caminho de upgrade de
+  uma fixture com placement existente e sem socket/backend, como no D0.
 
-### 4.3 Gestor MCP e aquisição direta
+**Arquivos de partida:** `positronic/scripts/positronic-docker-access.py`,
+`positronic-docker-launch.py`, `positronic-docker-placement-install.py` e seus
+consumidores. Reusar `positronic/tests/docker-access-config-test.py` e
+`docker-launch-engine-test.py`; estender testes onde a regressão não está coberta.
 
-O gestor MCP é autoridade de instalação, imagem/configuração, scope e tools.
-Seu fluxo suportado de autorização local + pin + configuração deve ser suficiente
-para adquirir a imagem pelo backend Docker direto qualificado. Uma allowlist
-estática legada não deve impor uma segunda aprovação opaca para essa rota.
-Usar a infraestrutura direta já implementada; corrigir seleção/provisionamento
-antes de criar mais um executor ou protocolo.
+**Conclusão:** fixtures demonstram configuração coerente, preservação e escolha
+do endpoint em todos os caminhos alterados. Instalação atual permanece sem prova.
 
-Manutenção tipada pode continuar para evidência e contratos próprios. Se um
-consumidor ainda usa a ponte, ela precisa de reconciliação suportada, explícita,
-atômica e testada de autorização efetiva. Não manter dois donos da mesma execução.
-Não retirar a unit compartilhada enquanto servir VCS, policy ou jobs históricos.
+### D2 — Tools, CLI, descoberta e autoridade utilizáveis
 
-Preservar pins, revisões/CAS, backup e ownership como mecanismos de consistência.
-Esses controles não devem exigir cerimônia adicional para um pedido autorizado.
-Não editar registry/owner/policy privada à mão como forma de operação normal.
+**Entradas:** D0; integração final com D1. Não depende da sessão diagnóstica antiga.
 
-### 4.4 Projetos, fixtures e rede
+- [~] Completar paridade administrativa legado/V2: `bash`, `image_scan`,
+  `image_job`, `image_authorize`, runtime/policy e deployment conforme o
+  contrato existente. Exercitar filtros de modelo, code mode quando aplicável,
+  permissões e Location. Documentar diferenças deliberadas; não recriar
+  `image_build`/`image_remove`.
+- [ ] Testar o request efetivamente entregue ao provider no runner local,
+  usando implementação real do runner e provider determinístico no limite de
+  teste. Conferir tools e exclusões por perfil; teste de array builtin sozinho
+  não basta. Não usar provider pago.
+- [ ] Reusar a CLI `mcp maintenance` existente. Entregar caminho host versionado
+  que use a release Docker correspondente, sem cair no binário nativo antigo.
+  Testar help e dispatch de submit/scan/status/cancel/authorize, flags obrigatórias,
+  falhas e consulta anterior. Não inventar identidade de sessão para contornar
+  o contrato; origem e IDs devem vir de contexto suportado.
+- [ ] Corrigir descoberta para anunciar somente interfaces realmente
+  materializadas no runner/CLI correspondente. Separar permissão, autoridade,
+  configuração e saúde desconhecida; rotular recuperação como limitada à sessão,
+  sem prometer listagem global de jobs.
+- [ ] Integrar a entrega da autoridade de manutenção pelo launcher suportado,
+  sem compartilhar chave privada em mounts do agente. Testar ausência de
+  autoridade e leitura de revisões loaded/persisted pela interface em fixture
+  isolada. Não exigir projeção da allowlist estática para adquirir pelo direto.
+- [ ] Testar IDs estáveis, resposta perdida, consulta sem reenvio do efeito,
+  scan-only inelegível para autorização e separação entre build e scan exato.
+  Recibos de fixture permanecem exclusivamente nos testes.
 
-Paths destinados a bind mounts devem existir no host e no agente no mesmo path;
-fornecer staging compartilhado para fixtures, sem depender do `/tmp` privado.
-Qualificar fontes fora do projeto ativo por entrada suportada e path resolvido.
-Preservar dados e UID/GID; não migrar HOME implicitamente.
+**Arquivos de partida:** `packages/opencode/src/tool/registry.ts`,
+`src/positronic/runtime/{tools-v2,access,contracts,policy-authority}.ts`,
+`src/cli/cmd/positronic-mcp-docker.ts`, relativos a `packages/opencode`;
+`packages/positronic-mcp-docker/src/{runtime-policy,maintenance,executor}.ts`;
+launcher de policy em `positronic/scripts/positronic-policy-authority-launch.py`.
 
-Documentar e testar localhost do agente, host e MCP; fornecer resolução do host
-e redes necessárias ao harness. Qualificar DNS/HTTPS, registries, build com rede
-e cache vazio. `network=none` não deve ser imposto por default a Docker geral
-que precisa baixar dependências; recipes offline continuam uma escolha explícita.
-Scanners e dependências de harness precisam de instalação declarada e caminho
-operacional reproduzível, sem pressupor módulos Python do host no container.
+**Conclusão:** runner, descoberta e CLI concordam nos testes; manutenção tem
+semântica e autoridade verificadas localmente. Não declara scan real nem
+catálogo da release instalada comprovados.
 
-## 5. Etapas de execução
+### D3 — Aquisição direta e recuperação consistente
 
-### D0 — Baseline real e localização das regressões
+**Entradas:** D1/D2 para configuração integrada; testes de lifecycle podem começar
+antes. Não depende da policy carregada no executor antigo.
 
-- [x] Registrar imagem/commit/tree da release instalada, checkout, CLI host/OCI,
-  executor, units, endpoint/Engine ID, builder, UID/GIDs e mounts relevantes.
-- [x] Consultar health, sessões ativas, registry/revisões, runtime, audit e jobs
-  pendentes pelos caminhos suportados; não retomar provider após crash.
-- [x] Na própria sessão Positronic executar `docker version`, `info`,
-  `buildx version`, `compose version` e inspeção da candidata por ID completo.
-- [ ] Comparar tools realmente oferecidas nos runners, shell/permissões e
-  conteúdo da skill instalada com fonte/asset. Registrar motivos dos filtros.
-  **Parcial:** catálogo legado, chamadas reais, permissões legado/V2 e skill
-  conferidos; source/asset e skill instalada comparados por hash e diff.
-  Prompt V2 foi repetido com o mesmo ID e `resume=true`, mas permaneceu sem
-  drain; a release não publica rota de resume independente. O catálogo recebido
-  pelo provider segue sem observação, conforme §8.3.
-- [ ] Rastrear uma aquisição falha até a decisão do backend e razão concreta
-  do executor. Ler policy carregada/persistida por interface; não inferir
-  autorização pelo digest encontrado em arquivo que pode estar obsoleto.
-  **Parcial:** backend e resposta concreta `policy-denied` comprovados;
-  `runtime_policy_get` retorna `policy-unavailable`; não há projeção suportada
-  da policy carregada do executor. Nenhuma nova aquisição foi feita, conforme
-  §8.4.
-- [x] Mapear consumidores da ponte e jobs ambíguos antes de qualquer corte.
+- [ ] Testar seleção direta no gestor e reconciliador com a mesma configuração
+  de Engine; preservar ponte de manutenção/VCS/policy sem fallback silencioso
+  para outro Engine ou para acquire legado.
+- [ ] Exercitar o fluxo suportado de autorização local, pin/configuração, CAS,
+  discovery e aquisição com identidade consistente. Cobrir imagem ausente,
+  revisão obsoleta, perfil alterado e cancelamento.
+- [ ] Testar ownership e recovery em namespace OCI: dono vivo, morto e ambíguo,
+  sem usar `/proc` do container para declarar morto um PID host. Preservar
+  recursos alheios e evitar dois donos da mesma execução.
+- [ ] Reusar/corrigir testes de coalescência, cleanup e retry limitado já
+  existentes. Consulta de status não pode provocar tempestade de aquisições.
 
-**Saída:** mapa de divergências com causa, arquivo/artefato afetado e correção
-mínima; separar infraestrutura, exposição de tools e contrato de autorização.
+**Base de testes:** `packages/positronic-mcp-docker/test/{execution,managed,executor}.test.ts`
+e `packages/opencode/test/mcp/location-tools-managed.test.ts`, mais os testes
+MCP afetados pelas correções do incidente. Usar processos e transportes locais
+reais onde possível; substituir apenas a fronteira indisponível do daemon.
 
-### D1 — Endpoint persistente e toolchain funcional
+**Conclusão:** seleção e invariantes de lifecycle demonstradas pelos testes.
+Containers reais, handshake e contenção de retries da release pertencem a V2/V3.
 
-- [~] Corrigir geradores, install/upgrade, launcher e units para usar configuração
-  única do Engine; integrar com P4 do plano do incidente, sem patch manual isolado.
-  O launcher e o instalador de placement agora fixam `DOCKER_HOST` do Compose nas
-  chamadas Docker, inclusive `--version` e nas linhas Docker da unit gerada.
-  **Pendente:** a unit live ainda usa `docker info` e `docker compose` sem endpoint;
-  localizar/integrar o gerador autoritativo do deployment e promover pelo caminho
-  de upgrade versionado.
-- [~] Qualificar socket/grupo, builder/plugins, caches e paths compartilhados.
-  Socket `/var/run/docker.sock`, GID 966 e builder `default` no Engine `omarchy-main`
-  foram observados; o contexto e builder `desktop-linux` são distintos. Não se
-  aplicou alteração no daemon alternativo. Plugins e o caminho de cache/staging
-  ainda precisam de prova na sessão/container.
-- [~] Verificar start/stop/attach/`--version`, HTTPS/CA/porta e contexto externo
-  conflitante; o outro Engine deve permanecer intacto. Fixture verifica que
-  `--version` força o Engine configurado mesmo com `DOCKER_CONTEXT=desktop-linux`;
-  TLS/CA/4196 e status do serviço foram evidenciados no D0. Start/stop/attach reais
-  permanecem pendentes até a unit ser corrigida pelo deployment e testada.
-- [ ] Provar build com acesso à rede, bind mount do staging e Compose pela sessão.
+### D4 — Instruções e atualização da skill
 
-**Registro parcial D1 — 2026-11-15.** A unit instalada em
-`~/.config/systemd/user/positronic-docker.service` chama `docker info` e
-`docker compose up/down` sem `--host`; o contexto global permanece
-`desktop-linux`, enquanto o deployment configura `unix:///var/run/docker.sock`.
-Isto reproduz a divergência de Engine prevista em P4. A correção do launcher
-versionado fixa o endpoint do serviço para `positronic --version`; o instalador
-de placement aplica o endpoint único às chamadas de validação Compose e às linhas
-Docker da unit e falha se não encontra os três comandos esperados. A fixture
-`positronic/tests/docker-launch-engine-test.py` passou com contexto externo
-conflitante; `positronic/tests/docker-access-config-test.py` também passou.
+**Entradas:** contratos finais D1–D3. Não altera o HOME do operador.
 
-O Engine configurado respondeu Docker 29.9.2, Engine ID
-`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, storage `overlayfs`; builder `default`
-estava ativo. `desktop-linux` aparece como Engine/builder separado. O sandbox não
-consegue abrir o socket para consulta de containers nem conectar ao user bus
-systemd, portanto não foi possível promover unit ou verificar start/stop/attach
-no serviço live. Não houve build, criação de recursos, mudança de contexto global,
-restart ou alteração do Engine `desktop-linux`. A prova de rede, staging e Compose
-pela sessão Positronic permanece em aberto; host CLI não substitui essa evidência.
+- [ ] Corrigir `positronic/share/templates/global-skills/mcp-docker-workflow/SKILL.md`,
+  inclusive o parágrafo contraditório sobre recipes; orientar shell direto,
+  manutenção opcional, seleção de Engine e reconciliação.
+- [ ] Entregar preview/diff e aplicação suportada para a skill instalada,
+  com backup e detecção de mudanças desde o preview. Preservar customizações:
+  conflito gera diagnóstico/diff, sem sobrescrita silenciosa.
+- [ ] Testar em HOME temporário seed novo, conteúdo antigo conhecido, conteúdo
+  customizado e reaplicação. Reusar o mecanismo de gestão/seed existente.
+- [ ] Atualizar documentação de capability e ADR da família afetada quando
+  o contrato mudar; distinguir fonte, asset empacotado e cópia instalada.
 
-**Saída:** Docker geral funcional sem recipes por projeto.
+**Conclusão:** instrução e atualização reproduzíveis em fixtures, sem afirmar
+que a skill do serviço foi atualizada.
 
-### D2 — Ferramentas e administração acessíveis
+### D5 — Preparar qualificação e operação reproduzíveis
 
-- [ ] Corrigir paridade legado/V2, filtros de tools e perfil administrativo;
-  preservar identidade da sessão e permissões de outros domínios.
-- [ ] Entregar CLI de manutenção compatível na imagem e caminho host suportado,
-  com help, submit/scan/status/cancel/authorize e consulta de pedidos anteriores.
-- [ ] Provar scan da imagem exata sem rebuild e submissão gerenciada separada,
-  com provenance real; scan-only não se apresenta como build autorizável.
-- [ ] Atualizar descoberta para refletir interface efetivamente oferecida e
-  distinguir recuperação limitada à sessão de inventário administrativo do owner.
-- [ ] Manter IDs estáveis, reconciliar resposta perdida e não reenviar efeitos
-  incertos; não fabricar sessões/recibos para satisfazer schemas.
+**Entradas:** D1–D4. A entrega desta etapa não requer build OCI real.
 
-**Saída:** agente executa o fluxo anunciado sem intervenção externa do Codex.
+- [ ] Entregar harness versionado com preflight somente de leitura, modos
+  explícitos para fixture/instalação e entradas de deployment/Engine/release.
+  Inventariar scripts existentes e estender os necessários; documentar no plano
+  os comandos exatos finais e dependências, sem placeholders de credenciais.
+- [ ] Incluir provas de rede/build/staging/Compose e aquisição que precisam
+  do daemon. Recursos de teste têm nomes/labels exclusivos; cleanup só atinge
+  recursos comprovadamente pertencentes à execução. Nada de prune global.
+- [ ] Para a prova de sessão, usar API suportada e sessão nova identificada,
+  capturar request/call IDs sem secrets, observar com prazo/tentativas limitados
+  e encerrar com diagnóstico se não drenar. Não criar wake/retry de provider.
+- [ ] Preparar sequência de build OCI pelo script existente e preflight/corte/
+  rollback pelo controller host existente. Validar entradas, configuração e
+  geração em diretórios temporários; não apresentar isso como corte real.
+- [ ] Produzir resultados separados: aprovado, falhou ou bloqueado por
+  dependência identificada. Bloqueio/skip nunca contam como sucesso; reportar
+  saída não zero para qualificação incompleta. Testar timeout, indisponibilidade,
+  preservação de IDs e ausência de repetição de efeitos incertos.
 
-### D3 — Aquisição MCP e eliminação da dupla autorização opaca
+**Reuso:** `positronic/scripts/positronic-docker-build.py`, renderer/launcher,
+controller e runbook P6 existentes; `positronic/tests/docker-access-fixture.py`,
+`docker-deployment-fixture.py`, `docker-build-manifest-test.py` e smokes pertinentes.
+Revisar pré-requisitos antes de executar: parte dessas fixtures usa Docker real.
+Scripts/flags novos são entregas planejadas, não interfaces já disponíveis.
 
-- [ ] Usar backend direto existente para gestor/reconciliador no Engine alvo;
-  documentar seleção e compatibilidade com a ponte restante.
-- [ ] Provar autorização local + pin + reaplicação de configuração + discovery
-  + aquisição na mesma identidade, sem precisar de build gerenciado redundante.
-- [ ] Se a ponte permanecer nesse caminho, implementar reconciliação suportada
-  do comando efetivo e provar carregamento; não presumir efeito de `image_authorize`.
-- [ ] Cobrir revisão obsoleta, imagem ausente, mudança de perfil, processo dono
-  vivo/morto/ambíguo, cancelamento e isolamento de Location/namespace OCI.
-- [ ] Usar as correções P1/P2 de reconexão para manter tentativas/audit limitados
-  durante falha e recovery; ausência de tempestade exige prova na release instalada.
+**Conclusão:** procedimentos e harnesses testados, com comandos concretos para
+V0–V3. Build, scan, restart e rollback reais ainda exigem execução registrada.
 
-**Saída:** MCP próprio inicia e recupera com um único owner e diagnóstico claro.
+### D6 — Fechar a entrega de implementação
 
-### D4 — Instruções, distribuição e prevenção de regressões
+- [ ] Executar os checks afetados de §6 e resolver falhas introduzidas.
+- [ ] Conferir D1–D5 contra suas entregas e registrar arquivos, resultados e
+  limites neste plano. Não marcar item de implementação ausente como concluído.
+- [ ] Atualizar o plano do incidente por link, preservando P3 operacional,
+  investigação de OOM e demais pendências sem encerrá-las por testes locais.
+- [ ] Entregar o estado de V0–V3 e, se bloqueado, a operação concreta preparada
+  que requer acesso externo. Commit/push somente conforme solicitação vigente.
 
-- [ ] Atualizar template/asset/seed de `mcp-docker-workflow` e instruções do
-  agente para priorizar shell Docker direto; explicar manutenção opcional.
-- [ ] Oferecer upgrade suportado da skill instalada, com diff e preservação de
-  customizações; não confundir arquivo fonte atualizado com conteúdo carregado.
-- [ ] Remover afirmações obsoletas que escondem shell/socket ou tratam toda
-  operação como recipe; atualizar docs de runtime e ADRs conforme contrato final.
-- [ ] Adicionar checks de contrato para catalogação real de tools, help da CLI,
-  configuração de Engine e impossibilidade de anunciar interfaces inexistentes.
+**Conclusão:** implementação entregue e verificada no checkout. O objetivo
+operacional só será entregue quando V0–V3 tiverem as provas aplicáveis.
 
-**Saída:** sessão nova e retomada recebem orientação compatível com sua release.
+## 6. Verificação proporcional e ordem de execução
 
-### D5 — Qualificação e implantação rastreável
+Ordem proposta: D1 → D2 → D3 → D4 → D5 → D6. Não esperar acesso ao host para
+implementar. Não reconstruir imagem nem repetir auditoria global a cada etapa.
 
-- [ ] Rodar testes afetados nos diretórios de pacote e `bun typecheck` onde
-  houve código. Para fonte incorporada, usar `positronic-fork.py`, catálogo,
-  ADR da família e verify/arquitetura; gerar client se mudar HttpApi público.
-- [ ] Construir release OCI pelo script versionado com Bun fixado, output
-  exclusivo e build record; conferir commit/tree/dirty state e identidade.
-- [ ] Antes do corte reler sessões/jobs, preservar configuração, baseline,
-  imagens e backup; aplicar pelo fluxo de deployment/controller existente.
-- [ ] Reiniciar somente componentes afetados, mantendo rollback independente.
-  Validar release executada, tools no provider e CLI, não só HEAD do checkout.
-- [ ] Rodar matriz abaixo em recursos exclusivos descartáveis; não testar
-  remoção global nem alterar stacks alheias para provar acesso administrativo.
+| Delta | Checks locais, nos diretórios indicados |
+| --- | --- |
+| Renderer/launcher/upgrade D1 | Fixtures Python de configuração/Engine e novo caso de upgrade; validar preservação e argv, sem daemon real |
+| Tools/CLI/descoberta D2 | Em `packages/opencode`: testes afetados de registry, `runtime-tools*`, CLI, policy/authority e integração do request do runner; `bun typecheck` |
+| Runner/Core alterado | Em `packages/core`: testes afetados de runner/tool registry e `bun typecheck`; não alterar o Core apenas para criar uma suíte paralela |
+| Manutenção/policy/lifecycle D2/D3 | Em `packages/positronic-mcp-docker`: testes afetados de maintenance/runtime-policy/executor/execution/managed e `bun typecheck` |
+| Skill/seed D4 | Fixtures de atualização em HOME temporário; `positronic/tests/seed_test.py` se o seed mudar |
+| Harness/manifesto D5 | Testar preflight, erros/timeout e manifesto sem Docker; cenários com daemon pertencem à trilha V |
+| Fontes incorporadas | Fluxo `positronic-fork.py`, catálogo, ADR da família e verify/check de arquitetura conforme instruções do repositório |
+| HttpApi/Protocol públicos | Gerar client em `packages/client` somente se o contrato público mudar |
+| Apenas documentação | `git diff --check` e links locais afetados |
 
-### D6 — Fechar o caso Deep Research e o novo ciclo
+Para Bun, testes e `bun typecheck` sempre partem do pacote correspondente. Usar
+as versões fixadas pelo caminho de build relevante: OCI segue seu Dockerfile/
+script, não a versão do build nativo. Não atualizar pins por conveniência.
+Reusar os resultados de §9 para artefatos/inputs inalterados; mudanças invalidam
+somente as verificações afetadas. Fixtures podem usar IDs de teste explícitos;
+esses IDs nunca entram no registro como identidades operacionais.
 
-- [ ] Reler candidata, baseline, configuração e estado de P3; reusar conformance
-  válida da mesma imagem sem novo build/scan ou chamada paga por mera aceitação.
-- [ ] Reconciliar aquisição pelo backend qualificado e confirmar CID/Engine,
-  imagem, owner, cinco tools e `runtime=ready` no servidor, além de discovery.
-- [ ] Bootcheck precisa concluir com os seis MCPs ativados prontos, sem ignorar
-  falha ou reduzir o conjunto esperado. Health geral sozinho não fecha esse item.
-- [ ] Se execução funcional pelo caminho real ainda faltar, fazer uma quick
-  search autorizada com sessão/call ID, aguardando resposta antes de fechar stdin;
-  registrar envelope real uma vez. Resultado ambíguo é reconciliado antes de retry.
-- [ ] Observar tentativas/audit/recursos após recovery e um restart controlado;
-  provar continuidade/rollback e preservar stack Percival independente.
-- [ ] Atualizar o plano do incidente com links e resultados; este ciclo não
-  encerra automaticamente P0, investigação de OOM, DR-BATCH-01 ou F5/F6 gerais.
+## 7. Trilha V — qualificação operacional condicionada ao ambiente
 
-## 6. Matriz mínima de aceite na sessão Positronic
+Esta trilha conserva a prova real exigida pela ADR. Não está executada pela
+revisão documental e não se presume disponível. D5 deve fornecer os comandos
+concretos antes de sua execução. Uma dependência ausente bloqueia apenas o
+item V dependente, com efeito e próximo passo registrados.
 
-| Caso | Resultado exigido |
-|---|---|
-| Engine e ferramentas | CLI/Buildx/Compose respondem e Engine ID coincide com deployment |
-| Contexto global diferente | Operações do agente permanecem no Engine configurado |
-| Docker geral | Inspecionar/logs/exec/copy, criar/parar/remover container de fixture |
-| Build e imagens | Build com rede/cache vazio, inspect por ID, tag/save/load/pull de fixture |
-| Compose e recursos | Up/down de projeto exclusivo, rede e volume com dados preservados no restart |
-| Mount e harness | Staging resolvido pelo daemon, UID correto e conexão de rede comprovada |
-| Catálogo legado/V2 | Tools invocáveis coincidem com descoberta e perfil da sessão |
-| Manutenção tipada | Submit separado de scan exato, status/cancel/recuperação e semântica de authorize comprovados |
-| Promoção MCP | Imagem local qualificada adquire pelo gestor com CAS e owner corretos |
-| Falha persistente | Retry/eventos/audit limitados; sem readquirir em cada leitura |
-| Crash/restart | Preserva dono vivo/ambíguo, reconcilia morto e não reexecuta efeito incerto |
-| Release/deployment | Processo instalado corresponde à candidata e rollback funciona |
-| Deep Research | Seis MCPs ready, bootcheck completo e chamada real rastreável quando necessária |
+| Etapa | Pré-requisitos | Execução e critério de conclusão |
+| --- | --- | --- |
+| V0 — Build OCI | Implementação verificada, fontes commitadas para candidata de aceite, Engine/buildx e rede acessíveis | Build pelo script versionado em output exclusivo; conferir manifesto, commit/tree, imagem imutável e build record. Build dirty é só desenvolvimento |
+| V1 — Instalar candidata | V0; deployment/controller suportado e acesso necessário; sessões/jobs reconciliados | Preflight, backup e corte pelo fluxo existente; preservar HOME/configuração/ponte; conferir release, Engine, serviço e rollback independente. Aplicar upgrade da skill com preview e preservação |
+| V2 — Provar fluxo na sessão | V1; API/provider e dependências do harness disponíveis | Sessão nova: Engine/CLI/plugins, staging, rede/build/Compose e tools efetivas; CLI e descoberta coerentes; scan real da imagem exata separado de build gerenciado, com IDs/provenance e reconciliação reais |
+| V3 — Fechar Deep Research | V2; candidata/configuração relidas pelo gestor | Adquirir pelo direto com imagem/CID/Engine/owner corretos, cinco tools e seis MCPs ready; bootcheck completo; observar retries/audit e restart controlado; registrar resultado no plano do incidente |
 
-Push/publicação e remoção material são provados em fixture/local ou reutilizando
-evidência válida; publicar artefatos reais exige pedido correspondente. Sem
-duplicar uma suíte inteira quando o delta só afeta uma superfície.
+Na V2, a prova local de tools em D2 não dispensa observar o catálogo da release
+executada. Se o provider não executar, registrar a lacuna sem insistência ou
+substituir por fonte/fixture. Não reenviar a admissão histórica de §8.3.
 
-## 7. Critérios de fechamento e registro de execução
+Na V3, reusar conformance válida da mesma imagem e não repetir build/scan ou
+chamada paga só por aceitação. Se faltar chamada funcional, usar uma única quick
+search autorizada, aguardar resposta antes de fechar stdin e reconciliar
+resultado incerto antes de retry. Preservar a stack Percival independente.
 
-Concluir quando o agente executar a matriz aplicável em sua sessão real, após
-instalação e restart, e o caso Deep Research passar pelo gestor/executor efetivo.
-Nenhuma operação Docker ordinária pode ficar bloqueada só por recipe ausente,
-allowlist legada ou tool anunciada e inacessível no perfil administrativo.
+A matriz real fica limitada ao delta: contexto externo não muda o Engine;
+container/Compose exclusivos demonstram inspect/logs/exec/copy e lifecycle;
+staging/rede demonstram os paths do daemon; maintenance separa scan/build;
+aquisição demonstra CAS/owner; falha persistente demonstra tentativas limitadas.
+Não testar todas as operações da API Docker para provar presença do socket.
+Push real e destruição de dados não são testes de aceitação genéricos.
 
-Registrar por etapa: commit/tree, artefatos/imagens, versão do processo, Engine,
-interface e sessão utilizadas, request IDs quando existirem, comandos sem
-secrets, resultado, limites e rollback. Evitar logs brutos com conteúdo privado.
-O acesso administrativo e seu risco permanecem aceitos; os checks servem para
-demonstrar funcionalidade, consistência e preservação dos dados do owner.
-
-| Data | Etapa | Resultado |
-|---|---|---|
-| 2026-11-15 | Planejamento | Bill confirmou escopo ampliado e prioridade funcional; plano e adendo da ADR 0055 criados, sem implantação |
-| 2026-11-15 | D0 | Baseline live, sessão diagnóstica, recusa concreta e mapa de correções em §8; duas verificações parciais preservadas, sem corte |
-| 2026-11-15 | D1 | Correções versionadas para fixar Engine no launcher/instalador e fixtures aprovadas; instalação live e prova via sessão permanecem abertas conforme §5, D1 |
+**Fechamentos distintos:** D6 permite declarar “implementado e testado no
+checkout”. Somente V0–V3 aprovadas permitem declarar “implantado e qualificado
+na instalação”. Se a trilha V ficar bloqueada, o objetivo operacional permanece
+aberto, mesmo com a implementação concluída. Não encerrar automaticamente F5/F6,
+OOM, P0 ou DR-BATCH-01.
 
 ## 8. Registro D0 — baseline real de 2026-11-15
+
+Registro histórico preservado. As recomendações e referências D0–D6 abaixo
+correspondem à versão anterior do plano; §4–§7 definem seu destino nesta proposta,
+inclusive a retirada de wake/resume como dependência de D2.
 
 Bill solicitou executar D0 e fazer commit das alterações. Essa instrução
 autoriza o diagnóstico deste registro, incluindo as consultas na sessão real;
@@ -655,3 +696,48 @@ V2 e leitura de policy loaded/persisted pela interface. O mapa de causas está
 entregue; essas ausências devem orientar D2/D3, sem apresentá-las como provas
 concluídas. Não houve mudança de deployment a reverter; as imagens, os dados,
 as configurações e as opções de rollback existentes foram preservados.
+
+## 9. Registro dos deltas D1/D2 anteriores à revisão
+
+Os registros abaixo conservam resultados e limitações anteriores. As referências
+às etapas e pendências descrevem o plano então executado; o escopo ativo de cada
+etapa passa a ser o de §5, com provas operacionais em §7. Os resultados não foram
+reexecutados na revisão documental.
+
+**Registro parcial D1 — 2026-11-15.** A unit instalada em
+`~/.config/systemd/user/positronic-docker.service` chama `docker info` e
+`docker compose up/down` sem `--host`; o contexto global permanece
+`desktop-linux`, enquanto o deployment configura `unix:///var/run/docker.sock`.
+Isto reproduz a divergência de Engine prevista em P4. A correção do launcher
+versionado fixa o endpoint do serviço para `positronic --version`; o instalador
+de placement aplica o endpoint único às chamadas de validação Compose e às linhas
+Docker da unit e falha se não encontra os três comandos esperados. A fixture
+`positronic/tests/docker-launch-engine-test.py` passou com contexto externo
+conflitante; `positronic/tests/docker-access-config-test.py` também passou.
+
+O Engine configurado respondeu Docker 29.9.2, Engine ID
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, storage `overlayfs`; builder `default`
+estava ativo. `desktop-linux` aparece como Engine/builder separado. O sandbox não
+consegue abrir o socket para consulta de containers nem conectar ao user bus
+systemd, portanto não foi possível promover unit ou verificar start/stop/attach
+no serviço live. Não houve build, criação de recursos, mudança de contexto global,
+restart ou alteração do Engine `desktop-linux`. A prova de rede, staging e Compose
+pela sessão Positronic permanece em aberto; host CLI não substitui essa evidência.
+
+**Registro parcial D2.** A lista builtin legada inicializava `image_scan` mas
+não a incluía entre as tools oferecidas; o registro agora a inclui ao lado de
+`image_job` e `image_authorize`. Em `packages/opencode`, os testes de registry
+e runtime V2 passaram (20 testes), assim como `bun typecheck`. O catálogo da
+família 0039 foi regenerado e `positronic-fork.py verify` passou. CLI na imagem,
+descoberta efetiva, scan/submissão reais e reconciliação de pedidos permanecem
+pendentes; nenhuma operação de manutenção foi enviada.
+
+## 10. Registro desta revisão
+
+Em 2026-11-15, Bill solicitou uma proposta que o agente pudesse executar.
+Reescritas §1–§7 com entregas locais e qualificação operacional separadas;
+preservados integralmente os dados do baseline D0 e os registros parciais D1/D2.
+Conferidos os sete links locais e os principais caminhos de implementação;
+`git diff --check` passou. Revisão documental, sem execução das novas etapas,
+testes de runtime, build ou implantação. Os deltas locais anteriores de D2
+permanecem pendentes de commit.

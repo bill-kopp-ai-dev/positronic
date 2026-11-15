@@ -84,7 +84,7 @@ index a92e4720c0fccbc162ae0ac0a33e9b121fa9fd5a..88b859aba0c8bc9e7d13b6925193c0c7
  
            let diff = ""
 diff --git c/packages/opencode/src/tool/registry.ts i/packages/opencode/src/tool/registry.ts
-index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..e64e2ffc6e7b4aec8bacb227a5faa231ce7cd2ef 100644
+index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..9cb531da04ddff417ccf9733d9beebfb3d5c40c8 100644
 --- c/packages/opencode/src/tool/registry.ts
 +++ i/packages/opencode/src/tool/registry.ts
 @@ -1,3 +1,13 @@
@@ -199,7 +199,7 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..e64e2ffc6e7b4aec8bacb227a5faa231
            patch: Tool.init(patchtool),
            question: Tool.init(question),
            lsp: Tool.init(lsptool),
-@@ -242,6 +321,33 @@ const layer = Layer.effect(
+@@ -242,6 +321,34 @@ const layer = Layer.effect(
              tool.todo,
              tool.search,
              tool.skill,
@@ -228,12 +228,13 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..e64e2ffc6e7b4aec8bacb227a5faa231
 +            tool.vcs_preflight,
 +            tool.vcs_publish,
 +            tool.vcs_operation,
++            tool.image_scan,
 +            tool.image_job,
 +            tool.image_authorize,
              tool.patch,
              ...(tool.execute ? [tool.execute] : []),
              ...(flags.experimentalLspTool ? [tool.lsp] : []),
-@@ -428,12 +534,19 @@ export const node = LayerNode.make({
+@@ -428,12 +535,19 @@ export const node = LayerNode.make({
    service: Service,
    layer,
    deps: [
@@ -368,7 +369,7 @@ index 671acd896222d7f5fcc99e6a104a9c09bab21761..713754c5d197948683501e85a71cccfa
      expect(description).toContain("Available tools (COMPLETE list")
      expect(description).toContain("- fixtures (4 tools)")
 diff --git c/packages/opencode/test/tool/registry.test.ts i/packages/opencode/test/tool/registry.test.ts
-index c8c5fac59559983e7bb4e95b10b2fb4cae7f21e9..2e45d001608644050d326e82c702ff42ff0092fd 100644
+index c8c5fac59559983e7bb4e95b10b2fb4cae7f21e9..c8ba2fea7af371e2f28d4426669266032db5885a 100644
 --- c/packages/opencode/test/tool/registry.test.ts
 +++ i/packages/opencode/test/tool/registry.test.ts
 @@ -1,3 +1,4 @@
@@ -421,7 +422,7 @@ index c8c5fac59559983e7bb4e95b10b2fb4cae7f21e9..2e45d001608644050d326e82c702ff42
    it.instance("does not expose task_status", () =>
      Effect.gen(function* () {
        const registry = yield* ToolRegistry.Service
-@@ -118,6 +128,18 @@ describe("tool.registry", () => {
+@@ -118,6 +128,19 @@ describe("tool.registry", () => {
      }),
    )
  
@@ -432,6 +433,7 @@ index c8c5fac59559983e7bb4e95b10b2fb4cae7f21e9..2e45d001608644050d326e82c702ff42
 +
 +      expect(ids).not.toContain("image_build")
 +      expect(ids).not.toContain("image_remove")
++      expect(ids).toContain("image_scan")
 +      expect(ids).toContain("image_job")
 +      expect(ids).toContain("image_authorize")
 +    }),

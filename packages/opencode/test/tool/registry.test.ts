@@ -135,6 +135,7 @@ describe("tool.registry", () => {
 
       expect(ids).not.toContain("image_build")
       expect(ids).not.toContain("image_remove")
+      expect(ids).toContain("image_scan")
       expect(ids).toContain("image_job")
       expect(ids).toContain("image_authorize")
     }),

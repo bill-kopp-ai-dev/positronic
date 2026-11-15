@@ -9766,7 +9766,7 @@
       "adr": "positronic/docs/decisions/0039-agent-tools.md",
       "kind": "upstream",
       "path": "patches/0039-agent-tools-upstream.patch",
-      "sha256": "4daa3bf48e008763105ee18d00f8c3ef0f768add45e14f2e286c419890924e22",
+      "sha256": "b9999820a06fe17616943af810413ec6e1d91600210c1d7c01b0a9938bf2fff1",
       "files": [
         {
           "path": "packages/opencode/src/tool/apply_patch.ts",
@@ -9789,7 +9789,7 @@
         {
           "path": "packages/opencode/src/tool/registry.ts",
           "status": "M",
-          "sha256": "7af4ed947aaf6bf0f3071ae4dee6e3618c7e831eb8fa3edf61d87bf24412c81b",
+          "sha256": "b8e34c51337f5e3318640b88507bf4b2c8f99486db7c65dc666b53fb3628f88c",
           "mode": "100644"
         },
         {
@@ -9813,7 +9813,7 @@
         {
           "path": "packages/opencode/test/tool/registry.test.ts",
           "status": "M",
-          "sha256": "cd925f47ebe70502f01248e1645885b9b577922bb85c196feb8a952cf74c7e5e",
+          "sha256": "aee528049ae02e5197ad8e491c83b9417b5564b53df75bc9aa1a32cef7c39369",
           "mode": "100644"
         },
         {
