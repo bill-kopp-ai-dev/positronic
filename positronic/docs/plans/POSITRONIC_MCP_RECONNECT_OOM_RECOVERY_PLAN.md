@@ -328,12 +328,12 @@ RSS variam entre janelas. Os dados demonstram contagens e bytes de audit
 estáveis neste workload, mas não excluem retenção de longa duração nem explicam
 sozinhos o OOM operacional.
 
-**Verificações.** Os quatro cenários P2 focados passaram, assim como a execução
-final completa: 15 testes, 0 falhas. Durante a iteração, uma execução falhou
-somente por um limite de duração de relógio removido; outra rodada sob carga
-teve falhas transitórias de conexão das fixtures. `bun typecheck` passou em
-`packages/opencode`. `positronic-fork.py catalog` regenerou o catálogo (27
-patches; 1.414 caminhos alterados; 7.361 fontes gerenciadas) e
+**Verificações.** Os quatro cenários P2 focados passaram. A suíte completa
+passou uma vez com 15 testes e 0 falhas; outras execuções sob carga paralela
+apresentaram falhas transitórias de conexão das fixtures, e uma execução falhou
+somente por um limite de duração de relógio posteriormente removido. `bun
+typecheck` passou em `packages/opencode`. `positronic-fork.py catalog` regenerou
+o catálogo (27 patches; 1.414 caminhos alterados; 7.361 fontes gerenciadas) e
 `positronic-fork.py verify` passou, cobrindo replay, ADR/testes, fontes e
 fronteira de dependências.
 
@@ -343,6 +343,92 @@ Executar com Positronic recuperado e Deep Research desativado. Manter as
 evidências desta integração neste plano e referenciar o plano do servidor
 `/home/bill/Projects/percival-deep-research/docs/plans/2026-11-14-tools-batch-remediation.md`
 para os contratos e checks próprios da aplicação.
+
+### Registro P3 — revisão e limite operacional, 2026-11-15
+
+**Revisão do servidor.** O checkout Percival está limpo em
+`64e005491f63a907005276726a9fe64635023264`, árvore
+`7bd9680edb6cea7b004fdaa511a64f294e7a0062`. O plano E5 associado registra que
+o runtime corrige apenas DR-BATCH-02: toda resposta normal de
+`research_quick_search`, inclusive vazia, recebe exatamente um
+`UNTRUSTED_CONTENT_HEADER`; erros locais mantêm `Error:`. DR-BATCH-01 continua
+sem causa demonstrada e sem patch. O candidato E5 foi construído localmente
+como `sha256:b0a9fd2e48a34050d49b34fbc89a73a867aa5446092161218005da4ee6c6affc`
+com labels version `3.0.1`, revision
+`2159fe1ced4bfc7345ab489bf6a9d03b55324bc8`, plataforma `linux/amd64`;
+conformance stdio e probe integrado de sucesso passaram em fixture. O probe
+usa inferência simulada e não prova disponibilidade de provider. O build
+gerenciado anterior falhou sem produzir imagem. Estes resultados qualificam
+somente o candidato local e não autorizam sua seleção no Positronic.
+
+**Estado desta sessão.** `positronic-docker.service` e
+`positronic-docker-executor.service` estão ativos, e há listener local em
+`127.0.0.1:4196`. O shell está no contexto Docker `desktop-linux`; esse Engine
+não contém o candidato E5 nem a imagem baseline `sha256:55e0cec2…`. Portanto,
+não foi presumido que ele seja o Engine host do deployment `omarchy-main`, nem
+que as imagens do registro E5 estejam disponíveis para rollback. A chamada ao
+launcher `positronic --help` tentou consultar health, mas o sandbox bloqueou a
+conexão local; não foi obtido estado atual autenticado do registry, recibos,
+policy/autorização ou configuração efetiva. O plano E6 de Percival também
+registra que seleção, autorização e smoke real não ocorreram. Nenhuma imagem,
+policy, registry, perfil ou runtime foi alterado nesta execução.
+
+**Resultado e gates.** A revisão documental e de identidade disponível foi
+realizada, mas P3 permanece aberta: não houve inspeção atual pela interface
+suportada, reconstrução no caminho/Engine pretendido, verificação de
+importações/runtime no Engine correto, handshake e descoberta de cinco tools
+no deployment, prova de autorização para o comando efetivo, fixação por
+identidade imutável, teste de recusa/CAS/ownership, nem quick search real. A
+qualificação local E5 é reaproveitada sem repetir build ou testes; ela não
+substitui esses gates. O próximo passo operacional é disponibilizar a sessão
+Positronic autenticada e o Engine host `omarchy-main` no contexto autorizado,
+então reler revisões e recibos antes de qualquer mutação. Não repetir pesquisa
+paga `research_deep`; DR-BATCH-01 continua sem causa demonstrada.
+
+### Registro P3 — candidata reconstruída e autorização, 2026-11-15
+
+O Engine correto foi disponibilizado por `DOCKER_CONTEXT=default`, identificado
+como `omarchy-main` (Docker 29.9.2). O build foi reproduzido no commit
+`64e005491f63a907005276726a9fe64635023264`, árvore
+`7bd9680edb6cea7b004fdaa511a64f294e7a0062`, em `linux/amd64`, com
+`VERSION=3.0.1`, `GIT_SHA` explícito e `SOURCE_DATE_EPOCH=1794706976`. A
+imagem resultante é
+`sha256:3c8f1c6956158b6cb1069eb8994abbebde276dddb45eafd8b3523ceed50e24c2`;
+labels OCI registram versão, commit, nome do servidor e patch de
+query-processing. Imports necessários passaram dentro da imagem; stdout do MCP
+permaneceu JSON-RPC e os logs foram para stderr.
+
+O conformance stdio passou com `initialize`, `tools/list`, UID 1000 e as cinco
+tools esperadas. `discover` pelo gestor retornou exatamente as cinco tools. O
+probe integrado `pipeline_probe.py` não iniciou porque o checkout Nanobot desta
+sessão não tinha `tzlocal`; nenhum segundo smoke pago foi feito.
+
+A inspeção suportada confirmou a instalação anterior na revisão 25, baseline
+`sha256:55e0cec2…` autorizado e disponível no mesmo Engine, configuração
+original com rede bridge, mount RO de
+`/home/bill/.positronic/mcp/secrets/deep-research.env` em `/app/.env`, três
+variáveis por referência e cinco tools. Uma tentativa de `update-image` com
+digest falso foi recusada. A candidata foi autorizada na revisão de imagens 26
+e fixada por CAS; a configuração foi reaplicada pelo fluxo suportado após a
+troca de imagem, preservando o perfil. O estado final é revisão 27, candidata
+ativada e baseline preservado para rollback.
+
+O smoke controlado executou uma única chamada real de `research_quick_search`
+sobre `OpenAI`, com o mount de segredo existente e sem chamar `research_deep`:
+`initialize` passou, a chamada não foi erro, retornou cinco resultados e o
+envelope de conteúdo não confiável apareceu uma única vez no início. O texto
+foi sanitizado; nenhum segredo foi registrado. A chamada usou o transporte
+stdio da imagem aprovada, pois o CLI administrativo não expõe `tools/call`.
+
+**Gate ainda aberto.** A unit `positronic-docker.service` permanece em
+`activating (start-post)` aguardando o bootcheck, e não apareceu um container
+Positronic persistente de Deep Research no Engine; somente a stack Percival
+independente continua em execução. Assim, qualificação da imagem,
+autorização, CAS, perfil, descoberta e smoke estão concluídos, mas a
+reconciliação durável do executor do agente ainda não está comprovada. Não
+declarar P3 completa nem prosseguir para limpeza de imagens até o bootcheck
+concluir com Deep Research pronto, ou até o diagnóstico suportado explicar e
+corrigir essa divergência.
 
 - [ ] Revisar fonte, commit, Dockerfile, dependências fixadas, entrypoint, transporte stdio, ferramentas e envelopes, incluindo a remediação de batch. Distinguir defeito do servidor, recusa de aquisição pelo executor e defeito de reconexão do agente; DR-BATCH-01 requer evidência própria.
 - [ ] Construir candidata pelo caminho versionado do projeto, com commit/tree/dirty state, build record e identidade OCI registrados. Validar runtime, importações e dependências necessárias dentro da imagem; manter stdout exclusivo do protocolo e logs em stderr.
@@ -354,6 +440,38 @@ para os contratos e checks próprios da aplicação.
 - [ ] Após qualificação, fixar a identidade imutável da candidata pelo gestor: ID completo para `local-image` ou digest suportado para imagem de registry. Reconciliar separadamente a autorização do executor para o comando efetivo, preservando CAS, backup e configuração; autorização local de imagem não implica autorização de aquisição. Não ativar antes de ambos estarem coerentes.
 - [ ] Em fixture, provar que imagem aprovada e perfil idêntico são aceitos, alterações não autorizadas continuam recusadas e uma troca autorizada preserva CAS/ownership. Reconciliar quaisquer resultados ambíguos antes de reenviar operações.
 - [ ] Após recuperação operacional, verificar handshake e cinco tools; uma única quick search pública pode verificar o envelope se estiver no escopo autorizado, registrando resultado sanitizado. Handshake não prova execução do pipeline. Não repetir erros ambíguos nem executar pesquisa profunda paga como teste implícito; DR-BATCH-01 continua sem causa demonstrada.
+
+### Registro P3 — autorização do executor bloqueada, 2026-11-15
+
+Após a ativação da candidata, a consulta autenticada a
+`/experimental/positronic/mcp/installed` mostrou `deep-research` em
+`status=degraded`, com `cause=connection-failed` e
+`message=execution-acquire-failed (acquire)`. O reconciliador não criou um
+container Positronic persistente; a stack Percival independente permaneceu
+inalterada. O bootcheck continua em `activating (start-post)` porque exige
+`ready` para todos os MCPs ativados.
+
+A autorização local da imagem nova e o `update-image` do gestor foram
+concluídos, mas não atualizaram a autorização do comando efetivo do executor.
+O snapshot do executor ainda contém o comando de `deep-research` com a imagem
+baseline `sha256:55e0cec2…`, demonstrando a separação entre autorização local
+da imagem e autorização gerenciada do executor.
+
+Foi tentada uma submissão pelo comando documentado
+`positronic mcp maintenance submit` com request-id estável, mas o binário
+administrativo instalado não expõe `maintenance`, `image_job` ou
+`image_authorize`; ele oferece somente `opencode mcp server`. Nenhum recibo foi
+criado, nenhum retry cego foi enviado e nenhum arquivo privado de executor,
+registry ou policy foi editado. O caminho suportado restante é executar
+`image_scan`/`image_job`/`image_authorize` em uma sessão Positronic que tenha o
+runtime toolset habilitado, ou instalar/expor a CLI administrativa compatível.
+
+**Impedimento de fechamento.** P3 não pode ser encerrada até que esse fluxo
+produza um recibo `succeeded` para `percival-deep-research`/`canonical`, a
+autorização do executor seja aplicada pelo mesmo request-id, o reconciliador
+gere o comando com o digest novo e o bootcheck confirme os seis MCPs em
+`ready`. A imagem, o perfil, o baseline de rollback e a evidência funcional
+permanecem preservados enquanto o impedimento é resolvido.
 
 ## P4 — Identidade do Engine no ciclo de vida
 
