@@ -8,7 +8,7 @@ import { ApplicationTools } from "@opencode-ai/core/tool/application-tools"
 import { ToolRegistry } from "@opencode-ai/core/tool/registry"
 import { EventV2 } from "@opencode-ai/core/event"
 import { PermissionV2 } from "@opencode-ai/core/permission"
-import { Context, Effect, Fiber, Layer } from "effect"
+import { Context, Effect, Fiber, Layer, Schema } from "effect"
 import { MCP } from "../../src/mcp"
 import { McpLocationTools } from "../../src/mcp/location-tools"
 import { InstanceStore } from "../../src/project/instance-store"
@@ -21,7 +21,11 @@ const imageID = `sha256:${"a".repeat(64)}`
 
 // Real inventory, identity gates, permissions, audit, manager and stdio MCP.
 // Only image inspection and the OCI launch command are replaced with synthetic fixtures.
-function setup(policy?: { idleMs: number; totalMs: number }, scope: "global" | "local" = "global") {
+function setup(
+  policy?: { idleMs: number; totalMs: number },
+  scope: "global" | "local" = "global",
+  failFirstAcquisition = false,
+) {
   return Effect.gen(function* () {
     const root = (yield* TestInstance).directory
     const directory = scope === "local" ? `${root}/Projects/one` : root
@@ -36,7 +40,25 @@ function setup(policy?: { idleMs: number; totalMs: number }, scope: "global" | "
         await authorization.wait?.()
       }
     }
-    const managed = new PausingManagedServers(paths, async () => ({ Id: imageID, RepoDigests: [] }))
+    const acquisition = { attempts: 0, fail: failFirstAcquisition }
+    class CountingManagedServers extends PausingManagedServers {
+      override ownsCommand() {
+        return true
+      }
+      override async recordLifecycle() {}
+      override async execution(command: readonly string[], directory?: string) {
+        acquisition.attempts++
+        if (acquisition.fail) throw new Error("fixture acquisition failure")
+        return {
+          run: crypto.randomUUID(),
+          container: "fixture-container",
+          command: [...command],
+          observe: async () => "running" as const,
+          close: async () => {},
+        }
+      }
+    }
+    const managed = new CountingManagedServers(paths, async () => ({ Id: imageID, RepoDigests: [] }))
     const callsFile = `${directory}/calls.jsonl`
     yield* Effect.promise(async () => {
       await mkdir(`${directory}/.positronic`, { recursive: true })
@@ -120,10 +142,11 @@ function setup(policy?: { idleMs: number; totalMs: number }, scope: "global" | "
     const session = yield* sessionFixture(registryContext, directory)
     const registry = Context.get(registryContext, ToolRegistry.Service)
     const catalog = yield* registry.materialize()
-    expect(catalog.definitions).toHaveLength(1)
+    expect(catalog.definitions).toHaveLength(failFirstAcquisition ? 0 : 1)
     const name = McpLocationTools.name("managed", "echo")
     return {
       managed,
+      acquisition,
       mcp,
       session,
       registry,
@@ -141,6 +164,35 @@ function setup(policy?: { idleMs: number; totalMs: number }, scope: "global" | "
     }
   })
 }
+
+it.instance("managed acquisition failure is stable across reads and explicit reconnect recovers once", () =>
+  Effect.gen(function* () {
+    const fixture = yield* setup(undefined, "global", true)
+    const changes: string[] = []
+    yield* fixture.events.listen((event) =>
+      event.type === MCP.ToolsChanged.type
+        ? Effect.sync(() => changes.push(Schema.decodeUnknownSync(MCP.ToolsChanged)(event).data.server))
+        : Effect.void,
+    )
+    expect(fixture.acquisition.attempts).toBe(1)
+    for (let index = 0; index < 3; index++) {
+      expect((yield* fixture.mcp.status()).managed?.status).toBe("failed")
+      expect(yield* fixture.mcp.tools()).toEqual({})
+      expect(yield* fixture.mcp.snapshot()).toEqual([])
+    }
+    expect(fixture.acquisition.attempts).toBe(1)
+    expect(changes).toEqual([])
+
+    fixture.acquisition.fail = false
+    const observation = yield* fixture.mcp.reconcileManaged("managed")
+    expect(observation.managed?.status).toBe("ready")
+    expect(fixture.acquisition.attempts).toBe(2)
+    expect(Object.keys(yield* fixture.mcp.tools())).toEqual(["managed_echo"])
+    expect(changes).toEqual(["managed"])
+    yield* fixture.mcp.disconnect("managed")
+    expect(changes).toEqual(["managed", "managed"])
+  }),
+)
 
 for (const scope of ["global", "local"] as const) {
   it.instance(`managed ${scope} scope is enforced when two Locations share the same manager`, () =>

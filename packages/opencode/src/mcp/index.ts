@@ -528,14 +528,16 @@ const layer = Layer.effect(
           ),
         )
         if (!listed) {
+          const changed = !!s.defs[name]?.length
           delete s.defs[name]
-          await bridge.promise(events.publish(ToolsChanged, { server: name }).pipe(Effect.ignore))
+          if (changed) await bridge.promise(events.publish(ToolsChanged, { server: name }).pipe(Effect.ignore))
           return
         }
         if (s.clients[name] !== client || s.status[name]?.status !== "connected") return
 
+        const changed = JSON.stringify(s.defs[name] ?? []) !== JSON.stringify(listed)
         s.defs[name] = listed
-        await bridge.promise(events.publish(ToolsChanged, { server: name }).pipe(Effect.ignore))
+        if (changed) await bridge.promise(events.publish(ToolsChanged, { server: name }).pipe(Effect.ignore))
       })
     }
 
@@ -656,11 +658,12 @@ const layer = Layer.effect(
 
     function closeClient(s: State, name: string) {
       const client = s.clients[name]
+      const changed = !!client && !!s.defs[name]?.length
       delete s.clients[name]
       delete s.defs[name]
       delete s.instructions[name]
       return Effect.gen(function* () {
-        yield* events.publish(ToolsChanged, { server: name })
+        if (changed) yield* events.publish(ToolsChanged, { server: name })
         if (!client) return
         yield* Effect.tryPromise(() => client.close()).pipe(
         Effect.catch(() => Effect.logError("MCP cleanup-pending; inspect private execution records")),
@@ -678,6 +681,7 @@ const layer = Layer.effect(
     ) {
       const bridge = yield* EffectBridge.make()
       const previous = s.clients[name]
+      const changed = previous !== client || JSON.stringify(s.defs[name] ?? []) !== JSON.stringify(listed)
       s.status[name] = { status: "connected" }
       s.clients[name] = client
       s.defs[name] = listed
@@ -685,7 +689,7 @@ const layer = Layer.effect(
       else delete s.instructions[name]
       watch(s, name, client, bridge, timeout)
       if (previous) yield* Effect.tryPromise(() => previous.close()).pipe(Effect.ignore)
-      yield* events.publish(ToolsChanged, { server: name })
+      if (changed && (listed.length > 0 || !!previous)) yield* events.publish(ToolsChanged, { server: name })
       return s.status[name]
     })
 
@@ -740,7 +744,7 @@ const layer = Layer.effect(
     })
 
     const reconcileManaged = Effect.fn("MCP.reconcileManaged")(function* (name?: string) {
-      yield* refreshManaged()
+      yield* refreshManaged(name)
       const observed = yield* managedObservation()
       return name ? { [name]: observed[name] ?? { status: "not-started" as const } } : observed
     })
@@ -781,7 +785,7 @@ const layer = Layer.effect(
       return yield* storeClient(s, name, result.mcpClient, result.defs!, result.instructions, mcp.timeout)
     })
 
-    const refreshManaged = Effect.fn("MCP.refreshManaged")(function* () {
+    const refreshManaged = Effect.fn("MCP.refreshManaged")(function* (reconnect?: string) {
       const s = yield* InstanceState.get(state)
       return yield* s.mutations.withPermits(1)(
         Effect.gen(function* () {
@@ -815,7 +819,7 @@ const layer = Layer.effect(
               continue
             }
             const command = JSON.stringify({ command: next.command, refreshKey: next.refreshKey })
-            if (s.managedCommands[name] === command && s.status[name]?.status === "connected" && s.clients[name])
+            if (s.managedCommands[name] === command && (name !== reconnect || (s.status[name]?.status === "connected" && s.clients[name])))
               continue
             const configured = { ...next, command: [...next.command] }
             s.config[name] = configured
