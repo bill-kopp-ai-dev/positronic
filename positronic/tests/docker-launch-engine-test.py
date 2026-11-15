@@ -71,7 +71,29 @@ with tempfile.TemporaryDirectory(prefix='positronic-docker-launch-engine-') as t
                       '--temp', str(root / 'runtime/tmp'), '--placement-only', '--placement-directory', str(placement),
                       'attach', '--dir', str(project), '--session', 'ses_fixture'], attach
     assert attach['dockerContext'] is None and attach['dockerHost'] == 'unix:///var/run/docker.sock'
+    metadata = json.loads((deployment / 'deployment.json').read_text())
+    metadata['dockerAccess'] = {
+        'socket': '/run/docker.sock',
+        'engineId': 'fixture-engine',
+        'directServices': ['agent-server', 'mcp-reconciler'],
+        'updateBarrier': '/tmp/fixture-barrier',
+        'policyAuthorityDelivery': True,
+    }
+    (deployment / 'deployment.json').write_text(json.dumps(metadata))
+    configured_file = root / 'configured-attach-args.json'
+    subprocess.run(['python3', str(SCRIPT), '--deployment', str(deployment), 'attach', str(project), '--session', 'ses_fixture'],
+                   env={**environment, 'ACCESS_ARGS_FILE': str(configured_file)}, check=True)
+    configured = json.loads(configured_file.read_text())
+    assert configured['argv'] == [
+        '--compose', str(deployment / 'compose-source.json'), '--output', str(deployment / 'compose.json'),
+        '--temp', str(root / 'runtime/tmp'), '--socket', '/run/docker.sock', '--expected-engine-id', 'fixture-engine',
+        '--direct-services', 'agent-server,mcp-reconciler', '--update-barrier', '/tmp/fixture-barrier',
+        '--policy-authority-delivery', '--placement-only', '--placement-directory', str(placement),
+        'attach', '--dir', str(project), '--session', 'ses_fixture',
+    ], configured
+    assert configured['dockerContext'] is None and configured['dockerHost'] == 'unix:///var/run/docker.sock'
     server.shutdown()
     thread.join()
     print('PASS --version pins Docker to the deployment endpoint despite a conflicting global context')
     print('PASS attach validates the deployment health and forwards the selected project through the placement channel')
+    print('PASS attach preserves the configured Engine, direct services, update barrier and host policy delivery')

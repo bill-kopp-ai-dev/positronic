@@ -319,10 +319,10 @@ após adicioná-lo ao índice, a validação será repetida.
 
 ### D5 — Preparar qualificação e operação reproduzíveis
 
-**Status: concluída no checkout; V0–V3 permanecem por executar.** Esta etapa
-prepara os procedimentos; não realizou build OCI, scan, implantação, restart ou
-rollback real. A conclusão não afirma que o deployment atual os suporta ou que
-as provas de qualificação passaram.
+**Status: concluída no checkout; V0 executada; V1–V3 pendentes.** Esta etapa
+preparou os procedimentos. O build e preflight V0 passaram em 2026-11-15;
+nenhum scan, implantação, restart ou rollback real ocorreu. A configuração
+atual não está pronta para corte seguro, conforme §12.
 
 - [x] Preflight versionado e somente de leitura com modos `fixture` e
   `installation`, Compose JSON, release, socket e Engine explícitos. Valida
@@ -361,9 +361,9 @@ para `--mcp`, imagem local `alpine:3`. Não foram executadas contra daemon aqui.
 
 #### Sequência preparada para V0–V3
 
-Os comandos abaixo são para a execução operacional posterior, não foram
-executados nesta etapa. Antes, escolher a instalação e obter seus caminhos reais
-da unit/configuração host, sem imprimir credenciais: `CONTROLLER_CONFIG`,
+Os comandos abaixo são o procedimento operacional reproduzível; o build e
+preflight V0 passaram. Para V1–V3, obter os caminhos reais da unit/configuração
+host, sem imprimir credenciais: `CONTROLLER_CONFIG`,
 `DEPLOYMENT_DIR`, `COMPOSE_JSON`, `SOCKET`, `ENGINE_ID`, `SERVER_URL`,
 `PASSWORD_FILE`, `SERVER_CA`, `BUN_1314` e diretório privado exclusivo `EVIDENCE_DIR`.
 `BUILD_DIR` deve ser o `candidateDirectory` da configuração do controller,
@@ -491,23 +491,24 @@ prova da instalação.
 - [x] Manter o plano do incidente ligado e aberto: P0/P3/P4/P5/P5.1/P6 e a
   investigação da causa de OOM conservam seus próprios critérios. Os testes
   locais deste plano não os encerram.
-- [x] Registrar V0–V3 como não executadas. A operação preparada e ainda
-  dependente de acesso ao host/Engine, deployment e provider está em §5 D5:
-  build/preflight V0; validação e corte/recuperação controlados V1; fixtures e
-  sessão, scan/build com IDs próprios V2; bootcheck, MCPs e observação V3.
-  Ausência dessas provas mantém a qualificação operacional aberta.
+- [x] Registrar V0 concluída em 2026-11-15 e V1–V3 não executadas. Build,
+  preflight e boot isolado da candidata passaram; o corte ficou bloqueado pela
+  divergência do controller e do snapshot em relação ao serviço ativo. Os
+  critérios restantes continuam em §5 D5: corte/recuperação V1; sessão,
+  fixtures e scan/build com IDs próprios V2; bootcheck, MCPs e observação V3.
 
 **Conclusão:** implementação entregue e verificada no checkout. O objetivo
 operacional só será entregue quando V0–V3 tiverem as provas aplicáveis.
 
 **Registro D6 — 2026-11-15.** O checkout contém os deltas D1–D5 e os resultados
 locais descritos acima. D1 ainda depende da prova systemd/Engine e D2 da release
-instalada; D3/D4 concluídas e D5 concluída como preparação. V0,
-V1, V2 e V3 não foram executadas: não houve build/scan OCI, corte, restart,
-rollback, provider real ou qualificação da instalação. A sequência concreta,
-parâmetros e critérios de bloqueio estão em §5 D5 e §7. O plano do incidente
-continua sendo a autoridade para reconciliação da sessão OOM, P3 operacional,
-reintegração e limpeza seletiva.
+instalada; D3/D4 concluídas e D5 concluída como preparação. A execução parcial
+registrada ao fim deste plano concluiu build, preflight e smoke isolado; não houve corte,
+restart, rollback, provider real ou qualificação da instalação. V1 permanece
+bloqueada até alinhar controller, snapshot e barreira com o serviço ativo. A
+sequência concreta, parâmetros e critérios de bloqueio estão em §5 D5 e §7. O
+plano do incidente continua sendo a autoridade para reconciliação da sessão OOM,
+P3 operacional, reintegração e limpeza seletiva.
 
 ## 6. Verificação proporcional e ordem de execução
 
@@ -535,10 +536,10 @@ esses IDs nunca entram no registro como identidades operacionais.
 
 ## 7. Trilha V — qualificação operacional condicionada ao ambiente
 
-Esta trilha conserva a prova real exigida pela ADR. Não está executada pela
-revisão documental e não se presume disponível. D5 deve fornecer os comandos
-concretos antes de sua execução. Uma dependência ausente bloqueia apenas o
-item V dependente, com efeito e próximo passo registrados.
+Esta trilha conserva a prova real exigida pela ADR. D5 forneceu os comandos
+concretos; V0 foi executada em 2026-11-15. V1–V3 continuam pendentes e não se
+presume que o controller esteja alinhado. Uma dependência ausente bloqueia
+apenas o item V dependente, com efeito e próximo passo registrados.
 
 | Etapa | Pré-requisitos | Execução e critério de conclusão |
 | --- | --- | --- |
@@ -1045,3 +1046,34 @@ não consumo por um servidor OCI instalado. Permanecem fora desta execução a
 qualificação operacional da release, alterações de deployment e ações reais de
 build/scan/policy. A qualificação continua na V2; os itens locais de dispatcher
 e reconciliação de D2 estão concluídos.
+
+## Registro operacional parcial — 2026-11-15
+
+Inventário no Engine `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`: 14 containers
+ativos, nenhum encerrado. `positronic-agent-server-1` estava saudável no digest
+`sha256:93f40474252a5ce54785a55e4bff3a9fdb6dfb6ab7c85cc5657fc2a59e3e66cd`;
+os outros ativos pertenciam a MCPs Positronic/Percival e ao gateway, sem
+evidência de defeito que justificasse remoção. As tags Positronic sem container
+foram preservadas por não estarem classificadas como descartáveis/fora de
+rollback. Nenhum container ativo ou imagem anterior foi removido.
+
+V0 passou pelo fluxo versionado em checkout limpo, após regenerar e verificar o
+catálogo de patches pendente do commit anterior. Release construída:
+`positronic:dev-04609a742280`, digest
+`sha256:16afb0ced1d14877de3e7f2b9fd74d4b0fbe790e03ae099e244122275ed1ea7c`,
+commit `04609a742280493bb5bb9d93c54f91f91b69cfce`; manifesto e build record
+estão em `/tmp/positronic-agent-release-20261115T190000Z`. O preflight oficial
+validou Engine, Compose ativo e manifesto. `version` passou; um servidor
+descartável sem rede, com HOME em tmpfs e senha fictícia, iniciou e passou o
+healthcheck. O container de smoke foi removido automaticamente. Não houve scan
+Trivy/SBOM nem provider real.
+
+V1 não foi iniciada. `positronic-docker.service` usa Compose em `real-93f…`, mas
+`positronic-update-controller.service` aponta para `real-fa4…`; o executor
+anuncia ledger/chave pública compartilhados, porém o snapshot/artefatos do
+controller ainda descrevem a release `sha256:ebc4a863…` de 2026-11-11, enquanto
+o serviço executa `sha256:93f40474…`. O Compose ativo também não configura a
+barreira de atualização no servidor. Portanto o snapshot não prova rollback do
+estado atual e a exclusão de ingressos durante o corte não está demonstrada.
+Não se alterou Compose, serviço, HOME ou containers operacionais; a candidata
+foi preservada localmente para reconciliar o controller/snapshot e repetir V1.

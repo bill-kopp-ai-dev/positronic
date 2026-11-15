@@ -59,8 +59,15 @@ def main():
     if not directory.is_dir() or not (directory.is_relative_to(projects) or directory == Path(metadata['home'])):
         raise ValueError('Directory is outside the deployment project mounts')
     command = [sys.executable, str(root / 'positronic-docker-access.py'), '--compose', str(root / 'compose-source.json'),
-               '--output', str(root / 'compose.json'), '--temp', metadata['home'] + '/runtime/tmp',
-               '--placement-only', '--placement-directory', channel['directory'], 'attach', '--dir', str(directory), *arguments]
+               '--output', str(root / 'compose.json'), '--temp', metadata['home'] + '/runtime/tmp']
+    docker_access = metadata.get('dockerAccess')
+    if docker_access:
+        command.extend(['--socket', docker_access['socket'], '--expected-engine-id', docker_access['engineId'],
+                        '--direct-services', ','.join(docker_access['directServices']),
+                        '--update-barrier', docker_access['updateBarrier']])
+        if docker_access.get('policyAuthorityDelivery'):
+            command.append('--policy-authority-delivery')
+    command.extend(['--placement-only', '--placement-directory', channel['directory'], 'attach', '--dir', str(directory), *arguments])
     os.environ.pop('DOCKER_CONTEXT', None)
     os.environ['DOCKER_HOST'] = docker_host
     os.execv(sys.executable, command)
