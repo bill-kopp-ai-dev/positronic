@@ -1,5 +1,98 @@
 # Seleção explícita de projeto por sessão
 
+## Incidente operacional — diagnóstico de 2026-11-15
+
+Bill solicitou investigar a lentidão e a queda, começando pelas imagens Docker e
+pelo rollout Deep Research. Esta investigação autoriza consultas e este registro;
+não realizou restart, alteração de configuração/policy, instalação ou chamadas
+pagas ao provider. Horários abaixo em America/Sao_Paulo (UTC−03).
+
+**Queda confirmada.** O container `positronic-agent-server-1`, ID
+`545a399002148f8701fd122071b2c8d971d45157b04df5d28f2085f94ef54922`, encerrou
+às 08:36:51 com exit 137 e `OOMKilled=true`. O journal do kernel às 08:36:50
+confirma `CONSTRAINT_MEMCG` e a morte do `opencode` PID 3612, com
+`anon-rss:4958744kB`. O container tem limite de 5 GiB e MemorySwap também de
+5 GiB, sem swap adicional. Isso demonstra esgotamento do limite do container,
+não falta de RAM total do host. A imagem efetiva é `sha256:93f40474252a…`,
+versão `0.1.0-dev.2818c8529be0`, deployment `real-93f40474252a`.
+
+**Tempestade de reconexão comprovada nos registros e explicada pelo código.**
+Entre 08:02:23 e 08:36:50, filtrando o audit por `id=deep-research`, há 5.950
+inícios de aquisição e 5.948 falhas `execution-acquire-failed`, estágio
+`acquire`, sem sucesso desse servidor no intervalo. O log de aplicação contém
+5.953 mensagens `server unavailable` e 5.953 `cleanup-pending` no período de
+boot até a queda; essas contagens têm filtros diferentes do audit por ID.
+O caminho existe também no commit da imagem instalada, `2818c8529be0`:
+
+1. `packages/opencode/src/mcp/index.ts`, `refreshManaged`, só reutiliza sem
+   reconectar um comando igual quando seu cliente está conectado. Um servidor
+   falho é tentado novamente por chamadas de status, snapshot e outras leituras.
+2. `createAndStore` chama `closeClient` quando a criação falha; `closeClient`
+   publica `ToolsChanged` mesmo quando não existe cliente para fechar.
+3. `packages/opencode/src/mcp/location-tools.ts` reage ao evento criando uma
+   fiber de refresh; o refresh chama `mcp.snapshot()`, que volta a executar
+   `refreshManaged`. Falha persistente realimenta o ciclo, sem cooldown.
+
+Esse ciclo produz trabalho, auditoria com fsync e eventos continuamente, sendo
+um defeito concreto do agente compatível com a degradação observada. Não foi
+medido um fator de lentidão de 10× nem coletado heap/profile antes do OOM;
+portanto ainda não está demonstrado qual retenção/alocação consumiu os 5 GiB.
+As fibers disparadas por evento e eventual acúmulo de trabalho precisam ser
+medidos na correção, sem declarar um vazamento específico por inferência.
+
+**Deep Research: rollout registrado, executor incompatível.** O registry atual
+aponta para a candidata direta `sha256:b0a9fd2e48a34050d49b34fbc89a73a867aa5446092161218005da4ee6c6affc`,
+revisão 24, configurationId `444dc8b6-2736-4ed5-bb7a-1c83fb4ee297`.
+A imagem existe no Engine host e sua label revision é
+`2159fe1ced4bfc7345ab489bf6a9d03b55324bc8`. O audit registra update-image
+committed em 2026-11-14 às 23:07:10 e config committed às 23:10:52.
+Isso é evidência operacional posterior ao estado E6 pendente no plano
+`/home/bill/Projects/percival-deep-research/docs/plans/2026-11-14-tools-batch-remediation.md`;
+não comprova smoke de aplicação da candidata.
+
+O executor ativo usa `real-c97b2ffa6d3a/executor-policy.json`, cujo comando
+aprovado de Deep Research ainda termina em `sha256:55e0cec23cf1…`.
+Sua `maintenance-policy.json` possui receitas somente para weather, notes e
+khan-calendar. Pelo handler `acquire` em
+`packages/positronic-mcp-docker/src/executor.ts`, o comando novo não é igual
+ao aprovado; `Maintenance.allows` também recusa servidor sem receita.
+Assim, a configuração atual é incompatível com a autorização de aquisição,
+antes de iniciar o processo Python ou chamar inferência. O audit sanitizado
+não preserva a exceção original de cada tentativa histórica; não atribuir
+todas as falhas anteriores ao update à nova imagem.
+
+O container `percival-mcp-deep-research`, que permanece rodando com imagem
+`sha256:52dc1bed7a89…` e aproximadamente 97 MiB no snapshot, pertence à stack
+Percival/Nanobot. Ele não é o MCP gerenciado do Positronic e não demonstra
+saúde ou uso da candidata nova por este agente. A sessão investigada e seus
+três filhos diretos não possuem chamadas às tools Deep Research nos parts
+persistidos consultados; há ferramentas locais e tarefas de exploração.
+As capturas também mostram `uv` e `python3` ausentes no PATH do agente,
+embora o Python da `.venv` funcione: obstáculo adicional ao trabalho solicitado,
+sem prova de que seja a causa do OOM.
+
+**Recuperação impedida por Engine errado.** O contexto Docker corrente do
+usuário é `desktop-linux`, socket `~/.docker/desktop/docker.sock`. A unit
+`positronic-docker.service` invoca Docker Compose sem fixar o endpoint e
+entra em auto-restart: o journal mostra Engine `docker-desktop` e
+`No such image: sha256:93f40474252a…`. Com
+`docker --host unix:///var/run/docker.sock`, a imagem e o container encerrado
+existem no Engine `omarchy-main`. O executor, por sua vez, fixa
+`DOCKER_CONTEXT=default` na unit. A diferença de diretórios das deployments
+não prova erro de socket: o Compose do agente monta explicitamente a bridge
+de `real-c97b2ffa6d3a`, conforme o rollout anterior.
+
+**Encaminhamento técnico, ainda não executado:** interromper a realimentação
+de eventos e tornar leituras de estado incapazes de provocar retries ilimitados;
+reconciliar a autorização do Deep Research pelo fluxo suportado, preservando
+montagens e credenciais; fixar o Engine host no caminho operacional do serviço
+e launcher; só então recuperar o agente com backup e observação de memória,
+contagem de tentativas e sessão. Aumentar memória sozinho não corrige o ciclo.
+Não retomar automaticamente trabalho de provider interrompido pelo crash.
+As capturas 08:45 mostram a falha MCP/projeto stale; as de 08:50 mostram a
+perda de conexão posterior ao OOM. Não há evidência suficiente para atribuir
+o rótulo stale a uma alteração durável indevida de placement.
+
 **Status:** P0–P7 têm entregas e evidências registradas; P8.1–P8.7 foram executadas e qualificadas em 2026-11-14. A apresentação do projeto e o Navigator foram validados no checkout e na candidata Docker instalada; a imagem anterior e o backup operacional permanecem preservados.
 **Data:** 2026-11-13, America/Sao_Paulo.  
 **Origem:** Bill relatou abertura bem-sucedida por `/project-open percival-deep-research`, indicador mostrando o projeto e resposta do agente informando ausência de projeto ativo.  

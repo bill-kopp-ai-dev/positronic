@@ -1,0 +1,320 @@
+# Recuperação do agente e reconexão MCP limitada
+
+**Status:** P0 parcialmente executada; P0.1 concluída em 2026-11-15: Deep Research desativado pelo gestor, sem alterar imagem, perfil ou dados. Positronic saudável no Engine host; os outros cinco MCPs permanecem prontos. P0 segue aberta para reconciliação da sessão interrompida no OOM. Correção de código, reconstrução do servidor Deep Research, reintegração e limpeza seletiva de imagens pendentes.
+
+## Objetivo e alcance
+
+Eliminar a realimentação de reconexões MCP, reconciliar a autorização do Deep
+Research e assegurar que os comandos operacionais usem o Engine correto. Depois,
+qualificar uma imagem e recuperar a instalação Docker, preservando sessões,
+dados, permissões e recursos das demais stacks. Bill autorizou P0 e, depois,
+restaurar a disponibilidade e corrigir persistentemente launcher/Engine e a
+autorização pelo fluxo suportado. Esta revisão incorpora a sequência pragmática
+discutida em seguida; a edição do plano não executa remoção de imagens.
+
+O agente tratado neste plano é o **Positronic**. O container
+`percival-mcp-deep-research` da stack Percival/Nanobot é independente e deve ser
+preservado. Identificar o MCP gerenciado pelo ID do registry (historicamente
+`deep-research`), deployment e Engine, sem usar apenas o nome do projeto.
+
+O [diagnóstico e suas evidências](./POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#incidente-operacional--diagnóstico-de-2026-11-15) são o ponto de partida. Este plano é o registro técnico da correção: anotar resultados, identidades, decisões e desvios nas etapas abaixo, sem duplicar relatórios.
+
+## Ordem de execução revisada
+
+Preservar os identificadores P0–P6 para manter as referências existentes. A ordem
+operacional passa a ser:
+
+1. Completar a coleta possível de P0 e executar P0.1 para desativar o MCP
+   problemático, preservando configurações, dados e opção de rollback.
+2. Executar P1/P2 e P4; qualificar e implantar a correção do Positronic em P5,
+   mantendo Deep Research desativado. Concluir a inspeção durável pendente de P0.
+3. Executar P3: revisar e construir a imagem Deep Research em isolamento;
+   validar protocolo e comportamento antes de autorizar e fixar sua identidade.
+4. Executar a reintegração de P5 com o MCP corrigido e observar recursos.
+5. Executar P5.1 para remover somente imagens obsoletas elegíveis; continuar
+   as atividades restantes e encerrar por P6.
+
+Desativação contém o gatilho operacional; o defeito de reconexão do agente
+continua exigindo correção. Ausência de tempestade com o MCP desativado não
+substitui a regressão sob falha persistente de P1/P2.
+
+## Evidência e hipóteses
+
+- O processo `opencode` foi morto pelo limite de 5 GiB do container às 08:36; o mecanismo exato do crescimento de memória ainda não foi medido.
+- Entre 08:02 e a queda, houve 5.948 falhas de aquisição de Deep Research. A falha publica evento que provoca snapshot e nova aquisição; o código instalado permite esse ciclo.
+- O registry seleciona `b0a9fd2…`; a política carregada pelo executor aprova `55e0cec…`, e não há receita Deep Research na política de manutenção. Isso explica a recusa da configuração atual, sem explicar necessariamente falhas anteriores.
+- O serviço tenta reiniciar no Engine Docker Desktop, enquanto a imagem e o container estão no Engine host. O container Percival da outra stack tem identidade e ciclo de vida independentes.
+- O histórico mostra trabalho interrompido. A persistência não autoriza repetir automaticamente chamadas de provider, tools ou efeitos externos.
+
+## P0 — Baseline e desenho verificável
+
+- [ ] Antes de qualquer alteração operacional, registrar horários, estado das units, Engine e contexto efetivos, IDs dos containers e imagens, configuração de deployment, versão, saúde, MCPs, sessões ativas e estado dos registros de execução. Revalidar o estado atual: os valores do diagnóstico são históricos.
+- [ ] Inspecionar audit, registros e recibos usando interfaces suportadas, sem expor secrets, prompts ou respostas. Identificar ownership e operações pendentes; preservar logs e dados, sem editar registry, policy privada ou registros de execução diretamente.
+- [ ] Comparar código do commit instalado com checkout e catálogo; identificar testes e fixtures relevantes, inclusive os limites de `InstanceState` e eventos por Location. Registrar regressão existente e custo por tentativa antes da mudança.
+- [ ] Definir recuperação de sessão a partir de estado durável: inspecionar inputs, chamadas e operações potencialmente ambíguas; não retomar automaticamente provider ou reenviar efeito incerto.
+
+### Registro P0 — revalidação operacional, 2026-11-15, 12:07 UTC
+
+**Deployment e disponibilidade.** A unit `positronic-docker.service` permanece
+em `activating (start-post)` desde 12:07:45 UTC, com resultado do Compose
+`success`; seu `bootcheck` ainda não terminou. No Engine host
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, o agente
+`545a399002148f8701fd122071b2c8d971d45157b04df5d28f2085f94ef54922` está
+`running`, `healthy`, `OOMKilled=false`, na versão e imagem já registradas,
+com limite e MemorySwap de 5 GiB. HTTPS local em `127.0.0.1:4196`, usando CA
+e Basic auth da deployment, respondeu `/global/health` como saudável. As seis
+entradas globais continuam ativadas: agentmail, khan-calendar, notes, weather
+e osm estão `ready`; `deep-research`, revisão 24, está `degraded` com
+`connection-failed`. O reconciliador está ativo. A stack Percival/Nanobot
+permanece independente; o container `percival-mcp-deep-research` não foi
+alterado.
+
+**Sessões e execução.** `/session/status` retornou mapa vazio. As listagens
+padrão e consolidada retornaram 105 e 132 sessões, respectivamente. A sessão
+recente `ses_e211d519ffferRi5xK86LiKFDJ`, no projeto
+`/home/bill/Projects/percival-deep-research`, contém 17 parts de tool
+concluídos, dois com erro e um `task` ainda marcado `running`; não há status
+ocupado no servidor. Não há evidência suficiente para identificá-la como a
+sessão do crash, então seu subagent não foi retomado nem interrompido. Os
+cinco registros `mcp/executions/*/owner.json` correspondem aos containers dos
+cinco MCPs prontos; não há execução registrada para Deep Research. Essa
+observação não substitui a reconciliação dos parts da sessão original do crash.
+
+O canal autenticado do executor respondeu `capabilities`; a política de
+manutenção expõe `status` por ID, mas não oferece listagem de receipts. A
+leitura local somente leitura encontrou 46 receipts e uma única receipt do
+projeto Deep Research: build `failed` em `phase=build`, encerrada em
+2026-11-15 01:19:36 UTC, associada a `ses_e2343746bffe4054vyfcheIXII`, não
+à sessão do incidente. Nenhuma receipt de maintenance está pendente. O audit
+`logs/audit.jsonl` registra, após a restauração, 6.010 lifecycle `started` e
+6.008 `failed` entre 11:00 e 12:59 UTC, todos na etapa `acquire`; a falha
+persistente continua gerando novas tentativas. Os dados de audit não incluem
+sessionID/callID, portanto não permitem correlação por sessão. Nenhum registro,
+receipt ou histórico foi editado e nenhum efeito externo foi reenviado.
+
+**Limite e critério.** A indisponibilidade anterior era parcialmente uma
+limitação do caminho de coleta: o endpoint correto com CA e autenticação
+respondeu nesta revalidação. Contudo, a consulta não revelou a sessão exata
+interrompida pelo OOM nem uma interface suportada para enumerar receipts de
+executor. Para fechar P0, ainda é preciso localizar a sessão pelo evento
+durável/audit sem inferir pelo título e estabelecer a relação entre seus
+parts incompletos e qualquer efeito externo. P0.1 não deve começar enquanto
+essa conferência não separar estados incertos de atividade corrente.
+
+### Registro P0 — 2026-11-15, 09:03–09:05 UTC−03
+
+**Estado operacional observado.** No Engine host `default`
+(`unix:///var/run/docker.sock`), o agente continua encerrado, container
+`545a399002148f8701fd122071b2c8d971d45157b04df5d28f2085f94ef54922`, imagem
+`sha256:93f40474252a5ce54785a55e4bff3a9fdb6dfb6ab7c85cc5657fc2a59e3e66cd`,
+deployment `real-93f40474252a`, versão anteriormente identificada como
+`0.1.0-dev.2818c8529be0`. `OOMKilled=true`, exit 137, limite e MemorySwap
+de 5 GiB; último health check indisponível. O reconciliador
+`88072041ff1af075417bdaa292519be680104fc2b7efc490f8eaae68c6cf7ded`
+continua rodando na mesma imagem e registra reconciliação incompleta.
+O contexto selecionado continua `desktop-linux`; sua listagem não mostrou
+containers. `positronic-docker.service` está em auto-restart por falha do
+Compose; o executor está ativo em `real-c97b2ffa6d3a`, com seu lock de
+processo. A bridge entre deployments diferentes foi confirmada no diagnóstico
+anterior e não é, por si, indício de falha.
+
+**Limites da observação.** A tentativa de consultar a interface instalada
+`positronic mcp server --help` terminou em conexão recusada ao endpoint de
+health: o launcher depende do servidor parado. Assim, saúde atual dos seis MCPs,
+sessões ativas, estado atualizado do registry e recibos/execuções pendentes não
+puderam ser estabelecidos por essa interface. O executor ativo ou um lock de
+VCS não demonstram, isoladamente, trabalho de sessão em andamento nem ausência
+de efeitos pendentes. Não foram feitas mutações, reinício ou replay; os logs e
+dados existentes permanecem no lugar. O diagnóstico vinculado contém as
+evidências históricas de audit, revisão 24 e configuração Deep Research; esses
+valores não são confirmação atual. Reconsultar interfaces suportadas e recibos
+antes de qualquer reconciliação ou recuperação; não presumir estado vazio.
+
+**Código e custo observável.** HEAD do checkout é
+`1608f0020df2363fbcec9c509a43ccf78d5e63a8`; `git diff 2818c8529be0 HEAD`
+dos dois arquivos MCP do ciclo não mostrou diferenças. Ambos constam de
+`positronic/upstream/patches.json`, com patches da família 0042: alterações
+exigem o fluxo auditado e catálogo previstos em P2. O estado MCP é por
+`InstanceState`/diretório; `location-tools.ts` filtra eventos pelo diretório,
+serializa refresh por mutex, mas cria uma fiber por evento. `refreshManaged`
+serializa mutações, porém tenta novamente configuração idêntica falha;
+`closeClient` publica evento mesmo sem cliente. Essa combinação explica a
+realimentação, não prova a retenção de memória.
+
+O audit histórico registrou 5.950 inícios em aproximadamente 2.067 segundos,
+ou cerca de 2,88 tentativas/s e 0,35 s por início em média; são taxas
+agregadas, não latência individual. Há também 5.948 falhas e 5.953 mensagens
+de cada tipo no log, com filtros distintos. Não há medição anterior de CPU,
+bytes de audit ou memória por tentativa; P2 deve medi-los em fixture equivalente,
+sem inferi-los da taxa agregada. As fixtures reais em
+`packages/opencode/test/mcp/location-tools-managed.test.ts`,
+`location-tools-regressions.test.ts` e `test/fixture/mcp-v2*` oferecem ponto de
+partida para o teste limitado de P1; distinguir isolamento de Location, geração,
+concorrência e cleanup de transporte.
+
+**Desenho verificável para P1/P2.** Sob falha persistente, após uma tentativa
+inicial, leituras repetidas e eventos sem mudança efetiva devem manter a
+contagem constante; reconnect explícito ou mudança de configuração/geração
+permite uma tentativa adicional. Uma tentativa por servidor/Location por vez;
+falha deve permanecer visível, e sucesso/remoção real deve atualizar tools.
+Teste pré-patch com timeout e contador deve falhar de forma limitada. A medição
+de P2 deve registrar duração, taxa de tentativas/eventos, bytes de audit, CPU
+e amostras de memória antes/depois sob carga equivalente; crescimento não
+explicado mantém investigação de OOM aberta.
+
+**Recuperação de sessão.** O diagnóstico anterior examinou a sessão atingida e
+três filhos diretos, sem chamadas Deep Research nos parts consultados; isso não
+exclui outras operações externas nem resolve os inputs e chamadas em trânsito.
+Após acesso suportado ao estado durável, identificar sessão e filhos, inputs
+admitidos/promovidos/pendentes e parts de tool incompletos; correlacionar cada
+operação externa com request ID, recibo e ownership pelo fluxo aplicável. Um
+efeito sem resultado conclusivo permanece ambíguo e requer reconciliação, nunca
+reenvio automático. Somente depois apresentar o estado ao operador para decidir
+continuação; crash não autoriza nova chamada ao provider. P0 permanece aberta
+para a inspeção suportada dos registros e recibos que o servidor indisponível
+impediu, a ser concluída quando acesso seguro estiver disponível.
+
+### Tentativa posterior de restauração — 2026-11-15
+
+Foi aplicado `systemctl --user set-environment DOCKER_CONTEXT=default` e
+solicitado o início de `positronic-docker.service`. Compose iniciou o container
+existente, observado como healthy; cinco containers MCP gerenciados iniciaram.
+A unit permaneceu em `start-post`, aguardando o bootcheck dos MCPs ativados.
+Não houve confirmação final de estabilidade ou prontidão do Deep Research.
+O ambiente do manager systemd é uma medida transitória e ampla, a substituir
+pela seleção de Engine explícita e restrita ao deployment em P4.
+
+As consultas iniciais usaram incorretamente a porta host 4096; o deployment
+declara **HTTPS em 127.0.0.1:4196**, mapeado para 4096 no container. O launcher
+já lê `metadata.port`; portanto não há evidência de porta errada no launcher.
+A consulta posterior a HTTPS/4196 também não confirmou acesso no contexto da
+coleta. Revalidar no host com CA e autenticação do deployment, distinguindo
+restrição do ambiente de coleta, indisponibilidade e erro de protocolo.
+`positronic --version` tentou usar imagem no Engine selecionado pelo usuário,
+confirmando que esse ramo do launcher ainda depende do contexto externo.
+Não assumir que `positronic mcp server ...` é CLI de gestão nesta instalação:
+o launcher atual encaminha argumentos ao attach da TUI. Identificar a interface
+administrativa suportada antes da próxima operação.
+
+## P0.1 — Isolamento do Deep Research
+
+- [x] Identificar ID/revisão atual do servidor no registry, configuração efetiva, Engine, deployment, containers e operações/recibos pendentes. Preservar snapshot redigido da configuração e dados; registrar identidades das stacks alheias para comparação.
+- [x] Desativar o servidor pelo gestor Positronic suportado (TUI, CLI administrativa real ou API autenticada), usando revisões atuais quando exigidas. Preservar instalação, mounts, secrets por referência e dados. Não editar registry ou arquivos privados diretamente.
+- [x] Gestão pelo servidor disponível; caminho alternativo de recuperação não necessário. Não tratar remoção de imagem como desativação; não repetir reinícios sem limite enquanto a falha realimentar aquisições.
+- [x] Confirmar que a configuração efetiva deixa de desejar o Deep Research em todos os contextos aplicáveis, que o reconciliador não o readquire e que o encerramento/recovery do seu transporte respeitou ownership. Medir tentativas e eventos em intervalo registrado; investigar pendências pelo fluxo suportado.
+- [x] Preservar a stack Percival/Nanobot e as imagens em uso por ela. Manter imagem/configuração de rollback até a nova integração ser qualificada. Nesta etapa nenhuma imagem é eliminada.
+
+### Registro P0.1 — isolamento aplicado, 2026-11-15
+
+O agente Positronic está no Engine host `omarchy-main` (Engine ID
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`), container
+`545a399002148f8701fd122071b2c8d971d45157b04df5d28f2085f94ef54922`, imagem
+`sha256:93f40474252a5ce54785a55e4bff3a9fdb6dfb6ab7c85cc5657fc2a59e3e66cd`,
+healthy. O endpoint local HTTPS em `agent-server:4196` respondeu health com a
+versão `0.1.0-dev.2818c8529be0`. A listagem autenticada de sessões retornou
+132 registros históricos/consolidados e `/session/status` retornou `{}`; não
+havia sessão ativa. Não há owner file de execução gerenciada para Deep Research.
+Os 46 receipts examinados na revalidação P0 não continham operação pendente;
+a receipt Deep Research encontrada era build falho, já encerrado. A sessão
+antiga ainda não foi correlacionada ao crash, por isso P0 continua aberta.
+
+Antes da mudança, a rota suportada `mcp/managed/inspect` retornou
+`deep-research`, escopo global, revisão 24, configurationId
+`444dc8b6-2736-4ed5-bb7a-1c83fb4ee297`, ativado, apontando para a imagem
+local `sha256:b0a9fd2e48a34050d49b34fbc89a73a867aa5446092161218005da4ee6c6affc`.
+O snapshot redigido preservou o perfil: rede bridge, bind read-only de
+`/home/bill/.positronic/mcp/secrets/deep-research.env` em `/app/.env`, cinco
+tools permitidas; os valores das três variáveis secretas não foram lidos nem
+registrados. A stack independente Percival/Nanobot estava no mesmo Engine:
+`percival-mcp-deep-research`, container
+`1c9c4e7f084fc0f7cbdee527e9af5e5f3bde23fbfa1eb64bf6f070e4716fcc8b`, imagem
+`sha256:52dc1bed7a890c04a188eb5f82ca0fa945479c22030a7b615cc7f0c019e83652`.
+
+A mutação ocorreu pela rota administrativa autenticada
+`POST /experimental/positronic/mcp/managed/command`, com
+`{"action":"activate","id":"deep-research","activated":false,"revision":24}`.
+O gestor confirmou revisão 25 e `activated=false`; não houve edição direta de
+registry, policy, recibo ou arquivo privado. Imagem, configurationId, profile,
+mount e secrets por referência foram preservados. A consulta seguinte mostrou
+status `disabled`, runtime `not-started`, sem projetos retidos ou configurados
+para esse MCP. Os outros cinco MCPs (agentmail, khan-calendar, notes, weather e
+osm) estavam `ready`. Não havia container Positronic de Deep Research a parar;
+nenhum recurso da stack independente foi encerrado.
+
+O `positronic-docker.service` concluiu o bootcheck às 09:29:56 UTC−03,
+exit 0, declarando somente os cinco MCPs restantes como ativados; a unit ficou
+`active (exited)`. O endpoint de health permaneceu saudável após a reconciliação.
+
+Entre o recibo de ativação comprometida às 12:29:55.107Z e a amostra cerca de
+20 segundos depois, o audit não registrou eventos de lifecycle para
+`deep-research` (zero tentativas novas). Isso confirma contenção no intervalo
+observado, não qualifica a correção do ciclo, que permanece em P1/P2. Nenhuma
+imagem foi removida; a imagem atualmente selecionada foi preservada como opção
+de rollback. O container Percival/Nanobot manteve o mesmo ID, imagem e estado
+`running` na verificação posterior.
+
+## P1 — Regressão do ciclo e comportamento desejado
+
+- [ ] Criar teste com implementação real e servidor gerenciado de fixture que falhe na aquisição; reproduzir o ciclo evento → snapshot → aquisição. Demonstrar falha do teste antes do patch, com limite de tempo e contagem de tentativas para evitar teste infinito.
+- [ ] Definir e testar que leitura repetida de status, tools e snapshot não cria novas tentativas para a mesma configuração falha. Publicar mudança de ferramentas apenas quando o conjunto ou estado relevante realmente mudar; ausência de cliente anterior não é por si só uma mudança.
+- [ ] Preservar recuperação: reconnect explícito faz uma tentativa; alteração efetiva de configuração ou geração permite nova tentativa; sucesso divulga as tools; fechamento real remove as tools e sinaliza a mudança. Definir comportamento concorrente e garantir uma tentativa por servidor e Location por vez.
+- [ ] Exercitar erro inicial, erro após conexão, reconnect repetido, mudança de geração durante tentativa, desativação, múltiplos consumidores e cancelamento. Verificar que servidores saudáveis continuam utilizáveis e que falhas permanecem visíveis na TUI/API.
+
+## P2 — Implementação e limites de recursos
+
+- [ ] Corrigir o ciclo em `packages/opencode/src/mcp/index.ts` e, se necessário, `location-tools.ts`, mantendo isolamento por Location e o contrato de lifecycle/ownership MCP. Evitar disparo ilimitado de fibers; qualquer retry automático deve ser limitado, coalescido e testado. Não mascarar falhas nem ampliar autorizações.
+- [ ] Verificar cleanup de transporte com aquisição rejeitada, inclusive rejeição durante `close`, sem confundir falha de aquisição com cleanup pendente real. Preservar auditoria relevante e não inundá-la com leituras.
+- [ ] Em fixture isolada, manter falha persistente por intervalo definido, medir tentativas, eventos, crescimento do audit, CPU e memória, e comparar com baseline equivalente. Investigar retenção se o crescimento continuar; registrar método, duração, amostras e limites, sem afirmar que ausência de crescimento curto prova ausência de vazamento.
+- [ ] Rodar testes afetados e `bun typecheck` nos respectivos diretórios de pacote. Para fontes incorporadas, usar `positronic/scripts/positronic-fork.py`, regenerar catálogo e atualizar ADR da família aplicável conforme instruções do repositório; executar verificação de catálogo e arquitetura quando pertinentes.
+
+## P3 — Revisão, reconstrução e autorização Deep Research
+
+Executar com Positronic recuperado e Deep Research desativado. Manter as
+evidências desta integração neste plano e referenciar o plano do servidor
+`/home/bill/Projects/percival-deep-research/docs/plans/2026-11-14-tools-batch-remediation.md`
+para os contratos e checks próprios da aplicação.
+
+- [ ] Revisar fonte, commit, Dockerfile, dependências fixadas, entrypoint, transporte stdio, ferramentas e envelopes, incluindo a remediação de batch. Distinguir defeito do servidor, recusa de aquisição pelo executor e defeito de reconexão do agente; DR-BATCH-01 requer evidência própria.
+- [ ] Construir candidata pelo caminho versionado do projeto, com commit/tree/dirty state, build record e identidade OCI registrados. Validar runtime, importações e dependências necessárias dentro da imagem; manter stdout exclusivo do protocolo e logs em stderr.
+- [ ] Em fixture isolada, verificar inicialização, handshake MCP, descoberta das cinco ferramentas esperadas e schemas/envelopes. Fazer uma chamada controlada compatível com o escopo e custos autorizados; registrar resultado sanitizado. Não usar health de container de outra stack como prova do stdio desta candidata.
+- [ ] Exigir êxito dos checks afetados e evidência funcional antes da seleção no agente. Se falhar, manter desativado, preservar diagnóstico e corrigir a candidata; não promover apenas porque o build terminou.
+
+- [ ] Inspecionar registry, revisão, configuração, autorização da imagem, política/receitas e recibos atuais pela interface suportada. Confirmar imagem candidata, baseline e disponibilidade para rollback no mesmo Engine; não presumir que autorização local de imagem altera a política do executor.
+- [ ] Identificar o fluxo suportado para reconciliar a autorização do comando com a imagem já selecionada. Preservar rede, mounts, ambiente, tools permitidas e fronteira de segurança. Se o fluxo não permitir a operação, implementar e testar o caminho suportado ou registrar impedimento; não editar o registro privado para contornar o controle.
+- [ ] Após qualificação, fixar a identidade imutável da candidata pelo gestor: ID completo para `local-image` ou digest suportado para imagem de registry. Reconciliar separadamente a autorização do executor para o comando efetivo, preservando CAS, backup e configuração; autorização local de imagem não implica autorização de aquisição. Não ativar antes de ambos estarem coerentes.
+- [ ] Em fixture, provar que imagem aprovada e perfil idêntico são aceitos, alterações não autorizadas continuam recusadas e uma troca autorizada preserva CAS/ownership. Reconciliar quaisquer resultados ambíguos antes de reenviar operações.
+- [ ] Após recuperação operacional, verificar handshake e cinco tools; uma única quick search pública pode verificar o envelope se estiver no escopo autorizado, registrando resultado sanitizado. Handshake não prova execução do pipeline. Não repetir erros ambíguos nem executar pesquisa profunda paga como teste implícito; DR-BATCH-01 continua sem causa demonstrada.
+
+## P4 — Identidade do Engine no ciclo de vida
+
+- [ ] Revisar gerador/instalador das units e launcher: `info`, compose up/down, bootcheck, attach e executor devem usar explicitamente o Engine pretendido pela deployment, sem depender de mudança global de contexto Docker. Tratar variáveis conflitantes de forma consistente com o contrato existente e preservar verificação de identidade/socket.
+- [ ] Acrescentar fixture com contexto padrão apontando para Engine alternativo e provar que start, stop e attach selecionam o Engine configurado; testar conflito explícito, indisponibilidade e recusa segura sem tocar no outro Engine.
+- [ ] Garantir que units, launcher e Compose sejam produzidos pelo caminho versionado e consistente, sem sobrescrever alterações locais ou perder configuração existente. Validar os scripts/fixtures afetados.
+- [ ] Validar também o ramo `--version`, a porta host declarada, HTTPS/CA/autenticação e o endpoint interno usado pelo attach. Corrigir somente divergências demonstradas. Substituir o ajuste transitório no manager systemd por configuração restrita à unit/deployment, preservando o contexto Docker global do usuário.
+- [ ] Com Deep Research desativado, comprovar que o bootcheck considera o conjunto efetivamente ativado e conclui com os demais MCPs prontos, sem reduzir os controles de prontidão para servidores ativados.
+
+## P5 — Qualificação e recuperação operacional
+
+Realizar dois momentos: primeiro recuperar o Positronic com Deep Research
+desativado após P1/P2/P4; depois reintegrar o MCP qualificado em P3. Registrar
+baseline, rollback e resultados de cada momento, sem repetir checks inalterados.
+
+- [ ] Revisar os deltas e construir candidata Docker pelo pipeline versionado, com commit, source tree, dirty state, build record, versão e digest registrados. Executar smoke e fixtures pertinentes em deployment isolada, incluindo MCP falho e Engine alternativo. Reutilizar checks anteriores não invalidados.
+- [ ] Imediatamente antes do corte, inspecionar estado e sessões novamente; conferir backups consistentes, rollback de imagem/configuração e compatibilidade de eventos/migrações. Preservar HOME, projetos, TLS, bridge, Journal, perfis e recursos Nanobot/Percival. Não parar serviços ou sobrescrever estado enquanto houver trabalho ativo sem coordenar sua interrupção.
+- [ ] Aplicar o procedimento suportado de deployment e reconciliação do executor/autorizações, com revisões atuais e ownership. Se houver registros órfãos, usar somente recovery suportado após verificar identidade e ausência de execução viva. Registrar cada comando operacional, recibo, resultado e identidade sem secrets.
+- [ ] Confirmar Engine, versão/digest, health, todas as conexões pretendidas e TUI recém-aberta. Acompanhar intervalo registrado de observação sob falha MCP controlada e uso normal: tentativas/eventos limitados, memória e CPU estáveis no período, audit sem tempestade e ferramentas saudáveis funcionais. Comparar com baseline; não declarar resolvida a causa de memória se os dados não sustentarem.
+- [ ] Depois de P3, reler revisões e ativar Deep Research pelo gestor suportado; confirmar que a identidade executada coincide com a candidata autorizada, handshake e cinco tools. Validar a chamada controlada e observar tentativas, eventos, audit, CPU e memória pelo intervalo registrado. Se houver falha, desativar pelo gestor e reconciliar operações incertas antes de rollback.
+- [ ] Inspecionar sessão interrompida e apresentar seu estado e operações incertas. Qualquer continuação de trabalho externo deve respeitar a decisão do operador e os contratos duráveis; nunca reexecutar automaticamente um efeito ambíguo.
+- [ ] Se falhar, interromper a promoção, reconciliar operações e restaurar a deployment anterior pelo procedimento suportado, preservando dados novos. Registrar limites do rollback, versão, health e estado MCP; não restaurar histórico de sessão automaticamente.
+
+## P5.1 — Limpeza das imagens obsoletas
+
+- [ ] Somente após a reintegração qualificada, inventariar imagens Deep Research por ID/digest no Engine pretendido e cruzar referências com containers ativos/parados, configurações Positronic, stack Percival/Nanobot e opção de rollback. Registrar lista exata e motivo de elegibilidade de cada remoção.
+- [ ] Remover apenas as imagens identificadas como obsoletas e sem referências necessárias, pelo fluxo suportado aplicável. Preservar a candidata em uso e uma opção de rollback identificada; se uma imagem estiver compartilhada ou em uso, registrar e mantê-la. Não usar prune global ou remoção forçada para vencer referências.
+- [ ] Registrar recibos/resultados e confirmar que a imagem fixada, a saúde do Positronic, os MCPs pretendidos e as stacks independentes permanecem coerentes. Não remover volumes, secrets, configurações, dados ou histórico de sessão como parte da limpeza de imagens.
+
+## P6 — Encerramento
+
+- [ ] Registrar neste plano resultados efetivos, contagens, métricas, versões, testes, limitações e riscos residuais; atualizar contratos/ADR/capabilities apenas se mudarem. Referenciar este plano no diagnóstico anterior.
+- [ ] Considerar concluído quando a regressão falhar antes e passar depois, a recuperação for qualificada, autorização e Engine estiverem coerentes, não houver tempestade observada e o estado da sessão estiver esclarecido. Se memória continuar sem explicação, manter investigação aberta com evidências e critérios próprios.
+- [ ] Registrar a sequência completa de isolamento, recuperação do agente, revisão/build do servidor, reintegração e limpeza seletiva. Identificar imagens preservadas por uso/rollback e pendências reais; retomar as demais atividades do plano a partir de seus critérios ainda abertos.
