@@ -1,14 +1,14 @@
 # Plano — Positronic Docker first e administração ampla do Engine host
 
-| Campo | Valor |
-|---|---|
-| Status | D0 executada com limites de observabilidade registrados em §8; leitura da policy carregada e prova de tools V2 ainda abertas. D1–D6 não iniciadas |
-| Data | 2026-11-15 |
-| Owner e único decisor | Bill Kopp |
-| Decisão | Acesso administrativo amplo ao Docker do host; funcionalidade tem prioridade sobre restrições que inviabilizam operações autorizadas |
-| Base | [ADR 0055](../decisions/0055-trusted-host-docker-access.md) |
-| Fase | Runtime OCI/F5.0 e gestão MCP/F6.0, sem depender da App Store |
-| Registro técnico | Este plano para o novo ciclo; evidências históricas permanecem nos planos vinculados |
+| Campo                 | Valor                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status                | D0 executada; prova de tools V2 e leitura suportada da policy do executor seguem bloqueadas pelas interfaces da release, conforme §8. D1–D6 não iniciadas |
+| Data                  | 2026-11-15                                                                                                                                        |
+| Owner e único decisor | Bill Kopp                                                                                                                                         |
+| Decisão               | Acesso administrativo amplo ao Docker do host; funcionalidade tem prioridade sobre restrições que inviabilizam operações autorizadas              |
+| Base                  | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                       |
+| Fase                  | Runtime OCI/F5.0 e gestão MCP/F6.0, sem depender da App Store                                                                                     |
+| Registro técnico      | Este plano para o novo ciclo; evidências históricas permanecem nos planos vinculados                                                              |
 
 ## 1. Decisão e resultado exigido
 
@@ -156,12 +156,17 @@ operacional reproduzível, sem pressupor módulos Python do host no container.
 - [ ] Comparar tools realmente oferecidas nos runners, shell/permissões e
   conteúdo da skill instalada com fonte/asset. Registrar motivos dos filtros.
   **Parcial:** catálogo legado, chamadas reais, permissões legado/V2 e skill
-  conferidos; prompt V2 admitido sem execução observada, conforme §8.3.
+  conferidos; source/asset e skill instalada comparados por hash e diff.
+  Prompt V2 foi repetido com o mesmo ID e `resume=true`, mas permaneceu sem
+  drain; a release não publica rota de resume independente. O catálogo recebido
+  pelo provider segue sem observação, conforme §8.3.
 - [ ] Rastrear uma aquisição falha até a decisão do backend e razão concreta
   do executor. Ler policy carregada/persistida por interface; não inferir
   autorização pelo digest encontrado em arquivo que pode estar obsoleto.
   **Parcial:** backend e resposta concreta `policy-denied` comprovados;
-  `runtime_policy_get` retorna `policy-unavailable`, conforme §8.4.
+  `runtime_policy_get` retorna `policy-unavailable`; não há projeção suportada
+  da policy carregada do executor. Nenhuma nova aquisição foi feita, conforme
+  §8.4.
 - [x] Mapear consumidores da ponte e jobs ambíguos antes de qualquer corte.
 
 **Saída:** mapa de divergências com causa, arquivo/artefato afetado e correção
@@ -446,14 +451,21 @@ No provider legado da mesma sessão, duas leituras reais foram executadas em
 | CLI host nativa antiga | `positronic-server-cli mcp --help` não contém `maintenance`, `vcs` ou `policy` |
 | CLI OCI atual | `/opt/positronic/bin/opencode mcp --help` contém `maintenance`, `vcs`, `policy`; `mcp maintenance capabilities` funciona na ponte. Não existe executável chamado `positronic-server-cli` na imagem |
 
-**Limite V2:** uma comparação adicional foi admitida pelo endpoint V2 na
-mesma sessão nova, message ID `msg_1df94567f001cvb3INMPLdykEg`, admittedSeq
-`76`; o histórico mostrou somente `session.next.prompted`, seq `77`, sem
-resposta/tool V2 e sem drain ativo na observação. Não houve retry nem resume
-explícito. Isso prova admissão, não entrega de catálogo ao provider V2. A
-comparação da materialização real V2 continua aberta; a linha de fonte acima
-não é apresentada como prova live. Esse prompt diagnóstico sem efeitos deve
-ser identificado na próxima consulta da sessão, sem reenviá-lo cegamente.
+**Limite V2:** OpenAPI da release anuncia `POST /api/session/{sessionID}/prompt`
+como admissão durável com agendamento automático, exceto quando `resume=false`;
+o payload aceita `resume`. Não há endpoint público `resume`/`wake` para sessão.
+A execução inicial foi admitida como message ID
+`msg_1df94567f001cvb3INMPLdykEg`, admittedSeq `76`, e promovida no seq `77`.
+O histórico após 77 permaneceu vazio e `/api/session/active` permaneceu vazio.
+Uma repetição idempotente com o mesmo ID/conteúdo retornou o mesmo seq 76; uma
+segunda reconciliação com `resume=true` também retornou a mesma admissão, sem
+atividade ou eventos posteriores. Assim, não houve execução V2 observável nem
+catálogo recebido pelo provider. O endpoint OpenAPI `POST .../wait` retornou
+503; a implementação correspondente em HEAD declara `wait` indisponível. A
+causa da falha de agendamento na release permanece sem diagnóstico pela API.
+Não se enviou outro prompt com novo ID, pois isso poderia drenar tanto a entrada
+original quanto uma duplicata. D2 deve resolver/expor resume observável antes
+de repetir esse ensaio; a fonte de `RuntimeToolsV2` não é prova live.
 
 | Skill `mcp-docker-workflow` | SHA-256 |
 | --- | --- |
@@ -464,6 +476,16 @@ O asset foi conferido em
 `/opt/positronic/share/templates/global-skills/mcp-docker-workflow/SKILL.md`
 e no manifesto `assets.json`. A instalada ainda orienta `image_build` e
 `image_remove`, removidas, e afirma que CLI/socket não precisam existir.
+`sha256sum` e diff reproduzidos em 2026-11-15 confirmam que fonte e asset têm
+hash `6f976b05…`, enquanto a instalada tem `532fa90d…`. As diferenças efetivas
+na instalada são: recomenda `image_build` para build/scan/SBOM tipado; trata
+`image_remove` como remoção administrativa; condiciona build genérico a
+projeto/receita host e afirma que o container do agente não precisa de CLI nem
+socket. A fonte orienta Docker direto via shell para candidatos locais, separa
+isso do pipeline gerenciado e da autorização de imagens, e exige verificar o
+Engine/Buildx quando necessário. Portanto a cópia instalada direciona o agente
+para tools ausentes e oculta a via direta autorizada; ela não explica, por si,
+os filtros do catálogo.
 O seed preserva arquivos existentes (`positronic/runtime/seed.c`), portanto
 trocar a imagem não atualiza essa cópia. O próprio template atual conserva no
 fim o parágrafo legado “Somente receitas host anunciadas podem construir”,
@@ -509,7 +531,11 @@ PID do launcher. Os drop-ins host anunciam a autoridade, mas não substituem
 sua entrega ao servidor. Não foi usado bootstrap manual, assinatura fabricada,
 edição de arquivo privado ou inferência pelo digest persistido. Permanecem
 abertas as revisões loaded/persisted por interface e, para o array estático de
-aquisição, sua observabilidade administrativa.
+aquisição, sua observabilidade administrativa. Essa é uma lacuna de
+observabilidade/autoridade do deployment, não uma policy cujo conteúdo possa
+ser inferido do arquivo persistido. A falha anterior em acquire continua sem
+lease/CID; não foi feita nova aquisição porque não há leitura suportada da
+policy efetiva e o audit D0 já registrara 208 tentativas em um minuto.
 
 `MaintenanceJobs.authorizeImage` exige build concluído, hashes scan/SBOM e
 associação de servidor; rejeita scan-only e termina em
