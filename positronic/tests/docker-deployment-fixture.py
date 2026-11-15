@@ -22,8 +22,25 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument('--mcp', action='store_true')
-parser.add_argument('--image', default='positronic:dev-3914d080610a-dirty-9ecbd366da98')
+parser.add_argument('--socket', type=Path, required=True)
+parser.add_argument('--engine', required=True)
+parser.add_argument('--release', type=Path, required=True)
+parser.add_argument('--deployment', type=Path, required=True, help='Compose JSON for the candidate; never launched directly')
 args = parser.parse_args()
+if not args.socket.is_absolute() or not args.engine:
+    parser.error('an absolute socket and Engine ID are required')
+record_data = (args.release / 'build-record.json').read_bytes()
+record = json.loads(record_data)
+release = json.loads((args.release / 'release.json').read_text())
+if (release.get('buildRecord') != 'sha256:' + hashlib.sha256(record_data).hexdigest()
+        or release.get('imageId') != record.get('imageId') or record.get('dirty') is not False
+        or not re.fullmatch(r'sha256:[0-9a-f]{64}', str(release.get('imageId', '')))):
+    raise SystemExit('Invalid or dirty release')
+deployment = json.loads(args.deployment.read_text())
+if not isinstance(deployment.get('name'), str) or not deployment['name'] or deployment.get('services', {}).get('agent-server', {}).get('image') != release['imageId']:
+    raise SystemExit('Deployment must identify the exact candidate image and project')
+os.environ.pop('DOCKER_CONTEXT', None)
+os.environ['DOCKER_HOST'] = 'unix://' + str(args.socket)
 name = 'positronic-p2-unit-' + secrets.token_hex(6)
 directory = Path(tempfile.mkdtemp(prefix=name + '-'))
 directory.chmod(0o700)
@@ -34,7 +51,7 @@ home = directory / 'process-home'
 for path in [shared, home]: path.mkdir(mode=0o700)
 password = directory / 'password'
 password.write_text('synthetic-deployment-fixture-only\n'); password.chmod(0o600)
-command = ['python3', str(ROOT / 'positronic/scripts/positronic-docker-access.py'), '--compose', str(source), '--output', str(rendered), '--temp', str(shared)]
+command = ['python3', str(ROOT / 'positronic/scripts/positronic-docker-access.py'), '--socket', str(args.socket), '--expected-engine-id', args.engine, '--compose', str(source), '--output', str(rendered), '--temp', str(shared)]
 
 
 def run(values, **options):
@@ -48,20 +65,20 @@ def output(values):
 success = False
 try:
     engine = output(['docker', 'info', '--format', '{{.ID}}'])
-    service = {'image': args.image, 'pull_policy': 'never', 'init': True, 'command': ['server'], 'user': f'{os.getuid()}:{os.getgid()}',
+    if engine != args.engine:
+        raise RuntimeError('Selected Engine ID does not match expected Engine')
+    service = {'image': release['imageId'], 'pull_policy': 'never', 'init': True, 'command': ['server'], 'user': f'{os.getuid()}:{os.getgid()}',
                'read_only': True, 'cap_drop': ['ALL'], 'security_opt': ['no-new-privileges:true'], 'working_dir': str(home),
                'environment': {'HOME': str(home), 'POSITRONIC_HOME': str(home / '.positronic'), 'POSITRONIC_PROJECTS': str(home),
                                'POSITRONIC_SERVER_PORT': '4096', 'POSITRONIC_SERVER_PASSWORD_FILE': '/run/secrets/server_password',
                                'OPENCODE_DISABLE_MODELS_FETCH': 'true'},
                'volumes': [{'type': 'bind', 'source': str(home), 'target': str(home), 'bind': {'create_host_path': False}},
-                           {'type': 'bind', 'source': str(password), 'target': '/run/secrets/server_password', 'read_only': True, 'bind': {'create_host_path': False}},
-                           # Exercise the entrypoint delta before a product build is installed.
-                           {'type': 'bind', 'source': str(ROOT / 'positronic/runtime/entrypoint.ts'), 'target': '/opt/positronic/runtime/entrypoint.ts', 'read_only': True}],
+                           {'type': 'bind', 'source': str(password), 'target': '/run/secrets/server_password', 'read_only': True, 'bind': {'create_host_path': False}}],
                'healthcheck': {'interval': '2s', 'timeout': '5s', 'start_period': '5s', 'retries': 30}}
     services = {'agent-server': service}
     if args.mcp:
         sibling_tag = name + ':mcp'
-        run(['docker', 'build', '--pull=false', '--build-arg', 'FIXTURE_BASE=alpine:3', '-t', sibling_tag, ROOT / 'tests/integration/mcp-local-image-smoke'])
+        run(['docker', 'build', '--pull=false', '--build-arg', 'FIXTURE_BASE=alpine:3', '--label', 'io.positronic.fixture=' + name, '-t', sibling_tag, ROOT / 'tests/integration/mcp-local-image-smoke'])
         sibling_image = output(['docker', 'image', 'inspect', sibling_tag, '--format', '{{.Id}}'])
         companion = {**service, 'entrypoint': ['bun', '/opt/positronic/runtime/mcp-reconcile.ts'], 'command': [],
                      'environment': {**service['environment'], 'POSITRONIC_AGENT_URL': 'http://agent-server:4096'},
@@ -125,8 +142,7 @@ try:
         owner = json.loads(records[0].read_text())
         assert owner['version'] == 2 and owner['engine'] == output(['docker', 'info', '--format', '{{.ID}}'])
         assert owner['instance']['container'] == cid
-        # The source snapshot embedded in the new binary acquired a direct run;
-        # the companion has no socket mount and only reconnects through HTTP.
+        # Confirm that the candidate recorded its direct acquisition ownership.
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 140, 0, 0))
         tui = subprocess.Popen([*command, 'attach', '--dir', str(home / '.positronic')], stdin=slave, stdout=slave, stderr=slave,
@@ -201,7 +217,8 @@ try:
     success = True
     print(json.dumps({'passed': True, 'project': name, 'checks': ['unit template verified', 'systemd start', 'server healthy', 'shared TMPDIR effective', 'attach launcher', 'systemd stop']}))
 finally:
-    if 'engine' in globals(): assert output(['docker', 'info', '--format', '{{.ID}}']) == engine
+    if 'engine' not in globals() or engine != args.engine or output(['docker', 'info', '--format', '{{.ID}}']) != args.engine:
+        raise RuntimeError('Engine identity unavailable or changed; fixture evidence retained at ' + str(directory))
     subprocess.run(['systemctl', '--user', 'stop', name], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run(['systemctl', '--user', 'reset-failed', name], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if source.exists(): run(['docker', 'compose', '-f', str(source), 'down', '--remove-orphans'])
@@ -211,6 +228,9 @@ finally:
         identity = hashlib.sha256(str(home / '.positronic').encode()).hexdigest()
         assert not output(['docker', 'ps', '-a', '-q', '--filter', 'label=io.positronic.home=' + identity])
         assert not list((home / '.positronic/mcp/executions').glob('*/owner.json'))
-    if args.mcp and 'sibling_tag' in globals(): run(['docker', 'image', 'rm', sibling_tag])
+    if args.mcp and 'sibling_tag' in globals():
+        image = subprocess.run(['docker', 'image', 'inspect', sibling_tag, '--format', '{{index .Config.Labels "io.positronic.fixture"}}'], text=True, capture_output=True)
+        if image.returncode == 0 and image.stdout.strip() == name:
+            run(['docker', 'image', 'rm', sibling_tag])
     if success: shutil.rmtree(directory)
     else: print('Retained private fixture evidence: ' + str(directory), flush=True)

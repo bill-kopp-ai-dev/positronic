@@ -319,34 +319,161 @@ após adicioná-lo ao índice, a validação será repetida.
 
 ### D5 — Preparar qualificação e operação reproduzíveis
 
-**Entradas:** D1–D4. A entrega desta etapa não requer build OCI real.
+**Status: concluída no checkout; V0–V3 permanecem por executar.** Esta etapa
+prepara os procedimentos; não realizou build OCI, scan, implantação, restart ou
+rollback real. A conclusão não afirma que o deployment atual os suporta ou que
+as provas de qualificação passaram.
 
-- [ ] Entregar harness versionado com preflight somente de leitura, modos
-  explícitos para fixture/instalação e entradas de deployment/Engine/release.
-  Inventariar scripts existentes e estender os necessários; documentar no plano
-  os comandos exatos finais e dependências, sem placeholders de credenciais.
-- [ ] Incluir provas de rede/build/staging/Compose e aquisição que precisam
-  do daemon. Recursos de teste têm nomes/labels exclusivos; cleanup só atinge
-  recursos comprovadamente pertencentes à execução. Nada de prune global.
-- [ ] Para a prova de sessão, usar API suportada e sessão nova identificada,
-  capturar request/call IDs sem secrets, observar com prazo/tentativas limitados
-  e encerrar com diagnóstico se não drenar. Não criar wake/retry de provider.
-- [ ] Preparar sequência de build OCI pelo script existente e preflight/corte/
-  rollback pelo controller host existente. Validar entradas, configuração e
-  geração em diretórios temporários; não apresentar isso como corte real.
-- [ ] Produzir resultados separados: aprovado, falhou ou bloqueado por
-  dependência identificada. Bloqueio/skip nunca contam como sucesso; reportar
-  saída não zero para qualificação incompleta. Testar timeout, indisponibilidade,
-  preservação de IDs e ausência de repetição de efeitos incertos.
+- [x] Preflight versionado e somente de leitura com modos `fixture` e
+  `installation`, Compose JSON, release, socket e Engine explícitos. Valida
+  manifesto/build record e retorna resultado `passed`, `failed` ou `blocked`;
+  falha ou bloqueio tem saída não zero. Passar no preflight não prova operação.
+- [x] `docker-access-fixture.py` cobre Engine, build, staging, rede e Compose;
+  `docker-deployment-fixture.py --mcp` cobre aquisição direta e ownership. Ambos
+  exigem Compose de entrada com imagem igual à candidata, mas criam deployment
+  descartável próprio; não iniciam o Compose de entrada. Recursos usam nomes e
+  labels exclusivos, cleanup é limitado à execução e não há prune global.
+  Engine divergente ou modificado bloqueia a limpeza e preserva evidências.
+- [x] `positronic-docker-session-proof.py` cria sessão identificada nova pela
+  API V2, registra antes dos POSTs IDs de sessão/mensagem em JSONL privado e
+  exclusivo, observa com prazo e tentativas limitados e captura IDs de tool e
+  de request, inclusive a derivação do runtime. Não grava conteúdo nem secrets,
+  não segue redirects e não repete POST ou wake. `observed` confirma apenas uma
+  etapa seguida de inatividade; falha de tool retorna não zero e não comprova
+  os resultados específicos de V2/V3.
+- [x] `positronic-docker-cutover-plan.py` prepara pedido privado e exclusivo,
+  conferindo release, configuração, socket, alvo e digests da release anterior;
+  não submete o pedido. Geração/configuração do controller e da unit foram
+  exercitadas em diretórios temporários com Bun 1.3.14; o corte e a recuperação
+  usam o controller e o [runbook P6](POSITRONIC_P6_RECOVERY_RUNBOOK.md).
+- [x] Checks locais cobrem timeout, indisponibilidade, IDs, ausência de retry,
+  identidade divergente, manifesto alterado, configuração/artefatos inválidos,
+  geração da unit e cleanup após falhas injetadas. Esses checks não substituem
+  provas com daemon ou sistema de usuário real na instalação.
 
-**Reuso:** `positronic/scripts/positronic-docker-build.py`, renderer/launcher,
-controller e runbook P6 existentes; `positronic/tests/docker-access-fixture.py`,
-`docker-deployment-fixture.py`, `docker-build-manifest-test.py` e smokes pertinentes.
-Revisar pré-requisitos antes de executar: parte dessas fixtures usa Docker real.
-Scripts/flags novos são entregas planejadas, não interfaces já disponíveis.
+**Inventário:** build OCI `positronic-docker-build.py`; renderer e unit
+`positronic-docker-access.py`; launcher/bootcheck `positronic-docker-launch.py`;
+controller `positronic-update-controller-{build,install}.py`; fixtures
+`docker-access-fixture.py`, `docker-deployment-fixture.py`,
+`docker-access-config-test.py` e `docker-build-manifest-test.py`. As duas
+primeiras fixtures requerem Docker real; a segunda requer systemd de usuário e,
+para `--mcp`, imagem local `alpine:3`. Não foram executadas contra daemon aqui.
 
-**Conclusão:** procedimentos e harnesses testados, com comandos concretos para
-V0–V3. Build, scan, restart e rollback reais ainda exigem execução registrada.
+#### Sequência preparada para V0–V3
+
+Os comandos abaixo são para a execução operacional posterior, não foram
+executados nesta etapa. Antes, escolher a instalação e obter seus caminhos reais
+da unit/configuração host, sem imprimir credenciais: `CONTROLLER_CONFIG`,
+`DEPLOYMENT_DIR`, `COMPOSE_JSON`, `SOCKET`, `ENGINE_ID`, `SERVER_URL`,
+`PASSWORD_FILE`, `SERVER_CA`, `BUN_1314` e diretório privado exclusivo `EVIDENCE_DIR`.
+`BUILD_DIR` deve ser o `candidateDirectory` da configuração do controller,
+fora do checkout e vazio para o build. O Compose JSON de candidata deve ter
+`name` e `services.agent-server.image` igual ao `imageId` imutável da release.
+Usar URL cujo hostname corresponda ao certificado e CA da instalação. Confirmar
+que config, socket, Engine, permissões, secrets e instância pertencem
+à mesma instalação. Consultar sessões/jobs, ledger, barreira e serviço antes
+de qualquer efeito; não iniciar outro controller nem repetir pedido incerto.
+
+**V0 — build e preflight:** com checkout limpo e Engine/buildx/rede disponíveis:
+
+```sh
+python3 positronic/scripts/positronic-docker-build.py --output "$BUILD_DIR"
+python3 positronic/scripts/positronic-docker-qualification.py --mode installation --socket "$SOCKET" --engine "$ENGINE_ID" --deployment "$COMPOSE_JSON" --release "$BUILD_DIR"
+```
+
+Se o alvo for executor, acrescentar `--host-executor "$EXECUTOR"` ao build.
+Conferir release, build record, commit/tree e imagem; um build dirty não é aceite.
+Pré-requisito do controller é a imagem local e seus labels de procedência.
+
+**V1 — candidato e recuperação:** a unit existente e a configuração devem ser
+validadas, com Bun 1.3.14 e helper correspondente. A validação de instalação em
+fixture temporária usa `positronic-update-controller-install.py --dry-run` com
+`--home`, `--bun`, `--release`, `--config`, `--helper-directory` e
+`--unit-directory`; não aplicar esse plano sobre instalação existente. Se o
+helper precisar ser construído, usar:
+
+```sh
+python3 positronic/scripts/positronic-update-controller-build.py --bun "$BUN_1314" --output "$CONTROLLER_RELEASE"
+```
+
+Após verificar `previousSources`, snapshot e inventário no controller, capturar
+uma única vez o estado anterior saudável; este comando **retém imagem e grava
+snapshot**, portanto pertence a V1 e requer ambiente/escopo operacional:
+
+```sh
+POSITRONIC_UPDATE_CONTROLLER_CONFIG="$CONTROLLER_CONFIG" "$BUN_1314" packages/positronic-mcp-docker/src/update-previous-main.ts > "$EVIDENCE_DIR/previous.json"
+python3 positronic/scripts/positronic-docker-cutover-plan.py --config "$CONTROLLER_CONFIG" --release "$BUILD_DIR" --previous "$EVIDENCE_DIR/previous.json" --socket "$SOCKET" --engine "$ENGINE_ID" --target agent --output "$EVIDENCE_DIR/cutover.json"
+python3 positronic/scripts/positronic-docker-session-proof.py --url "$SERVER_URL" --password-file "$PASSWORD_FILE" --ca-file "$SERVER_CA" --evidence "$EVIDENCE_DIR/cutover-session.jsonl" --prompt "$(jq -r .prompt "$EVIDENCE_DIR/cutover.json")"
+```
+
+Inspecionar o pedido e autorização antes da sessão. A chamada efetiva é
+`deployment_submit`, uma única vez; guardar session/message/call/request IDs do
+JSONL e do ledger. A troca pode encerrar a própria conexão; um resultado
+incerto exige observar o mesmo pedido, nunca reenviar. Confirmar estado terminal,
+identidade, Engine, saúde, barreira, HOME, bridge e skill. Se necessário, seguir
+as condições e os comandos `--manual-restore` e `--manual-reconcile` do
+[runbook P6](POSITRONIC_P6_RECOVERY_RUNBOOK.md), usando o mesmo request ID;
+restauração incerta não é repetida. O controller exige pré-configuração válida
+para captura anterior e autoridade de deployment; a ausência bloqueia V1.
+
+**V2 — fixtures e sessão:** em Engine selecionado, após V1 e com dependências
+locais, executar as fixtures isoladas e observar uma sessão nova:
+
+```sh
+python3 positronic/tests/docker-access-fixture.py --socket "$SOCKET" --engine "$ENGINE_ID" --release "$BUILD_DIR" --deployment "$COMPOSE_JSON"
+python3 positronic/tests/docker-deployment-fixture.py --socket "$SOCKET" --engine "$ENGINE_ID" --release "$BUILD_DIR" --deployment "$COMPOSE_JSON" --mcp
+python3 positronic/scripts/positronic-docker-session-proof.py --url "$SERVER_URL" --password-file "$PASSWORD_FILE" --ca-file "$SERVER_CA" --evidence "$EVIDENCE_DIR/session.jsonl" --prompt 'Informe o Engine, a disponibilidade das tools e seus IDs de chamada, sem executar efeitos.'
+```
+
+Comparar IDs, outputs e catálogo com a candidata. Uma etapa observada não prova
+as operações requeridas. Para o scan separado do build gerenciado, selecionar
+`PROJECT`, `RECIPE` e `SCAN_IMAGE_ID` pelos grants, associação da imagem e
+receitas reais; definir `SESSION_ID` pela evidência e `SCAN_REQUEST_ID` e
+`BUILD_REQUEST_ID` novos e distintos antes da primeira chamada. Com
+`AGENT_CONTAINER` resolvido no Engine escolhido:
+
+```sh
+docker --host "unix://$SOCKET" exec "$AGENT_CONTAINER" positronic mcp maintenance capabilities --project "$PROJECT"
+docker --host "unix://$SOCKET" exec "$AGENT_CONTAINER" positronic mcp maintenance scan --project "$PROJECT" --recipe "$RECIPE" --image-id "$SCAN_IMAGE_ID" --session "$SESSION_ID" --request-id "$SCAN_REQUEST_ID"
+docker --host "unix://$SOCKET" exec "$AGENT_CONTAINER" positronic mcp maintenance status "$SCAN_JOB_ID"
+# Após o scan terminar e conferir seu recibo:
+docker --host "unix://$SOCKET" exec "$AGENT_CONTAINER" positronic mcp maintenance submit --project "$PROJECT" --recipe "$RECIPE" --session "$SESSION_ID" --request-id "$BUILD_REQUEST_ID"
+docker --host "unix://$SOCKET" exec "$AGENT_CONTAINER" positronic mcp maintenance status "$BUILD_JOB_ID"
+```
+
+Os comandos `status` usam `SCAN_JOB_ID` e `BUILD_JOB_ID` dos respectivos
+recibos, não os request IDs. Não executar o segundo submit enquanto o primeiro
+estiver ativo. Executar somente os efeitos aplicáveis e autorizados; conferir
+imagem, scanner,
+SBOM, resultados e provenance dos recibos. Após resposta incerta, consultar o
+ID original sem repetir scan ou submit. Falta de provider, recipe/associação,
+daemon ou resultado sem drain é bloqueio, não sucesso nem motivo para reenviar.
+
+**V3 — observação da instalação:** identificar `AGENT_CONTAINER` pelo Compose
+e `DEEP_RESEARCH_ID` no inventário da instalação, sem alterar registros:
+
+```sh
+docker --host "unix://$SOCKET" exec "$AGENT_CONTAINER" positronic mcp server list
+docker --host "unix://$SOCKET" exec "$AGENT_CONTAINER" positronic mcp server show "$DEEP_RESEARCH_ID"
+python3 positronic/scripts/positronic-docker-launch.py --deployment "$DEPLOYMENT_DIR" bootcheck
+```
+
+Conferir aquisição direta, imagem/CID/Engine/owner, cinco tools e seis MCPs
+ready; observar audit/retries e executar restart controlado apenas na V3
+operacional autorizada. Se não houver prova funcional válida, realizar a única
+quick search prevista em §7, aguardando resposta e reconciliando efeito incerto.
+
+#### Verificação local
+
+Em 2026-11-15 passaram `docker-qualification-test.py` (6 testes),
+`docker-cutover-plan-test.py` (4), `docker-session-proof-test.py` (4),
+`docker-fixture-guard-test.py` (2, incluindo falha e cleanup simulado),
+`docker-build-manifest-test.py` (2), `docker-access-config-test.py` e
+`update-controller-install-test.py` (1, Bun 1.3.14; build, dry-run, validações
+e apply apenas em diretório temporário). O Bun foi obtido do registro npm e
+verificado pelo SHA-512 publicado no metadata de 1.3.14. O uso de Docker, systemd
+e provider reais continua na trilha V; nenhum resultado fixture vale como
+prova da instalação.
 
 ### D6 — Fechar a entrega de implementação
 
