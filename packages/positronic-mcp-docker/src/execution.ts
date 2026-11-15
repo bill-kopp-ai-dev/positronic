@@ -60,6 +60,22 @@ export function leaseIdentityMatches(
   return record.instance.kind === "oci" || record.lease.device === observed.device
 }
 
+export function leaseOwnerState(
+  record: Pick<LeaseRecord, "nonce" | "pid" | "boot" | "instance" | "lease">,
+  observed: { busy: boolean; device: string; inode: string },
+  current: { nonce: string; pid: number; boot: string },
+) {
+  if (observed.busy)
+    return record.nonce === current.nonce && record.pid === current.pid &&
+      observed.device === record.lease.device && observed.inode === record.lease.inode
+      ? "live" as const
+      : "ambiguous" as const
+  if (leaseIdentityMatches(record, observed) ||
+    (record.boot.length > 0 && current.boot.length > 0 && record.boot !== current.boot))
+    return "dead" as const
+  return "ambiguous" as const
+}
+
 export function isManagedCommand(home: string, command: readonly string[]) {
   return (
     command[0] === "docker" &&
@@ -218,23 +234,22 @@ export class Executions {
         return { run, status: "ambiguous" as const }
       if (value.docker.length !== 2 || !["--host", "--context"].includes(value.docker[0]!))
         return { run, status: "ambiguous" as const }
-      const engines = await Promise.all([
-        invoke([], ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined),
-        invoke(value.docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined),
-      ])
-      if (engines.some((engine) => !engine || engine.trim() !== value.engine)) return { run, status: "ambiguous" as const }
+      const engine = await invoke(value.docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
+      if (!engine || engine.trim() !== value.engine) return { run, status: "ambiguous" as const }
       const guard = await fileLock(join(location, "lease.flock"), 0, true).catch((cause) => cause instanceof LockBusy ? cause : undefined)
       // Contention, missing file or an unreadable inode cannot establish death.
       if (!guard) return { run, status: "ambiguous" as const }
       if (guard instanceof LockBusy) return {
         run,
-        status: value.nonce === nonce && value.pid === process.pid && guard.device === value.lease.device && guard.inode === value.lease.inode
-          ? "live" as const : "ambiguous" as const,
+        status: leaseOwnerState(value, { busy: true, device: guard.device, inode: guard.inode }, {
+          nonce, pid: process.pid, boot: "",
+        }),
       }
       try {
         const currentBoot = (await readFile("/proc/sys/kernel/random/boot_id", "utf8").catch(() => "")).trim()
-        const previousBoot = value.boot.length > 0 && currentBoot.length > 0 && value.boot !== currentBoot
-        if (!leaseIdentityMatches(value, guard) && !previousBoot)
+        if (leaseOwnerState(value, { busy: false, device: guard.device, inode: guard.inode }, {
+          nonce, pid: process.pid, boot: currentBoot,
+        }) !== "dead")
           return { run, status: "ambiguous" as const }
         // A different boot proves that the recorded host process cannot still
         // own the lease. cleanup() independently verifies the exact Engine,

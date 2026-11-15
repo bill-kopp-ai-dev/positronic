@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Proposta revisada para execução no checkout; D0 registrado, D1/D2 com deltas parciais. Implantação e resultado operacional não concluídos |
+| Status | D0 e D3 verificados no checkout; D1/D2 com deltas parciais. Implantação e resultado operacional não concluídos |
 | Revisão | 2026-11-15, solicitada por Bill após os bloqueios de execução |
 | Owner e único decisor | Bill Kopp |
 | Decisão preservada | Agente administrador confiável do Engine host, com Docker CLI/Buildx/Compose e socket direto |
@@ -227,16 +227,16 @@ catálogo da release instalada comprovados.
 **Entradas:** D1/D2 para configuração integrada; testes de lifecycle podem começar
 antes. Não depende da policy carregada no executor antigo.
 
-- [ ] Testar seleção direta no gestor e reconciliador com a mesma configuração
+- [x] Testar seleção direta no gestor e reconciliador com a mesma configuração
   de Engine; preservar ponte de manutenção/VCS/policy sem fallback silencioso
   para outro Engine ou para acquire legado.
-- [ ] Exercitar o fluxo suportado de autorização local, pin/configuração, CAS,
+- [x] Exercitar o fluxo suportado de autorização local, pin/configuração, CAS,
   discovery e aquisição com identidade consistente. Cobrir imagem ausente,
   revisão obsoleta, perfil alterado e cancelamento.
-- [ ] Testar ownership e recovery em namespace OCI: dono vivo, morto e ambíguo,
+- [x] Testar ownership e recovery em namespace OCI: dono vivo, morto e ambíguo,
   sem usar `/proc` do container para declarar morto um PID host. Preservar
   recursos alheios e evitar dois donos da mesma execução.
-- [ ] Reusar/corrigir testes de coalescência, cleanup e retry limitado já
+- [x] Reusar/corrigir testes de coalescência, cleanup e retry limitado já
   existentes. Consulta de status não pode provocar tempestade de aquisições.
 
 **Base de testes:** `packages/positronic-mcp-docker/test/{execution,managed,executor}.test.ts`
@@ -246,6 +246,37 @@ reais onde possível; substituir apenas a fronteira indisponível do daemon.
 
 **Conclusão:** seleção e invariantes de lifecycle demonstradas pelos testes.
 Containers reais, handshake e contenção de retries da release pertencem a V2/V3.
+
+**Registro D3 — 2026-11-15.** O recovery direto agora consulta somente o Engine
+fixado no registro da execução; deixou de comparar com o contexto Docker global
+do processo. Assim, outro contexto global não bloqueia a recuperação do daemon
+do deployment, e falha/mismatch do Engine fixado continua ambíguo, sem fallback.
+`leaseOwnerState` explicita a classificação live/dead/ambiguous: flock ocupado
+só é `live` para nonce, PID e inode do owner atual; OCI tolera remapeamento do
+device, exige o mesmo inode, e lease livre sem identidade suficiente permanece
+ambíguo. Nenhuma inferência de morte usa `/proc/<pid>` host a partir do OCI.
+
+Cobertura local: renderer entrega `DOCKER_HOST` e backend `direct` iguais a
+`agent-server` e `mcp-reconciler`; teste do backend preserva a ponte para outras
+capabilities e rejeita configuração inválida. Testes de gestor cobrem pin e
+autorização por image ID/CAS, imagem ausente, perfil draft/divergente, revisão
+obsoleta e transição recuperável. Testes MCP cobrem scopes/Location, aquisição,
+cancelamento, falha persistente sem retry em leituras/eventos e reconnect
+explícito único. Novo teste executa recovery em processo separado com flock real
+e Docker fixture: o contexto global responde com Engine diferente, mas todas as
+chamadas e cleanup permanecem no endpoint/Engine registrados; o lease é removido
+após reconciliação do recurso gerenciado. Os testes de classe cobrem owner vivo,
+morto e ambíguo, incluindo PID host stale sem consultar `/proc`.
+
+Verificações executadas: em `packages/positronic-mcp-docker`, `bun typecheck`,
+`bun test test/execution.test.ts test/backend.test.ts test/managed.test.ts test/executor.test.ts`
+(53 testes); em `packages/opencode`,
+`bun test test/mcp/location-tools-managed.test.ts` (15 testes); no root,
+`python3 positronic/tests/docker-access-config-test.py` e `git diff --check`.
+O daemon foi substituído apenas na fronteira Docker local; não houve aquisição
+de container real nem observação da release instalada. A contenção operacional
+de retries, handshake e preservação do Engine/deployment atual permanecem em
+V2/V3.
 
 ### D4 — Instruções e atualização da skill
 
