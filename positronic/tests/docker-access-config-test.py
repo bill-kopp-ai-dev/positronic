@@ -55,6 +55,12 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     for name in ("agent-server", "mcp-reconciler"):
         assert any(volume["source"] == str(barrier) and volume["target"] == str(barrier)
                    for volume in rendered["services"][name]["volumes"])
+        assert rendered["services"][name]["environment"]["DOCKER_HOST"] == "unix:///var/run/docker.sock"
+        assert rendered["services"][name]["environment"]["POSITRONIC_MCP_DOCKER_BACKEND"] == "direct"
+        assert any(volume["source"] == str(socket_path) and volume["target"] == "/var/run/docker.sock"
+                   and volume["bind"]["create_host_path"] is False for volume in rendered["services"][name]["volumes"])
+        assert any(volume["source"] == str(shared) and volume["target"] == str(shared)
+                   for volume in rendered["services"][name]["volumes"])
     mounts = rendered["services"]["agent-server"]["volumes"]
     assert rendered["services"]["agent-server"]["environment"]["POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE"] == "/run/secrets/deployment_authority"
     assert any(volume["source"] == str(key) and volume["target"] == "/run/secrets/deployment_authority"
@@ -73,6 +79,7 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     assert any(volume["target"] == "/run/positronic-placement/private.pem" for volume in rendered["services"]["tui"]["volumes"])
     tui_environment = rendered["services"]["tui"]["environment"]
     assert "DOCKER_HOST" not in tui_environment
+    assert "TMPDIR" not in tui_environment
     assert "POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE" not in tui_environment
     tui_targets = {volume["target"] for volume in rendered["services"]["tui"]["volumes"]}
     assert "/var/run/docker.sock" not in tui_targets
@@ -80,10 +87,27 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     assert "/run/positronic-placement/server-key.pem" not in tui_targets
     unit = subprocess.run([*command, "unit"], check=True, text=True, capture_output=True, env=environment).stdout
     assert "positronic-docker-access.py" in unit and "run" in unit
+    assert "--socket" in unit and str(socket_path) in unit
+    assert "up -d --wait --wait-timeout 180" in unit and "stop --timeout 60" in unit
+    external_context = subprocess.run([*command, "render"], env={**environment, "DOCKER_CONTEXT": "desktop-linux"}, capture_output=True, text=True)
+    assert external_context.returncode != 0 and "Conflicting Docker endpoint or context" in external_context.stderr
     subprocess.run([*command, "--placement-only", "render"], check=True, env=environment)
     bridge = json.loads(output.read_text())
     assert "POSITRONIC_MCP_DOCKER_BACKEND" not in bridge["services"]["agent-server"]["environment"]
     subprocess.run([*command, "--placement-only", "unit"], check=True, capture_output=True, env=environment)
+    subprocess.run([*command, "render"], check=True, env=environment)
+    invalid = json.loads(compose.read_text())
+    invalid["services"]["mcp-reconciler"]["environment"] = {"DOCKER_CONTEXT": "desktop-linux"}
+    compose.write_text(json.dumps(invalid))
+    conflict = subprocess.run([*command, "render"], env=environment, capture_output=True, text=True)
+    assert conflict.returncode != 0 and "Conflicting Docker endpoint or context in service mcp-reconciler" in conflict.stderr
+    compose.write_text(json.dumps({"name": "fixture", "services": {
+        "agent-server": {"image": "positronic:test", "environment": {}, "ports": ["127.0.0.1:4196:4096"], "healthcheck": {"test": ["CMD", "server-health"]}, "volumes": [
+            {"type": "bind", "source": str(socket_path), "target": "/var/run/docker.sock"},
+            {"type": "bind", "source": str(shared), "target": str(shared)},
+        ]},
+        "mcp-reconciler": {"image": "positronic:test", "environment": {"POSITRONIC_AGENT_URL": "http://agent-server:4096"}, "volumes": []},
+    }}))
     subprocess.run([*command, "render"], check=True, env=environment)
     replacement = placement / "tls-server.replacement.pem"
     replacement.write_bytes((placement / "tls-server.pem").read_bytes())
@@ -94,5 +118,18 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     key.chmod(0o644)
     denied = subprocess.run([*command, "render"], env=environment, capture_output=True, text=True)
     assert denied.returncode != 0 and "private owner-controlled" in denied.stderr
+    key.chmod(0o600)
+    docker_bin = root / "bin"
+    docker_bin.mkdir()
+    fake_docker = docker_bin / "docker"
+    fake_docker.write_text("#!/usr/bin/python3\nimport os, sys\nassert sys.argv[1:] == ['--host', 'unix://" + str(socket_path) + "', 'info', '--format', '{{.ID}}']\nprint(os.environ['FIXTURE_ENGINE_ID'])\n")
+    fake_docker.chmod(0o700)
+    engine_command = [*command, "--expected-engine-id", "engine-fixture-1"]
+    engine_environment = {**environment, "PATH": str(docker_bin) + os.pathsep + environment["PATH"], "FIXTURE_ENGINE_ID": "engine-fixture-1"}
+    subprocess.run([*engine_command, "render"], check=True, env=engine_environment)
+    engine_unit = subprocess.run([*engine_command, "unit"], check=True, text=True, capture_output=True, env=engine_environment).stdout
+    assert "--expected-engine-id" in engine_unit and "engine-fixture-1" in engine_unit
+    mismatch = subprocess.run([*engine_command, "unit"], env={**engine_environment, "FIXTURE_ENGINE_ID": "another-engine"}, capture_output=True, text=True)
+    assert mismatch.returncode != 0 and "Docker Engine ID changed" in mismatch.stderr
     listener.close()
     print("PASS shared barrier bindings, read-only authority mount, launch identity and unsafe-key rejection")

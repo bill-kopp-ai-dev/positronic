@@ -159,25 +159,28 @@ catálogo V2 live, leitura da policy carregada ou recovery realizados.
 
 **Entradas:** D0 e correções parciais em §9. Não depende de Docker/systemd live.
 
-- [~] Completar a resolução única de endpoint nos caminhos versionados de
-  renderização, instalação/upgrade, launcher e unit. Localizar o gerador
-  autoritativo; o instalador de placement já aplicado não é upgrade geral.
-- [ ] Preservar placement/TLS, HOME, overrides, ponte remanescente e backup;
-  explicitar socket/grupo/backend direto do servidor e reconciliador, com
-  staging absoluto compartilhado e caches graváveis. TUI cliente não precisa
-  receber socket nem autoridade do servidor.
-- [ ] Testar geração/validação e argv de start/stop/attach/version com contexto
-  externo conflitante, configuração inválida e divergência do Engine ID esperado.
-  Testar o caminho de upgrade de
-  uma fixture com placement existente e sem socket/backend, como no D0.
+- [~] Resolver endpoint pelo renderer versionado, unit e launcher; o instalador
+  de placement continua sem ser um caminho geral de upgrade. A renderização
+  agora aplica socket/GID/backend aos serviços `agent-server` e `mcp-reconciler`
+  e verifica Engine ID esperado quando configurado.
+- [x] Preservar placement/TLS, HOME, overrides, ponte remanescente e backup no
+  renderer; explicitar socket/grupo/backend direto do servidor e reconciliador,
+  com staging absoluto compartilhado. TUI não recebe socket, staging nem
+  autoridade do servidor.
+- [~] Fixtures validam geração, conflito de contexto/configuração, Engine ID,
+  unit start/stop e launcher `--version`. O fixture de deployment tentou criar
+  unit transitória mas o ambiente negou o user bus systemd; attach e upgrade de
+  fixture placement existente sem socket/backend ainda precisam de prova local.
 
 **Arquivos de partida:** `positronic/scripts/positronic-docker-access.py`,
 `positronic-docker-launch.py`, `positronic-docker-placement-install.py` e seus
 consumidores. Reusar `positronic/tests/docker-access-config-test.py` e
 `docker-launch-engine-test.py`; estender testes onde a regressão não está coberta.
 
-**Conclusão:** fixtures demonstram configuração coerente, preservação e escolha
-do endpoint em todos os caminhos alterados. Instalação atual permanece sem prova.
+**Estado:** parcial. Renderer, launch version, configuração direta do servidor/
+reconciliador e fronteira TUI têm provas locais. Upgrade geral e argv de attach
+continuam pendentes; o fixture integrado de deployment não passou do acesso ao
+user bus systemd (`Operation not permitted`). Nenhuma instalação live foi feita.
 
 ### D2 — Tools, CLI, descoberta e autoridade utilizáveis
 
@@ -723,6 +726,28 @@ systemd, portanto não foi possível promover unit ou verificar start/stop/attac
 no serviço live. Não houve build, criação de recursos, mudança de contexto global,
 restart ou alteração do Engine `desktop-linux`. A prova de rede, staging e Compose
 pela sessão Positronic permanece em aberto; host CLI não substitui essa evidência.
+
+**Execução D1 — 2026-11-15.** O renderer `positronic-docker-access.py` agora
+trata `agent-server` e `mcp-reconciler` como consumidores do mesmo endpoint,
+socket, GID suplementar, staging absoluto e backend `direct`; serviços ausentes
+podem ser omitidos em fixtures menores, enquanto nomes fornecidos explicitamente
+precisam existir. Os binds do socket desativam criação implícita do host path.
+Quando `--expected-engine-id` é fornecido, render e operação consultam o Engine
+específico e recusam divergência; a identidade segue para a unit gerada. O TUI
+retira `DOCKER_HOST`, `TMPDIR`, socket e segredos. O launcher limpa o contexto
+Docker externo e herda o endpoint declarado pelo deployment no attach; `--version`
+já o fixa diretamente.
+
+Passaram `python3 positronic/tests/docker-access-config-test.py` e
+`python3 positronic/tests/docker-launch-engine-test.py`, incluindo conflito de
+contexto, endpoint por serviço, preservação do modo placement, Engine ID e argv
+de start/stop/versão. `git diff --check` passou. Também foi tentado
+`python3 positronic/tests/docker-deployment-fixture.py`; a fixture falhou ao
+iniciar sua unit transitória porque o user bus systemd retornou
+`Operation not permitted`. Não houve instalação nem mutação de serviço
+operacional. Continua faltando um caminho versionado de upgrade geral e prova
+de upgrade de fixture placement sem socket/backend, além de exercitar argv do
+attach com contexto conflitante.
 
 **Registro parcial D2.** A lista builtin legada inicializava `image_scan` mas
 não a incluía entre as tools oferecidas; o registro agora a inclui ao lado de

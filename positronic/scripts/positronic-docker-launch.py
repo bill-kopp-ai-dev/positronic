@@ -61,6 +61,8 @@ def main():
     command = [sys.executable, str(root / 'positronic-docker-access.py'), '--compose', str(root / 'compose-source.json'),
                '--output', str(root / 'compose.json'), '--temp', metadata['home'] + '/runtime/tmp',
                '--placement-only', '--placement-directory', channel['directory'], 'attach', '--dir', str(directory), *arguments]
+    os.environ.pop('DOCKER_CONTEXT', None)
+    os.environ['DOCKER_HOST'] = docker_host
     os.execv(sys.executable, command)
 
 

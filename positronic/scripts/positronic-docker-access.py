@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 ENDPOINT = 'unix:///var/run/docker.sock'
+DIRECT_SERVICES = ('agent-server', 'mcp-reconciler')
 AUTHORITY_KEY_TARGET = '/run/secrets/deployment_authority'
 PLACEMENT_PRIVATE_KEY_TARGET = '/run/positronic-placement/private.pem'
 PRIVILEGED_TUI_TARGETS = frozenset(('/var/run/docker.sock', AUTHORITY_KEY_TARGET))
@@ -88,6 +89,14 @@ def socket_info(path):
     return info
 
 
+def validate_engine(socket, expected):
+    if not expected:
+        return
+    result = subprocess.run(['docker', '--host', f'unix://{socket}', 'info', '--format', '{{.ID}}'], check=True, capture_output=True, text=True)
+    if result.stdout.strip() != expected:
+        raise ValueError('Docker Engine ID changed; deployment configuration does not match this Engine')
+
+
 def assert_tui_boundary(service):
     environment = service.get('environment', {})
     if PRIVILEGED_TUI_ENVIRONMENT.intersection(environment):
@@ -104,10 +113,12 @@ def assert_tui_boundary(service):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--socket', default='/var/run/docker.sock')
+    parser.add_argument('--expected-engine-id')
     parser.add_argument('--compose', required=True, type=Path)
     parser.add_argument('--temp', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--service', default='agent-server')
+    parser.add_argument('--direct-services')
     parser.add_argument('--update-barrier', type=Path)
     parser.add_argument('--authority-key', type=Path)
     parser.add_argument('--placement-directory', type=Path)
@@ -120,6 +131,7 @@ def main():
     if os.environ.get('DOCKER_CONTEXT') or (configured and (not configured.startswith('unix://') or Path(configured[7:]).resolve() != socket)):
         raise ValueError('Conflicting Docker endpoint or context in launcher environment')
     info = socket_info(socket)
+    validate_engine(socket, args.expected_engine_id)
     temp = args.temp.resolve(strict=True)
     temp_info = temp.stat()
     if not temp.is_dir() or temp_info.st_uid != os.getuid() or stat.S_IMODE(temp_info.st_mode) & 0o077:
@@ -130,11 +142,28 @@ def main():
         environment = service.setdefault('environment', {})
         if environment.get('DOCKER_CONTEXT') or environment.get('DOCKER_HOST', ENDPOINT) != ENDPOINT:
             raise ValueError('Conflicting Docker endpoint or context in service')
+        direct_services = args.direct_services.split(',') if args.direct_services else [name for name in DIRECT_SERVICES if name in stack['services']]
+        if len(direct_services) != len(set(direct_services)) or any(name not in stack['services'] for name in direct_services):
+            raise ValueError('Direct Docker services must name unique services in the Compose source')
         if not args.placement_only:
-            environment.update({'DOCKER_HOST': ENDPOINT, 'TMPDIR': str(temp), 'POSITRONIC_MCP_DOCKER_BACKEND': 'direct'})
-        groups = service.setdefault('group_add', [])
-        if not args.placement_only and str(info.st_gid) not in [str(group) for group in groups]:
-            groups.append(str(info.st_gid))
+            for name in direct_services:
+                direct = stack['services'][name]
+                direct_environment = direct.setdefault('environment', {})
+                if direct_environment.get('DOCKER_CONTEXT') or direct_environment.get('DOCKER_HOST', ENDPOINT) != ENDPOINT:
+                    raise ValueError(f'Conflicting Docker endpoint or context in service {name}')
+                direct_environment.update({'DOCKER_HOST': ENDPOINT, 'TMPDIR': str(temp), 'POSITRONIC_MCP_DOCKER_BACKEND': 'direct'})
+                groups = direct.setdefault('group_add', [])
+                if str(info.st_gid) not in [str(group) for group in groups]:
+                    groups.append(str(info.st_gid))
+                direct_volumes = direct.setdefault('volumes', [])
+                for target, source in (('/var/run/docker.sock', str(socket)), (str(temp), str(temp))):
+                    existing = [item for item in direct_volumes if isinstance(item, dict) and item.get('target') == target]
+                    if existing:
+                        if len(existing) != 1 or existing[0].get('type') != 'bind' or existing[0].get('source') != source:
+                            raise ValueError(f'Conflicting mount target in service {name}: {target}')
+                        existing[0].setdefault('bind', {})['create_host_path'] = False
+                        continue
+                    direct_volumes.append({'type': 'bind', 'source': source, 'target': target, 'bind': {'create_host_path': False}})
         volumes = service.setdefault('volumes', [])
         for target, source in ([] if args.placement_only else [('/var/run/docker.sock', str(socket)), (str(temp), str(temp))]):
             existing = [item for item in volumes if isinstance(item, dict) and item.get('target') == target]
@@ -192,6 +221,7 @@ def main():
             })
             tui = {**service, 'environment': dict(environment), 'volumes': [volume for volume in volumes if volume.get('target') not in ('/var/run/docker.sock', str(temp), AUTHORITY_KEY_TARGET, SERVER_TLS_KEY_TARGET)]}
             tui['environment'].pop('DOCKER_HOST', None)
+            tui['environment'].pop('TMPDIR', None)
             tui['environment'].pop('POSITRONIC_MCP_DOCKER_BACKEND', None)
             tui['environment'].pop('POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE', None)
             tui['environment'].pop('POSITRONIC_PLACEMENT_PUBLIC_KEY_FILE', None)
@@ -234,6 +264,8 @@ def main():
         if args.output.resolve() == args.compose.resolve():
             raise ValueError('Output must differ from the source deployment')
         stack['x-positronic-docker-socket'] = {'device': info.st_dev, 'inode': info.st_ino}
+        if args.expected_engine_id:
+            stack['x-positronic-docker-engine'] = {'id': args.expected_engine_id}
         descriptor = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
         os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, 'w') as file:
@@ -246,8 +278,25 @@ def main():
     identity = stack['x-positronic-docker-socket']
     if not args.placement_only and (identity != {'device': info.st_dev, 'inode': info.st_ino} or not mount or mount['source'] != str(socket) or str(info.st_gid) not in [str(group) for group in service['group_add']]):
         raise ValueError('Socket or GID changed; render again and recreate the agent')
+    expected_engine = stack.get('x-positronic-docker-engine', {}).get('id')
+    if expected_engine != args.expected_engine_id:
+        raise ValueError('Expected Docker Engine ID changed; render again')
     if not args.placement_only and (service['environment']['DOCKER_HOST'] != ENDPOINT or service['environment'].get('DOCKER_CONTEXT')):
         raise ValueError('Conflicting Docker endpoint or context in rendered service')
+    if not args.placement_only:
+        direct_services = args.direct_services.split(',') if args.direct_services else [name for name in DIRECT_SERVICES if name in stack['services']]
+        for name in direct_services:
+            direct = stack['services'].get(name)
+            if not direct or direct.get('environment', {}).get('DOCKER_HOST') != ENDPOINT or direct.get('environment', {}).get('DOCKER_CONTEXT'):
+                raise ValueError(f'Direct Docker configuration changed in service {name}; render again')
+            if direct['environment'].get('POSITRONIC_MCP_DOCKER_BACKEND') != 'direct' or direct['environment'].get('TMPDIR') != str(temp):
+                raise ValueError(f'Direct Docker backend or staging changed in service {name}; render again')
+            if str(info.st_gid) not in [str(group) for group in direct.get('group_add', [])]:
+                raise ValueError(f'Docker socket group changed in service {name}; render again')
+            if not any(isinstance(item, dict) and item.get('source') == str(socket) and item.get('target') == '/var/run/docker.sock' for item in direct.get('volumes', [])):
+                raise ValueError(f'Docker socket mount changed in service {name}; render again')
+            if not any(isinstance(item, dict) and item.get('source') == str(temp) and item.get('target') == str(temp) for item in direct.get('volumes', [])):
+                raise ValueError(f'Shared temporary path changed in service {name}; render again')
     if not args.placement_only and not any(isinstance(item, dict) and item.get('source') == str(temp) and item.get('target') == str(temp) for item in mounts):
         raise ValueError('Shared temporary path changed; render again')
     if args.update_barrier:
@@ -292,6 +341,10 @@ def main():
     if args.action == 'unit':
         command = [sys.executable, str(Path(__file__).resolve()), '--compose', str(args.compose.resolve()), '--temp', str(temp),
                    '--output', str(args.output.resolve()), '--socket', str(socket), '--service', args.service]
+        if args.expected_engine_id:
+            command.extend(['--expected-engine-id', args.expected_engine_id])
+        if args.direct_services:
+            command.extend(['--direct-services', ','.join(args.direct_services.split(','))])
         if args.update_barrier:
             command.extend(['--update-barrier', str(private_directory(args.update_barrier))])
         if args.authority_key:
