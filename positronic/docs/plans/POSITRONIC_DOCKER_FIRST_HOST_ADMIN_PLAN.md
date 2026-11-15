@@ -319,10 +319,11 @@ após adicioná-lo ao índice, a validação será repetida.
 
 ### D5 — Preparar qualificação e operação reproduzíveis
 
-**Status: concluída no checkout; V0 executada; V1–V3 pendentes.** Esta etapa
-preparou os procedimentos. O build e preflight V0 passaram em 2026-11-15;
-nenhum scan, implantação, restart ou rollback real ocorreu. A configuração
-atual não está pronta para corte seguro, conforme §12.
+**Status: preparação concluída; V0 executada; V1 implantada manualmente, mas
+qualificação V1 incompleta; V2–V3 pendentes.** O build e preflight V0 passaram
+em 2026-11-15. A atualização operacional abaixo registra o corte manual
+explicitamente autorizado, sem declarar provados o rollback pelo controller,
+o consumo da autoridade de policy ou os fluxos V2/V3.
 
 - [x] Preflight versionado e somente de leitura com modos `fixture` e
   `installation`, Compose JSON, release, socket e Engine explícitos. Valida
@@ -500,7 +501,7 @@ prova da instalação.
 **Conclusão:** implementação entregue e verificada no checkout. O objetivo
 operacional só será entregue quando V0–V3 tiverem as provas aplicáveis.
 
-**Registro D6 — 2026-11-15.** O checkout contém os deltas D1–D5 e os resultados
+**Registro D6 — 2026-11-15 (estado inicial, supersedido pela atualização operacional abaixo).** O checkout contém os deltas D1–D5 e os resultados
 locais descritos acima. D1 ainda depende da prova systemd/Engine e D2 da release
 instalada; D3/D4 concluídas e D5 concluída como preparação. A execução parcial
 registrada ao fim deste plano concluiu build, preflight e smoke isolado; não houve corte,
@@ -1077,3 +1078,58 @@ barreira de atualização no servidor. Portanto o snapshot não prova rollback d
 estado atual e a exclusão de ingressos durante o corte não está demonstrada.
 Não se alterou Compose, serviço, HOME ou containers operacionais; a candidata
 foi preservada localmente para reconciliar o controller/snapshot e repetir V1.
+
+## Atualização operacional — 2026-11-15
+
+Por autorização explícita do owner para testar a candidata mesmo sem rollback
+confiável, foi feito corte manual fora do fluxo de promoção/recuperação do
+controller. A imagem `positronic:dev-87e97929d4c1`, commit
+`87e97929d4c16b4b886de6ffde02a06533efc273`, está implantada com digest
+`sha256:3f52aeb02c362c472b8ecf63ec02d158ea834efb2e7013f02e5e7f1400ec168e`.
+O backup privado do Compose/deployment anterior foi preservado em
+`/home/bill/.local/share/positronic/docker-candidate/real-93f40474252a/evidence/manual-cutover-87e97929d4c1`;
+ele não equivale a uma recuperação testada pelo controller.
+
+`positronic-docker.service` iniciou com sucesso e seu bootcheck reportou a
+versão `0.1.0-dev.87e97929d4c1` e seis MCPs habilitados. O container do servidor
+está `healthy`, o reconciler está em execução e ambos usam o digest acima. A
+auditoria confirmou o Engine configurado e o acesso direto ao socket; não há
+mount da chave privada da autoridade no container. As imagens e containers de
+outros projetos foram preservados, pois não havia evidência para classificá-los
+como defeituosos ou descartáveis. A imagem anterior do agente, digest
+`sha256:93f40474252a5ce54785a55e4bff3a9fdb6dfb6ab7c85cc5657fc2a59e3e66cd`,
+falhou no bootcheck anterior, não era usada por nenhum container após o corte e
+foi removida; nenhum container ativo de outro projeto foi removido.
+
+**Limites da prova:** a unit do executor segue ativa, mas mantém um processo
+`docker attach` conectado ao novo container por mais de cinco minutos. A
+autoridade de policy é entregue por esse canal de startup, portanto não se
+considera provado que o runtime consumiu e fechou o FD; nenhuma retransmissão ou
+interrupção foi tentada, para evitar duplicar uma entrega incerta. Também não
+foram executados provider real, build/scan de imagem operacional, sessão V2,
+reconciliação de deployment nem rollback. Assim, V1 tem corte e saúde inicial
+observados, mas permanece incompleta; V2 e V3 seguem pendentes. Reconciliar o
+executor/entrega de policy e demonstrar recuperação independente antes de
+classificar a instalação como qualificada.
+
+### Correção do attach TUI — 2026-11-15
+
+O primeiro attach da imagem `87e97929d4c1` falhou com `EACCES` ao criar
+`/home/positronic/.positronic/runtime/tmp/opencode`. A imagem mantém um
+`TMPDIR` padrão nesse caminho; a configuração TUI omitia a variável, o que
+preservava o default da imagem apesar de usar o UID e HOME do operador. A
+primeira correção para `/tmp` revelou que o serviço TUI herda `read_only: true`.
+O renderer agora fixa `TMPDIR=/tmp` e monta ali um tmpfs do container
+(`exec,nosuid,nodev`, modo `1777`, limite de 256 MiB), permitindo mapear a
+biblioteca nativa temporária do OpenTUI. O launcher regenera o
+Compose a partir do source antes de cada attach, evitando reutilizar um TUI
+renderizado com configuração antiga. O servidor e seus dados persistentes não
+foram alterados.
+
+Os testes `docker-access-config-test.py` e `docker-launch-engine-test.py`
+passaram, incluindo a renderização com `TMPDIR` e tmpfs. As versões corrigidas
+dos dois scripts foram instaladas no deployment ativo e `/home/bill/.local/bin/positronic --help`
+completou o attach sem erro e mostrou a ajuda do CLI. Um teste interativo abriu
+a tela inicial `<positronic>`, exibiu os seis MCPs e encerrou com Ctrl-C/exit 0;
+nenhum prompt foi enviado, portanto não criou trabalho de provider. As alterações
+de fonte e este registro ainda aguardam commit.

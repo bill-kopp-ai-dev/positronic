@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import ssl
+import subprocess
 import sys
 import time
 import urllib.request
@@ -58,19 +59,20 @@ def main():
         directory = Path(metadata['home'])
     if not directory.is_dir() or not (directory.is_relative_to(projects) or directory == Path(metadata['home'])):
         raise ValueError('Directory is outside the deployment project mounts')
-    command = [sys.executable, str(root / 'positronic-docker-access.py'), '--compose', str(root / 'compose-source.json'),
-               '--output', str(root / 'compose.json'), '--temp', metadata['home'] + '/runtime/tmp']
+    renderer = [sys.executable, str(root / 'positronic-docker-access.py'), '--compose', str(root / 'compose-source.json'),
+                '--output', str(root / 'compose.json'), '--temp', metadata['home'] + '/runtime/tmp']
     docker_access = metadata.get('dockerAccess')
     if docker_access:
-        command.extend(['--socket', docker_access['socket'], '--expected-engine-id', docker_access['engineId'],
-                        '--direct-services', ','.join(docker_access['directServices']),
-                        '--update-barrier', docker_access['updateBarrier']])
+        renderer.extend(['--socket', docker_access['socket'], '--expected-engine-id', docker_access['engineId'],
+                         '--direct-services', ','.join(docker_access['directServices']),
+                         '--update-barrier', docker_access['updateBarrier']])
         if docker_access.get('policyAuthorityDelivery'):
-            command.append('--policy-authority-delivery')
-    command.extend(['--placement-only', '--placement-directory', channel['directory'], 'attach', '--dir', str(directory), *arguments])
+            renderer.append('--policy-authority-delivery')
+    renderer.extend(['--placement-only', '--placement-directory', channel['directory']])
     os.environ.pop('DOCKER_CONTEXT', None)
     os.environ['DOCKER_HOST'] = docker_host
-    os.execv(sys.executable, command)
+    subprocess.run([*renderer, 'render'], check=True)
+    os.execv(sys.executable, [*renderer, 'attach', '--dir', str(directory), *arguments])
 
 
 if __name__ == '__main__':

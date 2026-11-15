@@ -52,14 +52,16 @@ with tempfile.TemporaryDirectory(prefix='positronic-docker-launch-engine-') as t
     docker.write_text('#!/usr/bin/python3\nimport json, os, sys\nopen(os.environ["DOCKER_ARGS_FILE"], "w").write(json.dumps(sys.argv[1:]))\n')
     docker.chmod(0o700)
     access = deployment / 'positronic-docker-access.py'
-    access.write_text('#!/usr/bin/python3\nimport json, os, sys\nopen(os.environ["ACCESS_ARGS_FILE"], "w").write(json.dumps({"argv": sys.argv[1:], "dockerContext": os.environ.get("DOCKER_CONTEXT"), "dockerHost": os.environ.get("DOCKER_HOST")}))\n')
+    access.write_text('#!/usr/bin/python3\nimport json, os, sys\nname = "RENDER_ARGS_FILE" if sys.argv[-1] == "render" else "ACCESS_ARGS_FILE"\nopen(os.environ[name], "w").write(json.dumps({"argv": sys.argv[1:], "dockerContext": os.environ.get("DOCKER_CONTEXT"), "dockerHost": os.environ.get("DOCKER_HOST")}))\n')
     access.chmod(0o700)
     projects = root / 'Projects'
     project = projects / 'fixture'
     project.mkdir(parents=True)
     compose_source = {'services': {'agent-server': {'environment': {'POSITRONIC_PROJECTS': str(root)}}}}
     (deployment / 'compose-source.json').write_text(json.dumps(compose_source))
-    environment = {**os.environ, 'PATH': str(binary) + ':' + os.environ['PATH'], 'DOCKER_ARGS_FILE': str(args_file), 'DOCKER_CONTEXT': 'desktop-linux'}
+    render_file = root / 'render-args.json'
+    environment = {**os.environ, 'PATH': str(binary) + ':' + os.environ['PATH'], 'DOCKER_ARGS_FILE': str(args_file),
+                   'RENDER_ARGS_FILE': str(render_file), 'DOCKER_CONTEXT': 'desktop-linux'}
     subprocess.run(['python3', str(SCRIPT), '--deployment', str(deployment), 'attach', '--version'], env=environment, check=True)
     arguments = json.loads(args_file.read_text())
     assert arguments[:4] == ['--host', 'unix:///var/run/docker.sock', 'run', '--rm']
@@ -71,6 +73,10 @@ with tempfile.TemporaryDirectory(prefix='positronic-docker-launch-engine-') as t
                       '--temp', str(root / 'runtime/tmp'), '--placement-only', '--placement-directory', str(placement),
                       'attach', '--dir', str(project), '--session', 'ses_fixture'], attach
     assert attach['dockerContext'] is None and attach['dockerHost'] == 'unix:///var/run/docker.sock'
+    render = json.loads(render_file.read_text())
+    assert render['argv'] == ['--compose', str(deployment / 'compose-source.json'), '--output', str(deployment / 'compose.json'),
+                              '--temp', str(root / 'runtime/tmp'), '--placement-only', '--placement-directory', str(placement), 'render']
+    assert render['dockerContext'] is None and render['dockerHost'] == 'unix:///var/run/docker.sock'
     metadata = json.loads((deployment / 'deployment.json').read_text())
     metadata['dockerAccess'] = {
         'socket': '/run/docker.sock',
@@ -92,6 +98,13 @@ with tempfile.TemporaryDirectory(prefix='positronic-docker-launch-engine-') as t
         'attach', '--dir', str(project), '--session', 'ses_fixture',
     ], configured
     assert configured['dockerContext'] is None and configured['dockerHost'] == 'unix:///var/run/docker.sock'
+    configured_render = json.loads(render_file.read_text())
+    assert configured_render['argv'] == [
+        '--compose', str(deployment / 'compose-source.json'), '--output', str(deployment / 'compose.json'),
+        '--temp', str(root / 'runtime/tmp'), '--socket', '/run/docker.sock', '--expected-engine-id', 'fixture-engine',
+        '--direct-services', 'agent-server,mcp-reconciler', '--update-barrier', '/tmp/fixture-barrier',
+        '--policy-authority-delivery', '--placement-only', '--placement-directory', str(placement), 'render',
+    ], configured_render
     server.shutdown()
     thread.join()
     print('PASS --version pins Docker to the deployment endpoint despite a conflicting global context')

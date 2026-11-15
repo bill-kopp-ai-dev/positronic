@@ -79,7 +79,8 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     assert any(volume["target"] == "/run/positronic-placement/private.pem" for volume in rendered["services"]["tui"]["volumes"])
     tui_environment = rendered["services"]["tui"]["environment"]
     assert "DOCKER_HOST" not in tui_environment
-    assert "TMPDIR" not in tui_environment
+    assert tui_environment["TMPDIR"] == "/tmp"
+    assert rendered["services"]["tui"]["tmpfs"] == ["/tmp:rw,exec,nosuid,nodev,size=256m,mode=1777"]
     assert "POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE" not in tui_environment
     tui_targets = {volume["target"] for volume in rendered["services"]["tui"]["volumes"]}
     assert "/var/run/docker.sock" not in tui_targets

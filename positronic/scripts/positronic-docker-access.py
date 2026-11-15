@@ -246,7 +246,10 @@ def main():
             })
             tui = {**service, 'environment': dict(environment), 'labels': dict(service.get('labels', {})), 'volumes': [volume for volume in volumes if volume.get('target') not in ('/var/run/docker.sock', str(temp), AUTHORITY_KEY_TARGET, SERVER_TLS_KEY_TARGET)]}
             tui['environment'].pop('DOCKER_HOST', None)
-            tui['environment'].pop('TMPDIR', None)
+            # Removing a Compose override leaves the image's TMPDIR in effect.
+            # Keep TUI scratch data on its own writable container filesystem.
+            tui['environment']['TMPDIR'] = '/tmp'
+            tui['tmpfs'] = ['/tmp:rw,exec,nosuid,nodev,size=256m,mode=1777']
             tui['environment'].pop('POSITRONIC_MCP_DOCKER_BACKEND', None)
             tui['environment'].pop('POSITRONIC_DEPLOYMENT_AUTHORITY_KEY_FILE', None)
             tui['environment'].pop('POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD', None)
