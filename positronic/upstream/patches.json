@@ -3152,6 +3152,7 @@
     "packages/opencode/test/cli/positronic-journal-integration.test.ts",
     "packages/opencode/test/cli/positronic-journal-maintenance.test.ts",
     "packages/opencode/test/cli/positronic-journal.test.ts",
+    "packages/opencode/test/cli/positronic-maintenance-arguments.test.ts",
     "packages/opencode/test/cli/positronic-memory-cli.test.ts",
     "packages/opencode/test/cli/positronic-policy.test.ts",
     "packages/opencode/test/cli/positronic-projects-cli.test.ts",
@@ -8967,7 +8968,7 @@
       "adr": "positronic/docs/decisions/0037-cli-commands.md",
       "kind": "owned",
       "path": "patches/0037-cli-commands-owned.patch",
-      "sha256": "b53832eb84c65e423dd37b48590182bdc5c6e9141996e755276a6cfff81969c3",
+      "sha256": "57d5d0beda7b412f41b3ef40869818617fb4af6aa0f35d23728acc20f6580447",
       "files": [
         {
           "path": "packages/opencode/src/cli/cmd/positronic-dream.ts",
@@ -9002,7 +9003,7 @@
         {
           "path": "packages/opencode/src/cli/cmd/positronic-mcp-docker.ts",
           "status": "A",
-          "sha256": "2308fb998e782105ebacef386c4a95112c9531b18c960a8c5808f6142c3e16cd",
+          "sha256": "c83b098f2fdbde5dd0f24324e430785e9d9e19c007b7b53ed8ae9c391690a711",
           "mode": "100644"
         },
         {
@@ -9225,6 +9226,12 @@
           "path": "packages/opencode/test/cli/positronic-journal.test.ts",
           "status": "A",
           "sha256": "b0051379eeab89126cf5260aa79a0eb01a2fb686270cb40f0607b83d402b81a2",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/cli/positronic-maintenance-arguments.test.ts",
+          "status": "A",
+          "sha256": "e249eb36099960f5ea38e5dec643c5e58aab6d8d8e488331668d807b50baae41",
           "mode": "100644"
         },
         {
@@ -11163,7 +11170,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "59f209b59354029d3da48d13e943cf9157595cbef65a6a9a5117fa7a11e3b6d9",
+      "sha256": "9a9a0081057c0fc2ee0db9e4e141f750bb20b0d69c1aeae8c35a18047e0bdcc5",
       "files": [
         {
           "path": "packages/opencode/src/mcp/location-tools.ts",
@@ -11636,7 +11643,7 @@
         {
           "path": "packages/positronic-mcp-docker/test/execution.test.ts",
           "status": "A",
-          "sha256": "ad9a35f7a547002745f76263215dfd14afea34cc575e708a9ad31e29446cdd73",
+          "sha256": "c175c39a98e9daeac8b632ffa45591d55008531a7396539abf3ee96cd79ba81e",
           "mode": "100644"
         },
         {

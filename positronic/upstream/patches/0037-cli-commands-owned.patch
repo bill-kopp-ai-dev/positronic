@@ -1108,10 +1108,10 @@ index 0000000000000000000000000000000000000000..5f5730812140e60d605831fdeae0d8b4
 +})
 diff --git c/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts i/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cf8b5f83c0409d1d12f6bf7a42bc86361df72cde
+index 0000000000000000000000000000000000000000..1b4b9294ea0bad8458147c6614eaace0def75f0a
 --- /dev/null
 +++ i/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
-@@ -0,0 +1,1047 @@
+@@ -0,0 +1,1048 @@
 +import { Effect, Schema } from "effect"
 +import { RuntimePolicySchema } from "@positronic/mcp-docker/runtime-policy-schema"
 +import { RuntimePolicyAuthorization } from "@positronic/mcp-docker/runtime-policy-authorization"
@@ -1321,6 +1321,14 @@ index 0000000000000000000000000000000000000000..cf8b5f83c0409d1d12f6bf7a42bc8636
 +      .option("request-id", { type: "string", describe: "stable operation identity; reuse after timeout" })
 +      .option("directory", { type: "string", default: process.cwd() }),
 +  handler: Effect.fn("Cli.positronic.mcp.maintenance")(function* (args) {
++    if (args.action === "submit" && (!args.project || !args.recipe || !args.session || !args.requestId))
++      return yield* new CliError({ message: "submit requires --project, --recipe, --session and --request-id" })
++    if (args.action === "scan" && (!args.project || !args.recipe || !args.imageId || !args.session || !args.requestId))
++      return yield* new CliError({
++        message: "scan requires --project, --recipe, --image-id, --session and --request-id",
++      })
++    if (args.action !== "capabilities" && args.action !== "submit" && args.action !== "scan" && !args.job)
++      return yield* new CliError({ message: "Supply the job ID returned by submit" })
 +    if (!enabled())
 +      return yield* new CliError({
 +        message: "MCP maintenance: executor-unavailable; this operation requires the configured OCI host bridge",
@@ -1360,8 +1368,6 @@ index 0000000000000000000000000000000000000000..cf8b5f83c0409d1d12f6bf7a42bc8636
 +      return
 +    }
 +    if (args.action === "submit") {
-+      if (!args.project || !args.recipe || !args.session || !args.requestId)
-+        return yield* new CliError({ message: "submit requires --project, --recipe, --session and --request-id" })
 +      console.log(
 +        JSON.stringify(
 +          yield* managedCall(() =>
@@ -1382,10 +1388,6 @@ index 0000000000000000000000000000000000000000..cf8b5f83c0409d1d12f6bf7a42bc8636
 +      return
 +    }
 +    if (args.action === "scan") {
-+      if (!args.project || !args.recipe || !args.imageId || !args.session || !args.requestId)
-+        return yield* new CliError({
-+          message: "scan requires --project, --recipe, --image-id, --session and --request-id",
-+        })
 +      console.log(
 +        JSON.stringify(
 +          yield* managedCall(() =>
@@ -1405,7 +1407,6 @@ index 0000000000000000000000000000000000000000..cf8b5f83c0409d1d12f6bf7a42bc8636
 +      )
 +      return
 +    }
-+    if (!args.job) return yield* new CliError({ message: "Supply the job ID returned by submit" })
 +    console.log(JSON.stringify(yield* managedCall(() => request(`maintenance-${args.action}`, [args.job])), null, 2))
 +  }),
 +})
@@ -5718,6 +5719,29 @@ index 0000000000000000000000000000000000000000..05ea408a20a696c15a2564164a30f331
 +      expect(prompt.parts[0].text).toContain("journal_operation with the SAME target")
 +    }),
 +  30_000,
++)
+diff --git c/packages/opencode/test/cli/positronic-maintenance-arguments.test.ts i/packages/opencode/test/cli/positronic-maintenance-arguments.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..030425ee4b1ec3ad6f856d33b4f9c7deb79cd855
+--- /dev/null
++++ i/packages/opencode/test/cli/positronic-maintenance-arguments.test.ts
+@@ -0,0 +1,17 @@
++import { expect } from "bun:test"
++import { Effect } from "effect"
++import { cliIt } from "../lib/cli-process"
++
++cliIt.live("maintenance CLI rejects incomplete mutations before requiring an executor", (fixture) =>
++  Effect.gen(function* () {
++    const submit = yield* fixture.opencode.spawn(["mcp-docker", "maintenance", "submit"])
++    fixture.opencode.expectExit(submit, 1)
++    expect(submit.stderr).toContain("submit requires --project, --recipe, --session and --request-id")
++
++    const scan = yield* fixture.opencode.spawn(["mcp-docker", "maintenance", "scan"])
++    fixture.opencode.expectExit(scan, 1)
++    expect(scan.stderr).toContain("scan requires --project, --recipe, --image-id, --session and --request-id")
++
++  }),
++  20_000,
 +)
 diff --git c/packages/opencode/test/cli/positronic-memory-cli.test.ts i/packages/opencode/test/cli/positronic-memory-cli.test.ts
 new file mode 100644

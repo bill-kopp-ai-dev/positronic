@@ -91,3 +91,12 @@ via tools legado/V2, autorização verificável pelo host, CLI equivalente e ski
 orientadora. O backend único conserva escopo, CAS, recibos e recuperação;
 credencial comum da ponte não concede essa autoridade. Evidências e pendências
 operacionais ficam no [plano ativo](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
+
+## Extensão — validação de manutenção CLI (2026-11-15)
+
+`positronic mcp maintenance` valida os argumentos obrigatórios de `submit`,
+`scan` e consulta de job antes de verificar a disponibilidade do executor.
+Assim, uso incompleto retorna erro de contrato previsível mesmo quando a ponte
+não está configurada; nenhum pedido ou efeito é enviado. A alteração e o teste
+de regressão pertencem à família `cli-commands` do catálogo upstream, que deve
+ser regenerado e verificado junto com cada release OCI.

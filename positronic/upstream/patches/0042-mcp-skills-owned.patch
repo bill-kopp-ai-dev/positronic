@@ -15791,10 +15791,10 @@ index 0000000000000000000000000000000000000000..fea0fc44deb604053f1f2f03aedb125f
 +})
 diff --git c/packages/positronic-mcp-docker/test/execution.test.ts i/packages/positronic-mcp-docker/test/execution.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9fa15c90aa65ca73c24cd6761e9ef4f5878b9b22
+index 0000000000000000000000000000000000000000..26ce262191159611154a768da4af9e35dd4bb392
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/execution.test.ts
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,194 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -15979,7 +15979,8 @@ index 0000000000000000000000000000000000000000..9fa15c90aa65ca73c24cd6761e9ef4f5
 +      boot: "previous-boot",
 +    }))
 +    const foreign = recover("alien")
-+    expect((await new Response(foreign.stdout).json()).error).toContain("MCP cleanup-pending")
++    const foreignOutput = await new Response(foreign.stdout).json() as { readonly error?: string }
++    expect(foreignOutput.error).toContain("MCP cleanup-pending")
 +    expect(await foreign.exited).toBe(0)
 +    expect(JSON.parse(await readFile(join(foreignLocation, "owner.json"), "utf8")).state).toBe("cleanup-pending")
 +    const allCalls = (await readFile(log, "utf8")).trim().split("\n")
