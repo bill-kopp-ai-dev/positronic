@@ -195,7 +195,7 @@ user bus systemd (`Operation not permitted`). Nenhuma instalação live foi feit
   usando implementação real do runner e provider determinístico no limite de
   teste. Conferir tools e exclusões por perfil; teste de array builtin sozinho
   não basta. Não usar provider pago.
-- [~] Reusar a CLI `mcp maintenance` existente. Entregar caminho host versionado
+- [x] Reusar a CLI `mcp maintenance` existente. Entregar caminho host versionado
   que use a release Docker correspondente, sem cair no binário nativo antigo.
   Testar help e dispatch de submit/scan/status/cancel/authorize, flags obrigatórias,
   falhas e consulta anterior. Não inventar identidade de sessão para contornar
@@ -208,7 +208,7 @@ user bus systemd (`Operation not permitted`). Nenhuma instalação live foi feit
   sem compartilhar chave privada em mounts do agente. Testar ausência de
   autoridade e leitura de revisões loaded/persisted pela interface em fixture
   isolada. Não exigir projeção da allowlist estática para adquirir pelo direto.
-- [ ] Testar IDs estáveis, resposta perdida, consulta sem reenvio do efeito,
+- [x] Testar IDs estáveis, resposta perdida, consulta sem reenvio do efeito,
   scan-only inelegível para autorização e separação entre build e scan exato.
   Recibos de fixture permanecem exclusivamente nos testes.
 
@@ -478,12 +478,12 @@ prova da instalação.
 ### D6 — Fechar a entrega de implementação
 
 - [x] Conferir D1–D5 e os respectivos arquivos, resultados e limites nos
-  registros das etapas e em §8–§9. D1 permanece parcial: upgrade geral,
-  attach em fixture de deployment e prova integrada de systemd/Engine alternativo
-  seguem pendentes. D2 permanece parcial: faltam a integração/CLI de manutenção
-  host contra a release OCI e o teste de IDs estáveis, resposta perdida,
-  reconciliação sem reenvio, elegibilidade scan-only e separação de build/scan.
-  D3 e D4 estão concluídas no checkout; D5 preparou fixtures, prova de sessão,
+  registros das etapas e em §8–§9. D1 tem upgrade de fixture e attach local
+  comprovados; falta a prova integrada de systemd/Engine alternativo. D2 tem
+  dispatcher OCI, IDs estáveis, resposta perdida, reconciliação sem reenvio,
+  inelegibilidade scan-only e separação de build/scan comprovados em fixture;
+  falta observá-los na release instalada. D3 e D4 estão concluídas no checkout;
+  D5 preparou fixtures, prova de sessão,
   geração/configuração temporária do controller e sequência de corte/rollback.
 - [x] Reusar os checks já registrados para deltas D1–D5 inalterados. D6 altera
   apenas documentação; `git diff --check` e verificação de links locais são os
@@ -501,8 +501,8 @@ prova da instalação.
 operacional só será entregue quando V0–V3 tiverem as provas aplicáveis.
 
 **Registro D6 — 2026-11-15.** O checkout contém os deltas D1–D5 e os resultados
-locais descritos acima. D1/D2 não são declaradas completas onde há itens
-explicitamente pendentes; D3/D4 concluídas e D5 concluída como preparação. V0,
+locais descritos acima. D1 ainda depende da prova systemd/Engine e D2 da release
+instalada; D3/D4 concluídas e D5 concluída como preparação. V0,
 V1, V2 e V3 não foram executadas: não houve build/scan OCI, corte, restart,
 rollback, provider real ou qualificação da instalação. A sequência concreta,
 parâmetros e critérios de bloqueio estão em §5 D5 e §7. O plano do incidente
@@ -966,6 +966,22 @@ Conferidos os sete links locais e os principais caminhos de implementação;
 `git diff --check` passou. Revisão documental, sem execução das novas etapas,
 testes de runtime, build ou implantação.
 
+### Complemento local D1/P4 — 2026-11-15
+
+A fixture de configuração agora também atualiza uma Compose legado, sem socket
+nem backend direto, pelo caminho `--placement-only`. Ela comprova que a
+atualização cria somente o canal de placement/TUI e preserva a ausência de
+socket e de backend direto no servidor. A fixture do launcher passou a iniciar
+um endpoint HTTPS temporário autenticado pela CA de placement e prova que
+`attach` valida saúde/versão antes de chamar o renderer, preserva `--dir` do
+projeto e não usa o contexto Docker global. A prova de `--version` continua
+fixando explicitamente o endpoint da deployment diante de contexto conflitante.
+
+`docker-access-config-test.py`, `docker-launch-engine-test.py` e
+`docker-cli-dispatch-test.py` passaram. Não houve unit real, user bus systemd,
+Engine real, instalação ou restart; a prova integrada de start/stop do systemd
+permanece na trilha operacional.
+
 ## 11. Execução D2 — 2026-11-15
 
 O delta existente já registra `image_scan` no catálogo legado e os testes V2
@@ -1007,12 +1023,25 @@ do host e a entrega one-shot existente usa attach restrito; nenhum valor ou
 arquivo privado é passado ao agente. A documentação operacional descreve o
 contrato e como alinhar `POSITRONIC_EXECUTOR_POLICY_AUTHORITY_CONTAINER`.
 
+### Fechamento local de dispatcher e reconciliação D2 — 2026-11-15
+
+`docker-cli-dispatch-test.py` agora exercita `capabilities`, `submit`, `scan`,
+`status`, `cancel` e `authorize`, além de `--help`, diretório ausente e imagem
+sem digest. Cada dispatch é executado dentro do serviço da release selecionada
+e encaminha sem síntese os argumentos de sessão, request e job; a validação
+obrigatória de flags ocorre na CLI OCI antes de consultar o executor. O teste
+de subprocess rejeita `submit` e `scan` incompletos mesmo sem bridge disponível.
+Os testes de `MaintenanceJobs` cobrem retry idempotente por request ID, conflito
+de payload, persistência após restart, scan de imagem exata e a recusa de
+autorizar ou remover trabalho scan-only. `UpdateLedger` cobre disputa entre
+processos, resposta perdida recuperada do disco e bloqueio de recuperação
+ambígua, sem submeter um segundo efeito.
+
 Verificações desta execução: `bun typecheck` e testes de runner/runtime V2 em
 `packages/opencode`; testes de bootstrap de policy em
 `packages/positronic-mcp-docker`; fixture do renderer Compose em Python; e
 `git diff --check`. Os testes comprovam wiring/contratos em fixtures locais,
 não consumo por um servidor OCI instalado. Permanecem fora desta execução a
 qualificação operacional da release, alterações de deployment e ações reais de
-build/scan/policy. O dispatcher CLI host e os demais itens ainda marcados
-parciais seguem registrados separadamente; este complemento fecha as três
-pendências específicas listadas para D2.
+build/scan/policy. A qualificação continua na V2; os itens locais de dispatcher
+e reconciliação de D2 estão concluídos.

@@ -116,6 +116,22 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-access-config-") as t
     bridge = json.loads(output.read_text())
     assert "POSITRONIC_MCP_DOCKER_BACKEND" not in bridge["services"]["agent-server"]["environment"]
     subprocess.run([*command, "--placement-only", "unit"], check=True, capture_output=True, env=environment)
+    legacy = root / "legacy-compose.json"
+    legacy.write_text(json.dumps({"name": "legacy", "services": {
+        "agent-server": {"image": "positronic:test", "environment": {"POSITRONIC_PROJECTS": str(root)},
+                         "ports": ["127.0.0.1:4196:4096"], "volumes": []},
+        "mcp-reconciler": {"image": "positronic:test", "environment": {"POSITRONIC_AGENT_URL": "http://agent-server:4096"}, "volumes": []},
+    }}))
+    legacy_output = root / "legacy-rendered.json"
+    legacy_command = ["python3", str(SCRIPT), "--socket", str(socket_path), "--compose", str(legacy), "--temp", str(shared),
+                      "--output", str(legacy_output), "--placement-directory", str(placement), "--placement-only"]
+    subprocess.run([*legacy_command, "render"], check=True, env=environment)
+    upgraded = json.loads(legacy_output.read_text())
+    assert "tui" in upgraded["services"]
+    assert "POSITRONIC_MCP_DOCKER_BACKEND" not in upgraded["services"]["agent-server"]["environment"]
+    assert not any(volume.get("target") == "/var/run/docker.sock" for volume in upgraded["services"]["agent-server"]["volumes"])
+    assert upgraded["services"]["tui"]["command"] == ["attach", "https://agent-server:4096"]
+    subprocess.run([*legacy_command, "unit"], check=True, capture_output=True, env=environment)
     subprocess.run([*command, "render"], check=True, env=environment)
     invalid = json.loads(compose.read_text())
     invalid["services"]["mcp-reconciler"]["environment"] = {"DOCKER_CONTEXT": "desktop-linux"}

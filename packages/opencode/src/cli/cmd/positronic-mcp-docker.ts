@@ -207,6 +207,14 @@ export const PositronicMcpMaintenanceCommand = effectCmd({
       .option("request-id", { type: "string", describe: "stable operation identity; reuse after timeout" })
       .option("directory", { type: "string", default: process.cwd() }),
   handler: Effect.fn("Cli.positronic.mcp.maintenance")(function* (args) {
+    if (args.action === "submit" && (!args.project || !args.recipe || !args.session || !args.requestId))
+      return yield* new CliError({ message: "submit requires --project, --recipe, --session and --request-id" })
+    if (args.action === "scan" && (!args.project || !args.recipe || !args.imageId || !args.session || !args.requestId))
+      return yield* new CliError({
+        message: "scan requires --project, --recipe, --image-id, --session and --request-id",
+      })
+    if (args.action !== "capabilities" && args.action !== "submit" && args.action !== "scan" && !args.job)
+      return yield* new CliError({ message: "Supply the job ID returned by submit" })
     if (!enabled())
       return yield* new CliError({
         message: "MCP maintenance: executor-unavailable; this operation requires the configured OCI host bridge",
@@ -246,8 +254,6 @@ export const PositronicMcpMaintenanceCommand = effectCmd({
       return
     }
     if (args.action === "submit") {
-      if (!args.project || !args.recipe || !args.session || !args.requestId)
-        return yield* new CliError({ message: "submit requires --project, --recipe, --session and --request-id" })
       console.log(
         JSON.stringify(
           yield* managedCall(() =>
@@ -268,10 +274,6 @@ export const PositronicMcpMaintenanceCommand = effectCmd({
       return
     }
     if (args.action === "scan") {
-      if (!args.project || !args.recipe || !args.imageId || !args.session || !args.requestId)
-        return yield* new CliError({
-          message: "scan requires --project, --recipe, --image-id, --session and --request-id",
-        })
       console.log(
         JSON.stringify(
           yield* managedCall(() =>
@@ -291,7 +293,6 @@ export const PositronicMcpMaintenanceCommand = effectCmd({
       )
       return
     }
-    if (!args.job) return yield* new CliError({ message: "Supply the job ID returned by submit" })
     console.log(JSON.stringify(yield* managedCall(() => request(`maintenance-${args.action}`, [args.job])), null, 2))
   }),
 })

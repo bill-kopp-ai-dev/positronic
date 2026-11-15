@@ -23,18 +23,28 @@ with tempfile.TemporaryDirectory(prefix="positronic-docker-cli-") as temporary:
     docker.write_text("#!/usr/bin/env python3\nimport json, os, sys\nfrom pathlib import Path\nPath(os.environ['CAPTURE']).write_text(json.dumps(sys.argv[1:]))\n")
     docker.chmod(0o755)
     environment = {**os.environ, "PATH": str(binary) + os.pathsep + os.environ["PATH"], "CAPTURE": str(capture)}
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), "--deployment", str(deployment), "scan", "--project", "fixture",
-         "--recipe", "canonical", "--image-id", "sha256:" + "b" * 64, "--session", "ses_fixture",
-         "--request-id", "c" * 64],
-        env=environment,
-        check=True,
-    )
-    argv = json.loads(capture.read_text())
-    assert argv == [
-        "compose", "-f", str(deployment / "compose.json"), "exec", "-T", "agent-server",
-        "/opt/positronic/bin/positronic", "cli", "mcp", "maintenance", "scan", "--project", "fixture",
-        "--recipe", "canonical", "--image-id", "sha256:" + "b" * 64, "--session", "ses_fixture",
-        "--request-id", "c" * 64,
-    ], argv
-    print("PASS maintenance CLI dispatch stays in the selected OCI release and preserves caller identity")
+    actions = {
+        "capabilities": ["--project", "fixture"],
+        "submit": ["--project", "fixture", "--recipe", "canonical", "--session", "ses_fixture", "--request-id", "c" * 64],
+        "scan": ["--project", "fixture", "--recipe", "canonical", "--image-id", "sha256:" + "b" * 64, "--session", "ses_fixture", "--request-id", "c" * 64],
+        "status": ["job_fixture"],
+        "cancel": ["job_fixture"],
+        "authorize": ["job_fixture"],
+    }
+    for action, forwarded in actions.items():
+        subprocess.run([sys.executable, str(SCRIPT), "--deployment", str(deployment), action, *forwarded], env=environment, check=True)
+        argv = json.loads(capture.read_text())
+        assert argv == [
+            "compose", "-f", str(deployment / "compose.json"), "exec", "-T", "agent-server",
+            "/opt/positronic/bin/positronic", "cli", "mcp", "maintenance", action, *forwarded,
+        ], argv
+    help_result = subprocess.run([sys.executable, str(SCRIPT), "--help"], env=environment, capture_output=True, text=True)
+    assert help_result.returncode == 0 and "authorize" in help_result.stdout
+    missing = subprocess.run([sys.executable, str(SCRIPT), "--deployment", str(root / "missing"), "status", "job_fixture"], env=environment, capture_output=True, text=True)
+    assert missing.returncode != 0 and "positronic-docker-cli:" in missing.stderr
+    mutable = json.loads((deployment / "compose.json").read_text())
+    mutable["services"]["agent-server"]["image"] = "positronic:latest"
+    (deployment / "compose.json").write_text(json.dumps(mutable))
+    mutable_result = subprocess.run([sys.executable, str(SCRIPT), "--deployment", str(deployment), "status", "job_fixture"], env=environment, capture_output=True, text=True)
+    assert mutable_result.returncode != 0 and "immutable digest" in mutable_result.stderr
+    print("PASS OCI maintenance CLI dispatches every supported action, preserves caller arguments and rejects invalid deployment identity")

@@ -489,6 +489,27 @@ rota direta qualificada já prevista na ADR 0055 e identificar o backend e a
 razão concreta da recusa antes de construir ou escanear novamente. P3 permanece
 aberta para aquisição efetiva, runtime ready e bootcheck dos seis MCPs.
 
+### Registro P0/P3 — preparação local de recuperação, 2026-11-15
+
+A revisão do checkout confirmou que `MaintenanceJobs` conserva a identidade do
+request e reabre o mesmo recibo após restart; payload divergente com o mesmo ID
+é conflito. A prova de scan mantém imagem, SBOM e gate no recibo, mas recusa
+`authorize` e `remove`; portanto scan não pode promover a candidata.
+`UpdateLedger` confirma que um processo que perde a resposta relê o estado
+durável e que um estado ambíguo bloqueia novas admissões até reconciliação
+manual. Essas garantias foram executadas em diretórios temporários, sem Engine,
+registry, policy privada ou sessão instalados.
+
+Para a recuperação operacional, o identificador da sessão deve vir da consulta
+durável suportada. Para cada part de tool incompleto, registrar somente IDs de
+sessão, mensagem, chamada, request, recibo e owner quando existirem; consultar
+o mesmo request antes de nova submissão. Resultado ausente permanece ambíguo e
+encerra a recuperação sem reenviar provider, tool ou aquisição. A candidata
+Deep Research já qualificada em isolamento, seu baseline e a imagem fixada
+permanecem como evidências; não foi feito novo build, scan ou quick search. A
+causa do OOM continua sem medição causal e a reconciliação da sessão instalada
+continua pendente.
+
 ## P4 — Identidade do Engine no ciclo de vida
 
 - [ ] Revisar gerador/instalador das units e launcher: `info`, compose up/down, bootcheck, attach e executor devem usar explicitamente o Engine pretendido pela deployment, sem depender de mudança global de contexto Docker. Tratar variáveis conflitantes de forma consistente com o contrato existente e preservar verificação de identidade/socket.

@@ -182,7 +182,8 @@ test("direct recovery uses only the Engine recorded by the execution lease", asy
       boot: "previous-boot",
     }))
     const foreign = recover("alien")
-    expect((await new Response(foreign.stdout).json()).error).toContain("MCP cleanup-pending")
+    const foreignOutput = await new Response(foreign.stdout).json() as { readonly error?: string }
+    expect(foreignOutput.error).toContain("MCP cleanup-pending")
     expect(await foreign.exited).toBe(0)
     expect(JSON.parse(await readFile(join(foreignLocation, "owner.json"), "utf8")).state).toBe("cleanup-pending")
     const allCalls = (await readFile(log, "utf8")).trim().split("\n")
