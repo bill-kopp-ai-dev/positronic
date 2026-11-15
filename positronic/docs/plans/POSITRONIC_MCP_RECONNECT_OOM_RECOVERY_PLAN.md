@@ -1,8 +1,18 @@
 # Recuperação do agente e reconexão MCP limitada
 
-**Status revisado em 2026-11-15, após qualificação operacional:** P0 parcial; P0.1, P1 e P2 concluídas nos limites registrados. Deep Research agora está adquirido pelo backend direto, com owner/CID/Engine corretos, cinco tools e seis MCPs `ready`; P3 permanece parcial para o bootcheck host e demais critérios operacionais explícitos. P4 conserva integração systemd pendente. V1–V3 estão parciais: policy/skill, Docker direto, scan e readiness foram comprovados; build gerenciado, tools V2, integração, bootcheck e restart controlado continuam abertos. Bill definiu a imagem atual como única base viável e dispensou rollback para versões anteriores defeituosas como gate do fechamento Docker first (§13 desse plano). Reconciliação da sessão OOM, investigação causal, P5.1 e P6 deste incidente permanecem abertas nos seus escopos. As observações históricas abaixo não são o baseline atual.
+**Status revisado em 2026-11-15, após qualificação operacional:** P0 parcial; P0.1, P1 e P2 concluídas nos limites registrados. Deep Research agora está adquirido pelo backend direto, com owner/CID/Engine corretos, cinco tools e seis MCPs `ready`; P3 segue parcial para os critérios operacionais remanescentes, com bootcheck host concluído. P4 conserva a validação final de restart/TUI pendente. V1 foi concluída no plano Docker first (§13); V2–V3 seguem parciais: policy/skill, Docker direto, scan e readiness foram comprovados; build gerenciado concluído em Q2; tools V2 bloqueadas pelo defeito de seleção deprecated; integração final e restart da candidata Q3.c continuam abertos. O restart de 2026-11-15 reaplicou a imagem atual e renovou seis leases MCP, sem substituir esse gate. Bill definiu a imagem atual como única base viável e dispensou rollback para versões anteriores defeituosas como gate do fechamento Docker first (§13 desse plano). Reconciliação da sessão OOM, investigação causal, P5.1 e P6 deste incidente permanecem abertas nos seus escopos. As observações históricas abaixo não são o baseline atual.
 
 ## Contrato vigente e entregas incorporadas
+
+**Atualização após Q1–Q3:** o build gerenciado foi concluído com `--directory`
+correto, sem mudar grants/policy; Q2 está fechado. O HTTP 410 `ModelDeprecated`
+confirmou defeito de elegibilidade no catálogo/resolver V2. A sequência vigente
+é corrigir e testar o delta, preparar/instalar candidata corrigida e executar
+uma única prova V2 de leitura Notes. Q1 host está concluído; integração Q4 e
+restart final Q5 após Q3.c permanecem pendentes. Evidências e critérios estão em §13.3–§13.5 do
+[plano principal](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#135-correção-de-elegibilidade-v2-e-candidata-seguinte);
+esse registro supera as referências abaixo ao build ainda recusado ou à causa
+V2 desconhecida, sem repetir resultados operacionais históricos.
 
 Esta revisão usa o [plano Docker first](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md)
 como autoridade dos deltas D1–D6 e de sua trilha V. Os registros antigos abaixo
@@ -15,7 +25,7 @@ no checkout não comprova disponibilidade na release instalada.
 | D1: renderer de servidor/reconciliador, socket/GID/staging, endpoint e Engine ID; upgrade de fixture e attach HTTPS | P4 seleciona o Engine pelo deployment e preserva placement/TLS/HOME; TUI não recebe socket | Integração systemd e bootcheck host; Engine direto atual já confirmado |
 | D2: paridade legado/V2 e request real do runner com provider determinístico; dispatcher da CLI OCI | Descobrir interfaces, permissões, autoridade e saúde separadamente; usar a CLI da release correspondente | Catálogo legado e CLI comprovados; sessão V2 terminou antes de tool calls |
 | D2: policy por entrega one-shot sem mount da chave privada | Ler revisões loaded/persisted pela interface suportada | Nenhuma para consumo da autoridade: loaded=persisted comprovado; não repetir entrega |
-| D3: aquisição direta e recovery com Engine/CID/owner, CAS e perfil | Adquirir a imagem fixada pelo gestor/reconciliador sem depender da allowlist legada do executor | Aquisição e cinco tools comprovadas; bootcheck V3 pendente |
+| D3: aquisição direta e recovery com Engine/CID/owner, CAS e perfil | Adquirir a imagem fixada pelo gestor/reconciliador sem depender da allowlist legada do executor | Aquisição, cinco tools e bootcheck V3 comprovados; integração/restart finais pendentes |
 | D4: instruções e atualização preservando skill local | Atualizar pelo preview e preservar customizações | Nenhuma para a skill desta candidata: fonte/asset/instalada coincidem |
 | D5: harness com Engine/deployment/release explícitos, sessão com IDs/prazo, controller e corte/rollback preparados | Reusar os procedimentos e manifests de D5; conclusão local em Q1–Q6 do plano Docker first | Equivalente Docker direto concluído; integração, V2 e restart pendentes; rollback anterior dispensado no fechamento local |
 
@@ -618,24 +628,24 @@ quick search adicional ou efeito na stack Percival.
 | P3: imagem, autorização e perfil | Satisfeito | Revisão 27, imagem `sha256:3c8f1c69…`, revisão `64e00549…`, baseline `55e0cec2…` preservado; bridge, mount RO e cinco tools inalterados |
 | P3: aquisição direta | Satisfeito | Servidor/reconciliador com backend `direct`; owners `9b001004…` e `d4bf271d…` adquiridos no Engine correto, com CIDs `5ebc9134…` e `4a32a9c7…` e nonce comum do servidor atual |
 | P3: handshake/tools/readiness | Satisfeito | Seis MCPs `ready`, cinco tools Deep Research na sessão e discovery/conformance históricos da mesma imagem; quick search anterior reutilizada |
-| P3: bootcheck host | **Pendente** | Launcher e arquivos privados do deployment/systemd não estão disponíveis nesta sessão; comando exato está em §12.5 do plano principal |
+| P3: bootcheck host | **Concluído** | Bill executou o launcher no host; retornou versão `0.1.0-dev.87e97929d4c1` e os seis MCPs habilitados. Código de saída não foi informado separadamente; detalhes em §13.4 do plano principal |
 | P4: Engine explícito | Satisfeito no runtime observado | Socket Unix e Engine ID conferidos mesmo com `DOCKER_CONTEXT=desktop-linux` divergente; nenhum mount de socket nos MCPs |
-| P4: units/launcher/restart | **Parcial** | Evidências locais anteriores preservadas, mas unit, bootcheck e restart controlado não foram exercitados agora |
+| P4: units/launcher/restart | **Parcial** | Units/drop-ins, bootcheck e restart da versão atual executados; health preservado e seis leases MCP readquiridas pelo novo processo. Configuração host-owned do controller aponta para a Compose atual; controller `inactive` é normal sob demanda. Restart final da candidata Q3.c/TUI nova continua pendente |
 | P5: policy/skill | Satisfeito | `authorityConfigured=true`, revisão policy loaded=persisted `09845563…`; skill fonte/asset/instalada `14729fa9…`, anterior preservada em backup |
 | P5: Docker/maintenance | **Parcial** | Build/staging/inspect/logs/exec/copy/bind/rede/Compose/stop/start diretos concluídos e recursos removidos; scan Notes `succeeded`, sem HIGH/CRITICAL; build separado `policy-denied`, sem job |
 | P5: sessão V2 | **Parcial/bloqueado** | Sessão/mensagem persistidas e provider iniciado, mas `provider-step-failed`, zero tool calls; nenhum retry/wake |
 | P5: observação | Parcial | 32,027 s sem novos eventos/tentativas Deep Research ou crescimento do audit; memória/PIDs estáveis na janela, todos OOM=false |
 | P5: recovery/sessão histórica | **Aberto no incidente** | Sessão OOM e operações ambíguas não foram retomadas. A ausência de `93f40474…` e a qualificação de rollback/controller deixam de bloquear o fechamento Docker first por decisão de Bill (§13); não são marcadas como prova realizada |
 
-P3 permanece aberta somente para os gates operacionais ainda explícitos, em
-especial o bootcheck; os itens de build, fixture, autorização, backend direto,
+P3 permanece aberta somente para os gates operacionais ainda explícitos; o
+bootcheck foi concluído conforme §13.4 do plano principal. Os itens de build, fixture, autorização, backend direto,
 aquisição, handshake e chamada controlada foram marcados conforme suas provas.
 P4/P5 continuam parciais pelos itens compostos ainda não executados. A janela
 sem retries não demonstra contenção sob falha persistente e não fecha a causa
 do OOM. DR-BATCH-01 permanece sem causa demonstrada.
 
 Não houve cleanup de imagens históricas: P5.1 continua bloqueada pela
-reintegração/bootcheck e exige inventário cruzado antes de qualquer remoção.
+reintegração e exige inventário cruzado antes de qualquer remoção.
 P6 continua aberto; nenhum gate geral de F5/F6 foi encerrado por esta prova.
 
 ## P5.1 — Limpeza das imagens obsoletas
