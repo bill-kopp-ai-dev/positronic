@@ -1,6 +1,30 @@
 # Recuperação do agente e reconexão MCP limitada
 
-**Status:** P0 parcialmente executada; P0.1 concluída em 2026-11-15: Deep Research desativado pelo gestor, sem alterar imagem, perfil ou dados. Positronic saudável no Engine host; os outros cinco MCPs permanecem prontos. P0 segue aberta para reconciliação da sessão interrompida no OOM. P1 e P2 concluídas para o ciclo e a fixture limitados; P4, reconstrução do servidor Deep Research, reintegração e limpeza seletiva de imagens pendentes.
+**Status revisado em 2026-11-15:** P0 parcial; P0.1, P1 e P2 concluídas nos limites registrados. A candidata Deep Research já foi reconstruída e qualificada em isolamento (registro P3); sua aquisição pela instalação continua pendente. D1–D6 do plano Docker first entregaram configuração, tools/CLI, aquisição direta, recovery e preparação operacional no checkout, com limites locais explícitos. P4 tem provas locais de renderer, Engine e attach; falta integração operacional. V0–V3, reconciliação da sessão OOM, reintegração e limpeza seletiva permanecem abertas. Saúde e cinco MCPs prontos descritos abaixo são observações históricas, não um baseline atual.
+
+## Contrato vigente e entregas incorporadas
+
+Esta revisão usa o [plano Docker first](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md)
+como autoridade dos deltas D1–D6 e de sua trilha V. Os registros antigos abaixo
+preservam o diagnóstico; exigências de manutenção como solução obrigatória para
+aquisição são substituídas pelo contrato direto da ADR 0055. Capacidade entregue
+no checkout não comprova disponibilidade na release instalada.
+
+| Entrega no checkout | Uso neste incidente | Prova ainda necessária |
+| --- | --- | --- |
+| D1: renderer de servidor/reconciliador, socket/GID/staging, endpoint e Engine ID; upgrade de fixture e attach HTTPS | P4 seleciona o Engine pelo deployment e preserva placement/TLS/HOME; TUI não recebe socket | Integração systemd/Engine alternativo e configuração instalada |
+| D2: paridade legado/V2 e request real do runner com provider determinístico; dispatcher da CLI OCI | Descobrir interfaces, permissões, autoridade e saúde separadamente; usar a CLI da release correspondente | Catálogo/CLI da release executada e prova de sessão V2 |
+| D2: policy por entrega one-shot sem mount da chave privada | Ler revisões loaded/persisted pela interface suportada | Entrega e revisões no servidor instalado |
+| D3: aquisição direta e recovery com Engine/CID/owner, CAS e perfil | Adquirir a imagem fixada pelo gestor/reconciliador sem depender da allowlist legada do executor | Aquisição efetiva, cinco tools e bootcheck V3 |
+| D4: instruções e atualização preservando skill local | Atualizar pelo preview e preservar customizações | Aplicação na instalação durante V1 |
+| D5: harness com Engine/deployment/release explícitos, sessão com IDs/prazo, controller e corte/rollback preparados | Reusar os procedimentos e manifests de D5, sem criar outra sequência operacional | V0–V3 ainda não executadas |
+
+Docker geral usa shell, CLI, Buildx e Compose pelo socket do Engine autorizado.
+Manutenção tipada continua responsável por recibos, scan/SBOM e autorização;
+scan de imagem exata é distinto de build e scan-only não autoriza promoção.
+`image_build`/`image_remove` não são recriados. A ponte host permanece para
+VCS, policy e manutenção; autorização local de imagem não altera a allowlist
+legada nem promove um servidor. IDs de fixture não são evidência operacional.
 
 ## Objetivo e alcance
 
@@ -29,13 +53,15 @@ limpeza seletiva ou os demais critérios deste plano.
 Preservar os identificadores P0–P6 para manter as referências existentes. A ordem
 operacional passa a ser:
 
-1. Completar a coleta possível de P0 e executar P0.1 para desativar o MCP
-   problemático, preservando configurações, dados e opção de rollback.
-2. Executar P1/P2 e P4; qualificar e implantar a correção do Positronic em P5,
-   mantendo Deep Research desativado. Concluir a inspeção durável pendente de P0.
-3. Executar P3: revisar e construir a imagem Deep Research em isolamento;
-   validar protocolo e comportamento antes de autorizar e fixar sua identidade.
-4. Executar a reintegração de P5 com o MCP corrigido e observar recursos.
+1. Revalidar P0 e a contenção P0.1; reconciliar sessão, chamadas e efeitos
+   incertos pelos IDs duráveis, sem novo trabalho de provider.
+2. Reusar P1/P2 e os checks locais D1–D5 válidos. Executar V0/V1 do plano
+   Docker first para qualificar e instalar a candidata Positronic em P5,
+   mantendo Deep Research desativado e preservando rollback.
+3. Executar V2 para comprovar tools/CLI, Engine, staging e manutenção na sessão
+   nova, com prazo e tentativas limitados; complementar P4 operacional.
+4. Reler identidade/perfil/revisões de P3 e reusar conformance da mesma imagem;
+   executar aquisição direta e reintegração P5/V3, observando recursos.
 5. Executar P5.1 para remover somente imagens obsoletas elegíveis; continuar
    as atividades restantes e encerrar por P6.
 
@@ -43,7 +69,11 @@ Desativação contém o gatilho operacional; o defeito de reconexão do agente
 continua exigindo correção. Ausência de tempestade com o MCP desativado não
 substitui a regressão sob falha persistente de P1/P2.
 
-## Evidência e hipóteses
+## Evidência e hipóteses históricas
+
+Os valores e o backend desta seção descrevem o diagnóstico anterior. Revalidar
+a instalação antes de usá-los para decisões operacionais; a correção local de
+reconexão não demonstra a causa do crescimento de memória.
 
 - O processo `opencode` foi morto pelo limite de 5 GiB do container às 08:36; o mecanismo exato do crescimento de memória ainda não foi medido.
 - Entre 08:02 e a queda, houve 5.948 falhas de aquisição de Deep Research. A falha publica evento que provoca snapshot e nova aquisição; o código instalado permite esse ciclo.
@@ -441,8 +471,8 @@ corrigir essa divergência.
 - [ ] Exigir êxito dos checks afetados e evidência funcional antes da seleção no agente. Se falhar, manter desativado, preservar diagnóstico e corrigir a candidata; não promover apenas porque o build terminou.
 
 - [ ] Inspecionar registry, revisão, configuração, autorização da imagem, política/receitas e recibos atuais pela interface suportada. Confirmar imagem candidata, baseline e disponibilidade para rollback no mesmo Engine; não presumir que autorização local de imagem altera a política do executor.
-- [ ] Identificar o fluxo suportado para reconciliar a autorização do comando com a imagem já selecionada. Preservar rede, mounts, ambiente, tools permitidas e fronteira de segurança. Se o fluxo não permitir a operação, implementar e testar o caminho suportado ou registrar impedimento; não editar o registro privado para contornar o controle.
-- [ ] Após qualificação, fixar a identidade imutável da candidata pelo gestor: ID completo para `local-image` ou digest suportado para imagem de registry. Reconciliar separadamente a autorização do executor para o comando efetivo, preservando CAS, backup e configuração; autorização local de imagem não implica autorização de aquisição. Não ativar antes de ambos estarem coerentes.
+- [ ] Confirmar o backend direto entregue em D3 na instalação e a aquisição pelo gestor/reconciliador com a imagem selecionada. Preservar rede, mounts, ambiente, tools e fronteira de segurança; diagnosticar divergência de backend sem editar registros privados.
+- [ ] Reler a identidade imutável da candidata fixada pelo gestor: ID completo para `local-image` ou digest suportado para imagem de registry. Preservar CAS, backup e configuração; no backend direto, comprovar seleção/autorização e aquisição sem exigir atualização da allowlist legada. Não ativar antes da qualificação aplicável.
 - [ ] Em fixture, provar que imagem aprovada e perfil idêntico são aceitos, alterações não autorizadas continuam recusadas e uma troca autorizada preserva CAS/ownership. Reconciliar quaisquer resultados ambíguos antes de reenviar operações.
 - [ ] Após recuperação operacional, verificar handshake e cinco tools; uma única quick search pública pode verificar o envelope se estiver no escopo autorizado, registrando resultado sanitizado. Handshake não prova execução do pipeline. Não repetir erros ambíguos nem executar pesquisa profunda paga como teste implícito; DR-BATCH-01 continua sem causa demonstrada.
 
@@ -471,7 +501,7 @@ registry ou policy foi editado. O caminho suportado restante é executar
 `image_scan`/`image_job`/`image_authorize` em uma sessão Positronic que tenha o
 runtime toolset habilitado, ou instalar/expor a CLI administrativa compatível.
 
-**Impedimento de fechamento.** P3 não pode ser encerrada até que esse fluxo
+**Impedimento histórico, substituído pelo critério vigente abaixo.** P3 não podia ser encerrada até que esse fluxo
 produza um recibo `succeeded` para `percival-deep-research`/`canonical`, a
 autorização do executor seja aplicada pelo mesmo request-id, o reconciliador
 gere o comando com o digest novo e o bootcheck confirme os seis MCPs em
@@ -488,6 +518,16 @@ scan-only; isso não comprova atualização da allowlist do executor. Priorizar 
 rota direta qualificada já prevista na ADR 0055 e identificar o backend e a
 razão concreta da recusa antes de construir ou escanear novamente. P3 permanece
 aberta para aquisição efetiva, runtime ready e bootcheck dos seis MCPs.
+
+**Critério vigente de P3.** Reusar a candidata e o smoke registrados quando a
+identidade e os inputs forem os mesmos. Reler registry, perfil, revisão e
+autorização pelo gestor; comprovar backend direto tanto no servidor quanto no
+reconciliador, Engine/CID/owner corretos e aquisição da imagem fixada. Não exigir
+novo build ou recibo de manutenção para atualizar a allowlist do backend antigo.
+Se a instalação ainda usar esse backend, registrar a divergência e aplicar o
+deployment qualificado em V1. P3 operacional fecha com handshake, cinco tools,
+prontidão dos seis MCPs pretendidos e bootcheck; observação e reintegração seguem
+em P5/V3. DR-BATCH-01 e a causa do OOM conservam critérios próprios.
 
 ### Registro P0/P3 — preparação local de recuperação, 2026-11-15
 
@@ -512,6 +552,12 @@ continua pendente.
 
 ## P4 — Identidade do Engine no ciclo de vida
 
+**Parcial no checkout:** D1 e seu complemento local comprovam renderer,
+conflitos, Engine ID, geração de unit, `--version`, upgrade de fixture legado
+e argv/ambiente de attach HTTPS. O teste integrado não passou do acesso ao user
+bus systemd no ambiente anterior. Os itens abaixo conservam a prova operacional;
+reusar checks válidos e não presumir que os scripts já estejam instalados.
+
 - [ ] Revisar gerador/instalador das units e launcher: `info`, compose up/down, bootcheck, attach e executor devem usar explicitamente o Engine pretendido pela deployment, sem depender de mudança global de contexto Docker. Tratar variáveis conflitantes de forma consistente com o contrato existente e preservar verificação de identidade/socket.
 - [ ] Acrescentar fixture com contexto padrão apontando para Engine alternativo e provar que start, stop e attach selecionam o Engine configurado; testar conflito explícito, indisponibilidade e recusa segura sem tocar no outro Engine.
 - [ ] Garantir que units, launcher e Compose sejam produzidos pelo caminho versionado e consistente, sem sobrescrever alterações locais ou perder configuração existente. Validar os scripts/fixtures afetados.
@@ -519,6 +565,14 @@ continua pendente.
 - [ ] Com Deep Research desativado, comprovar que o bootcheck considera o conjunto efetivamente ativado e conclui com os demais MCPs prontos, sem reduzir os controles de prontidão para servidores ativados.
 
 ## P5 — Qualificação e recuperação operacional
+
+Executar os comandos concretos de D5 e §7 (V0–V3) do
+[plano Docker first](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md).
+Controller, harness e rollback estão preparados, não executados. Admissão ou
+efeito incerto encerra o harness com IDs preservados para reconciliação, sem
+reenviar o efeito ou provocar novo trabalho do provider. Cleanup limita-se a
+recursos comprovadamente criados pela execução; timeout e resultado incompleto
+não contam como sucesso.
 
 Realizar dois momentos: primeiro recuperar o Positronic com Deep Research
 desativado após P1/P2/P4; depois reintegrar o MCP qualificado em P3. Registrar
@@ -539,6 +593,13 @@ baseline, rollback e resultados de cada momento, sem repetir checks inalterados.
 - [ ] Registrar recibos/resultados e confirmar que a imagem fixada, a saúde do Positronic, os MCPs pretendidos e as stacks independentes permanecem coerentes. Não remover volumes, secrets, configurações, dados ou histórico de sessão como parte da limpeza de imagens.
 
 ## P6 — Encerramento
+
+**Registro desta revisão — 2026-11-15.** Incorporadas as entregas do checkout
+até `45ae4c3437`, seus limites e o encaminhamento V0–V3. Reusadas as evidências
+locais registradas no plano Docker first; esta alteração é documental, sem
+build, instalação, provider, scan ou operação no agente. P0, P3/P4 operacionais,
+P5/P5.1/P6, investigação OOM e DR-BATCH-01 permanecem abertos nos critérios
+aplicáveis. Verificação desta edição: revisão do diff e `git diff --check`.
 
 - [ ] Registrar neste plano resultados efetivos, contagens, métricas, versões, testes, limitações e riscos residuais; atualizar contratos/ADR/capabilities apenas se mudarem. Referenciar este plano no diagnóstico anterior.
 - [ ] Considerar concluído quando a regressão falhar antes e passar depois, a recuperação for qualificada, autorização e Engine estiverem coerentes, não houver tempestade observada e o estado da sessão estiver esclarecido. Se memória continuar sem explicação, manter investigação aberta com evidências e critérios próprios.
