@@ -195,12 +195,12 @@ user bus systemd (`Operation not permitted`). Nenhuma instalação live foi feit
   usando implementação real do runner e provider determinístico no limite de
   teste. Conferir tools e exclusões por perfil; teste de array builtin sozinho
   não basta. Não usar provider pago.
-- [ ] Reusar a CLI `mcp maintenance` existente. Entregar caminho host versionado
+- [~] Reusar a CLI `mcp maintenance` existente. Entregar caminho host versionado
   que use a release Docker correspondente, sem cair no binário nativo antigo.
   Testar help e dispatch de submit/scan/status/cancel/authorize, flags obrigatórias,
   falhas e consulta anterior. Não inventar identidade de sessão para contornar
   o contrato; origem e IDs devem vir de contexto suportado.
-- [ ] Corrigir descoberta para anunciar somente interfaces realmente
+- [~] Corrigir descoberta para anunciar somente interfaces realmente
   materializadas no runner/CLI correspondente. Separar permissão, autoridade,
   configuração e saúde desconhecida; rotular recuperação como limitada à sessão,
   sem prometer listagem global de jobs.
@@ -764,5 +764,41 @@ Reescritas §1–§7 com entregas locais e qualificação operacional separadas;
 preservados integralmente os dados do baseline D0 e os registros parciais D1/D2.
 Conferidos os sete links locais e os principais caminhos de implementação;
 `git diff --check` passou. Revisão documental, sem execução das novas etapas,
-testes de runtime, build ou implantação. Os deltas locais anteriores de D2
-permanecem pendentes de commit.
+testes de runtime, build ou implantação.
+
+## 11. Execução D2 — 2026-11-15
+
+O delta existente já registra `image_scan` no catálogo legado e os testes V2
+de materialização cobrem `image_scan`, `image_job`, `image_authorize`, exclusões
+`image_build`/`image_remove` e denies explícitos. Nesta execução, a descoberta
+passou a reportar `policy.tools=[]` quando o signer não está configurado,
+mantendo `authorityConfigured=false`; isso evita anunciar as operações como
+utilizáveis no estado observado.
+
+Foi criado `positronic/scripts/positronic-docker-cli.py` como caminho host
+versionado para a CLI OCI. Ele exige um deployment com serviço `agent-server`
+e imagem fixada por digest e encaminha a ação para
+`/opt/positronic/bin/positronic cli mcp maintenance` dentro desse serviço.
+Argumentos de identidade são fornecidos pelo chamador e encaminhados sem
+alteração; o dispatcher não sintetiza sessão nem request ID. A fixture com
+Docker falso passou para `scan`, verificando Compose, serviço, executável e
+preservação integral de projeto, imagem, sessão e request ID. `--help` também
+foi conferido.
+
+Em `packages/opencode`, passaram os testes afetados de registry/runtime V2
+(20 testes) e `bun typecheck`. A fixture Python do dispatcher passou e
+`git diff --check` passou.
+
+D2 permanece **parcial**. Ainda não foi exercitado o request do provider através
+do `SessionRunnerLLM` real com toolset/permissões por perfil; o teste existente
+de runtime V2 verifica materialização/settlement do registry, não a requisição
+capturada pelo provider. O dispatcher não substitui o CLI host instalado nem
+testa help/dispatch/validação de todas as ações na CLI OCI. A tool de deployment
+segue fora de `RuntimeToolsV2`, portanto a paridade runner V2 não está completa.
+Por fim, não há entrega suportada do signer de policy para o servidor OCI em
+execução sem mount da chave: o launcher versionado atual aceita descritor apenas
+no processo iniciado localmente, e o serviço Compose já iniciado não recebe
+esse descritor. `policy-authority-launch.py` não é integrado ao lifecycle OCI.
+Não foram fabricadas assinaturas, montada chave privada, atualizada policy,
+submetido/escaneado job, nem alterado deployment. Essas pendências permanecem
+para continuidade de D2; V2 operacional não foi executada.

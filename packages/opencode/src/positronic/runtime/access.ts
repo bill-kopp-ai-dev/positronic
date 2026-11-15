@@ -322,7 +322,7 @@ export function make(
         policy: {
           ...state.policy,
           authorityConfigured: !!sign,
-          tools: ["runtime_policy_get", "runtime_policy_update", "runtime_policy_operation"],
+          tools: sign ? ["runtime_policy_get", "runtime_policy_update", "runtime_policy_operation"] : [],
           note: "Host policy administration also requires a configured executor authority. Query get at the explicit scope; bridge credentials alone do not grant policy access.",
         },
         requests: [

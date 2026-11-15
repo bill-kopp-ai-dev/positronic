@@ -169,6 +169,10 @@ it.live(
       expect(JSON.stringify(result)).toContain(
         RuntimeContracts.requestId(session.id, { messageID: "msg_before_crash", callID: "call_before_crash" }),
       )
+      expect(JSON.parse(result.result.type === "text" ? result.result.value : "{}").policy).toMatchObject({
+        authorityConfigured: false,
+        tools: [],
+      })
       expect(permissionCalls).toContainEqual(
         expect.objectContaining({
           action: "runtime_capabilities",
