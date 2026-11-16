@@ -40,16 +40,16 @@ with tempfile.TemporaryDirectory(prefix='positronic-docker-launch-engine-') as t
     server.socket = context.wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    (deployment / 'deployment.json').write_text(json.dumps({'home': str(root), 'image': 'sha256:' + 'a' * 64, 'version': 'fixture', 'port': server.server_port}))
+    (deployment / 'deployment.json').write_text(json.dumps({'home': str(root), 'image': 'sha256:' + 'a' * 64, 'version': 'stale-fixture', 'port': server.server_port}))
     (deployment / 'compose.json').write_text(json.dumps({
-        'services': {'agent-server': {'environment': {'DOCKER_HOST': 'unix:///var/run/docker.sock', 'POSITRONIC_PROJECTS': str(root)}}},
+        'services': {'agent-server': {'image': 'sha256:' + 'b' * 64, 'environment': {'DOCKER_HOST': 'unix:///var/run/docker.sock', 'POSITRONIC_PROJECTS': str(root)}}},
         'x-positronic-placement-channel': {'directory': str(placement)},
     }))
     binary = root / 'bin'
     binary.mkdir()
     args_file = root / 'docker-args.json'
     docker = binary / 'docker'
-    docker.write_text('#!/usr/bin/python3\nimport json, os, sys\nopen(os.environ["DOCKER_ARGS_FILE"], "w").write(json.dumps(sys.argv[1:]))\n')
+    docker.write_text('#!/usr/bin/python3\nimport json, os, sys\nargs = sys.argv[1:]\nopen(os.environ["DOCKER_ARGS_FILE"], "w").write(json.dumps(args))\nif args[2:4] == ["image", "inspect"]: print("fixture")\n')
     docker.chmod(0o700)
     access = deployment / 'positronic-docker-access.py'
     access.write_text('#!/usr/bin/python3\nimport json, os, sys\nname = "RENDER_ARGS_FILE" if sys.argv[-1] == "render" else "ACCESS_ARGS_FILE"\nopen(os.environ[name], "w").write(json.dumps({"argv": sys.argv[1:], "dockerContext": os.environ.get("DOCKER_CONTEXT"), "dockerHost": os.environ.get("DOCKER_HOST")}))\n')
@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory(prefix='positronic-docker-launch-engine-') as t
     subprocess.run(['python3', str(SCRIPT), '--deployment', str(deployment), 'attach', '--version'], env=environment, check=True)
     arguments = json.loads(args_file.read_text())
     assert arguments[:4] == ['--host', 'unix:///var/run/docker.sock', 'run', '--rm']
-    assert arguments[-2] == 'sha256:' + 'a' * 64 and arguments[-1] == 'version'
+    assert arguments[-2] == 'sha256:' + 'b' * 64 and arguments[-1] == 'version'
     attach_file = root / 'attach-args.json'
     subprocess.run(['python3', str(SCRIPT), '--deployment', str(deployment), 'attach', str(project), '--session', 'ses_fixture'], env={**environment, 'ACCESS_ARGS_FILE': str(attach_file)}, check=True)
     attach = json.loads(attach_file.read_text())
@@ -110,6 +110,6 @@ with tempfile.TemporaryDirectory(prefix='positronic-docker-launch-engine-') as t
     ], configured_render
     server.shutdown()
     thread.join()
-    print('PASS --version pins Docker to the deployment endpoint despite a conflicting global context')
-    print('PASS attach validates the deployment health and forwards the selected project through the placement channel')
+    print('PASS --version pins Docker and the Compose image despite stale deployment metadata')
+    print('PASS attach matches health against the selected image label and forwards the project through placement')
     print('PASS attach preserves the configured Engine, direct services, update barrier and host policy delivery')

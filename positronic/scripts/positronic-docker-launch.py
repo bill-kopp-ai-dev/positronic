@@ -21,7 +21,9 @@ def main():
     root = args.deployment.resolve(strict=True)
     metadata = json.loads((root / 'deployment.json').read_text())
     stack = json.loads((root / 'compose.json').read_text())
-    environment = stack['services']['agent-server']['environment']
+    service = stack['services']['agent-server']
+    environment = service['environment']
+    image = service['image']
     docker_host = environment.get('DOCKER_HOST')
     if not docker_host or not docker_host.startswith('unix:///') or environment.get('DOCKER_CONTEXT'):
         raise ValueError('Deployment must configure one absolute Unix Docker endpoint')
@@ -36,9 +38,15 @@ def main():
             return json.load(response)
 
     if args.arguments == ['--version']:
-        os.execvp('docker', ['docker', '--host', docker_host, 'run', '--rm', '--network', 'none', metadata['image'], 'version'])
+        os.execvp('docker', ['docker', '--host', docker_host, 'run', '--rm', '--network', 'none', image, 'version'])
+    image_version = subprocess.check_output(
+        ['docker', '--host', docker_host, 'image', 'inspect', '--format', '{{ index .Config.Labels "org.opencontainers.image.version" }}', image],
+        text=True,
+    ).strip()
+    if not image_version:
+        raise ValueError('Deployment image has no version label')
     health = read('/global/health')
-    if not health.get('healthy') or health.get('version') != metadata['version']:
+    if not health.get('healthy') or health.get('version') != image_version:
         raise ValueError('Installed server identity/version is not healthy')
     if args.action == 'bootcheck':
         for attempt in range(90):
