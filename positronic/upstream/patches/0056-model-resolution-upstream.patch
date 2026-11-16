@@ -1,0 +1,256 @@
+diff --git c/packages/core/src/catalog.ts i/packages/core/src/catalog.ts
+index 1945024b54e8c755a4f110d4bf4444ae10a10844..21dbdc62019fa5d6d61640f31f89ad37481b6a61 100644
+--- c/packages/core/src/catalog.ts
++++ i/packages/core/src/catalog.ts
+@@ -209,7 +209,9 @@ const layer = Layer.effect(
+ 
+         available: Effect.fn("CatalogV2.model.available")(function* () {
+           const providers = new Set((yield* result.provider.available()).map((provider) => provider.id))
+-          return (yield* result.model.all()).filter((model) => providers.has(model.providerID) && model.enabled)
++          return (yield* result.model.all()).filter(
++            (model) => providers.has(model.providerID) && model.enabled && model.status !== "deprecated",
++          )
+         }),
+ 
+         default: Effect.fn("CatalogV2.model.default")(function* () {
+@@ -218,7 +220,7 @@ const layer = Layer.effect(
+             const provider = yield* result.provider.get(defaultModel.providerID)
+             if (provider && (yield* result.provider.available()).some((item) => item.id === provider.id)) {
+               const model = yield* result.model.get(defaultModel.providerID, defaultModel.modelID)
+-              if (model?.enabled) return model
++              if (model?.enabled && model.status !== "deprecated") return model
+             }
+           }
+ 
+diff --git c/packages/core/test/catalog.test.ts i/packages/core/test/catalog.test.ts
+index 6c736cde1e151bb7d071a443029a0bf7ccb7b44a..53b6ffcb422aab4324b2a5cff907a626d1e6cd6e 100644
+--- c/packages/core/test/catalog.test.ts
++++ i/packages/core/test/catalog.test.ts
+@@ -257,6 +257,71 @@ describe("CatalogV2", () => {
+     }),
+   )
+ 
++  it.effect("excludes deprecated models from availability and default selection", () =>
++    Effect.gen(function* () {
++      const catalog = yield* Catalog.Service
++      const providerID = ProviderV2.ID.make("test")
++      const deprecated = ModelV2.ID.make("deprecated-newest")
++      const active = ModelV2.ID.make("active-older")
++      yield* catalog.transform((catalog) => {
++        catalog.provider.update(providerID, () => {})
++        catalog.model.update(providerID, deprecated, (model) => {
++          model.enabled = true
++          model.status = "deprecated"
++          model.time.released = 3000
++        })
++        catalog.model.update(providerID, active, (model) => {
++          model.enabled = true
++          model.status = "active"
++          model.time.released = 2000
++        })
++      })
++
++      expect((yield* catalog.model.available()).map((model) => model.id)).toEqual([active])
++      expect((yield* catalog.model.default())?.id).toBe(active)
++    }),
++  )
++
++  it.effect("falls back from an enabled deprecated configured default", () =>
++    Effect.gen(function* () {
++      const catalog = yield* Catalog.Service
++      const providerID = ProviderV2.ID.make("test")
++      const deprecated = ModelV2.ID.make("configured-deprecated")
++      const active = ModelV2.ID.make("active-fallback")
++      yield* catalog.transform((catalog) => {
++        catalog.provider.update(providerID, () => {})
++        catalog.model.update(providerID, deprecated, (model) => {
++          model.enabled = true
++          model.status = "deprecated"
++        })
++        catalog.model.update(providerID, active, (model) => {
++          model.enabled = true
++          model.status = "active"
++        })
++        catalog.model.default.set(providerID, deprecated)
++      })
++
++      expect((yield* catalog.model.default())?.id).toBe(active)
++    }),
++  )
++
++  it.effect("returns no default when every enabled model is deprecated", () =>
++    Effect.gen(function* () {
++      const catalog = yield* Catalog.Service
++      const providerID = ProviderV2.ID.make("test")
++      yield* catalog.transform((catalog) => {
++        catalog.provider.update(providerID, () => {})
++        catalog.model.update(providerID, ModelV2.ID.make("deprecated"), (model) => {
++          model.enabled = true
++          model.status = "deprecated"
++        })
++      })
++
++      expect(yield* catalog.model.available()).toEqual([])
++      expect(yield* catalog.model.default()).toBeUndefined()
++    }),
++  )
++
+   it.effect("uses a transform-provided default model until that transform is replaced", () =>
+     Effect.gen(function* () {
+       const catalog = yield* Catalog.Service
+diff --git c/packages/core/test/location-layer.test.ts i/packages/core/test/location-layer.test.ts
+index e28e758c87b8d29d1cb5854e6541ab426aa2e472..a39719448c2acc36f535579326ba698b4498bc8a 100644
+--- c/packages/core/test/location-layer.test.ts
++++ i/packages/core/test/location-layer.test.ts
+@@ -190,6 +190,151 @@ describe("LocationServiceMap", () => {
+     ),
+   )
+ 
++  it.live("rejects an explicitly selected deprecated model before provider execution", () =>
++    Effect.acquireRelease(
++      Effect.promise(() => tmpdir()),
++      (dir) => Effect.promise(() => dir[Symbol.asyncDispose]()),
++    ).pipe(
++      Effect.flatMap((dir) => {
++        const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
++        const providerID = ProviderV2.ID.make("deprecated-provider")
++        const modelID = ModelV2.ID.make("retired")
++        return Effect.gen(function* () {
++          const catalog = yield* Catalog.Service
++          yield* catalog.transform((editor) => {
++            editor.provider.update(providerID, (provider) => {
++              provider.api = {
++                type: "aisdk",
++                package: "@ai-sdk/openai-compatible",
++                url: "https://provider.example/v1",
++              }
++              provider.request.body.apiKey = "test-key"
++            })
++            editor.model.update(providerID, modelID, (model) => {
++              model.enabled = true
++              model.status = "deprecated"
++            })
++          })
++          const failure = yield* SessionRunnerModel.Service.use((models) =>
++            models.resolve(
++              SessionV2.Info.make({
++                id: SessionV2.ID.make("ses_deprecated_model"),
++                projectID: ProjectV2.ID.global,
++                title: "test",
++                model: { id: modelID, providerID },
++                cost: 0,
++                tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
++                time: { created: DateTime.makeUnsafe(0), updated: DateTime.makeUnsafe(0) },
++                location,
++              }),
++            ),
++          ).pipe(Effect.flip)
++
++          expect(failure).toMatchObject({
++            _tag: "SessionRunnerModel.ModelUnavailableError",
++            providerID,
++            modelID,
++          })
++          expect(failure.message).toBe(`Model unavailable: ${providerID}/${modelID}`)
++        }).pipe(
++          Effect.scoped,
++          Effect.provide(LocationServiceMap.Service.get(location)),
++        )
++      }),
++    ),
++  )
++
++  it.live("skips unsupported APIs during automatic model selection", () =>
++    Effect.acquireRelease(
++      Effect.promise(() => tmpdir()),
++      (dir) => Effect.promise(() => dir[Symbol.asyncDispose]()),
++    ).pipe(
++      Effect.flatMap((dir) => {
++        const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
++        const unsupportedProvider = ProviderV2.ID.make("unsupported-provider")
++        const supportedProvider = ProviderV2.ID.make("supported-provider")
++        const unsupportedModel = ModelV2.ID.make("newest")
++        const supportedModel = ModelV2.ID.make("supported")
++        return Effect.gen(function* () {
++          const catalog = yield* Catalog.Service
++          yield* catalog.transform((editor) => {
++            editor.provider.update(unsupportedProvider, (provider) => {
++              provider.api = { type: "native", settings: {} }
++              provider.request.body.apiKey = "test-key"
++            })
++            editor.model.update(unsupportedProvider, unsupportedModel, (model) => {
++              model.enabled = true
++              model.time.released = 3000
++            })
++            editor.provider.update(supportedProvider, (provider) => {
++              provider.api = {
++                type: "aisdk",
++                package: "@ai-sdk/openai-compatible",
++                url: "https://provider.example/v1",
++              }
++              provider.request.body.apiKey = "test-key"
++            })
++            editor.model.update(supportedProvider, supportedModel, (model) => {
++              model.enabled = true
++              model.time.released = 2000
++            })
++          })
++          const resolved = yield* SessionRunnerModel.Service.use((models) =>
++            models.resolve(
++              SessionV2.Info.make({
++                id: SessionV2.ID.make("ses_supported_model"),
++                projectID: ProjectV2.ID.global,
++                title: "test",
++                cost: 0,
++                tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
++                time: { created: DateTime.makeUnsafe(0), updated: DateTime.makeUnsafe(0) },
++                location,
++              }),
++            ),
++          )
++
++          expect(String(resolved.id)).toBe(supportedModel)
++          expect(String(resolved.provider)).toBe(supportedProvider)
++
++          const explicit = yield* SessionRunnerModel.Service.use((models) =>
++            models.resolve(
++              SessionV2.Info.make({
++                id: SessionV2.ID.make("ses_explicit_supported_model"),
++                projectID: ProjectV2.ID.global,
++                title: "test",
++                model: { id: supportedModel, providerID: supportedProvider },
++                cost: 0,
++                tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
++                time: { created: DateTime.makeUnsafe(0), updated: DateTime.makeUnsafe(0) },
++                location,
++              }),
++            ),
++          )
++          expect(String(explicit.id)).toBe(supportedModel)
++
++          yield* catalog.transform((editor) => editor.provider.remove(supportedProvider))
++          const unavailable = yield* SessionRunnerModel.Service.use((models) =>
++            models.resolve(
++              SessionV2.Info.make({
++                id: SessionV2.ID.make("ses_no_supported_model"),
++                projectID: ProjectV2.ID.global,
++                title: "test",
++                cost: 0,
++                tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
++                time: { created: DateTime.makeUnsafe(0), updated: DateTime.makeUnsafe(0) },
++                location,
++              }),
++            ),
++          ).pipe(Effect.flip)
++          expect(unavailable).toMatchObject({ _tag: "SessionRunnerModel.ModelNotSelectedError" })
++        }).pipe(
++          Effect.scoped,
++          Effect.provide(LocationServiceMap.Service.get(location)),
++        )
++      }),
++    ),
++  )
++
+   it.live("installs public plugins into a location", () =>
+     Effect.acquireRelease(
+       Effect.promise(() => tmpdir()),

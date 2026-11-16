@@ -209,7 +209,9 @@ const layer = Layer.effect(
 
         available: Effect.fn("CatalogV2.model.available")(function* () {
           const providers = new Set((yield* result.provider.available()).map((provider) => provider.id))
-          return (yield* result.model.all()).filter((model) => providers.has(model.providerID) && model.enabled)
+          return (yield* result.model.all()).filter(
+            (model) => providers.has(model.providerID) && model.enabled && model.status !== "deprecated",
+          )
         }),
 
         default: Effect.fn("CatalogV2.model.default")(function* () {
@@ -218,7 +220,7 @@ const layer = Layer.effect(
             const provider = yield* result.provider.get(defaultModel.providerID)
             if (provider && (yield* result.provider.available()).some((item) => item.id === provider.id)) {
               const model = yield* result.model.get(defaultModel.providerID, defaultModel.modelID)
-              if (model?.enabled) return model
+              if (model?.enabled && model.status !== "deprecated") return model
             }
           }
 

@@ -190,6 +190,151 @@ describe("LocationServiceMap", () => {
     ),
   )
 
+  it.live("rejects an explicitly selected deprecated model before provider execution", () =>
+    Effect.acquireRelease(
+      Effect.promise(() => tmpdir()),
+      (dir) => Effect.promise(() => dir[Symbol.asyncDispose]()),
+    ).pipe(
+      Effect.flatMap((dir) => {
+        const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+        const providerID = ProviderV2.ID.make("deprecated-provider")
+        const modelID = ModelV2.ID.make("retired")
+        return Effect.gen(function* () {
+          const catalog = yield* Catalog.Service
+          yield* catalog.transform((editor) => {
+            editor.provider.update(providerID, (provider) => {
+              provider.api = {
+                type: "aisdk",
+                package: "@ai-sdk/openai-compatible",
+                url: "https://provider.example/v1",
+              }
+              provider.request.body.apiKey = "test-key"
+            })
+            editor.model.update(providerID, modelID, (model) => {
+              model.enabled = true
+              model.status = "deprecated"
+            })
+          })
+          const failure = yield* SessionRunnerModel.Service.use((models) =>
+            models.resolve(
+              SessionV2.Info.make({
+                id: SessionV2.ID.make("ses_deprecated_model"),
+                projectID: ProjectV2.ID.global,
+                title: "test",
+                model: { id: modelID, providerID },
+                cost: 0,
+                tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+                time: { created: DateTime.makeUnsafe(0), updated: DateTime.makeUnsafe(0) },
+                location,
+              }),
+            ),
+          ).pipe(Effect.flip)
+
+          expect(failure).toMatchObject({
+            _tag: "SessionRunnerModel.ModelUnavailableError",
+            providerID,
+            modelID,
+          })
+          expect(failure.message).toBe(`Model unavailable: ${providerID}/${modelID}`)
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(LocationServiceMap.Service.get(location)),
+        )
+      }),
+    ),
+  )
+
+  it.live("skips unsupported APIs during automatic model selection", () =>
+    Effect.acquireRelease(
+      Effect.promise(() => tmpdir()),
+      (dir) => Effect.promise(() => dir[Symbol.asyncDispose]()),
+    ).pipe(
+      Effect.flatMap((dir) => {
+        const location = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+        const unsupportedProvider = ProviderV2.ID.make("unsupported-provider")
+        const supportedProvider = ProviderV2.ID.make("supported-provider")
+        const unsupportedModel = ModelV2.ID.make("newest")
+        const supportedModel = ModelV2.ID.make("supported")
+        return Effect.gen(function* () {
+          const catalog = yield* Catalog.Service
+          yield* catalog.transform((editor) => {
+            editor.provider.update(unsupportedProvider, (provider) => {
+              provider.api = { type: "native", settings: {} }
+              provider.request.body.apiKey = "test-key"
+            })
+            editor.model.update(unsupportedProvider, unsupportedModel, (model) => {
+              model.enabled = true
+              model.time.released = 3000
+            })
+            editor.provider.update(supportedProvider, (provider) => {
+              provider.api = {
+                type: "aisdk",
+                package: "@ai-sdk/openai-compatible",
+                url: "https://provider.example/v1",
+              }
+              provider.request.body.apiKey = "test-key"
+            })
+            editor.model.update(supportedProvider, supportedModel, (model) => {
+              model.enabled = true
+              model.time.released = 2000
+            })
+          })
+          const resolved = yield* SessionRunnerModel.Service.use((models) =>
+            models.resolve(
+              SessionV2.Info.make({
+                id: SessionV2.ID.make("ses_supported_model"),
+                projectID: ProjectV2.ID.global,
+                title: "test",
+                cost: 0,
+                tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+                time: { created: DateTime.makeUnsafe(0), updated: DateTime.makeUnsafe(0) },
+                location,
+              }),
+            ),
+          )
+
+          expect(String(resolved.id)).toBe(supportedModel)
+          expect(String(resolved.provider)).toBe(supportedProvider)
+
+          const explicit = yield* SessionRunnerModel.Service.use((models) =>
+            models.resolve(
+              SessionV2.Info.make({
+                id: SessionV2.ID.make("ses_explicit_supported_model"),
+                projectID: ProjectV2.ID.global,
+                title: "test",
+                model: { id: supportedModel, providerID: supportedProvider },
+                cost: 0,
+                tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+                time: { created: DateTime.makeUnsafe(0), updated: DateTime.makeUnsafe(0) },
+                location,
+              }),
+            ),
+          )
+          expect(String(explicit.id)).toBe(supportedModel)
+
+          yield* catalog.transform((editor) => editor.provider.remove(supportedProvider))
+          const unavailable = yield* SessionRunnerModel.Service.use((models) =>
+            models.resolve(
+              SessionV2.Info.make({
+                id: SessionV2.ID.make("ses_no_supported_model"),
+                projectID: ProjectV2.ID.global,
+                title: "test",
+                cost: 0,
+                tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+                time: { created: DateTime.makeUnsafe(0), updated: DateTime.makeUnsafe(0) },
+                location,
+              }),
+            ),
+          ).pipe(Effect.flip)
+          expect(unavailable).toMatchObject({ _tag: "SessionRunnerModel.ModelNotSelectedError" })
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(LocationServiceMap.Service.get(location)),
+        )
+      }),
+    ),
+  )
+
   it.live("installs public plugins into a location", () =>
     Effect.acquireRelease(
       Effect.promise(() => tmpdir()),

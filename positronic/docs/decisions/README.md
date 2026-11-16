@@ -64,6 +64,7 @@
 | [0053](./0053-trusted-vps-mcp-policy.md) | VPS dedicada, lock e política de MCPs | Accepted | 2026-11-02 | Stage-2 |
 | [0054](./0054-oci-mcp-executor.md) | Executor MCP restrito para o agente OCI | Partially superseded by 0055 para acesso Docker; ponte implantada preservada até migração | 2026-11-05 | F5/F6 local |
 | [0055](./0055-trusted-host-docker-access.md) | Positronic OCI como administrador confiável do Docker do host | Accepted; implementação P6 parcial, deployment não alterado | 2026-11-09 | F5/F6 runtime |
+| [0056](./0056-v2-model-eligibility.md) | Elegibilidade de modelos no runner V2 | Accepted | 2026-11-15 | F3 |
 
 A ADR 0055 rege o desenho alvo de acesso administrativo direto ao Docker.
 A ADR 0054 preserva o histórico e os contratos não substituídos, incluindo VCS.
@@ -85,4 +86,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0056`. Confirmar novamente os arquivos antes de alocar.
+Próximo ADR livre: `0057`. Confirmar novamente os arquivos antes de alocar.

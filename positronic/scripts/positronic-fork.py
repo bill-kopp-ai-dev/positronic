@@ -82,6 +82,12 @@ def family(path):
         return "core-boundary"
     if path.startswith("packages/tui/") or path == "packages/plugin/src/tui.ts":
         return "branding" if any(s in path for s in ["/logo", "/attention.ts", "/util/presentation"]) else "tui-capabilities"
+    if path in {
+        "packages/core/src/catalog.ts",
+        "packages/core/test/catalog.test.ts",
+        "packages/core/test/location-layer.test.ts",
+    }:
+        return "model-resolution"
     if path.startswith("packages/core/"):
         if "/config/" in path: return "policy-delegation"
         if "session" in path: return "session-context"

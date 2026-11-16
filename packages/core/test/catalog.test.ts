@@ -257,6 +257,71 @@ describe("CatalogV2", () => {
     }),
   )
 
+  it.effect("excludes deprecated models from availability and default selection", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Catalog.Service
+      const providerID = ProviderV2.ID.make("test")
+      const deprecated = ModelV2.ID.make("deprecated-newest")
+      const active = ModelV2.ID.make("active-older")
+      yield* catalog.transform((catalog) => {
+        catalog.provider.update(providerID, () => {})
+        catalog.model.update(providerID, deprecated, (model) => {
+          model.enabled = true
+          model.status = "deprecated"
+          model.time.released = 3000
+        })
+        catalog.model.update(providerID, active, (model) => {
+          model.enabled = true
+          model.status = "active"
+          model.time.released = 2000
+        })
+      })
+
+      expect((yield* catalog.model.available()).map((model) => model.id)).toEqual([active])
+      expect((yield* catalog.model.default())?.id).toBe(active)
+    }),
+  )
+
+  it.effect("falls back from an enabled deprecated configured default", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Catalog.Service
+      const providerID = ProviderV2.ID.make("test")
+      const deprecated = ModelV2.ID.make("configured-deprecated")
+      const active = ModelV2.ID.make("active-fallback")
+      yield* catalog.transform((catalog) => {
+        catalog.provider.update(providerID, () => {})
+        catalog.model.update(providerID, deprecated, (model) => {
+          model.enabled = true
+          model.status = "deprecated"
+        })
+        catalog.model.update(providerID, active, (model) => {
+          model.enabled = true
+          model.status = "active"
+        })
+        catalog.model.default.set(providerID, deprecated)
+      })
+
+      expect((yield* catalog.model.default())?.id).toBe(active)
+    }),
+  )
+
+  it.effect("returns no default when every enabled model is deprecated", () =>
+    Effect.gen(function* () {
+      const catalog = yield* Catalog.Service
+      const providerID = ProviderV2.ID.make("test")
+      yield* catalog.transform((catalog) => {
+        catalog.provider.update(providerID, () => {})
+        catalog.model.update(providerID, ModelV2.ID.make("deprecated"), (model) => {
+          model.enabled = true
+          model.status = "deprecated"
+        })
+      })
+
+      expect(yield* catalog.model.available()).toEqual([])
+      expect(yield* catalog.model.default()).toBeUndefined()
+    }),
+  )
+
   it.effect("uses a transform-provided default model until that transform is replaced", () =>
     Effect.gen(function* () {
       const catalog = yield* Catalog.Service

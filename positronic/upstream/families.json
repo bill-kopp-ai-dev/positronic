@@ -195,5 +195,17 @@
     ],
     "review": "manter",
     "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0056",
+    "name": "model-resolution",
+    "title": "Elegibilidade de modelos no runner V2",
+    "adr": "positronic/docs/decisions/0056-v2-model-eligibility.md",
+    "tests": [
+      "packages/core/test/catalog.test.ts",
+      "packages/core/test/location-layer.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-11-15"
   }
 ]

@@ -16117,6 +16117,33 @@
           "mode": "100644"
         }
       ]
+    },
+    {
+      "family": "model-resolution",
+      "adr": "positronic/docs/decisions/0056-v2-model-eligibility.md",
+      "kind": "upstream",
+      "path": "patches/0056-model-resolution-upstream.patch",
+      "sha256": "4b1009e1b98700756f25eae0d0718ea821f4b46049825253b3d2bb506f0963a8",
+      "files": [
+        {
+          "path": "packages/core/src/catalog.ts",
+          "status": "M",
+          "sha256": "d9e2db5b7bc30299d0c3ce0624c3519c497f18b6c98d0ba9faf5856ae5442bb6",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/test/catalog.test.ts",
+          "status": "M",
+          "sha256": "2b4dc54f24127739abb347b6542fa7c48249987d92e3ae7a92e912ca0893bcf3",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/test/location-layer.test.ts",
+          "status": "M",
+          "sha256": "abf9c440136af3068c0d311b8902d80f3c27c35fab3592d15d8621bbf573f535",
+          "mode": "100644"
+        }
+      ]
     }
   ]
 }
