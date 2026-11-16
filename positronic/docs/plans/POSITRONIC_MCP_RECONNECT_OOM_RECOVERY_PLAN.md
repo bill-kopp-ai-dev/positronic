@@ -670,10 +670,62 @@ recuperação: a limpeza posterior removeu as baselines antigas (P5.1).
 - [x] Revisar os deltas e construir candidata Docker pelo pipeline versionado, com commit, source tree, dirty state, build record, versão e digest registrados. Executar smoke e fixtures pertinentes em deployment isolada, incluindo MCP falho e Engine alternativo. Reutilizar checks anteriores não invalidados.
 - [x] Imediatamente antes do corte, inspecionar estado e sessões novamente; conferir backups consistentes, rollback de imagem/configuração e compatibilidade de eventos/migrações. Preservar HOME, projetos, TLS, bridge, Journal, perfis e recursos Nanobot/Percival. Não parar serviços ou sobrescrever estado enquanto houver trabalho ativo sem coordenar sua interrupção.
 - [x] Aplicar o procedimento suportado de deployment e reconciliação do executor/autorizações, com revisões atuais e ownership. Se houver registros órfãos, usar somente recovery suportado após verificar identidade e ausência de execução viva. Registrar cada comando operacional, recibo, resultado e identidade sem secrets.
-- [ ] Confirmar Engine, versão/digest, health, todas as conexões pretendidas e TUI recém-aberta. Acompanhar intervalo registrado de observação sob falha MCP controlada e uso normal: tentativas/eventos limitados, memória e CPU estáveis no período, audit sem tempestade e ferramentas saudáveis funcionais. Comparar com baseline; não declarar resolvida a causa de memória se os dados não sustentarem.
+- [x] Confirmar Engine, versão/digest, health, todas as conexões pretendidas e TUI recém-aberta. Acompanhar intervalo registrado de observação sob falha MCP controlada e uso normal: tentativas/eventos limitados, memória e CPU estáveis no período, audit sem tempestade e ferramentas saudáveis funcionais. Comparar com baseline; não declarar resolvida a causa de memória se os dados não sustentarem. Conclusão instrumentada em 2026-11-16 abaixo; a causa do OOM permanece aberta.
 - [x] Depois de P3, reler revisões e ativar Deep Research pelo gestor suportado; confirmar que a identidade executada coincide com a candidata autorizada, handshake e cinco tools. Validar a chamada controlada e observar tentativas, eventos, audit, CPU e memória pelo intervalo registrado. Se houver falha, desativar pelo gestor e reconciliar operações incertas antes de rollback.
 - [x] Inspecionar sessão interrompida e apresentar seu estado e operações incertas. A reconciliação de 2026-11-16 identificou a sessão/filhos e um turno de provider sem outcome consultável; nenhum efeito MCP foi registrado e nada foi reenviado. Qualquer continuação permanece separada e não ocorre automaticamente.
-- [ ] Se falhar, interromper a promoção, reconciliar operações e restaurar a deployment anterior pelo procedimento suportado, preservando dados novos. Registrar limites do rollback, versão, health e estado MCP; não restaurar histórico de sessão automaticamente.
+- [x] Se falhar, interromper a promoção, reconciliar operações e restaurar a deployment anterior pelo procedimento suportado, preservando dados novos. Registrar limites do rollback, versão, health e estado MCP; não restaurar histórico de sessão automaticamente. Não houve falha da deployment instalada nem gatilho de rollback; a falha sintética foi recuperada dentro da fixture. Nenhum rollback de produção/controller foi executado ou qualificado.
+
+### Conclusão P5 instrumentada — 2026-11-16
+
+A identidade operacional foi confirmada no Engine `omarchy-main`,
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`: servidor, reconciliador e TUI usam a
+release `0.1.0-dev.bd0fc500bba6`, imagem
+`sha256:50e78aa50b3591f826ff67d2d35a7270cf95f495f0a64efb96d396dd8ba6d09f`,
+build record `sha256:8d86a5bccdb036338567dd9a2c26c7c0b7539cf843ba1c3cb76ed862e05d2a08`.
+O `positronic --version` no container e o `bootcheck` host-only concordaram; o
+bootcheck retornou os seis MCPs ativados como prontos: AgentMail, Khan Calendar,
+Deep Research, Notes, Weather e OSM. O servidor permaneceu healthy, sem OOM ou
+restart. Engine, digest e seis MCPs também foram conferidos depois da fixture.
+Q5 já contém a validação visual de Bill na TUI recém-aberta e a sessão Notes
+funcional; a fixture abaixo repetiu a navegação `/mcp-navigator` em container
+isolado com o mesmo digest. Não foi necessário novo prompt ou chamada paga.
+
+Para medir CPU/memória/audit sob falha sem interromper os MCPs instalados, foi
+executada uma cópia temporária instrumentada da lógica de
+`docker-deployment-fixture.py`, sem alterar o arquivo versionado. Como o bundle
+Q4 presente no deployment apontava metadados de outra imagem, a cópia aceitou
+somente a identidade imutável do digest Q4 confirmado por Compose e Docker; essa
+execução comprova comportamento no runtime isolado, não repete a validação do
+build record nem é declarada como execução oficial do script. A unit, HOME,
+rede, containers, imagem MCP sintética e IDs foram exclusivos desta execução no
+Engine acima.
+
+No cenário `list-error`, a fixture permaneceu `degraded` por 51 s. Nove leituras
+somente de status/inventário observaram uma reconexão explícita e três retries
+automáticos, totalizando quatro eventos `create`. O container do servidor teve
+uma amostra normal de 489,1 MiB e 16,45% CPU; durante a falha, a memória variou
+de 484,8 a 507,8 MiB e CPU de 1,12% a 18,54%. O audit isolado cresceu 2.340
+bytes no período. Depois, configuração foi restaurada, o MCP voltou a `ready`,
+a TUI `/mcp-navigator` passou, Global→Local e restart/reconciliação passaram, e
+a fixture confirmou ownership novo. Unit, containers, rede e imagem sintética
+foram removidos; nenhuma sobra `positronic-p2-*` foi encontrada. A base Alpine
+baixada exclusivamente para a fixture também foi removida após confirmar zero
+containers que a referenciavam.
+
+Em uso normal após a fixture, duas amostras separadas por 30 s mostraram o
+servidor entre 2,196 e 2,23 GiB de 5 GiB, CPU entre 1,31% e 5,77%, e o
+reconciliador em aproximadamente 13 MiB de 256 MiB. O `audit.jsonl` instalado
+permaneceu em 633.257.658 bytes, com mtime `2026-11-16T17:00:58.153Z`, sem
+crescimento no intervalo observado. A janela Q5 anterior mediu o mesmo servidor
+entre 1,86 e 1,89 GiB por três snapshots de 60 s. A memória atual ficou cerca
+de 0,3 GiB acima daquela janela, mas estável nesta observação curta e abaixo do
+limite; a diferença e a causa do OOM continuam sem explicação causal. Não se
+atribui esse delta a leak, cache ou retry sem medição adicional.
+
+Não houve falha operacional que exigisse interromper promoção ou restaurar a
+deployment. A falha deliberada ocorreu somente no MCP sintético e foi recuperada
+antes da limpeza. A release Q4 e a configuração instaladas permaneceram no
+Engine correto; o resultado não qualifica rollback genérico nem controller P6.
 
 ### Registro operacional histórico V1–V3 — 2026-11-15, 20:56–21:18 UTC
 
