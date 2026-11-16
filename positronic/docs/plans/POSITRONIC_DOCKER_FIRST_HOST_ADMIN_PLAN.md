@@ -2,18 +2,19 @@
 
 | Campo                 | Valor                                                                                                      |
 | --------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Status                | D0–D6 entregues nos limites registrados; Q1–Q4 concluídos; Q5–Q6 pendentes                                   |
-| Revisão               | 2026-11-16, após qualificação Q4 em fixtures isoladas                                                        |
+| Status                | D0–D6 entregues nos limites registrados; Q1–Q6 concluídos localmente                                         |
+| Revisão               | 2026-11-16, após validação pós-restart Q5 e consolidação do aceite Q6                                          |
 | Owner e único decisor | Bill Kopp                                                                                                  |
 | Decisão preservada    | Agente administrador confiável do Engine host, com Docker CLI/Buildx/Compose e socket direto              |
 | Base                  | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                 |
 | Escopo                | Correções de runtime OCI e gestão MCP; não encerra F5.0/F6.0 gerais                                        |
 | Registro técnico      | Este arquivo; baseline histórico em §8 e deltas anteriores em §9                                           |
 
-**Estado vigente:** §12 registra as provas da instalação; §13 define a decisão
-do owner e a sequência restante. A candidata Q3 está instalada e provou uma
-chamada V2 Notes; Q4 está concluído e Q5–Q6 permanecem. A imagem anterior era a
-única base operacional viável informada por Bill. Recuperar ou testar imagens
+**Estado vigente:** §12 registra as provas da instalação; §13 registra a decisão
+do owner e o fechamento local. A release Q4 está instalada e passou a prova
+V2 Notes, integração/retries e restart controlado Q5. Q1–Q6 estão concluídos
+nos limites Docker first registrados aqui. A imagem anterior era a única base
+operacional viável informada por Bill. Recuperar ou testar imagens
 anteriores defeituosas deixa de ser requisito de fechamento deste plano. Isso não constitui prova de
 rollback nem altera os contratos gerais do controller P6. As exigências
 históricas conflitantes abaixo são superadas por §13 para esta qualificação.
@@ -568,8 +569,8 @@ bloqueia apenas o item V dependente, com efeito e próximo passo registrados.
 | --- | --- | --- |
 | V0 — Build OCI | Implementação verificada, fontes commitadas para candidata de aceite, Engine/buildx e rede acessíveis | Build pelo script versionado em output exclusivo; conferir manifesto, commit/tree, imagem imutável e build record. Build dirty é só desenvolvimento |
 | V1 — Confirmar instalação atual | V0 da candidata correspondente; acesso host para as verificações restantes | Reusar corte/saúde, policy e skill comprovados; identidade externa, units, Compose, build record e bootcheck confirmados em Q1. Preservar a imagem atual/configuração; rollback anterior dispensado por Bill (§13) |
-| V2 — Provar fluxo na sessão | Candidata saudável e Engine identificado; API/provider e dependências específicas disponíveis | Reusar Docker direto e scan de §12; diagnosticar e concluir build gerenciado Q2 e runner V2 Q3; completar integração Q4 sem repetir provas equivalentes |
-| V3 — Fechar Deep Research | Candidata/configuração relidas pelo gestor; dependências da operação específica satisfeitas | Reusar aquisição, imagem/CID/Engine/owner, cinco tools e seis MCPs ready; concluir bootcheck Q1, integração Q4 e restart Q5. Falha independente de maintenance/provider não bloqueia observação MCP |
+| V2 — Provar fluxo na sessão | Candidata saudável e Engine identificado; API/provider e dependências específicas disponíveis | **Concluída localmente:** Docker direto/scan reusados; build gerenciado Q2, runner V2 Notes Q3 e integração/limite de retries Q4 comprovados. Evidências e limites em §13.4–§13.6 |
+| V3 — Fechar Deep Research | Candidata/configuração relidas pelo gestor; dependências da operação específica satisfeitas | **Concluída localmente:** aquisição, imagem/CID/Engine/owner, cinco tools e seis MCPs ready reusados; bootcheck Q1, integração Q4, restart Q5, observação pós-restart e conferência visual concluídos. Evidências e limites em §13.6 |
 
 Na V2, a prova local de tools em D2 não dispensa observar o catálogo da release
 executada. Se o provider não executar, registrar a lacuna sem insistência ou
@@ -1680,20 +1681,37 @@ Compose permanece documentada, sem falha operacional demonstrada. Não há
 evidência nova que exija alteração de código, imagem ou repetição dos testes.
 Bill confirmou que a conferência visual passou: navegação, renderização,
 envio do prompt e exibição da resposta funcionaram na TUI nova. **Q5
-concluída.** Q6 permanece pendente.
+concluída.** Q5 foi encerrada conforme as evidências acima; Q6 consolida o
+aceite local abaixo.
 
 #### Q6 — Consolidar o aceite local
 
-- [ ] Conferir Q1–Q5 e atualizar V1–V3 com evidência, limites e referências aos
+- [x] Conferir Q1–Q5 e atualizar V1–V3 com evidência, limites e referências aos
   resultados existentes. Item retirado por decisão do owner não conta como
   teste executado. Atualizar o plano do incidente somente no recorte satisfeito.
-- [ ] Encerrar este plano quando os critérios revistos estiverem comprovados,
+- [x] Encerrar este plano quando os critérios revistos estiverem comprovados,
   sem exigir imagens anteriores, qualificação geral do controller ou outro
   ciclo de instalação apenas por aceite. A substituição necessária para corrigir
   Q3 é prevista em Q3.c. Bloqueio em Q1–Q5 mantém aberto o item correspondente.
-- [ ] Preservar investigação causal de OOM/DR-BATCH-01, reconciliação de sessões
+- [x] Preservar investigação causal de OOM/DR-BATCH-01, reconciliação de sessões
   históricas, limpeza P5.1 e fases F5/F6 nos respectivos planos. Não adicionar
   esses escopos como novos gates deste fechamento Docker first.
+
+**Fechamento local — 2026-11-16.** Q1–Q5 foram conferidos contra os registros
+operacionais deste plano. V1 está satisfeito no escopo revisto, sem exigir
+rollback de releases antigas defeituosas; V2 foi satisfeito por Q2–Q4; V3 foi
+satisfeito por Q1, Q4 e Q5, incluindo readiness, restart na mesma identidade,
+observação delimitada e conferência visual da TUI por Bill. Q1–Q5 permanecem
+com seus limites explícitos: o label Compose `sha256:cf3a0cdd…` segue sem
+explicação, e a janela saudável não demonstra causa do OOM. A imagem Q4 e o
+Engine identificados em Q4/Q5 são a base aceita localmente.
+
+**Plano encerrado para o escopo Docker first local**; isto não encerra P5/P5.1/P6
+do plano de incidente, não qualifica genericamente o controller/rollback e não
+fecha F5.0/F6.0. Investigação causal do OOM/DR-BATCH-01, reconciliação de
+sessões históricas e limpeza de imagens permanecem nos respectivos planos.
+Não foram executados novos testes, build, scan, restart ou alteração de runtime
+em Q6; a consolidação é documental e reutiliza as evidências Q1–Q5.
 
 ### 13.4. Execução Q1–Q3 — 2026-11-15, 21:53–22:22 UTC
 

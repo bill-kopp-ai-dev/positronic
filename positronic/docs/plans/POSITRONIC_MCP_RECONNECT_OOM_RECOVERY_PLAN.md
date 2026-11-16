@@ -666,3 +666,24 @@ aplicáveis. Verificação desta edição: revisão do diff e `git diff --check`
 - [x] Registrar neste plano resultados efetivos, contagens, métricas, versões, testes, limitações e riscos residuais; atualizar contratos/ADR/capabilities apenas se mudarem. Referenciar este plano no diagnóstico anterior.
 - [ ] Considerar concluído quando a regressão falhar antes e passar depois, a recuperação for qualificada, autorização e Engine estiverem coerentes, não houver tempestade observada e o estado da sessão estiver esclarecido. Se memória continuar sem explicação, manter investigação aberta com evidências e critérios próprios.
 - [ ] Registrar a sequência completa de isolamento, recuperação do agente, revisão/build do servidor, reintegração e limpeza seletiva. Identificar imagens preservadas por uso/rollback e pendências reais; retomar as demais atividades do plano a partir de seus critérios ainda abertos.
+
+### Atualização do recorte Docker first — 2026-11-16
+
+O snapshot V1–V3 acima descreve o estado de 2026-11-15 e foi supersedido
+somente para o recorte da qualificação Docker first pelo fechamento Q1–Q6 em
+[§13 do plano principal](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#13-revisão-dos-achados-e-sequência-de-fechamento--2026-11-15).
+A release Q4 `0.1.0-dev.bd0fc500bba6`, imagem
+`sha256:50e78aa50b3591f826ff67d2d35a7270cf95f495f0a64efb96d396dd8ba6d09f`, foi
+reiniciada e validada no Engine `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`; bootcheck
+confirmou seis MCPs prontos. A nova TUI completou uma chamada shell inofensiva,
+seis MCPs estavam ativados e a observação relatada não mostrou restart, OOM,
+erro ou churn. Bill confirmou a conferência visual da TUI. Q2–Q4 também
+concluíram build gerenciado, uso V2 de Notes e contenção de retries no escopo
+das fixtures descritas no plano principal.
+
+Isso atualiza a evidência de instalação, sessão V2 e observação/restart; não
+retoma a sessão histórica interrompida por OOM nem resolve sua reconciliação,
+P5.1, P6, a causa do OOM/DR-BATCH-01 ou os gates gerais F5/F6. A divergência do
+label Compose `sha256:cf3a0cdd…` permanece sem explicação. Nenhum cleanup de
+imagem histórica foi executado. A qualificação Docker first local concluída
+não deve ser interpretada como fechamento deste plano de incidente.
