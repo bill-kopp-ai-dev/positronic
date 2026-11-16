@@ -852,7 +852,8 @@ P6 permanece aberto para:
 - [x] identificar a sessão histórica atingida pelo OOM e esclarecer inputs,
   parts incompletos e efeitos incertos sem replay automático (P0/P5). A chamada
   de provider sem outcome confirmado está documentada acima e não será repetida;
-- manter a investigação causal de memória com seus limites de medição explícitos;
+- [x] investigar a evidência causal disponível para o OOM; causa interna do
+  crescimento de memória não identificada, conforme registro abaixo;
 - reconciliar a limpeza P5.1 com a perda das imagens de rollback e a ausência de
   inventário individual de remoções. Não qualificar controller/rollback por inferência.
 
@@ -865,6 +866,45 @@ explicação e F5/F6 não são declarados resolvidos.
 Esta revisão altera somente documentação, reutiliza as provas existentes e
 acrescenta inspeção Docker somente leitura para conferir imagens após a limpeza.
 Verificação: revisão de escopo, referências locais e `git diff --check`.
+
+### Investigação causal do OOM — 2026-11-16
+
+Consulta somente de leitura ao journal persistente do kernel no boot `-3`, em
+`2026-11-15 08:36:50` America/Sao_Paulo, recuperou o evento completo do incidente.
+O `memory cgroup` do container
+`545a399002148f8701fd122071b2c8d971d45157b04df5d28f2085f94ef54922` estava em
+`usage=limit=5.242.880 kB`, sem swap (`usage=limit=0 kB`) e `failcnt=2.957.943`.
+O kernel registrou `CONSTRAINT_MEMCG` e matou `opencode` PID 3612 com
+`anon-rss=4.958.744 kB`. As estatísticas do cgroup atribuem aproximadamente
+4,83 GiB a páginas anônimas, 176 MiB a memória de kernel e apenas 196 KiB a
+cache de arquivos; os processos Bun auxiliares tinham cerca de 5–8 MiB de RSS
+cada. Isso localiza o consumo dominante no processo `opencode` e exclui pressão
+de memória global do host como mecanismo imediato deste evento.
+
+O mesmo intervalo contém 5.950 inícios de aquisição Deep Research e 5.948
+falhas em cerca de 34 min, além dos ciclos de evento/snapshot documentados na
+análise do incidente. Essa tempestade e a execução de tarefas no processo são
+condições observadas compatíveis com carga elevada. Não existe amostra temporal
+de RSS/heap, perfil de alocação, heap snapshot nem atribuição de memória por
+fiber/evento/tool antes da morte. O RSS anônimo prova a classe de memória que
+ocupou o limite, mas não separa heap de JavaScript/runtime, stacks, buffers ou
+outras alocações anônimas. Portanto, não há evidência suficiente para afirmar
+que retries, snapshots, audit/fsync ou uma retenção/leak específica causaram o
+crescimento; também não foi possível identificar uma causa interna única.
+
+Os experimentos P2/Q4 sob falha controlada e a janela Q5 saudável qualificam
+contenção/recuperação e mostram o comportamento dos workloads medidos; não
+reproduziram nem explicaram o crescimento histórico até 5 GiB. Não foi feita
+nova injeção de falha na produção, perfilamento invasivo ou repetição da sessão.
+Conclusão: causa do OOM **não identificada**; a hipótese de contribuição da
+tempestade permanece plausível, mas não demonstrada. O processo está operacional
+na release Q4 e saudável nas observações P5, sem novo OOM observado; isso não
+equivale a prova causal nem encerra o risco histórico.
+
+As consultas `journalctl -k` do boot atual não mostraram outro OOM; os coredumps
+retidos não continham dump do `opencode` referente ao evento (OOM kill não gerou
+core). Esta investigação não altera deployment, limites, MCPs, sessão ou
+configuração.
 
 ### Revisão contra o checkout — 2026-11-16
 
