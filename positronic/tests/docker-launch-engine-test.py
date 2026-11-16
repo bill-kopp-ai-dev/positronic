@@ -83,6 +83,7 @@ with tempfile.TemporaryDirectory(prefix='positronic-docker-launch-engine-') as t
         'engineId': 'fixture-engine',
         'directServices': ['agent-server', 'mcp-reconciler'],
         'updateBarrier': '/tmp/fixture-barrier',
+        'deploymentAuthorityKey': '/tmp/deployment-private.pem',
         'policyAuthorityDelivery': True,
     }
     (deployment / 'deployment.json').write_text(json.dumps(metadata))
@@ -94,6 +95,7 @@ with tempfile.TemporaryDirectory(prefix='positronic-docker-launch-engine-') as t
         '--compose', str(deployment / 'compose-source.json'), '--output', str(deployment / 'compose.json'),
         '--temp', str(root / 'runtime/tmp'), '--socket', '/run/docker.sock', '--expected-engine-id', 'fixture-engine',
         '--direct-services', 'agent-server,mcp-reconciler', '--update-barrier', '/tmp/fixture-barrier',
+        '--authority-key', '/tmp/deployment-private.pem',
         '--policy-authority-delivery', '--placement-only', '--placement-directory', str(placement),
         'attach', '--dir', str(project), '--session', 'ses_fixture',
     ], configured
@@ -103,6 +105,7 @@ with tempfile.TemporaryDirectory(prefix='positronic-docker-launch-engine-') as t
         '--compose', str(deployment / 'compose-source.json'), '--output', str(deployment / 'compose.json'),
         '--temp', str(root / 'runtime/tmp'), '--socket', '/run/docker.sock', '--expected-engine-id', 'fixture-engine',
         '--direct-services', 'agent-server,mcp-reconciler', '--update-barrier', '/tmp/fixture-barrier',
+        '--authority-key', '/tmp/deployment-private.pem',
         '--policy-authority-delivery', '--placement-only', '--placement-directory', str(placement), 'render',
     ], configured_render
     server.shutdown()

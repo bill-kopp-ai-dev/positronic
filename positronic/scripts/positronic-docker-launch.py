@@ -66,6 +66,8 @@ def main():
         renderer.extend(['--socket', docker_access['socket'], '--expected-engine-id', docker_access['engineId'],
                          '--direct-services', ','.join(docker_access['directServices']),
                          '--update-barrier', docker_access['updateBarrier']])
+        if docker_access.get('deploymentAuthorityKey'):
+            renderer.extend(['--authority-key', docker_access['deploymentAuthorityKey']])
         if docker_access.get('policyAuthorityDelivery'):
             renderer.append('--policy-authority-delivery')
     renderer.extend(['--placement-only', '--placement-directory', channel['directory']])
