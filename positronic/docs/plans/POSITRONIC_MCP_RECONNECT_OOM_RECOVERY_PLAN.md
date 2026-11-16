@@ -1,10 +1,12 @@
 # Recuperação do agente e reconexão MCP limitada
 
 **Status revisado em 2026-11-16, após Q1–Q6:** recuperação Docker first local
-concluída na release Q4 `0.1.0-dev.bd0fc500bba6`. P0 parcial; P0.1, P1, P2,
+concluída na release Q4 `0.1.0-dev.bd0fc500bba6`. P0 concluída no limite das
+interfaces disponíveis; P0.1, P1, P2,
 P3 e P4 concluídas nos limites registrados. P5 tem instalação, reintegração,
-tools V2, integração e restart/TUI comprovados; permanece parcial pela
-reconciliação da sessão histórica e pelos limites da investigação de recursos.
+tools V2, integração, restart/TUI e inspeção da sessão histórica comprovados;
+permanece parcial pelos limites das medições de recursos sob falha. O outcome
+de uma chamada de provider interrompida continua incerto e não foi repetido.
 P5.1 parcial: a limpeza Docker posterior foi autorizada e executada, mas não
 produziu o inventário individual exigido originalmente nem preservou as imagens
 históricas de rollback. P6 e a investigação causal do OOM permanecem abertas.
@@ -97,9 +99,9 @@ reconexão não demonstra a causa do crescimento de memória.
 ## P0 — Baseline e desenho verificável
 
 - [x] Antes de qualquer alteração operacional, registrar horários, estado das units, Engine e contexto efetivos, IDs dos containers e imagens, configuração de deployment, versão, saúde, MCPs, sessões ativas e estado dos registros de execução. Revalidar o estado atual: os valores do diagnóstico são históricos.
-- [ ] Inspecionar audit, registros e recibos usando interfaces suportadas, sem expor secrets, prompts ou respostas. Identificar ownership e operações pendentes; preservar logs e dados, sem editar registry, policy privada ou registros de execução diretamente.
+- [x] Inspecionar audit, registros e recibos usando interfaces suportadas, sem expor secrets, prompts ou respostas. O grupo de sessão não contém tool call MCP nem receipt/request de efeito externo; preservar logs e dados, sem editar registry, policy privada ou registros de execução diretamente.
 - [x] Comparar código do commit instalado com checkout e catálogo; identificar testes e fixtures relevantes, inclusive os limites de `InstanceState` e eventos por Location. Registrar regressão existente e custo por tentativa antes da mudança.
-- [ ] Definir recuperação de sessão a partir de estado durável: inspecionar inputs, chamadas e operações potencialmente ambíguas; não retomar automaticamente provider ou reenviar efeito incerto.
+- [x] Definir recuperação de sessão a partir de estado durável: inputs, chamadas e partes incompletas foram identificados em 2026-11-16; o outcome do provider permanece incerto, sem retomada automática ou reenvio de efeito.
 
 ### Registro P0 — revalidação operacional, 2026-11-15, 12:07 UTC
 
@@ -221,6 +223,53 @@ reenvio automático. Somente depois apresentar o estado ao operador para decidir
 continuação; crash não autoriza nova chamada ao provider. P0 permanece aberta
 para a inspeção suportada dos registros e recibos que o servidor indisponível
 impediu, a ser concluída quando acesso seguro estiver disponível.
+
+### Reconciliação da sessão OOM — 2026-11-16
+
+Consulta autenticada somente de leitura à API da release instalada:
+`GET /api/session?limit=1000&start=0`,
+`GET /session/{sessionID}/message?limit=0`, `GET /session/status` e
+`GET /api/session/active`. A listagem retornou 144 sessões. A sessão de trabalho
+ativa no intervalo do crash é `ses_e211d519ffferRi5xK86LiKFDJ`, criada às
+11:06:00Z; seu único input persistido é
+`msg_1dee2b33c001TDFFCW3kFgH1xY`, às 11:06:01Z. Três sessões filhas foram
+correlacionadas aos `task` parts do pai pelo session ID persistido em metadata
+e pela ordem/horário de criação:
+
+| Sessão filha | Input | `task` part no pai | Resultado persistido |
+| --- | --- | --- | --- |
+| `ses_e21140142ffepjvJ47XXqyYtqd` | `msg_1deebfef0001Rop5GMDFmimh09` | `tool_M2piPdYdi9qIMQkm2wtx04ym` | `running`, sem horário final; filho contém a mensagem incompleta `msg_1defe462d001TuZVQFZI3J69kc`, iniciada às 11:36:08.493Z, apenas com `step-start` e `reasoning` |
+| `ses_e2113e96fffePpiTzRpRRtJqzW` | `msg_1deec16a3001qXsuuNHBiBEBXa` | `tool_tJKogQRxvaBIoiZLC08ArskZ` | `completed` às 11:35:36Z |
+| `ses_e2113e7d6ffeSQL5dC0w77xzaG` | `msg_1deec183f001JzpKr4aR0m5csX` | `tool_HGESUoLJUp9eVejyTPJIRTXb` | `error` às 11:31:58Z |
+
+O pai também conserva a mensagem assistente incompleta
+`msg_1dee9f033001gT6kjTTsXZK9Zw`, contendo o `task` ainda `running`; não há
+mensagens de usuário adicionais no pai ou nos filhos além dos quatro IDs acima.
+O filho ligado ao `task` pendente tem 71 parts `read`, 17 `grep`, 7 `glob`, um
+`bash`/`git status` e três `task` parts que terminaram em erro. Os outros filhos
+também contêm somente ferramentas locais de leitura/busca, comandos `git`,
+`uv` ou Python; seus parts de shell têm estado terminal. Nenhum dos quatro
+históricos contém tool call MCP/Deep Research, ID de request de manutenção ou
+recibo de efeito externo associado. Assim, os 46 receipts e o audit de aquisição
+já inventariados não ganham uma operação atribuível a esta sessão.
+
+Às 11:36:51Z o servidor foi morto por OOM; o filho ligado ao `task` pendente
+teve atividade persistida 43 segundos antes. Essa proximidade, a relação de
+parent/child e o part `running` identificam este grupo como a sessão interrompida
+com alta confiança, embora não haja um evento de sessão que a vincule diretamente
+ao registro do kernel. Na consulta atual, `/session/status` e
+`/api/session/active` retornaram mapas vazios, mas isso não finaliza o part
+`running` persistido nem comprova a saída do provider. A mensagem iniciada no
+filho sem conclusão pode corresponder a uma chamada de modelo já enviada; a API
+não informa se o provider a aceitou ou cobrou. Esse resultado permanece incerto.
+
+Nenhum prompt, tool, provider, subagent ou request foi repetido ou retomado.
+Não há efeito MCP identificado para reconciliar. Preservar a mensagem/part
+incompletos e não reenviar a chamada de modelo: o outcome/cobrança não pode ser
+reconstruído pela interface disponível. A inspeção da sessão e apresentação
+das incertezas P0/P5 ficam concluídas; a causalidade do OOM e esse outcome de
+provider continuam limites explícitos, sem impedir a classificação de que não
+houve efeito Deep Research registrado.
 
 ### Tentativa posterior de restauração — 2026-11-15
 
@@ -623,7 +672,7 @@ recuperação: a limpeza posterior removeu as baselines antigas (P5.1).
 - [x] Aplicar o procedimento suportado de deployment e reconciliação do executor/autorizações, com revisões atuais e ownership. Se houver registros órfãos, usar somente recovery suportado após verificar identidade e ausência de execução viva. Registrar cada comando operacional, recibo, resultado e identidade sem secrets.
 - [ ] Confirmar Engine, versão/digest, health, todas as conexões pretendidas e TUI recém-aberta. Acompanhar intervalo registrado de observação sob falha MCP controlada e uso normal: tentativas/eventos limitados, memória e CPU estáveis no período, audit sem tempestade e ferramentas saudáveis funcionais. Comparar com baseline; não declarar resolvida a causa de memória se os dados não sustentarem.
 - [x] Depois de P3, reler revisões e ativar Deep Research pelo gestor suportado; confirmar que a identidade executada coincide com a candidata autorizada, handshake e cinco tools. Validar a chamada controlada e observar tentativas, eventos, audit, CPU e memória pelo intervalo registrado. Se houver falha, desativar pelo gestor e reconciliar operações incertas antes de rollback.
-- [ ] Inspecionar sessão interrompida e apresentar seu estado e operações incertas. Qualquer continuação de trabalho externo deve respeitar a decisão do operador e os contratos duráveis; nunca reexecutar automaticamente um efeito ambíguo.
+- [x] Inspecionar sessão interrompida e apresentar seu estado e operações incertas. A reconciliação de 2026-11-16 identificou a sessão/filhos e um turno de provider sem outcome consultável; nenhum efeito MCP foi registrado e nada foi reenviado. Qualquer continuação permanece separada e não ocorre automaticamente.
 - [ ] Se falhar, interromper a promoção, reconciliar operações e restaurar a deployment anterior pelo procedimento suportado, preservando dados novos. Registrar limites do rollback, versão, health e estado MCP; não restaurar histórico de sessão automaticamente.
 
 ### Registro operacional histórico V1–V3 — 2026-11-15, 20:56–21:18 UTC
@@ -662,12 +711,31 @@ Bun; não há medição de CPU operacional equivalente sob falha na Q4/Q5 nem
 explicação causal do OOM. A reconciliação da sessão histórica continua aberta.
 Rollback condicional não foi necessário em Q5 e não é declarado executado.
 
-**Contenção instalada em Q4.** O reconciliador limita cada par MCP/Location a
-três retries automáticos até `ready`. Na fixture OCI `list-error`, dez leituras
-em 51 s observaram quatro eventos `create`: a reconexão explícita e no máximo
-três retries. Esse limite do reconciliador complementa P1/P2: leituras/eventos
-do serviço MCP não iniciam novas aquisições idênticas. A prova não induziu falha
-no Deep Research operacional nem demonstrou a causa do OOM.
+**Contenção instalada em Q4 e contrato confirmado no checkout.** Há dois
+controles diferentes. No serviço MCP da aplicação,
+`packages/opencode/src/mcp/index.ts` serializa refresh por Location e não
+repete uma aquisição que falhou enquanto comando/geração permanecem iguais;
+reconnect explícito ou mudança efetiva do comando permite uma tentativa nova.
+`packages/opencode/src/mcp/location-tools.ts` coalesce eventos `ToolsChanged`
+para no máximo um worker de refresh por Location. Esses controles são cobertos
+pelos testes MCP do pacote.
+
+No companion OCI, `positronic/runtime/mcp-reconcile.ts` envia no máximo três
+ações `reconnect` por chave `[directory, server.id]` enquanto o runtime não
+observa `ready`. O contador é somente memória do processo: reiniciar o
+companion o zera; observar `ready` também o zera. A implementação não inclui
+geração/configuração na chave nem zera o contador quando elas mudam. Assim,
+depois de esgotadas as três ações, uma mudança de configuração, sozinha, não
+restabelece tentativas do companion até ele observar `ready` ou reiniciar.
+Isso não impede a tentativa disparada internamente pelo MCP quando ele observa
+uma nova geração, mas significa que o limite OCI não é uma garantia durável nem
+uma política de retry sensível à geração.
+
+Na fixture OCI `list-error`, dez leituras em 51 s observaram quatro eventos
+`create`: a reconexão inicial e no máximo três ações adicionais do companion.
+Essa prova confirma o limite naquele processo e workload; não induziu falha no
+Deep Research operacional, não testa o reset por mudança de geração e não
+demonstrou a causa do OOM.
 
 ## P5.1 — Limpeza das imagens obsoletas
 
@@ -729,8 +797,9 @@ servidores em duas Locations legítimas, não duplicação nem órfãos.
 
 P6 permanece aberto para:
 
-- identificar a sessão histórica atingida pelo OOM e esclarecer inputs, parts
-  incompletos e efeitos incertos sem replay automático (P0/P5);
+- [x] identificar a sessão histórica atingida pelo OOM e esclarecer inputs,
+  parts incompletos e efeitos incertos sem replay automático (P0/P5). A chamada
+  de provider sem outcome confirmado está documentada acima e não será repetida;
 - manter a investigação causal de memória com seus limites de medição explícitos;
 - reconciliar a limpeza P5.1 com a perda das imagens de rollback e a ausência de
   inventário individual de remoções. Não qualificar controller/rollback por inferência.
@@ -744,3 +813,16 @@ explicação e F5/F6 não são declarados resolvidos.
 Esta revisão altera somente documentação, reutiliza as provas existentes e
 acrescenta inspeção Docker somente leitura para conferir imagens após a limpeza.
 Verificação: revisão de escopo, referências locais e `git diff --check`.
+
+### Revisão contra o checkout — 2026-11-16
+
+Conferidos `packages/opencode/src/mcp/index.ts`,
+`packages/opencode/src/mcp/location-tools.ts`, os testes MCP gerenciados e
+`positronic/runtime/mcp-reconcile.ts`. O serviço MCP mantém falhas estáveis
+entre leituras de status/tools/snapshot para a mesma configuração e serializa
+as mutações por Location; o companion OCI tem o limite adicional descrito em
+“Contenção instalada em Q4”. A evidência dos testes P1/P2 permanece válida para
+o serviço MCP e a fixture Q4 permanece válida para a execução isolada do
+companion, dentro dos respectivos limites. Não foi feita mudança de código nem
+operação no runtime nesta revisão. O arquivo `.positronic/state.sqlite` já
+estava não rastreado e foi deixado intacto.
