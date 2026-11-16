@@ -4,6 +4,7 @@ import { password } from "./common"
 
 const root = process.env.POSITRONIC_HOME!
 const endpoint = process.env.POSITRONIC_AGENT_URL ?? "http://agent:4096"
+const reconnectAttempts = new Map<string, number>()
 async function reconcile() {
   const registry = await Bun.file(join(root, "mcp/registry.json")).json() as {
     servers: { id: string; activated: boolean; scope: "global" | "local"; allowedProjects: { projectRoot: string }[] }[]
@@ -22,7 +23,14 @@ async function reconcile() {
     const observed = await response.json() as { runtime: Record<string, { status: string }> }
     const desired = registry.servers.filter((server) => server.activated && (server.scope === "global" || server.allowedProjects.some((project) => project.projectRoot === directory)))
     for (const server of desired) {
-      if (observed.runtime[server.id]?.status === "ready") continue
+      const key = JSON.stringify([directory, server.id])
+      if (observed.runtime[server.id]?.status === "ready") {
+        reconnectAttempts.delete(key)
+        continue
+      }
+      const attempts = reconnectAttempts.get(key) ?? 0
+      if (attempts >= 3) continue
+      reconnectAttempts.set(key, attempts + 1)
       const result = await fetch(`${endpoint}/experimental/positronic/mcp/managed/command${query}`, {
         method: "POST", headers, body: JSON.stringify({ action: "reconnect", id: server.id }), signal: AbortSignal.timeout(120_000),
       })

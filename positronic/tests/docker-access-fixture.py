@@ -74,7 +74,10 @@ try:
     assert inside('id', '-u') == str(os.getuid())
     assert output(['docker', 'inspect', '--format', '{{.HostConfig.ReadonlyRootfs}}', agent]) == 'true'
     assert inside('docker', 'buildx', 'inspect', 'default').find('docker') >= 0
-    (shared / 'Dockerfile').write_text(f'FROM {IMAGE}\nLABEL io.positronic.fixture={name}\nRUN printf fixture > /tmp/positronic-p2\n')
+    base_tag = name + ':base'
+    inside('docker', 'tag', IMAGE, base_tag)
+    assert inside('docker', 'image', 'inspect', base_tag, '--format', '{{.Id}}') == IMAGE
+    (shared / 'Dockerfile').write_text(f'FROM {base_tag}\nLABEL io.positronic.fixture={name}\nRUN printf fixture > /tmp/positronic-p2\n')
     tag = name + ':fixture'
     inside('docker', 'buildx', 'build', '--builder', 'default', '--load', '-t', tag, str(shared))
     assert inside('docker', 'image', 'inspect', tag, '--format', '{{.Id}}')
@@ -145,6 +148,9 @@ finally:
     image = subprocess.run(['docker', 'image', 'inspect', name + ':fixture', '--format', '{{index .Config.Labels "io.positronic.fixture"}}'], text=True, capture_output=True)
     if image.returncode == 0 and image.stdout.strip() == name:
         subprocess.run(['docker', 'image', 'rm', name + ':fixture'], check=True, stdout=subprocess.DEVNULL)
+    base = subprocess.run(['docker', 'image', 'inspect', name + ':base', '--format', '{{.Id}}'], text=True, capture_output=True)
+    if base.returncode == 0 and base.stdout.strip() == IMAGE:
+        subprocess.run(['docker', 'image', 'rm', name + ':base'], check=True, stdout=subprocess.DEVNULL)
     assert output(['docker', 'info', '--format', '{{.ID}}']) == engine
     for kind in ['container', 'network', 'volume']:
         assert not output(['docker', kind, 'ls', '-q', '--filter', f'label=fixture={name}'])

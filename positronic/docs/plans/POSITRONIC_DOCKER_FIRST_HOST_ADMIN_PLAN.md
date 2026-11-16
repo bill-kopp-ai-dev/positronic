@@ -2,8 +2,8 @@
 
 | Campo                 | Valor                                                                                                      |
 | --------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Status                | D0–D6 entregues nos limites registrados; Q1–Q3 concluídos; Q4–Q6 não executados                            |
-| Revisão               | 2026-11-15, após conclusão Q3 no host                                                                       |
+| Status                | D0–D6 entregues nos limites registrados; Q1–Q4 concluídos; Q5–Q6 pendentes                                   |
+| Revisão               | 2026-11-16, após qualificação Q4 em fixtures isoladas                                                        |
 | Owner e único decisor | Bill Kopp                                                                                                  |
 | Decisão preservada    | Agente administrador confiável do Engine host, com Docker CLI/Buildx/Compose e socket direto              |
 | Base                  | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                 |
@@ -12,9 +12,9 @@
 
 **Estado vigente:** §12 registra as provas da instalação; §13 define a decisão
 do owner e a sequência restante. A candidata Q3 está instalada e provou uma
-chamada V2 Notes; Q4–Q6 permanecem. A imagem anterior era a única base operacional
-viável informada por Bill. Recuperar ou testar imagens anteriores defeituosas
-deixa de ser requisito de fechamento deste plano. Isso não constitui prova de
+chamada V2 Notes; Q4 está concluído e Q5–Q6 permanecem. A imagem anterior era a
+única base operacional viável informada por Bill. Recuperar ou testar imagens
+anteriores defeituosas deixa de ser requisito de fechamento deste plano. Isso não constitui prova de
 rollback nem altera os contratos gerais do controller P6. As exigências
 históricas conflitantes abaixo são superadas por §13 para esta qualificação.
 O diagnóstico de §13.4 revelou a seleção de modelo deprecated; §13.5 e §13.6
@@ -334,12 +334,12 @@ após adicioná-lo ao índice, a validação será repetida.
 
 ### D5 — Preparar qualificação e operação reproduzíveis
 
-**Status: preparação concluída; V0 executada; V1–V3 parciais na candidata
-instalada.** O build e preflight V0 passaram em 2026-11-15. A atualização
-operacional de §12 comprova policy e skill em V1, Docker direto e scan em V2,
-e aquisição/readiness de Deep Research em V3. Build gerenciado, tools V2,
-integração, bootcheck host e restart controlado permanecem abertos. O gate de
-rollback/controller para imagens anteriores foi retirado por Bill em §13.
+**Status: preparação e fixtures D5 executadas; V0–V3 seguem seus gates próprios.**
+Em 2026-11-16, Q4 executou ambas as fixtures oficiais contra uma candidata
+limpa em recursos exclusivos do Engine host. Isso acrescenta prova de Engine,
+Buildx, Compose, systemd, attach, ownership e recuperação; não instala a
+candidata Q4 nem substitui Q5. O gate de rollback/controller para imagens
+anteriores foi retirado por Bill em §13.
 
 - [x] Preflight versionado e somente de leitura com modos `fixture` e
   `installation`, Compose JSON, release, socket e Engine explícitos. Valida
@@ -375,9 +375,8 @@ controller `positronic-update-controller-{build,install}.py`; fixtures
 `docker-access-config-test.py` e `docker-build-manifest-test.py`. As duas
 primeiras fixtures requerem Docker real; a segunda requer systemd de usuário e,
 para `--mcp`, imagem local `alpine:3`. Na preparação original não foram
-executadas contra daemon. Na qualificação atual, §12 comprova um equivalente
-Docker direto com daemon real; as fixtures oficiais continuam pendentes por
-ausência dos artefatos de release/deployment e de systemd nesta sessão.
+executadas contra daemon; ambas foram executadas em Q4 conforme o registro
+abaixo. Essas evidências não substituem Q5.
 
 #### Sequência preparada para V0–V3
 
@@ -1564,21 +1563,47 @@ retries desses IDs.
 
 #### Q4 — Completar integração e contenção de retries (V2/V3)
 
-- [ ] Mapear as verificações das fixtures oficiais D5 contra §12.3, separando
+- [x] Mapear as verificações das fixtures oficiais D5 contra §12.3, separando
   o que já está comprovado das lacunas de systemd, Engine alternativo,
   aquisição/recovery e falha persistente. Executar no host somente os cenários
   restantes, em deployment/recursos exclusivos, com a candidata correta.
-- [ ] Comprovar seleção consistente de Engine e recusa segura de divergência,
+- [x] Comprovar seleção consistente de Engine e recusa segura de divergência,
   ownership/cleanup e limite de tentativas sob falha MCP controlada em fixture
   isolada. Leituras/status/eventos não devem provocar novas aquisições. Não
   induzir falha no Deep Research operacional para reproduzir tempestade.
-- [ ] Registrar intervalo, tentativas, eventos e recursos; remover apenas os
+- [x] Registrar intervalo, tentativas, eventos e recursos; remover apenas os
   recursos exclusivos criados e identificados. Não repetir o scan Notes nem
   chamadas pagas. Se um cenário equivalente substituir fixture oficial,
   explicitar a cobertura e o resultado, sem declarar execução do script.
 
-**Conclusão:** lacunas de integração cobertas por evidência real e contenção
-de retries demonstrada sob falha isolada. Causa do OOM permanece no incidente.
+**Conclusão — 2026-11-16.** Build limpo em clone temporário no commit
+`bd0fc500bba673b81e7a6c3ae2f9fec691523078`, release
+`0.1.0-dev.bd0fc500bba6`, imagem
+`sha256:50e78aa50b3591f826ff67d2d35a7270cf95f495f0a64efb96d396dd8ba6d09f`,
+build record `sha256:8d86a5bccdb036338567dd9a2c26c7c0b7539cf843ba1c3cb76ed862e05d2a08`.
+O preflight D5 passou no Engine
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`.
+`docker-access-fixture.py` passou build/run/inspect/logs/exec, Buildx, Compose,
+stdin, rede, binds, recreate e recusa de divergência. A fixture oficial
+`docker-deployment-fixture.py --mcp` passou unit transitória systemd, health,
+TUI `/mcp-navigator`, handshake, aquisição, Global→Local, SIGKILL/restart e
+recreate com ownership novo no mesmo Engine.
+
+O `list-error` permaneceu `degraded / connection-failed` por 51 s. Dez leituras
+somente de status/inventário observaram quatro eventos `create`: a reconexão
+explícita e no máximo três retries automáticos. O reconciliador agora limita
+cada par MCP/Location a três retries automáticos até status `ready`. A fixture
+restaurou o servidor sintético; unit, containers, rede e imagem exclusivos foram
+removidos e a verificação posterior não encontrou `positronic-p2-*`. Nenhuma
+falha foi induzida no Deep Research ativo; não houve scan Notes, provider pago,
+restart ou instalação da candidata Q4.
+
+As fixtures inicialmente revelaram `FROM sha256:<image-id>` inválido no Buildx
+e ausência de canal TLS/placement no teste de attach. Foram corrigidas com tag
+temporária verificada pelo digest e chaves/certificados efêmeros privados; as
+execuções finais passaram. A candidata Q4 não foi instalada: o servidor
+operacional permaneceu healthy no digest Q3 `sha256:baf11249…`, Engine idêntico,
+service `active/exited`, `Result=success`. Causa do OOM permanece no incidente.
 
 #### Q5 — Restart controlado da release final qualificada (V3)
 
@@ -2006,4 +2031,6 @@ no ledger; nenhum request incerto foi repetido. O snapshot
 anterior do launcher. Antes de qualquer próximo cutover, recapturar baseline,
 atualizar `previousSources`/imagem retida para esta release e verificar a
 identidade do launcher. Q5 permanece aberto até reabrir a TUI instalada e
-verificar o fluxo interativo após o restart. Q4 e Q6 não foram executados.
+verificar o fluxo interativo após o restart. Naquele registro, Q4 e Q6 ainda
+estavam pendentes; Q4 foi concluído depois conforme a seção Q4 abaixo, e Q6
+permanece pendente.

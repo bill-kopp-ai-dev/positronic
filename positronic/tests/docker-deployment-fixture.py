@@ -49,9 +49,11 @@ rendered = directory / 'rendered.json'
 shared = directory / 'shared'
 home = directory / 'process-home'
 for path in [shared, home]: path.mkdir(mode=0o700)
+placement = directory / 'placement'
+placement.mkdir(mode=0o700)
 password = directory / 'password'
 password.write_text('synthetic-deployment-fixture-only\n'); password.chmod(0o600)
-command = ['python3', str(ROOT / 'positronic/scripts/positronic-docker-access.py'), '--socket', str(args.socket), '--expected-engine-id', args.engine, '--compose', str(source), '--output', str(rendered), '--temp', str(shared)]
+command = ['python3', str(ROOT / 'positronic/scripts/positronic-docker-access.py'), '--socket', str(args.socket), '--expected-engine-id', args.engine, '--compose', str(source), '--output', str(rendered), '--temp', str(shared), '--placement-directory', str(placement)]
 
 
 def run(values, **options):
@@ -64,6 +66,16 @@ def output(values):
 
 success = False
 try:
+    run(['openssl', 'genpkey', '-algorithm', 'ED25519', '-out', placement / 'placement-private.pem'])
+    run(['openssl', 'pkey', '-in', placement / 'placement-private.pem', '-pubout', '-out', placement / 'placement-public.pem'])
+    run(['openssl', 'req', '-x509', '-new', '-nodes', '-subj', '/CN=positronic-q4-fixture-ca', '-days', '1',
+         '-keyout', placement / 'ca-key.pem', '-out', placement / 'tls-ca.pem'])
+    run(['openssl', 'req', '-new', '-nodes', '-subj', '/CN=agent-server', '-addext', 'subjectAltName=DNS:agent-server',
+         '-keyout', placement / 'tls-server-key.pem', '-out', placement / 'server.csr'])
+    run(['openssl', 'x509', '-req', '-days', '1', '-CA', placement / 'tls-ca.pem', '-CAkey', placement / 'ca-key.pem',
+         '-CAcreateserial', '-in', placement / 'server.csr', '-out', placement / 'tls-server.pem', '-extfile', '/dev/stdin'],
+        input='subjectAltName=DNS:agent-server\n')
+    for path in placement.iterdir(): path.chmod(0o600)
     engine = output(['docker', 'info', '--format', '{{.ID}}'])
     if engine != args.engine:
         raise RuntimeError('Selected Engine ID does not match expected Engine')
@@ -117,23 +129,24 @@ try:
         def api(payload, route='managed/command'):
             script = """const auth='Basic '+Buffer.from('opencode:'+(await Bun.file('/run/secrets/server_password').text()).trim()).toString('base64');
               const file=Bun.file(process.env.POSITRONIC_HOME+'/mcp/operator.token');
-              const url='http://127.0.0.1:4096/experimental/positronic/mcp/PATH?directory='+encodeURIComponent(process.env.POSITRONIC_HOME);
+              const url='https://agent-server:4096/experimental/positronic/mcp/PATH?directory='+encodeURIComponent(process.env.POSITRONIC_HOME);
               const send=(token)=>fetch(url,{method:'POST',headers:{Authorization:auth,'x-positronic-operator':token,'content-type':'application/json'},body:JSON.stringify(PAYLOAD)});
               const first=await send(await file.exists()?(await file.text()).trim():'fixture-bootstrap');
               const response=first.status===401?await send((await Bun.file(file.name).text()).trim()):first;
               if(!response.ok)throw new Error('HTTP '+response.status+' '+await response.text());console.log(await response.text());""".replace('PAYLOAD', json.dumps(payload)).replace('mcp/PATH?', 'mcp/' + route + '?')
-            return json.loads(output(['docker', 'exec', cid, 'bun', '-e', script]))
+            return json.loads(output(['docker', 'exec', '-e', 'NODE_EXTRA_CA_CERTS=/run/positronic-placement/ca.pem', cid, 'bun', '-e', script]))
         installed = api({'action': 'install', 'id': 'fixture', 'displayName': 'Fixture', 'description': '', 'version': '1',
                          'scope': 'global', 'source': {'type': 'local-image', 'imageId': sibling_image}})
-        api({'action': 'save-config', 'id': 'fixture', 'network': 'none', 'mounts': [], 'allowedTools': ['ping'], 'revision': 0})
+        api({'action': 'save-config', 'id': 'fixture', 'network': 'none', 'mounts': [], 'allowedTools': ['ping'], 'revision': 0,
+             'env': {'POSITRONIC_FIXTURE_TOOL': 'ping'}})
         active = api({'action': 'activate', 'id': 'fixture', 'activated': True, 'revision': installed['revision']})
         observe = """const auth='Basic '+Buffer.from('opencode:'+(await Bun.file('/run/secrets/server_password').text()).trim()).toString('base64');
           const token=(await Bun.file(process.env.POSITRONIC_HOME+'/mcp/operator.token').text()).trim();
-          const r=await fetch('http://127.0.0.1:4096/experimental/positronic/mcp/installed?directory='+encodeURIComponent(process.env.POSITRONIC_HOME),{headers:{Authorization:auth,'x-positronic-operator':token}});
+          const r=await fetch('https://agent-server:4096/experimental/positronic/mcp/installed?directory='+encodeURIComponent(process.env.POSITRONIC_HOME),{headers:{Authorization:auth,'x-positronic-operator':token}});
           if(!r.ok)throw new Error('MCP inventory failed'); console.log(JSON.stringify(await r.json()));"""
         deadline = time.monotonic() + 90
         while True:
-            inventory = json.loads(output(['docker', 'exec', cid, 'bun', '-e', observe]))
+            inventory = json.loads(output(['docker', 'exec', '-e', 'NODE_EXTRA_CA_CERTS=/run/positronic-placement/ca.pem', cid, 'bun', '-e', observe]))
             if inventory['runtime'].get('fixture', {}).get('status') == 'ready': break
             assert time.monotonic() < deadline, inventory
             time.sleep(1)
@@ -142,6 +155,41 @@ try:
         owner = json.loads(records[0].read_text())
         assert owner['version'] == 2 and owner['engine'] == output(['docker', 'info', '--format', '{{.ID}}'])
         assert owner['instance']['container'] == cid
+        api({'action': 'save-config', 'id': 'fixture', 'network': 'none', 'mounts': [], 'allowedTools': ['ping'], 'revision': 1,
+             'env': {'POSITRONIC_FIXTURE_MODE': 'list-error', 'POSITRONIC_FIXTURE_TOOL': 'ping'}})
+        api({'action': 'reconnect', 'id': 'fixture'})
+        failure_started = time.time()
+        failure_observation = """const auth='Basic '+Buffer.from('opencode:'+(await Bun.file('/run/secrets/server_password').text()).trim()).toString('base64');
+          const token=(await Bun.file(process.env.POSITRONIC_HOME+'/mcp/operator.token').text()).trim();
+          const r=await fetch('https://agent-server:4096/experimental/positronic/mcp/installed?directory='+encodeURIComponent(process.env.POSITRONIC_HOME),{headers:{Authorization:auth,'x-positronic-operator':token}});
+          if(!r.ok)throw new Error('MCP inventory failed'); console.log(JSON.stringify((await r.json()).runtime.fixture));"""
+        failure_status = json.loads(output(['docker', 'exec', '-e', 'NODE_EXTRA_CA_CERTS=/run/positronic-placement/ca.pem', cid, 'bun', '-e', failure_observation]))
+        assert failure_status['status'] != 'ready', failure_status
+        failure_deadline = time.monotonic() + 50
+        observations = 0
+        while time.monotonic() < failure_deadline:
+            failure_status = json.loads(output(['docker', 'exec', '-e', 'NODE_EXTRA_CA_CERTS=/run/positronic-placement/ca.pem', cid, 'bun', '-e', failure_observation]))
+            assert failure_status['status'] != 'ready', failure_status
+            observations += 1
+            time.sleep(5)
+        home_identity = hashlib.sha256(str(home / '.positronic').encode()).hexdigest()
+        failures = output(['docker', 'events', '--since', str(int(failure_started)), '--until', str(int(time.time())),
+                           '--filter', 'type=container', '--filter', 'event=create', '--filter', 'label=io.positronic.managed=mcp',
+                           '--filter', 'label=io.positronic.server-name=fixture', '--filter', 'label=io.positronic.home=' + home_identity,
+                           '--format', '{{.Action}}']).splitlines()
+        assert observations >= 8 and len(failures) <= 4, {'observations': observations, 'acquisitions': len(failures), 'status': failure_status}
+        print(json.dumps({'persistentFailure': failure_status['status'], 'readOnlyObservations': observations,
+                          'explicitReconnects': 1, 'automaticRetryLimit': 3, 'acquisitions': len(failures),
+                          'windowSeconds': round(time.time() - failure_started)}), flush=True)
+        api({'action': 'save-config', 'id': 'fixture', 'network': 'none', 'mounts': [], 'allowedTools': ['ping'], 'revision': 2,
+             'env': {'POSITRONIC_FIXTURE_TOOL': 'ping'}})
+        api({'action': 'reconnect', 'id': 'fixture'})
+        deadline = time.monotonic() + 90
+        while True:
+            inventory = json.loads(output(['docker', 'exec', '-e', 'NODE_EXTRA_CA_CERTS=/run/positronic-placement/ca.pem', cid, 'bun', '-e', observe]))
+            if inventory['runtime'].get('fixture', {}).get('status') == 'ready': break
+            assert time.monotonic() < deadline, inventory
+            time.sleep(1)
         # Confirm that the candidate recorded its direct acquisition ownership.
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 140, 0, 0))
@@ -181,7 +229,7 @@ try:
         observe = observe.replace('encodeURIComponent(process.env.POSITRONIC_HOME)', 'encodeURIComponent(' + json.dumps(project['projectRoot']) + ')')
         deadline = time.monotonic() + 90
         while True:
-            inventory = json.loads(output(['docker', 'exec', cid, 'bun', '-e', observe]))
+            inventory = json.loads(output(['docker', 'exec', '-e', 'NODE_EXTRA_CA_CERTS=/run/positronic-placement/ca.pem', cid, 'bun', '-e', observe]))
             if inventory['runtime'].get('fixture', {}).get('status') == 'ready': break
             assert time.monotonic() < deadline, inventory
             time.sleep(1)
@@ -192,7 +240,7 @@ try:
         run([*command, 'run', 'up', '-d', '--wait', '--wait-timeout', '180'])
         deadline = time.monotonic() + 90
         while True:
-            inventory = json.loads(output(['docker', 'exec', cid, 'bun', '-e', observe]))
+            inventory = json.loads(output(['docker', 'exec', '-e', 'NODE_EXTRA_CA_CERTS=/run/positronic-placement/ca.pem', cid, 'bun', '-e', observe]))
             if inventory['runtime'].get('fixture', {}).get('status') == 'ready': break
             assert time.monotonic() < deadline, inventory
             time.sleep(1)
@@ -203,7 +251,7 @@ try:
         assert cid != previous
         deadline = time.monotonic() + 90
         while True:
-            inventory = json.loads(output(['docker', 'exec', cid, 'bun', '-e', observe]))
+            inventory = json.loads(output(['docker', 'exec', '-e', 'NODE_EXTRA_CA_CERTS=/run/positronic-placement/ca.pem', cid, 'bun', '-e', observe]))
             if inventory['runtime'].get('fixture', {}).get('status') == 'ready': break
             assert time.monotonic() < deadline, inventory
             time.sleep(1)
