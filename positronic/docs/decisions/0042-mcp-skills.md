@@ -244,3 +244,12 @@ lifecycle audit como falha de aquisição; a segunda permanece erro de cleanup
 para recuperação pelo ownership existente. Sem retry implícito ou ampliação de
 permissões. Método e limites da qualificação estão no
 [plano de recuperação MCP §P2](../plans/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md#p2--implementação-e-limites-de-recursos).
+
+## Adendo — serviços Compose opcionais por profile (2026-11-15)
+
+O controller Docker compara o inventário ativo com a configuração efetiva
+resolvida pelo Compose. A validação do arquivo fonte também pode encontrar
+serviços explicitamente condicionados por `profiles`; esses serviços não fazem
+parte do inventário padrão enquanto nenhum profile for ativado. Serviços extras
+sem profile continuam bloqueando a validação. A regressão fica coberta por
+`packages/positronic-mcp-docker/test/update-host-layout.test.ts`.

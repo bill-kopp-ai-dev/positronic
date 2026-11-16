@@ -12301,10 +12301,10 @@ index 0000000000000000000000000000000000000000..88981078e63c3e98ebc04e96c37f0d4b
 +}
 diff --git c/packages/positronic-mcp-docker/src/update-host-layout.ts i/packages/positronic-mcp-docker/src/update-host-layout.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c191ddee8c0fed1fa9f007abb8a106dc97a2a3ca
+index 0000000000000000000000000000000000000000..197ed72e15289609a6756eb5b292275981975e73
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/update-host-layout.ts
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,177 @@
 +export * as UpdateHostLayout from "./update-host-layout"
 +
 +import { isAbsolute, normalize, relative, resolve } from "node:path"
@@ -12318,19 +12318,32 @@ index 0000000000000000000000000000000000000000..c191ddee8c0fed1fa9f007abb8a106dc
 +  return path === "" || (!path.startsWith("../") && path !== ".." && !isAbsolute(path))
 +}
 +
-+/** Validate the effective `docker compose config --format json` output.
-+ * All services must be enumerated by host configuration; none may silently
-+ * start with a permissive admission layer or a different barrier inode. */
++/** Validate the effective Compose output or its source configuration.
++ * Source files may also declare services gated behind explicit profiles; the
++ * default deployment inventory still must enumerate every unprofiled service. */
 +export function validate(value: unknown, directory: string, services: readonly string[]) {
 +  if (!isAbsolute(directory) || normalize(directory) !== directory || directory === "/")
 +    throw new Error("invalid barrier directory")
 +  if (!object(value) || !object(value.services) || !services.length || new Set(services).size !== services.length)
 +    throw new Error("invalid compose service inventory")
-+  const actual = Object.keys(value.services).sort()
-+  if (JSON.stringify(actual) !== JSON.stringify([...services].sort()))
++  const inventory = value.services
++  const actual = Object.keys(inventory).sort()
++  const configured = new Set(services)
++  const missing = services.some((name) => !actual.includes(name))
++  const unexpected = actual.some((name) => {
++    if (configured.has(name)) return false
++    const service = inventory[name]
++    return (
++      !object(service) ||
++      !Array.isArray(service.profiles) ||
++      service.profiles.length === 0 ||
++      service.profiles.some((profile) => typeof profile !== "string" || profile.length === 0)
++    )
++  })
++  if (missing || unexpected)
 +    throw new Error("compose service inventory mismatch")
 +  for (const name of services) {
-+    const service = value.services[name]
++    const service = inventory[name]
 +    if (
 +      !object(service) ||
 +      !object(service.environment) ||
@@ -21030,10 +21043,10 @@ index 0000000000000000000000000000000000000000..2ba4a947e8f921b836e9686d73210eb6
 +)
 diff --git c/packages/positronic-mcp-docker/test/update-host-layout.test.ts i/packages/positronic-mcp-docker/test/update-host-layout.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6bc202864ddad093d9c0aaa5787cb5c90f64002a
+index 0000000000000000000000000000000000000000..0665dbee9c7cf96fa823e0c655f6d32f86b1ade3
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-host-layout.test.ts
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,17 @@
 +import { expect, test } from "bun:test"
 +import { UpdateHostLayout } from "../src/update-host-layout"
 +
@@ -21043,6 +21056,8 @@ index 0000000000000000000000000000000000000000..6bc202864ddad093d9c0aaa5787cb5c9
 +    volumes: [{ type: "bind", source: "/home/operator/positronic", target: "/home/operator/positronic" }] }
 +  const compose = { services: { agent: service, worker: service } }
 +  expect(() => UpdateHostLayout.validate(compose, directory, ["agent", "worker"])).not.toThrow()
++  expect(() => UpdateHostLayout.validate({ services: { ...compose.services, tui: { profiles: ["interactive"] } } }, directory, ["agent", "worker"])).not.toThrow()
++  expect(() => UpdateHostLayout.validate({ services: { ...compose.services, tui: { profiles: [] } } }, directory, ["agent", "worker"])).toThrow("inventory mismatch")
 +  expect(() => UpdateHostLayout.validate(compose, directory, ["agent"])).toThrow("inventory mismatch")
 +  expect(() => UpdateHostLayout.validate({ services: { agent: { ...service, environment: {} } } }, directory, ["agent"])).toThrow("no shared update barrier")
 +  expect(() => UpdateHostLayout.validate({ services: { agent: { ...service, volumes: [{ ...service.volumes[0], read_only: true }] } } }, directory, ["agent"])).toThrow("not shared and writable")
