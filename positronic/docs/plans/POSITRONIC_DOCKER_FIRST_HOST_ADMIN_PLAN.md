@@ -1,24 +1,24 @@
 # Plano — Positronic Docker first e administração ampla do Engine host
 
-| Campo                 | Valor                                                                                                                                                       |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status                | D0–D6 entregues nos limites registrados; Q1 e Q2 concluídos; Q3 diagnosticado mas prova V2 bloqueada por seleção de modelo deprecated. Q4–Q6 não executados |
-| Revisão               | 2026-11-15, após conclusão do baseline Q1 no host                                                                                                           |
-| Owner e único decisor | Bill Kopp                                                                                                                                                   |
-| Decisão preservada    | Agente administrador confiável do Engine host, com Docker CLI/Buildx/Compose e socket direto                                                                |
-| Base                  | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                 |
-| Escopo                | Correções de runtime OCI e gestão MCP; não encerra F5.0/F6.0 gerais                                                                                         |
-| Registro técnico      | Este arquivo; baseline histórico em §8 e deltas anteriores em §9                                                                                            |
+| Campo                 | Valor                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Status                | D0–D6 entregues nos limites registrados; Q1–Q3 concluídos; Q4–Q6 não executados                            |
+| Revisão               | 2026-11-15, após conclusão Q3 no host                                                                       |
+| Owner e único decisor | Bill Kopp                                                                                                  |
+| Decisão preservada    | Agente administrador confiável do Engine host, com Docker CLI/Buildx/Compose e socket direto              |
+| Base                  | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                 |
+| Escopo                | Correções de runtime OCI e gestão MCP; não encerra F5.0/F6.0 gerais                                        |
+| Registro técnico      | Este arquivo; baseline histórico em §8 e deltas anteriores em §9                                           |
 
 **Estado vigente:** §12 registra as provas da instalação; §13 define a decisão
-do owner e a sequência restante. A imagem atual é a única base operacional
+do owner e a sequência restante. A candidata Q3 está instalada e provou uma
+chamada V2 Notes; Q4–Q6 permanecem. A imagem anterior era a única base operacional
 viável informada por Bill. Recuperar ou testar imagens anteriores defeituosas
 deixa de ser requisito de fechamento deste plano. Isso não constitui prova de
 rollback nem altera os contratos gerais do controller P6. As exigências
 históricas conflitantes abaixo são superadas por §13 para esta qualificação.
-O diagnóstico posterior de §13.4 confirmou uma correção necessária em Q3:
-catálogo/resolver aceitam modelo deprecated. §13.5 define a correção, checks e
-nova candidata necessários à prova V2; esta revisão apenas atualiza o plano.
+O diagnóstico de §13.4 revelou a seleção de modelo deprecated; §13.5 e §13.6
+registram correções, instalação e prova operacional Q3.
 
 ## 1. Objetivo e correção do planejamento
 
@@ -1458,18 +1458,17 @@ executado nesta revisão.
 | Janela de 32,027 s sem eventos novos ou aumento de memória observado | Evidência limitada ao intervalo saudável. Não prova contenção sob falha persistente nem causa do OOM |
 | Controller/snapshot inacessíveis no OCI | Limite real daquela sessão. Ler no host apenas o necessário à identidade, barreira e reinicialização; qualificação de rollback foi retirada deste plano |
 
-Referências de implementação para o diagnóstico, sem alteração de código nesta
-revisão: `packages/positronic-mcp-docker/src/maintenance.ts` (admissão de build),
+Referências de implementação para o diagnóstico de §13.4:
+`packages/positronic-mcp-docker/src/maintenance.ts` (admissão de build),
 `packages/opencode/src/positronic/runtime/{contracts,access}.ts` (identidades e
 histórico de pedidos) e `positronic/scripts/positronic-docker-session-proof.py`
 (limites da observação de provider).
 
 ### 13.3. Etapas restantes Q1–Q6
 
-Ordem prática atual: concluir Q1 no host independentemente de Q3; reusar Q2
-concluído; corrigir/testar Q3, preparar e instalar a nova candidata e só então
-executar a prova V2. Q4 completa as lacunas de integração; Q5 verifica restart
-da release final em janela coordenada; Q6 consolida o resultado.
+Ordem prática atual: Q1–Q3 concluídos; Q4 completa as lacunas de integração;
+Q5 verifica restart da release final em janela coordenada e a nova TUI; Q6
+consolida o resultado.
 Cada bloqueio conserva causa e próximo passo concretos. Não repetir suites,
 builds ou efeitos cujo resultado continue válido. Uma necessidade de correção
 de código deve ser delimitada pelo diagnóstico, com checks do delta e os
@@ -1535,18 +1534,18 @@ isolada não satisfaria este critério.
 - [x] Distinguir resolução/configuração, credenciais por referência,
   adaptação do request/tools, transporte e erro de execução conforme as
   evidências. `provider-step-failed` genérico não determina sozinho a causa.
-- [ ] **Q3.a — Corrigir elegibilidade:** excluir modelos deprecated da seleção
+- [x] **Q3.a — Corrigir elegibilidade:** excluir modelos deprecated da seleção
   automática e do default efetivo; rejeitar seleção explícita indisponível com
   erro claro, sem trocar silenciosamente a escolha da sessão. Detalhes em §13.5.
-- [ ] **Q3.b — Validar o delta:** testar catálogo/resolver reais para seleção
+- [x] **Q3.b — Validar o delta:** testar catálogo/resolver reais para seleção
   automática, default deprecated, seleção explícita e ausência de elegíveis;
   rodar checks de pacote e procedência aplicáveis, conforme §6 e §13.5.
-- [ ] **Q3.c — Preparar e instalar candidata corrigida:** build OCI versionado,
+- [x] **Q3.c — Preparar e instalar candidata corrigida:** build OCI versionado,
   fontes commitadas, output exclusivo e identidade verificável. Preservar a
   base `87e97929d4c1`; aplicar a nova release em janela coordenada pelo caminho
   suportado, sem restaurar imagens anteriores defeituosas. Conferir o delta
   de identidade/saúde/Engine de Q1 após a instalação, conforme §13.5.
-- [ ] **Q3.d — Provar tools V2:** na release corrigida, executar uma única
+- [x] **Q3.d — Provar tools V2:** na release corrigida, executar uma única
   sessão nova pelo harness, com IDs persistidos antes dos POSTs, prazo limitado
   e sem repetição de efeito incerto. Observar resposta e leitura inofensiva de
   Notes, além da evidência do catálogo materializado/enviado e das exclusões
@@ -1557,10 +1556,11 @@ tools oferecidas/utilizadas na candidata instalada. Catálogo legado e testes
 de provider determinístico continuam válidos nos seus escopos, sem substituir
 esta prova operacional.
 
-**Estado após a execução de 2026-11-15:** os eventos e a causa upstream foram
-diagnosticados, mas a única sessão V2 nova voltou a selecionar
-`opencode/crouton-alpha-free` e falhou antes das tools. O critério acima não
-está satisfeito; não criar outra sessão até resolver a divergência do modelo.
+**Conclusão atualizada:** Q3 concluído conforme §13.6. A seleção automática,
+default e seleção explícita foram corrigidos/testados; a candidata limpa foi
+instalada pelo controller e uma sessão V2 usou Notes com sucesso. As falhas e
+rollbacks de requests anteriores são preservados como diagnóstico, sem novos
+retries desses IDs.
 
 #### Q4 — Completar integração e contenção de retries (V2/V3)
 
@@ -1858,7 +1858,10 @@ Q4–Q6 não foram executados.
 
 ### 13.5. Correção de elegibilidade V2 e candidata seguinte
 
-**Conclusão da revisão:** Q2 está concluído sem alteração de grants/policy ou
+**Estado:** o plano abaixo foi executado. Q3 está concluído conforme §13.6;
+este registro preserva os contratos e a justificativa que orientaram a correção.
+
+**Conclusão da revisão original:** Q2 estava concluído sem alteração de grants/policy ou
 código de maintenance. Q3 identificou defeito no código do catálogo/resolver:
 `enabled=true` e suporte de API são usados para seleção sem excluir
 `status=deprecated`. O HTTP 410 `ModelDeprecated` explica a falha imediata
@@ -1908,9 +1911,8 @@ Conferir release e preflight antes de qualquer instalação; preservar a imagem
 atual/configuração como base viável. Aplicar pelo procedimento suportado em
 janela sem trabalho afetado, com HOME, secrets, MCPs e Engine preservados.
 Não iniciar controller com inventário divergente nem criar corte improvisado
-para contornar seus controles. Se faltar caminho utilizável, preparar a ação
-host concreta e manter Q3.c pendente. Esta revisão documental não executa nem
-amplia autorizações operacionais anteriores.
+para contornar seus controles. O resultado da instalação suportada está em
+§13.6; releases históricas anteriores não foram restauradas.
 
 Após a substituição, atualizar a identidade em Q1 e comprovar que a nova imagem
 está de fato executando antes de Q3.d. Revalidar somente o que a troca invalidar:
@@ -1920,18 +1922,88 @@ novos efeitos. Q5 comprovará restart da release final.
 
 **Alternativa de configuração tem alcance limitado:**
 `minimax/MiniMax-M3.1-Flash` foi anunciado ativo e com tools no catálogo observado
-em §13.4. Isso não comprova sucesso do turno ou execução de Notes. Uma escolha
-explícita suportada pode isolar o restante do fluxo, mas
-não corrige a seleção automática nem fecha Q3.a/Q3.b. Não mudar o default nesta
-revisão nem repetir harness sem condição corrigida e identidade registrada.
+em §13.4 e foi fixado somente para a prova operacional de §13.6. Isso não altera
+o default do produto; as regras de seleção automática foram validadas
+separadamente nos testes de Q3.b.
 
-**Próxima prova operacional Q3.d:** uma sessão nova pelo harness, na release
-corrigida, com leitura inofensiva de Notes. Registrar modelo/provider efetivos,
-eventos, catálogo disponível, call ID, resultado e término. Não reenviar nem
-acordar as sessões V2 que receberam HTTP 410. Uma falha nova deve ser
-diagnosticada pelo erro concreto, mantendo pendente apenas o critério afetado.
+**Prova operacional Q3.d:** concluída na release corrigida; modelo/provider,
+evento, call ID, resultado e término estão em §13.6. As sessões históricas que
+receberam HTTP 410 e os requests terminais rolled-back não foram reenviados.
 
-**Verificação desta revisão:** `git diff --check` passou; 17 links locais dos
-dois planos conferidos, incluindo a nova âncora de §13.5. Os resultados
-operacionais de §13.4 foram preservados. Somente documentação; não houve teste
-de runtime, build, scan, instalação ou restart nesta revisão.
+**Verificação da revisão documental original:** `git diff --check` passou; 17
+links locais dos dois planos foram conferidos. A execução posterior e os novos
+artefatos estão registrados em §13.6.
+
+### 13.6. Execução Q3 — candidata instalada e prova Notes — 2026-11-15
+
+**Q3.a/b — elegibilidade e checks.** Commit `ba1c2c2aa1`
+(`fix(core): exclude deprecated models from V2 selection`) aplica o contrato de
+§13.5 e [ADR 0056](../decisions/0056-v2-model-eligibility.md): o inventário
+continua consultável, `available/default` excluem deprecated e uma seleção
+explícita indisponível falha antes do provider. Testes focados de Core passaram
+(35 testes, 65 assertions) e `bun typecheck` passou. A suíte de
+`packages/positronic-mcp-docker` e `bun typecheck` também passaram para a
+correção de perfis (1 teste, 8 expectativas); `positronic-fork.py catalog` e
+`verify` foram executados com a família MCP/ADR atualizada.
+
+**Defeitos de integração revelados pelo primeiro cutover.** A primeira tool
+falhou antes de chegar ao controller porque o Compose de attach não carregava
+a autoridade de deployment. Commit `d8a5241a9b` corrige o launcher e os testes
+do Engine. A chave privada permaneceu host-owned e o Compose a recebeu somente
+em mount read-only. O request `aa2de33c…` chegou ao controller, mas terminou
+`rolled-back`: a validação do arquivo Compose bruto rejeitava o serviço `tui`,
+que só participa do profile `interactive`. A solicitação seguinte,
+`6f3cbfa8…`, também terminou `rolled-back`: o helper host instalado ainda
+executava a validação anterior mesmo com o código corrigido na candidata.
+O ledger do executor e o controller foram alinhados; o helper atualizado foi
+buildado de fonte limpa no commit `326e8b87c3c3`, hash
+`sha256:395caff817cd75d2169cc7efca07ff6269cb2d0d156bfd24501accb5285c1c5d`,
+instalado atomicamente com backup e validado por `--check-config`.
+
+O defeito de validação perfilada foi corrigido em `9f29cfca8` e catalogado com
+ADR 0042/família MCP no commit `326e8b87c`. Serviços extras só são aceitos fora
+do inventário ativo quando declaram profiles explícitos e válidos; extras sem
+profile continuam sendo recusados. O `docker-launch-engine-test.py` também
+revelou que o bootcheck comparava a versão servida com `deployment.json`, ainda
+apontando para a imagem base. Commit `b5d219290` faz o launcher obter a versão
+do label OCI da imagem `agent-server` selecionada pelo Compose; a regressão com
+metadado intencionalmente obsoleto passou.
+
+**Q3.c — candidata e deployment.** Build limpo no commit
+`326e8b87c3c34524ad2bd2fbf756d67fca0a1801`, source tree
+`3ada7b9c2bbabd611795dd67ecd4992a846210873fdec37eaa10d7160c9f908f`:
+
+| Artefato | Identidade |
+| --- | --- |
+| Versão | `0.1.0-dev.326e8b87c3c3` |
+| Imagem | `sha256:baf11249b9c00e13e7be79c1d0da41f992cbb5c36fe05771783bbc640d7565ad` |
+| Build record | `sha256:5b88e2d6520f7dc1eefef4d3c8e0bcd61493d916a7e7d93dd4be350fc5ef9895` |
+| Engine | `3ff6ad9a-7b61-4001-847a-8bffd1742cc7` |
+
+A única submissão final foi `17e060bb61122070b8fd744db4bc9c2497bff60520148b30ee90521c4d1015c7`,
+request `agent`, estado terminal `succeeded`; não foi reenviada. O service
+restart inicialmente encontrou a versão obsoleta em `deployment.json`; após a
+correção host do launcher, `positronic-docker.service` ficou `active/exited`,
+`Result=success`. A imagem `agent-server` em execução corresponde ao digest
+acima, está healthy e o bootcheck retornou os seis MCPs: agentmail,
+khan-calendar, deep-research, notes, weather e osm. O request final não usou
+as imagens anteriores defeituosas; elas não foram restauradas.
+
+**Q3.d — prova V2.** O harness criou uma sessão nova e fixou
+`minimax/MiniMax-M3.1-Flash`, ativo e com suporte a tools no catálogo observado.
+Sessão `ses_d526de6d3218c03f0c3b1c695403a4f19f`, mensagem
+`msg_d526de6d3218c03f0c3b1c695403a4f19f`, call ID
+`chatcmpl-tool-ac8716794695f027`; uma tool Notes retornou
+“Percival Notes MCP Server operational. Version: 0.1.5. Root: vault”. A sessão
+terminou `idle-after-step`, sem request de deployment, e `/api/session/active`
+retornou vazio. Evidência privada:
+`/home/bill/.positronic/runtime/tmp/opencode/positronic-q3-v2-notes-326e8b87c3c3.jsonl`.
+O bootcheck final repetiu a mesma versão e os mesmos seis MCPs.
+
+**Q3 concluído.** As falhas terminais anteriores e suas causas foram retidas
+no ledger; nenhum request incerto foi repetido. O snapshot
+`snapshots-q3-v2-final4-20261115` ainda descreve a release anterior e a versão
+anterior do launcher. Antes de qualquer próximo cutover, recapturar baseline,
+atualizar `previousSources`/imagem retida para esta release e verificar a
+identidade do launcher. Q5 permanece aberto até reabrir a TUI instalada e
+verificar o fluxo interativo após o restart. Q4 e Q6 não foram executados.
