@@ -11,19 +11,32 @@ function contains(parent: string, child: string) {
   return path === "" || (!path.startsWith("../") && path !== ".." && !isAbsolute(path))
 }
 
-/** Validate the effective `docker compose config --format json` output.
- * All services must be enumerated by host configuration; none may silently
- * start with a permissive admission layer or a different barrier inode. */
+/** Validate the effective Compose output or its source configuration.
+ * Source files may also declare services gated behind explicit profiles; the
+ * default deployment inventory still must enumerate every unprofiled service. */
 export function validate(value: unknown, directory: string, services: readonly string[]) {
   if (!isAbsolute(directory) || normalize(directory) !== directory || directory === "/")
     throw new Error("invalid barrier directory")
   if (!object(value) || !object(value.services) || !services.length || new Set(services).size !== services.length)
     throw new Error("invalid compose service inventory")
-  const actual = Object.keys(value.services).sort()
-  if (JSON.stringify(actual) !== JSON.stringify([...services].sort()))
+  const inventory = value.services
+  const actual = Object.keys(inventory).sort()
+  const configured = new Set(services)
+  const missing = services.some((name) => !actual.includes(name))
+  const unexpected = actual.some((name) => {
+    if (configured.has(name)) return false
+    const service = inventory[name]
+    return (
+      !object(service) ||
+      !Array.isArray(service.profiles) ||
+      service.profiles.length === 0 ||
+      service.profiles.some((profile) => typeof profile !== "string" || profile.length === 0)
+    )
+  })
+  if (missing || unexpected)
     throw new Error("compose service inventory mismatch")
   for (const name of services) {
-    const service = value.services[name]
+    const service = inventory[name]
     if (
       !object(service) ||
       !object(service.environment) ||

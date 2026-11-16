@@ -7,6 +7,8 @@ test("all compose services must use the same writable host barrier mount", () =>
     volumes: [{ type: "bind", source: "/home/operator/positronic", target: "/home/operator/positronic" }] }
   const compose = { services: { agent: service, worker: service } }
   expect(() => UpdateHostLayout.validate(compose, directory, ["agent", "worker"])).not.toThrow()
+  expect(() => UpdateHostLayout.validate({ services: { ...compose.services, tui: { profiles: ["interactive"] } } }, directory, ["agent", "worker"])).not.toThrow()
+  expect(() => UpdateHostLayout.validate({ services: { ...compose.services, tui: { profiles: [] } } }, directory, ["agent", "worker"])).toThrow("inventory mismatch")
   expect(() => UpdateHostLayout.validate(compose, directory, ["agent"])).toThrow("inventory mismatch")
   expect(() => UpdateHostLayout.validate({ services: { agent: { ...service, environment: {} } } }, directory, ["agent"])).toThrow("no shared update barrier")
   expect(() => UpdateHostLayout.validate({ services: { agent: { ...service, volumes: [{ ...service.volumes[0], read_only: true }] } } }, directory, ["agent"])).toThrow("not shared and writable")
