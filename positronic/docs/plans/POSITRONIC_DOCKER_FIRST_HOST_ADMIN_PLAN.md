@@ -1607,24 +1607,80 @@ service `active/exited`, `Result=success`. Causa do OOM permanece no incidente.
 
 #### Q5 — Restart controlado da release final qualificada (V3)
 
-- [ ] Coordenar uma janela no host: verificar sessões/drains legados e V2,
+- [x] Coordenar uma janela no host: verificar sessões/drains legados e V2,
   jobs, leases, pedidos/barreira e recursos afetados. Fechar a TUI solicitante
   e confirmar liberação efetiva; fechar a janela por si só não prova drain.
-- [ ] Sem trabalho afetado nem pedido/barreira pendente, executar
+- [x] Sem trabalho afetado nem pedido/barreira pendente, executar
   `systemctl --user restart positronic-docker.service` no host. Havendo estado
   incerto, reconciliá-lo pelo fluxo suportado antes do restart.
-- [ ] Repetir bootcheck e confirmar o mesmo digest/Engine, serviço saudável,
+- [x] Repetir bootcheck e confirmar o mesmo digest/Engine, serviço saudável,
   seis MCPs ready, identidade/ownership e acesso direto preservados. Abrir nova
   TUI com `positronic`, conferir funcionamento e observar audit/recursos em
   janela delimitada. Em falha, diagnosticar e recuperar a mesma base atual;
   não restaurar automaticamente versões antigas defeituosas.
 
-O digest a preservar no restart é o da release instalada após Q3.c, registrado
-antes da operação. A referência `87e97929d4c1` permanece como baseline histórico
-e imagem viável preservada; não exigir que a release corrigida tenha seu digest.
+O digest preservado no restart é o da release Q4 instalada após Q3.c,
+registrado abaixo antes da operação. A referência `87e97929d4c1` permanece
+como baseline histórico e imagem viável preservada; não exigir que a release
+corrigida tenha seu digest.
 
-**Conclusão:** reinicialização e retorno à operação da base atual demonstrados,
-sem perda de dados/configuração e sem duplicação de execução gerenciada.
+**Estado:** restart, verificações operacionais e conferência visual concluídos;
+Q5 concluída conforme evidências abaixo.
+
+**Q5 — execução no host, 2026-11-16.** Após Q4, por instrução de Bill, a
+imagem qualificada `sha256:50e78aa50b3591f826ff67d2d35a7270cf95f495f0a64efb96d396dd8ba6d09f`
+(`0.1.0-dev.bd0fc500bba6`, build record
+`sha256:8d86a5bccdb036338567dd9a2c26c7c0b7539cf843ba1c3cb76ed862e05d2a08`)
+foi selecionada para servidor, reconciliador e TUI; arquivos host anteriores
+foram preservados em cópias `before-q4-q4-promotion-20261116`. A promoção
+incluiu um restart anterior à verificação coordenada; ele não constitui a
+prova de janela Q5. A afirmação de Q4 sobre a candidata não instalada descreve
+o estado no fechamento daquela etapa.
+
+Após a TUI de diagnóstico ser fechada, `/session/status` e
+`/api/session/active` retornaram vazios e o inbox V2 tinha zero entradas não
+promovidas. O ledger do controller continha apenas estados terminais, sem
+`barrier.json` nem locks ativos de barreira/controller. Os 12 MCPs anteriores
+pertenciam ao mesmo owner em duas Locations, HOME global e projeto; não foram
+tratados como órfãos. O label `com.docker.compose.image` apontava para
+`sha256:cf3a0cdd…`, cujo significado não foi determinado; a imagem efetiva
+e a seleção Compose correspondiam à Q4. A configuração do controller ainda
+referencia a candidata Q3 e não representa uma promoção Q4 pelo controller.
+
+O restart coordenado terminou com `active/exited`, `Result=success`; bootcheck
+reportou a versão Q4 e seis MCPs ready. O Engine permaneceu
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, inclusive via Docker direto no servidor;
+servidor e reconciliador executam o digest Q4, servidor healthy e sem OOM.
+Os seis MCPs globais recuperados têm o mesmo owner novo e o ID do servidor
+atual; as instâncias anteriores não apareceram em execução após o restart.
+Naquele momento, validação interativa da nova TUI e observação delimitada de
+audit/recursos permaneciam pendentes.
+
+**Q5 — validação pós-restart pelo agente, relatada por Bill.** Sessão
+`ses_e1b981030ffeLHJLk7iU1Tabnb`, janela informada
+`2026-11-16T12:50:12Z–12:58:00Z`, Location do projeto. O agente reportou
+cliente, servidor e reconciliador na release Q4, mesmo digest e Engine,
+chamadas shell de leitura concluídas e resposta produzida pela nova TUI.
+O inventário confirmou seis servidores ativados; a prontidão via bootcheck
+foi comprovada no host, não inferida apenas de `activated=true`.
+
+Conforme o relatório, três snapshots em observação de 60 s mostraram servidor
+healthy, `RestartCount=0` e `OOMKilled=false` para servidor/reconciliador;
+memória do servidor entre 1,86 e 1,89 GiB de 5 GiB, reconciliador entre 12 e
+13 MiB de 256 MiB. Eventos observados foram healthchecks com exit 0, sem
+die/restart/OOM nem erros novos nos logs consultados. A tabela compartilhada
+detalha apenas S1; os resultados de S2/S3 são reportados no resumo do agente.
+Os 12 containers MCP correspondem às Locations global e projeto, mesmo owner
+e instance, sem novos containers no intervalo. O intervalo saudável não
+determina a causa do OOM nem substitui a fixture de falha Q4.
+
+HTTP host-only e systemd estavam inacessíveis naquela sessão; verificações
+host anteriores permanecem válidas em seus escopos. A divergência do label
+Compose permanece documentada, sem falha operacional demonstrada. Não há
+evidência nova que exija alteração de código, imagem ou repetição dos testes.
+Bill confirmou que a conferência visual passou: navegação, renderização,
+envio do prompt e exibição da resposta funcionaram na TUI nova. **Q5
+concluída.** Q6 permanece pendente.
 
 #### Q6 — Consolidar o aceite local
 
