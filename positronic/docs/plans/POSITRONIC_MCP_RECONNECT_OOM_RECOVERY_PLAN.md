@@ -818,10 +818,17 @@ baseline preservada descrevem apenas o momento da coleta. Não existe rollback
 local comprovado para essas imagens após a limpeza; nenhuma restauração futura
 pode pressupor sua disponibilidade.
 
-**P5.1 parcial, com desvio registrado:** redução de espaço e preservação das
-imagens em uso comprovadas; inventário individual de remoções e preservação de
-rollback do contrato original não comprovados. Reconciliar essa limitação em
-P6, sem nova remoção ou reconstrução implícita de imagens históricas.
+**P5.1 reconciliada com desvio — 2026-11-16.** A limpeza global já executada
+foi confrontada com o contrato original e com o estado atual do Engine. A
+operação preservou containers, volumes e imagens em uso, mas não produziu uma
+lista por imagem com elegibilidade, referências e resultado de remoção. As
+imagens antigas identificadas acima estão ausentes; a base Q4 e os MCPs em uso
+continuam presentes e saudáveis. Não é possível reconstruir retrospectivamente
+quais imagens foram removidas nem afirmar que a opção de rollback foi
+preservada. Assim, os dois critérios de limpeza seletiva não foram satisfeitos;
+P5.1 fica encerrada por reconciliação documental do desvio, sem nova remoção ou
+reconstrução de imagens históricas. Uma recuperação futura exige obter e
+qualificar uma imagem compatível por procedimento próprio.
 
 ## P6 — Encerramento
 
@@ -833,8 +840,8 @@ P5/P5.1/P6, investigação OOM e DR-BATCH-01 permanecem abertos nos critérios
 aplicáveis. Verificação desta edição: revisão do diff e `git diff --check`.
 
 - [x] Registrar neste plano resultados efetivos, contagens, métricas, versões, testes, limitações e riscos residuais; atualizar contratos/ADR/capabilities apenas se mudarem. Referenciar este plano no diagnóstico anterior.
-- [ ] Considerar concluído quando a regressão falhar antes e passar depois, a recuperação for qualificada, autorização e Engine estiverem coerentes, não houver tempestade observada e o estado da sessão estiver esclarecido. Se memória continuar sem explicação, manter investigação aberta com evidências e critérios próprios.
-- [ ] Registrar a sequência completa de isolamento, recuperação do agente, revisão/build do servidor, reintegração e limpeza seletiva. Identificar imagens preservadas por uso/rollback e pendências reais; retomar as demais atividades do plano a partir de seus critérios ainda abertos.
+- [x] Encerrar o escopo local quando a regressão falhar antes e passar depois, a recuperação estiver qualificada, autorização e Engine estiverem coerentes, não houver tempestade nas janelas observadas e o estado da sessão estiver esclarecido. A causa interna do OOM não foi identificada e permanece risco histórico documentado; isso não invalida a contenção qualificada nem é declarado resolvido.
+- [x] Consolidar a sequência de isolamento, recuperação, revisão/build, reintegração e reconciliação da limpeza em P0–P5.1 e Q1–Q6. Registrar que a limpeza foi global, sem inventário individual, e removeu imagens que serviriam de rollback; a imagem Q4 em uso está preservada. Enumerar explicitamente os limites residuais, sem inferir qualificação de controller/rollback.
 
 ### Consolidação desta revisão — 2026-11-16
 
@@ -847,15 +854,27 @@ Engine `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`. P3/P4 foram reconciliadas com
 essas provas; não exigem novo ciclo operacional. Os 12 MCPs de Q5 são os seis
 servidores em duas Locations legítimas, não duplicação nem órfãos.
 
-P6 permanece aberto para:
+P6 está encerrado para o escopo local deste plano, com os limites abaixo aceitos e
+registrados. O fechamento não declara que a causa do OOM foi identificada, que
+o outcome/cobrança do provider foi recuperado, nem que rollback genérico ou
+controller foi qualificado.
 
 - [x] identificar a sessão histórica atingida pelo OOM e esclarecer inputs,
   parts incompletos e efeitos incertos sem replay automático (P0/P5). A chamada
   de provider sem outcome confirmado está documentada acima e não será repetida;
 - [x] investigar a evidência causal disponível para o OOM; causa interna do
   crescimento de memória não identificada, conforme registro abaixo;
-- reconciliar a limpeza P5.1 com a perda das imagens de rollback e a ausência de
-  inventário individual de remoções. Não qualificar controller/rollback por inferência.
+- [x] reconciliar P5.1: limpeza ampla preservou os recursos em uso, mas removeu
+  imagens históricas de rollback sem inventário individual. O desvio foi
+  documentado; não se infere qualificação de controller/rollback.
+
+**Pendências e limites residuais:** causa interna do OOM não identificada; o
+turno de provider interrompido permanece sem outcome consultável e não será
+repetido; inventário imagem a imagem da limpeza não pode ser reconstruído; não
+há rollback local comprovado para as imagens removidas; controller/rollback
+genérico não foi qualificado. A release Q4 e o estado operacional saudável
+observado permanecem a base local aceita. Qualquer recuperação que dependa de
+uma imagem removida requer obtenção e qualificação explícitas antes do uso.
 
 DR-BATCH-02 foi entregue no Positronic; o
 [plano da aplicação](../../../../percival-deep-research/docs/plans/2026-11-14-tools-batch-remediation.md)
@@ -863,8 +882,7 @@ reutiliza P3 e Q1–Q6 para concluir E6. DR-BATCH-01 permanece encerrada sem pat
 naquele escopo, com critérios próprios de reabertura. OOM, label Compose sem
 explicação e F5/F6 não são declarados resolvidos.
 
-Esta revisão altera somente documentação, reutiliza as provas existentes e
-acrescenta inspeção Docker somente leitura para conferir imagens após a limpeza.
+Esta revisão altera somente documentação e reutiliza as provas existentes.
 Verificação: revisão de escopo, referências locais e `git diff --check`.
 
 ### Investigação causal do OOM — 2026-11-16
