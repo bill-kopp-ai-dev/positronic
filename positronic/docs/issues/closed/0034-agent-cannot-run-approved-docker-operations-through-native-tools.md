@@ -1,16 +1,18 @@
 # Issue 0034 — O agente não consegue executar operações Docker aprovadas pelas tools nativas
 
+> **Revisão de 2026-11-17:** issue encerrada no escopo e na implantação históricos registrados abaixo. Pela [ADR 0057](../../decisions/0057-native-agent-runtime.md), o alvo do agente é nativo; a integração nativa e a distribuição geral não foram qualificadas por este encerramento. MCPs continuam em Docker. Critérios e alternativas anteriores que conflitem com a resolução registrada são histórico.
+
 > **P8 — 2026-11-11:** resolvida para a instalação local. O shell no agente OCI
 > executa Docker geral via socket Unix; os casos `dirty` passaram com recibos
 > usando o executável host instalado, e o corte/health/rollback estão
-> registrados na [seção P7](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p7--fixture-bindings-e-imagem-qualificada-2026-11-11-conclusão).
+> registrados na [seção P7](../../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p7--fixture-bindings-e-imagem-qualificada-2026-11-11-conclusão).
 > O controlador host-owned instalado concluiu wake sem trabalho. O executor
 > continua para VCS, policy e manutenção tipada. F5.0/F6.0 gerais permanecem
 > abertos; esta resolução local não declara distribuição geral.
 
 > **Nova decisão arquitetural — 2026-11-09:** Bill aceitou o agente OCI como
-> administrador confiável do Docker do host. A [ADR 0055](../decisions/0055-trusted-host-docker-access.md)
-> e o [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
+> administrador confiável do Docker do host. A [ADR 0055](../../decisions/0055-trusted-host-docker-access.md)
+> e o [plano de refatoração](../../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
 > substituem a proibição de CLI/socket/argv Docker geral e a solução exclusivamente
 > tipada descritas abaixo. Conformance será executável pela via direta; atualizar
 > serviços host ainda exige mecanismo independente de rollout/rollback. Os
@@ -21,7 +23,7 @@
 > de imagens passaram; a correção `dirty` foi testada no checkout, mas ainda
 > não no executor instalado. A exigência histórica abaixo de recipe restrita
 > cede à execução direta e evidência equivalente previstas na ADR 0055. Veja o
-> [registro P5](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p5--conformance-e-cadeia-de-imagens-2026-11-10-parcial).
+> [registro P5](../../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p5--conformance-e-cadeia-de-imagens-2026-11-10-parcial).
 > Atualização e rollback continuam em P6/P7; a issue permanece aberta.
 
 | Campo | Valor |
@@ -30,8 +32,8 @@
 | Severidade | **Média-alta** — build, scan, SBOM e gestão do pin existem, mas a validação do container e o rollout do executor continuam dependendo de passos manuais no host |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-10, durante o fechamento da remediação da bateria funcional Notes |
-| Componentes | [packages/positronic-mcp-docker/src/maintenance.ts](../../../packages/positronic-mcp-docker/src/maintenance.ts), [packages/positronic-mcp-docker/src/executor.ts](../../../packages/positronic-mcp-docker/src/executor.ts), grants/recipes de manutenção host, rollout do `positronic-docker-executor.service` e harnesses Docker dos projetos |
-| Relações | [0028](./closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — manutenção tipada existente; [0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) — fase de verificação ausente; [0032](./0032-host-executor-failures-are-not-diagnosable-by-the-agent.md) — diagnóstico e ciclo de manutenção host; [0033](./0033-executor-built-images-are-untagged-and-carry-only-the-config-digest.md) — referências de imagens produzidas pelo executor |
+| Componentes | [packages/positronic-mcp-docker/src/maintenance.ts](../../../../packages/positronic-mcp-docker/src/maintenance.ts), [packages/positronic-mcp-docker/src/executor.ts](../../../../packages/positronic-mcp-docker/src/executor.ts), grants/recipes de manutenção host, rollout do `positronic-docker-executor.service` e harnesses Docker dos projetos |
+| Relações | [0028](./0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — manutenção tipada existente; [0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) — fase de verificação ausente; [0032](./0032-host-executor-failures-are-not-diagnosable-by-the-agent.md) — diagnóstico e ciclo de manutenção host; [0033](./0033-executor-built-images-are-untagged-and-carry-only-the-config-digest.md) — referências de imagens produzidas pelo executor |
 
 ## Resumo
 

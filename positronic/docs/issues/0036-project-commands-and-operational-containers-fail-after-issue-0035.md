@@ -1,8 +1,10 @@
-# Issue 0036 — Comandos de projetos falham e runtime candidato deixa containers inconsistentes
+# Issue 0036 — Comandos de projetos falham; incidentes históricos do runtime Docker
+
+> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** O escopo pendente é funcional e continua aplicável ao agente nativo: parser, autoridade local, registry e TUI. Os itens de Compose, naming e lifecycle do container do agente abaixo são registro histórico da implantação Docker, não requisitos da arquitetura alvo; MCPs e Percival continuam em Docker. A qualificação nativa não foi realizada.
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — P1/P2 concluídas e rollout Docker atualizado; smoke final e fechamento permanecem em P3** |
+| Status | **Aberta — correções parciais; validação funcional na release nativa pendente** |
 | Severidade | **Alta** — navegação de projetos falha no uso real e a qualificação deixa containers candidatos concorrentes, incluindo um unhealthy |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
@@ -15,7 +17,7 @@ Após a execução do plano 0035, os comandos `/projects-list` e `/project-open`
 
 A inspeção do Docker em 2026-11-13 também encontrou o projeto Compose `positronic-real-candidate`, com `agent-1` saudável, `availability-1` em execução e um container one-off `agent-run-*` unhealthy. Seus nomes não seguem o contrato operacional descritivo aprovado (`positronic-agent-server-1` e `positronic-mcp-reconciler-1`; o separador é hífen, não underscore). Há ainda serviços MCP `positronic-mcp-*` e serviços do Percival com nomes `nanobot-*`/`percival-*`; a coexistência não prova duplicação ou propriedade incorreta e deve ser analisada por labels, configuração e conexões antes de qualquer intervenção.
 
-O objetivo desta issue é restaurar os fluxos reais de navegação e reconciliar o runtime candidato com o contrato de naming/lifecycle, preservando serviços e dados alheios. Não presume que todos os containers vistos sejam da aplicação operacional nem autoriza remoções ou reinícios por inferência.
+O objetivo atual desta issue é restaurar e qualificar os fluxos reais de Projects na release nativa. A reconciliação do runtime Docker candidato descrita abaixo é histórica; MCPs e Percival continuam usando Docker. A issue não autoriza remoções, reinícios ou alterações de estado operacional por inferência.
 
 ## Evidências
 

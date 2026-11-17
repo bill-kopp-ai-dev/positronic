@@ -77,7 +77,7 @@ Referências: [ADR 0007 — Projects](../../decisions/0007-projects-registry.md)
 [ADR 0043 — fronteiras](../../decisions/0043-core-boundary.md),
 [contrato OCI](../../docker-runtime.md),
 [issue 0028](../../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md),
-[issue 0030](../../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md) e
+[issue 0030](../../issues/closed/0030-host-executor-cannot-verify-the-built-container-runtime.md) e
 [plano 0031](./POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
 
 Atualizar ADRs 0007/0054 e a família pertinente antes de mudar seus contratos,

@@ -5,7 +5,7 @@
 | Status | Concluído em 2026-11-09; P0–P6 e C1–C7 comprovados; qualificação funcional posterior pelo agente positronic registrada; issue 0033 resolvida |
 | Data | 2026-11-09 |
 | Owner e decisor | Bill Kopp |
-| Origem | [Issue 0033](../issues/0033-executor-built-images-are-untagged-and-carry-only-the-config-digest.md) |
+| Origem | [Issue 0033](../issues/closed/0033-executor-built-images-are-untagged-and-carry-only-the-config-digest.md) |
 | Contrato vigente | [ADR 0054](../decisions/0054-oci-mcp-executor.md) |
 | Registro técnico | Este plano; resultados futuros devem ser registrados aqui, sem relatório paralelo |
 
@@ -38,7 +38,7 @@ Não implementar a fase de verificação de runtime da 0030 nem encerrar F5.0/F6
 | [Grants registrados](./closed/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md) | Identidade canônica, build genérico sem associação MCP, scan existente com vínculo ao projeto | Não usar nome do diretório/servidor como prova de ownership nem exigir MCP para uma base |
 | [0031](./closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md) | Credenciais host, recibos recuperáveis, efeitos incertos sem reenvio automático | Reusar o padrão de recuperação; não ampliar a capacidade VCS |
 | [0032](./POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) | Diagnóstico seguro, receita efetiva e backend único de administração, implementados em `4ef530f64f` | Estender diagnóstico estruturado e projeção de receita; preservar revisão, refresh, permissões e redação de secrets |
-| [0030](../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md) | Ausência de harness de runtime no pipeline | Inspecionar identidade/descriptor não demonstra usuário efetivo, HTTP ou conformance do container; issue permanece independente |
+| [0030](../issues/closed/0030-host-executor-cannot-verify-the-built-container-runtime.md) | Ausência de harness de runtime no pipeline | Inspecionar identidade/descriptor não demonstra usuário efetivo, HTTP ou conformance do container; issue permanece independente |
 | [Migração Docker](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) | Agente OCI e executor host separados; nativo preservado para rollback | Qualificar ambos os lados da ponte implantada, sem aplicar o fluxo de instalação nativa |
 | [Notes stage-2, §§8–9](../../../../percival-notes-mcp/docs/plans/2026-10-27-stage-2-remediation-plan.md) | Base wheelhouse construída mas sem nome; sonda com base nomeada funciona; variante offline falha | Usar esse fluxo como reprodução final, sem confundir base intermediária com candidata de produto |
 

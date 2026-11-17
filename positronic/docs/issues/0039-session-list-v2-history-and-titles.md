@@ -1,5 +1,7 @@
 # Issue 0039 — `/sessions` abre sessões V2 sem histórico e mantém títulos padrão
 
+> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** O problema de histórico e títulos envolve código compartilhado de sessão e TUI; permanece aberto no alvo nativo. A imagem e o banco OCI mencionados abaixo identificam apenas evidência histórica, não a release nativa.
+
 | Campo | Valor |
 | --- | --- |
 | Status | **Aberta — causa de leitura identificada; escopo a validar** |

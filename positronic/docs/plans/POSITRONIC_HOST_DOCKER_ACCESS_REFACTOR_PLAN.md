@@ -8,7 +8,7 @@
 | Owner e decisor    | Bill Kopp                                                                                                                                                   |
 | Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                 |
 | Fase               | Runtime OCI/operação F5.0 e integração MCP F6.0, sem depender da App Store                                                                                  |
-| Origem             | Discussão de Bill sobre as limitações Docker recorrentes e [issue 0034](../issues/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md) |
+| Origem             | Discussão de Bill sobre as limitações Docker recorrentes e [issue 0034](../issues/closed/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md) |
 | Registro técnico   | Este plano; registrar aqui implementação, comandos relevantes, artefatos, resultados e pendências                                                           |
 
 ## 1. Objetivo, autorização e precedência
@@ -49,10 +49,10 @@ sem transformar restrições históricas em bloqueios para esta arquitetura.
 | [ADR 0054](../decisions/0054-oci-mcp-executor.md) | Engine atrás de socket privado autenticado e operações enumeradas | Retirar essa exclusividade; preservar capacidades e evidências úteis |
 | `packages/positronic-mcp-docker/src/executor.ts` | Dispatcher permite maintenance-submit/scan/status/cancel/authorize/remove | Não expandir o dispatcher para toda operação Docker nova |
 | [0028](../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) | Pipeline de manutenção implantado, autonomia geral incompleta | Preservar scan/SBOM, snapshots, resultados recuperáveis e autorização gerenciada |
-| [0030](../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md) | Harness de runtime fora do pipeline | Rodar harness real pela via direta e associar evidência à imagem |
+| [0030](../issues/closed/0030-host-executor-cannot-verify-the-built-container-runtime.md) | Harness de runtime fora do pipeline | Rodar harness real pela via direta e associar evidência à imagem |
 | [0032](./POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) | Diagnóstico/policy implementados | Reusar evidência válida; manter erros acionáveis e proteção de secrets |
 | [0033](./POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md) | Nome, manifesto e referência local verificada entregues | Preservar distinção image ID/manifesto e interoperabilidade de bases |
-| [0034](../issues/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md) | Conformance e atualização do executor continuam manuais | Provar os dois fluxos, sem novo catálogo obrigatório de comandos |
+| [0034](../issues/closed/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md) | Conformance e atualização do executor continuam manuais | Provar os dois fluxos, sem novo catálogo obrigatório de comandos |
 | `execution.ts` / [ADR 0046](../decisions/0046-mcp-execution-ownership.md) | Recovery usa machine/boot/PID/start e `/proc` | Adaptar namespaces antes de migrar ownership para OCI |
 | [Migração local](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) | Stack Docker + executor host, HOME existente e nativo preservado | Descobrir deployment efetivo; não confundir Compose de referência com instalação |
 

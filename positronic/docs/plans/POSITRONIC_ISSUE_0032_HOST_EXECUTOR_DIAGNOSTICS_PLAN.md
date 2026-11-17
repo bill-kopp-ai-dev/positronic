@@ -5,7 +5,7 @@
 | Status | Concluído; pendência final de build Notes conciliada em 2026-11-09 com recibo e evidência F3 existentes |
 | Data | 2026-11-08 |
 | Owner e decisor | Bill Kopp |
-| Origem | [Issue 0032](../issues/0032-host-executor-failures-are-not-diagnosable-by-the-agent.md) |
+| Origem | [Issue 0032](../issues/closed/0032-host-executor-failures-are-not-diagnosable-by-the-agent.md) |
 | Base | [ADR 0054](../decisions/0054-oci-mcp-executor.md), [plano 0031](./closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md), [grants registrados](./closed/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md), [descoberta](./closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md) |
 
 ## Objetivo e limites

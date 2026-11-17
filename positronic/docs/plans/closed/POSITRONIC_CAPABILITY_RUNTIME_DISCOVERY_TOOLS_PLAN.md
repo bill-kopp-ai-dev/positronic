@@ -198,7 +198,7 @@ foi satisfeito com um único projeto. Bill é o decisor entre: (i) manter 0028
 encerrada e registrar esta limitação como item residual de grant por projeto;
 (ii) reabrir 0028 com o critério "manutenção de imagens disponível para cada
 produto Positronic gerenciado"; ou (iii) incorporar ao escopo da
-[issue 0030](../../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md),
+[issue 0030](../../issues/closed/0030-host-executor-cannot-verify-the-built-container-runtime.md),
 que segue aberta — as duas não devem ser confundidas: 0030 trata da fase de
 verificação de runtime do container, esta observação trata de cobertura de
 receita por projeto.
@@ -217,7 +217,7 @@ global `notes`; o executor confirmou a associação e um scan/SBOM somente leitu
 do pin ativo terminou com sucesso. O backup, hashes da policy e recibo estão no
 [registro ativo de grants](./POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md#execucao-p5-p6-2026-11-07).
 Isso resolve a pendência de cobertura do scan descrita aqui. Não satisfaz os
-critérios da [issue 0030](../../issues/0030-host-executor-cannot-verify-the-built-container-runtime.md):
+critérios da [issue 0030](../../issues/closed/0030-host-executor-cannot-verify-the-built-container-runtime.md):
 scan/SBOM não executa smoke do container, então a issue 0030 permanece aberta.
 
 ## 1. Problema e resultado pretendido

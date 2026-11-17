@@ -1,5 +1,7 @@
 # Issue 0033 — A imagem construída pelo executor não é consumível por outro build: sai sem tag e o recibo só expõe o digest de configuração
 
+> **Revisão de 2026-11-17:** issue encerrada no escopo e na implantação históricos registrados abaixo. Pela [ADR 0057](../../decisions/0057-native-agent-runtime.md), o alvo do agente é nativo; a integração nativa e a distribuição geral não foram qualificadas por este encerramento. MCPs continuam em Docker. Critérios e alternativas anteriores que conflitem com a resolução registrada são histórico.
+
 | Campo | Valor |
 | --- | --- |
 | Status | **Resolvida em 2026-11-09** — nome/manifesto verificados, localBases e remoção durável implementados; cadeia Notes offline qualificada pelo executor e smoke funcional no agente concluído |
@@ -7,13 +9,13 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-09, durante o ciclo de build sem egress do `percival-notes-mcp` |
 | Origem | Sessão `ses_e43c860fdffec81YCrFTQdhHVL`, projeto `percival-notes-mcp` (`AlonMeve_StUpcz46A8kbnoYYNk4hdkShmbnNq1comg`) |
-| Componentes | [packages/positronic-mcp-docker/src/maintenance.ts](../../../packages/positronic-mcp-docker/src/maintenance.ts) (comando de build e `imageId`), [packages/positronic-mcp-docker/src/diagnostics.ts](../../../packages/positronic-mcp-docker/src/diagnostics.ts) (classificação do stderr), [packages/positronic-mcp-docker/src/managed.ts](../../../packages/positronic-mcp-docker/src/managed.ts) (operações de servidor, sem rename nem tag) |
-| Relações | [0032](./0032-host-executor-failures-are-not-diagnosable-by-the-agent.md) — mesmo par agente↔host; o item de diagnóstico daquela issue foi parcialmente resolvido por `4ef530f64f`, que é o que tornou esta falha observável em vez de opaca; [0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) — o executor constrói mas não inspeciona o resultado; [0028](./closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — a capacidade de manutenção por receita; [0031](./closed/0031-agent-cannot-publish-to-remote-vcs.md) — mesma fronteira, agora numa operação de imagem |
+| Componentes | [packages/positronic-mcp-docker/src/maintenance.ts](../../../../packages/positronic-mcp-docker/src/maintenance.ts) (comando de build e `imageId`), [packages/positronic-mcp-docker/src/diagnostics.ts](../../../../packages/positronic-mcp-docker/src/diagnostics.ts) (classificação do stderr), [packages/positronic-mcp-docker/src/managed.ts](../../../../packages/positronic-mcp-docker/src/managed.ts) (operações de servidor, sem rename nem tag) |
+| Relações | [0032](./0032-host-executor-failures-are-not-diagnosable-by-the-agent.md) — mesmo par agente↔host; o item de diagnóstico daquela issue foi parcialmente resolvido por `4ef530f64f`, que é o que tornou esta falha observável em vez de opaca; [0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) — o executor constrói mas não inspeciona o resultado; [0028](./0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — a capacidade de manutenção por receita; [0031](./0031-agent-cannot-publish-to-remote-vcs.md) — mesma fronteira, agora numa operação de imagem |
 
 ## Resumo
 
 Implementação, qualificação e registro técnico concluídos em 2026-11-09:
-[referências consumíveis para imagens construídas pelo executor](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+[referências consumíveis para imagens construídas pelo executor](../../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
 P0–P6/C1–C7 comprovados. As seções seguintes preservam o diagnóstico de abertura.
 No Engine atual, iidfile/`.Id` podem retornar manifesto; `configDigest` e
 `manifestDigest` agora são observados separadamente.
@@ -221,7 +223,7 @@ hoje é enganador.
 
 ## Qualificação funcional posterior no agente positronic
 
-Depois da cadeia P6 documentada no [plano de correção](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md),
+Depois da cadeia P6 documentada no [plano de correção](../../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md),
 Bill informou uma nova execução do agente `positronic` usando a receita
 `canonical`. O agente reconstruiu runtime (`bbda217d…`, manifesto
 `acd98ac4…`), wheelhouse (`fd234fc2…`, `6b121102…`) e offline com

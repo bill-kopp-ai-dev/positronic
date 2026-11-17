@@ -1,5 +1,7 @@
 # Issue 0037 — Servidor volta a cair por OOM após correções e qualificação
 
+> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** O OOM foi observado na implantação Docker histórica; o mecanismo de crescimento continua desconhecido e pode envolver código compartilhado. Investigar e qualificar o processo nativo, seus limites e supervisão, sem presumir que a mudança de runtime resolva o OOM. O traceback do launcher Docker é evidência histórica; verificar o diagnóstico equivalente no launcher nativo.
+
 | Campo | Valor |
 | --- | --- |
 | Status | Aberta |
@@ -33,7 +35,7 @@ permanece aberta até concluir o Plano 2. [Relatório de 17/11](../reports/POSIT
 - [ ] Corrigir e testar a causa identificada com uma reprodução ou carga representativa e observação proporcional.
 - [ ] Demonstrar estabilidade de memória durante execução prolongada representativa, inclusive após as correções anteriores de reconexão, registrando carga, duração, limites e tendência; ausência de OOM em janela curta não encerra a investigação.
 - [ ] Definir e testar recuperação segura após saída inesperada, preservando ownership, sessões, inputs e efeitos incertos, sem replay automático de chamadas.
-- [ ] Fazer o launcher apresentar diagnóstico acionável quando o servidor estiver indisponível, sem traceback cru, e testar essa condição.
+- [ ] Fazer o launcher nativo apresentar diagnóstico acionável quando o servidor estiver indisponível, sem traceback cru, e testar essa condição; manter o defeito do launcher Docker como evidência histórica.
 - [ ] Qualificar a correção na instalação apropriada, incluindo saúde, MCP e TUI, seguindo o procedimento de deployment e reconciliação existente.
 
 Esta investigação foi somente de leitura; não houve restart, alteração da instalação ou repetição de trabalho pendente.

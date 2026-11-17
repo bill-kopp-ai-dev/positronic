@@ -1,5 +1,7 @@
 # Issue 0035 — Fluxos slash de projetos operam sem tools autoritativas do registry
 
+> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** Os handlers de Projects existem no checkout e foram verificados em fixture, mas o fluxo completo na instalação permanece pendente. A qualificação de destino deve cobrir a release nativa e sua autoridade local; os resultados históricos da instalação Docker não qualificam automaticamente essa integração.
+
 | Campo | Valor |
 | --- | --- |
 | Status | **Aberta — P3 verificada em fixture isolada; qualificação da instalação pendente** |
@@ -11,7 +13,7 @@
 
 ## Resumo
 
-Execução e evidências estão no [plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md). Os dois comandos agora são adaptados antes do modelo na instância que possui `Projects.Service`: listagem usa `restore() → list()` e abertura usa `restore() → info() → open(projectKey)`. `open` requer `ServerAuth.LocalOperator`; attach HTTP comum falha fechado. A integração foi verificada em fixture isolada com listener HTTP real, seleção, falhas e Journal separado. A issue permanece aberta somente até a qualificação da instalação operacional; nenhuma release ativa foi alterada.
+Execução e evidências estão no [plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md). Os dois comandos agora são adaptados antes do modelo na instância que possui `Projects.Service`: listagem usa `restore() → list()` e abertura usa `restore() → info() → open(projectKey)`. `open` requer `ServerAuth.LocalOperator`; attach HTTP comum falha fechado. A integração foi verificada em fixture isolada com listener HTTP real, seleção, falhas e Journal separado. A issue permanece aberta até a qualificação da instalação nativa, inclusive da autoridade local e dos fluxos na TUI; nenhuma release ativa foi alterada.
 
 Os fluxos de conversa `/project-open <name>` e `/projects-list` foram instruídos
 a usar as capabilities autoritativas de Projects, mas essas tools não estavam

@@ -326,5 +326,5 @@ qualquer operação reservada a P7.
 - [Privilégios administrativos do grupo Docker](https://docs.docker.com/engine/install/linux-postinstall/)
 - [Bind mounts são resolvidos no host do daemon](https://docs.docker.com/engine/storage/bind-mounts/)
 - [Rootless](https://docs.docker.com/engine/security/rootless/)
-- [Issue 0034](../issues/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md)
+- [Issue 0034](../issues/closed/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md)
 - [Migração anterior](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md)

@@ -1,8 +1,10 @@
 # Issue 0029 — `mcp server metadata --version` grava `false` no registry e inutiliza o gestor
 
+> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** A correção de escrita existe no checkout (`--server-version` e validação em `managed.ts`), mas o diagnóstico e a recuperação suportada de registry inválido permanecem pendentes. A release nativa e sua integração MCP ainda precisam de qualificação; a identidade da imagem citada abaixo é histórica e não estabelece o estado da instalação atual.
+
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — causa corrigida no código; o efeito no registry foi reparado à mão e a correção ainda não está na imagem implantada |
+| Status | **Aberta** — prevenção no checkout; diagnóstico e recuperação suportada pendentes; qualificação nativa pendente |
 | Severidade | **Alta** — um único comando inválido tira do ar a superfície de gestão dos seis MCPs; os containers continuam servindo, mas nenhum pin, allowlist ou configuração pode ser gerenciado |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-06, durante o ciclo de imagem do Weather |
@@ -107,9 +109,9 @@ Nenhuma outra mutação de estado foi feita por fora das interfaces do gestor.
 
 ## Limites conhecidos
 
-- A correção está no código do checkout; a imagem do agente implantada
-  (`sha256:48c15b46…`) ainda contém o defeito. Ela passa a valer quando a
-  próxima imagem do agente for construída e implantada.
+- A correção está no checkout; a imagem observada no incidente
+  (`sha256:48c15b46…`) continha o defeito. Não se infere a identidade
+  da instalação atual desse registro; a release nativa precisa ser qualificada.
 - `registry()` continua sem caminho de recuperação para um arquivo
   ilegível. Um reparo guiado pelo próprio gestor, com backup do arquivo
   anterior e mensagem que nomeie o campo inválido, permanece pendente.
@@ -122,5 +124,5 @@ Nenhuma outra mutação de estado foi feita por fora das interfaces do gestor.
       do schema, por CLI, TUI ou API.
 - [ ] Um registry com campo inválido falha com mensagem que nomeie o campo e
       o servidor, e existe um caminho suportado de recuperação.
-- [ ] A imagem do agente implantada contém a correção e a regressão está no
-      gate de CI.
+- [ ] A release nativa qualificada contém a correção e a regressão está no
+      gate de CI; identificar a instalação efetiva antes de qualquer verificação.

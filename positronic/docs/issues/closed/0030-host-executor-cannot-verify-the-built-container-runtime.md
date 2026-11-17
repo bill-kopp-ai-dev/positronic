@@ -1,8 +1,10 @@
 # Issue 0030 — O executor host não executa a verificação de runtime da imagem construída
 
+> **Revisão de 2026-11-17:** issue encerrada no escopo e na implantação históricos registrados abaixo. Pela [ADR 0057](../../decisions/0057-native-agent-runtime.md), o alvo do agente é nativo; a integração nativa e a distribuição geral não foram qualificadas por este encerramento. MCPs continuam em Docker. Critérios e alternativas anteriores que conflitem com a resolução registrada são histórico.
+
 > **Revisão de caminho — 2026-11-09:** Bill aceitou acesso administrativo direto
-> ao Docker do host pela [ADR 0055](../decisions/0055-trusted-host-docker-access.md).
-> O [novo plano](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) substitui
+> ao Docker do host pela [ADR 0055](../../decisions/0055-trusted-host-docker-access.md).
+> O [novo plano](../../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) substitui
 > a exigência abaixo de recipe/argv restrito como única solução. Harnesses
 > poderão rodar pelo shell com Docker CLI, vinculando evidência à imagem exata;
 > critérios de runtime, diagnóstico e qualificação permanecem. A issue continua
@@ -11,7 +13,7 @@
 
 > **P8 — 2026-11-11:** resolvida para o deployment local. Notes e Weather
 > foram exercitados por harness/smoke contra as identidades registradas na
-> [evidência P5](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p5--conformance-e-cadeia-de-imagens-2026-11-10-parcial),
+> [evidência P5](../../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p5--conformance-e-cadeia-de-imagens-2026-11-10-parcial),
 > e a imagem ativa final está vinculada a C12 na seção P7. O shell Docker direto
 > substitui a necessidade de adicionar uma fase de harness ao executor. A issue
 > não define requisito geral de F5.0/F6.0 nem altera o pipeline tipado de recibos.
@@ -21,7 +23,7 @@
 > disponível e o resultado não se aplica a ela. Pela ADR 0055, os critérios
 > históricos de fase/recipe obrigatória abaixo são substituídos por execução
 > direta com imagem exata, saída/exit e proveniência recuperáveis, gates
-> aplicáveis e promoção explícita. Ver [evidências e pendências P5](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p5--conformance-e-cadeia-de-imagens-2026-11-10-parcial).
+> aplicáveis e promoção explícita. Ver [evidências e pendências P5](../../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p5--conformance-e-cadeia-de-imagens-2026-11-10-parcial).
 > A issue permanece aberta para conciliação em P8.
 
 | Campo | Valor |
@@ -30,8 +32,8 @@
 | Severidade | **Média** — o ciclo de manutenção fecha com build, scan e SBOM, mas sem evidência de que a imagem construída funciona como container; o passo de smoke previsto no runbook continua manual |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-06, durante o levantamento de cobertura da candidata Weather 0.10.0 |
-| Componentes | [packages/positronic-mcp-docker/src/maintenance.ts](../../../packages/positronic-mcp-docker/src/maintenance.ts) (pipeline de fases), [packages/positronic-mcp-docker/src/executor.ts](../../../packages/positronic-mcp-docker/src/executor.ts) (operações do host), harness de verificação do projeto |
-| Relação | [0028](./closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — o critério "validação funcional" foi satisfeito pela conexão via gestor; falta a verificação de runtime do container. Campanha [Weather WX-RF §10.4](../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md) |
+| Componentes | [packages/positronic-mcp-docker/src/maintenance.ts](../../../../packages/positronic-mcp-docker/src/maintenance.ts) (pipeline de fases), [packages/positronic-mcp-docker/src/executor.ts](../../../../packages/positronic-mcp-docker/src/executor.ts) (operações do host), harness de verificação do projeto |
+| Relação | [0028](./0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — o critério "validação funcional" foi satisfeito pela conexão via gestor; falta a verificação de runtime do container. Campanha Weather WX-RF §10.4 (registro histórico em `percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md`, fora deste checkout) |
 
 ## Resumo
 

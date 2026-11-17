@@ -1,5 +1,7 @@
 # Issue 0038 — Navigator apresenta projeto como aberto enquanto a Home está sem destino
 
+> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** A divergência entre destino Home e estado do registry é independente do empacotamento; confirmar o comportamento da release nativa. A implementação e a qualificação ainda estão pendentes.
+
 | Campo | Valor |
 | --- | --- |
 | Status | **Aberta — investigação inicial** |

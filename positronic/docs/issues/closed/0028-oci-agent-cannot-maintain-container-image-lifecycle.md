@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Resolvida** — capacidade entregue, implantada no runtime OCI e exercitada de ponta a ponta com a candidata Weather 0.10.0; as pendências residuais de limpeza da imagem anterior e de verificação de runtime do container seguem registradas no plano WX-RF e na [issue 0030](../0030-host-executor-cannot-verify-the-built-container-runtime.md) |
+| Status | **Resolvida** — capacidade entregue, implantada no runtime OCI e exercitada de ponta a ponta com a candidata Weather 0.10.0; as pendências residuais de limpeza da imagem anterior e de verificação de runtime do container seguem registradas no plano WX-RF e na [issue 0030](0030-host-executor-cannot-verify-the-built-container-runtime.md) |
 | Severidade | **Alta** — bloqueia entregas de manutenção que exigem construir, validar e substituir imagens, embora os MCPs existentes continuem funcionando |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-05, por solicitação explícita de Bill |
@@ -144,7 +144,7 @@ no host. O desenho técnico da solução permanece em aberto.
   de imagem, start/stop/restart quando aplicáveis, rollback e limpeza seletiva
   autorizada. Distinguir o que já existe no gestor do que precisa ser acrescentado.
   A validação funcional existe pela conexão via gestor; a verificação de runtime
-  do container é fase ausente e foi registrada na [issue 0030](../0030-host-executor-cannot-verify-the-built-container-runtime.md).
+  do container é fase ausente e foi registrada na [issue 0030](0030-host-executor-cannot-verify-the-built-container-runtime.md).
 - [x] Integrar esse caminho às autorizações e policies efetivas, de modo que
   uma imagem construída e autorizada possa ser testada e promovida pelo
   gestor dono, sem edição manual de registry/policy/audit pelo agente.
@@ -254,7 +254,7 @@ O que esta issue não cobre, e permanece aberto: a decisão de limpeza da
 imagem anterior `sha256:68087203…`, que depende de lista nominal e
 autorização específica do runbook, e a fase de verificação de runtime do
 container na ponte de manutenção, registrada na
-[issue 0030](../0030-host-executor-cannot-verify-the-built-container-runtime.md).
+[issue 0030](0030-host-executor-cannot-verify-the-built-container-runtime.md).
 
 ## Confirmação do operador — 2026-11-06
 

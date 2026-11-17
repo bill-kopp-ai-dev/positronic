@@ -1,5 +1,7 @@
 # Issue 0032 — Falhas do executor host não são diagnosticáveis pelo agente: stderr descartado, erro VCS genérico e policy fora do alcance
 
+> **Revisão de 2026-11-17:** issue encerrada no escopo e na implantação históricos registrados abaixo. Pela [ADR 0057](../../decisions/0057-native-agent-runtime.md), o alvo do agente é nativo; a integração nativa e a distribuição geral não foram qualificadas por este encerramento. MCPs continuam em Docker. Critérios e alternativas anteriores que conflitem com a resolução registrada são histórico.
+
 | Campo | Valor |
 | --- | --- |
 | Status | **Resolvida** — implementação/implantação da 0032 e prova Notes concluídas; evidência final conciliada em 2026-11-09 |
@@ -7,13 +9,13 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-08, durante o encerramento das pendências de `docs/issues` do `percival-notes-mcp` |
 | Origem | Sessão `ses_e43c860fdffec81YCrFTQdhHVL`, projeto `percival-notes-mcp` (`AlonMeve_StUpcz46A8kbnoYYNk4hdkShmbnNq1comg`) |
-| Componentes | [packages/positronic-mcp-docker/src/maintenance.ts](../../../packages/positronic-mcp-docker/src/maintenance.ts) (fases de execução, derivação de receita), [packages/positronic-mcp-docker/src/vcs.ts](../../../packages/positronic-mcp-docker/src/vcs.ts) (publicação, validação de origem), implantação do executor (localização da policy) |
-| Relações | [0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) — mesmo padrão de fase ausente no executor; [0028](./closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — a capacidade de manutenção por receita; [0031](./closed/0031-agent-cannot-publish-to-remote-vcs.md) — mesma fronteira agente↔host, agora com causa não observável |
+| Componentes | [packages/positronic-mcp-docker/src/maintenance.ts](../../../../packages/positronic-mcp-docker/src/maintenance.ts) (fases de execução, derivação de receita), [packages/positronic-mcp-docker/src/vcs.ts](../../../../packages/positronic-mcp-docker/src/vcs.ts) (publicação, validação de origem), implantação do executor (localização da policy) |
+| Relações | [0030](./0030-host-executor-cannot-verify-the-built-container-runtime.md) — mesmo padrão de fase ausente no executor; [0028](./0028-oci-agent-cannot-maintain-container-image-lifecycle.md) — a capacidade de manutenção por receita; [0031](./0031-agent-cannot-publish-to-remote-vcs.md) — mesma fronteira agente↔host, agora com causa não observável |
 
 ## Resumo
 
-Encerramento e conciliação no [plano 0032](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md#conciliação-e-encerramento--2026-11-09),
-com registro técnico da execução atual no [plano 0033](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+Encerramento e conciliação no [plano 0032](../../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md#conciliação-e-encerramento--2026-11-09),
+com registro técnico da execução atual no [plano 0033](../../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
 O diagnóstico abaixo é histórico; a 0030 permanece independente.
 
 Três bloqueios surgiram no mesmo ciclo, todos com a mesma raiz: **o executor

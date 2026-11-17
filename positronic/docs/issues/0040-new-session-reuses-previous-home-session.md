@@ -1,5 +1,7 @@
 # Issue 0040 — `/new` retorna à sessão anterior ao enviar o primeiro prompt
 
+> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** A reutilização de identidade envolve estado da TUI e permanece relevante no alvo nativo. A análise estática abaixo não substitui reprodução em fixture nem validação da release nativa.
+
 | Campo | Valor |
 | --- | --- |
 | Status | **Aberta — defeito identificado no checkout; equivalência com a release capturada pendente** |
@@ -30,6 +32,6 @@ Esse caminho explica diretamente a sequência, mas é uma **causa provável**, n
 - [ ] Garantir identidade nova para cada intenção `/new`, inclusive após múltiplos ciclos, navegação por `/sessions`, seleção de projeto/global e mudança de destino; conferir histórico, placement e contexto de A e B sem alterar dados do operador.
 - [ ] Preservar retry seguro quando a criação ou a transição de projeto falhar ou tiver resultado incerto: não duplicar sessões, prompts ou transições, nem reutilizar ID de uma intenção anterior. Cobrir envios simultâneos e navegação enquanto operações estão pendentes.
 - [ ] Testar o fluxo real da TUI com serviços/fixtures apropriados e respostas controladas, sem chamadas pagas; verificar isolamento das mensagens e ausência de mutação de placement de A, além de erros recuperáveis.
-- [ ] Quando a correção for autorizada e instalada, correlacionar launcher, imagem e versão efetivos e verificar a sequência na TUI instalada com dados de teste isolados.
+- [ ] Quando a correção for autorizada e instalada, correlacionar launcher, release nativa e versão efetivos e verificar a sequência na TUI instalada com dados de teste isolados.
 
 Esta issue registra a investigação solicitada; nenhuma sessão operacional, configuração ou release foi alterada.
