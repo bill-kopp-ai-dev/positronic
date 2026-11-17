@@ -1,20 +1,22 @@
-# Estabilização conjunta — issues 0037 a 0040
+# Plano 1 — Estabilização funcional das issues 0037 a 0040
 
 | Campo | Valor |
 | --- | --- |
 | Data | 2026-11-17 |
-| Status | Planejamento concluído; observação operacional E5 iniciada em 17/11; implementação e demais etapas pendentes |
+| Status | Planejado. Implementação e qualificação funcional pendentes. |
 | Owner e único decisor | Bill Kopp |
-| Autorização desta tarefa | Análise e plano; ampliada por Bill em 17/11 para inspeção do agente/TUI, coleta externa e comparação com OOM, preservação das evidências e commit. Bill reiniciará o computador; medição controlada posterior será conduzida após retorno. Não inclui implementação, push, instalação ou replay |
+| Decisão de Bill em 17/11 | Separar e commitar os planos. Entregar e qualificar as correções funcionais antes de iniciar a execução do plano de memória. |
 | Checkout analisado | `b6946487a5fcb39e6b639d215a95099ef100b9e9`, com alterações documentais locais preexistentes preservadas |
-| Registro técnico deste ciclo | Este arquivo; planos anteriores conservam suas evidências históricas |
+| Plano seguinte | [Plano 2 — Diagnóstico e correção de memória da issue 0037](./POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) |
 
 ## 1. Objetivo, fontes e limites da análise
 
-Resolver conjuntamente indisponibilidade recorrente por memória, ambiguidade de
-projeto, leitura incompleta do histórico V2, títulos padrão e reutilização de
-sessão após `/new`. O trabalho deve recuperar confiança na identidade da
-conversa e no seu contexto, preservando histórico e efeitos já admitidos.
+Corrigir a reutilização de sessão após /new, a ambiguidade de projeto,
+a leitura incompleta do histórico V2 e os títulos padrão. Na issue 0037,
+entregar o diagnóstico do launcher e a recuperação segura quando o servidor
+fica indisponível. A origem do crescimento de memória, seu perfil e sua
+correção pertencem ao Plano 2. O aceite funcional pode avançar enquanto a
+investigação de memória permanece aberta.
 
 Fontes analisadas:
 
@@ -27,11 +29,10 @@ Fontes analisadas:
 - [Seleção por sessão](./POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md), especialmente P4/P7/P8 e a decisão posterior sobre Enter no registro de execução.
 - [ADR 0049](../decisions/0049-tui-project-indicator.md), com sua revisão por sessão; instruções da raiz e de `positronic/AGENTS.md`.
 
-A análise adicional foi estática, sobre código e testes locais. Não houve
-inspeção nova do Engine, banco operacional, imagens ou screenshots, reprodução
-interativa, perfil de memória ou chamada de provider. Evidências de kernel,
-SQLite e telas citadas abaixo são as registradas nas issues e nos planos.
-Equivalência com a release capturada permanece uma verificação explícita.
+O diagnóstico funcional abaixo vem da revisão estática e das evidências
+descritas nas issues. A observação operacional posterior de 17/11, com série,
+kernel, SQLite e capturas, está preservada no Plano 2. Equivalência dos fluxos
+funcionais com a release capturada permanece uma verificação explícita.
 
 ## 2. Diagnóstico conjunto
 
@@ -39,7 +40,6 @@ Equivalência com a release capturada permanece uma verificação explícita.
 
 | Problema | Causa sustentada pela evidência | Limite da conclusão |
 | --- | --- | --- |
-| 0037: servidor morto | O kernel registrou OOM de cgroup no limite de 5 GiB; o consumo dominante era RSS anônimo de `opencode` | Confirma o mecanismo imediato; não identifica qual alocação ou operação causou o crescimento |
 | 0037: indisponibilidade persistente | O container inspecionado tinha restart `no` e zero reinícios; o reconciliador permaneceu vivo | Origem da configuração efetiva e integração com supervisão host ainda precisam ser rastreadas |
 | 0037: traceback ao lançar | `positronic-docker-launch.py` consulta `/global/health` com `urlopen`, e seu entrypoint chama `main()` sem tratamento dessas falhas | Defeito confirmado no checkout; conferir cópia instalada e cadeia de delegação |
 | 0038: projeto aparentemente aberto sem destino | Registry global persistido e destino local da Home têm vidas diferentes; lista/detalhe enfatizam `summary.open` com `OPERATOR OPEN`, `operator open/opened` | Explica a apresentação; o valor persistido exato que produziu as telas não foi confirmado nesta tarefa |
@@ -80,15 +80,10 @@ caminhos legados. Receber eventos enquanto o Chat está aberto e reconstruir
 o Chat após reabertura são operações diferentes. O reaparecimento de mensagens
 no caso 0040 não demonstra que 0039 esteja resolvida.
 
-Uma ligação com memória é **hipótese**, não conclusão: reutilizar A pode
-prolongar seu histórico e aumentar carga; hidratação sem limites, serialização
-repetida, retenção de streams, fibers ou serviços por Location também podem
-contribuir. Não há correlação de sessão/request com os perfis de memória dos
-crashes. As correções de UI não encerram 0037 por inferência.
-
-O defeito comum demonstrável é de integração e ciclo de vida entre autoridades
-distintas. Não há evidência de uma única causa técnica para as quatro issues,
-nem de que Docker direto ou MCP sejam a causa interna do OOM.
+A recuperação da disponibilidade tem uma fronteira própria. O launcher pode
+diagnosticar um servidor indisponível e a supervisão pode preservar trabalho
+incerto independentemente da causa da queda. O Plano 2 usa a versão funcional
+qualificada como baseline para medir memória.
 
 ### 2.3. O que os planos anteriores provam e o que ficou descoberto
 
@@ -144,16 +139,15 @@ para seu escopo inteiro; não há segundo aprovador ou aceite por etapa. Instala
 e operações externas precisam estar incluídas nessa autorização. Trabalho
 independente no checkout continua se acesso ao host estiver indisponível.
 
-Ordem: E0 → E1 → E2/E3 → E4 → E5 → E6 → E7 → E8.
-A instrumentação E5 pode começar logo após E0, enquanto se corrigem as falhas
-de sessão; cargas combinadas devem usar E1–E4 corrigidas para não misturar causas.
-E6 pode avançar com E5, mas sua contenção não substitui o diagnóstico causal.
+Ordem: E0 → E1 → E2/E3 → E4 → E5 → E6 → E7.
+O diagnóstico do launcher e a recuperação (E5) podem avançar em paralelo às
+correções de sessão. A qualificação funcional encerra o Plano 1 e fornece a
+candidata de referência para o Plano 2.
 
 ### E0 — Fixar baseline, identidades e regressões
 
 - [ ] Registrar revisão da fonte, delta local, versões dos scripts, catálogo e
-  disponibilidade dos commits das releases. Preservar alterações preexistentes,
-  inclusive o plano de seleção, as issues não rastreadas e `.positronic/state.sqlite`.
+  disponibilidade dos commits das releases. Preservar os dados locais do operador.
 - [ ] Com acesso de leitura necessário, correlacionar launcher → script instalado
   → unit/drop-ins → Compose efetivo com profiles → Engine ID → CID/image ID →
   versão servida/build record. Se parado, registrar última versão como histórica.
@@ -280,53 +274,7 @@ reabertura, erro e reconexão, inclusive com duas TUIs e sessões diferentes.
 **Saída:** novas sessões V2 elegíveis recebem título útil, rename prevalece e
 abertura de sessões antigas não produz chamadas pagas nem alteração silenciosa.
 
-### E5 — Identificar e corrigir a causa interna de memória (0037)
-
-- [ ] Instrumentar coleta externa ao processo observado, sobrevivente à sua morte:
-  a cada 10 s, UTC, Engine/CID/image/PID, cgroup `memory.current/stat/events`,
-  limites/swap, RSS/PSS quando disponível, CPU, PIDs/FDs e eventos de lifecycle.
-- [ ] Acrescentar métricas internas disponíveis na versão Bun da imagem: heap
-  usado/reservado, memória externa/ArrayBuffers, contadores de sessões/drains,
-  streams/assinantes, filas/fibers, serviços por Location, MCP tentativas/eventos,
-  processos Docker filhos e bytes de audit. Registrar custo e disponibilidade
-  de cada medida; RSS menos heap não identifica automaticamente memória nativa.
-- [ ] Usar rotação e retenção limitadas. Perfis/snapshots podem conter conteúdo
-  sensível: armazenar com acesso restrito fora do repo; anexar aqui apenas resumo
-  de classes/retentores e identidades. Não produzir dump grande perto do limite
-  em produção; capturar antecipadamente em fixture com margem de memória.
-- [ ] Separar experimentos no mesmo Engine/runtime/limite: idle e attach/reopen;
-  muitas sessões novas; uma sessão longa com outputs grandes; muitas Locations
-  e transições; ferramentas locais/subtarefas; MCP saudável; falha MCP persistente
-  isolada; cliente SSE lento/desconectado; histórico/paginação. Fixar volume,
-  duração, concorrência e payload sintético para comparação antes/depois.
-- [ ] Correlacionar crescimento com operações e IDs. Inspecionar, guiado pelas
-  medições, retenção de history/context epochs, serialização/projeção por delta,
-  filas/SSE, listeners/fibers, lifecycle de `LocationServiceMap`/`InstanceState`,
-  caches, buffers/subprocessos e binding nativo/runtime. Quantificar quantidade
-  de objetos/recursos versus bytes; não começar alterando tudo ao mesmo tempo.
-- [ ] Rastrear os processos Docker pequenos do incidente: pai, finalidade e
-  término. Separar sua memória do processo principal; presença não prova causa.
-- [ ] Produzir reprodução causal: a operação gera crescimento repetível; perfil
-  identifica retenção/alocação; correção direcionada altera essa tendência sob
-  carga equivalente. Se apontar para Bun/dependência, fixar versão e reprodução
-  mínima antes de propor troca de pin ou dependência.
-- [ ] Executar ensaio representativo mínimo de **12 h**, superior às ~2h41 da
-  ocorrência de 17/11, após aquecimento e sob limite de 5 GiB. Amostrar baseline
-  sem patch quando viável em fixture e candidata com mesma carga. Publicar série,
-  picos, ciclos de GC observáveis e inclinação por janela após aquecimento.
-  Acrescentar idle/cooldown para distinguir cache limitado de retenção crescente.
-- [ ] Interromper carga sintética em fixture se atingir 90% do limite, preservando
-  métricas; isso conta como falha do ensaio, não estabilidade. Não aumentar limite,
-  adicionar swap ou usar restart periódico como prova de correção. Critério:
-  recursos estabilizam/retornam a faixa comparável entre ciclos equivalentes,
-  sem crescimento sustentado inexplicado nem OOM sob a carga registrada.
-
-**Saída:** causa e patch demonstrados, regressão focada e ensaio prolongado
-registrado. Se o mecanismo continuar desconhecido, manter 0037 aberta mesmo que
-launcher e recuperação estejam corrigidos. Doze horas sem OOM, isoladamente,
-não demonstram causa nem ausência universal de vazamento.
-
-### E6 — Diagnóstico do launcher e recuperação segura (0037)
+### E5 — Diagnóstico do launcher e recuperação segura (0037)
 
 - [ ] Tratar conexão recusada, timeout, HTTP auth, TLS, configuração e divergência
   de identidade no launcher correto. Exibir erro curto, exit code não zero e
@@ -340,23 +288,23 @@ não demonstram causa nem ausência universal de vazamento.
 - [ ] Definir um único caminho host-owned de supervisão integrado ao lifecycle
   existente. Recuperação deve validar Engine, release e owner, reconciliar MCPs
   pelo gestor e respeitar barreira/controller, stop deliberado e manutenção.
-  Limitar repetição de falhas para evitar ciclos de OOM/restart; registrar falha
+  Limitar repetição de falhas para evitar ciclos de restart e registrar falha
   terminal acionável. Docker healthcheck sozinho não reinicia processo morto.
 - [ ] Não ligar simplesmente `unless-stopped` sem provar compatibilidade com
   locks/leases e reaquisição MCP. Se restart direto for seguro, demonstrá-lo;
   se exigir reconciliação, usar o caminho existente e corrigir seu delta, sem
   criar outro controller. Atualizar contrato/ADR operacional se necessário.
-- [ ] Injetar SIGKILL e OOM de cgroup somente em fixture com Engine/CID/owner
-  exclusivos; comparar com indisponibilidade HTTP, stop explícito e Engine
+- [ ] Simular saída inesperada com SIGKILL em fixture com Engine/CID/owner
+  exclusivos. Comparar com indisponibilidade HTTP, stop explícito e Engine
   inacessível. Verificar ownership, cleanup, backoff e TUI reconectada.
 - [ ] Demonstrar que recovery não retoma provider/tools nem promove pendências
   históricas por conta própria. Contar chamadas de provider e efeitos no servidor
   falso antes/depois; estados incertos permanecem visíveis para reconciliação.
 
 **Saída:** launcher útil com servidor morto e recuperação previsível, limitada
-e sem replay. Contenção é resultado separado da correção causal E5.
+e sem replay. O Plano 2 qualifica a correção do consumo de memória.
 
-### E7 — Consolidar regressões e preparar candidata
+### E6 — Consolidar regressões e preparar candidata
 
 - [ ] Executar matriz §5 nos serviços e composição reais. Reusar suites válidas
   de criptografia, grants e MCP sem alterações; adicionar prova do delta, não
@@ -383,7 +331,7 @@ e sem replay. Contenção é resultado separado da correção causal E5.
 **Saída:** candidata identificada, resultados por cenário e procedimento concreto
 de instalação/recovery. Falta de acesso host bloqueia só a qualificação dependente.
 
-### E8 — Qualificar instalação autorizada e encerrar por issue
+### E7 — Qualificar instalação autorizada e encerrar por issue
 
 - [ ] Antes do corte autorizado, reidentificar deployment e Engine; conferir
   execução legada e V2, drains, inbox, jobs, leases, requests/controller/barreiras.
@@ -404,12 +352,12 @@ de instalação/recovery. Falta de acesso host bloqueia só a qualificação dep
   troca de projeto, `/sessions`, reabertura de V2 anterior e paginação. Não enviar
   prompts nas conversas do operador para diagnosticar; novas chamadas usam fixture
   local ou sessão de teste identificada e payload sem efeitos.
-- [ ] Observar recursos/logs com a instrumentação qualificada. Reusar E5 quando
-  imagem e ambiente forem equivalentes; complementar apenas diferenças materiais.
-  Não provocar OOM no deployment operacional para aceite.
-- [ ] Encerrar cada issue somente com seus critérios satisfeitos; atualizar seu
-  status e links para este registro. Planos anteriores recebem referência e
-  retificação pontual de status atual, preservando os resultados históricos Q1–Q6.
+- [ ] Observar saúde, recursos e logs por um período compatível com os fluxos
+  funcionais. Registrar imagem, configuração, testes e eventuais desvios para
+  estabelecer a referência do Plano 2.
+- [ ] Encerrar 0038–0040 quando seus critérios forem satisfeitos. Registrar a
+  entrega de launcher e recuperação na 0037 e manter a issue aberta para o
+  Plano 2. Preservar os resultados históricos Q1–Q6.
 
 **Saída:** correções comprovadas na instalação apropriada. Checkout corrigido,
 imagem construída e runtime implantado são três resultados distintos.
@@ -428,10 +376,9 @@ imagem construída e runtime implantado são três resultados distintos.
 | Título inicial, rename concorrente, retry/replay, filho/interna/sem texto | Título útil quando elegível; manual preservado; nenhum provider extra implícito | E4 / 0039 |
 | Home sem destino com seleção global anterior; apenas inspecionar e sair | Estados distinguíveis; nenhuma mutação causada pela inspeção | E3 / 0038 |
 | Enter em Home/Chat, falha de abertura global, segunda sessão/TUI | Destino/placement confirmado, resultado parcial explícito, outras sessões intactas | E3 / 0038 |
-| Servidor morto, auth/TLS inválidos, Engine errado, stop deliberado | Erro acionável/exit code, sem traceback, fallback ou restart oculto | E6 / 0037 |
-| Crash/OOM controlados em fixture com input/tool/provider incertos | Recovery limitado, owner/Engine corretos, zero replay automático | E6 / 0037 |
-| Carga isolada e combinada ≥12 h após aquecimento | Séries cgroup/RSS/heap, recursos/IDs, perfil causal, tendência antes/depois e limites | E5 / 0037 |
-| TUI recém-iniciada após instalação | Identidade de release e frames atuais do fluxo; transcript antigo não basta | E8 / todas |
+| Servidor morto, auth/TLS inválidos, Engine errado, stop deliberado | Erro acionável/exit code, sem traceback, fallback ou restart oculto | E5 / 0037 |
+| Saída inesperada em fixture com input/tool/provider incertos | Recovery limitado, owner/Engine corretos, zero replay automático | E5 / 0037 |
+| TUI recém-iniciada após instalação | Identidade de release e frames atuais do fluxo; transcript antigo não basta | E7 / escopo funcional |
 
 Provider de teste deve atravessar o runner real e capturar requests. Não
 substituir a implementação de submit por um espelho nem semear somente tabelas
@@ -453,235 +400,10 @@ duplicados ou novos gates de aprovação.
   títulos úteis com rename respeitado; reabertura instalada comprovada.
 - **0038:** destino, seleção da conversa e estado persistido inequívocos;
   Enter global preservado; reabertura e outras sessões independentes.
-- **0037:** causa interna identificada e corrigida com evidência causal e carga
-  prolongada; recuperação segura e launcher acionável; instalação qualificada.
-  Corrigir apenas mensagem ou restart permite registrar entrega parcial, não fechar OOM.
+- **0037 (entrega funcional):** launcher acionável e recuperação segura
+  qualificados. O Plano 2 define os critérios para resolver a causa e fechar a issue.
 
-**Registro desta elaboração — 2026-11-17:** leitura conjunta das quatro issues,
-dos três planos e dos caminhos de implementação/teste indicados. Nenhum teste de
-runtime foi executado e nenhuma correção foi implementada. A verificação desta
-entrega é documental: referências locais e whitespace. O plano não declara
-regressões reproduzidas nem estabilidade operacional já alcançada.
-
-## 7. Observação operacional de 0037 — 2026-11-17
-
-### 7.1. Escopo e identidade
-
-Bill solicitou analisar o agente e a TUI enquanto executa uma task e comparar
-com eventual encerramento por memória. Inspeção no host com Docker explícito
-`unix:///var/run/docker.sock`, `/proc`, cgroup v2, journal do kernel, GETs
-autenticados e SQLite `mode=ro`/`query_only`. Sem restart, alteração de limites,
-configuração, sessão, aquisição MCP, chamada de ferramenta/provider ou envio de
-input. A coleta grava somente artefatos próprios fora do container e este registro.
-
-- Janela inicial: **18:15–18:23 UTC / 15:15–15:23 America/Sao_Paulo**.
-- Engine confirmado: `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, host `omarchy-main`.
-- Launcher instalado: `/home/bill/.local/bin/positronic`, delegando para
-  `docker-candidate/real-93f40474252a/positronic-docker-launch.py`.
-- Servidor: `a1f23e33d6b7eb9cd056cac7b107d091cea9a8d93faa09584edc2d53f4c4ae24`,
-  `positronic-agent-server-1`; mesma identidade de container da issue, agora
-  iniciado em **16:52:26.836335069 UTC**. PID init host `3074`, `opencode` `3159`.
-  O `FinishedAt=12:49:37` retido em inspect pertence à execução anterior;
-  o estado desta execução é `running`, `OOMKilled=false`.
-- Imagem servidor/TUI/reconciliador:
-  `sha256:50e78aa50b3591f826ff67d2d35a7270cf95f495f0a64efb96d396dd8ba6d09f`.
-  Labels da imagem e metadata instalada indicam commit
-  `bd0fc500bba673b81e7a6c3ae2f9fec691523078`, tree
-  `25be27d2fa832592c9d5301a572360a74e8af344774cdf02f81842034046e8dc`;
-  `/global/health` confirmou `0.1.0-dev.bd0fc500bba6`, healthy, em ~18 ms.
-  Isto correlaciona os artefatos observados; não foi repetido o build/proveniência.
-- TUI: `b45faa9663d3aa9c44db93e6b9c1f029efa696b7f4684520ffcacc1820aaaa34`,
-  `positronic-tui-run-726faa480bca`, iniciada **17:19:24 UTC**, init host `104873`,
-  `opencode` `104922`. Inspeção do processo/conexões, sem captura ou interação
-  com a tela; não comprova fidelidade de renderização do Chat.
-- Reconciliador: `7af68148474893c63c80e62674fa9bfeac7196cc734fd2922f953c5be22b974b`.
-  Unit `positronic-docker.service` `active/exited`, consistente com oneshot;
-  isto não substitui o estado dos containers.
-- Servidor e TUI: limite **5 GiB**, memória+swap **5 GiB**;
-  `memory.swap.max=0`. Servidor continua com restart **`no`**. A configuração
-  de recuperação identificada na issue ainda está presente nesta observação.
-
-### 7.2. Memória e atividade observadas
-
-| Medida | Observação | Interpretação limitada |
-| --- | --- | --- |
-| Docker stats inicial, ~18:15 | Servidor 4,689 GiB/5 GiB, CPU 166,75%; TUI 512,6 MiB; reconciliador 17,91 MiB | Stats desconta cache inativo; não equivale a `memory.current` bruto |
-| Cgroup servidor, 18:19:21 | 5.368.561.664 bytes, praticamente 5 GiB; anônima 3.851,92 MiB, arquivo 328,32 MiB, kernel 938,66 MiB | Pressão real do limite já durante a execução, sem novo OOM confirmado |
-| Slab servidor na mesma amostra | 897,72 MiB reclaimable e 25,90 MiB unreclaimable | Parte relevante é contabilização de kernel/cache recuperável; não chamar todo esse consumo de heap ou vazamento |
-| Processo `opencode` servidor | RSS 3.901.968 KiB na primeira amostra; HWM previamente observado 4.166.088 KiB | Processo principal domina o RSS dos processos; RSS anônimo não distingue objetos JS de alocações nativas |
-| Mapas privados sujos, ~18:22 | ~2.924.548 KiB sem nome; `WKFastMalloc` 847.128 KiB; `JSGigacage` 58.284 KiB; outros menores | Nomes do allocator/runtime orientam próximo perfil, mas não identificam retentores nem causa |
-| Eventos cgroup 18:19:21 → 18:23:01 | `max` 7.663.881 → 8.294.627; `oom=0`, `oom_kill=0` | Muitos encontros com o limite/reclaim; contador `max` não é número de crashes nem bytes |
-| PSI servidor na primeira amostra | `some avg10=1.07`, `full avg10=0.92`, ambos não zero | Há stalls por memória; não apenas grande reserva virtual |
-| Última amostra desta janela, 18:23:01 | Servidor 5.099,8 MiB; TUI 738,7 MiB; reconciliador 58,5 MiB, valores brutos de cgroup | Valores oscilam; janela curta e carga variável não provam tendência de vazamento |
-| FDs primeira amostra detalhada | Servidor 114 (44 sockets); TUI 32 (5 sockets) | Linha de base para verificar retenção posterior, sem evidência aqui de milhares de FDs |
-| Memória host inicial | ~9,5 GiB disponíveis e ~38 GiB de swap livre | Disponibilidade global não remove limite do cgroup nem habilita seu swap |
-
-O GET `/session/status` no projeto confirmou **busy** para
-`ses_e15793fffffeSxFTREhqwhr3Ot`, em `/home/bill/Projects/percival-osm`.
-O processo tinha `pytest` e um filho Python no instante inicial; posteriormente
-restavam init, `opencode` e 12 clientes Docker. Seis desses clientes datavam do
-start global e seis do contexto posterior do projeto. Há dois conjuntos de MCPs
-no inventário do Engine, situação compatível com Locations global/projeto;
-não estabelece duplicação indevida e não autoriza cleanup. O GET de installed
-retornou os seis MCPs globais ativados como `ready` em ~755 ms. Não houve
-handshake/tool call novo para repetir conformance.
-
-SQLite efetivo correlacionado com `XDG_DATA_HOME` do processo e bind do HOME:
-`/home/bill/.positronic/runtime/data/opencode/opencode-positronic-oci.db`,
-2.969.300.992 bytes no instante consultado. Consultas indexadas da sessão busy
-encontraram **106 mensagens legadas** (101 assistentes, cinco usuários),
-**zero `session_input` e zero `session_message`**, 126 partes de ferramenta
-somando 983.310 caracteres e eventos legados somando ~17,5 milhões de caracteres.
-Não foram lidos prompts/outputs para este registro. `length(TEXT)` mede
-caracteres, não memória ocupada nem necessariamente bytes UTF-8.
-
-Logo, **a task observada usa persistência/eventos V1**. A hipótese de que apenas
-o runner/histórico V2 cause este consumo não é suficiente. Isso não elimina
-retenções em serviços compartilhados, trabalho de outras sessões ou código
-comum aos dois fluxos. O tamanho do banco em disco também não demonstra sua
-retenção integral em RAM. As partes duráveis desta sessão, isoladamente, não
-explicam os vários GiB anônimos; cópias, caches, fibers/streams, buffers e
-allocators exigem perfil próprio.
-
-Nenhum OOM novo apareceu no journal do kernel desde 16:52:26 até esta coleta;
-os contadores cgroup também estavam zerados para OOM nesta execução. Os GETs
-continuam saudáveis apesar do limite pressionado. Não foi anexado debugger,
-forçado GC, enviado sinal ou produzido heap dump perto do limite. Não há nesta
-linha de base medição do heap JS vivo nem atribuição causal das alocações.
-
-### 7.3. Coleta preservada e comparação após a queda
-
-Coletor externo ao container iniciado no host, usuário operador, PID **593140**
-após ajuste exclusivo do próprio coletor para tolerar remoção automática da TUI.
-Diretório privado, modo 0700:
-`/tmp/positronic-0037-observation-20261117T181920Z`.
-Script: `/tmp/positronic-0037-observe.py`. A identidade inicial permanece
-registrada; o ajuste não alterou processos/configuração do agente.
-
-- Amostras a cada **10 s**, por até **12 h** da inicialização do coletor atual
-  (~06:21 UTC de 18/11), sem depender de manter esta conversa aberta.
-- `identity.json`: Engine, endpoint, CID, image, versão, início, limites/restart.
-- `samples.jsonl`: métricas cgroup, PSI, CPU, processos com PID/start ticks,
-  RSS/anônima/threads e memória host; FDs e `smaps_rollup` a cada minuto.
-  Até quatro segmentos de ~16 MiB (rotação), além de metadados pequenos.
-- `session-status-baseline.json`, `kernel-baseline.json` e resumo quantitativo
-  limitado do tail de log; nenhum conteúdo de conversa/credencial anexado.
-- Na saída observada ou troca da identidade/início do servidor, salva
-  `terminal.json`, tenta capturar linhas OOM do kernel nos últimos dez minutos
-  e termina. Fechar/remover a TUI não encerra a observação do servidor.
-- `collector.pid`, `collector.log`, `errors.jsonl` se houver erro, e
-  `finished.json` ao terminar normalmente. Para encerrar apenas a coleta:
-  criar `STOP` dentro desse diretório. A evidência está no host, mas `/tmp`
-  não oferece garantia de retenção após reboot/limpeza; não depende do HOME
-  do agente nem sobrevive necessariamente a reinicialização do host.
-
-Após aviso de nova queda: ler estes arquivos e reidentificar Engine/CID/start;
-comparar memória anônima e arquivo/slab, PSI, CPU, processos, FDs e eventos
-antes da saída; confirmar `OOMKilled`, exit code e kernel. Correlacionar o
-último estado durável da mesma sessão sem replay de input/tool. Se houver
-restart manual antes da análise, preservar os horários de cada execução e não
-misturar contadores. Se o kernel matar apenas subprocesso e o servidor
-permanecer vivo, a coleta continua e `memory.events` registra o evento.
-
-**Resultado parcial:** pressão no limite reproduzida sob uso real e baseline
-preservada. Causa interna, correção, estabilidade prolongada e recovery seguem
-pendentes; 0037 permanece aberta.
-
-### 7.4. Após conclusão da task — 17/11, 18:32 UTC
-
-Bill informou que a task terminou e o agente está sem tarefa. Comparação das
-amostras de 18:19:21 e 18:32:11 UTC, com o mesmo CID e mesmo start do servidor:
-
-| Medida | Durante a task | Após conclusão informada |
-| --- | ---: | ---: |
-| Cgroup servidor | 5.119,9 MiB | 5.120,0 MiB |
-| Anônima do cgroup servidor | 3.851,9 MiB | 4.214,4 MiB |
-| Arquivo do cgroup servidor | 328,3 MiB | 151,5 MiB |
-| Slab recuperável | 897,7 MiB | 710,1 MiB |
-| RSS do processo principal | 3.901.968 KiB | 4.273.920 KiB |
-| Cgroup TUI | 626,1 MiB | 612,6 MiB |
-| Cgroup reconciliador | 58,2 MiB | 58,3 MiB |
-
-O crescimento anônimo de 362,5 MiB ocorreu ao longo de toda a janela,
-que inclui execução da task; sem horário exato da conclusão e sem janela de
-repouso estabelecida não é possível afirmar crescimento em idle. A redução
-de arquivo/slab acompanhou maior memória anônima sob o mesmo limite. O contador
-`memory.events max` passou de 7.663.881 para 10.015.569, enquanto `oom` e
-`oom_kill` permaneceram zero. PSI `full avg60=1.46` na amostra final indica
-pressão recente. O servidor permanecia running, `OOMKilled=false`; Docker
-stats marcou 4,893 GiB e 21,19% CPU em sua própria janela de amostragem.
-O coletor segue ativo; sua série permitirá avaliar cooldown sem inferir causa
-ou estabilidade a partir desta comparação curta.
-
-### 7.5. Compactação da sessão — 17/11, 18:35–18:36 UTC
-
-Bill executou `/compact` e informou conclusão. A parte de compactação da sessão
-`ses_e15793fffffeSxFTREhqwhr3Ot` foi criada às 18:35:49,565 UTC e atualizada
-às 18:36:10,683 UTC; `time_compacting` estava vazio na consulta posterior.
-Durante a operação, o servidor permaneceu próximo de 5.120 MiB de cgroup.
-Na amostra de 18:35:41, a memória anônima era 4.362,3 MiB; subiu até
-4.436,9 MiB às 18:36:31 e caiu para 4.084,5 MiB às 18:36:41. Na última
-amostra, arquivo era 435,3 MiB e slab recuperável 555,9 MiB; o cgroup ainda
-marcava 5.119,8 MiB. A TUI oscilou entre ~618 e 654 MiB nessa janela.
-
-O servidor permaneceu em execução e os contadores `oom`/`oom_kill` zerados.
-A queda da memória anônima foi acompanhada por aumento de arquivo/slab: não
-é evidência de redução duradoura da memória total nem prova de causalidade
-ou de GC. A coleta continua para observar o repouso e eventual queda.
-
-### 7.6. Novo OOM durante task — 17/11, 18:43 UTC
-
-Bill iniciou outra task e informou a queda. No mesmo Engine, imagem e execução
-identificados em 7.1, o kernel registrou `CONSTRAINT_MEMCG` às **18:43:49 UTC**
-e matou `opencode` PID 3159 com **4.666.508 KiB de RSS anônimo** e 43.664 KiB
-de RSS de arquivo. Docker registrou término às 18:43:50.386 UTC,
-`OOMKilled=true`, exit 137 e zero restarts. Reconciliador e TUI continuavam
-em execução na última inspeção; o servidor não foi reiniciado.
-
-Na série, às 18:43:31 o cgroup tinha 4.316,6 MiB anônimos; às 18:43:41 tinha
-4.701,5 MiB anônimos, 12,1 MiB de arquivo e 355,9 MiB de slab recuperável,
-com 5 GiB de uso total e `full` PSI avg10 15,75%. O salto inclui todos os
-processos do cgroup e não identifica a origem da alocação. O kernel registrou
-`docker-buildx` como processo que acionou o OOM ao tentar alocar; escolheu
-`opencode` como vítima. Vários processos Docker/Compose/Buildx transitórios
-aparecem nas amostras, além de 12 clientes Docker de longa duração. Não há
-prova de que Buildx tenha causado o acúmulo anterior, nem de sua ligação com
-a task; rastrear origem e frequência desses processos em investigação futura.
-
-Consulta SQLite somente leitura mostrou atividade recente da mesma sessão
-legada `ses_e15793fffffeSxFTREhqwhr3Ot`: último `step-finish` às
-18:43:30,376 UTC e último `read` registrado como concluído às 18:43:30,201 UTC.
-Isso não prova que não houvesse provider ou outro efeito em andamento quando
-o processo morreu; reconciliar antes de qualquer continuação, sem replay.
-
-Coletor finalizou às 18:43:51 UTC, preservando amostras, identidade, terminal e
-linhas do kernel em `/tmp/positronic-0037-observation-20261117T181920Z`.
-Esta ocorrência estabelece a sequência de pressão e o gatilho imediato, mas
-não identifica o retentor da memória anônima nem prova a causa interna da
-issue 0037. Não reiniciar ou repetir a task como parte desta análise.
-
-**Preservação antes do reboot:** cópia privada dos artefatos e do script em
-`/home/bill/.local/state/positronic-diagnostics/0037-20261117T181920Z`.
-SHA-256 de `samples.jsonl`:
-`480fe55077cc199f811f02e36c7bceb723a3c23f68f4c6be5c8798aa0adac94e`;
-`kernel-oom.txt`:
-`eb8a078f3f2bef35aa49b08350aae69fc4d6d27dee1a598d7b70e01456bd02c6`;
-`observer.py`:
-`2f46cfe79883d4be3f757b593fa2761cc040bbfe7d30d6b3fea0dfeb292c55ab`.
-Os arquivos contêm metadados operacionais e permanecem privados, fora do Git.
-
-### 7.7. Próxima observação controlada após reboot
-
-Bill reiniciará o computador e pretende repetir o teste com medições desde o
-início. Ao retornar, confirmar boot ID, Engine/endpoint, imagem e nova execução,
-limite, saúde, processos e estado das sessões antes de iniciar trabalho. Validar
-se serviços iniciaram automaticamente e preservar efeitos incertos do crash.
-Iniciar coleta externa privada imediatamente após a identificação, com horário
-UTC, cgroup/RSS/PSI, processos e eventos; registrar explicitamente eventual
-intervalo entre start do servidor e primeira amostra. Observar baseline idle e
-marcar horários de abertura da TUI, início e fim de cada task e compactação.
-Comparar somente períodos/cargas conhecidos; não repetir operações incertas
-automaticamente nem assumir que o último prompt terminou. Perfis de heap devem
-ser avaliados com margem e em fixture, pois a série atual não identifica objetos.
-Preservar evidência de eventual OOM e manter a investigação aberta até demonstrar
-a operação, a retenção e o efeito da correção sob condições comparáveis.
+**Registro de 17/11/2026.** Bill decidiu separar a entrega funcional do
+  diagnóstico e correção de memória. Este desmembramento é documental. A
+  implementação funcional, a qualificação da instalação e a correção de
+  memória permanecem pendentes.

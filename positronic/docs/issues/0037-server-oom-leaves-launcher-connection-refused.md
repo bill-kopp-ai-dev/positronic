@@ -8,6 +8,7 @@
 | Aberta em | 2026-11-17 |
 | Componentes | Servidor Docker, consumo de memória, lifecycle e launcher |
 | Relação | [Plano de recuperação MCP/OOM](../plans/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md); [plano Docker first](../plans/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md) |
+| Execução | [Plano 1 — Launcher e recuperação segura](../plans/POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md); [Plano 2 — Diagnóstico e correção de memória](../plans/POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) |
 
 ## Ocorrência e diagnóstico
 
@@ -19,7 +20,12 @@ O launcher instalado aponta para `docker-candidate/real-93f40474252a`. No Engine
 
 O journal do kernel identifica a causa imediata da queda: às 09:49:35 locais, o cgroup do CID acima atingiu exatamente seu limite de 5.242.880 KiB, sem swap disponível para o cgroup. O kernel acionou `CONSTRAINT_MEMCG` e matou `opencode`, PID 3150, com 4.976.924 KiB de RSS anônimo e 42.596 KiB de RSS de arquivo. A falha ocorreu após cerca de 2h41 de execução desde o start das 07:08 locais. O registro mostra também muitos processos `docker` pequenos no mesmo cgroup; sua presença, por si só, não identifica a origem do crescimento do processo principal. O container terminou dois segundos depois. Não se trata apenas de falha do launcher: ele encontra o servidor já morto.
 
-Ainda não há série temporal de memória nem evidência da operação ou mecanismo dentro de `opencode` que levou ao consumo; não é possível afirmar vazamento ou atribuir o evento ao MCP. Os logs do container na janela imediatamente anterior não trazem atividade útil para essa correlação. O incidente anterior também matou `opencode` no limite de 5 GiB, antes da correção do ciclo de reconexão; aquela correção não demonstrou a causa da memória. A recorrência nesta release posterior exige investigar outras causas e eventual persistência do problema, sem presumir que todos os episódios tenham causa idêntica. O incidente anterior e sua investigação causal continuam abertos no plano de recuperação; Q1–Q6 não encerraram essa investigação.
+O incidente das 12:49 UTC não tinha série temporal. A coleta posterior de 17/11
+registrou outros dois OOMs, incluindo um cerca de dez minutos após a saída da
+TUI. Os dados mostram crescimento de memória anônima no processo principal. O
+retentor e a operação que causou o acúmulo ainda precisam ser demonstrados.
+O Plano 1 cobre o diagnóstico do launcher e a recuperação segura. A issue
+permanece aberta até concluir o Plano 2. [Relatório de 17/11](../reports/POSITRONIC_ISSUE_0037_MEMORY_OBSERVATION_2026-11-17.md)
 
 ## Critérios de resolução
 

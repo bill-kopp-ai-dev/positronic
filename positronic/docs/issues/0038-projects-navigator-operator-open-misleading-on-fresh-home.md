@@ -7,6 +7,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-17 |
 | Componentes | TUI Home, Projects Navigator, seleção global do operador e destino da próxima sessão |
+| Execução | [Plano 1 — Estabilização funcional](../plans/POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
 | Relações | [Plano de seleção por sessão](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [ADR 0049](../decisions/0049-tui-project-indicator.md) |
 
 ## Observação e reprodução

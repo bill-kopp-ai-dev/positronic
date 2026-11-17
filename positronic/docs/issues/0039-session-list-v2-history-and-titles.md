@@ -7,6 +7,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-17 |
 | Componentes | TUI `/sessions`, API de mensagens, projeções V1/V2, geração de títulos |
+| Execução | [Plano 1 — Estabilização funcional](../plans/POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
 | Relações | [Plano de seleção de projeto por sessão](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [plano Docker first](../plans/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md) |
 
 ## Relato e reprodução

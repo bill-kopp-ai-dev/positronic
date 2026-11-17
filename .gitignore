@@ -16,6 +16,8 @@
 /.positronic/mcp/servers/
 # Memory store and journal data; runtime cache, never versioned.
 /.positronic/memory/
+/.positronic/state.sqlite
+/.positronic/state.sqlite-*
 
 # Editor
 .vscode/
