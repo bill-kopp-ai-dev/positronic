@@ -1,24 +1,27 @@
-# Broker nativo temporário — operação da issue 0015
+# Broker nativo — histórico da issue 0015 e direção de runtime
 
 > Documento histórico recuperado do commit `d63d22c515ca` em 2026-11-02.
 > Os resultados abaixo conservam suas datas e não qualificam o código atual.
 > Registro de execução concluída: [Stage-2](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 > Build/instalação nativa: [instruções atuais](../../AGENTS.md#native-release-build-and-installation);
-> build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<diretorio-unico>`
-> no monorepo, sem submódulo; MCP: [contrato atual](../../packages/positronic-mcp-docker/README.md).
+> MCP: [contrato atual](../../packages/positronic-mcp-docker/README.md).
 
+> **Direção atual:** a [ADR 0057](./decisions/0057-native-agent-runtime.md)
+> define o agente nativo como alvo permanente. A implementação descrita aqui é
+> ponto de partida histórico, ainda sujeito a refatoração e qualificação. MCPs
+> e Percival continuam em Docker; a IaC do agente será revista posteriormente.
 
 A [ADR 0046](decisions/0046-mcp-execution-ownership.md) registra a ponte
-Linux nativa que foi a autoridade antes da migração local para Docker. Desde
-2026-11-05, `positronic-docker.service` é a autoridade operacional desta
-máquina e o `positronic-broker-native.service` está preservado, porém
-desabilitado. Não inicie o broker nativo enquanto Docker estiver usando a
-mesma HOME. O procedimento de retorno coordenado está no
+Linux nativa que foi a autoridade antes da migração local para Docker. Na
+migração de 2026-11-05, `positronic-docker.service` assumiu a autoridade e
+`positronic-broker-native.service` foi preservado desabilitado. Confirme a
+implantação efetiva antes de operar: não inicie outro servidor enquanto o
+existente estiver usando a mesma HOME. O histórico dessa migração está no
 [plano de migração](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
 
-Os comandos abaixo descrevem a instalação nativa preservada e só devem ser
-usados depois do rollback controlado, quando a stack Docker tiver liberado o
-estado.
+Os comandos abaixo descrevem a instalação nativa histórica, não um procedimento
+de migração para a nova release. Sua aplicação depende de identificar a release,
+configuração, autoridade e compatibilidade atuais e de uma transição autorizada.
 
 ## Operação
 
@@ -67,7 +70,7 @@ SIGKILL do próprio driver exige finalização externa usando esse manifesto.
 # cwd: packages/positronic-mcp-docker; a release candidata deve existir
 python3 ../../positronic/tests/native-attach-smoke.py \
   --release /tmp/positronic-native-candidate/release \
-  --bun /caminho/absoluto/bun-1.3.14 --docker-context default
+  --bun /caminho/absoluto/do/bun --docker-context default
 ```
 
 O smoke cria seis instalações sintéticas sem rede nem credenciais reais,
@@ -116,24 +119,12 @@ ao daemon. Não há coleta por imagem/prefixo Percival nem `docker prune`.
 
 ## Build e instalação explícita
 
-Executar os checks/catálogo antes de construir. A ferramenta usa Bun 1.3.14,
-snapshot models.dev do repo e `--skip-install`; produz log, manifesto de
-inputs, versão, binário, assets e SHA-256 fora do checkout:
-
-```bash
-python3 positronic/scripts/positronic-native-build.py \
-  --bun /caminho/absoluto/bun-1.3.14 --output /tmp/positronic-native-candidate
-```
-
-Após smokes isolados, a instalação opt-in é explícita:
-
-```bash
-python3 positronic/scripts/positronic-native-install.py \
-  --release /tmp/positronic-native-candidate/release \
-  --home "$HOME/.positronic" --projects "$HOME" \
-  --opencode-config /caminho/absoluto/config-efetiva.jsonc \
-  --enable --linger
-```
+Use a versão Bun fixada pelo script de build nativo, uma saída única fora do
+checkout e a configuração efetiva da implantação identificada. O procedimento
+de build, instalação e verificação está nas [instruções nativas](../../AGENTS.md#native-release-build-and-installation).
+Não habilite `--enable` ou `--linger` como parte de uma atualização rotineira;
+essas flags alteram a política de inicialização. A refatoração e a migração de
+um deployment Docker exigem plano e qualificação próprios.
 
 `--journal-okf` só preserva um opt-in previamente autorizado. A ferramenta
 recusa HOME com dono vivo, registra backup privado dos domínios afetados e
@@ -168,10 +159,9 @@ Definir `POSITRONIC_IMAGE`, `POSITRONIC_OCI_HOME` e
 `POSITRONIC_OCI_PASSWORD_FILE`; `POSITRONIC_HOST_PORT` default é 4096.
 `docker compose ... stop agent` preserva os dados. Não usar `down -v`.
 
-A fixture OCI usa outro endpoint/HOME. Nunca ativar OCI como segundo escritor
-da HOME nativa. O core OCI não recebe Docker CLI/socket. O Compose de
-referência descreve o contrato OCI; a implantação real acrescenta executor
-host restrito por socket Unix/token, fora do agente, e reconciliação dos MCPs
-habilitados. Essa qualificação local não conclui os gates gerais de
+A fixture OCI histórica usa outro endpoint/HOME. Nunca iniciar um segundo
+escritor da mesma HOME. A referência F4 não recebia Docker CLI/socket; a
+implantação Docker posterior adotou acesso direto sob a ADR 0055 e manteve a
+ponte host para contratos tipados. Essa qualificação local não conclui os gates gerais de
 release/distribuição F5.0 nem App Store/Native MCP Manager F6.0. O runbook
 operacional corrente está no README e no plano de migração.

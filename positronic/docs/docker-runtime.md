@@ -1,10 +1,15 @@
 # Imagem OCI local — F3.A
 
-> **Contrato atual:** a [ADR 0055](./decisions/0055-trusted-host-docker-access.md)
-> define Docker CLI/Buildx/Compose na imagem e socket Unix direto para o Engine
-> do host, com o agente como administrador confiável. Substitui restrições de
-> executor Docker exclusivo deste registro. A instalação local foi cortada e
-> qualificada; identidade e evidências finais constam no [plano](./plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
+> **Direção atual:** a [ADR 0057](./decisions/0057-native-agent-runtime.md)
+> define o agente nativo como alvo. Este documento conserva histórico OCI e
+> informações para a implantação Docker existente durante a transição; não é
+> o procedimento da futura instalação nativa. Sua integração MCP, build e
+> recuperação ainda precisam ser qualificadas. Servidores MCP e Percival
+> continuam em Docker; a IaC do agente será revista após a refatoração.
+>
+> Na implantação Docker qualificada, a [ADR 0055](./decisions/0055-trusted-host-docker-access.md)
+> autoriza acesso administrativo direto ao Engine. Identifique a implantação
+> efetiva antes de operar; evidências históricas constam no [plano](./plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
 
 > `image_build` e `image_remove` foram retirados dos runners do agente.
 > Docker geral é executado pelo shell; `positronic mcp maintenance` continua
@@ -61,11 +66,13 @@ o layout. [Relatório](./reports/POSITRONIC_F3_DOCKER_2026-10-19.md).
 python3 positronic/scripts/positronic-docker-build.py --output /tmp/positronic-build
 ```
 
-O script inicializa o submódulo pelo gitlink se necessário, exige HEAD
-alinhado e worktrees limpos. Executa `docker buildx build --platform
+Na versão histórica F3.A, o script inicializava o submódulo pelo gitlink e
+exigia HEAD alinhado e worktrees limpos. Executava `docker buildx build --platform
 linux/amd64 --load -f positronic/Dockerfile -t positronic:dev-<commit> .`
 com versão/commit/fork/hash das fontes explícitos. Não usa `update --remote`.
-Docker Engine/buildx e Python 3 são ferramentas do host de build.
+Docker Engine/buildx e Python 3 eram ferramentas do host de build. O monorepo
+atual não usa submódulo; consulte o script e as instruções de release vigentes
+para qualquer operação autorizada na implantação Docker ainda existente.
 
 `--allow-dirty` produz somente build de trabalho, com `dirty`/hash na tag
 e versão. Guarda patches binários, hashes dos arquivos novos e status fora

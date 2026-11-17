@@ -1,8 +1,8 @@
 diff --git c/AGENTS.md i/AGENTS.md
-index cd2327e888119bb084895b615f5abc8f81afcc3f..e632d5bb0c2797c3945c4f32217d461cb6e5003e 100644
+index cd2327e888119bb084895b615f5abc8f81afcc3f..6ab9fd861e97563166215fb5816475ca2b886a6c 100644
 --- c/AGENTS.md
 +++ i/AGENTS.md
-@@ -1,8 +1,88 @@
+@@ -1,8 +1,203 @@
 +# Positronic monorepo
 +
 +Positronic and the related PBLabs projects belong to Positronic Bean Labs
@@ -59,9 +59,124 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..e632d5bb0c2797c3945c4f32217d461c
 +- The product branch in this repo is `main`.
 +- Upstream sources are pinned by SHA in `positronic/upstream/patches.json`.
 +
++## Docker Release and MCP Operations
++
++Follow [ADR 0055](positronic/docs/decisions/0055-trusted-host-docker-access.md)
++for trusted host Engine access. The
++[Docker first plan](positronic/docs/plans/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md)
++records the implementation and local qualification; use its final Q1–Q6
++conclusions rather than superseded intermediate statuses. Its local closure
++does not qualify general distribution, controller/rollback, or the cause of OOM.
++
++### Identify the running deployment
++
++- Establish whether the installed launcher targets Docker or native before
++  selecting a release procedure. Correlate launcher, service/unit and drop-ins,
++  effective Compose, running image ID, served version and build record. HEAD,
++  a tag, a Compose label or `deployment.json` alone is not runtime identity.
++- Resolve endpoint and builder from the deployment. Keep inspection, build,
++  scan, Compose, server, reconciler and recovery on the intended Engine and
++  verify its ID. Reject conflicts without changing the operator's global
++  Docker context or silently falling back to another daemon/backend.
++- Docker CLI presence does not prove connectivity. Check socket bind, its
++  supplementary GID, endpoint and backend for server/reconciler. Preserve
++  operator UID/GID, HOME, projects, TLS, secrets and overrides. Use shared
++  absolute paths visible to the host daemon for bind sources; the agent's
++  private `/tmp` is not such a source. Keep TUI temporary storage compatible
++  with its UID, read-only rootfs and native library loading.
++
++### Build, install and verify
++
++- Separate implementation/checks in the checkout from image build,
++  installation and operational qualification. Missing host/provider access
++  blocks only dependent work; continue independent implementation and prepare
++  a concrete procedure before requesting indispensable host intervention.
++- Build OCI acceptance candidates with
++  `python3 positronic/scripts/positronic-docker-build.py --output <unique-directory>`
++  from committed, clean sources into an empty directory outside the checkout.
++  Follow the OCI script/Dockerfile pins rather than the native Bun pin. Review
++  `release.json`, `build-record.json`, commit/source tree, image ID and version;
++  `--allow-dirty` produces a development build, not an acceptance candidate.
++- A checkout correction does not update the image or installed host helpers.
++  Identify affected launcher, renderer, CLI dispatcher, executor and controller
++  components; update and validate them through their supported procedures when
++  the delta requires it. Use the CLI belonging to the selected Docker release,
++  not a stale native wrapper. Validate the effective Compose service inventory
++  with its profiles, including the interactive TUI.
++- Before an authorized cutover/restart, check legacy and V2 sessions/drains,
++  pending inbox inputs, jobs, leases, controller requests and barriers. Closing
++  a TUI or seeing an empty status from only one runner does not prove drain.
++  Reconcile uncertainty before proceeding. Use the existing host-owned update
++  path and [P6 recovery runbook](positronic/docs/plans/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
++  when applicable; do not create a competing controller or bypass its checks.
++- Preserve a viable release, its configuration and affected host artifacts.
++  A Compose backup or retained defective image is not tested rollback. Reuse
++  an explicit owner decision about recovery limits within its stated scope;
++  do not generalize the historical rollback waiver to future deployments.
++- After installation/restart, confirm the intended image and Engine, service
++  result, health, MCP readiness and ownership against the baseline. Reopen the
++  TUI and exercise the changed flow. Observe logs, events and resources for a
++  bounded interval; healthy samples do not establish the cause of an OOM.
++
++### Manage images, requests and MCP lifecycle
++
++- Use Docker CLI/Buildx/Compose through the shell for ordinary authorized
++  Engine work; it does not require a project recipe. Keep the host bridge for
++  VCS, policy and typed maintenance consumers. MCP containers do not inherit
++  the Engine socket. Technical access does not authorize unrelated publication
++  or deletion.
++- Use `/mcp` or `positronic mcp server` for managed MCP changes; follow the
++  [MCP workflow](positronic/share/templates/global-skills/mcp-docker-workflow/SKILL.md).
++  Identify the full image ID/pinned digest, reread authorization and
++  server/configuration revisions, and use supported authorization, image
++  update/CAS, configuration, discovery and activation operations. Preserve
++  applicable prior image/configuration and mounted data; never repair private
++  registry/configuration files or operate independent Percival stacks.
++- Keep direct build, exact-image scan, managed build, derived-image
++  authorization and server promotion distinct. Direct shell work does not
++  create managed receipts; scan-only cannot authorize a derived image; image
++  authorization does not activate a server or rewrite legacy acquire policy.
++  Bind scan/SBOM and provenance evidence to the exact image and effective gate.
++- Diagnose `policy-denied` against the original payload and effective state
++  before changing grants. For managed builds, make `--directory`/cwd match the
++  authorized project's `agentRoot` and check project/recipe association.
++  Persisted policy is not proof of loaded policy; compare revisions through
++  supported interfaces. Distinguish support, offered interface, permission,
++  authority/configuration and observed health.
++- Persist intended session/message/request IDs before submission, capture
++  returned call/job IDs and use the identifier expected by each interface.
++  Session request history is not a global job inventory; `request-not-found`
++  through another interface does not prove no effect occurred. After a lost
++  reply, inspect the original operation
++  before resubmission. Exact retries preserve identity/payload; changed payloads
++  use a new linked intention. Do not replay terminal requests or admitted
++  prompts merely to diagnose them.
++- Scope ownership and cleanup by Engine, CID, owner/instance and Location.
++  Global and project Locations may legitimately have separate MCP containers.
++  Preserve live or ambiguous owners; never infer host process death from the
++  agent container's `/proc`. Status reads/events must not trigger acquisition;
++  preserve bounded reconnect behavior and test persistent failure in isolated
++  fixtures rather than disrupting operational MCPs.
++- Use uniquely named/labeled fixture resources and verify ownership and Engine
++  before cleanup. Remove only resources created for that run; no global prune.
++  An image unused by current containers may still be a retained recovery asset.
++- Treat a skill's versioned source, packaged asset and installed HOME copy as
++  separate artifacts. Image replacement preserves existing seeded files. Use
++  supported preview/diff, expected hash and backup to upgrade installed skills
++  while preserving customizations.
++- Match evidence to the claim: test the actual runner/provider request and
++  effective tool filters, then exercise the installed release when required.
++  Diagnose provider/model errors before attributing a failed turn to MCP.
++  Configuration eligibility is not runtime readiness; verify MCP handshake and
++  a safe tool call, reusing valid conformance for the unchanged image. Reuse
++  unaffected tests/scans and avoid paid calls solely to repeat acceptance.
++
 +## Native Release Build and Installation
 +
-+Changes to the Positronic TUI are not visible in an already installed `positronic` command until a new native release is built, installed, and its server and TUI processes are restarted. Never assume the checkout is the version currently running.
++Use this procedure only for a deployment confirmed to run the native release.
++For Docker, follow the section above. Native TUI changes require a new native
++release to be built and installed, then its server and TUI processes restarted.
++Never assume the checkout is the version currently running.
 +
 +1. Build with the Bun version pinned by `positronic/scripts/positronic-native-build.py` (currently Bun 1.4.2). Check the executable with `"$BUN" --version`, then choose a unique output directory outside the checkout:
 +
@@ -93,6 +208,18 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..e632d5bb0c2797c3945c4f32217d461c
  
  ## Branch Names
  
+@@ -150,6 +345,11 @@ const table = sqliteTable("session", {
+ 
+ ## V2 Session Core
+ 
++- Keep model inventory separate from eligibility: deprecated or disabled models
++  must not be selected automatically or returned as usable defaults. Explicit
++  unavailable selections fail locally before provider calls, without silently
++  switching model/provider; preserve supported-API filtering and ordering among
++  eligible candidates.
+ - Keep durable prompt admission separate from model execution. `SessionV2.prompt(...)` admits one durable `session_input` row before scheduling advisory `SessionExecution.wake(sessionID)` unless `resume: false` requests admit-only behavior. The serialized runner promotes admitted inputs into visible user messages at safe boundaries.
+ - Reusing a Session ID adopts the existing Session. Reusing a prompt message ID reconciles an exact retry only when Session, prompt, and delivery mode match; conflicting reuse fails. Historical projected prompts lazily synthesize promoted inbox records during exact retry.
+ - Keep `SessionExecution` process-global and Session-ID based. Its local implementation owns the process-local Session coordinator and discovers placement through `SessionStore` plus `LocationServiceMap.get(session.location)` only when a drain starts; no layer should take a Session ID. V2 interruption targets the active process-local ownership chain for that Session; idle or missing interruption is a no-op.
 diff --git c/packages/core/src/tool/AGENTS.md i/packages/core/src/tool/AGENTS.md
 index 5e8066e1df9cf186c3fda5bafa3329483e9cfd42..48c413afb00c3b34c5cb56842ee0daf6fd43f019 100644
 --- c/packages/core/src/tool/AGENTS.md

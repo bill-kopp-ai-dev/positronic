@@ -4,6 +4,11 @@ Referência dos comandos que você digita depois de `/` na TUI. Cada comando
 pertence a uma de três famílias, e a distinção importa para o que acontece
 quando você o executa.
 
+A [ADR 0057](../decisions/0057-native-agent-runtime.md) define a execução
+nativa do agente como alvo. Este guia descreve a superfície de comandos, não
+comprova que cada fluxo já foi qualificado na futura instalação nativa; durante
+a transição, os comandos operam sobre o servidor da implantação configurada.
+
 - **Comandos de tela** (26) abrem uma interface. O resultado é imediato e
   reversível — você navega, olha, e volta com `esc`.
 - **Comandos de conversa** (23) enviam um prompt para o agente. O agente
@@ -203,6 +208,9 @@ Apaga uma Skill local, ou prepara a remoção de uma global.
 ---
 
 ## Servidores MCP
+
+Os servidores MCP continuam em containers Docker. Sua gestão e disponibilidade
+dependem do Engine e da configuração da instância ativa, inclusive no alvo nativo.
 
 ### `/mcp-navigator`
 

@@ -1,5 +1,12 @@
 # Positronic nativo no host — avaliação técnica e recomendação
 
+> **Decisão posterior à análise.** Bill adotou a execução nativa do agente
+> em máquina local ou VPS, conforme a [ADR 0057](../decisions/0057-native-agent-runtime.md).
+> A recomendação condicional e o piloto comparativo abaixo são preservados como
+> análise original, não como condição para decidir novamente a direção. A
+> refatoração, a qualificação e a transição ainda estão pendentes. MCPs e
+> Percival continuam em Docker; a IaC do agente será revista após a refatoração.
+
 **17 de novembro de 2026** · Checkout `752421467cd3a2dafa438978dd71a85261e99519`. Revisão de código, decisões e registros operacionais, com a alteração preexistente no plano de memória preservada. A última implantação observada nesses registros era Docker. A identidade atual do host, o build nativo deste checkout e o desempenho comparativo ficam por verificar.
 
 ## Recomendação

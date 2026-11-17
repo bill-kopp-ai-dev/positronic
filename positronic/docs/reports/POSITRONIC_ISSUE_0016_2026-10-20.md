@@ -1,5 +1,9 @@
 # Issue 0016 — Attach nativo e teardown por contexto
 
+> **Direção atual.** A [ADR 0057](../decisions/0057-native-agent-runtime.md)
+> define o agente nativo como alvo. A correção de attach nativo e suas evidências continuam relevantes; versão, instalação e estado do host são históricos e não qualificam uma nova release.
+> MCPs e Percival preservam suas arquiteturas Docker; a transição do agente está pendente.
+
 - **Data:** 2026-10-20.
 - **Base:** `cb6f864f568cbc0791c4d08b9d0af067edf5d1ab`, branch `main`; mudanças locais não commitadas.
 - **Estado:** correção implementada, validada e implantada; contexto indevido removido e host saudável.

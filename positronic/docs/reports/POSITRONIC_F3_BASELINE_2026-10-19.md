@@ -1,5 +1,9 @@
 # F3.P — execução e baseline de preparação
 
+> **Direção atual.** A [ADR 0057](../decisions/0057-native-agent-runtime.md)
+> define o agente nativo como alvo. Este baseline descreve o estado e os planos observados em 2026-10-19; seus requisitos OCI não definem o alvo nativo atual.
+> MCPs e Percival preservam suas arquiteturas Docker; a transição do agente está pendente.
+
 - Data: 2026-10-19.
 - Resultado: **F3.P concluída como preparação**; F3.A pode iniciar com os
   desenhos/pins registrados. Nenhum aceite operacional F3.0 foi fechado.

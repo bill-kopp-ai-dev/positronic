@@ -1,8 +1,14 @@
 # Preparação de bind mounts MCP
 
+Este guia trata dos containers dos **servidores MCP**, que continuam usando
+Docker mesmo com o agente nativo como alvo da [ADR 0057](../decisions/0057-native-agent-runtime.md).
+A implantação atual do agente permanece em transição; a integração nativa do
+gestor MCP ainda precisa ser qualificada. Não altere containers do Percival
+por meio do gestor Positronic.
+
 O broker verifica se o caminho existe e se seu próprio usuário pode acessá-lo.
 Isso não prova acesso pelo usuário do container. Antes de salvar um perfil,
-inspecione a imagem fixada:
+identifique o Engine da implantação e inspecione a imagem fixada nele:
 
 ```sh
 docker image inspect IMAGE --format '{{.Config.User}}'
@@ -10,6 +16,9 @@ docker image inspect IMAGE --format '{{.Config.User}}'
 
 Prepare diretório e arquivos existentes para o UID/GID efetivo da imagem,
 respeitando namespaces de usuário do Engine e o contrato do entrypoint.
+Os caminhos de origem devem ser absolutos e visíveis ao host do Engine; um
+caminho disponível apenas no filesystem privado do agente em container não
+é uma origem válida para um Engine no host.
 Não conceda acesso global nem execute a imagem como root para contornar isso.
 Se o entrypoint troca usuário, consulte também sua documentação. Um mount
 gravável exige acesso de leitura, escrita e travessia no diretório.

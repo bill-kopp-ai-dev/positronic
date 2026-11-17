@@ -1,8 +1,8 @@
 diff --git c/.gitignore i/.gitignore
-index 006cab8c276c34cb832b5eba1bb7a64d2d57bc72..1417d97f66e084fed40c7eeb8a6a9104501b12d3 100644
+index 006cab8c276c34cb832b5eba1bb7a64d2d57bc72..7914e783de7a60de1294858ac1371ecdef86186c 100644
 --- c/.gitignore
 +++ i/.gitignore
-@@ -1,3 +1,49 @@
+@@ -1,3 +1,51 @@
 +# alternative-positronic — top-level ignore
 +# Most build artifacts are under source/opencode/.gitignore already.
 +# This file covers only the top-level concerns.
@@ -21,6 +21,8 @@ index 006cab8c276c34cb832b5eba1bb7a64d2d57bc72..1417d97f66e084fed40c7eeb8a6a9104
 +/.positronic/mcp/servers/
 +# Memory store and journal data; runtime cache, never versioned.
 +/.positronic/memory/
++/.positronic/state.sqlite
++/.positronic/state.sqlite-*
 +
 +# Editor
 +.vscode/

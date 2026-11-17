@@ -5,7 +5,7 @@ Owner: `@positronic/mcp-docker`
 Registry namespace: `experimental.positronic.mcp.*`
 ADRs: [0054](../decisions/0054-oci-mcp-executor.md), [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md), [0053](../decisions/0053-trusted-vps-mcp-policy.md), [0055](../decisions/0055-trusted-host-docker-access.md)
 Source: [`packages/positronic-mcp-docker/src/service.ts`](../../../packages/positronic-mcp-docker/src/service.ts)
-Runtime status: The product server composes MCP discovery and execution through the canonical Session V2 registry, including durable error content. Automated regressions cover Location and Global/Local isolation, schema validation, permissions and revocation, lifecycle, cancellation, deadlines and durable continuation using real MCP fixtures and a simulated provider. The managed fixture substitutes image inspection and OCI launch; it does not qualify a container image. Required MCP tasks are refused. See [Stage-2 §31](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04) and [ADR 0042](../decisions/0042-mcp-skills.md). A real MiniMax-M2.5 Session V2 called the qualified Calendar image through managed stdio, persisted its status result and continued with that result; this qualifies khan_get_status only. FastMCP boolean result-envelope annotations are supported without relaxing unknown-keyword rejection. The qualified local agent uses Docker CLI/Buildx/Compose through the Engine Unix socket. Managed MCP containers do not receive the socket. The authenticated host executor remains for VCS, policy and typed maintenance; see [ADR 0055](../decisions/0055-trusted-host-docker-access.md) and the [P7/P8 record](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md). See [Stage-2 §32](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04). Skill source, package asset and installed HOME copy are distinct: seeding preserves existing content; reviewed upgrades use a diff/hash, backup and stale-preview check. Direct Docker shell work uses the selected Engine; host recipes apply only to managed maintenance.
+Runtime status: The product server composes MCP discovery and execution through the canonical Session V2 registry, including durable error content. Automated regressions cover Location and Global/Local isolation, schema validation, permissions and revocation, lifecycle, cancellation, deadlines and durable continuation using real MCP fixtures and a simulated provider. The managed fixture substitutes image inspection and OCI launch; it does not qualify a container image. Required MCP tasks are refused. See [Stage-2 §31](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04) and [ADR 0042](../decisions/0042-mcp-skills.md). A real MiniMax-M2.5 Session V2 called the qualified Calendar image through managed stdio, persisted its status result and continued with that result; this qualifies khan_get_status only. FastMCP boolean result-envelope annotations are supported without relaxing unknown-keyword rejection. The existing qualified Docker deployment uses Docker CLI/Buildx/Compose through the Engine Unix socket. [ADR 0057](../decisions/0057-native-agent-runtime.md) establishes a native agent as the target; its MCP integration and the host executor for VCS, policy and typed maintenance still require qualification during the refactor. Managed MCP servers remain containerized and do not receive the socket. Percival retains its own Docker infrastructure. See [ADR 0055](../decisions/0055-trusted-host-docker-access.md), the [P7/P8 record](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md), and [Stage-2 §32](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04). Skill source, package asset and installed HOME copy are distinct: seeding preserves existing content; reviewed upgrades use a diff/hash, backup and stale-preview check. Direct Docker shell work uses the selected Engine; host recipes apply only to managed maintenance.
 
 ## `experimental.positronic.mcp.vcs.publish`
 
@@ -125,7 +125,7 @@ yield* runtime.execute("image_job", { requestId, action: "status" }, actor)
 ```
 
 
-### Manutenção OCI (0028)
+### Manutenção gerenciada de imagens (0028)
 
 O CLI `positronic mcp maintenance` expõe capabilities, submit, status, cancel,
 authorize e remove pela ponte privada. Receitas host fixam projeto, paths,
@@ -133,9 +133,10 @@ Dockerfile, plataforma, argumentos e limites. Jobs capturam snapshot, image ID
 e hashes de scan/SBOM; retry usa a mesma identidade e nunca repete mutação
 após restart incerto. O gestor preserva CAS e ownership para imagem, perfis,
 ativação e rollback. Imagens derivadas de recibos concluídos podem executar
-somente com o template host do servidor aprovado. Grants são opt-in; não há
-shell/argv genérico nem acesso ao socket Engine pelo agente. Contrato e
-limites em ADR 0054; resultados no plano de remediação 0026–0028.
+somente com o template host do servidor aprovado. Grants são opt-in; a ponte
+não oferece shell/argv genérico. O acesso geral do agente ao Engine é regido
+pela ADR 0055; integração nativa e continuidade da ponte dependem de qualificação
+conforme ADR 0057. Contrato e limites em ADR 0054; resultados no plano 0026–0028.
 
 ### Publicação VCS (0031)
 

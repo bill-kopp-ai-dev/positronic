@@ -153,3 +153,11 @@ de capability. A nova [ADR 0055](./0055-trusted-host-docker-access.md) foi
 incluída nesse mapa para que descoberta/runtime referenciem a decisão vigente;
 docs gerados são atualizados pelo gerador oficial. Catálogo e verify registram
 o ajuste na família `build-support`.
+
+## Adendo — documentação de capabilities e alvo nativo (2026-11-17)
+
+O gerador de capabilities distingue a implantação Docker existente do alvo
+nativo definido pela [ADR 0057](./0057-native-agent-runtime.md). A documentação
+de MCP preserva os contratos do gestor e da ponte, com integração nativa ainda
+pendente de qualificação. O catálogo registra a alteração do gerador na família
+`build-support`; a alteração é documental e não modifica o runtime.

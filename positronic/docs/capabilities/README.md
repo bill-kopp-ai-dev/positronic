@@ -5,6 +5,8 @@ Documentação dos contratos de capability declarados pelo `alternative-positron
 
 Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@invoker`, `@input`, `@output`, `@example` e `@adr` nas interfaces Effect. A ADR fornece o vínculo de decisão exibido em cada documento. As tags documentam contratos de service; não registram tools, permissões V2 ou rotas HTTP por si só.
 
+A [ADR 0057](../decisions/0057-native-agent-runtime.md) define a execução nativa do agente como alvo, ainda pendente de refatoração e qualificação. Os contratos aqui descritos não comprovam integração ou desempenho no novo runtime. A implantação Docker existente permanece operacional durante a transição; servidores MCP e Percival mantêm suas respectivas arquiteturas Docker. A estratégia IaC específica do agente será revista após a refatoração.
+
 ## Capabilities
 
 | Capability | Invocador | Documento |

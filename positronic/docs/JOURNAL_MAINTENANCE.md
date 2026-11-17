@@ -3,9 +3,9 @@
 > Documento histórico recuperado do commit `d63d22c515ca` em 2026-11-02.
 > Os resultados abaixo conservam suas datas e não qualificam o código atual.
 > Registro de execução concluída: [Stage-2](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
-> Build/instalação nativa: [instruções atuais](../../AGENTS.md#native-release-build-and-installation);
-> build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<diretorio-unico>`
-> no monorepo, sem submódulo; MCP: [contrato atual](../../packages/positronic-mcp-docker/README.md).
+> A [ADR 0057](./decisions/0057-native-agent-runtime.md) define o agente nativo
+> como alvo. Os contratos de Journal e as condições de recuperação aqui
+> descritos continuam relevantes; a qualificação na nova instalação está pendente.
 
 
 Contrato privado conferido em 2026-10-15, sob a [ADR 0028](./decisions/0028-journal-operational-contract.md).

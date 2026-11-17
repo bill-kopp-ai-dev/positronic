@@ -1,5 +1,9 @@
 # Issue 0037 — observações de memória do servidor Docker em 17/11/2026
 
+> **Direção atual.** A [ADR 0057](../decisions/0057-native-agent-runtime.md)
+> define o agente nativo como alvo. Esta observação do agente em Docker permanece evidência para a investigação de memória. A causa dos OOMs segue aberta e a execução nativa não foi qualificada por esta medição.
+> MCPs e Percival preservam suas arquiteturas Docker; a transição do agente está pendente.
+
 Registro consolidado das observações operacionais antes e depois do reboot.
 O registro técnico principal, incluindo marcos e identificadores detalhados,
 está no [plano de memória, seção 7](../plans/POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md#7-observação-operacional-de-0037--2026-11-17).

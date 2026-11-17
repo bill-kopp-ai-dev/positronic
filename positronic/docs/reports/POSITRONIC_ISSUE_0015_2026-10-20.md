@@ -1,5 +1,9 @@
 # Issue 0015 — execução e validação
 
+> **Direção atual.** A [ADR 0057](../decisions/0057-native-agent-runtime.md)
+> define o agente nativo como alvo. Ownership e lifecycle MCP continuam relevantes. Os resultados e o estado do host são históricos; a integração nativa atual ainda precisa de qualificação.
+> MCPs e Percival preservam suas arquiteturas Docker; a transição do agente está pendente.
+
 > **Atualização de 2026-11-08:** a issue foi [encerrada](../issues/closed/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md) após a decisão de substituir o aceite nativo pela operação Docker. O [plano arquivado](../plans/closed/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md) registra o escopo e os limites; o texto abaixo preserva o estado de 2026-10-20.
 
 - **Data:** 2026-10-20 UTC.

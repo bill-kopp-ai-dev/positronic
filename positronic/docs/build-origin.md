@@ -2,6 +2,9 @@
 
 > Documento histórico recuperado do commit `d63d22c515ca` em 2026-11-02.
 > Os resultados abaixo conservam suas datas e não qualificam o código atual.
+> A [ADR 0057](./decisions/0057-native-agent-runtime.md) define builds nativos
+> para o agente como alvo; esta preparação de imagem OCI é histórica e não
+> define o processo de release nativa nem a estratégia futura de IaC.
 > Registro de execução concluída: [Stage-2](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 > Build/instalação nativa: [instruções atuais](../../AGENTS.md#native-release-build-and-installation);
 > build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<diretorio-unico>`
@@ -50,7 +53,7 @@ deve revisar os scripts necessários, executá-los em estágio isolado e
 preservar o lock; o `build.ts` atual contém instalações adicionais, que
 devem ser contidas com a preparação explícita e `--skip-install`.
 
-## Registro obrigatório antes de cada build
+## Registro histórico exigido para o build F3.A
 
 1. Registrar `git rev-parse HEAD`, `git ls-tree HEAD source/opencode`,
    `git submodule status`, HEAD/status do fork e status do superprojeto.
@@ -72,9 +75,9 @@ e lista/hash dos patches. O registro continua local em F3; publicação e
 
 Resultados e evidências: [baseline de F3.P](./reports/POSITRONIC_F3_BASELINE_2026-10-19.md).
 
-## Implementação F3.A
+## Implementação histórica F3.A
 
-O script `positronic/scripts/positronic-docker-build.py` materializa o registro
-por build e exige gitlink/HEAD alinhados e fontes limpas no aceite. Builds
+Na versão F3.A, o script `positronic/scripts/positronic-docker-build.py` materializava o registro
+por build e exigia gitlink/HEAD alinhados e fontes limpas no aceite. Builds
 `--allow-dirty` guardam patches/hashes e têm identificação própria. Ver
 [runtime OCI](./docker-runtime.md) e [relatório F3.A](./reports/POSITRONIC_F3_DOCKER_2026-10-19.md).

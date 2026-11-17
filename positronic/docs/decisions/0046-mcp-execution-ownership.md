@@ -45,8 +45,7 @@ Serializar operações de troca/refresh por instância protege o store de client
 
 Para o host atual, autorizar ponte **opt-in** `systemd --user` que supervisiona
 um binário nativo fixado por hash, no UID/HOME existentes, com Docker CLI local.
-Essa exceção temporária a F4.F3 permite MCP antes do executor F5. Compose segue
-o contrato canônico OCI e não recebe socket Docker. Não migrar HOME, semear
+Na decisão de 2026-10-20, essa era uma exceção temporária a F4.F3 antes do executor F5; a direção atual é nativa conforme 0057. Naquele momento, o Compose seguia o contrato OCI sem socket Docker, posteriormente alterado pela ADR 0055. Não migrar HOME, semear
 config por cima da existente ou ativar timers/capabilities por consequência.
 Lock por HOME, senha por arquivo privado, loopback, cleanup e rollback são
 parte do launcher. Boot sem login usa linger explícito. Reboot real requer

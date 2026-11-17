@@ -78,7 +78,7 @@ usam o contrato global; fixtures confirmam que grafos e checkpoints locais
 antigos não são descobertos, importados nem alterados. A matriz Graphify/SQLite,
 o smoke remoto local autenticado, os typechecks e seus limites estão registrados
 no [relatório MG6](../reports/POSITRONIC_MEMORY_GLOBAL_MG6_2026-10-13.md).
-Validação em Docker com volume persistente permanece adiada para depois da
+Historicamente, a validação do agente em Docker com volume persistente foi adiada para depois da
 primeira versão estável do agente.
 
 ## Revisão Journal — J-17 (2026-10-15)

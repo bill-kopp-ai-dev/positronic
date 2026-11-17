@@ -1,5 +1,9 @@
 # F3.8 — Independência do fork patched
 
+> **Direção atual.** A [ADR 0057](../decisions/0057-native-agent-runtime.md)
+> define o agente nativo como alvo. A origem do monorepo e seus resultados continuam relevantes. As qualificações OCI são históricas e não qualificam a futura release nativa.
+> MCPs e Percival preservam suas arquiteturas Docker; a transição do agente está pendente.
+
 **Data:** 2026-10-19. **Resultado:** RP0–RP4 concluídos localmente.
 
 ## Resultado e origem

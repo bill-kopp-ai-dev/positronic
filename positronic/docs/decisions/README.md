@@ -5,7 +5,7 @@
 | [0001](./0001-fork-strategy.md) | Fork strategy (cherry-pick modular + rebase opcional) | Accepted | 2026-09-18 | F0 |
 | [0002](./0002-graphify-from-start.md) | Graphify from the start (diverges from positronic-dev ADR 0030) | Accepted | 2026-09-18 | F0 |
 | [0003](./0003-server-mode.md) | Server mode over separate daemon | Accepted | 2026-09-18 | F0 |
-| [0004](./0004-mcp-docker-direct.md) | MCP Docker via direct docker run (no Gateway) | Superseded; ver 0004-ter | 2026-09-18 | F0 |
+| [0004](./deprecated/0004-mcp-docker-direct.md) | MCP Docker via direct docker run (no Gateway) | Superseded; ver 0004-ter | 2026-09-18 | F0 |
 | [0005](./0005-project-organization.md) | Project organization (directory convention) | Accepted; Memory/Journal layout updated by 0022/0023 | 2026-09-18 | F0 |
 | [0006](./0006-permissive-default.md) | Permissive default mode | Accepted | 2026-09-18 | F0 |
 | [0007](./0007-projects-registry.md) | Projects registry (`@positronic/projects`) | Accepted | 2026-09-18 | F1 |
@@ -53,7 +53,7 @@
 
 | [0047](./0047-abandon-rule.md) | Quando um teste exige trabalho adicional, abandone | Accepted | 2026-10-21 | F3.x |
 
-| [0048](./0048-proof-lifecycle.md) | Ciclo de vida e inputs da prova persistente | Accepted | 2026-10-22 | F4/F5 |
+| [0048](./deprecated/0048-proof-lifecycle.md) | Ciclo de vida e inputs da prova persistente | Histórica; prova OCI arquivada, ver 0057 | 2026-10-22 | F4/F5 |
 
 | [0049](./0049-tui-project-indicator.md) | Projeto selecionado e identidade nos footers da TUI | Accepted | 2026-10-22 | F3.x |
 
@@ -73,7 +73,7 @@ autorização de administração do Engine e a ADR 0054 os contratos tipados
 ainda utilizados. MCPs e Percival continuam no escopo Docker próprio. O
 deployment existente permanece sujeito aos seus procedimentos até o corte.
 
-Decisões inteiramente substituídas ficam em [deprecated](./deprecated/).
+Decisões inteiramente substituídas e decisões restritas a provas históricas ficam em [deprecated](./deprecated/). Redirecionamentos preservam links antigos.
 
 ## Convenções
 

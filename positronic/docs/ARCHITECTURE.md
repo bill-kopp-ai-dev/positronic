@@ -5,6 +5,20 @@
 - **Status:** F1.1--F1.8 and F2.1--F2.7 implemented
 - **Companions:** [ADRs](./decisions/) 0001--0017 and [plans](./plans/)
 
+## Direção de runtime
+
+A [ADR 0057](./decisions/0057-native-agent-runtime.md) define a instalação e
+execução nativas do agente em máquina local ou VPS como alvo. `opencode serve`
+continua a autoridade, com TUI conectada ao servidor configurado. A refatoração,
+qualificação e transição ainda estão pendentes; os registros da implantação
+Docker existente continuam aplicáveis até o corte efetivo.
+
+Os servidores MCP continuam em containers Docker e Percival conserva sua
+infraestrutura Docker. O agente mantém a autorização de administrar o Engine
+sob a [ADR 0055](./decisions/0055-trusted-host-docker-access.md); a integração
+nativa da gestão MCP e dos contratos da ponte ainda deve ser qualificada. A
+IaC específica do agente será revista após a refatoração.
+
 ## Fontes e dependências (F3.8)
 
 `packages/opencode` compõe capabilities `packages/positronic-*` e workspaces
@@ -17,10 +31,10 @@ e `vendor/opencode`; o histórico é preservado no grafo Git do produto.
 ## Topology
 
 ```text
-operator / TUI / web / remote client
+operator / TUI no host / web / remote client
                 |
                 v
-          opencode serve
+          opencode serve no host (alvo)
      (one daemon and V2 authority)
                 |
        +--------+---------+
@@ -37,7 +51,8 @@ Positronic HTTP      OpenCode V2 runtime
        +------------------------------+
                 |
                 v
- $POSITRONIC_HOME, project capsules, Docker, Graphify JSON/SQLite
+ $POSITRONIC_HOME, project capsules, Graphify JSON/SQLite
+ Docker Engine -> containers dos servidores MCP
 ```
 
 - Não existe `positronicd`: `opencode serve` é a única autoridade de daemon.
@@ -122,11 +137,12 @@ usa os ultimos 8 KiB, sem carregar todos os journals, tokens ou logs.
 
 ## Operational Boundaries
 
-- Imagens MCP exigem digest `@sha256:`. O broker usa argumentos Docker
-  estruturados, opera apenas containers marcados como próprios e limita logs a
-  0--1000 linhas.
-- Manifests com `secrets` e ativações com `profiles` são recusados até haver
-  resolvedor de segredos; não há passagem implícita de variáveis de ambiente.
+- Imagens MCP são fixadas pelo ID completo ou referência por digest, conforme a
+  [ADR 0004-ter](./decisions/0004-ter-mcp-local-broker.md). O gestor preserva
+  ownership, isolamento por contexto e autorização; servidores MCP não recebem
+  o socket do Engine. Acesso geral do agente segue a ADR 0055.
+- Configuração, ativação, escopo e allowlist de tools são gates distintos.
+  Referências a arquivos de segredo seguem a [ADR 0004-quater](./decisions/0004-quater-mcp-secret-file-references.md).
 - Nós de memória recebem identidade interna qualificada pelo contexto para que
   um mesmo `id` possa existir em sessões distintas. Atravessamentos e edges
   ficam no contexto do nó de origem.
