@@ -1,5 +1,7 @@
 # ADR 0044 — Build, workspaces e suporte
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) estabelece builds e releases nativas para o agente como alvo. Registros e pins OCI abaixo documentam a implementação anterior. O monorepo, catálogo, procedência, lock e contratos compartilhados permanecem.
+
 - **Status:** Accepted
 - **Date:** 2026-10-19
 - **Phase:** F3.8 / RP0–RP4

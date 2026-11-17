@@ -1,5 +1,7 @@
 # ADR 0050 — Superfície de comandos slash
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) estabelece releases nativas como alvo do agente. Os pins OCI abaixo registram a build anterior e não determinam a versão Bun da release nativa.
+
 - **Status:** Accepted
 - **Date:** 2026-10-22
 - **Phase:** F3.x

@@ -5,7 +5,7 @@
 | [0001](./0001-fork-strategy.md) | Fork strategy (cherry-pick modular + rebase opcional) | Accepted | 2026-09-18 | F0 |
 | [0002](./0002-graphify-from-start.md) | Graphify from the start (diverges from positronic-dev ADR 0030) | Accepted | 2026-09-18 | F0 |
 | [0003](./0003-server-mode.md) | Server mode over separate daemon | Accepted | 2026-09-18 | F0 |
-| [0004](./0004-mcp-docker-direct.md) | MCP Docker via direct docker run (no Gateway) | Accepted | 2026-09-18 | F0 |
+| [0004](./0004-mcp-docker-direct.md) | MCP Docker via direct docker run (no Gateway) | Superseded; ver 0004-ter | 2026-09-18 | F0 |
 | [0005](./0005-project-organization.md) | Project organization (directory convention) | Accepted; Memory/Journal layout updated by 0022/0023 | 2026-09-18 | F0 |
 | [0006](./0006-permissive-default.md) | Permissive default mode | Accepted | 2026-09-18 | F0 |
 | [0007](./0007-projects-registry.md) | Projects registry (`@positronic/projects`) | Accepted | 2026-09-18 | F1 |
@@ -49,7 +49,7 @@
 | [0044](./0044-build-support.md) | Build, workspaces e suporte | Accepted | 2026-10-19 | F3.8 |
 | [0045](./0045-documentation-assets.md) | Documentação e assets incorporados | Accepted | 2026-10-19 | F3.8 |
 
-| [0046](./0046-mcp-execution-ownership.md) | Ownership MCP e ponte nativa temporária de boot | Accepted | 2026-10-20 | F3/F4 |
+| [0046](./0046-mcp-execution-ownership.md) | Ownership MCP e serviço nativo | Accepted; alvo nativo atualizado por 0057 | 2026-10-20 | F3/F4 |
 
 | [0047](./0047-abandon-rule.md) | Quando um teste exige trabalho adicional, abandone | Accepted | 2026-10-21 | F3.x |
 
@@ -62,16 +62,18 @@
 | [0052](./0052-pblabs-mcp-index-as-metadata-source.md) | Índice PBLabs de MCPs como fonte canônica de metadados | Accepted | 2026-11-02 | Stage-2 R-06 |
 
 | [0053](./0053-trusted-vps-mcp-policy.md) | VPS dedicada, lock e política de MCPs | Accepted | 2026-11-02 | Stage-2 |
-| [0054](./0054-oci-mcp-executor.md) | Executor MCP restrito para o agente OCI | Partially superseded by 0055 para acesso Docker; ponte implantada preservada até migração | 2026-11-05 | F5/F6 local |
-| [0055](./0055-trusted-host-docker-access.md) | Positronic OCI como administrador confiável do Docker do host | Accepted; implementação P6 parcial, deployment não alterado | 2026-11-09 | F5/F6 runtime |
+| [0054](./0054-oci-mcp-executor.md) | Executor MCP restrito para o agente OCI | Contratos tipados preservados; alvo OCI substituído por 0057 | 2026-11-05 | F5/F6 local |
+| [0055](./0055-trusted-host-docker-access.md) | Positronic OCI como administrador confiável do Docker do host | Acesso ao Engine preservado; alvo OCI substituído por 0057 | 2026-11-09 | F5/F6 runtime |
 | [0056](./0056-v2-model-eligibility.md) | Elegibilidade de modelos no runner V2 | Accepted | 2026-11-15 | F3 |
 
-A ADR 0055 rege o desenho alvo de acesso administrativo direto ao Docker.
-A ADR 0054 preserva o histórico e os contratos não substituídos, incluindo VCS.
-O [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
-é o registro técnico da transição; o [plano P6](../plans/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md)
-detalha atualização autônoma e rollback. Decisão aceita não significa runtime
-migrado.
+| [0057](./0057-native-agent-runtime.md) | Execução nativa do agente Positronic | Accepted; refatoração e transição pendentes | 2026-11-17 | Runtime |
+
+A ADR 0057 estabelece a direção nativa do agente. A ADR 0055 preserva a
+autorização de administração do Engine e a ADR 0054 os contratos tipados
+ainda utilizados. MCPs e Percival continuam no escopo Docker próprio. O
+deployment existente permanece sujeito aos seus procedimentos até o corte.
+
+Decisões inteiramente substituídas ficam em [deprecated](./deprecated/).
 
 ## Convenções
 
@@ -86,4 +88,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0057`. Confirmar novamente os arquivos antes de alocar.
+Próximo ADR livre: `0058`. Confirmar novamente os arquivos antes de alocar.

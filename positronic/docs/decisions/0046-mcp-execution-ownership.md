@@ -1,5 +1,7 @@
 # ADR 0046 — Ownership das execuções MCP e ponte nativa de boot
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) define o agente nativo como direção permanente para instalação local ou VPS. A unit nativa existente é ponto de partida a qualificar, com `opencode serve` como autoridade. Os contratos de ownership e recovery MCP permanecem. A revisão e o adendo OCI abaixo registram a implantação anterior e a compatibilidade durante a transição.
+
 > **Revisão de 2026-11-09:** a [ADR 0055](./0055-trusted-host-docker-access.md)
 > substitui a proibição de socket Docker no Compose pelo acesso administrativo
 > direto no agente OCI. Ownership por execução, CID/labels, preservação de dono

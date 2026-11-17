@@ -1,5 +1,7 @@
 # ADR 0053 — VPS dedicada e política executável de MCPs
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) define execução nativa para o agente local ou em VPS. O acesso autorizado ao Engine e as políticas dos MCPs continuam aplicáveis. O complemento OCI abaixo registra a implantação anterior.
+
 > **Complemento de 2026-11-09:** a [ADR 0055](./0055-trusted-host-docker-access.md)
 > aplica explicitamente o modelo de administrador confiável ao agente OCI no
 > host Linux local, com CLI e socket do Engine. Não autoriza provisionar VPS.

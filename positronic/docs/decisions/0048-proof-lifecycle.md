@@ -1,5 +1,7 @@
 # ADR 0048: Ciclo de vida e inputs da prova persistente
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) substitui a direção OCI para o agente. Esta ADR registra a prova histórica e seus inputs, com requisitos OCI aplicáveis à prova descrita. A qualificação do alvo nativo será definida na refatoração.
+
 - **Status:** Accepted
 - **Date:** 2026-10-22
 - **Phase:** manutenção F4.0 / suporte F5.0

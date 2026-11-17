@@ -1,5 +1,7 @@
 # ADR 0037 — Comandos CLI e templates
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) define releases nativas como alvo para o agente. Referências a releases OCI descrevem o processo anterior. As interfaces e contratos tipados permanecem sujeitos à qualificação no nativo.
+
 - **Status:** Accepted
 - **Date:** 2026-10-19
 - **Phase:** F3.8 / RP0–RP4

@@ -1,5 +1,7 @@
 # ADR 0039 — Tools Positronic
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) define a execução nativa do agente. Os contratos de tools e recibos permanecem, com integração nativa a qualificar. Referências ao agente OCI descrevem a implantação anterior.
+
 - **Status:** Accepted
 - **Date:** 2026-10-19
 - **Phase:** F3.8 / RP0–RP4

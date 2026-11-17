@@ -1,5 +1,7 @@
 # ADR 0003 — Server mode over separate daemon
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) estabelece a execução nativa do servidor e da TUI em máquina local ou VPS. A autoridade de `opencode serve` definida aqui permanece.
+
 - **Status:** Accepted (F0)
 - **Date:** 2026-09-18
 - **Phase:** F0

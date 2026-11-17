@@ -1,6 +1,8 @@
 # ADR 0004 — MCP Docker via direct docker run (no Docker MCP Gateway)
 
-- **Status:** Accepted (F0)
+> **Status atual.** Esta decisão inicial foi substituída por 0004-bis e depois por [0004-ter](./0004-ter-mcp-local-broker.md). A [ADR 0057](./0057-native-agent-runtime.md) define o agente nativo. O lifecycle MCP gerenciado permanece em Docker e o acesso geral ao Engine segue a ADR 0055.
+
+- **Status:** Superseded historicamente por 0004-bis e 0004-ter
 - **Date:** 2026-09-18
 - **Phase:** F0
 - **Deciders:** operador + agente

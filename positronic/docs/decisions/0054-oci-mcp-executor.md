@@ -1,5 +1,7 @@
 # ADR 0054 — Executor MCP restrito para o agente OCI
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) substitui o agente OCI como direção de produto. Esta ADR mantém os contratos tipados de VCS, policy, manutenção, identidade, recibos e recuperação enquanto forem utilizados. O transporte e os detalhes específicos de OCI são históricos ou transitórios e sua integração ao nativo deve ser qualificada antes de remover consumidores.
+
 > **Revisão de 2026-11-09 — parcialmente substituída pela [ADR 0055](./0055-trusted-host-docker-access.md).**
 > Bill aceitou o agente OCI como administrador confiável do Docker do host, com
 > CLI/Buildx/Compose na imagem e socket Unix direto. Deixam de reger o desenho

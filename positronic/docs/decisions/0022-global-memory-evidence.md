@@ -1,5 +1,7 @@
 # ADR 0022 — Memória global com evidências e suportes autorizados
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) define a execução nativa do agente como alvo. A validação em volume Docker mencionada abaixo é histórica para a implantação OCI do agente.
+
 - **Status:** Accepted; corte MG6 validado em 2026-10-13
 - **Date:** 2026-10-13
 - **Deciders:** operador + agente

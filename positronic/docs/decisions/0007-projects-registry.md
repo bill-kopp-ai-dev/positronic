@@ -1,5 +1,7 @@
 # ADR 0007 — Projects registry (`@positronic/projects`)
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) define o agente nativo como alvo. Referências ao agente OCI descrevem a implantação anterior. Os contratos de registro, grants e identidade continuam aplicáveis.
+
 ## Grants de capabilities por cadastro — 2026-11-06
 
 Um projeto válido no registry compartilhado pelo `/projects-navigator` é

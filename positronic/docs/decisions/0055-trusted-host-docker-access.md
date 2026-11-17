@@ -1,5 +1,7 @@
 # ADR 0055 — Positronic OCI como administrador confiável do Docker do host
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) substitui a execução OCI do agente como direção de produto. A autorização de administração do Engine e os contratos de identidade, MCP, dados e recuperação permanecem. Requisitos de imagem, mounts e controller Compose referem-se à implantação OCI anterior ou à transição, sujeitos à revisão para o nativo.
+
 - **Status:** Accepted e implantada localmente; distribuição geral permanece em F5.0.
 - **Data:** 2026-11-09.
 - **Decisor:** Bill Kopp, único owner e decisor.

@@ -1,5 +1,7 @@
 # ADR 0042 — MCP e descoberta de skills
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) define o agente nativo como alvo e preserva os MCPs Docker. Os adendos sobre transporte e controller OCI descrevem a implantação anterior. Os contratos de gestão, identidade e recuperação continuam aplicáveis.
+
 - **Status:** Accepted
 - **Date:** 2026-10-19
 - **Phase:** F3.8 / RP0–RP4

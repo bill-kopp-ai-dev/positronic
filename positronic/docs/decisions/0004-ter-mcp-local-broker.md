@@ -1,5 +1,7 @@
 # ADR 0004-ter — MCP gerenciado pelo Positronic com imagens locais
 
+> **Direção atual, 2026-11-17.** A [ADR 0057](./0057-native-agent-runtime.md) estabelece o agente nativo como alvo. Os servidores MCP continuam em containers Docker e os contratos de inventário, autorização e lifecycle desta ADR permanecem. O complemento OCI de 2026-11-09 descreve a implantação anterior.
+
 > **Complemento de 2026-11-09 — [ADR 0055](./0055-trusted-host-docker-access.md):**
 > o agente OCI terá Docker CLI e acesso administrativo direto ao Engine do host.
 > `/mcp` e `positronic mcp server` conservam a autoridade da configuração desejada,
@@ -11,7 +13,7 @@
 
 - **Status:** Accepted (2026-10-01)
 - **Decisor:** Bill Kopp; agentes prestam apoio técnico
-- **Substitui:** [ADR 0004-bis](./0004-bis-mcp-docker-catalog.md)
+- **Substitui:** [ADR 0004-bis](./deprecated/0004-bis-mcp-docker-catalog.md)
 - **Plano:** [Capability MCP](../plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md)
 
 ## Contexto

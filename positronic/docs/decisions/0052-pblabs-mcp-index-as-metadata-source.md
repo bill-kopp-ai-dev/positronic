@@ -3,14 +3,14 @@
 - **Status:** Accepted para implementação (2026-11-02)
 - **Data:** 2026-11-02
 - **Decisores:** Bill Kopp (owner) + agente
-- **Substitui:** [ADR 0004-bis](./0004-bis-mcp-docker-catalog.md) (Docker MCP Catalog)
+- **Substitui:** [ADR 0004-bis](./deprecated/0004-bis-mcp-docker-catalog.md) (Docker MCP Catalog)
 - **Alinhada a:** [ADR 0004-ter](./0004-ter-mcp-local-broker.md), [ADR 0004-quater](./0004-quater-mcp-secret-file-references.md)
 - **Plano:** [Stage-2 remediation](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md) — R-06
 - **Familias:** `mcp-skills` (0042), `cli-commands` (0037), `http-sdk` (0038)
 
 ## Contexto
 
-A [ADR 0004-bis](./0004-bis-mcp-docker-catalog.md) adotou o Docker MCP Catalog e
+A [ADR 0004-bis](./deprecated/0004-bis-mcp-docker-catalog.md) adotou o Docker MCP Catalog e
 o CLI `docker mcp` como caminho de invocação e de descoberta. A
 [ADR 0004-ter](./0004-ter-mcp-local-broker.md) já havia determinado que Docker
 Desktop, `docker mcp` e catálogo OCI **não** participam do caminho de
