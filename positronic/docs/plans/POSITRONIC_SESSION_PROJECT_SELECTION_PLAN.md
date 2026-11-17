@@ -1,5 +1,7 @@
 # Seleção explícita de projeto por sessão
 
+> Investigação posterior: [Issue 0038](../issues/0038-projects-navigator-operator-open-misleading-on-fresh-home.md) registra a ambiguidade entre a seleção global persistida `OPERATOR OPEN` e uma Home recém-aberta sem destino, observada após a qualificação deste plano.
+
 ## Incidente operacional — diagnóstico de 2026-11-15
 
 Bill solicitou investigar a lentidão e a queda, começando pelas imagens Docker e
