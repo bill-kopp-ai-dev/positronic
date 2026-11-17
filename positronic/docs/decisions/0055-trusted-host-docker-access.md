@@ -10,7 +10,7 @@
   Solicitou plano detalhado, atualização dos ADRs e commit/push em `main`.
 - **Fase:** refatoração do runtime OCI e operação F5.0, com integração MCP de F6.0;
   não depende de entregar App Store ou encerrar essas fases.
-- **Registro técnico:** [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
+- **Registro técnico:** [plano de refatoração](../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
 - **Precedência:** substitui parcialmente a [ADR 0054](./0054-oci-mcp-executor.md),
   a proibição de socket no Compose da [ADR 0046](./0046-mcp-execution-ownership.md)
   e exigências equivalentes de executor Docker exclusivo nos planos F5.0/F6.0.
@@ -43,7 +43,7 @@ ou ferramentas anunciadas sem interface acessível não podem inviabilizar
 operações Docker ordinárias autorizadas. Não exigir nova aprovação por comando
 ou pacote dentro do escopo já pedido pelo owner.
 
-O [plano Docker first](../plans/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md)
+O [plano Docker first](../plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md)
 registra o novo ciclo: provar acesso efetivo, alinhar catálogo legado/V2 e CLI,
 resolver aquisição MCP e entregar a release correspondente. As qualificações
 anteriores continuam históricas; não demonstram por si a ausência de regressões
@@ -163,7 +163,7 @@ muda permissões e ambiente e fica fora do corte inicial.
 A decisão arquitetural foi implementada e qualificada no deployment local em
 2026-11-11. A imagem ativa e a identidade efetiva de configuração, além das
 verificações de health, MCPs, TUI e rollback, estão registradas na seção P7 do
-[plano](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md). O executor
+[plano](../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md). O executor
 host permanece para VCS, policy e manutenção tipada; não é o backend Docker
 operacional. A distribuição geral e App Store continuam nos escopos F5.0/F6.0.
 
@@ -256,7 +256,7 @@ o bootstrap host recusa configuração com alvo `executor`, e pedidos para alvo
 divergente do configurado são cancelados antes dos efeitos.
 
 A implementação detalhada e suas provas estão no
-[plano P6](../plans/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md). A unit
+[plano P6](../plans/closed/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md). A unit
 versionada do controlador é entregue em P6 e instalada em P7; P6 não instala
 units, troca imagens nem modifica o deployment real.
 

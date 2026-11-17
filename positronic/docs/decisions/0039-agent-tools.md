@@ -84,7 +84,7 @@ As tools `runtime_policy_get`, `runtime_policy_update` e
 fachada de autorização e o backend host da [ADR 0054](0054-oci-mcp-executor.md).
 Chamada durável, recurso explícito, assinatura do payload, revisão e recibo
 preservam escopo e recuperação. Nenhuma tool oferece path de policy ou edição
-arbitrária. O [plano ativo](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md)
+arbitrária. O [plano ativo](../plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md)
 concentra resultados e limites de implantação.
 
 ## Adendo — P4 / tools Docker diretas (2026-11-10)
@@ -95,4 +95,4 @@ V2; os schemas permanecem para recuperar chamadas persistidas. `image_scan`,
 `image_job` e `image_authorize` continuam onde já eram expostas, e o CLI de
 manutenção preserva jobs tipados e recibos. `runtime_capabilities` descreve a
 configuração do endpoint sem sondar Engine/plugins por turno. A implementação,
-provas e limites de implantação estão no [plano ativo](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p4--descoberta-ferramentas-e-redução-da-ponte).
+provas e limites de implantação estão no [plano ativo](../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p4--descoberta-ferramentas-e-redução-da-ponte).

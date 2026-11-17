@@ -1,9 +1,19 @@
-# Issue 0036 — Plano para restaurar comandos de projetos e reconciliar runtime Docker
+# Issue 0036 — Restaurar comandos de projetos no runtime nativo
+
+> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** O objetivo ativo é qualificar os comandos Projects, autoridade e TUI na release nativa. P0/P2 e rollout Compose abaixo registram o deployment antigo; naming, imagem e lifecycle do container do agente não são requisitos de conclusão. Validar MCPs preservando seus containers e Percival.
+
 
 **Status:** P3 parcialmente concluída — P2 reconciliada e deployment Docker atualizado para a imagem canônica; testes operacionais finais e fechamento documental permanecem
 **Issue:** [0036](../issues/0036-project-commands-and-operational-containers-fail-after-issue-0035.md)  
 **Issue relacionada:** [0035](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md)  
 **Data:** 2026-11-13
+
+## Execução vigente para o alvo nativo
+
+- [ ] Verificar parser, listagem, capsule inválida e abertura pela TUI nativa, incluindo autorização e apresentação de erros.
+- [ ] Identificar build, serviço, HOME e MCPs; qualificar integração sem alterar Percival e registrar rollback antes de instalação autorizada.
+
+As seções anteriores ao redirecionamento arquitetural, inclusive checklists de implantação OCI, são mantidas abaixo como evidência histórica; somente requisitos compartilhados compatíveis com as etapas acima permanecem aplicáveis.
 
 ## 1. Contexto e motivação
 
@@ -98,8 +108,8 @@ O trabalho deve primeiro identificar a instância e o caminho real da TUI. Em pa
 
 - [ ] Atualizar catálogo/ADR/capability somente se fontes incorporadas ou contratos públicos forem alterados; seguir `positronic-fork.py` e ADR de família quando aplicável.
 - [ ] Executar testes e typecheck nos packages afetados, além de checks de arquitetura/docs exigidos pelo delta. Rodar testes a partir dos diretórios dos packages.
-- [ ] Construir e qualificar a release/imagem pelo fluxo Docker vigente, revisar identidade/digest e registrar baseline antes de qualquer instalação.
-- [x] Após instalação autorizada já coberta pelo escopo operacional, validar `/projects-list`, `/project-open` para um projeto de fixture/seguro, health, MCPs e naming; fazer rollback se baseline/regressões falharem. A listagem tem regressão HTTP/registry aprovada; seleção, troca, fechamento e isolamento foram exercitados na TUI instalada. Evidência e retificação do aceite prematuro no [plano de seleção, P7.11](POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#retificação-e-correção-operacional-p711--2026-11-14).
+- [ ] Construir e qualificar a release nativa pelo fluxo suportado, revisar identidade e registrar baseline antes de qualquer instalação autorizada.
+- [x] Após instalação autorizada já coberta pelo escopo operacional, validar `/projects-list`, `/project-open` para um projeto de fixture/seguro, health, MCPs e naming; fazer rollback se baseline/regressões falharem. A listagem tem regressão HTTP/registry aprovada; seleção, troca, fechamento e isolamento foram exercitados na TUI instalada. Evidência e retificação do aceite prematuro no [plano de seleção, P7.11](closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#retificação-e-correção-operacional-p711--2026-11-14).
 - [ ] Atualizar Issue 0035 para apontar a correção integrada e manter aberta somente pendência genuína; preencher critérios desta issue e registrar resultados aqui.
 
 ## 5. Verificações previstas
@@ -118,8 +128,8 @@ Não rodar auditorias ou scans globais sem relação com os arquivos/artefatos m
 
 - [ ] Fluxos de projeto funcionam na interface instalada por operador e falham de modo explícito/seguro para chamada sem autoridade.
 - [ ] Listagem autoritativa mantém projetos válidos acessíveis e identifica cápsulas inválidas sem tratá-las como projetos normais.
-- [ ] Origem, finalidade, saúde e naming dos containers candidate estão explicados; unhealthy foi corrigido ou removido por lifecycle sustentado e autorizado.
-- [ ] Instância ativa e grupos Positronic/Percival estão mapeados; nenhuma dependência válida foi interrompida.
+- [ ] Launcher e serviço nativos são identificados e o diagnóstico de indisponibilidade é verificável; containers candidate do agente são apenas histórico.
+- [ ] Integração nativa com MCPs e suas dependências está qualificada; Percival mantém ownership independente.
 - [ ] Checks proporcionais passam, release/runtime verificado corresponde à build qualificada, documentação registra evidência e rollback.
 - [ ] Issue 0035 e Issue 0036 têm status coerente com a cobertura operacional real.
 

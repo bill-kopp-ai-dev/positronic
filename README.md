@@ -16,7 +16,7 @@ foi aprovado. A migração local desta máquina para Docker está registrada no
 [plano de migração](./docs/plans/2026-11-04-native-to-docker-migration-plan.md).
 Ela não conclui a distribuição geral F5.0 nem a App Store/Native MCP Manager
 F6.0. O acesso administrativo Docker desta instalação usa CLI/Buildx/Compose
-com socket Unix direto, qualificado no [plano de acesso Docker](./positronic/docs/plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
+com socket Unix direto, qualificado no [plano de acesso Docker](./positronic/docs/plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
 O executor host continua somente para contratos remanescentes de VCS, policy e
 manutenção tipada; isso não encerra F5.0/F6.0.
 

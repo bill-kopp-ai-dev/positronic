@@ -54,4 +54,4 @@ registra as decisões de Bill para diagnóstico seguro, administração de polic
 via tools legado/V2, autorização verificável pelo host, CLI equivalente e skill
 orientadora. O backend único conserva escopo, CAS, recibos e recuperação;
 credencial comum da ponte não concede essa autoridade. Evidências e pendências
-operacionais ficam no [plano ativo](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
+operacionais ficam no [plano ativo](../plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).

@@ -120,7 +120,7 @@ Ele separa o que **existe** do que está **ausente** do que está **aspiracional
 | **D4** | Compose não declara **rede** nem isolamento de egress; sem `networks` explícito o Compose cria rede default com bridge do host | [`core.compose.yml`](../../../compose/core.compose.yml) | Baixa (o bind de porta já é loopback) | Declarar rede explícita do core (`core`) no override local, para identificar a topologia. Uma bridge nomeada não restringe egress; qualquer restrição exige política própria. |
 | **D5** | **Não existe** unit de boot para o core OCI. A única unit versionada é a ponte MCP nativa (`WantedBy=default.target`), que **não** supervisiona o Compose | [`systemd/positronic-broker-native.service`](../../../systemd/positronic-broker-native.service), [ADR 0046](../../decisions/0046-mcp-execution-ownership.md) | **Alta — bloqueia a prova** | Criar unit **system-level** (`Type=oneshot`, `RemainAfterExit`) que dependa de `docker.service` habilitado pelo operador e faça `docker compose up -d agent`, com dependência de `docker.service`. Ver F4.0.2. |
 | **D6** | **Não existe** `publish-image.yml`; a imagem nunca vai a registry; builds são só locais `positronic:dev-*` | [`scripts/positronic-docker-build.py:53`](../../../scripts/positronic-docker-build.py#L53) | Alta para F5.0, **não bloqueia** a prova | **Fora de escopo de F4.0** (é F5.F2). A prova usa imagem **local por ID imutável**, coerente com a forma como o host de teste opera hoje. |
-| **D7** | **Não existe** `positronic-iac/`; não há `install.sh`, `preflight.sh`, `deploy-core.sh`, `update-core.sh`, `recover-core.sh`, `deployment.lock` | Prescrição em [F5.0 §F5.F2/F5.F4](../POSITRONIC_F5_0_EXECUTION_PLAN.md#f5f4--instalação-e-atualização); **ausente em disco** | Alta para F5.0, **não bloqueia** a prova | **Fora de escopo de F4.0** (é F5.F2/F5.F4). F4.0 entrega o **mínimo** de provisioning (um script de setup e a unit de boot) para a prova, não o installer completo. |
+| **D7** | **Não existe** `positronic-iac/`; não há `install.sh`, `preflight.sh`, `deploy-core.sh`, `update-core.sh`, `recover-core.sh`, `deployment.lock` | Prescrição em [F5.0 §F5.F2/F5.F4](../deprecated/POSITRONIC_F5_0_EXECUTION_PLAN.md#f5f4--instalação-e-atualização); **ausente em disco** | Alta para F5.0, **não bloqueia** a prova | **Fora de escopo de F4.0** (é F5.F2/F5.F4). F4.0 entrega o **mínimo** de provisioning (um script de setup e a unit de boot) para a prova, não o installer completo. |
 
 ### O que NÃO se reconcilia aqui (delimitado a F5.0/F6.0)
 
@@ -400,7 +400,7 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 > não concede disponibilidade do core OCI, não reabre W.b da issue 0015 e não
 > autoriza reutilizar unit, env ou corte desta tentativa.** Ver
 > [ADR 0048](../../decisions/0048-proof-lifecycle.md) e o adendo de uso em
-> [F5.0](../POSITRONIC_F5_0_EXECUTION_PLAN.md#adendo--uso-do-aceite-histórico-f40-2026-10-22).
+> [F5.0](../deprecated/POSITRONIC_F5_0_EXECUTION_PLAN.md#adendo--uso-do-aceite-histórico-f40-2026-10-22).
 
 ## Riscos e controles
 
@@ -448,8 +448,8 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 > `/etc/systemd/system`. Convivência entre os dois autores do mesmo HOME é
 > vedada pela [ADR 0046](../../decisions/0046-mcp-execution-ownership.md); o
 > runtime OCI como autoridade permanente é responsabilidade do installer
-> F5.0 ([F5.F4](../POSITRONIC_F5_0_EXECUTION_PLAN.md)) e do executor MCP em
-> [F6.0](../POSITRONIC_F6_0_EXECUTION_PLAN.md).
+> F5.0 ([F5.F4](../deprecated/POSITRONIC_F5_0_EXECUTION_PLAN.md)) e do executor MCP em
+> [F6.0](../deprecated/POSITRONIC_F6_0_EXECUTION_PLAN.md).
 
 ## Out of scope
 
@@ -466,8 +466,8 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 
 ## Referências
 
-- [Plano F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação](../POSITRONIC_F5_0_EXECUTION_PLAN.md)
-- [Plano F6.0 — MCP App Store aberta](../POSITRONIC_F6_0_EXECUTION_PLAN.md)
+- [Plano F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação](../deprecated/POSITRONIC_F5_0_EXECUTION_PLAN.md)
+- [Plano F6.0 — MCP App Store aberta](../deprecated/POSITRONIC_F6_0_EXECUTION_PLAN.md)
 - [Plano F3 (arquivado — referência da matriz de precedência)](./POSITRONIC_F3_EXECUTION_PLAN.md)
 - [ADR 0001 — Fork strategy](../../decisions/0001-fork-strategy.md)
 - [ADR 0003 — Server mode](../../decisions/0003-server-mode.md)
@@ -552,4 +552,4 @@ seja lido como uma topologia ainda em vigor:
   [análise](../../reports/POSITRONIC_MCP_DUPLICATION_ANALYSIS_2026-10-22.md).
 - **Bloqueio estrutural para MCP no core OCI:** inalterado — sem
   `docker.sock`, `read_only` e `cap_drop: ALL`, o core não pode gerir MCPs;
-  depende de [F6.3](../POSITRONIC_F6_0_EXECUTION_PLAN.md).
+  depende de [F6.3](../deprecated/POSITRONIC_F6_0_EXECUTION_PLAN.md).

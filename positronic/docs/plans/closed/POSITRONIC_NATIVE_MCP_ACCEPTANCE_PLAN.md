@@ -41,7 +41,7 @@ trilha de implementação repetiria trabalho concluído.
 | 0023 etapas 1–5: auditoria P1–P7, estados, bundle selado, upgrade e devolução | Pré-requisito de exclusividade; já concluído | Arquivar plano e issue; [relatório 0023](../../reports/POSITRONIC_ISSUE_0023_2026-10-22.md) e ADR 0048 são a base de N2 |
 | 0024: fixture compartilhada de `TuiPluginApi.lifecycle` e sete arquivos de rota | Correção de testes complementar ao aceite TUI; não é o aceite humano | Resolvida; arquivar issue e reusar sua cobertura se houver mudança nos testes/rotas |
 | 0025: identidade `boot`/`start` de FileLock e installer, regressões, build e instalação | Corrige um bloqueador de boot da mesma autoridade da 0015 | Resolvida e implantada segundo o [relatório 0025](https://github.com/bill-kopp-ai-dev/alternative-positronic/blob/d63d22c515ca4527c25115841981fd2a87d3db8c/positronic/docs/reports/POSITRONIC_ISSUE_0025_2026-10-23.md); conferir release em N2 e comportamento no boot em N3 |
-| 0025: diagnóstico de lock órfão em `doctor` | Complementar à operação; já pertence a F5.F5 | Encaminhamento explícito a [F5.F5](../POSITRONIC_F5_0_EXECUTION_PLAN.md#f5f5--operações-doctor-backuprestore-audit); não bloqueia a resolução da 0025 nem exige outra implementação neste plano |
+| 0025: diagnóstico de lock órfão em `doctor` | Complementar à operação; já pertence a F5.F5 | Encaminhamento explícito a [F5.F5](../deprecated/POSITRONIC_F5_0_EXECUTION_PLAN.md#f5f5--operações-doctor-backuprestore-audit); não bloqueia a resolução da 0025 nem exige outra implementação neste plano |
 
 ### Conflito de evidências W.b
 

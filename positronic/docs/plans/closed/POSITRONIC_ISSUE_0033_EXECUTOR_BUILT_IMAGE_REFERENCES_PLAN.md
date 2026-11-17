@@ -1,12 +1,15 @@
 # Plano — Issue 0033: referências consumíveis para imagens construídas pelo executor
 
+> **Arquivo histórico:** conclusão registrada no escopo e ambiente da época. A [ADR 0057](../../decisions/0057-native-agent-runtime.md) define execução nativa como alvo; este registro não comprova qualificação nativa nem encerra pendências de outras issues.
+
+
 | Campo | Valor |
 | --- | --- |
 | Status | Concluído em 2026-11-09; P0–P6 e C1–C7 comprovados; qualificação funcional posterior pelo agente positronic registrada; issue 0033 resolvida |
 | Data | 2026-11-09 |
 | Owner e decisor | Bill Kopp |
-| Origem | [Issue 0033](../issues/closed/0033-executor-built-images-are-untagged-and-carry-only-the-config-digest.md) |
-| Contrato vigente | [ADR 0054](../decisions/0054-oci-mcp-executor.md) |
+| Origem | [Issue 0033](../../issues/closed/0033-executor-built-images-are-untagged-and-carry-only-the-config-digest.md) |
+| Contrato vigente | [ADR 0054](../../decisions/0054-oci-mcp-executor.md) |
 | Registro técnico | Este plano; resultados futuros devem ser registrados aqui, sem relatório paralelo |
 
 ## 1. Objetivo e autorização
@@ -33,14 +36,14 @@ Não implementar a fase de verificação de runtime da 0030 nem encerrar F5.0/F6
 
 | Fonte | Resultado que deve ser preservado | Consequência para este plano |
 | --- | --- | --- |
-| [0028 e remediação 0026–0028](./closed/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md) | Build por receita, snapshot, scan/SBOM, autorização derivada, gestor com CAS, rollback e remoção seletiva implantados | Estender esse pipeline; não recriar a ponte nem repetir a campanha Weather |
-| [Descoberta e tools](./closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md) | `image_build`, `image_job`, `image_scan`, `image_authorize`, `image_remove`, recuperação por request e CLI comum | Novos campos precisam atravessar schemas/projeções reais e runners legado/V2 |
-| [Grants registrados](./closed/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md) | Identidade canônica, build genérico sem associação MCP, scan existente com vínculo ao projeto | Não usar nome do diretório/servidor como prova de ownership nem exigir MCP para uma base |
-| [0031](./closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md) | Credenciais host, recibos recuperáveis, efeitos incertos sem reenvio automático | Reusar o padrão de recuperação; não ampliar a capacidade VCS |
+| [0028 e remediação 0026–0028](./POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md) | Build por receita, snapshot, scan/SBOM, autorização derivada, gestor com CAS, rollback e remoção seletiva implantados | Estender esse pipeline; não recriar a ponte nem repetir a campanha Weather |
+| [Descoberta e tools](./POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md) | `image_build`, `image_job`, `image_scan`, `image_authorize`, `image_remove`, recuperação por request e CLI comum | Novos campos precisam atravessar schemas/projeções reais e runners legado/V2 |
+| [Grants registrados](./POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md) | Identidade canônica, build genérico sem associação MCP, scan existente com vínculo ao projeto | Não usar nome do diretório/servidor como prova de ownership nem exigir MCP para uma base |
+| [0031](./POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md) | Credenciais host, recibos recuperáveis, efeitos incertos sem reenvio automático | Reusar o padrão de recuperação; não ampliar a capacidade VCS |
 | [0032](./POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) | Diagnóstico seguro, receita efetiva e backend único de administração, implementados em `4ef530f64f` | Estender diagnóstico estruturado e projeção de receita; preservar revisão, refresh, permissões e redação de secrets |
-| [0030](../issues/closed/0030-host-executor-cannot-verify-the-built-container-runtime.md) | Ausência de harness de runtime no pipeline | Inspecionar identidade/descriptor não demonstra usuário efetivo, HTTP ou conformance do container; issue permanece independente |
-| [Migração Docker](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) | Agente OCI e executor host separados; nativo preservado para rollback | Qualificar ambos os lados da ponte implantada, sem aplicar o fluxo de instalação nativa |
-| [Notes stage-2, §§8–9](../../../../percival-notes-mcp/docs/plans/2026-10-27-stage-2-remediation-plan.md) | Base wheelhouse construída mas sem nome; sonda com base nomeada funciona; variante offline falha | Usar esse fluxo como reprodução final, sem confundir base intermediária com candidata de produto |
+| [0030](../../issues/closed/0030-host-executor-cannot-verify-the-built-container-runtime.md) | Ausência de harness de runtime no pipeline | Inspecionar identidade/descriptor não demonstra usuário efetivo, HTTP ou conformance do container; issue permanece independente |
+| [Migração Docker](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) | Agente OCI e executor host separados; nativo preservado para rollback | Qualificar ambos os lados da ponte implantada, sem aplicar o fluxo de instalação nativa |
+| [Notes stage-2, §§8–9](../../../../../percival-notes-mcp/docs/plans/2026-10-27-stage-2-remediation-plan.md) | Base wheelhouse construída mas sem nome; sonda com base nomeada funciona; variante offline falha | Usar esse fluxo como reprodução final, sem confundir base intermediária com candidata de produto |
 
 O registro Notes de 2026-11-09 é posterior à tentativa ainda pendente no plano
 0032: documenta decisão de Bill por `network: default` somente em Notes, gate
@@ -193,7 +196,7 @@ sem enfraquecer as proteções por não ter nome/manifesto.
 | P1 — executor | Intent/nome reservado, exporter, metadata/inspect limitados, identidade cruzada, dependências congeladas, preflight e diagnósticos. Snapshot/scan/SBOM continuam vinculados ao mesmo conteúdo; registrar efeitos parciais e recovery | Concluída |
 | P2 — superfícies | Propagar schemas por executor, `runtime-client.ts`, `runtime-image-schema.ts`, CLI, `runtime/access.ts`, contratos/descoberta e tools legado/V2. Expor suporte e ausência em executores/recibos antigos; conservar requestId e filtros de sessão/projeto | Concluída |
 | P3 — lifecycle | Adaptar remoção e recibo durável, tags compartilhadas, proteção de dependências ativas e reconciliação sem efeitos duplicados. Preservar autorização/promoção e CAS do gestor | Concluída |
-| P4 — testes e documentação | Executar matriz abaixo; atualizar ADR 0054, [capability MCP](../capabilities/mcp-docker.md), [runtime OCI](../docker-runtime.md), runbook de manutenção e orientação distribuída onde o contrato mudar. Registrar resultados neste plano | Concluída |
+| P4 — testes e documentação | Executar matriz abaixo; atualizar ADR 0054, [capability MCP](../../capabilities/mcp-docker.md), [runtime OCI](../../docker-runtime.md), runbook de manutenção e orientação distribuída onde o contrato mudar. Registrar resultados neste plano | Concluída |
 | P5 — qualificação OCI | Quando autorizada, construir e implantar candidata identificada pelo fluxo Docker vigente, compatibilizar executor e agente e provar cadeia produtor→consumidor por tools do agente implantado. Confrontar health/MCP com baseline e preservar rollback | Concluída |
 | P6 — caso Notes e fechamento | Quando autorizado, executar a cadeia offline Notes, vincular recibos e manifesto à evidência F3 no projeto e reconciliar pendência documental da 0032. Fechar 0033 somente com todos os critérios comprovados | Concluída |
 
@@ -408,8 +411,8 @@ O build record final tem cópia persistente no deployment. A restauração prepa
 preserva HOME atual; recibos novos incompatíveis com o executor anterior são
 arquivados, sem apagar imagens nem repetir efeitos. Não foi necessário rollback.
 
-A [evidência F3 Notes](../../../../percival-notes-mcp/docs/issues/2026-10-10-f3-status.md)
-e o [plano Notes §10](../../../../percival-notes-mcp/docs/plans/2026-10-27-stage-2-remediation-plan.md#10-qualificação-da-cadeia-offline-pelo-executor-0033--2026-11-09)
+A [evidência F3 Notes](../../../../../percival-notes-mcp/docs/issues/2026-10-10-f3-status.md)
+e o [plano Notes §10](../../../../../percival-notes-mcp/docs/plans/2026-10-27-stage-2-remediation-plan.md#10-qualificação-da-cadeia-offline-pelo-executor-0033--2026-11-09)
 referenciam manifesto/cadeia e este registro. A pendência documental 0032 foi
 conciliada com o recibo real anterior `11799cce…` (network default, complete,
 scan/SBOM, gate HIGH/CRITICAL e zero findings) e sua nota F3 existente; não se

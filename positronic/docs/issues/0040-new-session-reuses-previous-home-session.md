@@ -10,7 +10,7 @@
 | Aberta em | 2026-11-17 |
 | Componentes | TUI, `/new` e `/clear`, estado da Home, criação e envio de sessão, seleção de projeto |
 | Execução | [Plano 1 — Estabilização funcional](../plans/POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
-| Relações | [Plano de seleção de projeto por sessão](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [Issue 0039](0039-session-list-v2-history-and-titles.md) |
+| Relações | [Plano de seleção de projeto por sessão](../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [Issue 0039](0039-session-list-v2-history-and-titles.md) |
 
 ## Relato e evidência
 

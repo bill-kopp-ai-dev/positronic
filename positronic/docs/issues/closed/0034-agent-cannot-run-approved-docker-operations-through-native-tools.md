@@ -5,14 +5,14 @@
 > **P8 — 2026-11-11:** resolvida para a instalação local. O shell no agente OCI
 > executa Docker geral via socket Unix; os casos `dirty` passaram com recibos
 > usando o executável host instalado, e o corte/health/rollback estão
-> registrados na [seção P7](../../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p7--fixture-bindings-e-imagem-qualificada-2026-11-11-conclusão).
+> registrados na [seção P7](../../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p7--fixture-bindings-e-imagem-qualificada-2026-11-11-conclusão).
 > O controlador host-owned instalado concluiu wake sem trabalho. O executor
 > continua para VCS, policy e manutenção tipada. F5.0/F6.0 gerais permanecem
 > abertos; esta resolução local não declara distribuição geral.
 
 > **Nova decisão arquitetural — 2026-11-09:** Bill aceitou o agente OCI como
 > administrador confiável do Docker do host. A [ADR 0055](../../decisions/0055-trusted-host-docker-access.md)
-> e o [plano de refatoração](../../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
+> e o [plano de refatoração](../../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
 > substituem a proibição de CLI/socket/argv Docker geral e a solução exclusivamente
 > tipada descritas abaixo. Conformance será executável pela via direta; atualizar
 > serviços host ainda exige mecanismo independente de rollout/rollback. Os
@@ -23,7 +23,7 @@
 > de imagens passaram; a correção `dirty` foi testada no checkout, mas ainda
 > não no executor instalado. A exigência histórica abaixo de recipe restrita
 > cede à execução direta e evidência equivalente previstas na ADR 0055. Veja o
-> [registro P5](../../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p5--conformance-e-cadeia-de-imagens-2026-11-10-parcial).
+> [registro P5](../../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p5--conformance-e-cadeia-de-imagens-2026-11-10-parcial).
 > Atualização e rollback continuam em P6/P7; a issue permanece aberta.
 
 | Campo | Valor |

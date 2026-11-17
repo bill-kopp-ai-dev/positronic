@@ -9,7 +9,7 @@
 >
 > Na implantação Docker qualificada, a [ADR 0055](./decisions/0055-trusted-host-docker-access.md)
 > autoriza acesso administrativo direto ao Engine. Identifique a implantação
-> efetiva antes de operar; evidências históricas constam no [plano](./plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
+> efetiva antes de operar; evidências históricas constam no [plano](./plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
 
 > `image_build` e `image_remove` foram retirados dos runners do agente.
 > Docker geral é executado pelo shell; `positronic mcp maintenance` continua
@@ -53,7 +53,7 @@ local verificada. `localBases` declara jobs produtores do mesmo projeto;
 remoção tem recibo durável e separa tag retirada de conteúdo remanescente.
 Implantar executor e agente compatíveis; executores antigos não anunciam esse
 suporte. Store/driver, restrições e qualificação estão no
-[plano 0033](./plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+[plano 0033](./plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
 Não interpretar `--network none` de RUN como isolamento de toda a build.
 
 Candidata `linux/amd64`, UID/GID `10001:10001`, Bun `1.3.14`, sem checkout
@@ -379,7 +379,7 @@ reenvie a escrita nem restaure backup externo. Rollback usa `rollbackOf` da mesm
 sessão/escopo e revisão atual. Jobs em andamento mantêm evidências e revalidam a
 concessão antes do próximo efeito. Atualização de policy não publica, constrói,
 autoriza digest ou promove imagem por implicação. Evidências e pendências ficam
-no [plano 0032](plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
+no [plano 0032](plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
 
 
 Para reinício automático OCI, o executor pode receber

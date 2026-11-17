@@ -1,13 +1,33 @@
 # Plans — alternative-positronic
 
+## Índice vigente — revisão de 2026-11-17
+
+A [ADR 0057](../decisions/0057-native-agent-runtime.md) define agente nativo; MCPs e Percival permanecem em Docker. O deployment Docker existente é operacional até a transição. As tabelas históricas abaixo preservam nomenclatura e estados da época, não prevalecem sobre este índice.
+
+| Plano ativo | Situação |
+|---|---|
+| [F5 — release nativa](./POSITRONIC_F5_0_EXECUTION_PLAN.md) | Planejamento; transição, instalação e qualificação pendentes; IaC do agente será revista depois. |
+| [F6 — gestão MCP](./POSITRONIC_F6_0_EXECUTION_PLAN.md) | Planejamento da integração nativa com MCPs Docker. |
+| [Issues 0035](./POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md) e [0036](./POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md) | Correções parciais/fixtures; verificação na release nativa pendente. |
+| [Estabilização 0037–0040](./POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) e [memória 0037](./POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) | Implementação e diagnóstico/qualificação nativos pendentes. |
+| [Reconexão MCP e OOM](./POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md) | Evidência Docker histórica; limites e integração nativa pendentes. |
+| [VCS e diagnóstico](./POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md) | Implementações e testes parciais; conciliar pendências e qualificar integração nativa. |
+| [Skill Docker/MCP](./POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualização e distribuição para host nativo pendentes. |
+| [Runbook P6](./POSITRONIC_P6_RECOVERY_RUNBOOK.md) | Apenas para recuperação da instalação Docker existente, quando aplicável. |
+
+Os registros concluídos estão em [closed](./closed/); os planos F5/F6 anteriores, cujo desenho pressupunha agente OCI, estão em [deprecated](./deprecated/). Conclusão histórica não comprova qualificação nativa. O índice abaixo é histórico.
+
+## Índice histórico
+
+
 | Plano | Status | Fase |
 |---|---|---|
 | [Issue 0035 — fluxos slash de projetos e registry](./POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md) | P0–P3 verificadas em fixture isolada em 2026-11-13; instalação operacional pendente | Qualificação da release instalada de Projects |
 | [VCS — requisitos de checks, diagnostico e fluxo de publicacao](./POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md) | planejado em 2026-11-12; implementacao nao iniciada | Inspecao sem efeitos, diagnostico acionavel, tools/CLI e skills de publicacao/policy |
 | [Workflow skill para Docker direto e MCP Positronic](./POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | planejado em 2026-11-13; template e skill instalada ainda não atualizados | Fonte versionada, build/scan/SBOM direto, autorização local, pin CAS e distribuição da Global Skill |
-| [Acesso administrativo ao Docker do host](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) | planejado; ADR 0055 aceita em 2026-11-09; implementação/implantação não iniciadas | CLI/Buildx/Compose e socket direto, ownership OCI, conformance, redução da ponte e atualização com rollback |
-| [Issue 0033 — referências de imagens construídas](./POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md) | concluído em 2026-11-09; P0–P6, implantação OCI e prova offline Notes concluídas | Nome reservado, manifesto verificado, consumo por builds seguintes, diagnóstico de bases locais e remoção seletiva |
-| [Issue 0032 — diagnóstico do executor host](./POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) | concluído; evidência Notes conciliada em 2026-11-09 no plano 0033 | Diagnóstico de builds e VCS, receita efetiva e administração de policy pelo agente |
+| [Acesso administrativo ao Docker do host](./closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) | planejado; ADR 0055 aceita em 2026-11-09; implementação/implantação não iniciadas | CLI/Buildx/Compose e socket direto, ownership OCI, conformance, redução da ponte e atualização com rollback |
+| [Issue 0033 — referências de imagens construídas](./closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md) | concluído em 2026-11-09; P0–P6, implantação OCI e prova offline Notes concluídas | Nome reservado, manifesto verificado, consumo por builds seguintes, diagnóstico de bases locais e remoção seletiva |
+| [Issue 0032 — diagnóstico do executor host](./closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) | concluído; evidência Notes conciliada em 2026-11-09 no plano 0033 | Diagnóstico de builds e VCS, receita efetiva e administração de policy pelo agente |
 | [Remediação das issues 0026–0028](./closed/POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md) | concluído e arquivado em 2026-11-08; 0026, 0027 e 0028 resolvidas; incidente da prova registrado e projeção retraída | Journal: qualidade/proveniência e erros; manutenção de imagens pelo agente OCI |
 | [Issue 0031 — publicação de código pelo agente OCI](./closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md) | arquivado em 2026-11-08; C1–C9 atendidos, issue resolvida e implantação OCI verificada | Publicação de commits em repositório remoto allowlisted, sem credencial no container |
 | [Stage-2 S2-AP](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md) | concluído e arquivado em 2026-11-08; registro técnico principal | remediação de código/CI/MCP e qualificação local |
@@ -16,8 +36,8 @@
 | [POSITRONIC_F2_EXECUTION_PLAN.md](./closed/POSITRONIC_F2_EXECUTION_PLAN.md) | implementação concluída; pendências delegadas para [MCP plan](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md), [Schedule Preapproval](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) e F3.5 | F2 — MCP Docker + Skills Workshop + Memory Graphify + TUI |
 | [POSITRONIC_F3_EXECUTION_PLAN.md](./closed/POSITRONIC_F3_EXECUTION_PLAN.md) | enxuto após divisão em 19/10/2026; cobre F3.0 (aceites herdados), F3.8 (fork patched), F3.A (Dockerização) e F3.4 (Skills local); referência arquivada em [closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md](./closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md) | F3 — Reestruturação, Dockerização, Identidade/HOME, Fork patched |
 | [POSITRONIC_F4_0_EXECUTION_PLAN.md](./closed/POSITRONIC_F4_0_EXECUTION_PLAN.md) | arquivado em 22/10/2026; novo em 21/10/2026; reconciliação do core com a estratégia IaC reformulada (F4.0.1) e prova do agente em container persistente com boot real (F4.0.2) concluída, com `positronic-broker-native.service` como autoridade corrente | F4.0 — Reconciliação e prova do agente em container persistente |
-| [POSITRONIC_F5_0_EXECUTION_PLAN.md](./POSITRONIC_F5_0_EXECUTION_PLAN.md) | novo em 19/10/2026 como F4; renumerado para F5.0 em 21/10/2026; absorve release pipeline (F3.3), boot (F3.2), install/upgrade (F3.C), operação (F3.7), remoto (F3.5) e doc site (F3.6) | F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação |
-| [POSITRONIC_F6_0_EXECUTION_PLAN.md](./POSITRONIC_F6_0_EXECUTION_PLAN.md) | novo em 19/10/2026 como F5; renumerado para F6.0 em 21/10/2026; absorve MCP App Store aberta (F3.D); referência arquivada em [closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | F6.0 — MCP App Store aberta |
+| [POSITRONIC_F5_0_EXECUTION_PLAN.md](./deprecated/POSITRONIC_F5_0_EXECUTION_PLAN.md) | novo em 19/10/2026 como F4; renumerado para F5.0 em 21/10/2026; absorve release pipeline (F3.3), boot (F3.2), install/upgrade (F3.C), operação (F3.7), remoto (F3.5) e doc site (F3.6) | F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação |
+| [POSITRONIC_F6_0_EXECUTION_PLAN.md](./deprecated/POSITRONIC_F6_0_EXECUTION_PLAN.md) | novo em 19/10/2026 como F5; renumerado para F6.0 em 21/10/2026; absorve MCP App Store aberta (F3.D); referência arquivada em [closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | F6.0 — MCP App Store aberta |
 | [POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | histórico; substituído pela capability MCP com broker Positronic e pelo F6.0 atual | arquivado |
 | [POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md](./closed/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md) | encerrado em 2026-11-08 como substituído pela operação Docker; limites da prova nativa e de W.b preservados | Aceite operacional nativo/MCP |
 | [POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md](./closed/POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md) | arquivado em 25/10/2026; issue resolvida em 22/10, etapas 1–5 concluídas; etapa 6 absorvida pelo plano consolidado | Manutenção F4.0 — histórico |

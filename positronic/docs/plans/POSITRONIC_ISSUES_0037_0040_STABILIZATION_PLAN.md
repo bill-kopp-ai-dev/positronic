@@ -1,5 +1,8 @@
 # Plano 1 — Estabilização funcional das issues 0037 a 0040
 
+> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** Executar E0–E5 sobre código compartilhado e fixtures; para E6/E7 construir release nativa identificada com o build suportado, qualificar launcher/serviço/TUI e integração MCP, preservando HOME e sessões. Gates de imagem, Compose e controller OCI abaixo são históricos; implantação e restart exigem autorização operacional própria. Não presumir resolvido o OOM.
+
+
 | Campo | Valor |
 | --- | --- |
 | Data | 2026-11-17 |
@@ -8,6 +11,14 @@
 | Decisão de Bill em 17/11 | Separar e commitar os planos. Entregar e qualificar as correções funcionais antes de iniciar a execução do plano de memória. |
 | Checkout analisado | `b6946487a5fcb39e6b639d215a95099ef100b9e9`, com alterações documentais locais preexistentes preservadas |
 | Plano seguinte | [Plano 2 — Diagnóstico e correção de memória da issue 0037](./POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) |
+
+## Execução vigente para o alvo nativo
+
+- [ ] Reproduzir em fixtures as issues 0038–0040 e a falha do launcher 0037; corrigir identidade de sessão, placement e histórico/títulos conforme contratos das issues.
+- [ ] Testar isolamento e concorrência de sessões, apresentação da TUI, erros e preservação de dados; registrar testes proporcionais.
+- [ ] Qualificar build nativa e seu serviço/TUI e MCPs quando houver autorização operacional; registrar resultados por issue e seguir para diagnóstico de memória.
+
+As seções anteriores ao redirecionamento arquitetural, inclusive checklists de implantação OCI, são mantidas abaixo como evidência histórica; somente requisitos compartilhados compatíveis com as etapas acima permanecem aplicáveis.
 
 ## 1. Objetivo, fontes e limites da análise
 
@@ -24,9 +35,9 @@ Fontes analisadas:
 - [0038 — Navigator e Home](../issues/0038-projects-navigator-operator-open-misleading-on-fresh-home.md).
 - [0039 — histórico e títulos V2](../issues/0039-session-list-v2-history-and-titles.md).
 - [0040 — `/new` reutiliza sessão](../issues/0040-new-session-reuses-previous-home-session.md).
-- [Docker first](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md), especialmente conclusões Q1–Q6 e os limites da observação Q5.
+- [Docker first](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md), especialmente conclusões Q1–Q6 e os limites da observação Q5.
 - [Reconexão e recuperação OOM](./POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md), especialmente P1/P2, consolidação P6 e investigação causal final.
-- [Seleção por sessão](./POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md), especialmente P4/P7/P8 e a decisão posterior sobre Enter no registro de execução.
+- [Seleção por sessão](./closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md), especialmente P4/P7/P8 e a decisão posterior sobre Enter no registro de execução.
 - [ADR 0049](../decisions/0049-tui-project-indicator.md), com sua revisão por sessão; instruções da raiz e de `positronic/AGENTS.md`.
 
 O diagnóstico funcional abaixo vem da revisão estática e das evidências

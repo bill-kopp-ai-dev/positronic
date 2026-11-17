@@ -9,7 +9,7 @@
 > recovery deve ser adaptada e provada para namespaces OCI antes da migração:
 > PID de host não pode ser validado pelo `/proc` privado do agente. A ponte
 > nativa abaixo é histórica; o estado implantado e o corte futuro são tratados
-> no [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
+> no [plano de refatoração](../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
 
 - **Status:** Accepted para implementação; ativação no host após validação.
 - **Data:** 2026-10-20.

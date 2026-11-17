@@ -32,7 +32,7 @@ o catálogo de patches é regenerado da base por SHA e verificado por replay.
 A correção de `dirty` da issue 0034 compara os arquivos capturados com o conjunto
 rastreado elegível, preservando detecção de alterações e exclusões reais. O
 catálogo foi reconciliado com a fonte e os testes do commit `a644307f` durante
-a P1 do [plano de acesso Docker](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md);
+a P1 do [plano de acesso Docker](../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md);
 a prova no executor instalado permanece pendente nesse plano.
 
 ## Regression
@@ -188,7 +188,7 @@ registra as decisões de Bill para diagnóstico seguro, administração de polic
 via tools legado/V2, autorização verificável pelo host, CLI equivalente e skill
 orientadora. O backend único conserva escopo, CAS, recibos e recuperação;
 credencial comum da ponte não concede essa autoridade. Evidências e pendências
-operacionais ficam no [plano ativo](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
+operacionais ficam no [plano ativo](../plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
 
 ## Extensão 0033 — 2026-11-09
 
@@ -196,7 +196,7 @@ A [ADR 0054](0054-oci-mcp-executor.md#referências-de-saídas-de-build--issue-00
 estende o executor com nome reservado por job, identidade de manifesto/config
 verificada, dependências locais por recibo e remoção seletiva durável. Grants,
 permissões, snapshot/scan/SBOM e autoridade do gestor são preservados. Execução
-e qualificação ficam no [plano 0033](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+e qualificação ficam no [plano 0033](../plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
 
 ## Adendo — P3 / Docker direto e locks OCI (2026-11-10)
 
@@ -216,7 +216,7 @@ leitura interna permanecem para recuperar chamadas/recibos históricos; o
 pipeline de manutenção continua acessível pela CLI tipada. `image_scan`,
 `image_job` e `image_authorize` continuam nativas. A ponte host permanece para
 VCS, policy e manutenção; não houve alteração no executor operacional. Os
-resultados e limites estão no [plano de acesso Docker §9](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p4--descoberta-ferramentas-e-redução-da-ponte).
+resultados e limites estão no [plano de acesso Docker §9](../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#p4--descoberta-ferramentas-e-redução-da-ponte).
 
 ## Adendo — P6 / ledger de atualização em construção (2026-11-10)
 

@@ -10,7 +10,7 @@
 | Aberta em | 2026-11-17 |
 | Componentes | TUI Home, Projects Navigator, seleção global do operador e destino da próxima sessão |
 | Execução | [Plano 1 — Estabilização funcional](../plans/POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
-| Relações | [Plano de seleção por sessão](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [ADR 0049](../decisions/0049-tui-project-indicator.md) |
+| Relações | [Plano de seleção por sessão](../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [ADR 0049](../decisions/0049-tui-project-indicator.md) |
 
 ## Observação e reprodução
 
@@ -24,7 +24,7 @@ Há duas autoridades distintas. A Home mantém localmente o destino para a próx
 
 Esse caminho explica como a divergência pode ocorrer; a leitura estática não comprova que o valor persistido de Percival OSM foi a origem exata do caso capturado. Também não demonstra que uma sessão foi criada, que o projeto foi carregado na conversa, ou que o placement mudou antes de Enter. O defeito reportado é a apresentação que sugere abertura atual apesar de a Home não ter destino. Confirmar a origem dos dados e o ciclo de vida na release instalada antes de atribuir causa operacional definitiva.
 
-O [plano de seleção por sessão](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md) registra a decisão posterior de que Enter no Navigator também abre o projeto global do operador; a [ADR 0049](../decisions/0049-tui-project-indicator.md) distingue esse estado do destino Home e da seleção da conversa. A solução deve reconciliar a expectativa relatada com esse contrato e com a persistência usada por outros consumidores, sem presumir que apagar o estado global seja seguro.
+O [plano de seleção por sessão](../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md) registra a decisão posterior de que Enter no Navigator também abre o projeto global do operador; a [ADR 0049](../decisions/0049-tui-project-indicator.md) distingue esse estado do destino Home e da seleção da conversa. A solução deve reconciliar a expectativa relatada com esse contrato e com a persistência usada por outros consumidores, sem presumir que apagar o estado global seja seguro.
 
 ## Impacto e critérios de resolução
 

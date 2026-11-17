@@ -13,14 +13,15 @@ A tese central:
 
 ## Decisões vigentes (leia antes de implementar)
 
-O desenho alvo de acesso Docker é a [ADR 0055](./docs/decisions/0055-trusted-host-docker-access.md):
-Bill aceitou o agente OCI como administrador confiável do Engine do host, com
-CLI/Buildx/Compose e socket Unix direto. Ela substitui restrições conflitantes
-da ADR 0054 e dos planos F5/F6; a implantação atual ainda usa a ponte. Ler o
-[plano de refatoração](./docs/plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
-antes de implementar este ciclo. Acesso geral não transfere o socket aos MCPs
-nem autoriza editar registros privados do gestor. Preservar VCS host, ownership,
-secrets e dados; adaptar identidade/recovery a namespaces OCI antes do corte.
+A [ADR 0057](./docs/decisions/0057-native-agent-runtime.md) define o agente
+nativo como alvo; a transição e a qualificação ainda estão pendentes. O
+[índice de planos](./docs/plans/README.md) distingue o trabalho ativo da
+evidência histórica Docker. A instalação Docker existente continua operacional
+até uma transição autorizada. MCPs e Percival permanecem Dockerizados; a
+[ADR 0055](./docs/decisions/0055-trusted-host-docker-access.md) preserva o
+acesso autorizado ao Engine e os contratos da ponte host permanecem até sua
+integração nativa ser qualificada. IaC específica do agente será revista
+após a refatoração.
 
 | # | Decisão | Implicação prática |
 |---|---|---|
@@ -38,6 +39,8 @@ secrets e dados; adaptar identidade/recovery a namespaces OCI antes do corte.
 | [ADR 0044](./docs/decisions/0044-build-support.md) | Monorepo e catálogo por SHA | Sync isolado, todos os arquivos auditados rastreados e origem OCI monorepo |
 
 ## Status atual
+
+Os registros datados abaixo descrevem o estado observado à época; para a direção e pendências atuais prevalecem ADR 0057 e o índice de planos.
 
 - **Base entregue:** F1.1–F1.8, F2.1–F2.8 e o refactor histórico “Skills F4” (lacunas saneadas em 2026-09-22; ver `closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13). Esse aceite não conclui a nova fase F5.0 de distribuição.
 - **Entregue:** packages, CLI, HTTP V2, rotas TUI, broker MCP, Skills/Workshop, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`, nos limites dos relatórios existentes.

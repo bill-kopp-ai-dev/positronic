@@ -1,12 +1,15 @@
 /# Plano — P6: Atualização autônoma com rollback
 
+> **Arquivo histórico:** conclusão registrada no escopo e ambiente da época. A [ADR 0057](../../decisions/0057-native-agent-runtime.md) define execução nativa como alvo; este registro não comprova qualificação nativa nem encerra pendências de outras issues.
+
+
 | Campo              | Valor                                                                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Status | P6.0–P6.7 e C11 concluídos no escopo integrado documentado; instalação/ativação da unit pertence à P7 |
 | Data               | 2026-11-11                                                                                                                                                             |
 | Última atualização | 2026-11-11 — consolidação C11 concluída; ver registro final em §13 |
 | Owner e decisor    | Bill Kopp                                                                                                                                                              |
-| Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                            |
+| Decisão vigente    | [ADR 0055](../../decisions/0055-trusted-host-docker-access.md)                                                                                                            |
 | Plano pai          | [POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md) §5 "P6", §7 C11, §8                                       |
 | Registro técnico   | Este documento; o plano pai recebe o registro cronológico final de execução                                                                                          |
 | Escopo desta rodada | P6.7: recuperação manual, ensaio e documentação; instalação/corte permanecem em P7. |
@@ -46,7 +49,7 @@ Consequências que se aplicam já neste documento:
 
 ### 1.2. Precedência
 
-A [ADR 0055](../decisions/0055-trusted-host-docker-access.md) é a decisão
+A [ADR 0055](../../decisions/0055-trusted-host-docker-access.md) é a decisão
 vigente. Este plano implementa a parte de atualização/rollback dessa ADR e não
 reabre o aceite de confiança do agente sobre o Engine do host. Mudança de
 contrato semântico (por exemplo, um canal de autorização novo para deployment)
@@ -651,7 +654,7 @@ completa e validada.
 
 ### 9.2. Procedimento
 
-O [runbook de P6](POSITRONIC_P6_RECOVERY_RUNBOOK.md) detalha diagnóstico,
+O [runbook de P6](../POSITRONIC_P6_RECOVERY_RUNBOOK.md) detalha diagnóstico,
 restauração explícita e reconciliação do pedido. Não liberar a barreira nem
 editar o ledger para contornar uma falha de verificação.
 
@@ -743,7 +746,7 @@ diagnóstico e retomada seguros por estado; (3) implementar reconciliação manu
 auditável e limitada ao pedido e às evidências verificadas, sem repetir efeitos
 incertos; (4) ensaiar restauração, falhas, retomada e liberação em fixture; e
 (5) atualizar contratos e registro pai conforme as provas. As etapas 1–2 foram
-realizadas no [runbook](POSITRONIC_P6_RECOVERY_RUNBOOK.md). Na etapa 3 foi
+realizadas no [runbook](../POSITRONIC_P6_RECOVERY_RUNBOOK.md). Na etapa 3 foi
 identificada uma lacuna: `needs-manual-recovery` não possui transições de saída,
 e o controlador retorna imediatamente nesse estado. A liberação manual da
 barreira deixaria o ledger ativo e não constitui recuperação. Não se declara

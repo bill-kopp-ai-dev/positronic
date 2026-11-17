@@ -273,7 +273,7 @@ reports `referenceRemoved` separately from `contentRemoved`. Reinspect uncertain
 removal; it never blindly replays `image rm`. Legacy receipts retain ID removal
 and explicit `legacy` resolution; scan-only is `not-applicable`. Active consumers
 protect bases, while historical receipts are not perpetual leases. See the
-[execution record](../../positronic/docs/plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+[execution record](../../positronic/docs/plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
 
 For static recipes, use the signed `runtime_policy_update` backend with
 project scope to set/reset `localBases`; global defaults cannot carry job IDs.

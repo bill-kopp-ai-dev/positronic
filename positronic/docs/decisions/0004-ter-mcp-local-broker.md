@@ -8,7 +8,7 @@
 > pins, revisões, scopes e gates de tools; o CLI atende operações Docker gerais
 > e harnesses. A execução direta não promove MCP nem autoriza editar os arquivos
 > privados do gestor. Detectar drift e adaptar ownership/recovery faz parte do
-> [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md),
+> [plano de refatoração](../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md),
 > ainda não implantado. Novas instalações continuam desativadas.
 
 - **Status:** Accepted (2026-10-01)

@@ -1,14 +1,17 @@
 # Plano — Refatoração do acesso administrativo ao Docker do host
 
+> **Arquivo histórico:** conclusão registrada no escopo e ambiente da época. A [ADR 0057](../../decisions/0057-native-agent-runtime.md) define execução nativa como alvo; este registro não comprova qualificação nativa nem encerra pendências de outras issues.
+
+
 | Campo              | Valor                                                                                                                                                       |
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Status             | P0–P7 concluídas localmente; P8 consolidação documental concluída. Distribuição geral F5.0/F6.0 e atualização autônoma continuam em seus planos próprios |
 | Data               | 2026-11-09                                                                                                                                                  |
 | Última atualização | 2026-11-11                                                                                                                                                  |
 | Owner e decisor    | Bill Kopp                                                                                                                                                   |
-| Decisão vigente    | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                                                                 |
+| Decisão vigente    | [ADR 0055](../../decisions/0055-trusted-host-docker-access.md)                                                                                                 |
 | Fase               | Runtime OCI/operação F5.0 e integração MCP F6.0, sem depender da App Store                                                                                  |
-| Origem             | Discussão de Bill sobre as limitações Docker recorrentes e [issue 0034](../issues/closed/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md) |
+| Origem             | Discussão de Bill sobre as limitações Docker recorrentes e [issue 0034](../../issues/closed/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md) |
 | Registro técnico   | Este plano; registrar aqui implementação, comandos relevantes, artefatos, resultados e pendências                                                           |
 
 ## 1. Objetivo, autorização e precedência
@@ -46,15 +49,15 @@ sem transformar restrições históricas em bloqueios para esta arquitetura.
 | Fonte | Resultado observado no código ou registro | Ação neste ciclo |
 | --- | --- | --- |
 | `positronic/Dockerfile` | Runtime não incorpora Docker CLI/Buildx/Compose; build compila executor host | Incorporar ferramentas fixadas, sem copiar binários do host |
-| [ADR 0054](../decisions/0054-oci-mcp-executor.md) | Engine atrás de socket privado autenticado e operações enumeradas | Retirar essa exclusividade; preservar capacidades e evidências úteis |
+| [ADR 0054](../../decisions/0054-oci-mcp-executor.md) | Engine atrás de socket privado autenticado e operações enumeradas | Retirar essa exclusividade; preservar capacidades e evidências úteis |
 | `packages/positronic-mcp-docker/src/executor.ts` | Dispatcher permite maintenance-submit/scan/status/cancel/authorize/remove | Não expandir o dispatcher para toda operação Docker nova |
-| [0028](../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) | Pipeline de manutenção implantado, autonomia geral incompleta | Preservar scan/SBOM, snapshots, resultados recuperáveis e autorização gerenciada |
-| [0030](../issues/closed/0030-host-executor-cannot-verify-the-built-container-runtime.md) | Harness de runtime fora do pipeline | Rodar harness real pela via direta e associar evidência à imagem |
+| [0028](../../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md) | Pipeline de manutenção implantado, autonomia geral incompleta | Preservar scan/SBOM, snapshots, resultados recuperáveis e autorização gerenciada |
+| [0030](../../issues/closed/0030-host-executor-cannot-verify-the-built-container-runtime.md) | Harness de runtime fora do pipeline | Rodar harness real pela via direta e associar evidência à imagem |
 | [0032](./POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) | Diagnóstico/policy implementados | Reusar evidência válida; manter erros acionáveis e proteção de secrets |
 | [0033](./POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md) | Nome, manifesto e referência local verificada entregues | Preservar distinção image ID/manifesto e interoperabilidade de bases |
-| [0034](../issues/closed/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md) | Conformance e atualização do executor continuam manuais | Provar os dois fluxos, sem novo catálogo obrigatório de comandos |
-| `execution.ts` / [ADR 0046](../decisions/0046-mcp-execution-ownership.md) | Recovery usa machine/boot/PID/start e `/proc` | Adaptar namespaces antes de migrar ownership para OCI |
-| [Migração local](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) | Stack Docker + executor host, HOME existente e nativo preservado | Descobrir deployment efetivo; não confundir Compose de referência com instalação |
+| [0034](../../issues/closed/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md) | Conformance e atualização do executor continuam manuais | Provar os dois fluxos, sem novo catálogo obrigatório de comandos |
+| `execution.ts` / [ADR 0046](../../decisions/0046-mcp-execution-ownership.md) | Recovery usa machine/boot/PID/start e `/proc` | Adaptar namespaces antes de migrar ownership para OCI |
+| [Migração local](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) | Stack Docker + executor host, HOME existente e nativo preservado | Descobrir deployment efetivo; não confundir Compose de referência com instalação |
 
 Esta tabela é levantamento documental, não inspeção live nesta rodada. P0 deve
 confirmar versões, pendências e consumidores na instalação real.
@@ -727,7 +730,7 @@ contém as ações; P7 mantém a instalação e o corte real.
 
 **P6.7, 2026-11-11:** recuperação manual e reconciliação explícitas foram
 implementadas e ensaiadas em fixture, incluindo saída de `needs-manual-recovery`
-e liberação da barreira; o [runbook P6](POSITRONIC_P6_RECOVERY_RUNBOOK.md)
+e liberação da barreira; o [runbook P6](../POSITRONIC_P6_RECOVERY_RUNBOOK.md)
 descreve as restrições e o [plano P6](POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico)
 registra as evidências. P6.7/C11.6 estão concluídos no escopo ensaiado; o
 aceite global C11 permanece em avaliação. Nenhuma instalação ou alteração no
@@ -910,7 +913,7 @@ trabalho anterior a P4, não o agente atualmente instalado.
   `notes_get_status` passaram, com zero containers/executions da fixture ao final.
   O recibo anterior do job `9611052434b01420acf374086a571ffc056ef26ea7f5e9d7ce2bcdcaec366b99`
   registra scan/SBOM e gate sem findings para essa imagem; os hashes estão no
-  [registro Notes](../../../../percival-notes-mcp/docs/issues/2026-11-09-notes-nfb-remediation-image-cycle.md).
+  [registro Notes](../../../../../percival-notes-mcp/docs/issues/2026-11-09-notes-nfb-remediation-image-cycle.md).
 - **Weather:** imagem efetivamente testada
   `sha256:e1b73fa5bb9b124e420ad03c77ab8ff23b698e9b7e8ab8849e2bc386f369921f`,
   label de fonte `48a14467126eb54cd552e6ba40fe0920246f0402`; harness da revisão
@@ -921,7 +924,7 @@ trabalho anterior a P4, não o agente atualmente instalado.
   foi copiado para fixture, adaptando apenas nomes exclusivos e porta dinâmica
   loopback; cópia SHA-256 `0f650b801769584a1ef11abda6360bda0ad02680e95586eebc54315847573e33`,
   exit 0 para stdio, HTTP/401, HTTP-loopback, manifesto e label com nove tools.
-  O [registro de segurança Weather](../../../../percival-weather-mcp/docs/security/README.md)
+  O [registro de segurança Weather](../../../../../percival-weather-mcp/docs/security/README.md)
   vincula a essa imagem scan com zero findings e hashes do relatório/SBOM.
   A candidata antiga `sha256:40fa10ff…` da issue 0030 não está no Engine e foi
   substituída por inconsistência de licença; não se atribui a ela este resultado.

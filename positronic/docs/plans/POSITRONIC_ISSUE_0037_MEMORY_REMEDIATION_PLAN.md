@@ -1,4 +1,7 @@
-# Plano 2 — Diagnóstico e correção de memória do servidor Docker (0037)
+# Plano 2 — Diagnóstico e correção de memória do servidor nativo (0037)
+
+> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** Investigar o processo nativo após a estabilização funcional: medir startup, repouso, tarefas e desconexão; separar RSS, memória compartilhada/cache, filhos e cgroup quando aplicável. Fixar baseline e orçamento reproduzíveis, identificar causa e comparar antes/depois. As medições OCI abaixo são evidência histórica, não baseline nativo nem prova causal.
+
 
 | Campo | Valor |
 | --- | --- |
@@ -6,7 +9,15 @@
 | Status | Diagnóstico planejado. Refatoração em aberto até a conclusão do diagnóstico. |
 | Owner e único decisor | Bill Kopp |
 | Pré-requisito de execução | [Plano 1 — Estabilização funcional das issues 0037 a 0040](./POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
-| Escopo | Consumo de memória do servidor Docker no startup, em repouso, durante tarefas e após a desconexão da TUI. |
+| Escopo | Consumo de memória do servidor nativo no startup, em repouso, durante tarefas e após a desconexão da TUI. |
+
+## Execução vigente para o alvo nativo
+
+- [ ] Após o plano funcional, medir baseline nativo reproduzível com versões, HOME/DB de fixture, processo, filhos, cgroup e carga identificados.
+- [ ] Isolar hipóteses de startup, banco, busca, histórico, MCP e SSE; fixar orçamento e comparar antes/depois com cenários repetíveis.
+- [ ] Registrar causa e limites de evidência; testar launcher/serviço, recuperação e regressões sem alegar que mudança para nativo resolve OOM.
+
+As seções anteriores ao redirecionamento arquitetural, inclusive checklists de implantação OCI, são mantidas abaixo como evidência histórica; somente requisitos compartilhados compatíveis com as etapas acima permanecem aplicáveis.
 
 ## Parte 1 — Diagnóstico aprofundado
 
@@ -17,7 +28,7 @@ faz crescer ao longo da execução. A refatoração terá de reduzir o consumo
 nas fases afetadas e manter o agente dentro de um orçamento verificável,
 mesmo que o diagnóstico encontre mecanismos distintos ou um único gatilho
 para os OOMs. Iniciar M0 após a correção e a qualificação funcional do
-Plano 1. A imagem e a configuração qualificadas serão o novo baseline. A
+Plano 1. A release nativa e a configuração qualificadas serão o novo baseline. A
 série de 17/11 preserva a evidência de outra imagem em uso real.
 
 A primeira amostra pré-TUI, 4 min 27 s após o start, registrou **4,89 GiB**
@@ -173,7 +184,7 @@ usa esse caminho como bind compartilhado com o Engine e renderiza para a
 TUI um `/tmp` privado em `tmpfs`, de até 256 MiB. M0 confirma essa
 topologia na implantação escolhida e mede o filesystem sob cada mount.
 [Contrato OCI](../docker-runtime.md#home-seed-e-assets) ·
-[Compose local registrado](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#L651) ·
+[Compose local registrado](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#L651) ·
 [Renderer](../../scripts/positronic-docker-access.py#L249)
 
 | Conteúdo | Destino e proposta | Condição de adoção |

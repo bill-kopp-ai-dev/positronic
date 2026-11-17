@@ -1,5 +1,8 @@
 # Plano — workflow skill para Docker direto e MCP Positronic
 
+> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** A skill continua relevante para Docker do host e MCPs. Adaptar template, asset e upgrade de HOME para agente nativo; não instruir socket dentro do container do agente. Validar comandos reais, permissões, identidade do Engine, build/scan/autorização/ativação distintos e preservação de dados. A implementação e qualificação nativa permanecem pendentes.
+
+
 | Campo | Valor |
 |---|---|
 | Status | Planejado; implementação da skill não iniciada |
@@ -7,8 +10,15 @@
 | Owner e decisor | Bill Kopp |
 | Origem | Pedido de Bill para planejar a edição direta da skill versionada após qualificar Docker CLI/Buildx no host |
 | Capability | `mcp-docker-workflow` e distribuição de Global Skills |
-| Fontes principais | [ADR 0055](../decisions/0055-trusted-host-docker-access.md), [plano Docker P0–P8](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md), [ADR 0013](../decisions/0013-skill-workshop.md), [ADR 0018](../decisions/0018-skill-management.md) |
+| Fontes principais | [ADR 0055](../decisions/0055-trusted-host-docker-access.md), [plano Docker P0–P8](./closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md), [ADR 0013](../decisions/0013-skill-workshop.md), [ADR 0018](../decisions/0018-skill-management.md) |
 | Registro técnico | Este plano; manter evidências, mudanças e limites aqui |
+
+## Execução vigente para o alvo nativo
+
+- [ ] Inventariar template, asset empacotado e cópia instalada; corrigir instruções de Docker do host e gestão MCP para execução nativa.
+- [ ] Testar distribuição e upgrade em HOME isolado, preservando customizações; validar Engine e fluxos de scan, autorização e ativação.
+
+As seções anteriores ao redirecionamento arquitetural, inclusive checklists de implantação OCI, são mantidas abaixo como evidência histórica; somente requisitos compartilhados compatíveis com as etapas acima permanecem aplicáveis.
 
 ## 1. Objetivo
 

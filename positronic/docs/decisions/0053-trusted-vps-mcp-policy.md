@@ -8,7 +8,7 @@
 > Os gates abaixo continuam regendo operações gerenciadas; não são isolamento
 > contra administração direta pelo agente. Não conceder socket aos MCPs por
 > consequência. Implementação e implantação seguem o
-> [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
+> [plano de refatoração](../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
 
 - **Status:** Accepted para implementação
 - **Data:** 2026-11-02

@@ -121,7 +121,7 @@ A capacidade de placement específica planejada na [ADR 0038](./0038-http-sdk.md
 permitirá à TUI local mudar o vínculo de uma sessão sem chamar `open` global.
 Ela não concede `LocalOperator`, não autoriza o adaptador global descrito
 acima e não reutiliza o token MCP. O transporte, suas dependências de isolamento
-e seu estado de implementação constam no [plano P7.1](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#p71--inventário-e-decisão-de-transporte--2026-11-14).
+e seu estado de implementação constam no [plano P7.1](../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#p71--inventário-e-decisão-de-transporte--2026-11-14).
 
 ## Context
 
@@ -525,4 +525,4 @@ O comando `/project-open` em uma conversa e as ações do Navigator originado
 de sessão usam o placement da própria sessão sem abrir ou fechar o projeto no
 estado global. Na Home, o comando consulta o projeto sem escrita global. A autoridade
 assinada para o attach e os demais ajustes de interface permanecem pendentes no
-[plano de seleção por sessão](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md).
+[plano de seleção por sessão](../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md).

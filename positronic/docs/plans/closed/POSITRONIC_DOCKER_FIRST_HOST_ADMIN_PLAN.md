@@ -1,12 +1,15 @@
 # Plano — Positronic Docker first e administração ampla do Engine host
 
+> **Arquivo histórico:** conclusão registrada no escopo e ambiente da época. A [ADR 0057](../../decisions/0057-native-agent-runtime.md) define execução nativa como alvo; este registro não comprova qualificação nativa nem encerra pendências de outras issues.
+
+
 | Campo                 | Valor                                                                                                      |
 | --------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Status                | D0–D6 entregues nos limites registrados; Q1–Q6 concluídos localmente                                         |
 | Revisão               | 2026-11-16, após validação pós-restart Q5 e consolidação do aceite Q6                                          |
 | Owner e único decisor | Bill Kopp                                                                                                  |
 | Decisão preservada    | Agente administrador confiável do Engine host, com Docker CLI/Buildx/Compose e socket direto              |
-| Base                  | [ADR 0055](../decisions/0055-trusted-host-docker-access.md)                                                 |
+| Base                  | [ADR 0055](../../decisions/0055-trusted-host-docker-access.md)                                                 |
 | Escopo                | Correções de runtime OCI e gestão MCP; não encerra F5.0/F6.0 gerais                                        |
 | Registro técnico      | Este arquivo; baseline histórico em §8 e deltas anteriores em §9                                           |
 
@@ -87,7 +90,7 @@ razão; não inventar um comando de implantação.
 
 ## 3. Contratos preservados e escopo reduzido
 
-A [ADR 0055](../decisions/0055-trusted-host-docker-access.md) continua definindo
+A [ADR 0055](../../decisions/0055-trusted-host-docker-access.md) continua definindo
 acesso amplo ao Engine configurado: shell Docker geral sem recipe por projeto,
 CLI/Buildx/Compose, socket Unix e grupo suplementar adequado. Preservar UID/GID,
 HOME, secrets, pins/CAS, ownership e dados. MCPs comuns não recebem o socket.
@@ -119,12 +122,12 @@ Reusar os registros e contratos relacionados:
 
 - [Refatoração Docker anterior](./POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md):
   endpoint, toolchain, ownership e qualificações históricas.
-- [Incidente MCP/OOM](./POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md):
+- [Incidente MCP/OOM](../POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md):
   reconexão, P3 e investigação do incidente, sem duplicar seu registro.
-- [Workflow Docker/MCP](./POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md):
+- [Workflow Docker/MCP](../POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md):
   distribuição da skill incorporada a D4, sem execução concorrente.
 - [Controller existente](./POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md) e
-  [runbook de recuperação](./POSITRONIC_P6_RECOVERY_RUNBOOK.md):
+  [runbook de recuperação](../POSITRONIC_P6_RECOVERY_RUNBOOK.md):
   caminho de implantação/rollback a preparar em D5 e executar em V1.
 
 ## 4. Evidência existente e migração das pendências
@@ -363,7 +366,7 @@ anteriores foi retirado por Bill em §13.
   conferindo release, configuração, socket, alvo e digests da release anterior;
   não submete o pedido. Geração/configuração do controller e da unit foram
   exercitadas em diretórios temporários com Bun 1.3.14; o corte e a recuperação
-  usam o controller e o [runbook P6](POSITRONIC_P6_RECOVERY_RUNBOOK.md).
+  usam o controller e o [runbook P6](../POSITRONIC_P6_RECOVERY_RUNBOOK.md).
 - [x] Checks locais cobrem timeout, indisponibilidade, IDs, ausência de retry,
   identidade divergente, manifesto alterado, configuração/artefatos inválidos,
   geração da unit e cleanup após falhas injetadas. Esses checks não substituem
@@ -435,7 +438,7 @@ JSONL e do ledger. A troca pode encerrar a própria conexão; um resultado
 incerto exige observar o mesmo pedido, nunca reenviar. Confirmar estado terminal,
 identidade, Engine, saúde, barreira, HOME, bridge e skill. Se necessário, seguir
 as condições e os comandos `--manual-restore` e `--manual-reconcile` do
-[runbook P6](POSITRONIC_P6_RECOVERY_RUNBOOK.md), usando o mesmo request ID;
+[runbook P6](../POSITRONIC_P6_RECOVERY_RUNBOOK.md), usando o mesmo request ID;
 restauração incerta não é repetida. O controller exige pré-configuração válida
 para captura anterior e autoridade de deployment; a ausência bloqueia V1.
 
@@ -2037,7 +2040,7 @@ artefatos estão registrados em §13.6.
 
 **Q3.a/b — elegibilidade e checks.** Commit `ba1c2c2aa1`
 (`fix(core): exclude deprecated models from V2 selection`) aplica o contrato de
-§13.5 e [ADR 0056](../decisions/0056-v2-model-eligibility.md): o inventário
+§13.5 e [ADR 0056](../../decisions/0056-v2-model-eligibility.md): o inventário
 continua consultável, `available/default` excluem deprecated e uma seleção
 explícita indisponível falha antes do provider. Testes focados de Core passaram
 (35 testes, 65 assertions) e `bun typecheck` passou. A suíte de

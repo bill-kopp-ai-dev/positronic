@@ -9,7 +9,7 @@
 > Docker geral no agente. A ponte implantada e os resultados abaixo permanecem
 > históricos e operacionais até a migração qualificada; VCS host, recibos,
 > credenciais, CAS, identidade e proteção de dados continuam aplicáveis.
-> O [plano de refatoração](../plans/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
+> O [plano de refatoração](../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md)
 > define a transição. Aceitação da decisão não significa implantação realizada.
 
 ## Elegibilidade por projeto registrado — 2026-11-06
@@ -369,7 +369,7 @@ mantém a diferença entre implementação, qualificação e implantação.
 
 Bill escolheu backend único no executor, tools nativas como interface principal,
 CLI equivalente e a skill `runtime-policy-management`. A execução autorizada e
-as evidências estão no [plano 0032](../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
+as evidências estão no [plano 0032](../plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
 
 `runtime_policy_get`, `runtime_policy_update` e `runtime_policy_operation` usam
 as regras abertas `Permission.V1.Rule`, registradas também na configuração tipada,
@@ -493,7 +493,7 @@ qualificam a entrega. Não se adiciona daemon nem MCP administrativo.
 
 ## Referências de saídas de build — issue 0033 (2026-11-09)
 
-Bill solicitou executar o [plano 0033](../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+Bill solicitou executar o [plano 0033](../plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
 O grant de build passa a permitir nomear apenas a própria saída admitida no
 namespace `docker.io/positronic-build/<hash-canônico>:<job>`. Não permite retag
 arbitrário nem nome escolhido pelo modelo. O intent precede o build, tags

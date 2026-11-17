@@ -1,12 +1,15 @@
 # Plano — Issue 0032: diagnóstico do executor host
 
+> **Arquivo histórico:** conclusão registrada no escopo e ambiente da época. A [ADR 0057](../../decisions/0057-native-agent-runtime.md) define execução nativa como alvo; este registro não comprova qualificação nativa nem encerra pendências de outras issues.
+
+
 | Campo | Valor |
 | --- | --- |
 | Status | Concluído; pendência final de build Notes conciliada em 2026-11-09 com recibo e evidência F3 existentes |
 | Data | 2026-11-08 |
 | Owner e decisor | Bill Kopp |
-| Origem | [Issue 0032](../issues/closed/0032-host-executor-failures-are-not-diagnosable-by-the-agent.md) |
-| Base | [ADR 0054](../decisions/0054-oci-mcp-executor.md), [plano 0031](./closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md), [grants registrados](./closed/POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md), [descoberta](./closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md) |
+| Origem | [Issue 0032](../../issues/closed/0032-host-executor-failures-are-not-diagnosable-by-the-agent.md) |
+| Base | [ADR 0054](../../decisions/0054-oci-mcp-executor.md), [plano 0031](./POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md), [grants registrados](./POSITRONIC_CAPABILITY_REGISTERED_PROJECT_GRANTS_PLAN.md), [descoberta](./POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md) |
 
 ## Objetivo e limites
 
@@ -304,7 +307,7 @@ SBOM `638c0b7f0ae6a5ce8dfbad1d82234e4e816eabad7a65263b07a5d3611979442d`,
 gate HIGH/CRITICAL e zero findings. A decisão posterior de Bill por network
 default, somente em Notes, está documentada no projeto e substitui a decisão
 anterior de network none para o Dockerfile com insumos remotos. A
-[nota F3 Notes](../../../../percival-notes-mcp/docs/issues/2026-11-09-notes-00010850-scan.md)
+[nota F3 Notes](../../../../../percival-notes-mcp/docs/issues/2026-11-09-notes-00010850-scan.md)
 vincula esse mesmo recibo/artefato. Foi reutilizada a prova existente, sem repetir
 build ou promoção. As afirmações de pendência acima são históricas e ficam
 superadas por este registro. A execução 0033 também confirmou tools, policy

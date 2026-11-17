@@ -143,7 +143,7 @@ provisionamento segregado e verificação nas rotas, não concede autoridade ao 
 
 Os três endpoints implementados exigem hoje `LocalOperator`, inclusive leitura
 e recibo. O attach HTTP operacional não recebe esse contexto. A P7.1 do
-[plano de seleção](../plans/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#p71--inventário-e-decisão-de-transporte--2026-11-14)
+[plano de seleção](../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#p71--inventário-e-decisão-de-transporte--2026-11-14)
 decide acrescentar uma capacidade específica para essas três operações, sem
 conceder `LocalOperator` ao HTTP: assinatura pela TUI com chave privada entregue
 somente pelo launcher local, verificada pelo servidor com chave pública fixada

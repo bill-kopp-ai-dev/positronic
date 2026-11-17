@@ -48,7 +48,7 @@ Não alterar a instalação do Percival ou seus MCPs como parte desta migração
 - A execução MCP atual é vinculada ao host. A ponte entre agente OCI e Docker
   precisa ser implementada e validada, preservando um único gestor do estado.
 - [ADR 0046](../../positronic/docs/decisions/0046-mcp-execution-ownership.md)
-  e [F6.3](../../positronic/docs/plans/POSITRONIC_F6_0_EXECUTION_PLAN.md)
+  e [F6.3](../../positronic/docs/plans/deprecated/POSITRONIC_F6_0_EXECUTION_PLAN.md)
   são referências para ownership, executor e stdio; o mínimo necessário à
   migração será tratado na etapa 3, sem exigir toda a App Store F6.
 

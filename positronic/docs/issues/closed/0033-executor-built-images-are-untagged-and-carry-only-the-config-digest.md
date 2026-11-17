@@ -15,7 +15,7 @@
 ## Resumo
 
 Implementação, qualificação e registro técnico concluídos em 2026-11-09:
-[referências consumíveis para imagens construídas pelo executor](../../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+[referências consumíveis para imagens construídas pelo executor](../../plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
 P0–P6/C1–C7 comprovados. As seções seguintes preservam o diagnóstico de abertura.
 No Engine atual, iidfile/`.Id` podem retornar manifesto; `configDigest` e
 `manifestDigest` agora são observados separadamente.
@@ -223,7 +223,7 @@ hoje é enganador.
 
 ## Qualificação funcional posterior no agente positronic
 
-Depois da cadeia P6 documentada no [plano de correção](../../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md),
+Depois da cadeia P6 documentada no [plano de correção](../../plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md),
 Bill informou uma nova execução do agente `positronic` usando a receita
 `canonical`. O agente reconstruiu runtime (`bbda217d…`, manifesto
 `acd98ac4…`), wheelhouse (`fd234fc2…`, `6b121102…`) e offline com

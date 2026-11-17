@@ -1,5 +1,8 @@
 # Issue 0035 — Fluxos de projetos e registry autoritativo
 
+> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** P0–P3 comprovadas nas fixtures documentadas. Falta qualificar `/projects-list` e `/project-open` na release nativa, incluindo operador local, erros e registry; os resultados Docker são históricos. Não instalar ou migrar HOME nesta revisão.
+
+
 | Campo | Valor |
 | --- | --- |
 | Issue | [0035 — fluxos slash sem tools autoritativas](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) |
@@ -8,6 +11,13 @@
 | Criado em | 2026-11-13 |
 | Base da análise | `fd9b94f25a`; issue 0035 não rastreada no checkout |
 | Registro técnico | Este plano; registrar aqui decisões, evidências, comandos e limites da execução |
+
+## Execução vigente para o alvo nativo
+
+- [ ] Qualificar listagem, abertura e erros em release nativa identificada, com registry real e autoridade local; confirmar isolamento e negação remota.
+- [ ] Registrar evidência e reconciliar o fechamento das issues 0035/0036 somente após verificação correspondente.
+
+As seções anteriores ao redirecionamento arquitetural, inclusive checklists de implantação OCI, são mantidas abaixo como evidência histórica; somente requisitos compartilhados compatíveis com as etapas acima permanecem aplicáveis.
 
 ## 1. Objetivo
 

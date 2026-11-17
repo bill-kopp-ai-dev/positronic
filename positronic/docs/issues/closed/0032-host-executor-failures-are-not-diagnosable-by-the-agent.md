@@ -14,8 +14,8 @@
 
 ## Resumo
 
-Encerramento e conciliação no [plano 0032](../../plans/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md#conciliação-e-encerramento--2026-11-09),
-com registro técnico da execução atual no [plano 0033](../../plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+Encerramento e conciliação no [plano 0032](../../plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md#conciliação-e-encerramento--2026-11-09),
+com registro técnico da execução atual no [plano 0033](../../plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
 O diagnóstico abaixo é histórico; a 0030 permanece independente.
 
 Três bloqueios surgiram no mesmo ciclo, todos com a mesma raiz: **o executor

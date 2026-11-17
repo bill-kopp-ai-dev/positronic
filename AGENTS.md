@@ -56,7 +56,7 @@ implicitly. Run package tests from package directories.
 
 Follow [ADR 0055](positronic/docs/decisions/0055-trusted-host-docker-access.md)
 for trusted host Engine access. The
-[Docker first plan](positronic/docs/plans/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md)
+[Docker first plan](positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md)
 records the implementation and local qualification; use its final Q1–Q6
 conclusions rather than superseded intermediate statuses. Its local closure
 does not qualify general distribution, controller/rollback, or the cause of OOM.

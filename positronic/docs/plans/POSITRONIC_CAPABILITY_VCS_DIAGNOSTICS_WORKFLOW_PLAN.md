@@ -1,5 +1,8 @@
 # Plano — VCS: requisitos de checks, diagnostico e fluxo de publicacao
 
+> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** P1–P5 e resultados históricos devem ser lidos pelos registros detalhados, não pelo status inicial antigo. Os itens abertos de P3/P4 e compatibilidade com executor antigo precisam ser conciliados; validar tools, CLI, policy, recibos e skills na integração nativa sem presumir que o executor possa ser removido. A implantação OCI passada não qualifica a nativa.
+
+
 | Campo | Valor |
 | --- | --- |
 | Status | Em execução — P1 backend host |
@@ -7,8 +10,15 @@
 | Owner e decisor | Bill Kopp |
 | Origem | Incidente de publicacao do `percival-khan-calendar` nesta data; pedido de Bill para planejar melhorias de tools e skills |
 | Capability | VCS host-mediated, descoberta runtime e administracao de policy |
-| Base | [ADR 0054](../decisions/0054-oci-mcp-executor.md), [ADR 0055](../decisions/0055-trusted-host-docker-access.md), [plano 0031](./closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md), [plano 0032](./POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) |
+| Base | [ADR 0054](../decisions/0054-oci-mcp-executor.md), [ADR 0055](../decisions/0055-trusted-host-docker-access.md), [plano 0031](./closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md), [plano 0032](./closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) |
 | Registro tecnico | Este plano; registrar aqui deltas, evidencias e limites durante a execucao |
+
+## Execução vigente para o alvo nativo
+
+- [ ] Conciliar os itens P3/P4 ainda abertos com as evidências P5 e o código; verificar preflight, diagnóstico seguro, recibos, policy e compatibilidade.
+- [ ] Qualificar descoberta, tools, CLI e skills com processo nativo e executor existente; registrar os limites antes de modificar a ponte.
+
+As seções anteriores ao redirecionamento arquitetural, inclusive checklists de implantação OCI, são mantidas abaixo como evidência histórica; somente requisitos compartilhados compatíveis com as etapas acima permanecem aplicáveis.
 
 ## 1. Objetivo e resultado esperado
 

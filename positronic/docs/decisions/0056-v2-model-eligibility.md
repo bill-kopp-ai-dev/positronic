@@ -50,7 +50,7 @@ sessão.
 
 ## References
 
-- [Plano Docker first, §13.5](../plans/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#135-correção-de-elegibilidade-v2-e-candidata-seguinte)
+- [Plano Docker first, §13.5](../plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#135-correção-de-elegibilidade-v2-e-candidata-seguinte)
 - `packages/core/src/catalog.ts`
 - `packages/core/src/session/runner/model.ts`
 - `packages/core/test/catalog.test.ts`
