@@ -1,6 +1,6 @@
 # Plano — VCS: requisitos de checks, diagnostico e fluxo de publicacao
 
-> **Encerramento administrativo em 2026-11-17:** plano consolidado em [F5 — execução nativa](../POSITRONIC_F5_0_EXECUTION_PLAN.md). As pendências foram transferidas e não são declaradas concluídas; o histórico abaixo descreve o ambiente e os limites registrados à época.
+> **Encerramento administrativo em 2026-11-17:** plano consolidado em [F5 — execução nativa](../04-POSITRONIC_F5_0_EXECUTION_PLAN.md). As pendências foram transferidas e não são declaradas concluídas; o histórico abaixo descreve o ambiente e os limites registrados à época.
 
 > **Revisão 2026-11-17 — [ADR 0057](../../decisions/0057-native-agent-runtime.md):** P1–P5 e resultados históricos devem ser lidos pelos registros detalhados, não pelo status inicial antigo. Os itens abertos de P3/P4 e compatibilidade com executor antigo precisam ser conciliados; validar tools, CLI, policy, recibos e skills na integração nativa sem presumir que o executor possa ser removido. A implantação OCI passada não qualifica a nativa.
 

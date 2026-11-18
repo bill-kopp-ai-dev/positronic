@@ -145,7 +145,7 @@ homologação; placeholders `<NAMESPACE>` permanecem válidos como tal.
 | Imagem dockerizada | [Plano F3](../closed/POSITRONIC_F3_EXECUTION_PLAN.md) (F3.A) | Imagem Positronic serve como runtime do Manager; o container do agente é o que hospeda o broker |
 | Contrato MCP App | [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) §§12–§14 + [`PBLabs_MCP_Distribution_Services_Strategy_v2.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_MCP_Distribution_Services_Strategy_v2.0.md) §6 | Adotar `server.json` (padrão MCP) + extensão PBLabs `positronic.app.yaml` + `catalog.yaml`/`catalog.json`/`app.json`; validar contra JSON Schema antes de publicar |
 | Trusted Docker executor | [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) §14 + ADR a fechar em F6.3 | ADR específica: protocolo, autenticação, paths/mounts, recovery; superfície semanticamente limitada; sem `docker.sock` irrestrito |
-| IaC e lock | [Plano F5.0](./POSITRONIC_F5_0_EXECUTION_PLAN.md) (F5.F2/F5.F4) | Reusar o workflow nas imagens MCP e ampliar a IaC em F6.0. `deployment.lock` continua exclusivo do core; MCPs usam inventário/perfis e export `capabilities.lock`. `positronic-iac` é a derivação Positronic do `pblabs-iac` proposto pelo guia até homologação do nome público |
+| IaC e lock | [Plano F5.0](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md) (F5.F2/F5.F4) | Reusar o workflow nas imagens MCP e ampliar a IaC em F6.0. `deployment.lock` continua exclusivo do core; MCPs usam inventário/perfis e export `capabilities.lock`. `positronic-iac` é a derivação Positronic do `pblabs-iac` proposto pelo guia até homologação do nome público |
 | Multi-produto (Percival) | [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) §5 + §15 | F6.0 foca Positronic; coexistência/multi-produto com `percival.override.yml` permanece fora deste escopo (ADR própria na organização PBLabs) |
 
 ## Base entregue conforme os planos executados
@@ -914,7 +914,7 @@ substituir os contratos vigentes por conveniência do release.
 
 A F6.0 não introduz um nível de maturidade próprio; ela adiciona uma
 **superfície de ecossistema** ao nível "Compartilhamento de catálogo" já
-documentado em [F5.0](./POSITRONIC_F5_0_EXECUTION_PLAN.md#maturity-levels).
+documentado em [F5.0](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md#maturity-levels).
 
 ## Out of Scope (Não F6.0)
 
@@ -974,7 +974,7 @@ documentado em [F5.0](./POSITRONIC_F5_0_EXECUTION_PLAN.md#maturity-levels).
   — fase predecessora que entrega imagem dockerizada, contratos de
   paths/HOME e F3.8. A integração/release F6.0 requer F3/F5.0; preparação de
   schema/ADR pode anteceder esse fechamento.
-- [Plano F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação](./POSITRONIC_F5_0_EXECUTION_PLAN.md)
+- [Plano F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md)
   — fase predecessora que entrega `positronic-iac/`, `publish-image.yml`
   e `deployment.lock` consumidos por F6.0.
 - [ADR 0004-ter — MCP local broker](../../decisions/0004-ter-mcp-local-broker.md)

@@ -1,6 +1,6 @@
 # Issue 0036 — Restaurar comandos de projetos no runtime nativo
 
-> **Encerramento administrativo em 2026-11-17:** plano consolidado em [F5 — execução nativa](../POSITRONIC_F5_0_EXECUTION_PLAN.md). As pendências foram transferidas e não são declaradas concluídas; o histórico abaixo descreve o ambiente e os limites registrados à época.
+> **Encerramento administrativo em 2026-11-17:** plano consolidado em [F5 — execução nativa](../04-POSITRONIC_F5_0_EXECUTION_PLAN.md). As pendências foram transferidas e não são declaradas concluídas; o histórico abaixo descreve o ambiente e os limites registrados à época.
 
 > **Revisão 2026-11-17 — [ADR 0057](../../decisions/0057-native-agent-runtime.md):** O objetivo ativo é qualificar os comandos Projects, autoridade e TUI na release nativa. P0/P2 e rollout Compose abaixo registram o deployment antigo; naming, imagem e lifecycle do container do agente não são requisitos de conclusão. Validar MCPs preservando seus containers e Percival.
 

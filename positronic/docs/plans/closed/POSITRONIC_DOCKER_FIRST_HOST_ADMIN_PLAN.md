@@ -124,7 +124,7 @@ Reusar os registros e contratos relacionados:
   endpoint, toolchain, ownership e qualificações históricas.
 - [Incidente MCP/OOM](../deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md):
   reconexão, P3 e investigação do incidente, sem duplicar seu registro.
-- [Workflow Docker/MCP](../POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md):
+- [Workflow Docker/MCP](../06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md):
   distribuição da skill incorporada a D4, sem execução concorrente.
 - [Controller existente](./POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md) e
   [runbook de recuperação](../../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md):

@@ -1,6 +1,6 @@
 # Recuperação do agente e reconexão MCP limitada
 
-> **Consolidado em 2026-11-17:** este registro foi substituído pelo [plano ativo](../POSITRONIC_F6_0_EXECUTION_PLAN.md); suas pendências não foram consideradas resolvidas e as evidências históricas permanecem abaixo.
+> **Consolidado em 2026-11-17:** este registro foi substituído pelo [plano ativo](../05-POSITRONIC_F6_0_EXECUTION_PLAN.md); suas pendências não foram consideradas resolvidas e as evidências históricas permanecem abaixo.
 
 
 > **Revisão 2026-11-17 — [ADR 0057](../../decisions/0057-native-agent-runtime.md):** Correções de reconexão e identidade do Engine têm evidências históricas; P5/P6 não qualificam o runtime nativo. Restam validar falhas persistentes em fixtures isoladas, limites de recursos e recuperação na integração nativa; a investigação causal segue no plano 0037. P5.1 é histórico e não autoriza nova limpeza de imagens.

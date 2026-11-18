@@ -15,10 +15,7 @@
 
 ## Execução vigente para o alvo nativo
 
-- [ ] Inventariar template, asset empacotado e cópia instalada; corrigir instruções de Docker do host e gestão MCP para execução nativa.
-- [ ] Testar distribuição e upgrade em HOME isolado, preservando customizações; validar Engine e fluxos de scan, autorização e ativação.
-
-As seções anteriores ao redirecionamento arquitetural, inclusive checklists de implantação OCI, são mantidas abaixo como evidência histórica; somente requisitos compartilhados compatíveis com as etapas acima permanecem aplicáveis.
+Executar P0–P2 após os fluxos necessários terem sido qualificados no [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); reutilizar essas evidências. P3 é opcional e depende de autorização para atualizar o HOME instalado. O registro histórico abaixo não comprova qualificação nativa.
 
 ## 1. Objetivo
 
@@ -82,8 +79,7 @@ O perfil de scan era report-only, portanto isso não foi tratado como scan limpo
    instalado e não substitui a revisão do diff.
 3. Atualizar a skill global instalada pelo helper de upgrade existente em modo
    de proposta primeiro. Mostrar diff completo, identidade/tamanho/revisão atual
-   e preservar arquivo editado. Aplicar somente depois da confirmação explícita
-   de Bill para essa atualização global; não usar `cp`, `install` ou escrita
+   e preservar arquivo editado. Aplicar quando a atualização do HOME estiver no escopo autorizado, preservando personalizações; não usar `cp`, `install` ou escrita
    direta no HOME.
 4. Manter a gestão do servidor separada do build: Docker CLI/Buildx constrói e
    inspeciona a imagem local; `authorize-local`, `update-image`, `configure` e
@@ -106,7 +102,7 @@ imagem local.
   quando cada um é apropriado e quais evidências cada caminho produz.
 - Para uso direto, instruir verificação efetiva de `docker version`, contexto e
   Buildx; capabilities anunciadas não provam Engine saudável.
-- Exigir `VERSION` de `pyproject.toml` e `GIT_SHA` de `git rev-parse`, registrar
+- Orientar a obtenção de `VERSION` e `GIT_SHA` das fontes autoritativas do projeto, registrar
   estado dirty/diff, plataforma/rede/comando, image ID e OCI labels. Rejeitar
   placeholders de release (`0.0.0`, `unknown`, `local`).
 - Exigir scan e SBOM da imagem exata após build direto; registrar scanner/DB,
@@ -137,8 +133,7 @@ imagem local.
 ### P0 — Baseline e contratos
 
 - [ ] Relê ADR 0055, ADRs 0013/0018, este plano e a lista de `BUNDLED_SKILLS`.
-- [ ] Comparar o template versionado, asset empacotado quando criado e skill
-  instalada; identificar qualquer personalização e registrar revisões/digests.
+- [ ] Comparar template e asset existente. Se a atualização do HOME estiver no escopo, verificar também a cópia instalada e suas personalizações.
 - [ ] Confirmar CLI `skill`/`skill-workshop`, `SeedTemplates.upgradeSkill`,
   `upgradeDiff` e os testes de permissionamento; não presumir que o helper está
   disponível na CLI instalada.
@@ -154,7 +149,7 @@ sem escrita no HOME real.
   o fluxo de upgrade empacotado usar essa lista; preservar `package.ts` como
   gate de igualdade, não duplicar conteúdo em outros templates.
 - [ ] Atualizar docs/readme do Skill Workshop apenas se o contrato real mudar;
-  não criar tool de build/pin nem relaxar a confirmação de Global Skill.
+  não criar tool de build/pin; preservar as proteções existentes de Global Skill.
 - [ ] Validar frontmatter, slug, tamanho e ausência de instruções contraditórias
   entre template e asset.
 
@@ -162,14 +157,13 @@ sem escrita no HOME real.
 
 ### P2 — Testes proporcionais
 
-- [ ] Executar `bun test test/seed-templates.test.ts` em
+- [ ] Quando o seed ou upgrade for afetado, executar `bun test test/seed-templates.test.ts` em
   `packages/positronic-skill-workshop` para preservar seed não destrutivo,
   diff antes de escrita, modo `0600` e tratamento de arquivo personalizado.
-- [ ] Executar o teste de empacotamento/conformance que chama
+- [ ] Quando o empacotamento mudar, executar o teste de conformance que chama
   `positronic/build/package.ts`, confirmando `mcp-docker-workflow` incluída e
   template/asset byte-idênticos.
-- [ ] Validar conteúdo da skill carregada em fixture HOME isolado e comparar com
-  o arquivo versionado; não executar comando Docker só para provar redação.
+- [ ] Verificar o conteúdo e, se o carregamento mudar, usar fixture HOME isolado; não executar Docker só para provar redação.
 - [ ] Verificar referência entre skill, ADR 0055, docs MCP e comando manager.
 
 **Saída:** teste automatizado de seed/upgrade, packaging e consistência de docs;
@@ -180,7 +174,7 @@ sem build/scan de imagem não afetada.
 - [ ] Produzir `upgradeDiff` para o HOME alvo em dry-run e verificar conteúdo,
   modo, dono e tamanho atuais; não exibir dados alheios.
 - [ ] Mostrar o diff e aplicar somente a `mcp-docker-workflow` por helper
-  suportado após confirmação global explícita; preservar backup/cópia anterior.
+  suportado quando a atualização do HOME estiver autorizada; preservar backup/cópia anterior.
 - [ ] Iniciar nova sessão e confirmar skill carregada com a versão atualizada;
   não afirmar que a edição do template atualizou o HOME automaticamente.
 
@@ -192,7 +186,7 @@ foi atualizada.
 - Skill versionada afirma que Docker CLI direto é uma capacidade local que deve
   ser verificada no Engine; não afirma que a receita host é obrigatória para
   build direto.
-- Instruções passam explicitamente `VERSION`/`GIT_SHA`, distinguem labels de
+- Quando o Dockerfile exigir `VERSION`/`GIT_SHA`, instruções os passam explicitamente, distinguem labels de
   release versus dirty dev candidate e registram contexto/diff do source.
 - A skill não trata `network:none` como evidência de ausência de egress no
   resolve de bases/cache e exige obediência à policy efetiva do build.

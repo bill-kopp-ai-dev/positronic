@@ -1,6 +1,6 @@
 # Plano 1 — Estabilização funcional das issues 0037 a 0040
 
-> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** Executar E0–E5 sobre código compartilhado e fixtures; para E6/E7 construir release nativa identificada com o build suportado, qualificar launcher/serviço/TUI e integração MCP, preservando HOME e sessões. Gates de imagem, Compose e controller OCI abaixo são históricos; implantação e restart exigem autorização operacional própria. Não presumir resolvido o OOM.
+> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** As correções funcionais são qualificadas em fixtures; launcher, supervisão e qualificação instalada foram consolidados no Plano 3. O diagnóstico de memória segue no Plano 2.
 
 
 | Campo | Valor |
@@ -10,15 +10,11 @@
 | Owner e único decisor | Bill Kopp |
 | Decisão de Bill em 17/11 | Separar e commitar os planos. Entregar e qualificar as correções funcionais antes de iniciar a execução do plano de memória. |
 | Checkout analisado | `b6946487a5fcb39e6b639d215a95099ef100b9e9`, com alterações documentais locais preexistentes preservadas |
-| Plano seguinte | [Plano 2 — Diagnóstico e correção de memória da issue 0037](./POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) |
+| Plano seguinte | [Plano 2 — Diagnóstico e correção de memória da issue 0037](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) |
 
-## Execução vigente para o alvo nativo
+## Execução vigente
 
-- [ ] Reproduzir em fixtures as issues 0038–0040 e a falha do launcher 0037; corrigir identidade de sessão, placement e histórico/títulos conforme contratos das issues.
-- [ ] Testar isolamento e concorrência de sessões, apresentação da TUI, erros e preservação de dados; registrar testes proporcionais.
-- [ ] Qualificar build nativa e seu serviço/TUI e MCPs quando houver autorização operacional; registrar resultados por issue e seguir para diagnóstico de memória.
-
-As seções anteriores ao redirecionamento arquitetural, inclusive checklists de implantação OCI, são mantidas abaixo como evidência histórica; somente requisitos compartilhados compatíveis com as etapas acima permanecem aplicáveis.
+E0–E4 e E6 estabelecem a candidata funcional em fixtures. A implementação e a qualificação de launcher, supervisão e recovery pertencem ao [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); sua evidência é reutilizada no fechamento das issues. A candidata funcional em fixture, sem depender do corte operacional, libera o Plano 2.
 
 ## 1. Objetivo, fontes e limites da análise
 
@@ -150,32 +146,12 @@ para seu escopo inteiro; não há segundo aprovador ou aceite por etapa. Instala
 e operações externas precisam estar incluídas nessa autorização. Trabalho
 independente no checkout continua se acesso ao host estiver indisponível.
 
-Ordem: E0 → E1 → E2/E3 → E4 → E5 → E6 → E7.
-O diagnóstico do launcher e a recuperação (E5) podem avançar em paralelo às
-correções de sessão. A qualificação funcional encerra o Plano 1 e fornece a
-candidata de referência para o Plano 2.
+Ordem: E0 → E1 → E2/E3 → E4 → E6. As issues 0035/0036 são verificadas junto a E3. O Plano 3 cuida do launcher e da supervisão (antigo E5) e da instalação e transição (antigo E7). A candidata funcional em fixture fornece a referência para o Plano 2; a evidência da release instalada é incorporada ao fechamento de cada issue quando disponível.
 
-### E0 — Fixar baseline, identidades e regressões
+### E0 — Preparar reprodução
 
-- [ ] Registrar revisão da fonte, delta local, versões dos scripts, catálogo e
-  disponibilidade dos commits das releases. Preservar os dados locais do operador.
-- [ ] Com acesso de leitura necessário, correlacionar launcher → script instalado
-  → unit/drop-ins → Compose efetivo com profiles → Engine ID → CID/image ID →
-  versão servida/build record. Se parado, registrar última versão como histórica.
-- [ ] Usar como referência histórica Q4: versão `0.1.0-dev.bd0fc500bba6`, imagem
-  `sha256:50e78aa50b3591f826ff67d2d35a7270cf95f495f0a64efb96d396dd8ba6d09f`,
-  Engine `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`. Diretório
-  `real-93f40474252a` não prova a imagem atual; não inferir pelo nome.
-- [ ] Preservar evidência de 15/11 e 17/11 por ocorrência: horários, kernel,
-  limites, eventos Docker, estado de execução, inputs e efeitos incertos. Leitura
-  de SQLite deve ser consistente, somente leitura, respeitando WAL; coletar
-  contagens/IDs em vez de conteúdos. Ausência de API viva não prova ausência de trabalho.
-- [ ] Criar fixtures HOME/DB/Engine isoladas e identificadas. Fixar casos vermelhos
-  da matriz §5, usando runner/projector reais e provider determinístico local.
-
-**Saída:** baseline sanitizado, equivalência de fonte conhecida ou limitada
-explicitamente, e reproduções que falham nas fronteiras reais. Sem restart
-operacional para obter a reprodução.
+- [ ] Identificar a revisão e reproduzir os defeitos relevantes em fixtures isoladas, reutilizando registros e testes existentes. Preservar dados do operador; não reiniciar a instalação para obter uma reprodução.
+- [ ] Acrescentar regressões nos limites afetados quando necessárias. O inventário do deployment é feito uma vez no Plano 3, no momento da transição.
 
 ### E1 — Corrigir identidade de criação e `/new` (0040; prioridade de integridade)
 
@@ -262,6 +238,16 @@ V1/mista/vazia continuam corretas; falhas de HTTP/decode são recuperáveis.
 **Saída:** apresentação distingue os três estados antes/depois de Enter,
 reabertura, erro e reconexão, inclusive com duas TUIs e sessões diferentes.
 
+### E3 adicional — Comandos de projetos — issues 0035 e 0036
+
+As correções e fixtures históricas estão no [registro encerrado](./closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md). As issues permanecem abertas até evidência por critério; o encerramento do plano anterior apenas transfere sua execução.
+
+- [ ] Verificar `/projects-list` com entrada vazia e rejeição de `*`, flags e argumentos; comprovar registry autoritativo e apresentação de cápsulas ilegíveis.
+- [ ] Verificar `/project-open` por nome, chave e caminho; inexistência, indisponibilidade e erro de transporte; autorização do operador e negação de origem não autorizada.
+- [ ] Distinguir seleção persistida, projeto por sessão e destino Home; confirmar que falha de Journal não mascara abertura nem produz escrita indevida.
+- [ ] Qualificar parser e fluxos na TUI em fixture e reutilizar a qualificação da release nativa do Plano 3; registrar resultados por issue. Fechar cada issue somente com seus critérios demonstrados.
+
+
 ### E4 — Dar títulos úteis às sessões V2 (0039)
 
 - [ ] Adotar inicialmente título local determinístico a partir do primeiro input
@@ -285,39 +271,13 @@ reabertura, erro e reconexão, inclusive com duas TUIs e sessões diferentes.
 **Saída:** novas sessões V2 elegíveis recebem título útil, rename prevalece e
 abertura de sessões antigas não produz chamadas pagas nem alteração silenciosa.
 
-### E5 — Diagnóstico do launcher e recuperação segura (0037)
+### E5 — Launcher e recovery (transferido)
 
-- [ ] Tratar conexão recusada, timeout, HTTP auth, TLS, configuração e divergência
-  de identidade no launcher correto. Exibir erro curto, exit code não zero e
-  diagnóstico/ação suportada usando unit/deployment efetivos; sem traceback cru,
-  credenciais, fallback de Engine ou restart implícito ao abrir TUI.
-- [ ] Rastrear a configuração restart efetiva: o Compose de referência declara
-  `unless-stopped`, mas o container da issue tinha `no`. Conferir geração,
-  overrides, installer, controller e configuração instalada. A unit gerada pelo
-  renderer é oneshot/RemainAfterExit: seu estado ativo não monitora por si só
-  a vida posterior do container iniciado com `up -d`.
-- [ ] Definir um único caminho host-owned de supervisão integrado ao lifecycle
-  existente. Recuperação deve validar Engine, release e owner, reconciliar MCPs
-  pelo gestor e respeitar barreira/controller, stop deliberado e manutenção.
-  Limitar repetição de falhas para evitar ciclos de restart e registrar falha
-  terminal acionável. Docker healthcheck sozinho não reinicia processo morto.
-- [ ] Não ligar simplesmente `unless-stopped` sem provar compatibilidade com
-  locks/leases e reaquisição MCP. Se restart direto for seguro, demonstrá-lo;
-  se exigir reconciliação, usar o caminho existente e corrigir seu delta, sem
-  criar outro controller. Atualizar contrato/ADR operacional se necessário.
-- [ ] Simular saída inesperada com SIGKILL em fixture com Engine/CID/owner
-  exclusivos. Comparar com indisponibilidade HTTP, stop explícito e Engine
-  inacessível. Verificar ownership, cleanup, backoff e TUI reconectada.
-- [ ] Demonstrar que recovery não retoma provider/tools nem promove pendências
-  históricas por conta própria. Contar chamadas de provider e efeitos no servidor
-  falso antes/depois; estados incertos permanecem visíveis para reconciliação.
-
-**Saída:** launcher útil com servidor morto e recuperação previsível, limitada
-e sem replay. O Plano 2 qualifica a correção do consumo de memória.
+A implementação e os cenários de indisponibilidade, identidade, supervisão limitada e ausência de replay estão no [Plano 3, etapa 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md). A issue 0037 permanece aberta também para o diagnóstico de memória do Plano 2.
 
 ### E6 — Consolidar regressões e preparar candidata
 
-- [ ] Executar matriz §5 nos serviços e composição reais. Reusar suites válidas
+- [ ] Executar as verificações pertinentes de §5 nos componentes afetados. Reusar suites válidas
   de criptografia, grants e MCP sem alterações; adicionar prova do delta, não
   repetir chamadas pagas nem qualificação de todas as stacks.
 - [ ] Rodar `bun test` e `bun typecheck` nos pacotes afetados, a partir de seus
@@ -331,79 +291,19 @@ e sem replay. O Plano 2 qualifica a correção do consumo de memória.
 - [ ] Aplicar patches de fontes incorporadas por `positronic-fork.py`, regenerar
   catálogo, verificar procedência/arquitetura e registrar ADR da família afetada.
   Atualizar capabilities apenas onde o contrato mudar.
-- [ ] Preparar fonte commitada e limpa antes do build de aceite. Não incluir
-  arquivos do operador ou deltas preexistentes sem relação; commit/push somente
-  quando solicitados. Build por `positronic-docker-build.py --output <diretório
-  único vazio fora do checkout>`, seguindo pins OCI, sem `--allow-dirty`.
-- [ ] Conferir release/build-record, commit/tree, versão e image ID; qualificar
-  imagem exata em fixture. Atualizar separadamente cópias instaláveis de launcher,
-  renderer, dispatcher/executor/controller afetados; imagem nova não os substitui.
+- [ ] Registrar a revisão e os resultados da candidata funcional em fixture. A produção e identificação do artefato nativo, sua instalação e ensaio de retorno são executados uma vez no [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md).
 
-**Saída:** candidata identificada, resultados por cenário e procedimento concreto
-de instalação/recovery. Falta de acesso host bloqueia só a qualificação dependente.
+### E7 — Qualificação instalada (transferida)
 
-### E7 — Qualificar instalação autorizada e encerrar por issue
+O Plano 3 reúne a qualificação em instalação isolada e, quando autorizada, a transição. Reutilizar seus resultados para fechar 0038–0040 pelos critérios de cada issue; registrar a entrega funcional de 0037 e manter seu diagnóstico de memória no Plano 2. Não é necessário instalar uma release intermediária para iniciar a medição em fixture.
 
-- [ ] Antes do corte autorizado, reidentificar deployment e Engine; conferir
-  execução legada e V2, drains, inbox, jobs, leases, requests/controller/barreiras.
-  Estado ambíguo exige reconciliação antes da troca. Servidor parado não equivale
-  a ausência de trabalho durável.
-- [ ] Preparar backup consistente de configuração e artefatos host afetados,
-  preservar release viável e documentar recovery testado. Não assumir que a
-  dispensa histórica de rollback das imagens defeituosas vale para este ciclo.
-  Se recovery indispensável não estiver disponível, preparar alternativa concreta
-  e apresentar a decisão material antes do corte.
-- [ ] Seguir [runbook P6](../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md) e update path
-  existente, com paths absolutos visíveis ao daemon, TLS, UID/GID, HOME, projetos,
-  Journal opt-in e overrides preservados. Não migrar HOME nem tocar Percival/Nanobot.
-- [ ] Confirmar imagem/Engine/versão servida, unit/service result, health, MCPs
-  e ownership contra baseline. Locations global/projeto podem legitimamente ter
-  containers distintos; não remover por contagem ou ausência no `/proc` do agente.
-- [ ] Abrir TUI nova pelo launcher habitual e executar `/new`/`/clear`, Navigator,
-  troca de projeto, `/sessions`, reabertura de V2 anterior e paginação. Não enviar
-  prompts nas conversas do operador para diagnosticar; novas chamadas usam fixture
-  local ou sessão de teste identificada e payload sem efeitos.
-- [ ] Observar saúde, recursos e logs por um período compatível com os fluxos
-  funcionais. Registrar imagem, configuração, testes e eventuais desvios para
-  estabelecer a referência do Plano 2.
-- [ ] Encerrar 0038–0040 quando seus critérios forem satisfeitos. Registrar a
-  entrega de launcher e recuperação na 0037 e manter a issue aberta para o
-  Plano 2. Preservar os resultados históricos Q1–Q6.
+## 5. Verificações funcionais
 
-**Saída:** correções comprovadas na instalação apropriada. Checkout corrigido,
-imagem construída e runtime implantado são três resultados distintos.
-
-## 5. Matriz mínima de regressão e evidência
-
-| Cenário | Evidência obrigatória | Etapa/issue |
-| --- | --- | --- |
-| A → `/new` → B → `/clear` → C, com/sem troca de modelo | IDs distintos, inputs por sessão, A sem mensagem/placement novos, destino preservado | E1 / 0040 |
-| Abrir A por `/sessions`, depois `/new`; vários ciclos | Identidade independente da origem da rota e do cache da Home | E1 / 0040 |
-| Enter duplo, criação/placement/admissão com resposta perdida | Uma intenção, uma sessão/input; recibo e retry estáveis; prompt preservado | E1 / 0040 |
-| `/new`/troca de destino/saída da rota durante await | Callback antigo não altera intenção nova nem navega para A | E1/E3 / 0040 |
-| V2 exclusiva, V1 exclusiva, mista e realmente vazia | Banco/eventos reais → HTTP → SDK → frame TUI; IDs, ordem, partes e custos corretos | E2 / 0039 |
-| Mais de 100 mensagens, timestamps iguais e cursor inválido/de outra sessão | Todas as páginas acessíveis, sem duplicação/omissão, sem leitura completa para slice | E2 / 0039 |
-| Deltas/remoções durante hidratação, reconnect/restart e HTTP/decode com erro | Sem regressão de partes nem falso sync vazio; retry recupera | E2 / 0039 |
-| Título inicial, rename concorrente, retry/replay, filho/interna/sem texto | Título útil quando elegível; manual preservado; nenhum provider extra implícito | E4 / 0039 |
-| Home sem destino com seleção global anterior; apenas inspecionar e sair | Estados distinguíveis; nenhuma mutação causada pela inspeção | E3 / 0038 |
-| Enter em Home/Chat, falha de abertura global, segunda sessão/TUI | Destino/placement confirmado, resultado parcial explícito, outras sessões intactas | E3 / 0038 |
-| Servidor morto, auth/TLS inválidos, Engine errado, stop deliberado | Erro acionável/exit code, sem traceback, fallback ou restart oculto | E5 / 0037 |
-| Saída inesperada em fixture com input/tool/provider incertos | Recovery limitado, owner/Engine corretos, zero replay automático | E5 / 0037 |
-| TUI recém-iniciada após instalação | Identidade de release e frames atuais do fluxo; transcript antigo não basta | E7 / escopo funcional |
-
-Provider de teste deve atravessar o runner real e capturar requests. Não
-substituir a implementação de submit por um espelho nem semear somente tabelas
-legadas para afirmar leitura V2. Falhas preexistentes ficam separadas dos
-resultados do delta. Cleanup remove apenas recursos criados para o ensaio,
-confirmados por Engine/CID/owner; sem prune global ou exclusão de histórico alheio.
+Cobrir, nos testes pertinentes ao delta: criação e retry de sessões sem mistura de inputs; histórico V1/V2, paginação e recuperação de erros; distinção entre projeto da sessão, destino e seleção persistida; e títulos que preservam renomeação manual. Reutilizar testes existentes e acrescentar casos apenas para lacunas reais. Launcher, recuperação e verificação instalada pertencem ao Plano 3.
 
 ## 6. Registro e critérios de conclusão
 
-Ao executar cada etapa, acrescentar aqui: data, commit/tree e artefatos;
-comando/diretório e resultado; cenário/IDs sem conteúdo sensível; limites da
-prova; pendência ou desvio. Evidências grandes ficam em diretório privado de
-artefatos com identificação/hash, referenciado aqui; não criar relatórios
-duplicados ou novos gates de aprovação.
+Registrar brevemente mudanças, testes e resultados, limitações e pendências neste plano; identificar o artefato quando o resultado depender dele. Reutilizar o resultado instalado do Plano 3, sem relatório ou aceite separado.
 
 - **0040:** identidade nova demonstrada, isolamento de inputs/placement e retry
   seguro no fluxo real e instalado.

@@ -191,7 +191,7 @@ cada arquivo. F5.0 herda as entregas abaixo e valida sua distribuição.
 | [Journal](../closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md), [J-16](../closed/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md), [recovery](../closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md) | J-1–J-21 técnicos, autoridade OKF, outbox/worker/reautorização, tarefas privadas, Navigator/saúde e atualização `pending → synced` | Composição integrada F3.0.3, G2/F3.0.5 e recuperação integral; não recriar outbox/worker |
 | [Categorias Journal/R14](../closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) | Menu `m`/`MOVE`, Restore-first, seis mutações em fixture, cobertura adversarial e regressão TUI completa aceitos | Distribuir e preservar os fluxos; R14 não retorna ao backlog |
 | [Repair da importação](../closed/POSITRONIC_JOURNAL_IMPORT_MEMORY_REPAIR_PLAN.md) | 115 revisões publicadas/synced em 16/10; duas fontes suprimidas e documentos canônicos preservados | G2 continua aberto: esse resultado local não demonstra backup legado/rollback nem o estado atual |
-| [MCP v2](../closed/POSITRONIC_CAPABILITY_MCP_PLAN.md), [transições](../closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md), [editor](../closed/POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md) | Broker/administração v2, configuração guiada, preview/apply/recovery/refreshKey e quatro servidores chamados em smoke v2 | F3.0.1: fixture CI e percurso completo pela TUI real; **catálogo público** ativo em [F6.0](./POSITRONIC_F6_0_EXECUTION_PLAN.md) |
+| [MCP v2](../closed/POSITRONIC_CAPABILITY_MCP_PLAN.md), [transições](../closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md), [editor](../closed/POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md) | Broker/administração v2, configuração guiada, preview/apply/recovery/refreshKey e quatro servidores chamados em smoke v2 | F3.0.1: fixture CI e percurso completo pela TUI real; **catálogo público** ativo em [F6.0](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md) |
 | [HOME](../closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md), [Harness funcional](../closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md) e [visual](../closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_VISUAL_REFACTOR_PLAN.md) | Identidade/contexto, editor CAS/snapshots, leitura/busca e smoke em processos loopback separados | G-R15 com launcher instalado e TUI cross-host; não reimplementar Harness |
 
 Os cabeçalhos antigos de clone (~85%) e delete (proposta) e as caixas antigas
@@ -1527,7 +1527,7 @@ Memory/Docker respeita os aceites específicos descritos acima.
 - Cross-machine session migration e web push notifications.
 - Daemon/bridge paralelos para a autoridade do agente e dependência
   obrigatória de Docker MCP Gateway. **Trusted Docker executor** e
-  **Native MCP Manager** pertencem a [F6.0](./POSITRONIC_F6_0_EXECUTION_PLAN.md);
+  **Native MCP Manager** pertencem a [F6.0](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md);
   a superfície `MCP host-bound` vigente (ADR 0046) **não** é generalizada
   para OCI sem decisão explícita de F6.3.
 - Migração automática de Journal/Heartbeat v1 ou grafos experimentais locais.
@@ -1538,7 +1538,7 @@ Memory/Docker respeita os aceites específicos descritos acima.
 - Validação Memory em Docker com volume antes da primeira estável (ADR 0022).
 - Web/PWA Positronic como entrega de release (fica proposta futura em F5.F6).
 - Catálogo público de MCPs e a App Store aberta (escopo ativo em
-  [F6.0](./POSITRONIC_F6_0_EXECUTION_PLAN.md)).
+  [F6.0](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md)).
 - **Serviço Premium (P1, GCP/Cloud Run/Firestore/Artifact Registry)** e
   **Custom (P2, segregado por contrato)**: só o **Serviço Público (P0)**
   pertence ao escopo F5.0.
@@ -1581,7 +1581,7 @@ Memory/Docker respeita os aceites específicos descritos acima.
   — arquivado em 22/10/2026 com G-4.0-B satisfeito pelo bridge nativo
   `positronic-broker-native.service`; essa unit é a referência incorporada
   em F5.F3.
-- [Plano F6.0 — MCP App Store aberta](./POSITRONIC_F6_0_EXECUTION_PLAN.md)
+- [Plano F6.0 — MCP App Store aberta](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md)
   — fase sucessora que reusa manifesto/IaC; entrega o **Native MCP Manager**
   e o **Trusted Docker executor** (gap P0 decidido por ADR em F6.3).
 - [ADR 0004-ter — MCP local broker](../../decisions/0004-ter-mcp-local-broker.md)

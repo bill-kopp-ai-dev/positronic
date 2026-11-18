@@ -98,7 +98,7 @@ O daemon Docker garante a sobrevivência via `unless-stopped` mesmo sem
 systemd; o operador não precisa fazer mais nada após o boot. **Esse
 mecanismo equivalente não existe para o Positronic** e o plano F3.A
 documenta a imagem pronta mas não o serviço de runtime. O alvo correto
-para o runtime pertence à fase F5.0 ([release/IaC/install/upgrade](../../plans/deprecated/POSITRONIC_F5_0_EXECUTION_PLAN.md)).
+para o runtime pertence à fase F5.0 ([release/IaC/install/upgrade](../../plans/deprecated/04-POSITRONIC_F5_0_EXECUTION_PLAN.md)).
 
 ### 3 — A inicialização manual multiplicou containers Percival
 

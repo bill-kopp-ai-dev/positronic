@@ -13,7 +13,7 @@ Consolida as ADRs 0023–0027 e descreve o código entregue até J-16. Não libe
 produção ou conversão do HOME. O [plano Journal arquivado](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
 preserva os gates históricos; a [ADR 0030](../decisions/0030-journal-retention-and-purge-policy.md)
 registra a decisão posterior de retenção. A qualificação da transição nativa
-é acompanhada em [F5](../plans/POSITRONIC_F5_0_EXECUTION_PLAN.md).
+é acompanhada em [F5](../plans/04-POSITRONIC_F5_0_EXECUTION_PLAN.md).
 
 ## Fonte e autoridade
 

@@ -9,7 +9,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
 | Componentes | Comandos slash de Projects, TUI/local operator routing, Projects registry/capsules, implantação Docker/qualificação candidate, naming e lifecycle de containers |
-| Relações | [Issue 0035](./0035-project-slash-flows-run-without-authoritative-registry-tools.md); [ADR 0007 — Projects registry](../decisions/0007-projects-registry.md); [plano F5 ativo](../plans/POSITRONIC_F5_0_EXECUTION_PLAN.md); [registro anterior](../plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md) |
+| Relações | [Issue 0035](./0035-project-slash-flows-run-without-authoritative-registry-tools.md); [ADR 0007 — Projects registry](../decisions/0007-projects-registry.md); [plano funcional ativo](../plans/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md); [registro anterior](../plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md) |
 
 ## Resumo
 
@@ -62,6 +62,6 @@ O objetivo atual desta issue é restaurar e qualificar os fluxos reais de Projec
 
 ## Referências
 
-- [Plano F5 ativo](../plans/POSITRONIC_F5_0_EXECUTION_PLAN.md) e [registro anterior 0036](../plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md)
+- [Plano funcional ativo](../plans/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) e [registro anterior 0036](../plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md)
 - [Issue 0035 — fluxos slash e registry](./0035-project-slash-flows-run-without-authoritative-registry-tools.md)
 - Capturas em `/home/bill/Pictures/Screenshots/screenshot-2026-11-13_20-36-09-foot.png`, `screenshot-2026-11-13_20-36-25-foot.png` e `screenshot-2026-11-13_20-41-08-tile.png`
