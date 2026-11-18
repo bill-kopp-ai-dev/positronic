@@ -1,17 +1,186 @@
 # Plano 2 — Diagnóstico e correção de memória do servidor nativo (0037)
 
-**Status:** pendente. A causa dos OOMs históricos não está estabelecida. As observações Docker abaixo e o [relatório consolidado](../reports/POSITRONIC_ISSUE_0037_MEMORY_OBSERVATION_2026-11-17.md) são contexto, não baseline nativo. A [ADR 0057](../decisions/0057-native-agent-runtime.md) já decidiu a arquitetura.
+**Status** — Candidata funcional disponível no checkout. Fixture e medições
+nativas pendentes. A origem da memória acumulada nos OOMs históricos segue
+indeterminada. [Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
 
-Usar a candidata funcional do [Plano 1](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) e o processo nativo preparado pelo [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md), em fixture; não é necessário corte operacional.
+## 1. Base da investigação
+
+O Plano 1 concluiu E0–E4 e E6 em fixtures com Bun 1.4.4. A revisão
+`7392cde2d0` contém as correções funcionais e `82f88e1446` consolida o
+registro, os ADRs e o catálogo. Os dois commits têm as mesmas fontes em
+`packages/`, scripts, testes de release e lockfile. Reutilizar os resultados
+funcionais nos cenários cobertos em E6 e verificar os fluxos afetados por
+qualquer correção de memória. E5 e E7 foram transferidas ao Plano 3, que
+cobre launcher, supervisão, recuperação e qualificação instalada.
+[Plano 1, E6](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md#e6--consolidar-regressões-e-preparar-candidata) ·
+[Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md)
+
+Os OOMs Docker ocorreram sob limite de 5 GiB e sem swap no cgroup, com
+memória anônima dominante no processo servidor. `docker-buildx` e
+`fff-scan` encontraram o limite em ocorrências distintas. A série também
+capturou um OOM após sair da TUI, com atividade de CPU ainda presente no
+servidor. Os gatilhos e a persistência V1 observada orientam a escolha das
+cargas. O limite histórico pode ser usado em um ensaio controlado de
+pressão e o orçamento do alvo nativo será definido com medições próprias.
+[Observação operacional, §7](#7-observação-operacional-de-0037--2026-11-17) ·
+[Relatório consolidado](../reports/POSITRONIC_ISSUE_0037_MEMORY_OBSERVATION_2026-11-17.md) ·
+[ADR 0057](../decisions/0057-native-agent-runtime.md)
+
+### Caminhos confirmados no checkout
+
+- **Busca e Locations.** O FFF está fixado em 0.9.4. A busca usa a raiz da
+  Location, desativa cache mmap e indexação de conteúdo e registra
+  `destroy()` no finalizador. O mapa tem TTL ocioso de 60 minutos e há
+  caminhos que instanciam mapas de serviços distintos. Correlacionar mapa,
+  Location e indexador antes de interpretar inicializações repetidas.
+  `OPENCODE_DISABLE_FFF=1` seleciona ripgrep, que também mantém uma lista
+  em memória e usa limites diferentes conforme a Location.
+  [Busca](../../../packages/core/src/filesystem/search.ts) ·
+  [Mapa](../../../packages/core/src/location-services.ts) ·
+  [Composição HTTP](../../../packages/opencode/src/server/routes/instance/httpapi/server.ts)
+- **Runner e diffs V1.** `filterCompactedEffect` carrega todas as páginas
+  legadas com suas partes antes do filtro. O resumo também lê o histórico
+  antes de selecionar o turno. O snapshot lê blobs e monta patches com
+  contexto integral. A amplificação em disco de §7.10 dá escala ao ensaio.
+  [Prompt](../../../packages/opencode/src/session/prompt.ts) ·
+  [Histórico legado](../../../packages/opencode/src/session/message-v2.ts) ·
+  [Resumo](../../../packages/opencode/src/session/summary.ts) ·
+  [Snapshot](../../../packages/opencode/src/snapshot/index.ts)
+- **Carga V2 e TUI após o Plano 1.** O envio de prompt da Home usa a admissão
+  durável V2, e o título local dispensa uma chamada adicional de modelo. Na
+  hidratação inicial do Chat, o sync solicita até 100 mensagens por
+  superfície HTTP e mantém as 100 mais recentes após reconciliá-las. Confirmar
+  no ensaio que a resposta V2 contém as mensagens esperadas, pois o sync
+  pode marcar a sessão sincronizada mesmo com falha nessa consulta. Medir
+  reabertura e execução de turnos separadamente. O runner V2 materializa
+  sua própria janela de contexto, com regras de compactação e época.
+  [Envio](../../../packages/tui/src/component/prompt/index.tsx) ·
+  [Sync](../../../packages/tui/src/context/sync.tsx) ·
+  [Histórico V2](../../../packages/core/src/session/history.ts) ·
+  [Runner V2](../../../packages/core/src/session/runner/llm.ts)
+- **SSE e estado de instância.** O handler por Location usa fila ilimitada,
+  filtra após enfileirar e registra um finalizador de unsubscribe.
+  `InstanceState` usa cache de capacidade ilimitada com invalidação
+  explícita por diretório. Investigar profundidade da fila, listeners e
+  escopos vivos se o crescimento acompanhar attach, cliente lento ou
+  alternância de projetos.
+  [SSE](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts) ·
+  [InstanceState](../../../packages/opencode/src/effect/instance-state.ts)
 
 ## 2. Medição e isolamento
 
-- [ ] Medir startup, repouso e uma tarefa representativa no alvo nativo, incluindo servidor e filhos. Registrar pico e evolução de RSS e, quando útil para explicar pressão, composição de memória e limites do cgroup. Comparar condições equivalentes e preservar os dados do operador.
-- [ ] Se houver crescimento ou pressão relevante, isolar o mecanismo com perfis e experimentos dirigidos pela observação. Investigar busca/índices, histórico, saída de tools, ciclos de Location/MCP e startup somente conforme os indícios; não pressupor que o OOM histórico tenha a mesma causa.
-- [ ] Aplicar a menor correção que resolva o problema observado, preservando dados, sessão e contratos afetados. Considerar leitura em fluxo, limites de buffers/concorrência e carregamento sob demanda quando o perfil justificar; mudanças de schema ou novos processos apenas se necessárias.
-- [ ] Repetir a carga representativa na mesma configuração e verificar redução ou estabilidade, ausência de OOM e funcionamento dos fluxos alterados. Fazer observação mais longa ou testes de estresse apenas se a tendência, a frequência da falha ou o risco residual justificar. Não exigir duração fixa de 12 horas nem metas arbitrárias antes de conhecer o comportamento nativo.
+### M0 — Preparar o processo nativo
 
-Registrar neste plano o ambiente, carga, medidas antes/depois, causa identificada ou limite do diagnóstico, testes e pendências. Definir a margem aceitável para o host conforme a medição; contabilizar processos auxiliares para não confundir deslocamento de consumo com redução. Reusar o resultado na qualificação do Plano 3, sem repetir ensaios equivalentes. A issue só deve ser fechada quando o comportamento nativo estiver adequado ao uso pretendido e as regressões afetadas estiverem verificadas; a causa do OOM Docker pode permanecer desconhecida, explicitamente registrada.
+- [ ] Usar a preparação antecipada do Plano 3 para produzir um artefato
+  Linux x64 com `positronic-native-build.py`, fonte limpa, lockfile e Bun 1.4.2
+  fixado pelo script. Registrar commit, digest das fontes e do binário, versão,
+  Bun, host e dependências. Conferir o canal efetivo e o banco usado pela fixture,
+  pois o build atual passa `OPENCODE_CHANNEL=positronic-oci`. Se uma sondagem
+  usar código-fonte ou build instrumentado, registrar sua identidade e confirmar
+  o resultado relevante no artefato compilado.
+  [Build nativo](../../scripts/positronic-native-build.py) ·
+  [Seleção do banco](../../../packages/core/src/database/database.ts)
+- [ ] Executar o binário diretamente com `opencode serve` autenticado em
+  loopback, porta própria e HOME do usuário, `POSITRONIC_HOME`, projetos,
+  XDG, temporários, configuração e banco exclusivos da fixture. Começar com
+  provider local determinístico, credencial de teste e repositórios
+  sintéticos, sem MCP Docker configurado ou registros de execução pendentes.
+  Confirmar versão servida, PID, lock e paths efetivos. Esse caminho permite
+  iniciar a medição enquanto o Plano 3 trata o preflight obrigatório de Engine
+  no wrapper atual. O smoke histórico `native-smoke.py` verifica configuração
+  da capability Memory em um artefato OCI extraído. O smoke de attach exercita
+  PTY e MCP Docker e oferece referência para a etapa de integração.
+  [Servidor](../../../packages/opencode/src/cli/cmd/serve.ts) ·
+  [Wrapper](../../scripts/positronic-serve-native.py) ·
+  [Smoke de configuração](../../tests/native-smoke.py) ·
+  [Smoke de attach](../../tests/native-attach-smoke.py) ·
+  [Provider HTTP de fixture](../../../packages/opencode/test/session/llm.test.ts)
+
+### M1 — Medir baseline e distinguir mecanismos
+
+- [ ] Coletar desde o lançamento e anotar readiness, repouso inicial,
+  attach, abertura/troca de projeto, turnos, compactação, saída da TUI e
+  repouso posterior. Confirmar fim dos turnos e acompanhar atividade de
+  fundo. Usar processo novo e o mesmo estado inicial de fixture por
+  comparação. Registrar escala da árvore, volume do histórico, ordem de
+  aquecimento dos caches, configuração e limites. Repetir ciclos equivalentes
+  para distinguir aquecimento, pico
+  transitório e aumento sustentado do patamar após a carga.
+- [ ] Medir RSS, RSS anônimo, PSS quando útil, CPU, threads e FDs do servidor,
+  filhos e TUI. Quando houver cgroup dedicado, registrar `memory.current`,
+  pico, anônima, arquivo, slab, swap, PSI e deltas de `memory.events`.
+  Registrar limites efetivos, memória disponível no host e o consumo de
+  auxiliares em cgroups próprios quando o perfil os incluir. Medir heap JS
+  com amostragem leve se houver crescimento e correlacionar com o RSS.
+  Reservar perfis pesados e snapshots de heap para fixture sintética com
+  margem, em ensaio separado da comparação de picos. Manter os artefatos da
+  coleta privados e registrar no plano medidas agregadas, sem payloads ou
+  credenciais.
+- [ ] Começar com busca sem inferência, na mesma árvore e com a mesma
+  sequência de attach, busca, alterações de arquivos e desconexão. Comparar
+  FFF padrão com `OPENCODE_DISABLE_FFF=1` em processos novos, confirmando
+  o backend efetivo e que ambos exercitaram a carga. Variar separadamente a
+  cardinalidade das Locations e observar scans, threads e descarte por
+  mapa/Location. Amostrar depois do detach e, se a hipótese exigir,
+  até a expiração ociosa ou o descarte explícito do escopo.
+- [ ] Em um cenário separado e com poucas Locations, executar o runner V1
+  pelo endpoint legado e confirmar a persistência V1. Variar tamanho do
+  histórico e, em pares distintos, tamanho dos diffs ou snapshots
+  habilitados/desabilitados. Marcar compactação e medir linhas/bytes
+  hidratados, bytes de tools e diffs serializados, tempo e memória por
+  turno. Executar uma carga V2 pelo endpoint de admissão durável, confirmar
+  `session_input` e `session_message` e medir também a reabertura na TUI.
+  Usar o mesmo provider local e trabalho equivalente quando comparar
+  os runners, registrando as diferenças de histórico e projeção.
+  [Prompt legado](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts) ·
+  [Prompt V2](../../../packages/protocol/src/groups/session.ts)
+- [ ] Se os sinais apontarem para SSE, comparar um leitor normal com
+  cliente lento e verificar a liberação da fila e do listener no detach.
+  Se apontarem para MCP, introduzir MCP descartável em ensaio separado, com
+  Engine identificado. Observar reconexão limitada e devolução de recursos
+  nos escopos global e de projeto, medindo clientes Docker e containers
+  MCP separadamente.
+- [ ] Se uma hipótese histórica material pedir um contraste OCI, usar
+  artefato identificado e HOME sintético. Registrar a equivalência
+  efetivamente demonstrada com a imagem histórica, cujo build record
+  exato faltou em §7.10.
+
+### M2 — Corrigir o comportamento demonstrado
+
+- [ ] Quando a medição demonstrar crescimento ou pressão relevante, confirmar
+  a operação e o mecanismo com uma reprodução ou perfil dirigido. Aplicar
+  a menor correção que explique a melhora sob carga equivalente, preservando
+  dados, compactação, ordem/paginação, isolamento por Location e efeitos
+  duráveis conforme o caminho afetado. Só promover mudança de backend,
+  limites ou configuração se os dados sustentarem sua eficácia. Se a carga
+  nativa ficar estável, registrar o alcance dos ensaios, as hipóteses ainda
+  abertas e a justificativa para avançar à qualificação sem alteração de código.
+
+### M3 — Qualificar memória e entregar a evidência ao Plano 3
+
+- [ ] Repetir a carga relevante com estado inicial, limites e coleta
+  equivalentes. Registrar pico, patamar após repouso, tendência entre ciclos,
+  pressão, OOMs e consumo agregado dos processos e auxiliares. Definir a
+  margem necessária para o host e o perfil efetivo em função do observado,
+  incluindo TUI e MCPs quando previstos. Dimensionar a observação pela
+  duração da carga, comportamento após detach, tendência e risco residual.
+  Repetir em janela maior quando os dados ainda deixarem crescimento em
+  aberto. Verificar as regressões pertinentes ao delta, reutilizando E6.
+- [ ] Registrar neste plano ambiente, identidade, configuração, marcações da
+  carga, medidas, reprodução, correções, testes e limites do diagnóstico.
+  Reutilizar no Plano 3 a evidência do mesmo artefato e perfil. Se a
+  configuração de serviço, cgroup ou integração MCP mudar materialmente,
+  medir o efeito desse delta no perfil final. A qualificação de memória em
+  fixture pode preceder a verificação instalada da issue.
+
+O fechamento da 0037 exige estabilidade sem OOM e com margem demonstrada sob
+carga representativa, evidência das regressões afetadas e os resultados do
+Plano 3 para launcher, recuperação segura e verificação instalada. Caso o
+mecanismo do OOM histórico permaneça inconclusivo, registrar as hipóteses
+testadas e o que as medições permitem concluir para a release nativa. Cada
+critério da issue que ainda depender de evidência permanece aberto.
+[Critérios da issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md#critérios-de-resolução)
 
 ## 7. Observação operacional de 0037 — 2026-11-17
 
