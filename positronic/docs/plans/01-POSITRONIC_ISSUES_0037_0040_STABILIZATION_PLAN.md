@@ -6,7 +6,7 @@
 | Campo | Valor |
 | --- | --- |
 | Data | 2026-11-17 |
-| Status | Planejado. Implementação e qualificação funcional pendentes. |
+| Status | Em execução autorizada por Bill em 17/11/2026. Implementação e qualificação funcional pendentes. |
 | Owner e único decisor | Bill Kopp |
 | Decisão de Bill em 17/11 | Separar e commitar os planos. Entregar e qualificar as correções funcionais antes de iniciar a execução do plano de memória. |
 | Checkout analisado | `b6946487a5fcb39e6b639d215a95099ef100b9e9`, com alterações documentais locais preexistentes preservadas |
@@ -15,6 +15,13 @@
 ## Execução vigente
 
 E0–E4 e E6 estabelecem a candidata funcional em fixtures. A implementação e a qualificação de launcher, supervisão e recovery pertencem ao [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); sua evidência é reutilizada no fechamento das issues. A candidata funcional em fixture, sem depender do corte operacional, libera o Plano 2.
+
+**Autorização de execução (17/11/2026):** a instrução de Bill para executar este
+plano autoriza E0–E4 e E6 no checkout e em fixtures isoladas, incluindo as
+verificações proporcionais necessárias. Não inclui instalação ou alteração da
+release/runtime operacional; launcher, supervisão, recovery e qualificação
+instalada seguem o Plano 3. A investigação e correção causal de memória seguem
+o Plano 2.
 
 ## 1. Objetivo, fontes e limites da análise
 
@@ -141,17 +148,23 @@ qualificada como baseline para medir memória.
 
 ## 4. Sequência de execução
 
-Todos os itens abaixo estão pendentes. Uma autorização futura de execução vale
-para seu escopo inteiro; não há segundo aprovador ou aceite por etapa. Instalação
-e operações externas precisam estar incluídas nessa autorização. Trabalho
-independente no checkout continua se acesso ao host estiver indisponível.
+Os itens abaixo estão pendentes e serão executados sob a autorização registrada
+acima. Não há segundo aprovador ou aceite por etapa. Instalação e operações
+externas permanecem fora deste escopo; trabalho no checkout e em fixtures
+prossegue sem depender do acesso ao host.
 
 Ordem: E0 → E1 → E2/E3 → E4 → E6. As issues 0035/0036 são verificadas junto a E3. O Plano 3 cuida do launcher e da supervisão (antigo E5) e da instalação e transição (antigo E7). A candidata funcional em fixture fornece a referência para o Plano 2; a evidência da release instalada é incorporada ao fechamento de cada issue quando disponível.
 
 ### E0 — Preparar reprodução
 
-- [ ] Identificar a revisão e reproduzir os defeitos relevantes em fixtures isoladas, reutilizando registros e testes existentes. Preservar dados do operador; não reiniciar a instalação para obter uma reprodução.
-- [ ] Acrescentar regressões nos limites afetados quando necessárias. O inventário do deployment é feito uma vez no Plano 3, no momento da transição.
+- [x] Identificar a revisão e reproduzir os defeitos relevantes em fixtures isoladas, reutilizando registros e testes existentes. Preservar dados do operador; não reiniciar a instalação para obter uma reprodução.
+- [x] Acrescentar regressões nos limites afetados quando necessárias. O inventário do deployment é feito uma vez no Plano 3, no momento da transição.
+
+**Execução em 2026-11-17:** checkout `647953a0e462d9d9a2b703c473f90714b2294396`, branch `main`; testes rodados nos diretórios dos packages com Bun 1.4.4. Em `packages/tui`, os testes de `sync-undefined-messages`, `sync-live-hydration`, `prompt-submit-race` e `project-selection-regression` passaram (18 testes). Em `packages/opencode`, `messages-pagination`, `session-messages` e `httpapi-session` passaram (77 testes). Os testes usam instâncias, bancos e diretórios temporários; não acessam o HOME operacional.
+
+**Comentário de conclusão:** os fluxos podem ser reproduzidos parcialmente com as fixtures atuais e as evidências registradas nas issues. Os testes exercitam os limites de sync, paginação V2, Navigator e submit; as capturas e o registro de banco das issues documentam os sintomas observados. Não há uma fixture pronta que monte a TUI completa e reproduza as sequências reais de `/new` ou a reabertura HTTP de histórico exclusivamente V2. Criá-la requer novos harnesses e entra nas regressões específicas de E1–E3. O teste `sync-undefined-messages` não verifica retry após erro, `prompt-submit-race` usa um espelho da lógica, e os testes HTTP atuais não semeiam somente `session_message` no endpoint consumido pela TUI. E0 fica concluída como preparação e reprodução possível no escopo das fixtures existentes, com essas limitações registradas; nenhum dado ou runtime operacional foi alterado.
+
+Os registros das issues preservam evidência histórica para orientar as fixtures: capturas e relato de 0038, sessão V2 identificada no banco histórico de 0039, sequência de `/new` relatada para 0040 e ocorrência de OOM/launcher de 0037. Nenhuma dessas evidências identifica a release instalada atual. Reproduções completas e isoladas, com requisições e estado persistido observáveis, permanecem como cobertura de regressão em E1–E3. A indisponibilidade de 0037 permanece no escopo de recuperação do Plano 3 e diagnóstico do Plano 2.
 
 ### E1 — Corrigir identidade de criação e `/new` (0040; prioridade de integridade)
 
