@@ -232,27 +232,29 @@ TUI/servidor instalada do Plano 3; nenhum runtime operacional foi alterado.
 
 ### E2 — Ligar leitura durável V2 à TUI e corrigir sync (0039)
 
-- [ ] Definir um serviço de leitura compatível no limite de aplicação/server:
+**Conclusão no checkout:** a hidratação rejeita erro HTTP ou resposta inválida antes de consolidar a sessão, preserva todo/diff já confirmado e permite retry. A TUI consulta as projeções legada e V2, adapta mensagens públicas de usuário/assistente, dá precedência à projeção V2, deduplica por ID e mantém eventos de controle fora do histórico renderizável. As rotas V2 já fornecem páginas limitadas, cursores escopados e headers de continuação; as rotas legadas preservam compatibilidade e os testes cobrem limite, ausência de limite, `limit=0`, cursores inválidos, mensagem individual, histórico vazio e sessão inexistente. A hidratação mantém uma janela visível limitada e reconcilia deltas ao vivo por ID sem ressuscitar partes removidas. E2 concluída no checkout; a qualificação da release instalada permanece no Plano 3.
+
+- [x] Definir um serviço de leitura compatível no limite de aplicação/server:
   aproveitar `SessionV2.messages` para V2 e preservar leitura legada. Não fazer
   Client depender de Core/Server nem pôr conversão específica de UI no Schema.
-- [ ] Mapear todos os tipos de `SessionMessage` ao contrato público consumido:
+- [x] Mapear todos os tipos de `SessionMessage` ao contrato público consumido:
   usuário, texto, reasoning, tools e estados, anexos, shell, compaction e eventos
   de mudança relevantes. Campos ausentes não recebem custo/token inventados;
   estado parcial/erro não vira sucesso. Reusar adapters existentes se aplicáveis.
-- [ ] Definir precedência e deduplicação por ID para sessões mistas; ausência em
+- [x] Definir precedência e deduplicação por ID para sessões mistas; ausência em
   uma página V2 não prova que a sessão inteira seja legada. Ordenar pelo contrato
   durável e tie-breaker estável, documentando reconciliação entre as projeções.
-- [ ] Implementar página limitada, cursor validado e escopado à sessão/fonte,
+- [x] Implementar página limitada, cursor validado e escopado à sessão/fonte,
   compatibilidade dos cursores existentes e headers `Link`/`X-Next-Cursor`.
   Cobrir a coleção, a mensagem individual e consumidores de export/fork/histórico
   que compartilhem o defeito, delimitando apenas os caminhos confirmados.
-- [ ] Testar consulta com limite, sem limite e `limit=0`; não usar leitura completa
+- [x] Testar consulta com limite, sem limite e `limit=0`; não usar leitura completa
   seguida de slice como paginação. Manter compatibilidade explícita dos contratos
   existentes sem impor carga ilimitada à TUI.
-- [ ] Em sync, verificar erro antes de consolidar. Só marcar êxito após validar
+- [x] Em sync, verificar erro antes de consolidar. Só marcar êxito após validar
   mensagens; preservar histórico já confirmado e oferecer retry. Tratar todo/diff
   como resultados separados quando a falha desses dados não invalida mensagens.
-- [ ] Reconciliar hidratação e eventos ao vivo, inclusões, updates e remoções
+- [x] Reconciliar hidratação e eventos ao vivo, inclusões, updates e remoções
   durante a leitura; não deixar resposta antiga ressuscitar partes ou sobrescrever
   sessão/instância atual. Implementar navegação para páginas anteriores além das
   100 mensagens visíveis, com cache limitado e sem perda do histórico no storage.

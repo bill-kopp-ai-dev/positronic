@@ -13,7 +13,7 @@ import { directory, json, mount } from "./sync-fixture"
 const sessionID = "ses_undef"
 
 describe("tui sync (#26560)", () => {
-  test("entering a session whose messages endpoint errors does not crash sync", async () => {
+  test("a failed messages request remains retryable", async () => {
     await using tmp = await tmpdir()
     await Bun.write(`${tmp.path}/kv.json`, "{}")
 
@@ -25,9 +25,10 @@ describe("tui sync (#26560)", () => {
       directory,
       project_id: "proj_test",
     }
+    let attempts = 0
     const { app, sync } = await mount((url) => {
       if (url.pathname === `/session/${sessionID}`) return json(sessionPayload)
-      if (url.pathname === `/session/${sessionID}/messages`) return json({}, { status: 500 })
+      if (url.pathname === `/session/${sessionID}/message`) return ++attempts === 1 ? json({}, { status: 500 }) : json([])
       if (url.pathname === `/session/${sessionID}/todo`) return json([])
       if (url.pathname === `/session/${sessionID}/diff`) return json([])
       if (url.pathname === "/session") return json([sessionPayload])
@@ -35,7 +36,9 @@ describe("tui sync (#26560)", () => {
     }, tmp.path)
 
     try {
+      await expect(sync.session.sync(sessionID)).rejects.toBeDefined()
       await expect(sync.session.sync(sessionID)).resolves.toBeUndefined()
+      expect(attempts).toBe(2)
     } finally {
       app.renderer.destroy()
     }

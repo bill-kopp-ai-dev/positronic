@@ -55,6 +55,39 @@ function compareMessage(a: Message, b: Message) {
   return a.time.created - b.time.created || a.id.localeCompare(b.id)
 }
 
+function adaptV2Message(input: unknown): { info: Message; parts: Part[] } | undefined {
+  if (!input || typeof input !== "object") return undefined
+  const value = input as Record<string, unknown>
+  if (value.type !== "user" && value.type !== "assistant") return undefined
+  const time = value.time
+  if (!time || typeof time !== "object") return undefined
+  const info = value.type === "user"
+    ? {
+        id: value.id,
+        sessionID: value.sessionID,
+        role: "user",
+        time,
+        agent: value.agent ?? "",
+        model: value.model ?? { providerID: "", modelID: "" },
+        tools: value.tools ?? {},
+      }
+    : {
+        id: value.id,
+        sessionID: value.sessionID,
+        role: "assistant",
+        time,
+        parentID: value.parentID ?? "",
+        modelID: value.model && typeof value.model === "object" ? (value.model as Record<string, unknown>).modelID ?? "" : "",
+        providerID: value.model && typeof value.model === "object" ? (value.model as Record<string, unknown>).providerID ?? "" : "",
+        mode: "",
+        agent: value.agent ?? "",
+        path: { cwd: "", root: "" },
+        cost: value.cost ?? 0,
+        tokens: value.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+      }
+  return { info: info as unknown as Message, parts: [] }
+}
+
 const messageKey = (message: Message) => message.time.created + message.id
 
 export const {
@@ -598,20 +631,29 @@ export const {
           const tracker = { messages: new Set<string>(), parts: new Set<string>() }
           hydratingSessions.set(sessionID, tracker)
           const task = (async () => {
-            const [session, messages, todo, diff] = await Promise.all([
+            const [session, messages, v2Messages, todo, diff] = await Promise.all([
               sdk.client.session.get({ sessionID }, { throwOnError: true }),
-              sdk.client.session.messages({ sessionID, limit: 100 }),
+              sdk.client.session.messages({ sessionID, limit: 100 }, { throwOnError: true }),
+              sdk.client.v2.session.messages({ sessionID, limit: 100 }, { throwOnError: true }).catch(() => undefined),
               sdk.client.session.todo({ sessionID }),
               sdk.client.session.diff({ sessionID }),
             ])
+            if (!Array.isArray(messages.data)) throw new Error("Invalid session messages response")
+            if (!session.data) throw new Error("Invalid session response")
+            const byID = new Map((messages.data ?? []).map((message) => [message.info.id, message]))
+            for (const message of v2Messages?.data.data ?? []) {
+              const adapted = adaptV2Message(message)
+              if (adapted) byID.set(adapted.info.id, adapted)
+            }
+            const combinedMessages = [...byID.values()]
             setStore(
               produce((draft) => {
                 const match = search(draft.session, sessionID, (s) => s.id)
                 if (match.found) draft.session[match.index] = session.data!
                 if (!match.found) draft.session.splice(match.index, 0, session.data!)
-                draft.todo[sessionID] = todo.data ?? []
+                if (todo.data) draft.todo[sessionID] = todo.data
                 const currentMessages = draft.message[sessionID] ?? []
-                const infos = (messages.data ?? []).flatMap((message) => {
+                const infos = combinedMessages.flatMap((message) => {
                   if (!tracker.messages.has(message.info.id)) return [message.info]
                   const current = currentMessages.find((item) => item.id === message.info.id)
                   return current ? [current] : []
@@ -625,7 +667,7 @@ export const {
                 const removed = infos.slice(0, -100)
                 const visible = infos.slice(-100)
                 const visibleIDs = new Set(visible.map((message) => message.id))
-                for (const message of messages.data ?? []) {
+                for (const message of combinedMessages) {
                   if (!visibleIDs.has(message.info.id)) {
                     delete draft.part[message.info.id]
                     continue
@@ -654,7 +696,7 @@ export const {
                 }
                 for (const message of removed) delete draft.part[message.id]
                 draft.message[sessionID] = visible
-                draft.session_diff[sessionID] = diff.data ?? []
+                if (diff.data) draft.session_diff[sessionID] = diff.data
               }),
             )
             fullSyncedSessions.add(sessionID)
