@@ -48,6 +48,24 @@ const location = Location.Ref.make({ directory: AbsolutePath.make("/project") })
 const id = SessionV2.ID.create()
 
 describe("SessionV2.create", () => {
+  it.effect("reconciles exact creation and rejects changed or concurrent payloads", () =>
+    Effect.gen(function* () {
+      const session = yield* SessionV2.Service
+      const input = { id, location, exact: true }
+      const first = yield* session.create(input)
+      expect(yield* session.create(input)).toEqual(first)
+      const other = { ...input, location: Location.Ref.make({ directory: AbsolutePath.make("/other") }) }
+      const conflict = yield* session.create(other).pipe(Effect.flip)
+      expect(conflict._tag).toBe("Session.CreateConflictError")
+      const next = SessionV2.ID.create()
+      const results = yield* Effect.all([
+        session.create({ ...input, id: next }).pipe(Effect.result),
+        session.create({ ...other, id: next }).pipe(Effect.result),
+      ], { concurrency: "unbounded" })
+      expect(results.filter((result) => result._tag === "Success")).toHaveLength(1)
+      expect(results.filter((result) => result._tag === "Failure")).toHaveLength(1)
+    }),
+  )
   it.effect("creates a fresh projected session when the ID is omitted", () =>
     Effect.gen(function* () {
       const session = yield* SessionV2.Service

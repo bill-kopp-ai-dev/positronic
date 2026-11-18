@@ -1,5 +1,9 @@
 # ADR 0038 — HTTP V2 e SDK
 
+> **Adendo E1, em implementação (2026-11-17):** `POST /api/session` expõe a
+> verificação opcional `exact` e responde conflito para criação divergente.
+> O estado de integração e as verificações constam no Plano 1.
+
 - **Status:** Accepted
 - **Date:** 2026-10-19
 - **Phase:** F3.8 / RP0–RP4

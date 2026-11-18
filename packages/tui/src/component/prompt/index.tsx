@@ -63,6 +63,10 @@ import { useHomeSessionDestination } from "../../routes/home/session-destination
 
 registerOpencodeSpinner()
 
+function createPromptMessageID() {
+  return `msg_${crypto.randomUUID().replaceAll("-", "")}`
+}
+
 export type PromptProps = {
   sessionID?: string
   visible?: boolean
@@ -1065,52 +1069,73 @@ export function Prompt(props: PromptProps) {
     }
 
     const variant = local.model.variant.current()
-    let sessionID = props.sessionID ?? homeDestination?.sessionID()
+    const homeCreation = props.sessionID ? undefined : homeDestination?.capture()
+    const capturedPromptInput = store.prompt.input
+    const capturedPromptParts = store.prompt.parts.filter((part) => part.type !== "text")
+    const capturedMode = store.mode
+    const capturedEditorSelection = editorContext()
+    const capturedEditorParts =
+      capturedEditorSelection && editor.labelState() === "pending"
+        ? [{ type: "text" as const, text: formatEditorContext(capturedEditorSelection) }]
+        : []
+    const capturedDestination = homeCreation?.destination
+    const confirmedSessionID = props.sessionID ?? homeDestination?.sessionID()
+    let sessionID = confirmedSessionID ?? homeCreation?.sessionID
     let finishMoveProgress = false
-    if (sessionID == null) {
+    if (confirmedSessionID == null) {
       const selectedWorkspace = workspace.selection()
       const workspaceID = selectedWorkspace?.type === "existing" ? selectedWorkspace.workspaceID : undefined
 
-      const directory = await move.getDirectory(store.prompt.input)
+      const directory = await move.getDirectory(capturedPromptInput)
       if (move.pending() && !directory) return false
       finishMoveProgress = Boolean(move.progress())
 
-      const res = await sdk.client.session.create({
-        directory,
-        workspace: workspaceID,
-        agent: agent.name,
-        model: {
-          providerID: selectedModel.providerID,
-          id: selectedModel.modelID,
-          variant,
-        },
-      })
-
-      if (res.error) {
+      if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("creating")
+      let response: Response
+      try {
+        response = await sdk.request("/api/session", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            id: homeCreation?.sessionID,
+            exact: true,
+            location: { directory, workspaceID },
+            agent: agent.name,
+            model: { providerID: selectedModel.providerID, id: selectedModel.modelID, variant },
+          }),
+        })
+      } catch (error) {
         if (finishMoveProgress) move.finishSubmit()
-        console.log("Creating a session failed:", res.error)
+        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
+        toast.show({ message: `Creating a session failed: ${errorMessage(error)}. Retry to reconcile it.`, variant: "error" })
+        return false
+      }
+      if (!response.ok) {
+        if (finishMoveProgress) move.finishSubmit()
+        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
 
         toast.show({
-          message: "Creating a session failed. Open console for more details.",
+          message: `Creating a session failed (${response.status}). Retry this same prompt to reconcile it.`,
           variant: "error",
         })
 
         return true
       }
-
-      sessionID = res.data.id
-      homeDestination?.setSessionID(sessionID)
+      const created = (await response.json()) as { data: { id: string } }
+      sessionID = created.data.id
+      if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) {
+        homeDestination.setSessionID(sessionID)
+        homeDestination.mark("created")
+      }
     }
+    if (!sessionID) return false
+    const activeSessionID = sessionID
     if (!props.sessionID) {
-      const destination = homeDestination?.destination()
+      const destination = capturedDestination
       if (destination?.type === "directory" && destination.projectKey) {
         try {
-          const current = await placement.read(sessionID)
-          await placement.transition({
-            sessionID,
-            expectedRevision: current.revision,
-            selection: { kind: "project", keyOrName: destination.projectKey },
-          })
+          await placement.select(activeSessionID, destination.projectKey)
+          if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("created")
         } catch (error) {
           if (finishMoveProgress) move.finishSubmit()
           toast.show({ message: `Project selection failed: ${errorMessage(error)}`, variant: "error" })
@@ -1119,40 +1144,16 @@ export function Prompt(props: PromptProps) {
       }
     }
 
-    const inputText = expandTrackedPastedText(
-      store.prompt.input,
-      input.extmarks.getAllForTypeId(promptPartTypeId).flatMap((extmark) => {
-        const partIndex = store.extmarkToPartIndex.get(extmark.id)
-        const part = partIndex === undefined ? undefined : store.prompt.parts[partIndex]
-        if (part?.type !== "text") return []
-        return [{ start: extmark.start, end: extmark.end, text: part.text }]
-      }),
-    )
+    const inputText = capturedPromptInput
 
     // Filter out text parts (pasted content) since they're now expanded inline
-    const nonTextParts = store.prompt.parts.filter((part) => part.type !== "text")
+    const nonTextParts = capturedPromptParts
 
     // Capture mode before it gets reset
-    const currentMode = store.mode
-    const editorSelection = editorContext()
-    const editorParts =
-      editorSelection && editor.labelState() === "pending"
-        ? [
-            {
-              type: "text" as const,
-              text: formatEditorContext(editorSelection),
-              synthetic: true,
-              metadata: {
-                kind: "editor_context",
-                source: editorSelection.source ?? "editor",
-                filePath: editorSelection.filePath,
-                ranges: editorSelection.ranges,
-              },
-            },
-          ]
-        : []
+    const currentMode = capturedMode
+    const editorParts = capturedEditorParts
 
-    if (store.mode === "shell") {
+    if (currentMode === "shell") {
       move.startSubmit()
       void sdk.client.session.shell({
         sessionID,
@@ -1185,32 +1186,36 @@ export function Prompt(props: PromptProps) {
       })
     } else {
       move.startSubmit()
-      sdk.client.session
-        .prompt(
-          {
-            sessionID,
-            ...selectedModel,
-            agent: agent.name,
-            model: selectedModel,
-            variant,
-            parts: [
-              ...editorParts,
-              {
-                type: "text",
-                text: inputText,
-              },
-              ...nonTextParts,
-            ],
-          },
-          { throwOnError: true },
-        )
-        .catch((error) => {
-          toast.show({
-            title: "Failed to send prompt",
-            message: errorMessage(error),
-            variant: "error",
-          })
+      const promptID = homeCreation?.messageID ?? createPromptMessageID()
+      if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("admitting")
+      try {
+        const response = await sdk.request(`/api/session/${encodeURIComponent(sessionID!)}/prompt`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            id: promptID,
+            prompt: {
+              text: editorParts.length > 0 ? `${editorParts[0].text}\n\n${inputText}` : inputText,
+              files: nonTextParts.flatMap((part) =>
+                part.type === "file" ? [{ uri: part.url, mime: part.mime, name: part.filename }] : [],
+              ),
+              agents: nonTextParts.flatMap((part) => part.type === "agent" ? [{ name: part.name }] : []),
+            },
+            resume: true,
+          }),
         })
+        if (!response.ok) throw new Error(`prompt admission failed (${response.status})`)
+        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("delivered")
+      } catch (error) {
+        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
+        toast.show({
+          title: "Failed to send prompt",
+          message: `${errorMessage(error)}. Retry this same prompt to reconcile it.`,
+          variant: "error",
+        })
+        move.finishSubmit()
+        return false
+      }
       if (editorParts.length > 0) editor.markSelectionSent()
     }
     history.append({
@@ -1228,10 +1233,13 @@ export function Prompt(props: PromptProps) {
     // temporary hack to make sure the message is sent
     if (!props.sessionID) {
       if (editorParts.length > 0) editor.preserveSelectionFromNewSession()
+      const navigationToken = homeCreation?.token
       setTimeout(() => {
+        if (navigationToken && !homeDestination?.isCurrent(navigationToken)) return
+        if (navigationToken && homeDestination?.isCurrent(navigationToken)) homeDestination.forgetSession()
         route.navigate({
           type: "session",
-          sessionID,
+          sessionID: sessionID!,
         })
       }, 50)
     }

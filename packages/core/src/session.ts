@@ -39,6 +39,7 @@ import { SessionRevert } from "./session/revert"
 import { Revert } from "@opencode-ai/schema/revert"
 import { FSUtil } from "./fs-util"
 import { SessionDurable } from "@opencode-ai/schema/durable-event-manifest"
+import { EventTable } from "./event/sql"
 
 export const RevertState = Revert.State
 export type RevertState = Revert.State
@@ -80,6 +81,7 @@ export type ListInput = typeof ListInput.Type
 
 type CreateInput = {
   id?: SessionSchema.ID
+  exact?: boolean
   agent?: AgentV2.ID
   model?: ModelV2.Ref
   location: Location.Ref
@@ -106,6 +108,9 @@ export { ContextSnapshotDecodeError, MessageDecodeError } from "./session/error"
 export class PromptConflictError extends Schema.TaggedErrorClass<PromptConflictError>()("Session.PromptConflictError", {
   sessionID: SessionSchema.ID,
   messageID: SessionMessage.ID,
+}) {}
+export class CreateConflictError extends Schema.TaggedErrorClass<CreateConflictError>()("Session.CreateConflictError", {
+  sessionID: SessionSchema.ID,
 }) {}
 export class PlacementBusyError extends Schema.TaggedErrorClass<PlacementBusyError>()("Session.PlacementBusyError", {
   sessionID: SessionSchema.ID,
@@ -134,7 +139,7 @@ export type Error = NotFoundError | MessageDecodeError | OperationUnavailableErr
 
 export interface Interface {
   readonly list: (input?: ListInput) => Effect.Effect<SessionSchema.Info[]>
-  readonly create: (input: CreateInput) => Effect.Effect<SessionSchema.Info>
+  readonly create: (input: CreateInput) => Effect.Effect<SessionSchema.Info, CreateConflictError>
   readonly get: (sessionID: SessionSchema.ID) => Effect.Effect<SessionSchema.Info, NotFoundError>
   readonly messages: (input: {
     sessionID: SessionSchema.ID
@@ -242,8 +247,23 @@ const layer = Layer.effect(
     const result = Service.of({
       create: Effect.fn("V2Session.create")(function* (input) {
         const sessionID = input.id ?? SessionSchema.ID.create()
+        const adopt = Effect.fn(function* (session: SessionSchema.Info) {
+          if (!input.exact) return session
+          const created = yield* db.select().from(EventTable).where(and(
+            eq(EventTable.aggregate_id, sessionID),
+            eq(EventTable.type, EventV2.versionedType(SessionV1.Event.Created.type, 1)),
+          )).get().pipe(Effect.orDie)
+          const decoded = Schema.decodeUnknownOption(SessionV1.Event.Created.data)(created?.data)
+          if (decoded._tag === "None") return yield* new CreateConflictError({ sessionID })
+          const info = decoded.value.info
+          if (info.directory !== input.location.directory || info.workspaceID !== input.location.workspaceID ||
+            info.agent !== input.agent || info.model?.id !== input.model?.id ||
+            info.model?.providerID !== input.model?.providerID || info.model?.variant !== input.model?.variant)
+            return yield* new CreateConflictError({ sessionID })
+          return session
+        })
         const recorded = yield* store.get(sessionID)
-        if (recorded) return recorded
+        if (recorded) return yield* adopt(recorded)
         const project = yield* projects.resolve(input.location.directory)
         yield* db
           .insert(ProjectTable)
@@ -291,7 +311,7 @@ const layer = Layer.effect(
                 )
             }),
           )
-        if (projected.type === "existing") return projected.session
+        if (projected.type === "existing") return yield* adopt(projected.session)
         // TODO: Restore recorded sessions onto replacement synchronized workspaces in a future API slice.
         return yield* result.get(sessionID).pipe(Effect.orDie)
       }),

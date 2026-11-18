@@ -39,7 +39,7 @@ index bc8c1181e9e5cc7cabcad5ca14b6ec7166415e72..ca39346c287beecd1af1f26e5730194e
      "opentui-spinner": "catalog:",
      "remeda": "catalog:",
 diff --git c/packages/tui/src/app.tsx i/packages/tui/src/app.tsx
-index 6852311f9e845639027804d8d18c7b3c23475b6e..b6f7e5dda5d898940baf626fc619b78d621dcead 100644
+index 6852311f9e845639027804d8d18c7b3c23475b6e..e1e9c56a5d648c4756739c6a0d86969d2aa803f1 100644
 --- c/packages/tui/src/app.tsx
 +++ i/packages/tui/src/app.tsx
 @@ -86,6 +86,12 @@ import * as TuiAudio from "./audio"
@@ -51,7 +51,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b6f7e5dda5d898940baf626fc619b78d
 +import type { PlacementClient } from "./placement"
 +import { createProjectIndicator } from "./feature-plugins/positronic/project-indicator/store"
 +import { projectIndicatorSlots } from "./feature-plugins/positronic/project-indicator"
-+import { HomeSessionDestinationProvider } from "./routes/home/session-destination"
++import { HomeSessionDestinationProvider, useHomeSessionDestination } from "./routes/home/session-destination"
  
  registerOpencodeSpinner()
  
@@ -104,7 +104,15 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b6f7e5dda5d898940baf626fc619b78d
    const toast = useToast()
    const themeState = useTheme()
    const { theme, mode, setMode, locked, lock, unlock } = themeState
-@@ -406,6 +418,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -386,6 +398,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+   const pluginRuntime = usePluginRuntime()
+   const attention = createTuiAttention({ renderer, config: tuiConfig, kv })
+   const clipboard = useClipboard()
++  const homeSessionDestination = useHomeSessionDestination()
+ 
+   const api = createTuiApi(
+     createTuiApiAdapters({
+@@ -406,6 +419,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
        Slot: pluginRuntime.Slot,
      }),
    )
@@ -129,7 +137,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b6f7e5dda5d898940baf626fc619b78d
    const [ready, setReady] = createSignal(false)
    props.pluginHost
      .start({
-@@ -456,24 +486,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -456,24 +487,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      if (!terminalTitleEnabled() || Flag.OPENCODE_DISABLE_TERMINAL_TITLE) return
  
      if (route.data.type === "home") {
@@ -158,7 +166,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b6f7e5dda5d898940baf626fc619b78d
      }
    })
  
-@@ -569,6 +599,13 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -569,6 +600,13 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
            dialog.replace(() => <CommandPaletteDialog />)
          },
        },
@@ -172,7 +180,15 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b6f7e5dda5d898940baf626fc619b78d
        {
          name: "session.list",
          title: "Switch session",
-@@ -965,6 +1002,10 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -588,6 +626,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+         slashName: "new",
+         slashAliases: ["clear"],
+         run: () => {
++          homeSessionDestination?.begin()
+           route.navigate({
+             type: "home",
+           })
+@@ -965,6 +1004,10 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      commands: appCommands(),
    }))
  
@@ -183,7 +199,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b6f7e5dda5d898940baf626fc619b78d
    useBindings(() => ({
      mode: OPENCODE_BASE_MODE,
      bindings: tuiConfig.keybinds.gather("app", appBindingCommands),
-@@ -1072,7 +1113,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1072,7 +1115,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      await DialogAlert.show(
        dialog,
        "Update Complete",
@@ -192,7 +208,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..b6f7e5dda5d898940baf626fc619b78d
      )
  
      void exit()
-@@ -1081,6 +1122,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1081,6 +1124,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const plugin = createMemo(() => {
      if (!ready()) return
      if (route.data.type !== "plugin") return
@@ -271,7 +287,7 @@ index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..b8f9276b7796f9127b2f11e7faddb162e43760ff 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..3118a9a87a78fde13962f95b77ec153d3c39e63e 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
 @@ -33,6 +33,8 @@ import { createStore, produce, unwrap } from "solid-js/store"
@@ -283,7 +299,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..b8f9276b7796f9127b2f11e7faddb162
  import { usePromptStash } from "../../prompt/stash"
  import { DialogStash } from "../dialog-stash"
  import { type AutocompleteRef, Autocomplete } from "./autocomplete"
-@@ -51,12 +53,13 @@ import { createFadeIn } from "../../util/signal"
+@@ -51,15 +53,20 @@ import { createFadeIn } from "../../util/signal"
  import { DialogSkill } from "../dialog-skill"
  import { DialogWorkspaceUnavailable } from "../dialog-workspace-unavailable"
  import { useArgs } from "../../context/args"
@@ -298,7 +314,14 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..b8f9276b7796f9127b2f11e7faddb162
  
  registerOpencodeSpinner()
  
-@@ -145,6 +148,7 @@ export function Prompt(props: PromptProps) {
++function createPromptMessageID() {
++  return `msg_${crypto.randomUUID().replaceAll("-", "")}`
++}
++
+ export type PromptProps = {
+   sessionID?: string
+   visible?: boolean
+@@ -145,6 +152,7 @@ export function Prompt(props: PromptProps) {
    let anchor: BoxRenderable
    const [inputTarget, setInputTarget] = createSignal<TextareaRenderable | undefined>()
  
@@ -306,7 +329,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..b8f9276b7796f9127b2f11e7faddb162
    const leader = useLeaderActive()
    const local = useLocal()
    const args = useArgs()
-@@ -153,6 +157,7 @@ export function Prompt(props: PromptProps) {
+@@ -153,6 +161,7 @@ export function Prompt(props: PromptProps) {
    const terminalEnvironment = useTuiTerminalEnvironment()
    const clipboard = useClipboard()
    const sdk = useSDK()
@@ -314,7 +337,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..b8f9276b7796f9127b2f11e7faddb162
    const editor = useEditorContext()
    const route = useRoute()
    const project = useProject()
-@@ -209,6 +214,7 @@ export function Prompt(props: PromptProps) {
+@@ -209,6 +218,7 @@ export function Prompt(props: PromptProps) {
    const [auto, setAuto] = createSignal<AutocompleteRef>()
    const workspace = usePromptWorkspace(props.sessionID)
    const move = usePromptMove({ projectID: project.project, sessionID: () => props.sessionID })
@@ -322,7 +345,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..b8f9276b7796f9127b2f11e7faddb162
    const [cursorVersion, setCursorVersion] = createSignal(0)
    const currentProviderLabel = createMemo(() => local.model.parsed().provider)
    const hasRightContent = createMemo(() => Boolean(props.right))
-@@ -439,7 +445,7 @@ export function Prompt(props: PromptProps) {
+@@ -439,7 +449,7 @@ export function Prompt(props: PromptProps) {
            const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
  
            const value = text
@@ -331,7 +354,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..b8f9276b7796f9127b2f11e7faddb162
              renderer,
              value,
              cwd:
-@@ -447,7 +453,9 @@ export function Prompt(props: PromptProps) {
+@@ -447,7 +457,9 @@ export function Prompt(props: PromptProps) {
                project.instance.directory() ||
                paths.cwd,
            })
@@ -342,7 +365,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..b8f9276b7796f9127b2f11e7faddb162
            const normalized = normalizePromptContent(content)
  
            input.setText(normalized)
-@@ -958,6 +966,76 @@ export function Prompt(props: PromptProps) {
+@@ -958,6 +970,76 @@ export function Prompt(props: PromptProps) {
      if (workspace.creating() || move.creating()) return false
      if (auto()?.visible) return false
      if (!store.prompt.input) return false
@@ -419,31 +442,96 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..b8f9276b7796f9127b2f11e7faddb162
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -987,7 +1065,7 @@ export function Prompt(props: PromptProps) {
+@@ -987,76 +1069,91 @@ export function Prompt(props: PromptProps) {
      }
  
      const variant = local.model.variant.current()
 -    let sessionID = props.sessionID
-+    let sessionID = props.sessionID ?? homeDestination?.sessionID()
++    const homeCreation = props.sessionID ? undefined : homeDestination?.capture()
++    const capturedPromptInput = store.prompt.input
++    const capturedPromptParts = store.prompt.parts.filter((part) => part.type !== "text")
++    const capturedMode = store.mode
++    const capturedEditorSelection = editorContext()
++    const capturedEditorParts =
++      capturedEditorSelection && editor.labelState() === "pending"
++        ? [{ type: "text" as const, text: formatEditorContext(capturedEditorSelection) }]
++        : []
++    const capturedDestination = homeCreation?.destination
++    const confirmedSessionID = props.sessionID ?? homeDestination?.sessionID()
++    let sessionID = confirmedSessionID ?? homeCreation?.sessionID
      let finishMoveProgress = false
-     if (sessionID == null) {
+-    if (sessionID == null) {
++    if (confirmedSessionID == null) {
        const selectedWorkspace = workspace.selection()
-@@ -1021,6 +1099,24 @@ export function Prompt(props: PromptProps) {
-       }
+       const workspaceID = selectedWorkspace?.type === "existing" ? selectedWorkspace.workspaceID : undefined
  
-       sessionID = res.data.id
-+      homeDestination?.setSessionID(sessionID)
+-      const directory = await move.getDirectory(store.prompt.input)
++      const directory = await move.getDirectory(capturedPromptInput)
+       if (move.pending() && !directory) return false
+       finishMoveProgress = Boolean(move.progress())
+ 
+-      const res = await sdk.client.session.create({
+-        directory,
+-        workspace: workspaceID,
+-        agent: agent.name,
+-        model: {
+-          providerID: selectedModel.providerID,
+-          id: selectedModel.modelID,
+-          variant,
+-        },
+-      })
+-
+-      if (res.error) {
++      if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("creating")
++      let response: Response
++      try {
++        response = await sdk.request("/api/session", {
++          method: "POST",
++          headers: { "content-type": "application/json" },
++          body: JSON.stringify({
++            id: homeCreation?.sessionID,
++            exact: true,
++            location: { directory, workspaceID },
++            agent: agent.name,
++            model: { providerID: selectedModel.providerID, id: selectedModel.modelID, variant },
++          }),
++        })
++      } catch (error) {
+         if (finishMoveProgress) move.finishSubmit()
+-        console.log("Creating a session failed:", res.error)
++        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
++        toast.show({ message: `Creating a session failed: ${errorMessage(error)}. Retry to reconcile it.`, variant: "error" })
++        return false
++      }
++      if (!response.ok) {
++        if (finishMoveProgress) move.finishSubmit()
++        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
+ 
+         toast.show({
+-          message: "Creating a session failed. Open console for more details.",
++          message: `Creating a session failed (${response.status}). Retry this same prompt to reconcile it.`,
+           variant: "error",
+         })
+ 
+         return true
+       }
+-
+-      sessionID = res.data.id
++      const created = (await response.json()) as { data: { id: string } }
++      sessionID = created.data.id
++      if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) {
++        homeDestination.setSessionID(sessionID)
++        homeDestination.mark("created")
++      }
 +    }
++    if (!sessionID) return false
++    const activeSessionID = sessionID
 +    if (!props.sessionID) {
-+      const destination = homeDestination?.destination()
++      const destination = capturedDestination
 +      if (destination?.type === "directory" && destination.projectKey) {
 +        try {
-+          const current = await placement.read(sessionID)
-+          await placement.transition({
-+            sessionID,
-+            expectedRevision: current.revision,
-+            selection: { kind: "project", keyOrName: destination.projectKey },
-+          })
++          await placement.select(activeSessionID, destination.projectKey)
++          if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("created")
 +        } catch (error) {
 +          if (finishMoveProgress) move.finishSubmit()
 +          toast.show({ message: `Project selection failed: ${errorMessage(error)}`, variant: "error" })
@@ -452,8 +540,49 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..b8f9276b7796f9127b2f11e7faddb162
 +      }
      }
  
-     const inputText = expandTrackedPastedText(
-@@ -1076,9 +1172,7 @@ export function Prompt(props: PromptProps) {
+-    const inputText = expandTrackedPastedText(
+-      store.prompt.input,
+-      input.extmarks.getAllForTypeId(promptPartTypeId).flatMap((extmark) => {
+-        const partIndex = store.extmarkToPartIndex.get(extmark.id)
+-        const part = partIndex === undefined ? undefined : store.prompt.parts[partIndex]
+-        if (part?.type !== "text") return []
+-        return [{ start: extmark.start, end: extmark.end, text: part.text }]
+-      }),
+-    )
++    const inputText = capturedPromptInput
+ 
+     // Filter out text parts (pasted content) since they're now expanded inline
+-    const nonTextParts = store.prompt.parts.filter((part) => part.type !== "text")
++    const nonTextParts = capturedPromptParts
+ 
+     // Capture mode before it gets reset
+-    const currentMode = store.mode
+-    const editorSelection = editorContext()
+-    const editorParts =
+-      editorSelection && editor.labelState() === "pending"
+-        ? [
+-            {
+-              type: "text" as const,
+-              text: formatEditorContext(editorSelection),
+-              synthetic: true,
+-              metadata: {
+-                kind: "editor_context",
+-                source: editorSelection.source ?? "editor",
+-                filePath: editorSelection.filePath,
+-                ranges: editorSelection.ranges,
+-              },
+-            },
+-          ]
+-        : []
++    const currentMode = capturedMode
++    const editorParts = capturedEditorParts
+ 
+-    if (store.mode === "shell") {
++    if (currentMode === "shell") {
+       move.startSubmit()
+       void sdk.client.session.shell({
+         sessionID,
+@@ -1076,9 +1173,7 @@ export function Prompt(props: PromptProps) {
        // Parse command from first line, preserve multi-line content in arguments
        const firstLineEnd = inputText.indexOf("\n")
        const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
@@ -464,7 +593,84 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..b8f9276b7796f9127b2f11e7faddb162
  
        void sdk.client.session.command({
          sessionID,
-@@ -1714,3 +1808,11 @@ export function Prompt(props: PromptProps) {
+@@ -1091,32 +1186,36 @@ export function Prompt(props: PromptProps) {
+       })
+     } else {
+       move.startSubmit()
+-      sdk.client.session
+-        .prompt(
+-          {
+-            sessionID,
+-            ...selectedModel,
+-            agent: agent.name,
+-            model: selectedModel,
+-            variant,
+-            parts: [
+-              ...editorParts,
+-              {
+-                type: "text",
+-                text: inputText,
+-              },
+-              ...nonTextParts,
+-            ],
+-          },
+-          { throwOnError: true },
+-        )
+-        .catch((error) => {
+-          toast.show({
+-            title: "Failed to send prompt",
+-            message: errorMessage(error),
+-            variant: "error",
+-          })
++      const promptID = homeCreation?.messageID ?? createPromptMessageID()
++      if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("admitting")
++      try {
++        const response = await sdk.request(`/api/session/${encodeURIComponent(sessionID!)}/prompt`, {
++          method: "POST",
++          headers: { "content-type": "application/json" },
++          body: JSON.stringify({
++            id: promptID,
++            prompt: {
++              text: editorParts.length > 0 ? `${editorParts[0].text}\n\n${inputText}` : inputText,
++              files: nonTextParts.flatMap((part) =>
++                part.type === "file" ? [{ uri: part.url, mime: part.mime, name: part.filename }] : [],
++              ),
++              agents: nonTextParts.flatMap((part) => part.type === "agent" ? [{ name: part.name }] : []),
++            },
++            resume: true,
++          }),
+         })
++        if (!response.ok) throw new Error(`prompt admission failed (${response.status})`)
++        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("delivered")
++      } catch (error) {
++        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
++        toast.show({
++          title: "Failed to send prompt",
++          message: `${errorMessage(error)}. Retry this same prompt to reconcile it.`,
++          variant: "error",
++        })
++        move.finishSubmit()
++        return false
++      }
+       if (editorParts.length > 0) editor.markSelectionSent()
+     }
+     history.append({
+@@ -1134,10 +1233,13 @@ export function Prompt(props: PromptProps) {
+     // temporary hack to make sure the message is sent
+     if (!props.sessionID) {
+       if (editorParts.length > 0) editor.preserveSelectionFromNewSession()
++      const navigationToken = homeCreation?.token
+       setTimeout(() => {
++        if (navigationToken && !homeDestination?.isCurrent(navigationToken)) return
++        if (navigationToken && homeDestination?.isCurrent(navigationToken)) homeDestination.forgetSession()
+         route.navigate({
+           type: "session",
+-          sessionID,
++          sessionID: sessionID!,
+         })
+       }, 50)
+     }
+@@ -1714,3 +1816,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }
@@ -1092,14 +1298,26 @@ index d4145e2d87be4d36a645e18226824b7bbcf321a6..b8540dcc4a1144093b3057e600665d23
    )
  }
 diff --git c/packages/tui/src/routes/home/session-destination.tsx i/packages/tui/src/routes/home/session-destination.tsx
-index 352010840ba0a5c6a4053c83ca67bd480e9819b8..d7d767d982177be81ea3ef1df050813f4eb794ef 100644
+index 352010840ba0a5c6a4053c83ca67bd480e9819b8..adb2867a2507563498315177e0bd7a96c15bb33e 100644
 --- c/packages/tui/src/routes/home/session-destination.tsx
 +++ i/packages/tui/src/routes/home/session-destination.tsx
-@@ -10,11 +10,15 @@ import {
+@@ -10,11 +10,34 @@ import {
  import { useSync } from "../../context/sync"
  import { useTuiPaths } from "../../context/runtime"
  
 -export type HomeSessionDestination = { type: "directory"; directory: string; subdirectory: boolean } | { type: "new" }
++function createSessionID() {
++  return `ses_${crypto.randomUUID().replaceAll("-", "")}`
++}
++
++function createMessageID() {
++  return `msg_${crypto.randomUUID().replaceAll("-", "")}`
++}
++
++export function createHomeCreationIntent() {
++  return { token: crypto.randomUUID(), sessionID: createSessionID(), messageID: createMessageID() }
++}
++
 +export type HomeSessionDestination =
 +  | { type: "directory"; directory: string; subdirectory: boolean; projectKey?: string; displayName?: string }
 +  | { type: "new" }
@@ -1109,21 +1327,55 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..d7d767d982177be81ea3ef1df050813f
    setDestination: Setter<HomeSessionDestination | undefined>
 +  sessionID: Accessor<string | undefined>
 +  setSessionID: Setter<string | undefined>
++  forgetSession: () => void
++  intent: Accessor<string>
++  capture: () => { token: string; sessionID: string; messageID: string; destination: HomeSessionDestination }
++  begin: () => void
++  isCurrent: (token: string) => boolean
++  mark: (state: "creating" | "created" | "admitting" | "delivered" | "uncertain") => void
++  state: Accessor<"ready" | "creating" | "created" | "admitting" | "delivered" | "uncertain">
    clear: () => void
  }
  
-@@ -24,12 +28,13 @@ export function HomeSessionDestinationProvider(props: ParentProps) {
+@@ -24,12 +47,40 @@ export function HomeSessionDestinationProvider(props: ParentProps) {
    const sync = useSync()
    const paths = useTuiPaths()
    const [selected, setDestination] = createSignal<HomeSessionDestination>()
 +  const [sessionID, setSessionID] = createSignal<string>()
++  const initial = createHomeCreationIntent()
++  const [intent, setIntent] = createSignal(initial.token)
++  const [creationID, setCreationID] = createSignal(initial.sessionID)
++  const [messageID, setMessageID] = createSignal(initial.messageID)
++  const [state, setState] = createSignal<"ready" | "creating" | "created" | "admitting" | "delivered" | "uncertain">("ready")
    const destination = createMemo<HomeSessionDestination>(
      () => selected() ?? { type: "directory", directory: sync.path.directory || paths.cwd, subdirectory: false },
    )
++  const begin = () => {
++    const next = createHomeCreationIntent()
++    setIntent(next.token)
++    setCreationID(next.sessionID)
++    setMessageID(next.messageID)
++    setSessionID(undefined)
++    setState("ready")
++  }
++  const capture = () => ({ token: intent(), sessionID: creationID(), messageID: messageID(), destination: destination() })
    return (
      <HomeSessionDestinationContext.Provider
 -      value={{ destination, setDestination, clear: () => setDestination(undefined) }}
-+      value={{ destination, setDestination, sessionID, setSessionID, clear: () => setDestination(undefined) }}
++      value={{
++        destination,
++        setDestination,
++        sessionID,
++        setSessionID,
++        forgetSession: () => setSessionID(undefined),
++        intent,
++        capture,
++        begin,
++        isCurrent: (token) => token === intent(),
++        mark: setState,
++        state,
++        clear: () => setDestination(undefined),
++      }}
      >
        {props.children}
      </HomeSessionDestinationContext.Provider>
@@ -1199,6 +1451,35 @@ index e8a5f2c5a97384f95219a9e95d5d491beeb294ec..dcd5a23c3e8e499a6958e3427fc82381
    opencode,
    orng,
    ["lucent-orng"]: lucentOrng,
+diff --git c/packages/tui/test/cli/tui/prompt-submit-race.test.ts i/packages/tui/test/cli/tui/prompt-submit-race.test.ts
+index fb85a7f5b1288b111be7ea2679003104f3092f0d..53f3ede95ee9ccc14b8d2d714b31ed01d1d79bf2 100644
+--- c/packages/tui/test/cli/tui/prompt-submit-race.test.ts
++++ i/packages/tui/test/cli/tui/prompt-submit-race.test.ts
+@@ -1,4 +1,5 @@
+ import { describe, expect, test } from "bun:test"
++import { createHomeCreationIntent } from "../../../src/routes/home/session-destination"
+ 
+ // Regression test for the prompt submit race in
+ // packages/tui/src/component/prompt/index.tsx (`submit`).
+@@ -68,6 +69,18 @@ function createSubmit() {
+ }
+ 
+ describe("Prompt.submit race", () => {
++  test("new intents get independent session and message identities", () => {
++    const a = createHomeCreationIntent()
++    const b = createHomeCreationIntent()
++    const c = createHomeCreationIntent()
++
++    expect(new Set([a.token, b.token, c.token]).size).toBe(3)
++    expect(new Set([a.sessionID, b.sessionID, c.sessionID]).size).toBe(3)
++    expect(new Set([a.messageID, b.messageID, c.messageID]).size).toBe(3)
++    expect(a.sessionID).toStartWith("ses_")
++    expect(a.messageID).toStartWith("msg_")
++  })
++
+   test("concurrent submits must not lose the user's text", async () => {
+     const submit = createSubmit()
+     const h = createHarness({ sessionCreateDelayMs: 5 })
 diff --git c/packages/tui/test/config.test.tsx i/packages/tui/test/config.test.tsx
 index 37fc0033e56103b08e26db853fac522347a5c938..2929e04c86614bd1de8b6383cbccc7208f343320 100644
 --- c/packages/tui/test/config.test.tsx

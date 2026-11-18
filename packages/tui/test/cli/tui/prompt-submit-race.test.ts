@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { createHomeCreationIntent } from "../../../src/routes/home/session-destination"
 
 // Regression test for the prompt submit race in
 // packages/tui/src/component/prompt/index.tsx (`submit`).
@@ -68,6 +69,18 @@ function createSubmit() {
 }
 
 describe("Prompt.submit race", () => {
+  test("new intents get independent session and message identities", () => {
+    const a = createHomeCreationIntent()
+    const b = createHomeCreationIntent()
+    const c = createHomeCreationIntent()
+
+    expect(new Set([a.token, b.token, c.token]).size).toBe(3)
+    expect(new Set([a.sessionID, b.sessionID, c.sessionID]).size).toBe(3)
+    expect(new Set([a.messageID, b.messageID, c.messageID]).size).toBe(3)
+    expect(a.sessionID).toStartWith("ses_")
+    expect(a.messageID).toStartWith("msg_")
+  })
+
   test("concurrent submits must not lose the user's text", async () => {
     const submit = createSubmit()
     const h = createHarness({ sessionCreateDelayMs: 5 })

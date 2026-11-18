@@ -168,23 +168,23 @@ Os registros das issues preservam evidência histórica para orientar as fixture
 
 ### E1 — Corrigir identidade de criação e `/new` (0040; prioridade de integridade)
 
-- [ ] Substituir o ID solto da Home por estado de criação associado a uma intenção
+- [x] Substituir o ID solto da Home por estado de criação associado a uma intenção
   explícita: pronta → criando → criada/placement pendente → admitindo → entregue;
   representar erro/resultado incerto sem perder a identidade correspondente.
-- [ ] Centralizar a ação de nova conversa usada por `/new`, `/clear` e demais
+- [x] Centralizar a ação de nova conversa usada por `/new`, `/clear` e demais
   entradas equivalentes. Iniciar intenção nova, conservar destino escolhido e
   preferências de modelo/agente; não herdar ID, mensagens ou contexto de A.
-- [ ] Ao confirmar admissão/navegação, retirar o ID provisório da Home corrente.
+- [x] Ao confirmar admissão/navegação, retirar o ID provisório da Home corrente.
   Não simplesmente apagar o signal em qualquer troca de rota: isso perderia
   reconciliação de criação/placement em andamento.
-- [ ] Capturar intenção, destino, payload e IDs antes de awaits; callbacks e o
+- [x] Capturar intenção, destino, payload e IDs antes de awaits; callbacks e o
   timer de navegação não podem publicar resultados sobre uma intenção posterior.
   Serializar submit efetivo; tratar `/new` e saída da rota durante operação.
-- [ ] Verificar o contrato real de `session.create` para retry com identidade
+- [x] Verificar o contrato real de `session.create` para retry com identidade
   estável. Se não existir, especificar o menor delta de API necessário, com
   conflito de payload, em vez de prometer idempotência apenas no cliente.
   Prompt e placement mantêm suas próprias identidades e recibos.
-- [ ] Reconciliar respostas perdidas antes de reenvio; uma admissão confirmada
+- [x] Reconciliar respostas perdidas antes de reenvio; uma admissão confirmada
   não é reenviada. Operação antiga pode concluir em sua sessão original, mas
   não pode receber o texto novo ou navegar a nova Home para a sessão antiga.
 
@@ -193,6 +193,42 @@ TUI; Core/HttpApi somente se a lacuna de criação for confirmada.
 
 **Saída:** A/B/C têm IDs distintos em ciclos reais; nenhum prompt/placement de
 B modifica A; retry da mesma intenção não duplica sessões ou inputs.
+
+**Investigação em 17/11/2026:** a TUI usa `POST /session`, cujo `Session.CreateInput`
+não aceita ID: `Session.create` gera o ID no servidor. Uma resposta perdida não
+permite identificar com segurança a sessão criada, e repetir esse POST pode
+criar outra. A API V2 `/api/session` aceita ID, mas a adoção de uma sessão
+existente por si só não demonstra conflito de payload nem substitui o contrato
+da rota usada pela TUI. O menor delta necessário na criação é aceitar um ID de
+intenção estável, persistir atomicamente os parâmetros efetivos de criação e
+retornar a mesma sessão para retry idêntico; reutilização com parâmetros
+diferentes deve falhar com conflito, inclusive em chamadas concorrentes. A
+identidade deve cobrir também directory/workspace efetivos. Para admissão, é
+necessário usar uma identidade de mensagem estável e um recibo durável que
+confirme o mesmo payload antes de qualquer reenvio; o retorno assíncrono atual
+não autoriza presumir que um erro de transporte signifique ausência de admissão.
+
+O prompt capturava texto e destino depois de awaits de criação e placement, e o
+timer navegava sem conferir se a intenção ainda era corrente. O guard de submit
+era local ao componente, portanto não serializava operações entre desmontagem e
+remontagem. Esses pontos foram corrigidos na implementação abaixo.
+
+**Execução em 17/11/2026:** a criação V2 recebeu `exact: true`, ID de sessão
+fornecido pela Home e conflito quando o retry usa directory, workspace, agente
+ou modelo diferentes do evento original. A Home agora mantém uma intenção com
+IDs estáveis de sessão e mensagem, estados de criação/admissão/incerteza e um
+destino separado; `/new` e `/clear` iniciam a ação centralizada sem importar a
+sessão anterior. O prompt captura texto, partes, destino e intenção antes de
+awaits, usa a admissão V2 durável, conserva o ID para retry e só limpa o texto
+após confirmação. Placement usa o cliente com reconciliação de receipt; o
+timer de navegação verifica o token da intenção antes de publicar a rota.
+
+Regressões cobrem IDs distintos para A/B/C, retry concorrente e conflito de
+payload em `SessionV2.create`, admissão/retry de mensagem em `session-prompt`,
+placement com resposta perdida e o guard de submit da TUI. A criação e admissão
+de anexos são mapeadas para o contrato V2; operações shell e slash continuam
+nos handlers legados. A qualificação da sequência completa depende da fixture
+TUI/servidor instalada do Plano 3; nenhum runtime operacional foi alterado.
 
 ### E2 — Ligar leitura durável V2 à TUI e corrigir sync (0039)
 

@@ -91,7 +91,7 @@ import { openProjectsNavigator, ProjectsLayout } from "./routes/projects-navigat
 import type { PlacementClient } from "./placement"
 import { createProjectIndicator } from "./feature-plugins/positronic/project-indicator/store"
 import { projectIndicatorSlots } from "./feature-plugins/positronic/project-indicator"
-import { HomeSessionDestinationProvider } from "./routes/home/session-destination"
+import { HomeSessionDestinationProvider, useHomeSessionDestination } from "./routes/home/session-destination"
 
 registerOpencodeSpinner()
 
@@ -398,6 +398,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   const pluginRuntime = usePluginRuntime()
   const attention = createTuiAttention({ renderer, config: tuiConfig, kv })
   const clipboard = useClipboard()
+  const homeSessionDestination = useHomeSessionDestination()
 
   const api = createTuiApi(
     createTuiApiAdapters({
@@ -625,6 +626,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
         slashName: "new",
         slashAliases: ["clear"],
         run: () => {
+          homeSessionDestination?.begin()
           route.navigate({
             type: "home",
           })

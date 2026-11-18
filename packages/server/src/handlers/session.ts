@@ -70,10 +70,13 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
           return {
             data: yield* session.create({
               id: ctx.payload.id,
+              exact: ctx.payload.exact,
               agent: ctx.payload.agent,
               model: ctx.payload.model,
               location: ctx.payload.location ?? { directory: AbsolutePath.make(process.cwd()) },
-            }),
+            }).pipe(Effect.catchTag("Session.CreateConflictError", (error) =>
+              Effect.fail(new ConflictError({ message: "Session creation conflicts with the original request", resource: error.sessionID })),
+            )),
           }
         }),
       )

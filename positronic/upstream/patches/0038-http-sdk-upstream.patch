@@ -13618,10 +13618,25 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..0617783bd107ad6ef488b3dfd22bd12f
     * NotFoundError
     */
 diff --git c/packages/server/src/handlers/session.ts i/packages/server/src/handlers/session.ts
-index 5b7d354b04fc32567e41582e6a8e74537be6e57d..3e4f49895c7e38ef12f604d14008e39217c75fde 100644
+index 5b7d354b04fc32567e41582e6a8e74537be6e57d..49d4767a9ffc5b02c7dd21733476f42db614200f 100644
 --- c/packages/server/src/handlers/session.ts
 +++ i/packages/server/src/handlers/session.ts
-@@ -165,6 +165,9 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+@@ -70,10 +70,13 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+           return {
+             data: yield* session.create({
+               id: ctx.payload.id,
++              exact: ctx.payload.exact,
+               agent: ctx.payload.agent,
+               model: ctx.payload.model,
+               location: ctx.payload.location ?? { directory: AbsolutePath.make(process.cwd()) },
+-            }),
++            }).pipe(Effect.catchTag("Session.CreateConflictError", (error) =>
++              Effect.fail(new ConflictError({ message: "Session creation conflicts with the original request", resource: error.sessionID })),
++            )),
+           }
+         }),
+       )
+@@ -165,6 +168,9 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                      }),
                    ),
                  ),
@@ -13631,7 +13646,7 @@ index 5b7d354b04fc32567e41582e6a8e74537be6e57d..3e4f49895c7e38ef12f604d14008e392
                ),
            }
          }),
-@@ -239,6 +242,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+@@ -239,6 +245,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                      message: `Message not found: ${error.messageID}`,
                    }),
                ),
@@ -13642,7 +13657,7 @@ index 5b7d354b04fc32567e41582e6a8e74537be6e57d..3e4f49895c7e38ef12f604d14008e392
                Effect.catchTag("Snapshot.Error", (error) => {
                  const ref = `err_${crypto.randomUUID().slice(0, 8)}`
                  return Effect.logError("failed to stage session revert", { cause: error }).pipe(
-@@ -268,6 +275,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
+@@ -268,6 +278,10 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                    message: `Session not found: ${error.sessionID}`,
                  }),
              ),

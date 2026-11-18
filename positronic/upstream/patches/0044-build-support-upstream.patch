@@ -2094,11 +2094,122 @@ index a3f9544410da3e258778f7968641ed0bbbd6d442..7f2cdbce86956eedfa6e29440555a8fb
 +  },
 +  "version": "0.1.0"
  }
+diff --git c/packages/client/src/generated-effect/client.ts i/packages/client/src/generated-effect/client.ts
+index 024c9782806c127182f3d25cc626cfb90a428003..eb9efee14463af89bc7b8b0c92725b39ac5d68ae 100644
+--- c/packages/client/src/generated-effect/client.ts
++++ i/packages/client/src/generated-effect/client.ts
+@@ -60,13 +60,20 @@ const Endpoint3_0 = (raw: RawClient["server.session"]) => (input?: Endpoint3_0In
+ type Endpoint3_1Request = Parameters<RawClient["server.session"]["session.create"]>[0]
+ type Endpoint3_1Input = {
+   readonly id?: Endpoint3_1Request["payload"]["id"]
++  readonly exact?: Endpoint3_1Request["payload"]["exact"]
+   readonly agent?: Endpoint3_1Request["payload"]["agent"]
+   readonly model?: Endpoint3_1Request["payload"]["model"]
+   readonly location?: Endpoint3_1Request["payload"]["location"]
+ }
+ const Endpoint3_1 = (raw: RawClient["server.session"]) => (input?: Endpoint3_1Input) =>
+   raw["session.create"]({
+-    payload: { id: input?.["id"], agent: input?.["agent"], model: input?.["model"], location: input?.["location"] },
++    payload: {
++      id: input?.["id"],
++      exact: input?.["exact"],
++      agent: input?.["agent"],
++      model: input?.["model"],
++      location: input?.["location"],
++    },
+   }).pipe(
+     Effect.mapError(mapClientError),
+     Effect.map((value) => value.data),
+diff --git c/packages/client/src/generated/client.ts i/packages/client/src/generated/client.ts
+index 27ec3d81ba2c050574feb0b9bbd37d2969c492cd..8dbcf364ec7da4c41c8ce4e2c459057e1e810725 100644
+--- c/packages/client/src/generated/client.ts
++++ i/packages/client/src/generated/client.ts
+@@ -311,12 +311,13 @@ export function make(options: ClientOptions) {
+             path: `/api/session`,
+             body: {
+               id: input?.["id"],
++              exact: input?.["exact"],
+               agent: input?.["agent"],
+               model: input?.["model"],
+               location: input?.["location"],
+             },
+             successStatus: 200,
+-            declaredStatuses: [401, 400],
++            declaredStatuses: [409, 401, 400],
+             empty: false,
+           },
+           requestOptions,
 diff --git c/packages/client/src/generated/types.ts i/packages/client/src/generated/types.ts
-index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..73901d338b894d3c3647e706cdab0943c2d9a6f4 100644
+index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..bacb823310466ed52a493011eb336e92e14c07a0 100644
 --- c/packages/client/src/generated/types.ts
 +++ i/packages/client/src/generated/types.ts
-@@ -643,6 +643,7 @@ export type SessionsContextOutput = {
+@@ -25,14 +25,6 @@ export type InvalidCursorError = { readonly _tag: "InvalidCursorError"; readonly
+ export const isInvalidCursorError = (value: unknown): value is InvalidCursorError =>
+   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "InvalidCursorError"
+ 
+-export type SessionNotFoundError = {
+-  readonly _tag: "SessionNotFoundError"
+-  readonly sessionID: string
+-  readonly message: string
+-}
+-export const isSessionNotFoundError = (value: unknown): value is SessionNotFoundError =>
+-  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "SessionNotFoundError"
+-
+ export type ConflictError = {
+   readonly _tag: "ConflictError"
+   readonly message: string
+@@ -41,6 +33,14 @@ export type ConflictError = {
+ export const isConflictError = (value: unknown): value is ConflictError =>
+   typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "ConflictError"
+ 
++export type SessionNotFoundError = {
++  readonly _tag: "SessionNotFoundError"
++  readonly sessionID: string
++  readonly message: string
++}
++export const isSessionNotFoundError = (value: unknown): value is SessionNotFoundError =>
++  typeof value === "object" && value !== null && "_tag" in value && value["_tag"] === "SessionNotFoundError"
++
+ export type ServiceUnavailableError = {
+   readonly _tag: "ServiceUnavailableError"
+   readonly message: string
+@@ -269,24 +269,35 @@ export type SessionsListOutput = {
+ export type SessionsCreateInput = {
+   readonly id?: {
+     readonly id?: string | null
++    readonly exact?: boolean | null
+     readonly agent?: string | null
+     readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
+     readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
+   }["id"]
++  readonly exact?: {
++    readonly id?: string | null
++    readonly exact?: boolean | null
++    readonly agent?: string | null
++    readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
++    readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
++  }["exact"]
+   readonly agent?: {
+     readonly id?: string | null
++    readonly exact?: boolean | null
+     readonly agent?: string | null
+     readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
+     readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
+   }["agent"]
+   readonly model?: {
+     readonly id?: string | null
++    readonly exact?: boolean | null
+     readonly agent?: string | null
+     readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
+     readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
+   }["model"]
+   readonly location?: {
+     readonly id?: string | null
++    readonly exact?: boolean | null
+     readonly agent?: string | null
+     readonly model?: { readonly id: string; readonly providerID: string; readonly variant?: string } | null
+     readonly location?: { readonly directory: string; readonly workspaceID?: string } | null
+@@ -643,6 +654,7 @@ export type SessionsContextOutput = {
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
                      readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2106,7 +2217,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..73901d338b894d3c3647e706cdab0943
                      readonly result?: JsonValue
                    }
                readonly time: {
-@@ -723,6 +724,25 @@ export type SessionsHistoryOutput = {
+@@ -723,6 +735,25 @@ export type SessionsHistoryOutput = {
            readonly subdirectory?: string
          }
        }
@@ -2132,7 +2243,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..73901d338b894d3c3647e706cdab0943
      | {
          readonly id: string
          readonly metadata?: { readonly [x: string]: JsonValue }
-@@ -1008,6 +1028,12 @@ export type SessionsHistoryOutput = {
+@@ -1008,6 +1039,12 @@ export type SessionsHistoryOutput = {
            readonly assistantMessageID: string
            readonly callID: string
            readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2145,7 +2256,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..73901d338b894d3c3647e706cdab0943
            readonly result?: JsonValue
            readonly provider: {
              readonly executed: boolean
-@@ -1181,6 +1207,25 @@ export type SessionsEventsOutput =
+@@ -1181,6 +1218,25 @@ export type SessionsEventsOutput =
          readonly subdirectory?: string
        }
      }
@@ -2171,7 +2282,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..73901d338b894d3c3647e706cdab0943
    | {
        readonly id: string
        readonly metadata?: { readonly [x: string]: unknown }
-@@ -1466,6 +1511,12 @@ export type SessionsEventsOutput =
+@@ -1466,6 +1522,12 @@ export type SessionsEventsOutput =
          readonly assistantMessageID: string
          readonly callID: string
          readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2184,7 +2295,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..73901d338b894d3c3647e706cdab0943
          readonly result?: unknown
          readonly provider: {
            readonly executed: boolean
-@@ -1721,6 +1772,7 @@ export type SessionsMessageOutput = {
+@@ -1721,6 +1783,7 @@ export type SessionsMessageOutput = {
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
                      readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2192,7 +2303,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..73901d338b894d3c3647e706cdab0943
                      readonly result?: JsonValue
                    }
                readonly time: {
-@@ -1893,6 +1945,7 @@ export type MessagesListOutput = {
+@@ -1893,6 +1956,7 @@ export type MessagesListOutput = {
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
                      readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2574,6 +2685,24 @@ index 38b884dc7fc18415d5c43b3b947943c2c2955be6..5f60adf730c8f706b12e7fde54ed8adb
            expect(
              SessionRetry.retryable(MessageV2.fromError(error, { providerID: model.providerID }), model.providerID),
            ).toEqual({ message: "SSE read timed out" })
+diff --git c/packages/protocol/src/groups/session.ts i/packages/protocol/src/groups/session.ts
+index 8ce85ef79686dd5f448c9b31a9416c22608e7665..4231b1e3fa1d1e285ab613a939ff2c4f1d8fe4b3 100644
+--- c/packages/protocol/src/groups/session.ts
++++ i/packages/protocol/src/groups/session.ts
+@@ -129,11 +129,13 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S>(sessionLo
+       HttpApiEndpoint.post("session.create", "/api/session", {
+         payload: Schema.Struct({
+           id: Session.ID.pipe(Schema.optional),
++          exact: Schema.Boolean.pipe(Schema.optional),
+           agent: Agent.ID.pipe(Schema.optional),
+           model: Model.Ref.pipe(Schema.optional),
+           location: Location.Ref.pipe(Schema.optional),
+         }),
+         success: Schema.Struct({ data: Session.Info }),
++        error: ConflictError,
+       }).annotateMerge(
+         OpenApi.annotations({
+           identifier: "v2.session.create",
 diff --git c/packages/schema/package.json i/packages/schema/package.json
 index 675f09969c6008c339b99a97b1debd2d7f9a461e..ea2737b002edd356886bdccac03ee97ec1d3bbcf 100644
 --- c/packages/schema/package.json

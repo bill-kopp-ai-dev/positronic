@@ -1,8 +1,8 @@
 diff --git c/AGENTS.md i/AGENTS.md
-index cd2327e888119bb084895b615f5abc8f81afcc3f..6ab9fd861e97563166215fb5816475ca2b886a6c 100644
+index cd2327e888119bb084895b615f5abc8f81afcc3f..ef183f45ad6ac9fcf31ee8aada36a940e8219941 100644
 --- c/AGENTS.md
 +++ i/AGENTS.md
-@@ -1,8 +1,203 @@
+@@ -1,8 +1,247 @@
 +# Positronic monorepo
 +
 +Positronic and the related PBLabs projects belong to Positronic Bean Labs
@@ -59,16 +59,95 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..6ab9fd861e97563166215fb5816475ca
 +- The product branch in this repo is `main`.
 +- Upstream sources are pinned by SHA in `positronic/upstream/patches.json`.
 +
-+## Docker Release and MCP Operations
++## Runtime Direction and Active Plans
++
++[ADR 0057](positronic/docs/decisions/0057-native-agent-runtime.md) sets native
++execution as the target for the Positronic agent on local machines and VPSs.
++Use the existing native build, installer and systemd service as the starting
++point on Linux. Keep `opencode serve` as the authority and run the TUI on the
++host against the configured server. Support a native installation without
++Docker when the deployment has no Docker MCP dependencies or pending Docker
++ownership records.
++
++Managed MCP servers and Percival continue to use Docker. Preserve authorized
++host Engine access under ADR 0055 and the typed VCS, policy and maintenance
++contracts while the native integration is qualified. Keep OCI deployment
++and recovery procedures available for existing installations. Verify the
++running deployment before work on it and review agent-specific IaC after the
++runtime refactor.
++
++Use the [active plan index](positronic/docs/plans/README.md) to select work and
++resolve dependencies. Plans 1 and 2 cover functional stabilization in fixtures
++and measured native memory behavior. Prepare the native fixture from Plan 3
++early so Plan 2 can run. Plan 3 uses both results to qualify the local release,
++MCP and host bridge integration, and recovery before an authorized cutover.
++Plan 4 covers broader distribution and operations, Plan 5 covers new MCP
++catalog and management capabilities, and Plan 6 updates the workflow skill
++once the flows it documents are qualified. Plan numbers express recommended
++precedence and allow independent work to proceed.
++
++Verify the changed behavior with focused checks and reuse results for
++equivalent artifacts and environments. Extend memory observation when the
++measured trend, failure frequency or residual risk calls for it. Record
++results and limits once in the active plan and identify whether they apply to
++the checkout, a fixture or the installed release. Bill's authorization
++covers the stated work without separate acceptance at each step.
++
++For an authorized OCI-to-native cutover, follow Plan 3. Reconcile running
++sessions, pending inputs and jobs before stopping the OCI authority. Preserve
++one writer per Positronic HOME, a consistent backup and a tested path back
++to the prior release. Check the native service, a newly opened TUI and
++configured MCP readiness after activation.
++
++## Native Release Build and Installation
++
++Use this procedure only for a deployment confirmed to run the native release.
++For an existing OCI deployment, follow the OCI procedure below. Native TUI changes require a new native
++release to be built and installed, then its server and TUI processes restarted.
++Never assume the checkout is the version currently running.
++
++1. Build with the Bun version pinned by `positronic/scripts/positronic-native-build.py` (currently Bun 1.4.2). Check the executable with `"$BUN" --version`, then choose a unique output directory outside the checkout:
++
++   ```sh
++   BUN=/path/to/pinned/bun
++   BUILD_DIR="/tmp/positronic-native-$(date -u +%Y%m%dT%H%M%SZ)"
++   python3 positronic/scripts/positronic-native-build.py --bun "$BUN" --output "$BUILD_DIR"
++   ```
++
++   Review `$BUILD_DIR/release/build.json`, the build record, and the reported version before installation. Do not build with an unpinned system Bun or reuse a prior output directory.
++
++2. Before replacing a release, inspect the active deployment and `positronic-broker-native.service`; confirm the current version, health, MCP connections, and that no session is actively working. Read the deployment settings from `~/.config/positronic/native.json` and the user service configuration. Preserve the configured HOME, projects directory, OpenCode config, and any already-authorized Journal opt-in. Do not print or copy credentials into logs or documentation.
++
++3. Stop the service so its current owner releases the HOME, then install the explicit build using those existing settings:
++
++   ```sh
++   systemctl --user stop positronic-broker-native.service
++   python3 positronic/scripts/positronic-native-install.py \
++     --release "$BUILD_DIR/release" \
++     --home "$POSITRONIC_HOME" \
++     --projects "$POSITRONIC_PROJECTS" \
++     --opencode-config "$OPENCODE_CONFIG"
++   systemctl --user start positronic-broker-native.service
++   ```
++
++   Set the three path variables from the existing deployment; append `--journal-okf` to the install command only when that opt-in is already configured. `--enable` and `--linger` change service startup policy and are not routine release-install flags. The installer keeps the prior release and creates a backup; do not bypass its HOME ownership check.
++
++4. Confirm `positronic --version` reports the built release, the user service is active, and health and MCP connectivity match the pre-install baseline. Exit any already-open TUI and launch `positronic` again; a running TUI process keeps the old code loaded. Check the changed screen in the newly launched TUI before considering the release deployed. If checks fail, use the installer backup and previous installed release to restore the prior deployment.
++
++## Existing OCI Deployments and Docker MCP Operations
 +
 +Follow [ADR 0055](positronic/docs/decisions/0055-trusted-host-docker-access.md)
 +for trusted host Engine access. The
-+[Docker first plan](positronic/docs/plans/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md)
++[Docker first plan](positronic/docs/plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md)
 +records the implementation and local qualification; use its final Q1–Q6
 +conclusions rather than superseded intermediate statuses. Its local closure
 +does not qualify general distribution, controller/rollback, or the cause of OOM.
 +
 +### Identify the running deployment
++
++Use the procedure that matches the active deployment. For native releases,
++correlate the launcher, effective systemd unit, running executable, served
++version, release record and HOME.
 +
 +- Establish whether the installed launcher targets Docker or native before
 +  selecting a release procedure. Correlate launcher, service/unit and drop-ins,
@@ -85,7 +164,7 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..6ab9fd861e97563166215fb5816475ca
 +  private `/tmp` is not such a source. Keep TUI temporary storage compatible
 +  with its UID, read-only rootfs and native library loading.
 +
-+### Build, install and verify
++### Build, install and verify an existing OCI deployment
 +
 +- Separate implementation/checks in the checkout from image build,
 +  installation and operational qualification. Missing host/provider access
@@ -107,7 +186,7 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..6ab9fd861e97563166215fb5816475ca
 +  pending inbox inputs, jobs, leases, controller requests and barriers. Closing
 +  a TUI or seeing an empty status from only one runner does not prove drain.
 +  Reconcile uncertainty before proceeding. Use the existing host-owned update
-+  path and [P6 recovery runbook](positronic/docs/plans/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
++  path and [P6 recovery runbook](positronic/docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
 +  when applicable; do not create a competing controller or bypass its checks.
 +- Preserve a viable release, its configuration and affected host artifacts.
 +  A Compose backup or retained defective image is not tested rollback. Reuse
@@ -118,7 +197,7 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..6ab9fd861e97563166215fb5816475ca
 +  TUI and exercise the changed flow. Observe logs, events and resources for a
 +  bounded interval; healthy samples do not establish the cause of an OOM.
 +
-+### Manage images, requests and MCP lifecycle
++### Manage images, requests and MCP lifecycle on either runtime
 +
 +- Use Docker CLI/Buildx/Compose through the shell for ordinary authorized
 +  Engine work; it does not require a project recipe. Keep the host bridge for
@@ -170,45 +249,10 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..6ab9fd861e97563166215fb5816475ca
 +  Configuration eligibility is not runtime readiness; verify MCP handshake and
 +  a safe tool call, reusing valid conformance for the unchanged image. Reuse
 +  unaffected tests/scans and avoid paid calls solely to repeat acceptance.
-+
-+## Native Release Build and Installation
-+
-+Use this procedure only for a deployment confirmed to run the native release.
-+For Docker, follow the section above. Native TUI changes require a new native
-+release to be built and installed, then its server and TUI processes restarted.
-+Never assume the checkout is the version currently running.
-+
-+1. Build with the Bun version pinned by `positronic/scripts/positronic-native-build.py` (currently Bun 1.4.2). Check the executable with `"$BUN" --version`, then choose a unique output directory outside the checkout:
-+
-+   ```sh
-+   BUN=/path/to/pinned/bun
-+   BUILD_DIR="/tmp/positronic-native-$(date -u +%Y%m%dT%H%M%SZ)"
-+   python3 positronic/scripts/positronic-native-build.py --bun "$BUN" --output "$BUILD_DIR"
-+   ```
-+
-+   Review `$BUILD_DIR/release/build.json`, the build record, and the reported version before installation. Do not build with an unpinned system Bun or reuse a prior output directory.
-+
-+2. Before replacing a release, inspect the active deployment and `positronic-broker-native.service`; confirm the current version, health, MCP connections, and that no session is actively working. Read the deployment settings from `~/.config/positronic/native.json` and the user service configuration. Preserve the configured HOME, projects directory, OpenCode config, and any already-authorized Journal opt-in. Do not print or copy credentials into logs or documentation.
-+
-+3. Stop the service so its current owner releases the HOME, then install the explicit build using those existing settings:
-+
-+   ```sh
-+   systemctl --user stop positronic-broker-native.service
-+   python3 positronic/scripts/positronic-native-install.py \
-+     --release "$BUILD_DIR/release" \
-+     --home "$POSITRONIC_HOME" \
-+     --projects "$POSITRONIC_PROJECTS" \
-+     --opencode-config "$OPENCODE_CONFIG"
-+   systemctl --user start positronic-broker-native.service
-+   ```
-+
-+   Set the three path variables from the existing deployment; append `--journal-okf` to the install command only when that opt-in is already configured. `--enable` and `--linger` change service startup policy and are not routine release-install flags. The installer keeps the prior release and creates a backup; do not bypass its HOME ownership check.
-+
-+4. Confirm `positronic --version` reports the built release, the user service is active, and health and MCP connectivity match the pre-install baseline. Exit any already-open TUI and launch `positronic` again; a running TUI process keeps the old code loaded. Check the changed screen in the newly launched TUI before considering the release deployed. If checks fail, use the installer backup and previous installed release to restore the prior deployment.
  
  ## Branch Names
  
-@@ -150,6 +345,11 @@ const table = sqliteTable("session", {
+@@ -150,6 +389,11 @@ const table = sqliteTable("session", {
  
  ## V2 Session Core
  

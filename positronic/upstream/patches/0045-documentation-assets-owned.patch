@@ -511,7 +511,7 @@ index 0000000000000000000000000000000000000000..e0b994db164f4b6a1b84881a2ecb3c48
 +isolated temporary HOME; enabling production remains an operator action.
 diff --git c/packages/positronic-mcp-docker/README.md i/packages/positronic-mcp-docker/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..75f3cacacd86644dc16f1f0daae851025948ee49
+index 0000000000000000000000000000000000000000..590090d229dbf3635557d0d468028fc0d8d61260
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/README.md
 @@ -0,0 +1,334 @@
@@ -790,7 +790,7 @@ index 0000000000000000000000000000000000000000..75f3cacacd86644dc16f1f0daae85102
 +removal; it never blindly replays `image rm`. Legacy receipts retain ID removal
 +and explicit `legacy` resolution; scan-only is `not-applicable`. Active consumers
 +protect bases, while historical receipts are not perpetual leases. See the
-+[execution record](../../positronic/docs/plans/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
++[execution record](../../positronic/docs/plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
 +
 +For static recipes, use the signed `runtime_policy_update` backend with
 +project scope to set/reset `localBases`; global defaults cannot carry job IDs.
@@ -843,7 +843,7 @@ index 0000000000000000000000000000000000000000..75f3cacacd86644dc16f1f0daae85102
 +are refused rather than removed. P6 fixtures use temporary services only;
 +permanent installation belongs to P7.
 +
-+The [P6 recovery runbook](../../positronic/docs/plans/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
++The [P6 recovery runbook](../../positronic/docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
 +describes diagnosis and restart of supported states. `needs-manual-recovery`
 +requires an explicit host operator: the controller can restore once when no
 +restore intent exists, then reconcile only after verifying the retained snapshot,

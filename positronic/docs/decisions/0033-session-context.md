@@ -1,5 +1,10 @@
 # ADR 0033 — Prompt e ciclo da sessão
 
+> **Adendo E1, em implementação (2026-11-17):** a criação V2 admite uma
+> verificação explícita `exact`: reutilização de ID compara os atributos com o
+> evento original e rejeita conflito. Sem essa opção, preserva-se a adoção da
+> sessão existente. A integração da TUI e a qualificação constam no Plano 1.
+
 - **Status:** Accepted
 - **Date:** 2026-10-19
 - **Phase:** F3.8 / RP0–RP4
