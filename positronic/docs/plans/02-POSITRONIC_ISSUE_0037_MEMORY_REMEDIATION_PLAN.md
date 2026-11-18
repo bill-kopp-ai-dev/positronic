@@ -3,8 +3,12 @@
 **Status** — Candidata funcional disponível no checkout. M0 concluído em
 2026-11-18: artefato nativo `0.1.0-native.173d68728c14.4c2af80a291d` (fonte
 limpa) e fixture privada em execução direta com provider determinístico
-(resultado em §2, M0). Medições (M1–M3) pendentes. A origem da memória
-acumulada nos OOMs históricos segue indeterminada. [Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
+(resultado em §2, M0). M1 concluído em 2026-11-18: baseline, busca FFF ×
+ripgrep, runners V1/V2, ciclos repetidos, decaimento e TUI medidos na
+fixture (resultado em §2, M1) — sem crescimento ilimitado por ciclo na
+escala sintética; fatores de escala real permanecem como hipóteses abertas.
+M2–M3 pendentes. A origem da memória acumulada nos OOMs históricos segue
+indeterminada. [Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
 
 ## 1. Base da investigação
 
@@ -131,7 +135,7 @@ partir do commit limpo; a fixture sobrevive em `~/.local/state`.
 
 ### M1 — Medir baseline e distinguir mecanismos
 
-- [ ] Coletar desde o lançamento e anotar readiness, repouso inicial,
+- [x] Coletar desde o lançamento e anotar readiness, repouso inicial,
   attach, abertura/troca de projeto, turnos, compactação, saída da TUI e
   repouso posterior. Confirmar fim dos turnos e acompanhar atividade de
   fundo. Usar processo novo e o mesmo estado inicial de fixture por
@@ -139,7 +143,7 @@ partir do commit limpo; a fixture sobrevive em `~/.local/state`.
   aquecimento dos caches, configuração e limites. Repetir ciclos equivalentes
   para distinguir aquecimento, pico
   transitório e aumento sustentado do patamar após a carga.
-- [ ] Medir RSS, RSS anônimo, PSS quando útil, CPU, threads e FDs do servidor,
+- [x] Medir RSS, RSS anônimo, PSS quando útil, CPU, threads e FDs do servidor,
   filhos e TUI. Quando houver cgroup dedicado, registrar `memory.current`,
   pico, anônima, arquivo, slab, swap, PSI e deltas de `memory.events`.
   Registrar limites efetivos, memória disponível no host e o consumo de
@@ -149,14 +153,14 @@ partir do commit limpo; a fixture sobrevive em `~/.local/state`.
   margem, em ensaio separado da comparação de picos. Manter os artefatos da
   coleta privados e registrar no plano medidas agregadas, sem payloads ou
   credenciais.
-- [ ] Começar com busca sem inferência, na mesma árvore e com a mesma
+- [x] Começar com busca sem inferência, na mesma árvore e com a mesma
   sequência de attach, busca, alterações de arquivos e desconexão. Comparar
   FFF padrão com `OPENCODE_DISABLE_FFF=1` em processos novos, confirmando
   o backend efetivo e que ambos exercitaram a carga. Variar separadamente a
   cardinalidade das Locations e observar scans, threads e descarte por
   mapa/Location. Amostrar depois do detach e, se a hipótese exigir,
   até a expiração ociosa ou o descarte explícito do escopo.
-- [ ] Em um cenário separado e com poucas Locations, executar o runner V1
+- [x] Em um cenário separado e com poucas Locations, executar o runner V1
   pelo endpoint legado e confirmar a persistência V1. Variar tamanho do
   histórico e, em pares distintos, tamanho dos diffs ou snapshots
   habilitados/desabilitados. Marcar compactação e medir linhas/bytes
@@ -167,16 +171,89 @@ partir do commit limpo; a fixture sobrevive em `~/.local/state`.
   os runners, registrando as diferenças de histórico e projeção.
   [Prompt legado](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts) ·
   [Prompt V2](../../../packages/protocol/src/groups/session.ts)
-- [ ] Se os sinais apontarem para SSE, comparar um leitor normal com
+- [x] Se os sinais apontarem para SSE, comparar um leitor normal com
   cliente lento e verificar a liberação da fila e do listener no detach.
   Se apontarem para MCP, introduzir MCP descartável em ensaio separado, com
   Engine identificado. Observar reconexão limitada e devolução de recursos
   nos escopos global e de projeto, medindo clientes Docker e containers
-  MCP separadamente.
-- [ ] Se uma hipótese histórica material pedir um contraste OCI, usar
+  MCP separadamente. *(Não disparados: attach/detach SSE sem retenção
+  e ausência de MCP na fixture — ver Resultado M1.)*
+- [x] Se uma hipótese histórica material pedir um contraste OCI, usar
   artefato identificado e HOME sintético. Registrar a equivalência
   efetivamente demonstrada com a imagem histórica, cujo build record
-  exato faltou em §7.10.
+  exato faltou em §7.10. *(Não disparado: nenhuma hipótese histórica se
+  materializou na escala da fixture nativa — ver Resultado M1.)*
+
+**Resultado M1 — 2026-11-18.** Artefato do M0, executado direto sem cgroup
+dedicado (coleta por `/proc`; host com ~11 GiB disponíveis; sem
+`memory.current`/PSI de cgroup). Harness privado da fixture:
+`bin/m1-collect.py` (RSS, anônima via `smaps_rollup`, PSS, threads, FDs,
+ticks de CPU, filhos; este kernel não emite `RssAnon` no rollup — usa-se
+`Anonymous:`), `bin/m1-driver.py` (cenários), `bin/m1-report.py`
+(agregação). Evidência bruta em `records/m1/{A1,A2,B1,B2,C1,D1,E1}/`
+(amostras 2–5 s, eventos por fase, logs; sem payloads nem credenciais).
+Banco imaculado snapshotado em `records/m1/db-pristine/` e restaurado antes
+de cada corrida A/B. Correções de fixture durante M1 (sem instrumentação do
+artefato): stub estendido para `/v1/responses` (stream e não-stream — o
+provider `openai` embutido sempre usa a Responses API) e para respostas com
+padding determinístico `PAD:N`; `config/opencode.json` ajustado para
+`openai/fixture-mini` (prefixo de provider obrigatório); descoberta: o
+endpoint `/api/session/:id/wait` é stub não implementado nesta build
+(sempre 503 — dreno V2 confirmado via `/api/session/active` + `/history`).
+
+- **Baseline e repouso.** Sete processos novos, readiness ~1,5 s em todos.
+  Repouso inicial reproduzível: RSS 397–406 MiB, anônima 288–292 MiB,
+  14–18 threads, 17–31 FDs. CPU de fundo em repouso ~0,019 núcleo.
+- **Busca FFF × ripgrep (A1/B1/A2/B2, duplicata com mesmo estado inicial).**
+  Sequência idêntica: attach SSE, abertura de projeto, 5 buscas com churn de
+  150 arquivos (criar/modificar/apagar entre buscas), segundo projeto,
+  attach TUI 45 s, detach, busca final. Sem diferença mensurável de RSS,
+  latência (7–11 ms) ou threads entre FFF e `OPENCODE_DISABLE_FFF=1` na
+  escala da árvore sintética; ambos exercitaram a carga (resultados 0/10
+  conforme fase). Nenhum crescimento retido pelo caminho de busca.
+- **Cardinalidade de Locations (D1).** Abertura sequencial de 8 Locations
+  extras (10 no total): pico transitório ~+90 MiB, liberado; sem degrau
+  retido por mapa/Location.
+- **Runner V1 (C1).** Persistência V1 confirmada (`message` 26 / `part` 52,
+  banco ~364 KiB). Primeiro turno com provider: salto único de
+  ~400→827 MiB (anônima +~420 MiB) — aquecimento one-time (SDK de provider,
+  agentes, system prompt). Turnos 2–12 (incl. 4× padding de 120 KiB,
+  histórico variado 12→24 mensagens): sem crescimento por turno (~0,1 s cada);
+  hidratação integral do histórico 3–6 ms. Compactação (`/summarize`):
+  sem efeito mensurável (0,06 s). Patamar pós-turnos ~+230 MiB sobre o
+  idle, sustentado ≥60 s.
+- **Runner V2 (C1/D1).** Admissão durável confirmada (`session_input` 3 /
+  `session_message` 3 na fixture); drenos concluídos (histórico 3→5→7
+  entradas). Inicialização do runner V2 soma-se ao mesmo patamar (~+217 MiB
+  transitório), sem degrau retido separado.
+- **Ciclos repetidos (D1).** Segundo ciclo equivalente (novas sessões V1 e
+  V2, padding 80 KiB) após 10 Locations: pico 726 MiB, patamar final
+  ~672 MiB — **sem trava adicional**; o degrau dominante é o primeiro
+  aquecimento de atividade de provider, reutilizado pelos ciclos seguintes.
+- **Decaimento (E1).** Após 2 turnos, 8 min de repouso: 521→510 MiB e
+  estável nos últimos 5 min; sem retorno ao idle (~400 MiB), sem crescimento,
+  CPU de fundo constante (~0,019 núcleo). O patamar é sustentado, mas
+  limitado.
+- **TUI (A/B).** Attach via `opencode attach` (tmux) eleva o servidor
+  +80–180 MiB (sync/hidratação) e retorna ao degrau parcialmente retido
+  após detach — consistente com a observação histórica. Processo TUI medido
+  pequeno (~16 MiB no PID casado, subárvore ~48 MiB; ressalva de árvore de
+  processos). FDs e threads do servidor normalizam após detach.
+- **Não disparados.** SSE (attach/detach sem retenção — leitor lento não se
+  justificou), MCP (ausente na fixture; sem sinal), contraste OCI (nenhuma
+  hipótese histórica se materializou), heap JS (sem crescimento
+  ilimitado; perfil pesado reservado ao M2 conforme o plano).
+
+**Leitura para a 0037.** Na escala da fixture, os mecanismos se separam em:
+(a) aquecimento one-time grande no primeiro uso de provider; (b) patamar
+sustentado porém limitado (~+110–280 MiB) após atividade, com decaimento
+parcial; (c) picos transitórios que liberam (busca, Locations, hidratação).
+Nenhum crescimento ilimitado por ciclo foi reproduzido — os GiB anônimos do
+histórico exigem fatores ausentes aqui (árvores reais indexadas pelo FFF,
+clientes MCP Docker, streams de provider reais, volumes de eventos de MBs,
+uptime longo). Hipóteses que permanecem abertas para M2/M3: retenção por
+escala real de indexação/busca, retenção com MCP Docker ativo, e
+acúmulo por uptime prolongado com churn real.
 
 ### M2 — Corrigir o comportamento demonstrado
 
