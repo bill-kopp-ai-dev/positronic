@@ -7,8 +7,10 @@ limpa) e fixture privada em execução direta com provider determinístico
 ripgrep, runners V1/V2, ciclos repetidos, decaimento e TUI medidos na
 fixture (resultado em §2, M1) — sem crescimento ilimitado por ciclo na
 escala sintética; fatores de escala real permanecem como hipóteses abertas.
-M2–M3 pendentes. A origem da memória acumulada nos OOMs históricos segue
-indeterminada. [Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
+M2 concluído em 2026-11-18 sem alteração de código: carga nativa estável na
+escala da fixture; alcance dos ensaios, hipóteses abertas e justificativa
+registrados (resultado em §2, M2). M3 pendente. A origem da memória
+acumulada nos OOMs históricos segue indeterminada. [Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
 
 ## 1. Base da investigação
 
@@ -257,7 +259,7 @@ acúmulo por uptime prolongado com churn real.
 
 ### M2 — Corrigir o comportamento demonstrado
 
-- [ ] Quando a medição demonstrar crescimento ou pressão relevante, confirmar
+- [x] Quando a medição demonstrar crescimento ou pressão relevante, confirmar
   a operação e o mecanismo com uma reprodução ou perfil dirigido. Aplicar
   a menor correção que explique a melhora sob carga equivalente, preservando
   dados, compactação, ordem/paginação, isolamento por Location e efeitos
@@ -265,6 +267,48 @@ acúmulo por uptime prolongado com churn real.
   limites ou configuração se os dados sustentarem sua eficácia. Se a carga
   nativa ficar estável, registrar o alcance dos ensaios, as hipóteses ainda
   abertas e a justificativa para avançar à qualificação sem alteração de código.
+
+**Resultado M2 — 2026-11-18.** A medição M1 não demonstrou crescimento
+ilimitado nem pressão relevante na escala da fixture; aplicou-se o ramo do
+próprio item para carga nativa estável, sem alteração de código. A decisão
+de não escalar a carga sintética nesta etapa é do próprio plano: o item
+condiciona correção a crescimento demonstrado, e nenhum ensaio M1 o
+reproduziu.
+
+- **Alcance dos ensaios.** Artefato M0 em processos novos, coleta desde o
+  lançamento e mesmo estado inicial de banco por comparação: baseline idle
+  (7 processos, RSS 397–406 MiB), busca FFF × `OPENCODE_DISABLE_FFF=1`
+  (2 pares A/B, churn de 150 arquivos, latências 7–11 ms), cardinalidade
+  de Locations (10), runner V1 (12 turnos, padding 120 KiB, hidratação de
+  24 mensagens, `/summarize`), runner V2 (admissão e drenos confirmados),
+  ciclos repetidos (2º ciclo reusa o patamar) e decaimento de 8 min.
+  Comportamentos demonstrados: (a) aquecimento one-time no primeiro uso de
+  provider (+~420 MiB anônima), (b) patamar sustentado porém limitado
+  (~+110–280 MiB) com decaimento parcial, (c) picos transitórios que
+  liberam (busca, Locations, hidratação) e (d) degrau de attach TUI
+  (+80–180 MiB) parcialmente retido após detach.
+- **Candidatos de código (§7.10) não materializados.** Indexação FFF por
+  Location, materialização/amplificação do histórico V1, fila SSE e cache
+  `InstanceState` seguem sem retenção mensurável na escala exercida; os
+  gatilhos SSE lento, MCP Docker e contraste OCI do M1 não foram disparados
+  (sem sinal na fixture). Nenhum dado sustenta troca de backend, limites
+  ou configuração — o item veda promovê-los sem eficácia demonstrada, e
+  uma correção sem retentor reproduzido seria especulativa, com risco aos
+  contratos preservados (dados, compactação, ordem/paginação, isolamento
+  por Location, efeitos duráveis).
+- **Hipóteses abertas (fatores ausentes na escala sintética).** Árvores
+  reais indexadas pelo FFF (volume e overlap de scans), clientes MCP Docker
+  ativos (12 clientes e reconexões), streams reais de provider, volumes de
+  eventos de MBs (histórico: 36,6 MB de `message.updated.1` em uma sessão)
+  e uptime longo com churn real.
+- **Justificativa e gatilhos de retorno.** Avança-se ao M3 sem alteração de
+  código: a qualificação e a verificação instalada expõem o perfil real com
+  melhor custo/benefício que escalar a síntese (árvore FFF de milhares de
+  arquivos, histórico V1 de MBs), considerada e postergada. O M2 reabre com
+  correção se houver reprodução de crescimento sustentado por ciclo sob
+  carga qualificada, pressão/OOM na fixture ou no deployment instalado, ou
+  perfil dirigido identificando um retentor — sempre confirmando operação e
+  mecanismo antes da menor correção.
 
 ### M3 — Qualificar memória e entregar a evidência ao Plano 3
 
