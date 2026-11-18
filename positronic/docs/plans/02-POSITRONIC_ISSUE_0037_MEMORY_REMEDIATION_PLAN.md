@@ -1,8 +1,10 @@
 # Plano 2 — Diagnóstico e correção de memória do servidor nativo (0037)
 
-**Status** — Candidata funcional disponível no checkout. Fixture e medições
-nativas pendentes. A origem da memória acumulada nos OOMs históricos segue
-indeterminada. [Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
+**Status** — Candidata funcional disponível no checkout. M0 concluído em
+2026-11-18: artefato nativo `0.1.0-native.173d68728c14.4c2af80a291d` (fonte
+limpa) e fixture privada em execução direta com provider determinístico
+(resultado em §2, M0). Medições (M1–M3) pendentes. A origem da memória
+acumulada nos OOMs históricos segue indeterminada. [Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
 
 ## 1. Base da investigação
 
@@ -72,7 +74,7 @@ pressão e o orçamento do alvo nativo será definido com medições próprias.
 
 ### M0 — Preparar o processo nativo
 
-- [ ] Usar a preparação antecipada do Plano 3 para produzir um artefato
+- [x] Usar a preparação antecipada do Plano 3 para produzir um artefato
   Linux x64 com `positronic-native-build.py`, fonte limpa, lockfile e Bun 1.4.2
   fixado pelo script. Registrar commit, digest das fontes e do binário, versão,
   Bun, host e dependências. Conferir o canal efetivo e o banco usado pela fixture,
@@ -81,7 +83,7 @@ pressão e o orçamento do alvo nativo será definido com medições próprias.
   o resultado relevante no artefato compilado.
   [Build nativo](../../scripts/positronic-native-build.py) ·
   [Seleção do banco](../../../packages/core/src/database/database.ts)
-- [ ] Executar o binário diretamente com `opencode serve` autenticado em
+- [x] Executar o binário diretamente com `opencode serve` autenticado em
   loopback, porta própria e HOME do usuário, `POSITRONIC_HOME`, projetos,
   XDG, temporários, configuração e banco exclusivos da fixture. Começar com
   provider local determinístico, credencial de teste e repositórios
@@ -96,6 +98,36 @@ pressão e o orçamento do alvo nativo será definido com medições próprias.
   [Smoke de configuração](../../tests/native-smoke.py) ·
   [Smoke de attach](../../tests/native-attach-smoke.py) ·
   [Provider HTTP de fixture](../../../packages/opencode/test/session/llm.test.ts)
+
+**Resultado M0 — 2026-11-18.** Artefato
+`/tmp/opencode/positronic-native-20261118T190931Z` (registro completo em
+`release/build.json` e `build-record.json`): commit `173d68728c14db0e2411b1723fd77fff871235ad`,
+árvore `4c2af80a291d…`, fonte limpa (`dirty: false`), versão
+`0.1.0-native.173d68728c14.4c2af80a291d`, Bun 1.4.2
+(`~/.bun/install/cache/bun-linux-x64-baseline-v1.4.2`), binário
+`sha256 e0fcfa442cfb…`, host `omarchy-main` (kernel 7.2.15-1-omarchy, x86_64,
+git 2.56.0, Python 3.14.8). Canal efetivo conferido: `positronic-oci` embutido
+em compile-time pelo script; banco efetivo da fixture
+`home/runtime/data/opencode/opencode-positronic-oci.db` (nome derivado do canal,
+XDG exclusivo da fixture). Sem sondagem instrumentada — resultados confirmados
+no artefato compilado.
+
+Servidor executado e confirmado em execução direta (`bin/serve.sh` da
+fixture, wrapper com preflight de Engine não usado nesta etapa): PID 1312099,
+cwd `/home/bill`, saúde
+`{"healthy":true,"version":"0.1.0-native.173d68728c14.4c2af80a291d"}`,
+autenticação exigida (401 sem credencial), lock
+`home/runtime/serve.lock/owner.json` com PID/boot correspondentes, porta
+14741. Encerrado após a verificação: M1 relança com `bin/serve.sh` e coleta
+desde o início, conforme exigido para o baseline. Fixture privada
+`~/.local/state/positronic-m0-fixture` (0700): `POSITRONIC_HOME`,
+`POSITRONIC_PROJECTS` (repos sintéticos `alpha`/`beta`), XDG, `TMPDIR`,
+`OPENCODE_CONFIG` e banco exclusivos; provider determinístico local
+`bin/llm-stub.py` (OpenAI-compatível, 127.0.0.1:14742, modelo `fixture-mini`,
+credencial de teste); sem MCP Docker configurado e sem `mcp/executions`.
+Identidade e evidência agregadas em `records/identity.json` (sem credenciais).
+Limites: `/tmp` não garante o artefato após reboot — o build é reproduzível a
+partir do commit limpo; a fixture sobrevive em `~/.local/state`.
 
 ### M1 — Medir baseline e distinguir mecanismos
 
