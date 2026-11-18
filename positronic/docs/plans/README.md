@@ -8,7 +8,7 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 |---:|---|---|
 | 1 | [Issues 0037–0040 — estabilização funcional](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) | Candidata E6 em fixture, incluindo a base dos comandos de projeto. E5, E7 e a lacuna de histórico V2 identificada na revisão seguem no Plano 3. |
 | 2 | [Issue 0037 — diagnóstico de memória](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) | M0–M3 concluídas em fixture nativa sem alteração de código. Causa histórica indeterminada e verificação instalada pendente. |
-| 3 | [Refatoração do runtime nativo](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) | Reusa a base funcional e de memória dos Planos 1–2. Qualifica release, instalação, supervisão, MCP/ponte host, memória representativa e retorno antes do corte autorizado. |
+| 3 | [Refatoração do runtime nativo](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) | Etapas 1–2 concluídas. Baseline OCI confirmada, release nativa e instalação recuperável verificadas em fixture. Seguem supervisão, MCP/ponte host, memória representativa e retorno antes do corte autorizado. |
 | 4 | [F5 — release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md) | Distribuição geral, suporte, operação e plataformas além da qualificação local do plano 3. |
 | 5 | [F6 — catálogo e gestão MCP](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md) | Reavaliar e implementar catálogo e capacidades novas de gestão MCP; integração nativa pertence ao plano 3. |
 | 6 | [Skill Docker/MCP](./06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualizar e distribuir a orientação operacional depois que os fluxos nativos de Docker/MCP estiverem comprovados. |

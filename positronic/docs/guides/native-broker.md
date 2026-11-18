@@ -19,9 +19,57 @@ implantação efetiva antes de operar: não inicie outro servidor enquanto o
 existente estiver usando a mesma HOME. O histórico dessa migração está no
 [plano de migração](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
 
-Os comandos abaixo descrevem a instalação nativa histórica, não um procedimento
-de migração para a nova release. Sua aplicação depende de identificar a release,
-configuração, autoridade e compatibilidade atuais e de uma transição autorizada.
+A instalação qualificada em fixture está descrita a seguir. A seção Operação
+conserva as referências históricas do broker. Para a transição de OCI,
+siga o Plano 3 e a janela de corte autorizada.
+
+## Instalação qualificada na etapa 2
+
+Use um release produzido pelo build nativo em checkout limpo. Forneça
+`--release` e `--home` e prepare o HOME do Positronic com modo 0700, sob
+o UID que executará o serviço. O instalador verifica a unit parada, a
+autoridade do HOME e a porta de loopback antes de publicar o deployment.
+Em instalação nova, a porta padrão é 4096 e a base de projetos é o HOME
+da conta. `--port`, `--projects` e `--opencode-config` selecionam valores
+explícitos. O seed preenche o HOME vazio e preserva arquivos que já existem.
+
+O perfil padrão exige Docker e conserva o contexto e a identidade do
+Engine de uma instalação nativa anterior. Use `--profile standalone`
+para um HOME sem Docker MCP ou seus registros. `--start` solicita start
+com health da candidata e conserva a política de boot. `--enable` também
+habilita a unit. `--linger` habilita o boot sem login explicitamente.
+
+Para upgrade de um deployment legado, confirme primeiro o arquivo SQLite
+em uso. Passe `--upgrade --database /caminho/absoluto/do/banco.db` e
+selecione o arquivo de configuração existente. Instalações nativas que
+já registram `database` em `native.json` reutilizam o caminho registrado
+e recusam a seleção de outro banco. O instalador preserva a credencial e
+o opt-in de Journal já registrados. A opção `--journal-okf` serve para
+preservar esse opt-in quando ele veio de uma configuração anterior
+externa ao instalador. Para atualizar conteúdo de uma skill instalada,
+use preview/diff, hash esperado e backup pelo fluxo de skills.
+
+O instalador guarda a referência ativa em `~/.config/positronic/native.json`
+e mantém os pacotes anteriores em `~/.local/share/positronic/native/`.
+O diretório de backup informado contém `deployment.json`, a cópia SQLite
+quando há upgrade e os arquivos anteriores do deployment. Cada posição
+em `paths`, começando em zero, corresponde ao arquivo de mesmo número no
+backup. Uma posição sem arquivo indica que o destino ainda não existia.
+Drop-ins locais ficam preservados, com cópia no backup quando presentes.
+
+Em falha de reload ou de start solicitado, o instalador restaura o
+conjunto anterior. Se a recuperação também falhar ou o processo for
+interrompido sem concluir a transação, `.install-pending` aponta para o
+backup e bloqueia outra instalação. Durante a recuperação manual, pare
+a candidata e confirme que o HOME está sem autoridade. Compare launcher,
+CLI, unit, referências de configuração, banco, drop-ins, enable e linger
+com o backup. Restaure o banco somente após conferir que o backup
+corresponde ao deployment e que a candidata já soltou o SQLite, incluindo
+WAL e SHM. Rode `daemon-reload` e confirme a versão, o banco e a política
+esperados antes de retirar o marcador. A cópia da etapa 2 cobre o SQLite
+e os artefatos do instalador. O backup coordenado do HOME para o corte
+continua previsto na etapa 6.
+[Resultados da etapa 2](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#2-produzir-o-release-e-tornar-a-instalação-recuperável)
 
 ## Operação
 

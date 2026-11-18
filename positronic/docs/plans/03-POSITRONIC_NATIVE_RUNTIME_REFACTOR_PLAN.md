@@ -1,9 +1,8 @@
 # Plano de refatoração do runtime nativo do Positronic
 
-**Versão 0.3 · Baseline operacional consolidada; base funcional e de memória em fixture disponíveis.**
-Revisão contra o checkout `4c6d0551d3`. Faltam as mudanças de instalação e
-integração, a qualificação local do release e o corte operacional autorizado.
-A identidade da instalação corrente será confirmada antes de operar sobre ela.
+**Versão 0.4 · Baseline operacional consolidada e instalação recuperável qualificada em fixture.**
+As etapas 1 e 2 foram concluídas. A supervisão, a integração MCP e a
+qualificação do perfil de corte seguem nas etapas 3 a 6.
 [ADR 0057](../decisions/0057-native-agent-runtime.md) ·
 [Reavaliação de 17/11, contexto histórico](../reports/POSITRONIC_NATIVE_RUNTIME_REASSESSMENT_2026-11-17.md) ·
 [F5.0 — Release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md)
@@ -139,11 +138,8 @@ nenhum dado operacional foi copiado. A execução direta do binário M0 nesse
 perfil respondeu `healthy: true` e versão
 `0.1.0-native.173d68728c14.4c2af80a291d`, depois foi encerrada. Os caminhos
 em `/tmp` são temporários; as portas devem ser conferidas novamente no uso.
-A árvore de conta é apenas staging: não há usuário nem gerenciador systemd
-isolados. O instalador atual deriva caminhos da conta real e executa
-`systemctl --user daemon-reload`; não executá-lo nessa árvore como se ela
-isolasse a instalação. A etapa 2 deve permitir teste seguro em conta e unit
-isoladas. A fixture sintética é a referência de instalação limpa e de upgrade
+A árvore de conta da etapa 1 é apenas staging. O ensaio da etapa 2
+usa conta temporária e um supervisor separado para injetar falhas. A fixture sintética é a referência de instalação limpa e de upgrade
 sem Docker; o snapshot operacional serve à leitura/migração isolada. O backup
 coordenado do estado inteiro continua sendo uma ação do corte, como previsto
 na etapa 6, e não é pré-requisito para encerrar esta baseline.
@@ -159,8 +155,7 @@ com a mesma versão e os mesmos seis MCPs.
 
 Foi criada uma cópia online pelo protocolo SQLite, incluindo WAL confirmado,
 do banco operacional em
-`.positronic-plan3-fixture-2ynmrsox/opencode-positronic-oci.db`, sob a raiz
-deste checkout. A cópia terminou às 22:47:40 UTC, tem 3.021.598.720 bytes,
+`~/.local/state/positronic/plan3-baseline-20261118/opencode-positronic-oci.db`. A cópia terminou às 22:47:40 UTC, tem 3.021.598.720 bytes,
 SHA-256 `e360998daf642aa352f9d95e91f78d2e4ffa32d979929dd1619d62c6dcc4e79a`
 e passou `PRAGMA quick_check`. O diretório pertence ao UID 1000, modo 0700;
 o banco tem modo 0600 e está protegido por `.gitignore` local. **Contém dados
@@ -176,10 +171,8 @@ namespaces de usuário, PID e rede, HOME real e `/run` ocultos, raiz somente
 de leitura, fixture sintética gravável e snapshot montado somente para
 leitura. A prova verificou HOME e socket Docker operacionais ausentes,
 snapshot não gravável e conta de fixture gravável. O acesso a namespaces
-exigiu execução fora do sandbox da sessão. Isso prepara a contenção; não
-qualifica a instalação nem simula systemd. O instalador ainda precisa da
-adaptação da etapa 2 e de uma cópia gravável do snapshot para exercitar
-migrações. A procedência externa perdida está registrada com sua limitação; a
+exigiu execução fora do sandbox da sessão. A etapa 2 reutilizou essa contenção para abrir uma cópia gravável,
+com instalação limpa e transações exercitadas em outra fixture. A procedência externa perdida está registrada com sua limitação; a
 identidade observável da imagem, o banco efetivo e a configuração de retorno
 foram consolidados. A cópia coordenada e a prova de retorno pertencem às
 etapas 5 e 6, quando haverá candidata e janela de corte. A etapa 1 está
@@ -187,7 +180,7 @@ concluída nesse alcance.
 
 ### 2. Produzir o release e tornar a instalação recuperável
 
-- [ ] Usar `positronic-native-build.py` com o Bun fixado pelo script, lockfile
+- [x] Usar `positronic-native-build.py` com o Bun fixado pelo script, lockfile
   do monorepo e diretório de saída novo fora do checkout. Para qualificação,
   partir de fontes commitadas e limpas, com dependências instaladas pelo
   lockfile congelado antes do build. Registrar commit, digest de inputs,
@@ -195,7 +188,7 @@ concluída nesse alcance.
   arquivos empacotados. Validar o binário no Linux x64 alvo, incluindo
   requisitos de CPU/libc, bibliotecas nativas usadas pela TUI e pela busca,
   Git e ferramentas exigidas pelo perfil.
-- [ ] Preservar a identidade do banco no upgrade e no retorno. O canal atual
+- [x] Preservar a identidade do banco no upgrade e no retorno. O canal atual
   `positronic-oci` seleciona `opencode-positronic-oci.db` no XDG da fixture
   M0. Conferir o arquivo efetivo da instalação anterior e da candidata,
   incluindo overrides e paths de bind. Se o canal mudar, conservar a
@@ -203,7 +196,7 @@ concluída nesse alcance.
   abertura do snapshot, suas migrações e a leitura das sessões esperadas
   antes de abrir o estado operacional. Banco ausente ou inesperado em
   upgrade interrompe a ativação antes de iniciar um banco novo.
-- [ ] Evoluir `positronic-native-install.py` para validar pacote, paths,
+- [x] Evoluir `positronic-native-install.py` para validar pacote, paths,
   configuração, UID, permissões, autoridade, porta e requisitos do perfil
   antes de gravar estado do deployment. Preparar pacote, configuração,
   launcher, CLI e unit em staging. Identificar o pacote pelos artefatos
@@ -213,7 +206,7 @@ concluída nesse alcance.
   o reload ou o start solicitado falhar. Em retry, verificar pacote, estado e
   backup antes de reutilizar um destino. Preservar a política de boot e o
   estado anteriores, incluindo unit, drop-ins e enable/linger.
-- [ ] Semear identidade, templates, skills e configuração inicial de forma
+- [x] Semear identidade, templates, skills e configuração inicial de forma
   idempotente em HOME vazio, com criação protegida contra redirecionamento
   de paths e arquivos parciais. Em upgrade, preservar arquivos
   personalizados, Journal OKF já configurado, credenciais e referências
@@ -222,6 +215,55 @@ concluída nesse alcance.
   documentados e overrides explícitos. Atualizar skills instaladas pelo
   fluxo de preview/diff, hash esperado e backup quando aplicável.
   [Plano da skill Docker/MCP](./06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md)
+
+**Execução da etapa 2 — 2026-11-18**
+
+- A candidata Linux x86_64 `0.1.0-native.a8b97fba73df.60832d4b5796` saiu
+  de `a8b97fba73dfa32e7633aa10a149d88d5bc9ead8`, com árvore limpa,
+  Bun 1.4.2 e `bun install --frozen-lockfile`. O diretório temporário
+  `/tmp/positronic-stage2-a8b97fba7` contém `release/build.json` com 24
+  hashes de artefatos e `build-record.json` com todos os inputs. Digest dos
+  inputs `60832d4b579681a26ce41139444254a9b788165adfdccd35dc3f37ce990f70d5`.
+  SHA-256 do binário `e6bbbc5632572d284c9a42c7e7eadde4a48a72b326a73f4d19cd4d859ae1f39d`.
+  Identidade do pacote `9af9df9bbe73f5534a8ccbbc0e06241e850ba81701c8b9522d2806782cf98b40`.
+  SHA-256 do record `6722e747255001e541f54fe6939cb36265875a2f93201ecd1fe9f30bf58df6a3`.
+- O host Linux x64 com AVX2 e glibc 2.44 executou o seed, o servidor, a
+  CLI e a TUI em PTY. `readelf` identificou os maiores símbolos glibc
+  requeridos pelo executável (2.17), helper de seed (2.34), OpenTUI (2.17)
+  e FFF (2.30). O helper usa `libcrypto.so.3`. O ensaio abriu a TUI, fez
+  busca de conteúdo via ripgrep e busca de arquivo via FFF em projeto
+  Git, e verificou o mapeamento das bibliotecas OpenTUI e FFF nos
+  processos. O inventário registra Python 3.11+, Git, ripgrep e as
+  ferramentas do systemd. A análise estática da unit passou.
+- O wrapper fixa `OPENCODE_DB` no arquivo escolhido. Após inicializar o
+  banco limpo pelo leitor real, a instalação exige o mesmo caminho em
+  próximos starts. No upgrade legado, o operador informa explicitamente
+  o arquivo efetivo. O `positronic db path` da fixture retornou
+  `runtime/data/opencode/opencode-positronic-oci.db` sob o HOME selecionado.
+  O mesmo caminho relativo no HOME operacional foi confirmado na etapa 1.
+  Uma cópia gravável do snapshot passou pelo caminho de abertura e
+  migrações da candidata em Bubblewrap, com o original somente para
+  leitura, rede isolada e HOME e sockets operacionais ocultos. A candidata
+  leu os 153 IDs esperados, o `quick_check` passou e o executável extraído
+  da imagem OCI ativa `sha256:50e78aa50b3591f826ff67d2d35a7270cf95f495f0a64efb96d396dd8ba6d09f`
+  leu os mesmos IDs após a candidata. Essa prova cobre o banco, e o
+  ensaio de retorno operacional do deployment inteiro segue na etapa 6.
+- O ensaio sintético verificou seed seguro, configuração pelo leitor
+  real, recusa de symlink e de pacote adulterado, preservação de skill
+  personalizada, Journal OKF, credencial e drop-in. Um pacote com binário
+  idêntico e assets distintos recebeu outro ID. Falhas de reload e start
+  injetadas restauraram launcher, CLI, unit, configuração e banco. O
+  retry validou o pacote e criou novo backup. Banco esperado ausente
+  interrompeu o ensaio antes de criar outro. Passaram também os testes de
+  lock e attach. [Ensaio de instalação](../../tests/native-install-test.py) ·
+  [Uso e recuperação](../guides/native-broker.md#instalação-qualificada-na-etapa-2)
+- O supervisor da fixture chamou o processo real e o health, simulando
+  as operações systemd para injetar falhas. O systemd efetivo, boot,
+  drop-ins operacionais e integração Docker/MCP pertencem às etapas 3 e
+  4. Em um ensaio de diagnóstico houve aviso do OpenCode sobre a tentativa
+  de obter a versão local de `@opencode-ai/plugin`; a configuração e a
+  TUI seguiram operacionais. Fluxos com plugins externos ficaram fora
+  deste ensaio. O deployment operacional continuou em OCI.
 
 ### 3. Consolidar servidor, supervisão e launcher
 
