@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Install the explicit ADR 0046 native bridge, preserving the existing HOME."""
 import argparse
+from contextlib import closing
 import fcntl
 import json
 import os
@@ -45,8 +46,13 @@ def snapshot(source, target):
     if not stat.S_ISREG(source.stat().st_mode):
         raise ValueError("Cannot back up a special file")
     if source.suffix in [".db", ".sqlite", ".sqlite3"]:
-        with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=30) as original, sqlite3.connect(target) as backup:
+        with (
+            closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=30)) as original,
+            closing(sqlite3.connect(target)) as backup,
+        ):
             original.backup(backup)
+            # A backup is a self-contained file. Do not leave sidecars in staging.
+            backup.execute("PRAGMA journal_mode=DELETE")
             if backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise ValueError("SQLite backup integrity check failed")
         target.chmod(0o600)
@@ -170,7 +176,7 @@ def select_database(args, previous, home):
             sidecar = Path(str(database) + suffix)
             if os.path.lexists(sidecar):
                 file_path(sidecar)
-        with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
             if not db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='session'").fetchone():
                 raise ValueError("Expected existing Positronic session database")
         return database, True
@@ -475,7 +481,7 @@ def main():
                 raise ValueError(f"Unsafe deployment directory: {path}")
     root = account / ".local/share/positronic/native"
     root.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(root / ".install.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    descriptor = os.open(root / ".install.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     with os.fdopen(descriptor, "rb") as lock:
         if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
             raise ValueError("Installer lock must be a regular file")

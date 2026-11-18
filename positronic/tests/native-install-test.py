@@ -72,6 +72,13 @@ else:
 """
 
 
+def loaded_library(pid, name, symbol):
+    mappings = Path(f"/proc/{pid}/maps").read_text()
+    paths = {Path(line.split(maxsplit=5)[5]) for line in mappings.splitlines()
+             if len(line.split(maxsplit=5)) == 6 and "/.bun-" in line and line.endswith(".so")}
+    return name in mappings or any(symbol in path.read_bytes() for path in paths)
+
+
 def test(release, fixture):
     os.umask(0o077)
     account = fixture / "account"
@@ -116,8 +123,10 @@ def test(release, fixture):
     assert not list(victim.iterdir()) and not deployment.exists()
     skills.unlink()
 
-    subprocess.run(["git", "init", "-q", account], env=env, check=True)
-    (account / "proof.txt").write_text("native-search-fixture\n")
+    project = fixture / "project"
+    project.mkdir()
+    subprocess.run(["git", "init", "-q", project], env=env, check=True)
+    (project / "proof.txt").write_text("native-search-fixture\n")
     try:
         first = invoke(release, "--start", "--journal-okf")
         assert config.exists() and (home / "identity/SOUL.md").is_file()
@@ -127,11 +136,11 @@ def test(release, fixture):
         password = Path(settings["passwordFile"]).read_text().strip()
         # Native content search and OpenTUI, with no provider traffic.
         headers = {"Authorization": "Basic " + base64.b64encode(("opencode:" + password).encode()).decode(),
-                   "x-opencode-directory": str(account)}
+                   "x-opencode-directory": str(project)}
         request = urllib.request.Request(f"http://127.0.0.1:{port}/find?pattern=native-search-fixture", headers=headers)
         with urllib.request.urlopen(request, timeout=15) as response:
             assert any(item["path"]["text"] == "proof.txt" for item in json.load(response))
-        request = urllib.request.Request(f"http://127.0.0.1:{port}/find/file?query=proof.txt", headers=headers)
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/find/file?query=proof&type=file", headers=headers)
         deadline = time.monotonic() + 10
         while True:
             with urllib.request.urlopen(request, timeout=15) as response:
@@ -141,7 +150,7 @@ def test(release, fixture):
             assert time.monotonic() < deadline, paths
             time.sleep(.2)
         server_pid = (account / "pid").read_text()
-        assert "libfff_c.so" in Path(f"/proc/{server_pid}/maps").read_text()
+        assert loaded_library(server_pid, "libfff_c.so", b"fff_create_instance")
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
         tui = subprocess.Popen([launcher], stdin=slave, stdout=slave, stderr=slave, env=env, cwd=account)
@@ -153,7 +162,7 @@ def test(release, fixture):
                 if select.select([master], [], [], .25)[0]:
                     transcript.extend(os.read(master, 65536))
             assert b"Ask anything" in transcript, transcript[-1000:]
-            assert "libopentui.so" in Path(f"/proc/{tui.pid}/maps").read_text()
+            assert loaded_library(tui.pid, "libopentui.so", b"createOptimizedBuffer")
         finally:
             tui.terminate()
             tui.wait(timeout=10)
