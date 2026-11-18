@@ -64,7 +64,9 @@ def main():
     if not home.is_dir() or home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077:
         raise ValueError("HOME must already exist, private and owned by the service UID")
     binary = Path(config["binary"]).resolve(strict=True)
-    if hashlib.sha256(binary.read_bytes()).hexdigest() != config["sha256"]:
+    with binary.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if actual != config["sha256"]:
         raise ValueError("native runtime checksum mismatch")
     password = private_file(config["passwordFile"]).removesuffix("\n")
     if not password or any(char in password for char in "\r\n\0"):

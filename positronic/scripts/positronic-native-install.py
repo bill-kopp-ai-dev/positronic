@@ -8,6 +8,7 @@ import socket
 from pathlib import Path
 import pwd
 import secrets
+import signal
 import shlex
 import shutil
 import sqlite3
@@ -15,7 +16,7 @@ import stat
 import sys
 import tempfile
 
-from positronic_native_package import verify
+
 import subprocess
 
 
@@ -106,8 +107,17 @@ def run(*argv, env=None, cwd=None, input=None):
     result = subprocess.run(argv, env=env, cwd=cwd, input=input, capture_output=True, timeout=180)
     if result.returncode:
         # Commands may load configuration with secrets. Report only the operation.
-        raise ValueError(f"{Path(argv[0]).name} {argv[1] if len(argv) > 1 and str(argv[1]).startswith('-') else ''} failed ({result.returncode})")
+        operation = argv[2] if list(argv[:2]) == SYSTEMCTL else Path(argv[0]).name
+        raise ValueError(f"{operation} failed ({result.returncode})")
     return result.stdout.decode().strip()
+
+
+def sync_directory(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def atomic_file(path, content, mode):
@@ -119,6 +129,7 @@ def atomic_file(path, content, mode):
             os.fchmod(stream.fileno(), mode)
             os.fsync(stream.fileno())
             staged.replace(path)
+            sync_directory(path.parent)
         finally:
             staged.unlink(missing_ok=True)
 
@@ -130,12 +141,14 @@ def publish(source, target):
         staged.symlink_to(os.readlink(source))
         try:
             staged.replace(target)
+            sync_directory(target.parent)
         finally:
             staged.unlink(missing_ok=True)
     elif source.exists():
         atomic_file(target, source.read_bytes(), stat.S_IMODE(source.stat().st_mode))
     else:
         target.unlink(missing_ok=True)
+        sync_directory(target.parent)
 
 
 def select_database(args, previous, home):
@@ -145,12 +158,14 @@ def select_database(args, previous, home):
     database = Path(args.database or old or default).absolute()
     if old and database != Path(old):
         raise ValueError("Upgrade cannot switch the installed database")
-    if previous and not old and not args.database:
+    if (previous or args.upgrade) and not old and not args.database:
         raise ValueError("Confirm the previous native database with --database")
     if database.resolve() != database:
         raise ValueError("Database path must be canonical, without symlinks")
     if database.exists():
         file_path(database)
+        if database.stat().st_uid != os.getuid() or not os.access(database, os.R_OK | os.W_OK):
+            raise ValueError("Existing database must be owned and writable by the service UID")
         for suffix in ("-wal", "-shm", "-journal"):
             sidecar = Path(str(database) + suffix)
             if os.path.lexists(sidecar):
@@ -186,8 +201,7 @@ def render_unit(source, release, config, standalone):
         return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
     body = source.read_text()
-    for field in ("positronic-serve-native.py",):
-        body = body.replace(f"@RELEASE@/{field}", quote(release / field))
+    body = body.replace("@RELEASE@/positronic-serve-native.py", quote(release / "positronic-serve-native.py"))
     body = body.replace("@CONFIG@", quote(config))
     if standalone:
         body = "\n".join(line for line in body.splitlines()
@@ -196,13 +210,15 @@ def render_unit(source, release, config, standalone):
 
 
 def install(args, account, root):
+    from positronic_native_package import verify
+
     home = args.home.absolute()
     if (home.resolve(strict=True) != home or not home.is_dir() or
             home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077):
         raise ValueError("Existing HOME must be private, canonical and owned by the current UID")
     authority(home)
     if any((home / "runtime" / name).resolve() != home / "runtime" / name
-           for name in ("data", "config", "state", "cache", "tmp")):
+           for name in ("data/opencode", "config/opencode", "state", "cache", "tmp")):
         raise ValueError("XDG paths must not redirect through symlinks")
     active = run(*SYSTEMCTL, "show", UNIT, "-p", "ActiveState", "--value")
     if active not in ("inactive", "failed"):
@@ -284,7 +300,9 @@ def install(args, account, root):
         shutil.copytree(source, staged_release, symlinks=True)
         if verify(staged_release)[1] != package:
             raise ValueError("Release changed while being copied")
-        if run(staged_release / "opencode", "--version", cwd=stage) != record["version"]:
+        assets = staged_release / "share/templates/global-skills"
+        if run(staged_release / "opencode", "--version", cwd=stage,
+               env=dict(os.environ, POSITRONIC_SKILL_ASSETS_DIR=str(assets))) != record["version"]:
             raise ValueError("Binary differs from recorded version")
         validation = stage / "validation"
         validation.mkdir()
@@ -292,13 +310,21 @@ def install(args, account, root):
                if not key.startswith(("XDG_", "OPENCODE_", "POSITRONIC_"))}
         env.update(HOME=str(validation), POSITRONIC_HOME=str(validation), EXPERIMENTAL_POSITRONIC="true",
                    OPENCODE_CONFIG=str(config if config.exists() else staged_release / "opencode.jsonc"),
-                   OPENCODE_DISABLE_AUTOUPDATE="true", OPENCODE_DB=":memory:")
+                   OPENCODE_DISABLE_AUTOUPDATE="true", OPENCODE_DISABLE_MODELS_FETCH="true", OPENCODE_DB=":memory:",
+                   POSITRONIC_SKILL_ASSETS_DIR=str(assets))
         env.update({f"XDG_{kind.upper()}_HOME": str(validation / kind) for kind in ("data", "config", "cache", "state")})
-        run(staged_release / "opencode", "debug", "config", env=env, cwd=validation)
+        resolved = json.loads(run(staged_release / "opencode", "debug", "config", env=env, cwd=validation))
+        if standalone and any(isinstance(entry, dict) and entry.get("type") == "docker"
+                              for entry in resolved.get("mcp", {}).values()):
+            raise ValueError("Standalone configuration cannot reference Docker MCPs")
+        initial_db = validation / "initial.sqlite"
+        if not upgrading:
+            env["OPENCODE_DB"] = str(initial_db)
+            run(staged_release / "opencode", "db", "SELECT count(*) FROM session", env=env, cwd=validation)
 
         settings = dict(previous, home=str(home), projects=str(projects), binary=str(destination / "opencode"),
                         release=str(destination), sha256=record["sha256"], package=package,
-                        version=record["version"], database=str(database), requireDatabase=upgrading, passwordFile=str(password),
+                        version=record["version"], database=str(database), requireDatabase=True, passwordFile=str(password),
                         opencodeConfig=str(config), profile="standalone" if standalone else "docker",
                         docker=docker, dockerContext=context, engine=engine, port=port, cli=str(cli))
         settings["environment"] = dict(previous.get("environment", {}))
@@ -324,9 +350,10 @@ def install(args, account, root):
         authority(home)
         if upgrading:
             snapshot(database, backup / "database.sqlite")
-        (backup / "deployment.json").write_text(json.dumps(dict(
+        snapshot(unit.with_name(UNIT + ".d"), backup / "unit-drop-ins")
+        atomic_file(backup / "deployment.json", (json.dumps(dict(
             package=package, paths=[str(path) for path in files], database=str(database), upgrading=upgrading,
-            previousBoot=boot, previousLinger=linger, previousRelease=previous.get("release")), indent=2) + "\n")
+            previousBoot=boot, previousLinger=linger, previousRelease=previous.get("release")), indent=2) + "\n").encode(), 0o600)
 
         if destination.exists():
             if verify(destination)[1] != package:
@@ -336,13 +363,26 @@ def install(args, account, root):
                 if path.is_file():
                     path.chmod(0o555 if path.stat().st_mode & 0o111 else 0o444)
             staged_release.rename(destination)
+            sync_directory(root)
 
         if not upgrading:
             seed(destination, account, home, config)
         published = []
-        started = enabled = linger_changed = False
+        started = enabled = linger_changed = created_db = False
+        pending = root / ".install-pending"
+        atomic_file(pending, (str(backup) + "\n").encode(), 0o600)
         try:
             authority(home)
+            if not upgrading:
+                # Seed from the real schema only after preflight; link refuses any raced creation.
+                db_stage = database.with_name(".native-db-" + secrets.token_hex(8) + ".sqlite")
+                try:
+                    snapshot(initial_db, db_stage)
+                    os.link(db_stage, database)
+                    created_db = True
+                    sync_directory(database.parent)
+                finally:
+                    db_stage.unlink(missing_ok=True)
             # Publish configuration last. It is the release reference read by the bridge.
             for index, target in sorted(enumerate(files), key=lambda item: item[1] == config_path):
                 published.append((index, target))
@@ -364,6 +404,7 @@ def install(args, account, root):
                 if started:
                     run(*SYSTEMCTL, "stop", UNIT)
                     authority(home)
+                if started or created_db:
                     restore_database(database, backup / "database.sqlite")
                 if enabled:
                     run(*SYSTEMCTL, "disable", UNIT)
@@ -374,7 +415,11 @@ def install(args, account, root):
                 run(*SYSTEMCTL, "daemon-reload")
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 raise ValueError(f"Rollback interrupted ({error}); preserve backup at {backup}") from error
+            pending.unlink()
+            sync_directory(root)
             raise
+        pending.unlink()
+        sync_directory(root)
     print(json.dumps(dict(release=str(destination), package=package, sha256=record["sha256"],
                           backup=str(backup), unit=str(unit), database=str(database)), indent=2))
 
@@ -392,6 +437,7 @@ def restore_database(database, backup):
                 for suffix in ("-wal", "-shm", "-journal"):
                     Path(str(database) + suffix).unlink(missing_ok=True)
                 staged.replace(database)
+                sync_directory(database.parent)
             finally:
                 staged.unlink(missing_ok=True)
     else:
@@ -431,13 +477,27 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     descriptor = os.open(root / ".install.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     with os.fdopen(descriptor, "rb") as lock:
+        if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
+            raise ValueError("Installer lock must be a regular file")
         fcntl.flock(lock, fcntl.LOCK_EX)
+        pending = root / ".install-pending"
+        if os.path.lexists(pending):
+            backup = file_path(pending, private=True).read_text().strip()
+            raise ValueError(f"Previous install interrupted; reconcile deployment against {backup}")
+        signal.signal(signal.SIGTERM, interrupt)
         install(args, account, root)
+
+
+def interrupt(_signal, _frame):
+    raise KeyboardInterrupt
 
 
 if __name__ == "__main__":
     try:
         main()
+    except KeyboardInterrupt:
+        print("Positronic native install interrupted", file=sys.stderr)
+        sys.exit(130)
     except (OSError, ValueError, KeyError, sqlite3.Error, subprocess.SubprocessError) as error:
         print(f"Positronic native install: {error}", file=sys.stderr)
         sys.exit(1)

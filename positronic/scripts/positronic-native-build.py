@@ -70,14 +70,16 @@ def main():
                       or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != commit):
         raise SystemExit("Source changed during build")
     record = {"schema": 1, "channel": "positronic-oci", "architecture": "linux-x86_64",
-              "requirements": {"cpu": "avx2", "libc": "glibc", "seed": "libcrypto.so.3",
+              "requirements": {"cpu": "avx2", "libc": "glibc", "python": ">=3.11",
+                               "seed": "libcrypto.so.3", "tui": "libopentui.so", "search": "libfff_c.so",
                                "tools": ["python3", "systemctl", "loginctl", "git", "rg"]},
               "buildHostLibc": platform.libc_ver(), "lockfileSha256": digest(ROOT / "bun.lock"),
               "files": inventory(release), "commit": commit, "sourceTree": source, "dirty": dirty, "version": version, "bun": BUN_VERSION, "inputs": inputs,
               "sha256": digest(release / "opencode")}
     (output / "build-record.json").write_text(json.dumps(record, indent=2) + "\n")
     (release / "build.json").write_text(json.dumps({key: value for key, value in record.items() if key != "inputs"}, indent=2) + "\n")
-    subprocess.run([release / "opencode", "--version"], cwd=output, check=True)
+    subprocess.run([release / "opencode", "--version"], cwd=output, check=True,
+                   env=dict(environment, POSITRONIC_SKILL_ASSETS_DIR=str(release / "share/templates/global-skills")))
     print(json.dumps({key: value for key, value in record.items() if key != "inputs"}, indent=2))
 
 
