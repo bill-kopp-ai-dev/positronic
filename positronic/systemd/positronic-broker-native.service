@@ -1,5 +1,5 @@
 [Unit]
-Description=Positronic native broker (temporary ADR 0046 bridge)
+Description=Positronic native server
 # O preflight fixa a identidade do Engine local antes do listen. Sem esta
 # ordem, um boot sem login corre a ponte antes do dockerd responder e o
 # arranque falha como se fosse erro de configuração.
@@ -13,14 +13,16 @@ Type=simple
 WorkingDirectory=%h
 UMask=0077
 ExecStart=/usr/bin/python3 @RELEASE@/positronic-serve-native.py @CONFIG@ serve
-ExecStartPost=/usr/bin/python3 @RELEASE@/positronic-serve-native.py @CONFIG@ health
+ExecStartPost=/usr/bin/python3 @RELEASE@/positronic-serve-native.py @CONFIG@ wait-health
 ExecStopPost=/usr/bin/python3 @RELEASE@/positronic-serve-native.py @CONFIG@ cli mcp server recover-runs
 Restart=on-failure
 RestartSec=5
 RestartPreventExitStatus=78
 TimeoutStartSec=90
 TimeoutStopSec=60
-KillMode=control-group
+KillMode=mixed
+MemoryMax=5G
+MemorySwapMax=0
 
 [Install]
 WantedBy=default.target

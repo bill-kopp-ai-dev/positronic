@@ -62,17 +62,18 @@ def main():
     shutil.copy2(ROOT / "packages/opencode/dist/opencode-linux-x64/bin/opencode", release / "opencode")
     shutil.copytree(ROOT / "positronic/share", release / "share")
     shutil.copy2(ROOT / "positronic/opencode.example.jsonc", release / "opencode.jsonc")
-    shutil.copy2(ROOT / "positronic/scripts/positronic-serve-native.py", release / "positronic-serve-native.py")
+    for name in ("positronic-serve-native.py", "positronic_native_lock.py"):
+        shutil.copy2(ROOT / "positronic/scripts" / name, release / name)
     shutil.copy2(ROOT / "positronic/systemd/positronic-broker-native.service", release / "positronic-broker-native.service")
     subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-o",
                     release / "positronic-seed", ROOT / "positronic/runtime/seed.c", "-lcrypto"], check=True)
     if not dirty and (subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)
                       or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != commit):
         raise SystemExit("Source changed during build")
-    record = {"schema": 1, "channel": "positronic-oci", "architecture": "linux-x86_64",
+    record = {"schema": 1, "channel": "positronic-oci", "architecture": "linux-x86_64", "nativePlacement": "loopback-tls",
               "requirements": {"cpu": "avx2", "libc": "glibc", "python": ">=3.11",
                                "seed": "libcrypto.so.3", "tui": "libopentui.so", "search": "libfff_c.so",
-                               "tools": ["python3", "systemctl", "loginctl", "git", "rg"]},
+                               "tools": ["python3", "systemctl", "loginctl", "git", "rg", "openssl"]},
               "buildHostLibc": platform.libc_ver(), "lockfileSha256": digest(ROOT / "bun.lock"),
               "files": inventory(release), "commit": commit, "sourceTree": source, "dirty": dirty, "version": version, "bun": BUN_VERSION, "inputs": inputs,
               "sha256": digest(release / "opencode")}

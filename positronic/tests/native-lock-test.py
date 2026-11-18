@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Real /proc identity regression coverage for the native installer."""
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,9 +11,8 @@ import unittest
 
 sys.dont_write_bytecode = True
 
-spec = importlib.util.spec_from_file_location("installer", Path(__file__).parents[1] / "scripts/positronic-native-install.py")
-installer = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(installer)
+sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
+from positronic_native_lock import owner_is_dead
 
 
 class NativeLockTest(unittest.TestCase):
@@ -40,13 +38,13 @@ class NativeLockTest(unittest.TestCase):
         cases.append((dict(pid=child.pid, host=owner["host"]), True))
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "owner.json"
-            self.assertFalse(installer.owner_is_dead(path))
+            self.assertFalse(owner_is_dead(path))
             for value, expected in cases:
                 with self.subTest(value=value):
                     path.write_text(json.dumps(value))
-                    self.assertEqual(installer.owner_is_dead(path), expected)
+                    self.assertEqual(owner_is_dead(path), expected)
             path.write_text("{")
-            self.assertFalse(installer.owner_is_dead(path))
+            self.assertFalse(owner_is_dead(path))
 
 
 if __name__ == "__main__":

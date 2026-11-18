@@ -60,35 +60,6 @@ def snapshot(source, target):
     shutil.copy2(source, target)
 
 
-def owner_is_dead(path):
-    """ADR 0051: identical conservative evidence rules to runtime FileLock."""
-    try:
-        owner = json.loads(path.read_text())
-        if not isinstance(owner, dict) or owner.get("host") != socket.gethostname():
-            return False
-        pid = owner.get("pid")
-        if type(pid) is not int or pid <= 0:
-            return False
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return True
-        except PermissionError:
-            pass
-        boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
-        if not boot or not isinstance(owner.get("boot"), str) or not owner["boot"]:
-            return False
-        if not isinstance(owner.get("start"), str) or not owner["start"].isascii() or not owner["start"].isdigit():
-            return False
-        if owner["boot"] != boot:
-            return True
-        stat = Path(f"/proc/{pid}/stat").read_text()
-        start = stat[stat.rfind(")") + 2:].split()[19]
-        return start.isascii() and start.isdigit() and owner["start"] != start
-    except (OSError, ValueError, IndexError, OverflowError):
-        return False
-
-
 UNIT = "positronic-broker-native.service"
 DEFAULT_DB = "opencode-positronic-oci.db"
 SYSTEMCTL = ["systemctl", "--user"]
@@ -104,6 +75,8 @@ def file_path(path, private=False):
 
 
 def authority(home):
+    from positronic_native_lock import owner_is_dead
+
     lock = home / "runtime/serve.lock"
     if lock.is_symlink() or (lock.exists() and not owner_is_dead(lock / "owner.json")):
         raise ValueError("Stop the existing HOME authority before install; owner is live or unverifiable")
@@ -213,6 +186,28 @@ def render_unit(source, release, config, standalone):
         body = "\n".join(line for line in body.splitlines()
                          if not line.startswith(("Wants=docker.service", "After=docker.service", "ExecStopPost="))) + "\n"
     return body
+
+
+def placement_credentials(stage, config, previous):
+    names = ("placement-private", "placement-public", "tls-server", "tls-server-key")
+    paths = {name: config.with_name("native-" + name + ".pem") for name in names}
+    if previous:
+        if previous != {name: str(path) for name, path in paths.items()}:
+            raise ValueError("Invalid native placement credential paths")
+        for path in paths.values():
+            file_path(path, private=True)
+        return previous, {}
+    if any(os.path.lexists(path) for path in paths.values()):
+        raise ValueError("Native placement credentials already exist without a deployment reference")
+    key, public, cert, tls_key = (stage / name for name in names)
+    run("openssl", "genpkey", "-algorithm", "ED25519", "-out", key)
+    run("openssl", "pkey", "-in", key, "-pubout", "-out", public)
+    run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+        "-noenc", "-days", "3650", "-subj", "/CN=Positronic native loopback",
+        "-addext", "subjectAltName=IP:127.0.0.1", "-addext", "basicConstraints=critical,CA:FALSE",
+        "-keyout", tls_key, "-out", cert)
+    return ({name: str(path) for name, path in paths.items()},
+            {paths[name]: ((stage / name).read_text(), 0o600) for name in names})
 
 
 def install(args, account, root):
@@ -343,6 +338,12 @@ def install(args, account, root):
             unit: (render_unit(staged_release / UNIT, destination, config_path, standalone), 0o644),
             config_path: (json.dumps(settings, indent=2) + "\n", 0o600),
         }
+        if record.get("nativePlacement") == "loopback-tls":
+            settings["placement"], credentials = placement_credentials(stage, config_path, previous.get("placement"))
+            files.update(credentials)
+            files[config_path] = (json.dumps(settings, indent=2) + "\n", 0o600)
+        elif previous.get("placement"):
+            raise ValueError("Restore the preserved deployment to return to a release without native placement")
         if not password.exists():
             files[password] = (secrets.token_urlsafe(48) + "\n", 0o600)
         staged_files = stage / "files"

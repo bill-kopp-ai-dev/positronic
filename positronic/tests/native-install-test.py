@@ -11,6 +11,7 @@ import select
 import shutil
 import socket
 import sqlite3
+import ssl
 import struct
 import subprocess
 import sys
@@ -134,16 +135,19 @@ def test(release, fixture):
         assert subprocess.check_output([launcher, "db", "path"], env=env, text=True).strip() == str(database)
         settings = json.loads(deployment.read_text())
         password = Path(settings["passwordFile"]).read_text().strip()
+        cert = settings.get("placement", {}).get("tls-server")
+        tls = ssl.create_default_context(cafile=cert) if cert else None
+        url = f"{'https' if cert else 'http'}://127.0.0.1:{port}"
         # Native content search and OpenTUI, with no provider traffic.
         headers = {"Authorization": "Basic " + base64.b64encode(("opencode:" + password).encode()).decode(),
                    "x-opencode-directory": str(project)}
-        request = urllib.request.Request(f"http://127.0.0.1:{port}/find?pattern=native-search-fixture", headers=headers)
-        with urllib.request.urlopen(request, timeout=15) as response:
+        request = urllib.request.Request(f"{url}/find?pattern=native-search-fixture", headers=headers)
+        with urllib.request.urlopen(request, timeout=15, context=tls) as response:
             assert any(item["path"]["text"] == "proof.txt" for item in json.load(response))
-        request = urllib.request.Request(f"http://127.0.0.1:{port}/find/file?query=proof&type=file", headers=headers)
+        request = urllib.request.Request(f"{url}/find/file?query=proof&type=file", headers=headers)
         deadline = time.monotonic() + 10
         while True:
-            with urllib.request.urlopen(request, timeout=15) as response:
+            with urllib.request.urlopen(request, timeout=15, context=tls) as response:
                 paths = json.load(response)
                 if any(Path(path).name == "proof.txt" for path in paths):
                     break

@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""Temporary native bridge (ADR 0046). A pinned opencode serve owns the runtime."""
+"""Launch and check the pinned native opencode authority or attach a host TUI."""
 import argparse
 import base64
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import socket
+import ssl
 import stat
 import subprocess
 import sys
 import time
-import urllib.request
+import errno
+
+# Release directories are immutable and may not allow writing bytecode.
+sys.dont_write_bytecode = True
+from positronic_native_lock import owner_is_dead
 
 
 def private_file(path):
@@ -49,10 +55,78 @@ def attach_arguments(arguments, home):
     return result
 
 
+class PreflightError(Exception):
+    def __init__(self, diagnostic, status=78):
+        super().__init__(diagnostic)
+        self.status = status
+
+
+def listener_owner(home, binary, port):
+    lock = home / "runtime/serve.lock"
+    owner = json.loads(private_file(lock / "owner.json"))
+    pid = owner["pid"]
+    if (lock.is_symlink() or type(pid) is not int or pid <= 0 or
+            owner.get("host") != socket.gethostname() or
+            owner.get("boot") != Path("/proc/sys/kernel/random/boot_id").read_text().strip()):
+        raise PreflightError("unexpected HOME lock identity")
+    proc = Path(f"/proc/{pid}")
+    start = (proc / "stat").read_text().rsplit(")", 1)[1].split()[19]
+    if owner.get("start") != start or proc.stat().st_uid != os.getuid() or not (proc / "exe").samefile(binary):
+        raise PreflightError("HOME lock does not identify the selected runtime")
+    address = f"0100007F:{port:04X}"
+    inodes = {fields[9] for row in Path("/proc/net/tcp").read_text().splitlines()[1:]
+              if (fields := row.split())[1] == address and fields[3] == "0A"}
+    descriptors = set()
+    for fd in (proc / "fd").iterdir():
+        try:
+            descriptors.add(os.readlink(fd))
+        except FileNotFoundError:
+            continue
+    if len(inodes) != 1 or not any(f"socket:[{inode}]" in descriptors for inode in inodes):
+        raise PreflightError("loopback listener does not belong to the HOME authority")
+    return pid
+
+
+def readiness(home, binary, port, version, username, password, tls, pin, wait):
+    deadline = time.monotonic() + (30 if wait else 0)
+    authorization = "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode()
+    while True:
+        connection = (http.client.HTTPSConnection("127.0.0.1", port, timeout=2, context=tls) if tls else
+                      http.client.HTTPConnection("127.0.0.1", port, timeout=2))
+        try:
+            connection.connect()
+            if tls and hashlib.sha256(connection.sock.getpeercert(binary_form=True)).hexdigest() != pin:
+                raise PreflightError("server TLS certificate pin mismatch")
+            connection.request("GET", "/global/health", headers={"Authorization": authorization})
+            response = connection.getresponse()
+            if response.status in (401, 403):
+                raise PreflightError("server authentication rejected")
+            if response.status != 200:
+                raise PreflightError("server returned unexpected health status")
+            result = json.loads(response.read(16385))
+            if not isinstance(result, dict) or result.get("healthy") is not True or result.get("version") != version:
+                raise PreflightError("server health or version differs from the configured release")
+            pid = listener_owner(home, binary, port)
+            return {"healthy": True, "version": version, "pid": pid}
+        except ConnectionRefusedError:
+            diagnostic = "loopback connection refused"
+        except TimeoutError:
+            diagnostic = "loopback health timed out"
+        except ssl.SSLError:
+            raise PreflightError("server TLS verification failed") from None
+        except (http.client.HTTPException, ValueError, KeyError, IndexError, OSError):
+            raise PreflightError("invalid server health response or missing HOME authority") from None
+        finally:
+            connection.close()
+        if time.monotonic() >= deadline:
+            raise PreflightError(diagnostic)
+        time.sleep(.5)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
-    parser.add_argument("action", choices=["serve", "attach", "health", "cli"])
+    parser.add_argument("action", choices=["serve", "attach", "health", "wait-health", "cli"])
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     config = json.loads(private_file(args.config))
@@ -106,25 +180,43 @@ def main():
     arguments = attach_arguments(args.arguments, home) if args.action == "attach" else args.arguments
     os.umask(0o077)
     os.chdir(Path.home())
-    if args.action == "health":
-        request = urllib.request.Request(f"http://127.0.0.1:{port}/global/health", headers={
-            "Authorization": "Basic " + base64.b64encode(f"opencode:{password}".encode()).decode(),
-        })
-        deadline = time.monotonic() + 30
-        while True:
-            try:
-                with urllib.request.urlopen(request, timeout=2) as response:
-                    body = response.read(16385)
-                    result = json.loads(body) if len(body) <= 16384 else {}
-                    if response.status == 200 and result.get("healthy") is True and result.get("version") and config.get("version", result["version"]) == result["version"]:
-                        print(json.dumps({"healthy": True, "version": result["version"]}))
-                        return
-            except (OSError, ValueError):
-                pass
-            if time.monotonic() >= deadline:
-                raise ValueError("native server readiness failed")
-            time.sleep(0.5)
+    placement = config.get("placement")
+    tls = pin = None
+    for name in tuple(environment):
+        if name.startswith(("POSITRONIC_TLS_", "POSITRONIC_PLACEMENT_")):
+            del environment[name]
+    url = f"http://127.0.0.1:{port}"
+    if placement and args.action != "cli":
+        cert = placement["tls-server"]
+        pem = private_file(cert)
+        pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        tls.load_verify_locations(cadata=pem)
+        url = f"https://127.0.0.1:{port}"
+        if args.action == "serve":
+            key = placement["tls-server-key"]
+            private_file(key)
+            public = placement["placement-public"]
+            private_file(public)
+            tls.load_cert_chain(cert, key)
+            environment.update(POSITRONIC_TLS_CERT_FILE=cert, POSITRONIC_TLS_KEY_FILE=key,
+                               POSITRONIC_TLS_CA_FILE=cert, POSITRONIC_PLACEMENT_PUBLIC_KEY_FILE=public)
+        if args.action == "attach":
+            private = placement["placement-private"]
+            private_file(private)
+            environment.update(POSITRONIC_TLS_CA_FILE=cert, POSITRONIC_TLS_SERVER_CERT_FILE=cert,
+                               POSITRONIC_TLS_SERVER_NAME="127.0.0.1", POSITRONIC_TLS_SERVER_CERT_SHA256=pin,
+                               POSITRONIC_PLACEMENT_PRIVATE_KEY_FILE=private, NODE_EXTRA_CA_CERTS=cert)
+    if args.action in ("health", "wait-health") or (args.action == "attach" and placement):
+        result = readiness(home, binary, port, config["version"], environment.get("OPENCODE_SERVER_USERNAME", "opencode"),
+                           password, tls, pin, args.action == "wait-health")
+        if args.action != "attach":
+            print(json.dumps(result))
+            return
     if args.action == "serve":
+        lock = home / "runtime/serve.lock"
+        if lock.is_symlink() or (lock.exists() and not owner_is_dead(lock / "owner.json")):
+            raise PreflightError("HOME already owned or its lock identity cannot be verified")
         for key in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"]:
             Path(environment[key]).mkdir(parents=True, exist_ok=True, mode=0o700)
         deadline = time.monotonic() + 30
@@ -135,20 +227,27 @@ def main():
             try:
                 engine = subprocess.run([config["docker"], "--context", config["dockerContext"], "info", "--format", "{{.ID}}"],
                                         capture_output=True, text=True, timeout=5, env=environment)
-                ready = engine.returncode == 0 and engine.stdout.strip() == config["engine"]
+                ready = engine.returncode == 0
+                if ready and engine.stdout.strip() != config["engine"]:
+                    raise PreflightError("pinned Docker Engine identity mismatch")
             except subprocess.TimeoutExpired:
                 ready = False
             if ready:
                 break
             if time.monotonic() >= deadline:
-                raise ValueError("pinned Docker Engine not ready")
+                raise PreflightError("pinned Docker Engine unavailable", 75)
             time.sleep(1)
         with socket.socket() as probe:
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            probe.bind(("127.0.0.1", port))
+            try:
+                probe.bind(("127.0.0.1", port))
+            except OSError as error:
+                if error.errno != errno.EADDRINUSE:
+                    raise
+                raise PreflightError("configured loopback port already occupied") from None
         command = [str(binary), "serve", "--hostname", "127.0.0.1", "--port", str(port)]
     elif args.action == "attach":
-        command = [str(binary), "attach", f"http://127.0.0.1:{port}", *arguments]
+        command = [str(binary), "attach", url, *arguments]
     else:
         command = [str(binary), *args.arguments]
     os.execve(binary, command, environment)
@@ -157,6 +256,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+    except PreflightError as error:
+        print(f"positronic native: {error}", file=sys.stderr)
+        sys.exit(error.status)
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         print("positronic native: preflight failed; check private config, runtime hash, ownership, attach directory, Engine and port", file=sys.stderr)
         sys.exit(78)
