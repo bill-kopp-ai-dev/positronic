@@ -4,7 +4,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — P3 verificada em fixture isolada; qualificação da instalação pendente** |
+| Status | **Aberta — critérios funcionais demonstrados em fixture em 18/11/2026; qualificação da instalação/release nativa pendente (Plano 3)** |
 | Severidade | **Alta** — comandos de navegação podem falhar ou apresentar estado incompleto sem consultar o registry que deveria ser a fonte de verdade |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
@@ -120,28 +120,47 @@ restabelecida.
 
 ## Critérios de resolução
 
-- [ ] O runtime do agente anuncia e permite invocar as tools de Projects
+**Registro de qualificação em fixture — 18/11/2026** (checkout `a7c620bc52`, Bun 1.4.4, sem
+alterar runtime operacional). Parser TUI aprovado (`packages/tui/test/component/prompt/commands.test.ts`,
+4 testes: quoting, `<chave>`, delimitador não fechado com token único, rejeição de múltiplos
+argumentos, whitespace de `/projects-list`, `/project-close` sem alvo). Fluxos TUI aprovados
+(`project-selection-regression`, `session-project`, browse/detail/route/bindings — inclui
+`registry-unavailable` e `journal-failure-after-open`). Servidor aprovado
+(`packages/opencode/test/server/httpapi-project-slash.test.ts`, 6 testes com listener HTTP real).
+`@positronic/projects` 145 testes; `bun typecheck` limpo em TUI/opencode. Limite mantido: a
+fixture não monta o componente `Prompt` com digitação real; parser puro + dispatch coberto
+indiretamente. A qualificação da instalação/release nativa segue pendente (Plano 3 sem
+qualificação registrada; release instalada `7f787351` de 04/11 anterior ao delta).
+
+- [x] O runtime do agente anuncia e permite invocar as tools de Projects
       requeridas pelos fluxos; a diferença entre API publicada e tools
       invocáveis está explicada e coberta por verificação de integração.
-- [ ] `/project-open <name|key|absolute-path>` chama `info` e depois `open` sem
+      *(demonstrado em fixture — 18/11/2026)*
+- [x] `/project-open <name|key|absolute-path>` chama `info` e depois `open` sem
       resolver por uma chamada separada; erros do registry são apresentados
-      literalmente quando a resolução falha.
-- [ ] A autorização de `open` permanece limitada ao comando/ator de operador e
+      literalmente quando a resolução falha. *(demonstrado em fixture — 18/11/2026)*
+- [x] A autorização de `open` permanece limitada ao comando/ator de operador e
       é verificada no runtime, sem tornar a capability indisponível ao fluxo
-      delegado autorizado.
-- [ ] `/projects-list` chama `list` e renderiza os dados retornados; não usa a
-      lista do contexto global como substituto silencioso.
-- [ ] Sem tool/servidor disponível, ambos os comandos distinguem claramente
+      delegado autorizado. *(demonstrado em fixture: remoto → 400
+      `operator-required`; HTTP autenticado não lê/altera placement — 18/11/2026)*
+- [x] `/projects-list` chama `list` e renderiza os dados retornados; não usa a
+      lista do contexto global como substituto silencioso. *(demonstrado em fixture — 18/11/2026)*
+- [x] Sem tool/servidor disponível, ambos os comandos distinguem claramente
       indisponibilidade de tool, negação de permissão, erro do registry e
       projeto inexistente; a resposta não afirma ter consultado o registry.
-- [ ] `/projects-list *` (e qualquer outro argumento) retorna erro de uso e
+      *(demonstrado em fixture: `invalid-input`, `operator-required`, erro
+      literal do registry, `registry-unavailable` no Navigator — 18/11/2026)*
+- [x] `/projects-list *` (e qualquer outro argumento) retorna erro de uso e
       informa que o comando não aceita argumentos; a listagem não é executada.
-- [ ] A tabela mostra `name`, `display name`, `trust`, `opened` e `created`
+      *(demonstrado em fixture: `*`, `--all`, `name`, `\n*\n` → 400 — 18/11/2026)*
+- [x] A tabela mostra `name`, `display name`, `trust`, `opened` e `created`
       somente a partir de campos autoritativos, com representação explícita de
-      valores ausentes quando aplicável.
-- [ ] Testes de integração exercitam tool discovery, listagem, resolução por
+      valores ausentes quando aplicável. *(demonstrado em fixture: campos do
+      registry + ISO de `createdAt`; cápsulas ilegíveis como aviso separado — 18/11/2026)*
+- [x] Testes de integração exercitam tool discovery, listagem, resolução por
       path, abertura autorizada, falhas de transporte/autorização e argumentos
-      inválidos do slash command.
+      inválidos do slash command. *(demonstrado em fixture — 18/11/2026;
+      a qualificação na release nativa instalada permanece pendente do Plano 3)*
 
 ## Fora de escopo
 

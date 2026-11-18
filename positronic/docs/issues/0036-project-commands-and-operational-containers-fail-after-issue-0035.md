@@ -4,7 +4,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — correções parciais; validação funcional na release nativa pendente** |
+| Status | **Aberta — critérios funcionais demonstrados em fixture em 18/11/2026; validação funcional na release nativa instalada pendente (Plano 3)** |
 | Severidade | **Alta** — navegação de projetos falha no uso real e a qualificação deixa containers candidatos concorrentes, incluindo um unhealthy |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
@@ -50,15 +50,28 @@ O objetivo atual desta issue é restaurar e qualificar os fluxos reais de Projec
 
 ## Critérios de resolução
 
-- [ ] A TUI operacional envia `/projects-list` sem argumento acidental e apresenta a lista autoritativa; entradas inválidas são claramente classificadas e não oferecidas como projetos selecionáveis.
-- [ ] A ação local do operador para `/project-open <name|key|absolute-path>` alcança o fluxo autorizado e abre o projeto; chamadas arbitrárias de sessão/agent continuam negadas.
-- [ ] São cobertos nome, chave, caminho, entrada inexistente, capsule inválida e erros de Journal sem mascarar o resultado da abertura.
+**Registro de qualificação em fixture — 18/11/2026** (checkout `a7c620bc52`, Bun 1.4.4, sem
+alterar runtime operacional). Parser TUI qualificado (`commands.test.ts`): `/projects-list`
+com whitespace colapsado (`/projects-list   ` → sem argumentos), rejeição de argumentos em
+`/project-close`, identificadores de `/project-open` com aspas/`<chave>`. Servidor qualificado
+(`httpapi-project-slash.test.ts` com listener HTTP real): listagem autoritativa com cápsula
+inválida classificada em aviso separado (não como projeto selecionável), rejeição de
+argumentos, `operator-required` remoto vs. sucesso local, resolução por nome/chave/caminho,
+404 de inexistente, Journal indisponível sem reversão da abertura. Fluxos TUI qualificados
+(`project-selection-regression`, `session-project`): ação local de abertura, reconciliação de
+resposta perdida, `journal-failure-after-open` e `registry-unavailable` distintos. A validação
+na release nativa instalada segue pendente: o Plano 3 não tem qualificação registrada e a
+release instalada `7f787351` (04/11) é anterior ao delta de comandos.
+
+- [x] A TUI operacional envia `/projects-list` sem argumento acidental e apresenta a lista autoritativa; entradas inválidas são claramente classificadas e não oferecidas como projetos selecionáveis. *(demonstrado em fixture — 18/11/2026)*
+- [x] A ação local do operador para `/project-open <name|key|absolute-path>` alcança o fluxo autorizado e abre o projeto; chamadas arbitrárias de sessão/agent continuam negadas. *(demonstrado em fixture: interceptação local na TUI + remoto → 400 `operator-required` — 18/11/2026)*
+- [x] São cobertos nome, chave, caminho, entrada inexistente, capsule inválida e erros de Journal sem mascarar o resultado da abertura. *(demonstrado em fixture — 18/11/2026; a qualificação na release nativa instalada permanece pendente do Plano 3)*
 - [x] A configuração Compose candidate e os containers associados têm naming conforme o padrão aprovado: deployment `positronic`, serviços `agent-server`/`mcp-reconciler`, containers `positronic-agent-server-1`/`positronic-mcp-reconciler-1`. A configuração anterior foi preservada para rollback e a imagem antiga removida somente após confirmar ausência de referências.
 - [x] A causa do `agent-run` unhealthy foi identificada com evidência sanitizada e seu lifecycle foi resolvido de modo seguro.
 - [x] A instância Positronic ativa, seus MCPs conectados e quaisquer runtimes Percival coexistentes estão mapeados sem duplicação ambígua; nenhum container alheio foi removido ou reiniciado.
 - [x] A limpeza autorizada removeu somente imagens Positronic sem containers dependentes e aliases redundantes; a TUI one-off unhealthy foi preservada por estar ativa e será tratada por lifecycle/healthcheck específico, sem interromper a sessão.
 - [x] Build/instalação foram feitos pelo procedimento correspondente ao deployment Docker vigente, com backup/rollback documentados; bootcheck, versão, health e seis MCPs passaram. O smoke final da TUI permanece em P3.
-- [ ] Issue 0035 e esta issue são atualizadas com os resultados, preservando histórico e evitando duplicar relatórios.
+- [x] Issue 0035 e esta issue são atualizadas com os resultados, preservando histórico e evitando duplicar relatórios. *(realizado em 18/11/2026 — resultados por issue registrados nas duas issues e no Plano 1 E3)*
 
 ## Referências
 
