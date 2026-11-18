@@ -526,3 +526,8 @@ de sessão usam o placement da própria sessão sem abrir ou fechar o projeto no
 estado global. Na Home, o comando consulta o projeto sem escrita global. A autoridade
 assinada para o attach e os demais ajustes de interface permanecem pendentes no
 [plano de seleção por sessão](../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md).
+
+**Revisão de 2026-11-17:** a exceção deliberada é Enter no Navigator. No
+Chat, o placement confirmado precede a abertura global do mesmo projeto; na
+Home, a abertura global confirmada precede o destino local. Cursor, filtro,
+cancelar e os comandos slash do prompt continuam sem escrita global.

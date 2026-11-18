@@ -69,7 +69,13 @@ export function createPlacementClient(api: Pick<TuiPluginApi, "request">) {
       const current = await readSessionProject(api, sessionID)
       return transition({ sessionID, expectedRevision: current.revision, selection: { kind: "project", keyOrName } })
     },
-    close: (sessionID: string, expectedRevision: number) => transition({ sessionID, expectedRevision, selection: { kind: "global" } }),
+    close: async (sessionID: string, expectedRevision?: number) => {
+      const pendingOperation = pending.get(sessionID)
+      if (pendingOperation?.input.selection.kind === "global" && expectedRevision === undefined)
+        return transition(pendingOperation.input)
+      const current = pendingOperation?.input.expectedRevision ?? (expectedRevision ?? (await readSessionProject(api, sessionID)).revision)
+      return transition({ sessionID, expectedRevision: current, selection: { kind: "global" } })
+    },
     transition,
     receipt,
   }

@@ -4,7 +4,7 @@ import { TextAttributes } from "@opentui/core"
 import { batch, createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import { navigateToReturnRoute, Frame } from "../feature-plugins/positronic/projects/frame"
 import { useProjectsBindings } from "../feature-plugins/positronic/projects/bindings"
-import { filterProjects, ProjectsBrowse } from "../feature-plugins/positronic/projects/browse"
+import { filterProjects, orderProjects, ProjectsBrowse } from "../feature-plugins/positronic/projects/browse"
 import { ProjectsFilter } from "../feature-plugins/positronic/projects/filter"
 import { ConfirmClose, ConfirmDelete, ConfirmEdit } from "../feature-plugins/positronic/projects/confirm"
 import { ProjectDetail } from "../feature-plugins/positronic/projects/detail"
@@ -62,9 +62,15 @@ async function settle<T>(promise: Promise<T>): Promise<LoadResult<T>> {
   }
 }
 
+class RequestError extends Error {
+  constructor(readonly status: number, statusText: string) {
+    super(`${status} ${statusText}`)
+  }
+}
+
 async function requestNoContent(api: TuiPluginApi, path: string, init: RequestInit): Promise<void> {
   const response = await api.request(path, init)
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+  if (!response.ok) throw new RequestError(response.status, response.statusText)
 }
 
 async function readProjectFile(api: TuiPluginApi, projectKey: string, relpath: string): Promise<FileResponse> {
@@ -165,10 +171,22 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
   })
   const effectiveKey = () => {
     if (originSessionID) return placementState()?.selection === "project" ? placementState()?.projectKey : undefined
-    const destination = homeDestination?.destination()
+    const destination = homeDestination?.explicitDestination()
     return destination?.type === "directory" ? destination.projectKey : undefined
   }
   const effectiveItem = () => data()?.value?.items.find((item) => item.summary?.projectKey === effectiveKey())
+  const effectiveEmptyLabel = () => {
+    if (originSessionID) {
+      const state = placementState()
+      if (!state) return placementError() ? "UNAVAILABLE" : "LOADING"
+      if (state.selection === "global") return "GLOBAL · NO PROJECT"
+      return state.availability === "unavailable" ? "UNAVAILABLE" : "NOT IN REGISTRY"
+    }
+    const destination = homeDestination?.explicitDestination()
+    if (!destination) return "NOT SET"
+    if (destination.type === "new") return "NEW SESSION · NO PROJECT"
+    return destination.projectKey ? "PROJECT NOT IN REGISTRY" : "DIRECTORY · NOT IN REGISTRY"
+  }
   const [aligned, setAligned] = createSignal(false)
   const [mode, setMode] = createSignal<Mode>("browse")
   const [selectedIndex, setSelectedIndex] = createSignal(0)
@@ -206,7 +224,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
   // rows, but never enter the keyboard-selection model or any project action.
   const navigableItems = createMemo(() => {
     const items = (mode() === "filter" ? filteredItems() : (data()?.value?.items ?? [])).filter((item) => item.summary !== undefined)
-    return [...items.filter((item) => item.summary?.open), ...items.filter((item) => !item.summary?.open)]
+    return orderProjects(items, effectiveKey())
   })
   createEffect(() => {
     if (aligned() || !data()?.value || (originSessionID && !placementState() && !placementError())) return
@@ -305,10 +323,84 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     if (index >= 0) setSelectedIndex(index)
   }
 
-  const pendingOperatorOpen: { key?: string } = {}
+  const pendingOpen: { key?: string; name?: string; placement: boolean; operator: boolean; operatorUncertain: boolean } = {
+    placement: false,
+    operator: false,
+    operatorUncertain: false,
+  }
+  function confirmOperatorSelection(item: ProjectListItem) {
+    pendingOpen.operator = true
+    pendingOpen.operatorUncertain = false
+    if (!originSessionID) homeDestination?.setDestination({
+      type: "directory", directory: item.projectRoot, subdirectory: false,
+      projectKey: item.summary?.projectKey, displayName: item.summary?.displayName,
+    })
+  }
+  async function isOperatorSelectionConfirmed(projectKey: string) {
+    try {
+      const opened = await request<{ projects?: Array<{ projectKey?: string }> }>(props.api, "/experimental/positronic/projects/opened")
+      return Array.isArray(opened.projects) && opened.projects.some((project) => project.projectKey === projectKey)
+    } catch (error) {
+      throw new Error(`operator selection result remains uncertain: ${stringify(error)}`)
+    }
+  }
+  async function ensureOperatorOpen(item: ProjectListItem, projectKey: string) {
+    if (pendingOpen.operator) return
+    if (pendingOpen.operatorUncertain) {
+      if (await isOperatorSelectionConfirmed(projectKey)) {
+        confirmOperatorSelection(item)
+        return
+      }
+      // The registry proves this request was not applied, so retrying the
+      // same selection cannot create a second transition.
+      pendingOpen.operatorUncertain = false
+    }
+    try {
+      await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(projectKey)}/open`, { method: "POST" })
+    } catch (error) {
+      if (!(error instanceof RequestError) || error.status >= 500) pendingOpen.operatorUncertain = true
+      throw error
+    }
+    confirmOperatorSelection(item)
+  }
+  async function refreshRegistry() {
+    const refreshed = await refetch()
+    if (!lifecycle.active || !refreshed?.value || !pendingOpen.key || !pendingOpen.name || !pendingOpen.operator) return refreshed
+    const name = pendingOpen.name
+    pendingOpen.key = undefined
+    pendingOpen.name = undefined
+    pendingOpen.placement = false
+    pendingOpen.operator = false
+    pendingOpen.operatorUncertain = false
+    batch(() => {
+      setSelected(name)
+      setPending(false)
+      setActionError(undefined)
+      setMode("browse")
+    })
+    return refreshed
+  }
+  let activeOpen: Promise<void> | undefined
   async function openProject(item: ProjectListItem | undefined) {
-    if (!item) return
+    if (!item || activeOpen) return
+    const operation = openProjectOperation(item)
+    activeOpen = operation
+    try {
+      await operation
+    } finally {
+      if (activeOpen === operation) activeOpen = undefined
+    }
+  }
+  async function openProjectOperation(item: ProjectListItem) {
     const key = item.summary?.name ?? item.projectRoot
+    const projectKey = item.summary?.projectKey ?? item.projectRoot
+    if (pendingOpen.key !== projectKey) {
+      pendingOpen.key = projectKey
+      pendingOpen.name = key
+      pendingOpen.placement = false
+      pendingOpen.operator = false
+      pendingOpen.operatorUncertain = false
+    }
     batch(() => {
       setPending(true)
       setActionError(undefined)
@@ -316,39 +408,40 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     })
     const currentSessionID = originSessionID
     try {
-      if (currentSessionID && pendingOperatorOpen.key !== item.summary?.projectKey) {
-        const result = await placement.select(currentSessionID, item.summary?.projectKey ?? item.projectRoot)
-        lifecycle.revision++
+      if (currentSessionID && !pendingOpen.placement) {
+        const result = await placement.select(currentSessionID, projectKey)
         if (!lifecycle.active) return
+        pendingOpen.placement = true
+        lifecycle.revision++
         setPlacementState(result.state)
         setPlacementError(undefined)
+        setSelected(key)
         props.onProjectChange?.()
-        pendingOperatorOpen.key = item.summary?.projectKey
       }
     } catch (error) {
+      if (!lifecycle.active) return
       setPending(false)
-      setActionError(`unable to select session project: ${stringify(error)}`)
+      setActionError(`Unable to confirm session selection; persisted operator selection unchanged: ${stringify(error)}. Press Enter to retry.`)
       return
     }
     try {
-      await requestNoContent(props.api, `/experimental/positronic/projects/${encodeURIComponent(item.summary?.projectKey ?? key)}/open`, { method: "POST" })
-      if (!currentSessionID) homeDestination?.setDestination({
-        type: "directory", directory: item.projectRoot, subdirectory: false,
-        projectKey: item.summary?.projectKey, displayName: item.summary?.displayName,
-      })
-      const refreshed = await refetch()
+      await ensureOperatorOpen(item, projectKey)
+      if (!lifecycle.active) return
+      const refreshed = await refreshRegistry()
       if (!lifecycle.active) return
       if (!refreshed?.value) throw new Error(refreshed?.error ?? "registry refresh failed")
-      pendingOperatorOpen.key = undefined
-      batch(() => {
-        setSelected(key)
-        setPending(false)
-        setMode("browse")
-      })
     } catch (error) {
       if (!lifecycle.active) return
       setPending(false)
-      setActionError(`${currentSessionID ? "Session selected; " : ""}unable to confirm operator project: ${stringify(error)}. Press Enter to retry.`)
+      if (pendingOpen.operator) {
+        setActionError(`${currentSessionID ? "Session and persisted operator selections confirmed" : "Persisted operator selection and Home destination confirmed"}; registry refresh failed: ${stringify(error)}. Press r to refresh without repeating them.`)
+        return
+      }
+      if (pendingOpen.operatorUncertain) {
+        setActionError(`${currentSessionID && pendingOpen.placement ? "Session selection confirmed; " : ""}persisted operator selection result uncertain: ${stringify(error)}. Press Enter to reconcile the request before retrying; Home destination remains unchanged until selection is confirmed.`)
+        return
+      }
+      setActionError(`${currentSessionID && pendingOpen.placement ? "Session selection confirmed; " : ""}unable to confirm persisted operator selection: ${stringify(error)}.${currentSessionID ? "" : " Home destination unchanged."} Press Enter to retry.`)
     }
   }
 
@@ -836,7 +929,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
     refresh: () => {
       refreshPlacement()
       if (viewMode() === "error") {
-        void refetch()
+        void refreshRegistry()
         return
       }
       if (mode() === "tabs") {
@@ -853,7 +946,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
         setHint(undefined)
         return
       }
-      void refetch()
+      void refreshRegistry()
       setHint(undefined)
     },
     closeRoute: () => navigateToReturnRoute(props.api),
@@ -1093,7 +1186,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
               <ProjectsMessage message={pending() ? "Working..." : "Loading projects..."} />
             </Match>
             <Match when={viewMode() === "error"}>
-              <ErrorView api={props.api} error={projectRegistryError(data()?.error)} label="projects" retry={() => void refetch()} />
+              <ErrorView api={props.api} error={projectRegistryError(data()?.error)} label="projects" retry={() => void refreshRegistry()} />
             </Match>
             <Match when={mode() === "filter"}>
               <ProjectsFilter
@@ -1104,6 +1197,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
                 selectedProjectRoot={selected()?.projectRoot}
                 effectiveProjectKey={effectiveKey()}
                 effectiveLabel={originSessionID ? "session" : "destination"}
+                effectiveEmptyLabel={effectiveEmptyLabel()}
                 onFilterChange={(value) => {
                   setFilterText(value)
                   setSelectedIndex(0)
@@ -1122,11 +1216,12 @@ export function ProjectsLayout(props: { api: TuiPluginApi; placement?: Placement
                 selectedProjectRoot={selected()?.projectRoot}
                 effectiveProjectKey={effectiveKey()}
                 effectiveLabel={originSessionID ? "session" : "destination"}
+                effectiveEmptyLabel={effectiveEmptyLabel()}
                 focused={pane() === "list"}
                 focusable={mode() !== "confirm-close" && mode() !== "confirm-delete" && mode() !== "confirm-edit"}
                 pending={data.loading}
                 error={projectRegistryError(data()?.error)}
-                onRetry={() => void refetch()}
+                onRetry={() => void refreshRegistry()}
                 onActivate={(item) => void openProject(item)}
                 onClose={startClose}
                 onCreateHint={showCreateHint}

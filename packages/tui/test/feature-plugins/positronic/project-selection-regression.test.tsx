@@ -12,7 +12,7 @@ import { PlacementSignature } from "../../../../opencode/src/server/placement-si
 import { OpencodeKeymapProvider } from "../../../src/keymap"
 import { TuiPathsProvider } from "../../../src/context/runtime"
 import { SyncContext, useSync } from "../../../src/context/sync"
-import { HomeSessionDestinationProvider } from "../../../src/routes/home/session-destination"
+import { HomeSessionDestinationProvider, useHomeSessionDestination } from "../../../src/routes/home/session-destination"
 import { projectIndicatorSlots } from "../../../src/feature-plugins/positronic/project-indicator"
 import { createProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator/store"
 import { ProjectsLayout } from "../../../src/routes/projects-navigator"
@@ -217,7 +217,7 @@ test("Home to Chat uses the internal session capability and both slots show Weat
   const app = await testRender(() => <Harness />, { width: 120, height: 35 })
   cleanup.push(() => { lifecycle.abort(); disposers.forEach((fn) => void fn()); app.renderer.destroy() })
   await settle(app)
-  expect(app.captureCharFrame()).toContain("no project")
+  expect(app.captureCharFrame()).toContain("no explicit Home destination")
   // The host has a working privileged capability; ordinary plugin requests are refused.
   expect((await placement.read(fixture.sessionA)).projectKey).toBe(fixture.weather.projectKey)
   setRoute({ name: "session", params: { sessionID: fixture.sessionA } })
@@ -232,6 +232,8 @@ test("Home to Chat uses the internal session capability and both slots show Weat
   setRoute({ name: "projects", params: { sessionID: fixture.sessionA, returnRoute: { name: "session", params: { sessionID: fixture.sessionA } } } })
   await settle(app)
   expect(app.captureCharFrame()).toContain("[session]")
+  app.mockInput.pressArrow("down")
+  await settle(app)
   app.mockInput.pressArrow("down")
   await settle(app)
   app.mockInput.pressEnter()
@@ -287,6 +289,8 @@ test("Navigator keeps inspection separate from session selection and closes the 
   expect(app.captureCharFrame().split("\n").map((line) => line.slice(42)).join("\n")).toContain(fixture.weather.displayName)
   app.mockInput.pressArrow("down")
   await settle(app)
+  app.mockInput.pressArrow("down")
+  await settle(app)
   expect(state.current.projectKey).toBe(fixture.weather.projectKey)
   app.mockInput.pressKey("c")
   await settle(app)
@@ -318,7 +322,11 @@ test("Navigator keeps inspection separate from session selection and closes the 
 test("Navigator on Home opens the operator project and selects the destination", async () => {
   const requests: string[] = []
   const navigations: string[] = []
-  const operator = { key: "" }
+  const sessionSnapshots = {
+    [fixture.sessionA]: { selection: "project", projectKey: fixture.weather.projectKey, revision: 7, directory: fixture.weather.projectRoot },
+    [fixture.sessionB]: { selection: "project", projectKey: fixture.research.projectKey, revision: 4, directory: fixture.research.projectRoot },
+  }
+  const operator = { key: fixture.operator.projectKey }
   function Harness() {
     const renderer = useRenderer()
     const keymap = createDefaultOpenTuiKeymap(renderer)
@@ -327,7 +335,7 @@ test("Navigator on Home opens the operator project and selects the destination",
       request: async (path: string, init?: RequestInit) => {
         requests.push(`${init?.method ?? "GET"} ${path}`)
         if (path.endsWith("/open") && init?.method === "POST") { operator.key = decodeURIComponent(path.split("/").at(-2)!); return new Response(null, { status: 204 }) }
-        if (path.endsWith("/projects")) return Response.json({ items: [fixture.weather, fixture.research].map((summary) => ({ summary: { ...summary, open: summary.projectKey === operator.key }, projectRoot: summary.projectRoot })) })
+        if (path.endsWith("/projects")) return Response.json({ items: [fixture.operator, fixture.weather, fixture.research].map((summary) => ({ summary: { ...summary, open: summary.projectKey === operator.key }, projectRoot: summary.projectRoot })) })
         if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false })
         if (path.includes("/journal/")) return Response.json({ entries: [] })
         return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
@@ -342,18 +350,33 @@ test("Navigator on Home opens the operator project and selects the destination",
   const app = await testRender(() => <Harness />, { width: 140, height: 45 })
   cleanup.push(() => app.renderer.destroy())
   await settle(app)
+  const initialFrame = app.captureCharFrame().replaceAll(/\s+/g, " ")
+  expect(initialFrame).toContain("HOME DESTINATION · NOT SET")
+  expect(initialFrame).toContain("OPERATOR SELECTION · PERSISTED")
+  expect(app.captureCharFrame()).toContain(fixture.operator.displayName)
+  expect(app.captureCharFrame()).not.toContain("[destination]")
+  expect(requests.filter((request) => request.startsWith("POST "))).toEqual([])
+  expect(sessionSnapshots[fixture.sessionA]).toMatchObject({ projectKey: fixture.weather.projectKey, revision: 7 })
+  expect(sessionSnapshots[fixture.sessionB]).toMatchObject({ projectKey: fixture.research.projectKey, revision: 4 })
+  app.mockInput.pressArrow("down")
+  await settle(app)
   app.mockInput.pressEnter()
   await settle(app)
   expect(app.captureCharFrame()).toContain("[destination]")
   expect(operator.key).toBe(fixture.weather.projectKey)
-  expect(app.captureCharFrame()).toContain("OPERATOR OPEN")
+  expect(app.captureCharFrame()).toContain("operator selected")
   app.mockInput.pressArrow("down")
   app.mockInput.pressKey("c")
   await settle(app)
   expect(app.captureCharFrame()).toContain(fixture.weather.displayName)
   app.mockInput.pressKey("y")
   await settle(app)
-  expect(app.captureCharFrame()).not.toContain("[destination]")
+  const reopenedFrame = app.captureCharFrame().replaceAll(/\s+/g, " ")
+  expect(reopenedFrame).not.toContain("[destination]")
+  expect(reopenedFrame).toContain("HOME DESTINATION · NOT SET")
+  expect(reopenedFrame).toContain("operator selected")
+  expect(sessionSnapshots[fixture.sessionA]).toMatchObject({ projectKey: fixture.weather.projectKey, revision: 7 })
+  expect(sessionSnapshots[fixture.sessionB]).toMatchObject({ projectKey: fixture.research.projectKey, revision: 4 })
   app.mockInput.pressEnter()
   await settle(app)
   expect(app.captureCharFrame()).toContain("[destination]")
@@ -362,4 +385,172 @@ test("Navigator on Home opens the operator project and selects the destination",
   expect(navigations).toEqual(["home"])
   expect(requests.some((request) => request.startsWith("POST ") && request.endsWith("/open"))).toBe(true)
   expect(requests.every((request) => !request.includes("/sessions/"))).toBe(true)
+})
+
+test("Navigator reconciles a lost operator response without repeating the confirmed session selection", async () => {
+  const calls = { placementPosts: 0, operatorPosts: 0, openedReads: 0 }
+  const current = { selection: "project" as const, projectKey: fixture.weather.projectKey, revision: 1, projectID: "project", directory: fixture.weather.projectRoot, availability: "available" as const }
+  const operator = { key: fixture.operator.projectKey }
+  const placement = createPlacementClient({ request: async (path, init) => {
+    if (path.includes("/requests/")) return new Response(null, { status: 404 })
+    if (init?.method === "POST") {
+      calls.placementPosts++
+      const input = JSON.parse(String(init.body)) as { expectedRevision: number; selection: { kind: string; keyOrName?: string } }
+      current.projectKey = input.selection.keyOrName ?? current.projectKey
+      current.directory = [fixture.operator, fixture.weather, fixture.research].find((summary) => summary.projectKey === current.projectKey)!.projectRoot
+      current.revision = input.expectedRevision + 1
+      return Response.json({ receipt: { requestID: "placement", revision: current.revision }, state: current, journal: { status: "not-configured" } })
+    }
+    return Response.json(current)
+  } })
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    const local = { ...api, renderer,
+      route: { current: { name: "projects", params: { sessionID: fixture.sessionA } }, navigate() {} },
+      request: async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/open") && init?.method === "POST") {
+          calls.operatorPosts++
+          operator.key = decodeURIComponent(path.split("/").at(-2)!)
+          // The server commits before losing the response. The client must
+          // reconcile through /opened instead of blindly repeating the POST.
+          return new Response(null, { status: 503, statusText: "lost after commit" })
+        }
+        if (path.endsWith("/opened")) {
+          calls.openedReads++
+          const selected = [fixture.operator, fixture.weather, fixture.research].find((summary) => summary.projectKey === operator.key)!
+          return Response.json({ projects: [{ ...selected, open: true }] })
+        }
+        if (path.endsWith("/projects")) {
+          return Response.json({ items: [fixture.operator, fixture.weather, fixture.research].map((summary) => ({ summary: { ...summary, open: summary.projectKey === operator.key }, projectRoot: summary.projectRoot })) })
+        }
+        if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false })
+        if (path.includes("/journal/")) return Response.json({ entries: [] })
+        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
+      },
+    } as unknown as TuiPluginApi
+    return <OpencodeKeymapProvider keymap={keymap}><ProjectsLayout api={local} placement={placement} /></OpencodeKeymapProvider>
+  }
+  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
+  cleanup.push(() => app.renderer.destroy())
+  await settle(app)
+  app.mockInput.pressArrow("down")
+  await settle(app)
+  app.mockInput.pressArrow("down")
+  await settle(app)
+  app.mockInput.pressEnter()
+  await settle(app)
+  expect(current.projectKey).toBe(fixture.research.projectKey)
+  expect(calls.placementPosts).toBe(1)
+  expect(calls.operatorPosts).toBe(1)
+  expect(calls.openedReads).toBe(0)
+  const uncertainFrame = app.captureCharFrame().replaceAll(/\s+/g, " ")
+  expect(uncertainFrame).toContain("[session]")
+  expect(uncertainFrame).toContain("persisted operator selection")
+  expect(uncertainFrame).toContain("result uncertain")
+  app.mockInput.pressEnter()
+  await settle(app)
+  expect(calls.placementPosts).toBe(1)
+  expect(calls.operatorPosts).toBe(1)
+  expect(calls.openedReads).toBeGreaterThanOrEqual(1)
+  expect(app.captureCharFrame()).toContain("[session]")
+  expect(app.captureCharFrame()).toContain(fixture.research.displayName)
+  expect(app.captureCharFrame()).toContain("operator selected")
+  expect(app.captureCharFrame()).not.toContain("result uncertain")
+})
+
+test("Navigator retry after confirmed Home open refreshes the registry without repeating the open", async () => {
+  const calls = { registryReads: 0, operatorPosts: 0 }
+  const operator = { key: fixture.operator.projectKey }
+  let home: ReturnType<typeof useHomeSessionDestination>
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    const local = { ...api, renderer,
+      route: { current: { name: "projects", params: { returnRoute: { name: "home" } } }, navigate() {} },
+      request: async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/open") && init?.method === "POST") {
+          calls.operatorPosts++
+          operator.key = decodeURIComponent(path.split("/").at(-2)!)
+          return new Response(null, { status: 204 })
+        }
+        if (path.endsWith("/projects")) {
+          calls.registryReads++
+          if (calls.registryReads === 2) return new Response(null, { status: 503, statusText: "refresh unavailable" })
+          return Response.json({ items: [fixture.operator, fixture.weather, fixture.research].map((summary) => ({ summary: { ...summary, open: summary.projectKey === operator.key }, projectRoot: summary.projectRoot })) })
+        }
+        if (path.includes("/tree?")) return Response.json({ nodes: [], truncated: false })
+        if (path.includes("/journal/")) return Response.json({ entries: [] })
+        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
+      },
+    } as unknown as TuiPluginApi
+    function Capture() {
+      home = useHomeSessionDestination()
+      return <ProjectsLayout api={local} />
+    }
+    return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
+      <SyncContext.Provider value={{ path: { directory: "/work" } } as ReturnType<typeof useSync>}>
+        <HomeSessionDestinationProvider><OpencodeKeymapProvider keymap={keymap}><Capture /></OpencodeKeymapProvider></HomeSessionDestinationProvider>
+      </SyncContext.Provider>
+    </TuiPathsProvider>
+  }
+  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
+  cleanup.push(() => app.renderer.destroy())
+  await settle(app)
+  app.mockInput.pressArrow("down")
+  await settle(app)
+  app.mockInput.pressEnter()
+  await settle(app)
+  expect(calls.operatorPosts).toBe(1)
+  expect(calls.registryReads).toBe(2)
+  expect(home!.explicitDestination()).toMatchObject({ type: "directory", projectKey: fixture.weather.projectKey })
+  expect(app.captureCharFrame().replaceAll(/\s+/g, " ")).toContain("Persisted operator selection and Home destination confirmed; registry refresh failed")
+  app.mockInput.pressKey("r")
+  await settle(app)
+  expect(calls.operatorPosts).toBe(1)
+  expect(calls.registryReads).toBe(3)
+  expect(home!.explicitDestination()).toMatchObject({ type: "directory", projectKey: fixture.weather.projectKey })
+  expect(app.captureCharFrame()).toContain("[destination]")
+  expect(app.captureCharFrame()).toContain("operator selected")
+  expect(app.captureCharFrame()).not.toContain("registry refresh failed")
+})
+
+test("Home creation intent preserves destination while clear preserves uncertain identity", async () => {
+  let home: ReturnType<typeof useHomeSessionDestination>
+  function Harness() {
+    function Capture() {
+      home = useHomeSessionDestination()
+      return <box />
+    }
+    return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
+      <SyncContext.Provider value={{ path: { directory: "/work" } } as ReturnType<typeof useSync>}>
+        <HomeSessionDestinationProvider><Capture /></HomeSessionDestinationProvider>
+      </SyncContext.Provider>
+    </TuiPathsProvider>
+  }
+  const app = await testRender(() => <Harness />, { width: 80, height: 24 })
+  cleanup.push(() => app.renderer.destroy())
+  await settle(app)
+  home!.setDestination({ type: "directory", directory: fixture.weather.projectRoot, subdirectory: false, projectKey: fixture.weather.projectKey, displayName: fixture.weather.displayName })
+  home!.mark("uncertain")
+  const beforeBegin = home!.capture()
+  home!.begin()
+  await settle(app)
+  expect(home!.destination()).toMatchObject({ type: "directory", projectKey: fixture.weather.projectKey })
+  expect(home!.state()).toBe("ready")
+  const afterBegin = home!.capture()
+  expect(afterBegin.token).not.toBe(beforeBegin.token)
+  expect(afterBegin.sessionID).not.toBe(beforeBegin.sessionID)
+  expect(afterBegin.messageID).not.toBe(beforeBegin.messageID)
+  home!.mark("uncertain")
+  const beforeClear = home!.capture()
+  home!.clear()
+  await settle(app)
+  const afterClear = home!.capture()
+  expect(afterClear.token).toBe(beforeClear.token)
+  expect(afterClear.sessionID).toBe(beforeClear.sessionID)
+  expect(afterClear.messageID).toBe(beforeClear.messageID)
+  expect(afterClear.destination).toMatchObject({ type: "directory", directory: "/work" })
+  if (afterClear.destination.type === "directory") expect(afterClear.destination.projectKey).toBeUndefined()
+  expect(home!.state()).toBe("uncertain")
 })

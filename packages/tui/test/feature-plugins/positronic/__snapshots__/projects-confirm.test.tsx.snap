@@ -15,8 +15,9 @@ exports[`ConfirmClose centers a safe, consequence-aware prompt for an open proje
              │   Closing clears the current session selection     │
              │   or Home destination.                             │
              │                                                    │
-             │   Files, Git history, journal, and project data    │
-             │   remain untouched.                                │
+             │   Files, Git history, journal, project data and    │
+             │   the persisted operator selection remain          │
+             │   untouched.                                       │
              │                                                    │
              │                                                    │
              │    [Enter / n / Esc] Cancel   [y] Close project    │

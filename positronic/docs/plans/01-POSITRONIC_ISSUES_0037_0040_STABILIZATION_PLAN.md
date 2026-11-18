@@ -267,22 +267,22 @@ V1/mista/vazia continuam corretas; falhas de HTTP/decode são recuperáveis.
 
 ### E3 — Tornar os estados de projeto inequívocos (0038, junto de E1)
 
-- [ ] Reproduzir Home nova sem destino explícito com `activeProjectPath` anterior,
+- [x] Reproduzir Home nova sem destino explícito com `activeProjectPath` anterior,
   registry restaurado e outra conversa em projeto diferente. Registrar separadamente
   destino, seleção global e snapshot/revisão da conversa.
-- [ ] Dar destaque primário ao destino/seleção da rota e rotular o estado global
+- [x] Dar destaque primário ao destino/seleção da rota e rotular o estado global
   como seleção persistida do operador, independente da conversa. Revisar seções,
   linhas e detalhes; evitar que `OPERATOR OPEN` sozinho indique contexto atual.
   Home sem destino explícito deve informar isso, mesmo com seleção global anterior.
-- [ ] Preservar decisão Enter: no Chat, confirmar placement antes da abertura
+- [x] Preservar decisão Enter: no Chat, confirmar placement antes da abertura
   global; na Home, refletir a abertura confirmada no destino. Exibir e reconciliar
   resultado parcial sem repetir transição já confirmada. Cursor/filtro/cancelar
   não escrevem estado, e outras sessões mantêm seus vínculos.
-- [ ] `/new` preserva o destino escolhido, sem importar silenciosamente o estado
+- [x] `/new` preserva o destino escolhido, sem importar silenciosamente o estado
   global. `/project-close` na Home limpa destino, não identidade de operação
   incerta; no Chat usa fechamento explícito. Não limpar o registry no fechamento
   da TUI, não migrar estado nem transformar inspeção em aquisição de MCP.
-- [ ] Alinhar ADR 0049, capability/comandos e os trechos superados de P8 à decisão
+- [x] Alinhar ADR 0049, capability/comandos e os trechos superados de P8 à decisão
   posterior. Mudança de persistência global ou adoção automática na inicialização
   seria outra decisão de produto, não é necessária à correção proposta.
 
@@ -293,10 +293,16 @@ reabertura, erro e reconexão, inclusive com duas TUIs e sessões diferentes.
 
 As correções e fixtures históricas estão no [registro encerrado](./closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md). As issues permanecem abertas até evidência por critério; o encerramento do plano anterior apenas transfere sua execução.
 
-- [ ] Verificar `/projects-list` com entrada vazia e rejeição de `*`, flags e argumentos; comprovar registry autoritativo e apresentação de cápsulas ilegíveis.
-- [ ] Verificar `/project-open` por nome, chave e caminho; inexistência, indisponibilidade e erro de transporte; autorização do operador e negação de origem não autorizada.
-- [ ] Distinguir seleção persistida, projeto por sessão e destino Home; confirmar que falha de Journal não mascara abertura nem produz escrita indevida.
+- [x] Verificar `/projects-list` com entrada vazia e rejeição de `*`, flags e argumentos; comprovar registry autoritativo e apresentação de cápsulas ilegíveis.
+- [x] Verificar `/project-open` por nome, chave e caminho; inexistência, indisponibilidade e erro de transporte; autorização do operador e negação de origem não autorizada.
+- [x] Distinguir seleção persistida, projeto por sessão e destino Home; confirmar que falha de Journal não mascara abertura nem produz escrita indevida.
 - [ ] Qualificar parser e fluxos na TUI em fixture e reutilizar a qualificação da release nativa do Plano 3; registrar resultados por issue. Fechar cada issue somente com seus critérios demonstrados.
+
+**Execução em 2026-11-17 — E3 principal concluída no checkout; item adicional de qualificação integral pendente.** A Home passou a expor o destino explícito separado do fallback de diretório; seu footer distingue ausência, destino de diretório e novo destino de sessão. O Navigator ordena e rotula primeiro a seleção efetiva da rota (`HOME DESTINATION` ou `SESSION SELECTION`), depois `OPERATOR SELECTION · PERSISTED` e por fim os demais projetos; linhas e detalhes não apresentam mais a persistência global como abertura/contexto da conversa. A fixture reproduz Home nova com seleção global restaurada e dois snapshots de sessão diferentes, sem escrita em inspeção.
+
+Enter preserva a decisão global: no Chat, o placement confirmado precede o `POST /open`; na Home, o destino local só é publicado após confirmação global. As etapas confirmadas são conservadas entre retries: falha de refresh pede `r` sem repetir placement/abertura; resposta global incerta é reconciliada por `/opened` antes de reenvio; o cursor é ancorado ao projeto cujo placement acabou de confirmar, para que a reordenação da lista não mire o retry em outro item. `/project-close` usa o cliente de placement para conservar request ID e revisão quando a resposta é incerta; `/project-open` distingue placement confirmado, cápsula indisponível e falha posterior de Journal; `GET /projects/:keyOrName` agora retorna 404 para cápsula inexistente. ADR 0049, ADR 0007, capability, guia de comandos, README do Navigator e o plano fechado P8 foram alinhados à decisão posterior do Enter.
+
+Checks em fixtures, com Bun 1.4.4 e sem alterar runtime operacional: TUI 109 testes aprovados (`project-selection-regression`, `session-project`, indicadores e wireframes/browse/detail/layout do Navigator, parser e regressão de submit); opencode 12 testes aprovados (`httpapi-project-slash`, Journal de placement e contexto de projeto); `@positronic/projects` 17 testes de seleção/restaurar; `bun typecheck` em TUI/opencode; `bun run generate` e `bun run check:generated` em client sem delta; `docs:capabilities:check`, catálogo (`28 patches`), `verify` e `check:arch` aprovados. Limites: a fixture não monta simultaneamente duas TUIs completas nem o componente Prompt inteiro dos comandos slash; o parser, servidor e fluxos do Navigator estão qualificados. A qualificação da release instalada e o fechamento das issues 0035/0036/0038 permanecem dependentes do Plano 3.
 
 
 ### E4 — Dar títulos úteis às sessões V2 (0039)

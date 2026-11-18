@@ -177,3 +177,17 @@ test("project-open resolves name, key, and absolute path through the local handl
   expect(missing.status).toBe(400)
   expect(await missing.json()).toMatchObject({ reason: "registry", message: expect.stringContaining("no project matches") })
 })
+
+test("project info resolves by name, key, and path while a missing capsule is 404", async () => {
+  const headers = {
+    "x-opencode-directory": alpha.projectRoot,
+    authorization: `Basic ${btoa(`${auth.username}:${auth.password}`)}`,
+  }
+  for (const identifier of [beta.name, beta.projectKey, beta.projectRoot]) {
+    const response = await fetch(new URL(`/experimental/positronic/projects/${encodeURIComponent(identifier)}`, listener.url), { headers })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ projectKey: beta.projectKey, projectRoot: beta.projectRoot })
+  }
+  const missing = await fetch(new URL(`/experimental/positronic/projects/slash-project-does-not-exist`, listener.url), { headers })
+  expect(missing.status).toBe(404)
+})

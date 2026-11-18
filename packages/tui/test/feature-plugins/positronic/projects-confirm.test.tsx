@@ -34,7 +34,8 @@ test("ConfirmClose centers a safe, consequence-aware prompt for an open project"
     expect(frame).toMatchSnapshot()
     expect(frame).toContain("Close project?")
     expect(frame).toContain("Alternative Positronic")
-    expect(frame).toContain("Files, Git history, journal, and project data")
+    expect(frame).toContain("Files, Git history, journal, project data and")
+    expect(frame).toContain("the persisted operator selection remain")
     expect(frame).toContain("[Enter / n / Esc] Cancel")
     expect(frame).toContain("[y] Close project")
   } finally {

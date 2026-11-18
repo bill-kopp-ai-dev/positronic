@@ -223,7 +223,7 @@ test("Home absence preserves selected destination and clickable Navigator comman
     projects: [],
     destination: { type: "directory", directory: "/other/destination", subdirectory: false },
   })
-  expect(view.frame()).toContain("○ no project")
+  expect(view.frame()).toContain("○ directory destination")
   expect(view.frame()).toContain("/other/destination")
   expect(view.frame()).not.toContain("session-branch")
   const lines = view.frame().split("\n")
@@ -235,7 +235,7 @@ test("Home absence preserves selected destination and clickable Navigator comman
 
 test("Home new-session destination has no invented path, empty MCP has no block", async () => {
   const view = await setup({ projects: [], destination: { type: "new" }, mcp: [] })
-  expect(view.frame()).toContain("no project")
+  expect(view.frame()).toContain("new session destination")
   expect(view.frame()).not.toContain(".positronic")
   expect(view.frame()).not.toContain("/status")
   expect(view.frame()).toContain(version)
@@ -245,7 +245,7 @@ test.each([{ pending: true }, { status: 503 }])(
   "Home retains identity and failed MCP during loading/failure %j",
   async (options) => {
     const view = await setup({ ...options, mcp: [{ name: "failed", status: "failed" }] })
-    expect(view.frame()).toContain("no project")
+    expect(view.frame()).toContain("no explicit Home destination")
     expect(view.frame()).toContain("0 MCP /status")
     expect(view.frame()).toContain(version)
     expect(view.frame()).toContain("<positronic>_")
@@ -270,7 +270,7 @@ test("Chat failed initial read remains unavailable and stale selection recovers"
   const view = await setup({ screen: "chat", status: 503 })
   expect(view.frame()).toContain("Project unavailable")
   expect(view.frame()).toContain("~/.positronic:session-branch")
-  expect(view.frame()).not.toContain("no project")
+  expect(view.frame()).not.toContain("no explicit Home destination")
   view.response.status = 200
   view.control.refresh()
   await settle(view.app)

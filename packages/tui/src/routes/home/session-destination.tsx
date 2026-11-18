@@ -28,6 +28,7 @@ export type HomeSessionDestination =
 
 type Context = {
   destination: Accessor<HomeSessionDestination | undefined>
+  explicitDestination: Accessor<HomeSessionDestination | undefined>
   setDestination: Setter<HomeSessionDestination | undefined>
   sessionID: Accessor<string | undefined>
   setSessionID: Setter<string | undefined>
@@ -69,6 +70,7 @@ export function HomeSessionDestinationProvider(props: ParentProps) {
     <HomeSessionDestinationContext.Provider
       value={{
         destination,
+        explicitDestination: selected,
         setDestination,
         sessionID,
         setSessionID,

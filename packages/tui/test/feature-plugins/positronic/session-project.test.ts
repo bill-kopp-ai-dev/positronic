@@ -138,3 +138,29 @@ test("a confirmed receipt clears the unresolved operation for its session", asyn
   expect((await client.receipt("ses", requestID)).receipt.revision).toBe(3)
   expect((await client.transition({ sessionID: "ses", expectedRevision: 3, selection: { kind: "project", keyOrName: "alpha" } })).receipt.revision).toBe(4)
 })
+
+test("close retries an uncertain transition without rereading or changing the original revision", async () => {
+  const calls = { reads: 0, posts: 0 }
+  const bodies: string[] = []
+  const current = { ...state }
+  let requestID = ""
+  const client = createPlacementClient({ request: async (path, init) => {
+    if (path.includes("/requests/")) return new Response(null, { status: 404 })
+    if (init?.method === "POST") {
+      calls.posts++
+      bodies.push(String(init.body))
+      requestID = JSON.parse(String(init.body)).requestID
+      if (calls.posts === 1) throw new Error("response lost")
+      return Response.json({ receipt: { requestID, revision: 3 }, state: current, journal: { status: "not-configured" } })
+    }
+    calls.reads++
+    return Response.json({ ...current, revision: calls.reads === 1 ? 2 : 3 })
+  } })
+  await expect(client.close("ses")).rejects.toThrow("placement-result-indeterminate")
+  expect((await client.close("ses")).receipt.revision).toBe(3)
+  expect(calls.reads).toBe(1)
+  expect(calls.posts).toBe(2)
+  expect(bodies).toHaveLength(2)
+  expect(JSON.parse(bodies[0] ?? "{}")).toMatchObject({ requestID, expectedRevision: 2, selection: { kind: "global" } })
+  expect(bodies[1]).toBe(bodies[0])
+})

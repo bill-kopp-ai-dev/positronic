@@ -93,7 +93,7 @@ export function ConfirmClose(props: ConfirmCloseProps) {
                 Closing clears the current session selection or Home destination.
               </text>
               <text fg={props.api.theme.current.textMuted}>
-                Files, Git history, journal, and project data remain untouched.
+                Files, Git history, journal, project data and the persisted operator selection remain untouched.
               </text>
               <box flexDirection="row" gap={2} paddingTop={1}>
                 <box paddingLeft={1} paddingRight={1} backgroundColor={props.api.theme.current.backgroundElement}>

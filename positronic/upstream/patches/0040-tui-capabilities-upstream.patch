@@ -287,7 +287,7 @@ index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..3118a9a87a78fde13962f95b77ec153d3c39e63e 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..253058f872a2d315a310a3c91d192768fa470e6e 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
 @@ -33,6 +33,8 @@ import { createStore, produce, unwrap } from "solid-js/store"
@@ -365,7 +365,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..3118a9a87a78fde13962f95b77ec153d
            const normalized = normalizePromptContent(content)
  
            input.setText(normalized)
-@@ -958,6 +970,76 @@ export function Prompt(props: PromptProps) {
+@@ -958,6 +970,87 @@ export function Prompt(props: PromptProps) {
      if (workspace.creating() || move.creating()) return false
      if (auto()?.visible) return false
      if (!store.prompt.input) return false
@@ -400,17 +400,29 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..3118a9a87a78fde13962f95b77ec153d
 +              projectKey: opened.projectKey,
 +              displayName: opened.displayName,
 +            })
-+            return opened.displayName ?? opened.projectRoot
++            return { message: `Opened ${opened.displayName ?? opened.projectRoot}`, variant: "success" as const }
 +          }
 +          const result = await placement.select(props.sessionID, identifier)
-+          if (result.state.availability === "unavailable") throw new Error("project-unavailable-after-open")
-+          return result.state.projectKey ?? result.state.directory
++          const opened = result.state.projectKey ?? result.state.directory
++          if (result.state.availability === "unavailable") {
++            return {
++              message: `Opened ${opened}; project-unavailable-after-open: the confirmed session selection cannot load its capsule`,
++              variant: "warning" as const,
++            }
++          }
++          if (result.journal.status === "journal-failure-after-open") {
++            return {
++              message: `Opened ${opened}; journal-failure-after-open: Journal is unavailable and the session selection was not reverted`,
++              variant: "warning" as const,
++            }
++          }
++          return { message: `Opened ${opened}`, variant: "success" as const }
 +        })()
 +        input.extmarks.clear()
 +        input.clear()
 +        setStore("prompt", { input: "", parts: [] })
 +        setStore("extmarkToPartIndex", new Map())
-+        toast.show({ message: `Opened ${label}`, variant: "success" })
++        toast.show({ message: label.message, variant: label.variant })
 +      } catch (error) {
 +        toast.show({ message: `Unable to open project: ${errorMessage(error)}`, variant: "error" })
 +      }
@@ -424,8 +436,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..3118a9a87a78fde13962f95b77ec153d
 +      }
 +      try {
 +        if (props.sessionID) {
-+          const current = await placement.read(props.sessionID)
-+          await placement.close(props.sessionID, current.revision)
++          await placement.close(props.sessionID)
 +        } else {
 +          homeDestination?.clear()
 +        }
@@ -442,7 +453,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..3118a9a87a78fde13962f95b77ec153d
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -987,76 +1069,91 @@ export function Prompt(props: PromptProps) {
+@@ -987,76 +1080,91 @@ export function Prompt(props: PromptProps) {
      }
  
      const variant = local.model.variant.current()
@@ -582,7 +593,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..3118a9a87a78fde13962f95b77ec153d
        move.startSubmit()
        void sdk.client.session.shell({
          sessionID,
-@@ -1076,9 +1173,7 @@ export function Prompt(props: PromptProps) {
+@@ -1076,9 +1184,7 @@ export function Prompt(props: PromptProps) {
        // Parse command from first line, preserve multi-line content in arguments
        const firstLineEnd = inputText.indexOf("\n")
        const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
@@ -593,7 +604,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..3118a9a87a78fde13962f95b77ec153d
  
        void sdk.client.session.command({
          sessionID,
-@@ -1091,32 +1186,36 @@ export function Prompt(props: PromptProps) {
+@@ -1091,32 +1197,36 @@ export function Prompt(props: PromptProps) {
        })
      } else {
        move.startSubmit()
@@ -655,7 +666,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..3118a9a87a78fde13962f95b77ec153d
        if (editorParts.length > 0) editor.markSelectionSent()
      }
      history.append({
-@@ -1134,10 +1233,13 @@ export function Prompt(props: PromptProps) {
+@@ -1134,10 +1244,13 @@ export function Prompt(props: PromptProps) {
      // temporary hack to make sure the message is sent
      if (!props.sessionID) {
        if (editorParts.length > 0) editor.preserveSelectionFromNewSession()
@@ -670,7 +681,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..3118a9a87a78fde13962f95b77ec153d
          })
        }, 50)
      }
-@@ -1714,3 +1816,11 @@ export function Prompt(props: PromptProps) {
+@@ -1714,3 +1827,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }
@@ -790,6 +801,102 @@ index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3
        directory: props.directory,
        event: emitter,
        fetch: props.fetch ?? fetch,
+diff --git c/packages/tui/src/context/sync.tsx i/packages/tui/src/context/sync.tsx
+index 71e050d11e68cc87df3dda585a2f0503ef02b189..8b02db0bbdbe9a2081e6dea8369de07dd5980408 100644
+--- c/packages/tui/src/context/sync.tsx
++++ i/packages/tui/src/context/sync.tsx
+@@ -55,6 +55,39 @@ function compareMessage(a: Message, b: Message) {
+   return a.time.created - b.time.created || a.id.localeCompare(b.id)
+ }
+ 
++function adaptV2Message(input: unknown): { info: Message; parts: Part[] } | undefined {
++  if (!input || typeof input !== "object") return undefined
++  const value = input as Record<string, unknown>
++  if (value.type !== "user" && value.type !== "assistant") return undefined
++  const time = value.time
++  if (!time || typeof time !== "object") return undefined
++  const info = value.type === "user"
++    ? {
++        id: value.id,
++        sessionID: value.sessionID,
++        role: "user",
++        time,
++        agent: value.agent ?? "",
++        model: value.model ?? { providerID: "", modelID: "" },
++        tools: value.tools ?? {},
++      }
++    : {
++        id: value.id,
++        sessionID: value.sessionID,
++        role: "assistant",
++        time,
++        parentID: value.parentID ?? "",
++        modelID: value.model && typeof value.model === "object" ? (value.model as Record<string, unknown>).modelID ?? "" : "",
++        providerID: value.model && typeof value.model === "object" ? (value.model as Record<string, unknown>).providerID ?? "" : "",
++        mode: "",
++        agent: value.agent ?? "",
++        path: { cwd: "", root: "" },
++        cost: value.cost ?? 0,
++        tokens: value.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
++      }
++  return { info: info as unknown as Message, parts: [] }
++}
++
+ const messageKey = (message: Message) => message.time.created + message.id
+ 
+ export const {
+@@ -598,20 +631,29 @@ export const {
+           const tracker = { messages: new Set<string>(), parts: new Set<string>() }
+           hydratingSessions.set(sessionID, tracker)
+           const task = (async () => {
+-            const [session, messages, todo, diff] = await Promise.all([
++            const [session, messages, v2Messages, todo, diff] = await Promise.all([
+               sdk.client.session.get({ sessionID }, { throwOnError: true }),
+-              sdk.client.session.messages({ sessionID, limit: 100 }),
++              sdk.client.session.messages({ sessionID, limit: 100 }, { throwOnError: true }),
++              sdk.client.v2.session.messages({ sessionID, limit: 100 }, { throwOnError: true }).catch(() => undefined),
+               sdk.client.session.todo({ sessionID }),
+               sdk.client.session.diff({ sessionID }),
+             ])
++            if (!Array.isArray(messages.data)) throw new Error("Invalid session messages response")
++            if (!session.data) throw new Error("Invalid session response")
++            const byID = new Map((messages.data ?? []).map((message) => [message.info.id, message]))
++            for (const message of v2Messages?.data.data ?? []) {
++              const adapted = adaptV2Message(message)
++              if (adapted) byID.set(adapted.info.id, adapted)
++            }
++            const combinedMessages = [...byID.values()]
+             setStore(
+               produce((draft) => {
+                 const match = search(draft.session, sessionID, (s) => s.id)
+                 if (match.found) draft.session[match.index] = session.data!
+                 if (!match.found) draft.session.splice(match.index, 0, session.data!)
+-                draft.todo[sessionID] = todo.data ?? []
++                if (todo.data) draft.todo[sessionID] = todo.data
+                 const currentMessages = draft.message[sessionID] ?? []
+-                const infos = (messages.data ?? []).flatMap((message) => {
++                const infos = combinedMessages.flatMap((message) => {
+                   if (!tracker.messages.has(message.info.id)) return [message.info]
+                   const current = currentMessages.find((item) => item.id === message.info.id)
+                   return current ? [current] : []
+@@ -625,7 +667,7 @@ export const {
+                 const removed = infos.slice(0, -100)
+                 const visible = infos.slice(-100)
+                 const visibleIDs = new Set(visible.map((message) => message.id))
+-                for (const message of messages.data ?? []) {
++                for (const message of combinedMessages) {
+                   if (!visibleIDs.has(message.info.id)) {
+                     delete draft.part[message.info.id]
+                     continue
+@@ -654,7 +696,7 @@ export const {
+                 }
+                 for (const message of removed) delete draft.part[message.id]
+                 draft.message[sessionID] = visible
+-                draft.session_diff[sessionID] = diff.data ?? []
++                if (diff.data) draft.session_diff[sessionID] = diff.data
+               }),
+             )
+             fullSyncedSessions.add(sessionID)
 diff --git c/packages/tui/src/context/theme.tsx i/packages/tui/src/context/theme.tsx
 index 909dd69ac2493cb0554520e25c3a0ecbebad6252..97377a01119ed054d753018abcd7d953adcb3383 100644
 --- c/packages/tui/src/context/theme.tsx
@@ -1298,10 +1405,10 @@ index d4145e2d87be4d36a645e18226824b7bbcf321a6..b8540dcc4a1144093b3057e600665d23
    )
  }
 diff --git c/packages/tui/src/routes/home/session-destination.tsx i/packages/tui/src/routes/home/session-destination.tsx
-index 352010840ba0a5c6a4053c83ca67bd480e9819b8..adb2867a2507563498315177e0bd7a96c15bb33e 100644
+index 352010840ba0a5c6a4053c83ca67bd480e9819b8..d9683c7ff5242ff347f5eba00844fb75c810a753 100644
 --- c/packages/tui/src/routes/home/session-destination.tsx
 +++ i/packages/tui/src/routes/home/session-destination.tsx
-@@ -10,11 +10,34 @@ import {
+@@ -10,11 +10,35 @@ import {
  import { useSync } from "../../context/sync"
  import { useTuiPaths } from "../../context/runtime"
  
@@ -1324,6 +1431,7 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..adb2867a2507563498315177e0bd7a96
  
  type Context = {
    destination: Accessor<HomeSessionDestination | undefined>
++  explicitDestination: Accessor<HomeSessionDestination | undefined>
    setDestination: Setter<HomeSessionDestination | undefined>
 +  sessionID: Accessor<string | undefined>
 +  setSessionID: Setter<string | undefined>
@@ -1337,7 +1445,7 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..adb2867a2507563498315177e0bd7a96
    clear: () => void
  }
  
-@@ -24,12 +47,40 @@ export function HomeSessionDestinationProvider(props: ParentProps) {
+@@ -24,12 +48,41 @@ export function HomeSessionDestinationProvider(props: ParentProps) {
    const sync = useSync()
    const paths = useTuiPaths()
    const [selected, setDestination] = createSignal<HomeSessionDestination>()
@@ -1364,6 +1472,7 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..adb2867a2507563498315177e0bd7a96
 -      value={{ destination, setDestination, clear: () => setDestination(undefined) }}
 +      value={{
 +        destination,
++        explicitDestination: selected,
 +        setDestination,
 +        sessionID,
 +        setSessionID,
@@ -1380,7 +1489,7 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..adb2867a2507563498315177e0bd7a96
        {props.children}
      </HomeSessionDestinationContext.Provider>
 diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
-index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..e7f0645f1be49edbec9a5d78dba408940053096e 100644
+index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..b91df7da25a4f0b58417bcd5458a0d6924d9ec56 100644
 --- c/packages/tui/src/routes/session/index.tsx
 +++ i/packages/tui/src/routes/session/index.tsx
 @@ -982,7 +982,7 @@ export function Session() {
@@ -1412,6 +1521,15 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..e7f0645f1be49edbec9a5d78dba40894
              }
  
              toast.show({ message: `Session exported to ${filename}`, variant: "success" })
+@@ -2220,7 +2222,7 @@ function Task(props: ToolProps) {
+ 
+   onMount(() => {
+     const sessionID = stringValue(props.metadata.sessionId)
+-    if (sessionID && !sync.data.message[sessionID]?.length) void sync.session.sync(sessionID)
++    if (sessionID && !sync.data.message[sessionID]?.length) void sync.session.sync(sessionID).catch(() => {})
+   })
+ 
+   const sessionID = createMemo(() => stringValue(props.metadata.sessionId))
 diff --git c/packages/tui/src/routes/session/permission.tsx i/packages/tui/src/routes/session/permission.tsx
 index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..c4c545cd3aa7076c1246fcb1bc5fe7fb65a20685 100644
 --- c/packages/tui/src/routes/session/permission.tsx
@@ -1451,6 +1569,41 @@ index e8a5f2c5a97384f95219a9e95d5d491beeb294ec..dcd5a23c3e8e499a6958e3427fc82381
    opencode,
    orng,
    ["lucent-orng"]: lucentOrng,
+diff --git c/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx i/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
+index 6aea128692614d6c352983e6af78d22787be4890..1cb81344413429e2cbc948eaa1f45d11b6c5c832 100644
+--- c/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
++++ i/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
+@@ -13,7 +13,7 @@ import { directory, json, mount } from "./sync-fixture"
+ const sessionID = "ses_undef"
+ 
+ describe("tui sync (#26560)", () => {
+-  test("entering a session whose messages endpoint errors does not crash sync", async () => {
++  test("a failed messages request remains retryable", async () => {
+     await using tmp = await tmpdir()
+     await Bun.write(`${tmp.path}/kv.json`, "{}")
+ 
+@@ -25,9 +25,10 @@ describe("tui sync (#26560)", () => {
+       directory,
+       project_id: "proj_test",
+     }
++    let attempts = 0
+     const { app, sync } = await mount((url) => {
+       if (url.pathname === `/session/${sessionID}`) return json(sessionPayload)
+-      if (url.pathname === `/session/${sessionID}/messages`) return json({}, { status: 500 })
++      if (url.pathname === `/session/${sessionID}/message`) return ++attempts === 1 ? json({}, { status: 500 }) : json([])
+       if (url.pathname === `/session/${sessionID}/todo`) return json([])
+       if (url.pathname === `/session/${sessionID}/diff`) return json([])
+       if (url.pathname === "/session") return json([sessionPayload])
+@@ -35,7 +36,9 @@ describe("tui sync (#26560)", () => {
+     }, tmp.path)
+ 
+     try {
++      await expect(sync.session.sync(sessionID)).rejects.toBeDefined()
+       await expect(sync.session.sync(sessionID)).resolves.toBeUndefined()
++      expect(attempts).toBe(2)
+     } finally {
+       app.renderer.destroy()
+     }
 diff --git c/packages/tui/test/cli/tui/prompt-submit-race.test.ts i/packages/tui/test/cli/tui/prompt-submit-race.test.ts
 index fb85a7f5b1288b111be7ea2679003104f3092f0d..53f3ede95ee9ccc14b8d2d714b31ed01d1d79bf2 100644
 --- c/packages/tui/test/cli/tui/prompt-submit-race.test.ts

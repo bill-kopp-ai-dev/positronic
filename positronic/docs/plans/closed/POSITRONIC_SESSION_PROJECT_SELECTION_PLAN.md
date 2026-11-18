@@ -502,6 +502,15 @@ O canal assinado exige TLS autenticado com identidade do servidor fixada pelo la
 
 **Solicitação e escopo — 2026-11-14:** Bill confirmou que `/project-open percival-weather-mcp` e o contexto do agente funcionaram, apresentou cinco novas capturas e solicitou diagnóstico e plano detalhado neste arquivo. Esta revisão executa somente investigação, consultas locais e documentação. Implementação, build e implantação desta fase permanecem pendentes de solicitação de execução; não houve edição de sessão, `state.json`, configuração de deployment ou containers nesta investigação.
 
+> **Revisão 2026-11-17:** a decisão posterior registrada em §9 — Enter no
+> Navigator também abre o projeto na seleção global do operador — supera
+> para essa ação específica os trechos abaixo que afirmam ausência de
+> escrita global, estado global intacto ou Home somente com destino. No
+> Chat, o placement confirmado continua precedendo a abertura global; na
+> Home, a abertura global confirmada acompanha o destino local. Cursor,
+> filtro, cancelar e comandos slash do prompt permanecem sem escrita global.
+> Ver a [ADR 0049](../../decisions/0049-tui-project-indicator.md).
+
 #### P8.A — Evidências e causas identificadas
 
 Capturas examinadas em `/home/bill/Pictures/Screenshots/{1,2,3,4,5}.png`:

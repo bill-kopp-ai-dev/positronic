@@ -6,7 +6,7 @@ exports[`ProjectDetail renders the header + metadata lines 1`] = `
 │  IDENTITY                                                      │  META
 │  Alternative Positronic                                        │  trust [full]  ⎇ git repo
 │  /home/bill/Projects/alternative-positronic                    │  Fork of opencode focused on Positronic agent workflows.
-│  [alt-pos]  operator ● opened  since 5m ago                    │
+│  [alt-pos]  operator selection ● persisted                     │
 │
 
 │                                                                                   │

@@ -439,7 +439,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       // `Registry.summaryFor`); we just need to forward every field
       // including `description` so the wire payload matches the
       // HTTP schema declared in `groups/positronic.ts`.
-      const result = yield* projects.info(ctx.params.keyOrName).pipe(Effect.mapError(asInternal))
+      const result = yield* projects.info(ctx.params.keyOrName).pipe(Effect.mapError(asNotFoundOrInternal))
       return {
         name: result.name,
         displayName: result.displayName,

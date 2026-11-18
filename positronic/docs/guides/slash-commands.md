@@ -21,13 +21,23 @@ Digite `/` na tela inicial para ver a lista completa.
 
 ## Projetos
 
-O projeto é o diretório de trabalho do agente. Não há troca automática: você
-escolhe um, e a TUI passa a mostrar o nome dele no rodapé.
+O projeto tem três estados que não devem ser confundidos: o destino local da
+próxima sessão na Home, a seleção efetiva da conversa atual e a seleção
+global persistida do operador. A TUI rotula esses estados separadamente.
 
 ### `/projects-navigator`
 
 Abre o navegador de projetos. É a forma principal de ver, abrir e fechar
-projetos. Não é um comando de conversa — o painel abre direto.
+projetos. Não é um comando de conversa — o painel abre direto. A lista dá
+destaque primeiro à seleção efetiva da rota: o vínculo da conversa no Chat
+ou o destino explícito da próxima sessão na Home. A seleção global do
+operador aparece em seção própria como persistida; o cursor apenas inspeciona.
+
+No Chat, Enter primeiro vincula o projeto à conversa e só depois abre o
+mesmo projeto na seleção global. Na Home, a abertura global confirmada é
+refletida no destino local. Se uma etapa confirmar e a seguinte falhar, o
+painel mostra o resultado parcial e permite reconciliar/repetir somente o
+que ainda não foi confirmado.
 
 Atalho: `ctrl+shift+p`
 
@@ -38,8 +48,6 @@ consulta o modelo nem usa o contexto da sessão como fallback. Não aceita
 argumentos ou flags. A resposta preserva summaries e entradas de capsule
 ilegível (`projectRoot` e `issue`); a seleção efetiva da sessão continua sob a
 precedência da ADR 0007.
-
-Atalho: `/projects-navigator` (alias no servidor)
 
 ### `/project-open`
 
@@ -56,13 +64,18 @@ esperada e request ID idempotente. O histórico permanece na mesma sessão e a
 localização efetiva muda somente após confirmação durável. Se a sessão estiver
 ocupada, a revisão estiver obsoleta ou a cápsula estiver indisponível, o comando
 preserva o texto para retry e mostra o erro; não marca sucesso pelo nome enviado.
+Se o placement for confirmado mas a cápsula ficar indisponível, ou o Journal
+falhar depois do commit, a TUI informa o resultado parcial sem desfazer a
+seleção. Na Home, o comando prepara o destino da próxima sessão e não escreve
+a seleção global; essa escrita deliberada ocorre ao confirmar Enter no Navigator.
 
 ### `/project-close`
 
-Desativa o projeto atual — ou o projeto nomeado no comando. Em uma sessão aberta,
-isso grava a seleção global explícita (`global`) no mesmo `sessionID`, mantendo o
-histórico e a localização HOME; na Home, apenas limpa o destino da próxima
-sessão. O fechamento não é reaberto pelo fallback da seleção do operador.
+Fecha a seleção efetiva atual. Em uma sessão aberta, grava a seleção durável
+explícita (`global`) no mesmo `sessionID`, mantendo histórico e localização
+HOME; na Home, apenas limpa o destino da próxima sessão. O comando não aceita
+argumentos e não apaga a seleção global persistida do operador. O fechamento
+não é reaberto pelo fallback dessa seleção.
 
 ### `/project-create`
 

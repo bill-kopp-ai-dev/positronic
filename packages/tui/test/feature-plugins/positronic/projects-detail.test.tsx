@@ -71,9 +71,8 @@ test("ProjectDetail renders the header + metadata lines", async () => {
     expect(normalized).toContain("trust")
     expect(normalized).toContain("[full]")
     expect(normalized).toContain("Fork of opencode focused on Positronic agent workflows.")
-    // Opened marker now uses bullets instead of "yes/no" prose.
-    expect(normalized).toContain("opened")
-    expect(normalized).toContain("since 5m ago")
+    // Registry persistence is distinct from route/session context.
+    expect(normalized).toContain("operator selection ● persisted")
     // Journal fallback text moved to the dedicated journal card.
     expect(normalized).toContain("journal: unavailable")
   } finally {

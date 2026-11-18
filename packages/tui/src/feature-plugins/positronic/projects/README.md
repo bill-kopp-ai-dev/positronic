@@ -43,10 +43,13 @@ The full ASCII preview (state `browse + project selected`) lives in
   `*` (open), ` ` (closed) and `!` (orphan / broken capsule) indicators.
 - **Open and close projects** — `enter` opens the selected project;
   `c` starts an inline `[Y/n]` confirmation prompt in the right pane.
-- **Session-aware selection** — in a chat route, opening or closing a project
+- **Route-scoped selection** — in a chat route, opening or closing a project
   transitions the current session through the authenticated session-placement
-  endpoint. The Navigator displays the session's effective project; Home only
-  stages the destination for the next session.
+  endpoint. The Navigator displays the session's effective project first and
+  labels the persisted operator selection separately; Home displays an
+  explicit next-session destination or its absence. Confirming Enter also
+  opens that project in the operator's global selection; a failed response
+  after one confirmed step preserves that partial result for reconciliation.
 - **Filter the list** — `/` enters `filter` mode with a live search
   input; `esc` exits.
 - **Inspect a project** — right pane shows metadata, three sub-tabs

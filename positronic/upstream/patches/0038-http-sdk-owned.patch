@@ -764,7 +764,7 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d67dcc1370047059e3e2d65f4a60711007c00908
+index 0000000000000000000000000000000000000000..31fc58ea1cce7d1731bbb961854e5af9a60fced8
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 @@ -0,0 +1,1701 @@
@@ -1694,7 +1694,7 @@ index 0000000000000000000000000000000000000000..d67dcc1370047059e3e2d65f4a607110
 +        HttpApiEndpoint.get("infoProject", PositronicPaths.project, {
 +          params: ProjectKeyOrNamePath,
 +          success: described(ProjectSummarySchema, "Positronic project summary"),
-+          error: HttpApiError.InternalServerError,
++          error: [HttpApiError.NotFound, HttpApiError.InternalServerError],
 +        }).annotateMerge(
 +          OpenApi.annotations({
 +            identifier: "experimental.positronic.project.info",
@@ -2716,7 +2716,7 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4d8350991c4d6917b421c43f32fad47aea291b61
+index 0000000000000000000000000000000000000000..a09493ce7d036b22f1c0c78d62b88d1f33b0f598
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 @@ -0,0 +1,1850 @@
@@ -3161,7 +3161,7 @@ index 0000000000000000000000000000000000000000..4d8350991c4d6917b421c43f32fad47a
 +      // `Registry.summaryFor`); we just need to forward every field
 +      // including `description` so the wire payload matches the
 +      // HTTP schema declared in `groups/positronic.ts`.
-+      const result = yield* projects.info(ctx.params.keyOrName).pipe(Effect.mapError(asInternal))
++      const result = yield* projects.info(ctx.params.keyOrName).pipe(Effect.mapError(asNotFoundOrInternal))
 +      return {
 +        name: result.name,
 +        displayName: result.displayName,
@@ -7450,10 +7450,10 @@ index 0000000000000000000000000000000000000000..7da4edb951d100c56e1593f94a42ffea
 +}, 45_000)
 diff --git c/packages/opencode/test/server/httpapi-project-slash.test.ts i/packages/opencode/test/server/httpapi-project-slash.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7c308e849cf6fb0a13397b6e3ebd47cb760d80e6
+index 0000000000000000000000000000000000000000..c806e8bd2b75adec451f1873cbbaf49482d2ca8d
 --- /dev/null
 +++ i/packages/opencode/test/server/httpapi-project-slash.test.ts
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,193 @@
 +import { afterAll, beforeAll, expect, test } from "bun:test"
 +import { mkdir, rm } from "node:fs/promises"
 +import { join } from "node:path"
@@ -7632,6 +7632,20 @@ index 0000000000000000000000000000000000000000..7c308e849cf6fb0a13397b6e3ebd47cb
 +  const missing = await request((await session()).id, "project-open", "slash-project-does-not-exist", true)
 +  expect(missing.status).toBe(400)
 +  expect(await missing.json()).toMatchObject({ reason: "registry", message: expect.stringContaining("no project matches") })
++})
++
++test("project info resolves by name, key, and path while a missing capsule is 404", async () => {
++  const headers = {
++    "x-opencode-directory": alpha.projectRoot,
++    authorization: `Basic ${btoa(`${auth.username}:${auth.password}`)}`,
++  }
++  for (const identifier of [beta.name, beta.projectKey, beta.projectRoot]) {
++    const response = await fetch(new URL(`/experimental/positronic/projects/${encodeURIComponent(identifier)}`, listener.url), { headers })
++    expect(response.status).toBe(200)
++    expect(await response.json()).toMatchObject({ projectKey: beta.projectKey, projectRoot: beta.projectRoot })
++  }
++  const missing = await fetch(new URL(`/experimental/positronic/projects/slash-project-does-not-exist`, listener.url), { headers })
++  expect(missing.status).toBe(404)
 +})
 diff --git c/packages/opencode/test/server/placement-signature.test.ts i/packages/opencode/test/server/placement-signature.test.ts
 new file mode 100644

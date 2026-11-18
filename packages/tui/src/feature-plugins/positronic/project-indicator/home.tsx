@@ -16,23 +16,25 @@ export function ProjectHome(props: { api: TuiPluginApi; state: Accessor<Indicato
   const dimensions = useTerminalDimensions()
   const [width, setWidth] = createSignal(Math.max(1, dimensions().width - 4))
   const directory = createMemo(() => {
-    const selected = destination?.destination()
+    const selected = destination?.explicitDestination()
     if (!selected || selected.type === "new") return ""
     const branch =
       selected.directory === (props.api.state.path.directory || paths.cwd) ? props.api.state.vcs?.branch : undefined
     return abbreviateHome(selected.directory, paths.home) + (branch ? `:${branch}` : "")
   })
-  const selected = () => destination?.destination()
+  const selected = () => destination?.explicitDestination()
   const label = () => {
     const value = selected()
-    if (!value || value.type === "new" || !value.projectKey) return "no project"
+    if (!value) return "no explicit Home destination"
+    if (value.type === "new") return "new session destination"
+    if (!value.projectKey) return "directory destination"
     return fit(value.displayName ?? value.directory.split("/").filter(Boolean).at(-1) ?? "Project", Infinity)
   }
   const path = () => fit(directory(), Infinity)
   const mcp = createMemo(() => props.api.state.mcp())
   const connected = () => mcp().filter((item) => item.status === "connected").length
   const version = () => fit(props.api.app.version, Infinity)
-  const empty = () => { const value = selected(); return !value || value.type !== "directory" || !value.projectKey }
+  const empty = () => { const value = selected(); return value?.type !== "directory" || !value.projectKey }
   const stale = () => false
   const inline = () =>
     Bun.stringWidth(

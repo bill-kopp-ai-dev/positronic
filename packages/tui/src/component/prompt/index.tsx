@@ -1001,17 +1001,29 @@ export function Prompt(props: PromptProps) {
               projectKey: opened.projectKey,
               displayName: opened.displayName,
             })
-            return opened.displayName ?? opened.projectRoot
+            return { message: `Opened ${opened.displayName ?? opened.projectRoot}`, variant: "success" as const }
           }
           const result = await placement.select(props.sessionID, identifier)
-          if (result.state.availability === "unavailable") throw new Error("project-unavailable-after-open")
-          return result.state.projectKey ?? result.state.directory
+          const opened = result.state.projectKey ?? result.state.directory
+          if (result.state.availability === "unavailable") {
+            return {
+              message: `Opened ${opened}; project-unavailable-after-open: the confirmed session selection cannot load its capsule`,
+              variant: "warning" as const,
+            }
+          }
+          if (result.journal.status === "journal-failure-after-open") {
+            return {
+              message: `Opened ${opened}; journal-failure-after-open: Journal is unavailable and the session selection was not reverted`,
+              variant: "warning" as const,
+            }
+          }
+          return { message: `Opened ${opened}`, variant: "success" as const }
         })()
         input.extmarks.clear()
         input.clear()
         setStore("prompt", { input: "", parts: [] })
         setStore("extmarkToPartIndex", new Map())
-        toast.show({ message: `Opened ${label}`, variant: "success" })
+        toast.show({ message: label.message, variant: label.variant })
       } catch (error) {
         toast.show({ message: `Unable to open project: ${errorMessage(error)}`, variant: "error" })
       }
@@ -1025,8 +1037,7 @@ export function Prompt(props: PromptProps) {
       }
       try {
         if (props.sessionID) {
-          const current = await placement.read(props.sessionID)
-          await placement.close(props.sessionID, current.revision)
+          await placement.close(props.sessionID)
         } else {
           homeDestination?.clear()
         }

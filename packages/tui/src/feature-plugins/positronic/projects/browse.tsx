@@ -13,6 +13,7 @@ export type ProjectsBrowseProps = {
   selectedProjectRoot?: string
   effectiveProjectKey?: string
   effectiveLabel?: string
+  effectiveEmptyLabel?: string
   filterText?: string
   emptyMessage?: string
   focusable?: boolean
@@ -45,6 +46,15 @@ export function filterProjects(items: readonly ProjectListItem[], filterText: st
   })
 }
 
+export function orderProjects(items: readonly ProjectListItem[], effectiveProjectKey: string | undefined): ProjectListItem[] {
+  const effective = items.filter((item) => effectiveProjectKey !== undefined && item.summary?.projectKey === effectiveProjectKey)
+  const persisted = items.filter((item) => item.summary?.open === true && item.summary.projectKey !== effectiveProjectKey)
+  const remaining = items.filter(
+    (item) => item.summary?.open !== true && (effectiveProjectKey === undefined || item.summary?.projectKey !== effectiveProjectKey),
+  )
+  return [...effective, ...persisted, ...remaining]
+}
+
 /**
  * `<ProjectsBrowse>` renders the project list as a virtualized
  * scrollbox. Each project becomes a compact two-line row: its name and
@@ -52,9 +62,9 @@ export function filterProjects(items: readonly ProjectListItem[], filterText: st
  * intentionally reserved for the detail pane, where it can be read
  * without competing with the project name.
  *
- * The list is split visually into two sections: open projects (if any)
- * and closed projects. Each section header carries a section count so
- * the operator can scan the navigator at a glance, lazygit-style.
+ * The route's session selection or Home destination comes first. The
+ * persisted operator selection is a separate section, never a substitute
+ * for the route's state. Invalid capsules remain visible as diagnostics.
  *
  * Orphan entries (no `summary`) are surfaced at the bottom of the
  * closed section with a warning-colored `!` marker and the failure
@@ -80,6 +90,7 @@ export function ProjectsBrowse(props: ProjectsBrowseProps) {
             selectedProjectRoot={props.selectedProjectRoot}
             effectiveProjectKey={props.effectiveProjectKey}
             effectiveLabel={props.effectiveLabel}
+            effectiveEmptyLabel={props.filterText && props.effectiveProjectKey ? "NOT IN FILTER" : props.effectiveEmptyLabel}
             focused={props.focused ?? true}
           />
         </Match>
@@ -102,6 +113,7 @@ function ProjectList(props: {
   selectedProjectRoot?: string
   effectiveProjectKey?: string
   effectiveLabel?: string
+  effectiveEmptyLabel?: string
   focused: boolean
 }) {
   let scroll: ScrollBoxRenderable | undefined
@@ -118,9 +130,26 @@ function ProjectList(props: {
     })
     onCleanup(() => cancelAnimationFrame(frame))
   })
-  const indexed = createMemo(() => props.items.map((item, index) => ({ item, index })))
-  const open = createMemo(() => indexed().filter(({ item }) => item.summary?.open === true))
-  const closed = createMemo(() => indexed().filter(({ item }) => item.summary?.open !== true))
+  const sections = createMemo(() => {
+    const indexed = orderProjects(props.items, props.effectiveProjectKey).map((item, index) => ({ item, index }))
+    const effective = indexed.filter(({ item }) => props.effectiveProjectKey !== undefined && item.summary?.projectKey === props.effectiveProjectKey)
+    const persisted = indexed.filter(({ item }) => item.summary?.open === true && item.summary.projectKey !== props.effectiveProjectKey)
+    const remaining = indexed.filter(
+      ({ item }) => item.summary?.open !== true && (props.effectiveProjectKey === undefined || item.summary?.projectKey !== props.effectiveProjectKey),
+    )
+    const scope = props.effectiveLabel === "destination" ? "HOME DESTINATION" : "SESSION SELECTION"
+    return [
+      ...(props.effectiveLabel
+        ? [{
+            label: effective.length > 0 ? scope : `${scope} · ${props.effectiveEmptyLabel ?? "NONE"}`,
+            count: effective.length > 0 ? 1 : undefined,
+            items: effective,
+          }]
+        : []),
+      ...(persisted.length > 0 ? [{ label: "OPERATOR SELECTION · PERSISTED", count: persisted.length, items: persisted }] : []),
+      ...(remaining.length > 0 ? [{ label: "OTHER PROJECTS", count: remaining.length, items: remaining }] : []),
+    ]
+  })
   return (
     <scrollbox
       ref={(value) => (scroll = value)}
@@ -131,42 +160,26 @@ function ProjectList(props: {
       paddingRight={1}
       verticalScrollbarOptions={{ visible: false }}
     >
-      <Show when={open().length > 0}>
-        <box flexShrink={0} paddingTop={1}>
-          <SectionHeader api={props.api} label="OPERATOR OPEN" count={open().length} />
-        </box>
-        <For each={open()}>
-          {({ item, index }) => (
-            <ProjectRow
-              api={props.api}
-              item={item}
-              effective={item.summary?.projectKey === props.effectiveProjectKey}
-              effectiveLabel={props.effectiveLabel}
-              rowRef={(value) => rows.set(item.projectRoot, value)}
-              selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
-              focused={props.focused}
-            />
-          )}
-        </For>
-      </Show>
-      <Show when={closed().length > 0}>
-        <box flexShrink={0} paddingTop={1}>
-          <SectionHeader api={props.api} label="OPERATOR CLOSED" count={closed().length} />
-        </box>
-        <For each={closed()}>
-          {({ item, index }) => (
-            <ProjectRow
-              api={props.api}
-              item={item}
-              effective={item.summary?.projectKey === props.effectiveProjectKey}
-              effectiveLabel={props.effectiveLabel}
-              rowRef={(value) => rows.set(item.projectRoot, value)}
-              selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
-              focused={props.focused}
-            />
-          )}
-        </For>
-      </Show>
+      <For each={sections()}>
+        {(section) => (
+          <box flexShrink={0} paddingTop={1}>
+            <SectionHeader api={props.api} label={section.label} count={section.count} />
+            <For each={section.items}>
+              {({ item, index }) => (
+                <ProjectRow
+                  api={props.api}
+                  item={item}
+                  effective={props.effectiveProjectKey !== undefined && item.summary?.projectKey === props.effectiveProjectKey}
+                  effectiveLabel={props.effectiveLabel}
+                  rowRef={(value) => rows.set(item.projectRoot, value)}
+                  selected={props.selectedProjectRoot ? item.projectRoot === props.selectedProjectRoot : index === props.selectedIndex}
+                  focused={props.focused}
+                />
+              )}
+            </For>
+          </box>
+        )}
+      </For>
     </scrollbox>
   )
 }
@@ -174,9 +187,8 @@ function ProjectList(props: {
 function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected: boolean; focused: boolean; effective: boolean; effectiveLabel?: string; rowRef: (value: BoxRenderable) => void }) {
   const item = props.item
   const summary = item.summary
-  // Open is a project state, not a selection state. Keeping those two
-  // signals independent means the cursor follows the operator even when
-  // several projects are open.
+  // The persisted operator selection, the route selection and the cursor
+  // are independent states and must remain independently visible.
   const accentColor = () =>
     props.selected && props.focused ? props.api.theme.current.primary : props.api.theme.current.backgroundPanel
   return (
@@ -217,7 +229,7 @@ function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected:
               </text>
             </Show>
             <text fg={props.api.theme.current.textMuted}>
-              {`  ·  operator ${s().open ? "open" : "closed"} · ${activityLabel(safeStats(s()).lastActivityAt)}`}
+              {`  ·  operator ${s().open ? "selected" : "not selected"} · ${activityLabel(safeStats(s()).lastActivityAt)}`}
             </text>
           </box>
         </box>

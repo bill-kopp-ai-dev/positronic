@@ -153,8 +153,8 @@ describe("unified layout: list + tree + detail share the page", () => {
       // Right pane (detail cards) is present too.
       expect(normalized).toContain("⎇ git repo")
       // Sanity: the section markers still split open vs. closed.
-      expect(normalized).toContain("▼ OPERATOR OPEN (1)")
-      expect(normalized).toContain("▼ OPERATOR CLOSED (1)")
+      expect(normalized).toContain("▼ OPERATOR SELECTION · PERSISTED (1)")
+      expect(normalized).toContain("▼ OTHER PROJECTS (1)")
     } finally {
       app.renderer.destroy()
     }

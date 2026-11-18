@@ -99,3 +99,20 @@ recebem o assinador. No Navigator, cursor e filtro apenas inspecionam: Enter
 seleciona para a sessão de origem ou define o destino local da Home; `c` pede
 confirmação para fechar a seleção efetiva. Os estados de abertura global do
 operador são rotulados separadamente da seleção da conversa ou do destino.
+
+## Revisão — Enter no Navigator abre também a seleção global (2026-11-17)
+
+No Navigator originado do Chat, Enter primeiro confirma o placement da
+sessão e só depois solicita a abertura global do mesmo projeto. Uma falha
+após o placement é resultado parcial: a seleção durável da conversa não é
+revertida, repetida nem apresentada como destino da Home. No Navigator da
+Home, a abertura global precisa ser confirmada antes de atualizar o destino
+local da próxima sessão. Resposta perdida do servidor é reconciliada pela
+leitura da seleção global antes de um novo envio.
+
+A lista separa três estados: seleção efetiva da rota, seleção global
+persistida do operador e cursor de inspeção. Home recém-aberta sem destino
+exibe esse estado explicitamente, mesmo com uma seleção global anterior.
+Cursor, filtro e cancelar continuam sem escrita; `/project-open` no prompt
+não adota implicitamente a seleção global — essa exceção pertence somente a
+Enter no Navigator.

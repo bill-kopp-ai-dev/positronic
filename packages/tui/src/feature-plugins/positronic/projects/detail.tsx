@@ -22,8 +22,8 @@ export type ProjectDetailProps = {
  * active. The pane is split into five stacked `<Card>`s:
  *
  *  1. **Identity** — displayName + projectRoot + projectKey badge +
- *     opened/closed marker. Carries the canonical "this is the project"
- *     information: where it lives on disk and whether it is active.
+ *     persisted operator-selection marker. Carries the canonical project
+ *     identity without presenting registry persistence as route context.
  *  2. **Meta** — trust badge, git chip, description. Captures the
  *     capsule policy and intent; the operator uses this to decide
  *     whether to grant expanded access.
@@ -47,7 +47,6 @@ export type ProjectDetailProps = {
  * a flat dump.
  */
 export function ProjectDetail(props: ProjectDetailProps) {
-  const age = (): string => formatAge(props.ageMs)
   // `safeStats` keeps the rest of the file tolerant of HTTP payloads
   // that arrive without a `stats` block (server pinned to an older
   // schema, schema drift). The five cards render zeroed counters
@@ -73,14 +72,9 @@ export function ProjectDetail(props: ProjectDetailProps) {
                 attributes={TextAttributes.BOLD}
                 fg={props.api.theme.current.accent ?? props.api.theme.current.primary}
               >
-                {`operator ${props.summary.open ? "● opened" : "○ closed"}  `}
+                {`operator selection ${props.summary.open ? "● persisted" : "○ not selected"}  `}
               </text>
               <Show when={props.effectiveLabel}><text fg={props.api.theme.current.primary}>{props.effectiveLabel}</text></Show>
-              <Show when={props.summary.open}>
-                <text fg={props.api.theme.current.textMuted}>
-                  {`since ${age()}`}
-                </text>
-              </Show>
             </box>
           </Card>
         </box>
@@ -136,7 +130,7 @@ export function ProjectDetail(props: ProjectDetailProps) {
       <Card api={props.api} tone="muted" title="activity">
         <box flexDirection="row">
           <text fg={props.api.theme.current.textMuted}>registered</text>
-          <text fg={props.api.theme.current.text}>{`  ${formatAge(Date.now() - props.summary.createdAt)}`}</text>
+          <text fg={props.api.theme.current.text}>{`  ${formatAge(props.ageMs)}`}</text>
         </box>
         <box flexDirection="row">
           <text fg={props.api.theme.current.textMuted}>last activity</text>

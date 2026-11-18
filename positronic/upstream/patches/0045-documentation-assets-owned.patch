@@ -2505,10 +2505,10 @@ index 0000000000000000000000000000000000000000..a53ce08a6387581c03cce1162d158ec3
 +  workshop is the operator-directed surface.
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/README.md i/packages/tui/src/feature-plugins/positronic/projects/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..11a7be98ea755692450993ac04cc290137038104
+index 0000000000000000000000000000000000000000..0e959964430e49fdf6f0713facc05e093f41b688
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/README.md
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,256 @@
 +# Positronic Projects TUI
 +
 +The Projects Navigator is a split-pane TUI for managing Positronic
@@ -2554,10 +2554,13 @@ index 0000000000000000000000000000000000000000..11a7be98ea755692450993ac04cc2901
 +  `*` (open), ` ` (closed) and `!` (orphan / broken capsule) indicators.
 +- **Open and close projects** — `enter` opens the selected project;
 +  `c` starts an inline `[Y/n]` confirmation prompt in the right pane.
-+- **Session-aware selection** — in a chat route, opening or closing a project
++- **Route-scoped selection** — in a chat route, opening or closing a project
 +  transitions the current session through the authenticated session-placement
-+  endpoint. The Navigator displays the session's effective project; Home only
-+  stages the destination for the next session.
++  endpoint. The Navigator displays the session's effective project first and
++  labels the persisted operator selection separately; Home displays an
++  explicit next-session destination or its absence. Confirming Enter also
++  opens that project in the operator's global selection; a failed response
++  after one confirmed step preserves that partial result for reconciliation.
 +- **Filter the list** — `/` enters `filter` mode with a live search
 +  input; `esc` exits.
 +- **Inspect a project** — right pane shows metadata, three sub-tabs

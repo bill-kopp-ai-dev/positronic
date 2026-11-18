@@ -924,7 +924,7 @@ export const PositronicApi = HttpApi.make("positronic")
         HttpApiEndpoint.get("infoProject", PositronicPaths.project, {
           params: ProjectKeyOrNamePath,
           success: described(ProjectSummarySchema, "Positronic project summary"),
-          error: HttpApiError.InternalServerError,
+          error: [HttpApiError.NotFound, HttpApiError.InternalServerError],
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.project.info",
