@@ -267,7 +267,7 @@ concluída nesse alcance.
 
 ### 3. Consolidar servidor, supervisão e launcher
 
-- [ ] Adaptar `positronic-serve-native.py` e a unit existente ao release
+- [x] Adaptar `positronic-serve-native.py` e a unit existente ao release
   nativo. Servir em loopback autenticado por padrão, com porta e paths
   configurados, credencial privada e `serve.lock` como autoridade por HOME.
   Fazer o health exigir a versão esperada e correlacionar o listener com
@@ -278,7 +278,7 @@ concluída nesse alcance.
   passthrough da CLI e seus exit codes. A invocação interativa conecta à
   autoridade existente.
   [ADR 0051 — Identidade do processo no lock](../decisions/0051-file-lock-process-identity.md)
-- [ ] Qualificar a autorização de placement para a TUI anexada ao serviço.
+- [x] Qualificar a autorização de placement para a TUI anexada ao serviço.
   Reusar o canal de operador suportado ou implementar transporte local
   equivalente com a mesma fronteira de autorização. Validar o par
   launcher/servidor real com `/project-open` e Enter no Navigator,
@@ -289,7 +289,7 @@ concluída nesse alcance.
   ao launcher do operador e verificar os acessos do UID do serviço.
   [Attach de placement](../../../packages/opencode/src/cli/placement-attach.ts) ·
   [Autoridade de placement](../../../packages/opencode/src/server/placement-authority.ts)
-- [ ] Validar boot sem login para a configuração de serviço escolhida,
+- [x] Validar boot sem login para a configuração de serviço escolhida,
   parada graciosa, recuperação após saída inesperada e rotina de restart
   limitada. Diferenciar falhas transitórias de preflight, como Engine em
   inicialização quando requerido, de conflitos de identidade/configuração.
@@ -298,7 +298,7 @@ concluída nesse alcance.
   o perfil e comprovar que o restart preserva inbox e histórico sem
   reexecutar inputs, provider ou tools de resultado incerto. Usar os logs
   do serviço para diagnóstico, com configuração e credenciais protegidas.
-- [ ] Qualificar o serviço com o UID e o ambiente de boot reais. O processo
+- [x] Qualificar o serviço com o UID e o ambiente de boot reais. O processo
   nativo herda o acesso desse usuário aos arquivos, rede e credenciais.
   Verificar acessos aos projetos e aos arquivos de secrets referenciados,
   permissões efetivas e ambiente de provider fora da sessão gráfica.
@@ -307,6 +307,61 @@ concluída nesse alcance.
   orçamento separado para a TUI (referência de 1 GiB em M3) e medição dos
   MCPs nos próprios cgroups. Evidência de pressão no perfil final
   aciona a investigação do Plano 2. Exposição e attach remoto seguem F5.0.
+
+
+**Resultado da etapa 3 — 2026-11-18.** Release limpa
+`0.1.0-native.412f382cd4cf.0fdf00301dc8` (Bun 1.4.2), em
+`/tmp/positronic-stage3-412f382cd-final/release`. SHA-256 do executável
+`da1c95acf9adb2ec894276e3857f337063f7f2c03cd04c1eec362085f6578796`;
+build record `34aad91068d5a09f27782f4e94432ce09da1f6e38b69a20db5cdb2a5c691288e`.
+
+- O instalador entrega TLS autenticado em `127.0.0.1`, senha e PEMs 0600.
+  Health confirma versão e relaciona o listener Linux ao PID, executável
+  e identidade de boot/start do `serve.lock`. O ensaio correlacionou o
+  mesmo PID ao `MainPID` e cgroup da unit. O launcher preserva attach por
+  cwd do chamador, HOME padrão, flags e passthrough da CLI.
+- O servidor recebeu certificado, chave TLS e chave pública de placement.
+  A chave de assinatura foi entregue à TUI pelo launcher. O mesmo UID lê
+  os arquivos privados da conta, portanto a entrega por processo não é
+  isolamento contra outro processo do mesmo UID. A fixture em PTY usou
+  Enter no Navigator e `/project-open` para alternar a sessão entre dois
+  projetos Git. Basic auth sem assinatura recebeu 403 e a sessão de
+  controle preservou seu diretório. O resolvedor upstream continua usando
+  o diretório raiz para projetos sem Git, fora da prova desta etapa.
+- Em systemd de usuário no host, porta ocupada e HOME já possuído foram
+  recusados. Recusa da conexão, timeout, TLS, senha errada e versão
+  divergente foram distinguidos. Após `SIGKILL`, o supervisor registrou
+  uma nova partida e recuperou a autoridade. Stop deliberado liberou o
+  lock sem reabrir o listener. A fixture manteve uma chamada V1 em aberto
+  no provider de loopback durante o crash. O provider confirmou o uso da
+  chave sintética lida por referência de arquivo e recebeu uma única
+  requisição. O inbox V2 pendente e o histórico permaneceram iguais no
+  SQLite. Sete testes de admissão e tools V2 e oito testes de ownership
+  MCP passaram. Na preparação do teste, uma sonda anterior selecionou
+  o endpoint padrão com chave e texto sintéticos e recebeu 401. A
+  prova final selecionou explicitamente o provider local.
+- Em boot frio da VM Arch x86_64, sem interface de rede externa, o logind
+  iniciou `user@1000.service` via linger e a unit habilitada ficou saudável
+  com zero sessões de login. A VM forneceu `XDG_RUNTIME_DIR` no manager
+  de usuário, pois a imagem mínima não incluía a pilha PAM do host. A
+  prova ficou em `/tmp/positronic-stage3-boot-fds_vg6e/serial-5.log`.
+- No host, uma unit de teste no UID/GID 1000:1000, grupo Docker 966 e sem
+  variáveis gráficas confirmou acesso aos projetos, ao arquivo privado de
+  credenciais do provider e aos seis arquivos referenciados pelo Compose.
+  No cgroup do servidor, `memory.max=5368709120` e `memory.swap.max=0`.
+  A TUI ficou fora desse cgroup e registrou pico RSS de 395.876 KiB,
+  abaixo da referência de 1 GiB. No Engine
+  configurado, os seis MCPs operacionais estavam em cgroups distintos,
+  usando 21.177.224 bytes no total no instante da leitura. No perfil
+  Docker, dois runs órfãos exclusivos da fixture com CID conhecido foram
+  recuperados, um antes do listen e outro no stop. O perfil standalone
+  usa a mesma supervisão e dispensa a recuperação Docker no stop.
+
+A implantação operacional segue em OCI. A qualificação do socket direto,
+da ponte host e dos MCPs configurados com seus próprios secrets continua
+na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
+[Ensaio de supervisão](../../tests/native_supervision.py) ·
+[Operação nativa](../guides/native-broker.md)
 
 ### 4. Integrar MCP Docker e ponte host
 

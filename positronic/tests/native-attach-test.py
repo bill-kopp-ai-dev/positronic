@@ -99,6 +99,11 @@ print(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "home": os.environ["
             with self.subTest(arguments=arguments):
                 self.invoke(arguments, success=False)
 
+    def test_interactive_flags_without_a_directory(self):
+        for flags in (["--mini", "--continue"], ["--session=ses_fixture"], ["--dir", "relative project"]):
+            with self.subTest(flags=flags):
+                self.assertEqual(self.invoke(flags, launcher=True), self.invoke(flags))
+
     def test_cli_passthrough(self):
         for arguments in [["--version"], ["mcp", "server", "list"],
                           ["attach", "http://remote:4096", "--dir", "remote/path"]]:

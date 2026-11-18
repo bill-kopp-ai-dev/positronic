@@ -83,12 +83,13 @@ loginctl show-user "$USER" -p Linger
 ```
 
 O comando cotidiano `positronic` abre a TUI por `attach` a
-`http://127.0.0.1:4096`, passando explicitamente `--dir` com o campo `home`
+`https://127.0.0.1:4096` por padrão, passando `--dir` com o campo `home`
 de `native.json`. Nesta instalação o default é `/home/bill/.positronic`,
 independentemente do cwd do shell ou do serviço. `projects` define a base de
 projetos, não o diretório do attach. `positronic /caminho/do/projeto` conecta
 com esse diretório; caminhos relativos existentes são resolvidos no shell
-chamador antes de mudar o cwd. A ação privada `attach` também aceita
+chamador antes de mudar o cwd. Flags interativas como `--session` e
+`--mini` também usam esse attach quando chamadas sem caminho. A ação privada `attach` também aceita
 `--dir=<../diretório>`; opção vazia, repetida, negada ou diretório local inválido
 falha no preflight. `positronic attach <../url> --dir <../destino>` usa o CLI upstream
 e conserva suporte a diretórios remotos.
@@ -134,9 +135,19 @@ python3 "$(jq -r .release ~/.config/positronic/native.json)/positronic-serve-nat
   ~/.config/positronic/native.json health
 ```
 
-`native.json` e `server-password` são privados, modo 0600. A senha Basic auth
-protege o servidor; o token `mcp/operator.token` autoriza gestão MCP e continua
-separado. A TUI local lê esse token pelo fluxo existente. Nenhuma credencial
+O health verifica TLS com o certificado local fixado, autenticação, versão
+e correspondência entre o listener, o executável e o PID registrado no
+`serve.lock`. Recusa, timeout, falha TLS, autenticação, divergência de versão
+e configuração inválida retornam erro sem iniciar ou reiniciar uma unit.
+
+`native.json`, `server-password` e os PEMs nativos são privados, modo 0600.
+O instalador preserva os PEMs no upgrade. A senha Basic auth protege o
+servidor. O launcher fornece à TUI a chave de assinatura de placement, e
+o serviço recebe o certificado TLS, sua chave e a chave pública de
+placement. A separação da entrega é por processo. Ambos executam sob o
+mesmo UID, que pode ler os arquivos privados da própria conta. Consultas
+com apenas Basic auth não podem mudar o placement. O token
+`mcp/operator.token` autoriza gestão MCP separadamente. A TUI local lê esse token pelo fluxo existente. Nenhuma credencial
 concede `LocalOperator` do Harness. Não publicar senha ou token em logs/URL.
 
 Start verifica hash, UID/modos, Engine/contexto fixados e porta disponível.
@@ -147,10 +158,16 @@ O wrapper não semeia política/config nem habilita capabilities. Journal OKF
 no host atual conserva o opt-in que já existia no launcher anterior.
 
 `Restart=on-failure` cobre saída/crash do processo. O probe de start comprova
-readiness autenticado. Um processo travado ainda vivo exige diagnóstico e
-restart operacional; health não é watchdog. O prazo de stop é 60 segundos,
+readiness autenticado. A unit espera cinco segundos entre tentativas e
+limita a cinco partidas em 120 segundos. Conflitos de configuração ou
+identidade retornam 78 e impedem restart automático. Engine temporariamente
+indisponível retorna 75 após o preflight limitado. Um processo travado
+ainda vivo exige diagnóstico e restart operacional; health não é watchdog. O prazo de stop é 60 segundos,
 com encerramento do CLI e cleanup dirigido de cada execução. ExecStopPost
-reconcilia ownership após saída, inclusive SIGKILL.
+reconcilia ownership após saída, inclusive SIGKILL, no perfil Docker.
+O cgroup do servidor inclui seus subprocessos e usa `MemoryMax=5G` e
+`MemorySwapMax=0`. O cliente e os containers MCP têm medição própria.
+[Resultados da etapa 3](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#3-consolidar-servidor-supervisão-e-launcher)
 
 ## Diagnóstico de cleanup
 

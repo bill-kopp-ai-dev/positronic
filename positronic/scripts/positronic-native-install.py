@@ -26,6 +26,10 @@ def render_launcher(invocation):
 set -eu
 if [ "$#" -eq 0 ]; then exec {invocation} attach; fi
 if [ -d "$1" ]; then exec {invocation} attach --dir "$@"; fi
+case "$1" in
+  --dir|--dir=*|-c|--continue|--continue=*|-s|--session|--session=*|--fork|--fork=*|--mini|--mini=*|--no-replay|--replay-limit|--replay-limit=*)
+    exec {invocation} attach "$@" ;;
+esac
 exec {invocation} cli "$@"
 '''
 

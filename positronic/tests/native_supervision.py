@@ -85,7 +85,6 @@ def qualify(account, unit, deployment, launcher):
 
     class Provider(BaseHTTPRequestHandler):
         def do_POST(self):
-            self.rfile.read(int(self.headers["Content-Length"]))
             arrived.append((self.path, self.headers.get("Authorization") == "Bearer native-stage3-fixture-key"))
             # Keep the operation uncertain until systemd kills the authority.
             release_provider.wait(45)
@@ -94,16 +93,20 @@ def qualify(account, unit, deployment, launcher):
             pass
 
     provider = ThreadingHTTPServer(("127.0.0.1", 0), Provider)
-    settings["environment"].update(OPENCODE_CONFIG_CONTENT=json.dumps({
-        "model": "native-stage3/fixture",
-        "enabled_providers": ["native-stage3"],
-        "provider": {"native-stage3": {
+    fixture_config = account / "provider-config.json"
+    fixture_config.write_text(json.dumps({
+        "model": "native-fixture/fixture-mini",
+        "enabled_providers": ["native-fixture"],
+        "provider": {"native-fixture": {
             "npm": "@ai-sdk/openai-compatible",
             "name": "Native fixture",
+            "api": f"http://127.0.0.1:{provider.server_port}/v1",
             "options": {"baseURL": f"http://127.0.0.1:{provider.server_port}/v1", "apiKey": "{file:" + str(secret) + "}"},
-            "models": {"fixture": {"name": "Fixture", "limit": {"context": 40000, "output": 4096}}},
+            "models": {"fixture-mini": {"id": "fixture-mini", "name": "Fixture Mini", "temperature": True,
+                           "tool_call": True, "reasoning": False, "limit": {"context": 32000, "output": 4096}}},
         }},
     }))
+    settings["opencodeConfig"] = str(fixture_config)
     deployment.write_text(json.dumps(settings))
     threading.Thread(target=provider.serve_forever, daemon=True).start()
     port = settings["port"]
@@ -118,7 +121,7 @@ def qualify(account, unit, deployment, launcher):
         request = urllib.request.Request(base + path, headers=headers,
                                          data=json.dumps(body).encode() if body is not None else None)
         with urllib.request.urlopen(request, context=context, timeout=10) as response:
-            return json.load(response)
+            return None if response.status == 204 else json.load(response)
 
     def reject(action, diagnostic):
         result = run(*start[:-1], action)
@@ -156,7 +159,13 @@ def qualify(account, unit, deployment, launcher):
         probe = deployment.with_name("health-probe.json")
         wrong_password = deployment.with_name("health-probe-password")
         wrong_password.write_text("fixture-wrong-password")
-        for changed, diagnostic in (({"passwordFile": str(wrong_password)}, "authentication rejected"),
+        unrelated_cert = account / "unrelated.pem"
+        run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+            "-noenc", "-days", "1", "-subj", "/CN=Unrelated fixture", "-keyout", account / "unrelated-key.pem",
+            "-out", unrelated_cert, check=True)
+        for changed, diagnostic in (({"placement": dict(settings["placement"], **{"tls-server": str(unrelated_cert)})},
+                                     "TLS verification failed"),
+                                    ({"passwordFile": str(wrong_password)}, "authentication rejected"),
                                     ({"version": "wrong-fixture-version"}, "version differs")):
             probe.write_text(json.dumps(dict(settings, **changed)))
             result = run(*start[:-2], probe, "health")
@@ -181,7 +190,7 @@ def qualify(account, unit, deployment, launcher):
         master, slave = pty.openpty()
         rows, columns = 40, 140
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
-        tui = subprocess.Popen([launcher, home, "--session", session], stdin=slave, stdout=slave, stderr=slave, env=env)
+        tui = subprocess.Popen([launcher, "--session", session], stdin=slave, stdout=slave, stderr=slave, env=env)
         os.close(slave)
         screen = placement_tui.Screen(rows, columns)
 
@@ -240,14 +249,17 @@ def qualify(account, unit, deployment, launcher):
 
         api(f"/api/session/{control}/prompt" + query,
             {"id": "msg_native_pending", "prompt": {"text": "Fixture pending input"}, "resume": False})
-        uncertain = api("/session" + query, {"title": "Native provider crash fixture"})["id"]
-        api(f"/api/session/{uncertain}/prompt" + query,
-            {"id": "msg_native_uncertain", "prompt": {"text": "Fixture in-flight input"}})
+        uncertain_query = "?directory=" + urllib.parse.quote(str(projects / "native-alpha"), safe="")
+        uncertain = api("/session" + uncertain_query, {"title": "Native provider crash fixture"})["id"]
+        api(f"/session/{uncertain}/prompt_async" + uncertain_query, {
+            "model": {"providerID": "native-fixture", "modelID": "fixture-mini"},
+            "parts": [{"type": "text", "text": "Fixture in-flight input"}],
+        })
         wait_for(lambda: arrived)
         assert arrived == [("/v1/chat/completions", True)], arrived
         before = snapshot()
-        inbox = {row[0]: row[5] for row in before[0]}
-        assert inbox["msg_native_pending"] is None and inbox["msg_native_uncertain"] is not None
+        assert len(before[0]) == 1 and before[0][0][5] is None
+        assert before[2] and before[3]
         os.kill(pid, signal.SIGKILL)
         wait_for(lambda: running(pid))
         assert systemd("show", "-p", "NRestarts", "--value") == "1"
