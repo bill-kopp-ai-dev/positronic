@@ -26,6 +26,9 @@ o catálogo de patches é regenerado da base por SHA e verificado por replay.
 - `positronic/tests/fork-patched.test.ts`
 - `positronic/tests/seed_test.py`
 - `positronic/tests/docker-smoke.py`
+- `packages/opencode/test/git/git.test.ts`
+- `packages/opencode/test/project/worktree.test.ts`
+- `packages/schema/test/event-manifest.test.ts`
 
 A verificação de integridade/replay cobre cada arquivo da família, incluindo
 assets e suporte. Testes comportamentais exercitam o contrato em execução;
@@ -161,3 +164,19 @@ nativo definido pela [ADR 0057](./0057-native-agent-runtime.md). A documentaçã
 de MCP preserva os contratos do gestor e da ponte, com integração nativa ainda
 pendente de qualificação. O catálogo registra a alteração do gerador na família
 `build-support`; a alteração é documental e não modifica o runtime.
+
+## Adendo — E1/E4: contrato de criação e evento de título (2026-11-19)
+
+A superfície `/api/session` aceita `exact` opcional e declara `ConflictError`
+para criação divergente; o handler traduz o erro de domínio na fronteira HTTP.
+O inventário público de eventos recebe `session.next.title.updated`, durable e
+versionado, com o manifesto de eventos atualizado no mesmo passo. As fontes
+incorporadas dessa família são `packages/protocol/src/groups/session.ts`,
+`packages/schema/src/session-event.ts`, `packages/schema/test/event-manifest.test.ts`
+e os artefatos gerados de `packages/client`.
+
+O contrato derivado é gerado, nunca editado à mão: `bun run generate` em
+`packages/client` e o SDK legado por `packages/sdk/js/script/build.ts`. O
+manifesto de eventos é a asserção de contagem do inventário; qualquer evento
+novo ou removido exige realinhá-lo. O catálogo de patches foi regenerado pela
+base fixada e verificado por replay, sem conflitos.

@@ -2140,7 +2140,7 @@ index 27ec3d81ba2c050574feb0b9bbd37d2969c492cd..8dbcf364ec7da4c41c8ce4e2c459057e
            },
            requestOptions,
 diff --git c/packages/client/src/generated/types.ts i/packages/client/src/generated/types.ts
-index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..bacb823310466ed52a493011eb336e92e14c07a0 100644
+index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b85f9bbca43f3e7b7a35085b24d6f7ffe6a7fda1 100644
 --- c/packages/client/src/generated/types.ts
 +++ i/packages/client/src/generated/types.ts
 @@ -25,14 +25,6 @@ export type InvalidCursorError = { readonly _tag: "InvalidCursorError"; readonly
@@ -2243,7 +2243,22 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..bacb823310466ed52a493011eb336e92
      | {
          readonly id: string
          readonly metadata?: { readonly [x: string]: JsonValue }
-@@ -1008,6 +1039,12 @@ export type SessionsHistoryOutput = {
+@@ -777,6 +808,14 @@ export type SessionsHistoryOutput = {
+           readonly delivery: "steer" | "queue"
+         }
+       }
++    | {
++        readonly id: string
++        readonly metadata?: { readonly [x: string]: JsonValue }
++        readonly type: "session.next.title.updated"
++        readonly durable?: { readonly aggregateID: string; readonly seq: number; readonly version: number }
++        readonly location?: { readonly directory: string; readonly workspaceID?: string }
++        readonly data: { readonly timestamp: number; readonly sessionID: string; readonly title: string }
++      }
+     | {
+         readonly id: string
+         readonly metadata?: { readonly [x: string]: JsonValue }
+@@ -1008,6 +1047,12 @@ export type SessionsHistoryOutput = {
            readonly assistantMessageID: string
            readonly callID: string
            readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2256,7 +2271,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..bacb823310466ed52a493011eb336e92
            readonly result?: JsonValue
            readonly provider: {
              readonly executed: boolean
-@@ -1181,6 +1218,25 @@ export type SessionsEventsOutput =
+@@ -1181,6 +1226,25 @@ export type SessionsEventsOutput =
          readonly subdirectory?: string
        }
      }
@@ -2282,7 +2297,22 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..bacb823310466ed52a493011eb336e92
    | {
        readonly id: string
        readonly metadata?: { readonly [x: string]: unknown }
-@@ -1466,6 +1522,12 @@ export type SessionsEventsOutput =
+@@ -1235,6 +1299,14 @@ export type SessionsEventsOutput =
+         readonly delivery: "steer" | "queue"
+       }
+     }
++  | {
++      readonly id: string
++      readonly metadata?: { readonly [x: string]: unknown }
++      readonly type: "session.next.title.updated"
++      readonly durable?: { readonly aggregateID: string; readonly seq: number; readonly version: number }
++      readonly location?: { readonly directory: string; readonly workspaceID?: string }
++      readonly data: { readonly timestamp: number; readonly sessionID: string; readonly title: string }
++    }
+   | {
+       readonly id: string
+       readonly metadata?: { readonly [x: string]: unknown }
+@@ -1466,6 +1538,12 @@ export type SessionsEventsOutput =
          readonly assistantMessageID: string
          readonly callID: string
          readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2295,7 +2325,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..bacb823310466ed52a493011eb336e92
          readonly result?: unknown
          readonly provider: {
            readonly executed: boolean
-@@ -1721,6 +1783,7 @@ export type SessionsMessageOutput = {
+@@ -1721,6 +1799,7 @@ export type SessionsMessageOutput = {
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
                      readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2303,7 +2333,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..bacb823310466ed52a493011eb336e92
                      readonly result?: JsonValue
                    }
                readonly time: {
-@@ -1893,6 +1956,7 @@ export type MessagesListOutput = {
+@@ -1893,6 +1972,7 @@ export type MessagesListOutput = {
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
                      readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2716,7 +2746,7 @@ index 675f09969c6008c339b99a97b1debd2d7f9a461e..ea2737b002edd356886bdccac03ee97e
 +  "version": "0.0.0-positronic.f38"
  }
 diff --git c/packages/schema/src/session-event.ts i/packages/schema/src/session-event.ts
-index 3a559c3e38a401218ac36e3f79051172df4dbe3d..d863fd7605788117d3cf332d58c9ff0c807d626c 100644
+index 3a559c3e38a401218ac36e3f79051172df4dbe3d..fd7a7fcdbc0ca2bd281004e80e7b632500677c74 100644
 --- c/packages/schema/src/session-event.ts
 +++ i/packages/schema/src/session-event.ts
 @@ -84,6 +84,24 @@ export const Moved = Event.define({
@@ -2744,7 +2774,29 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..d863fd7605788117d3cf332d58c9ff0c
  export const Prompted = Event.define({
    type: "session.next.prompted",
    ...options,
-@@ -362,6 +380,9 @@ export namespace Tool {
+@@ -98,6 +116,21 @@ export const PromptAdmitted = Event.define({
+ })
+ export type PromptAdmitted = typeof PromptAdmitted.Type
+ 
++/**
++ * Deterministic local title derived from the first eligible promoted input.
++ * Projected only while the title is still the creation default, so manual
++ * renames always win and replay never undoes them.
++ */
++export const TitleUpdated = Event.define({
++  type: "session.next.title.updated",
++  ...options,
++  schema: {
++    ...Base,
++    title: Schema.String,
++  },
++})
++export type TitleUpdated = typeof TitleUpdated.Type
++
+ export const ContextUpdated = Event.define({
+   type: "session.next.context.updated",
+   ...options,
+@@ -362,6 +395,9 @@ export namespace Tool {
      schema: {
        ...ToolBase,
        error: UnknownError,
@@ -2754,22 +2806,28 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..d863fd7605788117d3cf332d58c9ff0c
        result: Schema.Unknown.pipe(optional),
        provider: Schema.Struct({
          executed: Schema.Boolean,
-@@ -449,6 +470,7 @@ export const DurableDefinitions = Event.inventory(
+@@ -449,8 +485,10 @@ export const DurableDefinitions = Event.inventory(
    AgentSwitched,
    ModelSwitched,
    Moved,
 +  PlacementChanged,
    Prompted,
    PromptAdmitted,
++  TitleUpdated,
    ContextUpdated,
-@@ -480,6 +502,7 @@ export const Definitions = Event.inventory(
+   Synthetic,
+   Shell.Started,
+@@ -480,8 +518,10 @@ export const Definitions = Event.inventory(
    AgentSwitched,
    ModelSwitched,
    Moved,
 +  PlacementChanged,
    Prompted,
    PromptAdmitted,
++  TitleUpdated,
    ContextUpdated,
+   Synthetic,
+   Shell.Started,
 diff --git c/packages/schema/src/session-message.ts i/packages/schema/src/session-message.ts
 index 58ff532063a0232f91d278ec0e8773ee906c7460..8f7505dbd191f8173083ce80d1c152164f14278b 100644
 --- c/packages/schema/src/session-message.ts
@@ -2782,6 +2840,41 @@ index 58ff532063a0232f91d278ec0e8773ee906c7460..8f7505dbd191f8173083ce80d1c15216
    result: Schema.Unknown.pipe(optional),
  }).annotate({ identifier: "Session.Message.ToolState.Error" })
  
+diff --git c/packages/schema/test/event-manifest.test.ts i/packages/schema/test/event-manifest.test.ts
+index 5694afdd30df3f9be4f0a8175c27af1b5dc17888..9f7cf72e7f56f7fa93da9b37df8d847629330cdb 100644
+--- c/packages/schema/test/event-manifest.test.ts
++++ i/packages/schema/test/event-manifest.test.ts
+@@ -9,8 +9,8 @@ import { WorkspaceEvent } from "../src/workspace-event"
+ 
+ describe("public event manifest", () => {
+   test("owns the complete public event surface", () => {
+-    expect(EventManifest.ServerDefinitions.length).toBe(55)
+-    expect(EventManifest.Definitions.length).toBe(85)
++    expect(EventManifest.ServerDefinitions.length).toBe(60)
++    expect(EventManifest.Definitions.length).toBe(90)
+     expect(SessionV1.Event.Definitions).toEqual([
+       SessionV1.Event.Created,
+       SessionV1.Event.Updated,
+@@ -23,8 +23,8 @@ describe("public event manifest", () => {
+       SessionV1.Event.Diff,
+       SessionV1.Event.Error,
+     ])
+-    expect(EventManifest.Latest.size).toBe(85)
+-    expect(EventManifest.Durable.size).toBe(32)
++    expect(EventManifest.Latest.size).toBe(90)
++    expect(EventManifest.Durable.size).toBe(37)
+   })
+ 
+   test("uses canonical definitions for current public events", () => {
+@@ -42,7 +42,7 @@ describe("public event manifest", () => {
+     expect(Reference.Event.Definitions).toEqual([Reference.Event.Updated])
+     expect(EventManifest.Latest.has("ide.installed")).toBe(false)
+     expect(IdeEvent.Definitions).toEqual([IdeEvent.Installed])
+-    expect(EventManifest.Definitions.slice(40, 43)).toEqual([
++    expect(EventManifest.Definitions.slice(45, 48)).toEqual([
+       SessionV1.Event.PartDelta,
+       SessionV1.Event.Diff,
+       SessionV1.Event.Error,
 diff --git c/patches/@modelcontextprotocol%2Fsdk@1.29.0.patch i/patches/@modelcontextprotocol%2Fsdk@1.29.0.patch
 deleted file mode 100644
 index 3b70bea558680d2742cbd157288d87a6065fe86f..0000000000000000000000000000000000000000

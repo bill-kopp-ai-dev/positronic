@@ -23,6 +23,13 @@ o catálogo de patches é regenerado da base por SHA e verificado por replay.
 
 - `packages/tui/test/config.test.tsx`
 - `packages/tui/test/editor.test.ts`
+- `packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts`
+- `packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx`
+- `packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts`
+- `packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx`
+- `packages/tui/test/util/session.test.ts`
+- `packages/tui/test/cli/tui/prompt-submit-race.test.ts`
+- `packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx`
 
 A verificação de integridade/replay cobre cada arquivo da família, incluindo
 assets e suporte. Testes comportamentais exercitam o contrato em execução;
@@ -80,3 +87,27 @@ nem código de produção. Permanece na família `tui-capabilities`, sem novo pa
 A [ADR 0053](./0053-trusted-vps-mcp-policy.md) registra as decisões aprovadas
 para VPS dedicada, identidade/lock, hardening e chamadas MCP. A execução, os
 checks e os limites de qualificação ficam no plano Stage-2 ativo.
+
+## Adendo — E1–E4: identidade de criação, histórico e título (2026-11-19)
+
+A Home mantém uma intenção de criação com IDs estáveis de sessão e mensagem,
+estado de criação/admissão/incerteza e destino separado da sessão. `/new` e
+`/clear` iniciam a ação centralizada sem importar a sessão anterior; o prompt
+captura texto, partes, destino e intenção antes de awaits, e o timer de
+navegação confere o token da intenção antes de publicar a rota. Um resultado
+recusado não apaga o sinal de criação nem reconcilia criação/placement em
+andamento.
+
+A hidratação rejeita erro HTTP ou resposta inválida antes de consolidar a
+sessão, preserva o histórico já confirmado e permite retry; a lista é limitada
+a uma janela visível. A TUI consulta as projeções legada e V2, adapta
+mensagens públicas de usuário/assistente, dá precedência à projeção V2 e
+deduplica por ID. O evento `session.next.title.updated` é aplicado na lista
+viva, e o diálogo de rename pré-preenche a sugestão local derivada do primeiro
+input do usuário enquanto o título ainda é o padrão de criação — leitura
+somente, sem escrita sem confirmação do operador e sem backfill mutante.
+
+O Navigator separa seleção efetiva da rota, seleção global persistida do
+operador e cursor de inspeção; Enter preserva a decisão global já registrada na
+[ADR 0049](./0049-tui-project-indicator.md). As fontes incorporadas e as
+regressões desta família estão no catálogo versionado e em `families.json`.

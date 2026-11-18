@@ -244,6 +244,86 @@ index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..a727595ee9cff09ba63ce1a2de01ba08
                </text>
              </box>
            ),
+diff --git c/packages/tui/src/component/dialog-session-rename.tsx i/packages/tui/src/component/dialog-session-rename.tsx
+index 9fd8049e1e4a59044820565e3d53c331a1f72849..73224985ec9150c8569f9c8049a8aa06873a6928 100644
+--- c/packages/tui/src/component/dialog-session-rename.tsx
++++ i/packages/tui/src/component/dialog-session-rename.tsx
+@@ -1,8 +1,11 @@
+ import { DialogPrompt } from "../ui/dialog-prompt"
+ import { useDialog } from "../ui/dialog"
+ import { useSync } from "../context/sync"
+-import { createMemo } from "solid-js"
++import { Show, createMemo, createResource } from "solid-js"
+ import { useSDK } from "../context/sdk"
++import { isDefaultTitle, suggestTitle } from "../util/session"
++import { Spinner } from "./spinner"
++import { useTheme } from "../context/theme"
+ 
+ interface DialogSessionRenameProps {
+   session: string
+@@ -12,20 +15,50 @@ export function DialogSessionRename(props: DialogSessionRenameProps) {
+   const dialog = useDialog()
+   const sync = useSync()
+   const sdk = useSDK()
++  const { theme } = useTheme()
+   const session = createMemo(() => sync.session.get(props.session))
+ 
++  // Read-only local suggestion for sessions that never received a useful
++  // title. The rename is only persisted when the operator confirms.
++  const [suggestion] = createResource(
++    () => {
++      const current = session()
++      return current && isDefaultTitle(current.title) ? props.session : undefined
++    },
++    async (sessionID) => {
++      const result = await sdk.client.v2.session.messages({ sessionID, order: "asc" }, { throwOnError: true })
++      const first = result.data?.data.find((message) => message.type === "user" && message.text.trim().length > 0)
++      return first?.type === "user" ? suggestTitle(first.text) : undefined
++    },
++  )
++
++  const loading = createMemo(() => {
++    const current = session()
++    return current !== undefined && isDefaultTitle(current.title) && suggestion.state === "pending"
++  })
++
+   return (
+-    <DialogPrompt
+-      title="Rename Session"
+-      value={session()?.title}
+-      onConfirm={(value) => {
+-        void sdk.client.session.update({
+-          sessionID: props.session,
+-          title: value,
+-        })
+-        dialog.clear()
+-      }}
+-      onCancel={() => dialog.clear()}
+-    />
++    <Show
++      when={!loading()}
++      fallback={
++        <box paddingLeft={2} paddingRight={2} gap={1}>
++          <text fg={theme.textMuted}>Suggesting a title…</text>
++          <Spinner color={theme.textMuted} />
++        </box>
++      }
++    >
++      <DialogPrompt
++        title="Rename Session"
++        value={suggestion() ?? session()?.title}
++        onConfirm={(value) => {
++          void sdk.client.session.update({
++            sessionID: props.session,
++            title: value,
++          })
++          dialog.clear()
++        }}
++        onCancel={() => dialog.clear()}
++      />
++    </Show>
+   )
+ }
 diff --git c/packages/tui/src/component/error-component.tsx i/packages/tui/src/component/error-component.tsx
 index 48f5f93309fb09568f3859e4a6ec154be0c28e8d..2a60ffc7f7e3a73a82f9ed6e89c564ffcdb1b83f 100644
 --- c/packages/tui/src/component/error-component.tsx
@@ -802,7 +882,7 @@ index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3
        event: emitter,
        fetch: props.fetch ?? fetch,
 diff --git c/packages/tui/src/context/sync.tsx i/packages/tui/src/context/sync.tsx
-index 71e050d11e68cc87df3dda585a2f0503ef02b189..8b02db0bbdbe9a2081e6dea8369de07dd5980408 100644
+index 71e050d11e68cc87df3dda585a2f0503ef02b189..5bc5fed2dc1b590b676a7636f519ac0fa6ae94b7 100644
 --- c/packages/tui/src/context/sync.tsx
 +++ i/packages/tui/src/context/sync.tsx
 @@ -55,6 +55,39 @@ function compareMessage(a: Message, b: Message) {
@@ -845,7 +925,27 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..8b02db0bbdbe9a2081e6dea8369de07d
  const messageKey = (message: Message) => message.time.created + message.id
  
  export const {
-@@ -598,20 +631,29 @@ export const {
+@@ -313,6 +346,19 @@ export const {
+           break
+         }
+ 
++        case "session.next.title.updated": {
++          const result = search(store.session, event.properties.sessionID, (s) => s.id)
++          if (!result.found) break
++          setStore(
++            "session",
++            result.index,
++            produce((session) => {
++              session.title = event.properties.title
++            }),
++          )
++          break
++        }
++
+         case "session.status": {
+           setStore("session_status", event.properties.sessionID, event.properties.status)
+           break
+@@ -598,20 +644,29 @@ export const {
            const tracker = { messages: new Set<string>(), parts: new Set<string>() }
            hydratingSessions.set(sessionID, tracker)
            const task = (async () => {
@@ -879,7 +979,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..8b02db0bbdbe9a2081e6dea8369de07d
                    if (!tracker.messages.has(message.info.id)) return [message.info]
                    const current = currentMessages.find((item) => item.id === message.info.id)
                    return current ? [current] : []
-@@ -625,7 +667,7 @@ export const {
+@@ -625,7 +680,7 @@ export const {
                  const removed = infos.slice(0, -100)
                  const visible = infos.slice(-100)
                  const visibleIDs = new Set(visible.map((message) => message.id))
@@ -888,7 +988,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..8b02db0bbdbe9a2081e6dea8369de07d
                    if (!visibleIDs.has(message.info.id)) {
                      delete draft.part[message.info.id]
                      continue
-@@ -654,7 +696,7 @@ export const {
+@@ -654,7 +709,7 @@ export const {
                  }
                  for (const message of removed) delete draft.part[message.id]
                  draft.message[sessionID] = visible
@@ -1569,6 +1669,27 @@ index e8a5f2c5a97384f95219a9e95d5d491beeb294ec..dcd5a23c3e8e499a6958e3427fc82381
    opencode,
    orng,
    ["lucent-orng"]: lucentOrng,
+diff --git c/packages/tui/src/util/session.ts i/packages/tui/src/util/session.ts
+index 94ccad22d0931f7bc1527157a3c450ae2a4575a7..795ab97ec3c6c86cf07f06341b4c517e0f285fbb 100644
+--- c/packages/tui/src/util/session.ts
++++ i/packages/tui/src/util/session.ts
+@@ -1,3 +1,16 @@
+ export function isDefaultTitle(title: string) {
+   return /^(New session - |Child session - )\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(title)
+ }
++
++const titleMaxLength = 100
++
++/**
++ * Local, deterministic suggestion shown when renaming a session that still has
++ * its creation-default title. Read-only: nothing is written until the operator
++ * confirms the rename. Mirrors the core SessionTitle.suggest normalization.
++ */
++export function suggestTitle(text: string): string | undefined {
++  const normalized = text.replace(/\s+/g, " ").trim()
++  if (!normalized) return undefined
++  return normalized.length > titleMaxLength ? `${normalized.slice(0, titleMaxLength - 3)}...` : normalized
++}
 diff --git c/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx i/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
 index 6aea128692614d6c352983e6af78d22787be4890..1cb81344413429e2cbc948eaa1f45d11b6c5c832 100644
 --- c/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
@@ -1990,3 +2111,35 @@ index 9ad33a8766ca3e2dc475fe29e01019e6bfea3b05..1bf010ebb2bcb9f68c8f7521b955e5be
 +  if (result._tag === "ok") expect(result.value).toBe(value)
 +  await rm(dir, { recursive: true, force: true })
 +})
+diff --git c/packages/tui/test/util/session.test.ts i/packages/tui/test/util/session.test.ts
+index faf889781f598cd588f2030f843e270e1bc99136..f7c86862a727a978e869653b7a2a471aa5a214c5 100644
+--- c/packages/tui/test/util/session.test.ts
++++ i/packages/tui/test/util/session.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test"
+-import { isDefaultTitle } from "../../src/util/session"
++import { isDefaultTitle, suggestTitle } from "../../src/util/session"
+ 
+ describe("util.session", () => {
+   test("recognizes generated parent and child titles", () => {
+@@ -7,4 +7,20 @@ describe("util.session", () => {
+     expect(isDefaultTitle("Child session - 2026-06-06T12:34:56.789Z")).toBeTrue()
+     expect(isDefaultTitle("New session - custom")).toBeFalse()
+   })
++
++  test("suggests a normalized local title from message text", () => {
++    expect(suggestTitle("Fix the login redirect")).toBe("Fix the login redirect")
++    expect(suggestTitle("  Fix\n the   redirect ")).toBe("Fix the redirect")
++  })
++
++  test("limits suggestion size", () => {
++    const text = "a".repeat(150)
++    expect(suggestTitle(text)).toHaveLength(100)
++    expect(suggestTitle("a".repeat(100))).toHaveLength(100)
++  })
++
++  test("returns no suggestion for text without eligible content", () => {
++    expect(suggestTitle("")).toBeUndefined()
++    expect(suggestTitle(" \n\t ")).toBeUndefined()
++  })
+ })

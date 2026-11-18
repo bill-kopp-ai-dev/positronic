@@ -5,16 +5,22 @@
 
 | Campo | Valor |
 | --- | --- |
-| Data | 2026-11-17 |
-| Status | Em execução autorizada por Bill em 17/11/2026. Implementação e qualificação funcional pendentes. |
+| Data | 2026-11-17 (E6 consolidada em 19/11/2026) |
+| Status | Em execução autorizada por Bill em 17/11/2026. E0–E4 e E6 concluídas no checkout; qualificação instalada pendente no Plano 3. |
 | Owner e único decisor | Bill Kopp |
 | Decisão de Bill em 17/11 | Separar e commitar os planos. Entregar e qualificar as correções funcionais antes de iniciar a execução do plano de memória. |
 | Checkout analisado | `b6946487a5fcb39e6b639d215a95099ef100b9e9`, com alterações documentais locais preexistentes preservadas |
+| Revisão da candidata em fixture | `7392cde2d0` (delta E1–E4), com as alterações documentais e de catálogo de E6 aplicadas por cima |
 | Plano seguinte | [Plano 2 — Diagnóstico e correção de memória da issue 0037](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) |
 
 ## Execução vigente
 
-E0–E4 e E6 estabelecem a candidata funcional em fixtures. A implementação e a qualificação de launcher, supervisão e recovery pertencem ao [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); sua evidência é reutilizada no fechamento das issues. A candidata funcional em fixture, sem depender do corte operacional, libera o Plano 2.
+E0–E4 e E6 estabelecem a candidata funcional em fixtures; com E6 consolidada em
+19/11/2026, a candidata está pronta no checkout. A implementação e a
+qualificação de launcher, supervisão e recovery pertencem ao [Plano
+3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); sua evidência é reutilizada
+no fechamento das issues. A candidata funcional em fixture, sem depender do
+corte operacional, libera o Plano 2.
 
 **Autorização de execução (17/11/2026):** a instrução de Bill para executar este
 plano autoriza E0–E4 e E6 no checkout e em fixtures isoladas, incluindo as
@@ -382,21 +388,89 @@ A implementação e os cenários de indisponibilidade, identidade, supervisão l
 
 ### E6 — Consolidar regressões e preparar candidata
 
-- [ ] Executar as verificações pertinentes de §5 nos componentes afetados. Reusar suites válidas
+- [x] Executar as verificações pertinentes de §5 nos componentes afetados. Reusar suites válidas
   de criptografia, grants e MCP sem alterações; adicionar prova do delta, não
   repetir chamadas pagas nem qualificação de todas as stacks.
-- [ ] Rodar `bun test` e `bun typecheck` nos pacotes afetados, a partir de seus
+- [x] Rodar `bun test` e `bun typecheck` nos pacotes afetados, a partir de seus
   diretórios. Expandir apenas por falha, mudança adicional ou dúvida concreta.
   Bases: TUI sync/live-hydration, Projects/placement, prompt; opencode
   `server/session-messages`, `session/messages-pagination`; Core history,
   projector, runner e coordenador; fixtures Docker access/deployment/placement.
-- [ ] Se mudar Protocol/Server HttpApi, executar `bun run generate` em
+- [x] Se mudar Protocol/Server HttpApi, executar `bun run generate` em
   `packages/client`; SDK legado por `./packages/sdk/js/script/build.ts` quando
   afetado. Não editar gerados manualmente. Preservar uma identidade Effect/lock.
-- [ ] Aplicar patches de fontes incorporadas por `positronic-fork.py`, regenerar
+- [x] Aplicar patches de fontes incorporadas por `positronic-fork.py`, regenerar
   catálogo, verificar procedência/arquitetura e registrar ADR da família afetada.
   Atualizar capabilities apenas onde o contrato mudar.
-- [ ] Registrar a revisão e os resultados da candidata funcional em fixture. A produção e identificação do artefato nativo, sua instalação e ensaio de retorno são executados uma vez no [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md).
+- [x] Registrar a revisão e os resultados da candidata funcional em fixture. A produção e identificação do artefato nativo, sua instalação e ensaio de retorno são executados uma vez no [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md).
+
+**Execução em 2026-11-19 — candidata funcional consolidada em fixture; E6
+concluída no checkout.** Revisão `7392cde2d0` (`feat(core): derive useful V2
+session titles from first promoted input`) como base do delta E1–E4, com as
+alterações documentais desta etapa aplicadas por cima. Bun 1.4.4; nenhum runtime
+operacional foi reiniciado, instalado ou alterado; as fixtures usam instâncias,
+bancos e diretórios temporários.
+
+**Testes e typecheck, por pacote afetado.** `bun typecheck` limpo em core, tui,
+opencode, schema, protocol, server, client e sdk/js. `bun test`: core 1117
+pass / 1 fail / 6 skip (falha pré-existente `database-migration`); tui 756 pass /
+3 fail / 1 skip (as mesmas 3 falhas pré-existentes de `journal-route` e
+`plugin-api-fixtures` ×2, confirmadas no baseline `647953a0e4` em E3); opencode
+`test/session` + `server/session-messages` + `httpapi-project-slash` 441 pass /
+0 fail, e `test/server/` com 307 pass / 97 fail idênticas ao baseline registrado
+em E4; schema 15 pass; client 16 pass; sdk/js 1 pass; `@positronic/projects`
+145 pass. As suítes de criptografia, grants, MCP e Journal não foram tocadas
+pelo delta e foram reutilizadas, sem repetição de chamadas pagas.
+
+**Fixtures Docker.** As suítes offline de access/deployment/placement passaram:
+`docker-access-config-test.py`, `docker-launch-engine-test.py`,
+`docker-fixture-guard-test.py`, `docker-build-manifest-test.py` e
+`docker-qualification-test.py`. As fixtures que exigem Engine real
+(`docker-access-fixture.py`, `docker-deployment-fixture.py`,
+`docker-placement-tui.py`) continuam vinculadas a um candidato OCI específico e
+não foram reexecutadas: o delta E1–E4 não toca `positronic/scripts/` nem
+`positronic/tests/`, e a release operacional em uso é de 16/11, anterior ao
+delta. A qualificação com artefato identificado permanece no Plano 3.
+
+**Artefatos gerados.** `bun run generate` em `packages/client` e
+`packages/sdk/js/script/build.ts` reexecutados: ambos produzem saída idêntica à
+versionada, sem diff residual. Nenhum gerado foi editado à mão; a identidade
+Effect/lock permanece única (`effect@4.0.0-beta.83` em `bun.lock`, sem
+alteração de dependências).
+
+**Catálogo de fontes incorporadas.** O `verify` falhava no checkout: o delta E4
+havia alterado `packages/core/src/session/message-updater.ts` sem regenerar o
+catálogo. Regenerado com `positronic-fork.py catalog` (28 patches, 1434 paths
+alterados, 7366 fontes gerenciadas) e conferido com `verify` e com `replay`
+contra a base fixada `3dd1b305` — 28 patches aplicados sem conflito, sem
+ajuste manual. O delta do catálogo corresponde exatamente ao trabalho E1–E4
+(família `session-context`: `session.ts`, `session/input.ts`,
+`session/title.ts`, `session/message-updater.ts`, `session/projector.ts`,
+`session/runner/llm.ts` e testes; `http-sdk`: `server/handlers/session.ts` e o
+SDK gerado; `build-support`: `protocol/src/groups/session.ts`,
+`schema/src/session-event.ts`, o manifesto de eventos e o client gerado;
+`tui-capabilities`: `context/sync.tsx`, `component/dialog-session-rename.tsx`,
+`util/session.ts` e testes). `bun run check:arch` e
+`bun run docs:capabilities:check` aprovados.
+
+**ADRs e gates de regressão.** Adendos registrados nas famílias afetadas: ADR
+0033 (evento durável de título, derivação local, proteção de rename, promotion
+que devolve os inputs promovidos), ADR 0038 (`exact`/`ConflictError` em
+`POST /api/session`, `404` de cápsula inexistente, regeneração do SDK), ADR
+0044 (superfície `/api/session`, inventário público de eventos e manifesto) e
+ADR 0040 (intenção de criação, hidratação/histórico V2, título na lista viva e
+separação dos estados do Navigator). As listas de regressão dessas famílias
+passaram a incluir os testes novos do delta e a coincidir com `families.json`;
+`positronic/tests/fork-patched.test.ts` aprova 19/19 com cobertura de ADR e
+patch por família. A capability de `project` foi alterada apenas onde o
+contrato mudou, em E3.
+
+**Limites registrados.** A candidata é funcional e qualificada em fixture; ela
+não prova a sequência instalada de `/new`, a reabertura HTTP de histórico
+exclusivamente V2 nem a emissão de títulos na release instalada. O fixture de
+componente `Prompt` completo com digitação real segue não montado. As issues
+0038, 0039 e 0040 permanecem abertas pelos critérios de instalação, e 0037
+permanece aberta pelo diagnóstico de memória do Plano 2.
 
 ### E7 — Qualificação instalada (transferida)
 
@@ -420,6 +494,14 @@ Registrar brevemente mudanças, testes e resultados, limitações e pendências 
   qualificados. O Plano 2 define os critérios para resolver a causa e fechar a issue.
 
 **Registro de 17/11/2026.** Bill decidiu separar a entrega funcional do
-  diagnóstico e correção de memória. Este desmembramento é documental. A
-  implementação funcional, a qualificação da instalação e a correção de
-  memória permanecem pendentes.
+diagnóstico e correção de memória. Este desmembramento é documental. A
+implementação funcional, a qualificação da instalação e a correção de
+memória permanecem pendentes.
+
+**Registro de 19/11/2026.** Com E0–E4 e E6 concluídas, a implementação
+funcional no checkout está completa e qualificada em fixture; a candidata
+registrada é a revisão `7392cde2d0` com o delta documental e de catálogo de E6.
+A qualificação da instalação e a correção de memória permanecem pendentes,
+nas instâncias do Plano 3 e do Plano 2. Nenhuma issue foi fechada: 0038, 0039 e
+0040 seguem aguardando os critérios de instalação registrados em §6, e 0037
+segue aguardando o diagnóstico de memória do Plano 2.

@@ -32,7 +32,10 @@
     "tests": [
       "packages/opencode/test/session/system.test.ts",
       "packages/opencode/test/session/prompt.test.ts",
-      "packages/core/test/session-runner.test.ts"
+      "packages/core/test/session-runner.test.ts",
+      "packages/core/test/session-create.test.ts",
+      "packages/core/test/session-projector.test.ts",
+      "packages/core/test/session-title.test.ts"
     ],
     "review": "manter",
     "reviewedAt": "2026-10-19"
@@ -95,7 +98,8 @@
     "adr": "positronic/docs/decisions/0038-http-sdk.md",
     "tests": [
       "packages/opencode/test/server/httpapi-sdk.test.ts",
-      "packages/opencode/test/server/httpapi-positronic-goal.test.ts"
+      "packages/opencode/test/server/httpapi-positronic-goal.test.ts",
+      "packages/opencode/test/server/httpapi-project-slash.test.ts"
     ],
     "review": "manter",
     "reviewedAt": "2026-10-19"
@@ -124,7 +128,11 @@
       "packages/tui/test/editor.test.ts",
       "packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts",
       "packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx",
-      "packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts"
+      "packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts",
+      "packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx",
+      "packages/tui/test/util/session.test.ts",
+      "packages/tui/test/cli/tui/prompt-submit-race.test.ts",
+      "packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx"
     ],
     "review": "manter",
     "reviewedAt": "2026-10-19"
@@ -181,7 +189,8 @@
       "positronic/tests/seed_test.py",
       "positronic/tests/docker-smoke.py",
       "packages/opencode/test/git/git.test.ts",
-      "packages/opencode/test/project/worktree.test.ts"
+      "packages/opencode/test/project/worktree.test.ts",
+      "packages/schema/test/event-manifest.test.ts"
     ],
     "review": "manter",
     "reviewedAt": "2026-10-19"

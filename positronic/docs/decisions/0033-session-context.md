@@ -4,6 +4,16 @@
 > verificação explícita `exact`: reutilização de ID compara os atributos com o
 > evento original e rejeita conflito. Sem essa opção, preserva-se a adoção da
 > sessão existente. A integração da TUI e a qualificação constam no Plano 1.
+>
+> **Adendo E4 (2026-11-19):** o runner V2 publica o evento durável
+> `session.next.title.updated` na promoção do primeiro input elegível. O título
+> é derivado localmente do texto do prompt — nunca raciocínio, output de tools
+> ou secrets — com normalização e limite de 100 caracteres. O projetor só
+> aplica o título enquanto ele ainda é o padrão de criação; rename manual
+> prevalece em qualquer ordem e replay é idempotente. Filhos (`parentID`) não
+> são titled. Falha de título é registrada e não bloqueia admissão nem o turno.
+> `SessionInput.promoteSteers`/`promoteNextQueued` passam a devolver os inputs
+> promovidos para que a derivação use exatamente o input promovido.
 
 - **Status:** Accepted
 - **Date:** 2026-10-19
@@ -29,6 +39,9 @@ o catálogo de patches é regenerado da base por SHA e verificado por replay.
 - `packages/opencode/test/session/system.test.ts`
 - `packages/opencode/test/session/prompt.test.ts`
 - `packages/core/test/session-runner.test.ts`
+- `packages/core/test/session-create.test.ts`
+- `packages/core/test/session-projector.test.ts`
+- `packages/core/test/session-title.test.ts`
 
 A verificação de integridade/replay cobre cada arquivo da família, incluindo
 assets e suporte. Testes comportamentais exercitam o contrato em execução;

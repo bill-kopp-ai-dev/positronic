@@ -362,8 +362,30 @@ index d874c40832a3571297e78e912c2ae137fb7acc12..aa727ac7fe385e025abec49960eb11c1
  })
  
  export * as SessionExecutionLocal from "./local"
+diff --git c/packages/core/src/session/input.ts i/packages/core/src/session/input.ts
+index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..e45f307bd044c2755b644083b5d0ebbf49c72659 100644
+--- c/packages/core/src/session/input.ts
++++ i/packages/core/src/session/input.ts
+@@ -239,7 +239,7 @@ const publish = Effect.fn("SessionInput.publish")(function* (
+         ),
+       )
+   }
+-  return rows.length
++  return rows.map(fromRow)
+ })
+ 
+ export const promoteSteers = Effect.fn("SessionInput.promoteSteers")(function* (
+@@ -284,5 +284,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
+     .limit(1)
+     .get()
+     .pipe(Effect.orDie)
+-  return row === undefined ? false : yield* publish(db, events, sessionID, [row]).pipe(Effect.as(true))
++  if (row === undefined) return undefined
++  const promoted = yield* publish(db, events, sessionID, [row])
++  return promoted[0]
+ })
 diff --git c/packages/core/src/session/message-updater.ts i/packages/core/src/session/message-updater.ts
-index 46118a89fe4bea5aa13ef585b154626cc069980f..9ef06c349d920114c0e12627e969bebf9dca4843 100644
+index 46118a89fe4bea5aa13ef585b154626cc069980f..b0b2ec8e6030a8c8bcd35631a2ff0c95e6a0f2fc 100644
 --- c/packages/core/src/session/message-updater.ts
 +++ i/packages/core/src/session/message-updater.ts
 @@ -123,6 +123,7 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
@@ -374,7 +396,15 @@ index 46118a89fe4bea5aa13ef585b154626cc069980f..9ef06c349d920114c0e12627e969bebf
        "session.next.prompted": (event) => {
          return adapter.appendMessage(
            SessionMessage.User.make({
-@@ -331,9 +332,10 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
+@@ -137,6 +138,7 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
+         )
+       },
+       "session.next.prompt.admitted": () => Effect.void,
++      "session.next.title.updated": () => Effect.void,
+       "session.next.context.updated": (event) =>
+         adapter.appendMessage(
+           SessionMessage.System.make({
+@@ -331,9 +333,10 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
                SessionMessage.ToolStateError.make({
                  status: "error",
                  error: event.data.error,
@@ -388,9 +418,17 @@ index 46118a89fe4bea5aa13ef585b154626cc069980f..9ef06c349d920114c0e12627e969bebf
                }),
              )
 diff --git c/packages/core/src/session/projector.ts i/packages/core/src/session/projector.ts
-index 792067017d14739f3d16ff1611c8d03b4ef247d7..25f303e98b0929d7cbd0dac8ff45f90930261d75 100644
+index 792067017d14739f3d16ff1611c8d03b4ef247d7..b18e41b51d7d8af3e5018f15b4f8538125ee6a9c 100644
 --- c/packages/core/src/session/projector.ts
 +++ i/packages/core/src/session/projector.ts
+@@ -1,6 +1,6 @@
+ export * as SessionProjector from "./projector"
+ 
+-import { and, desc, eq, gt, or, sql } from "drizzle-orm"
++import { and, desc, eq, gt, like, or, sql } from "drizzle-orm"
+ import { DateTime, Effect, Layer, Schema } from "effect"
+ import { Database } from "../database/database"
+ import { EventV2 } from "../event"
 @@ -11,8 +11,10 @@ import { WorkspaceTable } from "../control-plane/workspace.sql"
  import { SessionMessage } from "./message"
  import { SessionMessageUpdater } from "./message-updater"
@@ -443,6 +481,31 @@ index 792067017d14739f3d16ff1611c8d03b4ef247d7..25f303e98b0929d7cbd0dac8ff45f909
      yield* events.project(SessionV1.Event.Deleted, (event) =>
        db.delete(SessionTable).where(eq(SessionTable.id, event.data.sessionID)).run().pipe(Effect.orDie),
      )
+@@ -372,6 +407,24 @@ const layer = Layer.effectDiscard(
+         })
+       }),
+     )
++    // LIKE treats "_" as a single-character wildcard and every other character
++    // as literal, so this matches exactly the "New session - <ISO>" creation
++    // default. The guard is the atomic rename protection: manual titles,
++    // including child-session defaults, are never overwritten, and replay of an
++    // already-applied update is a no-op.
++    yield* events.project(SessionEvent.TitleUpdated, (event) =>
++      db
++        .update(SessionTable)
++        .set({ title: event.data.title })
++        .where(
++          and(
++            eq(SessionTable.id, event.data.sessionID),
++            like(SessionTable.title, "New session - ____-__-__T__:__:__.___Z"),
++          ),
++        )
++        .run()
++        .pipe(Effect.orDie),
++    )
+     yield* events.project(SessionEvent.ContextUpdated, (event) => run(db, event))
+     yield* events.project(SessionEvent.Synthetic, (event) => run(db, event))
+     yield* events.project(SessionEvent.Shell.Started, (event) => run(db, event))
 diff --git c/packages/core/src/session/runner/index.ts i/packages/core/src/session/runner/index.ts
 index 634075dd91b2d6d49ff947413cb9d6286abfc25f..21ee81d934b092a0c15cc4b58602889589ab0c02 100644
 --- c/packages/core/src/session/runner/index.ts
@@ -459,7 +522,7 @@ index 634075dd91b2d6d49ff947413cb9d6286abfc25f..21ee81d934b092a0c15cc4b586028895
    | SessionRunnerModel.Error
    | MessageDecodeError
 diff --git c/packages/core/src/session/runner/llm.ts i/packages/core/src/session/runner/llm.ts
-index 874086a06bdb2587db6e0754ab73522d6595e59e..1bff0673a6c236fc551edeac69f2de2cadfc4b97 100644
+index 874086a06bdb2587db6e0754ab73522d6595e59e..c29f1ac228eb46b334fd6f9011b4ab8f715e2e08 100644
 --- c/packages/core/src/session/runner/llm.ts
 +++ i/packages/core/src/session/runner/llm.ts
 @@ -1,3 +1,5 @@
@@ -468,7 +531,77 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..1bff0673a6c236fc551edeac69f2de2c
  import {
    LLM,
    LLMClient,
-@@ -199,6 +201,12 @@ const layer = Layer.effect(
+@@ -31,6 +33,7 @@ import { SessionHistory } from "../history"
+ import { SessionInput } from "../input"
+ import { SessionSchema } from "../schema"
+ import { SessionStore } from "../store"
++import { SessionTitle } from "../title"
+ import { type RunError, Service } from "./index"
+ import { SessionRunnerModel } from "./model"
+ import { createLLMEventPublisher } from "./publish-llm-event"
+@@ -80,7 +83,8 @@ import { llmClient } from "../../effect/app-node-platform"
+  * - Post-run maintenance
+  *   - [ ] Settle final status and expose durable output events to replayable consumers.
+  *   - [ ] Coalesce streamed deltas and add covering projected-history indexes.
+- *   - [ ] Update title, summaries, compaction state, and cleanup in bounded background work.
++ *   - [x] Update default title from the first eligible promoted input (deterministic, local).
++ *   - [ ] Update summaries, compaction state, and cleanup in bounded background work.
+  *
+  * Use `llm.stream(request)` for each provider turn. Keep tool execution and continuation here.
+  * Durable continuation recovery remains a separate future slice with an explicit retry policy.
+@@ -170,6 +174,28 @@ const layer = Layer.effect(
+         concurrency: "unbounded",
+       }).pipe(Effect.map(SystemContext.combine))
+ 
++    // Deterministic local title from the first eligible promoted input. The
++    // projector only applies it while the title is still the creation default,
++    // so manual renames win and replay never undoes them. Title work must never
++    // block admission or the conversation run.
++    const updateDefaultTitle = (session: SessionSchema.Info, promoted: readonly SessionInput.Admitted[]) =>
++      Effect.gen(function* () {
++        if (session.parentID) return
++        const title = promoted
++          .map((input) => SessionTitle.suggest(input.prompt))
++          .find((suggested) => suggested !== undefined)
++        if (!title || !SessionTitle.isDefaultTitle(session.title)) return
++        yield* events.publish(SessionEvent.TitleUpdated, {
++          sessionID: session.id,
++          timestamp: yield* DateTime.now,
++          title,
++        })
++      }).pipe(
++        Effect.catchCause((cause) =>
++          Effect.logWarning("failed to update default session title", { error: Cause.squash(cause) }),
++        ),
++      )
++
+     const runTurnAttempt = Effect.fn("SessionRunner.runTurn")(function* (
+       sessionID: SessionSchema.ID,
+       promotion: SessionInput.Delivery | undefined,
+@@ -186,19 +212,31 @@ const layer = Layer.effect(
+       let currentStep = step
+       if (promotion) {
+         const cutoff = yield* EventV2.latestSequence(db, session.id)
+-        let promoted = 0
++        let promoted: readonly SessionInput.Admitted[] = []
+         if (promotion === "steer") promoted = yield* SessionInput.promoteSteers(db, events, session.id, cutoff)
+         if (promotion === "queue") {
+-          promoted += Number(yield* SessionInput.promoteNextQueued(db, events, session.id))
+-          promoted += yield* SessionInput.promoteSteers(db, events, session.id, cutoff)
++          const next = yield* SessionInput.promoteNextQueued(db, events, session.id)
++          promoted = [
++            ...(next ? [next] : []),
++            ...(yield* SessionInput.promoteSteers(db, events, session.id, cutoff)),
++          ]
++        }
++        if (promoted.length > 0) {
++          currentStep = 1
++          yield* updateDefaultTitle(session, promoted)
+         }
+-        if (promoted > 0) currentStep = 1
+       }
+       const system =
+         initialized ?? (yield* SessionContextEpoch.prepare(db, events, loadSystemContext(agent), session.id))
        const model = yield* models.resolve(session)
        const entries = yield* SessionHistory.entriesForRunner(db, session.id, system.baselineSeq)
        const context = entries.map((entry) => entry.message)
@@ -481,7 +614,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..1bff0673a6c236fc551edeac69f2de2c
        const isLastStep = agent.info?.steps !== undefined && currentStep >= agent.info.steps
        const toolMaterialization = isLastStep ? undefined : yield* tools.materialize(agent.info?.permissions)
        const promptCacheKey = /^ses_[0-9a-f]{64}$/.test(session.id) ? session.id.slice(4) : session.id
-@@ -212,7 +220,7 @@ const layer = Layer.effect(
+@@ -212,7 +250,7 @@ const layer = Layer.effect(
            },
          },
          providerOptions: { openai: { promptCacheKey } },
@@ -490,7 +623,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..1bff0673a6c236fc551edeac69f2de2c
            .filter((part): part is string => part !== undefined && part.length > 0)
            .map(SystemPart.make),
          messages: [...toLLMMessages(context, model), ...(isLastStep ? [Message.assistant(MAX_STEPS_PROMPT)] : [])],
-@@ -413,7 +421,12 @@ const layer = Layer.effect(
+@@ -413,7 +451,12 @@ const layer = Layer.effect(
      })
  
      return Service.of({
@@ -606,7 +739,7 @@ index 4688ede82d18ebee41ed1d52996964a545bb6f57..3d2d4c623b2d5a3d84f17726c05f30d8
      Effect.gen(function* () {
        const session = yield* SessionV2.Service
 diff --git c/packages/core/test/session-projector.test.ts i/packages/core/test/session-projector.test.ts
-index 7ebcd97314e202cf0d341b7bc155aee372dd078b..dc1b7aeefce6113248490de1d446248d51cfc1e9 100644
+index 7ebcd97314e202cf0d341b7bc155aee372dd078b..72228c1a92ff241beed5c93a17d34733d4094392 100644
 --- c/packages/core/test/session-projector.test.ts
 +++ i/packages/core/test/session-projector.test.ts
 @@ -19,7 +19,7 @@ import { SessionMessageUpdater } from "@opencode-ai/core/session/message-updater
@@ -697,6 +830,86 @@ index 7ebcd97314e202cf0d341b7bc155aee372dd078b..dc1b7aeefce6113248490de1d446248d
    it.effect("projects staged, cleared, and committed reverts", () =>
      Effect.gen(function* () {
        const db = (yield* Database.Service).db
+@@ -564,4 +636,79 @@ describe("SessionProjector", () => {
+       ])
+     }),
+   )
++
++  it.effect("projects a derived title only while the creation default remains", () =>
++    Effect.gen(function* () {
++      const { db } = yield* Database.Service
++      const events = yield* EventV2.Service
++      yield* db
++        .insert(ProjectTable)
++        .values({ id: Project.ID.global, worktree: AbsolutePath.make("/project"), sandboxes: [] })
++        .run()
++      yield* db
++        .insert(SessionTable)
++        .values({
++          id: sessionID,
++          project_id: Project.ID.global,
++          slug: "test",
++          directory: "/project",
++          title: "New session - 2026-11-18T12:34:56.789Z",
++          version: "test",
++        })
++        .run()
++
++      yield* events.publish(SessionEvent.TitleUpdated, {
++        sessionID,
++        timestamp: DateTime.makeUnsafe(1),
++        title: "Derived title",
++      })
++
++      expect(yield* db.select({ title: SessionTable.title }).from(SessionTable).get()).toEqual({
++        title: "Derived title",
++      })
++
++      // Manual rename wins over a replayed or stale title event.
++      yield* events.publish(SessionEvent.TitleUpdated, {
++        sessionID,
++        timestamp: DateTime.makeUnsafe(2),
++        title: "Stale title",
++      })
++
++      expect(yield* db.select({ title: SessionTable.title }).from(SessionTable).get()).toEqual({
++        title: "Derived title",
++      })
++    }),
++  )
++
++  it.effect("never overwrites an explicit title with a derived one", () =>
++    Effect.gen(function* () {
++      const { db } = yield* Database.Service
++      const events = yield* EventV2.Service
++      yield* db
++        .insert(ProjectTable)
++        .values({ id: Project.ID.global, worktree: AbsolutePath.make("/project"), sandboxes: [] })
++        .run()
++      yield* db
++        .insert(SessionTable)
++        .values({
++          id: sessionID,
++          project_id: Project.ID.global,
++          slug: "test",
++          directory: "/project",
++          title: "Operator rename",
++          version: "test",
++        })
++        .run()
++
++      yield* events.publish(SessionEvent.TitleUpdated, {
++        sessionID,
++        timestamp: DateTime.makeUnsafe(1),
++        title: "Derived title",
++      })
++
++      expect(yield* db.select({ title: SessionTable.title }).from(SessionTable).get()).toEqual({
++        title: "Operator rename",
++      })
++    }),
++  )
+ })
 diff --git c/packages/core/test/session-prompt.test.ts i/packages/core/test/session-prompt.test.ts
 index c6bc9430b3ac0467db3e00d437d2b321ad963e47..9105c0150c87d519fbef4a35743e7c049234abfd 100644
 --- c/packages/core/test/session-prompt.test.ts
@@ -746,12 +959,148 @@ index c6bc9430b3ac0467db3e00d437d2b321ad963e47..9105c0150c87d519fbef4a35743e7c04
      Effect.gen(function* () {
        activeSessions.add(sessionID)
 diff --git c/packages/core/test/session-runner.test.ts i/packages/core/test/session-runner.test.ts
-index cc58b43b2957f11b3bbddc949a514756b4506b82..a79549abb51b16612e013223d158514925887831 100644
+index cc58b43b2957f11b3bbddc949a514756b4506b82..bc497a37dfe9869c0c163d7f0453a70acd6222d4 100644
 --- c/packages/core/test/session-runner.test.ts
 +++ i/packages/core/test/session-runner.test.ts
-@@ -3464,3 +3464,32 @@ describe("SessionRunnerLLM", () => {
+@@ -366,6 +366,18 @@ const messageTexts = (request: LLMRequest, role: "user" | "system") =>
+   )
+ const userTexts = (request: LLMRequest) => messageTexts(request, "user")
+ const systemTexts = (request: LLMRequest) => messageTexts(request, "system")
++const titleEventCount = () =>
++  Database.Service.use(({ db }) =>
++    db
++      .select({ type: EventTable.type })
++      .from(EventTable)
++      .where(eq(EventTable.type, EventV2.versionedType(SessionEvent.TitleUpdated.type, 1)))
++      .all()
++      .pipe(
++        Effect.orDie,
++        Effect.map((rows) => rows.length),
++      ),
++  )
+ 
+ const replaySessionProjection = (id: SessionV2.ID) =>
+   Effect.gen(function* () {
+@@ -3463,4 +3475,149 @@ describe("SessionRunnerLLM", () => {
+       )
      }),
    )
++
++  it.effect("updates a default session title from the first promoted prompt", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const { db } = yield* Database.Service
++      const defaultTitle = "New session - 2026-11-18T12:34:56.789Z"
++      yield* db
++        .update(SessionTable)
++        .set({ title: defaultTitle })
++        .where(eq(SessionTable.id, sessionID))
++        .run()
++        .pipe(Effect.orDie)
++      const session = yield* SessionV2.Service
++      response = []
++      yield* session.prompt({
++        sessionID,
++        prompt: Prompt.make({ text: "  Fix\n the   login redirect  " }),
++        resume: false,
++      })
++
++      yield* session.resume(sessionID)
++
++      const updated = yield* db
++        .select({ title: SessionTable.title })
++        .from(SessionTable)
++        .where(eq(SessionTable.id, sessionID))
++        .get()
++        .pipe(Effect.orDie)
++      expect(updated?.title).toBe("Fix the login redirect")
++      expect(yield* titleEventCount()).toBe(1)
++      expect(yield* session.messages({ sessionID })).toHaveLength(1)
++    }),
++  )
++
++  it.effect("keeps a manual title when later prompts are promoted", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const { db } = yield* Database.Service
++      yield* db
++        .update(SessionTable)
++        .set({ title: "Operator rename" })
++        .where(eq(SessionTable.id, sessionID))
++        .run()
++        .pipe(Effect.orDie)
++      const session = yield* SessionV2.Service
++      response = []
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Later work" }), resume: false })
++
++      yield* session.resume(sessionID)
++
++      const updated = yield* db
++        .select({ title: SessionTable.title })
++        .from(SessionTable)
++        .where(eq(SessionTable.id, sessionID))
++        .get()
++        .pipe(Effect.orDie)
++      expect(updated?.title).toBe("Operator rename")
++      expect(yield* titleEventCount()).toBe(0)
++    }),
++  )
++
++  it.effect("keeps the default title when the promoted prompt has no eligible text", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const { db } = yield* Database.Service
++      const defaultTitle = "New session - 2026-11-18T12:34:56.789Z"
++      yield* db
++        .update(SessionTable)
++        .set({ title: defaultTitle })
++        .where(eq(SessionTable.id, sessionID))
++        .run()
++        .pipe(Effect.orDie)
++      const session = yield* SessionV2.Service
++      response = []
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "   " }), resume: false })
++
++      yield* session.resume(sessionID)
++
++      const updated = yield* db
++        .select({ title: SessionTable.title })
++        .from(SessionTable)
++        .where(eq(SessionTable.id, sessionID))
++        .get()
++        .pipe(Effect.orDie)
++      expect(updated?.title).toBe(defaultTitle)
++      expect(yield* titleEventCount()).toBe(0)
++    }),
++  )
++
++  it.effect("never titles a child session through promotion", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const { db } = yield* Database.Service
++      const defaultTitle = "New session - 2026-11-18T12:34:56.789Z"
++      yield* db
++        .update(SessionTable)
++        .set({ title: defaultTitle, parent_id: SessionV2.ID.make("ses_runner_parent") })
++        .where(eq(SessionTable.id, sessionID))
++        .run()
++        .pipe(Effect.orDie)
++      const session = yield* SessionV2.Service
++      response = []
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Child task" }), resume: false })
++
++      yield* session.resume(sessionID)
++
++      const updated = yield* db
++        .select({ title: SessionTable.title })
++        .from(SessionTable)
++        .where(eq(SessionTable.id, sessionID))
++        .get()
++        .pipe(Effect.orDie)
++      expect(updated?.title).toBe(defaultTitle)
++      expect(yield* titleEventCount()).toBe(0)
++    }),
++  )
  })
 +
 +it.effect("recall reaches each V2 provider turn without persisting in the durable baseline", () =>

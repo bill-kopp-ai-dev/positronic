@@ -3,6 +3,15 @@
 > **Adendo E1, em implementação (2026-11-17):** `POST /api/session` expõe a
 > verificação opcional `exact` e responde conflito para criação divergente.
 > O estado de integração e as verificações constam no Plano 1.
+>
+> **Adendo E3 (2026-11-19):** `GET /experimental/positronic/projects/:keyOrName`
+> responde `404` para cápsula inexistente, em vez de erro interno. O erro é
+> declarado no contrato do endpoint e a apresentação do Navigator distingue
+> cápsula inexistente de falha de transporte.
+>
+> **Adendo E4 (2026-11-19):** o evento durável `session.next.title.updated`
+> entra no inventário público de eventos; o SDK legado e o client gerado são
+> regenerados a partir do contrato, sem edição manual de gerados.
 
 - **Status:** Accepted
 - **Date:** 2026-10-19
@@ -27,6 +36,7 @@ o catálogo de patches é regenerado da base por SHA e verificado por replay.
 
 - `packages/opencode/test/server/httpapi-sdk.test.ts`
 - `packages/opencode/test/server/httpapi-positronic-goal.test.ts`
+- `packages/opencode/test/server/httpapi-project-slash.test.ts`
 
 A verificação de integridade/replay cobre cada arquivo da família, incluindo
 assets e suporte. Testes comportamentais exercitam o contrato em execução;
