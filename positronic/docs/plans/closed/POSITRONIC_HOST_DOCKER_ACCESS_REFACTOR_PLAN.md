@@ -730,7 +730,7 @@ contém as ações; P7 mantém a instalação e o corte real.
 
 **P6.7, 2026-11-11:** recuperação manual e reconciliação explícitas foram
 implementadas e ensaiadas em fixture, incluindo saída de `needs-manual-recovery`
-e liberação da barreira; o [runbook P6](../POSITRONIC_P6_RECOVERY_RUNBOOK.md)
+e liberação da barreira; o [runbook P6](../../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
 descreve as restrições e o [plano P6](POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico)
 registra as evidências. P6.7/C11.6 estão concluídos no escopo ensaiado; o
 aceite global C11 permanece em avaliação. Nenhuma instalação ou alteração no

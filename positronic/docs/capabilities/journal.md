@@ -173,7 +173,7 @@ o destino canônico. `Ctrl+U` limpa a busca; Enter/Esc ao sair da edição a man
 Formulários usam Tab/Shift+Tab para foco e setas para valores. Layout adaptável,
 contagens da consulta e saúde estruturada preservam autorização, paginação,
 CAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.
-Ver [guia de operação e keymap](../JOURNAL_MAINTENANCE.md#journal-navigator) e
+Ver [guia de operação e keymap](../guides/JOURNAL_MAINTENANCE.md#journal-navigator) e
 [evidências de UX](../plans/closed/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).
 
 

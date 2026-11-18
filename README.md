@@ -179,7 +179,7 @@ alternative-positronic/
 
 1. [`positronic/AGENTS.md`](./positronic/AGENTS.md)
 2. [`TEST-GUIDE.md`](./TEST-GUIDE.md)
-3. [`positronic/docs/ARCHITECTURE.md`](./positronic/docs/ARCHITECTURE.md)
+3. [`positronic/docs/architecture/ARCHITECTURE.md`](./positronic/docs/architecture/ARCHITECTURE.md)
 4. [Stage-2 remediation plan](./docs/plans/closed/2026-10-27-stage-2-remediation-plan.md)
 5. [Operator access model](./docs/operator-model.md)
 

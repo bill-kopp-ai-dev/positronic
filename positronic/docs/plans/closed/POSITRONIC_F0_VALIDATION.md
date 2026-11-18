@@ -105,7 +105,7 @@ positronic-dev-notes.md
 - `AGENTS.md` — convenções + ADRs + workflow
 - `README.md` — overview + features
 - `LICENSE` — MIT
-- `docs/ARCHITECTURE.md` — topologia + ownership + storage
+- `docs/architecture/ARCHITECTURE.md` — topologia + ownership + storage
 - `docs/plans/` — 4 plans (F0-F3)
 - `docs/research/OPENCODE_FORKS_RESEARCH.md` — 9 forks analisados
 - `docs/reference/positronic-dev-notes.md` — conceitos a reusar vs divergir

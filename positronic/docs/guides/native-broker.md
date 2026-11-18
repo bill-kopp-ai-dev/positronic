@@ -2,22 +2,22 @@
 
 > Documento histórico recuperado do commit `d63d22c515ca` em 2026-11-02.
 > Os resultados abaixo conservam suas datas e não qualificam o código atual.
-> Registro de execução concluída: [Stage-2](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
-> Build/instalação nativa: [instruções atuais](../../AGENTS.md#native-release-build-and-installation);
-> MCP: [contrato atual](../../packages/positronic-mcp-docker/README.md).
+> Registro de execução concluída: [Stage-2](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
+> Build/instalação nativa: [instruções atuais](../../../AGENTS.md#native-release-build-and-installation);
+> MCP: [contrato atual](../../../packages/positronic-mcp-docker/README.md).
 
-> **Direção atual:** a [ADR 0057](./decisions/0057-native-agent-runtime.md)
+> **Direção atual:** a [ADR 0057](../decisions/0057-native-agent-runtime.md)
 > define o agente nativo como alvo permanente. A implementação descrita aqui é
 > ponto de partida histórico, ainda sujeito a refatoração e qualificação. MCPs
 > e Percival continuam em Docker; a IaC do agente será revista posteriormente.
 
-A [ADR 0046](decisions/0046-mcp-execution-ownership.md) registra a ponte
+A [ADR 0046](../decisions/0046-mcp-execution-ownership.md) registra a ponte
 Linux nativa que foi a autoridade antes da migração local para Docker. Na
 migração de 2026-11-05, `positronic-docker.service` assumiu a autoridade e
 `positronic-broker-native.service` foi preservado desabilitado. Confirme a
 implantação efetiva antes de operar: não inicie outro servidor enquanto o
 existente estiver usando a mesma HOME. O histórico dessa migração está no
-[plano de migração](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+[plano de migração](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
 
 Os comandos abaixo descrevem a instalação nativa histórica, não um procedimento
 de migração para a nova release. Sua aplicação depende de identificar a release,
@@ -41,8 +41,8 @@ independentemente do cwd do shell ou do serviço. `projects` define a base de
 projetos, não o diretório do attach. `positronic /caminho/do/projeto` conecta
 com esse diretório; caminhos relativos existentes são resolvidos no shell
 chamador antes de mudar o cwd. A ação privada `attach` também aceita
-`--dir=<diretório>`; opção vazia, repetida, negada ou diretório local inválido
-falha no preflight. `positronic attach <url> --dir <destino>` usa o CLI upstream
+`--dir=<../diretório>`; opção vazia, repetida, negada ou diretório local inválido
+falha no preflight. `positronic attach <../url> --dir <../destino>` usa o CLI upstream
 e conserva suporte a diretórios remotos.
 
 Fechar a TUI conserva o serviço e a instância compartilhada. Outros comandos CLI continuam
@@ -53,7 +53,7 @@ Não há comando `serve status`: status pertence ao supervisor.
 
 Smokes usam HOME própria e diretório exclusivo. Depois de encerrar/aguardar
 todos os clientes desse diretório, o driver solicita
-`POST /instance/dispose?directory=<diretório-absoluto-codificado>` com Basic
+`POST /instance/dispose?directory=<../diretório-absoluto-codificado>` com Basic
 auth em header, sem workspace ou header de diretório divergente. Aguarda
 zero containers ativos/parados com labels de HOME/contexto e zero registros
 de execução desse contexto. A resposta `true` sozinha não comprova cleanup.
@@ -110,7 +110,7 @@ reconcilia ownership após saída, inclusive SIGKILL.
 positronic-server-cli mcp server recover-runs
 ```
 
-Os registros privados estão em `$POSITRONIC_HOME/mcp/executions/<UUID>/`.
+Os registros privados estão em `$POSITRONIC_HOME/mcp/executions/<../UUID>/`.
 Eles contêm Engine, CID e identidade Linux do dono, sem env/perfis. Donos
 vivos e ambíguos são preservados. `cleanup-pending` exige conferir Engine e
 ownership; não apagar o registro para esconder uma falha. Um create sem CID
@@ -121,7 +121,7 @@ ao daemon. Não há coleta por imagem/prefixo Percival nem `docker prune`.
 
 Use a versão Bun fixada pelo script de build nativo, uma saída única fora do
 checkout e a configuração efetiva da implantação identificada. O procedimento
-de build, instalação e verificação está nas [instruções nativas](../../AGENTS.md#native-release-build-and-installation).
+de build, instalação e verificação está nas [instruções nativas](../../../AGENTS.md#native-release-build-and-installation).
 Não habilite `--enable` ou `--linger` como parte de uma atualização rotineira;
 essas flags alteram a política de inicialização. A refatoração e a migração de
 um deployment Docker exigem plano e qualificação próprios.
@@ -131,10 +131,10 @@ recusa HOME com dono vivo, registra backup privado dos domínios afetados e
 usa backup SQLite com `integrity_check`, incluindo WAL pelo protocolo SQLite.
 Caches/browser/downloads temporários não integram esse backup de rollout;
 o backup integral/G2 tem aceite separado. O artefato fica em
-`~/.local/share/positronic/native/<hash>/`; nenhum checkout mutável é executado.
+`~/.local/share/positronic/native/<../hash>/`; nenhum checkout mutável é executado.
 A configuração efetiva continua no path explicitamente escolhido.
 
-## Rollback e aceites pendentes
+## Rollback e aceites históricos
 
 Parar/desabilitar a unit e conferir zero containers próprios. O diretório
 privado de backup registrado no relatório contém launcher anterior, unit e
@@ -148,11 +148,11 @@ Linger só deve ser retirado se foi introduzido exclusivamente por esta
 instalação e nenhum outro serviço agora depende dele. Reboot real é uma
 janela coordenada, pois interrompe os demais produtos do host. Habilitação,
 start e restart não substituem evidência pós-reboot nem o percurso humano
-W.b/F3.0.1. Resultados estão no [relatório](reports/POSITRONIC_ISSUE_0015_2026-10-20.md).
+W.b/F3.0.1. Resultados estão no [relatório](../reports/POSITRONIC_ISSUE_0015_2026-10-20.md).
 
 ## Compose de referência e transição
 
-[`core.compose.yml`](../compose/core.compose.yml) é a referência OCI F4.F3:
+[`core.compose.yml`](../../compose/core.compose.yml) é a referência OCI F4.F3:
 imagem local fixada/digest, `pull_policy: never`, bind somente loopback,
 senha por secret, raiz read-only, UID 10001 e HOME nova provisionada.
 Definir `POSITRONIC_IMAGE`, `POSITRONIC_OCI_HOME` e
@@ -163,5 +163,6 @@ A fixture OCI histórica usa outro endpoint/HOME. Nunca iniciar um segundo
 escritor da mesma HOME. A referência F4 não recebia Docker CLI/socket; a
 implantação Docker posterior adotou acesso direto sob a ADR 0055 e manteve a
 ponte host para contratos tipados. Essa qualificação local não conclui os gates gerais de
-release/distribuição F5.0 nem App Store/Native MCP Manager F6.0. O runbook
-operacional corrente está no README e no plano de migração.
+release/distribuição F5.0 nem App Store/Native MCP Manager F6.0. Para a
+implantação Docker existente, consulte as [instruções operacionais](../../../AGENTS.md#docker-release-and-mcp-operations)
+e o [runbook P6](./POSITRONIC_P6_RECOVERY_RUNBOOK.md), quando aplicável.

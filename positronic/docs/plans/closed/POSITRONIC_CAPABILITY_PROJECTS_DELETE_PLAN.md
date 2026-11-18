@@ -527,7 +527,7 @@ project WAL. Cannot be undone.
   ADR vigente.
 - [capabilities/project.md](../capabilities/project.md) — capability
   document (regenerável).
-- [TUIs/projects-TUI.md](../../TUIs/projects-TUI.md) — design original
+- [TUIs/projects-TUI.md](../../reference/tui/projects-TUI.md) — design original
   da TUI (referência).
 - [TUIs/POSIITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md](../../TUIs/POSIITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
   — plan de execução da TUI.

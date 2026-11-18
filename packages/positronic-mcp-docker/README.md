@@ -326,7 +326,7 @@ controller keeps its barrier and requires manual reconciliation. Extra drop-ins
 are refused rather than removed. P6 fixtures use temporary services only;
 permanent installation belongs to P7.
 
-The [P6 recovery runbook](../../positronic/docs/plans/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
+The [P6 recovery runbook](../../positronic/docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
 describes diagnosis and restart of supported states. `needs-manual-recovery`
 requires an explicit host operator: the controller can restore once when no
 restore intent exists, then reconcile only after verifying the retained snapshot,

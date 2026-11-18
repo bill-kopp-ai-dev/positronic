@@ -13,7 +13,7 @@
 Issue 0035: os templates de projetos explicitam que identificadores de
 capabilities não provam a disponibilidade de tools; falhas não devem ser
 substituídas por contexto de sessão. A integração determinística continua
-pendente no [plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md).
+pendente no [plano 0035](../plans/deprecated/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md).
 
 O registry upstream não oferece composição externa de todos os comandos e templates Positronic.
 

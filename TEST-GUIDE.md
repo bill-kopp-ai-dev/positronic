@@ -356,7 +356,7 @@ Smoke manual:
 
 Desde 2026-09-22 a rota `projects` entrega o split-pane completo previsto
 no plano
-[`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](./positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
+[`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](./positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
 (epicos 3-10 marcados done; plan agora em status **stable**). O codigo
 vive em
 `packages/tui/src/feature-plugins/positronic/projects/`,
@@ -1061,7 +1061,7 @@ por `/journal-add` ao agente. Não há purge/editor ou compactação textual na 
 O [relatório J-19–J-21](positronic/docs/reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md)
 registra renderer 60x20, 80x24, 100x24, 120x36, 140x60, Unicode/notas longas,
 corpus de 2000 itens, mouse/teclado e integração TCP autenticada com HOME
-isolado. O [contrato de manutenção](positronic/docs/JOURNAL_MAINTENANCE.md#journal-navigator)
+isolado. O [contrato de manutenção](positronic/docs/guides/JOURNAL_MAINTENANCE.md#journal-navigator)
 contém o keymap completo e as restrições.
 
 Para validar o transporte local completo, execute
@@ -1876,5 +1876,5 @@ concorrência, cancelamento pré-CID e recuperação com Engine indisponível.
 O segundo usa HTTP real do binário compilado para refresh, disable/delete,
 exclusão de outra autoridade e restart após crash. Ambos usam recursos
 sintéticos próprios. Não chamar os seis MCPs fixos nanobot como cleanup.
-Boot/reboot e TUI humana têm aceites separados; o [runbook nativo](positronic/docs/native-broker.md)
+Boot/reboot e TUI humana têm aceites separados; o [runbook nativo](positronic/docs/guides/native-broker.md)
 descreve operação e rollback.

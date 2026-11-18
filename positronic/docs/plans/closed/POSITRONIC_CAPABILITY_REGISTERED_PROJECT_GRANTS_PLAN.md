@@ -75,7 +75,7 @@ de uma operação não impede o cadastro nem exige novo aceite de grant.
 Referências: [ADR 0007 — Projects](../../decisions/0007-projects-registry.md),
 [ADR 0054 — executor OCI](../../decisions/0054-oci-mcp-executor.md),
 [ADR 0043 — fronteiras](../../decisions/0043-core-boundary.md),
-[contrato OCI](../../docker-runtime.md),
+[contrato OCI](../../guides/docker-runtime.md),
 [issue 0028](../../issues/closed/0028-oci-agent-cannot-maintain-container-image-lifecycle.md),
 [issue 0030](../../issues/closed/0030-host-executor-cannot-verify-the-built-container-runtime.md) e
 [plano 0031](./POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).

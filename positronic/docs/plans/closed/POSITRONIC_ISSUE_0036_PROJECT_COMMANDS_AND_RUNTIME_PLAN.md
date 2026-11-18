@@ -1,14 +1,25 @@
 # Issue 0036 — Restaurar comandos de projetos no runtime nativo
 
-> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** O objetivo ativo é qualificar os comandos Projects, autoridade e TUI na release nativa. P0/P2 e rollout Compose abaixo registram o deployment antigo; naming, imagem e lifecycle do container do agente não são requisitos de conclusão. Validar MCPs preservando seus containers e Percival.
+> **Encerramento administrativo em 2026-11-17:** plano consolidado em [F5 — execução nativa](../POSITRONIC_F5_0_EXECUTION_PLAN.md). As pendências foram transferidas e não são declaradas concluídas; o histórico abaixo descreve o ambiente e os limites registrados à época.
+
+> **Revisão 2026-11-17 — [ADR 0057](../../decisions/0057-native-agent-runtime.md):** O objetivo ativo é qualificar os comandos Projects, autoridade e TUI na release nativa. P0/P2 e rollout Compose abaixo registram o deployment antigo; naming, imagem e lifecycle do container do agente não são requisitos de conclusão. Validar MCPs preservando seus containers e Percival.
 
 
-**Status:** P3 parcialmente concluída — P2 reconciliada e deployment Docker atualizado para a imagem canônica; testes operacionais finais e fechamento documental permanecem
-**Issue:** [0036](../issues/0036-project-commands-and-operational-containers-fail-after-issue-0035.md)  
-**Issue relacionada:** [0035](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md)  
+**Status:** Correções e evidências históricas disponíveis; qualificação dos fluxos das issues 0035 e 0036 na release nativa pendente.
+**Issue:** [0036](../../issues/0036-project-commands-and-operational-containers-fail-after-issue-0035.md)
+
+**Issue relacionada:** [0035](../../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md)
+
 **Data:** 2026-11-13
 
 ## Execução vigente para o alvo nativo
+
+Este é o plano único para as issues 0035 e 0036. O [plano 0035 anterior](../deprecated/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md) conserva as evidências de P0–P3 em fixture; ambas as issues permanecem abertas até os critérios aplicáveis serem demonstrados.
+
+- [ ] Verificar listagem com entrada vazia e rejeição de `*`, flags e demais argumentos antes da consulta; conferir que dados vêm do registry e que cápsulas ilegíveis são apresentadas.
+- [ ] Verificar abertura por nome, chave e caminho, projeto inexistente, indisponibilidade e erros de transporte; comprovar permissão de operador local e negação para origem não autorizada.
+- [ ] Confirmar distinção entre seleção persistida do operador, projeto efetivo por sessão e destino da Home; conferir que falha de Journal não mascara uma abertura confirmada nem causa escrita indevida.
+- [ ] Registrar a identidade da release e os resultados por issue, distinguindo fixtures, TUI e instalação. Preservar HOME e configuração e manter rollback compatível antes de qualquer transição autorizada.
 
 - [ ] Verificar parser, listagem, capsule inválida e abertura pela TUI nativa, incluindo autorização e apresentação de erros.
 - [ ] Identificar build, serviço, HOME e MCPs; qualificar integração sem alterar Percival e registrar rollback antes de instalação autorizada.
@@ -28,7 +39,7 @@ O trabalho deve primeiro identificar a instância e o caminho real da TUI. Em pa
 - A UI observada enviou input rejeitado para `projects-list` e não transmitiu contexto local autorizado para `project-open`.
 - A resposta do registry inclui itens válidos e item de erro para `pblabs-mcp-index` sem `.positronic/project.json`.
 - Docker: Compose project `positronic-real-candidate`, arquivo em `~/.local/share/positronic/docker-candidate/real-21278654838f/compose.json`; `agent-1` healthy, `availability-1` running, `agent-run-*` unhealthy e one-off. Containers `positronic-mcp-*` e `nanobot-*`/`percival-*` coexistem.
-- Ver instruções operacionais em [`positronic/AGENTS.md`](../../AGENTS.md), ADR 0007 e, para deployment/instalação OCI, ADR 0055 e plano Docker vigente.
+- Ver instruções operacionais em [`positronic/AGENTS.md`](../../../AGENTS.md), ADR 0007 e, para deployment/instalação OCI, ADR 0055 e plano Docker vigente.
 
 ## 3. Escopo
 
@@ -109,7 +120,7 @@ O trabalho deve primeiro identificar a instância e o caminho real da TUI. Em pa
 - [ ] Atualizar catálogo/ADR/capability somente se fontes incorporadas ou contratos públicos forem alterados; seguir `positronic-fork.py` e ADR de família quando aplicável.
 - [ ] Executar testes e typecheck nos packages afetados, além de checks de arquitetura/docs exigidos pelo delta. Rodar testes a partir dos diretórios dos packages.
 - [ ] Construir e qualificar a release nativa pelo fluxo suportado, revisar identidade e registrar baseline antes de qualquer instalação autorizada.
-- [x] Após instalação autorizada já coberta pelo escopo operacional, validar `/projects-list`, `/project-open` para um projeto de fixture/seguro, health, MCPs e naming; fazer rollback se baseline/regressões falharem. A listagem tem regressão HTTP/registry aprovada; seleção, troca, fechamento e isolamento foram exercitados na TUI instalada. Evidência e retificação do aceite prematuro no [plano de seleção, P7.11](closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#retificação-e-correção-operacional-p711--2026-11-14).
+- [x] Após instalação autorizada já coberta pelo escopo operacional, validar `/projects-list`, `/project-open` para um projeto de fixture/seguro, health, MCPs e naming; fazer rollback se baseline/regressões falharem. A listagem tem regressão HTTP/registry aprovada; seleção, troca, fechamento e isolamento foram exercitados na TUI instalada. Evidência e retificação do aceite prematuro no [plano de seleção, P7.11](POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#retificação-e-correção-operacional-p711--2026-11-14).
 - [ ] Atualizar Issue 0035 para apontar a correção integrada e manter aberta somente pendência genuína; preencher critérios desta issue e registrar resultados aqui.
 
 ## 5. Verificações previstas

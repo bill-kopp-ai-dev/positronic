@@ -299,7 +299,7 @@ Após restaurar e observar a release anterior, a reconciliação explícita vali
 claim, barreira e drain, snapshot, imagem retida, arquivos e configuração efetiva,
 identidade e saúde; registra a reconciliação antes de finalizar o rollback e
 liberar a barreira. Falhas mantêm exclusão e finalização é retomável. O
-[runbook P6](../plans/POSITRONIC_P6_RECOVERY_RUNBOOK.md) descreve o procedimento.
+[runbook P6](../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md) descreve o procedimento.
 
 ### Unit e helper do controller (P6.5)
 

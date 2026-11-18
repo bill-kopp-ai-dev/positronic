@@ -459,7 +459,7 @@ existente; após restart, validação interrompida falha e não é reexecutada.
 
 ### Diagnóstico de requisitos VCS — plano 2026-11-12
 
-O incremento descrito no [plano de diagnóstico VCS](../plans/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md)
+O incremento descrito no [plano de diagnóstico VCS](../plans/closed/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md)
 mantém a ponte host e adiciona uma leitura `vcs_preflight` tipada, sem efeitos:
 não executa hooks, consulta rede, reserva refs, instala ferramentas nem altera
 policy. Ela observa o hook no commit alvo e dependências/runtime no host, com

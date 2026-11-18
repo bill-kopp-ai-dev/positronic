@@ -3,8 +3,7 @@
 > **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** Runbook legado válido exclusivamente para uma instalação Docker P6 identificada e ainda existente. Não é procedimento de atualização ou rollback nativo; o procedimento nativo deverá ser qualificado em F5. Não executar ações mutantes sem autorização operacional aplicável.
 
 
-Este procedimento se aplica ao controlador P6 versionado, ainda não instalado
-por P6. Use apenas a configuração e os artefatos da instalação afetada. Os
+Este procedimento se aplica ao controlador P6 versionado de uma instalação Docker identificada. A situação de instalação deve ser verificada no ambiente afetado. Use apenas a configuração e os artefatos da instalação afetada. Os
 comandos abaixo são para o operador host. O início do controlador, a
 restauração e a reconciliação indicados explicitamente alteram o estado do
 deployment; os comandos de diagnóstico são de leitura.
@@ -99,7 +98,7 @@ Não edite ledger, intents ou barreira, não apague locks, não repita uma inten
 incerta e não faça cleanup global para desbloquear. O snapshot deve ser validado
 por identidade e inventário antes de qualquer restauração; a simples presença
 dos arquivos não prova integridade. O contrato geral de rollback está no
-[plano pai](closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#8-rollback-e-condições-de-interrupção).
+[plano pai](../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md#8-rollback-e-condições-de-interrupção).
 
 ## Limite da prova
 
@@ -109,4 +108,4 @@ integrada exercita a restauração explícita e a saída de `needs-manual-recove
 até a liberação da barreira em systemd/Engine temporários. Uma restauração já
 iniciada com resultado incerto continua exigindo inspeção e intervenção conforme
 o estado real; o helper não a repete automaticamente. Resultados estão no
-[plano P6](closed/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico).
+[plano P6](../plans/closed/POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico).

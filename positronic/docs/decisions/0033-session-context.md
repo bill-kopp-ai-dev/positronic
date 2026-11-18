@@ -77,7 +77,7 @@ Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/clos
 O roteamento de comandos de sessão rejeita argumentos não vazios em
 `/projects-list` antes de construir ou enviar o prompt. A integração
 autoritativa e a distinção de origem para abertura continuam pendentes no
-[plano 0035](../plans/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md).
+[plano 0035](../plans/deprecated/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md).
 
 ## Adendo — placement transacional de sessão (2026-11-14)
 

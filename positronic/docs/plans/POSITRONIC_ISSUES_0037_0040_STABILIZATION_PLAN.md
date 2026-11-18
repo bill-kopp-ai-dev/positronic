@@ -36,7 +36,7 @@ Fontes analisadas:
 - [0039 — histórico e títulos V2](../issues/0039-session-list-v2-history-and-titles.md).
 - [0040 — `/new` reutiliza sessão](../issues/0040-new-session-reuses-previous-home-session.md).
 - [Docker first](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md), especialmente conclusões Q1–Q6 e os limites da observação Q5.
-- [Reconexão e recuperação OOM](./POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md), especialmente P1/P2, consolidação P6 e investigação causal final.
+- [Reconexão e recuperação OOM](./deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md), especialmente P1/P2, consolidação P6 e investigação causal final.
 - [Seleção por sessão](./closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md), especialmente P4/P7/P8 e a decisão posterior sobre Enter no registro de execução.
 - [ADR 0049](../decisions/0049-tui-project-indicator.md), com sua revisão por sessão; instruções da raiz e de `positronic/AGENTS.md`.
 
@@ -353,7 +353,7 @@ de instalação/recovery. Falta de acesso host bloqueia só a qualificação dep
   dispensa histórica de rollback das imagens defeituosas vale para este ciclo.
   Se recovery indispensável não estiver disponível, preparar alternativa concreta
   e apresentar a decisão material antes do corte.
-- [ ] Seguir [runbook P6](./POSITRONIC_P6_RECOVERY_RUNBOOK.md) e update path
+- [ ] Seguir [runbook P6](../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md) e update path
   existente, com paths absolutos visíveis ao daemon, TLS, UID/GID, HOME, projetos,
   Journal opt-in e overrides preservados. Não migrar HOME nem tocar Percival/Nanobot.
 - [ ] Confirmar imagem/Engine/versão servida, unit/service result, health, MCPs

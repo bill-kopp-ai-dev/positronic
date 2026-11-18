@@ -108,7 +108,7 @@ Cada ADR segue o template positronic-dev:
 
 **Output:**
 - `AGENTS.md` (convenções + ADR index + workflow)
-- `docs/ARCHITECTURE.md` (v0.1)
+- `docs/architecture/ARCHITECTURE.md` (v0.1)
 - `docs/plans/POSITRONIC_F1_PLAN.md` (esboço)
 - `docs/plans/POSITRONIC_F2_PLAN.md` (esboço)
 - `docs/reference/positronic-dev-notes.md`
@@ -147,7 +147,7 @@ Cada ADR segue o template positronic-dev:
 
 - [x] Branches `positronic/dev` e `positronic/main` criados em `source/opencode`
 - [x] 6 ADRs draftados e revisados pelo operador
-- [x] `AGENTS.md` + `docs/ARCHITECTURE.md` + 4 plans (F0-F3) + `reference/positronic-dev-notes.md` prontos
+- [x] `AGENTS.md` + `docs/architecture/ARCHITECTURE.md` + 4 plans (F0-F3) + `reference/positronic-dev-notes.md` prontos
 - [x] 4 scripts (`setup-fork`, `sync-upstream`, `cherry-pick`, `check-fork`) testáveis
 - [x] `opencode.jsonc` ajustado com bloco `experimental.positronic`
 - [x] `LICENSE = MIT`

@@ -153,7 +153,7 @@ publicação. A leitura exige grant e permissão por projeto/repositório/ref;
 executor antigo pode não oferecer a operação. `runtime_policy_get` expõe
 `checksSummary` e alternativas selecionáveis sem alterar policy. Falhas
 duráveis preservam diagnósticos opcionais e são recuperadas pelo pedido original.
-Evidência e limites no [plano VCS](../plans/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md).
+Evidência e limites no [plano VCS](../plans/closed/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md).
 
 ### Diagnóstico e policy do executor (0032)
 

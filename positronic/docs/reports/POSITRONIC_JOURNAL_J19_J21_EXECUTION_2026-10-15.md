@@ -22,7 +22,7 @@ a paginação e o retorno de J-18. Acrescenta:
 
 `t` escolhe o alvo, liberando `p` para proteção. `[` abre conteúdo, `]` ciclo,
 revisões e auditoria; `o` mantém acesso ao documento OKF. O
-[keymap completo](../JOURNAL_MAINTENANCE.md#journal-navigator) documenta foco,
+[keymap completo](../guides/JOURNAL_MAINTENANCE.md#journal-navigator) documenta foco,
 paginação, escolhas e confirmação.
 
 O detalhe possui DTO adicional `management`: direitos efetivos por operação,

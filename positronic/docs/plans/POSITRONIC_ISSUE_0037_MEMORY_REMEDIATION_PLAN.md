@@ -11,6 +11,8 @@
 | Pré-requisito de execução | [Plano 1 — Estabilização funcional das issues 0037 a 0040](./POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
 | Escopo | Consumo de memória do servidor nativo no startup, em repouso, durante tarefas e após a desconexão da TUI. |
 
+O [registro histórico de reconexão e OOM](./deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md) preserva evidências e limitações; a qualificação de reconexão MCP está em [F6](./POSITRONIC_F6_0_EXECUTION_PLAN.md).
+
 ## Execução vigente para o alvo nativo
 
 - [ ] Após o plano funcional, medir baseline nativo reproduzível com versões, HOME/DB de fixture, processo, filhos, cgroup e carga identificados.
@@ -183,7 +185,7 @@ diretórios no mesmo caminho absoluto. O entrypoint já resolve XDG em
 usa esse caminho como bind compartilhado com o Engine e renderiza para a
 TUI um `/tmp` privado em `tmpfs`, de até 256 MiB. M0 confirma essa
 topologia na implantação escolhida e mede o filesystem sob cada mount.
-[Contrato OCI](../docker-runtime.md#home-seed-e-assets) ·
+[Contrato OCI](../guides/docker-runtime.md#home-seed-e-assets) ·
 [Compose local registrado](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#L651) ·
 [Renderer](../../scripts/positronic-docker-access.py#L249)
 

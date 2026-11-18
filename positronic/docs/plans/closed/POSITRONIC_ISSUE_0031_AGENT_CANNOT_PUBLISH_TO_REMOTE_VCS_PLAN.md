@@ -51,7 +51,7 @@ análise não repetiu comandos remotos nem inspecionou secrets da instalação.
 
 Referências locais: [manutenção 0026–0028](./POSITRONIC_ISSUES_0026_0028_REMEDIATION_PLAN.md),
 [migração OCI](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md),
-[contrato Docker](../../docker-runtime.md) e [instruções Positronic](../../../AGENTS.md).
+[contrato Docker](../../guides/docker-runtime.md) e [instruções Positronic](../../../AGENTS.md).
 
 ### Correções em relação ao rascunho anterior
 

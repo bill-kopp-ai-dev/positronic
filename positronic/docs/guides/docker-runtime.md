@@ -1,15 +1,15 @@
 # Imagem OCI local — F3.A
 
-> **Direção atual:** a [ADR 0057](./decisions/0057-native-agent-runtime.md)
+> **Direção atual:** a [ADR 0057](../decisions/0057-native-agent-runtime.md)
 > define o agente nativo como alvo. Este documento conserva histórico OCI e
 > informações para a implantação Docker existente durante a transição; não é
 > o procedimento da futura instalação nativa. Sua integração MCP, build e
 > recuperação ainda precisam ser qualificadas. Servidores MCP e Percival
 > continuam em Docker; a IaC do agente será revista após a refatoração.
 >
-> Na implantação Docker qualificada, a [ADR 0055](./decisions/0055-trusted-host-docker-access.md)
+> Na implantação Docker qualificada, a [ADR 0055](../decisions/0055-trusted-host-docker-access.md)
 > autoriza acesso administrativo direto ao Engine. Identifique a implantação
-> efetiva antes de operar; evidências históricas constam no [plano](./plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
+> efetiva antes de operar; evidências históricas constam no [plano](../plans/closed/POSITRONIC_HOST_DOCKER_ACCESS_REFACTOR_PLAN.md).
 
 > `image_build` e `image_remove` foram retirados dos runners do agente.
 > Docker geral é executado pelo shell; `positronic mcp maintenance` continua
@@ -18,19 +18,19 @@
 
 > Contrato da imagem OCI de referência e registro histórico F3.A/F4.0.
 > A migração operacional inicial de 2026-11-05 está no
-> [plano de migração nativo→Docker](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md);
+> [plano de migração nativo→Docker](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md);
 > o corte de acesso direto atual está registrado na P7 acima.
 > Qualificação e remediação de código Stage-2 estão registradas no
-> [plano Stage-2](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
-> Build/instalação nativa: [instruções atuais](../../AGENTS.md#native-release-build-and-installation);
-> build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<diretorio-unico>`
-> no monorepo, sem submódulo; MCP: [contrato atual](../../packages/positronic-mcp-docker/README.md).
+> [plano Stage-2](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
+> Build/instalação nativa: [instruções atuais](../../../AGENTS.md#native-release-build-and-installation);
+> build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<../diretorio-unico>`
+> no monorepo, sem submódulo; MCP: [contrato atual](../../../packages/positronic-mcp-docker/README.md).
 
 Publicação VCS do agente é uma concessão host independente das receitas de
 imagens: `positronic mcp vcs`, sob `POSITRONIC_EXECUTOR_VCS_POLICY_FILE`.
 Chaves SSH permanecem no host e hooks rodam em snapshot isolado sem secrets.
-Contrato/configuração em [MCP README](../../packages/positronic-mcp-docker/README.md#host-vcs-publication-0031),
-fronteira na ADR 0054 e qualificação no [plano 0031](./plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
+Contrato/configuração em [MCP README](../../../packages/positronic-mcp-docker/README.md#host-vcs-publication-0031),
+fronteira na ADR 0054 e qualificação no [plano 0031](../plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
 Não habilitar ou declarar implantação com base apenas na presença do código.
 
 Na versão implementada no checkout, consulte `runtime_capabilities` para o
@@ -45,20 +45,20 @@ pode não oferecer a operação; ausência de campos em recibos antigos é norma
 selecionáveis; não altera o perfil. Uma mudança de perfil exige decisão própria.
 Após perda de resposta de uma operação durável, consulte `vcs_operation` com
 o pedido original antes de considerar qualquer nova tentativa. A qualificação
-local e seus limites estão no [plano VCS](./plans/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md).
+local e seus limites estão no [plano VCS](../plans/closed/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md).
 
 
-Saídas novas de `image_build` recebem nome reservado, manifesto e referência
+Na implementação histórica descrita no plano 0033, saídas de `image_build` recebem nome reservado, manifesto e referência
 local verificada. `localBases` declara jobs produtores do mesmo projeto;
 remoção tem recibo durável e separa tag retirada de conteúdo remanescente.
 Implantar executor e agente compatíveis; executores antigos não anunciam esse
 suporte. Store/driver, restrições e qualificação estão no
-[plano 0033](./plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
+[plano 0033](../plans/closed/POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md).
 Não interpretar `--network none` de RUN como isolamento de toda a build.
 
 Candidata `linux/amd64`, UID/GID `10001:10001`, Bun `1.3.14`, sem checkout
 no runtime. A origem ainda é o gitlink de `source/opencode`; F3.8 revalida
-o layout. [Relatório](./reports/POSITRONIC_F3_DOCKER_2026-10-19.md).
+o layout. [Relatório](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md).
 
 ## Build e procedência
 
@@ -68,7 +68,7 @@ python3 positronic/scripts/positronic-docker-build.py --output /tmp/positronic-b
 
 Na versão histórica F3.A, o script inicializava o submódulo pelo gitlink e
 exigia HEAD alinhado e worktrees limpos. Executava `docker buildx build --platform
-linux/amd64 --load -f positronic/Dockerfile -t positronic:dev-<commit> .`
+linux/amd64 --load -f positronic/Dockerfile -t positronic:dev-<../commit> .`
 com versão/commit/fork/hash das fontes explícitos. Não usa `update --remote`.
 Docker Engine/buildx e Python 3 eram ferramentas do host de build. O monorepo
 atual não usa submódulo; consulte o script e as instruções de release vigentes
@@ -89,7 +89,7 @@ distintos; Docker Engine e chaves SSH continuam no host. Não é necessário
 montar socket Engine ou copiar chaves para o container. A CLI continua
 suportada. Uma resposta perdida é recuperada pelo requestId da chamada
 persistida, sem reenviar publicação/build automaticamente. Contrato, provas e
-estado de implantação estão no [plano de descoberta](./plans/closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
+estado de implantação estão no [plano de descoberta](../plans/closed/POSITRONIC_CAPABILITY_RUNTIME_DISCOVERY_TOOLS_PLAN.md).
 Nas operações registradas, selecione explicitamente o projeto para consultar
 capabilities, sobretudo em sessão global. O registro do projeto resolve o root
 host e seu escopo de permissão; a receita resolve separadamente o root OCI de
@@ -99,7 +99,7 @@ identidade do projeto.
 ancestralidade e registra SHA-256 do delta base→fork, além dos hashes dos
 patches de dependências. Isso não substitui o catálogo/auditoria de F3.8.
 
-As [bases](./docker-bases.md) são fixadas por digest amd64. Pacotes adicionais
+As [bases](../reports/docker-bases.md) são fixadas por digest amd64. Pacotes adicionais
 vêm do snapshot Debian assinado fixado em `positronic/build/debian-snapshot.txt`;
 o build atualiza também os pacotes herdados da base. Versões instaladas e hashes
 dos índices ficam em `/opt/positronic/build/`. O lock é instalado com
@@ -115,7 +115,7 @@ timestamp. SHA-256 descomprimido:
 O build lê esse arquivo. O runtime mantém o refresh upstream do catálogo;
 `OPENCODE_DISABLE_MODELS_FETCH=true` o desativa, como nas fixtures.
 
-A versão é `0.1.0-dev.<commit>`; o canal compilado `positronic-oci` bloqueia
+A versão é `0.1.0-dev.<../commit>`; o canal compilado `positronic-oci` bloqueia
 upgrades automáticos, CLI e HTTP independentemente de overrides de env.
 Para contornar a colisão de chunks observada no Bun 1.3.14, o build OCI
 desativa code splitting; workers continuam embutidos. A Web UI upstream
@@ -150,18 +150,18 @@ um subcomando próprio do core upstream.
 ```bash
 docker run --rm --read-only --cap-drop=ALL \
   --security-opt=no-new-privileges:true --network none \
-  positronic:dev-<commit> version --json
+  positronic:dev-<../commit> version --json
 
 docker run --rm -it --init --read-only --cap-drop=ALL \
   --security-opt=no-new-privileges:true --no-healthcheck \
   --mount type=bind,src=/srv/positronic/home,dst=/home/positronic \
-  positronic:dev-<commit> run
+  positronic:dev-<../commit> run
 
 docker run -d --name positronic --init --read-only --cap-drop=ALL \
   --security-opt=no-new-privileges:true \
   --mount type=bind,src=/srv/positronic/home,dst=/home/positronic \
   --mount type=bind,src=/srv/positronic/secrets/server_password,dst=/run/secrets/server_password,readonly \
-  positronic:dev-<commit> server
+  positronic:dev-<../commit> server
 ```
 
 Os exemplos pressupõem HOME **novo e preparado**, dono 10001:10001, modo
@@ -183,7 +183,7 @@ externos não integram o runtime homologado.
 ## HOME, seed e assets
 
 HOME default `/home/positronic`; raiz `$HOME/.positronic`; projetos
-`$HOME/Projects/<nome>`. Overrides absolutos HOME/`POSITRONIC_HOME`/
+`$HOME/Projects/<../nome>`. Overrides absolutos HOME/`POSITRONIC_HOME`/
 `POSITRONIC_PROJECTS` exigem mounts e ownership próprios. O último é o
 **pai** de `Projects`. XDG data/config/state/cache e TMPDIR são definidos
 em `$POSITRONIC_HOME/runtime/{data,config,state,cache,tmp}` antes do core.
@@ -211,9 +211,10 @@ docker compose --env-file /home/bill/.local/share/positronic/f40/compose.env \
   -f positronic/compose/core.host-test.override.yml config
 ```
 
-O gate G-4.0-A exige exclusividade, backup e recuperação verificados antes
-do primeiro start com o estado real. Evidências e procedimento de retomada
-estão no [relatório F4.0.1](./reports/POSITRONIC_F4_0_1_RECONCILIATION_2026-10-21.md).
+O gate histórico G-4.0-A exigia exclusividade, backup e recuperação verificados
+antes do primeiro start com o estado real. O relatório F4.0.1 anteriormente
+referenciado não está disponível neste checkout; consulte o [plano F4 arquivado](../plans/closed/POSITRONIC_F4_0_EXECUTION_PLAN.md)
+para o registro disponível, sem presumir que substitua o relatório ausente.
 
 `assets.json` enumera origens/destinos/hashes. O launcher verifica todos
 antes de semear identidade, policy, skills e config. O helper C/Linux usa
@@ -255,7 +256,7 @@ coloca credenciais em argv, imagem, logs ou registro de build.
 
 `POSITRONIC_SERVER_PORT` controla servidor e probe, default 4096, intervalo
 1–65535. Flags CLI que alterem host/porta/mDNS são recusadas no serviço.
-O probe consulta apenas `127.0.0.1:<porta>/global/health` com Basic, timeout
+O probe consulta apenas `127.0.0.1:<../porta>/global/health` com Basic, timeout
 2s, sem redirects/retries e resposta até 16 KiB. Exige 200, `healthy: true`
 e versão não vazia. HEALTHCHECK: intervalo 30s, timeout 5s, start-period 60s,
 três falhas. Não faz seed nem inicia servidor; não atesta inferência,
@@ -275,7 +276,7 @@ não presume suporte automático upstream a `*_FILE`:
 | `openrouter` | `OPENROUTER_API_KEY` |
 
 Provider desconhecido ou arquivo/env conflitantes recusam o start. Modelo
-e opções usam configuração/TUI existentes; `cli run --model <provider>/<modelo>`
+e opções usam configuração/TUI existentes; `cli run --model <../provider>/<../modelo>`
 é o fluxo upstream. Secrets sintéticos foram verificados pelos cinco leitores
 em `providers list`, sem inferência. Outros providers/channels mantêm sua
 configuração própria, sem ativação pelo packaging. O canal de distribuição
@@ -285,9 +286,9 @@ configuração própria, sem ativação pelo packaging. O canal de distribuiçã
 
 ```bash
 python3 positronic/tests/seed_test.py
-python3 positronic/tests/docker-smoke.py positronic:dev-<commit> --output /tmp/f3a-docker
-python3 positronic/tests/tui-smoke.py positronic:dev-<commit> --output /tmp/f3a-tui
-python3 positronic/tests/native-smoke.py positronic:dev-<commit> \
+python3 positronic/tests/docker-smoke.py positronic:dev-<../commit> --output /tmp/f3a-docker
+python3 positronic/tests/tui-smoke.py positronic:dev-<../commit> --output /tmp/f3a-tui
+python3 positronic/tests/native-smoke.py positronic:dev-<../commit> \
   --bun /path/to/bun-1.3.14 --output /tmp/f3a-native
 ./positronic/scripts/positronic-typecheck.sh
 ```
@@ -303,8 +304,8 @@ não comandos de operação daquela instalação.
 
 ### Manutenção autorizada de imagens
 
-A ausência de Docker CLI/Engine no core não impede o caminho suportado
-`positronic mcp maintenance` (ADR 0054). O executor anuncia receitas host;
+O caminho tipado `positronic mcp maintenance` (ADR 0054) permanece disponível
+independentemente do acesso geral ao Engine pelo shell. O executor anuncia receitas host;
 submissão devolve job consultável e recibo por snapshot/digest. O arquivo
 `POSITRONIC_EXECUTOR_MAINTENANCE_POLICY_FILE` e estado privado dos jobs ficam
 fora dos binds do agente. Instalações anteriores continuam sem manutenção até
@@ -379,7 +380,7 @@ reenvie a escrita nem restaure backup externo. Rollback usa `rollbackOf` da mesm
 sessão/escopo e revisão atual. Jobs em andamento mantêm evidências e revalidam a
 concessão antes do próximo efeito. Atualização de policy não publica, constrói,
 autoriza digest ou promove imagem por implicação. Evidências e pendências ficam
-no [plano 0032](plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
+no [plano 0032](../plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
 
 
 Para reinício automático OCI, o executor pode receber

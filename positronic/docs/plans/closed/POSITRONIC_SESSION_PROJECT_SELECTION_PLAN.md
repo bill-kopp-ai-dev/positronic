@@ -101,7 +101,7 @@ o rótulo stale a uma alteração durável indevida de placement.
 **Status:** P0–P7 têm entregas e evidências registradas; P8.1–P8.7 foram executadas e qualificadas em 2026-11-14. A apresentação do projeto e o Navigator foram validados no checkout e na candidata Docker instalada; a imagem anterior e o backup operacional permanecem preservados.
 **Data:** 2026-11-13, America/Sao_Paulo.  
 **Origem:** Bill relatou abertura bem-sucedida por `/project-open percival-deep-research`, indicador mostrando o projeto e resposta do agente informando ausência de projeto ativo.  
-**Predecessor:** [plano da Issue 0036](../POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md).
+**Predecessor:** [plano da Issue 0036](POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md).
 **Contratos relacionados:** ADRs [0007 §6](../../decisions/0007-projects-registry.md), [0049](../../decisions/0049-tui-project-indicator.md), [0043](../../decisions/0043-core-boundary.md) e [0055](../../decisions/0055-trusted-host-docker-access.md).
 
 ## 1. Objetivo e autorização

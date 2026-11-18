@@ -53,7 +53,7 @@ O image ID é local; não é publicação/digest homologado de registry.
   O wrapper de typecheck também verifica o package OCI fora do fork.
 
 Uso, dependências, entrypoints, paths, secrets e limites estão em
-[docker-runtime.md](../../docker-runtime.md).
+[docker-runtime.md](../../guides/docker-runtime.md).
 
 ## Validação da candidata final
 

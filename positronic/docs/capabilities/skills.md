@@ -100,6 +100,6 @@ treated as `operation: "create"`.
 
 - [Execution plan (F4 — concluído)](../plans/closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md)
 - [ADR 0018](../decisions/0018-skill-management.md)
-- [TUI for skills](../TUIs/skills-TUI-layout.md)
+- [TUI for skills](../reference/tui/skills-TUI-layout.md)
 - [Skill Workshop TUI README](../../../packages/tui/src/feature-plugins/positronic/skills/README.md)
 - [Service layer](../../../packages/positronic-skill-workshop/src/service.ts)

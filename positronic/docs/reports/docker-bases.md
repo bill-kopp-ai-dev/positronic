@@ -2,17 +2,17 @@
 
 > Documento histórico recuperado do commit `d63d22c515ca` em 2026-11-02.
 > Os resultados abaixo conservam suas datas e não qualificam o código atual.
-> A [ADR 0057](./decisions/0057-native-agent-runtime.md) define o agente nativo
+> A [ADR 0057](../decisions/0057-native-agent-runtime.md) define o agente nativo
 > como alvo. Estes pins pertencem à candidata OCI histórica e não definem o
 > build nativo nem as imagens dos servidores MCP ou do Percival.
-> Registro de execução concluída: [Stage-2](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
-> Build/instalação nativa: [instruções atuais](../../AGENTS.md#native-release-build-and-installation);
-> build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<diretorio-unico>`
-> no monorepo, sem submódulo; MCP: [contrato atual](../../packages/positronic-mcp-docker/README.md).
+> Registro de execução concluída: [Stage-2](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
+> Build/instalação nativa: [instruções atuais](../../../AGENTS.md#native-release-build-and-installation);
+> build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<../diretorio-unico>`
+> no monorepo, sem submódulo; MCP: [contrato atual](../../../packages/positronic-mcp-docker/README.md).
 
 
 Decisão técnica de preparação, 2026-10-19 (P0.2/P1.1). Implementação e
-homologação: [runtime OCI](./docker-runtime.md) e [relatório F3.A](./reports/POSITRONIC_F3_DOCKER_2026-10-19.md). Plataforma inicial:
+homologação: [runtime OCI](../guides/docker-runtime.md) e [relatório F3.A](./POSITRONIC_F3_DOCKER_2026-10-19.md). Plataforma inicial:
 `linux/amd64`. Na preparação F3.P, os pins foram consultados no registry
 oficial com `docker buildx imagetools inspect`, sem executar camadas/containers.
 A homologação posterior de F3.A está no relatório vinculado acima.
@@ -54,7 +54,7 @@ F3.A cria e seleciona `positronic` 10001:10001.
   `latest`. As versões finais desses pacotes são saída do build F3.A,
   não um resultado presumido desta inspeção de manifests.
 - Na candidata F3.A, Docker CLI/socket não eram montados no core. A política
-  posterior de acesso ao Engine está na [ADR 0055](./decisions/0055-trusted-host-docker-access.md).
+  posterior de acesso ao Engine está na [ADR 0055](../decisions/0055-trusted-host-docker-access.md).
 
 ## Probe desenhado
 

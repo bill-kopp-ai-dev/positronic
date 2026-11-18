@@ -2,16 +2,18 @@
 
 > Documento histórico recuperado do commit `d63d22c515ca` em 2026-11-02.
 > Os resultados abaixo conservam suas datas e não qualificam o código atual.
-> Registro de execução concluída: [Stage-2](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
-> A [ADR 0057](./decisions/0057-native-agent-runtime.md) define o agente nativo
+> Registro de execução concluída: [Stage-2](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
+> A [ADR 0057](../decisions/0057-native-agent-runtime.md) define o agente nativo
 > como alvo. Os contratos de Journal e as condições de recuperação aqui
 > descritos continuam relevantes; a qualificação na nova instalação está pendente.
 
 
-Contrato privado conferido em 2026-10-15, sob a [ADR 0028](./decisions/0028-journal-operational-contract.md).
+Contrato privado conferido em 2026-10-15, sob a [ADR 0028](../decisions/0028-journal-operational-contract.md).
 Consolida as ADRs 0023–0027 e descreve o código entregue até J-16. Não libera
-produção, conversão do HOME ou retenção final; os gates continuam no
-[plano Journal](./plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
+produção ou conversão do HOME. O [plano Journal arquivado](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
+preserva os gates históricos; a [ADR 0030](../decisions/0030-journal-retention-and-purge-policy.md)
+registra a decisão posterior de retenção. A qualificação da transição nativa
+é acompanhada em [F5](../plans/POSITRONIC_F5_0_EXECUTION_PLAN.md).
 
 ## Fonte e autoridade
 
@@ -87,7 +89,7 @@ apagar notas/outbox/intenções/backups.
 O servidor OKF precisa de `POSITRONIC_JOURNAL_OKF=1`. Os comandos `heartbeat`
 abaixo são administrativos locais no mesmo HOME. Os comandos `journal note`
 usam servidor autenticado (`--server` ou `POSITRONIC_SERVER_URL`, token via
-`POSITRONIC_TOKEN`). `<target>` é nome/key registrado ou `global`, nunca path.
+`POSITRONIC_TOKEN`). `<../target>` é nome/key registrado ou `global`, nunca path.
 
 Inspecionar antes de configurar:
 
@@ -96,9 +98,9 @@ positronic heartbeat status
 positronic heartbeat journalize-dream status
 positronic heartbeat memory-maintenance status
 positronic heartbeat memory-maintenance disk
-positronic journal note storage-stats <target>
-positronic journal note aging-candidates <target>
-positronic journal note repo-maintenance <target> --rebuild-index
+positronic journal note storage-stats <../target>
+positronic journal note aging-candidates <../target>
+positronic journal note repo-maintenance <../target> --rebuild-index
 ```
 
 `status` de manutenção retorna as duas tarefas; `--task` seleciona qual
@@ -156,9 +158,9 @@ Ela também preserva prompt/cadência do Heartbeat existente.
 Use a revisão retornada pelo status para cada tarefa (exemplos com placeholders):
 
 ```sh
-positronic heartbeat memory-maintenance pause --expected-revision <revision-diaria>
+positronic heartbeat memory-maintenance pause --expected-revision <../revision-diaria>
 positronic heartbeat memory-maintenance pause --task memory-compaction \
-  --expected-revision <revision-semanal>
+  --expected-revision <../revision-semanal>
 ```
 
 Pause invalida workers da revisão anterior. Para revogar apenas uma ação,
@@ -204,11 +206,11 @@ orçamento temporário; housekeeping não cria `.git`, executa VACUUM ou git gc.
 | Situação | Conduta operacional |
 |---|---|
 | ACL perdida/revogação | Suspender ação; reautorizar por servidor. `unknown` não prova isolamento. Não reconstruir ACL a partir do Markdown/grafo |
-| Commit com resposta incerta | Consultar `journal note operation <target> --request-id <handle>` antes de qualquer nova escrita |
+| Commit com resposta incerta | Consultar `journal note operation <../target> --request-id <../handle>` antes de qualquer nova escrita |
 | Índice atrasado/divergente | Preservar notas/estado; inspeção `repo-maintenance --rebuild-index` é dry-run. Rebuild aprovado usa também `--execute`, com capacidade temporária e autoridade administrativa |
 | Memory indisponível/pending | Preservar outbox, revisão e marcador; retry/replay autorizado. Não declarar sync nem inserir cópia manual |
 | Síntese ruim ou LLM indisponível | Manter proposta pendente e fontes; não arquivar sem síntese durável validada. Custos/qualidade/latência LLM não são garantidos pelo budget determinístico |
-| Restore de nota arquivada | Usar `journal note request <target>` e `journal note restore <target> <noteId> --request-id <handle> --expected-revision <revision> --reason <motivo>`; nunca mover arquivo manualmente |
+| Restore de nota arquivada | Usar `journal note request <../target>` e `journal note restore <../target> <../noteId> --request-id <../handle> --expected-revision <../revision> --reason <../motivo>`; nunca mover arquivo manualmente |
 | Disco crítico | Pausar tarefas com crescimento, preservar recovery, inspecionar pressão e planejar capacidade. Não iniciar VACUUM/backup sem espaço temporário |
 
 Restore de nota é operação autorizada, com CAS, colisões recusadas e replay; não
@@ -278,7 +280,7 @@ atestam validade factual. `?` organiza navegação, leitura, ações e recupera�
 O seletor `m` usa `j/k` ou setas e Enter apenas abre a revisão. As categorias
 são sobrepostas: Active/Cold representam ciclo de vida; Protected e Pending
 Review podem coexistir com ambos. O menu não desprotege nem resolve revisões.
-Cada efeito mutante exige motivo e a frase `MOVE <Destination> <noteId>`.
+Cada efeito mutante exige motivo e a frase `MOVE <../Destination> <../noteId>`.
 O filtro `Needs review` usa o destino canônico `Pending Review` na confirmação.
 Pending Review exige kind explícito e confiança inicial 0.5. `Tab`/`Shift+Tab`
 alternam o foco entre motivo, tipo e confiança; as setas escolhem os valores.
@@ -293,7 +295,7 @@ alternam campos com foco visível; `←`/`→` (ou `↑`/`↓`) escolhem tipo/re
 e confiança/estado. Motivo é obrigatório. `PageUp`/`PageDown` rolam a revisão
 sem sair do formulário. A etapa de identidade mostra a frase integral, com
 destino canônico e noteId completo, sem abreviação. Para proteção, desproteção,
-arquivo e restore individuais, Enter avança para uma confirmação como `ARCHIVE <noteId>`, fixando alvo/revisão. Troca de
+arquivo e restore individuais, Enter avança para uma confirmação como `ARCHIVE <../noteId>`, fixando alvo/revisão. Troca de
 seleção/projeto ou revisão/direitos atualizados cancela a confirmação. O
 servidor revalida permissões e CAS. Notas protegidas continuam legíveis e
 revisáveis, conforme os grants; esfriar e arquivar ficam bloqueados.
@@ -341,28 +343,29 @@ leitura, mas não habilita ações.
 
 ## Evidência e pendências
 
-O [relatório J-16](./plans/closed/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md) registra
+O [relatório J-16](../plans/closed/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md) registra
 testes privados de restart, claims/fencing, quotas, retenção, Graphify/SQLite e
 smoke do Heartbeat real com provider fake em HOME temporário. O teste não mede
 qualidade semântica de síntese nem economia física. J-17 foi conferida por leitura
 dos contratos/CLI/dispatcher e revisão de links/diff; não reexecuta esse piloto.
 
-O plano registra os aceites já obtidos em fixtures para bridge, writers e
-gestão. Permanecem revisão humana do inventário, autorização operacional G2
-em HOME real, purge J-15.6 e políticas finais de retenção/quota conjunta G6.
+O plano histórico registra os resultados obtidos em fixtures para bridge,
+writers e gestão, bem como pendências da época relativas a G2 e G6. A
+ADR 0030 posterior define retenção sem purge físico; não interprete a lista
+histórica como autorização para apagar dados ou como uma decisão pendente.
 Navigator J-18–J-21/G5 foi validado em HOME isolado com
 renderer OpenTUI e servidor HTTP autenticado por tokens de fixture; ver
-[relatório](./reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md).
+[relatório](../reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md).
 Atualizar decisões e evidências antes de ativar cada gate. Nenhuma automação,
 conversão ou coleta física foi habilitada no HOME real nesta ratificação.
 
-Fontes de implementação: [CLI Heartbeat](../../packages/opencode/src/cli/cmd/positronic-heartbeat.ts),
-[CLI notas](../../packages/opencode/src/cli/cmd/positronic-journal-note.ts),
-[TaskStore](../../packages/opencode/src/heartbeat/task-store.ts),
-[dispatcher](../../packages/opencode/src/positronic/journal/maintenance-dispatcher.ts),
-[runtime](../../packages/opencode/src/positronic/journal/maintenance-runtime.ts),
-[JournalAccess](../../packages/opencode/src/positronic/journal/access.ts),
-[disco](../../packages/positronic-journal/src/disk.ts).
+Fontes de implementação: [CLI Heartbeat](../../../packages/opencode/src/cli/cmd/positronic-heartbeat.ts),
+[CLI notas](../../../packages/opencode/src/cli/cmd/positronic-journal-note.ts),
+[TaskStore](../../../packages/opencode/src/heartbeat/task-store.ts),
+[dispatcher](../../../packages/opencode/src/positronic/journal/maintenance-dispatcher.ts),
+[runtime](../../../packages/opencode/src/positronic/journal/maintenance-runtime.ts),
+[JournalAccess](../../../packages/opencode/src/positronic/journal/access.ts),
+[disco](../../../packages/positronic-journal/src/disk.ts).
 
 ## Diagnóstico de projeção Memory — issue 0013
 
@@ -389,4 +392,4 @@ intenção e mostra sua cobertura. Página e índice agregam apenas os itens dev
 portanto seus indicadores não certificam o bundle inteiro. Diagnósticos não contêm
 corpos nem mensagens arbitrárias do backend.
 
-Detalhes e resultados estão no [plano de correção](./plans/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md).
+Detalhes e resultados estão no [plano de correção arquivado](../plans/closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md).

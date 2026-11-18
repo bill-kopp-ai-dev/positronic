@@ -1,6 +1,9 @@
 # Recuperação do agente e reconexão MCP limitada
 
-> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** Correções de reconexão e identidade do Engine têm evidências históricas; P5/P6 não qualificam o runtime nativo. Restam validar falhas persistentes em fixtures isoladas, limites de recursos e recuperação na integração nativa; a investigação causal segue no plano 0037. P5.1 é histórico e não autoriza nova limpeza de imagens.
+> **Consolidado em 2026-11-17:** este registro foi substituído pelo [plano ativo](../POSITRONIC_F6_0_EXECUTION_PLAN.md); suas pendências não foram consideradas resolvidas e as evidências históricas permanecem abaixo.
+
+
+> **Revisão 2026-11-17 — [ADR 0057](../../decisions/0057-native-agent-runtime.md):** Correções de reconexão e identidade do Engine têm evidências históricas; P5/P6 não qualificam o runtime nativo. Restam validar falhas persistentes em fixtures isoladas, limites de recursos e recuperação na integração nativa; a investigação causal segue no plano 0037. P5.1 é histórico e não autoriza nova limpeza de imagens.
 
 
 **Status revisado em 2026-11-16, após Q1–Q6:** recuperação Docker first local
@@ -26,7 +29,7 @@ As seções anteriores ao redirecionamento arquitetural, inclusive checklists de
 ## Contrato vigente e entregas incorporadas
 
 **Atualização após Q1–Q6:** o
-[plano Docker first, §13](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#13-revisão-dos-achados-e-sequência-de-fechamento--2026-11-15)
+[plano Docker first, §13](../closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#13-revisão-dos-achados-e-sequência-de-fechamento--2026-11-15)
 é o registro canônico de implementação e qualificação local. Q2 concluiu o build
 gerenciado com `--directory` correto; Q3 corrigiu a seleção de modelos deprecated,
 instalou a candidata corrigida e comprovou Notes pelo runner V2; Q4 qualificou
@@ -69,10 +72,10 @@ O agente tratado neste plano é o **Positronic**. O container
 preservado. Identificar o MCP gerenciado pelo ID do registry (historicamente
 `deep-research`), deployment e Engine, sem usar apenas o nome do projeto.
 
-O [diagnóstico e suas evidências](./closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#incidente-operacional--diagnóstico-de-2026-11-15) são o ponto de partida. Este plano é o registro técnico da correção: anotar resultados, identidades, decisões e desvios nas etapas abaixo, sem duplicar relatórios.
+O [diagnóstico e suas evidências](../closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md#incidente-operacional--diagnóstico-de-2026-11-15) são o ponto de partida. Este plano é o registro técnico da correção: anotar resultados, identidades, decisões e desvios nas etapas abaixo, sem duplicar relatórios.
 
 O fechamento de implementação e a qualificação Docker local estão registrados
-em [Q1–Q6 do plano Docker first](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#133-etapas-restantes-q1q6).
+em [Q1–Q6 do plano Docker first](../closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#133-etapas-restantes-q1q6).
 Este plano incorpora as provas pertinentes em P3–P5, preservando P0, investigação
 causal, reconciliação da limpeza e os demais critérios ainda não satisfeitos.
 
@@ -551,7 +554,7 @@ corrigir essa divergência.
 
 **Conclusão P3 — 2026-11-16.** Os itens acima reutilizam a qualificação da
 imagem Deep Research `sha256:3c8f1c69…` e sua aquisição direta comprovada em
-[§12.4 do plano principal](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#124-v3--deep-research-e-retries).
+[§12.4 do plano principal](../closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#124-v3--deep-research-e-retries).
 O bootcheck host de Q1 e o restart/bootcheck Q5 satisfazem o último critério:
 seis MCPs prontos, inclusive Deep Research, no mesmo Engine. P3 concluída;
 DR-BATCH-02 implantada localmente. O smoke funcional foi via stdio da mesma
@@ -594,7 +597,7 @@ gere o comando com o digest novo e o bootcheck confirme os seis MCPs em
 permanecem preservados enquanto o impedimento é resolvido.
 
 **Revisão de encaminhamento — 2026-11-15.** O
-[plano Docker first](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md) registra a
+[plano Docker first](../closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md) registra a
 decisão ampliada de Bill e assume a investigação/correção das superfícies de
 acesso. A exigência acima de novo recibo `succeeded` como solução obrigatória
 para aquisição fica condicionada à revisão do contrato real: no checkout,
@@ -658,7 +661,7 @@ tratado como falha operacional nem como prova do significado do label.
 ## P5 — Qualificação e recuperação operacional
 
 **Decisão posterior do owner:** a sequência vigente para fechar a qualificação
-Docker first é Q1–Q6 de [§13 do plano principal](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#13-revisão-dos-achados-e-sequência-de-fechamento--2026-11-15).
+Docker first é Q1–Q6 de [§13 do plano principal](../closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#13-revisão-dos-achados-e-sequência-de-fechamento--2026-11-15).
 A imagem atual é a única base viável informada por Bill. Requisitos históricos
 abaixo de voltar a uma release anterior defeituosa não são gates desse
 fechamento local. Preservar imagem/configuração atuais e provar retorno à mesma
@@ -741,7 +744,7 @@ Engine correto; o resultado não qualifica rollback genérico nem controller P6.
 
 Este registro resume somente o recorte deste incidente. Identidades completas,
 call IDs, request IDs, comandos e limites estão em §12 do
-[plano Docker first](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md), que é o
+[plano Docker first](../closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md), que é o
 registro técnico único da qualificação. A candidata instalada é
 `0.1.0-dev.87e97929d4c1`, imagem
 `sha256:3f52aeb02c362c472b8ecf63ec02d158ea834efb2e7013f02e5e7f1400ec168e`,
@@ -856,7 +859,7 @@ aplicáveis. Verificação desta edição: revisão do diff e `git diff --check`
 ### Consolidação desta revisão — 2026-11-16
 
 Q1–Q6 estão encerradas no
-[plano principal](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#133-etapas-restantes-q1q6),
+[plano principal](../closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#133-etapas-restantes-q1q6),
 que conserva as evidências completas. A base aceita é a release Q4
 `0.1.0-dev.bd0fc500bba6`, imagem
 `sha256:50e78aa50b3591f826ff67d2d35a7270cf95f495f0a64efb96d396dd8ba6d09f`,
@@ -887,7 +890,7 @@ observado permanecem a base local aceita. Qualquer recuperação que dependa de
 uma imagem removida requer obtenção e qualificação explícitas antes do uso.
 
 DR-BATCH-02 foi entregue no Positronic; o
-[plano da aplicação](../../../../percival-deep-research/docs/plans/2026-11-14-tools-batch-remediation.md)
+[plano da aplicação](../../../../../percival-deep-research/docs/plans/2026-11-14-tools-batch-remediation.md)
 reutiliza P3 e Q1–Q6 para concluir E6. DR-BATCH-01 permanece encerrada sem patch
 naquele escopo, com critérios próprios de reabertura. OOM, label Compose sem
 explicação e F5/F6 não são declarados resolvidos.

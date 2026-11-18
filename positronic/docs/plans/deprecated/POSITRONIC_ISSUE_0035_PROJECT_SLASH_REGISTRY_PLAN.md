@@ -1,11 +1,14 @@
 # Issue 0035 — Fluxos de projetos e registry autoritativo
 
-> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** P0–P3 comprovadas nas fixtures documentadas. Falta qualificar `/projects-list` e `/project-open` na release nativa, incluindo operador local, erros e registry; os resultados Docker são históricos. Não instalar ou migrar HOME nesta revisão.
+> **Consolidado em 2026-11-17:** este registro foi substituído pelo [registro consolidado](../closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md); as pendências estão em [F5](../POSITRONIC_F5_0_EXECUTION_PLAN.md); suas pendências não foram consideradas resolvidas e as evidências históricas permanecem abaixo.
+
+
+> **Revisão 2026-11-17 — [ADR 0057](../../decisions/0057-native-agent-runtime.md):** P0–P3 comprovadas nas fixtures documentadas. Falta qualificar `/projects-list` e `/project-open` na release nativa, incluindo operador local, erros e registry; os resultados Docker são históricos. Não instalar ou migrar HOME nesta revisão.
 
 
 | Campo | Valor |
 | --- | --- |
-| Issue | [0035 — fluxos slash sem tools autoritativas](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) |
+| Issue | [0035 — fluxos slash sem tools autoritativas](../../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) |
 | Estado | **P0–P3 concluídas em fixture isolada; qualificação da instalação pendente** |
 | Owner e decisor | Bill Kopp |
 | Criado em | 2026-11-13 |
@@ -28,11 +31,11 @@ Este documento planeja a solução; sua criação não autoriza implantação ou
 ## 2. Diagnóstico e limites da evidência
 
 - A issue relata ausência das tools na sessão afetada, listagem construída do contexto e aceitação de `*`. A captura retrospectiva da sessão original não está disponível, mas P0 capturou a instância Docker ativa e o seu toolset; a limitação não impede identificar a ausência estrutural do adaptador HTTP→tool.
-- [Registry](../../../packages/positronic-projects/src/registry.ts) implementa as operações; [capabilities](../capabilities/project.md) descrevem contratos Effect; [HTTP](../../../packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts) declara identificadores OpenAPI. Nenhuma dessas definições, isoladamente, registra tools para um modelo.
-- [Session tools](../../../packages/opencode/src/session/tools.ts) compõe tools registradas e MCP. P0 confirmou que não há conversão das rotas HTTP de Projects em tools e que os seis MCPs conectados na instância ativa (`agentmail`, `khan-calendar`, `deep-research`, `notes`, `weather` e `osm`) não constituem uma bridge de Projects.
-- [Templates](../../../packages/opencode/src/command/template/positronic/) orientam o modelo; [prompt.ts](../../../packages/opencode/src/session/prompt.ts) substitui argumentos. A rejeição de argumentos de listagem depende atualmente da instrução, não de validação específica comprovada no roteamento.
-- O [contexto global](../../../packages/positronic-global-agent/src/service.ts) pode limitar itens, omitir campos e converter falha de listagem em lista vazia. Ele não é resultado verificável da consulta solicitada no turno.
-- `list()` retorna itens com `summary` opcional ou `issue` e `projectRoot`; campos `createdAt` e `open` pertencem ao summary. A [ADR 0007 §6](../decisions/0007-projects-registry.md) distingue seleção persistida do operador e seleção efetiva da sessão.
+- [Registry](../../../../packages/positronic-projects/src/registry.ts) implementa as operações; [capabilities](../../capabilities/project.md) descrevem contratos Effect; [HTTP](../../../../packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts) declara identificadores OpenAPI. Nenhuma dessas definições, isoladamente, registra tools para um modelo.
+- [Session tools](../../../../packages/opencode/src/session/tools.ts) compõe tools registradas e MCP. P0 confirmou que não há conversão das rotas HTTP de Projects em tools e que os seis MCPs conectados na instância ativa (`agentmail`, `khan-calendar`, `deep-research`, `notes`, `weather` e `osm`) não constituem uma bridge de Projects.
+- [Templates](../../../../packages/opencode/src/command/template/positronic) orientam o modelo; [prompt.ts](../../../../packages/opencode/src/session/prompt.ts) substitui argumentos. A rejeição de argumentos de listagem depende atualmente da instrução, não de validação específica comprovada no roteamento.
+- O [contexto global](../../../../packages/positronic-global-agent/src/service.ts) pode limitar itens, omitir campos e converter falha de listagem em lista vazia. Ele não é resultado verificável da consulta solicitada no turno.
+- `list()` retorna itens com `summary` opcional ou `issue` e `projectRoot`; campos `createdAt` e `open` pertencem ao summary. A [ADR 0007 §6](../../decisions/0007-projects-registry.md) distingue seleção persistida do operador e seleção efetiva da sessão.
 - `info` e `open` no handler HTTP mapeiam falhas para `InternalServerError`; fidelidade da mensagem e classificação no cliente exigem prova. `operator` na documentação não demonstra, sozinho, uma delegação restrita no runtime.
 
 ## 3. Escopo e invariantes

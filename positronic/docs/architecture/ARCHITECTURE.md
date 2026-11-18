@@ -3,11 +3,11 @@
 - **Version:** 0.3 (F2 implementation status)
 - **Date:** 2026-09-19
 - **Status:** F1.1--F1.8 and F2.1--F2.7 implemented
-- **Companions:** [ADRs](./decisions/) 0001--0017 and [plans](./plans/)
+- **Companions:** [ADRs](../decisions) 0001--0017 and [plans](../plans)
 
 ## Direção de runtime
 
-A [ADR 0057](./decisions/0057-native-agent-runtime.md) define a instalação e
+A [ADR 0057](../decisions/0057-native-agent-runtime.md) define a instalação e
 execução nativas do agente em máquina local ou VPS como alvo. `opencode serve`
 continua a autoridade, com TUI conectada ao servidor configurado. A refatoração,
 qualificação e transição ainda estão pendentes; os registros da implantação
@@ -15,7 +15,7 @@ Docker existente continuam aplicáveis até o corte efetivo.
 
 Os servidores MCP continuam em containers Docker e Percival conserva sua
 infraestrutura Docker. O agente mantém a autorização de administrar o Engine
-sob a [ADR 0055](./decisions/0055-trusted-host-docker-access.md); a integração
+sob a [ADR 0055](../decisions/0055-trusted-host-docker-access.md); a integração
 nativa da gestão MCP e dos contratos da ponte ainda deve ser qualificada. A
 IaC específica do agente será revista após a refatoração.
 
@@ -96,20 +96,20 @@ $POSITRONIC_HOME/
 │   ├── USER.md
 │   ├── tokens.json                 # hashes, nunca os segredos
 │   └── versions/
-├── journals/<projectKey>/notes/*.md
+├── journals/<../projectKey>/notes/*.md
 ├── journals/global/notes/*.md       # sem projeto ativo
 ├── runtime/                        # dados/config/state/cache/tmp upstream
-├── goals/<sessionID>.json
+├── goals/<../sessionID>.json
 ├── schedules/
 ├── mcp/registry.json
 ├── global-skills/                  # skills globais aprovadas
 ├── memory/
-│   └── graphify/<context>/graph.json
+│   └── graphify/<../context>/graph.json
 ├── memory.sqlite                   # somente backend SQLite
 ├── dream/
 └── logs/audit.jsonl
 
-<projectPath>/.positronic/
+<../projectPath>/.positronic/
 ├── project.json
 ├── PROJECT.md
 ├── policy.json
@@ -120,15 +120,15 @@ $POSITRONIC_HOME/
 
 Templates de projeto vivem em `positronic/share/templates/project/`
 (`PROJECT.md`, `policy.json`, `project.json`) e são consumidos pelo
-runtime em `projects create <nome>` via `projectTemplatesDir()`. Os
+runtime em `projects create <../nome>` via `projectTemplatesDir()`. Os
 defaults são **altamente permissivos** (`trust: full`, `default:
-allow`, `rules: []`) para refletir que `<positronic>` roda como
+allow`, `rules: []`) para refletir que `<../positronic>` roda como
 agente autônomo no host do operador. Override via
 `POSITRONIC_PROJECT_TEMPLATES_DIR`; sem o diretório, fallback para
 literais hard-coded. Ver item 5 do
-[`POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`](./plans/closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md).
+[`POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`](../plans/closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md).
 
-`$POSITRONIC_PROJECTS/Projects/<name>/` é a raiz de cada projeto registrado.
+`$POSITRONIC_PROJECTS/Projects/<../name>/` é a raiz de cada projeto registrado.
 `GRAPHIFY_MAX_CONTEXTS` limita grafos não globais e vale 16 por padrão.
 
 AGENTS, SOUL e USER globais entram em cada turno. O journal e selecionado
@@ -138,11 +138,11 @@ usa os ultimos 8 KiB, sem carregar todos os journals, tokens ou logs.
 ## Operational Boundaries
 
 - Imagens MCP são fixadas pelo ID completo ou referência por digest, conforme a
-  [ADR 0004-ter](./decisions/0004-ter-mcp-local-broker.md). O gestor preserva
+  [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md). O gestor preserva
   ownership, isolamento por contexto e autorização; servidores MCP não recebem
   o socket do Engine. Acesso geral do agente segue a ADR 0055.
 - Configuração, ativação, escopo e allowlist de tools são gates distintos.
-  Referências a arquivos de segredo seguem a [ADR 0004-quater](./decisions/0004-quater-mcp-secret-file-references.md).
+  Referências a arquivos de segredo seguem a [ADR 0004-quater](../decisions/0004-quater-mcp-secret-file-references.md).
 - Nós de memória recebem identidade interna qualificada pelo contexto para que
   um mesmo `id` possa existir em sessões distintas. Atravessamentos e edges
   ficam no contexto do nó de origem.
@@ -161,7 +161,7 @@ Os destinos são fixos, revisões usam SHA-256, substituições guardam snapshot
 exatos e FileLock serializa mutações por HOME físico. Os rascunhos ficam em
 memória em caso de falha; reconciliar usa nova base confirmada, sem force-save.
 A releitura por turno e os orçamentos de contexto V1/V2 são preservados.
-Detalhes e evidências no [plano Agent Harness](./plans/closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md).
+Detalhes e evidências no [plano Agent Harness](../plans/closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md).
 
 ## Current Limitations
 
@@ -186,4 +186,4 @@ bun --cwd packages/opencode test test/dream.test.ts test/server/httpapi-authoriz
 bun --cwd packages/opencode typecheck
 ```
 
-Para o quadro de aceite operacional, veja o [plano F2](./plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — pendências delegadas ao [MCP plan](./plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e ao [F3 plan](plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5.
+O [plano F2](../plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md), o [plano MCP](../plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e o [plano F3](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) preservam evidências históricas. Para pendências atuais de instalação nativa e integração MCP, consulte o [índice de planos](../plans/README.md).

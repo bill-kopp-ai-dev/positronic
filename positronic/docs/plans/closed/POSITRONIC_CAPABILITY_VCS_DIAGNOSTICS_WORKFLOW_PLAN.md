@@ -1,16 +1,18 @@
 # Plano — VCS: requisitos de checks, diagnostico e fluxo de publicacao
 
-> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** P1–P5 e resultados históricos devem ser lidos pelos registros detalhados, não pelo status inicial antigo. Os itens abertos de P3/P4 e compatibilidade com executor antigo precisam ser conciliados; validar tools, CLI, policy, recibos e skills na integração nativa sem presumir que o executor possa ser removido. A implantação OCI passada não qualifica a nativa.
+> **Encerramento administrativo em 2026-11-17:** plano consolidado em [F5 — execução nativa](../POSITRONIC_F5_0_EXECUTION_PLAN.md). As pendências foram transferidas e não são declaradas concluídas; o histórico abaixo descreve o ambiente e os limites registrados à época.
+
+> **Revisão 2026-11-17 — [ADR 0057](../../decisions/0057-native-agent-runtime.md):** P1–P5 e resultados históricos devem ser lidos pelos registros detalhados, não pelo status inicial antigo. Os itens abertos de P3/P4 e compatibilidade com executor antigo precisam ser conciliados; validar tools, CLI, policy, recibos e skills na integração nativa sem presumir que o executor possa ser removido. A implantação OCI passada não qualifica a nativa.
 
 
 | Campo | Valor |
 | --- | --- |
-| Status | Em execução — P1 backend host |
+| Status | Implementação e implantação históricas parciais; lacunas P3/P4 e qualificação nativa pendentes |
 | Data | 2026-11-12 |
 | Owner e decisor | Bill Kopp |
 | Origem | Incidente de publicacao do `percival-khan-calendar` nesta data; pedido de Bill para planejar melhorias de tools e skills |
 | Capability | VCS host-mediated, descoberta runtime e administracao de policy |
-| Base | [ADR 0054](../decisions/0054-oci-mcp-executor.md), [ADR 0055](../decisions/0055-trusted-host-docker-access.md), [plano 0031](./closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md), [plano 0032](./closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) |
+| Base | [ADR 0054](../../decisions/0054-oci-mcp-executor.md), [ADR 0055](../../decisions/0055-trusted-host-docker-access.md), [plano 0031](./POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md), [plano 0032](./POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md) |
 | Registro tecnico | Este plano; registrar aqui deltas, evidencias e limites durante a execucao |
 
 ## Execução vigente para o alvo nativo
@@ -451,8 +453,8 @@ global de teste e de projeto; nao houve verificacao de sessao implantada.
 
 - [ ] Executar matriz da secao 8 e checks pertinentes ao delta; registrar
   comandos, runtime, resultados e arquivos modificados neste plano.
-- [x] Atualizar [capability MCP Docker](../capabilities/mcp-docker.md),
-  [runbook runtime](../docker-runtime.md), ADR e instrucoes que realmente mudarem.
+- [x] Atualizar [capability MCP Docker](../../capabilities/mcp-docker.md),
+  [runbook runtime](../../guides/docker-runtime.md), ADR e instrucoes que realmente mudarem.
 - [x] Para fontes incorporadas, usar `positronic-fork.py`, regenerar catalogo
   e verificar fronteiras. Se alterar Protocol/Server HttpApi, regenerar Client
   pelo fluxo suportado; nao editar arquivos gerados diretamente.

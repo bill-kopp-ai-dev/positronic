@@ -1570,7 +1570,7 @@ foi removido.
 | `packages/positronic-journal/README.md:191` | "the complete /jornal-navigator route" | "the complete /journal-navigator route" |
 | `positronic/README.md` (linhas 25 e 82) | "(aliases `/journal` e `/jornal-navigator`)" | "(alias `/journal`)" |
 | `positronic/TEST-GUIDE.md:1009` | "aliases `/journal` e `/jornal-navigator`" | "alias `/journal`" |
-| `positronic/docs/JOURNAL_MAINTENANCE.md:223` | "`/journal-navigator`, `/journal` e `/jornal-navigator`" | "`/journal-navigator` e `/journal`" |
+| `positronic/docs/guides/JOURNAL_MAINTENANCE.md:223` | "`/journal-navigator`, `/journal` e `/jornal-navigator`" | "`/journal-navigator` e `/journal`" |
 | `positronic/docs/reports/POSITRONIC_JOURNAL_J18_EXECUTION_2026-10-15.md:9` | "grafia histórica `/jornal-navigator` são aliases" | "`/journal` é alias de `/journal-navigator`" |
 | `positronic/docs/reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md:9-10` | "preserva os aliases `/journal` e `/jornal-navigator`" | "preserva o alias `/journal`" |
 | `POSITRONIC_CAPABILITY_JOURNAL_PLAN.md` (linhas 7, 526, 610, 682, 1190, 1972, 1992) | menções a `/jornal-navigator` | removidas em favor de `/journal-navigator` (alias `/journal`) |

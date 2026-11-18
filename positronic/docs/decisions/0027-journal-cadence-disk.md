@@ -102,7 +102,7 @@ e rebuild não prometem economia física.
 ## Consequências
 
 Operação consolidada em J-17 na [ADR 0028](./0028-journal-operational-contract.md)
-e no [contrato de manutenção](../JOURNAL_MAINTENANCE.md), com CLI/settings,
+e no [contrato de manutenção](../guides/JOURNAL_MAINTENANCE.md), com CLI/settings,
 estados e procedimento de pausa/revogação conferidos contra esta implementação.
 
 As automações são inspecionáveis pela CLI e pelo workflow conversacional

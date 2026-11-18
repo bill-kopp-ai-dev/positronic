@@ -245,7 +245,7 @@ de uma execução adquirida cujo close falhou. A primeira continua registrada no
 lifecycle audit como falha de aquisição; a segunda permanece erro de cleanup
 para recuperação pelo ownership existente. Sem retry implícito ou ampliação de
 permissões. Método e limites da qualificação estão no
-[plano de recuperação MCP §P2](../plans/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md#p2--implementação-e-limites-de-recursos).
+[plano de recuperação MCP §P2](../plans/deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md#p2--implementação-e-limites-de-recursos).
 
 ## Adendo — serviços Compose opcionais por profile (2026-11-15)
 

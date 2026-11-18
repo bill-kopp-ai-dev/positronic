@@ -29,7 +29,7 @@ Referências de contexto: [instruções Positronic](../../../AGENTS.md),
 [migração Docker concluída](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md),
 [ADR 0023 — Journal](../../decisions/0023-journal-okf-foundation.md),
 [ADR 0054 — executor OCI](../../decisions/0054-oci-mcp-executor.md) e
-[contrato OCI](../../docker-runtime.md).
+[contrato OCI](../../guides/docker-runtime.md).
 
 ## 2. Base técnica e correções ao diagnóstico
 

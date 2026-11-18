@@ -9,7 +9,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-17 |
 | Componentes | Servidor Docker, consumo de memória, lifecycle e launcher |
-| Relação | [Plano de recuperação MCP/OOM](../plans/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md); [plano Docker first](../plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md) |
+| Relação | [Plano de memória](../plans/POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md); [plano MCP](../plans/POSITRONIC_F6_0_EXECUTION_PLAN.md); [registro histórico de recuperação](../plans/deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md) |
 | Execução | [Plano 1 — Launcher e recuperação segura](../plans/POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md); [Plano 2 — Diagnóstico e correção de memória](../plans/POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) |
 
 ## Ocorrência e diagnóstico

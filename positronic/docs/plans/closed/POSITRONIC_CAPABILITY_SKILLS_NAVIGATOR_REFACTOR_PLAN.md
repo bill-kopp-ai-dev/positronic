@@ -796,7 +796,7 @@ não executar `bun test` na raiz de `source/opencode`.
   ausência de editor.
 - [ ] `skills/README.md` atualizado com estado canônico, 3 sub-tabs,
   chrome, keymap, action table e contrato do editor.
-- [ ] `positronic/docs/TUIs/skills-TUI-layout.md` atualizado com novos wireframes.
+- [ ] `positronic/docs/reference/tui/skills-TUI-layout.md` atualizado com novos wireframes.
 - [ ] Push do submódulo em `main:fork-tracking-main`.
 - [ ] Bump do gitlink no superproject.
 - [ ] Smoke test manual: iniciar a TUI pelo fluxo de desenvolvimento

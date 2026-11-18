@@ -19,10 +19,10 @@
 | Item | Resultado / evidência | Trabalho posterior / dono |
 |---|---|---|
 | P0.1 | Namespace provisionado conforme registro prévio do operador; [governança](../registry-namespace.md) reconciliada com tag local e PAT ainda não gerado | Publicação/PAT/pull externo/homologação: operador + F4.F2 |
-| P0.2 | Bases Bun Debian/slim 1.3.14, manifests amd64 por digest consultados; [docker-bases](../docker-bases.md) | Instalar dependências pinadas e homologar ABI/runtime: agente em F3.A |
-| P0.3 | Revisão, gitlink/HEAD e lock registrados em [build-origin](../build-origin.md) | Atualizar fonte/diff antes de cada build; aceite final com commits limpos |
+| P0.2 | Bases Bun Debian/slim 1.3.14, manifests amd64 por digest consultados; [docker-bases](docker-bases.md) | Instalar dependências pinadas e homologar ABI/runtime: agente em F3.A |
+| P0.3 | Revisão, gitlink/HEAD e lock registrados em [build-origin](build-origin.md) | Atualizar fonte/diff antes de cada build; aceite final com commits limpos |
 | P0.4 | Inventário documental: ADRs até 0030; próxima numeração observada 0031; 0031–0041 sem arquivos; draft de auditoria ausente | Diferido a F3.8/RP0 conforme D3; agente reconfirma numeração e audita antes de propor ADRs |
-| P1.1 | Probe GET autenticado, host/porta/timeouts, sem seed e limites documentados em [docker-bases](../docker-bases.md) | Implementar/ensaiar sucessos e falhas reais em F3.A |
+| P1.1 | Probe GET autenticado, host/porta/timeouts, sem seed e limites documentados em [docker-bases](docker-bases.md) | Implementar/ensaiar sucessos e falhas reais em F3.A |
 | P1.2 | Bun do host 1.4.2 identificado; Bun temporário oficial 1.3.14 usado nos baselines, checksum conferido; instalação congelada sem alterar lock | Mesmo pin no build F3.A e CI F4; módulos nativos/postinstall ainda exigem validação |
 | P1.3 | [Seed exclusivo](../seed-contract.md): ancestrais/dirfds, publicação atômica, concorrência, modos e preservação | Corrigir C03/C04 e homologar C05/paths em F3.A |
 | P1.4 / P3.4 | [Auditoria completa do exemplo](./POSITRONIC_OPENCODE_EXAMPLE_AUDIT_2026-10-19.md); campos sem leitor e config global C06 identificados | Corrigir JSONC/seed e exercer leitores em F3.A; P3.4 absorvido |

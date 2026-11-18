@@ -35,7 +35,7 @@ histórico. As ações exigem direitos atuais, motivo e revisão exata;
 proteção/arquivo/restore também exigem identidade digitada. Conteúdo continua
 somente leitura. `s` abre estatísticas e candidatos autorizados, `F5` atualiza
 ou consulta um commit incerto, e `Esc` retorna ao contexto anterior.
-Veja o [contrato e keymap](./docs/JOURNAL_MAINTENANCE.md#journal-navigator)
+Veja o [contrato e keymap](./docs/guides/JOURNAL_MAINTENANCE.md#journal-navigator)
 e o [relatório J-19–J-21/G5](./docs/reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md).
 
 ## Ciclo Pré-F3
@@ -137,7 +137,7 @@ SDK, tipos e imagem antes de promover uma nova base. Ver `AGENTS.md`.
 
 1. [`AGENTS.md`](./AGENTS.md) — convenções de engenharia
 2. [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação e ciclo de validação pré-F3
-3. [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — topologia e ownership (v0.3)
+3. [`docs/architecture/ARCHITECTURE.md`](./docs/architecture/ARCHITECTURE.md) — topologia e ownership (v0.3)
 4. [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — implementação F2 e aceite operacional (delegate para [MCP plan](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [F3 plan](docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5)
 5. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como sincronizamos com upstream (monorepo e patches auditados)
 6. [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) — forks maduros para reuso
