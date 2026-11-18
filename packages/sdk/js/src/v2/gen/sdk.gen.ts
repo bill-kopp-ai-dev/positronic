@@ -148,6 +148,8 @@ import type {
   ExperimentalPositronicMemoryTraverseResponses,
   ExperimentalPositronicMemoryUpsertErrors,
   ExperimentalPositronicMemoryUpsertResponses,
+  ExperimentalPositronicPlacementInstanceErrors,
+  ExperimentalPositronicPlacementInstanceResponses,
   ExperimentalPositronicPolicyAuthorizeErrors,
   ExperimentalPositronicPolicyAuthorizeResponses,
   ExperimentalPositronicProjectCapabilitiesErrors,
@@ -3393,6 +3395,19 @@ export class Session2 extends HeyApiClient {
   }
 }
 
+export class Placement extends HeyApiClient {
+  /**
+   * Get the current TLS placement authority instance
+   */
+  public instance<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicPlacementInstanceResponses,
+      ExperimentalPositronicPlacementInstanceErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/placement/instance", ...options })
+  }
+}
+
 export class Context extends HeyApiClient {
   /**
    * Get global agent context
@@ -5206,6 +5221,11 @@ export class Positronic extends HeyApiClient {
   private _session?: Session2
   get session(): Session2 {
     return (this._session ??= new Session2({ client: this.client }))
+  }
+
+  private _placement?: Placement
+  get placement(): Placement {
+    return (this._placement ??= new Placement({ client: this.client }))
   }
 
   private _context?: Context
@@ -9811,6 +9831,7 @@ export class Session4 extends HeyApiClient {
   public create<ThrowOnError extends boolean = false>(
     parameters?: {
       id?: string
+      exact?: boolean
       agent?: string
       model?: ModelRef
       location?: LocationRef
@@ -9823,6 +9844,7 @@ export class Session4 extends HeyApiClient {
         {
           args: [
             { in: "body", key: "id" },
+            { in: "body", key: "exact" },
             { in: "body", key: "agent" },
             { in: "body", key: "model" },
             { in: "body", key: "location" },

@@ -366,6 +366,18 @@ const messageTexts = (request: LLMRequest, role: "user" | "system") =>
   )
 const userTexts = (request: LLMRequest) => messageTexts(request, "user")
 const systemTexts = (request: LLMRequest) => messageTexts(request, "system")
+const titleEventCount = () =>
+  Database.Service.use(({ db }) =>
+    db
+      .select({ type: EventTable.type })
+      .from(EventTable)
+      .where(eq(EventTable.type, EventV2.versionedType(SessionEvent.TitleUpdated.type, 1)))
+      .all()
+      .pipe(
+        Effect.orDie,
+        Effect.map((rows) => rows.length),
+      ),
+  )
 
 const replaySessionProjection = (id: SessionV2.ID) =>
   Effect.gen(function* () {
@@ -3461,6 +3473,122 @@ describe("SessionRunnerLLM", () => {
       expect(yield* session.resume(sessionID).pipe(Effect.catchDefect(Effect.succeed))).toBe(
         "Tool input delta before start: call-1",
       )
+    }),
+  )
+
+  it.effect("updates a default session title from the first promoted prompt", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const { db } = yield* Database.Service
+      const defaultTitle = "New session - 2026-11-18T12:34:56.789Z"
+      yield* db
+        .update(SessionTable)
+        .set({ title: defaultTitle })
+        .where(eq(SessionTable.id, sessionID))
+        .run()
+        .pipe(Effect.orDie)
+      const session = yield* SessionV2.Service
+      response = []
+      yield* session.prompt({
+        sessionID,
+        prompt: Prompt.make({ text: "  Fix\n the   login redirect  " }),
+        resume: false,
+      })
+
+      yield* session.resume(sessionID)
+
+      const updated = yield* db
+        .select({ title: SessionTable.title })
+        .from(SessionTable)
+        .where(eq(SessionTable.id, sessionID))
+        .get()
+        .pipe(Effect.orDie)
+      expect(updated?.title).toBe("Fix the login redirect")
+      expect(yield* titleEventCount()).toBe(1)
+      expect(yield* session.messages({ sessionID })).toHaveLength(1)
+    }),
+  )
+
+  it.effect("keeps a manual title when later prompts are promoted", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const { db } = yield* Database.Service
+      yield* db
+        .update(SessionTable)
+        .set({ title: "Operator rename" })
+        .where(eq(SessionTable.id, sessionID))
+        .run()
+        .pipe(Effect.orDie)
+      const session = yield* SessionV2.Service
+      response = []
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Later work" }), resume: false })
+
+      yield* session.resume(sessionID)
+
+      const updated = yield* db
+        .select({ title: SessionTable.title })
+        .from(SessionTable)
+        .where(eq(SessionTable.id, sessionID))
+        .get()
+        .pipe(Effect.orDie)
+      expect(updated?.title).toBe("Operator rename")
+      expect(yield* titleEventCount()).toBe(0)
+    }),
+  )
+
+  it.effect("keeps the default title when the promoted prompt has no eligible text", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const { db } = yield* Database.Service
+      const defaultTitle = "New session - 2026-11-18T12:34:56.789Z"
+      yield* db
+        .update(SessionTable)
+        .set({ title: defaultTitle })
+        .where(eq(SessionTable.id, sessionID))
+        .run()
+        .pipe(Effect.orDie)
+      const session = yield* SessionV2.Service
+      response = []
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "   " }), resume: false })
+
+      yield* session.resume(sessionID)
+
+      const updated = yield* db
+        .select({ title: SessionTable.title })
+        .from(SessionTable)
+        .where(eq(SessionTable.id, sessionID))
+        .get()
+        .pipe(Effect.orDie)
+      expect(updated?.title).toBe(defaultTitle)
+      expect(yield* titleEventCount()).toBe(0)
+    }),
+  )
+
+  it.effect("never titles a child session through promotion", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const { db } = yield* Database.Service
+      const defaultTitle = "New session - 2026-11-18T12:34:56.789Z"
+      yield* db
+        .update(SessionTable)
+        .set({ title: defaultTitle, parent_id: SessionV2.ID.make("ses_runner_parent") })
+        .where(eq(SessionTable.id, sessionID))
+        .run()
+        .pipe(Effect.orDie)
+      const session = yield* SessionV2.Service
+      response = []
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Child task" }), resume: false })
+
+      yield* session.resume(sessionID)
+
+      const updated = yield* db
+        .select({ title: SessionTable.title })
+        .from(SessionTable)
+        .where(eq(SessionTable.id, sessionID))
+        .get()
+        .pipe(Effect.orDie)
+      expect(updated?.title).toBe(defaultTitle)
+      expect(yield* titleEventCount()).toBe(0)
     }),
   )
 })

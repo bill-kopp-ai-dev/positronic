@@ -116,6 +116,21 @@ export const PromptAdmitted = Event.define({
 })
 export type PromptAdmitted = typeof PromptAdmitted.Type
 
+/**
+ * Deterministic local title derived from the first eligible promoted input.
+ * Projected only while the title is still the creation default, so manual
+ * renames always win and replay never undoes them.
+ */
+export const TitleUpdated = Event.define({
+  type: "session.next.title.updated",
+  ...options,
+  schema: {
+    ...Base,
+    title: Schema.String,
+  },
+})
+export type TitleUpdated = typeof TitleUpdated.Type
+
 export const ContextUpdated = Event.define({
   type: "session.next.context.updated",
   ...options,
@@ -473,6 +488,7 @@ export const DurableDefinitions = Event.inventory(
   PlacementChanged,
   Prompted,
   PromptAdmitted,
+  TitleUpdated,
   ContextUpdated,
   Synthetic,
   Shell.Started,
@@ -505,6 +521,7 @@ export const Definitions = Event.inventory(
   PlacementChanged,
   Prompted,
   PromptAdmitted,
+  TitleUpdated,
   ContextUpdated,
   Synthetic,
   Shell.Started,

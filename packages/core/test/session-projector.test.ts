@@ -636,4 +636,79 @@ describe("SessionProjector", () => {
       ])
     }),
   )
+
+  it.effect("projects a derived title only while the creation default remains", () =>
+    Effect.gen(function* () {
+      const { db } = yield* Database.Service
+      const events = yield* EventV2.Service
+      yield* db
+        .insert(ProjectTable)
+        .values({ id: Project.ID.global, worktree: AbsolutePath.make("/project"), sandboxes: [] })
+        .run()
+      yield* db
+        .insert(SessionTable)
+        .values({
+          id: sessionID,
+          project_id: Project.ID.global,
+          slug: "test",
+          directory: "/project",
+          title: "New session - 2026-11-18T12:34:56.789Z",
+          version: "test",
+        })
+        .run()
+
+      yield* events.publish(SessionEvent.TitleUpdated, {
+        sessionID,
+        timestamp: DateTime.makeUnsafe(1),
+        title: "Derived title",
+      })
+
+      expect(yield* db.select({ title: SessionTable.title }).from(SessionTable).get()).toEqual({
+        title: "Derived title",
+      })
+
+      // Manual rename wins over a replayed or stale title event.
+      yield* events.publish(SessionEvent.TitleUpdated, {
+        sessionID,
+        timestamp: DateTime.makeUnsafe(2),
+        title: "Stale title",
+      })
+
+      expect(yield* db.select({ title: SessionTable.title }).from(SessionTable).get()).toEqual({
+        title: "Derived title",
+      })
+    }),
+  )
+
+  it.effect("never overwrites an explicit title with a derived one", () =>
+    Effect.gen(function* () {
+      const { db } = yield* Database.Service
+      const events = yield* EventV2.Service
+      yield* db
+        .insert(ProjectTable)
+        .values({ id: Project.ID.global, worktree: AbsolutePath.make("/project"), sandboxes: [] })
+        .run()
+      yield* db
+        .insert(SessionTable)
+        .values({
+          id: sessionID,
+          project_id: Project.ID.global,
+          slug: "test",
+          directory: "/project",
+          title: "Operator rename",
+          version: "test",
+        })
+        .run()
+
+      yield* events.publish(SessionEvent.TitleUpdated, {
+        sessionID,
+        timestamp: DateTime.makeUnsafe(1),
+        title: "Derived title",
+      })
+
+      expect(yield* db.select({ title: SessionTable.title }).from(SessionTable).get()).toEqual({
+        title: "Operator rename",
+      })
+    }),
+  )
 })

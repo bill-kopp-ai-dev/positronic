@@ -22,6 +22,7 @@ export type Event =
   | EventSessionNextPlacementChanged
   | EventSessionNextPrompted
   | EventSessionNextPromptAdmitted
+  | EventSessionNextTitleUpdated
   | EventSessionNextContextUpdated
   | EventSessionNextSynthetic
   | EventSessionNextShellStarted
@@ -889,6 +890,15 @@ export type GlobalEvent = {
       }
     | {
         id: string
+        type: "session.next.title.updated"
+        properties: {
+          timestamp: number
+          sessionID: string
+          title: string
+        }
+      }
+    | {
+        id: string
         type: "session.next.context.updated"
         properties: {
           timestamp: number
@@ -1636,6 +1646,7 @@ export type GlobalEvent = {
     | SyncEventSessionNextPlacementChanged
     | SyncEventSessionNextPrompted
     | SyncEventSessionNextPromptAdmitted
+    | SyncEventSessionNextTitleUpdated
     | SyncEventSessionNextContextUpdated
     | SyncEventSessionNextSynthetic
     | SyncEventSessionNextShellStarted
@@ -2803,6 +2814,10 @@ export type EffectHttpApiErrorForbidden = {
   _tag: "Forbidden"
 }
 
+export type PositronicPlacementInstance = {
+  instance: string
+}
+
 export type PositronicSessionProjectSelection =
   | {
       kind: "global"
@@ -3853,6 +3868,12 @@ export type InvalidCursorError = {
   message: string
 }
 
+export type ConflictError = {
+  _tag: "ConflictError"
+  message: string
+  resource?: string
+}
+
 export type SessionActive = {
   type: "running"
 }
@@ -3867,12 +3888,6 @@ export type PromptInput = {
   text: string
   files?: Array<PromptInputFileAttachment>
   agents?: Array<PromptAgentAttachment>
-}
-
-export type ConflictError = {
-  _tag: "ConflictError"
-  message: string
-  resource?: string
 }
 
 export type MessageNotFoundError = {
@@ -3895,6 +3910,7 @@ export type SessionDurableEvent =
   | SessionNextPlacementChanged
   | SessionNextPrompted
   | SessionNextPromptAdmitted
+  | SessionNextTitleUpdated
   | SessionNextContextUpdated
   | SessionNextSynthetic
   | SessionNextShellStarted
@@ -4023,6 +4039,7 @@ export type V2Event =
   | SessionNextPlacementChanged
   | SessionNextPrompted
   | SessionNextPromptAdmitted
+  | SessionNextTitleUpdated
   | SessionNextContextUpdated
   | SessionNextSynthetic
   | SessionNextShellStarted
@@ -4554,6 +4571,22 @@ export type SyncEventSessionNextPromptAdmitted = {
       messageID: string
       prompt: Prompt
       delivery: "steer" | "queue"
+    }
+  }
+}
+
+export type SyncEventSessionNextTitleUpdated = {
+  type: "sync"
+  id: string
+  syncEvent: {
+    type: "session.next.title.updated.1"
+    id: string
+    seq: number
+    aggregateID: string
+    data: {
+      timestamp: number
+      sessionID: string
+      title: string
     }
   }
 }
@@ -5466,6 +5499,25 @@ export type SessionNextPromptAdmitted = {
     messageID: string
     prompt: Prompt
     delivery: "steer" | "queue"
+  }
+}
+
+export type SessionNextTitleUpdated = {
+  id: string
+  metadata?: {
+    [key: string]: unknown
+  }
+  type: "session.next.title.updated"
+  durable?: {
+    aggregateID: string
+    seq: number
+    version: number
+  }
+  location?: LocationRef
+  data: {
+    timestamp: number
+    sessionID: string
+    title: string
   }
 }
 
@@ -7529,6 +7581,16 @@ export type EventSessionNextPromptAdmitted = {
     messageID: string
     prompt: Prompt
     delivery: "steer" | "queue"
+  }
+}
+
+export type EventSessionNextTitleUpdated = {
+  id: string
+  type: "session.next.title.updated"
+  properties: {
+    timestamp: number
+    sessionID: string
+    title: string
   }
 }
 
@@ -12898,6 +12960,10 @@ export type ExperimentalPositronicProjectInfoErrors = {
    */
   400: BadRequestError
   /**
+   * Not found
+   */
+  404: NotFoundError
+  /**
    * InternalServerError
    */
   500: EffectHttpApiErrorInternalServerError
@@ -13036,6 +13102,37 @@ export type ExperimentalPositronicSessionProjectTransitionResponses = {
 
 export type ExperimentalPositronicSessionProjectTransitionResponse =
   ExperimentalPositronicSessionProjectTransitionResponses[keyof ExperimentalPositronicSessionProjectTransitionResponses]
+
+export type ExperimentalPositronicPlacementInstanceData = {
+  body?: never
+  path?: never
+  query?: never
+  url: "/experimental/positronic/placement/instance"
+}
+
+export type ExperimentalPositronicPlacementInstanceErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * Forbidden
+   */
+  403: EffectHttpApiErrorForbidden
+}
+
+export type ExperimentalPositronicPlacementInstanceError =
+  ExperimentalPositronicPlacementInstanceErrors[keyof ExperimentalPositronicPlacementInstanceErrors]
+
+export type ExperimentalPositronicPlacementInstanceResponses = {
+  /**
+   * Authenticated placement server instance
+   */
+  200: PositronicPlacementInstance
+}
+
+export type ExperimentalPositronicPlacementInstanceResponse =
+  ExperimentalPositronicPlacementInstanceResponses[keyof ExperimentalPositronicPlacementInstanceResponses]
 
 export type ExperimentalPositronicSessionProjectReceiptData = {
   body?: never
@@ -19246,6 +19343,7 @@ export type V2SessionListResponse = V2SessionListResponses[keyof V2SessionListRe
 export type V2SessionCreateData = {
   body: {
     id?: string
+    exact?: boolean
     agent?: string
     model?: ModelRef
     location?: LocationRef
@@ -19264,6 +19362,10 @@ export type V2SessionCreateErrors = {
    * UnauthorizedError
    */
   401: UnauthorizedError
+  /**
+   * ConflictError
+   */
+  409: ConflictError
 }
 
 export type V2SessionCreateError = V2SessionCreateErrors[keyof V2SessionCreateErrors]

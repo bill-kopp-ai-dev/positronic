@@ -33,6 +33,7 @@ import { SessionHistory } from "../history"
 import { SessionInput } from "../input"
 import { SessionSchema } from "../schema"
 import { SessionStore } from "../store"
+import { SessionTitle } from "../title"
 import { type RunError, Service } from "./index"
 import { SessionRunnerModel } from "./model"
 import { createLLMEventPublisher } from "./publish-llm-event"
@@ -82,7 +83,8 @@ import { llmClient } from "../../effect/app-node-platform"
  * - Post-run maintenance
  *   - [ ] Settle final status and expose durable output events to replayable consumers.
  *   - [ ] Coalesce streamed deltas and add covering projected-history indexes.
- *   - [ ] Update title, summaries, compaction state, and cleanup in bounded background work.
+ *   - [x] Update default title from the first eligible promoted input (deterministic, local).
+ *   - [ ] Update summaries, compaction state, and cleanup in bounded background work.
  *
  * Use `llm.stream(request)` for each provider turn. Keep tool execution and continuation here.
  * Durable continuation recovery remains a separate future slice with an explicit retry policy.
@@ -172,6 +174,28 @@ const layer = Layer.effect(
         concurrency: "unbounded",
       }).pipe(Effect.map(SystemContext.combine))
 
+    // Deterministic local title from the first eligible promoted input. The
+    // projector only applies it while the title is still the creation default,
+    // so manual renames win and replay never undoes them. Title work must never
+    // block admission or the conversation run.
+    const updateDefaultTitle = (session: SessionSchema.Info, promoted: readonly SessionInput.Admitted[]) =>
+      Effect.gen(function* () {
+        if (session.parentID) return
+        const title = promoted
+          .map((input) => SessionTitle.suggest(input.prompt))
+          .find((suggested) => suggested !== undefined)
+        if (!title || !SessionTitle.isDefaultTitle(session.title)) return
+        yield* events.publish(SessionEvent.TitleUpdated, {
+          sessionID: session.id,
+          timestamp: yield* DateTime.now,
+          title,
+        })
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("failed to update default session title", { error: Cause.squash(cause) }),
+        ),
+      )
+
     const runTurnAttempt = Effect.fn("SessionRunner.runTurn")(function* (
       sessionID: SessionSchema.ID,
       promotion: SessionInput.Delivery | undefined,
@@ -188,13 +212,19 @@ const layer = Layer.effect(
       let currentStep = step
       if (promotion) {
         const cutoff = yield* EventV2.latestSequence(db, session.id)
-        let promoted = 0
+        let promoted: readonly SessionInput.Admitted[] = []
         if (promotion === "steer") promoted = yield* SessionInput.promoteSteers(db, events, session.id, cutoff)
         if (promotion === "queue") {
-          promoted += Number(yield* SessionInput.promoteNextQueued(db, events, session.id))
-          promoted += yield* SessionInput.promoteSteers(db, events, session.id, cutoff)
+          const next = yield* SessionInput.promoteNextQueued(db, events, session.id)
+          promoted = [
+            ...(next ? [next] : []),
+            ...(yield* SessionInput.promoteSteers(db, events, session.id, cutoff)),
+          ]
         }
-        if (promoted > 0) currentStep = 1
+        if (promoted.length > 0) {
+          currentStep = 1
+          yield* updateDefaultTitle(session, promoted)
+        }
       }
       const system =
         initialized ?? (yield* SessionContextEpoch.prepare(db, events, loadSystemContext(agent), session.id))

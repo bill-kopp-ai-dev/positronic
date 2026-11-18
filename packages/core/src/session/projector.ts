@@ -1,6 +1,6 @@
 export * as SessionProjector from "./projector"
 
-import { and, desc, eq, gt, or, sql } from "drizzle-orm"
+import { and, desc, eq, gt, like, or, sql } from "drizzle-orm"
 import { DateTime, Effect, Layer, Schema } from "effect"
 import { Database } from "../database/database"
 import { EventV2 } from "../event"
@@ -406,6 +406,24 @@ const layer = Layer.effectDiscard(
           timeCreated: event.data.timestamp,
         })
       }),
+    )
+    // LIKE treats "_" as a single-character wildcard and every other character
+    // as literal, so this matches exactly the "New session - <ISO>" creation
+    // default. The guard is the atomic rename protection: manual titles,
+    // including child-session defaults, are never overwritten, and replay of an
+    // already-applied update is a no-op.
+    yield* events.project(SessionEvent.TitleUpdated, (event) =>
+      db
+        .update(SessionTable)
+        .set({ title: event.data.title })
+        .where(
+          and(
+            eq(SessionTable.id, event.data.sessionID),
+            like(SessionTable.title, "New session - ____-__-__T__:__:__.___Z"),
+          ),
+        )
+        .run()
+        .pipe(Effect.orDie),
     )
     yield* events.project(SessionEvent.ContextUpdated, (event) => run(db, event))
     yield* events.project(SessionEvent.Synthetic, (event) => run(db, event))

@@ -239,7 +239,7 @@ const publish = Effect.fn("SessionInput.publish")(function* (
         ),
       )
   }
-  return rows.length
+  return rows.map(fromRow)
 })
 
 export const promoteSteers = Effect.fn("SessionInput.promoteSteers")(function* (
@@ -284,5 +284,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
     .limit(1)
     .get()
     .pipe(Effect.orDie)
-  return row === undefined ? false : yield* publish(db, events, sessionID, [row]).pipe(Effect.as(true))
+  if (row === undefined) return undefined
+  const promoted = yield* publish(db, events, sessionID, [row])
+  return promoted[0]
 })

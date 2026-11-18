@@ -4,7 +4,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — causa de leitura identificada; escopo a validar** |
+| Status | **Aberta — títulos V2 implementados e qualificados em fixture em 18/11/2026 (E4); critérios de histórico/hidratação e qualificação instalada pendentes** |
 | Severidade | **Alta** — histórico existente fica inacessível na TUI e conversas ficam difíceis de identificar |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-17 |
@@ -31,7 +31,7 @@ O título tem uma lacuna independente e coerente com o relato: `packages/core/sr
 - [ ] Reproduzir o caso em fixture com eventos e armazenamento reais e confirmar a resposta da rota usada pela TUI; distinguir erro de transporte, sessão vazia e histórico V2 presente.
 - [ ] Restaurar listagem e renderização fiel do histórico V2, incluindo usuário, assistente, partes, ferramentas, ordem, paginação e continuação, sem regressão em sessões legadas ou mistas. Preservar IDs, eventos e dados existentes; não apagar ou reescrever histórico operacional como atalho.
 - [ ] Tratar falhas de carregamento como erros recuperáveis, sem registrá-las como sincronização vazia bem-sucedida; validar reabertura e retry.
-- [ ] Definir e implementar geração de títulos úteis para sessões V2, respeitando título manual, sessões internas e falhas do provedor; preservar o contrato de execução V2 e evitar chamadas pagas apenas para repetir aceite.
+- [ ] Definir e implementar geração de títulos úteis para sessões V2, respeitando título manual, sessões internas e falhas do provedor; preservar o contrato de execução V2 e evitar chamadas pagas apenas para repetir aceite. *(implementado e qualificado em fixture — 18/11/2026, etapa E4 do plano: título local determinístico do primeiro input promovido elegível, evento durável `session.next.title.updated`, proteção atômica de rename manual, filhos preservados, sem chamada paga; validação na instalação segue pendente)*
 - [ ] Cobrir reinício/reabertura, paginação além de 100 mensagens, eventos concorrentes durante hidratação, sessão vazia, títulos existentes e compatibilidade V1/V2 com testes proporcionais.
 - [ ] Quando uma correção for autorizada e instalada, identificar release e deployment efetivos e verificar `/sessions` na TUI instalada, inclusive uma sessão V2 existente, sem mutar histórico para diagnóstico.
 

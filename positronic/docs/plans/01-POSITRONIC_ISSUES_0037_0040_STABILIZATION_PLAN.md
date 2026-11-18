@@ -315,26 +315,66 @@ Checks em fixtures, com Bun 1.4.4 e sem alterar runtime operacional: TUI 109 tes
 
 ### E4 — Dar títulos úteis às sessões V2 (0039)
 
-- [ ] Adotar inicialmente título local determinístico a partir do primeiro input
+- [x] Adotar inicialmente título local determinístico a partir do primeiro input
   promovido elegível, com normalização, tamanho limitado e tratamento de mensagem
   sem texto. Isso elimina dependência de uma chamada adicional paga para resolver
   os títulos padrão. Não usar raciocínio privado, output de tools ou secrets.
-- [ ] Integrar atualização à autoridade de metadata/eventos existente. Atualizar
+- [x] Integrar atualização à autoridade de metadata/eventos existente. Atualizar
   somente título ainda padrão, com proteção atômica contra rename concorrente;
   replay/exact retry não duplicam trabalho nem desfazem título manual.
-- [ ] Preservar títulos explícitos, filhos e sessões internas conforme regras
+- [x] Preservar títulos explícitos, filhos e sessões internas conforme regras
   documentadas; ausência de conteúdo elegível pode manter fallback identificável.
   Falha de título não bloqueia admissão nem execução da conversa.
-- [ ] Se geração descritiva por modelo for necessária para paridade de produto,
+- [x] Se geração descritiva por modelo for necessária para paridade de produto,
   especificá-la como tarefa auxiliar limitada, observável e independente do turno
   principal; não invocar `SessionPrompt.loop`. Modelo inelegível, erro ou quota
-  preservam o título local e não disparam retries ilimitados.
-- [ ] Para sessões antigas com título padrão, mostrar sugestão local na lista
+  preservam o título local e não disparam retries ilimitados. *(Avaliada como
+  desnecessária nesta etapa: o título local determinístico resolve a identificação
+  sem chamada paga. Se a paridade de produto exigir título descritivo por modelo
+  no futuro, especificação registrada no registro de execução abaixo.)*
+- [x] Para sessões antigas com título padrão, mostrar sugestão local na lista
   ou disponibilizar ação explícita; não fazer backfill mutante ao ler `/sessions`.
   Não apagar sessões internas/de teste para tornar a lista aparentemente correta.
 
 **Saída:** novas sessões V2 elegíveis recebem título útil, rename prevalece e
 abertura de sessões antigas não produz chamadas pagas nem alteração silenciosa.
+
+**Execução em 2026-11-18 — títulos V2 implementados e qualificados em fixture.**
+
+- Evento durável novo `session.next.title.updated` (`@opencode-ai/schema/session-event`),
+  publicado pelo runner V2 (`packages/core/src/session/runner/llm.ts`) na promoção
+  do primeiro input elegível; `SessionInput.promoteSteers/promoteNextQueued` agora
+  retornam os inputs promovidos. Derivação pura e determinística em
+  `packages/core/src/session/title.ts` (normalização de whitespace, limite de 100
+  caracteres com "...", sem texto elegível mantém o fallback padrão identificável).
+  Só texto do prompt é usado — nunca raciocínio, output de tools ou secrets.
+- Proteção atômica no projetor (`packages/core/src/session/projector.ts`): o
+  `UPDATE ... WHERE title LIKE 'New session - ____-__-__T__:__:__.___Z'` só
+  aplica enquanto o título é o padrão de criação. Rename manual (evento
+  `session.updated` legado) vence em qualquer ordem; replay/retry exato é
+  idempotente e nunca desfaz título manual. Filhos (`parentID`) não são tocados;
+  falha de título é logada e não bloqueia admissão nem o turno.
+- TUI: `DialogSessionRename` pré-preenche a rename com a sugestão local derivada
+  da primeira mensagem do usuário quando o título ainda é o padrão (leitura
+  somente; nada é escrito sem confirmação do operador — sem backfill mutante em
+  `/sessions`); `sync.tsx` aplica `session.next.title.updated` na lista viva.
+- Especificação futura (se a paridade exigir título descritivo por modelo):
+  tarefa auxiliar limitada executada após o término do turno principal, com
+  modelo pequeno configurável, observabilidade de custo/quota, no máximo N
+  tentativas com backoff limitado; inelegibilidade/erro/quota preservam o título
+  local; nunca invocar `SessionPrompt.loop`; publicar pelo mesmo evento
+  `session.next.title.updated` para manter a proteção de rename.
+- Checks (Bun 1.4.4, sem alterar runtime operacional): core 1123 testes (novos:
+  `session-title` 9, runner 4 — título derivado/limite, rename preservado, sem
+  texto elegível, filho não titulado; projetor 2 — aplicação condicional e rename
+  manual imune), 1 falha pré-existente (`database-migration`, confirmada no
+  baseline); TUI 756 testes com as mesmas 3 falhas pré-existentes da E3;
+  opencode `test/session` + `httpapi-project-slash` 443 testes e `test/server/`
+  com 97 falhas idênticas ao baseline; schema 15 testes — o manifest test, que
+  falhava no baseline por drift de +4 eventos, foi realinhado (55/85/32/85 →
+  60/90/37/90 incluindo o evento novo); `bun typecheck` limpo em core/opencode/
+  tui/client/sdk/protocol/server; `bun run generate` (client) e SDK legado
+  regenerados; `check:generated` só reclama do diff não commitado.
 
 ### E5 — Launcher e recovery (transferido)
 
