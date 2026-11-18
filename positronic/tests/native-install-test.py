@@ -80,7 +80,7 @@ def loaded_library(pid, name, symbol):
     return name in mappings or any(symbol in path.read_bytes() for path in paths)
 
 
-def test(release, fixture):
+def test(release, fixture, supervision=False):
     os.umask(0o077)
     account = fixture / "account"
     account.mkdir()
@@ -174,6 +174,11 @@ def test(release, fixture):
     finally:
         stop()
 
+    if supervision:
+        from native_supervision import qualify
+        qualify(account, unit, deployment, launcher)
+        return
+
     skill = skills / "mcp-docker-workflow/SKILL.md"
     skill.write_text("operator customization\n")
     dropin = unit.with_name(UNIT + ".d") / "local.conf"
@@ -216,6 +221,7 @@ def test(release, fixture):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", type=Path, required=True)
+    parser.add_argument("--supervision", action="store_true", help="exercise the fixture under real user systemd")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="positronic-native-install-test-") as temporary:
-        test(args.release.resolve(strict=True), Path(temporary))
+        test(args.release.resolve(strict=True), Path(temporary), args.supervision)

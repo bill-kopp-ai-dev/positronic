@@ -9,6 +9,9 @@ from pathlib import Path
 import platform
 import shutil
 import subprocess
+import sys
+
+sys.dont_write_bytecode = True
 
 from positronic_native_package import digest, inventory
 

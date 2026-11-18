@@ -2,6 +2,7 @@
 """Launch and check the pinned native opencode authority or attach a host TUI."""
 import argparse
 import base64
+import errno
 import hashlib
 import http.client
 import json
@@ -13,7 +14,6 @@ import stat
 import subprocess
 import sys
 import time
-import errno
 
 # Release directories are immutable and may not allow writing bytecode.
 sys.dont_write_bytecode = True
@@ -126,11 +126,15 @@ def readiness(home, binary, port, version, username, password, tls, pin, wait):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
-    parser.add_argument("action", choices=["serve", "attach", "health", "wait-health", "cli"])
+    parser.add_argument("action", choices=["serve", "attach", "health", "wait-health", "recover", "cli"])
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     config = json.loads(private_file(args.config))
+    if not isinstance(config, dict) or config.get("profile", "docker") not in ("docker", "standalone"):
+        raise PreflightError("invalid native deployment configuration")
     standalone = config.get("profile") == "standalone"
+    if args.action == "recover" and (standalone or os.environ.get("EXIT_STATUS") == "78"):
+        return
     for name in ["home", "projects", "binary", "release", "passwordFile", "opencodeConfig", "cli", *([] if standalone else ["docker"])]:
         if not Path(config[name]).is_absolute():
             raise ValueError(f"{name} must be absolute")
@@ -146,10 +150,11 @@ def main():
     if not password or any(char in password for char in "\r\n\0"):
         raise ValueError("invalid password file")
     port = config.get("port", 4096)
-    if not isinstance(port, int) or not 0 < port < 65536:
+    if type(port) is not int or not 0 < port < 65536:
         raise ValueError("invalid port")
     environment = dict(os.environ)
     environment.update(config.get("environment", {}))
+    environment["OPENCODE_SERVER_USERNAME"] = config.get("environment", {}).get("OPENCODE_SERVER_USERNAME", "opencode")
     environment.update({
         "POSITRONIC_HOME": str(home), "POSITRONIC_PROJECTS": config["projects"],
         "EXPERIMENTAL_POSITRONIC": "true", "OPENCODE_CONFIG": config["opencodeConfig"],
@@ -186,7 +191,7 @@ def main():
         if name.startswith(("POSITRONIC_TLS_", "POSITRONIC_PLACEMENT_")):
             del environment[name]
     url = f"http://127.0.0.1:{port}"
-    if placement and args.action != "cli":
+    if placement and args.action not in ("cli", "recover"):
         cert = placement["tls-server"]
         pem = private_file(cert)
         pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
@@ -202,6 +207,7 @@ def main():
             environment.update(POSITRONIC_TLS_CERT_FILE=cert, POSITRONIC_TLS_KEY_FILE=key,
                                POSITRONIC_TLS_CA_FILE=cert, POSITRONIC_PLACEMENT_PUBLIC_KEY_FILE=public)
         if args.action == "attach":
+            environment.pop("NODE_TLS_REJECT_UNAUTHORIZED", None)
             private = placement["placement-private"]
             private_file(private)
             environment.update(POSITRONIC_TLS_CA_FILE=cert, POSITRONIC_TLS_SERVER_CERT_FILE=cert,
@@ -213,13 +219,18 @@ def main():
         if args.action != "attach":
             print(json.dumps(result))
             return
-    if args.action == "serve":
+    if args.action in ("serve", "recover"):
         lock = home / "runtime/serve.lock"
         if lock.is_symlink() or (lock.exists() and not owner_is_dead(lock / "owner.json")):
             raise PreflightError("HOME already owned or its lock identity cannot be verified")
         for key in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"]:
             Path(environment[key]).mkdir(parents=True, exist_ok=True, mode=0o700)
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + (30 if args.action == "serve" else 0)
+        if not standalone:
+            context = subprocess.run([config["docker"], "context", "inspect", config["dockerContext"]],
+                                     capture_output=True, timeout=5, env=environment)
+            if context.returncode:
+                raise PreflightError("pinned Docker context is invalid")
         while not standalone:
             # O boot sem login pode iniciar a ponte antes de o dockerd aceitar
             # conexões; nesse intervalo `docker info` estoura o timeout em vez de
@@ -237,6 +248,8 @@ def main():
             if time.monotonic() >= deadline:
                 raise PreflightError("pinned Docker Engine unavailable", 75)
             time.sleep(1)
+        if args.action == "recover":
+            os.execve(binary, [str(binary), "mcp", "server", "recover-runs"], environment)
         with socket.socket() as probe:
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:

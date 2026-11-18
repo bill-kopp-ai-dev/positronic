@@ -16,9 +16,9 @@ import sqlite3
 import stat
 import sys
 import tempfile
-
-
 import subprocess
+
+sys.dont_write_bytecode = True
 
 
 def render_launcher(invocation):
