@@ -65,11 +65,16 @@ def main():
     shutil.copy2(ROOT / "packages/opencode/dist/opencode-linux-x64/bin/opencode", release / "opencode")
     shutil.copytree(ROOT / "positronic/share", release / "share")
     shutil.copy2(ROOT / "positronic/opencode.example.jsonc", release / "opencode.jsonc")
-    for name in ("positronic-serve-native.py", "positronic_native_lock.py"):
+    for name in ("positronic-serve-native.py", "positronic_native_lock.py", "positronic_native_docker.py",
+                 "positronic-policy-authority-launch.py"):
         shutil.copy2(ROOT / "positronic/scripts" / name, release / name)
     shutil.copy2(ROOT / "positronic/systemd/positronic-broker-native.service", release / "positronic-broker-native.service")
     subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-o",
                     release / "positronic-seed", ROOT / "positronic/runtime/seed.c", "-lcrypto"], check=True)
+    with (output / "build.log").open("a") as log:
+        subprocess.run([bun, "build", "--compile", str(ROOT / "positronic/runtime/mcp-reconcile.ts"),
+                        "--outfile", str(release / "positronic-mcp-reconcile")],
+                       cwd=ROOT, env=environment, stdout=log, stderr=subprocess.STDOUT, check=True)
     if not dirty and (subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)
                       or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != commit):
         raise SystemExit("Source changed during build")

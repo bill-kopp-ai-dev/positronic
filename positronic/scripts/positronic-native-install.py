@@ -20,6 +20,8 @@ import subprocess
 
 sys.dont_write_bytecode = True
 
+from positronic_native_docker import check_engine, docker_environment, require_no_mcp_state
+
 
 def render_launcher(invocation):
     return f'''#!/bin/sh
@@ -27,6 +29,7 @@ set -eu
 if [ "$#" -eq 0 ]; then exec {invocation} attach; fi
 if [ -d "$1" ]; then exec {invocation} attach --dir "$@"; fi
 case "$1" in
+  mcp-readiness) shift; exec {invocation} mcp-readiness "$@" ;;
   --dir|--dir=*|-c|--continue|--continue=*|-s|--session|--session=*|--fork|--fork=*|--mini|--mini=*|--no-replay|--replay-limit|--replay-limit=*)
     exec {invocation} attach "$@" ;;
 esac
@@ -188,7 +191,8 @@ def render_unit(source, release, config, standalone):
     body = body.replace("@CONFIG@", quote(config))
     if standalone:
         body = "\n".join(line for line in body.splitlines()
-                         if not line.startswith(("Wants=docker.service", "After=docker.service", "ExecStopPost="))) + "\n"
+                         if not line.startswith(("Wants=docker.service", "After=docker.service", "ExecStopPost="))
+                         and not line.endswith(" mcp-reconcile")) + "\n"
     return body
 
 
@@ -270,20 +274,50 @@ def install(args, account, root):
         if not shutil.which(tool):
             raise ValueError(f"Required host tool missing: {tool}")
     standalone = args.profile == "standalone" if args.profile else previous.get("profile") == "standalone"
-    docker = context = engine = None
+    docker = endpoint = engine = None
     if standalone:
-        mcp = home / "mcp"
-        if os.path.lexists(mcp) and (mcp.is_symlink() or not mcp.is_dir() or any(mcp.iterdir())):
-            raise ValueError("Standalone requires HOME without Docker MCP state")
+        require_no_mcp_state(home)
+        if any((args.docker_context, args.docker_host, args.docker_engine, args.executor_socket,
+                args.executor_token_file, args.policy_authority_key)):
+            raise ValueError("Docker and bridge options require the Docker profile")
     else:
         docker = previous.get("docker") or shutil.which("docker")
         if not docker:
             raise ValueError("Docker CLI required for Docker profile")
-        env = {key: value for key, value in os.environ.items() if key not in ("DOCKER_HOST", "DOCKER_CONTEXT")}
-        context = args.docker_context or previous.get("dockerContext") or run(docker, "context", "show", env=env)
-        engine = run(docker, "--context", context, "info", "--format", "{{.ID}}", env=env)
-        if not engine or (previous.get("engine") and engine != previous["engine"]):
-            raise ValueError("Docker Engine identity mismatch")
+        docker = str(Path(docker).resolve(strict=True))
+        context = args.docker_context or (None if previous.get("dockerHost") else previous.get("dockerContext"))
+        if args.docker_context and args.docker_host:
+            raise ValueError("Select a Docker context or a Unix endpoint")
+        endpoint = args.docker_host or previous.get("dockerHost")
+        if context or not endpoint:
+            env = docker_environment(os.environ, os.environ.get("DOCKER_HOST") or "unix:///var/run/docker.sock")
+            context = context or (None if os.environ.get("DOCKER_HOST") else run(docker, "context", "show"))
+            if context:
+                details = json.loads(run(docker, "context", "inspect", context))[0]
+                endpoint = details["Endpoints"]["docker"]["Host"]
+                if details.get("TLSMaterial") or details["Endpoints"]["docker"].get("SkipTLSVerify"):
+                    raise ValueError("Docker TLS context conflicts with native Unix deployment")
+            else:
+                endpoint = env["DOCKER_HOST"]
+        if previous.get("engine") and args.docker_engine not in (None, previous["engine"]):
+            raise ValueError("Docker Engine identity conflicts with installed deployment")
+        engine = check_engine(docker, docker_environment(os.environ, endpoint),
+                              previous.get("engine") or args.docker_engine)
+
+    bridge = None if standalone else previous.get("bridge")
+    if args.executor_socket or args.executor_token_file:
+        if not args.executor_socket or not args.executor_token_file:
+            raise ValueError("Executor socket and token file must be configured together")
+        if not args.executor_socket.is_absolute() or args.executor_socket.resolve() != args.executor_socket:
+            raise ValueError("Executor socket path must be canonical and absolute")
+        bridge = dict(socket=str(args.executor_socket), tokenFile=str(file_path(args.executor_token_file, private=True)))
+    policy_key = None if standalone else args.policy_authority_key or previous.get("policyAuthorityKey")
+    if policy_key:
+        if not bridge:
+            raise ValueError("Policy authority requires a configured executor")
+        policy_key = file_path(Path(policy_key), private=True)
+        if any(policy_key.is_relative_to(root) for root in (home, projects / "Projects")):
+            raise ValueError("Policy authority source must be outside Positronic HOME and projects")
 
     unit = account / ".config/systemd/user" / UNIT
     launcher = account / ".local/bin/positronic"
@@ -331,7 +365,9 @@ def install(args, account, root):
                         release=str(destination), sha256=record["sha256"], package=package,
                         version=record["version"], database=str(database), requireDatabase=True, passwordFile=str(password),
                         opencodeConfig=str(config), profile="standalone" if standalone else "docker",
-                        docker=docker, dockerContext=context, engine=engine, port=port, cli=str(cli))
+                        docker=docker, dockerHost=endpoint, engine=engine, port=port, cli=str(cli), bridge=bridge,
+                        policyAuthorityKey=str(policy_key) if policy_key else None)
+        settings.pop("dockerContext", None)
         settings["environment"] = dict(previous.get("environment", {}))
         if args.journal_okf:
             settings["environment"]["POSITRONIC_JOURNAL_OKF"] = "1"
@@ -466,7 +502,12 @@ def main():
     parser.add_argument("--upgrade", action="store_true", help="require the existing database even on first native install")
     parser.add_argument("--port", type=int)
     parser.add_argument("--profile", choices=["docker", "standalone"])
-    parser.add_argument("--docker-context")
+    parser.add_argument("--docker-context", help="resolve a context to a pinned Unix endpoint at install time")
+    parser.add_argument("--docker-host", help="explicit Unix socket URL")
+    parser.add_argument("--docker-engine", help="expected Docker Engine ID")
+    parser.add_argument("--executor-socket", type=Path)
+    parser.add_argument("--executor-token-file", type=Path)
+    parser.add_argument("--policy-authority-key", type=Path)
     parser.add_argument("--journal-okf", action="store_true", help="preserve an already-authorized Journal opt-in")
     parser.add_argument("--start", action="store_true")
     parser.add_argument("--enable", action="store_true", help="start and enable boot")

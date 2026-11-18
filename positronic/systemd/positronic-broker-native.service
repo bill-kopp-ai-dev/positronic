@@ -11,6 +11,7 @@ WorkingDirectory=%h
 UMask=0077
 ExecStart=/usr/bin/python3 @RELEASE@/positronic-serve-native.py @CONFIG@ serve
 ExecStartPost=/usr/bin/python3 @RELEASE@/positronic-serve-native.py @CONFIG@ wait-health
+ExecStartPost=-/usr/bin/python3 @RELEASE@/positronic-serve-native.py @CONFIG@ mcp-reconcile
 ExecStopPost=/usr/bin/python3 @RELEASE@/positronic-serve-native.py @CONFIG@ recover
 Restart=on-failure
 RestartSec=5

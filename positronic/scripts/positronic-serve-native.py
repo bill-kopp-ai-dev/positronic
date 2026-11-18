@@ -18,6 +18,7 @@ import time
 # Release directories are immutable and may not allow writing bytecode.
 sys.dont_write_bytecode = True
 from positronic_native_lock import owner_is_dead
+from positronic_native_docker import DockerError, check_engine, docker_environment, require_no_mcp_state
 
 
 def private_file(path):
@@ -126,7 +127,7 @@ def readiness(home, binary, port, version, username, password, tls, pin, wait):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
-    parser.add_argument("action", choices=["serve", "attach", "health", "wait-health", "recover", "cli"])
+    parser.add_argument("action", choices=["serve", "attach", "health", "wait-health", "mcp-reconcile", "mcp-readiness", "recover", "cli", "executor"])
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     config = json.loads(private_file(args.config))
@@ -165,10 +166,33 @@ def main():
         "POSITRONIC_CLI": config["cli"],
 
     })
-    if not standalone:
-        environment["DOCKER_CONTEXT"] = config["dockerContext"]
+    for key in ("POSITRONIC_RUNTIME_POLICY_AUTHORITY_FD", "POSITRONIC_RUNTIME_POLICY_AUTHORITY_PID",
+                "POSITRONIC_MCP_EXECUTOR_SOCKET", "POSITRONIC_MCP_EXECUTOR_TOKEN_FILE"):
+        environment.pop(key, None)
+    docker_action = args.action in ("serve", "recover", "executor", "mcp-reconcile", "cli")
+    if standalone:
+        if args.action in ("serve", "attach"):
+            require_no_mcp_state(home)
+        if args.action in ("mcp-readiness", "mcp-reconcile"):
+            print(json.dumps({"status": "not-configured"}))
+            return
+        if args.action == "executor":
+            raise PreflightError("executor requires the Docker profile")
+    elif docker_action:
+        if not config.get("engine"):
+            raise PreflightError("Docker Engine identity must be pinned")
+        # The host CLI, direct backend and executor resolve the same Unix socket.
+        environment = docker_environment(environment, config["dockerHost"])
         environment["PATH"] = str(Path(config["docker"]).parent) + ":" + environment.get("PATH", "/usr/bin:/bin")
-    environment.pop("DOCKER_HOST", None)
+        check_engine(config["docker"], environment, config["engine"], wait=25 if args.action == "serve" else 0)
+    bridge = config.get("bridge")
+    if not standalone and bridge and args.action in ("serve", "cli"):
+        info = os.lstat(bridge["socket"])
+        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise PreflightError("executor requires a private Unix socket owned by the service UID")
+        private_file(bridge["tokenFile"])
+        environment.update(POSITRONIC_MCP_EXECUTOR_SOCKET=bridge["socket"],
+                           POSITRONIC_MCP_EXECUTOR_TOKEN_FILE=bridge["tokenFile"])
     if config.get("database"):
         database = Path(config["database"])
         if not database.is_absolute() or database.resolve() != database:
@@ -213,9 +237,17 @@ def main():
             environment.update(POSITRONIC_TLS_CA_FILE=cert, POSITRONIC_TLS_SERVER_CERT_FILE=cert,
                                POSITRONIC_TLS_SERVER_NAME="127.0.0.1", POSITRONIC_TLS_SERVER_CERT_SHA256=pin,
                                POSITRONIC_PLACEMENT_PRIVATE_KEY_FILE=private, NODE_EXTRA_CA_CERTS=cert)
-    if args.action in ("health", "wait-health") or (args.action == "attach" and placement):
+    if args.action in ("health", "wait-health", "mcp-readiness", "mcp-reconcile") or (args.action == "attach" and placement):
         result = readiness(home, binary, port, config["version"], environment.get("OPENCODE_SERVER_USERNAME", "opencode"),
                            password, tls, pin, args.action == "wait-health")
+        if args.action in ("mcp-readiness", "mcp-reconcile"):
+            companion = str(Path(config["release"]) / "positronic-mcp-reconcile")
+            environment.update(POSITRONIC_AGENT_URL=url,
+                               POSITRONIC_MCP_RECONCILE_MODE="observe" if args.action == "mcp-readiness" else "boot")
+            if placement:
+                environment["NODE_EXTRA_CA_CERTS"] = cert
+                environment.pop("NODE_TLS_REJECT_UNAUTHORIZED", None)
+            os.execve(companion, [companion], environment)
         if args.action != "attach":
             print(json.dumps(result))
             return
@@ -225,29 +257,6 @@ def main():
             raise PreflightError("HOME already owned or its lock identity cannot be verified")
         for key in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"]:
             Path(environment[key]).mkdir(parents=True, exist_ok=True, mode=0o700)
-        deadline = time.monotonic() + (30 if args.action == "serve" else 0)
-        if not standalone:
-            context = subprocess.run([config["docker"], "context", "inspect", config["dockerContext"]],
-                                     capture_output=True, timeout=5, env=environment)
-            if context.returncode:
-                raise PreflightError("pinned Docker context is invalid")
-        while not standalone:
-            # O boot sem login pode iniciar a ponte antes de o dockerd aceitar
-            # conexões; nesse intervalo `docker info` estoura o timeout em vez de
-            # devolver status. Isso é um Engine ainda a subir, não configuração.
-            try:
-                engine = subprocess.run([config["docker"], "--context", config["dockerContext"], "info", "--format", "{{.ID}}"],
-                                        capture_output=True, text=True, timeout=5, env=environment)
-                ready = engine.returncode == 0
-                if ready and engine.stdout.strip() != config["engine"]:
-                    raise PreflightError("pinned Docker Engine identity mismatch")
-            except subprocess.TimeoutExpired:
-                ready = False
-            if ready:
-                break
-            if time.monotonic() >= deadline:
-                raise PreflightError("pinned Docker Engine unavailable", 75)
-            time.sleep(1)
         if args.action == "recover":
             os.execve(binary, [str(binary), "mcp", "server", "recover-runs"], environment)
         with socket.socket() as probe:
@@ -259,17 +268,24 @@ def main():
                     raise
                 raise PreflightError("configured loopback port already occupied") from None
         command = [str(binary), "serve", "--hostname", "127.0.0.1", "--port", str(port)]
+        if config.get("policyAuthorityKey"):
+            launcher = str(Path(config["release"]) / "positronic-policy-authority-launch.py")
+            command = [sys.executable, launcher, "--key", config["policyAuthorityKey"], "--", *command]
+    elif args.action == "executor":
+        if not args.arguments or not Path(args.arguments[0]).is_absolute():
+            raise PreflightError("executor requires an absolute command")
+        command = args.arguments
     elif args.action == "attach":
         command = [str(binary), "attach", url, *arguments]
     else:
         command = [str(binary), *args.arguments]
-    os.execve(binary, command, environment)
+    os.execve(command[0], command, environment)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except PreflightError as error:
+    except (PreflightError, DockerError) as error:
         print(f"positronic native: {error}", file=sys.stderr)
         sys.exit(error.status)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
