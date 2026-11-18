@@ -56,7 +56,8 @@ def main():
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     config = json.loads(private_file(args.config))
-    for name in ["home", "projects", "binary", "release", "passwordFile", "opencodeConfig", "docker"]:
+    standalone = config.get("profile") == "standalone"
+    for name in ["home", "projects", "binary", "release", "passwordFile", "opencodeConfig", "cli", *([] if standalone else ["docker"])]:
         if not Path(config[name]).is_absolute():
             raise ValueError(f"{name} must be absolute")
     home = Path(config["home"]).resolve(strict=True)
@@ -81,10 +82,22 @@ def main():
         "POSITRONIC_PROJECT_TEMPLATES_DIR": str(Path(config["release"]) / "share/templates/project"),
         "POSITRONIC_SKILL_ASSETS_DIR": str(Path(config["release"]) / "share/templates/global-skills"),
         "POSITRONIC_CLI": config["cli"],
-        "DOCKER_CONTEXT": config["dockerContext"],
-        "PATH": str(Path(config["docker"]).parent) + ":" + environment.get("PATH", "/usr/bin:/bin"),
+
     })
+    if not standalone:
+        environment["DOCKER_CONTEXT"] = config["dockerContext"]
+        environment["PATH"] = str(Path(config["docker"]).parent) + ":" + environment.get("PATH", "/usr/bin:/bin")
     environment.pop("DOCKER_HOST", None)
+    if config.get("database"):
+        database = Path(config["database"])
+        if not database.is_absolute() or database.resolve() != database:
+            raise ValueError("invalid database path")
+        if config.get("requireDatabase") and not database.is_file():
+            raise ValueError("existing database missing")
+        environment["OPENCODE_DB"] = str(database)
+    helper = Path(config["release"]) / "positronic-seed"
+    if helper.is_file():
+        environment["POSITRONIC_SEED_HELPER"] = str(helper)
     for kind in ["data", "config", "state", "cache"]:
         environment[f"XDG_{kind.upper()}_HOME"] = str(home / "runtime" / kind)
     environment["TMPDIR"] = str(home / "runtime/tmp")
@@ -101,7 +114,7 @@ def main():
                 with urllib.request.urlopen(request, timeout=2) as response:
                     body = response.read(16385)
                     result = json.loads(body) if len(body) <= 16384 else {}
-                    if response.status == 200 and result.get("healthy") is True and result.get("version"):
+                    if response.status == 200 and result.get("healthy") is True and result.get("version") and config.get("version", result["version"]) == result["version"]:
                         print(json.dumps({"healthy": True, "version": result["version"]}))
                         return
             except (OSError, ValueError):
@@ -113,7 +126,7 @@ def main():
         for key in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"]:
             Path(environment[key]).mkdir(parents=True, exist_ok=True, mode=0o700)
         deadline = time.monotonic() + 30
-        while True:
+        while not standalone:
             # O boot sem login pode iniciar a ponte antes de o dockerd aceitar
             # conexões; nesse intervalo `docker info` estoura o timeout em vez de
             # devolver status. Isso é um Engine ainda a subir, não configuração.

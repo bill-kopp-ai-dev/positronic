@@ -6,8 +6,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
+
+from positronic_native_package import digest, inventory
 
 ROOT = Path(__file__).resolve().parents[2]
 BUN_VERSION = "1.4.2"
@@ -17,7 +20,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bun", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--allow-dirty", action="store_true", help="produce an uninstallable development artifact")
     args = parser.parse_args()
+    if platform.system() != "Linux" or platform.machine() != "x86_64":
+        raise SystemExit("This release targets Linux x86_64 with glibc")
+    if "avx2" not in Path("/proc/cpuinfo").read_text().split():
+        raise SystemExit("The x64 release requires AVX2")
+    dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT))
+    if dirty and not args.allow_dirty:
+        raise SystemExit("Commit changes before building a qualification release")
     bun = args.bun.resolve(strict=True)
     if subprocess.check_output([bun, "--version"], text=True).strip() != BUN_VERSION:
         raise SystemExit(f"Bun {BUN_VERSION} required")
@@ -26,11 +37,10 @@ def main():
         raise SystemExit("Use a new output directory outside the checkout")
     output.mkdir(parents=True, mode=0o700)
     names = subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=ROOT).decode().split("\0")
-    inputs = [{"path": name, "sha256": hashlib.sha256((ROOT / name).read_bytes()).hexdigest()}
+    inputs = [{"path": name, "sha256": digest(ROOT / name)}
               for name in sorted(set(filter(None, names))) if (ROOT / name).is_file() and not (ROOT / name).is_symlink()]
     source = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT))
     version = f"0.1.0-native.{commit[:12]}.{'dirty.' if dirty else ''}{source[:12]}"
     tools = output / "tools"
     tools.mkdir()
@@ -40,6 +50,8 @@ def main():
     environment = dict(os.environ, PATH=str(tools) + ":" + os.environ["PATH"], OPENCODE_VERSION=version,
                        OPENCODE_CHANNEL="positronic-oci", MODELS_DEV_API_JSON=str(models))
     with (output / "build.log").open("w") as log:
+        subprocess.run([bun, "install", "--frozen-lockfile"], cwd=ROOT, env=environment,
+                       stdout=log, stderr=subprocess.STDOUT, check=True)
         result = subprocess.run([bun, "run", "script/build.ts", "--single", "--skip-install", "--skip-embed-web-ui"],
                                 cwd=ROOT / "packages/opencode", env=environment, stdout=log, stderr=subprocess.STDOUT)
     if result.returncode:
@@ -52,8 +64,17 @@ def main():
     shutil.copy2(ROOT / "positronic/opencode.example.jsonc", release / "opencode.jsonc")
     shutil.copy2(ROOT / "positronic/scripts/positronic-serve-native.py", release / "positronic-serve-native.py")
     shutil.copy2(ROOT / "positronic/systemd/positronic-broker-native.service", release / "positronic-broker-native.service")
-    record = {"commit": commit, "sourceTree": source, "dirty": dirty, "version": version, "bun": BUN_VERSION, "inputs": inputs,
-              "sha256": hashlib.sha256((release / "opencode").read_bytes()).hexdigest()}
+    subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-o",
+                    release / "positronic-seed", ROOT / "positronic/runtime/seed.c", "-lcrypto"], check=True)
+    if not dirty and (subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)
+                      or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != commit):
+        raise SystemExit("Source changed during build")
+    record = {"schema": 1, "channel": "positronic-oci", "architecture": "linux-x86_64",
+              "requirements": {"cpu": "avx2", "libc": "glibc", "seed": "libcrypto.so.3",
+                               "tools": ["python3", "systemctl", "loginctl", "git", "rg"]},
+              "buildHostLibc": platform.libc_ver(), "lockfileSha256": digest(ROOT / "bun.lock"),
+              "files": inventory(release), "commit": commit, "sourceTree": source, "dirty": dirty, "version": version, "bun": BUN_VERSION, "inputs": inputs,
+              "sha256": digest(release / "opencode")}
     (output / "build-record.json").write_text(json.dumps(record, indent=2) + "\n")
     (release / "build.json").write_text(json.dumps({key: value for key, value in record.items() if key != "inputs"}, indent=2) + "\n")
     subprocess.run([release / "opencode", "--version"], cwd=output, check=True)

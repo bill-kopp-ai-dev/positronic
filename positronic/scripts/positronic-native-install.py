@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Install the explicit ADR 0046 native bridge, preserving the existing HOME."""
 import argparse
-import datetime
-import hashlib
+import fcntl
 import json
 import os
 import socket
@@ -12,6 +11,11 @@ import secrets
 import shlex
 import shutil
 import sqlite3
+import stat
+import sys
+import tempfile
+
+from positronic_native_package import verify
 import subprocess
 
 
@@ -25,10 +29,10 @@ exec {invocation} cli "$@"
 
 
 def snapshot(source, target):
-    if not source.exists():
-        return
     if source.is_symlink():
         target.symlink_to(os.readlink(source))
+        return
+    if not source.exists():
         return
     if source.is_dir():
         target.mkdir(mode=0o700)
@@ -37,6 +41,8 @@ def snapshot(source, target):
                 continue
             snapshot(entry, target / entry.name)
         return
+    if not stat.S_ISREG(source.stat().st_mode):
+        raise ValueError("Cannot back up a special file")
     if source.suffix in [".db", ".sqlite", ".sqlite3"]:
         with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=30) as original, sqlite3.connect(target) as backup:
             original.backup(backup)
@@ -76,90 +82,362 @@ def owner_is_dead(path):
         return False
 
 
+UNIT = "positronic-broker-native.service"
+DEFAULT_DB = "opencode-positronic-oci.db"
+SYSTEMCTL = ["systemctl", "--user"]
+
+
+def file_path(path, private=False):
+    if path.resolve(strict=True) != path:
+        raise ValueError(f"Symlink is not accepted in selected path: {path}")
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode) or (private and (info.st_uid != os.getuid() or info.st_mode & 0o077)):
+        raise ValueError(f"Unsafe file: {path}")
+    return path
+
+
+def authority(home):
+    lock = home / "runtime/serve.lock"
+    if lock.is_symlink() or (lock.exists() and not owner_is_dead(lock / "owner.json")):
+        raise ValueError("Stop the existing HOME authority before install; owner is live or unverifiable")
+
+
+def run(*argv, env=None, cwd=None, input=None):
+    result = subprocess.run(argv, env=env, cwd=cwd, input=input, capture_output=True, timeout=180)
+    if result.returncode:
+        # Commands may load configuration with secrets. Report only the operation.
+        raise ValueError(f"{Path(argv[0]).name} {argv[1] if len(argv) > 1 and str(argv[1]).startswith('-') else ''} failed ({result.returncode})")
+    return result.stdout.decode().strip()
+
+
+def atomic_file(path, content, mode):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        staged = Path(stream.name)
+        try:
+            stream.write(content)
+            stream.flush()
+            os.fchmod(stream.fileno(), mode)
+            os.fsync(stream.fileno())
+            staged.replace(path)
+        finally:
+            staged.unlink(missing_ok=True)
+
+
+def publish(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if source.is_symlink():
+        staged = target.with_name(".native-link-" + secrets.token_hex(8))
+        staged.symlink_to(os.readlink(source))
+        try:
+            staged.replace(target)
+        finally:
+            staged.unlink(missing_ok=True)
+    elif source.exists():
+        atomic_file(target, source.read_bytes(), stat.S_IMODE(source.stat().st_mode))
+    else:
+        target.unlink(missing_ok=True)
+
+
+def select_database(args, previous, home):
+    directory = home / "runtime/data/opencode"
+    old = previous.get("database")
+    default = directory / DEFAULT_DB
+    database = Path(args.database or old or default).absolute()
+    if old and database != Path(old):
+        raise ValueError("Upgrade cannot switch the installed database")
+    if previous and not old and not args.database:
+        raise ValueError("Confirm the previous native database with --database")
+    if database.resolve() != database:
+        raise ValueError("Database path must be canonical, without symlinks")
+    if database.exists():
+        file_path(database)
+        for suffix in ("-wal", "-shm", "-journal"):
+            sidecar = Path(str(database) + suffix)
+            if os.path.lexists(sidecar):
+                file_path(sidecar)
+        with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+            if not db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='session'").fetchone():
+                raise ValueError("Expected existing Positronic session database")
+        return database, True
+    if previous or args.upgrade or args.database or any(directory.glob("*.db*")):
+        raise ValueError("Expected existing database is missing; refusing to initialize another")
+    return database, False
+
+
+def seed(release, account, home, config):
+    helper = release / "positronic-seed"
+    for name in ("runtime/data/opencode", "runtime/config/opencode", "runtime/state", "runtime/cache", "runtime/tmp"):
+        run(helper, account, home / name, "-")
+    templates = release / "share/templates"
+    assets = [(templates / "identity/AGENTS.md", "AGENTS.md"),
+              (templates / "project/policy.json", "policy.json")]
+    for name in ("identity", "global-skills"):
+        assets.extend((path, str(path.relative_to(templates))) for path in sorted((templates / name).rglob("*"))
+                      if path.is_file())
+    for source, relative in assets:
+        run(helper, account, home, relative, input=source.read_bytes())
+    if config == home / "runtime/config/opencode/opencode.jsonc":
+        run(helper, account, home, config.relative_to(home), input=(release / "opencode.jsonc").read_bytes())
+
+
+def render_unit(source, release, config, standalone):
+    def quote(path):
+        value = str(path).replace("%", "%%").replace("$", "$$")
+        return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    body = source.read_text()
+    for field in ("positronic-serve-native.py",):
+        body = body.replace(f"@RELEASE@/{field}", quote(release / field))
+    body = body.replace("@CONFIG@", quote(config))
+    if standalone:
+        body = "\n".join(line for line in body.splitlines()
+                         if not line.startswith(("Wants=docker.service", "After=docker.service", "ExecStopPost="))) + "\n"
+    return body
+
+
+def install(args, account, root):
+    home = args.home.absolute()
+    if (home.resolve(strict=True) != home or not home.is_dir() or
+            home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077):
+        raise ValueError("Existing HOME must be private, canonical and owned by the current UID")
+    authority(home)
+    if any((home / "runtime" / name).resolve() != home / "runtime" / name
+           for name in ("data", "config", "state", "cache", "tmp")):
+        raise ValueError("XDG paths must not redirect through symlinks")
+    active = run(*SYSTEMCTL, "show", UNIT, "-p", "ActiveState", "--value")
+    if active not in ("inactive", "failed"):
+        raise ValueError("Stop the native unit before installation")
+    boot = run(*SYSTEMCTL, "show", UNIT, "-p", "UnitFileState", "--value")
+    user = pwd.getpwuid(os.getuid()).pw_name
+    linger = run("loginctl", "show-user", user, "-p", "Linger", "--value")
+    if linger not in ("yes", "no"):
+        raise ValueError("Cannot read previous linger policy")
+    if args.enable and boot not in ("", "disabled", "enabled"):
+        raise ValueError("Explicit enable requires an ordinary enabled or disabled unit")
+
+    config_path = account / ".config/positronic/native.json"
+    previous = json.loads(file_path(config_path, private=True).read_text()) if os.path.lexists(config_path) else {}
+    if previous and Path(previous["home"]) != home:
+        raise ValueError("HOME change requires an explicit migration outside the installer")
+    legacy = home / "runtime/config/opencode/opencode.jsonc"
+    config = Path(args.opencode_config or previous.get("opencodeConfig") or legacy).absolute()
+    if config != legacy or os.path.lexists(config):
+        file_path(config)
+    elif any(os.path.lexists(legacy.with_name(name)) for name in ("config", "config.json", "opencode.json")):
+        raise ValueError("Select existing OpenCode configuration explicitly")
+    projects = Path(args.projects or previous.get("projects") or account).resolve(strict=True)
+    if not projects.is_dir() or not os.access(projects, os.R_OK | os.X_OK):
+        raise ValueError("Projects must be an accessible directory")
+    database, upgrading = select_database(args, previous, home)
+    if upgrading and not config.exists():
+        raise ValueError("Select existing OpenCode configuration explicitly for upgrade")
+
+    port = args.port if args.port is not None else previous.get("port", 4096)
+    if type(port) is not int or not 1024 <= port < 65536:
+        raise ValueError("Use an unprivileged loopback port between 1024 and 65535")
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        probe.bind(("127.0.0.1", port))
+
+    source = args.release.absolute()
+    record, package = verify(source)
+    if record["architecture"] != "linux-x86_64" or os.uname().machine != "x86_64":
+        raise ValueError("Release requires Linux x86_64")
+    if "avx2" not in Path("/proc/cpuinfo").read_text().split():
+        raise ValueError("Release requires AVX2")
+    for tool in record["requirements"]["tools"]:
+        if not shutil.which(tool):
+            raise ValueError(f"Required host tool missing: {tool}")
+    standalone = args.profile == "standalone" if args.profile else previous.get("profile") == "standalone"
+    docker = context = engine = None
+    if standalone:
+        mcp = home / "mcp"
+        if os.path.lexists(mcp) and (mcp.is_symlink() or not mcp.is_dir() or any(mcp.iterdir())):
+            raise ValueError("Standalone requires HOME without Docker MCP state")
+    else:
+        docker = previous.get("docker") or shutil.which("docker")
+        if not docker:
+            raise ValueError("Docker CLI required for Docker profile")
+        env = {key: value for key, value in os.environ.items() if key not in ("DOCKER_HOST", "DOCKER_CONTEXT")}
+        context = args.docker_context or previous.get("dockerContext") or run(docker, "context", "show", env=env)
+        engine = run(docker, "--context", context, "info", "--format", "{{.ID}}", env=env)
+        if not engine or (previous.get("engine") and engine != previous["engine"]):
+            raise ValueError("Docker Engine identity mismatch")
+
+    unit = account / ".config/systemd/user" / UNIT
+    launcher = account / ".local/bin/positronic"
+    cli = account / ".local/bin/positronic-server-cli"
+    password = Path(previous.get("passwordFile", config_path.with_name("server-password")))
+    if os.path.lexists(password):
+        value = file_path(password, private=True).read_text().removesuffix("\n")
+        if not value or len(value.encode()) > 16383 or any(char in value for char in "\r\n\0"):
+            raise ValueError("Invalid existing password")
+    elif previous:
+        raise ValueError("Existing deployment credential is missing")
+
+    destination = root / package
+    backup_root = account / ".local/state/positronic/backups"
+    backup_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".stage-", dir=root) as temp:
+        stage = Path(temp)
+        staged_release = stage / "release"
+        shutil.copytree(source, staged_release, symlinks=True)
+        if verify(staged_release)[1] != package:
+            raise ValueError("Release changed while being copied")
+        if run(staged_release / "opencode", "--version", cwd=stage) != record["version"]:
+            raise ValueError("Binary differs from recorded version")
+        validation = stage / "validation"
+        validation.mkdir()
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("XDG_", "OPENCODE_", "POSITRONIC_"))}
+        env.update(HOME=str(validation), POSITRONIC_HOME=str(validation), EXPERIMENTAL_POSITRONIC="true",
+                   OPENCODE_CONFIG=str(config if config.exists() else staged_release / "opencode.jsonc"),
+                   OPENCODE_DISABLE_AUTOUPDATE="true", OPENCODE_DB=":memory:")
+        env.update({f"XDG_{kind.upper()}_HOME": str(validation / kind) for kind in ("data", "config", "cache", "state")})
+        run(staged_release / "opencode", "debug", "config", env=env, cwd=validation)
+
+        settings = dict(previous, home=str(home), projects=str(projects), binary=str(destination / "opencode"),
+                        release=str(destination), sha256=record["sha256"], package=package,
+                        version=record["version"], database=str(database), requireDatabase=upgrading, passwordFile=str(password),
+                        opencodeConfig=str(config), profile="standalone" if standalone else "docker",
+                        docker=docker, dockerContext=context, engine=engine, port=port, cli=str(cli))
+        settings["environment"] = dict(previous.get("environment", {}))
+        if args.journal_okf:
+            settings["environment"]["POSITRONIC_JOURNAL_OKF"] = "1"
+        invocation = shlex.join(["/usr/bin/python3", str(destination / "positronic-serve-native.py"), str(config_path)])
+        files = {
+            launcher: (render_launcher(invocation), 0o755),
+            cli: (f'#!/bin/sh\nexec {invocation} cli "$@"\n', 0o755),
+            unit: (render_unit(staged_release / UNIT, destination, config_path, standalone), 0o644),
+            config_path: (json.dumps(settings, indent=2) + "\n", 0o600),
+        }
+        if not password.exists():
+            files[password] = (secrets.token_urlsafe(48) + "\n", 0o600)
+        staged_files = stage / "files"
+        staged_files.mkdir()
+        backup = Path(tempfile.mkdtemp(prefix="native-", dir=backup_root))
+        for index, (target, (content, mode)) in enumerate(files.items()):
+            atomic_file(staged_files / str(index), content.encode(), mode)
+            if os.path.lexists(target) and not target.is_symlink() and not target.is_file():
+                raise ValueError("Deployment artifact must be a regular file or symlink")
+            snapshot(target, backup / str(index))
+        authority(home)
+        if upgrading:
+            snapshot(database, backup / "database.sqlite")
+        (backup / "deployment.json").write_text(json.dumps(dict(
+            package=package, paths=[str(path) for path in files], database=str(database), upgrading=upgrading,
+            previousBoot=boot, previousLinger=linger, previousRelease=previous.get("release")), indent=2) + "\n")
+
+        if destination.exists():
+            if verify(destination)[1] != package:
+                raise ValueError("Existing release cannot be reused")
+        else:
+            for path in staged_release.rglob("*"):
+                if path.is_file():
+                    path.chmod(0o555 if path.stat().st_mode & 0o111 else 0o444)
+            staged_release.rename(destination)
+
+        if not upgrading:
+            seed(destination, account, home, config)
+        published = []
+        started = enabled = linger_changed = False
+        try:
+            authority(home)
+            # Publish configuration last. It is the release reference read by the bridge.
+            for index, target in sorted(enumerate(files), key=lambda item: item[1] == config_path):
+                published.append((index, target))
+                publish(staged_files / str(index), target)
+            run(*SYSTEMCTL, "daemon-reload")
+            if args.start or args.enable:
+                started = True
+                run(*SYSTEMCTL, "start", UNIT)
+                run("/usr/bin/python3",
+                    destination / "positronic-serve-native.py", config_path, "health")
+            if args.enable and boot != "enabled":
+                enabled = True
+                run(*SYSTEMCTL, "enable", UNIT)
+            if args.linger and linger == "no":
+                linger_changed = True
+                run("loginctl", "enable-linger", user)
+        except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt):
+            try:
+                if started:
+                    run(*SYSTEMCTL, "stop", UNIT)
+                    authority(home)
+                    restore_database(database, backup / "database.sqlite")
+                if enabled:
+                    run(*SYSTEMCTL, "disable", UNIT)
+                if linger_changed:
+                    run("loginctl", "disable-linger", user)
+                for index, target in reversed(published):
+                    publish(backup / str(index), target)
+                run(*SYSTEMCTL, "daemon-reload")
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                raise ValueError(f"Rollback interrupted ({error}); preserve backup at {backup}") from error
+            raise
+    print(json.dumps(dict(release=str(destination), package=package, sha256=record["sha256"],
+                          backup=str(backup), unit=str(unit), database=str(database)), indent=2))
+
+
+def restore_database(database, backup):
+    # Only after systemd stopped the candidate and HOME ownership was rechecked.
+    if backup.exists():
+        with tempfile.NamedTemporaryFile(dir=database.parent, delete=False) as stream:
+            staged = Path(stream.name)
+            try:
+                with backup.open("rb") as source:
+                    shutil.copyfileobj(source, stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+                for suffix in ("-wal", "-shm", "-journal"):
+                    Path(str(database) + suffix).unlink(missing_ok=True)
+                staged.replace(database)
+            finally:
+                staged.unlink(missing_ok=True)
+    else:
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            Path(str(database) + suffix).unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", type=Path, required=True)
     parser.add_argument("--home", type=Path, required=True)
-    parser.add_argument("--projects", type=Path, required=True)
-    parser.add_argument("--opencode-config", type=Path, required=True)
+    parser.add_argument("--projects", type=Path)
+    parser.add_argument("--opencode-config", type=Path)
+    parser.add_argument("--database", type=Path, help="existing database selected by the previous deployment")
+    parser.add_argument("--upgrade", action="store_true", help="require the existing database even on first native install")
+    parser.add_argument("--port", type=int)
+    parser.add_argument("--profile", choices=["docker", "standalone"])
+    parser.add_argument("--docker-context")
     parser.add_argument("--journal-okf", action="store_true", help="preserve an already-authorized Journal opt-in")
-    parser.add_argument("--enable", action="store_true")
+    parser.add_argument("--start", action="store_true")
+    parser.add_argument("--enable", action="store_true", help="start and enable boot")
     parser.add_argument("--linger", action="store_true", help="explicitly enable boot without login")
     args = parser.parse_args()
     os.umask(0o077)
     account = Path.home()
-    home = args.home.resolve(strict=True)
-    if home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077:
-        raise ValueError("Existing HOME must be private and owned by the current UID")
-    lock = home / "runtime/serve.lock"
-    if lock.exists() and not owner_is_dead(lock / "owner.json"):
-        raise ValueError("Stop the existing HOME authority before install; owner is live or unverifiable")
-    release = args.release.resolve(strict=True)
-    record = json.loads((release / "build.json").read_text())
-    if hashlib.sha256((release / "opencode").read_bytes()).hexdigest() != record["sha256"]:
-        raise ValueError("Runtime hash differs from build record")
-    subprocess.run([release / "opencode", "--version"], check=True, capture_output=True)
-    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    backup = account / ".local/state/positronic/backups" / f"issue-0015-{stamp}-{secrets.token_hex(3)}"
-    backup.mkdir(parents=True, mode=0o700)
-    # Snapshot the domains read/written by this rollout, not transient browser,
-    # build or download caches. SQLite uses its backup protocol, including WAL.
-    for name in ["mcp", "identity", "journals", "journal-state", "memory", "policy.json", "state.json"]:
-        snapshot(home / name, backup / name)
-    snapshot(home / "runtime/data/opencode", backup / "opencode-data")
-    snapshot(home / "runtime/config/opencode", backup / "opencode-config")
-    snapshot(args.opencode_config.resolve(strict=True), backup / "effective-config.jsonc")
-    launcher = account / ".local/bin/positronic"
-    unit = account / ".config/systemd/user/positronic-broker-native.service"
-    snapshot(launcher, backup / "launcher")
-    snapshot(unit, backup / "unit")
-    destination = account / ".local/share/positronic/native" / record["sha256"][:16]
-    if destination.exists():
-        raise ValueError("Release destination already exists; inspect it before replacing")
-    shutil.copytree(release, destination)
-    for path in destination.rglob("*"):
-        if path.is_file():
-            path.chmod(0o555 if path.name == "opencode" else 0o444)
-    config_dir = account / ".config/positronic"
-    config_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-    config_path = config_dir / "native.json"
-    snapshot(config_path, backup / "native.json")
-    password = config_dir / "server-password"
-    if not password.exists():
-        with password.open("x") as stream:
-            stream.write(secrets.token_urlsafe(48) + "\n")
-        password.chmod(0o600)
-    docker = shutil.which("docker")
-    if not docker:
-        raise ValueError("Docker CLI required")
-    context = subprocess.check_output([docker, "context", "show"], text=True).strip()
-    engine = subprocess.check_output([docker, "--context", context, "info", "--format", "{{.ID}}"], text=True).strip()
-    cli = account / ".local/bin/positronic-server-cli"
-    snapshot(cli, backup / "server-cli")
-    settings = dict(home=str(home), projects=str(args.projects.resolve(strict=True)), binary=str(destination / "opencode"),
-                    release=str(destination), sha256=record["sha256"], passwordFile=str(password),
-                    opencodeConfig=str(args.opencode_config.resolve(strict=True)), docker=docker,
-                    dockerContext=context, engine=engine, port=4096, cli=str(cli),
-                    environment={"POSITRONIC_JOURNAL_OKF": "1"} if args.journal_okf else {})
-    config_path.write_text(json.dumps(settings, indent=2) + "\n")
-    config_path.chmod(0o600)
-    invocation = f"/usr/bin/python3 {shlex.quote(str(destination / 'positronic-serve-native.py'))} {shlex.quote(str(config_path))}"
-    cli.parent.mkdir(parents=True, exist_ok=True)
-    cli.write_text(f'#!/bin/sh\nexec {invocation} cli "$@"\n')
-    cli.chmod(0o755)
-    launcher.write_text(render_launcher(invocation))
-    launcher.chmod(0o755)
-    unit.parent.mkdir(parents=True, exist_ok=True)
-    unit.write_text((destination / "positronic-broker-native.service").read_text().replace("@RELEASE@", str(destination)).replace("@CONFIG@", str(config_path)))
-    before_linger = subprocess.check_output(["loginctl", "show-user", pwd.getpwuid(os.getuid()).pw_name, "-p", "Linger", "--value"], text=True).strip()
-    (backup / "deployment.json").write_text(json.dumps({"release": str(destination), "previousLinger": before_linger, "unit": str(unit), "config": str(config_path)}, indent=2) + "\n")
-    subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
-    if args.linger:
-        subprocess.run(["loginctl", "enable-linger", pwd.getpwuid(os.getuid()).pw_name], check=True)
-    if args.enable:
-        subprocess.run(["systemctl", "--user", "enable", "--now", unit.name], check=True)
-    print(json.dumps({"release": str(destination), "sha256": record["sha256"], "backup": str(backup), "unit": str(unit), "enabled": args.enable, "lingerRequested": args.linger}, indent=2))
+    if account.resolve(strict=True) != account or account.stat().st_uid != os.getuid():
+        raise ValueError("Account HOME must be canonical and owned by the current UID")
+    for name in (".local/share/positronic/native", ".local/state/positronic/backups",
+                 ".config/positronic", ".local/bin", ".config/systemd/user"):
+        for path in (account / name, *(account / name).parents):
+            if path == account:
+                break
+            if os.path.lexists(path) and (path.is_symlink() or not path.is_dir() or
+                                          path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o022):
+                raise ValueError(f"Unsafe deployment directory: {path}")
+    root = account / ".local/share/positronic/native"
+    root.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(root / ".install.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, "rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        install(args, account, root)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, KeyError, sqlite3.Error, subprocess.SubprocessError) as error:
+        print(f"Positronic native install: {error}", file=sys.stderr)
+        sys.exit(1)
