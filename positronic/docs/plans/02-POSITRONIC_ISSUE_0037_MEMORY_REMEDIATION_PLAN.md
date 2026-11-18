@@ -9,8 +9,13 @@ fixture (resultado em §2, M1) — sem crescimento ilimitado por ciclo na
 escala sintética; fatores de escala real permanecem como hipóteses abertas.
 M2 concluído em 2026-11-18 sem alteração de código: carga nativa estável na
 escala da fixture; alcance dos ensaios, hipóteses abertas e justificativa
-registrados (resultado em §2, M2). M3 pendente. A origem da memória
-acumulada nos OOMs históricos segue indeterminada. [Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
+registrados (resultado em §2, M2). M3 concluído em 2026-11-18: qualificação
+por endurance (Q1) e pressão controlada (Q2) no artefato M0 com cgroup,
+perfil efetivo definido e **orçamento de memória fixado pelo owner em
+`MemoryMax=5G` sem swap** (crescimento futuro e interface gráfica;
+resultado em §2, M3); evidência a
+reutilizar no Plano 3. A origem da memória acumulada nos OOMs históricos
+segue indeterminada. [Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
 
 ## 1. Base da investigação
 
@@ -312,7 +317,7 @@ reproduziu.
 
 ### M3 — Qualificar memória e entregar a evidência ao Plano 3
 
-- [ ] Repetir a carga relevante com estado inicial, limites e coleta
+- [x] Repetir a carga relevante com estado inicial, limites e coleta
   equivalentes. Registrar pico, patamar após repouso, tendência entre ciclos,
   pressão, OOMs e consumo agregado dos processos e auxiliares. Definir a
   margem necessária para o host e o perfil efetivo em função do observado,
@@ -320,12 +325,64 @@ reproduziu.
   duração da carga, comportamento após detach, tendência e risco residual.
   Repetir em janela maior quando os dados ainda deixarem crescimento em
   aberto. Verificar as regressões pertinentes ao delta, reutilizando E6.
-- [ ] Registrar neste plano ambiente, identidade, configuração, marcações da
+- [x] Registrar neste plano ambiente, identidade, configuração, marcações da
   carga, medidas, reprodução, correções, testes e limites do diagnóstico.
   Reutilizar no Plano 3 a evidência do mesmo artefato e perfil. Se a
   configuração de serviço, cgroup ou integração MCP mudar materialmente,
   medir o efeito desse delta no perfil final. A qualificação de memória em
   fixture pode preceder a verificação instalada da issue.
+
+**Resultado M3 — 2026-11-18.** Dois ensaios no artefato M0
+(`0.1.0-native.173d68728c14.4c2af80a291d`), processos novos, banco
+imaculado restaurado antes de cada um, coleta desde o lançamento. Harness:
+`bin/m3-driver.py` (cenários `qualify`/`pressure`, servidor em scope
+systemd com `MemoryMax`/`MemorySwapMax=0`, stub e coletor gerenciados pelo
+driver), `bin/m3-collect.py` (medidas do M1 + cgroup v2 —
+`memory.current`, `memory.stat`, `memory.events`, PSI — + TUI e stub),
+`bin/m3-report.py`. Correção de harness (sem instrumentação do artefato): o
+primeiro request ao servidor recém-iniciado pode bloquear além do timeout
+do cliente; o `wait_health` do M3 trata qualquer exceção como retryável.
+Evidência bruta em `records/m3/{Q1,Q2}/` (amostras 5 s, eventos, logs).
+
+- **Q1 — endurance, 60 min, `MemoryMax=4G` sem swap.** Baseline idle médio
+  308 MiB RSS (média de 9 min; M1 media 397–406 MiB em janelas de 45–60 s —
+  faixa reproduzível de baseline 0,3–0,4 GiB). Três ciclos combinados
+  (turnos V1 com PAD 120 KiB, drenos V2, churn FFF de 150 arquivos,
+  attach TUI 60 s, repouso 5 min; ciclo 2 com 8 Locations extras, 10 no
+  total). Picos de RSS por ciclo: 606 / **884** / 575 MiB — ciclo 3 abaixo
+  do ciclo 1, sem trava entre ciclos. Cgroup: `memory.current` pico 805 MiB;
+  `memory.events` zerado (`max`/`oom`/`oom_kill`) e PSI zero em todo o
+  ensaio; decaimento de 30 min estabilizou em ~510 MiB (524→512, CPU de
+  fundo 0,011 núcleo). Persistência consistente (`session_input` 6 /
+  `session_message` 6 / `message` 38 / `part` 76; banco 524 KiB).
+- **Correção da medida de TUI.** O processo de attach (`opencode attach`)
+  atinge **~370 MiB em ~5 s e se sustenta enquanto anexado** (o casamento do
+  M1 pegava apenas wrappers, ~16–48 MiB — a ressalva da árvore se
+  confirmou). O degrau de servidor durante attach (+80–180 MiB) é aditivo a
+  esse ~0,4 GiB do cliente TUI.
+- **Q2 — pressão controlada, 14 min, `MemoryMax=2G` sem swap.** Um ciclo
+  combinado completo (turnos, drenos, churn, attach TUI) executado normal
+  sob o limite: `memory.current` pico 537 MiB carregados, `memory.events`
+  zerado, patamar final ~455–493 MiB. O orçamento de 2 GiB passou com folga
+  ≥2,2× sobre o pior pico medido do servidor.
+- **Perfil efetivo e margem para o alvo nativo.** Servidor: idle 0,3–0,4
+  GiB, patamar de atividade 0,5–0,9 GiB, envelope medido 0,9 GiB (pico RSS
+  884 / carregado 805 MiB). TUI: ~0,4 GiB anexada (orçamento separado).
+  MCP Docker: ausente na fixture; referência histórica de 12 clientes ≈
+  84 MiB anônimos, containers em cgroups próprios. Pior envelope combinado
+  medido ≈ 1,4 GiB. Base de medição: 2 GiB se qualificaram no Q2 e 2,5 GiB
+  dariam folga ≥1,8× sobre o envelope. **Decisão do owner (2026-11-18):
+  fixar `MemoryMax=5G` sem swap para o serviço do servidor** — folga ampla
+  por decisão, para crescimento da aplicação e interface gráfica futura;
+  TUI com orçamento próprio (referência 1 GiB); MCPs em cgroups próprios.
+  Uplift se a verificação instalada (Plano 3) materializar as hipóteses
+  abertas (escala real FFF, clientes MCP, uptime longo).
+- **Regressões e limites.** Sem delta de código no M2, a reutilização de E6
+  não se aplica; os próprios ensaios revalidaram ponta a ponta os caminhos
+  funcionais (turnos V1/V2, busca, compactação, attach/detach). Limites da
+  qualificação: escala sintética, MCP ausente, streams de provider reais
+  ausentes e janela de ~60 min — o fechamento da 0037 continua a exigir a
+  verificação instalada e a observação do Plano 3 sobre o deployment real.
 
 O fechamento da 0037 exige estabilidade sem OOM e com margem demonstrada sob
 carga representativa, evidência das regressões afetadas e os resultados do
