@@ -309,6 +309,19 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 
       return {
         current: currentModel,
+        async refreshSession() {
+          if (route.data.type !== "session") return currentModel()
+          const sessionID = route.data.sessionID
+          const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
+          const selected = result.data.data.model
+          if (!selected) return currentModel()
+          if (route.data.type === "session" && route.data.sessionID === sessionID) {
+            data.session.setModel(sessionID, selected)
+            const currentAgent = agent.current()
+            if (currentAgent) setModelStore("model", currentAgent.name, { providerID: selected.providerID, modelID: selected.id })
+          }
+          return { providerID: selected.providerID, modelID: selected.id }
+        },
         list: models,
         isValid: isModelValid,
         location,

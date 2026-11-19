@@ -1062,7 +1062,7 @@ export function Prompt(props: PromptProps) {
       void exit()
       return true
     }
-    const selectedModel = local.model.current()
+    const selectedModel = props.sessionID ? await local.model.refreshSession() : local.model.current()
     if (!selectedModel) {
       void promptModelWarning()
       return false
