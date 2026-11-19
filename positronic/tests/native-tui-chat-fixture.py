@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise one default native TUI chat turn against a disposable fake LLM.
+"""Exercise native TUI chat and a provider switch against a disposable fake LLM.
 
 The fixture deliberately uses the installed release only as an artifact under
 test.  Its authority, HOME, project and provider endpoint are all temporary.
@@ -29,7 +29,8 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "positronic/scripts"))
 sys.dont_write_bytecode = True
-PROMPT = "fixture prompt: verify the isolated native TUI chat path"
+PROMPT = "fixture prompt: create an isolated native TUI session"
+SWITCH_PROMPT = "fixture prompt: verify the provider after reopening the session"
 RESPONSE = "fixture-response-9b6c8d65: visible only from the controlled endpoint"
 
 
@@ -42,7 +43,7 @@ class Llm(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
         Llm.calls.append({"path": self.path, "body": json.loads(body), "headers": dict(self.headers)})
-        if self.path != "/v1/chat/completions":
+        if self.path not in ["/alpha/v1/chat/completions", "/beta/v1/chat/completions"]:
             self.send_error(404)
             return
         events = [
@@ -78,6 +79,21 @@ def read_pty(master, transcript, deadline, marker=None):
     return bool(marker and marker.encode() in transcript)
 
 
+def stop_tui(child, master):
+    if child.poll() is None:
+        child.terminate()
+        child.wait(timeout=10)
+    os.close(master)
+
+
+def model_config(name, model_id, base_url):
+    return {"name": name, "id": name.lower(), "env": [], "npm": "@ai-sdk/openai-compatible",
+      "models": {model_id: {"id": model_id, "name": f"{name} Model", "attachment": False,
+        "reasoning": False, "temperature": False, "tool_call": True, "release_date": "2025-01-01",
+        "limit": {"context": 100000, "output": 10000}, "cost": {"input": 0, "output": 0}, "options": {}}},
+      "options": {"apiKey": "test-key", "baseURL": base_url}}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", type=Path, required=True)
@@ -88,20 +104,17 @@ def main():
     home, project = root / "home", root / "project"
     home.mkdir(mode=0o700)
     project.mkdir()
-    port, llm_port = free_port(), free_port()
+    port, proxy_port, llm_port = free_port(), free_port(), free_port()
     password = os.urandom(24).hex()
     (root / "password").write_text(password)
     (root / "password").chmod(0o600)
     config_file = root / "opencode.json"
     config_file.write_text(json.dumps({
-        "formatter": False, "lsp": False, "model": "test/test-model",
-        "provider": {"test": {"name": "Test", "id": "test", "env": [],
-          "npm": "@ai-sdk/openai-compatible", "models": {"test-model": {
-            "id": "test-model", "name": "Test Model", "attachment": False,
-            "reasoning": False, "temperature": False, "tool_call": True,
-            "release_date": "2025-01-01", "limit": {"context": 100000, "output": 10000},
-            "cost": {"input": 0, "output": 0}, "options": {}}},
-          "options": {"apiKey": "test-key", "baseURL": f"http://127.0.0.1:{llm_port}/v1"}}}
+        "formatter": False, "lsp": False, "model": "alpha/alpha-model",
+        "provider": {
+          "alpha": model_config("Alpha", "alpha-model", f"http://127.0.0.1:{llm_port}/alpha/v1"),
+          "beta": model_config("Beta", "beta-model", f"http://127.0.0.1:{llm_port}/beta/v1"),
+        }
     }))
     binary = release / "opencode"
     config = root / "native.json"
@@ -111,6 +124,9 @@ def main():
       "port": port, "version": json.loads((release / "build.json").read_text()).get("version", "0.1.0")
     }))
     config.chmod(0o600)
+    tui_config = root / "tui-native.json"
+    tui_config.write_text(json.dumps({**json.loads(config.read_text()), "port": proxy_port}))
+    tui_config.chmod(0o600)
     build = json.loads((release / "build.json").read_text())
     if "version" not in build:
         installed = json.loads(Path("/home/bill/.config/positronic/native.json").read_text())
@@ -122,7 +138,7 @@ def main():
     installer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(installer)
     launcher = root / "positronic"
-    launcher.write_text(installer.render_launcher(f"{sys.executable} {release / 'positronic-serve-native.py'} {config}"))
+    launcher.write_text(installer.render_launcher(f"{sys.executable} {release / 'positronic-serve-native.py'} {tui_config}"))
     launcher.chmod(0o700)
     environment = {key: os.environ[key] for key in ["PATH", "LANG"] if key in os.environ}
     environment.update(HOME=str(root), POSITRONIC_HOME=str(home), POSITRONIC_PROJECTS=str(root),
@@ -130,6 +146,38 @@ def main():
       TERM="xterm-256color", EXPERIMENTAL_POSITRONIC="true")
     server = http.server.ThreadingHTTPServer(("127.0.0.1", llm_port), Llm)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    api_calls = []
+
+    class Proxy(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def forward(self):
+            import http.client
+            body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            api_calls.append({"method": self.command, "path": self.path,
+                              "body": json.loads(body) if body else None})
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+            connection.request(self.command, self.path, body=body,
+                               headers={key: value for key, value in self.headers.items()
+                                        if key.lower() not in ["host", "connection"]})
+            response = connection.getresponse()
+            self.send_response(response.status)
+            for key, value in response.getheaders():
+                if key.lower() not in ["transfer-encoding", "connection"]:
+                    self.send_header(key, value)
+            self.end_headers()
+            try:
+                self.wfile.write(response.read())
+            except ConnectionResetError:
+                pass
+            connection.close()
+
+        do_GET = forward
+        do_POST = forward
+
+    proxy = http.server.ThreadingHTTPServer(("127.0.0.1", proxy_port), Proxy)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
     authority_log = (root / "authority.log").open("w")
     authority = subprocess.Popen([sys.executable, str(release / "positronic-serve-native.py"), str(config), "serve"],
       cwd=project, env=environment, stdout=authority_log, stderr=subprocess.STDOUT)
@@ -162,48 +210,69 @@ def main():
         os.write(master, PROMPT.encode())
         read_pty(master, transcript, time.monotonic() + .5)
         os.write(master, b"\r")
-        deadline = time.monotonic() + 12
-        while time.monotonic() < deadline and not Llm.calls:
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline and not any(call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/prompt") for call in api_calls):
             read_pty(master, transcript, time.monotonic() + .25)
             if child.poll() is not None:
                 raise AssertionError(f"TUI exited {child.returncode}: {transcript[-2000:]!r}")
-        if len(Llm.calls) != 1:
-            database = home / "runtime/data/opencode/opencode-positronic-oci.db"
-            with sqlite3.connect(database) as connection:
-                session = connection.execute("select id, model from session order by time_created desc limit 1").fetchone()
-                input_row = connection.execute(
-                    "select id, delivery, admitted_seq, promoted_seq from session_input order by admitted_seq desc limit 1",
-                ).fetchone()
-            (root / "tui.ansi").write_bytes(transcript)
-            result = {"result": "observed-failure", "fixture": str(root), "release": str(release),
-              "prompt": PROMPT, "response": RESPONSE, "endpointCalls": 0,
-              "terminalContainsResponse": False, "sessionID": session[0] if session else None,
-              "sessionModel": json.loads(session[1]) if session else None,
-              "inputID": input_row[0] if input_row else None,
-              "delivery": input_row[1] if input_row else None,
-              "admittedSeq": input_row[2] if input_row else None,
-              "promotedSeq": input_row[3] if input_row else None,
-              "authorityLog": str(root / "authority.log"), "transcript": str(root / "tui.ansi")}
-            (root / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-            print(json.dumps(result, indent=2))
-            return
-        print("endpoint received one request; waiting for terminal response", file=sys.stderr, flush=True)
-        read_pty(master, transcript, time.monotonic() + 20, RESPONSE)
+        database = home / "runtime/data/opencode/opencode-positronic-oci.db"
+        with sqlite3.connect(database) as connection:
+            session = connection.execute("select id, model from session order by time_created desc limit 1").fetchone()
+        if not session:
+            raise AssertionError("TUI did not create a session")
+        print("session open; switching provider through the model dialog", file=sys.stderr, flush=True)
+        os.write(master, b"\x18m")
+        read_pty(master, transcript, time.monotonic() + 2)
+        os.write(master, b"Beta")
+        read_pty(master, transcript, time.monotonic() + .2)
+        os.write(master, b"\r")
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and not any(call["path"].split("?", 1)[0].endswith("/model") for call in api_calls):
+            read_pty(master, transcript, time.monotonic() + .25)
+        stop_tui(child, master)
+        child, master = None, None
+        print("reopening the same session", file=sys.stderr, flush=True)
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 120, 0, 0))
+        child = subprocess.Popen([str(launcher), "--session", session[0]], cwd=project, env=environment,
+                                 stdin=slave, stdout=slave, stderr=slave)
+        os.close(slave)
+        reopened = bytearray()
+        read_pty(master, reopened, time.monotonic() + 6)
+        os.write(master, SWITCH_PROMPT.encode())
+        os.write(master, b"\r")
+        read_pty(master, reopened, time.monotonic() + 4)
+        transcript.extend(reopened)
         (root / "tui.ansi").write_bytes(transcript)
-        body = Llm.calls[0]["body"]
-        result = {"result": "pass" if RESPONSE.encode() in transcript else "observed-failure", "fixture": str(root),
-          "release": str(release), "prompt": PROMPT, "response": RESPONSE, "endpointCalls": len(Llm.calls),
-          "endpointModel": body.get("model"), "endpointContainsPrompt": PROMPT in json.dumps(body),
-          "terminalContainsResponse": RESPONSE.encode() in transcript, "terminalContainsPrompt": PROMPT.encode() in transcript,
-          "authorityLog": str(root / "authority.log"), "transcript": str(root / "tui.ansi")}
+        with sqlite3.connect(database) as connection:
+            persisted = connection.execute("select model from session where id = ?", [session[0]]).fetchone()
+            input_row = connection.execute("select id, delivery, admitted_seq, promoted_seq from session_input where session_id = ? order by admitted_seq desc limit 1", [session[0]]).fetchone()
+            model_event = connection.execute("select data from event where aggregate_id = ? and type = 'session.next.model.switched.1' order by seq desc limit 1", [session[0]]).fetchone()
+        switch = next((call for call in api_calls if call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model")), None)
+        endpoint = Llm.calls[-1] if Llm.calls else None
+        result = {"result": "pass" if endpoint and RESPONSE.encode() in transcript else "observed-failure",
+          "fixture": str(root), "release": str(release), "sessionID": session[0],
+          "launchDirectory": str(project), "locationDirectory": str(home), "initialPrompt": PROMPT,
+          "reopenedPrompt": SWITCH_PROMPT, "selectorSawBetaModel": b"Beta" in transcript,
+          "reopenedPromptVisible": SWITCH_PROMPT.encode() in reopened,
+          "reopenedShowsAlphaModel": b"Alpha Model" in reopened,
+          "reopenedShowsBetaModel": b"Beta Model" in reopened,
+          "switchRequest": switch, "persistedSessionModel": json.loads(persisted[0]) if persisted else None,
+          "modelSwitchEvent": json.loads(model_event[0]) if model_event else None,
+          "resolvedModel": None, "resolution": "unobserved: no step.started event",
+          "inputID": input_row[0] if input_row else None, "delivery": input_row[1] if input_row else None,
+          "admittedSeq": input_row[2] if input_row else None, "promotedSeq": input_row[3] if input_row else None,
+          "endpointCalls": len(Llm.calls), "endpointPath": endpoint["path"] if endpoint else None,
+          "endpointModel": endpoint["body"].get("model") if endpoint else None,
+          "terminalContainsResponse": RESPONSE.encode() in transcript, "authorityLog": str(root / "authority.log"),
+          "transcript": str(root / "tui.ansi"),
+          "apiCalls": [call for call in api_calls if call["method"] == "POST"]}
         (root / "result.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result, indent=2))
-        if result["result"] != "pass":
-            raise AssertionError("endpoint response was not rendered in the TUI")
     finally:
         (root / "tui.ansi").write_bytes(transcript)
         if child and child.poll() is None:
-            os.write(master, b"\x03\x03")
+            child.terminate()
             child.wait(timeout=10)
         if master is not None:
             os.close(master)

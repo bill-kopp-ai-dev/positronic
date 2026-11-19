@@ -176,7 +176,7 @@ casos de erro da correção são verificados em E7.
 - [x] Em uma nova TUI, selecionar um modelo explícito e enviar um prompt
   curto em sessão nova. Correlacionar seleção, criação, admissão, promoção
   e resultado da resolução pelo ID da sessão e do input.
-- [ ] Na fixture de E1, trocar de provider numa sessão já aberta e repetir
+- [x] Na fixture de E1, trocar de provider numa sessão já aberta e repetir
   a coleta após reabrir a sessão. Correlacionar o modelo mostrado no
   seletor e no prompt, a solicitação de troca, o modelo persistido da
   sessão, o modelo resolvido e o destino HTTP. Usar o mesmo diretório e
@@ -222,6 +222,33 @@ caso sejam os providers dos testes relatados.
   de Kimi.
   A prova pela TUI após reabertura e a qualificação dos providers seguem
   pendentes.
+
+### E2 concluída — 2026-11-19
+
+- A fixture de E1 agora oferece `alpha/alpha-model` e `beta/beta-model` em
+  endpoints falsos distintos (`/alpha/v1` e `/beta/v1`) e registra o tráfego
+  da TUI por um proxy loopback. Na execução
+  `/tmp/positronic-native-tui-chat-q0w2wmqi/result.json`, a sessão
+  `ses_5003efb0020b4aa091980803b456e563` foi criada com Alpha, o seletor
+  mostrou Beta e enviou `POST /api/session/<id>/model` com
+  `beta/beta-model`. O evento durável `session.next.model.switched.1` e a
+  projeção da sessão confirmam o mesmo modelo persistido.
+- A TUI foi encerrada e reaberta com `--session` no mesmo projeto temporário.
+  Todos os POSTs usam a mesma Location, o HOME temporário; o diretório de
+  lançamento permanece o projeto temporário. O segundo prompt foi visível,
+  admitido e promovido nas sequências 5/6 como
+  `msg_a01685e1fd71466496d2d8de059f7d2d`. Após a reabertura, porém, o footer
+  ainda mostrou Alpha e não Beta: a seleção visível diverge da troca durável.
+- Não houve `step.started`, modelo resolvido observável, chamada ao endpoint
+  Beta, resposta exclusiva ou texto no terminal. Assim a coleta fixa a
+  fronteira da falha sem inferir uma resolução inexistente: a troca HTTP e a
+  persistência funcionam, mas a TUI reaberta restaura Alpha no prompt e a
+  execução não chega ao provider. A instalação e credenciais operacionais não
+  foram tocadas.
+- Checks: `python3 -m py_compile positronic/tests/native-tui-chat-fixture.py`
+  passou; a execução acima terminou com `observed-failure`, que é o resultado
+  registrado da fixture. E6 e E7 seguem responsáveis por corrigir e provar
+  resolução, destino HTTP e renderização positivos.
 
 ## 3. Diagnosticar resolução, transporte e resposta
 
