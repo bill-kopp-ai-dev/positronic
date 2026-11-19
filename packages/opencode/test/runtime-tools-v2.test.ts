@@ -174,10 +174,11 @@ it.live(
         call: { type: "tool-call", name: "runtime_capabilities", id: "call_discover", input: {} },
       })
       expect(result.result.type).toBe("text")
+      if (result.result.type !== "text") throw new Error("Expected runtime capabilities text result")
       expect(JSON.stringify(result)).toContain(
         RuntimeContracts.requestId(session.id, { messageID: "msg_before_crash", callID: "call_before_crash" }),
       )
-      expect(JSON.parse(result.result.type === "text" ? result.result.value : "{}").policy).toMatchObject({
+      expect(result.result.value).toMatchObject({
         authorityConfigured: false,
         tools: [],
       })
