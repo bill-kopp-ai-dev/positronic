@@ -291,6 +291,7 @@ def main():
             connection.request(self.command, self.path, body=body,
                                headers={key: value for key, value in self.headers.items()
                                         if key.lower() not in ["host", "connection"]})
+            connection.fixture_record = api_calls[-1]
             return connection
 
         def forward_events(self):
@@ -298,6 +299,7 @@ def main():
             # SSE lines incrementally so live events reach the renderer.
             connection = self.connect(60)
             response = connection.getresponse()
+            connection.fixture_record["status"] = response.status
             self.send_response(response.status)
             for key, value in response.getheaders():
                 if key.lower() not in ["transfer-encoding", "connection"]:
@@ -318,6 +320,7 @@ def main():
         def forward(self):
             connection = self.connect(30)
             response = connection.getresponse()
+            connection.fixture_record["status"] = response.status
             self.send_response(response.status)
             for key, value in response.getheaders():
                 if key.lower() not in ["transfer-encoding", "connection"]:
@@ -724,6 +727,9 @@ def main():
           "endpointCalls": [{"path": call["path"], "model": call["body"].get("model"), "scenario": call["scenario"]}
                             for call in Llm.calls],
           "modelSwitchCalls": model_switch_calls,
+          "sessionReadCalls": [{"method": call["method"], "path": call["path"], "status": call.get("status")}
+                               for call in api_calls
+                               if call["method"] == "GET" and call["path"].split("?", 1)[0].startswith("/api/session/")],
           "eventCount": len(events.all()),
           "authorityLog": str(root / "authority.log"),
           "transcript": str(root / "tui.ansi")}
