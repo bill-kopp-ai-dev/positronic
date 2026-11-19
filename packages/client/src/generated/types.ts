@@ -653,7 +653,55 @@ export type SessionsContextOutput = {
                       | { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string }
                     >
                     readonly structured: { readonly [x: string]: JsonValue }
-                    readonly error: { readonly type: "unknown"; readonly message: string }
+                    readonly error:
+                      | { readonly type: "unknown"; readonly message: string }
+                      | { readonly type: "transport"; readonly message: string; readonly kind?: string }
+                      | {
+                          readonly type: "authentication"
+                          readonly message: string
+                          readonly kind?: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "rate-limit"
+                          readonly message: string
+                          readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "quota-exceeded"
+                          readonly message: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "content-policy"
+                          readonly message: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "provider-internal"
+                          readonly message: string
+                          readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "invalid-request"
+                          readonly message: string
+                          readonly classification?: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "unknown-provider"
+                          readonly message: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
                     readonly outputPaths?: ReadonlyArray<string>
                     readonly result?: JsonValue
                   }
@@ -674,7 +722,55 @@ export type SessionsContextOutput = {
           readonly reasoning: number
           readonly cache: { readonly read: number; readonly write: number }
         }
-        readonly error?: { readonly type: "unknown"; readonly message: string }
+        readonly error?:
+          | { readonly type: "unknown"; readonly message: string }
+          | { readonly type: "transport"; readonly message: string; readonly kind?: string }
+          | {
+              readonly type: "authentication"
+              readonly message: string
+              readonly kind?: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "rate-limit"
+              readonly message: string
+              readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "quota-exceeded"
+              readonly message: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "content-policy"
+              readonly message: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "provider-internal"
+              readonly message: string
+              readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "invalid-request"
+              readonly message: string
+              readonly classification?: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "unknown-provider"
+              readonly message: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
       }
     | {
         readonly type: "compaction"
@@ -936,7 +1032,55 @@ export type SessionsHistoryOutput = {
           readonly timestamp: number
           readonly sessionID: string
           readonly assistantMessageID: string
-          readonly error: { readonly type: "unknown"; readonly message: string }
+          readonly error:
+            | { readonly type: "unknown"; readonly message: string }
+            | { readonly type: "transport"; readonly message: string; readonly kind?: string }
+            | {
+                readonly type: "authentication"
+                readonly message: string
+                readonly kind?: string
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "rate-limit"
+                readonly message: string
+                readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "quota-exceeded"
+                readonly message: string
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "content-policy"
+                readonly message: string
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "provider-internal"
+                readonly message: string
+                readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "invalid-request"
+                readonly message: string
+                readonly classification?: string
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "unknown-provider"
+                readonly message: string
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
         }
       }
     | {
@@ -1066,7 +1210,55 @@ export type SessionsHistoryOutput = {
           readonly sessionID: string
           readonly assistantMessageID: string
           readonly callID: string
-          readonly error: { readonly type: "unknown"; readonly message: string }
+          readonly error:
+            | { readonly type: "unknown"; readonly message: string }
+            | { readonly type: "transport"; readonly message: string; readonly kind?: string }
+            | {
+                readonly type: "authentication"
+                readonly message: string
+                readonly kind?: string
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "rate-limit"
+                readonly message: string
+                readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "quota-exceeded"
+                readonly message: string
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "content-policy"
+                readonly message: string
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "provider-internal"
+                readonly message: string
+                readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "invalid-request"
+                readonly message: string
+                readonly classification?: string
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
+            | {
+                readonly type: "unknown-provider"
+                readonly message: string
+                readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                readonly requestId?: string
+              }
           readonly content?: ReadonlyArray<
             | { readonly type: "text"; readonly text: string }
             | { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string }
@@ -1447,7 +1639,55 @@ export type SessionsEventsOutput =
         readonly timestamp: number
         readonly sessionID: string
         readonly assistantMessageID: string
-        readonly error: { readonly type: "unknown"; readonly message: string }
+        readonly error:
+          | { readonly type: "unknown"; readonly message: string }
+          | { readonly type: "transport"; readonly message: string; readonly kind?: string }
+          | {
+              readonly type: "authentication"
+              readonly message: string
+              readonly kind?: string
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "rate-limit"
+              readonly message: string
+              readonly retryAfterMs?: number
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "quota-exceeded"
+              readonly message: string
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "content-policy"
+              readonly message: string
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "provider-internal"
+              readonly message: string
+              readonly retryAfterMs?: number
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "invalid-request"
+              readonly message: string
+              readonly classification?: string
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "unknown-provider"
+              readonly message: string
+              readonly status?: number
+              readonly requestId?: string
+            }
       }
     }
   | {
@@ -1577,7 +1817,55 @@ export type SessionsEventsOutput =
         readonly sessionID: string
         readonly assistantMessageID: string
         readonly callID: string
-        readonly error: { readonly type: "unknown"; readonly message: string }
+        readonly error:
+          | { readonly type: "unknown"; readonly message: string }
+          | { readonly type: "transport"; readonly message: string; readonly kind?: string }
+          | {
+              readonly type: "authentication"
+              readonly message: string
+              readonly kind?: string
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "rate-limit"
+              readonly message: string
+              readonly retryAfterMs?: number
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "quota-exceeded"
+              readonly message: string
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "content-policy"
+              readonly message: string
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "provider-internal"
+              readonly message: string
+              readonly retryAfterMs?: number
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "invalid-request"
+              readonly message: string
+              readonly classification?: string
+              readonly status?: number
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "unknown-provider"
+              readonly message: string
+              readonly status?: number
+              readonly requestId?: string
+            }
         readonly content?: ReadonlyArray<
           | { readonly type: "text"; readonly text: string }
           | { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string }
@@ -1838,7 +2126,55 @@ export type SessionsMessageOutput = {
                       | { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string }
                     >
                     readonly structured: { readonly [x: string]: JsonValue }
-                    readonly error: { readonly type: "unknown"; readonly message: string }
+                    readonly error:
+                      | { readonly type: "unknown"; readonly message: string }
+                      | { readonly type: "transport"; readonly message: string; readonly kind?: string }
+                      | {
+                          readonly type: "authentication"
+                          readonly message: string
+                          readonly kind?: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "rate-limit"
+                          readonly message: string
+                          readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "quota-exceeded"
+                          readonly message: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "content-policy"
+                          readonly message: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "provider-internal"
+                          readonly message: string
+                          readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "invalid-request"
+                          readonly message: string
+                          readonly classification?: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "unknown-provider"
+                          readonly message: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
                     readonly outputPaths?: ReadonlyArray<string>
                     readonly result?: JsonValue
                   }
@@ -1859,7 +2195,55 @@ export type SessionsMessageOutput = {
           readonly reasoning: number
           readonly cache: { readonly read: number; readonly write: number }
         }
-        readonly error?: { readonly type: "unknown"; readonly message: string }
+        readonly error?:
+          | { readonly type: "unknown"; readonly message: string }
+          | { readonly type: "transport"; readonly message: string; readonly kind?: string }
+          | {
+              readonly type: "authentication"
+              readonly message: string
+              readonly kind?: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "rate-limit"
+              readonly message: string
+              readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "quota-exceeded"
+              readonly message: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "content-policy"
+              readonly message: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "provider-internal"
+              readonly message: string
+              readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "invalid-request"
+              readonly message: string
+              readonly classification?: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "unknown-provider"
+              readonly message: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
       }
     | {
         readonly type: "compaction"
@@ -2011,7 +2395,55 @@ export type MessagesListOutput = {
                       | { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string }
                     >
                     readonly structured: { readonly [x: string]: JsonValue }
-                    readonly error: { readonly type: "unknown"; readonly message: string }
+                    readonly error:
+                      | { readonly type: "unknown"; readonly message: string }
+                      | { readonly type: "transport"; readonly message: string; readonly kind?: string }
+                      | {
+                          readonly type: "authentication"
+                          readonly message: string
+                          readonly kind?: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "rate-limit"
+                          readonly message: string
+                          readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "quota-exceeded"
+                          readonly message: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "content-policy"
+                          readonly message: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "provider-internal"
+                          readonly message: string
+                          readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "invalid-request"
+                          readonly message: string
+                          readonly classification?: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
+                      | {
+                          readonly type: "unknown-provider"
+                          readonly message: string
+                          readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+                          readonly requestId?: string
+                        }
                     readonly outputPaths?: ReadonlyArray<string>
                     readonly result?: JsonValue
                   }
@@ -2032,7 +2464,55 @@ export type MessagesListOutput = {
           readonly reasoning: number
           readonly cache: { readonly read: number; readonly write: number }
         }
-        readonly error?: { readonly type: "unknown"; readonly message: string }
+        readonly error?:
+          | { readonly type: "unknown"; readonly message: string }
+          | { readonly type: "transport"; readonly message: string; readonly kind?: string }
+          | {
+              readonly type: "authentication"
+              readonly message: string
+              readonly kind?: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "rate-limit"
+              readonly message: string
+              readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "quota-exceeded"
+              readonly message: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "content-policy"
+              readonly message: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "provider-internal"
+              readonly message: string
+              readonly retryAfterMs?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "invalid-request"
+              readonly message: string
+              readonly classification?: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
+          | {
+              readonly type: "unknown-provider"
+              readonly message: string
+              readonly status?: number | "Infinity" | "-Infinity" | "NaN"
+              readonly requestId?: string
+            }
       }
     | {
         readonly type: "compaction"

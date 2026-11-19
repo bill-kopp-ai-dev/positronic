@@ -997,7 +997,7 @@ export type GlobalEvent = {
           timestamp: number
           sessionID: string
           assistantMessageID: string
-          error: SessionErrorUnknown
+          error: SessionFailure
         }
       }
     | {
@@ -1159,7 +1159,7 @@ export type GlobalEvent = {
           sessionID: string
           assistantMessageID: string
           callID: string
-          error: SessionErrorUnknown
+          error: SessionFailure
           content?: Array<LlmToolContent>
           structured?: {
             [key: string]: unknown
@@ -4258,6 +4258,76 @@ export type SessionErrorUnknown = {
   message: string
 }
 
+export type SessionErrorTransport = {
+  type: "transport"
+  message: string
+  kind?: string
+}
+
+export type SessionErrorAuthentication = {
+  type: "authentication"
+  message: string
+  kind?: string
+  status?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  requestId?: string
+}
+
+export type SessionErrorRateLimit = {
+  type: "rate-limit"
+  message: string
+  retryAfterMs?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  status?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  requestId?: string
+}
+
+export type SessionErrorQuotaExceeded = {
+  type: "quota-exceeded"
+  message: string
+  status?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  requestId?: string
+}
+
+export type SessionErrorContentPolicy = {
+  type: "content-policy"
+  message: string
+  status?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  requestId?: string
+}
+
+export type SessionErrorProviderInternal = {
+  type: "provider-internal"
+  message: string
+  retryAfterMs?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  status?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  requestId?: string
+}
+
+export type SessionErrorInvalidRequest = {
+  type: "invalid-request"
+  message: string
+  classification?: string
+  status?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  requestId?: string
+}
+
+export type SessionErrorUnknownProvider = {
+  type: "unknown-provider"
+  message: string
+  status?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  requestId?: string
+}
+
+export type SessionFailure =
+  | SessionErrorUnknown
+  | SessionErrorTransport
+  | SessionErrorAuthentication
+  | SessionErrorRateLimit
+  | SessionErrorQuotaExceeded
+  | SessionErrorContentPolicy
+  | SessionErrorProviderInternal
+  | SessionErrorInvalidRequest
+  | SessionErrorUnknownProvider
+
 export type LlmProviderMetadata = {
   [key: string]: {
     [key: string]: unknown
@@ -4765,7 +4835,7 @@ export type SyncEventSessionNextStepFailed = {
       timestamp: number
       sessionID: string
       assistantMessageID: string
-      error: SessionErrorUnknown
+      error: SessionFailure
     }
   }
 }
@@ -4964,7 +5034,7 @@ export type SyncEventSessionNextToolFailed = {
       sessionID: string
       assistantMessageID: string
       callID: string
-      error: SessionErrorUnknown
+      error: SessionFailure
       content?: Array<LlmToolContent>
       structured?: {
         [key: string]: unknown
@@ -5336,7 +5406,7 @@ export type SessionMessageToolStateError = {
   structured: {
     [key: string]: unknown
   }
-  error: SessionErrorUnknown
+  error: SessionFailure
   outputPaths?: Array<string>
   result?: unknown
 }
@@ -5392,7 +5462,7 @@ export type SessionMessageAssistant = {
       write: number
     }
   }
-  error?: SessionErrorUnknown
+  error?: SessionFailure
 }
 
 export type SessionMessageCompaction = {
@@ -5739,7 +5809,7 @@ export type SessionNextStepFailed = {
     timestamp: number
     sessionID: string
     assistantMessageID: string
-    error: SessionErrorUnknown
+    error: SessionFailure
   }
 }
 
@@ -5925,7 +5995,7 @@ export type SessionNextToolFailed = {
     sessionID: string
     assistantMessageID: string
     callID: string
-    error: SessionErrorUnknown
+    error: SessionFailure
     content?: Array<LlmToolContent>
     structured?: {
       [key: string]: unknown
@@ -6098,6 +6168,59 @@ export type SessionNextRevertCommitted = {
     sessionID: string
     messageID: string
   }
+}
+
+export type SessionErrorAuthentication1 = {
+  type: "authentication"
+  message: string
+  kind?: string
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorRateLimit1 = {
+  type: "rate-limit"
+  message: string
+  retryAfterMs?: number | "NaN" | "Infinity" | "-Infinity"
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorQuotaExceeded1 = {
+  type: "quota-exceeded"
+  message: string
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorContentPolicy1 = {
+  type: "content-policy"
+  message: string
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorProviderInternal1 = {
+  type: "provider-internal"
+  message: string
+  retryAfterMs?: number | "NaN" | "Infinity" | "-Infinity"
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorInvalidRequest1 = {
+  type: "invalid-request"
+  message: string
+  classification?: string
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorUnknownProvider1 = {
+  type: "unknown-provider"
+  message: string
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
 }
 
 export type ModelApi =
@@ -7755,6 +7878,59 @@ export type EventSessionNextStepEnded = {
   }
 }
 
+export type SessionErrorAuthentication2 = {
+  type: "authentication"
+  message: string
+  kind?: string
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorRateLimit2 = {
+  type: "rate-limit"
+  message: string
+  retryAfterMs?: number | "NaN" | "Infinity" | "-Infinity"
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorQuotaExceeded2 = {
+  type: "quota-exceeded"
+  message: string
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorContentPolicy2 = {
+  type: "content-policy"
+  message: string
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorProviderInternal2 = {
+  type: "provider-internal"
+  message: string
+  retryAfterMs?: number | "NaN" | "Infinity" | "-Infinity"
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorInvalidRequest2 = {
+  type: "invalid-request"
+  message: string
+  classification?: string
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
+export type SessionErrorUnknownProvider2 = {
+  type: "unknown-provider"
+  message: string
+  status?: number | "NaN" | "Infinity" | "-Infinity"
+  requestId?: string
+}
+
 export type EventSessionNextStepFailed = {
   id: string
   type: "session.next.step.failed"
@@ -7762,7 +7938,7 @@ export type EventSessionNextStepFailed = {
     timestamp: number
     sessionID: string
     assistantMessageID: string
-    error: SessionErrorUnknown
+    error: SessionFailure
   }
 }
 
@@ -7937,7 +8113,7 @@ export type EventSessionNextToolFailed = {
     sessionID: string
     assistantMessageID: string
     callID: string
-    error: SessionErrorUnknown
+    error: SessionFailure
     content?: Array<LlmToolContent>
     structured?: {
       [key: string]: unknown

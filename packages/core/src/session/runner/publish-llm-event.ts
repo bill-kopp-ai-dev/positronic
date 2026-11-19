@@ -1,4 +1,11 @@
-import { ToolOutput, type LLMEvent, type ProviderMetadata, type ToolResultValue, type Usage } from "@opencode-ai/llm"
+import {
+  ToolOutput,
+  type LLMError,
+  type LLMEvent,
+  type ProviderMetadata,
+  type ToolResultValue,
+  type Usage,
+} from "@opencode-ai/llm"
 import { DateTime, Effect } from "effect"
 import { EventV2 } from "../../event"
 import { ModelV2 } from "../../model"
@@ -36,6 +43,81 @@ const message = (value: unknown) => {
     return JSON.stringify(value) ?? String(value)
   } catch {
     return String(value)
+  }
+}
+
+// Map a typed LLM failure to the durable session failure. Only sanitized
+// fields cross this boundary: category, message, safe subtype, HTTP status,
+// retry delay, and the correlation id the provider answered with. The
+// executor already redacts credentials, headers, query strings, and bodies;
+// those never reach the durable event or the TUI.
+export const toFailure = (error: LLMError): SessionMessage.Failure => {
+  const reason = error.reason
+  const http = "http" in reason ? reason.http : undefined
+  const status = http?.response?.status
+  const requestId = http?.requestId
+  switch (reason._tag) {
+    case "Transport":
+      return {
+        type: "transport",
+        message: reason.message,
+        ...(reason.kind === undefined ? {} : { kind: reason.kind }),
+      }
+    case "Authentication":
+      return {
+        type: "authentication",
+        message: reason.message,
+        ...(reason.kind === undefined ? {} : { kind: reason.kind }),
+        ...(status === undefined ? {} : { status }),
+        ...(requestId === undefined ? {} : { requestId }),
+      }
+    case "RateLimit":
+      return {
+        type: "rate-limit",
+        message: reason.message,
+        ...(reason.retryAfterMs === undefined ? {} : { retryAfterMs: reason.retryAfterMs }),
+        ...(status === undefined ? {} : { status }),
+        ...(requestId === undefined ? {} : { requestId }),
+      }
+    case "QuotaExceeded":
+      return {
+        type: "quota-exceeded",
+        message: reason.message,
+        ...(status === undefined ? {} : { status }),
+        ...(requestId === undefined ? {} : { requestId }),
+      }
+    case "ContentPolicy":
+      return {
+        type: "content-policy",
+        message: reason.message,
+        ...(status === undefined ? {} : { status }),
+        ...(requestId === undefined ? {} : { requestId }),
+      }
+    case "ProviderInternal":
+      return {
+        type: "provider-internal",
+        message: reason.message,
+        ...(reason.retryAfterMs === undefined ? {} : { retryAfterMs: reason.retryAfterMs }),
+        ...(status === undefined ? {} : { status }),
+        ...(requestId === undefined ? {} : { requestId }),
+      }
+    case "InvalidRequest":
+      return {
+        type: "invalid-request",
+        message: reason.message,
+        ...(reason.classification === undefined ? {} : { classification: reason.classification }),
+        ...(status === undefined ? {} : { status }),
+        ...(requestId === undefined ? {} : { requestId }),
+      }
+    case "UnknownProvider":
+      return {
+        type: "unknown-provider",
+        message: reason.message,
+        ...(status === undefined ? {} : { status }),
+        ...(requestId === undefined ? {} : { requestId }),
+      }
+    default:
+      return { type: "unknown", message: reason.message }
   }
 }
 
@@ -204,7 +286,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
     yield* flushFragments()
   })
 
-  const failAssistant = Effect.fnUntraced(function* (message: string) {
+  const failAssistant = Effect.fnUntraced(function* (failure: SessionMessage.Failure) {
     if (assistantFailed) return
     yield* flush()
     const assistantMessageID = yield* startAssistant()
@@ -214,7 +296,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
       sessionID: input.sessionID,
       timestamp: yield* timestamp,
       assistantMessageID,
-      error: { type: "unknown", message },
+      error: failure,
     })
   })
 
@@ -412,7 +494,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
         return
       case "provider-error":
         providerFailed = true
-        yield* failAssistant(event.message)
+        yield* failAssistant({ type: "unknown", message: event.message })
         return
     }
   })

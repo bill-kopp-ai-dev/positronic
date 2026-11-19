@@ -21,6 +21,92 @@ export const UnknownError = Schema.Struct({
   message: Schema.String,
 }).annotate({ identifier: "Session.Error.Unknown" })
 
+const httpFields = {
+  status: Schema.Number.pipe(optional),
+  requestId: Schema.String.pipe(optional),
+}
+
+export interface TransportFailure extends Schema.Schema.Type<typeof TransportFailure> {}
+export const TransportFailure = Schema.Struct({
+  type: Schema.Literal("transport"),
+  message: Schema.String,
+  // Safe subtype reported by the runtime, e.g. a transport reason tag or timeout.
+  kind: Schema.String.pipe(optional),
+}).annotate({ identifier: "Session.Error.Transport" })
+
+export interface AuthenticationFailure extends Schema.Schema.Type<typeof AuthenticationFailure> {}
+export const AuthenticationFailure = Schema.Struct({
+  type: Schema.Literal("authentication"),
+  message: Schema.String,
+  kind: Schema.String.pipe(optional),
+  ...httpFields,
+}).annotate({ identifier: "Session.Error.Authentication" })
+
+export interface RateLimitFailure extends Schema.Schema.Type<typeof RateLimitFailure> {}
+export const RateLimitFailure = Schema.Struct({
+  type: Schema.Literal("rate-limit"),
+  message: Schema.String,
+  retryAfterMs: Schema.Number.pipe(optional),
+  ...httpFields,
+}).annotate({ identifier: "Session.Error.RateLimit" })
+
+export interface QuotaExceededFailure extends Schema.Schema.Type<typeof QuotaExceededFailure> {}
+export const QuotaExceededFailure = Schema.Struct({
+  type: Schema.Literal("quota-exceeded"),
+  message: Schema.String,
+  ...httpFields,
+}).annotate({ identifier: "Session.Error.QuotaExceeded" })
+
+export interface ContentPolicyFailure extends Schema.Schema.Type<typeof ContentPolicyFailure> {}
+export const ContentPolicyFailure = Schema.Struct({
+  type: Schema.Literal("content-policy"),
+  message: Schema.String,
+  ...httpFields,
+}).annotate({ identifier: "Session.Error.ContentPolicy" })
+
+export interface ProviderInternalFailure extends Schema.Schema.Type<typeof ProviderInternalFailure> {}
+export const ProviderInternalFailure = Schema.Struct({
+  type: Schema.Literal("provider-internal"),
+  message: Schema.String,
+  retryAfterMs: Schema.Number.pipe(optional),
+  ...httpFields,
+}).annotate({ identifier: "Session.Error.ProviderInternal" })
+
+export interface InvalidRequestFailure extends Schema.Schema.Type<typeof InvalidRequestFailure> {}
+export const InvalidRequestFailure = Schema.Struct({
+  type: Schema.Literal("invalid-request"),
+  message: Schema.String,
+  classification: Schema.String.pipe(optional),
+  ...httpFields,
+}).annotate({ identifier: "Session.Error.InvalidRequest" })
+
+export interface UnknownProviderFailure extends Schema.Schema.Type<typeof UnknownProviderFailure> {}
+export const UnknownProviderFailure = Schema.Struct({
+  type: Schema.Literal("unknown-provider"),
+  message: Schema.String,
+  ...httpFields,
+}).annotate({ identifier: "Session.Error.UnknownProvider" })
+
+/**
+ * Classified provider-turn failure. Only sanitized fields are carried: no
+ * credentials, headers, query strings, or raw bodies. Provider-specific error
+ * codes stay inside the bounded redacted diagnostics owned by the LLM package.
+ */
+export const Failure = Schema.Union([
+  UnknownError,
+  TransportFailure,
+  AuthenticationFailure,
+  RateLimitFailure,
+  QuotaExceededFailure,
+  ContentPolicyFailure,
+  ProviderInternalFailure,
+  InvalidRequestFailure,
+  UnknownProviderFailure,
+])
+  .pipe(Schema.toTaggedUnion("type"))
+  .annotate({ identifier: "Session.Failure" })
+export type Failure = Schema.Schema.Type<typeof Failure>
+
 const Base = {
   id: ID,
   metadata: Schema.Record(Schema.String, Schema.Unknown).pipe(optional),
@@ -109,7 +195,7 @@ export const ToolStateError = Schema.Struct({
   input: Schema.Record(Schema.String, Schema.Unknown),
   content: ToolContent.pipe(Schema.Array),
   structured: Schema.Record(Schema.String, Schema.Unknown),
-  error: UnknownError,
+  error: Failure,
   outputPaths: Schema.Array(Schema.String).pipe(optional),
   result: Schema.Unknown.pipe(optional),
 }).annotate({ identifier: "Session.Message.ToolState.Error" })
@@ -182,7 +268,7 @@ export const Assistant = Schema.Struct({
     reasoning: Schema.Finite,
     cache: Schema.Struct({ read: Schema.Finite, write: Schema.Finite }),
   }).pipe(optional),
-  error: UnknownError.pipe(optional),
+  error: Failure.pipe(optional),
   time: Schema.Struct({
     created: DateTimeUtcFromMillis,
     completed: DateTimeUtcFromMillis.pipe(optional),

@@ -50,6 +50,8 @@ const stepSettlementOptions = {
 
 export const UnknownError = SessionMessage.UnknownError
 export type UnknownError = SessionMessage.UnknownError
+export const Failure = SessionMessage.Failure
+export type Failure = SessionMessage.Failure
 
 export const AgentSwitched = Event.define({
   type: "session.next.agent.switched",
@@ -235,7 +237,7 @@ export namespace Step {
     schema: {
       ...Base,
       assistantMessageID: SessionMessage.ID,
-      error: UnknownError,
+      error: Failure,
     },
   })
   export type Failed = typeof Failed.Type
@@ -408,7 +410,7 @@ export namespace Tool {
     ...options,
     schema: {
       ...ToolBase,
-      error: UnknownError,
+      error: Failure,
       content: Schema.Array(ToolContent).pipe(optional),
       structured: Schema.Record(Schema.String, Schema.Unknown).pipe(optional),
       outputPaths: Schema.Array(Schema.String).pipe(optional),

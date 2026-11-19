@@ -4,6 +4,7 @@ import type {
   Provider,
   Session,
   Part,
+  AssistantMessage,
   Config,
   Todo,
   Command,
@@ -19,6 +20,7 @@ import type {
   VcsInfo,
   SnapshotFileDiff,
   ConsoleState,
+  SessionFailure,
 } from "@opencode-ai/sdk/v2"
 import { createStore, produce, reconcile } from "solid-js/store"
 import { useProject } from "./project"
@@ -61,6 +63,7 @@ function adaptV2Message(sessionID: string, input: unknown): { info: Message; par
   if (value.type !== "user" && value.type !== "assistant") return undefined
   const time = value.time
   if (!time || typeof time !== "object") return undefined
+  const failure = value.error ? toLegacyError(value.error as SessionFailure) : undefined
   const info = value.type === "user"
     ? {
         id: value.id,
@@ -84,6 +87,7 @@ function adaptV2Message(sessionID: string, input: unknown): { info: Message; par
         path: { cwd: "", root: "" },
         cost: value.cost ?? 0,
         tokens: value.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        ...(failure ? { error: failure } : {}),
       }
   const parts: Part[] = []
   if (typeof value.id !== "string") return undefined
@@ -105,6 +109,22 @@ function adaptV2Message(sessionID: string, input: unknown): { info: Message; par
 const messageKey = (message: Message) => message.time.created + message.id
 
 const emptyTokens = () => ({ input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } })
+
+// The default renderer understands the legacy assistant error union. Map the
+// sanitized V2 failure onto it so classified provider errors stay visible.
+function toLegacyError(error: SessionFailure): AssistantMessage["error"] {
+  if (error.type === "unknown") return { name: "UnknownError", data: { message: error.message } }
+  const status = "status" in error ? error.status : undefined
+  const statusCode = typeof status === "number" ? status : undefined
+  return {
+    name: "APIError",
+    data: {
+      message: error.message,
+      ...(statusCode === undefined ? {} : { statusCode }),
+      isRetryable: false,
+    },
+  }
+}
 
 export const {
   context: SyncContext,
@@ -538,7 +558,7 @@ export const {
             produce((draft: Message) => {
               if (draft.role !== "assistant") return
               draft.time.completed = props.timestamp
-              draft.error = { name: "UnknownError", data: { message: props.error.message } }
+              draft.error = toLegacyError(props.error)
             }),
           )
           break
