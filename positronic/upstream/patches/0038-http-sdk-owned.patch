@@ -8432,3 +8432,17 @@ index 0000000000000000000000000000000000000000..7ab1f56f44bd122f836588c81e8e93be
 +    })
 +  })
 +})
+diff --git c/packages/server/src/handlers/catalog.ts i/packages/server/src/handlers/catalog.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3997042feed9cc1dc4a955633874d50d8a01c0a3
+--- /dev/null
++++ i/packages/server/src/handlers/catalog.ts
+@@ -0,0 +1,8 @@
++import { ModelV2 } from "@opencode-ai/core/model"
++import { ProviderV2 } from "@opencode-ai/core/provider"
++
++export function publicCatalogItem<T extends ProviderV2.Info | ModelV2.Info>(item: T): T {
++  const settings = item.api.settings && Object.fromEntries(Object.entries(item.api.settings).filter(([key]) => key !== "apiKey"))
++  const body = Object.fromEntries(Object.entries(item.request.body).filter(([key]) => key !== "apiKey"))
++  return { ...item, api: { ...item.api, settings }, request: { ...item.request, body } }
++}

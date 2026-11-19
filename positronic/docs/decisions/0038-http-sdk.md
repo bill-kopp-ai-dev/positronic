@@ -4,6 +4,10 @@
 > verificação opcional `exact` e responde conflito para criação divergente.
 > O estado de integração e as verificações constam no Plano 1.
 >
+> **Adendo E6 (2026-11-19):** as respostas V2 de modelos e providers omitem
+> `apiKey` de `api.settings` e `request.body`. A resolução interna mantém a
+> chave configurada para autenticar chamadas ao provider.
+>
 > **Adendo E3 (2026-11-19):** `GET /experimental/positronic/projects/:keyOrName`
 > responde `404` para cápsula inexistente, em vez de erro interno. O erro é
 > declarado no contrato do endpoint e a apresentação do Navigator distingue

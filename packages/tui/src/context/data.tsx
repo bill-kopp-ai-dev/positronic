@@ -73,6 +73,7 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
 
     const sdk = useSDK()
     const events = useEvent()
+    const modelRequests = new Map<string, number>()
     const [defaultLocation, setDefaultLocation] = createSignal<LocationRef>({
       directory: sdk.directory ?? process.cwd(),
     })
@@ -510,8 +511,13 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
             return store.location[locationKey(location ?? defaultLocation())]?.model
           },
           async refresh(ref?: LocationRef) {
+            const requested = locationKey(ref ?? defaultLocation())
+            const sequence = (modelRequests.get(requested) ?? 0) + 1
+            modelRequests.set(requested, sequence)
             const result = await sdk.client.v2.model.list({ location: locationQuery(ref) }, { throwOnError: true })
+            if (modelRequests.get(requested) !== sequence) return
             const key = locationKey(result.data.location)
+            if (!store.location[key]) setStore("location", key, {})
             setStore("location", key, "model", result.data.data)
           },
         },
@@ -522,6 +528,7 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           async refresh(ref?: LocationRef) {
             const result = await sdk.client.v2.provider.list({ location: locationQuery(ref) }, { throwOnError: true })
             const key = locationKey(result.data.location)
+            if (!store.location[key]) setStore("location", key, {})
             setStore("location", key, "provider", result.data.data)
           },
         },

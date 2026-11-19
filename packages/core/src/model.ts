@@ -30,6 +30,12 @@ export type MutableInfo = Omit<Types.DeepMutable<Info>, "api"> & {
   api: ProviderV2.MutableApi<Api>
 }
 
+export function supportedChatApi(api: { type: string; package?: string; url?: string }) {
+  return api.type === "aisdk" &&
+    (api.package === "@ai-sdk/openai" || api.package === "@ai-sdk/anthropic" ||
+      (api.package === "@ai-sdk/openai-compatible" && api.url !== undefined))
+}
+
 export function parse(input: string): { providerID: ProviderV2.ID; modelID: ID } {
   const [providerID, ...modelID] = input.split("/")
   return {

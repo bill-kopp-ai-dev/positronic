@@ -1,24 +1,21 @@
 import { createMemo, createSignal } from "solid-js"
 import { useLocal } from "../context/local"
-import { map, pipe, flatMap, entries, filter, sortBy, take } from "remeda"
+import { map, pipe, sortBy, take } from "remeda"
 import { DialogSelect } from "../ui/dialog-select"
 import { useDialog } from "../ui/dialog"
 import { createDialogProviderOptions, DialogProvider } from "./dialog-provider"
 import { DialogVariant } from "./dialog-variant"
 import * as fuzzysort from "fuzzysort"
 import { useConnected } from "./use-connected"
-import { useSync } from "../context/sync"
 import { useRoute } from "../context/route"
-import { useSDK } from "../context/sdk"
-import { useToast } from "../ui/toast"
+import { useData } from "../context/data"
 
 export function DialogModel(props: { providerID?: string }) {
   const local = useLocal()
-  const sync = useSync()
   const dialog = useDialog()
   const route = useRoute()
-  const sdk = useSDK()
-  const toast = useToast()
+  const data = useData()
+  const providerList = () => data.location.provider.list(local.model.location()) ?? []
   const [query, setQuery] = createSignal("")
 
   const connected = useConnected()
@@ -35,21 +32,19 @@ export function DialogModel(props: { providerID?: string }) {
     function toOptions(items: typeof favorites, category: string) {
       if (!showSections) return []
       return items.flatMap((item) => {
-        const provider = sync.data.provider.find((provider) => provider.id === item.providerID)
-        if (!provider) return []
-        const model = provider.models[item.modelID]
+        const provider = providerList().find((provider) => provider.id === item.providerID)
+        const model = local.model.list().find((model) => model.providerID === item.providerID && model.id === item.modelID)
         if (!model) return []
         return [
           {
             key: item,
-            value: { providerID: provider.id, modelID: model.id },
+            value: { providerID: item.providerID, modelID: model.id },
             title: model.name ?? item.modelID,
-            description: provider.name,
+            description: provider?.name ?? item.providerID,
             category,
-            disabled: provider.id === "opencode" && model.id.includes("-nano"),
-            footer: model.cost?.input === 0 && provider.id === "opencode" ? "Free" : undefined,
+            footer: model.cost[0]?.input === 0 && item.providerID === "opencode" ? "Free" : undefined,
             onSelect: () => {
-              onSelect(provider.id, model.id)
+              onSelect(item.providerID, model.id)
             },
           },
         ]
@@ -64,51 +59,24 @@ export function DialogModel(props: { providerID?: string }) {
       "Recent",
     )
 
-    const providerOptions = pipe(
-      sync.data.provider,
-      sortBy(
-        (provider) => provider.id !== "opencode",
-        (provider) => provider.name,
-      ),
-      flatMap((provider) =>
-        pipe(
-          provider.models,
-          entries(),
-          filter(([_, info]) => info.status !== "deprecated"),
-          filter(([_, info]) => (props.providerID ? info.providerID === props.providerID : true)),
-          map(([model, info]) => ({
-            value: { providerID: provider.id, modelID: model },
-            title: info.name ?? model,
-            releaseDate: info.release_date,
-            description: favorites.some((item) => item.providerID === provider.id && item.modelID === model)
+    const providerOptions = sortModelOptions(
+      local.model.list()
+        .filter((model) => !props.providerID || model.providerID === props.providerID)
+        .filter((model) => !showSections || ![...favorites, ...recents].some((item) => item.providerID === model.providerID && item.modelID === model.id))
+        .map((model) => ({
+            value: { providerID: model.providerID, modelID: model.id },
+            title: model.name,
+            releaseDate: model.time.released,
+            description: favorites.some((item) => item.providerID === model.providerID && item.modelID === model.id)
               ? "(Favorite)"
               : undefined,
-            category: connected() ? provider.name : undefined,
-            disabled: provider.id === "opencode" && model.includes("-nano"),
-            footer: info.cost?.input === 0 && provider.id === "opencode" ? "Free" : undefined,
+            category: connected() ? (providerList().find((item) => item.id === model.providerID)?.name ?? model.providerID) : undefined,
+            footer: model.cost[0]?.input === 0 && model.providerID === "opencode" ? "Free" : undefined,
             onSelect() {
-              onSelect(provider.id, model)
+              onSelect(model.providerID, model.id)
             },
           })),
-          filter((option) => {
-            if (!showSections) return true
-            if (
-              favorites.some(
-                (item) => item.providerID === option.value.providerID && item.modelID === option.value.modelID,
-              )
-            )
-              return false
-            if (
-              recents.some(
-                (item) => item.providerID === option.value.providerID && item.modelID === option.value.modelID,
-              )
-            )
-              return false
-            return true
-          }),
-          (options) => sortModelOptions(options, props.providerID !== undefined),
-        ),
-      ),
+      props.providerID !== undefined,
     )
 
     const popularProviders = !connected()
@@ -136,7 +104,7 @@ export function DialogModel(props: { providerID?: string }) {
   })
 
   const provider = createMemo(() =>
-    props.providerID ? sync.data.provider.find((item) => item.id === props.providerID) : null,
+    props.providerID ? providerList().find((item) => item.id === props.providerID) : null,
   )
 
   const title = createMemo(() => {
@@ -147,24 +115,7 @@ export function DialogModel(props: { providerID?: string }) {
 
   async function onSelect(providerID: string, modelID: string) {
     const sessionID = route.data.type === "session" ? route.data.sessionID : undefined
-    if (sessionID) {
-      try {
-        const response = await sdk.request(`/api/session/${encodeURIComponent(sessionID)}/model`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ model: { providerID, id: modelID } }),
-        })
-        if (!response.ok) throw new Error(`model switch failed (${response.status})`)
-      } catch (error) {
-        toast.show({
-          title: "Failed to switch model",
-          message: `The session still uses its previous model: ${error instanceof Error ? error.message : String(error)}`,
-          variant: "error",
-        })
-        return
-      }
-    }
-    local.model.set({ providerID, modelID }, { recent: true })
+    if (!(await local.model.select({ providerID, modelID }, { recent: true }))) return
     const list = local.model.variant.list()
     const cur = local.model.variant.selected()
     if (cur === "default" || (cur && list.includes(cur))) {

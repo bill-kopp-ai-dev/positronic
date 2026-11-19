@@ -60,6 +60,7 @@ import { usePromptMove } from "./move"
 import { readLocalAttachment } from "./local-attachment"
 import { useLocation } from "../../context/location"
 import { useHomeSessionDestination } from "../../routes/home/session-destination"
+import { ModelV2 } from "@opencode-ai/core/model"
 
 registerOpencodeSpinner()
 
@@ -219,6 +220,11 @@ export function Prompt(props: PromptProps) {
   const workspace = usePromptWorkspace(props.sessionID)
   const move = usePromptMove({ projectID: project.project, sessionID: () => props.sessionID })
   const homeDestination = useHomeSessionDestination()
+  createEffect(() => {
+    if (props.sessionID) return
+    const selected = workspace.selection()
+    homeDestination?.setWorkspaceID(selected?.type === "existing" ? selected.workspaceID : undefined)
+  })
   const [cursorVersion, setCursorVersion] = createSignal(0)
   const currentProviderLabel = createMemo(() => local.model.parsed().provider)
   const hasRightContent = createMemo(() => Boolean(props.right))
@@ -1100,6 +1106,19 @@ export function Prompt(props: PromptProps) {
       const directory = await move.getDirectory(capturedPromptInput)
       if (move.pending() && !directory) return false
       finishMoveProgress = Boolean(move.progress())
+
+      try {
+        const result = await sdk.client.v2.model.list({ location: { directory, workspace: workspaceID } }, { throwOnError: true })
+        if (!result.data.data.some((model) => model.providerID === selectedModel.providerID && model.id === selectedModel.modelID && ModelV2.supportedChatApi(model.api))) {
+          if (finishMoveProgress) move.finishSubmit()
+          toast.show({ message: `Model ${selectedModel.providerID}/${selectedModel.modelID} is unavailable in this location`, variant: "warning" })
+          return false
+        }
+      } catch {
+        if (finishMoveProgress) move.finishSubmit()
+        toast.show({ message: "Unable to load models for the selected location", variant: "error" })
+        return false
+      }
 
       if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("creating")
       let response: Response

@@ -637,6 +637,23 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..c29f1ac228eb46b334fd6f9011b4ab8f
      })
    }),
  )
+diff --git c/packages/core/src/session/runner/model.ts i/packages/core/src/session/runner/model.ts
+index 74e78120c20e41716b72e2d09f9f71033119fa1e..48c7840fcaafda24b41b0478efe2e9400230b13b 100644
+--- c/packages/core/src/session/runner/model.ts
++++ i/packages/core/src/session/runner/model.ts
+@@ -172,11 +172,7 @@ export const fromCatalogModel = (
+ export const resolve = (session: SessionSchema.Info, model: ModelV2.Info, credential?: Credential.Value) =>
+   withVariant(model, session.model?.variant).pipe(Effect.flatMap((model) => fromCatalogModel(model, credential)))
+ 
+-export const supported = (model: ModelV2.Info) =>
+-  model.api.type === "aisdk" &&
+-  (model.api.package === "@ai-sdk/openai" ||
+-    model.api.package === "@ai-sdk/anthropic" ||
+-    (model.api.package === "@ai-sdk/openai-compatible" && model.api.url !== undefined))
++export const supported = (model: ModelV2.Info) => ModelV2.supportedChatApi(model.api)
+ 
+ /** Resolves models from the catalog belonging to the current Location runtime. */
+ export const locationLayer = Layer.effect(
 diff --git c/packages/core/src/session/runner/publish-llm-event.ts i/packages/core/src/session/runner/publish-llm-event.ts
 index 33652a618c93ebc6edd1a54410983d361e8f5e48..71234fb4e6cd4c7ba672e6251a242763226b1245 100644
 --- c/packages/core/src/session/runner/publish-llm-event.ts

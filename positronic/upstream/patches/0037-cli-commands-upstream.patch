@@ -190,6 +190,62 @@ index 4644d3d036fa4994997d0209614f7ea6fcf77d90..4e23261c33070dd07c765dfd09dfa7fb
          } finally {
            process.off("SIGINT", ignore)
            attachSigint()
+diff --git c/packages/opencode/src/cli/cmd/run/session-data.ts i/packages/opencode/src/cli/cmd/run/session-data.ts
+index 03951ec4c9e1ab8bc869091cf73b61cfcd2846ac..d457ba8e34833e8b6087221526e0b334dd869798 100644
+--- c/packages/opencode/src/cli/cmd/run/session-data.ts
++++ i/packages/opencode/src/cli/cmd/run/session-data.ts
+@@ -775,6 +775,51 @@ export function reduceSessionData(input: SessionDataInput): SessionDataOutput {
+   const data = input.data
+   const event = input.event
+ 
++  if (event.type === "session.next.step.started") {
++    if (event.properties.sessionID !== input.sessionID) {
++      return out(data, commits)
++    }
++
++    data.role.set(event.properties.assistantMessageID, "assistant")
++    if (data.announced) {
++      return out(data, commits)
++    }
++
++    data.announced = true
++    return out(data, commits, patch({ status: "assistant responding" }))
++  }
++
++  if (event.type === "session.next.text.ended") {
++    if (event.properties.sessionID !== input.sessionID || data.ids.has(event.properties.textID)) {
++      return out(data, commits)
++    }
++
++    data.msg.set(event.properties.textID, event.properties.assistantMessageID)
++    data.part.set(event.properties.textID, "assistant")
++    data.text.set(event.properties.textID, event.properties.text)
++    data.end.add(event.properties.textID)
++    flushPart(data, commits, event.properties.textID)
++    data.ids.add(event.properties.textID)
++    drop(data, event.properties.textID)
++    return out(data, commits)
++  }
++
++  if (event.type === "session.next.step.failed") {
++    if (event.properties.sessionID !== input.sessionID || data.ids.has(msgErr(event.properties.assistantMessageID))) {
++      return out(data, commits)
++    }
++
++    data.ids.add(msgErr(event.properties.assistantMessageID))
++    commits.push({
++      kind: "error",
++      text: event.properties.error.message,
++      phase: "start",
++      source: "system",
++      messageID: event.properties.assistantMessageID,
++    })
++    return out(data, commits)
++  }
++
+   if (event.type === "session.next.shell.started") {
+     if (event.properties.sessionID !== input.sessionID) {
+       return out(data, commits)
 diff --git c/packages/opencode/src/cli/cmd/run/splash.ts i/packages/opencode/src/cli/cmd/run/splash.ts
 index 141ff6fc5537b267d83d1fb8fee6b1684a296233..13d937267a600a776c1aa77f50a56ab5958cbe2f 100644
 --- c/packages/opencode/src/cli/cmd/run/splash.ts
@@ -295,6 +351,40 @@ index 141ff6fc5537b267d83d1fb8fee6b1684a296233..13d937267a600a776c1aa77f50a56ab5
    }
  
    const root = new BoxRenderable(ctx.renderContext, {
+diff --git c/packages/opencode/src/cli/cmd/run/stream.transport.ts i/packages/opencode/src/cli/cmd/run/stream.transport.ts
+index e4817f514dca80a4bded030f4187cc3226aa5d03..36660affa048eb03d5718ad461bb67f1c3bba7b1 100644
+--- c/packages/opencode/src/cli/cmd/run/stream.transport.ts
++++ i/packages/opencode/src/cli/cmd/run/stream.transport.ts
+@@ -148,6 +148,15 @@ function sid(event: Event): string | undefined {
+   if (
+     event.type === "session.next.shell.started" ||
+     event.type === "session.next.shell.ended" ||
++    event.type === "session.next.step.started" ||
++    event.type === "session.next.step.ended" ||
++    event.type === "session.next.step.failed" ||
++    event.type === "session.next.text.started" ||
++    event.type === "session.next.text.delta" ||
++    event.type === "session.next.text.ended" ||
++    event.type === "session.next.reasoning.started" ||
++    event.type === "session.next.reasoning.delta" ||
++    event.type === "session.next.reasoning.ended" ||
+     event.type === "permission.asked" ||
+     event.type === "permission.replied" ||
+     event.type === "question.asked" ||
+@@ -188,7 +197,12 @@ function globalPayloadEvent(value: unknown): Event | undefined {
+ 
+   const payload = value.payload
+   if (payload.type === "sync") {
+-    return undefined
++    const type = payload.syncEvent.type.replace(/\.\d+$/, "")
++    return {
++      id: payload.syncEvent.id,
++      type,
++      properties: payload.syncEvent.data,
++    } as Event
+   }
+ 
+   return isEvent(payload) ? payload : undefined
 diff --git c/packages/opencode/src/cli/cmd/serve.ts i/packages/opencode/src/cli/cmd/serve.ts
 index c0f62b3ca0714a74b6280f0f0197621ece8d9312..2fd2b3c6c25ebd6aeb123e55220a361770cae224 100644
 --- c/packages/opencode/src/cli/cmd/serve.ts
@@ -1057,6 +1147,77 @@ index 03be4220f210332b978f3d0f4999b95349b5b272..8270fe6917df3321314e97049dacf403
        "- src/**/*.ts",
        "- src/**/*.tsx",
      ])
+diff --git c/packages/opencode/test/cli/run/stream.transport.test.ts i/packages/opencode/test/cli/run/stream.transport.test.ts
+index 5bb578447f1c5009e1964098ab5d1e361fb5b3bd..1c82b919c32a6a20dfe689d6a0b5580e1f08fee8 100644
+--- c/packages/opencode/test/cli/run/stream.transport.test.ts
++++ i/packages/opencode/test/cli/run/stream.transport.test.ts
+@@ -452,6 +452,66 @@ function sdk(
+ }
+ 
+ describe("run stream transport", () => {
++  test("renders durable V2 text delivered through the global sync stream", async () => {
++    const src = globalFeed()
++    const ui = footer()
++    const transport = await createSessionTransport({
++      sdk: sdk({ globalStream: src.stream }),
++      sessionID: "session-1",
++      thinking: true,
++      limits: () => ({}),
++      footer: ui.api,
++    })
++
++    try {
++      src.push(globalEvent({
++        type: "sync",
++        id: "sync-step",
++        syncEvent: {
++          type: "session.next.step.started.1",
++          id: "evt-step",
++          seq: 1,
++          aggregateID: "session-1",
++          data: {
++            timestamp: 1,
++            sessionID: "session-1",
++            assistantMessageID: "msg-assistant-1",
++            agent: "build",
++            model: { providerID: "minimax", id: "MiniMax-M3" },
++          },
++        },
++      } satisfies GlobalEvent["payload"]))
++      src.push(globalEvent({
++        type: "sync",
++        id: "sync-text",
++        syncEvent: {
++          type: "session.next.text.ended.1",
++          id: "evt-text",
++          seq: 2,
++          aggregateID: "session-1",
++          data: {
++            timestamp: 2,
++            sessionID: "session-1",
++            assistantMessageID: "msg-assistant-1",
++            textID: "prt-text-1",
++            text: "Resposta V2.",
++          },
++        },
++      } satisfies GlobalEvent["payload"]))
++
++      await waitFor(() => ui.commits.find((item) => item.text === "Resposta V2."))
++      expect(ui.commits).toContainEqual(expect.objectContaining({
++        kind: "assistant",
++        messageID: "msg-assistant-1",
++        partID: "prt-text-1",
++        phase: "progress",
++      }))
++    } finally {
++      src.close()
++      await transport.close()
++    }
++  })
++
+   test("does not replay persisted main-session history during bootstrap by default", async () => {
+     const src = eventFeed()
+     const ui = footer()
 diff --git c/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts i/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
 index 3b6adeb30232495b242b70ba126b71cf37f110d4..4f154beac4bfa2f116c47c7c7bb128d7b4308aaf 100644
 --- c/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts

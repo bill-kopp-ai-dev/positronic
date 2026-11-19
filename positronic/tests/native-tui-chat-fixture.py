@@ -87,11 +87,11 @@ def stop_tui(child, master):
 
 
 def model_config(name, model_id, base_url):
-    return {"name": name, "id": name.lower(), "env": [], "npm": "@ai-sdk/openai-compatible",
+    return {"name": name, "id": name.lower(), "env": [f"FIXTURE_{name.upper()}_KEY"], "npm": "@ai-sdk/openai-compatible",
       "models": {model_id: {"id": model_id, "name": f"{name} Model", "attachment": False,
         "reasoning": False, "temperature": False, "tool_call": True, "release_date": "2025-01-01",
         "limit": {"context": 100000, "output": 10000}, "cost": {"input": 0, "output": 0}, "options": {}}},
-      "options": {"apiKey": "test-key", "baseURL": base_url}}
+      "options": {"baseURL": base_url}}
 
 
 def main():
@@ -116,6 +116,10 @@ def main():
           "beta": model_config("Beta", "beta-model", f"http://127.0.0.1:{llm_port}/beta/v1"),
         }
     }))
+    # The authority uses its isolated XDG config for the Location catalog.
+    config_directory = home / "runtime/config/opencode"
+    config_directory.mkdir(parents=True)
+    (config_directory / "opencode.json").write_text(config_file.read_text())
     binary = release / "opencode"
     config = root / "native.json"
     config.write_text(json.dumps({"profile": "standalone", "home": str(home), "projects": str(root),
@@ -143,7 +147,8 @@ def main():
     environment = {key: os.environ[key] for key in ["PATH", "LANG"] if key in os.environ}
     environment.update(HOME=str(root), POSITRONIC_HOME=str(home), POSITRONIC_PROJECTS=str(root),
       OPENCODE_CONFIG=str(config_file), OPENCODE_DISABLE_MODELS_FETCH="true", OPENCODE_DISABLE_AUTOUPDATE="true",
-      TERM="xterm-256color", EXPERIMENTAL_POSITRONIC="true")
+      TERM="xterm-256color", EXPERIMENTAL_POSITRONIC="true",
+      FIXTURE_ALPHA_KEY="test-alpha-key", FIXTURE_BETA_KEY="test-beta-key")
     server = http.server.ThreadingHTTPServer(("127.0.0.1", llm_port), Llm)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     api_calls = []
@@ -220,6 +225,17 @@ def main():
             session = connection.execute("select id, model from session order by time_created desc limit 1").fetchone()
         if not session:
             raise AssertionError("TUI did not create a session")
+        import urllib.parse
+        query = urllib.parse.urlencode({"location[directory]": str(home)})
+        observations = {}
+        for path in ["/api/location", "/api/model", "/api/integration"]:
+            request = urllib.request.Request(f"http://127.0.0.1:{port}{path}?{query}", headers={"Authorization": "Basic " + __import__("base64").b64encode(f"opencode:{password}".encode()).decode()})
+            with urllib.request.urlopen(request, timeout=10) as response:
+                observations[path] = json.load(response)
+        for path in ["/api/model", "/api/integration"]:
+            observations[path]["data"] = [item for item in observations[path]["data"]
+                if item.get("providerID", item.get("id")) in ["alpha", "beta"]]
+        (root / "catalog-observation.json").write_text(json.dumps(observations, indent=2) + "\n")
         print("session open; switching provider through the model dialog", file=sys.stderr, flush=True)
         os.write(master, b"\x18m")
         read_pty(master, transcript, time.monotonic() + 2)
@@ -248,9 +264,10 @@ def main():
             persisted = connection.execute("select model from session where id = ?", [session[0]]).fetchone()
             input_row = connection.execute("select id, delivery, admitted_seq, promoted_seq from session_input where session_id = ? order by admitted_seq desc limit 1", [session[0]]).fetchone()
             model_event = connection.execute("select data from event where aggregate_id = ? and type = 'session.next.model.switched.1' order by seq desc limit 1", [session[0]]).fetchone()
+            steps = connection.execute("select data from event where aggregate_id = ? and type = 'session.next.step.started.1' order by seq", [session[0]]).fetchall()
         switch = next((call for call in api_calls if call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model")), None)
         endpoint = Llm.calls[-1] if Llm.calls else None
-        result = {"result": "pass" if endpoint and RESPONSE.encode() in transcript else "observed-failure",
+        result = {"result": "observation",
           "fixture": str(root), "release": str(release), "sessionID": session[0],
           "launchDirectory": str(project), "locationDirectory": str(home), "initialPrompt": PROMPT,
           "reopenedPrompt": SWITCH_PROMPT, "selectorSawBetaModel": b"Beta" in transcript,
@@ -259,13 +276,14 @@ def main():
           "reopenedShowsBetaModel": b"Beta Model" in reopened,
           "switchRequest": switch, "persistedSessionModel": json.loads(persisted[0]) if persisted else None,
           "modelSwitchEvent": json.loads(model_event[0]) if model_event else None,
-          "resolvedModel": None, "resolution": "unobserved: no step.started event",
+          "resolvedModels": [json.loads(step[0])["model"] for step in steps],
           "inputID": input_row[0] if input_row else None, "delivery": input_row[1] if input_row else None,
           "admittedSeq": input_row[2] if input_row else None, "promotedSeq": input_row[3] if input_row else None,
           "endpointCalls": len(Llm.calls), "endpointPath": endpoint["path"] if endpoint else None,
+          "endpoints": [{"path": call["path"], "model": call["body"].get("model")} for call in Llm.calls],
           "endpointModel": endpoint["body"].get("model") if endpoint else None,
           "terminalContainsResponse": RESPONSE.encode() in transcript, "authorityLog": str(root / "authority.log"),
-          "transcript": str(root / "tui.ansi"),
+          "transcript": str(root / "tui.ansi"), "catalogObservation": str(root / "catalog-observation.json"),
           "apiCalls": [call for call in api_calls if call["method"] == "POST"]}
         (root / "result.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result, indent=2))

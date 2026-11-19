@@ -30,6 +30,8 @@ type Context = {
   destination: Accessor<HomeSessionDestination | undefined>
   explicitDestination: Accessor<HomeSessionDestination | undefined>
   setDestination: Setter<HomeSessionDestination | undefined>
+  workspaceID: Accessor<string | undefined>
+  setWorkspaceID: Setter<string | undefined>
   sessionID: Accessor<string | undefined>
   setSessionID: Setter<string | undefined>
   forgetSession: () => void
@@ -48,6 +50,7 @@ export function HomeSessionDestinationProvider(props: ParentProps) {
   const sync = useSync()
   const paths = useTuiPaths()
   const [selected, setDestination] = createSignal<HomeSessionDestination>()
+  const [workspaceID, setWorkspaceID] = createSignal<string>()
   const [sessionID, setSessionID] = createSignal<string>()
   const initial = createHomeCreationIntent()
   const [intent, setIntent] = createSignal(initial.token)
@@ -72,6 +75,8 @@ export function HomeSessionDestinationProvider(props: ParentProps) {
         destination,
         explicitDestination: selected,
         setDestination,
+        workspaceID,
+        setWorkspaceID,
         sessionID,
         setSessionID,
         forgetSession: () => setSessionID(undefined),

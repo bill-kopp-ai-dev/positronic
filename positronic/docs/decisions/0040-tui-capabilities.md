@@ -14,6 +14,12 @@ Navegadores, keybinds e editores próprios precisam compor a TUI upstream.
 
 Manter plugins próprios e a API pública @opencode-ai/plugin/tui; preservar funcionalidades e proteção de escopo.
 
+O seletor de chat e a seleção automática usam o catálogo V2 da Location
+efetiva e o mesmo critério de suporte de API do runner. A TUI atualiza esse
+catálogo quando a integração ou o catálogo muda e valida novamente o modelo
+na Location de destino antes de criar uma sessão. Os atalhos de recentes e
+favoritos persistem a troca na sessão aberta.
+
 Na hidratação de sessões, falha ou resposta inválida da projeção V2 impede
 consolidar a leitura das projeções. O histórico confirmado permanece disponível
 e uma nova tentativa consulta ambas novamente. A paginação da TUI e a

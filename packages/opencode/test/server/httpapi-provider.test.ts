@@ -261,6 +261,48 @@ function setEnvScoped(key: string, value: string) {
 }
 
 describe("provider HttpApi", () => {
+  it.instance(
+    "hides configured V2 API keys in provider and model responses",
+    Effect.gen(function* () {
+      const directory = (yield* TestInstance).directory
+      const headers = { "x-opencode-directory": directory }
+      for (let attempt = 0; attempt < 50; attempt++) {
+        const response = yield* request("/api/model", { headers })
+        if ((yield* response.text).includes("fixture-compatible")) break
+        yield* Effect.sleep("100 millis")
+      }
+      const paths = ["/api/provider/fixture-compatible", "/api/provider", "/api/model"]
+      for (const path of paths) {
+        const response = yield* request(path, { headers })
+        expect(response.status).toBe(200)
+        const body = yield* response.text
+        expect(body).toContain("fixture-compatible")
+        expect(body).not.toContain("fixture-private-key")
+        expect(body).not.toContain("fixture-body-key")
+      }
+    }),
+    {
+      config: {
+        formatter: false,
+        lsp: false,
+        provider: {
+          "fixture-compatible": {
+            env: [],
+            npm: "@ai-sdk/openai-compatible",
+            options: { apiKey: "fixture-private-key", baseURL: "https://example.test/v1" },
+            models: { chat: { name: "Fixture Chat" } },
+          },
+          "fixture-body": {
+            env: [],
+            npm: "@ai-sdk/openai-compatible",
+            options: { baseURL: "https://example.test/v1", body: { apiKey: "fixture-body-key" } },
+            models: { chat: { name: "Fixture Body Chat" } },
+          },
+        },
+      },
+    },
+  )
+
   it.instance.skip(
     "returns public v2 provider not found errors",
     Effect.gen(function* () {

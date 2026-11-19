@@ -151,6 +151,23 @@ index 7da67673c31982abafc856f34fb52a2c82891525..f744879a1776bd2ad999d926d54b4395
    )
  }
  
+diff --git c/packages/core/src/model.ts i/packages/core/src/model.ts
+index 52fff98733b11acdd292115bd4dabe320ebc592f..01da47473d6b545806161255f081eb218815da88 100644
+--- c/packages/core/src/model.ts
++++ i/packages/core/src/model.ts
+@@ -30,6 +30,12 @@ export type MutableInfo = Omit<Types.DeepMutable<Info>, "api"> & {
+   api: ProviderV2.MutableApi<Api>
+ }
+ 
++export function supportedChatApi(api: { type: string; package?: string; url?: string }) {
++  return api.type === "aisdk" &&
++    (api.package === "@ai-sdk/openai" || api.package === "@ai-sdk/anthropic" ||
++      (api.package === "@ai-sdk/openai-compatible" && api.url !== undefined))
++}
++
+ export function parse(input: string): { providerID: ProviderV2.ID; modelID: ID } {
+   const [providerID, ...modelID] = input.split("/")
+   return {
 diff --git c/packages/core/src/system-context/registry.ts i/packages/core/src/system-context/registry.ts
 index c1e7ca5e858683ff5c54bae7caaca61403b54687..ce7e6cfb696cbf2a4786cb07ebf55852dd4f1404 100644
 --- c/packages/core/src/system-context/registry.ts

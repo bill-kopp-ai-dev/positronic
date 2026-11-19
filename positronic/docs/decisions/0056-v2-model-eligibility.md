@@ -29,6 +29,11 @@ Docker mostrou que essa elegibilidade precisa ser aplicada antes da chamada.
 - A seleção automática do runner continua exigindo uma API suportada. Sem
   candidato elegível, a sessão falha localmente antes de qualquer request ao
   provider.
+- O runner e a TUI compartilham o critério de API de chat suportada, aplicado
+  pela TUI aos modelos disponíveis do catálogo da Location efetiva.
+- Uma chave configurada em `api.settings.apiKey` também torna o provider
+  elegível, preservando a precedência de provider desativado e os demais
+  filtros. O executor usa a chave na autenticação do request.
 
 ## Consequences
 

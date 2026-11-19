@@ -80,6 +80,60 @@ index 475dc7bbf3f243e8d731bcd8b7fe3004a44b2294..0da69f2715bbe69a8e450986ccb3f5c8
    }),
    [Schema.Record(Schema.String, Rule)],
  )
+diff --git c/packages/core/test/config/provider.test.ts i/packages/core/test/config/provider.test.ts
+index 605bcd63cf979cf25a3423560c4a8ea93c380f9f..351413bdb6375dc10a04dec857ffce41c78651e7 100644
+--- c/packages/core/test/config/provider.test.ts
++++ i/packages/core/test/config/provider.test.ts
+@@ -8,6 +8,9 @@ import { ModelV2 } from "@opencode-ai/core/model"
+ import { PluginV2 } from "@opencode-ai/core/plugin"
+ import { PluginHost } from "@opencode-ai/core/plugin/host"
+ import { ProviderV2 } from "@opencode-ai/core/provider"
++import { ConfigMigrateV1 } from "@opencode-ai/core/v1/config/migrate"
++import { ConfigV1 } from "@opencode-ai/core/v1/config/config"
++import { SessionRunnerModel } from "@opencode-ai/core/session/runner/model"
+ import { testEffect } from "../lib/effect"
+ import { PluginTestLayer } from "../plugin/fixture"
+ 
+@@ -55,6 +58,39 @@ function request(headers: Record<string, string>, variant?: string) {
+ const decode = Schema.decodeUnknownSync(Config.Info)
+ 
+ describe("ConfigProviderPlugin.Plugin", () => {
++  it.effect("makes migrated compatible providers with a configured key available", () =>
++    Effect.gen(function* () {
++      const catalog = yield* Catalog.Service
++      const integrations = yield* Integration.Service
++      const providerID = ProviderV2.ID.make("configured-compatible")
++      const input = Schema.decodeUnknownSync(ConfigV1.Info)({
++        provider: {
++          [providerID]: {
++            env: [],
++            npm: "@ai-sdk/openai-compatible",
++            options: { apiKey: "fixture-secret", baseURL: "https://example.test/v1" },
++            models: {
++              active: { name: "Active" },
++              disabled: { name: "Disabled", status: "deprecated" },
++            },
++          },
++        },
++      })
++      const config = Config.Service.of({
++        entries: () => Effect.succeed([new Config.Document({ type: "document", info: decode(ConfigMigrateV1.migrate(input)) })]),
++      })
++      yield* addPlugin(config)
++
++      expect((yield* integrations.get(Integration.ID.make(providerID)))?.connections).toEqual([])
++      const available = (yield* catalog.model.available()).filter((item) => item.providerID === providerID)
++      expect(available.map((item) => item.id)).toEqual([ModelV2.ID.make("active")])
++      expect(SessionRunnerModel.supported(required(available[0]))).toBe(true)
++      expect(String((yield* SessionRunnerModel.fromCatalogModel(required(available[0]))).id)).toBe("active")
++      yield* catalog.transform((editor) => editor.provider.update(providerID, (provider) => { provider.disabled = true }))
++      expect((yield* catalog.model.available()).some((item) => item.providerID === providerID)).toBe(false)
++    }),
++  )
++
+   it.effect("keeps configured model variant bodies unchanged", () =>
+     Effect.gen(function* () {
+       const catalog = yield* Catalog.Service
 diff --git c/packages/opencode/src/config/config.ts i/packages/opencode/src/config/config.ts
 index 9e10b67fe703609a3ccf243ebe1801bf338961d3..632d45cdcba3b72848aa005e993343c80de6f084 100644
 --- c/packages/opencode/src/config/config.ts

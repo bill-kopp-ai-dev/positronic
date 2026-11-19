@@ -159,6 +159,44 @@ test("refreshes integrations after integration updates", async () => {
   }
 })
 
+test("keeps the newest model catalog when refreshes finish out of order", async () => {
+  const events = createEventSource()
+  const pending: ((response: Response) => void)[] = []
+  let delay = false
+  const location = { directory, project: { id: "proj_test", directory } }
+  const calls = createFetch((url) => {
+    if (url.pathname !== "/api/model") return
+    if (!delay) return json({ location, data: [] })
+    return new Promise<Response>((resolve) => pending.push(resolve))
+  }, events)
+  let data!: ReturnType<typeof useData>
+  function Probe() {
+    data = useData()
+    return <box />
+  }
+  const app = await testRender(() => (
+    <TestTuiContexts>
+      <SDKProvider url="http://test" directory={directory} events={events.source} fetch={calls.fetch}>
+        <ProjectProvider><DataProvider><Probe /></DataProvider></ProjectProvider>
+      </SDKProvider>
+    </TestTuiContexts>
+  ))
+  try {
+    await wait(() => data?.location.model.list() !== undefined)
+    delay = true
+    const older = data.location.model.refresh({ directory })
+    const newer = data.location.model.refresh({ directory })
+    await wait(() => pending.length === 2)
+    pending[1]!(json({ location, data: [{ id: "new" }] }))
+    await newer
+    pending[0]!(json({ location, data: [{ id: "old" }] }))
+    await older
+    expect(data.location.model.list()?.map((item) => item.id)).toEqual(["new"])
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
 test("refreshes effective catalog data after catalog updates", async () => {
   const events = createEventSource()
   const requests = { model: 0, provider: 0 }

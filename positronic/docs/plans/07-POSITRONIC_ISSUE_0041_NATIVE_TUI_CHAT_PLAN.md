@@ -478,14 +478,19 @@ instalador e conferir ownership, health e estado preservado.
 
 ## 6. Alinhar seletor, sessão e executor V2
 
-- [ ] Rastrear por que os modelos controlados aparecem no seletor e falham
+- [x] Rastrear por que os modelos controlados aparecem no seletor e falham
   antes do step. Comparar a configuração efetiva, o catálogo e a conexão V2,
   a API do modelo e a resolução do runner na Location retornada pela
   autoridade. Preparar Alpha e Beta pelo fluxo de configuração ou integração
   suportado e registrar se a falha exige ajuste na fixture ou no produto.
   Preservar a rejeição de modelos desativados, depreciados e com API
   incompatível.
-- [ ] Usar a elegibilidade V2 da Location efetiva no seletor e nos
+- [x] Corrigir a elegibilidade V2 para configurações suportadas com chave em
+  `provider.options.apiKey`. A migração de `@ai-sdk/openai-compatible` coloca
+  essa chave em `api.settings`, mas `Catalog.provider.available()` só a
+  reconhece em `request.body` ou numa conexão. Cobrir a configuração migrada
+  sem expor a chave e preservar os filtros de elegibilidade existentes.
+- [x] Usar a elegibilidade V2 da Location efetiva no seletor e nos
   caminhos de seleção automática, recentes e favoritos. `GET /api/model`
   usa `Catalog.model.available()`. Conferir também o suporte à API aplicado
   por `SessionRunnerModel` antes de oferecer um modelo para chat. Cobrir a
@@ -504,6 +509,73 @@ instalador e conferir ownership, health e estado preservado.
   observável para a TUI. Preservar admissão durável, retry exato e a
   execução de um único turno por input de teste. Em E7, verificar zero
   requests ao provider, ausência de fallback e retorno ao estado ocioso.
+
+### E6 — diagnóstico de Alpha e Beta em 2026-11-19
+
+- A fixture original fornecia `OPENCODE_CONFIG` ao inventário legado, mas o
+  catálogo V2 lê os arquivos descobertos na Location e no diretório de
+  configuração global. Ela também declarava `env: []`, criando integrações
+  sem conexão. A chave fictícia em `options.apiKey` era migrada para
+  `api.settings`, enquanto a elegibilidade do provider considera chave em
+  `request.body` ou conexão ativa. A divergência de chave configurada é uma
+  pendência de produto, além do ajuste de configuração da fixture.
+- A fixture agora prepara a configuração no diretório XDG isolado da
+  autoridade e declara uma variável de ambiente fictícia para cada integração.
+  Na release instalada `0.1.0-native.8c6b4c48731c.23aea5a73aca`, a
+  autoridade retornou a mesma Location do `HOME` temporário para catálogo e
+  integrações. Alpha e Beta tinham conexões `env`, modelos ativos e API
+  `@ai-sdk/openai-compatible` com URLs locais distintas. O runner aceita essa
+  API quando a URL está presente. O catálogo inicial pode estar vazio durante
+  a inicialização assíncrona, portanto a observação foi feita após o início
+  da sessão.
+- Na sessão isolada `ses_029b19c999c1444394a7354f78fe7891`, os eventos
+  `step.started` registraram Alpha na sequência 4 e Beta na sequência 11.
+  Houve duas chamadas ao endpoint controlado, com Beta no destino e modelo
+  correspondentes após a troca. A projeção persistiu Beta e o prompt reaberto
+  ainda mostrou Alpha. A fixture observou o marcador no terminal, mas seu
+  proxy ainda acumula o stream e a presença do marcador não comprova a
+  renderização incremental de ambos os turnos. Esses checks continuam em E7.
+- Os filtros existentes de modelo desativado ou depreciado permanecem em
+  `Catalog.model.available()`, e `SessionRunnerModel` rejeita API incompatível.
+  Esta investigação não alterou esses filtros. A evidência corresponde à
+  release instalada usada como artefato em autoridade e HOME descartáveis.
+
+### E6 — elegibilidade com chave configurada
+
+- No checkout, `Catalog.provider.available()` reconhece a chave migrada em
+  `api.settings.apiKey` depois de verificar se o provider está desativado.
+  A resolução mantém a chave para autenticação. As respostas V2 de modelos e
+  providers omitem `apiKey` de `api.settings` e `request.body`.
+- O teste da migração V1 configura provider OpenAI-compatible com `env: []`,
+  verifica disponibilidade sem conexão, resolução e exclusão de modelo
+  depreciado e provider desativado. Os testes existentes cobrem APIs
+  incompatíveis e seleção de modelos depreciados. O teste HTTP consulta lista
+  e detalhe de providers e lista de modelos com chaves fictícias e verifica
+  que não aparecem nas respostas.
+- Verificados os testes focados de catálogo, configuração e resolução, o
+  teste HTTP e os typechecks de core e server. O typecheck de opencode falhou
+  em `test/runtime-tools-v2.test.ts:180` por um valor `unknown` incompatível
+  com `string`, fora do delta. O resultado aplica-se ao checkout, sem nova
+  release instalada.
+
+### E6 — seleção pela Location efetiva
+
+- O seletor, os modelos automáticos e os ciclos de recentes e favoritos usam
+  `GET /api/model` da Location da sessão ou do destino de criação, filtrado
+  pelo mesmo critério de API de chat do runner. O destino de criação inclui
+  o workspace escolhido. Antes de criar a sessão, o prompt consulta novamente
+  a Location de destino e recusa uma escolha que não esteja disponível.
+- `catalog.updated` e `integration.updated` atualizam o catálogo por Location.
+  Respostas anteriores não sobrescrevem uma atualização mais recente. Os
+  atalhos de recentes e favoritos persistem a troca na sessão aberta, como o
+  seletor. A restauração da seleção durável continua no item seguinte.
+- No checkout, o teste dos contextos da TUI cobre destino e workspace,
+  seleção automática, modelo com API incompatível, atualização de conexão e
+  trocas por favoritos e recentes. Os testes de catálogo cobrem modelos
+  depreciados e providers desativados. Passaram os testes focados de TUI e
+  core e os typechecks de ambos. O teste usa respostas HTTP controladas para
+  os contextos e não executa uma criação de sessão pelo PTY. A qualificação de
+  ponta a ponta permanece na fixture de E7 e na instalação de E8.
 
 ## 7. Corrigir e verificar o chat na TUI padrão
 

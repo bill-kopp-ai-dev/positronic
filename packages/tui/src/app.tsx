@@ -315,6 +315,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                               <SyncProvider>
                                                 <DataProvider>
                                                   <ThemeProvider mode={mode}>
+                                                    <HomeSessionDestinationProvider>
                                                     <LocalProvider>
                                                       <PromptStashProvider>
                                                         <DialogProvider>
@@ -323,12 +324,10 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                               <PromptRefProvider>
                                                                 <EditorContextProvider>
                                                                   <LocationProvider>
-                                                                    <HomeSessionDestinationProvider>
                                                                       <App
                                                                         onSnapshot={input.onSnapshot}
                                                                         pluginHost={input.pluginHost}
                                                                       />
-                                                                    </HomeSessionDestinationProvider>
                                                                   </LocationProvider>
                                                                 </EditorContextProvider>
                                                               </PromptRefProvider>
@@ -337,6 +336,7 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                                         </DialogProvider>
                                                       </PromptStashProvider>
                                                     </LocalProvider>
+                                                    </HomeSessionDestinationProvider>
                                                   </ThemeProvider>
                                                 </DataProvider>
                                               </SyncProvider>
@@ -520,7 +520,6 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
             message: `Invalid model format: ${args.model}`,
             duration: 3000,
           })
-        local.model.set({ providerID, modelID }, { recent: true })
       }
       if (args.sessionID && !args.fork) {
         route.navigate({

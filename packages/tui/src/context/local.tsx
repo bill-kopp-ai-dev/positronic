@@ -13,6 +13,9 @@ import { useTheme } from "./theme"
 import { useToast } from "../ui/toast"
 import { useRoute } from "./route"
 import { usePermission } from "./permission"
+import { useData } from "./data"
+import { ModelV2 } from "@opencode-ai/core/model"
+import { useHomeSessionDestination } from "../routes/home/session-destination"
 
 export type LocalTheme = {
   secondary: RGBA
@@ -60,10 +63,30 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     const args = useArgs()
     const event = useEvent()
     const permission = usePermission()
+    const data = useData()
+    const destination = useHomeSessionDestination()
+
+    const location = createMemo(() => {
+      if (route.data.type !== "session") {
+        const target = destination?.destination()
+        const directory = target?.type === "directory" ? target.directory : data.location.default().directory
+        return { directory, workspaceID: destination?.workspaceID() }
+      }
+      const session = sync.session.get(route.data.sessionID)
+      return session ? { directory: session.directory, workspaceID: session.workspaceID } : undefined
+    })
+    createEffect(() => {
+      const current = location()
+      if (!current) return
+      void Promise.allSettled([data.location.model.refresh(current), data.location.provider.refresh(current)])
+    })
+    const models = createMemo(() => {
+      const current = location()
+      return current ? (data.location.model.list(current) ?? []).filter((item) => ModelV2.supportedChatApi(item.api)) : []
+    })
 
     function isModelValid(model: { providerID: string; modelID: string }) {
-      const provider = sync.data.provider.find((item) => item.id === model.providerID)
-      return !!provider?.models[model.modelID]
+      return models().some((item) => item.providerID === model.providerID && item.id === model.modelID)
     }
 
     function getFirstValidModel(...modelFns: (() => { providerID: string; modelID: string } | undefined)[]) {
@@ -221,16 +244,12 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           }
         }
 
-        const provider = sync.data.provider[0]
-        if (!provider) return undefined
-        const defaultModel = sync.data.provider_default[provider.id]
-        const firstModel = Object.values(provider.models)[0]
-        const model = defaultModel ?? firstModel?.id
-        if (!model) return undefined
-        return {
-          providerID: provider.id,
-          modelID: model,
+        for (const provider of sync.data.provider) {
+          const modelID = sync.data.provider_default[provider.id]
+          if (modelID && isModelValid({ providerID: provider.id, modelID })) return { providerID: provider.id, modelID }
         }
+        const first = models()[0]
+        return first ? { providerID: first.providerID, modelID: first.id } : undefined
       })
 
       const currentModel = createMemo(() => {
@@ -246,6 +265,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 
       return {
         current: currentModel,
+        list: models,
+        isValid: isModelValid,
+        location,
         get ready() {
           return modelStore.ready
         },
@@ -264,18 +286,18 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
               reasoning: false,
             }
           }
-          const provider = sync.data.provider.find((item) => item.id === value.providerID)
-          const info = provider?.models[value.modelID]
+          const provider = data.location.provider.list(location())?.find((item) => item.id === value.providerID)
+          const info = models().find((item) => item.providerID === value.providerID && item.id === value.modelID)
           return {
             provider: provider?.name ?? value.providerID,
             model: info?.name ?? value.modelID,
-            reasoning: info?.capabilities?.reasoning ?? false,
+            reasoning: sync.data.provider.find((item) => item.id === value.providerID)?.models[value.modelID]?.capabilities?.reasoning ?? false,
           }
         }),
-        cycle(direction: 1 | -1) {
+        async cycle(direction: 1 | -1) {
           const current = currentModel()
           if (!current) return
-          const recent = modelStore.recent
+          const recent = modelStore.recent.filter(isModelValid)
           const index = recent.findIndex((x) => x.providerID === current.providerID && x.modelID === current.modelID)
           if (index === -1) return
           let next = index + direction
@@ -283,11 +305,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           if (next >= recent.length) next = 0
           const val = recent[next]
           if (!val) return
-          const a = agent.current()
-          if (!a) return
-          setModelStore("model", a.name, { ...val })
+          await this.select(val)
         },
-        cycleFavorite(direction: 1 | -1) {
+        async cycleFavorite(direction: 1 | -1) {
           const favorites = modelStore.favorite.filter((item) => isModelValid(item))
           if (!favorites.length) {
             toast.show({
@@ -311,11 +331,27 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           }
           const next = favorites[index]
           if (!next) return
-          const a = agent.current()
-          if (!a) return
-          setModelStore("model", a.name, { ...next })
-          setModelStore("recent", recentModels(next, modelStore.recent))
-          save()
+          await this.select(next, { recent: true })
+        },
+        async select(model: { providerID: string; modelID: string }, options?: { recent?: boolean }) {
+          if (!isModelValid(model)) return false
+          const sessionID = route.data.type === "session" ? route.data.sessionID : undefined
+          if (sessionID) {
+            try {
+              const response = await sdk.request(`/api/session/${encodeURIComponent(sessionID)}/model`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ model: { providerID: model.providerID, id: model.modelID } }),
+              })
+              if (!response.ok) throw new Error(`model switch failed (${response.status})`)
+            } catch (error) {
+              toast.show({ title: "Failed to switch model", message: error instanceof Error ? error.message : String(error), variant: "error" })
+              return false
+            }
+            if (route.data.type !== "session" || route.data.sessionID !== sessionID) return false
+          }
+          this.set(model, options)
+          return true
         },
         set(model: { providerID: string; modelID: string }, options?: { recent?: boolean }) {
           batch(() => {
@@ -375,10 +411,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           list() {
             const m = currentModel()
             if (!m) return []
-            const provider = sync.data.provider.find((item) => item.id === m.providerID)
-            const info = provider?.models[m.modelID]
-            if (!info?.variants) return []
-            return Object.keys(info.variants)
+            const info = models().find((item) => item.providerID === m.providerID && item.id === m.modelID)
+            return info?.variants.map((variant) => variant.id) ?? []
           },
           set(value: string | undefined) {
             const m = currentModel()

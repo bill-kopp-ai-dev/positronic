@@ -977,13 +977,104 @@ index 55bdcff4f59fbac80b0df6e4191c2e97a45d8633..b0ba9ee0e4f86cdedfa7da8a30ac8950
  )
  const it = testEffect(apiLayer)
  
+diff --git c/packages/opencode/test/server/httpapi-provider.test.ts i/packages/opencode/test/server/httpapi-provider.test.ts
+index 625ca1896b469d30e827891eb20667ffe10d3c07..80def7ab111bc395e94b0f236689f2eaf68c3e2b 100644
+--- c/packages/opencode/test/server/httpapi-provider.test.ts
++++ i/packages/opencode/test/server/httpapi-provider.test.ts
+@@ -261,6 +261,48 @@ function setEnvScoped(key: string, value: string) {
+ }
+ 
+ describe("provider HttpApi", () => {
++  it.instance(
++    "hides configured V2 API keys in provider and model responses",
++    Effect.gen(function* () {
++      const directory = (yield* TestInstance).directory
++      const headers = { "x-opencode-directory": directory }
++      for (let attempt = 0; attempt < 50; attempt++) {
++        const response = yield* request("/api/model", { headers })
++        if ((yield* response.text).includes("fixture-compatible")) break
++        yield* Effect.sleep("100 millis")
++      }
++      const paths = ["/api/provider/fixture-compatible", "/api/provider", "/api/model"]
++      for (const path of paths) {
++        const response = yield* request(path, { headers })
++        expect(response.status).toBe(200)
++        const body = yield* response.text
++        expect(body).toContain("fixture-compatible")
++        expect(body).not.toContain("fixture-private-key")
++        expect(body).not.toContain("fixture-body-key")
++      }
++    }),
++    {
++      config: {
++        formatter: false,
++        lsp: false,
++        provider: {
++          "fixture-compatible": {
++            env: [],
++            npm: "@ai-sdk/openai-compatible",
++            options: { apiKey: "fixture-private-key", baseURL: "https://example.test/v1" },
++            models: { chat: { name: "Fixture Chat" } },
++          },
++          "fixture-body": {
++            env: [],
++            npm: "@ai-sdk/openai-compatible",
++            options: { baseURL: "https://example.test/v1", body: { apiKey: "fixture-body-key" } },
++            models: { chat: { name: "Fixture Body Chat" } },
++          },
++        },
++      },
++    },
++  )
++
+   it.instance.skip(
+     "returns public v2 provider not found errors",
+     Effect.gen(function* () {
 diff --git c/packages/opencode/test/server/httpapi-sdk.test.ts i/packages/opencode/test/server/httpapi-sdk.test.ts
-index c81b3b771b2400ffa7191b67330f1e03a4fea01d..f94abcd3d7b94096731ea809ab5fdda68d3b8ad3 100644
+index c81b3b771b2400ffa7191b67330f1e03a4fea01d..9982148d0ad035d32390eedda450effacb4d3d87 100644
 --- c/packages/opencode/test/server/httpapi-sdk.test.ts
 +++ i/packages/opencode/test/server/httpapi-sdk.test.ts
-@@ -806,9 +806,16 @@ describe("HttpApi SDK", () => {
+@@ -805,10 +805,54 @@ describe("HttpApi SDK", () => {
+     ),
    )
  
++  serverPathParity("persists a selected model before the next V2 prompt admission", (serverPath) =>
++    withFakeLlm(serverPath, ({ sdk }) =>
++      Effect.gen(function* () {
++        const session = yield* capture(() =>
++          sdk.session.create({
++            title: "switch model",
++            permission: [{ permission: "*", pattern: "*", action: "allow" }],
++          }),
++        )
++        const sessionID = String(record(session.data).id)
++        const switched = yield* capture(() =>
++          sdk.v2.session.switchModel({
++            sessionID,
++            model: { providerID: "test", id: "test-model" },
++          }),
++        )
++        const prompt = yield* capture(() =>
++          sdk.v2.session.prompt({
++            sessionID,
++            prompt: { text: "use the selected model" },
++          }),
++        )
++        const persisted = yield* capture(() => sdk.v2.session.get({ sessionID }))
++
++        yield* Effect.sync(() => {
++          expect(statuses({ session, switched, prompt, persisted })).toEqual({
++            session: 200,
++            switched: 204,
++            prompt: 200,
++            persisted: 200,
++          })
++          expect(record(record(persisted.data).data).model).toMatchObject({ providerID: "test", id: "test-model" })
++        })
++      }),
++    ),
++  )
++
    httpapi(
 -    "includes project skills in REST API prompt context",
 +    "lists discovered skills separately from commands and includes them in REST API prompt context",
@@ -13824,6 +13915,57 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  }
  
  export type V2SessionCreateError = V2SessionCreateErrors[keyof V2SessionCreateErrors]
+diff --git c/packages/server/src/handlers/model.ts i/packages/server/src/handlers/model.ts
+index 36639ae7b1e64d537d4ac6ed2920fed81d3f8e1b..75eff94532b212370ffeaa7b1d8b98368ac182ef 100644
+--- c/packages/server/src/handlers/model.ts
++++ i/packages/server/src/handlers/model.ts
+@@ -3,6 +3,7 @@ import { Effect } from "effect"
+ import { HttpApiBuilder } from "effect/unstable/httpapi"
+ import { Api } from "../api"
+ import { response } from "../location"
++import { publicCatalogItem } from "./catalog"
+ 
+ export const ModelHandler = HttpApiBuilder.group(Api, "server.model", (handlers) =>
+   Effect.gen(function* () {
+@@ -10,7 +11,7 @@ export const ModelHandler = HttpApiBuilder.group(Api, "server.model", (handlers)
+       "model.list",
+       Effect.fn(function* () {
+         const catalog = yield* Catalog.Service
+-        return yield* response(catalog.model.available())
++        return yield* response(catalog.model.available().pipe(Effect.map((models) => models.map(publicCatalogItem))))
+       }),
+     )
+   }),
+diff --git c/packages/server/src/handlers/provider.ts i/packages/server/src/handlers/provider.ts
+index c3f25ab0dfc395295f46637debe31960bec2cd29..9b3fe90b86933098551d22fe184194534f2ecb00 100644
+--- c/packages/server/src/handlers/provider.ts
++++ i/packages/server/src/handlers/provider.ts
+@@ -4,6 +4,7 @@ import { HttpApiBuilder } from "effect/unstable/httpapi"
+ import { Api } from "../api"
+ import { ProviderNotFoundError } from "@opencode-ai/protocol/errors"
+ import { response } from "../location"
++import { publicCatalogItem } from "./catalog"
+ 
+ export const ProviderHandler = HttpApiBuilder.group(Api, "server.provider", (handlers) =>
+   Effect.gen(function* () {
+@@ -12,7 +13,7 @@ export const ProviderHandler = HttpApiBuilder.group(Api, "server.provider", (han
+         "provider.list",
+         Effect.fn(function* () {
+           const catalog = yield* Catalog.Service
+-          return yield* response(catalog.provider.available())
++          return yield* response(catalog.provider.available().pipe(Effect.map((providers) => providers.map(publicCatalogItem))))
+         }),
+       )
+       .handle(
+@@ -25,7 +26,7 @@ export const ProviderHandler = HttpApiBuilder.group(Api, "server.provider", (han
+               providerID: ctx.params.providerID,
+               message: `Provider not found: ${ctx.params.providerID}`,
+             })
+-          return yield* response(Effect.succeed(provider))
++          return yield* response(Effect.succeed(publicCatalogItem(provider)))
+         }),
+       )
+   }),
 diff --git c/packages/server/src/handlers/session.ts i/packages/server/src/handlers/session.ts
 index 5b7d354b04fc32567e41582e6a8e74537be6e57d..49d4767a9ffc5b02c7dd21733476f42db614200f 100644
 --- c/packages/server/src/handlers/session.ts
