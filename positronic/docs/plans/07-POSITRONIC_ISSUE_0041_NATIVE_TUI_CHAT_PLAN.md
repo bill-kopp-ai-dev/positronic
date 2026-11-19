@@ -196,18 +196,18 @@ confirmar que os casos negativos não expõem segredos antes de usá-la no host.
 
 ## 4. Corrigir e verificar no checkout
 
-- [ ] Aplicar a correção no primeiro ponto comprovado de falha. Preservar
+- [x] Aplicar a correção no primeiro ponto comprovado de falha. Preservar
   a escolha explícita de provider/modelo, rejeitar uma escolha inelegível
   sem troca silenciosa e manter a admissão durável independente da execução.
   Corrigir defeitos independentes em mudanças que possam ser verificadas
   separadamente.
-- [ ] Exercitar os caminhos afetados com fixture local. Cobrir criação e
+- [x] Exercitar os caminhos afetados com fixture local. Cobrir criação e
   troca de modelo, serialização e promoção V2, resposta em streaming e
   término visível em caso de erro. Para transporte alterado, simular resposta
   HTTP de erro e falha sem resposta, verificando classificação e sanitização.
   Para elegibilidade alterada, provar escolha disponível e rejeição local
   com zero requests para a indisponível.
-- [ ] Partir de `packages/core/test/session-runner-model.test.ts`,
+- [x] Partir de `packages/core/test/session-runner-model.test.ts`,
   `packages/core/test/session-runner.test.ts` e
   `packages/llm/test/executor.test.ts` conforme o delta. Rodar checks e
   typecheck dos pacotes afetados a partir dos respectivos diretórios.
@@ -217,6 +217,45 @@ confirmar que os casos negativos não expõem segredos antes de usá-la no host.
 **Saída esperada.** Reprodução anterior à correção e evidência de regressão
 corrigida no caminho real correspondente. Registrar comandos, resultados
 e limitações neste plano.
+
+### E4 concluída — 2026-11-19, 13:20–13:31 -03
+
+- O primeiro ponto comprovado em E2 foi corrigido no checkout. Ao escolher um
+  modelo com uma rota de sessão aberta, `dialog-model.tsx` agora faz
+  `POST /api/session/:id/model` antes de atualizar o estado local e os
+  recentes. A API V2 publica o evento durável `ModelSwitched`, de modo que a
+  próxima admissão resolve o provider/modelo explicitamente escolhido. Se a
+  troca for recusada ou falhar no transporte, o seletor mantém o modelo
+  anterior e mostra erro acionável; não há fallback silencioso. Na Home, onde
+  ainda não há sessão, a escolha permanece local e é incluída na criação da
+  sessão como antes.
+- `dialog-variant.tsx` recebeu a mesma persistência quando o seletor apresenta
+  variantes. A troca inicial grava o modelo com variante default; escolher uma
+  variante grava uma segunda troca antes de atualizar o estado local. Assim a
+  variante visível não pode divergir da variante persistida após erro HTTP.
+  A lista da TUI continua filtrada pelo inventário sincronizado, e
+  `SessionRunnerModel` mantém a rejeição local para variante/modelo
+  explicitamente indisponível, sem request ao provider.
+- A regressão HTTP nova usa HOME, credencial fictícia e LLM controlado já
+  preparados em E1. Ela cria sessão, persiste a troca V2 para
+  `test/test-model`, admite o prompt seguinte e confirma `200/204/200/200` e
+  o modelo na projeção da sessão. A fixture de streaming existente no mesmo
+  arquivo continua cobrindo criação, request ao LLM falso e texto persistido;
+  a nova regressão deliberadamente não exige execução para provar que a
+  admissão durável permanece independente dela. Não houve chamada real,
+  alteração do serviço instalado ou alteração de credenciais nesta etapa.
+- Checks executados: em `packages/tui`, `bun typecheck`; em
+  `packages/opencode`, `bun test test/server/httpapi-sdk.test.ts` (19 pass,
+  0 fail) e `bun typecheck`; em `packages/core`,
+  `bun test test/session-create.test.ts` (20 pass, 0 fail),
+  `bun test test/session-runner-model.test.ts` (13 pass, 0 fail) e
+  `bun typecheck`. `git diff --check` passou. O delta é TUI e teste de
+  integração do fork, sem alteração de fonte incorporada, contrato público,
+  schema ou SDK gerado; portanto catálogo, ADR e geração não se aplicam.
+- Limite: a causa independente pela qual a sessão real de E2 não iniciou o
+  executor, e o diagnóstico/classificação do transporte dos providers, ficam
+  na etapa 3. A correção ainda precisa da qualificação na release nativa da
+  etapa 5; o checkout não modifica a instalação em execução.
 
 ## 5. Qualificar a release nativa instalada
 

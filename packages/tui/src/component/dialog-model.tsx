@@ -8,11 +8,17 @@ import { DialogVariant } from "./dialog-variant"
 import * as fuzzysort from "fuzzysort"
 import { useConnected } from "./use-connected"
 import { useSync } from "../context/sync"
+import { useRoute } from "../context/route"
+import { useSDK } from "../context/sdk"
+import { useToast } from "../ui/toast"
 
 export function DialogModel(props: { providerID?: string }) {
   const local = useLocal()
   const sync = useSync()
   const dialog = useDialog()
+  const route = useRoute()
+  const sdk = useSDK()
+  const toast = useToast()
   const [query, setQuery] = createSignal("")
 
   const connected = useConnected()
@@ -139,7 +145,25 @@ export function DialogModel(props: { providerID?: string }) {
     return value.name
   })
 
-  function onSelect(providerID: string, modelID: string) {
+  async function onSelect(providerID: string, modelID: string) {
+    const sessionID = route.data.type === "session" ? route.data.sessionID : undefined
+    if (sessionID) {
+      try {
+        const response = await sdk.request(`/api/session/${encodeURIComponent(sessionID)}/model`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ model: { providerID, id: modelID } }),
+        })
+        if (!response.ok) throw new Error(`model switch failed (${response.status})`)
+      } catch (error) {
+        toast.show({
+          title: "Failed to switch model",
+          message: `The session still uses its previous model: ${error instanceof Error ? error.message : String(error)}`,
+          variant: "error",
+        })
+        return
+      }
+    }
     local.model.set({ providerID, modelID }, { recent: true })
     const list = local.model.variant.list()
     const cur = local.model.variant.selected()
@@ -148,7 +172,7 @@ export function DialogModel(props: { providerID?: string }) {
       return
     }
     if (list.length > 0) {
-      dialog.replace(() => <DialogVariant />)
+      dialog.replace(() => <DialogVariant sessionID={sessionID} />)
       return
     }
     dialog.clear()

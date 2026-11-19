@@ -805,6 +805,43 @@ describe("HttpApi SDK", () => {
     ),
   )
 
+  serverPathParity("persists a selected model before the next V2 prompt admission", (serverPath) =>
+    withFakeLlm(serverPath, ({ sdk }) =>
+      Effect.gen(function* () {
+        const session = yield* capture(() =>
+          sdk.session.create({
+            title: "switch model",
+            permission: [{ permission: "*", pattern: "*", action: "allow" }],
+          }),
+        )
+        const sessionID = String(record(session.data).id)
+        const switched = yield* capture(() =>
+          sdk.v2.session.switchModel({
+            sessionID,
+            model: { providerID: "test", id: "test-model" },
+          }),
+        )
+        const prompt = yield* capture(() =>
+          sdk.v2.session.prompt({
+            sessionID,
+            prompt: { text: "use the selected model" },
+          }),
+        )
+        const persisted = yield* capture(() => sdk.v2.session.get({ sessionID }))
+
+        yield* Effect.sync(() => {
+          expect(statuses({ session, switched, prompt, persisted })).toEqual({
+            session: 200,
+            switched: 204,
+            prompt: 200,
+            persisted: 200,
+          })
+          expect(record(record(persisted.data).data).model).toMatchObject({ providerID: "test", id: "test-model" })
+        })
+      }),
+    ),
+  )
+
   httpapi(
     "lists discovered skills separately from commands and includes them in REST API prompt context",
     withFakeLlmProject("default", { setup: writeProjectSkill }, ({ sdk, llm }) =>
