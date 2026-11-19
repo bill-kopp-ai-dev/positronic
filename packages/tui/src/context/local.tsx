@@ -263,9 +263,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         if (route.data.type === "session") {
           const session = data.session.get(route.data.sessionID)
           if (session?.model) return { providerID: session.model.providerID, modelID: session.model.id }
-          const selected = data.session.message.list(route.data.sessionID)
-            ?.findLast((message) => message.type === "model-switched")?.model
-          if (selected) return { providerID: selected.providerID, modelID: selected.id }
+          return
         }
         const a = agent.current()
         return (
@@ -309,6 +307,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 
       return {
         current: currentModel,
+        fallback: fallbackModel,
         async refreshSession() {
           if (route.data.type !== "session") return currentModel()
           const sessionID = route.data.sessionID

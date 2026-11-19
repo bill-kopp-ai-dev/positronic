@@ -1064,6 +1064,10 @@ export function Prompt(props: PromptProps) {
     }
     const selectedModel = props.sessionID ? await local.model.refreshSession() : local.model.current()
     if (!selectedModel) {
+      if (props.sessionID) {
+        toast.show({ message: "Loading the session model; try sending again", variant: "info" })
+        return false
+      }
       void promptModelWarning()
       return false
     }
