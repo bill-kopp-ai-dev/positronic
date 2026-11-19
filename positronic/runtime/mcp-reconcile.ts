@@ -1,6 +1,8 @@
 // Establish desired MCP Locations through the same operator commands as the TUI.
 import { join } from "node:path"
-import { password } from "./common"
+import { randomBytes } from "node:crypto"
+import { lstat, writeFile } from "node:fs/promises"
+import { password, secret } from "./common"
 
 const root = process.env.POSITRONIC_HOME!
 const endpoint = process.env.POSITRONIC_AGENT_URL ?? "http://agent:4096"
@@ -18,10 +20,21 @@ async function reconcile() {
   const registry = await file.exists() ? await file.json() as { servers: Server[] } : { servers: [] }
   const active = registry.servers.filter((server) => server.activated)
   if (!active.length) return { status: "not-configured", contexts: [] }
-  const token = (await Bun.file(join(root, "mcp/operator.token")).text()).trim()
+  const credential = join(root, "mcp/operator.token")
+  if (mode === "boot" && !(await Bun.file(credential).exists())) {
+    await writeFile(credential, randomBytes(32).toString("hex") + "\n", { mode: 0o600, flag: "wx" })
+      .catch((cause: NodeJS.ErrnoException) => {
+        if (cause.code !== "EEXIST") throw cause
+      })
+  }
+  const info = mode === "observe" ? undefined : await lstat(credential)
+  if (info && (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0))
+    throw new Error("Invalid MCP operator credential")
+  const token = info ? secret("POSITRONIC_MCP_OPERATOR_TOKEN", credential) : undefined
+  if (info && !/^[a-f0-9]{64}$/.test(token ?? "")) throw new Error("Invalid MCP operator credential")
   const headers = {
     Authorization: `Basic ${Buffer.from(`${process.env.OPENCODE_SERVER_USERNAME ?? "opencode"}:${password()}`).toString("base64")}`,
-    "x-positronic-operator": token,
+    ...(token ? { "x-positronic-operator": token } : {}),
     "Content-Type": "application/json",
   }
   const contexts = []

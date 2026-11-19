@@ -186,6 +186,13 @@ def main():
         environment["PATH"] = str(Path(config["docker"]).parent) + ":" + environment.get("PATH", "/usr/bin:/bin")
         check_engine(config["docker"], environment, config["engine"], wait=25 if args.action == "serve" else 0)
     bridge = config.get("bridge")
+    if args.action == "executor" and bridge:
+        for key, value in (("POSITRONIC_EXECUTOR_LISTEN", bridge["socket"]),
+                           ("POSITRONIC_EXECUTOR_TOKEN_FILE", bridge["tokenFile"])):
+            if environment.get(key) not in (None, value):
+                raise PreflightError("executor socket or token conflicts with native deployment")
+            environment[key] = value
+        private_file(bridge["tokenFile"])
     if not standalone and bridge and args.action in ("serve", "cli"):
         info = os.lstat(bridge["socket"])
         if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:

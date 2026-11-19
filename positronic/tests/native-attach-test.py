@@ -14,6 +14,7 @@ import unittest
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "positronic/scripts"))
 spec = importlib.util.spec_from_file_location("native_install", ROOT / "positronic/scripts/positronic-native-install.py")
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
@@ -44,7 +45,7 @@ print(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "home": os.environ["
                              release=str(self.root), passwordFile=str(self.password),
                              opencodeConfig=str(self.root / "opencode.json"), docker="/usr/bin/docker",
                              sha256=hashlib.sha256(self.binary.read_bytes()).hexdigest(),
-                             dockerContext="fixture", cli=str(self.root / "cli"), port=4137)
+                             profile="standalone", cli=str(self.root / "cli"), port=4137)
         self.write_config()
         self.invocation = [sys.executable, str(ROOT / "positronic/scripts/positronic-serve-native.py"), str(self.config)]
         self.launcher = self.root / "positronic"
@@ -108,6 +109,13 @@ print(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "home": os.environ["
         for arguments in [["--version"], ["mcp", "server", "list"],
                           ["attach", "http://remote:4096", "--dir", "remote/path"]]:
             self.assertEqual(self.invoke(arguments, launcher=True)["argv"], arguments)
+
+    def test_standalone_refuses_unreconciled_mcp_execution_without_registry(self):
+        pending = self.home / "mcp/executions/pending"
+        pending.mkdir(parents=True)
+        (pending / "owner.json").write_text("{}")
+        self.invoke([], launcher=True, success=False)
+        self.assertTrue((pending / "owner.json").exists())
 
     def test_preflight_rejects_invalid_config_and_hash(self):
         self.config.chmod(0o644)
