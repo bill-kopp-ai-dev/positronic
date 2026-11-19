@@ -75,6 +75,7 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
     const events = useEvent()
     const modelRequests = new Map<string, number>()
     const sessionRequests = new Map<string, number>()
+    const sessionModels = new Map<string, SessionV2Info["model"]>()
     const [loadingSessions, setLoadingSessions] = createStore<Record<string, boolean>>({})
     const [defaultLocation, setDefaultLocation] = createSignal<LocationRef>({
       directory: sdk.directory ?? process.cwd(),
@@ -143,7 +144,7 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           })
           break
         case "session.next.model.switched":
-          sessionRequests.set(event.data.sessionID, (sessionRequests.get(event.data.sessionID) ?? 0) + 1)
+          sessionModels.set(event.data.sessionID, event.data.model)
           if (store.session.info[event.data.sessionID])
             setStore("session", "info", event.data.sessionID, "model", event.data.model)
           setLoadingSessions(event.data.sessionID, false)
@@ -437,7 +438,7 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           return loadingSessions[sessionID] ? undefined : store.session.info[sessionID]
         },
         setModel(sessionID: string, model: SessionV2Info["model"]) {
-          sessionRequests.set(sessionID, (sessionRequests.get(sessionID) ?? 0) + 1)
+          sessionModels.set(sessionID, model)
           if (store.session.info[sessionID]) setStore("session", "info", sessionID, "model", model)
         },
         async refresh(sessionID: string) {
@@ -446,7 +447,11 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           setLoadingSessions(sessionID, true)
           try {
             const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
-            if (sessionRequests.get(sessionID) === request) setStore("session", "info", sessionID, result.data.data)
+            if (sessionRequests.get(sessionID) === request) {
+              setStore("session", "info", sessionID, result.data.data)
+              const model = sessionModels.get(sessionID)
+              if (model) setStore("session", "info", sessionID, "model", model)
+            }
           } finally {
             if (sessionRequests.get(sessionID) === request) setLoadingSessions(sessionID, false)
           }

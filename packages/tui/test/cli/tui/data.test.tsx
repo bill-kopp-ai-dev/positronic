@@ -92,6 +92,60 @@ test("refreshes resources into reactive getters", async () => {
   }
 })
 
+test("keeps a live session model switch when session hydration finishes later", async () => {
+  const events = createEventSource()
+  let resolveSession!: (response: Response) => void
+  const calls = createFetch((url) => {
+    if (url.pathname !== "/api/session/ses_test") return
+    return new Promise<Response>((resolve) => {
+      resolveSession = resolve
+    })
+  }, events)
+  let data!: ReturnType<typeof useData>
+  let ready!: () => void
+  const mounted = new Promise<void>((resolve) => {
+    ready = resolve
+  })
+
+  function Probe() {
+    data = useData()
+    onMount(ready)
+    return <box />
+  }
+
+  const app = await testRender(() => (
+    <TestTuiContexts>
+      <SDKProvider url="http://test" directory={directory} events={events.source} fetch={calls.fetch}>
+        <ProjectProvider><DataProvider><Probe /></DataProvider></ProjectProvider>
+      </SDKProvider>
+    </TestTuiContexts>
+  ))
+
+  try {
+    await mounted
+    const refresh = data.session.refresh("ses_test")
+    await wait(() => resolveSession !== undefined)
+    data.session.setModel("ses_test", { providerID: "beta", id: "beta-model", variant: "default" })
+    expect(data.session.get("ses_test")).toBeUndefined()
+    resolveSession(json({
+      data: {
+        id: "ses_test",
+        projectID: "proj_test",
+        cost: 0,
+        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+        time: { created: 0, updated: 0 },
+        title: "Test session",
+        location: { directory },
+        model: { providerID: "alpha", id: "alpha-model", variant: "default" },
+      },
+    }))
+    await refresh
+    expect(data.session.get("ses_test")?.model).toEqual({ providerID: "beta", id: "beta-model", variant: "default" })
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
 test("refreshes integrations after integration updates", async () => {
   const events = createEventSource()
   const requests = { integration: 0, model: 0, provider: 0 }
