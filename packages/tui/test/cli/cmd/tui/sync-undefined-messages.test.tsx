@@ -37,6 +37,31 @@ describe("tui sync (#26560)", () => {
       app.renderer.destroy()
     }
   })
+  test("loads an older V2 page into the bounded session window", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const session = { id: sessionID, title: "pages", time: { created: 0, updated: 0 }, version: "1.14.42", directory, project_id: "proj_test" }
+    const { app, sync } = await mount((url) => {
+      if (url.pathname === `/session/${sessionID}`) return json(session)
+      if (url.pathname === `/session/${sessionID}/message`) return json([])
+      if (url.pathname === `/api/session/${sessionID}/message`) {
+        if (url.searchParams.get("cursor") === "older") return json({ data: [{ id: "msg_old", type: "user", time: { created: 1 }, text: "old" }], cursor: {} })
+        return json({ data: [{ id: "msg_new", type: "user", time: { created: 2 }, text: "new" }], cursor: { next: "older" } })
+      }
+      if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`) return json([])
+      if (url.pathname === "/session") return json([session])
+      return undefined
+    }, tmp.path)
+    try {
+      await sync.session.sync(sessionID)
+      await expect(sync.session.previous(sessionID)).resolves.toBe(true)
+      expect(sync.data.message[sessionID]?.map((message) => message.id)).toEqual(["msg_old"])
+      expect(sync.data.part.msg_old?.[0]).toMatchObject({ text: "old" })
+      await expect(sync.session.previous(sessionID)).resolves.toBe(false)
+    } finally {
+      app.renderer.destroy()
+    }
+  })
   test("a failed V2 request preserves confirmed history and can be retried", async () => {
     await using tmp = await tmpdir()
     await Bun.write(`${tmp.path}/kv.json`, "{}")

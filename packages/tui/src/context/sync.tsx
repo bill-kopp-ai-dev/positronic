@@ -196,6 +196,7 @@ export const {
 
     const fullSyncedSessions = new Set<string>()
     const syncingSessions = new Map<string, Promise<void>>()
+    const previousV2Cursor = new Map<string, string>()
     const hydratingSessions = new Map<string, { messages: Set<string>; parts: Set<string> }>()
     const touchMessage = (sessionID: string, messageID: string) => {
       hydratingSessions.get(sessionID)?.messages.add(messageID)
@@ -676,6 +677,8 @@ export const {
                 byID.set(adapted.info.id, legacy ? { info: adapted.info, parts: legacy.parts } : adapted)
               }
             }
+            if (v2Messages.data.cursor?.next) previousV2Cursor.set(sessionID, v2Messages.data.cursor.next)
+            else previousV2Cursor.delete(sessionID)
             const combinedMessages = [...byID.values()]
             setStore(
               produce((draft) => {
@@ -737,6 +740,28 @@ export const {
           })
           syncingSessions.set(sessionID, task)
           return task
+        },
+        async previous(sessionID: string) {
+          const cursor = previousV2Cursor.get(sessionID)
+          if (!cursor) return false
+          const response = await sdk.client.v2.session.messages({ sessionID, limit: 100, cursor }, { throwOnError: true })
+          if (!Array.isArray(response.data?.data)) throw new Error("Invalid V2 session messages response")
+          const messages = response.data.data.flatMap((message) => {
+            const adapted = adaptV2Message(sessionID, message)
+            return adapted ? [adapted] : []
+          }).toSorted((a, b) => compareMessage(a.info, b.info))
+          setStore(
+            produce((draft) => {
+              const visible = messages.map((message) => message.info)
+              const visibleIDs = new Set(visible.map((message) => message.id))
+              for (const message of draft.message[sessionID] ?? []) if (!visibleIDs.has(message.id)) delete draft.part[message.id]
+              for (const message of messages) draft.part[message.info.id] = message.parts
+              draft.message[sessionID] = visible
+            }),
+          )
+          if (response.data.cursor?.next) previousV2Cursor.set(sessionID, response.data.cursor.next)
+          else previousV2Cursor.delete(sessionID)
+          return true
         },
       },
       bootstrap,

@@ -813,7 +813,8 @@ export function Session() {
       value: "session.first",
       category: "Session",
       hidden: true,
-      run: () => {
+      run: async () => {
+        await sync.session.previous(route.sessionID)
         scroll.scrollTo(0)
         dialog.clear()
       },
