@@ -143,11 +143,9 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           })
           break
         case "session.next.model.switched":
-          if (store.session.info[event.data.sessionID]) {
-            sessionRequests.set(event.data.sessionID, (sessionRequests.get(event.data.sessionID) ?? 0) + 1)
-            setStore("session", "info", event.data.sessionID, "model", event.data.model)
-            setLoadingSessions(event.data.sessionID, false)
-          }
+          sessionRequests.set(event.data.sessionID, (sessionRequests.get(event.data.sessionID) ?? 0) + 1)
+          setStore("session", "info", event.data.sessionID, "model", event.data.model)
+          setLoadingSessions(event.data.sessionID, false)
           message.update(event.data.sessionID, (draft) => {
             message.prepend(draft, {
               id: event.data.messageID,
