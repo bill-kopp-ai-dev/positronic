@@ -148,6 +148,15 @@ function sid(event: Event): string | undefined {
   if (
     event.type === "session.next.shell.started" ||
     event.type === "session.next.shell.ended" ||
+    event.type === "session.next.step.started" ||
+    event.type === "session.next.step.ended" ||
+    event.type === "session.next.step.failed" ||
+    event.type === "session.next.text.started" ||
+    event.type === "session.next.text.delta" ||
+    event.type === "session.next.text.ended" ||
+    event.type === "session.next.reasoning.started" ||
+    event.type === "session.next.reasoning.delta" ||
+    event.type === "session.next.reasoning.ended" ||
     event.type === "permission.asked" ||
     event.type === "permission.replied" ||
     event.type === "question.asked" ||
@@ -188,7 +197,12 @@ function globalPayloadEvent(value: unknown): Event | undefined {
 
   const payload = value.payload
   if (payload.type === "sync") {
-    return undefined
+    const type = payload.syncEvent.type.replace(/\.\d+$/, "")
+    return {
+      id: payload.syncEvent.id,
+      type,
+      properties: payload.syncEvent.data,
+    } as Event
   }
 
   return isEvent(payload) ? payload : undefined

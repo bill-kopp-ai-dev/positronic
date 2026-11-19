@@ -452,6 +452,66 @@ function sdk(
 }
 
 describe("run stream transport", () => {
+  test("renders durable V2 text delivered through the global sync stream", async () => {
+    const src = globalFeed()
+    const ui = footer()
+    const transport = await createSessionTransport({
+      sdk: sdk({ globalStream: src.stream }),
+      sessionID: "session-1",
+      thinking: true,
+      limits: () => ({}),
+      footer: ui.api,
+    })
+
+    try {
+      src.push(globalEvent({
+        type: "sync",
+        id: "sync-step",
+        syncEvent: {
+          type: "session.next.step.started.1",
+          id: "evt-step",
+          seq: 1,
+          aggregateID: "session-1",
+          data: {
+            timestamp: 1,
+            sessionID: "session-1",
+            assistantMessageID: "msg-assistant-1",
+            agent: "build",
+            model: { providerID: "minimax", id: "MiniMax-M3" },
+          },
+        },
+      } satisfies GlobalEvent["payload"]))
+      src.push(globalEvent({
+        type: "sync",
+        id: "sync-text",
+        syncEvent: {
+          type: "session.next.text.ended.1",
+          id: "evt-text",
+          seq: 2,
+          aggregateID: "session-1",
+          data: {
+            timestamp: 2,
+            sessionID: "session-1",
+            assistantMessageID: "msg-assistant-1",
+            textID: "prt-text-1",
+            text: "Resposta V2.",
+          },
+        },
+      } satisfies GlobalEvent["payload"]))
+
+      await waitFor(() => ui.commits.find((item) => item.text === "Resposta V2."))
+      expect(ui.commits).toContainEqual(expect.objectContaining({
+        kind: "assistant",
+        messageID: "msg-assistant-1",
+        partID: "prt-text-1",
+        phase: "progress",
+      }))
+    } finally {
+      src.close()
+      await transport.close()
+    }
+  })
+
   test("does not replay persisted main-session history during bootstrap by default", async () => {
     const src = eventFeed()
     const ui = footer()

@@ -775,6 +775,51 @@ export function reduceSessionData(input: SessionDataInput): SessionDataOutput {
   const data = input.data
   const event = input.event
 
+  if (event.type === "session.next.step.started") {
+    if (event.properties.sessionID !== input.sessionID) {
+      return out(data, commits)
+    }
+
+    data.role.set(event.properties.assistantMessageID, "assistant")
+    if (data.announced) {
+      return out(data, commits)
+    }
+
+    data.announced = true
+    return out(data, commits, patch({ status: "assistant responding" }))
+  }
+
+  if (event.type === "session.next.text.ended") {
+    if (event.properties.sessionID !== input.sessionID || data.ids.has(event.properties.textID)) {
+      return out(data, commits)
+    }
+
+    data.msg.set(event.properties.textID, event.properties.assistantMessageID)
+    data.part.set(event.properties.textID, "assistant")
+    data.text.set(event.properties.textID, event.properties.text)
+    data.end.add(event.properties.textID)
+    flushPart(data, commits, event.properties.textID)
+    data.ids.add(event.properties.textID)
+    drop(data, event.properties.textID)
+    return out(data, commits)
+  }
+
+  if (event.type === "session.next.step.failed") {
+    if (event.properties.sessionID !== input.sessionID || data.ids.has(msgErr(event.properties.assistantMessageID))) {
+      return out(data, commits)
+    }
+
+    data.ids.add(msgErr(event.properties.assistantMessageID))
+    commits.push({
+      kind: "error",
+      text: event.properties.error.message,
+      phase: "start",
+      source: "system",
+      messageID: event.properties.assistantMessageID,
+    })
+    return out(data, commits)
+  }
+
   if (event.type === "session.next.shell.started") {
     if (event.properties.sessionID !== input.sessionID) {
       return out(data, commits)
