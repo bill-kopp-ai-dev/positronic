@@ -29,6 +29,15 @@ retentor e a operação que causou o acúmulo ainda precisam ser demonstrados.
 O Plano 1 cobre o diagnóstico do launcher e a recuperação segura. A issue
 permanece aberta até concluir o Plano 2. [Relatório de 17/11](../reports/POSITRONIC_ISSUE_0037_MEMORY_OBSERVATION_2026-11-17.md)
 
+Na janela operacional do Plano 3 em 2026-11-18, a candidata nativa iniciou
+saudável, recuperou 153 sessões e seis MCPs e abriu uma TUI em PTY. Após o
+attach, seu cgroup atingiu pico de 5 GiB e permaneceu em 5.183.217.664 bytes,
+contra `MemoryMax=5G`. Não houve OOM nem erro de journal, mas a pressão
+persistente acionou retorno preventivo ao OCI. O retorno preservou as duas
+mensagens gravadas no corte e a integridade SQLite. Isso demonstra que a
+estabilidade da fixture não se transfere ao uso instalado; não identifica ainda
+o retentor ou a operação causal. [Evidência da etapa 6](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#6-executar-a-transição-autorizada-e-documentar-operação)
+
 ## Critérios de resolução
 
 - [ ] Correlacionar histórico de sessões e atividade, eventos, limites e métricas com esta ocorrência; instrumentar RSS, heap e memória nativa ao longo do tempo e identificar a operação e o mecanismo de crescimento, preservando evidências e efeitos incertos.

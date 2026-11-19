@@ -23,6 +23,13 @@ A instalação qualificada em fixture está descrita a seguir. A seção Operaç
 conserva as referências históricas do broker. Para a transição de OCI,
 siga o Plano 3 e a janela de corte autorizada.
 
+> **Estado operacional em 2026-11-18:** a janela do Plano 3 atingiu o limite
+> de 5 GiB da candidata nativa após attach e retornou preventivamente ao OCI.
+> `positronic-docker.service` voltou a ser a autoridade e
+> `positronic-broker-native.service` permanece desabilitada. Não inicie o
+> nativo no HOME operacional até a remediação de memória; veja o
+> [registro da etapa 6](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#6-executar-a-transição-autorizada-e-documentar-operação).
+
 ## Instalação qualificada na etapa 2
 
 Use um release produzido pelo build nativo em checkout limpo. Forneça
@@ -72,6 +79,14 @@ continua previsto na etapa 6.
 [Resultados da etapa 2](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#2-produzir-o-release-e-tornar-a-instalação-recuperável)
 
 ## Operação
+
+Enquanto o retorno estiver vigente, a operação diária usa o launcher OCI e
+`positronic-docker.service`; o executor continua em
+`positronic-docker-executor.service`. Conserve Compose, imagem OCI, executor,
+controller, units e backup coordenado como ativos de recuperação. Novo corte:
+drenar, fazer backup SQLite e artefatos; observar `MemoryCurrent`/`MemoryPeak`;
+em pressão/OOM, parar o nativo, restaurar somente launcher/units/artefatos OCI
+e reativar OCI sem sobrescrever o banco escrito no corte.
 
 ```bash
 systemctl --user status positronic-broker-native.service

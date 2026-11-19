@@ -1,8 +1,9 @@
 # Plano de refatoração do runtime nativo do Positronic
 
-**Versão 0.5 · Candidata nativa qualificada em fixture, com retorno OCI ensaiado.**
-As etapas 1 e 2 foram concluídas. A supervisão, a integração MCP e a
-qualificação do perfil de corte seguem nas etapas 3 a 6.
+**Versão 0.6 · Candidata nativa qualificada em fixture; corte operacional ensaiado e retornado por pressão de memória.**
+As etapas 1 a 5 foram concluídas. A etapa 6 confirmou que a candidata não pode
+permanecer como autoridade neste host até remediação do consumo instalado; a
+autoridade OCI foi restaurada sem perda do estado pós-corte.
 [ADR 0057](../decisions/0057-native-agent-runtime.md) ·
 [Reavaliação de 17/11, contexto histórico](../reports/POSITRONIC_NATIVE_RUNTIME_REASSESSMENT_2026-11-17.md) ·
 [F5.0 — Release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md)
@@ -568,7 +569,39 @@ Os artefatos permanecem em `/tmp/positronic-stage5-d08d347e4f2a`.
 
 ### 6. Executar a transição autorizada e documentar operação
 
-- [ ] Identificar a release de retorno, configuração e janela de mudança.
+#### Resultado da etapa 6 em 2026-11-18 — retorno preventivo
+
+A janela autorizada foi executada no host `omarchy-main`. A autoridade OCI
+`0.1.0-dev.bd0fc500bba6` foi drenada: não havia `session_input` com
+`promoted_seq` nulo, controller/barreira estavam livres e não havia writer do
+backend MCP. A unit OCI foi desabilitada e parada, mantendo o executor tipado
+ativo. Antes da instalação, foram preservados em diretório privado o backup
+SQLite consistente (SHA-256 `2e3322f32b4af57fec16edadac2dbd6ba8f2bd6a5e2bdd869abcd48595b1fbfd),
+o arquivo de retorno de units, launcher, Compose, executor, policy e controller
+(SHA-256 `eeb18dba40ac1df175b16493d22b24fdc3c3b74bf8ac0a0b572b6d7a6b0faa0f`)
+e a imagem OCI `sha256:50e78aa50b3591f826ff67d2d35a7270cf95f495f0a64efb96d396dd8ba6d09f`.
+O arquivo exclui somente sockets Unix transitórios e caches descartáveis.
+
+A instalação transacional da candidata `0.1.0-native.d08d347e4f2a.f6e043024e1e`
+selecionou explicitamente o banco existente, Engine, executor e chave de policy.
+A unit nativa iniciou saudável, serviu em `127.0.0.1:4096`, preservou 153 sessões
+e os seis MCPs em `ready`; a TUI abriu em PTY e leu sessão preservada sem enviar
+prompt. VCS, policy e manutenção responderam; `Linger=yes` está configurado.
+
+Após o attach, o cgroup nativo alcançou `MemoryPeak=5368709120` (5 GiB, igual ao
+`MemoryMax`) e permaneceu em `MemoryCurrent=5183217664` bytes. Não houve OOM nem
+warning no journal, mas este patamar é pressão persistente e acionou o retorno.
+A unit nativa foi parada/desabilitada. O banco passou de 153 sessões/22233 mensagens
+para 153/22235; as duas mensagens pós-corte foram preservadas, sem restaurar SQLite.
+Foram restaurados somente launcher, units e artefatos OCI. Docker e executor voltaram
+enabled/active; nativo ficou disabled/inactive; bootcheck OCI, seis MCPs e
+`integrity_check` retornaram saudáveis.
+
+**Conclusão:** a transição nativa não está aprovada e este plano não é fechado.
+Diagnosticar e corrigir o crescimento instalado é pré-requisito de nova janela;
+imagem OCI, backup e artefatos antigos permanecem como recuperação.
+
+- [x] Identificar a release de retorno, configuração e janela de mudança.
   Suspender novas admissões e reconciliar drenos V1 e V2, entradas pendentes,
   jobs, leases, pedidos do controller e barreiras. Resolver ou preservar
   efeitos pendentes pelo fluxo que os admitiu. Parar a autoridade OCI e os
@@ -578,7 +611,7 @@ Os artefatos permanecem em `/tmp/positronic-stage5-d08d347e4f2a`.
   Confirmar liberação do HOME e dos recursos do agente e criar backup
   consistente antes de abrir o estado com o serviço nativo.
   [Recuperação da instalação OCI, quando aplicável](../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
-- [ ] Ativar o release verificado, abrir uma nova TUI e conferir versão,
+- [x] Ativar o release verificado, abrir uma nova TUI e conferir versão,
   unit, HOME/SQLite, Engine, sessões, projetos e readiness MCP contra a
   baseline. Verificar os fluxos instalados de E5/E7 com dados de teste
   isolados e conferir leitura do estado preservado. Exercitar o uso
@@ -589,7 +622,7 @@ Os artefatos permanecem em `/tmp/positronic-stage5-d08d347e4f2a`.
   e ao risco residual de M3. Perda de integridade, falha de prontidão,
   pressão persistente/OOM ou regressão bloqueante aciona o procedimento de
   retorno ensaiado, respeitando o estado escrito após o corte.
-- [ ] Atualizar instruções de instalação, upgrade, diagnóstico e retorno
+- [x] Atualizar instruções de instalação, upgrade, diagnóstico e retorno
   com o procedimento qualificado. Inventariar consumidores de Compose,
   empacotamento OCI, reconciliador e controller antigos e registrar as
   condições para sua retirada. A retirada depende do fim de seus usos e
