@@ -19,6 +19,15 @@ fornece o procedimento de release e a baseline de integração. A
 acompanha memória em paralelo. Usar o retorno para uma release **nativa**
 anterior se for preciso recuperar a instalação.
 
+**Autorização de chamadas reais — Bill, 2026-11-19.** Estão autorizadas
+chamadas API reais, curtas e necessárias para testar o agente `positronic`
+durante esta investigação da issue 0041. O custo baixo dessas chamadas é
+aceito e justificado pela gravidade do defeito. Esta autorização cobre os
+testes do agente descritos neste plano; não amplia o escopo para operações de
+produção, publicação ou uso fora desta investigação. Registrar provider,
+modelo, resultado e custo observado quando disponível, sem registrar prompts,
+tokens, cabeçalhos ou outros segredos.
+
 ## 1. Confirmar ambiente e preparar a reprodução
 
 - [x] Correlacionar launcher, unit efetiva, binário do processo, versão
