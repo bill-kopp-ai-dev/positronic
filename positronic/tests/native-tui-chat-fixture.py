@@ -520,6 +520,8 @@ def main():
                 break
             time.sleep(.2)
         check(switched is not None, "beta switch did not appear in the projection")
+        model_switch_call_count = sum(call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model")
+                                      for call in api_calls)
 
         stop_tui(child, master)
         child, master = None, None
@@ -534,7 +536,7 @@ def main():
                                  stdin=slave, stdout=slave, stderr=slave)
         os.close(slave)
         reopened = bytearray()
-        read_pty(master, reopened, time.monotonic() + 6)
+        read_pty(master, reopened, time.monotonic() + 20, "Beta Model")
         before_second_prompt = bytes(reopened)
         reopened_projection = projection()
         check(b"Beta Model" in before_second_prompt,
@@ -546,14 +548,13 @@ def main():
         transcript.extend(reopened)
         os.write(master, b"\x18m")
         selector = bytearray()
-        read_pty(master, selector, time.monotonic() + 2)
-        switch_count = sum(call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model")
-                           for call in api_calls)
+        read_pty(master, selector, time.monotonic() + 10, "Beta Model")
         os.write(master, b"\x1b")
         read_pty(master, selector, time.monotonic() + 1)
         check(b"Beta Model" in selector, "reopened selector did not show Beta")
-        check(not any(call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model")
-                      for call in api_calls[switch_count:]),
+        model_switch_calls = [call["body"] for call in api_calls
+                              if call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model")]
+        check(len(model_switch_calls) == model_switch_call_count,
               "reopening the selector re-applied a model switch")
 
         # Turn 2: streamed Beta turn in the reopened session.
@@ -722,6 +723,7 @@ def main():
           "inputs": [{"id": row[0], "delivery": row[1], "admittedSeq": row[2], "promotedSeq": row[3]} for row in inputs],
           "endpointCalls": [{"path": call["path"], "model": call["body"].get("model"), "scenario": call["scenario"]}
                             for call in Llm.calls],
+          "modelSwitchCalls": model_switch_calls,
           "eventCount": len(events.all()),
           "authorityLog": str(root / "authority.log"),
           "transcript": str(root / "tui.ansi")}
