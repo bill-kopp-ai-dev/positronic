@@ -14,6 +14,11 @@ Navegadores, keybinds e editores próprios precisam compor a TUI upstream.
 
 Manter plugins próprios e a API pública @opencode-ai/plugin/tui; preservar funcionalidades e proteção de escopo.
 
+Na hidratação de sessões, falha ou resposta inválida da projeção V2 impede
+consolidar a leitura das projeções. O histórico confirmado permanece disponível
+e uma nova tentativa consulta ambas novamente. A paginação da TUI e a
+qualificação instalada permanecem registradas no plano de runtime nativo.
+
 O diff mínimo e a distinção entre adições próprias e alterações upstream
 ficam no [catálogo versionado](../../upstream/patches.json), família `tui-capabilities`.
 O inventário [audit.json](../../upstream/audit.json) preserva a revisão original;

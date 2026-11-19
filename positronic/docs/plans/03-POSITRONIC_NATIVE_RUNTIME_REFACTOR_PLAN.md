@@ -498,6 +498,17 @@ continua OCI. O HOME de fixture e seus containers são independentes.
 
 ### 5. Qualificar a candidata e preparar retorno
 
+**Progresso no checkout:** a hidratação agora rejeita falha ou resposta V2
+inválida antes de alterar o histórico confirmado ou marcar a sessão como
+sincronizada. Uma tentativa posterior consulta as duas projeções novamente.
+Passaram 10 testes focados de sync e `bun typecheck` em `packages/tui`.
+O adaptador também associa o ID da sessão e recupera texto de usuário e texto
+ou reasoning do assistente em projeções V2 sem correspondente legado; quando
+há mensagem legada, conserva suas partes. A prova focada cobre texto V2,
+mas não qualifica ainda anexos, tools ou a TUI instalada.
+Ainda falta a navegação por páginas anteriores e toda a qualificação instalada,
+de memória e de retorno desta etapa; a candidata não foi congelada.
+
 - [ ] Antes de congelar a candidata, corrigir o caminho residual da 0039.
   Preservar histórico já confirmado e permitir retry quando a leitura V2
   falhar. Permitir navegar além da janela inicial pelos cursores das

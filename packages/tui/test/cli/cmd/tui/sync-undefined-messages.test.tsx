@@ -13,6 +13,53 @@ import { directory, json, mount } from "./sync-fixture"
 const sessionID = "ses_undef"
 
 describe("tui sync (#26560)", () => {
+  test("hydrates text from a V2-only session", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const session = { id: sessionID, title: "V2", time: { created: 0, updated: 0 }, version: "1.14.42", directory, project_id: "proj_test" }
+    const { app, sync } = await mount((url) => {
+      if (url.pathname === `/session/${sessionID}`) return json(session)
+      if (url.pathname === `/session/${sessionID}/message`) return json([])
+      if (url.pathname === `/api/session/${sessionID}/message`) return json({ data: [
+        { id: "msg_user", type: "user", time: { created: 1 }, text: "hello" },
+        { id: "msg_assistant", type: "assistant", time: { created: 2 }, content: [{ id: "prt_answer", type: "text", text: "world" }] },
+      ] })
+      if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`) return json([])
+      if (url.pathname === "/session") return json([session])
+      return undefined
+    }, tmp.path)
+    try {
+      await sync.session.sync(sessionID)
+      expect(sync.data.message[sessionID]?.map((message) => message.sessionID)).toEqual([sessionID, sessionID])
+      expect(sync.data.part.msg_user?.[0]).toMatchObject({ type: "text", text: "hello" })
+      expect(sync.data.part.msg_assistant?.[0]).toMatchObject({ type: "text", text: "world" })
+    } finally {
+      app.renderer.destroy()
+    }
+  })
+  test("a failed V2 request preserves confirmed history and can be retried", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const session = { id: sessionID, title: "retry", time: { created: 0, updated: 0 }, version: "1.14.42", directory, project_id: "proj_test" }
+    let attempts = 0
+    const { app, sync } = await mount((url) => {
+      if (url.pathname === `/session/${sessionID}`) return json(session)
+      if (url.pathname === `/session/${sessionID}/message`) return json([])
+      if (url.pathname === `/api/session/${sessionID}/message`) return ++attempts === 1 ? json({}, { status: 500 }) : json({ data: [] })
+      if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`) return json([])
+      if (url.pathname === "/session") return json([session])
+      return undefined
+    }, tmp.path)
+    try {
+      sync.set("message", sessionID, [{ id: "msg_existing", sessionID, role: "user", time: { created: 1 }, agent: "", model: { providerID: "", modelID: "" } }])
+      await expect(sync.session.sync(sessionID)).rejects.toBeDefined()
+      expect(sync.data.message[sessionID]?.[0]?.id).toBe("msg_existing")
+      await expect(sync.session.sync(sessionID)).resolves.toBeUndefined()
+      expect(attempts).toBe(2)
+    } finally {
+      app.renderer.destroy()
+    }
+  })
   test("a failed messages request remains retryable", async () => {
     await using tmp = await tmpdir()
     await Bun.write(`${tmp.path}/kv.json`, "{}")

@@ -55,7 +55,7 @@ function compareMessage(a: Message, b: Message) {
   return a.time.created - b.time.created || a.id.localeCompare(b.id)
 }
 
-function adaptV2Message(input: unknown): { info: Message; parts: Part[] } | undefined {
+function adaptV2Message(sessionID: string, input: unknown): { info: Message; parts: Part[] } | undefined {
   if (!input || typeof input !== "object") return undefined
   const value = input as Record<string, unknown>
   if (value.type !== "user" && value.type !== "assistant") return undefined
@@ -64,7 +64,7 @@ function adaptV2Message(input: unknown): { info: Message; parts: Part[] } | unde
   const info = value.type === "user"
     ? {
         id: value.id,
-        sessionID: value.sessionID,
+        sessionID,
         role: "user",
         time,
         agent: value.agent ?? "",
@@ -73,7 +73,7 @@ function adaptV2Message(input: unknown): { info: Message; parts: Part[] } | unde
       }
     : {
         id: value.id,
-        sessionID: value.sessionID,
+        sessionID,
         role: "assistant",
         time,
         parentID: value.parentID ?? "",
@@ -85,7 +85,21 @@ function adaptV2Message(input: unknown): { info: Message; parts: Part[] } | unde
         cost: value.cost ?? 0,
         tokens: value.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
       }
-  return { info: info as unknown as Message, parts: [] }
+  const parts: Part[] = []
+  if (typeof value.id !== "string") return undefined
+  if (value.type === "user" && typeof value.text === "string") {
+    parts.push({ id: `prt_v2_${value.id}`, sessionID, messageID: value.id, type: "text", text: value.text })
+  }
+  if (value.type === "assistant" && Array.isArray(value.content)) {
+    for (const item of value.content) {
+      if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.text !== "string") continue
+      if (item.type === "text") parts.push({ id: item.id, sessionID, messageID: value.id, type: "text", text: item.text })
+      if (item.type === "reasoning") {
+        parts.push({ id: item.id, sessionID, messageID: value.id, type: "reasoning", text: item.text, time: { start: item.time?.created ?? (time as { created: number }).created, end: item.time?.completed } })
+      }
+    }
+  }
+  return { info: info as unknown as Message, parts }
 }
 
 const messageKey = (message: Message) => message.time.created + message.id
@@ -647,16 +661,20 @@ export const {
             const [session, messages, v2Messages, todo, diff] = await Promise.all([
               sdk.client.session.get({ sessionID }, { throwOnError: true }),
               sdk.client.session.messages({ sessionID, limit: 100 }, { throwOnError: true }),
-              sdk.client.v2.session.messages({ sessionID, limit: 100 }, { throwOnError: true }).catch(() => undefined),
+              sdk.client.v2.session.messages({ sessionID, limit: 100 }, { throwOnError: true }),
               sdk.client.session.todo({ sessionID }),
               sdk.client.session.diff({ sessionID }),
             ])
             if (!Array.isArray(messages.data)) throw new Error("Invalid session messages response")
+            if (!Array.isArray(v2Messages.data?.data)) throw new Error("Invalid V2 session messages response")
             if (!session.data) throw new Error("Invalid session response")
             const byID = new Map((messages.data ?? []).map((message) => [message.info.id, message]))
-            for (const message of v2Messages?.data.data ?? []) {
-              const adapted = adaptV2Message(message)
-              if (adapted) byID.set(adapted.info.id, adapted)
+            for (const message of v2Messages.data.data) {
+              const adapted = adaptV2Message(sessionID, message)
+              if (adapted) {
+                const legacy = byID.get(adapted.info.id)
+                byID.set(adapted.info.id, legacy ? { info: adapted.info, parts: legacy.parts } : adapted)
+              }
             }
             const combinedMessages = [...byID.values()]
             setStore(
