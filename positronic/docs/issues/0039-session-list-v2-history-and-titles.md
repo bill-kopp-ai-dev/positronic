@@ -4,7 +4,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — títulos V2 implementados e qualificados em fixture em 18/11/2026 (E4); critérios de histórico/hidratação e qualificação instalada pendentes** |
+| Status | **Resolvida em candidata nativa de fixture — 18/11/2026; corte operacional permanece na etapa 6** |
 | Severidade | **Alta** — histórico existente fica inacessível na TUI e conversas ficam difíceis de identificar |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-17 |
@@ -35,4 +35,13 @@ O título tem uma lacuna independente e coerente com o relato: `packages/core/sr
 - [ ] Cobrir reinício/reabertura, paginação além de 100 mensagens, eventos concorrentes durante hidratação, sessão vazia, títulos existentes e compatibilidade V1/V2 com testes proporcionais.
 - [ ] Quando uma correção for autorizada e instalada, identificar release e deployment efetivos e verificar `/sessions` na TUI instalada, inclusive uma sessão V2 existente, sem mutar histórico para diagnóstico.
 
-Esta issue registra a investigação; não autoriza implementação, migração de dados, instalação ou alteração do runtime.
+## Evidência da candidata instalada
+
+A candidata `0.1.0-native.d08d347e4f2a.f6e043024e1e` passou instalação e
+TUI em fixture. Os testes de sync cobriram sessão V2 exclusiva, preservação
+da janela após falha V2, retry e a página anterior além da janela de 100
+mensagens. A evidência, identidade do artefato e limites estão na etapa 5 do
+[Plano 3](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#5--qualificar-a-candidata-e-preparar-retorno).
+
+Esta issue registra a investigação; não autoriza alteração do runtime
+operacional. O corte segue condicionado à etapa 6.

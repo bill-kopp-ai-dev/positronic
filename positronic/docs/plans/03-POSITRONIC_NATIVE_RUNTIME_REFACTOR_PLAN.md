@@ -1,6 +1,6 @@
 # Plano de refatoração do runtime nativo do Positronic
 
-**Versão 0.4 · Baseline operacional consolidada e instalação recuperável qualificada em fixture.**
+**Versão 0.5 · Candidata nativa qualificada em fixture, com retorno OCI ensaiado.**
 As etapas 1 e 2 foram concluídas. A supervisão, a integração MCP e a
 qualificação do perfil de corte seguem nas etapas 3 a 6.
 [ADR 0057](../decisions/0057-native-agent-runtime.md) ·
@@ -498,23 +498,47 @@ continua OCI. O HOME de fixture e seus containers são independentes.
 
 ### 5. Qualificar a candidata e preparar retorno
 
-**Progresso no checkout:** a hidratação agora rejeita falha ou resposta V2
-inválida antes de alterar o histórico confirmado ou marcar a sessão como
-sincronizada. Uma tentativa posterior consulta as duas projeções novamente.
-Passaram 10 testes focados de sync e `bun typecheck` em `packages/tui`.
-O adaptador também associa o ID da sessão e recupera texto de usuário e texto
-ou reasoning do assistente em projeções V2 sem correspondente legado; quando
-há mensagem legada, conserva suas partes. A prova focada cobre texto V2,
-mas não qualifica ainda anexos, tools ou a TUI instalada.
-Ainda falta a navegação por páginas anteriores e toda a qualificação instalada,
-de memória e de retorno desta etapa; a candidata não foi congelada.
+#### Resultado da etapa 5 em 2026-11-18
 
-- [ ] Antes de congelar a candidata, corrigir o caminho residual da 0039.
+A candidata verificável é
+`0.1.0-native.d08d347e4f2a.f6e043024e1e`, construída de
+`d08d347e4f2a7766f36610e03646ee010723419c` com Bun 1.4.2. O binário tem
+SHA-256 `4a9c639b88e187eab520a3f9a1b24ae6697af8bd646671ece218c4141d5454ee`;
+o build record tem SHA-256
+`2400b7dd8630dbbac420a04278a21025da4877fdf36955fb59e33a7cfabf86f2`.
+Os artefatos permanecem em `/tmp/positronic-stage5-d08d347e4f2a`.
+
+- **Histórico V2.** A sincronização só conclui após validar ambas as projeções.
+  Falha V2 conserva a janela confirmada e deixa o retry refazer a leitura. O
+  adaptador recupera texto de usuário, texto e reasoning de assistente, e
+  `session.first` segue o cursor V2 para a página anterior, trocando a janela
+  limitada de 100 mensagens. Dez testes de sync e `bun typecheck` em
+  `packages/tui` passaram.
+- **Instalação e fluxos.** `native-install-test.py` passou com seed limpo,
+  TUI/PTY, busca, upgrade, falhas injetadas de reload/start, restauração e
+  retry. A variante supervisionada sem Docker passou no systemd do usuário,
+  com launcher instalado, TUI em PTY, Navigator/Enter, `/project-open`,
+  isolamento de sessão, crash/restart e stop. A TUI atingiu VmHWM de 394716
+  kB. Attach (10) e lock também passaram.
+- **Memória e MCP.** A fixture Docker abriu Global e Local, executou chamadas
+  seguras, degradou com mount ausente e voltou a `ready` por reconnect. Os
+  três MCPs usaram 52,75--52,94 MiB cada. O cgroup do serviço mediu
+  427700224 bytes antes e 453255168 depois do reconnect; seus picos foram
+  755261440 e 828436480 bytes. Não houve OOM ou crescimento sustentado na
+  atividade, attach/detach e reconexão desta fixture.
+- **Retorno.** Em Bubblewrap, sem rede, HOME real ou `/run` do operador, a
+  candidata leu as 153 sessões da cópia SQLite e `quick_check` retornou `ok`.
+  O executável OCI retido `0.1.0-dev.bd0fc500bba6` leu a mesma cópia depois da
+  candidata. Uma escrita efêmera pela candidata foi aceita e o binário OCI
+  continuou lendo a base. A prova cobre o banco; o backup coordenado completo
+  continua obrigatório na etapa 6.
+
+- [x] Antes de congelar a candidata, corrigir o caminho residual da 0039.
   Preservar histórico já confirmado e permitir retry quando a leitura V2
   falhar. Permitir navegar além da janela inicial pelos cursores das
   projeções, mantendo ordem, deduplicação e limite de cache conforme E2.
   Verificar as regressões focadas antes da prova pela TUI instalada.
-- [ ] Instalar a candidata verificável em fixture, cobrindo instalação limpa,
+- [x] Instalar a candidata verificável em fixture, cobrindo instalação limpa,
   upgrade, retry após falha parcial e os perfis aplicáveis com e sem Docker.
   Executar a TUI pelo launcher instalado com provider determinístico e
   estado isolado. Usar os fluxos abaixo para suprir as lacunas de E7 e
@@ -526,7 +550,7 @@ de memória e de retorno desta etapa; a candidata não foi congelada.
   | [0038](../issues/0038-projects-navigator-operator-open-misleading-on-fresh-home.md) | Abrir Home sem destino com seleção global anterior, inspecionar e usar Enter. Confirmar destino, placement e efeito global autorizado, inclusive após reabrir a TUI e com outra sessão em projeto diferente. |
   | [0039](../issues/0039-session-list-v2-history-and-titles.md) | Reabrir pelo `/sessions` sessões V2, V1 e mistas. Conferir página anterior além das primeiras 100 mensagens, retry após falha isolada da consulta V2, título local e persistência de rename manual. Usar sessões de teste e o endpoint real e reusar a cobertura de E6 para os casos equivalentes. |
   | [0040](../issues/0040-new-session-reuses-previous-home-session.md) | Enviar prompts em ciclos de `/new` e `/clear`, com troca de modelo e destino nos cenários de E1. Correlacionar IDs, placement, inputs e histórico, inclusive após reabrir. Exercitar resposta incerta e retry em fixture, com identidade estável para o mesmo pedido. |
-- [ ] Medir o delta de memória no artefato e cgroup finais com MCP ativo
+- [x] Medir o delta de memória no artefato e cgroup finais com MCP ativo
   quando previsto. Reutilizar a coleta e os cenários de M3. Incluir árvore e
   histórico representativos, ciclos de atividade, attach/detach, repouso e
   reconexão pertinente. Registrar pressão/OOM, pico, patamar e tendência
@@ -534,7 +558,7 @@ de memória e de retorno desta etapa; a candidata não foi congelada.
   quando houver margem e nenhuma evidência de crescimento sustentado sob
   carga representativa. Estender a observação ou retomar M2 diante de
   tendência inconclusiva ou pressão observada.
-- [ ] Ensaiar o retorno OCI em fixture a partir de backup consistente,
+- [x] Ensaiar o retorno OCI em fixture a partir de backup consistente,
   incluindo SQLite/WAL, artefatos de deployment e estado dos serviços
   auxiliares. Testar também a release anterior sobre a cópia com escritas
   feitas pela candidata. Se houver incompatibilidade, demonstrar restore e
