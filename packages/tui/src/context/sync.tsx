@@ -104,6 +104,8 @@ function adaptV2Message(sessionID: string, input: unknown): { info: Message; par
 
 const messageKey = (message: Message) => message.time.created + message.id
 
+const emptyTokens = () => ({ input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } })
+
 export const {
   context: SyncContext,
   use: useSync,
@@ -203,6 +205,71 @@ export const {
     }
     const touchPart = (sessionID: string, partID: string) => {
       hydratingSessions.get(sessionID)?.parts.add(partID)
+    }
+
+    // The default session renderer consumes the legacy-shaped message/part
+    // stores below. V2 sessions never emit the legacy `message.*` events, so
+    // the `session.next.*` cases further down upsert the same shapes live,
+    // mirroring what `adaptV2Message` produces during hydration.
+    const upsertMessage = (info: Message) => {
+      touchMessage(info.sessionID, info.id)
+      const messages = store.message[info.sessionID]
+      if (!messages) {
+        setStore("message", info.sessionID, [info])
+        return
+      }
+      const result = search(messages, messageKey(info), messageKey)
+      if (result.found) {
+        setStore("message", info.sessionID, result.index, reconcile(info))
+        return
+      }
+      setStore(
+        "message",
+        info.sessionID,
+        produce((draft) => {
+          draft.splice(result.index, 0, info)
+        }),
+      )
+      const updated = store.message[info.sessionID]
+      if (updated.length > 100) {
+        const oldest = updated[0]
+        batch(() => {
+          setStore(
+            "message",
+            info.sessionID,
+            produce((draft) => {
+              draft.shift()
+            }),
+          )
+          setStore(
+            "part",
+            produce((draft) => {
+              delete draft[oldest.id]
+            }),
+          )
+        })
+      }
+    }
+
+    const upsertPart = (part: Part) => {
+      touchPart(part.sessionID, part.id)
+      const parts = store.part[part.messageID]
+      if (!parts) {
+        setStore("part", part.messageID, [part])
+        return
+      }
+      const result = search(parts, part.id, (item) => item.id)
+      if (result.found) {
+        setStore("part", part.messageID, result.index, reconcile(part))
+        return
+      }
+      setStore(
+        "part",
+        part.messageID,
+        produce((draft) => {
+          draft.splice(result.index, 0, part)
+        }),
+      )
     }
 
     function sessionListQuery(): { scope?: "project"; path?: string } {
@@ -374,49 +441,218 @@ export const {
           break
         }
 
+        case "session.next.prompted": {
+          const props = event.properties
+          upsertMessage({
+            id: props.messageID,
+            sessionID: props.sessionID,
+            role: "user",
+            time: { created: props.timestamp },
+            agent: "",
+            model: { providerID: "", modelID: "" },
+            tools: {},
+          })
+          if (props.prompt.text) {
+            upsertPart({
+              id: `prt_v2_${props.messageID}`,
+              sessionID: props.sessionID,
+              messageID: props.messageID,
+              type: "text",
+              text: props.prompt.text,
+            })
+          }
+          break
+        }
+
+        case "session.next.preparation.failed": {
+          const props = event.properties
+          const lastUser = (store.message[props.sessionID] ?? []).findLast((message) => message.role === "user")
+          upsertMessage({
+            id: props.messageID,
+            sessionID: props.sessionID,
+            role: "assistant",
+            time: { created: props.timestamp, completed: props.timestamp },
+            error: { name: "UnknownError", data: { message: props.message } },
+            parentID: lastUser?.id ?? "",
+            modelID: lastUser?.model?.modelID ?? "",
+            providerID: lastUser?.model?.providerID ?? "",
+            mode: "",
+            agent: lastUser?.agent ?? "",
+            path: { cwd: "", root: "" },
+            cost: 0,
+            tokens: emptyTokens(),
+          })
+          break
+        }
+
+        case "session.next.step.started": {
+          const props = event.properties
+          upsertMessage({
+            id: props.assistantMessageID,
+            sessionID: props.sessionID,
+            role: "assistant",
+            time: { created: props.timestamp },
+            parentID: "",
+            modelID: props.model.id,
+            providerID: props.model.providerID,
+            mode: "",
+            agent: props.agent,
+            path: { cwd: "", root: "" },
+            cost: 0,
+            tokens: emptyTokens(),
+          })
+          break
+        }
+
+        case "session.next.step.ended": {
+          const props = event.properties
+          touchMessage(props.sessionID, props.assistantMessageID)
+          const messages = store.message[props.sessionID]
+          const index = messages?.findIndex((item) => item.id === props.assistantMessageID) ?? -1
+          if (index === -1) break
+          setStore(
+            "message",
+            props.sessionID,
+            index,
+            produce((draft: Message) => {
+              if (draft.role !== "assistant") return
+              draft.time.completed = props.timestamp
+              draft.finish = props.finish
+              draft.cost = props.cost
+              draft.tokens = { ...props.tokens }
+            }),
+          )
+          break
+        }
+
+        case "session.next.step.failed": {
+          const props = event.properties
+          touchMessage(props.sessionID, props.assistantMessageID)
+          const messages = store.message[props.sessionID]
+          const index = messages?.findIndex((item) => item.id === props.assistantMessageID) ?? -1
+          if (index === -1) break
+          setStore(
+            "message",
+            props.sessionID,
+            index,
+            produce((draft: Message) => {
+              if (draft.role !== "assistant") return
+              draft.time.completed = props.timestamp
+              draft.error = { name: "UnknownError", data: { message: props.error.message } }
+            }),
+          )
+          break
+        }
+
+        case "session.next.text.started": {
+          const props = event.properties
+          if (store.part[props.assistantMessageID]?.some((part) => part.id === props.textID)) break
+          upsertPart({
+            id: props.textID,
+            sessionID: props.sessionID,
+            messageID: props.assistantMessageID,
+            type: "text",
+            text: "",
+          })
+          break
+        }
+
+        case "session.next.text.delta": {
+          const props = event.properties
+          const parts = store.part[props.assistantMessageID]
+          const index = parts?.findIndex((part) => part.id === props.textID) ?? -1
+          if (index === -1) break
+          touchPart(props.sessionID, props.textID)
+          setStore(
+            "part",
+            props.assistantMessageID,
+            index,
+            produce((draft: Part) => {
+              if (draft.type === "text") draft.text += props.delta
+            }),
+          )
+          break
+        }
+
+        case "session.next.text.ended": {
+          const props = event.properties
+          upsertPart({
+            id: props.textID,
+            sessionID: props.sessionID,
+            messageID: props.assistantMessageID,
+            type: "text",
+            text: props.text,
+          })
+          break
+        }
+
+        case "session.next.reasoning.started": {
+          const props = event.properties
+          if (store.part[props.assistantMessageID]?.some((part) => part.id === props.reasoningID)) break
+          upsertPart({
+            id: props.reasoningID,
+            sessionID: props.sessionID,
+            messageID: props.assistantMessageID,
+            type: "reasoning",
+            text: "",
+            time: { start: props.timestamp },
+          })
+          break
+        }
+
+        case "session.next.reasoning.delta": {
+          const props = event.properties
+          const parts = store.part[props.assistantMessageID]
+          const index = parts?.findIndex((part) => part.id === props.reasoningID) ?? -1
+          if (index === -1) break
+          touchPart(props.sessionID, props.reasoningID)
+          setStore(
+            "part",
+            props.assistantMessageID,
+            index,
+            produce((draft: Part) => {
+              if (draft.type === "reasoning") draft.text += props.delta
+            }),
+          )
+          break
+        }
+
+        case "session.next.reasoning.ended": {
+          const props = event.properties
+          const parts = store.part[props.assistantMessageID]
+          const index = parts?.findIndex((part) => part.id === props.reasoningID) ?? -1
+          if (index === -1) {
+            upsertPart({
+              id: props.reasoningID,
+              sessionID: props.sessionID,
+              messageID: props.assistantMessageID,
+              type: "reasoning",
+              text: props.text,
+              time: { start: props.timestamp, end: props.timestamp },
+            })
+            break
+          }
+          touchPart(props.sessionID, props.reasoningID)
+          setStore(
+            "part",
+            props.assistantMessageID,
+            index,
+            produce((draft: Part) => {
+              if (draft.type !== "reasoning") return
+              draft.text = props.text
+              draft.time = { start: draft.time?.start ?? props.timestamp, end: props.timestamp }
+            }),
+          )
+          break
+        }
+
         case "session.status": {
           setStore("session_status", event.properties.sessionID, event.properties.status)
           break
         }
 
         case "message.updated": {
-          touchMessage(event.properties.info.sessionID, event.properties.info.id)
-          const messages = store.message[event.properties.info.sessionID]
-          if (!messages) {
-            setStore("message", event.properties.info.sessionID, [event.properties.info])
-            break
-          }
-          const result = search(messages, messageKey(event.properties.info), messageKey)
-          if (result.found) {
-            setStore("message", event.properties.info.sessionID, result.index, reconcile(event.properties.info))
-            break
-          }
-          setStore(
-            "message",
-            event.properties.info.sessionID,
-            produce((draft) => {
-              draft.splice(result.index, 0, event.properties.info)
-            }),
-          )
-          const updated = store.message[event.properties.info.sessionID]
-          if (updated.length > 100) {
-            const oldest = updated[0]
-            batch(() => {
-              setStore(
-                "message",
-                event.properties.info.sessionID,
-                produce((draft) => {
-                  draft.shift()
-                }),
-              )
-              setStore(
-                "part",
-                produce((draft) => {
-                  delete draft[oldest.id]
-                }),
-              )
-            })
-          }
+          upsertMessage(event.properties.info)
           break
         }
         case "message.removed": {
@@ -435,24 +671,7 @@ export const {
           break
         }
         case "message.part.updated": {
-          touchPart(event.properties.part.sessionID, event.properties.part.id)
-          const parts = store.part[event.properties.part.messageID]
-          if (!parts) {
-            setStore("part", event.properties.part.messageID, [event.properties.part])
-            break
-          }
-          const result = search(parts, event.properties.part.id, (part) => part.id)
-          if (result.found) {
-            setStore("part", event.properties.part.messageID, result.index, reconcile(event.properties.part))
-            break
-          }
-          setStore(
-            "part",
-            event.properties.part.messageID,
-            produce((draft) => {
-              draft.splice(result.index, 0, event.properties.part)
-            }),
-          )
+          upsertPart(event.properties.part)
           break
         }
 
