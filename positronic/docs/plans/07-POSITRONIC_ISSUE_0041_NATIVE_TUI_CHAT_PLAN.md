@@ -727,13 +727,22 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   resposta e 401 controlado sem retry.
 - **Itens 4–6 pendentes.** A primeira execução da fixture contra um build
   de desenvolvimento (`0.1.0-native.0e48eecb85fd.dirty.69f410440639`)
-  falhou no turno 1: o input não foi admitido e nenhum step iniciou —
-  causa ainda não diagnosticada (a sessão no fluxo Home é criada lazy no
-  primeiro submit e a espera de admissão estava avaliada antes do envio;
-  corrigido no working tree). O host reiniciou em seguida e o `/tmp` foi
-  recriado vazio, apagando o build de desenvolvimento e as evidências.
-  Próximos passos: rebuild com Bun 1.4.2 fixado, reexecutar os cenários
-  4–5, depois o item 6 (candidata limpa) e o registro dos resultados.
+  falhou no turno 1: o input não foi admitido e nenhum step iniciou.
+  A sessão no fluxo Home é criada lazy no primeiro submit e a espera de
+  admissão estava avaliada antes do envio. A fixture agora espera o evento
+  após submeter e preserva evidência mínima em falhas abruptas; também
+  decodifica o envelope real de `/global/event` e evita consultar projeção
+  antes de existir sessão. Essas correções estavam no working tree na
+  retomada de 2026-11-19 e foram registradas no commit subsequente a este
+  plano. Nenhuma rodada com esses ajustes foi executada ainda.
+  Existe em `/tmp/opencode/positronic-e7-dev-build` uma candidata limpa
+  anterior, registrada para o commit `8f32b51c597576d7c6404ee926efe921f8c04837`,
+  versão `0.1.0-native.8f32b51c5975.4dfbc428d45c`, Bun `1.4.2`; ela não
+  contém as correções não commitadas descritas acima. O Bun disponível em
+  `/home/bill/.bun/bin/bun` é `1.4.4`, portanto não o reutilizar. Próxima
+  retomada: localizar/instalar o Bun 1.4.2 autorizado, criar build único
+  após o commit das correções, então executar os cenários 4–5, validar a
+  candidata no item 6 e registrar resultados por cenário.
 
 ## 8. Qualificar o chat completo na release nativa instalada
 

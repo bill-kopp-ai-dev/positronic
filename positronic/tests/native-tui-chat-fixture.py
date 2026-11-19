@@ -185,15 +185,28 @@ class Events:
             try:
                 with __import__("urllib.request").request.urlopen(self.request, timeout=None) as response:
                     for raw in response:
-                        line = raw.decode("utf-8", "replace").strip()
-                        if not line.startswith("data:"):
+                        if self.stop.is_set():
+                            return
+                        try:
+                            line = raw.decode("utf-8", "replace").strip()
+                            if not line.startswith("data:"):
+                                continue
+                            payload = json.loads(line[5:].strip())
+                        except ValueError:
                             continue
-                        payload = json.loads(line[5:].strip())
-                        if not isinstance(payload, dict) or payload.get("type") in ("sync", None):
+                        if not isinstance(payload, dict):
+                            continue
+                        # /global/event wraps every event as
+                        # {directory, payload: {id, type, properties}}; sync
+                        # events carry {type: "sync", syncEvent: {...}}.
+                        inner = payload.get("payload")
+                        if isinstance(inner, dict) and "type" in inner:
+                            payload = inner
+                        if payload.get("type") in ("sync", None):
                             continue
                         with self.lock:
                             self.items.append(payload)
-            except (OSError, urllib.error.URLError):
+            except Exception:
                 if self.stop.is_set():
                     return
                 time.sleep(.2)
@@ -415,6 +428,8 @@ def main():
         database = home / "runtime/data/opencode/opencode-positronic-oci.db"
 
         def projection():
+            if state["sessionID"] is None:
+                return {}
             request = urllib.request.Request(f"http://127.0.0.1:{port}/api/session/{state['sessionID']}",
                                              headers=auth_headers(password))
             with urllib.request.urlopen(request, timeout=10) as response:
@@ -511,6 +526,8 @@ def main():
         child, master = None, None
 
         # Reopen the same session in the same directory and Location.
+        if state["sessionID"] is None:
+            raise AssertionError("turn 1 produced no session ID; aborting before reopen")
         print("reopening the same session with --session", file=sys.stderr, flush=True)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 120, 0, 0))
@@ -696,8 +713,7 @@ def main():
                 "select id, delivery, admitted_seq, promoted_seq from session_input where session_id = ? order by admitted_seq",
                 [state["sessionID"]]).fetchall()
         (root / "tui.ansi").write_bytes(transcript)
-        result = {"result": "observed-failure" if failures else "qualified",
-          "failures": failures,
+        result = {"result": "observed-failure" if failures else "qualified", "failures": failures,
           "fixture": str(root), "release": str(release), "sessionID": state["sessionID"],
           "launchDirectory": str(project), "locationDirectory": str(home),
           "prompts": [PROMPT_ALPHA, PROMPT_BETA, PROMPT_GHOST, PROMPT_RESTORE, PROMPT_TRANSPORT, PROMPT_401],
@@ -718,6 +734,11 @@ def main():
         if failures:
             raise AssertionError(f"fixture criteria failed: {failures}")
     finally:
+        if not (root / "result.json").exists():
+            (root / "result.json").write_text(json.dumps(
+              {"result": "crash", "failures": failures, "fixture": str(root),
+               "sessionID": state["sessionID"], "eventCount": len(events.all()),
+               "transcript": str(root / "tui.ansi")}, indent=2) + "\n")
         events.stop.set()
         (root / "tui.ansi").write_bytes(transcript)
         if child and child.poll() is None:
