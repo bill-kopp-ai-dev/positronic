@@ -189,7 +189,7 @@ class Events:
                         if not line.startswith("data:"):
                             continue
                         payload = json.loads(line[5:].strip())
-                        if payload.get("type") == "sync":
+                        if not isinstance(payload, dict) or payload.get("type") in ("sync", None):
                             continue
                         with self.lock:
                             self.items.append(payload)
@@ -348,6 +348,7 @@ def main():
     transcript = bytearray()
     turns = []
     failures = []
+    state = {"sessionID": None}
 
     def check(condition, label):
         if not condition:
@@ -360,16 +361,17 @@ def main():
         read_pty(master, transcript, time.monotonic() + .5)
         os.write(master, b"\r")
 
-    def admitted_id(prompt_text):
-        match = events.wait(
+    def admitted(prompt_text):
+        found = events.wait(
             lambda items: next(
-                (e["properties"]["messageID"] for e in items
+                (e["properties"] for e in items
                  if e["type"] == "session.next.prompt.admitted"
-                 and e["properties"]["sessionID"] == session_id
                  and e["properties"]["prompt"]["text"] == prompt_text),
                 None),
             timeout=20)
-        return match
+        if found:
+            state["sessionID"] = found["sessionID"]
+        return found
 
     try:
         import urllib.request
@@ -411,14 +413,9 @@ def main():
         if not read_pty(master, transcript, time.monotonic() + 30, "Alpha"):
             raise AssertionError(f"Alpha model did not become available: {transcript[-2000:]!r}")
         database = home / "runtime/data/opencode/opencode-positronic-oci.db"
-        with sqlite3.connect(database) as connection:
-            session = connection.execute("select id, model from session order by time_created desc limit 1").fetchone()
-        if not session:
-            raise AssertionError("TUI did not create a session")
-        session_id = session[0]
 
         def projection():
-            request = urllib.request.Request(f"http://127.0.0.1:{port}/api/session/{session_id}",
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/api/session/{state['sessionID']}",
                                              headers=auth_headers(password))
             with urllib.request.urlopen(request, timeout=10) as response:
                 return json.load(response)["data"]
@@ -435,7 +432,9 @@ def main():
             marker_partial, marker_final = MARK[provider]
             start = len(transcript)
             submit_prompt(prompt_text)
-            input_id = admitted_id(prompt_text)
+            admission = admitted(prompt_text)
+            input_id = admission["messageID"] if admission else None
+            session_id = state["sessionID"]
             check(input_id is not None, f"{label}: input was not admitted")
             step_started = events.wait(
                 lambda items: next(
@@ -515,7 +514,7 @@ def main():
         print("reopening the same session with --session", file=sys.stderr, flush=True)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 120, 0, 0))
-        child = subprocess.Popen([str(launcher), "--session", session_id], cwd=project, env=environment,
+        child = subprocess.Popen([str(launcher), "--session", state["sessionID"]], cwd=project, env=environment,
                                  stdin=slave, stdout=slave, stderr=slave)
         os.close(slave)
         reopened = bytearray()
@@ -551,15 +550,17 @@ def main():
         # Scenario: durable selection that lost eligibility.
         print("scenario: selection that lost eligibility", file=sys.stderr, flush=True)
         before_calls = call_count()
-        before_steps = len(events.of_type("session.next.step.started", session_id))
-        switch = urllib.request.Request(f"http://127.0.0.1:{port}/api/session/{session_id}/model",
+        before_steps = len(events.of_type("session.next.step.started", state["sessionID"]))
+        switch = urllib.request.Request(f"http://127.0.0.1:{port}/api/session/{state['sessionID']}/model",
                                         data=json.dumps({"model": {"providerID": "alpha", "id": "ghost-model"}}).encode(),
                                         headers={**auth_headers(password), "content-type": "application/json"},
                                         method="POST")
         with urllib.request.urlopen(switch, timeout=10) as response:
             check(response.status in (200, 204), f"ghost model switch rejected with {response.status}")
         submit_prompt(PROMPT_GHOST)
-        ghost_input = admitted_id(PROMPT_GHOST)
+        ghost_admission = admitted(PROMPT_GHOST)
+        ghost_input = ghost_admission["messageID"] if ghost_admission else None
+        session_id = state["sessionID"]
         check(ghost_input is not None, "ghost: input was not admitted")
         preparation_failed = events.wait(
             lambda items: next(
@@ -576,7 +577,7 @@ def main():
             guidance = preparation_failed["properties"]["message"]
             check(read_pty(master, transcript, time.monotonic() + 10, guidance),
                   "ghost: actionable guidance did not render in the PTY")
-        ghost_steps = events.of_type("session.next.step.started", session_id)[before_steps:]
+        ghost_steps = events.of_type("session.next.step.started", state["sessionID"])[before_steps:]
         check(not ghost_steps, "ghost: a provider step started for an ineligible selection")
         check(call_count() == before_calls, "ghost: the provider was called for an ineligible selection")
         ghost_model = projection().get("model")
@@ -624,7 +625,9 @@ def main():
         Llm.next_scenario = {"name": "transport-failure", "kind": "transport"}
         start = len(transcript)
         submit_prompt(PROMPT_TRANSPORT)
-        transport_input = admitted_id(PROMPT_TRANSPORT)
+        transport_admission = admitted(PROMPT_TRANSPORT)
+        transport_input = transport_admission["messageID"] if transport_admission else None
+        session_id = state["sessionID"]
         check(transport_input is not None, "transport: input was not admitted")
         transport_failed = events.wait(
             lambda items: next(
@@ -653,7 +656,9 @@ def main():
         Llm.next_scenario = {"name": "http-401", "kind": "http-401"}
         start = len(transcript)
         submit_prompt(PROMPT_401)
-        unauthorized_input = admitted_id(PROMPT_401)
+        unauthorized_admission = admitted(PROMPT_401)
+        unauthorized_input = unauthorized_admission["messageID"] if unauthorized_admission else None
+        session_id = state["sessionID"]
         check(unauthorized_input is not None, "http-401: input was not admitted")
         unauthorized_failed = events.wait(
             lambda items: next(
@@ -683,17 +688,17 @@ def main():
         with sqlite3.connect(database) as connection:
             durable_steps = connection.execute(
                 "select type, data from event where aggregate_id = ? and type like 'session.next.step.%' order by seq",
-                [session_id]).fetchall()
+                [state["sessionID"]]).fetchall()
             durable_preparation = connection.execute(
                 "select data from event where aggregate_id = ? and type = 'session.next.preparation.failed.1' order by seq",
-                [session_id]).fetchall()
+                [state["sessionID"]]).fetchall()
             inputs = connection.execute(
                 "select id, delivery, admitted_seq, promoted_seq from session_input where session_id = ? order by admitted_seq",
-                [session_id]).fetchall()
+                [state["sessionID"]]).fetchall()
         (root / "tui.ansi").write_bytes(transcript)
         result = {"result": "observed-failure" if failures else "qualified",
           "failures": failures,
-          "fixture": str(root), "release": str(release), "sessionID": session_id,
+          "fixture": str(root), "release": str(release), "sessionID": state["sessionID"],
           "launchDirectory": str(project), "locationDirectory": str(home),
           "prompts": [PROMPT_ALPHA, PROMPT_BETA, PROMPT_GHOST, PROMPT_RESTORE, PROMPT_TRANSPORT, PROMPT_401],
           "turns": [{key: value for key, value in turn.items() if key != "window"} for turn in turns],

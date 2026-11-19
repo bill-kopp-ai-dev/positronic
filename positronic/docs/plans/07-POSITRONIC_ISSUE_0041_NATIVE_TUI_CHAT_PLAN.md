@@ -1,14 +1,18 @@
 # Plano 7 — Restaurar o chat da TUI nativa (Issue 0041)
 
 **Prioridade máxima.** Começar por este plano. O número 07 é o identificador no índice.
-**Estado em 2026-11-19.** E1–E6 estão concluídas. E1–E3 reproduziram a
+**Estado em 2026-11-19.** E1–E6 estão concluídas; E7 está em
+execução. E1–E3 reproduziram a
 rejeição antes do HTTP e localizaram a perda da atualização ao vivo na TUI
 padrão. A causa específica da falha histórica de transporte do MiniMax segue
 indeterminada. E4 e E5 registram a persistência e a instalação anterior. E6
 alinhou a elegibilidade com o runner V2, verificou a restauração da seleção
 durável em build de desenvolvimento e cobriu o resultado durável de falha
-de preparação no checkout. Seguem a correção e a prova isolada em E7 e a
-qualificação instalada em E8.
+de preparação no checkout. Em E7, a entrega ao vivo V2 ao renderer padrão,
+a classificação de falha durável e a fixture de qualificação estão
+implementadas e commitadas nos itens 1–3, com os checks focados verificados
+no checkout; os cenários de fixture (itens 4–5) e a candidata limpa (item
+6) seguem pendentes no registro da seção 7.
 Ver [issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md).
 
 ## Objetivo e limites
@@ -623,7 +627,7 @@ Falta vincular cada step, chamada HTTP e janela do PTY ao respectivo input.
 O build de desenvolvimento de E6 serve como referência para a seleção
 reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
 
-- [ ] Entregar as atualizações V2 ao estado consumido pelo renderer da
+- [x] Entregar as atualizações V2 ao estado consumido pelo renderer da
   TUI padrão. Partir de `/global/event`, `DataProvider` e `SyncProvider`,
   conforme E3, e usar `session.next.preparation.failed` de E6 para
   apresentar a falha local. Cobrir início, deltas e texto final, término
@@ -631,7 +635,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   hidratação ao vivo para verificar reabertura, atualizações durante a
   hidratação e ausência de mensagens ou partes duplicadas, preservando
   a compatibilidade com o histórico legado.
-- [ ] Preservar a classificação de falha entre
+- [x] Preservar a classificação de falha entre
   `packages/llm/src/route/executor.ts`, o runner V2, `step.failed` e a
   TUI. Hoje o publicador reduz a falha a `unknown` e uma mensagem. Para
   transporte sem resposta, manter a categoria de transporte e incluir um
@@ -641,7 +645,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   request/modelo, cota, taxa e erro do provider. Conferir com sentinelas
   que evento durável, diagnóstico e TUI omitem credenciais, cabeçalhos
   sensíveis, query strings e corpos brutos.
-- [ ] Adaptar `positronic/tests/native-tui-chat-fixture.py` para encaminhar
+- [x] Adaptar `positronic/tests/native-tui-chat-fixture.py` para encaminhar
   `/global/event` incrementalmente, pelo proxy ou direto da autoridade.
   Usar HOME, projeto e credenciais fictícias isolados. Fazer o endpoint
   aguardar a confirmação do trecho parcial no PTY antes de liberar o
@@ -675,6 +679,61 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   essa candidata. Registrar o diretório da release, commit, versão,
   SHA-256 do binário e resultados por cenário. Entregar esse artefato
   identificado para E8.
+
+### E7 — entrega ao vivo, classificação e fixture (checkout) — 2026-11-19
+
+- **Item 1 (commit `1b370ab111`).** O `SyncProvider` passa a tratar os
+  eventos `session.next.*` ao vivo, gravando nos stores legados
+  `message`/`part` que o renderer padrão consome: `prompted` (usuário),
+  `step.started` (assistente com modelo), `text/reasoning.started/delta/
+  ended`, `step.ended` e `step.failed` (erro legado via
+  `UnknownError`/`APIError`), e `preparation.failed` (orientação como
+  mensagem de erro acionável). O `message.updated`/`message.part.updated`
+  legados foram reescritos sobre os mesmos helpers de upsert, preservando
+  janela de 100 e tracker de hidratação. Cobre início, deltas, texto
+  final, término por sucesso/erro e retorno a ocioso (mensagem completa →
+  `pending` indefinido). Checks: typecheck da TUI; 80 testes TUI pass
+  (incl. 6 novos em `sync-v2-live.test.tsx`: turno completo ao vivo, falha
+  de step, falha de preparação, hidratação durante streaming, sem
+  duplicatas pós-hidratação) e os testes de hidratação legados intactos.
+- **Item 2 (commit `0e48eecb85`).** `SessionMessage.Failure` é uma união
+  classificada (`transport`, `authentication`, `rate-limit`,
+  `quota-exceeded`, `content-policy`, `provider-internal`,
+  `invalid-request`, `unknown-provider`, `unknown`) com apenas campos
+  sanitizados: mensagem, subtipo seguro, status, retryAfterMs,
+  classification e requestId de correlação. O mapper `toFailure` no runner
+  converte o `LLMError` tipado do executor; o `step.failed` durável e a
+  projeção carregam a categoria; a TUI mapeia para o erro legado do
+  renderer. Códigos de provider específicos permanecem nos diagnósticos
+  limitados e redigidos do pacote LLM, fora do evento durável. SDK
+  regenerado (`bun run generate` em `packages/client` e build do SDK JS).
+  Checks: 104 testes do core (runner + mapper + identidade de schema), 17
+  do llm (executor intacto), 40 HTTP API do opencode, typechecks de
+  schema, core, llm, tui, client e opencode. Teste novo
+  `session-runner-failure.test.ts` com sentinelas de segredo (chave em
+  cabeçalho, query e corpo) ausentes do evento durável.
+- **Falhas pré-existentes fora do delta** (reproduzem com as alterações
+  removidas): `packages/schema/test/event-manifest.test.ts` (2, contagem
+  do manifest) e `packages/core` DatabaseMigration (1, migração não
+  gerada). Não bloqueiam E7; registradas para correção futura.
+- **Item 3 (commit `da1fd6ef3d`).** A fixture reescrita encaminha
+  `/global/event` incrementalmente pelo proxy (caminho real do attach da
+  TUI), grava eventos por um SSE direto da autoridade, faz o endpoint
+  aguardar a confirmação do trecho parcial no PTY antes de liberar o
+  restante (timeout falha o cenário) e correlaciona por input: sessão,
+  Location, admissão/promoção duráveis, step events, destino HTTP e janela
+  do PTY. Cenários: turnos Alpha/Beta com marcadores exclusivos, seleção
+  inelegível durável (`ghost-model` via API), falha de transporte sem
+  resposta e 401 controlado sem retry.
+- **Itens 4–6 pendentes.** A primeira execução da fixture contra um build
+  de desenvolvimento (`0.1.0-native.0e48eecb85fd.dirty.69f410440639`)
+  falhou no turno 1: o input não foi admitido e nenhum step iniciou —
+  causa ainda não diagnosticada (a sessão no fluxo Home é criada lazy no
+  primeiro submit e a espera de admissão estava avaliada antes do envio;
+  corrigido no working tree). O host reiniciou em seguida e o `/tmp` foi
+  recriado vazio, apagando o build de desenvolvimento e as evidências.
+  Próximos passos: rebuild com Bun 1.4.2 fixado, reexecutar os cenários
+  4–5, depois o item 6 (candidata limpa) e o registro dos resultados.
 
 ## 8. Qualificar o chat completo na release nativa instalada
 
