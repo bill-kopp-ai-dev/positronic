@@ -1,9 +1,13 @@
 # Plano 7 — Restaurar o chat da TUI nativa (Issue 0041)
 
 **Prioridade máxima.** Começar por este plano. O número 07 é o identificador no índice.
-**Estado em 2026-11-19.** E1–E3 concluíram a reprodução e o diagnóstico:
-há divergência de catálogo, falha anterior ao provider na fixture e perda da
-atualização V2 na TUI padrão. A correção e a qualificação permanecem em E6–E8.
+**Estado em 2026-11-19.** E1–E3 concluíram a reprodução e o diagnóstico.
+A TUI pode oferecer modelos que o runner V2 rejeita antes do HTTP. A troca
+persiste, mas o prompt reaberto pode mostrar o modelo anterior. Um turno
+MiniMax gravou a resposta sem exibi-la ao vivo na TUI padrão. Outro falhou
+no transporte sem status HTTP e com causa específica indeterminada.
+E4 e E5 registram a correção da persistência e a instalação anterior.
+A próxima etapa é E6, seguida da prova isolada em E7 e da prova instalada em E8.
 Ver [issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md).
 
 ## Objetivo e limites
@@ -32,12 +36,17 @@ tokens, cabeçalhos ou outros segredos.
 
 ## Ordem de execução
 
-Começar pelo item aberto de E1. Executar um turno pela TUI padrão em um
-pseudoterminal (PTY) contra o endpoint local controlado e registrar o que chega ao provider e
-ao terminal. Usar essa mesma fixture para completar as correlações de E2
-e E3 e verificar as correções de E6 e E7. E4 e E5 preservam os resultados
-das rodadas anteriores. E8 qualifica a próxima candidata instalada depois
-da verificação em fixture.
+1. Em E6, usar a fixture de E1/E2 para alinhar catálogo, seleção exibida e
+   resolução no mesmo contexto. Provar que Alpha e Beta são elegíveis e que
+   a reabertura mostra a escolha durável. Produzir um resultado rastreável
+   também quando a execução falha antes do step.
+2. Em E7, exercitar a TUI padrão contra a candidata isolada. Correlacionar
+   o destino HTTP por input e provar streaming ao vivo, erro acionável e
+   retorno ao estado ocioso.
+3. Em E8, verificar a autoridade nativa e a baseline operacional antes da
+   instalação autorizada, preparar as conexões V2 e qualificar a mesma
+   candidata com os providers reais do relato. A falha de preflight
+   observada no fim de E3 precisa ser reconciliada no host se persistir.
 
 ## 1. Confirmar ambiente e preparar a reprodução
 
@@ -73,7 +82,7 @@ casos de erro da correção são verificados em E7.
 
 ### Observação parcial — 2026-11-19, 08:55–09:00 -03
 
-- A unit efetiva está ativa, sem drop-ins ou reinícios, com PID 63271 executando
+- A unit efetiva estava ativa, sem drop-ins ou reinícios, com PID 63271 executando
   `opencode serve --hostname 127.0.0.1 --port 4096` da release
   `619dc04e5b185fcf194318ead0e96741d552ffd3bd9c35d13c381242b6b2c251`.
   Launcher, configuração e health autenticado indicam versão
@@ -106,7 +115,7 @@ casos de erro da correção são verificados em E7.
 - A consulta somente de metadados reconciliou os cinco inputs da issue: os
   dois IDs da sessão `ses_238eadb86fd946e28ae6c54742f0dbc1` foram admitidos e
   promovidos como `openai/gpt-6-luna`; os três da sessão
-  `ses_5ca65425cc2a477cafbcbd3Criar landing page8ad6e5881` foram admitidos e promovidos como
+  `ses_5ca65425cc2a477cafbcbd38ad6e5881` foram admitidos e promovidos como
   `minimax/MiniMax-M3`. As mensagens de assistente persistidas na segunda
   sessão também carregam MiniMax. Não houve reenvio de prompt nem leitura de
   conteúdo dos inputs.
@@ -129,8 +138,8 @@ casos de erro da correção são verificados em E7.
   through fake LLM` usa `sdk.session.prompt` na API legada e confirma uma
   chamada ao endpoint, o modelo recebido e o texto na resposta e no estado
   persistido. `httpapi-session.test.ts` cobre admissão, promoção e retry exato
-  pelo V2. A TUI padrão envia o prompt pela rota V2 e precisa ser exercitada
-  em PTY para fechar E1.
+  pelo V2. A execução posterior da rota V2 pela TUI padrão está registrada
+  na rodada isolada abaixo.
 - Verificação executada a partir de `packages/opencode`:
   `bun test test/server/httpapi-sdk.test.ts test/server/httpapi-session.test.ts`
   (39 pass, 0 fail) e `bun run test:httpapi` (coverage, auth e effect,
@@ -193,8 +202,7 @@ Após perda de resposta, consultar o input original e seu resultado antes de
 qualquer reenvio. Preservar a semântica de retry exato.
 
 **Saída esperada.** Evidência de que a escolha chega ao runner, ou reprodução
-do primeiro ponto de perda. Aplicar a mesma correlação a Moonshot e Kimi
-caso sejam os providers dos testes relatados.
+do primeiro ponto de divergência. A correlação por provider real fica em E8.
 
 ### E2 parcial — 2026-11-19
 
@@ -219,9 +227,8 @@ caso sejam os providers dos testes relatados.
   diálogo de troca na segunda abertura. O defeito de persistência foi
   identificado pela inspeção do fluxo e de seus contratos. A sessão nova
   criada pela TUI registra criação e admissão. E3 registra a rejeição local
-  de Kimi.
-  A prova pela TUI após reabertura e a qualificação dos providers seguem
-  pendentes.
+  de Kimi. A rodada isolada abaixo registra a reabertura. A qualificação
+  dos providers reais segue em E8.
 
 ### E2 concluída — 2026-11-19
 
@@ -243,8 +250,10 @@ caso sejam os providers dos testes relatados.
   Beta, resposta exclusiva ou texto no terminal. Assim a coleta fixa a
   fronteira da falha sem inferir uma resolução inexistente: a troca HTTP e a
   persistência funcionam, mas a TUI reaberta restaura Alpha no prompt e a
-  execução não chega ao provider. A instalação e credenciais operacionais não
-  foram tocadas.
+  execução não chega ao provider. No checkout, o efeito de abertura em
+  `packages/tui/src/component/prompt/index.tsx` inicializa modelo e variante
+  pela última mensagem do usuário. E6 deve validar esse caminho quando
+  houver uma troca persistida depois dessa mensagem.
 - Checks: `python3 -m py_compile positronic/tests/native-tui-chat-fixture.py`
   passou; a execução acima terminou com `observed-failure`, que é o resultado
   registrado da fixture. E6 e E7 seguem responsáveis por corrigir e provar
@@ -263,9 +272,10 @@ caso sejam os providers dos testes relatados.
   limite de conta/taxa e erro do provider. Usar os turnos autorizados de
   E8 para as observações reais. Os GETs anônimos registram alcance do host
   na rodada anterior.
-- [x] Localizar onde se perde o texto persistido no caminho para a TUI
-  padrão. Partir do turno isolado de E1, seguir eventos e partes até a
-  assinatura e o renderer e conferir o término do turno em E7.
+- [x] Localizar onde se perde o texto no caminho para a TUI padrão. E1
+  mostrou a falha antes do step. Usar o turno manual MiniMax com texto
+  persistido para seguir eventos e partes até a assinatura e o renderer.
+  A verificação do streaming e do término do turno fica em E7.
 
 Preferir campos permitidos explicitamente nos logs. Omitir chaves, tokens,
 prompts, cabeçalhos, corpos brutos e parâmetros de URL. Para falhas remotas,
@@ -280,8 +290,8 @@ confirmar que os casos negativos não expõem segredos antes de usá-la no host.
   persistido tem 771 caracteres e nenhum token/custo foi exposto nesta
   consulta. A TUI padrão não exibiu a resposta no teste manual. O commit
   `8c6b4c487` adapta envelopes duráveis `sync` e cobre a renderização de texto
-  V2 no transporte da interface `--mini`. A entrega ao renderer da TUI
-  padrão segue aberta em E1 e E3.
+  V2 no transporte da interface `--mini`. A correlação com o renderer da
+  TUI padrão está no diagnóstico abaixo, com verificação pendente em E7.
 - O terceiro input daquela sessão e o input de uma nova sessão MiniMax
   (`ses_722aba01f425424688715d7057907813`) foram admitidos e promovidos, mas
   ficaram sem `step.started`, mensagem de assistente, tokens ou custo no
@@ -289,9 +299,9 @@ confirmar que os casos negativos não expõem segredos antes de usá-la no host.
   O turno da nova sessão MiniMax ficou inconclusivo, pois a automação PTY
   podia confundir o texto digitado com a resposta e encerrar a TUI cedo.
 - A release nativa `0.1.0-native.8c6b4c48731c.23aea5a73aca` foi construída
-  com Bun 1.4.2, instalada pelo instalador suportado e está ativa sem
-  reinício. O backup anterior é `native-gdseotx7`. Health e a baseline MCP
-  permanecem operacionais/degradados nos mesmos dois MCPs não iniciados.
+  com Bun 1.4.2, instalada pelo instalador suportado e estava ativa sem
+  reinício nessa rodada. O backup anterior é `native-gdseotx7`. Health
+  estava saudável e a baseline MCP registrava os mesmos dois MCPs não iniciados.
   A qualificação do chat ficou pendente após essa rodada.
 
 ### E3 — Correlação com o log da aplicação e o catálogo servido
@@ -310,8 +320,8 @@ confirmar que os casos negativos não expõem segredos antes de usá-la no host.
   entre esses providers. Os valores das credenciais ficaram fora da coleta.
 - MiniMax M3 teve um turno com resposta persistida na sessão manual e um
   turno posterior com `step.failed` e `HTTP transport failed` na sessão
-  `ses_3b560086e18a49989023ec2b8f2a6c4e`. A causa específica do erro de
-  transporte segue pendente. A reprodução isolada posterior está em E1.
+  `ses_3b560086e18a49989023ec2b8f2a6c4e`. A classificação desse erro está
+  abaixo. A fixture de E1 reproduziu a rejeição local anterior ao HTTP.
 
 ### E3 concluída — diagnóstico em 2026-11-19
 
@@ -339,11 +349,10 @@ confirmar que os casos negativos não expõem segredos antes de usá-la no host.
   exato. A consulta ao estado do resolved foi recusada pelo ambiente de
   inspeção. Essas condições limitam a atribuição de causa e não alteram a
   classificação durável do turno anterior.
-- **HTTP.** Nenhum dos turnos reais examinados retornou status ou código HTTP
-  de provider: OpenAI/Kimi falharam antes do request; MiniMax falhou no
-  transporte. Os GETs anônimos anteriores retornaram 401, classificável
-  apenas como autenticação ausente da sondagem, sem validar a credencial ou o
-  request de chat. No checkout, `RequestExecutor.statusReason` distingue 401
+- **HTTP.** Os turnos com falha examinados ficaram sem status ou código HTTP
+  de provider. OpenAI e Kimi falharam antes do request. O step MiniMax
+  falhou no transporte. O HTTP 401 dos GETs anônimos indica ausência de
+  autenticação na sondagem. No checkout, `RequestExecutor.statusReason` distingue 401
   (autenticação), 403 (permissão), 429 com quota (cota) ou sem quota (taxa),
   400/404/409/413/422 (request ou modelo inválido), e 5xx (erro do provider);
   o status e um código seguro devem ser coletados somente quando uma resposta
@@ -358,13 +367,13 @@ confirmar que os casos negativos não expõem segredos antes de usá-la no host.
   nessa sessão. `EventV2Bridge` publica `session.next.*` no `/global/event`.
   `DataProvider` aplica esses eventos à projeção V2, mas o renderer padrão em
   `routes/session/index.tsx` lê `sync.data.message` e `sync.data.part`.
-  `SyncProvider` importa a projeção V2 somente em `session.sync()` na abertura;
-  seu assinante ao vivo trata eventos legados `message.updated` e
-  `message.part.*`, sem casos para `session.next.step/text.*`. O primeiro ponto
-  de perda para o renderer é essa atualização ao vivo do `SyncProvider`;
-  reabrir a sessão pode carregar o texto persistido, mas não prova streaming
-  nem entrega durante o turno. E7 corrige e confirma texto parcial, final e
-  estado ocioso na TUI padrão.
+  `SyncProvider` importa a projeção V2 em `session.sync()` na abertura. Seu
+  assinante ao vivo trata eventos legados `message.updated` e
+  `message.part.*`, sem casos para `session.next.step/text.*`. A atualização
+  ao vivo do `SyncProvider` é o primeiro ponto onde o texto deixa de seguir
+  para o renderer. Reabrir a sessão pode carregar o texto persistido. E7
+  corrige o caminho ao vivo e verifica texto parcial, texto final e estado
+  ocioso na TUI padrão.
 - A correlação foi somente leitura: eventos, projeções, catálogo em cache,
   fonte do checkout e configuração do host. Nenhum input foi reenviado e
   nenhum prompt, token, chave, cabeçalho ou corpo HTTP foi registrado aqui.
@@ -377,10 +386,10 @@ confirmar que os casos negativos não expõem segredos antes de usá-la no host.
   HTTP. Rodar os checks e typechecks pertinentes ao delta, conforme o
   registro abaixo.
 
-**Escopo comprovado.** A troca passa a ser persistida pelo checkout e a
-fixture verifica o contrato HTTP. A prova da troca na interface e após
-reabrir está aberta em E2. As correções de elegibilidade, entrega e erro
-estão em E6 e E7. Para cada uma, usar os testes de runner e de executor
+**Escopo comprovado.** A fixture HTTP verifica persistência e admissão. E2
+também confirmou a requisição de troca e o evento durável pela interface.
+A reabertura com o modelo correto no prompt e a execução desse modelo
+continuam como regressões de E6 e E7. Usar os testes de runner e de executor
 afetados, typecheck dos respectivos pacotes e as regras do AGENTS.md para
 fontes incorporadas e mudanças de contrato.
 
@@ -390,7 +399,7 @@ fontes incorporadas e mudanças de contrato.
   modelo com uma rota de sessão aberta, `dialog-model.tsx` agora faz
   `POST /api/session/:id/model` antes de atualizar o estado local e os
   recentes. A API V2 publica o evento durável `ModelSwitched`, de modo que a
-  próxima admissão resolve o provider/modelo explicitamente escolhido. Se a
+  próxima execução recebe a seleção explícita para resolver. Se a
   troca for recusada ou falhar no transporte, o seletor mantém o modelo
   anterior e mostra erro acionável; não há fallback silencioso. Na Home, onde
   ainda não há sessão, a escolha permanece local e é incluída na criação da
@@ -422,7 +431,7 @@ fontes incorporadas e mudanças de contrato.
   específica do erro de transporte segue aberta. E5 registra a instalação
   desta correção, e E8 exige a prova do chat na candidata final.
 
-## 5. Qualificar a release nativa instalada
+## 5. Registrar a instalação e a baseline da candidata anterior
 
 - [x] Com a mudança operacional autorizada, usar o build nativo com o Bun
   fixado pelo script (1.4.2 nesta revisão), diretório de saída único e
@@ -435,14 +444,15 @@ fontes incorporadas e mudanças de contrato.
   habitual para carregar o novo binário.
 - [x] Conferir identidade servida, health, leitura de sessões anteriores e
   baseline MCP após a instalação da candidata abaixo.
-- [ ] Qualificar o chat por provider na TUI instalada. A rodada abaixo
-  chegou à admissão e à promoção. Executar a prova pendente em E8.
+
+A rodada abaixo chegou à admissão e à promoção. E8 concentra a prova de
+chat por provider na candidata final.
 
 Em caso de regressão operacional, reconciliar trabalho em curso, seguir
 o procedimento de recuperação com a release anterior e o backup do
 instalador e conferir ownership, health e estado preservado.
 
-### E5 parcial — Instalação da candidata em 2026-11-19
+### E5 — Instalação da candidata em 2026-11-19
 
 - A candidata limpa foi construída a partir de `5bf0d8810f147aa03d6cae296e42565ac465e3c6`, árvore limpa, com Bun oficial 1.4.2 isolado em `/tmp`. O record identifica a versão `0.1.0-native.5bf0d8810f14.dc9b3b0bb8c1`, árvore de fontes `dc9b3b0b…9ce461` e binário SHA-256 `6cecb873…bd658`; o diretório de build único é `/tmp/positronic-issue0041-native-20261119T133500Z`. A release anterior era `0.1.0-native.d08d347e4f2a.f6e043024e1e`, package `619dc04e…2c251`.
 - Antes da parada não havia input V2 não promovido, sessão em compactação ou TUI attach aberta. A unidade antiga estava ativa, sem reinício; os quatro filhos `docker start --attach` pertencentes ao reconciliador foram deixados sob o ciclo suportado de parada/recuperação. O instalador foi chamado com o HOME, projetos, configuração e Journal já configurados, criou o backup consistente `/home/bill/.local/state/positronic/backups/native-n2z14ugf` e publicou o package `edb7371…78e23`, preservando banco, perfil Docker, bridge, policy authority e configuração.
@@ -453,67 +463,127 @@ instalador e conferir ownership, health e estado preservado.
   aplicação confirmou depois a rejeição local registrada na etapa 3.
   A automação PTY encerrou sem verificar o diálogo de troca nem reenviar
   o input. A rodada se limitou a esse modelo.
-- A release continua ativa porque health permaneceu saudável, sem OOM, OOM-kill ou reinício. Porém o cgroup atingiu `memory.max` de 5 GiB (`memory.current` cerca de 5,35 GB, `memory.peak` 5 GiB, `max=1527`, `oom=0`, `oom_kill=0`) durante a rodada. A decomposição aponta aproximadamente 740 MiB anônimos e 4,03 GiB de file cache; o processo do servidor tinha cerca de 733 MiB RSS. Isto é risco sob a Issue 0037, não uma regressão causal atribuída ao delta da TUI; manter observação e não alegar qualificação de memória.
+- Ao fim da rodada, o serviço estava ativo, com health saudável e sem OOM,
+  OOM-kill ou reinício. O cgroup atingiu `memory.max` de 5 GiB
+  (`memory.current` cerca de 5,35 GB, `memory.peak` 5 GiB, `max=1527`,
+  `oom=0`, `oom_kill=0`). A decomposição aponta aproximadamente 740 MiB
+  anônimos e 4,03 GiB de file cache, com cerca de 733 MiB RSS no processo
+  servidor. A Issue 0037 acompanha esse risco. A rodada deixou a relação
+  com o delta da TUI indeterminada.
 - Resultado: a instalação da candidata que contém a persistência de troca
   foi verificada e a seleção na criação de sessão foi preservada. O diálogo
   de troca e a resposta renderizada ficaram pendentes. A correlação
   posterior da etapa 3 encontrou a rejeição do modelo no executor. A
   qualificação do chat e dos providers continua nas etapas 6 a 8.
 
-## 6. Alinhar seletor, credenciais e executor V2
+## 6. Alinhar seletor, sessão e executor V2
 
-Usar a reprodução isolada de E1 como referência para as correções.
-
-- [ ] Usar a elegibilidade V2 da Location efetiva da sessão no seletor e
-  nos caminhos de seleção automática, recentes, favoritos e reabertura.
-  Cobrir criação e troca de modelo em sessão existente. Preservar a seleção
-  explícita e aplicar a mesma regra de disponibilidade e API suportada na
-  interface e na resolução do runner.
-- [ ] Restabelecer as conexões V2 dos providers necessários pelo fluxo
-  suportado de integração. Verificar modelo elegível e conexão ativa pelos
-  metadados do V2. Preservar o HOME e as credenciais existentes.
+- [ ] Rastrear por que os modelos controlados aparecem no seletor e falham
+  antes do step. Comparar a configuração efetiva, o catálogo e a conexão V2,
+  a API do modelo e a resolução do runner na Location retornada pela
+  autoridade. Preparar Alpha e Beta pelo fluxo de configuração ou integração
+  suportado e registrar se a falha exige ajuste na fixture ou no produto.
+  Preservar a rejeição de modelos desativados, depreciados e com API
+  incompatível.
+- [ ] Usar a elegibilidade V2 da Location efetiva no seletor e nos
+  caminhos de seleção automática, recentes e favoritos. `GET /api/model`
+  usa `Catalog.model.available()`. Conferir também o suporte à API aplicado
+  por `SessionRunnerModel` antes de oferecer um modelo para chat. Cobrir a
+  criação e a troca em sessão existente, incluindo a atualização do catálogo
+  quando a conexão mudar.
+- [ ] Restaurar provider, modelo e variante pela seleção durável da sessão
+  ao reabrir. Cobrir uma troca persistida depois da última mensagem do usuário,
+  mantendo o histórico como fonte de compatibilidade para sessões sem seleção
+  durável. Confirmar Beta no seletor e no campo de prompt antes do segundo
+  envio, a mesma seleção na projeção e a mesma Location nos dois pontos.
+  Preservar a escolha explícita quando o modelo ficar indisponível e permitir
+  ao operador escolher outro modelo.
 - [ ] Fazer o servidor produzir um resultado acionável quando uma seleção
   persistida ficar indisponível ou a preparação falhar antes de
-  `step.started`. A TUI deve mostrar o erro e terminar o turno, preservando
-  o vínculo com o input durável. Na fixture, provar zero requests remotos
-  para uma seleção inelegível e zero fallback silencioso.
+  `step.started`. Vincular a falha ao input admitido e tornar o término
+  observável para a TUI. Preservar admissão durável, retry exato e a
+  execução de um único turno por input de teste. Em E7, verificar zero
+  requests ao provider, ausência de fallback e retorno ao estado ocioso.
 
 ## 7. Corrigir e verificar o chat na TUI padrão
 
-- [ ] Corrigir o ponto onde se perde texto ou erro, identificado em E3 a
-  partir da reprodução de E1. Reexecutar a fixture da TUI padrão e confirmar
-  uma única chamada com o modelo selecionado, texto parcial seguido de
-  texto final e retorno ao estado ocioso. Usar o marcador exclusivo da
-  resposta do endpoint.
-- [ ] Cobrir erros de seleção e transporte no mesmo caminho da TUI.
-  Em `packages/llm/src/route/executor.ts`, preservar a categoria sanitizada
-  da falha e o status quando disponível. Exercitar falha sem resposta e
-  resposta HTTP de erro. Verificar a apresentação do erro e o encerramento
-  do turno. Registrar o caso MiniMax em E3 conforme os sinais do runtime.
+- [ ] Fazer a TUI padrão aplicar as atualizações V2 ao estado que o
+  renderer consome. Partir do caminho entre `/global/event`, `DataProvider`
+  e `SyncProvider` identificado em E3. Cobrir texto parcial, texto final,
+  falha e transição para ocioso, com reabertura que hidrate o histórico
+  sem duplicar mensagens ou partes.
+- [ ] Em `packages/llm/src/route/executor.ts`, preservar a categoria de
+  transporte e o subtipo seguro quando o runtime o fornecer. Para uma
+  resposta HTTP, preservar status e código permitido quando disponíveis.
+  Manter categoria genérica de transporte quando a causa for indeterminada.
+  Verificar a distinção entre erro local, transporte sem resposta e erro HTTP,
+  incluindo autenticação, permissão, request/modelo, cota, taxa e erro do
+  provider nos checks do executor. Usar os campos permitidos de E3 ao
+  registrar ou apresentar essas falhas.
+- [ ] Preparar a fixture para verificar a candidata isolada e a entrega ao
+  vivo. Usar a identidade da release passada à fixture. Fazer o proxy repassar
+  o stream à medida que chega ou usar um caminho direto para `/global/event`.
+  Extrair o modelo resolvido dos eventos duráveis, pois o resultado atual
+  fixa esse campo como ausente. Correlacionar cada requisição do endpoint e
+  a respectiva janela de saída do PTY com o input enviado. A presença de
+  qualquer resposta na transcrição inteira é insuficiente para aprovar a troca.
+- [ ] Executar o cenário positivo pelo launcher sem argumentos. Enviar um
+  prompt novo com Alpha, trocar para Beta, reabrir a mesma sessão no mesmo
+  diretório e Location e enviar um segundo input com ID próprio. Em cada
+  turno, confirmar seleção, admissão, promoção, modelo em `step.started` e
+  uma única chamada ao destino correspondente, com o ID de modelo esperado.
+  Usar marcadores exclusivos por turno, ausentes do prompt e da TUI inicial.
+  Confirmar no PTY o trecho parcial antes de liberar o trecho final no
+  endpoint. Aguardar o texto completo, o término durável e o prompt ocioso.
+- [ ] Pela TUI padrão, exercitar seleção persistida inelegível, falha de
+  transporte sem resposta e uma resposta HTTP controlada de erro. Confirmar
+  o erro acionável e o retorno a ocioso em cada cenário. Para a seleção
+  inelegível, comprovar zero requests e ausência de fallback. Usar valores
+  sentinela para verificar que segredos e corpos brutos ficam fora do
+  diagnóstico e da saída exibida. Registrar o resultado por cenário e
+  distinguir a reprodução histórica do critério de sucesso da candidata.
 
 ## 8. Qualificar o chat completo na release nativa instalada
 
-- [ ] Construir a candidata após a prova de E7. Antes da parada, conferir
-  sessões, inputs, jobs e ownership. Seguir o procedimento nativo usado
-  em E5 para instalar e conferir versão servida, backup, health, sessões
-  preservadas e baseline MCP.
+- [ ] Revalidar launcher, unit, binário, HOME, banco, Engine e identidade
+  da autoridade instalada. Se o preflight com status 78 observado em E3
+  persistir, identificar a condição no host e reconciliar a disponibilidade
+  pelo procedimento nativo do Plano 3. Registrar o bloqueio concreto se a
+  condição impedir a prova instalada. A investigação do host pode ocorrer
+  em paralelo ao trabalho isolado de E6 e E7.
+- [ ] Usar o mesmo artefato da prova de E7 na instalação autorizada.
+  Se houver novo build, usar o Bun fixado e verificar o artefato resultante
+  na fixture antes de instalar. Conferir sessões, inputs, jobs e ownership
+  antes da parada e seguir o procedimento nativo de E5. Confirmar backup,
+  versão servida, health, sessões preservadas, readiness MCP e memória.
+- [ ] Confirmar os providers do relato, incluindo MiniMax e os outros
+  dois providers ativos escolhidos por Bill. Conferir a conexão ativa e
+  pelo menos um modelo elegível na Location efetiva pelos metadados V2.
+  Quando necessário, restabelecer a conexão pelo fluxo de integração
+  suportado no escopo autorizado e preservar o HOME e as credenciais
+  existentes. Registrar eventual bloqueio de integração. Para OpenAI,
+  registrar a disposição de `gpt-6-luna` e usar um modelo elegível para
+  a prova positiva se a conexão estiver operacional.
 - [ ] Abrir uma TUI nova por `positronic` e executar um turno curto em
-  sessão nova por provider confirmado para os casos relatados, incluindo
-  MiniMax e os outros dois providers ativos escolhidos por Bill. Usar IDs
-  próprios e modelo elegível. Se a credencial OpenAI estiver operacional,
-  escolher um modelo elegível para a prova positiva e registrar a
-  disposição específica de `gpt-6-luna`. Correlacionar seleção, admissão,
-  chamada ao provider, texto visível e retorno ao estado ocioso.
-  Reconciliar pelo ID original qualquer tentativa de resultado incerto
-  antes de considerar um novo envio.
-- [ ] Registrar o resultado por provider, a distinção entre erro local,
-  HTTP e transporte e o estado operacional ao fim da rodada. Manter a
-  issue aberta enquanto faltar a prova de chat na TUI padrão instalada.
+  sessão nova por provider confirmado, com IDs próprios. Correlacionar
+  seleção, admissão, modelo resolvido, chamada, texto visível durante o turno
+  e retorno ao estado ocioso. Conferir também a seleção exibida após reabrir
+  uma sessão com troca persistida. Reconciliar pelo ID original qualquer
+  tentativa de resultado incerto antes de considerar um novo envio.
+- [ ] Registrar versão, modelo, resultado e custo quando disponível por
+  provider. Se MiniMax voltar a falhar no transporte, coletar a categoria
+  sanitizada e os sinais do processo nativo para investigar o subtipo no
+  mesmo contexto. Se houver resposta HTTP de erro, registrar status, código
+  permitido e correlação quando disponíveis. Se o erro anterior não voltar,
+  registrar o resultado da nova rodada e manter a causa histórica como
+  indeterminada. Registrar o estado operacional ao fim e manter a issue
+  aberta enquanto faltar a prova de chat na TUI padrão instalada.
 
 ## Critérios de conclusão
 
-- [ ] O chat iniciado por `positronic` mostra texto de resposta e termina
-  o turno com o provider/modelo selecionado na release nativa identificada.
+- [ ] O chat iniciado por `positronic` mostra texto durante o turno e volta
+  a ocioso com o provider e modelo selecionados na release nativa identificada.
+  O prompt reaberto reflete a última troca durável.
 - [ ] As falhas observadas na issue têm disposição baseada em evidência.
   Trocas de modelo são rastreáveis, e erros de seleção, HTTP e transporte
   são distinguíveis e apresentados à TUI sem exposição de credenciais.
