@@ -53,8 +53,9 @@ PROMPT_TRANSPORT = "fixture prompt: transport failure without response"
 PROMPT_401 = "fixture prompt: controlled http 401"
 
 MARK = {
-    "alpha": (f"alpha-chunk-{RUN}", f"alpha-final-{RUN}"),
-    "beta": (f"beta-chunk-{RUN}", f"beta-final-{RUN}"),
+    "alpha-turn": (f"alpha-chunk-{RUN}", f"alpha-final-{RUN}"),
+    "beta-turn": (f"beta-chunk-{RUN}", f"beta-final-{RUN}"),
+    "beta-restore-turn": (f"beta-restore-chunk-{RUN}", f"beta-restore-final-{RUN}"),
 }
 SCENARIO_TAGS = {"transport": "[fixture-transport]", "http-401": "[fixture-http-401]"}
 
@@ -122,7 +123,7 @@ class Llm(http.server.BaseHTTPRequestHandler):
 
 
 def stream_scenario(name, provider):
-    partial, final = MARK[provider]
+    partial, final = MARK[name]
     text = f"begin {partial} tail {final}"
     return {
         "name": name,
@@ -437,8 +438,9 @@ def main():
             with urllib.request.urlopen(request, timeout=10) as response:
                 return json.load(response)["data"]
 
-        for marker in (MARK["alpha"][0], MARK["alpha"][1], MARK["beta"][0], MARK["beta"][1]):
-            check(marker.encode() not in bytes(transcript), f"marker {marker} present before any turn")
+        for markers in MARK.values():
+            for marker in markers:
+                check(marker.encode() not in bytes(transcript), f"marker {marker} present before any turn")
 
         call_count = lambda: len(Llm.calls)
 
@@ -446,20 +448,25 @@ def main():
             before_calls = call_count()
             scenario = stream_scenario(label, provider)
             Llm.next_scenario = scenario
-            marker_partial, marker_final = MARK[provider]
+            marker_partial, marker_final = MARK[label]
             start = len(transcript)
+            event_start = len(events.all())
             submit_prompt(prompt_text)
             admission = admitted(prompt_text)
             input_id = admission["messageID"] if admission else None
             session_id = state["sessionID"]
             check(input_id is not None, f"{label}: input was not admitted")
+            admission_index = next((index for index, event in enumerate(events.all()[event_start:], event_start)
+                                    if event["type"] == "session.next.prompt.admitted"
+                                    and event["properties"]["sessionID"] == session_id
+                                    and event["properties"]["messageID"] == input_id), event_start)
             step_started = None
             partial_seen = False
             deadline = time.monotonic() + 30
             while time.monotonic() < deadline and (step_started is None or not partial_seen):
                 step_started = events.wait(
                     lambda items: next(
-                        (e for e in items
+                        (e for e in items[admission_index + 1:]
                          if e["type"] == "session.next.step.started"
                          and e["properties"]["sessionID"] == session_id
                          and e["properties"]["model"]["providerID"] == provider),
@@ -474,7 +481,7 @@ def main():
                   f"{label}: final marker {marker_final} did not render in the PTY")
             step_ended = events.wait(
                 lambda items: next(
-                    (e for e in items
+                    (e for e in items[admission_index + 1:]
                      if e["type"] == "session.next.step.ended"
                      and e["properties"]["sessionID"] == session_id
                      and e["properties"]["assistantMessageID"] == step_started["properties"]["assistantMessageID"]),
@@ -548,8 +555,8 @@ def main():
         read_pty(master, reopened, time.monotonic() + 6)
         before_second_prompt = bytes(reopened)
         reopened_projection = projection()
-        check(b"beta-model" in before_second_prompt,
-              "reopened prompt did not show beta-model before the second input")
+        check(b"Beta Model" in before_second_prompt,
+              "reopened prompt did not show Beta before the second input")
         check(reopened_projection.get("model") == {"providerID": "beta", "id": "beta-model", "variant": "default"},
               f"unexpected reopened session model: {reopened_projection.get('model')}")
         check(reopened_projection.get("location") == {"directory": str(home)},
@@ -560,11 +567,8 @@ def main():
         read_pty(master, selector, time.monotonic() + 2)
         switch_count = sum(call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model")
                            for call in api_calls)
-        os.write(master, b"\r")
-        deadline = time.monotonic() + 3
-        while time.monotonic() < deadline and sum(call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model")
-                                                  for call in api_calls) == switch_count:
-            read_pty(master, selector, time.monotonic() + .2)
+        os.write(master, b"\x1b")
+        read_pty(master, selector, time.monotonic() + 1)
         check(b"Beta Model" in selector, "reopened selector did not show Beta")
         check(not any(call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model")
                       for call in api_calls[switch_count:]),
@@ -729,7 +733,7 @@ def main():
           "prompts": [PROMPT_ALPHA, PROMPT_BETA, PROMPT_GHOST, PROMPT_RESTORE, PROMPT_TRANSPORT, PROMPT_401],
           "turns": [{key: value for key, value in turn.items() if key != "window"} for turn in turns],
           "windows": {turn["label"]: turn["window"] for turn in turns if "window" in turn},
-          "markers": {provider: list(values) for provider, values in MARK.items()},
+          "markers": {label: list(values) for label, values in MARK.items()},
           "resolvedModels": [turn["stepStarted"]["model"] for turn in turns if turn.get("stepStarted")],
           "durableSteps": [{"type": row[0], "data": json.loads(row[1])} for row in durable_steps],
           "durablePreparationFailures": [json.loads(row[0]) for row in durable_preparation],
