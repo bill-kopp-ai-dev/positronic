@@ -830,7 +830,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
 
 ## 8. Qualificar o chat completo na release nativa instalada
 
-- [ ] Revalidar launcher, unit, processo, binário, endpoint, HOME, banco,
+- [x] Revalidar launcher, unit, processo, binário, endpoint, HOME, banco,
   configuração efetiva e Engine do perfil instalado. Se persistir o status
   78 de E3, identificar a condição pelo diagnóstico do preflight e
   reconciliar o serviço pelo procedimento nativo do Plano 3. Registrar a
@@ -892,3 +892,47 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
 - [ ] O plano registra o ambiente, os checks executados, os resultados por
   provider e o efeito sobre a baseline de memória e MCP. A issue e o Plano 3
   apontam para esse registro ao atualizar o estado.
+
+### E8 — Inspeção da instalação e baseline do host — 2026-11-19
+
+- O launcher `/home/bill/.local/bin/positronic`, sem argumentos, encaminha
+  para o wrapper nativo instalado em
+  `/home/bill/.local/share/positronic/native/5cc05352dda88fb47f8cec7c97351a5392078aa02a2ab5eb3fb3c8ab26cefe5a`.
+  A unit efetiva é `positronic-broker-native.service`, sem drop-ins, ativa e
+  executando desde 17:42:11 -03, PID 1052, `NRestarts=0`, exit status 0.
+  `positronic --version` e health autenticado retornaram
+  `0.1.0-native.8c6b4c48731c.23aea5a73aca`.
+- O processo executa o binário indicado pela configuração privada
+  `/home/bill/.config/positronic/native.json`. Release e hash configurados
+  coincidem: SHA-256
+  `8354a31703e483894b18713754469696b4b67353e9f847ff08dc8575b5e89599`.
+  Perfil efetivo `docker`, endpoint autenticado HTTPS em `127.0.0.1:4096`,
+  HOME `/home/bill/.positronic`, projetos `/home/bill`, configuração
+  `positronic/opencode.example.jsonc` e banco existente
+  `/home/bill/.positronic/runtime/data/opencode/opencode-positronic-oci.db`.
+  O endpoint Docker configurado é `unix:///var/run/docker.sock`; o Engine
+  consultado respondeu com o UUID pinado
+  `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`. O serviço Docker principal está
+  inativo, o executor Docker está ativo; não foi feita mutação de serviço.
+- A falha histórica de E3 não persiste no boot atual. A journal dos boots
+  anteriores só guarda o diagnóstico genérico de preflight (verificar config
+  privada, hash, ownership, diretório, Engine e porta), status 78, seguido
+  de `loopback connection refused` no `ExecStartPost`; ela não preserva qual
+  validação individual falhou. No boot atual, health autenticado valida
+  configuração, hash, identidade do processo/listener e versão; a leitura
+  MCP valida health e conclui. Logo não foi necessário reconciliar nem
+  reiniciar a autoridade. Causa mais específica do status 78 anterior segue
+  indeterminada; não foi atribuída ao provider.
+- Baseline autenticada: health saudável; MCP `degraded`, com agentmail,
+  deep-research, weather e osm `ready`, e khan-calendar e notes
+  `not-started`. No cgroup do serviço, `memory.max=5368709120` (5 GiB),
+  amostra `memory.current=5368659968`, pico `5368782848`; `memory.events`
+  registra `max=3429777`, `oom=0`, `oom_kill=0`. O processo servidor tinha
+  RSS de 1,758,072 KiB; `memory.stat` mostrava aproximadamente 1.70 GiB
+  anônimos, 2.92 GiB de file cache e 386 MiB de kernel. Portanto não houve
+  OOM nem reinício observado, mas o cgroup está praticamente no limite e
+  apresenta pressão/reclaim; isso permanece risco da Issue 0037.
+- A release instalada observada (`8c6b…`) não é a candidata E7
+  `0.1.0-native.52dfe95ad8bd.613d85d311b8` (fixture qualificada). Esta
+  inspeção não instalou release nem alterou o runtime; a correlação com a
+  candidata instalada pertence à próxima task de E8.
