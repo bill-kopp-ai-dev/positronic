@@ -1,8 +1,9 @@
 # Plano 7 — Restaurar o chat da TUI nativa (Issue 0041)
 
 **Prioridade máxima.** Começar por este plano. O número 07 é o identificador no índice.
-**Estado em 2026-11-19.** Planejado, com diagnóstico inicial registrado na
-[issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md).
+**Estado em 2026-11-19.** Diagnóstico confirmado para a divergência de
+catálogo. A qualificação do chat padrão segue pendente nas etapas 6 a 8.
+Ver [issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md).
 
 ## Objetivo e limites
 
@@ -158,8 +159,8 @@ caso sejam os providers dos testes relatados.
   encontrou somente `prompt.admitted`, `prompted` e a atualização de título:
   não houve evento de início de step, modelo resolvido, tentativa HTTP,
   mensagem de assistente, tokens ou custo. A seleção chega à criação e à
-  admissão durável, mas esta rodada não alcançou o executor; a etapa 3 deve
-  diagnosticar essa interrupção antes de atribuí-la ao provider.
+  admissão durável. A correlação posterior com o log da aplicação, registrada
+  na etapa 3, confirmou que o executor rejeitou o modelo antes da chamada HTTP.
 - A troca em sessão existente perde a seleção antes do runner. Em
   `dialog-model.tsx`, `onSelect` chama somente `local.model.set(...)`.
   Em `prompt/index.tsx`, o POST V2 de prompt envia `id`, `prompt` e `resume`,
@@ -199,25 +200,41 @@ confirmar que os casos negativos não expõem segredos antes de usá-la no host.
 - A sessão manual `ses_b2ac59ccd8ce4a4ea85e772f6be36fb5` separa dois
   sintomas. O turno MiniMax criou step, texto e encerramento duráveis; o texto
   persistido tem 771 caracteres e nenhum token/custo foi exposto nesta
-  consulta. O attach nativo descartava todos os envelopes globais `sync`,
-  portanto não renderizava essa resposta, embora o provider a tivesse
-  concluído. A correção `8c6b4c487` converte envelopes duráveis em eventos da
-  TUI e renderiza `step.started`, `text.ended` e `step.failed`; o teste de
-  transporte cobre a resposta V2 entregue por `sync`.
+  consulta. A TUI padrão não exibiu a resposta no teste manual. O commit
+  `8c6b4c487` adapta envelopes duráveis `sync` e cobre a renderização de texto
+  V2 no transporte da interface `--mini`. A entrega ao renderer da TUI
+  padrão exige a reprodução da etapa 7.
 - O terceiro input daquela sessão e o input de uma nova sessão MiniMax
   (`ses_722aba01f425424688715d7057907813`) foram admitidos e promovidos, mas
-  não produziram `step.started`, tentativa HTTP, mensagem de assistente,
-  tokens ou custo. A nova sessão foi criada depois de reiniciar a release
-  corrigida; logo a falha de executor não é consequência de eventos perdidos
-  pelo attach. Não houve retry de nenhum ID nem nova chamada remota nessa
-  verificação.
+  ficaram sem `step.started`, mensagem de assistente, tokens ou custo no
+  estado observado. A causa do primeiro caso foi reconciliada no log abaixo.
+  O turno da nova sessão MiniMax ficou inconclusivo, pois a automação PTY
+  podia confundir o texto digitado com a resposta e encerrar a TUI cedo.
 - A release nativa `0.1.0-native.8c6b4c48731c.23aea5a73aca` foi construída
   com Bun 1.4.2, instalada pelo instalador suportado e está ativa sem
   reinício. O backup anterior é `native-gdseotx7`. Health e a baseline MCP
   permanecem operacionais/degradados nos mesmos dois MCPs não iniciados.
-  A qualificação de chat continua bloqueada até que o executor transforme a
-  falha anterior ao step em resultado durável e acionável, ou complete o
-  drain; não atribuir esta ausência a MiniMax, Kimi ou OpenAI.
+  A qualificação do chat ficou pendente após essa rodada.
+
+### E3 — Correlação com o log da aplicação e o catálogo servido
+
+- O log da aplicação registra `ModelUnavailableError` nas sessões E2 e E5
+  que escolheram `openai/gpt-6.2-sol`. Na sessão manual
+  `ses_b2ac59ccd8ce4a4ea85e772f6be36fb5`, registra o mesmo erro para
+  `openai/gpt-6-luna` e `kimi-code-plan-global/kimi-for-coding`. Nesses
+  turnos, o executor promoveu a entrada e rejeitou o modelo antes do HTTP.
+- Na release `0.1.0-native.8c6b4c48731c.23aea5a73aca` e na Location
+  `/home/bill/.positronic`, os três modelos constam em
+  `GET /config/providers`, usado pelo seletor, e estão ausentes de
+  `GET /api/model`, que lista os modelos disponíveis no V2. MiniMax M3
+  aparece nos dois. A consulta aos metadados encontrou conexões legadas para
+  OpenAI, Kimi, Moonshot e MiniMax, e apenas uma credencial V2 de MiniMax
+  entre esses providers. Os valores das credenciais ficaram fora da coleta.
+- MiniMax M3 teve um turno com resposta persistida na sessão manual e um
+  turno posterior com `step.failed` e `HTTP transport failed` na sessão
+  `ses_3b560086e18a49989023ec2b8f2a6c4e`. A causa específica do erro de
+  transporte segue pendente. A primeira prova a executar é a fixture da
+  TUI padrão com um endpoint controlado, conforme a etapa 7.
 
 ## 4. Corrigir e verificar no checkout
 
@@ -311,9 +328,68 @@ e limitações neste plano.
 - A candidata limpa foi construída a partir de `5bf0d8810f147aa03d6cae296e42565ac465e3c6`, árvore limpa, com Bun oficial 1.4.2 isolado em `/tmp`. O record identifica a versão `0.1.0-native.5bf0d8810f14.dc9b3b0bb8c1`, árvore de fontes `dc9b3b0b…9ce461` e binário SHA-256 `6cecb873…bd658`; o diretório de build único é `/tmp/positronic-issue0041-native-20261119T133500Z`. A release anterior era `0.1.0-native.d08d347e4f2a.f6e043024e1e`, package `619dc04e…2c251`.
 - Antes da parada não havia input V2 não promovido, sessão em compactação ou TUI attach aberta. A unidade antiga estava ativa, sem reinício; os quatro filhos `docker start --attach` pertencentes ao reconciliador foram deixados sob o ciclo suportado de parada/recuperação. O instalador foi chamado com o HOME, projetos, configuração e Journal já configurados, criou o backup consistente `/home/bill/.local/state/positronic/backups/native-n2z14ugf` e publicou o package `edb7371…78e23`, preservando banco, perfil Docker, bridge, policy authority e configuração.
 - Após reiniciar, `positronic --version`, a unit e health autenticado confirmaram a versão nova, PID 940709 e zero reinícios. As sessões `ses_576bd7197ad54326956705277e2fee03` (rodada E2) e `ses_7b0d2fd5ea6b4f3d91ababdb76a90f12` (rodada E5) foram lidas do banco preservado. A baseline MCP permaneceu igual: agentmail, deep-research, weather e osm prontos; notes e khan-calendar não iniciados.
-- A nova TUI pelo launcher habitual abriu uma sessão distinta, persistiu `openai/gpt-6.2-sol` e admitiu/promoveu o input `msg_e6b9ead834b44d97b505234cd34efd49` (sequências 1/2). Depois da observação não havia evento de execução, mensagem, parte, tokens ou custo; portanto não houve tentativa HTTP nem chamada real cobrável. A automação PTY não alcançou de modo estável o diálogo de troca antes de encerrar e não reenviou o input. Não foram testados MiniMax, Moonshot ou Kimi: repetir providers enquanto a primeira sessão não chega ao executor só criaria admissões sem prova e contrariaria a reconciliação de requests incertos.
+- A nova TUI pelo launcher habitual abriu uma sessão distinta, persistiu
+  `openai/gpt-6.2-sol` e admitiu/promoveu o input
+  `msg_e6b9ead834b44d97b505234cd34efd49` (sequências 1/2). O log da
+  aplicação confirmou depois a rejeição local registrada na etapa 3.
+  A automação PTY encerrou sem verificar o diálogo de troca nem reenviar
+  o input. A rodada se limitou a esse modelo.
 - A release continua ativa porque health permaneceu saudável, sem OOM, OOM-kill ou reinício. Porém o cgroup atingiu `memory.max` de 5 GiB (`memory.current` cerca de 5,35 GB, `memory.peak` 5 GiB, `max=1527`, `oom=0`, `oom_kill=0`) durante a rodada. A decomposição aponta aproximadamente 740 MiB anônimos e 4,03 GiB de file cache; o processo do servidor tinha cerca de 733 MiB RSS. Isto é risco sob a Issue 0037, não uma regressão causal atribuída ao delta da TUI; manter observação e não alegar qualificação de memória.
-- Resultado: a instalação da candidata que contém a persistência de troca foi qualificada, e a seleção na criação de sessão foi preservada; o diálogo de troca e o critério de resposta renderizada não foram provados. A causa independente entre promoção V2 e executor, já observada na E2, bloqueia a qualificação dos providers e mantém a Issue 0041 aberta. A próxima intervenção deve executar a etapa 3 sem repetir este input, classificando a ausência de drain/execução antes de outra chamada real.
+- Resultado: a instalação da candidata que contém a persistência de troca
+  foi verificada e a seleção na criação de sessão foi preservada. O diálogo
+  de troca e a resposta renderizada ficaram pendentes. A correlação
+  posterior da etapa 3 encontrou a rejeição do modelo no executor. A
+  qualificação do chat e dos providers continua nas etapas 6 a 8.
+
+## 6. Alinhar seletor, credenciais e executor V2
+
+Antes das correções, executar a reprodução isolada descrita na etapa 7.
+
+- [ ] Usar a elegibilidade V2 da Location efetiva da sessão no seletor e
+  nos caminhos de seleção automática, recentes, favoritos e reabertura.
+  Cobrir criação e troca de modelo em sessão existente. Preservar a seleção
+  explícita e aplicar a mesma regra de disponibilidade e API suportada na
+  interface e na resolução do runner.
+- [ ] Restabelecer as conexões V2 dos providers necessários pelo fluxo
+  suportado de integração. Verificar modelo elegível e conexão ativa pelos
+  metadados do V2. Preservar o HOME e as credenciais existentes.
+- [ ] Fazer o servidor produzir um resultado acionável quando uma seleção
+  persistida ficar indisponível ou a preparação falhar antes de
+  `step.started`. A TUI deve mostrar o erro e terminar o turno, preservando
+  o vínculo com o input durável. Na fixture, provar zero requests remotos
+  para uma seleção inelegível e zero fallback silencioso.
+
+## 7. Reproduzir e corrigir o chat na TUI padrão
+
+- [ ] Como primeira prova, combinar a fixture HTTP isolada de E1 com o PTY
+  de `positronic/tests/native-attach-smoke.py`. Abrir o caminho de
+  `positronic` sem argumentos contra a autoridade isolada, com HOME e
+  projeto temporários, credencial fictícia e endpoint HTTP controlado.
+  Reproduzir o sintoma antes de alterar o fluxo de entrega.
+- [ ] Seguir os eventos V2 do servidor até o estado usado pelo renderer
+  padrão e corrigir o primeiro ponto que perde texto ou erro. Confirmar
+  uma única chamada com o modelo selecionado, texto parcial seguido de
+  texto final e retorno ao estado ocioso. Usar um marcador gerado somente
+  pelo endpoint na resposta, ausente do prompt e dos dados iniciais da TUI.
+- [ ] Cobrir erros de seleção e transporte no mesmo caminho da TUI.
+  No executor HTTP, preservar a categoria sanitizada da falha e o status
+  quando disponível. Verificar na fixture a apresentação do erro e o
+  encerramento do turno. Registrar o caso MiniMax conforme os sinais
+  observados no runtime, sem incluir corpos, cabeçalhos ou segredos.
+
+## 8. Qualificar o chat completo na release nativa instalada
+
+- [ ] Construir a candidata após a prova da etapa 7. Seguir o procedimento
+  nativo da etapa 5 para instalar e conferir versão servida, backup, health,
+  sessões preservadas e baseline MCP.
+- [ ] Abrir uma TUI nova por `positronic` e executar um turno curto em
+  sessão nova por provider previsto na etapa 5, com IDs próprios e modelo
+  elegível. Correlacionar seleção, admissão, chamada ao provider, texto
+  visível e retorno ao estado ocioso. Reconciliar pelo ID original qualquer
+  tentativa de resultado incerto antes de considerar um novo envio.
+- [ ] Registrar o resultado por provider, a distinção entre erro local,
+  HTTP e transporte e o estado operacional ao fim da rodada. Manter a
+  issue aberta enquanto faltar a prova de chat na TUI padrão instalada.
 
 ## Critérios de conclusão
 
