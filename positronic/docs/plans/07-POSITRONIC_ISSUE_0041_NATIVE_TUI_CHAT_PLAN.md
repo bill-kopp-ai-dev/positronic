@@ -194,6 +194,31 @@ usar categoria, status, código permitido e identificador de correlação seguro
 Se a reprodução inicial exigir instrumentação, começar na fixture e
 confirmar que os casos negativos não expõem segredos antes de usá-la no host.
 
+### E3 parcial — 2026-11-19, 10:51–11:11 -03
+
+- A sessão manual `ses_b2ac59ccd8ce4a4ea85e772f6be36fb5` separa dois
+  sintomas. O turno MiniMax criou step, texto e encerramento duráveis; o texto
+  persistido tem 771 caracteres e nenhum token/custo foi exposto nesta
+  consulta. O attach nativo descartava todos os envelopes globais `sync`,
+  portanto não renderizava essa resposta, embora o provider a tivesse
+  concluído. A correção `8c6b4c487` converte envelopes duráveis em eventos da
+  TUI e renderiza `step.started`, `text.ended` e `step.failed`; o teste de
+  transporte cobre a resposta V2 entregue por `sync`.
+- O terceiro input daquela sessão e o input de uma nova sessão MiniMax
+  (`ses_722aba01f425424688715d7057907813`) foram admitidos e promovidos, mas
+  não produziram `step.started`, tentativa HTTP, mensagem de assistente,
+  tokens ou custo. A nova sessão foi criada depois de reiniciar a release
+  corrigida; logo a falha de executor não é consequência de eventos perdidos
+  pelo attach. Não houve retry de nenhum ID nem nova chamada remota nessa
+  verificação.
+- A release nativa `0.1.0-native.8c6b4c48731c.23aea5a73aca` foi construída
+  com Bun 1.4.2, instalada pelo instalador suportado e está ativa sem
+  reinício. O backup anterior é `native-gdseotx7`. Health e a baseline MCP
+  permanecem operacionais/degradados nos mesmos dois MCPs não iniciados.
+  A qualificação de chat continua bloqueada até que o executor transforme a
+  falha anterior ao step em resultado durável e acionável, ou complete o
+  drain; não atribuir esta ausência a MiniMax, Kimi ou OpenAI.
+
 ## 4. Corrigir e verificar no checkout
 
 - [x] Aplicar a correção no primeiro ponto comprovado de falha. Preservar

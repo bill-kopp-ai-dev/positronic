@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Aberta — seleção corrigida; executor ainda não alcançado na release instalada |
+| Status | Aberta — entrega V2 corrigida; executor ainda pode falhar antes do step na release instalada |
 | Prioridade | Máxima — [Plano 7](../plans/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) |
 | Severidade | Alta — chat sem resposta na instalação nativa |
 | Owner e decisor | Bill Kopp |
@@ -98,8 +98,8 @@ não há evidência suficiente para escolher entre essas hipóteses.
 
 ## Release instalada após a correção — 2026-11-19
 
-A release nativa `0.1.0-native.5bf0d8810f14.dc9b3b0bb8c1`, package
-`edb7371…78e23`, foi construída de fontes limpas com Bun 1.4.2 e instalada
+A release nativa `0.1.0-native.8c6b4c48731c.23aea5a73aca`, package
+`5cc053…efe5a`, foi construída de fontes limpas com Bun 1.4.2 e instalada
 pelo instalador suportado, que preservou o HOME, banco, configuração, perfil
 Docker e criou o backup consistente registrado no Plano 7 E5. Health
 autenticado, launcher e unit confirmaram a identidade nova; as sessões
@@ -120,6 +120,15 @@ reinício; a maior parcela observada foi file cache. É risco operacional da
 Issue 0037, sem causalidade atribuída ao delta da TUI. A instalação continua
 saudável, mas esta issue permanece aberta até a etapa 3 explicar e restaurar
 o caminho entre promoção V2 e execução.
+
+Na sessão manual `ses_b2ac59ccd8ce4a4ea85e772f6be36fb5`, MiniMax produziu
+texto durável (771 caracteres) entre `step.started` e `step.ended`, mas o
+attach nativo ignorava o envelope global `sync` que o transportava. O commit
+`8c6b4c487` passa a decodificar esse envelope e renderizar o texto ou a falha
+durável na TUI; a release acima o contém. Em seguida, a sessão nova MiniMax
+`ses_722aba01f425424688715d7057907813` voltou a ser somente admitida e
+promovida, sem step ou HTTP. Logo ainda não há prova positiva de chat após a
+instalação e a investigação deve continuar no executor, não no provider.
 
 ## Critérios de resolução
 
