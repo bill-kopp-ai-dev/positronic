@@ -285,13 +285,14 @@ def main():
         def connect(self, timeout):
             import http.client
             body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-            api_calls.append({"method": self.command, "path": self.path,
-                              "body": json.loads(body) if body else None})
+            record = {"method": self.command, "path": self.path,
+                      "body": json.loads(body) if body else None}
+            api_calls.append(record)
             connection = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
             connection.request(self.command, self.path, body=body,
                                headers={key: value for key, value in self.headers.items()
                                         if key.lower() not in ["host", "connection"]})
-            connection.fixture_record = api_calls[-1]
+            connection.fixture_record = record
             return connection
 
         def forward_events(self):
@@ -431,6 +432,12 @@ def main():
             with urllib.request.urlopen(request, timeout=10) as response:
                 return json.load(response)["data"]
 
+        def active_sessions():
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/api/session/active",
+                                             headers=auth_headers(password))
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return json.load(response)["data"]
+
         for markers in MARK.values():
             for marker in markers:
                 check(marker.encode() not in bytes(transcript), f"marker {marker} present before any turn")
@@ -481,6 +488,26 @@ def main():
                     None),
                 timeout=30)
             check(step_ended is not None, f"{label}: durable step.ended did not arrive")
+            text_ended = events.wait(
+                lambda items: next(
+                    (e for e in items[admission_index + 1:]
+                     if e["type"] == "session.next.text.ended"
+                     and e["properties"]["sessionID"] == session_id
+                     and e["properties"]["assistantMessageID"] == step_started["properties"]["assistantMessageID"]),
+                    None),
+                timeout=10)
+            check(text_ended is not None and text_ended["properties"].get("text") == scenario["text"],
+                  f"{label}: complete text was not durable")
+            check(b" tail " in bytes(transcript[start:]),
+                  f"{label}: text between the streamed markers did not render in the PTY")
+            idle = False
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if session_id not in active_sessions():
+                    idle = True
+                    break
+                time.sleep(.1)
+            check(idle, f"{label}: session remained active after step.ended")
             check(not scenario["gate_timeout"], f"{label}: endpoint released the remainder before the PTY confirmed the partial")
             window = bytes(transcript[start:])
             new_calls = Llm.calls[before_calls:]
@@ -499,6 +526,8 @@ def main():
                     "markers": [marker_partial, marker_final],
                     "stepStarted": step_started["properties"] if step_started else None,
                     "stepEnded": step_ended["properties"] if step_ended else None,
+                    "completeText": text_ended["properties"].get("text") if text_ended else None,
+                    "idleConfirmed": idle,
                     "endpointCall": new_calls[0] if new_calls else None,
                     "inputRow": row}
 
@@ -726,6 +755,8 @@ def main():
           "launchDirectory": str(project), "locationDirectory": str(home),
           "prompts": [PROMPT_ALPHA, PROMPT_BETA, PROMPT_GHOST, PROMPT_RESTORE, PROMPT_TRANSPORT, PROMPT_401],
           "turns": [{key: value for key, value in turn.items() if key != "window"} for turn in turns],
+          "reopenedPromptBetaVisible": b"Beta Model" in before_second_prompt,
+          "reopenedPromptNoProviderVisible": b"No provider selected" in before_second_prompt,
           "windows": {turn["label"]: turn["window"] for turn in turns if "window" in turn},
           "markers": {label: list(values) for label, values in MARK.items()},
           "resolvedModels": [turn["stepStarted"]["model"] for turn in turns if turn.get("stepStarted")],

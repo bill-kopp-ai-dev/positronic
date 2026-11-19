@@ -11,8 +11,12 @@ durável em build de desenvolvimento e cobriu o resultado durável de falha
 de preparação no checkout. Em E7, a entrega ao vivo V2 ao renderer padrão,
 a classificação de falha durável e a fixture de qualificação estão
 implementadas e commitadas nos itens 1–3, com os checks focados verificados
-no checkout; os cenários de fixture (itens 4–5) e a candidata limpa (item
-6) seguem pendentes no registro da seção 7.
+no checkout. Os itens 4–5 passaram em fixture isolada: Alpha e Beta passaram
+pelos checks de execução e streaming, Beta foi confirmado no seletor, prompt
+e projeção sem reaplicar a troca, e os cenários negativos passaram. A fixture
+com os asserts finais passou em candidata limpa; o item 6 requer reconstrução
+após o commit desta revisão. A candidata não foi instalada; evidência e
+identidade estão na seção 7.
 Ver [issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md).
 
 ## Objetivo e limites
@@ -654,7 +658,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   destino HTTP e janela correspondente do PTY. Manter as observações
   históricas como referência e retornar erro quando faltar um critério
   para qualificar a candidata.
-- [ ] Abrir `positronic` sem argumentos e executar um turno com Alpha.
+- [x] Abrir `positronic` sem argumentos e executar um turno com Alpha.
   Após o término, trocar para Beta e reabrir a mesma sessão com `--session`
   no mesmo diretório e Location. Confirmar Beta ativo no seletor, no prompt
   e na projeção antes de enviar o segundo input, sem reaplicar a troca.
@@ -663,7 +667,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   correspondente. Usar marcadores distintos por turno, ausentes do prompt
   e da TUI inicial. Confirmar cada trecho parcial antes da liberação do
   final, o texto completo, o término durável e o retorno a ocioso.
-- [ ] Exercitar pela TUI uma seleção durável que perdeu elegibilidade,
+- [x] Exercitar pela TUI uma seleção durável que perdeu elegibilidade,
   uma falha de transporte sem resposta e um erro HTTP controlado sem
   retry automático, como 401. Confirmar orientação acionável e retorno
   a ocioso em cada caso. Para as falhas de transporte e HTTP, confirmar
@@ -725,24 +729,41 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   do PTY. Cenários: turnos Alpha/Beta com marcadores exclusivos, seleção
   inelegível durável (`ghost-model` via API), falha de transporte sem
   resposta e 401 controlado sem retry.
-- **Itens 4–6 pendentes.** A primeira execução da fixture contra um build
-  de desenvolvimento (`0.1.0-native.0e48eecb85fd.dirty.69f410440639`)
-  falhou no turno 1: o input não foi admitido e nenhum step iniciou.
-  A sessão no fluxo Home é criada lazy no primeiro submit e a espera de
-  admissão estava avaliada antes do envio. A fixture agora espera o evento
-  após submeter e preserva evidência mínima em falhas abruptas; também
-  decodifica o envelope real de `/global/event` e evita consultar projeção
-  antes de existir sessão. Essas correções estavam no working tree na
-  retomada de 2026-11-19 e foram registradas no commit subsequente a este
-  plano. Nenhuma rodada com esses ajustes foi executada ainda.
-  Existe em `/tmp/opencode/positronic-e7-dev-build` uma candidata limpa
-  anterior, registrada para o commit `8f32b51c597576d7c6404ee926efe921f8c04837`,
-  versão `0.1.0-native.8f32b51c5975.4dfbc428d45c`, Bun `1.4.2`; ela não
-  contém as correções não commitadas descritas acima. O Bun disponível em
-  `/home/bill/.bun/bin/bun` é `1.4.4`, portanto não o reutilizar. Próxima
-  retomada: localizar/instalar o Bun 1.4.2 autorizado, criar build único
-  após o commit das correções, então executar os cenários 4–5, validar a
-  candidata no item 6 e registrar resultados por cenário.
+- **Execução positiva dos itens 4–5 — 2026-11-19.** A fixture correlaciona
+  steps depois da admissão do input correspondente, observa eventos duráveis
+  por SQLite read-only e lê o PTY enquanto o stream está aberto. Cada turno
+  usa marcadores próprios; o endpoint só libera o restante depois de
+  confirmar o marcador parcial no PTY. A rodada qualificada usou autoridade,
+  HOME e projeto descartáveis em `/tmp/positronic-native-tui-chat-m5k98nif`.
+- Na sessão `ses_7d60588974e340cb8bb08d1d22a8a732`, Location
+  `/tmp/positronic-native-tui-chat-m5k98nif/home` e diretório de lançamento
+  `/tmp/positronic-native-tui-chat-m5k98nif/project`, Alpha usou o input
+  `msg_9df2f622b4a649c18afba8bdb3badfe0` (admitido/promovido nas sequências
+  1/2), step `alpha/alpha-model` e uma chamada a
+  `/alpha/v1/chat/completions`. Beta usou
+  `msg_22804135fa904b8686dd816a795bc94f` (sequências 9/10), step
+  `beta/beta-model` e uma chamada a `/beta/v1/chat/completions`. O texto
+  completo está no evento `text.ended`; parcial, trecho intermediário e final
+  apareceram no PTY, cada step terminou com `finish: stop`, e
+  `/api/session/active` confirmou ocioso depois dos dois turnos.
+- Após a única troca durável para Beta, a TUI foi encerrada e reaberta com
+  `--session` no mesmo projeto e Location. Antes do segundo input, a projeção,
+  o seletor e o footer do prompt mostraram `beta/beta-model`; abrir e fechar
+  o seletor não gerou nova chamada `POST /model`. A leitura da sessão pela
+  TUI retornou status 200 e o modelo Beta.
+- A mesma execução passou a seleção inelegível sem fallback, a falha de
+  transporte sem resposta e o HTTP 401 controlado sem retry automático.
+  `result.json` registra `qualified`, `failures: []`, os dois inputs, modelos,
+  chamadas, texto final e idle. Evidência em
+  `/tmp/positronic-native-tui-chat-m5k98nif/result.json` e `tui.ansi`.
+- O build limpo usado foi criado com Bun 1.4.2 a partir do commit
+  `acd23141c5533fb8c34adb940fba24880aa11ba7`, versão
+  `0.1.0-native.acd23141c553.5f66d98d520c`, SHA-256 do binário
+  `c35a5966c0d992c23f32fbe94a8bf538394892131a85b6ebea205bb47b8bc485`, em
+  `/tmp/positronic-issue0041-e7-20261119T211500Z/release`. O último ajuste
+  de asserts da fixture ainda precisa ser incluído em um build limpo do
+  commit final para fechar o item 6. Nenhuma instalação ou alteração do
+  runtime operacional foi feita.
 
 ## 8. Qualificar o chat completo na release nativa instalada
 
