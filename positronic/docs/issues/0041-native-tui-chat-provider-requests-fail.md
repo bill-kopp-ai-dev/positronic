@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Aberta — diagnóstico parcial; causa ainda não isolada |
+| Status | Aberta — seleção corrigida; executor ainda não alcançado na release instalada |
 | Prioridade | Máxima — [Plano 7](../plans/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) |
 | Severidade | Alta — chat sem resposta na instalação nativa |
 | Owner e decisor | Bill Kopp |
@@ -95,6 +95,31 @@ host alcança os endpoints, enquanto não validam credenciais ou o transporte
 do servidor. A causa pode envolver seleção de modelo na TUI, disponibilidade
 do modelo OpenAI, erro de transporte no servidor ou mais de um defeito; ainda
 não há evidência suficiente para escolher entre essas hipóteses.
+
+## Release instalada após a correção — 2026-11-19
+
+A release nativa `0.1.0-native.5bf0d8810f14.dc9b3b0bb8c1`, package
+`edb7371…78e23`, foi construída de fontes limpas com Bun 1.4.2 e instalada
+pelo instalador suportado, que preservou o HOME, banco, configuração, perfil
+Docker e criou o backup consistente registrado no Plano 7 E5. Health
+autenticado, launcher e unit confirmaram a identidade nova; as sessões
+anteriores continuaram legíveis e a readiness MCP permaneceu com os mesmos
+quatro servidores prontos e `notes`/`khan-calendar` não iniciados.
+
+Uma nova TUI pelo launcher criou `ses_7b0d2fd5ea6b4f3d91ababdb76a90f12` com
+`openai/gpt-6.2-sol`. O input `msg_e6b9ead834b44d97b505234cd34efd49` foi
+admitido e promovido, mas não houve evento de execução, mensagem, parte,
+tentativa HTTP, tokens ou custo. Não foi reenviado e não foram feitas novas
+chamadas a MiniMax, Moonshot ou Kimi: a ausência anterior ao executor torna
+essas chamadas sem valor diagnóstico. Isso confirma que a candidata que
+contém a correção de persistência foi instalada, mas não qualifica o diálogo
+de troca nem chat/renderização.
+
+Durante a rodada, o cgroup chegou ao limite de 5 GiB sem `oom`, `oom_kill` ou
+reinício; a maior parcela observada foi file cache. É risco operacional da
+Issue 0037, sem causalidade atribuída ao delta da TUI. A instalação continua
+saudável, mas esta issue permanece aberta até a etapa 3 explicar e restaurar
+o caminho entre promoção V2 e execução.
 
 ## Critérios de resolução
 

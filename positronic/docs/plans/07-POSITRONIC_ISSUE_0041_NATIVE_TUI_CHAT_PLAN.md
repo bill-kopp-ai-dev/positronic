@@ -259,11 +259,11 @@ e limitações neste plano.
 
 ## 5. Qualificar a release nativa instalada
 
-- [ ] Com a mudança operacional autorizada, usar o build nativo com o Bun
+- [x] Com a mudança operacional autorizada, usar o build nativo com o Bun
   fixado pelo script (1.4.2 nesta revisão), diretório de saída único e
   registro de build revisado. Identificar versão, revisão, artefato e release
   nativa anterior para recuperação.
-- [ ] Conferir sessões, inputs, jobs e ownership antes da parada. Preservar
+- [x] Conferir sessões, inputs, jobs e ownership antes da parada. Preservar
   a configuração efetiva de HOME, projetos, OpenCode e Journal. Usar o
   instalador do repositório e seu backup consistente, conforme o procedimento
   nativo do AGENTS.md. Reiniciar o serviço e abrir uma nova TUI pelo comando
@@ -280,6 +280,15 @@ e limitações neste plano.
   anterior e o backup do instalador. Conferir ownership, health e estado
   preservado depois da recuperação. Manter a issue aberta se o fluxo de chat
   continuar sem prova na release instalada.
+
+### E5 executada — 2026-11-19, 13:35–13:48 -03 — qualificação bloqueada
+
+- A candidata limpa foi construída a partir de `5bf0d8810f147aa03d6cae296e42565ac465e3c6`, árvore limpa, com Bun oficial 1.4.2 isolado em `/tmp`. O record identifica a versão `0.1.0-native.5bf0d8810f14.dc9b3b0bb8c1`, árvore de fontes `dc9b3b0b…9ce461` e binário SHA-256 `6cecb873…bd658`; o diretório de build único é `/tmp/positronic-issue0041-native-20261119T133500Z`. A release anterior era `0.1.0-native.d08d347e4f2a.f6e043024e1e`, package `619dc04e…2c251`.
+- Antes da parada não havia input V2 não promovido, sessão em compactação ou TUI attach aberta. A unidade antiga estava ativa, sem reinício; os quatro filhos `docker start --attach` pertencentes ao reconciliador foram deixados sob o ciclo suportado de parada/recuperação. O instalador foi chamado com o HOME, projetos, configuração e Journal já configurados, criou o backup consistente `/home/bill/.local/state/positronic/backups/native-n2z14ugf` e publicou o package `edb7371…78e23`, preservando banco, perfil Docker, bridge, policy authority e configuração.
+- Após reiniciar, `positronic --version`, a unit e health autenticado confirmaram a versão nova, PID 940709 e zero reinícios. As sessões `ses_576bd7197ad54326956705277e2fee03` (rodada E2) e `ses_7b0d2fd5ea6b4f3d91ababdb76a90f12` (rodada E5) foram lidas do banco preservado. A baseline MCP permaneceu igual: agentmail, deep-research, weather e osm prontos; notes e khan-calendar não iniciados.
+- A nova TUI pelo launcher habitual abriu uma sessão distinta, persistiu `openai/gpt-6.2-sol` e admitiu/promoveu o input `msg_e6b9ead834b44d97b505234cd34efd49` (sequências 1/2). Depois da observação não havia evento de execução, mensagem, parte, tokens ou custo; portanto não houve tentativa HTTP nem chamada real cobrável. A automação PTY não alcançou de modo estável o diálogo de troca antes de encerrar e não reenviou o input. Não foram testados MiniMax, Moonshot ou Kimi: repetir providers enquanto a primeira sessão não chega ao executor só criaria admissões sem prova e contrariaria a reconciliação de requests incertos.
+- A release continua ativa porque health permaneceu saudável, sem OOM, OOM-kill ou reinício. Porém o cgroup atingiu `memory.max` de 5 GiB (`memory.current` cerca de 5,35 GB, `memory.peak` 5 GiB, `max=1527`, `oom=0`, `oom_kill=0`) durante a rodada. A decomposição aponta aproximadamente 740 MiB anônimos e 4,03 GiB de file cache; o processo do servidor tinha cerca de 733 MiB RSS. Isto é risco sob a Issue 0037, não uma regressão causal atribuída ao delta da TUI; manter observação e não alegar qualificação de memória.
+- Resultado: a instalação da candidata que contém a persistência de troca foi qualificada, e a seleção na criação de sessão foi preservada; o diálogo de troca e o critério de resposta renderizada não foram provados. A causa independente entre promoção V2 e executor, já observada na E2, bloqueia a qualificação dos providers e mantém a Issue 0041 aberta. A próxima intervenção deve executar a etapa 3 sem repetir este input, classificando a ausência de drain/execução antes de outra chamada real.
 
 ## Critérios de conclusão
 

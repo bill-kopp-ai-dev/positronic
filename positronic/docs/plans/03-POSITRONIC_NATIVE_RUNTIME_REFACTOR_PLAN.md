@@ -776,6 +776,18 @@ consolida a evidência, a auditoria do HOME e os critérios de resolução. A
 correção e a validação instalada do chat seguem como prioridade máxima no
 [Plano 7](./07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md).
 
+#### Atualização da candidata do chat — 2026-11-19
+
+O Plano 7 instalou a release nativa `0.1.0-native.5bf0d8810f14.dc9b3b0bb8c1`
+para qualificar a persistência de troca de modelo. A ativação preservou HOME,
+banco, sessões, perfil Docker e readiness MCP; health autenticado permaneceu
+saudável. A nova TUI admitiu e promoveu o input com o modelo OpenAI escolhido,
+mas não alcançou executor, provider ou renderização. A qualificação de chat
+permanece bloqueada pela causa anterior à execução, registrada na Issue 0041
+e no Plano 7 E5; não repetir providers até classificá-la. O cgroup voltou a
+tocar o limite de 5 GiB sem OOM, risco paralelo da Issue 0037, sem atribuição
+causal à mudança de TUI.
+
 - [x] Identificar a release de retorno, configuração e janela de mudança.
   Suspender novas admissões e reconciliar drenos V1 e V2, entradas pendentes,
   jobs, leases, pedidos do controller e barreiras. Resolver ou preservar
