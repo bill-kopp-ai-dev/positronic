@@ -327,7 +327,15 @@ def main():
                     self.send_header(key, value)
             self.end_headers()
             try:
-                self.wfile.write(response.read())
+                payload = response.read()
+                if self.command == "GET" and self.path.split("?", 1)[0].count("/") == 3 \
+                        and self.path.split("?", 1)[0].startswith("/api/session/"):
+                    try:
+                        data = json.loads(payload)
+                        connection.fixture_record["sessionModel"] = data.get("data", {}).get("model")
+                    except (ValueError, AttributeError):
+                        pass
+                self.wfile.write(payload)
             except ConnectionResetError:
                 pass
             connection.close()
@@ -727,7 +735,8 @@ def main():
           "endpointCalls": [{"path": call["path"], "model": call["body"].get("model"), "scenario": call["scenario"]}
                             for call in Llm.calls],
           "modelSwitchCalls": model_switch_calls,
-          "sessionReadCalls": [{"method": call["method"], "path": call["path"], "status": call.get("status")}
+          "sessionReadCalls": [{"method": call["method"], "path": call["path"], "status": call.get("status"),
+                                "model": call.get("sessionModel")}
                                for call in api_calls
                                if call["method"] == "GET" and call["path"].split("?", 1)[0].startswith("/api/session/")],
           "eventCount": len(events.all()),

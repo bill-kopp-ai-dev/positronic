@@ -445,10 +445,12 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           const request = (sessionRequests.get(sessionID) ?? 0) + 1
           sessionRequests.set(sessionID, request)
           setLoadingSessions(sessionID, true)
-          const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
-          if (sessionRequests.get(sessionID) !== request) return
-          setStore("session", "info", sessionID, result.data.data)
-          setLoadingSessions(sessionID, false)
+          try {
+            const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
+            if (sessionRequests.get(sessionID) === request) setStore("session", "info", sessionID, result.data.data)
+          } finally {
+            if (sessionRequests.get(sessionID) === request) setLoadingSessions(sessionID, false)
+          }
         },
         message: {
           list(sessionID: string) {
