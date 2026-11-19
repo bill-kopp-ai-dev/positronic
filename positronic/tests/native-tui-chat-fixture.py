@@ -169,50 +169,33 @@ def model_config(name, model_id, base_url):
 
 
 class Events:
-    """Record raw session events from a direct authority /global/event stream."""
+    """Observe durable session events from the isolated authority database."""
 
-    def __init__(self, port, password):
+    def __init__(self, database):
+        self.database = database
         self.items = []
         self.lock = threading.Lock()
         self.stop = threading.Event()
-        auth = "Basic " + __import__("base64").b64encode(f"opencode:{password}".encode()).decode()
-        self.request = __import__("urllib.request").request.Request(
-            f"http://127.0.0.1:{port}/global/event", headers={"Authorization": auth})
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self):
-        import urllib.error
+        last_row = 0
         while not self.stop.is_set():
             try:
-                with __import__("urllib.request").request.urlopen(self.request, timeout=None) as response:
-                    for raw in response:
-                        if self.stop.is_set():
-                            return
-                        try:
-                            line = raw.decode("utf-8", "replace").strip()
-                            if not line.startswith("data:"):
-                                continue
-                            payload = json.loads(line[5:].strip())
-                        except ValueError:
-                            continue
-                        if not isinstance(payload, dict):
-                            continue
-                        # /global/event wraps every event as
-                        # {directory, payload: {id, type, properties}}; sync
-                        # events carry {type: "sync", syncEvent: {...}}.
-                        inner = payload.get("payload")
-                        if isinstance(inner, dict) and "type" in inner:
-                            payload = inner
-                        if payload.get("type") == "sync":
-                            payload = payload.get("syncEvent") or {}
-                        if payload.get("type") is None:
-                            continue
+                if self.database.is_file():
+                    with sqlite3.connect(f"file:{self.database}?mode=ro", uri=True, timeout=1) as connection:
+                        rows = connection.execute(
+                            "select rowid, type, data from event where rowid > ? order by rowid", [last_row]).fetchall()
+                    if rows:
                         with self.lock:
-                            self.items.append(payload)
+                            for row_id, type_, data in rows:
+                                last_row = row_id
+                                name = type_.rsplit(".", 1)
+                                event_type = name[0] if len(name) == 2 and name[1].isdigit() else type_
+                                self.items.append({"type": event_type, "properties": json.loads(data)})
             except Exception:
-                if self.stop.is_set():
-                    return
-                time.sleep(.2)
+                pass
+            time.sleep(.05)
 
     def all(self):
         with self.lock:
@@ -358,7 +341,8 @@ def main():
     authority_log = (root / "authority.log").open("w")
     authority = subprocess.Popen([sys.executable, str(release / "positronic-serve-native.py"), str(config), "serve"],
       cwd=project, env=environment, stdout=authority_log, stderr=subprocess.STDOUT)
-    events = Events(port, password)
+    database = home / "runtime/data/opencode/opencode-positronic-oci.db"
+    events = Events(database)
     child = None
     master = None
     transcript = bytearray()
@@ -428,8 +412,6 @@ def main():
             raise AssertionError(f"TUI did not render: {transcript[-2000:]!r}")
         if not read_pty(master, transcript, time.monotonic() + 30, "Alpha"):
             raise AssertionError(f"Alpha model did not become available: {transcript[-2000:]!r}")
-        database = home / "runtime/data/opencode/opencode-positronic-oci.db"
-
         def projection():
             if state["sessionID"] is None:
                 return {}
