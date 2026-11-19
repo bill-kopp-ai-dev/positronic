@@ -1,0 +1,175 @@
+# Plano 7 — Restaurar o chat da TUI nativa (Issue 0041)
+
+**Prioridade máxima.** Começar por este plano. O número 07 é o identificador no índice.
+**Estado em 2026-11-19.** Planejado, com diagnóstico inicial registrado na
+[issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md).
+
+## Objetivo e limites
+
+Restaurar o chat iniciado com `positronic` na instalação nativa. A TUI deve
+enviar o modelo selecionado, receber e mostrar a resposta em streaming e
+exibir um erro acionável quando a seleção ou a chamada falhar. A prova final
+é uma nova TUI usando a release nativa instalada e o serviço
+`positronic-broker-native.service`.
+
+Usar `opencode serve` como autoridade e preservar o HOME, as credenciais,
+as sessões e os servidores MCP. O [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md)
+fornece o procedimento de release e a baseline de integração. A
+[issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
+acompanha memória em paralelo. Usar o retorno para uma release **nativa**
+anterior se for preciso recuperar a instalação.
+
+## 1. Confirmar ambiente e preparar a reprodução
+
+- [ ] Correlacionar launcher, unit efetiva, binário do processo, versão
+  servida, release instalada, endpoint do attach, diretório do attach,
+  HOME e banco efetivo. Usar a release registrada na issue como referência
+  histórica e confirmar a identidade atual antes dos testes.
+- [ ] Confirmar health autenticado e registrar readiness MCP, uso de memória
+  e contadores de OOM no início e no fim da rodada. Correlacionar mudanças
+  com o horário das falhas.
+- [ ] Conferir precedência de configuração no contexto da sessão, diretórios
+  de runtime e origem das credenciais por provider. Comparar com a auditoria
+  do HOME por metadados e registros de backup. Inspecionar presença e tipo
+  de credencial sem exibir seu valor. Só restaurar um arquivo se a diferença
+  observada explicar a falha e a restauração estiver no escopo autorizado.
+- [ ] Reconciliar o estado dos testes anteriores por ID e usar sessões novas
+  para a reprodução. Preparar fixture com HOME temporário, configuração
+  mínima, credenciais fictícias e endpoint HTTP local controlado. Localizar
+  primeiro os caminhos equivalentes na revisão instalada e no checkout.
+
+**Saída esperada.** Baseline identificada e ambiente isolado capaz de receber
+uma solicitação pela TUI sem usar credenciais reais.
+
+### Observação parcial — 2026-11-19, 08:55–09:00 -03
+
+- A unit efetiva está ativa, sem drop-ins ou reinícios, com PID 63271 executando
+  `opencode serve --hostname 127.0.0.1 --port 4096` da release
+  `619dc04e5b185fcf194318ead0e96741d552ffd3bd9c35d13c381242b6b2c251`.
+  Launcher, configuração e health autenticado indicam versão
+  `0.1.0-native.d08d347e4f2a.f6e043024e1e`; o build registra commit
+  `d08d347e4f2a7766f36610e03646ee010723419c` e SHA-256 do binário
+  `4a9c639b88e187eab520a3f9a1b24ae6697af8bd646671ece218c4141d5454ee`.
+  Não havia processo TUI attach no momento da inspeção. O diretório e endpoint
+  do attach anterior são evidência histórica da issue, não observação atual.
+- A configuração nativa aponta HOME `/home/bill/.positronic`, projetos
+  `/home/bill`, banco `runtime/data/opencode/opencode-positronic-oci.db` e
+  `positronic/opencode.example.jsonc` como configuração explícita. Health
+  retornou saudável; readiness MCP degradada, com `notes` e `khan-calendar`
+  não iniciados e os outros quatro prontos. Memória da unit passou de
+  3.401.207.808 para 3.419.701.248 bytes; pico 4.936.507.392 bytes e
+  contadores `oom`/`oom_kill` iguais a zero na leitura inicial. A issue
+  contém os horários e resultados anteriores; não se estabeleceu causalidade.
+- Metadados: `auth.json` tem modo 600 e alteração em 14/11; configuração
+  runtime tem modo 600 e alteração em 21/10. Não foram expostos valores nem
+  restaurados arquivos. A comparação completa de precedência, credenciais e
+  backups permanece pendente.
+- Os testes existentes `positronic/tests/native-attach-smoke.py` e
+  `packages/core/test/session-runner.test.ts` oferecem referências de PTY e
+  modelos fictícios, respectivamente. Ainda não constituem a fixture de chat
+  com endpoint HTTP controlado exigida aqui. Falta reconciliar os inputs por
+  ID, preparar e executar essa fixture e coletar health, MCP e OOM no fim da
+  rodada completa. Nenhum item da etapa foi marcado concluído.
+
+## 2. Seguir a seleção do modelo até o request
+
+- [ ] Em uma nova TUI, selecionar um modelo explícito e enviar um prompt
+  curto em sessão nova. Em fixture, também trocar de provider numa sessão
+  já aberta e repetir a coleta após reabrir a sessão. Comparar o modelo
+  mostrado no seletor e no prompt com o capturado no envio, o payload de
+  criação/admissão, o modelo do input durável, o modelo resolvido e o destino
+  HTTP. Usar o mesmo diretório e Location nos pontos comparados.
+- [ ] Partir de `packages/tui/src/component/dialog-model.tsx` e
+  `packages/tui/src/component/prompt/index.tsx`, seguir a rota efetiva
+  de sessão até a admissão V2 e a resolução em
+  `packages/core/src/session/runner/model.ts`. Verificar se o histórico,
+  a seleção por agente, a reabertura ou um default da sessão sobrescrevem
+  a escolha explícita. Procurar o primeiro ponto em que os IDs divergem.
+- [ ] Registrar timestamp, versão, sessão, ID de input/mensagem, modelo
+  escolhido, admitido e resolvido, e se houve tentativa HTTP. Separar
+  admissão, promoção, execução e entrega dos eventos à TUI. Após perda de
+  resposta, consultar o input original e seu resultado antes de qualquer
+  reenvio. Preservar a semântica de retry exato e evitar repetir chamadas
+  cujo resultado esteja incerto.
+
+**Saída esperada.** Evidência de que a escolha chega ao runner, ou reprodução
+do primeiro ponto de perda. Aplicar a mesma correlação a Moonshot e Kimi
+caso sejam os providers dos testes relatados.
+
+## 3. Diagnosticar resolução, transporte e resposta
+
+| Evidência | Verificação e decisão |
+|---|---|
+| `ModelUnavailableError` para `openai/gpt-6-luna` | Comparar inventário com elegibilidade efetiva no runner, considerando credencial, catálogo, API suportada e modelo explícito. Se o modelo estiver indisponível de forma legítima, validar erro claro e escolher explicitamente um modelo OpenAI elegível para a prova positiva. Se for elegível, corrigir a divergência. |
+| MiniMax chegou ao executor e retornou `HTTP transport failed` | Em `packages/llm/src/route/executor.ts`, preservar causa técnica sanitizada e distinguir falha de DNS, conexão, TLS, timeout, cancelamento e resposta HTTP. Inspecionar endpoint e configuração efetivos, resolver, CA e contexto do processo nativo. Comparar com o caminho equivalente no host e na fixture. Usar o timeout DNS anterior como pista temporal. |
+| Resposta HTTP do provider | Registrar status e código seguro quando disponíveis. Distinguir autenticação, autorização/modelo, limite de conta/taxa e erro do provider. Usar chamadas autenticadas curtas no runner para casos representativos após confirmar seleção e destino. Os GETs anônimos existentes servem como referência de alcance do host. |
+| Servidor gera texto e a TUI fica vazia | Seguir eventos e partes persistidas até a assinatura e a renderização do attach. Conferir contexto da sessão, eventos terminais e saída do estado ocupado. |
+
+Preferir campos permitidos explicitamente nos logs. Omitir chaves, tokens,
+prompts, cabeçalhos, corpos brutos e parâmetros de URL. Para falhas remotas,
+usar categoria, status, código permitido e identificador de correlação seguro.
+Se a reprodução inicial exigir instrumentação, começar na fixture e
+confirmar que os casos negativos não expõem segredos antes de usá-la no host.
+
+## 4. Corrigir e verificar no checkout
+
+- [ ] Aplicar a correção no primeiro ponto comprovado de falha. Preservar
+  a escolha explícita de provider/modelo, rejeitar uma escolha inelegível
+  sem troca silenciosa e manter a admissão durável independente da execução.
+  Corrigir defeitos independentes em mudanças que possam ser verificadas
+  separadamente.
+- [ ] Exercitar os caminhos afetados com fixture local. Cobrir criação e
+  troca de modelo, serialização e promoção V2, resposta em streaming e
+  término visível em caso de erro. Para transporte alterado, simular resposta
+  HTTP de erro e falha sem resposta, verificando classificação e sanitização.
+  Para elegibilidade alterada, provar escolha disponível e rejeição local
+  com zero requests para a indisponível.
+- [ ] Partir de `packages/core/test/session-runner-model.test.ts`,
+  `packages/core/test/session-runner.test.ts` e
+  `packages/llm/test/executor.test.ts` conforme o delta. Rodar checks e
+  typecheck dos pacotes afetados a partir dos respectivos diretórios.
+  Se houver alteração de fonte incorporada ou contrato público, cumprir a
+  atualização de catálogo, ADR e geração de SDK aplicáveis no AGENTS.md.
+
+**Saída esperada.** Reprodução anterior à correção e evidência de regressão
+corrigida no caminho real correspondente. Registrar comandos, resultados
+e limitações neste plano.
+
+## 5. Qualificar a release nativa instalada
+
+- [ ] Com a mudança operacional autorizada, usar o build nativo com o Bun
+  fixado pelo script (1.4.2 nesta revisão), diretório de saída único e
+  registro de build revisado. Identificar versão, revisão, artefato e release
+  nativa anterior para recuperação.
+- [ ] Conferir sessões, inputs, jobs e ownership antes da parada. Preservar
+  a configuração efetiva de HOME, projetos, OpenCode e Journal. Usar o
+  instalador do repositório e seu backup consistente, conforme o procedimento
+  nativo do AGENTS.md. Reiniciar o serviço e abrir uma nova TUI pelo comando
+  habitual para carregar o novo binário.
+- [ ] Conferir identidade servida, health, leitura de sessões anteriores e
+  baseline MCP. Usar sessões distintas e um turno curto por provider
+  confirmado para os casos relatados, incluindo MiniMax e os outros dois
+  providers ativos escolhidos por Bill. Correlacionar seleção, admissão,
+  execução, texto renderizado e retorno ao estado ocioso. Se a credencial
+  OpenAI estiver operacional, usar um modelo elegível para a prova positiva
+  e registrar separadamente a disposição de `gpt-6-luna`.
+- [ ] Se a release introduzir regressão operacional, reconciliar trabalho
+  em curso e usar o procedimento de recuperação nativa com a release
+  anterior e o backup do instalador. Conferir ownership, health e estado
+  preservado depois da recuperação. Manter a issue aberta se o fluxo de chat
+  continuar sem prova na release instalada.
+
+## Critérios de conclusão
+
+- [ ] O chat iniciado por `positronic` mostra texto de resposta e termina
+  o turno com o provider/modelo selecionado na release nativa identificada.
+- [ ] As falhas observadas na issue têm disposição baseada em evidência.
+  Trocas de modelo são rastreáveis, e erros de seleção, HTTP e transporte
+  são distinguíveis e apresentados à TUI sem exposição de credenciais.
+- [ ] As regressões afetadas passam na fixture. Os providers ativos do
+  relato passam na instalação ou ficam registrados como bloqueios
+  específicos se a validação depender de uma condição externa ainda pendente.
+  Um bloqueio que impeça provar a resolução mantém a issue aberta.
+- [ ] O plano registra o ambiente, os checks executados, os resultados por
+  provider e o efeito sobre a baseline de memória e MCP. A issue e o Plano 3
+  apontam para esse registro ao atualizar o estado.
