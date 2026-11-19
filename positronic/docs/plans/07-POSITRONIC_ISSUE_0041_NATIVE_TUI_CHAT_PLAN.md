@@ -10,12 +10,10 @@ alinhou a elegibilidade com o runner V2, verificou a restauração da seleção
 durável em build de desenvolvimento e cobriu o resultado durável de falha
 de preparação no checkout. Em E7, a entrega ao vivo V2 ao renderer padrão,
 a classificação de falha durável e a fixture de qualificação estão
-implementadas e commitadas nos itens 1–3, com os checks focados verificados
-no checkout. Os itens 4–5 passaram em fixture isolada: Alpha e Beta passaram
-pelos checks de execução e streaming, Beta foi confirmado no seletor, prompt
-e projeção sem reaplicar a troca, e os cenários negativos passaram. A fixture
-com os asserts finais passou em candidata limpa; o item 6 requer reconstrução
-após o commit desta revisão. A candidata não foi instalada; evidência e
+implementadas e commitadas nos itens 1–3. Os cenários Alpha/Beta e negativos
+passam individualmente, mas o requisito de restauração visível de Beta no
+prompt após reabrir a sessão segue falhando em builds limpos. Portanto, os
+itens 4–6 não estão qualificados. A candidata não foi instalada; evidência e
 identidade estão na seção 7.
 Ver [issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md).
 
@@ -658,7 +656,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   destino HTTP e janela correspondente do PTY. Manter as observações
   históricas como referência e retornar erro quando faltar um critério
   para qualificar a candidata.
-- [x] Abrir `positronic` sem argumentos e executar um turno com Alpha.
+- [ ] Abrir `positronic` sem argumentos e executar um turno com Alpha.
   Após o término, trocar para Beta e reabrir a mesma sessão com `--session`
   no mesmo diretório e Location. Confirmar Beta ativo no seletor, no prompt
   e na projeção antes de enviar o segundo input, sem reaplicar a troca.
@@ -667,6 +665,12 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   correspondente. Usar marcadores distintos por turno, ausentes do prompt
   e da TUI inicial. Confirmar cada trecho parcial antes da liberação do
   final, o texto completo, o término durável e o retorno a ocioso.
+  Alpha e Beta completam individualmente admissão, step, endpoint, streaming,
+  texto final e idle. Ainda falha a pré-condição visual do segundo turno:
+  após reabrir, o footer mostra `No provider selected` antes do input apesar
+  do GET V2 e do banco confirmarem Beta. A fixture continua enviando o segundo
+  input para coletar os outros critérios, mas esse resultado não qualifica o
+  item combinado.
 - [x] Exercitar pela TUI uma seleção durável que perdeu elegibilidade,
   uma falha de transporte sem resposta e um erro HTTP controlado sem
   retry automático, como 401. Confirmar orientação acionável e retorno
@@ -684,7 +688,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   SHA-256 do binário e resultados por cenário. Entregar esse artefato
   identificado para E8.
 
-### E7 — entrega ao vivo, classificação e fixture (checkout) — 2026-11-19
+### E7 — entrega ao vivo, classificação e fixture (checkout) — 2026-11-19/20
 
 - **Item 1 (commit `1b370ab111`).** O `SyncProvider` passa a tratar os
   eventos `session.next.*` ao vivo, gravando nos stores legados
@@ -729,7 +733,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   do PTY. Cenários: turnos Alpha/Beta com marcadores exclusivos, seleção
   inelegível durável (`ghost-model` via API), falha de transporte sem
   resposta e 401 controlado sem retry.
-- **Execução positiva dos itens 4–5 — 2026-11-19.** A fixture correlaciona
+- **Execução da fixture dos itens 4–5 — 2026-11-19/20; item não qualificado.** A fixture correlaciona
   steps depois da admissão do input correspondente, observa eventos duráveis
   por SQLite read-only e lê o PTY enquanto o stream está aberto. Cada turno
   usa marcadores próprios; o endpoint só libera o restante depois de
@@ -746,11 +750,30 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   completo está no evento `text.ended`; parcial, trecho intermediário e final
   apareceram no PTY, cada step terminou com `finish: stop`, e
   `/api/session/active` confirmou ocioso depois dos dois turnos.
-- Após a única troca durável para Beta, a TUI foi encerrada e reaberta com
-  `--session` no mesmo projeto e Location. Antes do segundo input, a projeção,
-  o seletor e o footer do prompt mostraram `beta/beta-model`; abrir e fechar
-  o seletor não gerou nova chamada `POST /model`. A leitura da sessão pela
-  TUI retornou status 200 e o modelo Beta.
+- A tentativa exploratória `/tmp/positronic-native-tui-chat-m5k98nif` passou,
+  mas a candidata limpa revelou que o resultado não era estável. Em três
+  candidatas limpas sucessivas, a única troca durável para Beta e a projeção
+  retornada em GET V2 confirmaram `beta/beta-model`; ao reabrir com `--session`
+  no mesmo projeto e Location, o footer antes do segundo input mostrou
+  `No provider selected`. O seletor mostrava Beta e abrir/fechar não gerou
+  outra chamada `POST /model`, mas a condição visual exigida falhou.
+- Evidência da última tentativa: candidata
+  `/tmp/positronic-issue0041-e7-20261120T004500Z/release`, commit
+  `40137b65cb5f13f94f0362847b07554cd509b151`, versão
+  `0.1.0-native.40137b65cb5f.9bdd75acb61b`, Bun 1.4.2, binário SHA-256
+  `5d36bfd2dba3ef492563bc76777651645b904072821ddac080c7cf76f9db4039`.
+  Resultado `/tmp/positronic-issue0041-e7-20261120T004500Z/fixture.stdout`
+  (`observed-failure`, somente `reopened prompt did not show Beta before the
+  second input`) e TUI em `/tmp/positronic-native-tui-chat-tr0ertj5/tui.ansi`.
+  A sessão `ses_2b25612642e84c6fac614e69461192e0` usou Alpha input
+  IDs registrados no `result.json`; ambos tiveram admissão/promoção,
+  step/modelo correto, endpoint único, parcial antes do final, texto completo,
+  término e idle. A fixture não reexecutou a troca ao reabrir. O primeiro
+  GET V2 rápido ainda mostrava Alpha, o GET seguinte Beta; a projeção SQLite
+  terminou em Beta. Nenhuma candidata foi instalada nem runtime operacional
+  alterado. A causa pendente é a sincronização do prompt/footer com a seleção
+  V2 durante hidratação inicial; o estado atual do checkout evita fallback e
+  consulta o modelo durável ao enviar, mas não corrige a renderização inicial.
 - A mesma execução passou a seleção inelegível sem fallback, a falha de
   transporte sem resposta e o HTTP 401 controlado sem retry automático.
   `result.json` registra `qualified`, `failures: []`, os dois inputs, modelos,
