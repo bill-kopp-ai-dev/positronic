@@ -1,9 +1,9 @@
 # Plano 7 — Restaurar o chat da TUI nativa (Issue 0041)
 
 **Prioridade máxima.** Começar por este plano. O número 07 é o identificador no índice.
-**Estado em 2026-11-19.** Diagnóstico confirmado para a divergência de
-catálogo. A fixture HTTP já existe e a reprodução isolada pela TUI padrão
-segue aberta em E1. A qualificação da release instalada segue aberta em E8.
+**Estado em 2026-11-19.** E1–E3 concluíram a reprodução e o diagnóstico:
+há divergência de catálogo, falha anterior ao provider na fixture e perda da
+atualização V2 na TUI padrão. A correção e a qualificação permanecem em E6–E8.
 Ver [issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md).
 
 ## Objetivo e limites
@@ -254,16 +254,16 @@ caso sejam os providers dos testes relatados.
 
 - [x] Correlacionar as rejeições locais de OpenAI e Kimi com o catálogo
   oferecido à TUI, a elegibilidade V2 e os metadados de conexão.
-- [ ] Classificar `HTTP transport failed` do MiniMax. Conferir endpoint,
+- [x] Classificar `HTTP transport failed` do MiniMax. Conferir endpoint,
   resolver, CA e contexto do processo nativo. Usar o timeout DNS anterior
   como pista temporal e registrar a causa observada quando houver
   evidência. E7 cobre classificação e apresentação na fixture.
-- [ ] Classificar respostas HTTP dos providers quando observadas. Registrar
+- [x] Classificar respostas HTTP dos providers quando observadas. Registrar
   status e código seguro e distinguir autenticação, autorização/modelo,
   limite de conta/taxa e erro do provider. Usar os turnos autorizados de
   E8 para as observações reais. Os GETs anônimos registram alcance do host
   na rodada anterior.
-- [ ] Localizar onde se perde o texto persistido no caminho para a TUI
+- [x] Localizar onde se perde o texto persistido no caminho para a TUI
   padrão. Partir do turno isolado de E1, seguir eventos e partes até a
   assinatura e o renderer e conferir o término do turno em E7.
 
@@ -311,8 +311,63 @@ confirmar que os casos negativos não expõem segredos antes de usá-la no host.
 - MiniMax M3 teve um turno com resposta persistida na sessão manual e um
   turno posterior com `step.failed` e `HTTP transport failed` na sessão
   `ses_3b560086e18a49989023ec2b8f2a6c4e`. A causa específica do erro de
-  transporte segue pendente. A próxima prova é o turno isolado de E1 pela
-  TUI padrão.
+  transporte segue pendente. A reprodução isolada posterior está em E1.
+
+### E3 concluída — diagnóstico em 2026-11-19
+
+- **Transporte MiniMax.** Na sessão
+  `ses_3b560086e18a49989023ec2b8f2a6c4e`, o evento durável de sequência
+  7 iniciou o step com `minimax/MiniMax-M3`; a sequência 8 encerrou com
+  `{type: "unknown", message: "HTTP transport failed"}`. Não há status HTTP,
+  código do provider nem identificador de request persistidos nessa falha.
+  O catálogo em cache da instalação aponta o provider para
+  `https://api.minimax.io/anthropic/v1`; o runner usa a URL da API do modelo
+  e o transporte monta o caminho da rota. O GET anônimo anterior alcançou
+  `api.minimax.io` por DNS, TCP e TLS, mas usou `/v1/models`, outro caminho e
+  outro processo. O timeout `getaddrinfo ETIMEOUT api.minimax.io` do heartbeat
+  anterior é pista temporal, não causa demonstrada deste step. O executor
+  converte causas que não são `HttpClientError` em mensagem genérica e descarta
+  a origem; portanto a classe comprovada é **falha de transporte sem resposta
+  HTTP**, com subtipo DNS/TLS/socket/timeout indeterminado.
+- O contexto nativo configurado usa HOME `/home/bill/.positronic`, perfil
+  `docker` e release `0.1.0-native.8c6b4c48731c.23aea5a73aca`. O resolver
+  do host aponta para o stub `127.0.0.53`, e o bundle CA do sistema está
+  presente em `/etc/ssl/cert.pem`. A unit não define variáveis de ambiente;
+  a inspeção histórica da issue não encontrou proxy no processo servidor.
+  Nesta leitura, a unit está `failed` desde 13:28 -03 por erro de preflight
+  (status 78), sem processo nativo para repetir DNS, TLS ou CA no contexto
+  exato. A consulta ao estado do resolved foi recusada pelo ambiente de
+  inspeção. Essas condições limitam a atribuição de causa e não alteram a
+  classificação durável do turno anterior.
+- **HTTP.** Nenhum dos turnos reais examinados retornou status ou código HTTP
+  de provider: OpenAI/Kimi falharam antes do request; MiniMax falhou no
+  transporte. Os GETs anônimos anteriores retornaram 401, classificável
+  apenas como autenticação ausente da sondagem, sem validar a credencial ou o
+  request de chat. No checkout, `RequestExecutor.statusReason` distingue 401
+  (autenticação), 403 (permissão), 429 com quota (cota) ou sem quota (taxa),
+  400/404/409/413/422 (request ou modelo inválido), e 5xx (erro do provider);
+  o status e um código seguro devem ser coletados somente quando uma resposta
+  real existir. E7 exercita respostas controladas e E8 registra as respostas
+  dos providers autorizados. Não se atribuiu uma dessas classes HTTP ao
+  `HTTP transport failed`.
+- **Texto na TUI padrão.** A sessão manual
+  `ses_b2ac59ccd8ce4a4ea85e772f6be36fb5` tem `step.started` na sequência
+  7, `text.started` na 8, `text.ended` na 9 com 771 caracteres e `step.ended`
+  na 10. A projeção `session_message` contém a mesma parte de texto de 771
+  caracteres e `finish: stop`; a tabela legada `message` tem zero linhas
+  nessa sessão. `EventV2Bridge` publica `session.next.*` no `/global/event`.
+  `DataProvider` aplica esses eventos à projeção V2, mas o renderer padrão em
+  `routes/session/index.tsx` lê `sync.data.message` e `sync.data.part`.
+  `SyncProvider` importa a projeção V2 somente em `session.sync()` na abertura;
+  seu assinante ao vivo trata eventos legados `message.updated` e
+  `message.part.*`, sem casos para `session.next.step/text.*`. O primeiro ponto
+  de perda para o renderer é essa atualização ao vivo do `SyncProvider`;
+  reabrir a sessão pode carregar o texto persistido, mas não prova streaming
+  nem entrega durante o turno. E7 corrige e confirma texto parcial, final e
+  estado ocioso na TUI padrão.
+- A correlação foi somente leitura: eventos, projeções, catálogo em cache,
+  fonte do checkout e configuração do host. Nenhum input foi reenviado e
+  nenhum prompt, token, chave, cabeçalho ou corpo HTTP foi registrado aqui.
 
 ## 4. Corrigir e verificar no checkout
 
