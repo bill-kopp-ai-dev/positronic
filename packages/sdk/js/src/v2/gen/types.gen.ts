@@ -22,6 +22,7 @@ export type Event =
   | EventSessionNextPlacementChanged
   | EventSessionNextPrompted
   | EventSessionNextPromptAdmitted
+  | EventSessionNextPreparationFailed
   | EventSessionNextTitleUpdated
   | EventSessionNextContextUpdated
   | EventSessionNextSynthetic
@@ -890,6 +891,23 @@ export type GlobalEvent = {
       }
     | {
         id: string
+        type: "session.next.preparation.failed"
+        properties: {
+          timestamp: number
+          sessionID: string
+          messageID: string
+          inputIDs: Array<string>
+          code:
+            | "model-unavailable"
+            | "variant-unavailable"
+            | "unsupported-api"
+            | "model-not-selected"
+            | "preparation-failed"
+          message: string
+        }
+      }
+    | {
+        id: string
         type: "session.next.title.updated"
         properties: {
           timestamp: number
@@ -1646,6 +1664,7 @@ export type GlobalEvent = {
     | SyncEventSessionNextPlacementChanged
     | SyncEventSessionNextPrompted
     | SyncEventSessionNextPromptAdmitted
+    | SyncEventSessionNextPreparationFailed
     | SyncEventSessionNextTitleUpdated
     | SyncEventSessionNextContextUpdated
     | SyncEventSessionNextSynthetic
@@ -3910,6 +3929,7 @@ export type SessionDurableEvent =
   | SessionNextPlacementChanged
   | SessionNextPrompted
   | SessionNextPromptAdmitted
+  | SessionNextPreparationFailed
   | SessionNextTitleUpdated
   | SessionNextContextUpdated
   | SessionNextSynthetic
@@ -4039,6 +4059,7 @@ export type V2Event =
   | SessionNextPlacementChanged
   | SessionNextPrompted
   | SessionNextPromptAdmitted
+  | SessionNextPreparationFailed
   | SessionNextTitleUpdated
   | SessionNextContextUpdated
   | SessionNextSynthetic
@@ -4571,6 +4592,30 @@ export type SyncEventSessionNextPromptAdmitted = {
       messageID: string
       prompt: Prompt
       delivery: "steer" | "queue"
+    }
+  }
+}
+
+export type SyncEventSessionNextPreparationFailed = {
+  type: "sync"
+  id: string
+  syncEvent: {
+    type: "session.next.preparation.failed.1"
+    id: string
+    seq: number
+    aggregateID: string
+    data: {
+      timestamp: number
+      sessionID: string
+      messageID: string
+      inputIDs: Array<string>
+      code:
+        | "model-unavailable"
+        | "variant-unavailable"
+        | "unsupported-api"
+        | "model-not-selected"
+        | "preparation-failed"
+      message: string
     }
   }
 }
@@ -5499,6 +5544,28 @@ export type SessionNextPromptAdmitted = {
     messageID: string
     prompt: Prompt
     delivery: "steer" | "queue"
+  }
+}
+
+export type SessionNextPreparationFailed = {
+  id: string
+  metadata?: {
+    [key: string]: unknown
+  }
+  type: "session.next.preparation.failed"
+  durable?: {
+    aggregateID: string
+    seq: number
+    version: number
+  }
+  location?: LocationRef
+  data: {
+    timestamp: number
+    sessionID: string
+    messageID: string
+    inputIDs: Array<string>
+    code: "model-unavailable" | "variant-unavailable" | "unsupported-api" | "model-not-selected" | "preparation-failed"
+    message: string
   }
 }
 
@@ -7581,6 +7648,19 @@ export type EventSessionNextPromptAdmitted = {
     messageID: string
     prompt: Prompt
     delivery: "steer" | "queue"
+  }
+}
+
+export type EventSessionNextPreparationFailed = {
+  id: string
+  type: "session.next.preparation.failed"
+  properties: {
+    timestamp: number
+    sessionID: string
+    messageID: string
+    inputIDs: Array<string>
+    code: "model-unavailable" | "variant-unavailable" | "unsupported-api" | "model-not-selected" | "preparation-failed"
+    message: string
   }
 }
 

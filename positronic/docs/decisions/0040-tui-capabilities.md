@@ -122,3 +122,11 @@ O Navigator separa seleção efetiva da rota, seleção global persistida do
 operador e cursor de inspeção; Enter preserva a decisão global já registrada na
 [ADR 0049](./0049-tui-project-indicator.md). As fontes incorporadas e as
 regressões desta família estão no catálogo versionado e em `families.json`.
+
+## Adendo — seleção durável de modelo V2 (2026-11-19)
+
+A TUI recupera a seleção de modelo e variante da projeção V2 da sessão e usa
+a Location dessa projeção para o catálogo. A seleção persistida continua
+visível se o modelo deixar de estar disponível, e o operador pode escolher
+outro modelo elegível. Sessões sem seleção durável mantêm a recuperação pelo
+histórico. O plano da issue 0041 registra a cobertura e os limites da prova.

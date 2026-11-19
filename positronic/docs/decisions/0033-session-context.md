@@ -136,3 +136,12 @@ testes HTTP em `http-sdk`. Ao alterar qualquer fonte incorporada, P2 deve
 regenerar `positronic/upstream/patches.json` e patches com
 `python3 positronic/scripts/positronic-fork.py catalog`, e verificar com o
 mesmo script; este adendo, por ser somente decisão, não altera o catálogo.
+
+## Adendo — falha de preparação do turno V2
+
+Antes de iniciar um step, a falha de preparação publica o evento durável
+`session.next.preparation.failed` com os IDs dos inputs admitidos envolvidos,
+código e mensagem sanitizada. A projeção disponibiliza o resultado para leitura
+e replay sem enviá-lo como contexto ao modelo. A admissão, promoção e o retry
+exato mantêm seus contratos; a apresentação pela TUI é qualificada em E7 no
+plano da issue 0041.

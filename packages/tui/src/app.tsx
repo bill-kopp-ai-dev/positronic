@@ -746,7 +746,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
         title: "Variant cycle",
         category: "Agent",
         run: () => {
-          local.model.variant.cycle()
+          void local.model.variant.cycle()
         },
       },
       {

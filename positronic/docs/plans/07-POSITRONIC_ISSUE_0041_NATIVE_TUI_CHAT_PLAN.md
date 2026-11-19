@@ -496,14 +496,14 @@ instalador e conferir ownership, health e estado preservado.
   por `SessionRunnerModel` antes de oferecer um modelo para chat. Cobrir a
   criação e a troca em sessão existente, incluindo a atualização do catálogo
   quando a conexão mudar.
-- [ ] Restaurar provider, modelo e variante pela seleção durável da sessão
+- [x] Restaurar provider, modelo e variante pela seleção durável da sessão
   ao reabrir. Cobrir uma troca persistida depois da última mensagem do usuário,
   mantendo o histórico como fonte de compatibilidade para sessões sem seleção
   durável. Confirmar Beta no seletor e no campo de prompt antes do segundo
   envio, a mesma seleção na projeção e a mesma Location nos dois pontos.
   Preservar a escolha explícita quando o modelo ficar indisponível e permitir
   ao operador escolher outro modelo.
-- [ ] Fazer o servidor produzir um resultado acionável quando uma seleção
+- [x] Fazer o servidor produzir um resultado acionável quando uma seleção
   persistida ficar indisponível ou a preparação falhar antes de
   `step.started`. Vincular a falha ao input admitido e tornar o término
   observável para a TUI. Preservar admissão durável, retry exato e a
@@ -576,6 +576,47 @@ instalador e conferir ownership, health e estado preservado.
   core e os typechecks de ambos. O teste usa respostas HTTP controladas para
   os contextos e não executa uma criação de sessão pelo PTY. A qualificação de
   ponta a ponta permanece na fixture de E7 e na instalação de E8.
+
+### E6 — restauração da seleção durável
+
+- No checkout, a TUI consulta a projeção V2 ao abrir a sessão e usa seu
+  provider, modelo, variante e Location. A seleção explícita continua visível
+  quando não está no catálogo elegível; uma nova escolha elegível é persistida.
+  Sem seleção durável, o prompt continua recuperando o modelo do histórico.
+  O ciclo de variante também persiste a escolha na sessão.
+- O teste de contexto cobre a troca posterior à última mensagem, reabertura,
+  precedência da projeção Beta, variante, Location, perda de elegibilidade e
+  escolha de Alpha. Para sessão sem seleção durável, duas mensagens históricas
+  restauram modelo e variante da última; outro teste confirma que a fusão
+  das projeções preserva esses campos da mensagem legada. Passaram seis testes
+  focados e o typecheck da TUI.
+- A fixture nativa com build de desenvolvimento `0.1.0-native.2a3757558f53.dirty.1cce0958bd37`
+  e Bun 1.4.2 abriu a sessão `ses_d05e1084e8f2409ba52ed384bc15c95d`,
+  trocou Alpha por Beta e reabriu na mesma Location temporária. Antes do
+  segundo input, a projeção retornou `beta/beta-model` e variante `default`,
+  o PTY mostrou `beta-model` no prompt e o seletor confirmou Beta ao receber
+  Enter sem movimento do cursor. Essa confirmação gerou uma segunda troca
+  explícita para Beta. O input seguinte foi admitido e promovido; o step e o
+  endpoint também registraram Beta. Evidência em
+  `/tmp/positronic-native-tui-chat-z8x8uupg/result.json`. A confirmação de
+  streaming e dos erros permanece em E7; este build não foi instalado.
+
+### E6 — falha antes do step
+
+- O runner publica `session.next.preparation.failed` durável com IDs dos
+  inputs, código e orientação sanitizada para modelo, variante, API ou falha
+  genérica de preparação. A projeção expõe a falha como mensagem de sistema
+  para leitura e replay, sem enviá-la como instrução ao provider. O evento
+  também alimenta o `DataProvider`; a apresentação no renderer é trabalho
+  de E7. A falha não cria `step.started` e não altera a seleção persistida.
+- No checkout, os testes exercitam modelo indisponível, falha antes da
+  promoção, defeito com sentinela de segredo, replay, retry exato e novo input.
+  A seleção indisponível produziu zero chamadas e nenhum step; o retry exato
+  não criou outro turno e o novo input produziu uma chamada. O input anterior
+  à promoção permanece pendente quando a inicialização falha. Passaram 94
+  testes do runner, seis de Location, oito do `DataProvider` e os typechecks
+  de core, schema, client e TUI. A verificação pela TUI padrão, incluindo
+  ausência de fallback e retorno a ocioso, continua em E7.
 
 ## 7. Corrigir e verificar o chat na TUI padrão
 

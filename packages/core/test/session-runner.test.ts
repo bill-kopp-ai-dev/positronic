@@ -152,7 +152,7 @@ const echo = Layer.effectDiscard(
   ),
 )
 const echoNode = makeLocationNode({ name: "test/session-runner-tools", layer: echo, deps: [ToolRegistry.node] })
-let modelResolveHook = Effect.void
+let modelResolveHook: Effect.Effect<void, SessionRunnerModel.Error> = Effect.void
 let currentModel = model
 const models = SessionRunnerModel.layerWith((session) =>
   modelResolveHook.pipe(Effect.as(session.model?.id === "replacement" ? replacementModel : currentModel)),
@@ -567,6 +567,62 @@ const verifyPartialFlushOnInterruption = (kind: FragmentKind) =>
   })
 
 describe("SessionRunnerLLM", () => {
+  it.effect("records an actionable failure for the admitted input when its selected model is unavailable", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const { db } = yield* Database.Service
+      const id = SessionMessage.ID.create()
+      const prompt = Prompt.make({ text: "Unavailable selection" })
+      modelResolveHook = Effect.fail(new SessionRunnerModel.ModelUnavailableError({ providerID: ProviderV2.ID.make("fake"), modelID: ModelV2.ID.make("missing") }))
+      requests.length = 0
+      yield* session.prompt({ id, sessionID, prompt, resume: false })
+      const failed = yield* session.resume(sessionID).pipe(Effect.exit)
+      expect(Exit.isFailure(failed)).toBe(true)
+      expect(requests).toHaveLength(0)
+      const admitted = yield* SessionInput.find(db, id)
+      expect(admitted?.promotedSeq).toBeDefined()
+      const failures = yield* db.select().from(EventTable).where(eq(EventTable.type, "session.next.preparation.failed.1")).all()
+      expect(failures).toHaveLength(1)
+      expect(failures[0]?.data).toMatchObject({ inputIDs: [id], code: "model-unavailable" })
+      const steps = yield* db.select().from(EventTable).where(eq(EventTable.type, "session.next.step.started.1")).all()
+      expect(steps).toHaveLength(0)
+      const execution = yield* SessionExecution.Service
+      expect((yield* execution.active).has(sessionID)).toBe(false)
+      expect(yield* session.messages({ sessionID })).toContainEqual(expect.objectContaining({ type: "system", metadata: expect.objectContaining({ inputIDs: [id], code: "model-unavailable" }) }))
+      yield* replaySessionProjection(sessionID)
+      expect(yield* session.messages({ sessionID })).toContainEqual(expect.objectContaining({ type: "system", metadata: expect.objectContaining({ inputIDs: [id], code: "model-unavailable" }) }))
+      expect(yield* session.prompt({ id, sessionID, prompt })).toEqual(admitted!)
+      while ((yield* execution.active).has(sessionID)) yield* Effect.yieldNow
+      expect(requests).toHaveLength(0)
+      expect(yield* db.select().from(EventTable).where(eq(EventTable.type, "session.next.preparation.failed.1")).all()).toHaveLength(1)
+      modelResolveHook = Effect.void
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "New input" }), resume: false })
+      yield* session.resume(sessionID)
+      expect(requests).toHaveLength(1)
+      expect(userTexts(requests[0]!)).toEqual(["Unavailable selection", "New input"])
+      expect(systemTexts(requests[0]!)).not.toContain("The selected model is unavailable. Choose another available model.")
+    }),
+  )
+  it.effect("sanitizes a preparation defect and retains the pending input", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const { db } = yield* Database.Service
+      const id = SessionMessage.ID.create()
+      requests.length = 0
+      systemLoadHook = Effect.die("SECRET-PREPARATION-SENTINEL")
+      yield* session.prompt({ id, sessionID, prompt: Prompt.make({ text: "Preparation" }), resume: false })
+      const exit = yield* session.resume(sessionID).pipe(Effect.exit)
+      expect(Exit.isFailure(exit)).toBe(true)
+      expect(requests).toHaveLength(0)
+      expect((yield* SessionInput.find(db, id))?.promotedSeq).toBeUndefined()
+      const failures = yield* db.select().from(EventTable).where(eq(EventTable.type, "session.next.preparation.failed.1")).all()
+      expect(failures).toHaveLength(1)
+      expect(failures[0]?.data).toMatchObject({ inputIDs: [id], code: "preparation-failed" })
+      expect(JSON.stringify(failures[0]?.data)).not.toContain("SECRET-PREPARATION-SENTINEL")
+    }),
+  )
   it.effect("advertises and executes a globally attached application tool", () =>
     Effect.gen(function* () {
       yield* setup
@@ -683,6 +739,9 @@ describe("SessionRunnerLLM", () => {
       if (Exit.isFailure(exit)) expect(Cause.squash(exit.cause)).toBeInstanceOf(SystemContext.InitializationBlocked)
       expect(requests).toHaveLength(0)
       expect(yield* SessionInput.hasPending(db, sessionID, "steer")).toBe(true)
+      const failures = yield* db.select().from(EventTable).where(eq(EventTable.type, "session.next.preparation.failed.1")).all()
+      expect(failures).toHaveLength(1)
+      expect(failures[0]?.data).toMatchObject({ inputIDs: [messageID], code: "preparation-failed" })
       expect(
         yield* db
           .select()

@@ -674,7 +674,10 @@ export const {
               const adapted = adaptV2Message(sessionID, message)
               if (adapted) {
                 const legacy = byID.get(adapted.info.id)
-                byID.set(adapted.info.id, legacy ? { info: adapted.info, parts: legacy.parts } : adapted)
+                const info = legacy?.info.role === "user" && adapted.info.role === "user"
+                  ? { ...adapted.info, agent: legacy.info.agent, model: legacy.info.model }
+                  : adapted.info
+                byID.set(adapted.info.id, legacy ? { info, parts: legacy.parts } : adapted)
               }
             }
             if (v2Messages.data.cursor?.next) previousV2Cursor.set(sessionID, v2Messages.data.cursor.next)

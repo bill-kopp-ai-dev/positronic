@@ -66,12 +66,19 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
     const data = useData()
     const destination = useHomeSessionDestination()
 
+    createEffect(() => {
+      if (route.data.type !== "session") return
+      void data.session.refresh(route.data.sessionID).catch(() => {})
+    })
+
     const location = createMemo(() => {
       if (route.data.type !== "session") {
         const target = destination?.destination()
         const directory = target?.type === "directory" ? target.directory : data.location.default().directory
         return { directory, workspaceID: destination?.workspaceID() }
       }
+      const projected = data.session.get(route.data.sessionID)
+      if (projected) return projected.location
       const session = sync.session.get(route.data.sessionID)
       return session ? { directory: session.directory, workspaceID: session.workspaceID } : undefined
     })
@@ -253,6 +260,11 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       })
 
       const currentModel = createMemo(() => {
+        if (route.data.type === "session") {
+          const session = data.session.get(route.data.sessionID)
+          if (!session) return undefined
+          if (session.model) return { providerID: session.model.providerID, modelID: session.model.id }
+        }
         const a = agent.current()
         return (
           getFirstValidModel(
@@ -261,6 +273,36 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
             fallbackModel,
           ) ?? undefined
         )
+      })
+
+      let restoredSessionID: string | undefined
+      createEffect(() => {
+        if (route.data.type !== "session") {
+          restoredSessionID = undefined
+          return
+        }
+        const sessionID = route.data.sessionID
+        if (restoredSessionID === sessionID) return
+        const session = data.session.get(sessionID)
+        if (!session) return
+        if (session.model) {
+          restoredSessionID = sessionID
+          return
+        }
+        const messages = sync.data.message[sessionID]
+        const currentLocation = location()
+        if (!messages || !currentLocation || !data.location.model.list(currentLocation)) return
+        const last = messages.findLast((item) => item.role === "user")
+        if (!last) return
+        const selected = last.model
+        const currentAgent = !args.agent && agent.list().some((item) => item.name === last.agent)
+          ? last.agent
+          : agent.current()?.name
+        if (!currentAgent) return
+        restoredSessionID = sessionID
+        if (!selected || !isModelValid(selected)) return
+        setModelStore("model", currentAgent, { providerID: selected.providerID, modelID: selected.modelID })
+        setModelStore("variant", `${selected.providerID}/${selected.modelID}`, selected.variant ?? "default")
       })
 
       return {
@@ -333,7 +375,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           if (!next) return
           await this.select(next, { recent: true })
         },
-        async select(model: { providerID: string; modelID: string }, options?: { recent?: boolean }) {
+        async select(model: { providerID: string; modelID: string }, options?: { recent?: boolean; variant?: string }) {
           if (!isModelValid(model)) return false
           const sessionID = route.data.type === "session" ? route.data.sessionID : undefined
           if (sessionID) {
@@ -341,7 +383,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
               const response = await sdk.request(`/api/session/${encodeURIComponent(sessionID)}/model`, {
                 method: "POST",
                 headers: { "content-type": "application/json" },
-                body: JSON.stringify({ model: { providerID: model.providerID, id: model.modelID } }),
+                body: JSON.stringify({ model: { providerID: model.providerID, id: model.modelID, variant: options?.variant } }),
               })
               if (!response.ok) throw new Error(`model switch failed (${response.status})`)
             } catch (error) {
@@ -349,6 +391,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
               return false
             }
             if (route.data.type !== "session" || route.data.sessionID !== sessionID) return false
+            data.session.setModel(sessionID, { providerID: model.providerID, id: model.modelID, variant: options?.variant })
           }
           this.set(model, options)
           return true
@@ -397,6 +440,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         },
         variant: {
           selected() {
+            if (route.data.type === "session") {
+              const model = data.session.get(route.data.sessionID)?.model
+              if (model) return model.variant
+            }
             const m = currentModel()
             if (!m) return undefined
             const key = `${m.providerID}/${m.modelID}`
@@ -421,20 +468,20 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
             setModelStore("variant", key, value ?? "default")
             save()
           },
-          cycle() {
+          async cycle() {
             const variants = this.list()
             if (variants.length === 0) return
             const current = this.current()
             if (!current) {
-              this.set(variants[0])
+              if (await model.select(currentModel()!, { variant: variants[0] })) this.set(variants[0])
               return
             }
             const index = variants.indexOf(current)
             if (index === -1 || index === variants.length - 1) {
-              this.set(undefined)
+              if (await model.select(currentModel()!)) this.set(undefined)
               return
             }
-            this.set(variants[index + 1])
+            if (await model.select(currentModel()!, { variant: variants[index + 1] })) this.set(variants[index + 1])
           },
         },
       }

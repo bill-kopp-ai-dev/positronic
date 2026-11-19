@@ -4,12 +4,14 @@ import { DialogSelect } from "../ui/dialog-select"
 import { useDialog } from "../ui/dialog"
 import { useSDK } from "../context/sdk"
 import { useToast } from "../ui/toast"
+import { useData } from "../context/data"
 
 export function DialogVariant(props: { sessionID?: string }) {
   const local = useLocal()
   const dialog = useDialog()
   const sdk = useSDK()
   const toast = useToast()
+  const data = useData()
 
   async function select(variant: string | undefined) {
     const model = local.model.current()
@@ -30,6 +32,7 @@ export function DialogVariant(props: { sessionID?: string }) {
         })
         return
       }
+      data.session.setModel(props.sessionID, { providerID: model.providerID, id: model.modelID, variant })
     }
     local.model.variant.set(variant)
     dialog.clear()

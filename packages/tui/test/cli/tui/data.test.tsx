@@ -518,6 +518,19 @@ test("projects live context updates with their message ID", async () => {
       type: "system",
       text: "Updated context",
     })
+    emitEvent(events, {
+      id: "evt_preparation_failure",
+      type: "session.next.preparation.failed",
+      properties: {
+        sessionID: "session-1", messageID: "msg_failure", timestamp: 2,
+        inputIDs: ["msg_input"], code: "model-unavailable", message: "Choose another model.",
+      },
+    })
+    await wait(() => sync.session.message.list("session-1")?.length === 2)
+    expect(JSON.parse(JSON.stringify(sync.session.message.list("session-1")?.[0]))).toMatchObject({
+      id: "msg_failure", type: "system", text: "Choose another model.",
+      metadata: { preparationFailure: true, inputIDs: ["msg_input"], code: "model-unavailable" },
+    })
   } finally {
     app.renderer.destroy()
   }

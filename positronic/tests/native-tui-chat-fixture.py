@@ -204,6 +204,18 @@ def main():
                 time.sleep(.2)
         else:
             raise AssertionError("authority did not become healthy")
+        import urllib.parse
+        catalog_query = urllib.parse.urlencode({"location[directory]": str(home)})
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/api/model?{catalog_query}", headers={"Authorization": "Basic " + __import__("base64").b64encode(f"opencode:{password}".encode()).decode()})
+            with urllib.request.urlopen(request, timeout=10) as response:
+                available = {item["providerID"] for item in json.load(response)["data"]}
+            if {"alpha", "beta"}.issubset(available):
+                break
+            time.sleep(.2)
+        else:
+            raise AssertionError("fixture models did not become available")
         print("authority healthy; starting default launcher PTY", file=sys.stderr, flush=True)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 32, 120, 0, 0))
@@ -211,6 +223,8 @@ def main():
         os.close(slave)
         if not read_pty(master, transcript, time.monotonic() + 45, "Ask anything"):
             raise AssertionError(f"TUI did not render: {transcript[-2000:]!r}")
+        if not read_pty(master, transcript, time.monotonic() + 30, "Alpha"):
+            raise AssertionError(f"Alpha model did not become available: {transcript[-2000:]!r}")
         print("TUI rendered; submitting fixture prompt", file=sys.stderr, flush=True)
         os.write(master, PROMPT.encode())
         read_pty(master, transcript, time.monotonic() + .5)
@@ -245,6 +259,16 @@ def main():
         deadline = time.monotonic() + 2
         while time.monotonic() < deadline and not any(call["path"].split("?", 1)[0].endswith("/model") for call in api_calls):
             read_pty(master, transcript, time.monotonic() + .25)
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/api/session/{session[0]}", headers={"Authorization": "Basic " + __import__("base64").b64encode(f"opencode:{password}".encode()).decode()})
+            with urllib.request.urlopen(request, timeout=10) as response:
+                switched = json.load(response)["data"].get("model")
+            if switched and switched.get("providerID") == "beta" and switched.get("id") == "beta-model":
+                break
+            read_pty(master, transcript, time.monotonic() + .2)
+        else:
+            raise AssertionError(f"Beta switch was not persisted: {switched}")
         stop_tui(child, master)
         child, master = None, None
         print("reopening the same session", file=sys.stderr, flush=True)
@@ -255,6 +279,29 @@ def main():
         os.close(slave)
         reopened = bytearray()
         read_pty(master, reopened, time.monotonic() + 6)
+        before_second_prompt = bytes(reopened)
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/api/session/{session[0]}", headers={"Authorization": "Basic " + __import__("base64").b64encode(f"opencode:{password}".encode()).decode()})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            reopened_projection = json.load(response)["data"]
+        if b"beta-model" not in before_second_prompt:
+            raise AssertionError("reopened prompt did not show beta-model before the second input")
+        if reopened_projection.get("model") != {"providerID": "beta", "id": "beta-model", "variant": "default"}:
+            raise AssertionError(f"unexpected reopened session model: {reopened_projection.get('model')}")
+        if reopened_projection.get("location") != {"directory": str(home)}:
+            raise AssertionError(f"unexpected reopened session Location: {reopened_projection.get('location')}")
+        os.write(master, b"\x18m")
+        selector = bytearray()
+        read_pty(master, selector, time.monotonic() + 2)
+        switch_count = sum(call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model") for call in api_calls)
+        os.write(master, b"\r")
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and sum(call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model") for call in api_calls) == switch_count:
+            read_pty(master, selector, time.monotonic() + .2)
+        switches = [call for call in api_calls if call["method"] == "POST" and call["path"].split("?", 1)[0].endswith("/model")]
+        active_switch = switches[-1] if len(switches) == switch_count + 1 else None
+        if not active_switch or active_switch["body"]["model"].get("providerID") != "beta" or active_switch["body"]["model"].get("id") != "beta-model":
+            raise AssertionError(f"reopened selector did not activate Beta: {active_switch}")
+        read_pty(master, reopened, time.monotonic() + .5)
         os.write(master, SWITCH_PROMPT.encode())
         os.write(master, b"\r")
         read_pty(master, reopened, time.monotonic() + 4)
@@ -271,6 +318,12 @@ def main():
           "fixture": str(root), "release": str(release), "sessionID": session[0],
           "launchDirectory": str(project), "locationDirectory": str(home), "initialPrompt": PROMPT,
           "reopenedPrompt": SWITCH_PROMPT, "selectorSawBetaModel": b"Beta" in transcript,
+          "beforeSecondPromptShowsBeta": b"Beta Model" in before_second_prompt,
+          "beforeSecondPromptShowsBetaID": b"beta-model" in before_second_prompt,
+          "reopenedSelectorShowsBeta": b"Beta Model" in selector,
+          "reopenedSelectorActiveSwitch": active_switch,
+          "reopenedProjectionModel": reopened_projection.get("model"),
+          "reopenedProjectionLocation": reopened_projection.get("location"),
           "reopenedPromptVisible": SWITCH_PROMPT.encode() in reopened,
           "reopenedShowsAlphaModel": b"Alpha Model" in reopened,
           "reopenedShowsBetaModel": b"Beta Model" in reopened,

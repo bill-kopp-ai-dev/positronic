@@ -5699,21 +5699,22 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
  
    private _part?: Part
 diff --git c/packages/sdk/js/src/v2/gen/types.gen.ts i/packages/sdk/js/src/v2/gen/types.gen.ts
-index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7ba1debac 100644
+index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..a4844be4bc7e4fa76def8f8b2143896a006f1440 100644
 --- c/packages/sdk/js/src/v2/gen/types.gen.ts
 +++ i/packages/sdk/js/src/v2/gen/types.gen.ts
-@@ -19,8 +19,10 @@ export type Event =
+@@ -19,8 +19,11 @@ export type Event =
    | EventSessionNextAgentSwitched
    | EventSessionNextModelSwitched
    | EventSessionNextMoved
 +  | EventSessionNextPlacementChanged
    | EventSessionNextPrompted
    | EventSessionNextPromptAdmitted
++  | EventSessionNextPreparationFailed
 +  | EventSessionNextTitleUpdated
    | EventSessionNextContextUpdated
    | EventSessionNextSynthetic
    | EventSessionNextShellStarted
-@@ -848,6 +850,22 @@ export type GlobalEvent = {
+@@ -848,6 +851,22 @@ export type GlobalEvent = {
            subdirectory?: string
          }
        }
@@ -5736,10 +5737,27 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
      | {
          id: string
          type: "session.next.prompted"
-@@ -870,6 +888,15 @@ export type GlobalEvent = {
+@@ -870,6 +889,32 @@ export type GlobalEvent = {
            delivery: "steer" | "queue"
          }
        }
++    | {
++        id: string
++        type: "session.next.preparation.failed"
++        properties: {
++          timestamp: number
++          sessionID: string
++          messageID: string
++          inputIDs: Array<string>
++          code:
++            | "model-unavailable"
++            | "variant-unavailable"
++            | "unsupported-api"
++            | "model-not-selected"
++            | "preparation-failed"
++          message: string
++        }
++      }
 +    | {
 +        id: string
 +        type: "session.next.title.updated"
@@ -5752,7 +5770,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
      | {
          id: string
          type: "session.next.context.updated"
-@@ -1115,6 +1142,11 @@ export type GlobalEvent = {
+@@ -1115,6 +1160,11 @@ export type GlobalEvent = {
            assistantMessageID: string
            callID: string
            error: SessionErrorUnknown
@@ -5764,18 +5782,19 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
            result?: unknown
            provider: {
              executed: boolean
-@@ -1611,8 +1643,10 @@ export type GlobalEvent = {
+@@ -1611,8 +1661,11 @@ export type GlobalEvent = {
      | SyncEventSessionNextAgentSwitched
      | SyncEventSessionNextModelSwitched
      | SyncEventSessionNextMoved
 +    | SyncEventSessionNextPlacementChanged
      | SyncEventSessionNextPrompted
      | SyncEventSessionNextPromptAdmitted
++    | SyncEventSessionNextPreparationFailed
 +    | SyncEventSessionNextTitleUpdated
      | SyncEventSessionNextContextUpdated
      | SyncEventSessionNextSynthetic
      | SyncEventSessionNextShellStarted
-@@ -1680,6 +1714,21 @@ export type PermissionConfig =
+@@ -1680,6 +1733,21 @@ export type PermissionConfig =
        lsp?: PermissionRuleConfig
        doom_loop?: PermissionActionConfig
        skill?: PermissionRuleConfig
@@ -5797,7 +5816,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
        [key: string]: PermissionRuleConfig | PermissionActionConfig | undefined
      }
  
-@@ -2029,6 +2078,31 @@ export type Config = {
+@@ -2029,6 +2097,31 @@ export type Config = {
      continue_loop_on_deny?: boolean
      mcp_timeout?: number
      policies?: Array<ConfigV2ExperimentalPolicy>
@@ -5829,7 +5848,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
    }
  }
  
-@@ -2424,6 +2498,1096 @@ export type McpServerNotFoundError = {
+@@ -2424,6 +2517,1096 @@ export type McpServerNotFoundError = {
    message: string
  }
  
@@ -6926,7 +6945,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type Project = {
    id: string
    worktree: string
-@@ -2598,6 +3762,12 @@ export type SubtaskPartInput = {
+@@ -2598,6 +3781,12 @@ export type SubtaskPartInput = {
    command?: string
  }
  
@@ -6939,7 +6958,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type SessionBusyError = {
    _tag: "SessionBusyError"
    sessionID: string
-@@ -2698,6 +3868,12 @@ export type InvalidCursorError = {
+@@ -2698,6 +3887,12 @@ export type InvalidCursorError = {
    message: string
  }
  
@@ -6952,7 +6971,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type SessionActive = {
    type: "running"
  }
-@@ -2714,18 +3890,6 @@ export type PromptInput = {
+@@ -2714,18 +3909,6 @@ export type PromptInput = {
    agents?: Array<PromptAgentAttachment>
  }
  
@@ -6971,29 +6990,31 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type MessageNotFoundError = {
    _tag: "MessageNotFoundError"
    sessionID: string
-@@ -2743,8 +3907,10 @@ export type SessionDurableEvent =
+@@ -2743,8 +3926,11 @@ export type SessionDurableEvent =
    | SessionNextAgentSwitched
    | SessionNextModelSwitched
    | SessionNextMoved
 +  | SessionNextPlacementChanged
    | SessionNextPrompted
    | SessionNextPromptAdmitted
++  | SessionNextPreparationFailed
 +  | SessionNextTitleUpdated
    | SessionNextContextUpdated
    | SessionNextSynthetic
    | SessionNextShellStarted
-@@ -2870,8 +4036,10 @@ export type V2Event =
+@@ -2870,8 +4056,11 @@ export type V2Event =
    | SessionNextAgentSwitched
    | SessionNextModelSwitched
    | SessionNextMoved
 +  | SessionNextPlacementChanged
    | SessionNextPrompted
    | SessionNextPromptAdmitted
++  | SessionNextPreparationFailed
 +  | SessionNextTitleUpdated
    | SessionNextContextUpdated
    | SessionNextSynthetic
    | SessionNextShellStarted
-@@ -2960,10 +4128,6 @@ export type ProjectCopyError = {
+@@ -2960,10 +4149,6 @@ export type ProjectCopyError = {
    }
  }
  
@@ -7004,7 +7025,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type EventTuiPromptAppend2 = {
    id: string
    type: "tui.prompt.append"
-@@ -3352,6 +4516,29 @@ export type SyncEventSessionNextMoved = {
+@@ -3352,6 +4537,29 @@ export type SyncEventSessionNextMoved = {
    }
  }
  
@@ -7034,10 +7055,34 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type SyncEventSessionNextPrompted = {
    type: "sync"
    id: string
-@@ -3388,6 +4575,22 @@ export type SyncEventSessionNextPromptAdmitted = {
+@@ -3388,6 +4596,46 @@ export type SyncEventSessionNextPromptAdmitted = {
    }
  }
  
++export type SyncEventSessionNextPreparationFailed = {
++  type: "sync"
++  id: string
++  syncEvent: {
++    type: "session.next.preparation.failed.1"
++    id: string
++    seq: number
++    aggregateID: string
++    data: {
++      timestamp: number
++      sessionID: string
++      messageID: string
++      inputIDs: Array<string>
++      code:
++        | "model-unavailable"
++        | "variant-unavailable"
++        | "unsupported-api"
++        | "model-not-selected"
++        | "preparation-failed"
++      message: string
++    }
++  }
++}
++
 +export type SyncEventSessionNextTitleUpdated = {
 +  type: "sync"
 +  id: string
@@ -7057,7 +7102,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type SyncEventSessionNextContextUpdated = {
    type: "sync"
    id: string
-@@ -3717,6 +4920,11 @@ export type SyncEventSessionNextToolFailed = {
+@@ -3717,6 +4965,11 @@ export type SyncEventSessionNextToolFailed = {
        assistantMessageID: string
        callID: string
        error: SessionErrorUnknown
@@ -7069,7 +7114,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
        result?: unknown
        provider: {
          executed: boolean
-@@ -4084,6 +5292,7 @@ export type SessionMessageToolStateError = {
+@@ -4084,6 +5337,7 @@ export type SessionMessageToolStateError = {
      [key: string]: unknown
    }
    error: SessionErrorUnknown
@@ -7077,7 +7122,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
    result?: unknown
  }
  
-@@ -4225,6 +5434,32 @@ export type SessionNextMoved = {
+@@ -4225,6 +5479,32 @@ export type SessionNextMoved = {
    }
  }
  
@@ -7110,10 +7155,32 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type SessionNextPrompted = {
    id: string
    metadata?: {
-@@ -4267,6 +5502,25 @@ export type SessionNextPromptAdmitted = {
+@@ -4267,6 +5547,47 @@ export type SessionNextPromptAdmitted = {
    }
  }
  
++export type SessionNextPreparationFailed = {
++  id: string
++  metadata?: {
++    [key: string]: unknown
++  }
++  type: "session.next.preparation.failed"
++  durable?: {
++    aggregateID: string
++    seq: number
++    version: number
++  }
++  location?: LocationRef
++  data: {
++    timestamp: number
++    sessionID: string
++    messageID: string
++    inputIDs: Array<string>
++    code: "model-unavailable" | "variant-unavailable" | "unsupported-api" | "model-not-selected" | "preparation-failed"
++    message: string
++  }
++}
++
 +export type SessionNextTitleUpdated = {
 +  id: string
 +  metadata?: {
@@ -7136,7 +7203,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type SessionNextContextUpdated = {
    id: string
    metadata?: {
-@@ -4605,6 +5859,11 @@ export type SessionNextToolFailed = {
+@@ -4605,6 +5926,11 @@ export type SessionNextToolFailed = {
      assistantMessageID: string
      callID: string
      error: SessionErrorUnknown
@@ -7148,7 +7215,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
      result?: unknown
      provider: {
        executed: boolean
-@@ -6284,6 +7543,23 @@ export type EventSessionNextMoved = {
+@@ -6284,6 +7610,23 @@ export type EventSessionNextMoved = {
    }
  }
  
@@ -7172,10 +7239,23 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type EventSessionNextPrompted = {
    id: string
    type: "session.next.prompted"
-@@ -6308,6 +7584,16 @@ export type EventSessionNextPromptAdmitted = {
+@@ -6308,6 +7651,29 @@ export type EventSessionNextPromptAdmitted = {
    }
  }
  
++export type EventSessionNextPreparationFailed = {
++  id: string
++  type: "session.next.preparation.failed"
++  properties: {
++    timestamp: number
++    sessionID: string
++    messageID: string
++    inputIDs: Array<string>
++    code: "model-unavailable" | "variant-unavailable" | "unsupported-api" | "model-not-selected" | "preparation-failed"
++    message: string
++  }
++}
++
 +export type EventSessionNextTitleUpdated = {
 +  id: string
 +  type: "session.next.title.updated"
@@ -7189,7 +7269,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type EventSessionNextContextUpdated = {
    id: string
    type: "session.next.context.updated"
-@@ -6572,6 +7858,11 @@ export type EventSessionNextToolFailed = {
+@@ -6572,6 +7938,11 @@ export type EventSessionNextToolFailed = {
      assistantMessageID: string
      callID: string
      error: SessionErrorUnknown
@@ -7201,7 +7281,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
      result?: unknown
      provider: {
        executed: boolean
-@@ -8705,6 +9996,6682 @@ export type McpDisconnectResponses = {
+@@ -8705,6 +10076,6682 @@ export type McpDisconnectResponses = {
  
  export type McpDisconnectResponse = McpDisconnectResponses[keyof McpDisconnectResponses]
  
@@ -13884,7 +13964,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
  export type ProjectListData = {
    body?: never
    path?: never
-@@ -10219,9 +18186,9 @@ export type SessionCommandData = {
+@@ -10219,9 +18266,9 @@ export type SessionCommandData = {
  
  export type SessionCommandErrors = {
    /**
@@ -13896,7 +13976,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
    /**
     * NotFoundError
     */
-@@ -11376,6 +19343,7 @@ export type V2SessionListResponse = V2SessionListResponses[keyof V2SessionListRe
+@@ -11376,6 +19423,7 @@ export type V2SessionListResponse = V2SessionListResponses[keyof V2SessionListRe
  export type V2SessionCreateData = {
    body: {
      id?: string
@@ -13904,7 +13984,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..9734d6b67846e89c53d04e2829816ac7
      agent?: string
      model?: ModelRef
      location?: LocationRef
-@@ -11394,6 +19362,10 @@ export type V2SessionCreateErrors = {
+@@ -11394,6 +19442,10 @@ export type V2SessionCreateErrors = {
     * UnauthorizedError
     */
    401: UnauthorizedError

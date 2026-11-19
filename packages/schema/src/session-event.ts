@@ -116,6 +116,20 @@ export const PromptAdmitted = Event.define({
 })
 export type PromptAdmitted = typeof PromptAdmitted.Type
 
+/** Preparation ended before a provider step could start. */
+export const PreparationFailed = Event.define({
+  type: "session.next.preparation.failed",
+  ...options,
+  schema: {
+    ...Base,
+    messageID: SessionMessage.ID,
+    inputIDs: Schema.Array(SessionMessage.ID),
+    code: Schema.Literals(["model-unavailable", "variant-unavailable", "unsupported-api", "model-not-selected", "preparation-failed"]),
+    message: Schema.String,
+  },
+})
+export type PreparationFailed = typeof PreparationFailed.Type
+
 /**
  * Deterministic local title derived from the first eligible promoted input.
  * Projected only while the title is still the creation default, so manual
@@ -488,6 +502,7 @@ export const DurableDefinitions = Event.inventory(
   PlacementChanged,
   Prompted,
   PromptAdmitted,
+  PreparationFailed,
   TitleUpdated,
   ContextUpdated,
   Synthetic,
@@ -521,6 +536,7 @@ export const Definitions = Event.inventory(
   PlacementChanged,
   Prompted,
   PromptAdmitted,
+  PreparationFailed,
   TitleUpdated,
   ContextUpdated,
   Synthetic,

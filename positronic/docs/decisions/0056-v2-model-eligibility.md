@@ -26,6 +26,9 @@ Docker mostrou que essa elegibilidade precisa ser aplicada antes da chamada.
 - A seleção explícita de um modelo que não esteja disponível falha localmente
   como `ModelUnavailableError`; não substitui silenciosamente o modelo ou
   provider da sessão.
+- Falhas de preparação antes do step geram evento durável com os IDs dos
+  inputs envolvidos, um código seguro e orientação ao operador. A falha é
+  projetada para leitura e não passa a fazer parte do contexto do modelo.
 - A seleção automática do runner continua exigindo uma API suportada. Sem
   candidato elegível, a sessão falha localmente antes de qualquer request ao
   provider.

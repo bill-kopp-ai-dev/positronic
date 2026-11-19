@@ -1,6 +1,6 @@
 export * as SessionInput from "./input"
 
-import { and, asc, eq, isNull, lte } from "drizzle-orm"
+import { and, asc, desc, eq, isNotNull, isNull, lte } from "drizzle-orm"
 import { DateTime, Effect, Schema } from "effect"
 import { Admitted, Delivery } from "@opencode-ai/schema/session-input"
 import type { Database } from "../database/database"
@@ -240,6 +240,29 @@ const publish = Effect.fn("SessionInput.publish")(function* (
       )
   }
   return rows.map(fromRow)
+})
+
+export const pendingForTurn = Effect.fn("SessionInput.pendingForTurn")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+  delivery: Delivery,
+  cutoff: number,
+) {
+  const rows = yield* db.select().from(SessionInputTable).where(and(
+    eq(SessionInputTable.session_id, sessionID),
+    isNull(SessionInputTable.promoted_seq),
+    lte(SessionInputTable.admitted_seq, cutoff),
+  )).orderBy(asc(SessionInputTable.admitted_seq)).all().pipe(Effect.orDie)
+  const steers = rows.filter((row) => row.delivery === "steer")
+  const queue = delivery === "queue" ? rows.find((row) => row.delivery === "queue") : undefined
+  return [...(queue ? [queue] : []), ...steers].map((row) => SessionMessage.ID.make(row.id))
+})
+
+export const latestPromoted = Effect.fn("SessionInput.latestPromoted")(function* (db: DatabaseService, sessionID: SessionSchema.ID) {
+  const row = yield* db.select().from(SessionInputTable).where(and(
+    eq(SessionInputTable.session_id, sessionID), isNotNull(SessionInputTable.promoted_seq),
+  )).orderBy(desc(SessionInputTable.promoted_seq)).limit(1).get().pipe(Effect.orDie)
+  return row ? SessionMessage.ID.make(row.id) : undefined
 })
 
 export const promoteSteers = Effect.fn("SessionInput.promoteSteers")(function* (

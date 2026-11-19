@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
 import { TuiConfigProvider } from "../../src/config"
 import { ArgsProvider } from "../../src/context/args"
-import { DataProvider } from "../../src/context/data"
+import { DataProvider, useData } from "../../src/context/data"
 import { ExitProvider } from "../../src/context/exit"
 import { KVProvider } from "../../src/context/kv"
 import { LocalProvider, useLocal } from "../../src/context/local"
@@ -38,9 +38,10 @@ test("uses the destination catalog for automatic selection and session switches"
   const events = createEventSource()
   const other = "/tmp/other-location"
   let connected = false
+  let selected: { providerID: string; id: string; variant?: string } | undefined
   const switches: string[] = []
   const model = (id: string, api: object) => ({
-    id, providerID: "p", name: id, api, time: { released: 0 }, variants: [], cost: [],
+    id, providerID: "p", name: id, api, time: { released: 0 }, variants: [{ id: "careful", name: "Careful", headers: {}, body: {} }], cost: [],
     capabilities: { tools: false, input: ["text"], output: ["text"] },
     request: { headers: {}, body: {} }, enabled: true, status: "active", limit: { context: 100, output: 10 },
   })
@@ -49,6 +50,10 @@ test("uses the destination catalog for automatic selection and session switches"
     const requested = url.searchParams.get("location[directory]") ?? directory
     const workspaceID = url.searchParams.get("location[workspace]") ?? undefined
     const location = { directory: requested, workspaceID, project: { id: "proj_test", directory: "/tmp" } }
+    if (url.pathname === "/api/session/ses_test" || url.pathname === "/api/session/ses_legacy") return json({ data: {
+      id: url.pathname.endsWith("ses_test") ? "ses_test" : "ses_legacy", projectID: "proj_test", title: "Test", location: { directory }, model: url.pathname.endsWith("ses_test") ? selected : undefined,
+      cost: 0, tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, time: { created: 0, updated: 0 },
+    } })
     if (url.pathname === "/agent") return json([{ name: "build", mode: "primary", hidden: false }])
     if (url.pathname === "/api/location") return json(location)
     if (url.pathname === "/api/provider") return json({ location, data: [{ id: "p", name: "Provider" }] })
@@ -60,6 +65,7 @@ test("uses the destination catalog for automatic selection and session switches"
     const url = new URL(input instanceof Request ? input.url : String(input))
     if (url.pathname.endsWith("/model") && init?.method === "POST") {
       switches.push(String(init.body))
+      selected = JSON.parse(String(init.body)).model
       return json({})
     }
     return calls.fetch(input, init)
@@ -67,11 +73,13 @@ test("uses the destination catalog for automatic selection and session switches"
   let local!: ReturnType<typeof useLocal>
   let route!: ReturnType<typeof useRoute>
   let sync!: ReturnType<typeof useSync>
+  let data!: ReturnType<typeof useData>
   let destination!: NonNullable<ReturnType<typeof useHomeSessionDestination>>
   function Probe() {
     local = useLocal()
     route = useRoute()
     sync = useSync()
+    data = useData()
     destination = useHomeSessionDestination()!
     return <box />
   }
@@ -100,6 +108,7 @@ test("uses the destination catalog for automatic selection and session switches"
     destination.setWorkspaceID("ws_test")
     await wait(() => local.model.location()?.workspaceID === "ws_test" && local.model.list().some((item) => item.id === "beta"))
     sync.set("session", [{ id: "ses_test", slug: "test", directory, title: "Test", projectID: "proj_test", version: "1", time: { created: 0, updated: 0 } }])
+    sync.set("message", "ses_test", [{ id: "msg_old", sessionID: "ses_test", role: "user", time: { created: 1 }, agent: "build", model: { providerID: "p", modelID: "alpha" } }])
     route.navigate({ type: "session", sessionID: "ses_test" })
     await wait(() => local.model.current()?.modelID === "alpha")
     expect(await local.model.select({ providerID: "p", modelID: "beta" })).toBe(false)
@@ -113,6 +122,32 @@ test("uses the destination catalog for automatic selection and session switches"
       { model: { providerID: "p", id: "beta" } },
       { model: { providerID: "p", id: "alpha" } },
     ])
+    selected = { providerID: "p", id: "beta", variant: "careful" }
+    route.navigate({ type: "home" })
+    route.navigate({ type: "session", sessionID: "ses_test" })
+    await wait(() => local.model.current()?.modelID === "beta" && local.model.variant.selected() === "careful")
+    expect(local.model.parsed().model).toBe("beta")
+    expect(local.model.location()).toEqual({ directory })
+    expect(data.session.get("ses_test")?.model).toEqual(selected)
+    expect(data.session.get("ses_test")?.location).toEqual(local.model.location())
+    connected = false
+    events.emit({ directory, project: "proj_test", payload: { id: "evt2", type: "integration.updated", properties: {} } })
+    await wait(() => !local.model.list().some((item) => item.id === "beta"))
+    expect(local.model.current()).toEqual({ providerID: "p", modelID: "beta" })
+    expect(await local.model.select({ providerID: "p", modelID: "alpha" })).toBe(true)
+    expect(local.model.current()?.modelID).toBe("alpha")
+    connected = true
+    sync.set("session", (items) => [...items, { id: "ses_legacy", slug: "legacy", directory, title: "Legacy", projectID: "proj_test", version: "1", time: { created: 0, updated: 0 } }])
+    sync.set("message", "ses_legacy", [
+      { id: "msg_legacy_1", sessionID: "ses_legacy", role: "user", time: { created: 1 }, agent: "build", model: { providerID: "p", modelID: "alpha" } },
+      { id: "msg_legacy_2", sessionID: "ses_legacy", role: "user", time: { created: 2 }, agent: "build", model: { providerID: "p", modelID: "beta", variant: "careful" } },
+    ])
+    events.emit({ directory, project: "proj_test", payload: { id: "evt3", type: "integration.updated", properties: {} } })
+    await wait(() => local.model.list().some((item) => item.id === "beta"))
+    route.navigate({ type: "session", sessionID: "ses_legacy" })
+    await wait(() => local.model.current()?.modelID === "beta" && local.model.variant.current() === "careful")
+    expect(data.session.get("ses_legacy")?.model).toBeUndefined()
+    expect(local.model.parsed().model).toBe("beta")
   } finally {
     app.renderer.destroy()
   }

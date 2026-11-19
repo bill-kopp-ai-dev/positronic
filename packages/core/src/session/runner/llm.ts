@@ -31,6 +31,7 @@ import { SessionCompaction } from "../compaction"
 import { SessionEvent } from "../event"
 import { SessionHistory } from "../history"
 import { SessionInput } from "../input"
+import { SessionMessage } from "../message"
 import { SessionSchema } from "../schema"
 import { SessionStore } from "../store"
 import { SessionTitle } from "../title"
@@ -196,15 +197,24 @@ const layer = Layer.effect(
         ),
       )
 
-    const runTurnAttempt = Effect.fn("SessionRunner.runTurn")(function* (
+    const runTurnAttemptCore = Effect.fn("SessionRunner.runTurn")(function* (
       sessionID: SessionSchema.ID,
       promotion: SessionInput.Delivery | undefined,
       step: number,
       recoverOverflow?: typeof compaction.compactAfterOverflow,
+      state?: { preparing: boolean; inputIDs: SessionMessage.ID[] },
     ) {
       const session = yield* getSession(sessionID)
       if (session.location.directory !== location.directory || session.location.workspaceID !== location.workspaceID)
         return yield* Effect.interrupt
+      if (promotion && state) {
+        const cutoff = yield* EventV2.latestSequence(db, session.id)
+        state.inputIDs = yield* SessionInput.pendingForTurn(db, session.id, promotion, cutoff)
+      }
+      if (state && !state.inputIDs.length) {
+        const inputID = yield* SessionInput.latestPromoted(db, session.id)
+        if (inputID) state.inputIDs = [inputID]
+      }
       const agent = yield* agents.select(session.agent)
       const initialized = yield* SessionContextEpoch.initialize(db, loadSystemContext(agent), session.id)
       const toolFibers = yield* FiberSet.make<void, ToolOutputStore.Error>()
@@ -222,6 +232,7 @@ const layer = Layer.effect(
           ]
         }
         if (promoted.length > 0) {
+          if (state) state.inputIDs = promoted.map((input) => input.id)
           currentStep = 1
           yield* updateDefaultTitle(session, promoted)
         }
@@ -273,6 +284,7 @@ const layer = Layer.effect(
       const withPublication = Semaphore.makeUnsafe(1).withPermit
       const publish = (event: LLMEvent, outputPaths: ReadonlyArray<string> = []) =>
         withPublication(publisher.publish(event, outputPaths))
+      if (state) state.preparing = false
       let overflowFailure: ProviderErrorEvent | undefined
       const providerStream = llm.stream(request).pipe(
         Stream.runForEach((event) =>
@@ -391,6 +403,36 @@ const layer = Layer.effect(
         }),
       )
     }, Effect.scoped)
+    const runTurnAttempt = (
+      sessionID: SessionSchema.ID,
+      promotion: SessionInput.Delivery | undefined,
+      step: number,
+      recoverOverflow?: typeof compaction.compactAfterOverflow,
+    ) => {
+      const state: { preparing: boolean; inputIDs: SessionMessage.ID[] } = { preparing: true, inputIDs: [] }
+      return runTurnAttemptCore(sessionID, promotion, step, recoverOverflow, state).pipe(
+        Effect.tapCause((cause) => {
+          if (!state.preparing || !state.inputIDs.length || Cause.hasInterrupts(cause)) return Effect.void
+          const failure = Cause.squash(cause)
+          if (failure instanceof TurnTransitionError) return Effect.void
+          const code = failure instanceof SessionRunnerModel.ModelUnavailableError ? "model-unavailable"
+            : failure instanceof SessionRunnerModel.VariantUnavailableError ? "variant-unavailable"
+            : failure instanceof SessionRunnerModel.UnsupportedApiError ? "unsupported-api"
+            : failure instanceof SessionRunnerModel.ModelNotSelectedError ? "model-not-selected"
+            : "preparation-failed"
+          const message = code === "model-unavailable" ? "The selected model is unavailable. Choose another available model."
+            : code === "variant-unavailable" ? "The selected model variant is unavailable. Choose another variant or model."
+            : code === "unsupported-api" ? "The selected model does not support this chat. Choose another model."
+            : code === "model-not-selected" ? "No model is available. Connect a provider and select a model."
+            : "Unable to prepare this turn. Check the session configuration and try again."
+          return Effect.gen(function* () {
+            yield* events.publish(SessionEvent.PreparationFailed, {
+              sessionID, timestamp: yield* DateTime.now, messageID: SessionMessage.ID.create(), inputIDs: state.inputIDs, code, message,
+            })
+          })
+        }),
+      )
+    }
     type RunTurn = (
       sessionID: SessionSchema.ID,
       promotion: SessionInput.Delivery | undefined,

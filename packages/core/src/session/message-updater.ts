@@ -138,6 +138,15 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
         )
       },
       "session.next.prompt.admitted": () => Effect.void,
+      "session.next.preparation.failed": (event) => adapter.appendMessage(
+        SessionMessage.System.make({
+          id: event.data.messageID,
+          type: "system",
+          text: event.data.message,
+          metadata: { preparationFailure: true, inputIDs: event.data.inputIDs, code: event.data.code },
+          time: { created: event.data.timestamp },
+        }),
+      ),
       "session.next.title.updated": () => Effect.void,
       "session.next.context.updated": (event) =>
         adapter.appendMessage(

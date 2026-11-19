@@ -74,6 +74,8 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
     const sdk = useSDK()
     const events = useEvent()
     const modelRequests = new Map<string, number>()
+    const sessionRequests = new Map<string, number>()
+    const [loadingSessions, setLoadingSessions] = createStore<Record<string, boolean>>({})
     const [defaultLocation, setDefaultLocation] = createSignal<LocationRef>({
       directory: sdk.directory ?? process.cwd(),
     })
@@ -141,6 +143,11 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           })
           break
         case "session.next.model.switched":
+          if (store.session.info[event.data.sessionID]) {
+            sessionRequests.set(event.data.sessionID, (sessionRequests.get(event.data.sessionID) ?? 0) + 1)
+            setStore("session", "info", event.data.sessionID, "model", event.data.model)
+            setLoadingSessions(event.data.sessionID, false)
+          }
           message.update(event.data.sessionID, (draft) => {
             message.prepend(draft, {
               id: event.data.messageID,
@@ -164,6 +171,17 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           break
         }
         case "session.next.prompt.admitted":
+          break
+        case "session.next.preparation.failed":
+          message.update(event.data.sessionID, (draft) => {
+            message.prepend(draft, {
+              id: event.data.messageID,
+              type: "system",
+              text: event.data.message,
+              metadata: { preparationFailure: true, inputIDs: event.data.inputIDs, code: event.data.code },
+              time: { created: event.data.timestamp },
+            })
+          })
           break
         case "session.next.context.updated":
           message.update(event.data.sessionID, (draft) => {
@@ -417,11 +435,20 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
     const result = {
       session: {
         get(sessionID: string) {
-          return store.session.info[sessionID]
+          return loadingSessions[sessionID] ? undefined : store.session.info[sessionID]
+        },
+        setModel(sessionID: string, model: SessionV2Info["model"]) {
+          sessionRequests.set(sessionID, (sessionRequests.get(sessionID) ?? 0) + 1)
+          if (store.session.info[sessionID]) setStore("session", "info", sessionID, "model", model)
         },
         async refresh(sessionID: string) {
+          const request = (sessionRequests.get(sessionID) ?? 0) + 1
+          sessionRequests.set(sessionID, request)
+          setLoadingSessions(sessionID, true)
           const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
+          if (sessionRequests.get(sessionID) !== request) return
           setStore("session", "info", sessionID, result.data.data)
+          setLoadingSessions(sessionID, false)
         },
         message: {
           list(sessionID: string) {

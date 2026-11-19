@@ -2140,7 +2140,7 @@ index 27ec3d81ba2c050574feb0b9bbd37d2969c492cd..8dbcf364ec7da4c41c8ce4e2c459057e
            },
            requestOptions,
 diff --git c/packages/client/src/generated/types.ts i/packages/client/src/generated/types.ts
-index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b85f9bbca43f3e7b7a35085b24d6f7ffe6a7fda1 100644
+index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..917735217c5965abd585decc6c43d9c5e00b93c9 100644
 --- c/packages/client/src/generated/types.ts
 +++ i/packages/client/src/generated/types.ts
 @@ -25,14 +25,6 @@ export type InvalidCursorError = { readonly _tag: "InvalidCursorError"; readonly
@@ -2243,10 +2243,30 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b85f9bbca43f3e7b7a35085b24d6f7ff
      | {
          readonly id: string
          readonly metadata?: { readonly [x: string]: JsonValue }
-@@ -777,6 +808,14 @@ export type SessionsHistoryOutput = {
+@@ -777,6 +808,34 @@ export type SessionsHistoryOutput = {
            readonly delivery: "steer" | "queue"
          }
        }
++    | {
++        readonly id: string
++        readonly metadata?: { readonly [x: string]: JsonValue }
++        readonly type: "session.next.preparation.failed"
++        readonly durable?: { readonly aggregateID: string; readonly seq: number; readonly version: number }
++        readonly location?: { readonly directory: string; readonly workspaceID?: string }
++        readonly data: {
++          readonly timestamp: number
++          readonly sessionID: string
++          readonly messageID: string
++          readonly inputIDs: ReadonlyArray<string>
++          readonly code:
++            | "model-unavailable"
++            | "variant-unavailable"
++            | "unsupported-api"
++            | "model-not-selected"
++            | "preparation-failed"
++          readonly message: string
++        }
++      }
 +    | {
 +        readonly id: string
 +        readonly metadata?: { readonly [x: string]: JsonValue }
@@ -2258,7 +2278,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b85f9bbca43f3e7b7a35085b24d6f7ff
      | {
          readonly id: string
          readonly metadata?: { readonly [x: string]: JsonValue }
-@@ -1008,6 +1047,12 @@ export type SessionsHistoryOutput = {
+@@ -1008,6 +1067,12 @@ export type SessionsHistoryOutput = {
            readonly assistantMessageID: string
            readonly callID: string
            readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2271,7 +2291,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b85f9bbca43f3e7b7a35085b24d6f7ff
            readonly result?: JsonValue
            readonly provider: {
              readonly executed: boolean
-@@ -1181,6 +1226,25 @@ export type SessionsEventsOutput =
+@@ -1181,6 +1246,25 @@ export type SessionsEventsOutput =
          readonly subdirectory?: string
        }
      }
@@ -2297,10 +2317,30 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b85f9bbca43f3e7b7a35085b24d6f7ff
    | {
        readonly id: string
        readonly metadata?: { readonly [x: string]: unknown }
-@@ -1235,6 +1299,14 @@ export type SessionsEventsOutput =
+@@ -1235,6 +1319,34 @@ export type SessionsEventsOutput =
          readonly delivery: "steer" | "queue"
        }
      }
++  | {
++      readonly id: string
++      readonly metadata?: { readonly [x: string]: unknown }
++      readonly type: "session.next.preparation.failed"
++      readonly durable?: { readonly aggregateID: string; readonly seq: number; readonly version: number }
++      readonly location?: { readonly directory: string; readonly workspaceID?: string }
++      readonly data: {
++        readonly timestamp: number
++        readonly sessionID: string
++        readonly messageID: string
++        readonly inputIDs: ReadonlyArray<string>
++        readonly code:
++          | "model-unavailable"
++          | "variant-unavailable"
++          | "unsupported-api"
++          | "model-not-selected"
++          | "preparation-failed"
++        readonly message: string
++      }
++    }
 +  | {
 +      readonly id: string
 +      readonly metadata?: { readonly [x: string]: unknown }
@@ -2312,7 +2352,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b85f9bbca43f3e7b7a35085b24d6f7ff
    | {
        readonly id: string
        readonly metadata?: { readonly [x: string]: unknown }
-@@ -1466,6 +1538,12 @@ export type SessionsEventsOutput =
+@@ -1466,6 +1578,12 @@ export type SessionsEventsOutput =
          readonly assistantMessageID: string
          readonly callID: string
          readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2325,7 +2365,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b85f9bbca43f3e7b7a35085b24d6f7ff
          readonly result?: unknown
          readonly provider: {
            readonly executed: boolean
-@@ -1721,6 +1799,7 @@ export type SessionsMessageOutput = {
+@@ -1721,6 +1839,7 @@ export type SessionsMessageOutput = {
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
                      readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2333,7 +2373,7 @@ index 3b3188c8742a4ba6b5a173d296a4ac28bac710fc..b85f9bbca43f3e7b7a35085b24d6f7ff
                      readonly result?: JsonValue
                    }
                readonly time: {
-@@ -1893,6 +1972,7 @@ export type MessagesListOutput = {
+@@ -1893,6 +2012,7 @@ export type MessagesListOutput = {
                      >
                      readonly structured: { readonly [x: string]: JsonValue }
                      readonly error: { readonly type: "unknown"; readonly message: string }
@@ -2746,7 +2786,7 @@ index 675f09969c6008c339b99a97b1debd2d7f9a461e..ea2737b002edd356886bdccac03ee97e
 +  "version": "0.0.0-positronic.f38"
  }
 diff --git c/packages/schema/src/session-event.ts i/packages/schema/src/session-event.ts
-index 3a559c3e38a401218ac36e3f79051172df4dbe3d..fd7a7fcdbc0ca2bd281004e80e7b632500677c74 100644
+index 3a559c3e38a401218ac36e3f79051172df4dbe3d..496bced5db9260d979eea89ef082fbba6f8331de 100644
 --- c/packages/schema/src/session-event.ts
 +++ i/packages/schema/src/session-event.ts
 @@ -84,6 +84,24 @@ export const Moved = Event.define({
@@ -2774,10 +2814,24 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..fd7a7fcdbc0ca2bd281004e80e7b6325
  export const Prompted = Event.define({
    type: "session.next.prompted",
    ...options,
-@@ -98,6 +116,21 @@ export const PromptAdmitted = Event.define({
+@@ -98,6 +116,35 @@ export const PromptAdmitted = Event.define({
  })
  export type PromptAdmitted = typeof PromptAdmitted.Type
  
++/** Preparation ended before a provider step could start. */
++export const PreparationFailed = Event.define({
++  type: "session.next.preparation.failed",
++  ...options,
++  schema: {
++    ...Base,
++    messageID: SessionMessage.ID,
++    inputIDs: Schema.Array(SessionMessage.ID),
++    code: Schema.Literals(["model-unavailable", "variant-unavailable", "unsupported-api", "model-not-selected", "preparation-failed"]),
++    message: Schema.String,
++  },
++})
++export type PreparationFailed = typeof PreparationFailed.Type
++
 +/**
 + * Deterministic local title derived from the first eligible promoted input.
 + * Projected only while the title is still the creation default, so manual
@@ -2796,7 +2850,7 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..fd7a7fcdbc0ca2bd281004e80e7b6325
  export const ContextUpdated = Event.define({
    type: "session.next.context.updated",
    ...options,
-@@ -362,6 +395,9 @@ export namespace Tool {
+@@ -362,6 +409,9 @@ export namespace Tool {
      schema: {
        ...ToolBase,
        error: UnknownError,
@@ -2806,24 +2860,26 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..fd7a7fcdbc0ca2bd281004e80e7b6325
        result: Schema.Unknown.pipe(optional),
        provider: Schema.Struct({
          executed: Schema.Boolean,
-@@ -449,8 +485,10 @@ export const DurableDefinitions = Event.inventory(
+@@ -449,8 +499,11 @@ export const DurableDefinitions = Event.inventory(
    AgentSwitched,
    ModelSwitched,
    Moved,
 +  PlacementChanged,
    Prompted,
    PromptAdmitted,
++  PreparationFailed,
 +  TitleUpdated,
    ContextUpdated,
    Synthetic,
    Shell.Started,
-@@ -480,8 +518,10 @@ export const Definitions = Event.inventory(
+@@ -480,8 +533,11 @@ export const Definitions = Event.inventory(
    AgentSwitched,
    ModelSwitched,
    Moved,
 +  PlacementChanged,
    Prompted,
    PromptAdmitted,
++  PreparationFailed,
 +  TitleUpdated,
    ContextUpdated,
    Synthetic,

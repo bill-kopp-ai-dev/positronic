@@ -13,6 +13,25 @@ import { directory, json, mount } from "./sync-fixture"
 const sessionID = "ses_undef"
 
 describe("tui sync (#26560)", () => {
+  test("preserves legacy user model and variant when the V2 projection has the same message", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const session = { id: sessionID, title: "Legacy", time: { created: 0, updated: 0 }, version: "1", directory, project_id: "proj_test" }
+    const user = { id: "msg_user", sessionID, role: "user", time: { created: 1 }, agent: "build", model: { providerID: "beta", modelID: "beta-model", variant: "careful" } }
+    const { app, sync } = await mount((url) => {
+      if (url.pathname === `/session/${sessionID}`) return json(session)
+      if (url.pathname === `/session/${sessionID}/message`) return json([{ info: user, parts: [] }])
+      if (url.pathname === `/api/session/${sessionID}/message`) return json({ data: [{ id: user.id, type: "user", time: user.time, text: "hello" }] })
+      if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`) return json([])
+      if (url.pathname === "/session") return json([session])
+    }, tmp.path)
+    try {
+      await sync.session.sync(sessionID)
+      expect(sync.data.message[sessionID]?.[0]).toMatchObject({ role: "user", agent: "build", model: user.model })
+    } finally {
+      app.renderer.destroy()
+    }
+  })
   test("hydrates text from a V2-only session", async () => {
     await using tmp = await tmpdir()
     await Bun.write(`${tmp.path}/kv.json`, "{}")
