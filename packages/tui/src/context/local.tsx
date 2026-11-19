@@ -262,8 +262,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
       const currentModel = createMemo(() => {
         if (route.data.type === "session") {
           const session = data.session.get(route.data.sessionID)
-          if (!session) return undefined
-          if (session.model) return { providerID: session.model.providerID, modelID: session.model.id }
+          if (session?.model) return { providerID: session.model.providerID, modelID: session.model.id }
         }
         const a = agent.current()
         return (
