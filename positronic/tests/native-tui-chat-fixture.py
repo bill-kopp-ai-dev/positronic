@@ -202,7 +202,9 @@ class Events:
                         inner = payload.get("payload")
                         if isinstance(inner, dict) and "type" in inner:
                             payload = inner
-                        if payload.get("type") in ("sync", None):
+                        if payload.get("type") == "sync":
+                            payload = payload.get("syncEvent") or {}
+                        if payload.get("type") is None:
                             continue
                         with self.lock:
                             self.items.append(payload)
@@ -451,16 +453,21 @@ def main():
             input_id = admission["messageID"] if admission else None
             session_id = state["sessionID"]
             check(input_id is not None, f"{label}: input was not admitted")
-            step_started = events.wait(
-                lambda items: next(
-                    (e for e in items
-                     if e["type"] == "session.next.step.started"
-                     and e["properties"]["sessionID"] == session_id
-                     and e["properties"]["model"]["providerID"] == provider),
-                    None),
-                timeout=30)
+            step_started = None
+            partial_seen = False
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline and (step_started is None or not partial_seen):
+                step_started = events.wait(
+                    lambda items: next(
+                        (e for e in items
+                         if e["type"] == "session.next.step.started"
+                         and e["properties"]["sessionID"] == session_id
+                         and e["properties"]["model"]["providerID"] == provider),
+                        None),
+                    timeout=.1)
+                partial_seen = read_pty(master, transcript, time.monotonic() + .1, marker_partial)
             check(step_started is not None, f"{label}: step.started with {provider} model did not arrive")
-            check(read_pty(master, transcript, time.monotonic() + 20, marker_partial),
+            check(partial_seen,
                   f"{label}: partial marker {marker_partial} did not render in the PTY")
             scenario["gate"].set()
             check(read_pty(master, transcript, time.monotonic() + 20, marker_final),
