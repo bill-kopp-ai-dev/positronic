@@ -882,7 +882,7 @@ index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3
        event: emitter,
        fetch: props.fetch ?? fetch,
 diff --git c/packages/tui/src/context/sync.tsx i/packages/tui/src/context/sync.tsx
-index 71e050d11e68cc87df3dda585a2f0503ef02b189..04f61bf15fb3a018f21d65da072e94a3a2b69d83 100644
+index 71e050d11e68cc87df3dda585a2f0503ef02b189..0ef0b2918099fbfd1d3c92c9e34bc9deb1fa49b9 100644
 --- c/packages/tui/src/context/sync.tsx
 +++ i/packages/tui/src/context/sync.tsx
 @@ -55,6 +55,53 @@ function compareMessage(a: Message, b: Message) {
@@ -939,7 +939,15 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..04f61bf15fb3a018f21d65da072e94a3
  const messageKey = (message: Message) => message.time.created + message.id
  
  export const {
-@@ -313,6 +360,19 @@ export const {
+@@ -149,6 +196,7 @@ export const {
+ 
+     const fullSyncedSessions = new Set<string>()
+     const syncingSessions = new Map<string, Promise<void>>()
++    const previousV2Cursor = new Map<string, string>()
+     const hydratingSessions = new Map<string, { messages: Set<string>; parts: Set<string> }>()
+     const touchMessage = (sessionID: string, messageID: string) => {
+       hydratingSessions.get(sessionID)?.messages.add(messageID)
+@@ -313,6 +361,19 @@ export const {
            break
          }
  
@@ -959,7 +967,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..04f61bf15fb3a018f21d65da072e94a3
          case "session.status": {
            setStore("session_status", event.properties.sessionID, event.properties.status)
            break
-@@ -598,20 +658,33 @@ export const {
+@@ -598,20 +659,35 @@ export const {
            const tracker = { messages: new Set<string>(), parts: new Set<string>() }
            hydratingSessions.set(sessionID, tracker)
            const task = (async () => {
@@ -983,6 +991,8 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..04f61bf15fb3a018f21d65da072e94a3
 +                byID.set(adapted.info.id, legacy ? { info: adapted.info, parts: legacy.parts } : adapted)
 +              }
 +            }
++            if (v2Messages.data.cursor?.next) previousV2Cursor.set(sessionID, v2Messages.data.cursor.next)
++            else previousV2Cursor.delete(sessionID)
 +            const combinedMessages = [...byID.values()]
              setStore(
                produce((draft) => {
@@ -997,7 +1007,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..04f61bf15fb3a018f21d65da072e94a3
                    if (!tracker.messages.has(message.info.id)) return [message.info]
                    const current = currentMessages.find((item) => item.id === message.info.id)
                    return current ? [current] : []
-@@ -625,7 +698,7 @@ export const {
+@@ -625,7 +701,7 @@ export const {
                  const removed = infos.slice(0, -100)
                  const visible = infos.slice(-100)
                  const visibleIDs = new Set(visible.map((message) => message.id))
@@ -1006,7 +1016,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..04f61bf15fb3a018f21d65da072e94a3
                    if (!visibleIDs.has(message.info.id)) {
                      delete draft.part[message.info.id]
                      continue
-@@ -654,7 +727,7 @@ export const {
+@@ -654,7 +730,7 @@ export const {
                  }
                  for (const message of removed) delete draft.part[message.id]
                  draft.message[sessionID] = visible
@@ -1015,6 +1025,35 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..04f61bf15fb3a018f21d65da072e94a3
                }),
              )
              fullSyncedSessions.add(sessionID)
+@@ -665,6 +741,28 @@ export const {
+           syncingSessions.set(sessionID, task)
+           return task
+         },
++        async previous(sessionID: string) {
++          const cursor = previousV2Cursor.get(sessionID)
++          if (!cursor) return false
++          const response = await sdk.client.v2.session.messages({ sessionID, limit: 100, cursor }, { throwOnError: true })
++          if (!Array.isArray(response.data?.data)) throw new Error("Invalid V2 session messages response")
++          const messages = response.data.data.flatMap((message) => {
++            const adapted = adaptV2Message(sessionID, message)
++            return adapted ? [adapted] : []
++          }).toSorted((a, b) => compareMessage(a.info, b.info))
++          setStore(
++            produce((draft) => {
++              const visible = messages.map((message) => message.info)
++              const visibleIDs = new Set(visible.map((message) => message.id))
++              for (const message of draft.message[sessionID] ?? []) if (!visibleIDs.has(message.id)) delete draft.part[message.id]
++              for (const message of messages) draft.part[message.info.id] = message.parts
++              draft.message[sessionID] = visible
++            }),
++          )
++          if (response.data.cursor?.next) previousV2Cursor.set(sessionID, response.data.cursor.next)
++          else previousV2Cursor.delete(sessionID)
++          return true
++        },
+       },
+       bootstrap,
+     }
 diff --git c/packages/tui/src/context/theme.tsx i/packages/tui/src/context/theme.tsx
 index 909dd69ac2493cb0554520e25c3a0ecbebad6252..97377a01119ed054d753018abcd7d953adcb3383 100644
 --- c/packages/tui/src/context/theme.tsx
@@ -1607,10 +1646,20 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..d9683c7ff5242ff347f5eba00844fb75
        {props.children}
      </HomeSessionDestinationContext.Provider>
 diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
-index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..b91df7da25a4f0b58417bcd5458a0d6924d9ec56 100644
+index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..9fa17387cb9457c8a5955a2bf64cf8cfd7e46c5a 100644
 --- c/packages/tui/src/routes/session/index.tsx
 +++ i/packages/tui/src/routes/session/index.tsx
-@@ -982,7 +982,7 @@ export function Session() {
+@@ -813,7 +813,8 @@ export function Session() {
+       value: "session.first",
+       category: "Session",
+       hidden: true,
+-      run: () => {
++      run: async () => {
++        await sync.session.previous(route.sessionID)
+         scroll.scrollTo(0)
+         dialog.clear()
+       },
+@@ -982,7 +983,7 @@ export function Session() {
  
            if (options.openWithoutSaving) {
              // Just open in editor without saving
@@ -1619,7 +1668,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..b91df7da25a4f0b58417bcd5458a0d69
                renderer,
                value: transcript,
                cwd:
-@@ -990,6 +990,7 @@ export function Session() {
+@@ -990,6 +991,7 @@ export function Session() {
                  project.instance.directory() ||
                  paths.cwd,
              })
@@ -1627,7 +1676,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..b91df7da25a4f0b58417bcd5458a0d69
            } else {
              const exportDir = paths.cwd
              const filename = options.filename.trim()
-@@ -1006,8 +1007,9 @@ export function Session() {
+@@ -1006,8 +1008,9 @@ export function Session() {
                  project.instance.directory() ||
                  paths.cwd,
              })
@@ -1639,7 +1688,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..b91df7da25a4f0b58417bcd5458a0d69
              }
  
              toast.show({ message: `Session exported to ${filename}`, variant: "success" })
-@@ -2220,7 +2222,7 @@ function Task(props: ToolProps) {
+@@ -2220,7 +2223,7 @@ function Task(props: ToolProps) {
  
    onMount(() => {
      const sessionID = stringValue(props.metadata.sessionId)
@@ -1709,10 +1758,10 @@ index 94ccad22d0931f7bc1527157a3c450ae2a4575a7..795ab97ec3c6c86cf07f06341b4c517e
 +  return normalized.length > titleMaxLength ? `${normalized.slice(0, titleMaxLength - 3)}...` : normalized
 +}
 diff --git c/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx i/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
-index 6aea128692614d6c352983e6af78d22787be4890..0e2569e6efc9e60140ee0140ee6e32f627d97190 100644
+index 6aea128692614d6c352983e6af78d22787be4890..dbf0d59309ffd85dc47460e292d7a048bb8ba99c 100644
 --- c/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
 +++ i/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
-@@ -13,7 +13,54 @@ import { directory, json, mount } from "./sync-fixture"
+@@ -13,7 +13,79 @@ import { directory, json, mount } from "./sync-fixture"
  const sessionID = "ses_undef"
  
  describe("tui sync (#26560)", () => {
@@ -1737,6 +1786,31 @@ index 6aea128692614d6c352983e6af78d22787be4890..0e2569e6efc9e60140ee0140ee6e32f6
 +      expect(sync.data.message[sessionID]?.map((message) => message.sessionID)).toEqual([sessionID, sessionID])
 +      expect(sync.data.part.msg_user?.[0]).toMatchObject({ type: "text", text: "hello" })
 +      expect(sync.data.part.msg_assistant?.[0]).toMatchObject({ type: "text", text: "world" })
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++  test("loads an older V2 page into the bounded session window", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const session = { id: sessionID, title: "pages", time: { created: 0, updated: 0 }, version: "1.14.42", directory, project_id: "proj_test" }
++    const { app, sync } = await mount((url) => {
++      if (url.pathname === `/session/${sessionID}`) return json(session)
++      if (url.pathname === `/session/${sessionID}/message`) return json([])
++      if (url.pathname === `/api/session/${sessionID}/message`) {
++        if (url.searchParams.get("cursor") === "older") return json({ data: [{ id: "msg_old", type: "user", time: { created: 1 }, text: "old" }], cursor: {} })
++        return json({ data: [{ id: "msg_new", type: "user", time: { created: 2 }, text: "new" }], cursor: { next: "older" } })
++      }
++      if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`) return json([])
++      if (url.pathname === "/session") return json([session])
++      return undefined
++    }, tmp.path)
++    try {
++      await sync.session.sync(sessionID)
++      await expect(sync.session.previous(sessionID)).resolves.toBe(true)
++      expect(sync.data.message[sessionID]?.map((message) => message.id)).toEqual(["msg_old"])
++      expect(sync.data.part.msg_old?.[0]).toMatchObject({ text: "old" })
++      await expect(sync.session.previous(sessionID)).resolves.toBe(false)
 +    } finally {
 +      app.renderer.destroy()
 +    }
@@ -1768,7 +1842,7 @@ index 6aea128692614d6c352983e6af78d22787be4890..0e2569e6efc9e60140ee0140ee6e32f6
      await using tmp = await tmpdir()
      await Bun.write(`${tmp.path}/kv.json`, "{}")
  
-@@ -25,9 +72,10 @@ describe("tui sync (#26560)", () => {
+@@ -25,9 +97,10 @@ describe("tui sync (#26560)", () => {
        directory,
        project_id: "proj_test",
      }
@@ -1780,7 +1854,7 @@ index 6aea128692614d6c352983e6af78d22787be4890..0e2569e6efc9e60140ee0140ee6e32f6
        if (url.pathname === `/session/${sessionID}/todo`) return json([])
        if (url.pathname === `/session/${sessionID}/diff`) return json([])
        if (url.pathname === "/session") return json([sessionPayload])
-@@ -35,7 +83,9 @@ describe("tui sync (#26560)", () => {
+@@ -35,7 +108,9 @@ describe("tui sync (#26560)", () => {
      }, tmp.path)
  
      try {
