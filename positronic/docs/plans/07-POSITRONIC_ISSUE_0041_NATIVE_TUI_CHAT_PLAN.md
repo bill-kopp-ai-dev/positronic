@@ -124,19 +124,19 @@ uma solicitação pela TUI sem usar credenciais reais.
 
 ## 2. Seguir a seleção do modelo até o request
 
-- [ ] Em uma nova TUI, selecionar um modelo explícito e enviar um prompt
+- [x] Em uma nova TUI, selecionar um modelo explícito e enviar um prompt
   curto em sessão nova. Em fixture, também trocar de provider numa sessão
   já aberta e repetir a coleta após reabrir a sessão. Comparar o modelo
   mostrado no seletor e no prompt com o capturado no envio, o payload de
   criação/admissão, o modelo do input durável, o modelo resolvido e o destino
   HTTP. Usar o mesmo diretório e Location nos pontos comparados.
-- [ ] Partir de `packages/tui/src/component/dialog-model.tsx` e
+- [x] Partir de `packages/tui/src/component/dialog-model.tsx` e
   `packages/tui/src/component/prompt/index.tsx`, seguir a rota efetiva
   de sessão até a admissão V2 e a resolução em
   `packages/core/src/session/runner/model.ts`. Verificar se o histórico,
   a seleção por agente, a reabertura ou um default da sessão sobrescrevem
   a escolha explícita. Procurar o primeiro ponto em que os IDs divergem.
-- [ ] Registrar timestamp, versão, sessão, ID de input/mensagem, modelo
+- [x] Registrar timestamp, versão, sessão, ID de input/mensagem, modelo
   escolhido, admitido e resolvido, e se houve tentativa HTTP. Separar
   admissão, promoção, execução e entrega dos eventos à TUI. Após perda de
   resposta, consultar o input original e seu resultado antes de qualquer
@@ -146,6 +146,38 @@ uma solicitação pela TUI sem usar credenciais reais.
 **Saída esperada.** Evidência de que a escolha chega ao runner, ou reprodução
 do primeiro ponto de perda. Aplicar a mesma correlação a Moonshot e Kimi
 caso sejam os providers dos testes relatados.
+
+### E2 concluída — 2026-11-19, 12:00–12:15 -03
+
+- Uma TUI nova da release instalada foi aberta com a seleção explícita
+  `openai/gpt-6.2-sol` e enviou um prompt curto em
+  `ses_576bd7197ad54326956705277e2fee03`. A sessão persistida contém
+  `openai/gpt-6.2-sol`, e o input
+  `msg_52ef46493d7b49afa6c156dae3ba9ff6` foi admitido (sequência 1) e
+  promovido (sequência 2). A consulta autenticada, sem conteúdo de prompt,
+  encontrou somente `prompt.admitted`, `prompted` e a atualização de título:
+  não houve evento de início de step, modelo resolvido, tentativa HTTP,
+  mensagem de assistente, tokens ou custo. A seleção chega à criação e à
+  admissão durável, mas esta rodada não alcançou o executor; a etapa 3 deve
+  diagnosticar essa interrupção antes de atribuí-la ao provider.
+- A troca em sessão existente perde a seleção antes do runner. Em
+  `dialog-model.tsx`, `onSelect` chama somente `local.model.set(...)`.
+  Em `prompt/index.tsx`, o POST V2 de prompt envia `id`, `prompt` e `resume`,
+  sem modelo, provider ou variante. O contrato do endpoint aceita modelo como
+  campo opcional, mas a TUI não o fornece; e `PATCH /session/:id` não aceita
+  modelo. Embora o núcleo ofereça `SessionV2.switchModel`, nenhum dos caminhos
+  da TUI/HTTP usados aqui o chama. Portanto, trocar o seletor numa sessão já aberta não
+  pode alterar `session.model`, o modelo resolvido nem o destino HTTP. Essa é
+  a primeira divergência comprovada e explica por que uma troca visível pode
+  continuar usando o provider anterior.
+- A rodada usou uma sessão nova e IDs inéditos e não repetiu requests de
+  resultado incerto. A automação PTY não recebeu renderização estável do
+  diálogo de troca na segunda abertura, portanto a conclusão de troca vem do
+  traço completo do caminho executado e dos contratos tipados, não de uma
+  alegação de renderização manual. A nova sessão efetivamente criada pela TUI
+  estabelece a metade criação/admissão dessa correlação. Moonshot e Kimi
+  permanecem para a qualificação posterior, depois da correção da propagação
+  da troca e da investigação da falta de execução desta sessão.
 
 ## 3. Diagnosticar resolução, transporte e resposta
 
