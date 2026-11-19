@@ -146,6 +146,44 @@ test("keeps a live session model switch when session hydration finishes later", 
   }
 })
 
+test("hydrates a durable session model switch when the session projection is stale", async () => {
+  const events = createEventSource()
+  const calls = createFetch((url) => {
+    if (url.pathname === "/api/session/ses_test")
+      return json({ data: { id: "ses_test", model: { providerID: "alpha", id: "alpha-model" } } })
+    if (url.pathname === "/api/session/ses_test/history")
+      return json({
+        data: [{
+          type: "session.next.model.switched",
+          data: { sessionID: "ses_test", messageID: "msg_switch", timestamp: 1, model: { providerID: "beta", id: "beta-model" } },
+        }],
+        hasMore: false,
+      })
+    return undefined
+  }, events)
+  let data!: ReturnType<typeof useData>
+
+  function Probe() {
+    data = useData()
+    return <box />
+  }
+
+  const app = await testRender(() => (
+    <TestTuiContexts>
+      <SDKProvider url="http://test" directory={directory} events={events.source} fetch={calls.fetch}>
+        <ProjectProvider><DataProvider><Probe /></DataProvider></ProjectProvider>
+      </SDKProvider>
+    </TestTuiContexts>
+  ))
+
+  try {
+    await data.session.refresh("ses_test")
+    expect(data.session.get("ses_test")?.model).toEqual({ providerID: "beta", id: "beta-model" })
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
 test("refreshes integrations after integration updates", async () => {
   const events = createEventSource()
   const requests = { integration: 0, model: 0, provider: 0 }

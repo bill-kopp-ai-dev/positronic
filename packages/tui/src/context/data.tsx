@@ -447,11 +447,13 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           setLoadingSessions(sessionID, true)
           try {
             const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
-            if (sessionRequests.get(sessionID) === request) {
-              setStore("session", "info", sessionID, result.data.data)
-              const model = sessionModels.get(sessionID)
-              if (model) setStore("session", "info", sessionID, "model", model)
-            }
+            const history = await sdk.client.v2.session.history({ sessionID, limit: 100 }).catch(() => undefined)
+            const switched = history?.data?.data.findLast((event) => event.type === "session.next.model.switched")
+            const model = switched?.data.model ?? sessionModels.get(sessionID)
+            if (switched) sessionModels.set(sessionID, switched.data.model)
+            if (sessionRequests.get(sessionID) !== request) return
+            setStore("session", "info", sessionID, result.data.data)
+            if (model) setStore("session", "info", sessionID, "model", model)
           } finally {
             if (sessionRequests.get(sessionID) === request) setLoadingSessions(sessionID, false)
           }
