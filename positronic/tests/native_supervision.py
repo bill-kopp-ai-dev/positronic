@@ -30,12 +30,14 @@ placement_tui = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(placement_tui)
 
 
-def qualify(account, unit, deployment, launcher):
+def qualify(account, unit, deployment, launcher, isolated_path=None):
     settings = json.loads(deployment.read_text())
     home = Path(settings["home"])
     lock = home / "runtime/serve.lock"
     name = "positronic-native-fixture-" + uuid.uuid4().hex + ".service"
-    properties = ["Environment=HOME=" + str(account) + " PATH=/usr/bin OPENCODE_DISABLE_MODELS_FETCH=true",
+    path = isolated_path or "/usr/bin"
+    docker_env = f" DOCKER_HOST=unix://{account}/absent-docker.sock" if isolated_path else ""
+    properties = [f"Environment=HOME={account} PATH={path} OPENCODE_DISABLE_MODELS_FETCH=true{docker_env}",
                   "UnsetEnvironment=DISPLAY WAYLAND_DISPLAY XAUTHORITY SSH_AUTH_SOCK"]
     for line in unit.read_text().splitlines():
         if line.startswith(("ExecStartPost=", "Restart=", "RestartSec=", "RestartPreventExitStatus=",
@@ -173,6 +175,10 @@ def qualify(account, unit, deployment, launcher):
 
         projects = Path(settings["projects"]) / "Projects"
         env = dict(os.environ, HOME=str(account), TERM="xterm-256color", OPENCODE_DISABLE_MODELS_FETCH="true")
+        if isolated_path:
+            env.update(PATH=isolated_path, DOCKER_HOST="unix://" + str(account / "absent-docker.sock"))
+            observed = run(launcher, "mcp-readiness", env=env, check=True)
+            assert json.loads(observed.stdout) == {"status": "not-configured"}
         for key in ("native-alpha", "native-beta"):
             run(launcher, "projects", "create", key, "--skip-bootstrap", "--git-commit", "--git-author-name", "Fixture", "--git-author-email", "fixture@example.invalid", env=env, check=True)
             assert (projects / key).is_dir()

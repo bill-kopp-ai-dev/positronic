@@ -80,7 +80,7 @@ def loaded_library(pid, name, symbol):
     return name in mappings or any(symbol in path.read_bytes() for path in paths)
 
 
-def test(release, fixture, supervision=False):
+def test(release, fixture, supervision=False, without_docker=False):
     os.umask(0o077)
     account = fixture / "account"
     account.mkdir()
@@ -94,6 +94,11 @@ def test(release, fixture, supervision=False):
     database = home / "runtime/data/opencode/opencode-positronic-oci.db"
     env = dict(PATH=str(tools) + ":" + os.environ["PATH"], HOME=str(account), TEST_DB=str(database),
                OPENCODE_DISABLE_MODELS_FETCH="true", PYTHONDONTWRITEBYTECODE="1", TERM="xterm-256color")
+    if without_docker:
+        for name in ("python3", "git", "rg", "openssl", "sh", "bash"):
+            (tools / name).symlink_to(shutil.which(name))
+        env.update(PATH=str(tools), DOCKER_HOST="unix://" + str(fixture / "absent-docker.sock"))
+        assert shutil.which("docker", path=env["PATH"]) is None
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -176,7 +181,7 @@ def test(release, fixture, supervision=False):
 
     if supervision:
         from native_supervision import qualify
-        qualify(account, unit, deployment, launcher)
+        qualify(account, unit, deployment, launcher, env["PATH"] if without_docker else None)
         return
 
     skill = skills / "mcp-docker-workflow/SKILL.md"
@@ -222,6 +227,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", type=Path, required=True)
     parser.add_argument("--supervision", action="store_true", help="exercise the fixture under real user systemd")
+    parser.add_argument("--without-docker", action="store_true", help="use a PATH without Docker and an absent Engine endpoint")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="positronic-native-install-test-") as temporary:
-        test(args.release.resolve(strict=True), Path(temporary), args.supervision)
+        test(args.release.resolve(strict=True), Path(temporary), args.supervision, args.without_docker)

@@ -365,7 +365,7 @@ na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
 
 ### 4. Integrar MCP Docker e ponte host
 
-- [ ] Para instalações com MCPs Docker, fixar o endpoint Unix e a identidade
+- [x] Para instalações com MCPs Docker, fixar o endpoint Unix e a identidade
   esperada do Engine na configuração do deployment. Configurar
   `DOCKER_HOST=unix:///…` e `POSITRONIC_MCP_DOCKER_BACKEND=direct` no agente
   quando ele usar Docker direto e a ponte tipada. Verificar CLI, acesso do
@@ -375,7 +375,7 @@ na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
   global. Preservar as permissões do socket e manter os MCPs sem acesso a
   ele. [ADR 0046](../decisions/0046-mcp-execution-ownership.md) ·
   [ADR 0055](../decisions/0055-trusted-host-docker-access.md)
-- [ ] Qualificar um HOME limpo sem MCPs Docker nem registros de execução
+- [x] Qualificar um HOME limpo sem MCPs Docker nem registros de execução
   pendentes em host sem CLI/Engine, com build, instalação, health, TUI e
   sessão funcionando pelo caminho nativo. Tornar condicionais os requisitos
   Docker do instalador, wrapper e unit, inclusive o recovery na saída.
@@ -384,7 +384,7 @@ na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
   Confirmar que um registro existente impede tratar o HOME como livre de
   dependências só porque nenhum servidor está ativado. A prontidão HTTP e
   a prontidão MCP devem ser observáveis individualmente.
-- [ ] Preservar imagens e autorizações, inventário, perfis, secrets por
+- [x] Preservar imagens e autorizações, inventário, perfis, secrets por
   referência, volumes, grants e escopos Global/Local. Levar a reconciliação
   de boot ao serviço ou a um auxiliar nativo supervisionado, reaproveitando
   o fluxo de lifecycle existente. Verificar readiness antes do primeiro
@@ -398,7 +398,7 @@ na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
   [Consolidação de reconexão](./deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md#consolidação-desta-revisão--2026-11-16) ·
   [Recovery de execuções](../../../packages/positronic-mcp-docker/src/execution.ts) ·
   [F6.0 — Catálogo MCP](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md)
-- [ ] Qualificar primeiro o executor host existente com o processo nativo,
+- [x] Qualificar primeiro o executor host existente com o processo nativo,
   usando socket/token privados e seleção explícita do backend Docker.
   Qualificar `runtime_capabilities`, tools e CLI de VCS,
   `runtime_policy_*` e manutenção de imagens com grants, revisões,
@@ -420,13 +420,81 @@ na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
 
 ### 4.1 Lacunas de diagnóstico e publicação VCS
 
-- [ ] Cruzar as lacunas P3/P4 com o resultado OCI de P5 e o código. Cobrir
+- [x] Cruzar as lacunas P3/P4 com o resultado OCI de P5 e o código. Cobrir
   preflight, diagnóstico sanitizado, tools/CLI e skills com o executor
   selecionado para a instalação. Verificar a degradação sem preflight quando
   um executor legado fizer parte do deployment ou do retorno. Exercitar
   recuperação de pedido incerto com fixture ou remoto local. Preservar
   grants, recibos e credenciais. Publicação externa segue autorização própria.
   [Registro VCS e lacunas transferidas](./closed/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md#execução-vigente-para-o-alvo-nativo)
+
+#### Resultado da etapa 4 em 2026-11-18
+
+A candidata de fixture é `0.1.0-native.36b33a5874b4.d96fb328754e`, Bun
+1.4.2. SHA-256 do binário
+`096b626f633d572489d9dc867a510aae897f0c1a71ae7f4d8bb37a9b17a7cff9`
+e do build record
+`43f4262d026cdabf3962a3f182a41c756cba7c4f96af1edd7af89971c2157f54`.
+Artefatos em `/tmp/positronic-stage4-36b33a587`. O deployment observado
+continua OCI. O HOME de fixture e seus containers são independentes.
+
+- **Engine e perfis.** O servidor, o reconciliador supervisionado e o
+  executor resolveram `unix:///var/run/docker.sock`, Engine
+  `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`. O builder `default` executava
+  com driver `docker`. Contexto/TLS conflitantes e ID divergente deram
+  saída 78. O socket ausente deu 75. Nenhum MCP montou o socket.
+  `native-install-test.py --supervision --without-docker` provou instalação,
+  health, TUI e sessão com Docker fora de `PATH` e endpoint ausente.
+  O guest da etapa 3 fornece a prova complementar de boot sem Engine
+  instalado. `native-attach-test.py` provou a recusa de execução pendente
+  sem registro de servidor ativo.
+- **MCP observado.** Três conexões Docker em dois contextos responderam ao
+  handshake antes do attach. O MCP Local só foi oferecido no projeto e
+  `weather_get_status` retornou no Global e no Local em sessões do release
+  instalado com provider sintético. Um mount ausente manteve a prontidão em
+  `degraded`, com HTTP saudável. O boot limitou as tentativas por servidor e
+  Location. Restaurar o mount e usar o comando tipado deixou ambos os
+  contextos prontos. Uma leitura de prontidão preservou os CIDs.
+  O cgroup do serviço usou 412 MiB durante a falha e 450 MiB após o
+  reconnect, com picos acumulados de 731 e 850 MiB antes das chamadas ao
+  provider. Os três MCPs prontos ficaram entre 51 e 55 MiB cada. As
+  medições são pontuais. A prova de ownership e cleanup reutiliza a etapa 3
+  e os testes de recuperação direta. Registros OCI exigem o reconciliador
+  OCI antes do corte real.
+- **Ponte e VCS.** A fixture usou o próprio binário de executor do deployment
+  atual, em novo processo, com socket, token e policies exclusivos.
+  `mcp vcs capabilities` anunciou `status`, `publish`, `dry-run` e
+  `preflight`. O servidor instalado executou `runtime_capabilities`.
+  Em checkout, os testes de integração do runtime exercitaram executor real,
+  CAS em Git local, recibos, recovery após resposta perdida e jobs de imagem
+  existentes. VCS verificou target imutável, dois bloqueios no preflight,
+  revalidação, grants, diagnóstico sanitizado e consulta do pedido original.
+  O executor de implantação e retorno já suporta preflight; a arquitetura
+  mantém dry-run com diagnóstico quando o preflight estiver indisponível.
+  A evidência de timeout e truncamento cobre a classificação no adaptador.
+  O seed verificou as skills atuais de VCS e policy e o upgrade preserva
+  a cópia customizada. A prova de P5 do OCI segue válida para seu ambiente.
+  Nenhuma publicação externa foi usada.
+- **Autoridade e controller.** O launcher entrega a autoridade de policy ao
+  servidor por descritor, consumido antes da inicialização de ferramentas.
+  Com UID compartilhado, o shell pode ler a chave de origem se souber seu
+  caminho. A chave é opcional e permanece fora do HOME Positronic e da
+  árvore de projetos. A sessão instalada recebeu `permission-denied`
+  com uma cápsula inválida. Com projeto registrado, `runtime_policy_get`
+  confirmou assinatura aceita pelo executor e `loadedRevision` igual a
+  `persistedRevision` no estado `applied`. As suítes de policy cobriram CAS,
+  refresh e recuperação pelo pedido original nos runners. As definições de deployment permanecem no
+  catálogo, mas sem autoridade de deployment OCI no perfil nativo suas
+  chamadas retornam `deployment-unavailable`. Pedidos anteriores continuam
+  pelo ledger e pela [recuperação P6](../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md).
+  O caminho de build gerenciado continua separado de scan/SBOM,
+  autorização e promoção. O ensaio instalado não refez build e scan de
+  imagens operacionais.
+- **Checks.** 92 testes passaram nas suítes focadas de executor, backend,
+  ownership, maintenance, VCS, diagnóstico, runtime tools legado/V2, CLI,
+  policy e seed. O launcher passou 10 testes Python. A prova instalada
+  sem Docker no PATH terminou com pico da TUI de 392736 kB. A verificação
+  da candidata de corte com configuração representativa segue na etapa 5.
 
 ### 5. Qualificar a candidata e preparar retorno
 

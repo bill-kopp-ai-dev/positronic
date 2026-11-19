@@ -281,6 +281,8 @@ def install(args, account, root):
                 args.executor_token_file, args.policy_authority_key)):
             raise ValueError("Docker and bridge options require the Docker profile")
     else:
+        if not (source / "positronic_native_docker.py").is_file():
+            raise ValueError("Release does not support the pinned native Docker profile; restore the previous deployment from its backup")
         docker = previous.get("docker") or shutil.which("docker")
         if not docker:
             raise ValueError("Docker CLI required for Docker profile")

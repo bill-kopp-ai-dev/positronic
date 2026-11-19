@@ -82,3 +82,35 @@ autorizado para sua execução.
 - Executar um piloto comparativo antes de decidir a direção. A avaliação
   recomendou esse passo. A decisão de Bill estabelece o alvo nativo agora,
   mantendo testes como verificação técnica da implementação.
+
+## Integração Docker no Linux
+
+No perfil `docker`, o instalador aceita `--docker-host unix:///…` e
+`--docker-engine <ID>`. Também pode resolver `--docker-context` durante a
+instalação. O deployment grava o endpoint e o ID, e o servidor nativo usa
+`DOCKER_HOST` e `POSITRONIC_MCP_DOCKER_BACKEND=direct`. O wrapper rejeita
+endpoint, contexto, TLS e backend conflitantes. O perfil `standalone`
+dispensa a CLI e o Engine e recusa HOME com estado de MCP Docker.
+
+O reconciliador supervisionado reaproveita as operações do lifecycle via
+HTTPS de loopback depois do health HTTP. Ele faz até três tentativas por
+servidor e Location dentro de 40 segundos. `positronic mcp-readiness`
+observa o estado das Locations configuradas. O health HTTP continua
+disponível em caso de falha persistente de um MCP.
+
+Para a ponte tipada, configurar `--executor-socket` e
+`--executor-token-file` com os caminhos privados do executor existente.
+No serviço do executor, passar o comando absoluto existente à ação
+`executor` do wrapper nativo, com o mesmo `native.json` e os arquivos
+de policy do executor. O wrapper valida o Engine e aplica os caminhos
+de socket e token configurados. Os jobs de imagem mantêm o builder
+`default` com driver `docker` e as validações da ponte existente.
+
+`--policy-authority-key` é opcional e aceita a chave Ed25519 privada
+do host fora do HOME Positronic e dos projetos. O executável do servidor
+recebe a chave por descritor. O launcher de TUI e a CLI não recebem esse
+descritor. Um shell do agente com o mesmo UID pode ler um arquivo privado
+desse UID por outros meios. A entrega por descritor limita a propagação
+durante o lançamento. Processos da mesma conta compartilham as permissões
+do UID.
+A autorização de Docker direto continua sob a [ADR 0055](./0055-trusted-host-docker-access.md).
