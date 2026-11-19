@@ -1,8 +1,8 @@
 # Plano 7 — Restaurar o chat da TUI nativa (Issue 0041)
 
 **Prioridade máxima.** Começar por este plano. O número 07 é o identificador no índice.
-**Estado em 2026-11-19.** E1–E6 estão concluídas; E7 está em
-execução. E1–E3 reproduziram a
+**Estado em 2026-11-20.** E1–E7 estão concluídas no checkout e na candidata de fixture;
+E8 continua pendente da qualificação na release instalada. E1–E3 reproduziram a
 rejeição antes do HTTP e localizaram a perda da atualização ao vivo na TUI
 padrão. A causa específica da falha histórica de transporte do MiniMax segue
 indeterminada. E4 e E5 registram a persistência e a instalação anterior. E6
@@ -10,10 +10,9 @@ alinhou a elegibilidade com o runner V2, verificou a restauração da seleção
 durável em build de desenvolvimento e cobriu o resultado durável de falha
 de preparação no checkout. Em E7, a entrega ao vivo V2 ao renderer padrão,
 a classificação de falha durável e a fixture de qualificação estão
-implementadas e commitadas nos itens 1–3. Os cenários Alpha/Beta e negativos
-passam individualmente, mas o requisito de restauração visível de Beta no
-prompt após reabrir a sessão segue falhando em builds limpos. Portanto, os
-itens 4–6 não estão qualificados. A candidata não foi instalada; evidência e
+implementadas e commitadas nos itens 1–3. A seleção visual de Beta foi
+corrigida pela hidratação do histórico durável. A candidata limpa final passou
+os cenários positivos e negativos. Ela não foi instalada; evidência e
 identidade estão na seção 7.
 Ver [issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md).
 
@@ -656,7 +655,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   destino HTTP e janela correspondente do PTY. Manter as observações
   históricas como referência e retornar erro quando faltar um critério
   para qualificar a candidata.
-- [ ] Abrir `positronic` sem argumentos e executar um turno com Alpha.
+- [x] Abrir `positronic` sem argumentos e executar um turno com Alpha.
   Após o término, trocar para Beta e reabrir a mesma sessão com `--session`
   no mesmo diretório e Location. Confirmar Beta ativo no seletor, no prompt
   e na projeção antes de enviar o segundo input, sem reaplicar a troca.
@@ -665,12 +664,11 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   correspondente. Usar marcadores distintos por turno, ausentes do prompt
   e da TUI inicial. Confirmar cada trecho parcial antes da liberação do
   final, o texto completo, o término durável e o retorno a ocioso.
-  Alpha e Beta completam individualmente admissão, step, endpoint, streaming,
-  texto final e idle. Ainda falha a pré-condição visual do segundo turno:
-  após reabrir, o footer mostra `No provider selected` antes do input apesar
-  do GET V2 e do banco confirmarem Beta. A fixture continua enviando o segundo
-  input para coletar os outros critérios, mas esse resultado não qualifica o
-  item combinado.
+  Alpha e Beta completam admissão, step, endpoint, streaming, texto final e
+  idle na candidata identificada abaixo. A TUI pode mostrar brevemente
+  `No provider selected` durante a hidratação; antes do segundo input, o
+  footer atualiza para `Beta Model`, a projeção V2 confirma Beta e o seletor
+  também mostra Beta, sem uma segunda chamada de troca.
 - [x] Exercitar pela TUI uma seleção durável que perdeu elegibilidade,
   uma falha de transporte sem resposta e um erro HTTP controlado sem
   retry automático, como 401. Confirmar orientação acionável e retorno
@@ -681,7 +679,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   requests e ausência de fallback. Confirmar que a seleção persiste e
   que o operador pode escolher outro modelo após a falha. Reusar os
   testes de E6 para a preparação anterior à promoção e o retry exato.
-- [ ] Depois dos checks focados, construir a candidata de um commit com
+- [x] Depois dos checks focados, construir a candidata de um commit com
   árvore limpa, usando o Bun fixado pelo script nativo. Executar os
   cenários positivos e negativos acima com `--release` apontando para
   essa candidata. Registrar o diretório da release, commit, versão,
@@ -787,6 +785,48 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   de asserts da fixture ainda precisa ser incluído em um build limpo do
   commit final para fechar o item 6. Nenhuma instalação ou alteração do
   runtime operacional foi feita.
+- **Correção e candidata final — 2026-11-20.** `DataProvider` conserva
+  eventos `model.switched` recebidos antes da hidratação V2 terminar; ao
+  reabrir uma sessão, `data.session.refresh` consulta também a página de
+  histórico durável e aplica a troca mais recente sobre uma projeção ainda
+  desatualizada. Checks focados em `packages/tui`: `bun typecheck` passou e
+  `bun test test/cli/tui/data.test.tsx` passou (10/10), incluindo regressões
+  para evento ao vivo durante GET e histórico Beta com projeção Alpha.
+- A candidata final foi construída de árvore limpa com Bun 1.4.2:
+  diretório `/tmp/positronic-issue0041-e7-20261120T-build-52dfe95ad/release`,
+  commit `52dfe95ad8bda35144c274d3545be334bcf575ad`, versão
+  `0.1.0-native.52dfe95ad8bd.613d85d311b8` e SHA-256 do binário
+  `b7460820146caffd6c775cf2287389c48bb0ae3cd01686612df3be25eddec4c8`.
+  `build.json` registra `dirty: false`; a candidata não foi instalada.
+- Fixture `qualified`, `failures: []`, sessão
+  `ses_8c7dd156db494825bfc740c55d3ecf11`, diretório de lançamento
+  `/tmp/positronic-native-tui-chat-jy5086dc/project` e Location
+  `/tmp/positronic-native-tui-chat-jy5086dc/home`. Resultado detalhado em
+  `/tmp/positronic-native-tui-chat-jy5086dc/result.json`; transcrição PTY em
+  `/tmp/positronic-native-tui-chat-jy5086dc/tui.ansi`.
+- Cenário positivo Alpha: input `msg_0d62e34885a64a7e8d73e07dffa0f392`,
+  admissão/promoção duráveis 1/2, step `alpha/alpha-model`, uma chamada a
+  `/alpha/v1/chat/completions`, parcial observado antes de liberar o final,
+  texto completo persistido, `step.ended` e idle.
+- Cenário positivo Beta após reabrir com `--session`: input
+  `msg_e629ab6b74e3478193d4dcd0d9b2d8da`, admissão/promoção 9/10, projeção
+  V2 Beta, footer e seletor `Beta Model` antes do input, step
+  `beta/beta-model`, uma chamada a `/beta/v1/chat/completions`, parcial antes
+  do final, texto completo, `step.ended` e idle. A fixture observou uma única
+  chamada de troca de modelo em todo o fluxo.
+- Cenário negativo de seleção inelegível: input
+  `msg_f7e0b2c385ba4a8e9d699e16cae1d5a2`, admissão/promoção 16/17,
+  `model-unavailable`, sem step ou chamada ao provider, seleção persistida e
+  orientação acionável no PTY; a escolha Beta foi restaurada pelo seletor.
+- Cenário negativo de transporte: input
+  `msg_2861b33dd4d5499a885b3e1d57ed5099`, admissão/promoção 26/27,
+  exatamente uma chamada Beta, `step.failed` classificado como transporte e
+  sem resposta HTTP. Cenário HTTP 401: input
+  `msg_d9f771e0aaa04a2aad2b1f48d175abd1`, admissão/promoção 30/31,
+  exatamente uma chamada Beta sem retry, erro de autenticação, status 401 e
+  ID de correlação preservado.
+- Nenhuma mutação do runtime operacional ocorreu. A release identificada
+  está pronta para ser fornecida como artefato de E8.
 
 ## 8. Qualificar o chat completo na release nativa instalada
 
