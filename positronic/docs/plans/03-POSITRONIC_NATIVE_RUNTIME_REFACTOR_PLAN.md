@@ -601,6 +601,181 @@ enabled/active; nativo ficou disabled/inactive; bootcheck OCI, seis MCPs e
 Diagnosticar e corrigir o crescimento instalado é pré-requisito de nova janela;
 imagem OCI, backup e artefatos antigos permanecem como recuperação.
 
+#### Reteste após limpeza do temporário — 2026-11-18
+
+Bill autorizou nova tentativa de migração, teste do launcher e remoção dos
+containers/imagens OCI obsoletos. Antes do corte, o banco selecionado passou
+`quick_check`, não havia `session_input` pendente, os processos VCS recentes
+estavam em estado terminal `succeeded` e não havia TUI local. A imagem OCI
+`sha256:50e78aa50b3591f826ff67d2d35a7270cf95f495f0a64efb96d396dd8ba6d09f`
+e o backup transacional do instalador foram preservados.
+
+A candidata instalada `0.1.0-native.d08d347e4f2a.f6e043024e1e` iniciou no
+mesmo HOME e banco, com unit habilitada e `Linger=yes`. A composição OCI foi
+parada, removendo os containers `positronic-agent-server-1` e
+`positronic-mcp-reconciler-1`; os seis containers MCP separados continuaram
+ativos e foram adquiridos pela candidata. `positronic --version` retornou a
+versão nativa e `positronic` abriu a TUI, que mostrou os seis MCPs prontos.
+
+O cgroup começou em aproximadamente 0,64 GB (0,60 GiB). Durante a abertura da TUI,
+subiu para 3,15 GB (2,94 GiB) em cerca de um minuto. Depois de fechar a TUI sem enviar
+prompt, continuou crescendo: `MemoryCurrent=5.110.382.592` bytes e
+`MemoryPeak=5.368.709.120` bytes, igual ao `MemoryMax=5G`. Não houve OOM nem
+restart, mas a pressão repetiu o limite da primeira tentativa; portanto o
+retorno preventivo foi executado conforme o critério da etapa 6. A unit nativa
+foi parada/desabilitada, launcher e CLI OCI foram restaurados do backup
+transacional, e a composição Docker foi reativada. O SQLite não foi revertido:
+os writes posteriores ao corte foram preservados.
+
+O operador não digitou prompt durante o attach, mas o log registrou uma
+execução da sessão interna de heartbeat e uma chamada ao provider nesse
+intervalo. A linha `session` identifica o título global de heartbeat, e não
+havia `session_input` pendente. A coincidência temporal impede atribuir o pico
+somente ao attach; a próxima investigação deve separar o heartbeat agendado
+do bootstrap/TUI. Nenhum conteúdo de conversa foi consultado ou repetido.
+
+O bootcheck final confirmou `0.1.0-dev.bd0fc500bba6` e os seis MCPs em
+`ready`; OCI está ativo/habilitado e o nativo inativo/desabilitado. O comando
+`positronic` voltou a reportar a versão OCI. A auditoria local encontrou a
+imagem do agente OCI ainda em uso como retorno, sem outra imagem de agente
+Positronic sem referência. As imagens `positronic-build/*` são imagens de
+MCP Notes e Khan Calendar usadas pelos containers ativos; não são builds do
+agente obsoletos. Nenhuma imagem foi removida. A remoção dos containers foi
+revertida junto com o corte, e a limpeza das imagens fica pendente até a
+qualificação nativa superar a pressão de memória observada.
+
+#### Auditoria do HOME após os ciclos de refatoração em 2026-11-18
+
+A autoridade continuava sendo o OCI `0.1.0-dev.bd0fc500bba6`, com servidor e
+executor habilitados/ativos e a unit nativa desabilitada/inativa. O HOME
+observado foi `/home/bill/.positronic`; o banco selecionado pelo servidor era
+`runtime/data/opencode/opencode-positronic-oci.db`. O projeto ativo existia,
+as 22 chaves de `journals` correspondiam às 22 de `journal-state`, os JSONs
+funcionais eram válidos e não havia link quebrado fora do temporário. O
+`quick_check` passou no banco OpenCode ativo, schedules, heartbeats, Memory,
+índice global do Journal e outbox; o banco ativo não tinha violações de chave
+estrangeira nem `session_input` pendente.
+
+O HOME ocupava aproximadamente 65 GiB lógicos. Destes, 47 GiB estavam em
+`runtime/tmp`, com 6.690 entradas imediatas acumuladas desde setembro. O
+inventário incluía 4.582 fixtures `nanobot-weixin-test-*`, 464 fixtures de MCP
+gerenciado e 44 GiB sob `tmp/opencode`, principalmente checkouts de auditoria,
+ambientes Python e caches/relatórios Trivy. Nenhum arquivo desse temporário
+estava aberto pelo servidor ou reconciliador, não havia TUI ativa nem processo
+de provider/tool, e o controller estava inativo. Servidor e executor foram
+parados, somente o conteúdo de `runtime/tmp` foi removido com a imagem OCI
+retida e os serviços foram reativados. Também foram removidos os arquivos
+legados vazios `runtime/schedules.sqlite` e `schedules.db`; o store vigente
+continua em `schedules/schedules.sqlite`.
+
+Após a correção, a árvore caiu para aproximadamente 18 GiB lógicos. O Btrfs
+usa compressão zstd e não havia arquivo apagado ainda aberto, portanto a
+variação física de `df` é menor que a redução lógica. O bootcheck suportado
+confirmou a versão OCI e os seis MCPs ativados em `ready`; os seis registros de
+ownership ficaram `acquired`, em um Engine e uma instância. Servidor e executor
+voltaram ativos, o servidor mediu 498 MiB e o reconciliador 11,91 MiB na amostra
+pós-start, sem warning no journal. Os bancos permaneceram íntegros e as duas
+mensagens acrescentadas no restart pertenciam ao heartbeat global interno.
+
+Não foram removidos caches reconstruíveis ainda úteis (7,2 GiB), o audit log
+append-only (3.433.210 linhas/709.987.307 bytes), backups, dados MCP ou bancos
+com conteúdo. O `opencode-local.db` inativo tem 6.703.673.344 bytes, 111
+sessões e `quick_check=ok`; ele permanece como estado histórico, separado do
+banco OCI selecionado. O `opencode.db` antigo e o backup `schedules.pre-f302-*`
+também foram preservados.
+
+Na amostra anterior à manutenção, o banco OCI ativo tinha 450.027 eventos. A
+tabela `event` ocupava
+2.508.263.424 bytes; 341.212 eventos `message.part.updated.1` somam
+2.095.418.328 caracteres de JSON, e um agregado sozinho soma 616.120.569
+caracteres. Não há corrupção demonstrada e não foi feita compactação destrutiva:
+o log durável e suas projeções exigem contrato próprio de retenção/migração. O
+volume é uma incompatibilidade prática a considerar no diagnóstico da 0037 e
+em qualquer caminho que materialize históricos extensos, mas esta auditoria
+não atribui a ele, isoladamente, os 5 GiB observados no corte. A remediação de
+memória e a prova instalada continuam sendo o bloqueio para nova transição.
+
+#### Correção do launcher após remoção do OCI — 2026-11-19
+
+Após a decisão de Bill de manter somente a release nativa no ambiente de
+teste, `positronic` ainda apontava para o launcher Docker da implantação
+`real-93f40474252a`. Como a imagem OCI havia sido removida, a inspeção de
+`sha256:50e78aa50b3591f826ff67d2d35a7270cf95f495f0a64efb96d396dd8ba6d09f`
+falhava antes do attach. A unit Docker do agente estava inativa/desabilitada;
+`positronic-docker-executor.service` permaneceu ativo para os MCPs.
+
+A unit nativa já estava habilitada, mas não iniciava porque
+`runtime/serve.lock/owner.json` identificava PID 7 no host
+`positronic-real-candidate`, incompatível com o host atual. PID 7 não existia
+no host e a unit nativa estava parada. O registro foi preservado por rename em
+`runtime/serve.lock.stale-positronic-real-candidate-20261119`; o instalador
+suportado reinstalou a mesma release
+`0.1.0-native.d08d347e4f2a.f6e043024e1e`, atualizou o launcher/CLI e iniciou a
+unit, mantendo HOME, projeto, configuração, banco, perfil Docker e opt-in
+Journal existentes.
+
+Verificação no host: `positronic --version` retornou a versão nativa, health
+autenticado retornou `healthy: true` para o PID 63271, a unit nativa ficou
+ativa/habilitada e `positronic-docker.service` inativa/desabilitada. Os
+containers MCP existentes foram preservados. A readiness nativa ficou
+`degraded`: agentmail, deep-research, weather e osm `ready`; notes e
+khan-calendar `not-started`. Bill abriu a TUI, mas os testes de chat falharam;
+a [Issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md)
+registra a investigação. Isso não demonstra estabilidade de memória sob uso.
+
+#### Diagnóstico preliminar do chat na TUI nativa — 2026-11-19
+
+Bill abriu a TUI pelo launcher nativo e relatou que o chat não respondia. A
+unit permaneceu ativa e health autenticado saudável para a release
+`0.1.0-native.d08d347e4f2a.f6e043024e1e`. A sessão recente `ping`
+(`ses_238eadb86fd946e28ae6c54742f0dbc1`) foi admitida e promovida duas vezes
+no inbox V2; ambas as mensagens terminaram sem tokens ou custo. O log registra
+`ModelUnavailableError` para `openai/gpt-6-luna` nas duas tentativas. Nenhum
+prompt foi reemitido durante este diagnóstico.
+
+O runtime lista credenciais OAuth OpenAI e API MiniMax, e a CLI inclui
+`openai/gpt-6-luna` no inventário de modelos; isso não prova que o modelo seja
+utilizável pelo endpoint/autorização atuais. `api.openai.com` resolve no host,
+mas `api.minimax.io` não resolveu na consulta. No mesmo intervalo, a sessão
+interna de heartbeat tentou MiniMax e falhou com `getaddrinfo ETIMEOUT`.
+Portanto, o erro do chat está no caminho de resolução/disponibilidade do
+modelo configurado; o fallback/heartbeat também é afetado por DNS do MiniMax.
+A causa específica da indisponibilidade OpenAI ainda requer validação
+direcionada de modelo/autorização, sem chamada de provider neste lote.
+
+Readiness MCP continuou degradada, com quatro servidores `ready` e
+`khan-calendar`/`notes` `not-started`; isso pode afetar tools, mas não explica
+o erro de resolução do modelo antes da geração. O cgroup marcou
+4.773.016.576 bytes de `memory.current` de 5 GiB (`memory.peak`
+4.865.347.584); `memory.events` não registrou `oom`/`oom_kill`, e PSI de 10 s
+estava em zero. A pressão de memória é um risco operacional paralelo, sem
+evidência de que tenha causado estas falhas de modelo. Nenhum serviço,
+configuração, sessão ou MCP foi alterado nesta rodada.
+
+#### Rodada ampliada e verificação de rede do chat — 2026-11-19
+
+A TUI permaneceu ativa e conectada ao servidor local `127.0.0.1:4096`. No
+banco, as três mensagens de assistente da sessão de teste mais recente foram
+registradas como `minimax/MiniMax-M3`; nenhuma mensagem recente foi marcada
+como Moonshot ou Kimi. A sessão OpenAI anterior foi registrada como
+`openai/gpt-6-luna` e falhou em resolução local do modelo. Esses dados não
+confirmam que a TUI enviou a troca para os outros providers relatados por
+Bill; a possibilidade de divergência entre seleção visível e provider
+persistido permanece aberta.
+
+GETs sem autenticação aos endpoints MiniMax, Moonshot e Kimi completaram DNS,
+TCP e TLS e retornaram HTTP 401 esperado sem credencial. Isso demonstra
+alcance de rede do host no momento da consulta, mas não valida as chaves nem o
+transporte usado pelo processo nativo. O timeout DNS anterior de
+`api.minimax.io` foi uma observação temporal, não evidência de indisponibilidade
+contínua. O mapeamento de erro em
+`packages/llm/src/route/executor.ts` transforma causas que não reconhece como
+`HttpClientError` em `HTTP transport failed`, sem expor a causa original no
+log; a causa do erro MiniMax segue indeterminada. A [Issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md)
+consolida a evidência, a auditoria do HOME e os critérios de resolução. A
+correção e a validação instalada do chat seguem como prioridade máxima no
+[Plano 7](./07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md).
+
 - [x] Identificar a release de retorno, configuração e janela de mudança.
   Suspender novas admissões e reconciliar drenos V1 e V2, entradas pendentes,
   jobs, leases, pedidos do controller e barreiras. Resolver ou preservar

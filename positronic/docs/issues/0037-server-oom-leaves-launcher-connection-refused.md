@@ -38,6 +38,13 @@ mensagens gravadas no corte e a integridade SQLite. Isso demonstra que a
 estabilidade da fixture não se transfere ao uso instalado; não identifica ainda
 o retentor ou a operação causal. [Evidência da etapa 6](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#6-executar-a-transição-autorizada-e-documentar-operação)
 
+Um novo reteste após a limpeza de `runtime/tmp` também atingiu o teto de 5 GiB
+durante o uso nativo e foi revertido preventivamente. O log registra execução
+do heartbeat global no intervalo, sem prompt digitado pelo operador; portanto
+o attach, sozinho, não está demonstrado como causa. A imagem OCI foi mantida
+como retorno e os detalhes, incluindo os limites da observação, estão no
+[registro do reteste no Plano 3](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#reteste-após-limpeza-do-temporário--2026-11-18).
+
 ## Critérios de resolução
 
 - [ ] Correlacionar histórico de sessões e atividade, eventos, limites e métricas com esta ocorrência; instrumentar RSS, heap e memória nativa ao longo do tempo e identificar a operação e o mecanismo de crescimento, preservando evidências e efeitos incertos.

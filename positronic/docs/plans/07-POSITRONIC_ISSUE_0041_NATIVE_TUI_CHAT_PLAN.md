@@ -21,19 +21,19 @@ anterior se for preciso recuperar a instalação.
 
 ## 1. Confirmar ambiente e preparar a reprodução
 
-- [ ] Correlacionar launcher, unit efetiva, binário do processo, versão
+- [x] Correlacionar launcher, unit efetiva, binário do processo, versão
   servida, release instalada, endpoint do attach, diretório do attach,
   HOME e banco efetivo. Usar a release registrada na issue como referência
   histórica e confirmar a identidade atual antes dos testes.
-- [ ] Confirmar health autenticado e registrar readiness MCP, uso de memória
+- [x] Confirmar health autenticado e registrar readiness MCP, uso de memória
   e contadores de OOM no início e no fim da rodada. Correlacionar mudanças
   com o horário das falhas.
-- [ ] Conferir precedência de configuração no contexto da sessão, diretórios
+- [x] Conferir precedência de configuração no contexto da sessão, diretórios
   de runtime e origem das credenciais por provider. Comparar com a auditoria
   do HOME por metadados e registros de backup. Inspecionar presença e tipo
   de credencial sem exibir seu valor. Só restaurar um arquivo se a diferença
   observada explicar a falha e a restauração estiver no escopo autorizado.
-- [ ] Reconciliar o estado dos testes anteriores por ID e usar sessões novas
+- [x] Reconciliar o estado dos testes anteriores por ID e usar sessões novas
   para a reprodução. Preparar fixture com HOME temporário, configuração
   mínima, credenciais fictícias e endpoint HTTP local controlado. Localizar
   primeiro os caminhos equivalentes na revisão instalada e no checkout.
@@ -70,6 +70,48 @@ uma solicitação pela TUI sem usar credenciais reais.
   com endpoint HTTP controlado exigida aqui. Falta reconciliar os inputs por
   ID, preparar e executar essa fixture e coletar health, MCP e OOM no fim da
   rodada completa. Nenhum item da etapa foi marcado concluído.
+
+### E1 concluída — 2026-11-19, 11:59–12:01 -03
+
+- A consulta somente de metadados reconciliou os cinco inputs da issue: os
+  dois IDs da sessão `ses_238eadb86fd946e28ae6c54742f0dbc1` foram admitidos e
+  promovidos como `openai/gpt-6-luna`; os três da sessão
+  `ses_5ca65425cc2a477cafbcbd38ad6e5881` foram admitidos e promovidos como
+  `minimax/MiniMax-M3`. As mensagens de assistente persistidas na segunda
+  sessão também carregam MiniMax. Não houve reenvio de prompt nem leitura de
+  conteúdo dos inputs.
+- A unit estabelece `OPENCODE_CONFIG` para
+  `positronic/opencode.example.jsonc`. Ele e a cópia em
+  `runtime/config/opencode/opencode.jsonc` têm o mesmo SHA-256
+  `a7ec1b1a…c1f700a`; nenhum fixa modelo, provider ou base URL. As credenciais
+  vêm de `runtime/data/opencode/auth.json`, privado (0600); foram verificados
+  apenas nomes de providers presentes, nunca valores. Os backups nativos
+  preservados de 20/10 e 04/11 apontam ao mesmo HOME, projetos e configuração;
+  diferem somente nas releases históricas e não mostram alteração que explique
+  as falhas. Nenhum arquivo foi restaurado.
+- A fixture pronta para a reprodução é
+  `packages/opencode/test/server/httpapi-sdk.test.ts`, auxiliada por
+  `test/lib/test-provider.ts` e `test/lib/llm-server.ts`. Ela cria HOME e
+  diretório temporários, injeta configuração mínima com chave fictícia,
+  registra `test/test-model` e inicia endpoint OpenAI-compatível em
+  loopback aleatório. O cenário `matches generated SDK prompt streaming
+  through fake LLM` cria sessão nova, envia o contrato HTTP usado pelo attach,
+  confirma uma chamada ao endpoint, o modelo recebido e texto streaming tanto
+  na resposta quanto no estado persistido. `httpapi-session.test.ts` prova em
+  separado admissão, promoção e retry exato do input V2. A fixture não abre o
+  renderer OpenTUI em um PTY; ela prova a fronteira TUI/attach–servidor que
+  será correlacionada na etapa 2.
+- Verificação executada a partir de `packages/opencode`:
+  `bun test test/server/httpapi-sdk.test.ts test/server/httpapi-session.test.ts`
+  (39 pass, 0 fail) e `bun run test:httpapi` (coverage, auth e effect,
+  concluídos). A primeira tentativa no sandbox falhou antes dos testes porque
+  a política impediu `listen`; a repetição autorizada fora do sandbox passou.
+- Encerramento da rodada instalada: health autenticado saudável, PID 63271,
+  sem restart; memória atual 3.355.619.328 bytes, pico inalterado
+  4.936.507.392 bytes, e todos os contadores OOM permaneceram zero. MCP segue
+  degradado somente por `notes` e `khan-calendar` não iniciados; agentmail,
+  deep-research, weather e osm estavam prontos. Essa fixture isolada não
+  exercitou o serviço instalado nem credenciais reais.
 
 ## 2. Seguir a seleção do modelo até o request
 
