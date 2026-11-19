@@ -501,6 +501,9 @@ def main():
 
         # Durable switch to Beta through the model dialog.
         print("switching provider through the model dialog", file=sys.stderr, flush=True)
+        session_id = state["sessionID"]
+        if session_id is None:
+            raise AssertionError("turn 1 produced no session ID; aborting before model switch")
         os.write(master, b"\x18m")
         read_pty(master, transcript, time.monotonic() + 2)
         os.write(master, b"Beta")
