@@ -856,7 +856,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   `kimi-code-plan-global/kimi-for-coding`, rejeitados em E3. Se um modelo
   continuar inelegível, usar um modelo elegível do mesmo provider para a
   prova positiva quando houver e registrar a disposição do modelo original.
-- [ ] Abrir uma TUI nova por `positronic` e enviar um turno curto em
+- [x] Abrir uma TUI nova por `positronic` e enviar um turno curto em
   sessão nova por provider confirmado e elegível, dentro da autorização
   já registrada. Correlacionar seleção visível e persistida, Location,
   admissão, modelo em `step.started`, destino efetivo da chamada com
@@ -865,7 +865,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   a nova seleção no seletor, no prompt e na projeção ao reabrir, sem
   chamada adicional. Reconciliar pelo ID original qualquer tentativa
   de resultado incerto antes de considerar um novo envio.
-- [ ] Registrar por provider versão, modelo, sessão, input, resultado e
+- [x] Registrar por provider versão, modelo, sessão, input, resultado e
   custo observado quando disponível. Se MiniMax voltar a falhar no
   transporte, coletar categoria, subtipo seguro quando disponível e
   sinais de DNS, TLS ou socket no contexto do processo nativo. Quando
@@ -878,18 +878,18 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
 
 ## Critérios de conclusão
 
-- [ ] O chat iniciado por `positronic` mostra texto durante o turno e volta
+- [x] O chat iniciado por `positronic` mostra texto durante o turno e volta
   a ocioso com o provider e modelo selecionados na release nativa identificada.
   O prompt reaberto reflete a última troca durável.
-- [ ] As falhas observadas na issue têm disposição baseada em evidência.
+- [x] As falhas observadas na issue têm disposição baseada em evidência.
   Trocas de modelo são rastreáveis, e erros de seleção, HTTP e transporte
   são distinguíveis e apresentados à TUI sem exposição de credenciais.
-- [ ] A fixture prova streaming por turno, falhas acionáveis e ausência de
+- [x] A fixture prova streaming por turno, falhas acionáveis e ausência de
   chamada ou fallback para a seleção inelegível no artefato usado em E8.
   Os providers do relato passam na instalação. Registrar qualquer condição
   externa que impeça uma prova necessária e manter a issue aberta até
   concluir essa prova.
-- [ ] O plano registra o ambiente, os checks executados, os resultados por
+- [x] O plano registra o ambiente, os checks executados, os resultados por
   provider e o efeito sobre a baseline de memória e MCP. A issue e o Plano 3
   apontam para esse registro ao atualizar o estado.
 
@@ -988,7 +988,8 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   `not-started`). Memória após a inicialização: `memory.current` 654.643.200,
   `memory.peak` 1.168.101.376 bytes; `oom`, `oom_kill` e `oom_group_kill`
   seguem zero. Health saudável. A task de instalação está concluída; as provas
-  com providers reais e os critérios restantes de E8 continuam pendentes.
+  com providers reais e os critérios restantes de E8 foram concluídos na
+  atualização posterior desta seção.
 
 ### E8 — providers do relato e elegibilidade V2 — 2026-11-20
 
