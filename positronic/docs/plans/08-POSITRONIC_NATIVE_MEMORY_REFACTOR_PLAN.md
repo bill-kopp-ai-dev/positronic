@@ -690,7 +690,7 @@ atribuir a ganho ao mecanismo errado.
 quando disponível, a instalação, para obter a distribuição do consumo por
 origem, com o perfil sem MCPs e com o banco representativo.
 
-- [ ] Usar ciclos repetidos e repouso para investigar retenção ao longo do
+- [x] Usar ciclos repetidos e repouso para investigar retenção ao longo do
   tempo; a referência curta não identifica crescimento sustentado. Reusar
   essa medição no fechamento quando o artefato e as condições forem equivalentes.
 - [ ] Registrar a composição do processo: RSS anônimo, RSS de arquivo,
@@ -718,6 +718,64 @@ origem, com o perfil sem MCPs e com o banco representativo.
   que a distribuição por origem é estável entre execuções equivalentes e
   que a diferença entre janelas corresponde ao trabalho executado em cada uma.
   Registrar a linha de base de retentores no plano ativo.
+
+### Resultado parcial — ciclos e repouso, 2026-11-20
+
+Foi observada uma faixa aproximadamente estável de `anon` após seis ciclos
+do percurso, sem crescimento monotônico ou sustentado discernível nessa
+amostra. Isso não identifica os objetos retidos nem exclui crescimento em
+outros padrões de uso ou em execução mais longa; os demais itens da fase 4
+continuam pendentes.
+
+O artefato foi `0.1.0-native.12b831dc0455.d241d4c8079f`, Bun 1.4.2,
+SHA-256 do executável `de9ed666d8cdfe5b2c80540f1923db33697e718332228cc61782cf5b99878e19`,
+da fase 3. A referência da fase 0 usava outro artefato, não mais disponível
+no caminho original; portanto esta não é uma extensão comparável daquela
+medição nem uma comparação antes/depois. A fixture privada em
+`~/.local/state/positronic-f4-retention/` usou uma cópia consistente por
+backup SQLite da fixture representativa da fase 0 após sua execução, com
+3.022.548.992 bytes e `quick_check` `ok`; o banco terminou com
+3.023.155.200 bytes. É a mesma origem representativa, não o estado inicial
+idêntico da fase 0. O banco e HOME operacionais não foram utilizados.
+
+Em 798,6 s, um único servidor executou seis ciclos de busca na árvore real,
+turnos V1, histórico, carga de 200.000 caracteres, `summarize`, dois turnos
+V2, churn na mesma Location de fixture e attach/detach da TUI. Cada ciclo
+incluiu repousos de 30 s após aquecimento, após a carga e após detach, além
+de 30 s com a TUI aberta; houve 30 s de repouso inicial. O provider
+determinístico ficou fora do cgroup, a árvore foi montada somente para
+leitura e o HOME operacional ficou fora do sandbox. O perfil de fixture não
+configurava MCPs. As operações com código HTTP registrado retornaram 200,
+os 12 turnos V2 drenaram e as seis capturas de TUI tinham conteúdo.
+
+As medidas abaixo são a mediana das duas amostras disponíveis nos últimos
+10 s de cada repouso pós-detach; valores em MiB. `memory.current` inclui
+todas as parcelas, e PSS se refere apenas ao servidor.
+
+| Ciclo | `anon` | `file` | Total | PSS servidor | Maior total amostrado no ciclo |
+|---|---:|---:|---:|---:|---:|
+| 1 | 498,1 | 53,7 | 556,4 | 613,2 | 895,7 |
+| 2 | 492,6 | 53,9 | 551,2 | 607,7 | 818,6 |
+| 3 | 495,0 | 54,0 | 554,3 | 610,3 | 879,7 |
+| 4 | 497,8 | 54,2 | 557,2 | 613,0 | 884,4 |
+| 5 | 503,4 | 54,3 | 562,6 | 618,5 | 823,1 |
+| 6 | 502,2 | 54,4 | 561,9 | 617,1 | 886,7 |
+
+O scope `positronic-f4-retention.scope` foi resolvido pela unidade; suas
+159 amostras, a cada 5 s, confirmaram `memory.max` de 2 GiB, swap zero e
+nenhum erro de instrumentação ou evento `max`/`oom`/`oom_kill`. O maior
+`memory.current` amostrado foi 895,7 MiB e o `memory.peak` global foi
+1.115,1 MiB. As amostras por janela não são picos exatos: como o pico global
+excede 1.024 MiB, esta rodada não prova o teto normal. O identificador da
+TUI no coletor também encontrou um processo auxiliar pelo texto do comando;
+por isso seus valores por processo não são usados aqui. A evidência privada
+está em `~/.local/state/positronic-f4-retention/records/f4/` e o cenário e
+coletor usados estão em `bin/` da fixture.
+
+Para o fechamento, reusar esta curva apenas se artefato, dados iniciais,
+carga, duração, cache e perímetro forem equivalentes; caso contrário medir
+novamente. Ela não substitui a comparação integrada, os picos exatos por
+janela quando necessários, nem a investigação da instalação prolongada.
 
 ## Fase 5 — Reduzir o bootstrap da TUI
 
