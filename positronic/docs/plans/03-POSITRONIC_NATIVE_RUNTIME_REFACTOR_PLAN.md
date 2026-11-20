@@ -34,7 +34,7 @@ aplicável e preserva uma única autoridade por HOME.
 
 | Etapa | Resultado reutilizável e alcance |
 | --- | --- |
-| Plano 1, E0–E4 e E6 | Correções e qualificação funcional em fixtures. `7392cde2d0` contém o delta funcional e `82f88e1446` consolida E6, ADRs e catálogo. Reusar os checks registrados, inclusive o baseline das falhas preexistentes, e tratar a lacuna residual de E2 indicada abaixo. E5 (launcher e recovery) e E7 (qualificação instalada) são executadas neste plano. [E6 e E7](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md#e6--consolidar-regressões-e-preparar-candidata) |
+| Plano 1, E0–E4 e E6 | Correções e qualificação funcional em fixtures. `7392cde2d0` contém o delta funcional e `82f88e1446` consolida E6, ADRs e catálogo. Reusar os checks registrados, inclusive o baseline das falhas preexistentes. E5 (launcher e recovery) e E7 (qualificação instalada) são executadas neste plano. [E6 e E7](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md#e6--consolidar-regressões-e-preparar-candidata) |
 | Plano 2, M0 | Build Linux x64 limpo de `173d68728c14`, versão `0.1.0-native.173d68728c14.4c2af80a291d`, Bun 1.4.2 e binário SHA-256 `e0fcfa442cfb…`. O delta de `82f88e1446` até o checkout revisado está no Plano 2. O artefato M0 foi executado por `opencode serve` direto, com provider determinístico, HOME e XDG isolados e sem MCP Docker. Reusar o artefato verificado e a fixture para a referência de execução direta. [Identidade e limites de M0](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md#m0--preparar-o-processo-nativo) |
 | Plano 2, M1–M3 | Carga sintética com patamar limitado após aquecimento e sem crescimento sustentado por ciclo. M2 encerrou sem mudança de código. M3 mediu pico de 805 MiB no cgroup do servidor e cerca de 370 MiB de RSS na TUI anexada, com testes de 4 GiB e 2 GiB sem swap. O orçamento do serviço decidido por Bill é de 5 GiB sem swap. A causa dos OOMs históricos permanece indeterminada e a evidência instalada da 0037 está pendente. [Resultados, decisão e limites de M3](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md#m3--qualificar-memória-e-entregar-a-evidência-ao-plano-3) |
 
@@ -44,14 +44,12 @@ quando algum input do release mudar. A etapa 5 mede o delta material do
 artefato, da unit e do perfil com MCP e estado representativos. A etapa 6
 verifica o deployment instalado sob uso real.
 
-**Lacuna residual da 0039.** O sync atual consulta as duas projeções, mas
-absorve a falha de `v2.session.messages` com `.catch(() => undefined)` e pode
-marcar a sessão em `fullSyncedSessions` usando só a resposta legada. Uma
-sessão exclusivamente V2 pode então aparecer vazia após falha de consulta.
-O sync limita a janela a 100 mensagens e ainda precisa de um caminho de
-navegação para as páginas anteriores na TUI. Os testes de paginação HTTP
-continuam aplicáveis. [Sync da TUI](../../../packages/tui/src/context/sync.tsx#L640) ·
-[Contrato E2](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md#e2--ligar-leitura-durável-v2-à-tui-e-corrigir-sync-0039)
+**Lacuna residual da 0039.** O checkout atual propaga falha da leitura V2
+e já navega páginas anteriores de V2. Completar a paginação legada e mista
+com janela limitada foi transferido para a
+[fase 4 do Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-4--reduzir-o-bootstrap-da-tui).
+A verificação da reabertura na release instalada continua aqui (E7),
+reutilizando a evidência funcional aplicável.
 
 ## Pontos de partida no código
 
@@ -722,6 +720,38 @@ containers MCP existentes foram preservados. A readiness nativa ficou
 khan-calendar `not-started`. Bill abriu a TUI, mas os testes de chat falharam;
 a [Issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md)
 registra a investigação. Isso não demonstra estabilidade de memória sob uso.
+
+#### Boot com falha de preflight e linha de base de memória — 2026-11-19/20
+
+Após o reboot das 22:37, a unit nativa subiu `failed` com `status=78` e
+permaneceu assim até um `restart` explícito. A cronologia sustenta uma
+provável corrida de prontidão: `positronic-broker-native.service` iniciou às
+22:38:06 e exige o socket privado do executor, criado às 22:38:10 pela
+`positronic-docker-executor.service`. A exceção específica não foi capturada
+naquele boot. A unit usa `RestartPreventExitStatus=78` e não retentou.
+Em verificação posterior, com o socket disponível, o preflight alcançou
+o `execve`. **Pendência do Plano 3:** assegurar a prontidão do socket no
+perfil que exige o executor, sem torná-lo dependência do perfil sem Docker.
+
+Com a autoridade restaurada (`restart` às 23:10:57, `MainPID` 64008,
+`NRestarts`=0, health saudável, MCPs em `degraded` com `notes` e
+`khan-calendar` `not-started`), a medição do consumo de memória instalado
+correu no [Plano 2, §8](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md).
+Achado principal: o cgroup do servidor carregou cerca de **3.240 MiB de
+`file` antes de qualquer TUI**, com `anon` em ~640 MiB, e parte de `file`
+recuou em repouso. O volume do SQLite justifica investigá-lo, mas não
+atribui o cache ao banco, nem caracteriza por si só o corte de 18/11.
+
+**Abertura da TUI reproduziu o contato com o limite.** Com uma TUI anexada
+e um turno de prompt bem-sucedido, o cgroup passou de 3.136 para
+**5.120 MiB** em ~20 s, com `memory.peak` = `memory.max` + 4.096 bytes,
+`memory.events.max` = 1.582, `oom`=0 e `oom_kill`=0. `file` dominou o
+aumento. A árvore da Location é candidata à poda, mas os contadores
+cumulativos por thread não identificam a origem do pico nem explicam o
+OOM de 17/11. O [Plano 2, §8](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
+preserva as medições. A remediação no código e a medição sem MCPs estão
+no [Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); este plano
+qualifica a candidata na instalação e no perfil operacional aplicável.
 
 #### Diagnóstico preliminar do chat na TUI nativa — 2026-11-19
 

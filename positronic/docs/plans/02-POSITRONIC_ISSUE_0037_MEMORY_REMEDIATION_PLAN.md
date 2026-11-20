@@ -1,4 +1,7 @@
-# Plano 2 — Diagnóstico e correção de memória do servidor nativo (0037)
+# Plano 2 — Diagnóstico de memória do servidor nativo (0037)
+
+Este plano preserva o diagnóstico e as medições. A execução da refatoração
+está no [Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
 **Status** — Candidata funcional disponível no checkout. M0 concluído em
 2026-11-18: artefato nativo `0.1.0-native.173d68728c14.4c2af80a291d` (fonte
@@ -14,8 +17,18 @@ por endurance (Q1) e pressão controlada (Q2) no artefato M0 com cgroup,
 perfil efetivo definido e **orçamento de memória fixado pelo owner em
 `MemoryMax=5G` sem swap** (crescimento futuro e interface gráfica;
 resultado em §2, M3); evidência a
-reutilizar no Plano 3. A origem da memória acumulada nos OOMs históricos
-segue indeterminada. [Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
+reutilizar no Plano 3. **Observação instalada em 2026-11-19/20 (resultado em
+§8):** linha de base da máquina com o agente parado, coleta contínua de 10 s
+com o release nativo instalado e **a abertura da TUI tocou o limite de 5 GiB
+do cgroup** (`memory.peak` = limite + 4 KiB, `memory.events.max` = 1.582,
+`oom`=0, `oom_kill`=0, turno de prompt concluído com sucesso). `file` foi a
+maior parcela do aumento; a origem desse cache não foi isolada. As leituras
+de SQLite e as varreduras da Location do HOME são hipóteses distintas.
+**Essa evidência não explica o OOM de 17/11**, cujo
+perfil é anônimo (4,45–4,74 GiB de RSS anônimo na vítima). Remediação
+proposta mas **não testada**; a origem da memória acumulada nos OOMs
+históricos segue indeterminada.
+[Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
 
 ## 1. Base da investigação
 
@@ -309,11 +322,12 @@ reproduziu.
 - **Justificativa e gatilhos de retorno.** Avança-se ao M3 sem alteração de
   código: a qualificação e a verificação instalada expõem o perfil real com
   melhor custo/benefício que escalar a síntese (árvore FFF de milhares de
-  arquivos, histórico V1 de MBs), considerada e postergada. O M2 reabre com
-  correção se houver reprodução de crescimento sustentado por ciclo sob
-  carga qualificada, pressão/OOM na fixture ou no deployment instalado, ou
-  perfil dirigido identificando um retentor — sempre confirmando operação e
-  mecanismo antes da menor correção.
+  arquivos, histórico V1 de MBs), considerada e postergada. Com a pressão
+  registrada na §8, o seguimento nativo de M2/M3 em escala representativa
+  foi transferido ao [Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md):
+  nova referência sem MCP, refatoração e investigação pontual se a carga
+  ainda exceder as metas ou mostrar crescimento sustentado. M2/M3 ficam
+  preservadas como evidência histórica, sem nova execução neste plano.
 
 ### M3 — Qualificar memória e entregar a evidência ao Plano 3
 
@@ -386,9 +400,11 @@ Evidência bruta em `records/m3/{Q1,Q2}/` (amostras 5 s, eventos, logs).
 
 O fechamento da 0037 exige estabilidade sem OOM e com margem demonstrada sob
 carga representativa, evidência das regressões afetadas e os resultados do
-Plano 3 para launcher, recuperação segura e verificação instalada. Caso o
-mecanismo do OOM histórico permaneça inconclusivo, registrar as hipóteses
-testadas e o que as medições permitem concluir para a release nativa. Cada
+[Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) para a refatoração
+nativa, além do Plano 3 para launcher, recuperação segura e verificação
+instalada. Caso o mecanismo do OOM histórico permaneça inconclusivo,
+registrar as hipóteses testadas e o que as medições permitem concluir
+para a release nativa. Cada
 critério da issue que ainda depender de evidência permanece aberto.
 [Critérios da issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md#critérios-de-resolução)
 
@@ -892,3 +908,228 @@ O recorte do journal com a pilha e as estatísticas do cgroup está em
 A coleta terminou às 20:47:34. O servidor ficou parado e a análise não
 reexecutou tasks. A reprodução causal, a correção e a qualificação de memória
 continuam pendentes.
+
+## 8. Observação instalada — 2026-11-19/20
+
+Observação do consumo de memória no release nativo **instalado**, distinta da
+fixture de M0–M3. Complementa a §7, que documenta o ambiente Docker histórico.
+Coleta contínua de 10 s e evidência bruta em
+`/home/bill/.local/state/positronic-diagnostics/0037-20261120T0151Z/`
+(`snapshot.py`, `report.py`, `trend.py`, `collector.sh`, `samples.jsonl`),
+privada e fora do Git. O coletor é controlado por `collector.sh start|stop|status`
+e lê `/proc` diretamente, sem `pgrep -f`, para não confundir o próprio shell
+com o processo do agente.
+
+### 8.1 Identidade e condição de partida
+
+| Item | Valor |
+| --- | --- |
+| Host | `omarchy-main`, kernel 7.2.15-1-omarchy, x86_64 |
+| Boot | `4183deb9-24c8-405e-bca3-089ad9e7a852`, iniciado 22:37:35 -03 |
+| Release | `0.1.0-native.6cfc7456f150.def18ca19587`, pacote `b58485fc7afc…` |
+| Unit | `positronic-broker-native.service`, `MemoryMax=5G`, `MemorySwapMax=0` |
+| HOME | `/home/bill/.positronic` (0700, UID 1000) |
+| Banco | `runtime/data/opencode/opencode-positronic-oci.db`, 3.022.413.824 bytes |
+| Engine | `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, Docker 29.9.2 |
+| Coleta | `samples.jsonl`, 10 s por amostra, `snapshot.py` |
+
+Antes da coleta, a unit nativa estava `failed` com `status=78` desde o
+boot; voltou ao estado ativo após reinício explícito. A provável corrida
+de prontidão do executor e sua correção são tratadas no
+[Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md).
+
+### 8.2 Linha de base — agente e MCPs do Positronic parados
+
+Medida às 22:59–23:10 -03, com a unit nativa `failed` e sem TUI anexada.
+Os containers `percival-mcp-*` e `nanobot-*` visíveis na imagem pertencem ao
+**Percival**, não ao Positronic: o rótulo `percival.mcp-docker.owner` é
+`percival` e o broker é `percival-broker`. O agente nativo gerencia seus
+próprios MCPs por acquisition própria, ausente enquanto a unit não roda.
+
+| Medida | Valor |
+| --- | --- |
+| `MemTotal` | 20.233.584 kB (19,3 GiB) |
+| `MemAvailable` | 14.905.472 kB (14,2 GiB) |
+| `MemFree` | 9.425.832 kB (9,0 GiB) |
+| `Cached` | 6.388.508 kB (6,1 GiB) |
+| `AnonPages` | 3.144.780 kB (3,0 GiB) |
+| `SwapTotal` / `SwapFree` | 40.471.988 kB / 40.471.988 kB (38,6 GiB, sem uso) |
+| `user.slice` `memory.current` | 7.165–7.476 MiB (`anon` 2.320–2.590 MiB, `file` 4.481–4.503 MiB) |
+| `user.slice` `memory.peak` | 7.601 MiB |
+| PSI `memory` | `some`/`full` avg10, avg60 e avg300 = 0,00 |
+| `memory.events` (user.slice) | `max`=0, `oom`=0, `oom_kill`=0 |
+
+Consumo por container do Percival (cgroup v2, `memory.current`): broker 75 MiB
+(peak 139), gateway 289 MiB (peak 304, `max` 1 GiB), deep-research 421 MiB
+(peak 424), khan-calendar 91 MiB, osm 98 MiB, agentmail 90 MiB, weather
+79 MiB. Total ≈ 1,14 GiB, todos com `oom`/`oom_kill` zerados.
+
+Processos do usuário por RSS: `trae` 795 MiB (PID 42540), `quickshell` 604 MiB,
+`trae` 298 MiB, `nanobot-gateway` 195 MiB, `Hyprland` 192 MiB, `voxtype`
+171 MiB, `percival-deep-r` 180 MiB, `dockerd` 129 MiB. Nenhum processo do
+agente Positronic presente.
+
+### 8.3 Após subir a autoridade — sem TUI
+
+`systemctl --user restart` às 23:10:57: unit `active`, `MainPID` 64008,
+`NRestarts`=0, health autenticado `healthy: true` com a versão esperada.
+Readiness MCP `degraded` — agentmail, deep-research, weather e osm `ready`;
+`notes` e `khan-calendar` `not-started` — igual à baseline do Plano 7.
+
+| Medida do cgroup do agente | Valor |
+| --- | --- |
+| `memory.current` | 4.242–4.254 MiB |
+| `memory.peak` | 4.313 MiB |
+| `anon` | 628–644 MiB (`active_anon`) |
+| `file` | 3.235–3.239 MiB, **integralmente `inactive_file`** |
+| `kernel` / `slab` | 392 MiB / 387 MiB (`slab_reclaimable` 383 MiB) |
+| `memory.max` / `swap.max` | 5.368.709.120 / 0 |
+| `memory.events` | `max`=0, `oom`=0, `oom_kill`=0 |
+| Processo | RSS 732.292 kB, `anon` 593.052 kB, `pss` 727.274 kB, 30 threads, 55 FDs |
+
+**Achado de porção file cache — cerca de 3.240 MiB no startup, sem TUI.** O cgroup
+carrega cerca de 3,16 GiB de `file` inativo antes de qualquer interação, com o
+processo mapeando apenas ~60 MiB do binário. O SQLite de 2,9 GiB é uma
+hipótese pela escala e pelo acesso na partida. Leituras sem `mmap` podem
+aquecer o page cache sem aparecer em `smaps`; a ausência de mapeamento não
+atribui o `file` ao banco, ao WAL ou à tabela `event`.
+
+Composição do banco (leitura somente, `mode=ro`, `query_only=1`): 21 tabelas,
+`event` 450.562 linhas somando **2.227,1 MiB** de caracteres, `part` 94.214
+linhas com 348,2 MiB, `message` 22.288 linhas com 13,9 MiB, `session` 166
+linhas, `session_input` 39, `session_message` 105. Em `event`, o tipo
+`message.part.updated.1` responde por 341.377 linhas e **1.998,4 MiB**, e
+`message.updated.1` por 84.937 linhas e 177,8 MiB.
+
+O inventário dimensiona a carga de dados ausente da fixture M1–M3 (banco
+de 524 KiB). A parcela `file` conta contra `memory.max` mesmo quando
+reclamável; o inventário não demonstra que o log durável tenha gerado o pico.
+
+### 8.4 Reclaim observado — a file cache não é retenção
+
+Entre 23:14:52 e 23:15:03 o cgroup do agente passou de 4.237 para 3.249 MiB,
+com `file` caindo de 3.241 para 2.263 MiB, e estabilizou em ~3.135 MiB com
+`file` = 2.158 MiB. O `anon` praticamente não variou no mesmo intervalo
+(620 → 613 MiB) e `memory.events` permaneceu com `max`=0, `oom`=0 e
+`oom_kill`=0. A queda espontânea de ~1,08 GiB de `inactive_file` é reclaim do
+kernel sob pressão de page cache, e demonstra que **esta parcela é
+reclaimável**, não memória retida pelo processo.
+
+A candidata instalada do Plano 7 (E5) registrou 4,03 GiB de `file` e
+~740 MiB de `anon` perto do teto; essa decomposição não é medição do corte
+de 18/11. A queda observada em 20/11 não demonstra ausência de retenção
+anônima em outras cargas ou com maior tempo de execução.
+
+### 8.5 Coleta contínua e acompanhamento da TUI
+
+O coletor permanece ativo durante a interação com a TUI, com amostras de 10 s
+em `samples.jsonl`. `trend.py` resume a evolução por amostra: `memory.current`,
+`anon`, `file`, `kernel` do cgroup do agente, `MemAvailable` do host, presença
+de TUI e contadores de OOM. Critérios de leitura da evolução: growth sustentado
+de `anon` após repouso (retentor de processo), crescimento de `file` linked à
+atividade de eventos, `memory.events.max` e `oom_kill` não nulos, e PSI de
+memória acima de zero. Margem do serviço permanece 5 GiB sem swap, conforme a
+decisão de M3.
+
+### 8.6 Abertura da TUI — o cgroup tocou o limite
+
+Bill abriu a TUI às 23:23:38 e enviou um prompt turno completo, com sucesso,
+usando `kimi-code-plan-global/kimi-for-coding`. A TUI anexou com
+`opencode attach https://127.0.0.1:4096 --dir /home/bill/.positronic`.
+
+| Momento | `current` | `anon` | `file` | `kernel` | `memory.events.max` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 23:23:28 — antes da TUI | 3.136 MiB | 611 MiB | 2.158 MiB | 362 MiB | 0 |
+| 23:23:38 — TUI anexada | 4.394 MiB | 918 MiB | 3.092 MiB | 379 MiB | 0 |
+| 23:23:49 — pico | **5.120 MiB** | 936 MiB | **3.802 MiB** | 378 MiB | 451 |
+| 23:23:59 | 4.878 MiB | 848 MiB | 3.649 MiB | 376 MiB | 1.582 |
+| 23:24:30 — estabilizado | 4.835 MiB | 806 MiB | 3.649 MiB | 376 MiB | 1.582 |
+| 23:25:42 — após reclaim | 3.863 MiB | 801 MiB | 2.692 MiB | 366 MiB | 1.582 |
+| 23:26:55 — final da janela | 3.852 MiB | 790 MiB | 2.692 MiB | 366 MiB | 1.582 |
+
+`memory.peak` do cgroup atingiu 5.368.713.216 bytes, 4.096 bytes acima de
+`memory.max` (5.368.709.120). `oom`=0 e `oom_kill`=0: houve **contato com o
+limite e reclaim forçado**, sem morte do processo. `NRestarts`=0 e a unit
+permaneceu `active`. O turno do prompt foi concluído com sucesso.
+
+**Principal parcela do pico: `file`.** O `file` do cgroup cresceu
+1.644 MiB em ~20 s. A origem ainda não foi isolada.
+A Location do attach é `/home/bill/.positronic`, e essa árvore contém
+**243.641 arquivos e 18,7 GB**, dos quais 243.119 arquivos (99,79%) e 17,96 GB
+(96,1%) estão em `runtime/` — incluindo o próprio banco de 2,9 GB, o
+`opencode-local.db` de 6,5 GB, caches de `uv` (5,3 GB) e do Trivy (1,6 GB).
+Para comparação, a Location de um projeto real
+(`/home/bill/Projects/alternative-positronic`) tem 158.819 arquivos e 4,5 GB.
+
+Contadores cumulativos de I/O por thread do processo 64008:
+
+| Thread | `rchar` | `read_bytes` |
+| --- | ---: | ---: |
+| `notify-rs debou` (tid 78230) | **10.964.840.407** | 197.144.576 |
+| `notify-rs debou` (tid 100084) | 6.640.749.138 | 20.926.464 |
+| `opencode` (tid 64008) | 2.128.233.672 | 44.158.976 |
+| `fff-watcher-own` / `fff-bg-0..5` | 0 | 0 |
+
+Os contadores não identificam os arquivos ou descritores lidos nem o delta
+da janela do pico. `rchar` alto não distingue metadados de conteúdo em cache
+ou de outros descritores; o nome da thread não identifica o caminho de
+código. Não há atribuição confirmada ao FFF ou ao Parcel.
+
+**Por que a Location do HOME é um problema específico.** O `Location.Service`
+para a sessão abstrata do agente resolve para `/home/bill/.positronic`, e é
+esse diretório que o `attach` recebe via `--dir`. O watcher do parcel
+ignora as pastas listadas em `Ignore.PATTERNS`, mas essa lista **não inclui
+`runtime`**, `cache`, `data`, `config` nem `state` — `Ignore.match` cobre
+apenas nomes de pasta genéricos (`node_modules`, `dist`, `build`, `target`,
+`.cache`, …) e globs como `**/tmp/**` e `**/logs/**`. Como a HOME do agente
+não tem `.gitignore`, o FFF em `aiMode` também não tem o que respeitar.
+Excluir `runtime/` e `logs/` da árvore reduziria a Location de **243.641
+arquivos / 18,69 GB para 521 arquivos / 0,02 GB** — 99,79% dos arquivos e
+99,88% dos bytes. São reduções do inventário, não estimativas de economia
+de memória. O watcher geral do Parcel exige VCS e flag experimental.
+
+**Reclaim e pressão.** `workingset_refault_file` chegou a 356.033, com
+`pgscan` 670.926 e `pgsteal` 670.860 — o kernel escaneou e recuperou páginas
+repetidamente para sustentar o cgroup perto do limite. O PSI do cgroup
+registrou `some` total 9.478 e `full` total 8.288, ainda com avg10/60/300 em
+zero no fim da janela. O `anon` do cgroup subiu de 611 para 936 MiB no
+pico e estabilizou em ~790–807 MiB; a TUI anexada consumiu 295.374.848 bytes
+no seu próprio cgroup, fora do limite histórico do servidor.
+
+**Leitura para a 0037.** `file` dominou a subida, mas a origem ainda é
+indeterminada. O banco histórico e os caches em `runtime/` são candidatos a
+exclusão da busca genérica, não fontes de cache já confirmadas.
+
+**Distinção entre os eventos de memória.** As medições não estabelecem
+um mecanismo causal comum:
+
+| Evento | `anon` | `file` | Outcome |
+| --- | ---: | ---: | --- |
+| OOM Docker 17/11 §7 (18:43 e 20:47) | 3.851 MiB no cgroup; vítima com 4,45 e 4,74 GiB de RSS anônimo | 328 MiB; 40 KiB no segundo | **OOM real**, `oom_kill`, processo morto |
+| Corte nativo 18/11 §6 (Plano 3) | não atribuído | não atribuído | limite tocado, sem OOM, retorno preventivo |
+| Observação nativa 20/11 §8.6 | 790–936 MiB | 3.802 MiB no pico | limite tocado, sem OOM |
+
+O OOM histórico é **dominado por memória anônima**: a vítima tinha 4,45 e
+4,74 GiB de RSS anônimo e o cgroup tinha apenas 40 KiB de cache de arquivo
+no segundo evento. A medição nativa **não explica o OOM de 17/11**. O
+gatilho imediato de §7 (`docker-buildx` no primeiro, `fff-scan` no segundo)
+continua sem atribuição causal, e a hipótese de amplificação de histórico e
+diffs do V1 (§7.10, prioridade 2) permanece a candidata para o crescimento
+anônimo. **A origem da memória acumulada nos OOMs históricos segue
+indeterminada.** Sua reprodução fica fora da prioridade de refatoração
+nativa definida no [Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+
+**Hipótese de remediação a validar** (não aplicada nesta observação): excluir
+`runtime/`, `logs/` e bancos de `~/.positronic` da varredura da Location, ou
+restringir a raiz de busca sem alterar a Location lógica do attach. A
+[fase 1 do Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-1--podar-árvores-internas-antes-da-varredura)
+compara a poda sob carga equivalente, mantendo a qualificação instalada
+no Plano 3.
+
+### 8.7 Limites desta observação
+
+Uma abertura de TUI com um turno de prompt, em uma Location que é o HOME do
+agente, sem MCP ativo para o projeto e sem carga representativa de indexação
+por projeto. Não houve repetição de turnos, nem crescimento sustentado além do
+pico único, nem OOM. A contribuição da varredura não foi isolada e a
+remediação proposta não foi testada.

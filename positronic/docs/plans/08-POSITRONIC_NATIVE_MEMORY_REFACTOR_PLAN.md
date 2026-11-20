@@ -1,0 +1,531 @@
+# Plano 8: Refatoração de memória do agente nativo (0037)
+
+**Status:** fases 0–12 planejadas; execução não iniciada.
+
+Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
+
+**Pendências incorporadas:** o seguimento nativo de M2/M3 em escala
+representativa pertence a este plano: referência na fase 0, retenção por
+Location na fase 12 e investigação adicional condicionada ao resultado
+no fechamento. A fase 4 recebe a parte ainda aplicável da lacuna de
+histórico da 0039, vinda de E2 do Plano 1 via Plano 3. Launcher,
+supervisão, prontidão do executor, recuperação e qualificação instalada
+continuam no [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md).
+O perfil com MCP também permanece no Plano 3 quando pertinente à
+qualificação instalada, sem compor a meta isolada deste plano.
+
+## Objetivo e escopo
+
+Decisão de Bill: reduzir o consumo do agente para **no máximo 1 GiB
+(1.024 MiB) em uso normal** e **1,5 GiB (1.536 MiB) nos picos**. O escopo
+inclui `opencode serve`, a TUI quando aberta e subprocessos do agente; exclui
+servidores MCP, Percival e ferramentas de medição. O foco são os eventos
+nativos de 18/11 e 20/11. A evidência OCI de 17/11 permanece como histórico,
+sem exigir sua reprodução para qualificar a refatoração nativa.
+
+## Medição e verificações
+
+- Medir no **cgroup v2 pai exclusivo do agente**, com servidor e TUI em
+  subgrupos identificados. Usar `memory.current` e `memory.peak` do pai,
+  sem somar picos independentes nem descontar `inactive_file`. Registrar a
+  decomposição `anon`, `file` e `kernel`, os deltas de `memory.events` e
+  PSI para interpretar as mudanças. Medir sem swap e sem limites efetivos
+  (`memory.high` ou `memory.max`, inclusive em ancestrais) que comprimam
+  a medição. Se houver pressão externa relevante ou contato com o limite
+  da fixture, não usar a rodada para demonstrar a meta. Não alterar o
+  limite da instalação.
+- **Uso normal:** depois da prontidão, incluir repouso, TUI aberta na Home,
+  lista de sessões, reabertura de conversa recente e chat curto repetido no
+  mesmo projeto. **Pico:** incluir partida fria, primeiro attach/turno,
+  histórico longo, busca em árvore grande, alternância de Locations e um
+  turno com diff ou saída grande. Incluir um heartbeat no cenário pertinente
+  se fizer parte do perfil representativo, não misturá-lo à baseline ociosa.
+  Fixar carga, estado inicial, condições de cache e critérios de início
+  e fim de cada janela antes de medir. Marcar separadamente primeiro
+  attach e primeiro turno. Incluir ciclos equivalentes para comparar os
+  patamares após repouso. Não reclassificar janelas após ver o resultado.
+- **Uma verificação focada por fase:** comprovar o comportamento mudado e
+  medir a janela relevante antes/depois. Reusar a medição anterior quando
+  equivalente; adicionar outra execução só se o delta for inconclusivo, o
+  cenário tiver mudado ou um contrato essencial ficar sem cobertura. Usar
+  testes existentes quando suficientes. `bun typecheck` nos pacotes tocados
+  e geração/checagens de contrato aplicáveis ao delta, sem repetir a suíte
+  geral, builds ou smokes de instalação a cada fase.
+- Registrar junto à fase: artefato e fixture, cenário,
+  volume de trabalho evitado, pico e delta em MiB, efeito perceptível de
+  latência e decisão de manter, ajustar ou descartar. Não somar ganhos de
+  ensaios diferentes como se fossem independentes.
+
+### Dependências e acompanhamento
+
+A fase 0 é pré-requisito da medição de todas as fases. Executar primeiro
+1–4, na ordem: a fase 1 define **onde** buscar, a 2 define **quando**
+inicializar, a 3 fornece a listagem leve e a 4 passa a consumi-la. A fase 12
+reusa a aquisição sob demanda da 2; a recuperação da fase 11 reusa a leitura
+durável da 6 para os fluxos que têm cursor. As fases 5–11 podem ter
+implementação independente quando não compartilham o mesmo caminho, mas
+medir um delta identificável por vez. A ordem não presume que uma única
+fase explique os picos observados em 18/11 e 20/11.
+
+Marcar cada checkbox após executar o item. Quando uma alternativa
+condicional não se aplicar, registrar por quê na própria fase. Para
+concluir uma fase, anotar uma linha com `artefato | cenário | antes → depois |
+indicador de trabalho | contrato conferido | decisão`. Um resultado neutro
+ou negativo também é conclusivo: registrar se a mudança será mantida como
+proteção, ajustada ou descartada. Não exigir que cada fase isolada atinja a
+meta global nem contar uma queda de `anon` como ganho total se `file` subir
+na mesma janela.
+
+## Fase 0 — Isolar e medir a referência
+
+**Primeira ação operacional:** desativar os MCPs no perfil de ensaio.
+Reusar a fixture nativa do Plano 3 com HOME/XDG e porta exclusivos, sem
+conexões MCP locais ou remotas nem registros que provoquem aquisição Docker.
+Se houver servidores já ativados na fixture, usar `/mcp` ou `positronic mcp
+server` para desativá-los, preservando configuração, imagens e dados.
+Confirmar ausência de MCPs ativos e de clientes Docker lançados para eles.
+Não operar containers alheios nem alterar a instalação ou o HOME do operador.
+
+**Preparação:** fixar release, Bun pinado, um provider determinístico fora do
+cgroup medido e um conjunto representativo e sanitizado de projetos e dados.
+Incluir árvore do HOME em escala real e SQLite com distribuição representativa
+de mensagens, partes e eventos, sem compartilhar banco e WAL ativos.
+Reusar o coletor existente, ancorando o servidor no PID/cgroup e marcando
+cada janela. Manter a preparação dos dados e inspeções pesadas fora da coleta.
+
+- [ ] **Isolar MCPs antes da primeira coleta.** Conferir a configuração
+  efetiva da fixture (global e por projeto), inclusive MCPs locais e remotos
+  definidos fora do broker. Se já houver MCPs habilitados, desativar pelos
+  mecanismos suportados e guardar a configuração anterior; não desinstalar,
+  apagar volumes ou tocar no ambiente operacional. Confirmar que a partida
+  não lança conexões nem subprocessos de transporte MCP.
+- [ ] **Identificar a referência.** Fixar versão/commit do agente e da TUI,
+  versão do Bun, identidade da fixture e comando de lançamento. Usar um
+  `opencode serve` por HOME, com dados próprios e provider determinístico
+  fora do cgroup. Se for necessário usar dados derivados do ambiente real,
+  fazê-lo a partir de cópia SQLite consistente, sanitizada e privada.
+- [ ] **Preparar estado restaurável.** Inventariar, fora da coleta, número
+  e tamanho dos arquivos da árvore interna e dos projetos, tamanhos do
+  SQLite/WAL e volume de histórico por sessão. Preparar conversas recente,
+  longa e mista V1/V2, árvore de busca, grafo opt-in e cargas grandes de
+  diff e ferramenta. Fixar os IDs de referência e a sequência de operações
+  sem registrar mensagens, tokens ou conteúdo privado. Restaurar o mesmo
+  estado inicial em cada comparação pertinente.
+- [ ] **Instrumentar sem interferir.** Colocar servidor/TUI no cgroup
+  exclusivo antes de iniciar os processos. Registrar `memory.swap.current`,
+  limites efetivos, PSI, `memory.events` e a memória do pai e dos subgrupos
+  para atribuição. Usar um cgroup novo por rodada, com `memory.peak` sem
+  reset para o pico global; quando suportado, fazer reset e ler no mesmo
+  descritor dedicado para cada janela. Sem reset por descritor, amostras
+  são limites inferiores: o pico global também prova a meta normal se
+  ficar em até 1.024 MiB. Caso contrário, obter medição exata por janela
+  antes de declarar a meta atingida. Não alterar cache global do host;
+  manter equivalentes o preparo dos dados e o aquecimento do cache,
+  inclusive qual cgroup carrega as páginas.
+- [ ] **Verificação única:** executar e marcar, no mesmo percurso,
+  partida sem TUI → attach ocioso → primeiro turno → janelas normais
+  após prontidão e aquecimento → cargas de pico → detach e repouso.
+  Registrar máximos por janela, tempo até readiness/primeiro turno, ausência
+  de MCPs e condições de comparação. Se o boot já dominar, registrar
+  `file`/`anon` antes do attach como referência separada. Esta fase não
+  exige atingir a meta.
+
+## Fase 1 — Podar árvores internas antes da varredura
+
+**Mudança:** em [search.ts](../../../packages/core/src/filesystem/search.ts)
+e [watcher.ts](../../../packages/core/src/filesystem/watcher.ts), restringir
+`runtime/`, `logs/` e outros caminhos internos confirmados **na raiz do HOME
+do agente**, antes da descida, sem aplicar esses nomes a projetos arbitrários.
+Definir o escopo para FFF, ripgrep e watcher separadamente. Se o FFF não
+suportar poda, usar raiz de busca separada ou backend com poda nessa Location.
+Não mudar `--dir`, placement, acesso explícito autorizado, nem leitura do banco.
+
+- [ ] Mapear o escopo consumido por `find`, `grep`, `glob` e pelas
+  assinaturas de watcher. Distinguir o filtro de caminho antes da descida do
+  filtro de resultados aplicado depois. Partir de caminhos relativos à
+  raiz Positronic validada, não de uma lista global de nomes proibidos.
+- [ ] Aplicar a poda à enumeração automática do HOME: no ripgrep, passar a
+  exclusão à própria operação de busca; no Parcel, aplicá-la nas assinaturas
+  efetivamente habilitadas; no FFF e no watcher do próprio índice, exigir
+  suporte efetivo à poda ou selecionar um backend que a ofereça para o HOME.
+  Não adicionar dependência ou trocar o backend global para contornar apenas
+  este caso. O caminho explícito continua regido pela política existente.
+- [ ] Restringir também o inventário do fallback: não recriar o array de
+  diretórios para cada arquivo visitado; materializá-lo no momento da
+  consulta. Preservar o comportamento de busca em Locations de projeto,
+  inclusive quando tiverem seus próprios diretórios `runtime/` ou `logs/`.
+- [ ] **Verificação única:** abrir a Home e buscar arquivo permitido e
+  entrada interna de controle, com uma árvore interna grande. Verificar
+  poda antes da descida com contagem ou instrumentação pontual, acesso
+  explícito autorizado e ausência de regressão na Location de projeto.
+  Medir arquivos percorridos, `file`, `kernel` e pico total.
+
+## Fase 2 — Inicializar serviços pesados sob demanda
+
+**Mudança:** em [location-services.ts](../../../packages/core/src/location-services.ts),
+separar o acesso leve à Location da aquisição de índices, watchers opcionais,
+ferramentas e snapshot. Começar por mover a criação do índice para a primeira
+busca com inicialização única por escopo; aplicar o mesmo princípio aos
+serviços sem uso no attach, mantendo watchers necessários a contratos ativos.
+Vincular inicialização e finalização ao escopo correto, sem duplicar o índice
+em pedidos concorrentes.
+
+- [ ] Rastrear a montagem básica de Location e separar os consumidores
+  que só precisam de contexto/identidade dos que realmente requisitam
+  busca, listagem de ferramentas, watcher ou snapshot. Manter a aquisição
+  necessária a providências de segurança e à recuperação de sessão.
+- [ ] Em `search.ts`, expor a interface sem construir o picker ou iniciar
+  a enumeração ripgrep no construtor da camada. Adquirir o recurso na
+  primeira operação pertinente; serializar a inicialização por escopo e
+  definir recuperação de falha sem duplicar recursos ou guardar promessa
+  rejeitada para sempre.
+- [ ] Tirar da montagem básica os demais serviços especificamente
+  identificados como antecipados. Registrar onde cada um inicia e quem
+  o finaliza; respeitar os escopos e as substituições Effect do servidor.
+  Não postergar snapshot quando ele já é necessário antes da ação mutante.
+- [ ] **Verificação única:** attach e turno curto sem busca, seguidos do
+  primeiro acesso concorrente à busca. Confirmar zero criação antecipada,
+  uma aquisição e finalização pelo dono do recurso; medir pico do
+  attach/turno e latência da primeira busca.
+
+## Fase 3 — Projetar uma lista leve de sessões
+
+**Mudança:** em [session.ts](../../../packages/opencode/src/session/session.ts),
+projetar no SQL apenas as colunas que a lista usa. Deixar `summary_diffs`,
+o payload de `revert` e outros detalhes pesados para as rotas que os exigem.
+Preservar ordenação, filtros, escopo por workspace e paginação. Se a listagem
+pública existente exigir esses campos, criar uma opção/projeção compatível
+em vez de mudar o contrato silenciosamente.
+
+- [ ] Inventariar os campos consumidos na Home, seletor e caminhos de
+  retomada. Projetar IDs, título, datas e demais metadados usados
+  efetivamente; manter as contagens de diff quando exibidas sem incluir
+  os patches completos.
+- [ ] Alterar a projeção na consulta, antes da leitura e decodificação
+  pelo Drizzle. Não buscar a linha inteira para removê-la da resposta.
+  Conservar os filtros e critérios de desempate existentes; manter o
+  caminho de detalhe e a resposta legada para consumidores incompatíveis
+  com a projeção leve.
+- [ ] Conectar o caminho leve à API que a TUI pode consumir. Preferir
+  contrato existente compatível; para mudança pública, atualizar Schema/
+  Protocol/Server conforme o caminho, regenerar os clientes pertinentes
+  pelos scripts oficiais e deixar a troca do bootstrap para a fase 4.
+- [ ] **Verificação única:** consultar uma página com diffs grandes na
+  referência e na projeção leve, depois buscar o detalhe. Conferir IDs,
+  ordem e paginação, ausência do payload grande e acesso ao original;
+  medir bytes retornados e pico na janela da lista.
+
+## Fase 4 — Reduzir o bootstrap da TUI
+
+**Mudança:** em [sync.tsx](../../../packages/tui/src/context/sync.tsx), carregar
+somente os dados necessários à primeira tela e à seleção de sessão/modelo.
+Adiar recursos MCP, LSP, formatadores e consultas secundárias para o primeiro
+consumidor; deduplicar consultas em curso por workspace e ignorar respostas
+obsoletas. Na conversa, usar uma janela inicial menor de mensagens e pedir
+diff sob demanda, preservando mesclagem V1/V2, paginação e streaming.
+
+- [ ] Mapear as dependências da primeira pintura e de `--continue`.
+  Manter no caminho crítico seleção de modelo/agente, Location e dados
+  exigidos pela tela; usar a projeção leve da fase 3. Não adiar a
+  inscrição de eventos a ponto de perder atualizações da janela inicial.
+- [ ] Mover consultas de inventário secundárias para as telas ou ações
+  correspondentes. Não iniciar todos os pedidos adiados em segundo plano
+  ao terminar a primeira pintura. Preservar indicadores necessários e a
+  fronteira entre consultar status e iniciar recursos.
+- [ ] Deduplicar pedidos por contexto, cancelar ou ignorar respostas
+  antigas ao trocar workspace/sessão. Hidratar histórico recente com
+  janela menor e cursor estável; reter a mesclagem V1/V2 e a deduplicação
+  com eventos ao vivo. Carregar diff ao abrir sua visualização.
+- [ ] Completar o acesso a páginas anteriores para histórico legado e
+  misto: hoje `session.previous()` navega apenas pelo cursor V2 e troca
+  a janela visível. Reusar a navegação existente; avançar as fontes sem
+  pular mensagens no encontro das janelas, reconciliar IDs e manter
+  limitadas as mensagens e partes retidas. Preservar a falha explícita
+  e o retry da hidratação V2; não marcar uma sessão como sincronizada
+  usando apenas uma resposta parcial após erro.
+- [ ] **Verificação única:** abrir a Home, retomar uma sessão mista com
+  streaming, navegar para uma página anterior que inclua mensagens
+  legadas e abrir um detalhe adiado. Conferir ordem, ausência de lacunas
+  ou duplicatas e janela limitada; medir quantidade/bytes de requisições,
+  pico do cgroup pai e tempo até a TUI utilizável.
+
+## Fase 5 — Evitar carregamentos integrais repetidos do grafo
+
+**Mudança:** em [global-adapter.ts](../../../packages/positronic-memory-graphify/src/global-adapter.ts)
+e [recall.ts](../../../packages/opencode/src/positronic/memory/recall.ts),
+agrupar termos e filtros de um recall numa operação de leitura consistente;
+evitar materializar o mesmo documento a cada consulta. No SQLite, projetar
+e buscar candidatos por índice, paginar sem truncar antes da verificação de
+acesso e decodificar só as evidências necessárias. No backend de documento,
+reusar uma leitura apenas durante a operação, sem cache global de visões
+autorizadas. Preservar grants, precedência, revisão e cursor; manter recall
+opt-in e medir esta fase com ele ligado.
+
+- [ ] Mapear `recall → MemoryAccess → query → read` e identificar quais
+  filtros, ranking e autorização são aplicados hoje. Agrupar os termos e
+  escopos por turno para reutilizar a leitura sob a mesma revisão do grafo,
+  sem misturar permissões entre atores ou sessões.
+- [ ] No SQLite, separar seleção de candidatos e hidratação de conteúdo:
+  usar projeção e índices para filtros aplicáveis, buscar as evidências e
+  suportes necessários aos candidatos, e avançar até preencher a página
+  **após autorização**. Manter ranking, desempate, cursor e visibilidade
+  observável. Se um filtro não puder ser empurrado para o SQL com a mesma
+  semântica, aplicá-lo no lote antes de emitir, sem retornar linhas ocultas.
+- [ ] No backend de documento, reutilizar um snapshot validado durante
+  a operação de recall e liberá-lo ao terminar. Não alterar o formato ou
+  a revisão de armazenamento só para unificar backends; um eventual índice
+  novo no SQLite não substitui os controles da ADR 0022.
+- [ ] **Verificação única:** executar recall opt-in com vários termos sobre
+  um grafo grande que misture evidências visíveis e ocultas. Comparar
+  conteúdo, ordem e ausência de informação não autorizada; medir leituras
+  integrais, linhas decodificadas e pico do turno. Identificar o backend
+  medido; não extrapolar o ganho quantitativo ao outro.
+
+## Fase 6 — Paginar o fluxo durável de eventos
+
+**Mudança:** em [event.ts](../../../packages/core/src/event.ts), ler por
+`(aggregate_id, seq)` em lotes limitados; avançar o cursor à medida que o
+stream drena o lote. Reutilizar a leitura já paginada quando compatível e
+aplicar filtro de tipos na origem onde o contrato permitir. Manter o sinal
+de eventos novos registrado antes da leitura inicial e drenar até alcançar
+o estado corrente sem lacunas, duplicatas ou espera indevida entre lotes.
+Paginação limita bytes simultâneos, não necessariamente bytes lidos no replay
+integral. Não podar o log.
+
+- [ ] Revisar os consumidores de `durable` e da consulta já paginada
+  `readAggregate`. Definir leitura interna por sequência exclusiva,
+  `ORDER BY seq`, limite de linhas e orçamento de bytes em trânsito; usar
+  os índices existentes se adequados. Tratar evento individual maior que
+  o orçamento do lote separadamente, sem omitir uma linha durável.
+- [ ] Vincular a leitura ao consumo do stream, sem carregar o próximo
+  lote antes da demanda. Quando houver filtro na origem, não assumir que
+  números de sequência sejam contíguos: a retomada deve acompanhar o
+  progresso real da consulta e nunca reconhecer como entregue um evento
+  ainda não emitido ao consumidor.
+- [ ] Registrar a assinatura antes da primeira leitura; usar o sinal
+  apenas como notificação para continuar até esgotar a consulta. Exercitar
+  no desenho a transição histórico → ao vivo e o cancelamento no meio de
+  uma página. Não segurar transação ou conexão aberta enquanto o cliente
+  remoto estiver parado entre lotes quando isso não for necessário.
+- [ ] **Verificação única:** ler histórico de várias páginas com
+  publicação durante o replay, interromper e retomar pelo último evento
+  recebido. Conferir a sequência esperada e a liberação do escopo; medir
+  tamanho máximo dos lotes, pico e volume lido, separadamente.
+
+## Fase 7 — Encerrar a leitura V1 na fronteira de compactação
+
+**Mudança:** em [message-v2.ts](../../../packages/opencode/src/session/message-v2.ts),
+aplicar `filterCompacted` durante a leitura de páginas da mais recente à
+mais antiga; interromper após o resumo concluído e o `tail_start_id`
+necessário. Preservar ordem final e fallback para sessão sem resumo válido.
+Evitar mexer nos leitores que realmente solicitam o histórico completo.
+
+- [ ] Separar a enumeração paginada da função que devolve o histórico
+  inteiro. Reusar a ordenação e o cursor da consulta V1, sem trocar para
+  `OFFSET` nem agrupar as páginas lidas em um array intermediário.
+- [ ] Manter o estado do filtro entre páginas: identificar o par
+  resumo concluído/solicitação de compactação, ignorar candidatos inválidos
+  e parar somente depois de incluir o ponto de cauda retida exigido.
+  Consumir apenas o necessário da última página; não agendar a seguinte.
+- [ ] Preservar o formato em ordem cronológica e o fallback sem
+  compactação válida. Restringir a mudança ao consumo de contexto; não
+  impor o corte aos leitores de histórico completo nem alterar o SQLite
+  histórico ou o fluxo de execução V2.
+- [ ] **Verificação única:** montar o contexto de uma sessão longa em que
+  o resumo concluído e a cauda retida cruzem páginas. Comparar IDs,
+  conteúdo e ordem com a referência; registrar páginas, partes hidratadas
+  e pico, confirmando que as páginas anteriores à fronteira não foram lidas.
+
+## Fase 8 — Preparar contexto V2 sem cópias integrais desnecessárias
+
+**Mudança:** em [history.ts](../../../packages/core/src/session/history.ts)
+e [runner/llm.ts](../../../packages/core/src/session/runner/llm.ts), paginar
+por sequência após a seleção da época e da compactação. Transformar por
+lotes para limitar a coexistência de linhas JSON, mensagens decodificadas
+e representação do provider. Usar metadados/estimativas limitadas para
+acionar a compactação antes de construir uma requisição grande quando
+possível. Manter a releitura da projeção a cada continuação, sequência de
+tools e uma chamada `llm.stream(request)` por turno de provider.
+
+- [ ] Mapear a passagem de `entriesForRunner` à conversão do provider e à
+  recuperação de overflow. Identificar o que precisa sobreviver até o
+  fim do turno e o que pode ser descartado depois de transformar um lote.
+- [ ] Fixar os parâmetros de seleção da época e da compactação para a
+  leitura atual. Paginar pela sequência da sessão com a mesma visibilidade
+  da leitura existente; usar um limite superior ou outra leitura
+  consistente se necessário. Preservar atualizações de contexto ainda
+  exigidas pela época mesmo se estiverem antes do ponto de compactação.
+- [ ] Decodificar e transformar páginas sem manter simultaneamente o
+  histórico bruto inteiro, o decodificado e o serializado. Prever uma
+  passagem leve de estimativa de tamanho onde ela evitar montar requests
+  que seriam compactados; não descartar silenciosamente conteúdo diante
+  de um limite de estimativa. A requisição final pode precisar continuar
+  materializada para o provider.
+- [ ] Reabrir o leitor a cada continuação após persistir os resultados
+  das ferramentas. Conservar a semântica de steering, a ordem das
+  mensagens e tools, a compatibilidade de anexos e a chamada explícita
+  única a `llm.stream(request)` por turno de provider.
+- [ ] **Verificação única:** executar sessão longa que passe pela
+  compactação e continue após uma ferramenta. Conferir no provider
+  determinístico a seleção de contexto e a ordem de requisições e medir
+  pico total, `anon` e volume máximo mantido entre etapas.
+
+## Fase 9 — Gerar diffs por arquivo e com orçamento de bytes
+
+**Mudança:** em [snapshot/index.ts](../../../packages/opencode/src/snapshot/index.ts)
+e [summary.ts](../../../packages/opencode/src/session/summary.ts), separar
+status/contagem de mudanças da construção do patch. Ler blobs em fluxo ou
+lotes limitados por bytes, produzir prévia com contexto finito e registrar
+quando houver truncamento. Carregar o diff completo por arquivo sob demanda;
+resumir o turno por suas mensagens/snapshots em vez de hidratar toda a sessão.
+Conservar snapshots necessários ao revert; a prévia não é fonte de restauração.
+
+- [ ] Separar a preparação de metadados da materialização dos blobs.
+  Descobrir arquivos alterados e seus tamanhos antes de abrir conteúdo
+  grande. Manter snapshots e referências estáveis para reconstrução e
+  revert; não usar patches de apresentação como fonte da restauração.
+- [ ] No caminho legado de snapshot, trocar lotes definidos só pela
+  contagem de arquivos por lotes limitados por bytes e concorrência.
+  Ler a saída Git progressivamente onde o contrato permitir. Para
+  arquivos acima do orçamento, emitir status e indicação explícita de
+  prévia limitada, sem ampliar o lote para acomodá-los.
+- [ ] Gerar o patch de apresentação com contexto finito e permitir
+  leitura detalhada por arquivo em partes quando necessário. Preservar
+  ordem, contagens e tratamento de binários. Na geração do resumo V1,
+  obter o par de snapshots a partir das mensagens pertinentes ao turno,
+  sem hidratar todas as partes das demais mensagens.
+- [ ] **Verificação única:** executar turno com alterações grandes,
+  consultar prévia e detalhe e acionar revert na fixture. Conferir
+  restauração, registrar bytes processados por lote e medir pico do
+  cgroup incluindo subprocessos Git.
+
+## Fase 10 — Limitar saída de tools antes de materializá-la
+
+**Mudança:** em [ToolOutputStore](../../../packages/core/src/tool-output-store.ts)
+e nos produtores internos, aplicar orçamento em bytes na origem, com
+prévia limitada e escrita incremental em armazenamento gerenciado. Abranger
+texto, dados estruturados e anexos; o limite atual da prévia de texto não
+limita o campo `structured`. Referenciar a íntegra por caminho/ID protegido,
+sem manter outra cópia na projeção ou no prompt. Para produtor que entrega
+payload já materializado, impor limite na fronteira suportada e falhar de
+forma explícita quando não for possível cumprir o contrato.
+
+- [ ] Identificar o primeiro ponto onde cada produtor afetado acumula a
+  saída. Aplicar o orçamento antes desse ponto, quando houver stream.
+  Para o que já chega materializado, validar na fronteira disponível
+  antes de criar novas cópias; registrar que isso não limita o pico
+  ocorrido dentro de um produtor que não aceita leitura incremental.
+- [ ] Definir orçamento por saída e para trabalhos concorrentes em
+  trânsito. Limitar por bytes, incluindo UTF-8, campos estruturados e
+  anexos. Usar escrita incremental com contrapressão, com limpeza de
+  arquivo parcial em falha ou cancelamento; não construir a íntegra
+  apenas para contar linhas, estimar tamanho ou gerar uma prévia.
+- [ ] Guardar o conteúdo em armazenamento gerenciado e expor prévia e
+  referência com as permissões existentes. Confirmar que o contrato de
+  leitura, projeção e replay não depende de uma referência já expirada:
+  ativos duráveis exigem retenção compatível ou representação explícita
+  de indisponibilidade. Não expandir novamente a íntegra no prompt.
+- [ ] **Verificação única:** executar ferramenta local que emita saída
+  grande com dados estruturados. Conferir prévia, recuperação autorizada
+  e erro explícito quando aplicável; medir bytes mantidos e pico. Manter
+  MCPs desligados e não extrapolar o resultado ao transporte MCP.
+
+## Fase 11 — Colocar limite nas filas de clientes lentos
+
+**Mudança:** no [SSE por Location](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts),
+filtrar por Location/workspace antes de enfileirar; limitar quantidade e
+bytes em trânsito. Reusar o padrão de overflow explícito do [SSE V2](../../../packages/server/src/handlers/event.ts)
+quando aplicável. Desconectar o consumidor atrasado e ressincronizar por
+cursor durável ou snapshot autoritativo, conforme o fluxo; nunca descartar
+silenciosamente dados duráveis nem bloquear os publicadores atrás dele.
+
+- [ ] Aplicar o filtro de Location e workspace antes de qualquer
+  enfileiramento por assinante. Preservar a ordem de registro do listener
+  em relação ao sinal de conexão e a semântica dos eventos sem Location
+  que já forem aceitos nessa rota.
+- [ ] Definir limite por assinante para número e bytes de eventos,
+  incluindo lote em trânsito na etapa de envio. Contabilizar o tamanho
+  sem serializar o mesmo evento repetidamente por consumidor; documentar
+  como um único evento que ultrapasse o orçamento aciona overflow.
+- [ ] No overflow, interromper o stream e liberar listener, fila,
+  keepalive e referências já retidas. Caminho durável retoma por cursor;
+  para o caminho sem cursor, refazer a visão a partir do snapshot
+  autoritativo e reabrir a assinatura com reconciliação. Não bloquear
+  publicação atrás de um cliente lento nem tratar perda como sucesso.
+- [ ] **Verificação única:** provocar rajada de duas Locations com um
+  cliente lento e reconectá-lo. Verificar que só eventos elegíveis
+  chegaram à fila, que a fila ficou limitada e que a reconexão recuperou
+  a visão; medir ocupação máxima e pico.
+
+## Fase 12 — Encerrar recursos pesados de Locations ociosas
+
+**Mudança:** dar a índices e watchers um ciclo de vida próprio com
+compartilhamento apenas quando identidade, opções e isolamento forem
+equivalentes. Limitar recursos ociosos por capacidade e tempo; manter
+referências durante operações ativas e finalizar ao expirar/descartar.
+Eliminar proprietários duplicados onde a composição HTTP e o runner
+materializem recursos equivalentes. Manter a autoridade global de execução
+e não reduzir o TTL de todos os serviços às cegas.
+
+- [ ] Identificar quem adquire índices e watchers na composição HTTP
+  e no runner. Definir a chave de compartilhamento pela Location e
+  opções efetivas, incluindo workspace e escopo de política quando
+  relevantes; diretório igual por si só não basta.
+- [ ] Reusar a aquisição da fase 2 com referência durante o uso.
+  Admitir expiração ociosa ou descarte por capacidade apenas depois
+  da última referência, respeitando assinaturas que ainda precisem do
+  watcher. Cancelar trabalhos em segundo plano do recurso descartado
+  e garantir que cada instância finalize uma única vez.
+- [ ] Tratar aquisição concorrente à expiração sem entregar instância
+  já encerrada nem manter duas instâncias equivalentes vivas sem
+  necessidade. Manter TTL e autoridade dos serviços restantes; separar
+  invalidação por mudança de configuração de descarte por ociosidade.
+- [ ] **Verificação única:** alternar entre projetos, manter uma
+  operação ativa enquanto outras expiram e voltar a um projeto
+  descartado. Conferir liberação, preservação do ativo e nova aquisição
+  quando necessária; medir contagem de recursos, pico e patamar após
+  repouso.
+
+## Fechamento
+
+- [ ] Identificar a candidata integrada e recuperar a referência da
+  fase 0. Confirmar estado inicial, volume dos dados, condição de cache
+  comparável, mesmo escopo do cgroup e MCPs desativados. Reusar resultados
+  funcionais das fases se as mudanças integradas não alterarem as condições
+  cobertas por eles.
+- [ ] Executar **uma comparação integrada**. A candidata cumpre a meta
+  quando o maior consumo em cada janela normal fica em **até 1.024 MiB**
+  e o pico global em **até 1.536 MiB**, sem swap, OOM, reinício ou
+  crescimento sustentado entre ciclos e sem regressão funcional nos
+  caminhos alterados. A meta é de consumo observado, não de `MemoryMax`.
+- [ ] Registrar referência, resultado, diferença para cada teto,
+  escala coberta e limitações. Distinguir resultado da fixture daquilo
+  que ainda precisa ser demonstrado na instalação pelo Plano 3. Se a
+  medida não sustentar o critério, manter a qualificação em aberto e
+  registrar qual parcela e janela requerem a próxima ação.
+
+Se a meta não for atingida, registrar a diferença e atribuir a próxima ação
+à parcela ainda dominante. O seguimento de M2/M3 é condicional, sem nova
+matriz de testes:
+
+- [ ] Se partida, repouso sem TUI ou primeiro turno excederem o teto
+  aplicável de memória total, instrumentar apenas a janela afetada.
+  Na partida, separar I/O do SQLite/WAL, migrações e serviços de fundo;
+  no primeiro turno, distinguir aquecimento do provider de hidratação
+  de histórico/eventos. Aplicar a menor correção sustentada pela evidência
+  e medir novamente a janela afetada.
+- [ ] Se o patamar pós-repouso crescer entre ciclos, estender apenas o
+  cenário que mostrou a tendência, com churn representativo de Locations
+  ou sessões. Correlacionar o patamar com recursos vivos e seu descarte;
+  não repetir o endurance histórico por duração fixa.
+
+Não confundir cache interno do SQLite com page cache do Linux nem usar
+limpeza global de caches, descarte de dados ou aumento do limite como
+resultado da refatoração. Se uma correção posterior puder deslocar picos
+ou mudar o patamar de outras janelas, repetir a comparação integrada;
+caso contrário, combinar apenas evidências que continuem equivalentes
+e registrar essa equivalência. Entregar ao
+[Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) a identidade da
+candidata, o perfil sem MCPs, os resultados e as limitações. A qualificação
+instalada depende do perfil operacional e de autorização própria; não
+estende automaticamente as metas a servidores MCP.

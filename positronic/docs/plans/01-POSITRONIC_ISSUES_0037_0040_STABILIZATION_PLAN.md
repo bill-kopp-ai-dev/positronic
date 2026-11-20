@@ -26,8 +26,10 @@ corte operacional, libera o Plano 2.
 plano autoriza E0–E4 e E6 no checkout e em fixtures isoladas, incluindo as
 verificações proporcionais necessárias. Não inclui instalação ou alteração da
 release/runtime operacional; launcher, supervisão, recovery e qualificação
-instalada seguem o Plano 3. A investigação e correção causal de memória seguem
-o Plano 2.
+instalada seguem o Plano 3. O Plano 2 preserva o diagnóstico de memória;
+a refatoração segue no [Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+A pendência de navegação paginada no histórico legado e misto de E2
+também segue na fase 4 do Plano 8; a qualificação instalada fica em E7.
 
 ## 1. Objetivo, fontes e limites da análise
 
@@ -491,7 +493,8 @@ Registrar brevemente mudanças, testes e resultados, limitações e pendências 
 - **0038:** destino, seleção da conversa e estado persistido inequívocos;
   Enter global preservado; reabertura e outras sessões independentes.
 - **0037 (entrega funcional):** launcher acionável e recuperação segura
-  qualificados. O Plano 2 define os critérios para resolver a causa e fechar a issue.
+  qualificados. O Plano 2 preserva o diagnóstico e o Plano 8 define as
+  metas de memória nativa; a issue mantém seus critérios próprios de encerramento.
 
 **Registro de 17/11/2026.** Bill decidiu separar a entrega funcional do
 diagnóstico e correção de memória. Este desmembramento é documental. A

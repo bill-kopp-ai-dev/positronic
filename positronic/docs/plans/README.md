@@ -6,20 +6,22 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 
 | Ordem | Plano | Escopo e estado |
 |---:|---|---|
-| Prioridade máxima | [Issue 0041 — restaurar o chat da TUI nativa](./07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) | Diagnóstico, correção e validação na release instalada. Começar por este plano. |
-| 1 | [Issues 0037–0040 — estabilização funcional](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) | Candidata E6 em fixture, incluindo a base dos comandos de projeto. E5, E7 e a lacuna de histórico V2 identificada na revisão seguem no Plano 3. |
-| 2 | [Issue 0037 — diagnóstico de memória](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) | M0–M3 concluídas em fixture nativa sem alteração de código. Causa histórica indeterminada e verificação instalada pendente. |
-| 3 | [Refatoração do runtime nativo](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) | Etapas 1–5 concluídas. O agente nativo está ativo em testes. A qualificação local segue aberta, com chat no Plano 7 e memória no Plano 2. |
+| 7 | [Issue 0041 — restaurar o chat da TUI nativa](./07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) | Chat corrigido e qualificado na release nativa instalada, nos limites do registro de E1–E8. |
+| 1 | [Issues 0037–0040 — estabilização funcional](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) | Candidata E6 em fixture, incluindo a base dos comandos de projeto. E5 e E7 seguem no Plano 3; a paginação legada e mista de E2 segue na fase 4 do Plano 8. |
+| 2 | [Issue 0037 — diagnóstico de memória](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) | Evidências de M0–M3 e da observação instalada (§8). `file` dominou o aumento em 20/11, mas sua origem não foi isolada. O seguimento nativo em escala representativa está no Plano 8. |
+| 3 | [Refatoração do runtime nativo](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) | Etapas 1–5 concluídas. O agente nativo está ativo em testes. A qualificação local segue aberta, com evidência de chat no Plano 7 e metas de memória no Plano 8. A ordem de boot da unit nativa em relação ao executor permanece pendente. |
 | 4 | [F5 — release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md) | Distribuição geral, suporte, operação e plataformas além da qualificação local do plano 3. |
 | 5 | [F6 — catálogo e gestão MCP](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md) | Reavaliar e implementar catálogo e capacidades novas de gestão MCP; integração nativa pertence ao plano 3. |
 | 6 | [Skill Docker/MCP](./06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualizar e distribuir a orientação operacional depois que os fluxos nativos de Docker/MCP estiverem comprovados. |
+| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–12 planejadas. Metas: 1 GiB em uso normal e 1,5 GiB em pico, sem MCPs. |
 
 ## Sequência recomendada
 
-Executar primeiro o [Plano 7](./07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md), prioridade máxima por decisão de Bill. A sequência abaixo organiza os demais planos.
+A prioridade atual é executar a fase 0 e a refatoração de memória do Plano 8.
+A sequência abaixo registra o encadeamento entre os planos.
 
 1. **Estabilização funcional.** Reusar a candidata E6 e suas regressões para os caminhos cobertos. A verificação instalada usa a evidência do Plano 3.
-2. **Memória.** Reusar M0–M3 como referência para medir o delta do perfil final. A investigação volta aos mecanismos relevantes se o deployment nativo apresentar pressão ou crescimento sustentado.
+2. **Memória.** Reusar a infraestrutura M0–M3 do Plano 2, medir a nova referência sem MCPs, executar as fases do Plano 8 e entregar a candidata ao Plano 3.
 3. **Runtime nativo.** Consolidar release, instalação, supervisão, MCP/ponte host e retorno em ambiente isolado. Verificar o deployment após o corte autorizado.
 4. **F5.0.** Completar requisitos de distribuição e operação além da qualificação local do plano 3, reutilizando suas evidências.
 5. **F6.0.** Completar catálogo e capacidades novas de gestão MCP; a integração nativa é executada no plano 3.
