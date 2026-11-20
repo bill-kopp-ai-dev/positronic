@@ -1087,4 +1087,43 @@ describe("session HttpApi", () => {
       }),
     { git: true, config: { formatter: false, lsp: false } },
   )
+  it.instance(
+    "serves the light session list projection without the heavy payloads",
+    () =>
+      Effect.gen(function* () {
+        const test = yield* TestInstance
+        const headers = { "x-opencode-directory": test.directory }
+        const session = yield* createSession({ title: "projected" })
+        yield* Session.use.setSummary({
+          sessionID: session.id,
+          summary: {
+            additions: 3,
+            deletions: 1,
+            files: 2,
+            diffs: [{ file: "a.ts", patch: "x".repeat(256), additions: 3, deletions: 1 }],
+          },
+        })
+        yield* Session.use.setRevert({
+          sessionID: session.id,
+          revert: { messageID: MessageID.ascending(), snapshot: "snapshot-id", diff: "y".repeat(512) },
+          summary: { additions: 3, deletions: 1, files: 2 },
+        })
+
+        const full = yield* requestJson<Session.Info[]>(`${SessionPaths.list}?roots=true`, { headers })
+        const light = yield* requestJson<Session.Info[]>(`${SessionPaths.list}?roots=true&projection=light`, { headers })
+
+        expect(light.map((item) => item.id)).toEqual(full.map((item) => item.id))
+        expect(full[0]?.summary?.diffs?.length).toBe(1)
+        expect(full[0]?.revert?.diff).toBe("y".repeat(512))
+        expect(light[0]?.summary?.diffs).toBeUndefined()
+        expect(light[0]?.revert).toBeUndefined()
+        expect(light[0]?.summary?.additions).toBe(3)
+        expect(light[0]?.title).toBe(full[0]?.title)
+
+        const detail = yield* requestJson<Session.Info>(pathFor(SessionPaths.get, { sessionID: session.id }), { headers })
+        expect(detail.summary?.diffs?.length).toBe(1)
+        expect(detail.revert?.diff).toBe("y".repeat(512))
+      }),
+    { git: true, config: { formatter: false, lsp: false } },
+  )
 })

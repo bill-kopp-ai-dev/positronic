@@ -177,3 +177,20 @@ ao segredo, host, servidor ou Docker administrativo. A chave identifica o canal,
 não uma pessoa. O deployment atual ainda não implementa nem demonstra essa
 separação ou TLS; o attach atual continua falhando fechado. Implementação e
 testes integrados são P7.2/P7.5, sem presumir que a decisão já foi entregue.
+
+## Adendo — opção de projeção na listagem de sessões (2026-11-20)
+
+`GET /session` aceita o parâmetro opcional `projection`, com os valores `full`
+(padrão, resposta legada) e `light` (a projeção leve descrita no
+[ADR 0033](0033-session-context.md)). O parâmetro é aditivo e opcional: a
+resposta padrão não muda, e quem pede `light` recebe a mesma lista de IDs, na
+mesma ordem e com a mesma paginação, sem `summary.diffs` e sem o payload de
+`revert`.
+
+O contrato público da rota não muda para quem não pede a projeção: os campos
+opcionais `summary.diffs` e `revert` continuam presentes quando existem, e o
+caminho de detalhe (`GET /session/:sessionID`) devolve o payload original. A
+troca do bootstrap da TUI para a projeção leve pertence à fase 4 do
+[plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); esta fase
+entrega o caminho leve exposto, o SDK regenerado pelos scripts oficiais e os
+testes do caminho HTTP.

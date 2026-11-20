@@ -11,7 +11,36 @@ import { SessionTable } from "./sql"
 import { SessionMessage } from "./message"
 import { Snapshot } from "../snapshot"
 
-export function fromRow(row: typeof SessionTable.$inferSelect): SessionSchema.Info {
+/**
+ * Columns the session list consumes. The heavy payloads (`summary_diffs` and
+ * the other columns the projected info never reads) stay with the detail
+ * path, so the list never reads and decodes them.
+ */
+export const listColumns = {
+  id: SessionTable.id,
+  project_id: SessionTable.project_id,
+  workspace_id: SessionTable.workspace_id,
+  parent_id: SessionTable.parent_id,
+  directory: SessionTable.directory,
+  path: SessionTable.path,
+  title: SessionTable.title,
+  agent: SessionTable.agent,
+  model: SessionTable.model,
+  cost: SessionTable.cost,
+  tokens_input: SessionTable.tokens_input,
+  tokens_output: SessionTable.tokens_output,
+  tokens_reasoning: SessionTable.tokens_reasoning,
+  tokens_cache_read: SessionTable.tokens_cache_read,
+  tokens_cache_write: SessionTable.tokens_cache_write,
+  revert: SessionTable.revert,
+  time_created: SessionTable.time_created,
+  time_updated: SessionTable.time_updated,
+  time_archived: SessionTable.time_archived,
+} as const
+
+export type ListRow = Pick<typeof SessionTable.$inferSelect, keyof typeof listColumns>
+
+export function fromRow(row: ListRow): SessionSchema.Info {
   return SessionSchema.Info.make({
     id: SessionSchema.ID.make(row.id),
     projectID: ProjectV2.ID.make(row.project_id),

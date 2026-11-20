@@ -153,3 +153,26 @@ código e mensagem sanitizada. A projeção disponibiliza o resultado para leitu
 e replay sem enviá-lo como contexto ao modelo. A admissão, promoção e o retry
 exato mantêm seus contratos; a apresentação pela TUI é qualificada em E7 no
 plano da issue 0041.
+
+## Adendo — projeção leve da listagem de sessões (2026-11-20)
+
+A listagem de sessões passa a projetar no SQL apenas as colunas que a lista
+consome. A linha completa deixa de ser lida e decodificada para ter o payload
+removido depois: `summary_diffs` (os patches do resumo) e o payload de `revert`
+(o diff guardado de uma sessão com revert pendente) ficam com o caminho de
+detalhe e com as rotas que os exigem. A projeção preserva as contagens do
+resumo (`additions`, `deletions`, `files`), a ordenação por `time_updated` e
+`id`, os filtros, o escopo por workspace e a paginação.
+
+A listagem V2 (`SessionV2.list`) deixa de ler as colunas que a info projetada
+nunca consome (`summary_*`, `metadata`, `permission`, `share_url`, `slug`,
+`version`, `placement_*`). A info projetada é a mesma, portanto o contrato
+público V2 não muda. O `revert` continua na listagem V2 porque integra o
+schema `SessionV2.Info`; o recorte do payload de `revert` para essa listagem
+permanece pendente e não é decidido aqui.
+
+O caminho de detalhe (`Session.get`) e a resposta legada da listagem continuam
+disponíveis: no V1 a projeção leve é opt-in e a listagem padrão não muda. Os
+testes do pacote opencode cobrem a igualdade de IDs, ordem e paginação entre as
+projeções, a ausência do payload pesado na projeção leve e a presença do
+payload original no detalhe.

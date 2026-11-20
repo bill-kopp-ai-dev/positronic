@@ -35,6 +35,10 @@ export const ListQuery = Schema.Struct({
   start: Schema.optional(Schema.NumberFromString),
   search: Schema.optional(Schema.String),
   limit: Schema.optional(Schema.NumberFromString),
+  projection: Schema.optional(Schema.Literals(["full", "light"])).annotate({
+    description:
+      "Column projection used to build the response. 'light' omits the summary patches and the staged revert payload, which stay available on the session detail route.",
+  }),
 })
 export const DiffQuery = Schema.Struct({
   ...WorkspaceRoutingQueryFields,

@@ -29,7 +29,7 @@ export const HeartbeatInspectTool = Tool.define("heartbeat_inspect", Effect.gen(
         }
         const limit = input.limit ?? 50
         if (input.resource === "sessions") {
-          const items = yield* sessions.listGlobal({ limit, cursor: input.cursor, archived: false })
+          const items = yield* sessions.listGlobal({ limit, cursor: input.cursor, archived: false, projection: "light" })
           return {
             title: "Host sessions",
             output: JSON.stringify(items.map((item) => ({

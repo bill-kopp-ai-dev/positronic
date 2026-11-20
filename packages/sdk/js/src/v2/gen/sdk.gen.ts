@@ -7732,6 +7732,7 @@ export class Session3 extends HeyApiClient {
       start?: number
       search?: string
       limit?: number
+      projection?: "full" | "light"
     },
     options?: Options<never, ThrowOnError>,
   ) {
@@ -7748,6 +7749,7 @@ export class Session3 extends HeyApiClient {
             { in: "query", key: "start" },
             { in: "query", key: "search" },
             { in: "query", key: "limit" },
+            { in: "query", key: "projection" },
           ],
         },
       ],

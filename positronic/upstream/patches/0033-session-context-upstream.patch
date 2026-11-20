@@ -1,5 +1,5 @@
 diff --git c/packages/core/src/session.ts i/packages/core/src/session.ts
-index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..4a9709e6a8c8c13c6fd8ca79d29630caad7e5bdf 100644
+index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..20bfc4652fb9f3e9fa1df3b80b77f8e329f9e7f2 100644
 --- c/packages/core/src/session.ts
 +++ i/packages/core/src/session.ts
 @@ -3,7 +3,7 @@ export * from "./session/schema"
@@ -20,6 +20,15 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..4a9709e6a8c8c13c6fd8ca79d29630ca
  import { SessionSchema } from "./session/schema"
  import { AbsolutePath, PositiveInt, RelativePath } from "./schema"
  import { AgentV2 } from "./agent"
+@@ -23,7 +23,7 @@ import { InstallationVersion } from "./installation/version"
+ import { Slug } from "./util/slug"
+ import { ProjectTable } from "./project/sql"
+ import path from "path"
+-import { fromRow } from "./session/info"
++import { fromRow, listColumns } from "./session/info"
+ import { SessionRunner } from "./session/runner/index"
+ import { SessionStore } from "./session/store"
+ import { SessionExecution } from "./session/execution"
 @@ -32,11 +32,14 @@ import { LocationServiceMap } from "./location-service-map"
  import { MessageDecodeError } from "./session/error"
  import { SessionEvent } from "./session/event"
@@ -164,6 +173,15 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..4a9709e6a8c8c13c6fd8ca79d29630ca
          // TODO: Restore recorded sessions onto replacement synchronized workspaces in a future API slice.
          return yield* result.get(sessionID).pipe(Effect.orDie)
        }),
+@@ -289,7 +344,7 @@ const layer = Layer.effect(
+           )
+         }
+         const query = db
+-          .select()
++          .select(listColumns)
+           .from(SessionTable)
+           .where(conditions.length > 0 ? and(...conditions) : undefined)
+           .orderBy(
 @@ -343,6 +398,88 @@ const layer = Layer.effect(
          yield* result.get(sessionID)
          return yield* store.context(sessionID)
@@ -362,6 +380,48 @@ index d874c40832a3571297e78e912c2ae137fb7acc12..aa727ac7fe385e025abec49960eb11c1
  })
  
  export * as SessionExecutionLocal from "./local"
+diff --git c/packages/core/src/session/info.ts i/packages/core/src/session/info.ts
+index 66832750fd65007941f881c0feeb1081738c7ff3..8c3076f5a6aa64feccb87336cfa69d0e5dbc61e3 100644
+--- c/packages/core/src/session/info.ts
++++ i/packages/core/src/session/info.ts
+@@ -11,7 +11,36 @@ import { SessionTable } from "./sql"
+ import { SessionMessage } from "./message"
+ import { Snapshot } from "../snapshot"
+ 
+-export function fromRow(row: typeof SessionTable.$inferSelect): SessionSchema.Info {
++/**
++ * Columns the session list consumes. The heavy payloads (`summary_diffs` and
++ * the other columns the projected info never reads) stay with the detail
++ * path, so the list never reads and decodes them.
++ */
++export const listColumns = {
++  id: SessionTable.id,
++  project_id: SessionTable.project_id,
++  workspace_id: SessionTable.workspace_id,
++  parent_id: SessionTable.parent_id,
++  directory: SessionTable.directory,
++  path: SessionTable.path,
++  title: SessionTable.title,
++  agent: SessionTable.agent,
++  model: SessionTable.model,
++  cost: SessionTable.cost,
++  tokens_input: SessionTable.tokens_input,
++  tokens_output: SessionTable.tokens_output,
++  tokens_reasoning: SessionTable.tokens_reasoning,
++  tokens_cache_read: SessionTable.tokens_cache_read,
++  tokens_cache_write: SessionTable.tokens_cache_write,
++  revert: SessionTable.revert,
++  time_created: SessionTable.time_created,
++  time_updated: SessionTable.time_updated,
++  time_archived: SessionTable.time_archived,
++} as const
++
++export type ListRow = Pick<typeof SessionTable.$inferSelect, keyof typeof listColumns>
++
++export function fromRow(row: ListRow): SessionSchema.Info {
+   return SessionSchema.Info.make({
+     id: SessionSchema.ID.make(row.id),
+     projectID: ProjectV2.ID.make(row.project_id),
 diff --git c/packages/core/src/session/input.ts i/packages/core/src/session/input.ts
 index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..d56e4b8964c3a6523ee6d5d68f45a3406bae2ebc 100644
 --- c/packages/core/src/session/input.ts
@@ -2348,18 +2408,76 @@ index 5cefdd04a3f3bb712c67c1f89687644a633509d0..276266fccd6dbdea03964004ecfd5f69
  
  export * as SessionRunState from "./run-state"
 diff --git c/packages/opencode/src/session/session.ts i/packages/opencode/src/session/session.ts
-index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..1932d21258c66c2d4e4e76dd9f545c2702b20ad2 100644
+index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..e82d4b8936c8ba9f32d19913ca6a52e4e4804ec0 100644
 --- c/packages/opencode/src/session/session.ts
 +++ i/packages/opencode/src/session/session.ts
-@@ -300,6 +300,7 @@ export const MessagesInput = Schema.Struct({
+@@ -56,7 +56,49 @@ export function isDefaultTitle(title: string) {
+ 
+ type SessionRow = typeof SessionTable.$inferSelect
+ 
+-export function fromRow(row: SessionRow): Info {
++/**
++ * Row shape accepted by `fromRow`. The light list projection omits the heavy
++ * payloads, so they are optional here instead of required.
++ */
++type SessionListRow = Pick<SessionRow, keyof typeof listColumns> &
++  Partial<Pick<SessionRow, "summary_diffs" | "revert">>
++
++/**
++ * Columns the session list actually consumes. `summary_diffs` (the full
++ * patches) and `revert` (the staged revert payload) are left to the detail
++ * path and to the routes that require them.
++ */
++const listColumns = {
++  id: SessionTable.id,
++  slug: SessionTable.slug,
++  project_id: SessionTable.project_id,
++  workspace_id: SessionTable.workspace_id,
++  parent_id: SessionTable.parent_id,
++  directory: SessionTable.directory,
++  path: SessionTable.path,
++  title: SessionTable.title,
++  agent: SessionTable.agent,
++  model: SessionTable.model,
++  version: SessionTable.version,
++  share_url: SessionTable.share_url,
++  summary_additions: SessionTable.summary_additions,
++  summary_deletions: SessionTable.summary_deletions,
++  summary_files: SessionTable.summary_files,
++  metadata: SessionTable.metadata,
++  cost: SessionTable.cost,
++  tokens_input: SessionTable.tokens_input,
++  tokens_output: SessionTable.tokens_output,
++  tokens_reasoning: SessionTable.tokens_reasoning,
++  tokens_cache_read: SessionTable.tokens_cache_read,
++  tokens_cache_write: SessionTable.tokens_cache_write,
++  permission: SessionTable.permission,
++  time_created: SessionTable.time_created,
++  time_updated: SessionTable.time_updated,
++  time_compacting: SessionTable.time_compacting,
++  time_archived: SessionTable.time_archived,
++} as const
++
++export function fromRow(row: SessionListRow): Info {
+   const summary =
+     row.summary_additions !== null || row.summary_deletions !== null || row.summary_files !== null
+       ? {
+@@ -299,7 +341,10 @@ export const MessagesInput = Schema.Struct({
+   sessionID: SessionID,
    limit: Schema.optional(NonNegativeInt),
  })
++export type ListProjection = "full" | "light"
++
  export type ListInput = {
 +  offset?: number
    directory?: string
    scope?: "project"
    path?: string
-@@ -311,6 +312,7 @@ export type ListInput = {
+@@ -308,9 +353,11 @@ export type ListInput = {
+   start?: number
+   search?: string
+   limit?: number
++  projection?: ListProjection
  }
  
  export type GlobalListInput = {
@@ -2367,25 +2485,95 @@ index a2a91cd47b5e854606444d1fc09fb18515fbe3b7..1932d21258c66c2d4e4e76dd9f545c27
    directory?: string
    roots?: boolean
    start?: number
-@@ -570,6 +572,7 @@ const layer: Layer.Layer<
-           : db.select().from(SessionTable)
-       const rows = yield* query
-         .orderBy(desc(SessionTable.time_updated), desc(SessionTable.id))
-+        .offset(input?.offset ?? 0)
-         .limit(input?.limit ?? 100)
-         .all()
-         .pipe(Effect.orDie)
-@@ -998,8 +1001,9 @@ function listByProject(
-     .select()
-     .from(SessionTable)
-     .where(and(...conditions))
+@@ -318,6 +365,7 @@ export type GlobalListInput = {
+   search?: string
+   limit?: number
+   archived?: boolean
++  projection?: ListProjection
+ }
+ 
+ export const Event = {
+@@ -561,18 +609,29 @@ const layer: Layer.Layer<
+       if (input?.search) conditions.push(like(SessionTable.title, `%${input.search}%`))
+       if (!input?.archived) conditions.push(isNull(SessionTable.time_archived))
+ 
+-      const query =
+-        conditions.length > 0
+-          ? db
++      const limit = input?.limit ?? 100
++      const offset = input?.offset ?? 0
++      const order = [desc(SessionTable.time_updated), desc(SessionTable.id)]
++      const rows =
++        input?.projection === "light"
++          ? yield* db
++              .select(listColumns)
++              .from(SessionTable)
++              .where(and(...conditions))
++              .orderBy(...order)
++              .offset(offset)
++              .limit(limit)
++              .all()
++              .pipe(Effect.orDie)
++          : yield* db
+               .select()
+               .from(SessionTable)
+               .where(and(...conditions))
+-          : db.select().from(SessionTable)
+-      const rows = yield* query
+-        .orderBy(desc(SessionTable.time_updated), desc(SessionTable.id))
+-        .limit(input?.limit ?? 100)
+-        .all()
+-        .pipe(Effect.orDie)
++              .orderBy(...order)
++              .offset(offset)
++              .limit(limit)
++              .all()
++              .pipe(Effect.orDie)
+       const ids = [...new Set(rows.map((row) => row.project_id))]
+       const projects = new Map<string, ProjectInfo>()
+       if (ids.length > 0) {
+@@ -993,18 +1052,30 @@ function listByProject(
+   }
+ 
+   const limit = input.limit ?? 100
++  const offset = input.offset ?? 0
++  const order = [desc(SessionTable.time_updated), desc(SessionTable.id)]
+ 
+-  return db
+-    .select()
+-    .from(SessionTable)
+-    .where(and(...conditions))
 -    .orderBy(desc(SessionTable.time_updated))
-+    .orderBy(desc(SessionTable.time_updated), desc(SessionTable.id))
-     .limit(limit)
-+    .offset(input.offset ?? 0)
-     .all()
-     .pipe(
-       Effect.orDie,
+-    .limit(limit)
+-    .all()
+-    .pipe(
+-      Effect.orDie,
+-      Effect.map((rows) => rows.map(fromRow)),
+-    )
++  return Effect.gen(function* () {
++    const rows =
++      input.projection === "light"
++        ? yield* db
++            .select(listColumns)
++            .from(SessionTable)
++            .where(and(...conditions))
++            .orderBy(...order)
++            .limit(limit)
++            .offset(offset)
++            .all()
++        : yield* db
++            .select()
++            .from(SessionTable)
++            .where(and(...conditions))
++            .orderBy(...order)
++            .limit(limit)
++            .offset(offset)
++            .all()
++    return rows.map(fromRow)
++  }).pipe(Effect.orDie)
+ }
+ 
+ export const node = LayerNode.make({
 diff --git c/packages/opencode/src/session/status.ts i/packages/opencode/src/session/status.ts
 index 11140acfeef55bfbc46ea342752f71dc353ecc96..dbbaaf309c546e5708b7cfb2b690b2c0c111fd43 100644
 --- c/packages/opencode/src/session/status.ts

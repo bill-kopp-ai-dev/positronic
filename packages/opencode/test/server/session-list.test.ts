@@ -12,6 +12,7 @@ import { SessionTable } from "@opencode-ai/core/session/sql"
 import { eq } from "drizzle-orm"
 import { testEffect } from "../lib/effect"
 import { RuntimeFlags } from "@/effect/runtime-flags"
+import { MessageID } from "@/session/schema"
 
 const layer = (experimentalWorkspaces: boolean) =>
   AppNodeBuilder.build(LayerNode.group([Database.node, SessionNs.node, SessionProjector.node]), [
@@ -296,6 +297,80 @@ describe("session.list", () => {
         )
 
         expect(listed?.metadata).toEqual(meta)
+      }),
+    { git: true },
+  )
+
+  it.instance(
+    "drops the heavy payloads in the light projection and keeps them on the detail route",
+    () =>
+      Effect.gen(function* () {
+        const created = yield* withSession({ title: "projected-session" })
+        yield* SessionNs.Service.use((session) =>
+          session.setSummary({
+            sessionID: created.id,
+            summary: {
+              additions: 3,
+              deletions: 1,
+              files: 2,
+              diffs: [{ file: "a.ts", patch: "x".repeat(256), additions: 3, deletions: 1 }],
+            },
+          }),
+        )
+        yield* SessionNs.Service.use((session) =>
+          session.setRevert({
+            sessionID: created.id,
+            revert: { messageID: MessageID.ascending(), snapshot: "snapshot-id", diff: "y".repeat(512) },
+            summary: { additions: 3, deletions: 1, files: 2 },
+          }),
+        )
+
+        const full = yield* SessionNs.Service.use((session) => session.list({ search: "projected-session" }))
+        const light = yield* SessionNs.Service.use((session) =>
+          session.list({ search: "projected-session", projection: "light" }),
+        )
+
+        expect(light.map((item) => item.id)).toEqual(full.map((item) => item.id))
+
+        const fullItem = full[0]!
+        const lightItem = light[0]!
+
+        expect(fullItem.summary?.diffs?.length).toBe(1)
+        expect(fullItem.revert?.diff).toBe("y".repeat(512))
+        expect(lightItem.summary?.diffs).toBeUndefined()
+        expect(lightItem.revert).toBeUndefined()
+        expect(lightItem.summary?.additions).toBe(3)
+        expect(lightItem.summary?.deletions).toBe(1)
+        expect(lightItem.summary?.files).toBe(2)
+        expect(lightItem.title).toBe(fullItem.title)
+        expect(lightItem.time.updated).toBe(fullItem.time.updated)
+        expect(lightItem.time.created).toBe(fullItem.time.created)
+
+        const detail = yield* SessionNs.Service.use((session) => session.get(created.id))
+        expect(detail.summary?.diffs?.length).toBe(1)
+        expect(detail.revert?.diff).toBe("y".repeat(512))
+      }),
+    { git: true },
+  )
+
+  it.instance(
+    "keeps the same window and order in the light projection",
+    () =>
+      Effect.gen(function* () {
+        yield* withSession({ title: "window-one" })
+        yield* withSession({ title: "window-two" })
+        yield* withSession({ title: "window-three" })
+
+        const full = yield* SessionNs.Service.use((session) => session.list({ limit: 2 }))
+        const light = yield* SessionNs.Service.use((session) => session.list({ limit: 2, projection: "light" }))
+
+        expect(light.map((item) => item.id)).toEqual(full.map((item) => item.id))
+
+        const offset = yield* SessionNs.Service.use((session) =>
+          session.list({ limit: 2, offset: 1, projection: "light" }),
+        )
+        const fullOffset = yield* SessionNs.Service.use((session) => session.list({ limit: 2, offset: 1 }))
+        expect(offset.map((item) => item.id)).toEqual(fullOffset.map((item) => item.id))
       }),
     { git: true },
   )

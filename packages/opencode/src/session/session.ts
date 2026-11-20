@@ -56,7 +56,49 @@ export function isDefaultTitle(title: string) {
 
 type SessionRow = typeof SessionTable.$inferSelect
 
-export function fromRow(row: SessionRow): Info {
+/**
+ * Row shape accepted by `fromRow`. The light list projection omits the heavy
+ * payloads, so they are optional here instead of required.
+ */
+type SessionListRow = Pick<SessionRow, keyof typeof listColumns> &
+  Partial<Pick<SessionRow, "summary_diffs" | "revert">>
+
+/**
+ * Columns the session list actually consumes. `summary_diffs` (the full
+ * patches) and `revert` (the staged revert payload) are left to the detail
+ * path and to the routes that require them.
+ */
+const listColumns = {
+  id: SessionTable.id,
+  slug: SessionTable.slug,
+  project_id: SessionTable.project_id,
+  workspace_id: SessionTable.workspace_id,
+  parent_id: SessionTable.parent_id,
+  directory: SessionTable.directory,
+  path: SessionTable.path,
+  title: SessionTable.title,
+  agent: SessionTable.agent,
+  model: SessionTable.model,
+  version: SessionTable.version,
+  share_url: SessionTable.share_url,
+  summary_additions: SessionTable.summary_additions,
+  summary_deletions: SessionTable.summary_deletions,
+  summary_files: SessionTable.summary_files,
+  metadata: SessionTable.metadata,
+  cost: SessionTable.cost,
+  tokens_input: SessionTable.tokens_input,
+  tokens_output: SessionTable.tokens_output,
+  tokens_reasoning: SessionTable.tokens_reasoning,
+  tokens_cache_read: SessionTable.tokens_cache_read,
+  tokens_cache_write: SessionTable.tokens_cache_write,
+  permission: SessionTable.permission,
+  time_created: SessionTable.time_created,
+  time_updated: SessionTable.time_updated,
+  time_compacting: SessionTable.time_compacting,
+  time_archived: SessionTable.time_archived,
+} as const
+
+export function fromRow(row: SessionListRow): Info {
   const summary =
     row.summary_additions !== null || row.summary_deletions !== null || row.summary_files !== null
       ? {
@@ -299,6 +341,8 @@ export const MessagesInput = Schema.Struct({
   sessionID: SessionID,
   limit: Schema.optional(NonNegativeInt),
 })
+export type ListProjection = "full" | "light"
+
 export type ListInput = {
   offset?: number
   directory?: string
@@ -309,6 +353,7 @@ export type ListInput = {
   start?: number
   search?: string
   limit?: number
+  projection?: ListProjection
 }
 
 export type GlobalListInput = {
@@ -320,6 +365,7 @@ export type GlobalListInput = {
   search?: string
   limit?: number
   archived?: boolean
+  projection?: ListProjection
 }
 
 export const Event = {
@@ -563,19 +609,29 @@ const layer: Layer.Layer<
       if (input?.search) conditions.push(like(SessionTable.title, `%${input.search}%`))
       if (!input?.archived) conditions.push(isNull(SessionTable.time_archived))
 
-      const query =
-        conditions.length > 0
-          ? db
+      const limit = input?.limit ?? 100
+      const offset = input?.offset ?? 0
+      const order = [desc(SessionTable.time_updated), desc(SessionTable.id)]
+      const rows =
+        input?.projection === "light"
+          ? yield* db
+              .select(listColumns)
+              .from(SessionTable)
+              .where(and(...conditions))
+              .orderBy(...order)
+              .offset(offset)
+              .limit(limit)
+              .all()
+              .pipe(Effect.orDie)
+          : yield* db
               .select()
               .from(SessionTable)
               .where(and(...conditions))
-          : db.select().from(SessionTable)
-      const rows = yield* query
-        .orderBy(desc(SessionTable.time_updated), desc(SessionTable.id))
-        .offset(input?.offset ?? 0)
-        .limit(input?.limit ?? 100)
-        .all()
-        .pipe(Effect.orDie)
+              .orderBy(...order)
+              .offset(offset)
+              .limit(limit)
+              .all()
+              .pipe(Effect.orDie)
       const ids = [...new Set(rows.map((row) => row.project_id))]
       const projects = new Map<string, ProjectInfo>()
       if (ids.length > 0) {
@@ -996,19 +1052,30 @@ function listByProject(
   }
 
   const limit = input.limit ?? 100
+  const offset = input.offset ?? 0
+  const order = [desc(SessionTable.time_updated), desc(SessionTable.id)]
 
-  return db
-    .select()
-    .from(SessionTable)
-    .where(and(...conditions))
-    .orderBy(desc(SessionTable.time_updated), desc(SessionTable.id))
-    .limit(limit)
-    .offset(input.offset ?? 0)
-    .all()
-    .pipe(
-      Effect.orDie,
-      Effect.map((rows) => rows.map(fromRow)),
-    )
+  return Effect.gen(function* () {
+    const rows =
+      input.projection === "light"
+        ? yield* db
+            .select(listColumns)
+            .from(SessionTable)
+            .where(and(...conditions))
+            .orderBy(...order)
+            .limit(limit)
+            .offset(offset)
+            .all()
+        : yield* db
+            .select()
+            .from(SessionTable)
+            .where(and(...conditions))
+            .orderBy(...order)
+            .limit(limit)
+            .offset(offset)
+            .all()
+    return rows.map(fromRow)
+  }).pipe(Effect.orDie)
 }
 
 export const node = LayerNode.make({

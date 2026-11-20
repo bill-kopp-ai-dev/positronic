@@ -17674,6 +17674,7 @@ export type SessionListData = {
     start?: number
     search?: string
     limit?: number
+    projection?: "full" | "light"
   }
   url: "/session"
 }

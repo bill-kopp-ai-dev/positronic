@@ -53,7 +53,7 @@ index 5e35d6a79a3ca0547e05b6eb3b35b9de82ef8ceb..8e3ce7a0e8efa5333310e9f24bfd4a79
    "UnauthorizedError",
    { message: Schema.String },
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts
-index 959a303dc964e97c02056ea634213b39d9da3f08..13b6b607b3e537aa39f0370ecf7934a33fc3a6b6 100644
+index 959a303dc964e97c02056ea634213b39d9da3f08..400ba3bb4075ecda9cfc23a05c2ea9f065623244 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts
 @@ -20,7 +20,7 @@ import {
@@ -65,7 +65,18 @@ index 959a303dc964e97c02056ea634213b39d9da3f08..13b6b607b3e537aa39f0370ecf7934a3
  import { described } from "./metadata"
  import { QueryBoolean } from "./query"
  import { ProviderV2 } from "@opencode-ai/core/provider"
-@@ -345,7 +345,7 @@ export const SessionApi = HttpApi.make("session")
+@@ -35,6 +35,10 @@ export const ListQuery = Schema.Struct({
+   start: Schema.optional(Schema.NumberFromString),
+   search: Schema.optional(Schema.String),
+   limit: Schema.optional(Schema.NumberFromString),
++  projection: Schema.optional(Schema.Literals(["full", "light"])).annotate({
++    description:
++      "Column projection used to build the response. 'light' omits the summary patches and the staged revert payload, which stay available on the session detail route.",
++  }),
+ })
+ export const DiffQuery = Schema.Struct({
+   ...WorkspaceRoutingQueryFields,
+@@ -345,7 +349,7 @@ export const SessionApi = HttpApi.make("session")
            query: WorkspaceRoutingQuery,
            payload: CommandPayload,
            success: described(SessionV1.WithParts, "Created message"),
@@ -119,7 +130,7 @@ index e297bdd0a84310fe521a3a30945a1c95333bdfeb..f797c97c24fc2eadba6a0932e3a1ecfa
 +  )
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts
-index 662585020a643d5d2e933a9f74e391d32a7afac7..6ef3acd1322cf84c694e291ef73da4ece9017c81 100644
+index 662585020a643d5d2e933a9f74e391d32a7afac7..7a7278bc34415ef6747a0018ce0c1a5274a67e89 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts
 @@ -8,7 +8,7 @@ import { SessionShare } from "@/share/session"
@@ -152,7 +163,15 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..6ef3acd1322cf84c694e291ef73da4ec
  import * as SessionError from "./session-errors"
  
  const tryParseJson = (text: string) =>
-@@ -274,6 +275,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+@@ -71,6 +72,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+         start: ctx.query.start,
+         search: ctx.query.search,
+         limit: ctx.query.limit,
++        projection: ctx.query.projection,
+       })
+     })
+ 
+@@ -274,6 +276,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
        params: { sessionID: SessionID }
        payload: typeof SummarizePayload.Type
      }) {
@@ -160,7 +179,7 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..6ef3acd1322cf84c694e291ef73da4ec
        yield* revertSvc.cleanup(yield* requireSession(ctx.params.sessionID))
        const messages = yield* SessionError.mapStorageNotFound(session.messages({ sessionID: ctx.params.sessionID }))
        const defaultAgent = yield* agentSvc.defaultAgent()
-@@ -290,6 +292,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+@@ -290,6 +293,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
        })
        yield* promptSvc.loop({ sessionID: ctx.params.sessionID })
        return true
@@ -168,7 +187,7 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..6ef3acd1322cf84c694e291ef73da4ec
      })
  
      const prompt = Effect.fn("SessionHttpApi.prompt")(function* (ctx: {
-@@ -313,9 +316,14 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+@@ -313,9 +317,14 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
        payload: typeof PromptPayload.Type
      }) {
        yield* requireSession(ctx.params.sessionID)
@@ -184,7 +203,7 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..6ef3acd1322cf84c694e291ef73da4ec
              yield* Effect.logError("prompt_async failed", { sessionID: ctx.params.sessionID, cause })
              yield* events.publish(Session.Event.Error, {
                sessionID: ctx.params.sessionID,
-@@ -325,6 +333,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+@@ -325,6 +334,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
          ),
          Effect.forkIn(scope, { startImmediately: true }),
        )
@@ -192,7 +211,7 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..6ef3acd1322cf84c694e291ef73da4ec
        return HttpApiSchema.NoContent.make()
      })
  
-@@ -334,8 +343,14 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+@@ -334,8 +344,14 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
      }) {
        yield* requireSession(ctx.params.sessionID)
        return yield* promptSvc
@@ -209,7 +228,7 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..6ef3acd1322cf84c694e291ef73da4ec
      })
  
      const shell = Effect.fn("SessionHttpApi.shell")(function* (ctx: {
-@@ -343,7 +358,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
+@@ -343,7 +359,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session",
        payload: typeof ShellPayload.Type
      }) {
        yield* requireSession(ctx.params.sessionID)
@@ -1090,6 +1109,54 @@ index c81b3b771b2400ffa7191b67330f1e03a4fea01d..9982148d0ad035d32390eedda450effa
          yield* llm.text("skill context ok", { usage: { input: 11, output: 7 } })
          const session = yield* capture(() =>
            sdk.session.create({
+diff --git c/packages/opencode/test/server/httpapi-session.test.ts i/packages/opencode/test/server/httpapi-session.test.ts
+index 9d7643cb330906e2e49f4389c0d975cbc6ef94b9..be09d58de3ffad6df963b10603568c550adc4bc8 100644
+--- c/packages/opencode/test/server/httpapi-session.test.ts
++++ i/packages/opencode/test/server/httpapi-session.test.ts
+@@ -1087,4 +1087,43 @@ describe("session HttpApi", () => {
+       }),
+     { git: true, config: { formatter: false, lsp: false } },
+   )
++  it.instance(
++    "serves the light session list projection without the heavy payloads",
++    () =>
++      Effect.gen(function* () {
++        const test = yield* TestInstance
++        const headers = { "x-opencode-directory": test.directory }
++        const session = yield* createSession({ title: "projected" })
++        yield* Session.use.setSummary({
++          sessionID: session.id,
++          summary: {
++            additions: 3,
++            deletions: 1,
++            files: 2,
++            diffs: [{ file: "a.ts", patch: "x".repeat(256), additions: 3, deletions: 1 }],
++          },
++        })
++        yield* Session.use.setRevert({
++          sessionID: session.id,
++          revert: { messageID: MessageID.ascending(), snapshot: "snapshot-id", diff: "y".repeat(512) },
++          summary: { additions: 3, deletions: 1, files: 2 },
++        })
++
++        const full = yield* requestJson<Session.Info[]>(`${SessionPaths.list}?roots=true`, { headers })
++        const light = yield* requestJson<Session.Info[]>(`${SessionPaths.list}?roots=true&projection=light`, { headers })
++
++        expect(light.map((item) => item.id)).toEqual(full.map((item) => item.id))
++        expect(full[0]?.summary?.diffs?.length).toBe(1)
++        expect(full[0]?.revert?.diff).toBe("y".repeat(512))
++        expect(light[0]?.summary?.diffs).toBeUndefined()
++        expect(light[0]?.revert).toBeUndefined()
++        expect(light[0]?.summary?.additions).toBe(3)
++        expect(light[0]?.title).toBe(full[0]?.title)
++
++        const detail = yield* requestJson<Session.Info>(pathFor(SessionPaths.get, { sessionID: session.id }), { headers })
++        expect(detail.summary?.diffs?.length).toBe(1)
++        expect(detail.revert?.diff).toBe("y".repeat(512))
++      }),
++    { git: true, config: { formatter: false, lsp: false } },
++  )
+ })
 diff --git c/packages/opencode/test/server/httpapi-ui.test.ts i/packages/opencode/test/server/httpapi-ui.test.ts
 index 1a7ccc60dab28f70143d1c6fc9c83f8346218bf6..1ceb70bad66db1643af19eb9f18eeb694b107ee9 100644
 --- c/packages/opencode/test/server/httpapi-ui.test.ts
@@ -1119,6 +1186,97 @@ index 1a7ccc60dab28f70143d1c6fc9c83f8346218bf6..1ceb70bad66db1643af19eb9f18eeb69
      }),
    )
  
+diff --git c/packages/opencode/test/server/session-list.test.ts i/packages/opencode/test/server/session-list.test.ts
+index 354a578b23c909665be48baf5ef588bbf2aafd5f..750b9c9e4d66e8b22b8ba8ecef87a5e72db15e70 100644
+--- c/packages/opencode/test/server/session-list.test.ts
++++ i/packages/opencode/test/server/session-list.test.ts
+@@ -12,6 +12,7 @@ import { SessionTable } from "@opencode-ai/core/session/sql"
+ import { eq } from "drizzle-orm"
+ import { testEffect } from "../lib/effect"
+ import { RuntimeFlags } from "@/effect/runtime-flags"
++import { MessageID } from "@/session/schema"
+ 
+ const layer = (experimentalWorkspaces: boolean) =>
+   AppNodeBuilder.build(LayerNode.group([Database.node, SessionNs.node, SessionProjector.node]), [
+@@ -299,4 +300,78 @@ describe("session.list", () => {
+       }),
+     { git: true },
+   )
++
++  it.instance(
++    "drops the heavy payloads in the light projection and keeps them on the detail route",
++    () =>
++      Effect.gen(function* () {
++        const created = yield* withSession({ title: "projected-session" })
++        yield* SessionNs.Service.use((session) =>
++          session.setSummary({
++            sessionID: created.id,
++            summary: {
++              additions: 3,
++              deletions: 1,
++              files: 2,
++              diffs: [{ file: "a.ts", patch: "x".repeat(256), additions: 3, deletions: 1 }],
++            },
++          }),
++        )
++        yield* SessionNs.Service.use((session) =>
++          session.setRevert({
++            sessionID: created.id,
++            revert: { messageID: MessageID.ascending(), snapshot: "snapshot-id", diff: "y".repeat(512) },
++            summary: { additions: 3, deletions: 1, files: 2 },
++          }),
++        )
++
++        const full = yield* SessionNs.Service.use((session) => session.list({ search: "projected-session" }))
++        const light = yield* SessionNs.Service.use((session) =>
++          session.list({ search: "projected-session", projection: "light" }),
++        )
++
++        expect(light.map((item) => item.id)).toEqual(full.map((item) => item.id))
++
++        const fullItem = full[0]!
++        const lightItem = light[0]!
++
++        expect(fullItem.summary?.diffs?.length).toBe(1)
++        expect(fullItem.revert?.diff).toBe("y".repeat(512))
++        expect(lightItem.summary?.diffs).toBeUndefined()
++        expect(lightItem.revert).toBeUndefined()
++        expect(lightItem.summary?.additions).toBe(3)
++        expect(lightItem.summary?.deletions).toBe(1)
++        expect(lightItem.summary?.files).toBe(2)
++        expect(lightItem.title).toBe(fullItem.title)
++        expect(lightItem.time.updated).toBe(fullItem.time.updated)
++        expect(lightItem.time.created).toBe(fullItem.time.created)
++
++        const detail = yield* SessionNs.Service.use((session) => session.get(created.id))
++        expect(detail.summary?.diffs?.length).toBe(1)
++        expect(detail.revert?.diff).toBe("y".repeat(512))
++      }),
++    { git: true },
++  )
++
++  it.instance(
++    "keeps the same window and order in the light projection",
++    () =>
++      Effect.gen(function* () {
++        yield* withSession({ title: "window-one" })
++        yield* withSession({ title: "window-two" })
++        yield* withSession({ title: "window-three" })
++
++        const full = yield* SessionNs.Service.use((session) => session.list({ limit: 2 }))
++        const light = yield* SessionNs.Service.use((session) => session.list({ limit: 2, projection: "light" }))
++
++        expect(light.map((item) => item.id)).toEqual(full.map((item) => item.id))
++
++        const offset = yield* SessionNs.Service.use((session) =>
++          session.list({ limit: 2, offset: 1, projection: "light" }),
++        )
++        const fullOffset = yield* SessionNs.Service.use((session) => session.list({ limit: 2, offset: 1 }))
++        expect(offset.map((item) => item.id)).toEqual(fullOffset.map((item) => item.id))
++      }),
++    { git: true },
++  )
+ })
 diff --git c/packages/opencode/test/server/workspace-routing.test.ts i/packages/opencode/test/server/workspace-routing.test.ts
 index 29c22038c3b6aaf7f4c26a38a4b8f95e0a819375..d9d3f70417e4364a8878894cf257ec532ef8b53a 100644
 --- c/packages/opencode/test/server/workspace-routing.test.ts
@@ -1150,7 +1308,7 @@ index 29c22038c3b6aaf7f4c26a38a4b8f95e0a819375..d9d3f70417e4364a8878894cf257ec53
      const url = new URL("http://localhost/session/status")
      expect(getWorkspaceRouteSessionID(url)).toBeNull()
 diff --git c/packages/sdk/js/src/v2/gen/sdk.gen.ts i/packages/sdk/js/src/v2/gen/sdk.gen.ts
-index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d3309871a2fa 100644
+index a2bcd4252c6d8a185469dcda23a8cccc819218f0..5f197541b89aee9a43828decd9f58cfeb5d7680d 100644
 --- c/packages/sdk/js/src/v2/gen/sdk.gen.ts
 +++ i/packages/sdk/js/src/v2/gen/sdk.gen.ts
 @@ -38,6 +38,232 @@ import type {
@@ -5574,7 +5732,23 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
    /**
     * List sessions
     *
-@@ -5059,7 +9416,7 @@ export class Location extends HeyApiClient {
+@@ -3375,6 +7732,7 @@ export class Session2 extends HeyApiClient {
+       start?: number
+       search?: string
+       limit?: number
++      projection?: "full" | "light"
+     },
+     options?: Options<never, ThrowOnError>,
+   ) {
+@@ -3391,6 +7749,7 @@ export class Session2 extends HeyApiClient {
+             { in: "query", key: "start" },
+             { in: "query", key: "search" },
+             { in: "query", key: "limit" },
++            { in: "query", key: "projection" },
+           ],
+         },
+       ],
+@@ -5059,7 +9418,7 @@ export class Location extends HeyApiClient {
    }
  }
  
@@ -5583,7 +5757,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
    /**
     * List agents
     *
-@@ -5423,7 +9780,7 @@ export class Question2 extends HeyApiClient {
+@@ -5423,7 +9782,7 @@ export class Question2 extends HeyApiClient {
    }
  }
  
@@ -5592,7 +5766,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
    /**
     * List sessions
     *
-@@ -5474,6 +9831,7 @@ export class Session3 extends HeyApiClient {
+@@ -5474,6 +9833,7 @@ export class Session3 extends HeyApiClient {
    public create<ThrowOnError extends boolean = false>(
      parameters?: {
        id?: string
@@ -5600,7 +5774,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
        agent?: string
        model?: ModelRef
        location?: LocationRef
-@@ -5486,6 +9844,7 @@ export class Session3 extends HeyApiClient {
+@@ -5486,6 +9846,7 @@ export class Session3 extends HeyApiClient {
          {
            args: [
              { in: "body", key: "id" },
@@ -5608,7 +5782,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
              { in: "body", key: "agent" },
              { in: "body", key: "model" },
              { in: "body", key: "location" },
-@@ -6522,7 +10881,7 @@ export class Command2 extends HeyApiClient {
+@@ -6522,7 +10883,7 @@ export class Command2 extends HeyApiClient {
    }
  }
  
@@ -5617,7 +5791,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
    /**
     * List skills
     *
-@@ -6998,14 +11357,14 @@ export class V2 extends HeyApiClient {
+@@ -6998,14 +11359,14 @@ export class V2 extends HeyApiClient {
      return (this._location ??= new Location({ client: this.client }))
    }
  
@@ -5638,7 +5812,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
    }
  
    private _model?: Model
-@@ -7043,9 +11402,9 @@ export class V2 extends HeyApiClient {
+@@ -7043,9 +11404,9 @@ export class V2 extends HeyApiClient {
      return (this._command ??= new Command2({ client: this.client }))
    }
  
@@ -5651,7 +5825,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
    }
  
    private _event?: Event2
-@@ -7127,9 +11486,9 @@ export class OpencodeClient extends HeyApiClient {
+@@ -7127,9 +11488,9 @@ export class OpencodeClient extends HeyApiClient {
      return (this._find ??= new Find({ client: this.client }))
    }
  
@@ -5664,7 +5838,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
    }
  
    private _instance?: Instance
-@@ -7162,14 +11521,14 @@ export class OpencodeClient extends HeyApiClient {
+@@ -7162,14 +11523,14 @@ export class OpencodeClient extends HeyApiClient {
      return (this._formatter ??= new Formatter({ client: this.client }))
    }
  
@@ -5685,7 +5859,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
    }
  
    private _pty?: Pty
-@@ -7192,9 +11551,9 @@ export class OpencodeClient extends HeyApiClient {
+@@ -7192,9 +11553,9 @@ export class OpencodeClient extends HeyApiClient {
      return (this._provider ??= new Provider({ client: this.client }))
    }
  
@@ -5699,7 +5873,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..e6f32bc1b8dc536abb7f5a902fa1d330
  
    private _part?: Part
 diff --git c/packages/sdk/js/src/v2/gen/types.gen.ts i/packages/sdk/js/src/v2/gen/types.gen.ts
-index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..eeb35621982734dc46e10185b38697ec8f1b1370 100644
+index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..6d27e56ce70a9b0aee00ead8a0e045218b12d9d7 100644
 --- c/packages/sdk/js/src/v2/gen/types.gen.ts
 +++ i/packages/sdk/js/src/v2/gen/types.gen.ts
 @@ -19,8 +19,11 @@ export type Event =
@@ -14216,7 +14390,15 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..eeb35621982734dc46e10185b38697ec
  export type ProjectListData = {
    body?: never
    path?: never
-@@ -10219,9 +18442,9 @@ export type SessionCommandData = {
+@@ -9451,6 +17674,7 @@ export type SessionListData = {
+     start?: number
+     search?: string
+     limit?: number
++    projection?: "full" | "light"
+   }
+   url: "/session"
+ }
+@@ -10219,9 +18443,9 @@ export type SessionCommandData = {
  
  export type SessionCommandErrors = {
    /**
@@ -14228,7 +14410,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..eeb35621982734dc46e10185b38697ec
    /**
     * NotFoundError
     */
-@@ -11376,6 +19599,7 @@ export type V2SessionListResponse = V2SessionListResponses[keyof V2SessionListRe
+@@ -11376,6 +19600,7 @@ export type V2SessionListResponse = V2SessionListResponses[keyof V2SessionListRe
  export type V2SessionCreateData = {
    body: {
      id?: string
@@ -14236,7 +14418,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..eeb35621982734dc46e10185b38697ec
      agent?: string
      model?: ModelRef
      location?: LocationRef
-@@ -11394,6 +19618,10 @@ export type V2SessionCreateErrors = {
+@@ -11394,6 +19619,10 @@ export type V2SessionCreateErrors = {
     * UnauthorizedError
     */
    401: UnauthorizedError
