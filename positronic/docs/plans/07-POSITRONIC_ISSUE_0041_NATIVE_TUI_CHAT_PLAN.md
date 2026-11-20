@@ -1105,7 +1105,7 @@ seção de E8 substitui essa conclusão; OpenAI segue sem conexão V2.
 - Permanecem abertas a correção e a prova positiva OpenAI, além da correlação
   sanitizada do destino efetivo das chamadas exigida pela task.
 
-### E8 — correção OAuth ChatGPT em andamento
+### E8 — correção OAuth ChatGPT, fixture e instalação — 2026-11-20
 
 - O runner V2 distingue os métodos OAuth ChatGPT da OpenAI das chaves API e
   dos demais providers. Para esses métodos, prepara a rota Codex Responses,
@@ -1113,8 +1113,47 @@ seção de E8 substitui essa conclusão; OpenAI segue sem conexão V2.
   nos cabeçalhos; separa instruções e força `store: false`. O executor passa a
   redigir o identificador de conta também quando refletido por erros HTTP.
 - No checkout, a fixture do executor observou URL, modelo, autenticação e
-  resposta SSE de teste; um HTTP 401 simulado confirmou que token e conta não
-  aparecem no erro. Os testes focados de core e executor passaram. Esses
-  resultados ainda não qualificam uma release instalada nem demonstram a
-  compatibilidade com o serviço real. A fixture da release e o turno real
-  continuam pendentes.
+  resposta SSE de teste; um HTTP 401 e erro SSE simulados confirmaram a
+  redação de token e conta. Passaram `bun test test/session-runner-model.test.ts`
+  (15 testes), `bun test test/executor.test.ts` (16 testes), typechecks de
+  core e llm, `positronic-fork.py verify` e `git diff --check`.
+- A candidata limpa do commit `6cfc7456f1508ccc15082ff93babf0b85b696826`,
+  Bun 1.4.2, versão `0.1.0-native.6cfc7456f150.def18ca19587`, tem binário
+  SHA-256 `c40eab4d737dddb9481be988d48158f17472d3001637a725ff91dffb1bc6755d`.
+  A fixture geral da TUI passou em
+  `/tmp/positronic-native-tui-chat-vnoo_t2w`. A fixture OAuth específica
+  `positronic/tests/native-chatgpt-oauth-fixture.py`, executada contra a
+  mesma release em `/tmp/positronic-chatgpt-oauth-fixture-2ork1h59`, usou
+  HOME e credenciais sintéticas e proxy TLS loopback: duas sessões da TUI
+  enviaram `gpt-6-luna` para `/backend-api/codex/responses`, com autenticação
+  e conta corretas, instruções e `store: false`. A resposta positiva e o
+  HTTP 401 controlado foram mostrados; o modelo foi confirmado em
+  `step.started`, os valores sintéticos sensíveis não apareceram na TUI nem
+  no resultado durável, e as sessões voltaram a ocioso. O proxy capturou o
+  destino e o modelo, não credenciais reais.
+- Antes da parada, health da release `542e2caba153` estava saudável; os
+  inventários V1 e V2 de sessões estavam vazios, havia 164 sessões, 35 inputs
+  e nenhum input sem promoção. Os 48 jobs VCS estavam terminais (43 sucesso,
+  5 falhas); o inventário de manutenção não tinha job ativo. O HOME pertencia
+  ao UID 1000. Readiness MCP era `degraded` com quatro prontos e dois não
+  iniciados, igual à baseline. O instalador suportado preservou HOME,
+  projetos, configuração, perfil Docker e Journal OKF, criando
+  `/home/bill/.local/state/positronic/backups/native-m08im6it`; o banco do
+  backup passou `quick_check` e aponta para a release anterior preservada
+  `dc36de22cf3215bce5827e3cf40b6607c333126e0755e0193b11deef37463da3`.
+- A release instalada é o pacote
+  `b58485fc7afcdaea10e328d642537d99abe1ab52ffe115a7915ba1d48ab28452`.
+  Health e `positronic --version` reportaram a versão da candidata; o hash do
+  binário corresponde à configuração; unit ativa, PID 443081, zero restarts.
+  A readiness MCP manteve os mesmos estados; uma página de sessão histórica
+  foi lida e o banco ativo passou `quick_check`. Após a prova, a memória do
+  cgroup era 3.443.589.120 bytes e os contadores OOM eram zero.
+- Uma TUI nova selecionou `openai/gpt-6-luna` e admitiu o input
+  `msg_72c69cd18f2b4f73976cb916ce4b45d0` na sessão
+  `ses_a415980315294de2a9369de3f7a5a656`, Location
+  `/home/bill/.positronic`. Admissão/promoção 1/2, `step.started` 4 com o
+  modelo escolhido, texto 5/6 visível na TUI e `step.ended` 7 com
+  `finish: stop` e custo registrado 0. A projeção preservou a escolha e a
+  lista de sessões ativas voltou vazia. O input anterior com 401 permanece
+  reconciliado sem reenvio. A fixture prova o destino da implementação; não
+  houve captura independente do socket do turno real.
