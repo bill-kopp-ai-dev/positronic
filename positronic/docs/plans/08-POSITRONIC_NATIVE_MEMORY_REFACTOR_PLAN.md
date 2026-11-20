@@ -97,25 +97,25 @@ da coleta, confirmar que a fixture não tem MCPs habilitados.
 Reusar o coletor existente, ancorando o servidor no PID/cgroup e marcando
 cada janela. Manter a preparação dos dados e inspeções pesadas fora da coleta.
 
-- [ ] **Isolar MCPs antes da primeira coleta.** Conferir a configuração
+- [x] **Isolar MCPs antes da primeira coleta.** Conferir a configuração
   efetiva da fixture (global e por projeto), inclusive MCPs locais e remotos
   definidos fora do broker. Se já houver MCPs habilitados, desativar pelos
   mecanismos suportados e guardar a configuração anterior; não desinstalar,
   apagar volumes ou tocar no ambiente operacional. Confirmar que a partida
   não lança conexões nem subprocessos de transporte MCP.
-- [ ] **Identificar a referência.** Fixar versão/commit do agente e da TUI,
+- [x] **Identificar a referência.** Fixar versão/commit do agente e da TUI,
   versão do Bun, identidade da fixture e comando de lançamento. Usar um
   `opencode serve` por HOME, com dados próprios e provider determinístico
   fora do cgroup. Se for necessário usar dados derivados do ambiente real,
   fazê-lo a partir de cópia SQLite consistente, sanitizada e privada.
-- [ ] **Preparar estado restaurável.** Inventariar, fora da coleta, número
+- [x] **Preparar estado restaurável.** Inventariar, fora da coleta, número
   e tamanho dos arquivos da árvore interna e dos projetos, tamanhos do
   SQLite/WAL e volume de histórico por sessão. Preparar conversas recente,
   longa e mista V1/V2, árvore de busca, grafo opt-in e cargas grandes de
   diff e ferramenta. Fixar os IDs de referência e a sequência de operações
   sem registrar mensagens, tokens ou conteúdo privado. Restaurar o mesmo
   estado inicial em cada comparação pertinente.
-- [ ] **Instrumentar sem interferir.** Colocar servidor/TUI no cgroup
+- [x] **Instrumentar sem interferir.** Colocar servidor/TUI no cgroup
   exclusivo antes de iniciar os processos. Registrar `memory.swap.current`,
   limites efetivos, PSI, `memory.events` e a memória do pai e dos subgrupos
   para atribuição. Usar um cgroup novo por rodada, com `memory.peak` sem
@@ -126,13 +126,35 @@ cada janela. Manter a preparação dos dados e inspeções pesadas fora da colet
   antes de declarar a meta atingida. Não alterar cache global do host;
   manter equivalentes o preparo dos dados e o aquecimento do cache,
   inclusive qual cgroup carrega as páginas.
-- [ ] **Verificação única:** executar e marcar, no mesmo percurso,
+- [x] **Verificação única:** executar e marcar, no mesmo percurso,
   partida sem TUI → attach ocioso → primeiro turno → janelas normais
   após prontidão e aquecimento → cargas de pico → detach e repouso.
   Registrar máximos por janela, tempo até readiness/primeiro turno, ausência
   de MCPs e condições de comparação. Se o boot já dominar, registrar
   `file`/`anon` antes do attach como referência separada. Esta fase não
   exige atingir a meta.
+
+**Resultado Fase 0 — 2026-11-20.** Artefato `0.1.0-native.97e00308e0ff.344c063eff22`,
+commit `97e00308e0ff576f14aaddede5a8a88543052493`, Bun 1.4.2, fixture privada
+`/tmp/positronic-f0-fixture`, provider determinístico local e perfil sem MCPs.
+A árvore real do checkout foi usada como Location de busca; o inventário tinha
+158.819 arquivos e 4,5 GiB. A execução cobriu readiness (1,52 s), 15 s de
+repouso, attach, duas buscas, primeiro turno V1, hidratação de histórico, TUI
+por 15 s, detach e 15 s de repouso. O banco restaurado tinha 258.048 bytes e
+terminou com 270.336 bytes; não houve WAL compartilhado.
+
+O coletor gravou 46 amostras em `records/f0-real-tree` (fora do Git):
+`memory.swap.current=0`, `memory.events` sem `max`/`oom`/`oom_kill` e PSI zero;
+no cgroup observado, `memory.current` variou de 1,236 a 2,536 GiB, com pico
+de `anon` 280 MiB, `file` 1.868 MiB e `kernel` 376 MiB. Limitação: a captura
+do PID resolveu o cgroup pai do terminal (`memory.max=max`) em vez do scope
+dedicado de 2 GiB. Assim, a rodada comprova o percurso e a ausência de MCP,
+mas não qualifica o orçamento de 1 GiB/1,5 GiB; a instrumentação do cgroup
+precisa ser corrigida e repetida antes de usar a referência para aceitar a
+meta. `artefato/fixture | percurso completo com árvore real | baseline não
+qualificável → repetir com cgroup correto | trabalho: busca, turno, TUI |
+contrato: provider determinístico, swap zero, sem MCP | decisão: manter a
+fixture e corrigir a atribuição do cgroup`.
 
 ## Fase 1 — Podar árvores internas antes da varredura
 
