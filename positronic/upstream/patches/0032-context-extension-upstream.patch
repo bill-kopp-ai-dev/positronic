@@ -950,7 +950,7 @@ index 935ebe0f9549c82959fd3c8cdd4f4af6c44def05..5b1ad3a694118a5e2574dd0f889317de
 +  })
 +}
 diff --git c/packages/core/test/filesystem/search.test.ts i/packages/core/test/filesystem/search.test.ts
-index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..ad99a6c8aab497010baead2f53c2feae57155f10 100644
+index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..04dafafffeb0fcb357da9226fa0b3268711179cb 100644
 --- c/packages/core/test/filesystem/search.test.ts
 +++ i/packages/core/test/filesystem/search.test.ts
 @@ -1,11 +1,16 @@
@@ -958,7 +958,7 @@ index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..ad99a6c8aab497010baead2f53c2feae
  import fs from "fs/promises"
  import path from "path"
 -import { Effect } from "effect"
-+import { Effect, Exit, Layer } from "effect"
++import { Deferred, Effect, Exit, Layer } from "effect"
  import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 +import { FileSystem } from "@opencode-ai/core/filesystem"
 +import { FileSystemSearch } from "@opencode-ai/core/filesystem/search"
@@ -1035,7 +1035,7 @@ index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..ad99a6c8aab497010baead2f53c2feae
    it.live("globs files as an array", () =>
      withTmp((cwd) =>
        Effect.gen(function* () {
-@@ -42,3 +104,119 @@ describe("Ripgrep", () => {
+@@ -42,3 +104,166 @@ describe("Ripgrep", () => {
      ),
    )
  })
@@ -1150,6 +1150,53 @@ index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..ad99a6c8aab497010baead2f53c2feae
 +              expect(enumerations.count).toBe(2)
 +            }),
 +          )
++        }),
++      ),
++    ),
++  )
++
++  it.live("ends the enumeration with the scope that owns the Location", () =>
++    withTmp((cwd) =>
++      withHome(cwd, () =>
++        Effect.gen(function* () {
++          yield* Effect.promise(() => fs.writeFile(path.join(cwd, "allowed.txt"), "needle"))
++          const finalized = { value: false }
++          const blocker = yield* Deferred.make<void>()
++          const blocked = Layer.effect(
++            Ripgrep.Service,
++            Effect.gen(function* () {
++              const real = yield* Ripgrep.Service
++              return Ripgrep.Service.of({
++                find: (input) =>
++                  Effect.onExit(
++                    Effect.gen(function* () {
++                      yield* Deferred.await(blocker)
++                      return yield* real.find(input)
++                    }),
++                    () => Effect.sync(() => (finalized.value = true)),
++                  ),
++                glob: real.glob,
++                grep: real.grep,
++              })
++            }),
++          ).pipe(Layer.provide(LayerNode.compile(Ripgrep.node)))
++
++          yield* Effect.scoped(
++            Effect.gen(function* () {
++              const search = yield* FileSystemSearch.Service
++              yield* Effect.forkChild(search.find({ query: "allowed" }))
++              yield* Effect.sleep("100 millis")
++              expect(finalized.value).toBe(false)
++            }).pipe(
++              Effect.provide(
++                LayerNode.compile(FileSystemSearch.node, [
++                  [Location.node, Layer.succeed(Location.Service, Location.Service.of(location({ directory: cwd })))],
++                  [Ripgrep.node, blocked],
++                ]),
++              ),
++            ),
++          )
++          expect(finalized.value).toBe(true)
 +        }),
 +      ),
 +    ),

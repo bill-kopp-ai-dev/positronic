@@ -7497,7 +7497,7 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "upstream",
       "path": "patches/0032-context-extension-upstream.patch",
-      "sha256": "a898fab2c980b59946f845f4ad01aaa215e0137ebbaa8b10c7fa817a55aa32af",
+      "sha256": "2932d2a9247ed772c7b5c5673423fe5ec46305aeeac741480878ee191e1ecaa9",
       "files": [
         {
           "path": "packages/core/package.json",
@@ -7592,7 +7592,7 @@
         {
           "path": "packages/core/test/filesystem/search.test.ts",
           "status": "M",
-          "sha256": "36928745086a552118aff4641c5218780857892170ad279e77324fb8a8d09f00",
+          "sha256": "2f7f0293bbdb8d43a7b46161c6c778b2ee95b972a6064ab04a6abcb1abd64d37",
           "mode": "100644"
         },
         {

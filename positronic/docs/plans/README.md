@@ -13,7 +13,7 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 | 4 | [F5 — release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md) | Distribuição geral, suporte, operação e plataformas além da qualificação local do plano 3. |
 | 5 | [F6 — catálogo e gestão MCP](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md) | Reavaliar e implementar catálogo e capacidades novas de gestão MCP; integração nativa pertence ao plano 3. |
 | 6 | [Skill Docker/MCP](./06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualizar e distribuir a orientação operacional depois que os fluxos nativos de Docker/MCP estiverem comprovados. |
-| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–14. Fase 0 reexecutada e qualificada (pico 781,9 MiB, 95% `anon`); fase 1 implementada. Próxima: fase 14 (retainedores). Metas: 1 GiB em uso normal e 1,5 GiB em pico, sem MCPs, sobre `memory.current` total. |
+| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–14. Fase 0 reexecutada e qualificada (pico 781,9 MiB, 95% `anon`); fases 1 e 2 implementadas e medidas (fase 2: aquisição sob demanda do índice, 3 → 1 construções, sem ganho de memória observável). Próxima: fase 14 (retainedores). Metas: 1 GiB em uso normal e 1,5 GiB em pico, sem MCPs, sobre `memory.current` total. |
 
 ## Sequência recomendada
 

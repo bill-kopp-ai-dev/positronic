@@ -1,7 +1,10 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0 e 1 executadas; fase 0 **não qualificável** e a ser
-reexecutada. Fases 2–12 pendentes, mais as fases 13 e 14 adicionadas.
+**Status:** fases 0, 1 e 2 executadas; a fase 0 foi reexecutada com
+instrumentação corrigida e banco representativo, e está qualificada. Fases
+3–12 pendentes, mais as fases 13 e 14 adicionadas. A fase 2 provou o
+comportamento sob demanda e **não** produziu ganho de memória observável no
+seu perímetro; o pico segue dominado pelo heap do Bun (fase 14).
 
 Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
 
@@ -404,23 +407,128 @@ serviços sem uso no attach, mantendo watchers necessários a contratos ativos.
 Vincular inicialização e finalização ao escopo correto, sem duplicar o índice
 em pedidos concorrentes.
 
-- [ ] Rastrear a montagem básica de Location e separar os consumidores
+- [x] Rastrear a montagem básica de Location e separar os consumidores
   que só precisam de contexto/identidade dos que realmente requisitam
   busca, listagem de ferramentas, watcher ou snapshot. Manter a aquisição
   necessária a providências de segurança e à recuperação de sessão.
-- [ ] Em `search.ts`, expor a interface sem construir o picker ou iniciar
+- [x] Em `search.ts`, expor a interface sem construir o picker ou iniciar
   a enumeração ripgrep no construtor da camada. Adquirir o recurso na
   primeira operação pertinente; serializar a inicialização por escopo e
   definir recuperação de falha sem duplicar recursos ou guardar promessa
   rejeitada para sempre.
-- [ ] Tirar da montagem básica os demais serviços especificamente
+- [x] Tirar da montagem básica os demais serviços especificamente
   identificados como antecipados. Registrar onde cada um inicia e quem
   o finaliza; respeitar os escopos e as substituições Effect do servidor.
   Não postergar snapshot quando ele já é necessário antes da ação mutante.
-- [ ] **Verificação única:** attach e turno curto sem busca, seguidos do
+- [x] **Verificação única:** attach e turno curto sem busca, seguidos do
   primeiro acesso concorrente à busca. Confirmar zero criação antecipada,
   uma aquisição e finalização pelo dono do recurso; medir pico do
   attach/turno e latência da primeira busca.
+
+### Montagem básica da Location — registro
+
+Rastreamento da montagem em `location-services.ts` e dos serviços Location-scoped.
+"Contexto" são os consumidores que só precisam de identidade; "recurso" os que
+exigem índice, watcher ou repositório.
+
+| Serviço | Início | Quem finaliza | Situação na Fase 2 |
+|---|---|---|---|
+| `FileSystemSearch` — índice ripgrep | primeira `find` da Location | escopo da Location (interrompe a enumeração) | **diferido** |
+| `FileSystemSearch` — índice FFF | primeira `find`/`glob`/`grep` | escopo da Location (`destroy()` do picker) | **diferido** |
+| `Snapshot` — descoberta do repositório | primeira operação de snapshot | escopo da Location | **diferido** |
+| `Snapshot` — captura | início do turno, antes da ação mutante | — | mantido |
+| `Watcher` Parcel — `.git` | montagem da Location | escopo da Location | mantido: contrato ativo de branch |
+| `Watcher` Parcel — árvore do projeto | montagem, apenas com `OPENCODE_EXPERIMENTAL_FILEWATCHER` | escopo da Location | mantido: flag experimental |
+| `ToolRegistry` — materialização | `materialize` das tools do turno | — | já sob demanda |
+| `PluginInternal` — registro de plugins | montagem, em background | escopo da Location | mantido: identidade dos plugins por Location |
+| `Config`, `Catalog`, `Agent`, `Skill`, `Policy`, `ToolOutputStore` | montagem | escopo da Location | leves, mantidos |
+
+O handler HTTP de busca resolve a Location pelo `LocationServiceMap` e só então
+chama `FileSystem.find`: a identidade basta para rotear, o índice só é
+necessário na operação de busca. O `LayerMap` continua com TTL de 60 minutos e
+sem limite de capacidade; a expiração por ociosidade continua sendo a Fase 12,
+que permanece obrigatória depois desta fase.
+
+### Resultado Fase 2 — 2026-11-20
+
+A montagem da Location não cria mais índice de arquivos nem descobre o
+repositório de snapshot. A enumeração ripgrep e o índice FFF são adquiridos
+pela primeira operação de busca que precisa deles; a descoberta do
+repositório de snapshot ocorre na primeira operação de snapshot. A aquisição é
+única por escopo, requisições concorrentes compartilham a mesma aquisição, e
+uma aquisição falha não é retida — a próxima chamada repete o trabalho. O
+índice FFF e a enumeração são finalizados pelo escopo que possui a Location.
+O watcher Parcel e o registro de tools foram avaliados e mantidos: o watcher de
+`.git` alimenta o contrato ativo de atualização de branch e o registro de tools
+já é materializado sob demanda.
+
+Contratos conferidos: a busca V2 (`/find/file`) devolve os mesmos resultados
+com a mesma concorrência; `glob` e `grep` do backend ripgrep, a captura e a
+restauração de snapshot, o watcher e o registro de tools permanecem
+inalterados; a identidade Effect única e o TTL do `LayerMap` não mudaram.
+Testes do Core cobrem aquisição única, aquisição compartilhada entre buscas
+concorrentes, reexecução após falha e término da enumeração com o escopo dono. O
+`bun typecheck` do Core e a suíte do Core passaram; a falha de
+`DatabaseMigration > declared schema has no ungenerated migrations` é
+preexistente e reproduz na árvore sem estas mudanças.
+
+**Medição (fixture privada, sem MCPs, cgroup dedicado de 2 GiB, banco
+representativo de 3,0 GB, `memory.max` verificado por unidade).** Perímetro
+fixo antes da execução: prontidão → attach de projeto → turno curto sem busca →
+TUI anexado sem busca → primeira busca concorrente (4 requisições simultâneas)
+→ repouso → detach. Três rodadas por build, mesmo cenário e mesma fixture:
+`base` = `0.1.0-native.ece4f0e0e5ca.028eed258c34` (antes da fase) e `novo` =
+`0.1.0-native.d4d508db1774.31cc0b4ca6ba` (com a fase). Zero erros de
+instrumentação nas seis rodadas.
+
+| Janela | base (3 rodadas, MiB) | novo (3 rodadas, MiB) | mediana |
+|---|---|---|---|
+| attach sem busca | 402,6 / 526,4 / 511,9 | 524,9 / 502,4 / 399,8 | 511,9 → 502,4 |
+| repouso pós-turno | 575,6 / 554,8 / 555,3 | 547,2 / 614,8 / 564,6 | 555,3 → 564,6 |
+| TUI anexado sem busca | 920,3 / 1155,8 / 1027,3 | 1165,0 / 1158,1 / 918,5 | 1027,3 → 1158,1 |
+| primeira busca concorrente | 1070,5 / 1104,2 / 1068,6 | 1056,0 / 1102,6 / 1055,9 | 1070,5 → 1056,0 |
+| repouso pós-busca | 952,8 / 942,4 / 947,8 | 947,7 / 965,4 / 951,7 | 947,8 → 951,7 |
+| repouso pós-detach | 655,3 / 662,8 / 649,4 | 654,9 / 672,3 / 656,3 | 655,3 → 656,3 |
+| pico global | 1121,1 / 1155,8 / 1068,6 | 1165,0 / 1158,1 / 1055,9 | 1121,1 → 1158,1 |
+
+Latência da primeira busca concorrente: base 1233,8 / 1194,5 / 1298,7 ms
+(mediana 1233,8) contra novo 1407,2 / 1287,0 / 1478,4 ms (mediana 1407,2).
+
+**Comportamento verificado.** O servidor registra a aquisição do índice. Com a
+fase aplicada, o registro é zero após o attach, após o turno e após a TUI
+anexada, e vale exatamente 1 depois da primeira busca concorrente: as quatro
+requisições simultâneas compartilham uma única aquisição. Na rodada `novo-3`
+o servidor montou 3 Locations (sessão, TUI, caminho da requisição) e
+adquiriu o índice uma vez; o build anterior montava as mesmas 3 Locations e
+construía o índice em cada montagem. Indicador de trabalho: **3 → 1 construções
+de índice**, com 2 inteiramente evitadas.
+
+**Leitura do resultado.** A diferença de memória por janela está dentro da
+variância entre rodadas do mesmo build (a janela com TUI variou 920,3–1155,8
+MiB no base e 918,5–1165,0 MiB no novo; mínimo e máximo quase iguais). O
+índice FFF desta árvore custa poucos MiB, abaixo da resolução deste
+perímetro: **esta fase não produz ganho de memória observável aqui**, e o pico
+de ~1,0–1,1 GiB continua dominado pelo heap do Bun do servidor e da TUI, que
+é o objeto da Fase 14. A primeira busca fica ~170 ms mais lenta na mediana
+porque a aquisição passa a ser paga dentro da requisição; o build anterior
+também pagava ~1,2 s dentro da primeira busca, porque o caminho da requisição
+montava uma Location nova e criava o índice ali — o trabalho total não
+duplica, apenas muda de lugar.
+
+**Decisão: manter.** A mudança remove trabalho antecipado de toda montagem de
+Location, torna a aquisição observável e finalize pelo escopo dono, e não
+regressa memória nem o tempo total da primeira busca. Ela não move o pico
+global neste perímetro e não deve ser contada como parcela da meta. O
+perímetro desta fase **não é** o da referência da Fase 0 (não inclui as cargas
+de pico), portanto estes números não substituem a referência de fechamento.
+A retenção do índice adquirido por até 60 minutos continua sem limite de
+capacidade: a Fase 12 permanece obrigatória.
+
+Evidência privada fora do Git:
+`~/.local/state/positronic-f2/records/` (`f2-base`, `f2-base-2`, `f2-base-3`,
+`f2-novo`, `f2-novo-2`, `f2-novo-3`), com `samples.jsonl`, `events.jsonl`,
+`report.json`, `scope.json` e o log do servidor preservado. Nenhuma mensagem,
+token ou conteúdo privado foi gravado nas evidências.
 
 ## Fase 3 — Projetar uma lista leve de sessões
 

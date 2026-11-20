@@ -1,7 +1,7 @@
 import { describe, expect } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
-import { Effect, Exit, Layer } from "effect"
+import { Deferred, Effect, Exit, Layer } from "effect"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { FileSystem } from "@opencode-ai/core/filesystem"
 import { FileSystemSearch } from "@opencode-ai/core/filesystem/search"
@@ -215,6 +215,53 @@ describe("Search acquisition", () => {
               expect(enumerations.count).toBe(2)
             }),
           )
+        }),
+      ),
+    ),
+  )
+
+  it.live("ends the enumeration with the scope that owns the Location", () =>
+    withTmp((cwd) =>
+      withHome(cwd, () =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => fs.writeFile(path.join(cwd, "allowed.txt"), "needle"))
+          const finalized = { value: false }
+          const blocker = yield* Deferred.make<void>()
+          const blocked = Layer.effect(
+            Ripgrep.Service,
+            Effect.gen(function* () {
+              const real = yield* Ripgrep.Service
+              return Ripgrep.Service.of({
+                find: (input) =>
+                  Effect.onExit(
+                    Effect.gen(function* () {
+                      yield* Deferred.await(blocker)
+                      return yield* real.find(input)
+                    }),
+                    () => Effect.sync(() => (finalized.value = true)),
+                  ),
+                glob: real.glob,
+                grep: real.grep,
+              })
+            }),
+          ).pipe(Layer.provide(LayerNode.compile(Ripgrep.node)))
+
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const search = yield* FileSystemSearch.Service
+              yield* Effect.forkChild(search.find({ query: "allowed" }))
+              yield* Effect.sleep("100 millis")
+              expect(finalized.value).toBe(false)
+            }).pipe(
+              Effect.provide(
+                LayerNode.compile(FileSystemSearch.node, [
+                  [Location.node, Layer.succeed(Location.Service, Location.Service.of(location({ directory: cwd })))],
+                  [Ripgrep.node, blocked],
+                ]),
+              ),
+            ),
+          )
+          expect(finalized.value).toBe(true)
         }),
       ),
     ),
