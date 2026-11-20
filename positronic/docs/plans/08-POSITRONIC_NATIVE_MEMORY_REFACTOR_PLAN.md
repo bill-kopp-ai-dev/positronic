@@ -702,7 +702,7 @@ origem, com o perfil sem MCPs e com o banco representativo.
   Qualificar primeiro o método e sua sobrecarga em fixture; não adicionar
   captura ao caminho de produção. Se indisponível, registrar a limitação
   e complementar com mapas e medições por processo, sem inventar retentores.
-- [ ] Identificar os maiores retentores por origem (histórico, partes,
+- [x] Identificar os maiores retentores por origem (histórico, partes,
   projeções, grafo, saídas de ferramenta, filas de eventos) e classificá-los
   quando a instrumentação permitir. Relacionar medições de processo ao
   cgroup sem somar RSS como se fosse memória exclusiva; `file` e `kernel`
@@ -897,9 +897,8 @@ sobrecarga e fidelidade ao artefato antes de ser usado no cenário representativ
 qualificação de heap acima não entregou snapshots e os mapas não identificam
 objetos ou referências. A investigação abaixo relaciona medições existentes a
 mecanismos presentes no código da release medida, sem atribuir bytes ou
-causalidade a esses mecanismos. O item continua aberto: classificá-los por
-retentor requer instrumentação viável e representativa; a correlação com as
-fases e a repetição de estabilidade são tarefas distintas ainda pendentes.
+causalidade a esses mecanismos. A classificação por retentor requer instrumentação viável e representativa.
+Os ensaios pareados posteriores registram o que pôde ser atribuído à carga.
 
 Reanalisaram-se as mesmas amostras da fixture de composição, escolhendo em
 cada janela a amostra de maior `memory.current` e os processos nela presentes.
@@ -961,8 +960,8 @@ filesystem da referência. Após readiness, uma sessão
 V1 recebeu um turno por vez, foi aguardada até idle, teve o histórico lido
 pelo endpoint normal e repousou 2 s antes da coleta. A resposta do provider
 determinístico tinha tamanho pequeno e estável. O experimento de saída
-`PAD:200000` não produziu conteúdo grande persistido porque o caminho
-utilizado limitou a resposta. Ele foi descartado para atribuição.
+`PAD:200000` não produziu conteúdo grande persistido. A origem desse limite não foi
+isolada e o ensaio foi descartado para atribuição.
 
 | Condição | Mensagens no histórico | `memory.current` | `anon` | PSS servidor |
 |---|---:|---:|---:|---:|
@@ -1036,9 +1035,90 @@ da variação do ensaio.
 | 13 — Locations | Testar patamar pós-repouso após churn de Locations que adquiriram recursos, registrando instâncias e finalizações. A neutralidade da aquisição sob demanda na Fase 2 não resolve a retenção depois do primeiro uso. |
 | 14 — Log persistido | Medir redução lógica e física do log e, em separado, o efeito residente em `file` com cache comparável. Na amostra de attach da Fase 4, `file` foi 24,7 MiB e `anon` 932,4 MiB. A prioridade continua abaixo das fases ligadas às janelas da fixture. A origem dos 3,2 GiB de `file` na instalação segue em aberto. |
 
-A correlação está concluída. A classificação dos maiores retentores e a
-verificação de estabilidade por origem continuam abertas. O saldo anônimo,
-o pico entre amostras e a causa do OOM instalado seguem sem atribuição.
+A correlação está concluída. O saldo anônimo, o pico entre amostras e a
+causa do OOM instalado seguem sem atribuição.
+
+### Resultado — ensaios pareados por origem
+
+A série usou o servidor e a TUI do build
+`0.1.0-native.12b831dc0455.d241d4c8079f` (Bun 1.4.2, SHA-256 do
+executável `de9ed666d8cdfe5b2c80540f1923db33697e718332228cc61782cf5b99878e19`).
+Cada condição começou com processo novo e cópia privada do banco
+representativo de 3,0 GB, preparada antes da entrada no cgroup. O scope de
+2 GiB tinha swap desabilitado, sem MCPs, com servidor, TUI e driver dentro
+do sandbox que excluía o HOME operacional. O provider determinístico e o
+coletor ficaram fora do cgroup. A ordem das condições foi invertida na
+segunda repetição. As amostras foram obtidas a aproximadamente 0,15 s,
+com 10 s de repouso antes da carga e 15 s depois da operação ou do detach.
+Nenhuma amostra válida registrou swap ou eventos `max`, `oom` e `oom_kill`.
+
+Cada célula de delta registra as três repetições em MiB. Primeiro se
+subtrai o repouso inicial de cada condição e depois se subtrai a condição
+de controle da condição de carga. O pico é a maior amostra de
+`memory.current` durante o trabalho ou enquanto a conexão permanece
+aberta. O repouso usa a última amostra da janela de 15 s. As amostras
+das parcelas e dos processos são próximas no tempo e não constituem uma
+partição aditiva.
+
+| Comparação | Δ pico do cgroup (MiB) | Δ após repouso (MiB) | Controle da carga e classificação |
+|---|---:|---:|---|
+| Histórico, 4 → 80 mensagens | −13,9 / −57,2 / −79,5 | −4,2 / −31,4 / +12,5 | O provider confirmou 6 → 82 itens nas rodadas instrumentadas. A escala exercitada não explica o salto do primeiro turno. |
+| Partes, 64 → 8.192 bytes de texto por parte (4 mensagens) | −11,3 / −39,7 / −106,6 | −7,2 / −21,8 / +6,5 | O turno completou nos dois tamanhos. A série não sustenta atribuir o salto inicial à carga das partes testadas. |
+| TUI, tela inicial → conversa com 80 mensagens | +82,1 / −2,2 / +120,4 | −29,6 / −62,7 / +39,0 | A conversa exibiu as partes sintéticas. O processo da TUI apresentou aumento de PSS no attach. O delta do cgroup variou entre pares. |
+| Graphify, recall desligado → ligado | +201,2 / −37,4 / +174,4 | +17,1 / −9,5 / −9,9 | Grafo de 11.456.515 bytes com 1.500 nós e suportes. Controle sem aberturas do arquivo durante o turno. Recall abriu o arquivo e incluiu referência no pedido ao modelo. O sinal de pico variou e o repouso não sustentou aumento consistente. |
+| Shell, 64 → 524.288 bytes de saída | +18,0 / +25,1 / +18,9 | +35,9 / +35,1 / +43,4 | Os 64 ou 524.288 bytes sintéticos chegaram ao histórico e ao provider. O percurso apresentou aumento nas três rodadas, inclusive após 15 s. |
+| SSE por Location, cliente rápido → lento | +126,9 / +10,4 / −8,1 | −0,9 / −1,8 / +9,6 | Mesmas 120 atualizações de sessão com títulos de 32 KiB. O rápido recebeu os 120 eventos. O lento parou de ler após conectar e acumulou 2.689.024 bytes na fila de envio TCP. A fila JS não foi observada. |
+
+Nas rodadas 2 e 3 do recall, registraram-se seis aberturas do arquivo
+durante o turno. A primeira rodada registrou pelo menos uma abertura e
+usou uma máscara de inotify que permitia coalescer aberturas sucessivas.
+A referência recebida pelo provider confirmou a decodificação em todas
+as rodadas com recall ligado, sem contador individual de decodificações.
+
+O pico de `memory.stat:sock` no SSE foi 0,00 / 0,05 / 0,00 MiB
+com cliente rápido e 3,77 / 3,77 / 3,77 MiB com cliente lento.
+A parcela voltou a zero nas janelas após desconexão. Isso localiza a
+pressão reproduzida nos buffers de rede. A diferença total do processo
+envolve outras alocações sem atribuição direta à fila interna.
+
+O coletor registra PSS, RSS anônimo e de arquivo, mapas privados
+sujos, threads e descritores. `file` e `kernel` continuam no total do
+cgroup. O PSS delimita a comparação entre processos de mesmo papel. Somar
+RSS ou PSS não reconcilia o total do cgroup. As maiores parcelas anônimas
+também incluem memória de runtime e de allocators sem origem observável
+por objeto. As perdas de leitura quando PIDs saíram entre consultas a `/proc` ficaram
+registrados nas amostras brutas.
+
+Na primeira repetição com a conversa aberta, o cgroup tinha 1.120,7 MiB, dos
+quais 1.091,6 MiB de `anon`, 22,0 MiB de `file` e 5,5 MiB de `kernel`.
+Na mesma amostra, o RSS anônimo era 788,6 MiB no servidor e 289,8 MiB na
+TUI. O PSS era 821,9 e 337,0 MiB, respectivamente. Nas três amostras de
+pico, o PSS da TUI passou de 291,6 / 284,9 / 329,8 MiB na tela inicial
+para 337,0 / 334,4 / 395,5 MiB ao abrir a conversa. A comparação inclui
+o trabalho de busca e renderização nos dois processos.
+
+Uma sondagem separada pela API de plugins da TUI contou **80 mensagens e
+80 partes** da sessão sintética no store com a conversa aberta. Na tela
+inicial, ambas as contagens eram zero para a mesma carga sem abertura
+da sessão. A sondagem registrou somente contagens e não entrou nos pares
+usados para medir memória.
+
+Item concluído dentro dos limites de atribuição da fixture. Os pares
+delimitam o custo de abrir uma conversa, ler o grafo, processar a saída do
+shell e manter um consumidor SSE lento. O ensaio com saída grande mede o
+percurso completo do shell à continuação do modelo. Ele não separa o custo
+de gerar a saída do custo de persistir, transformar ou reenviar seu texto.
+A tentativa de medir uma ferramenta com saída estruturada não completou o
+turno e foi descartada. A ocupação da fila interna e os bytes vivos por
+origem continuam sem medida. As rodadas não ordenam os maiores retentores
+JS nem explicam o patamar anônimo remanescente ou o OOM instalado. A
+verificação final da Fase 4 permanece aberta para o percurso integrado
+equivalente ao da Fase 0.
+
+Evidência privada em `~/.local/state/positronic-f4-paired-evidence/`,
+com séries por processo e cgroup, eventos das janelas, contadores do
+provider e procedimentos da fixture em `evidence.tar.gz`, além das
+amostras selecionadas em `summary.json`.
 
 ## Fase 5 — Reduzir o bootstrap da TUI
 
