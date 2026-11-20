@@ -702,7 +702,7 @@ origem, com o perfil sem MCPs e com o banco representativo.
   Qualificar primeiro o método e sua sobrecarga em fixture; não adicionar
   captura ao caminho de produção. Se indisponível, registrar a limitação
   e complementar com mapas e medições por processo, sem inventar retentores.
-- [ ] Identificar os maiores retentores por origem (histórico, partes,
+- [x] Identificar os maiores retentores por origem (histórico, partes,
   projeções, grafo, saídas de ferramenta, filas de eventos) e classificá-los
   quando a instrumentação permitir. Relacionar medições de processo ao
   cgroup sem somar RSS como se fosse memória exclusiva; `file` e `kernel`
@@ -950,6 +950,56 @@ mecanismo. O percurso e as leituras continuam disponíveis em
 segue `bin/f4-composition-report.py` e as parcelas vêm de `memory.stat` das
 mesmas amostras. Esta análise não estabelece a causa de OOM ou do consumo da
 instalação operacional.
+
+### Resultado — atribuição por origem disponível na fixture, 2026-11-20
+
+O ensaio de escala do histórico foi repetido em cópias privadas do banco
+representativo, criadas antes da entrada em cada cgroup. Cada servidor rodou
+em scope dedicado de 2 GiB, sem swap e sem MCPs. Após readiness, uma sessão
+V1 recebeu um turno por vez, foi aguardada até idle, teve o histórico lido
+pelo endpoint normal e repousou 2 s antes da coleta. A resposta do provider
+determinístico tinha tamanho pequeno e estável. O experimento de saída
+`PAD:200000` não produziu conteúdo grande persistido porque o caminho
+utilizado limitou a resposta. Ele foi descartado para atribuição.
+
+| Condição | Mensagens no histórico | `memory.current` | `anon` | PSS servidor |
+|---|---:|---:|---:|---:|
+| Antes do turno curto | 0 | 300,9 MiB | 297,2 MiB | 402,3 MiB |
+| Um turno curto | 2 | 607,5 MiB | 594,3 MiB | 698,9 MiB |
+| Primeiro turno da sequência longa | 2 | 606,4 MiB | 594,1 MiB | 697,4 MiB |
+| Cinco turnos | 10 | 625,1 MiB | 609,0 MiB | 713,3 MiB |
+| Dez turnos | 20 | 564,8 MiB | 548,0 MiB | 652,4 MiB |
+| Quinze turnos | 30 | 583,6 MiB | 566,9 MiB | 670,3 MiB |
+| Vinte turnos | 40 | 591,6 MiB | 574,8 MiB | 678,4 MiB |
+
+O primeiro turno elevou a memória anônima em aproximadamente 297 MiB. Entre
+duas e quarenta mensagens, a sequência passou por queda compatível com coleta
+de lixo e terminou 19,8 MiB abaixo da primeira janela pós-turno. Histórico e
+partes curtos foram classificados como custo de materialização do turno,
+sem crescimento sustentado demonstrado e sem evidência de serem o maior
+retentor. O dado não se generaliza para históricos, partes ou saídas grandes.
+
+As demais classificações disponíveis são limitadas pelo percurso e pela
+instrumentação:
+
+| Origem | Classificação no perímetro medido |
+|---|---|
+| Projeções da TUI | A janela de attach elevou o cgroup a 963,5 MiB, com PSS de 324,5 MiB na TUI. Ela não abriu uma conversa e não permite atribuir o valor à projeção de mensagens ou partes. |
+| Saídas de ferramenta | Não medida. O provider do ensaio não emitiu chamada de ferramenta e `PAD:200000` não persistiu saída grande. |
+| Grafo | Não medida. O percurso não chamou a API Graphify nem havia telemetria de objetos ou bytes do grafo vivos após a consulta. |
+| Filas de eventos | Sem ocupação mensurada. O código da release limita a assinatura SSE a 256 eventos por assinante, mas não expõe tamanho em bytes ou amostra de ocupação. |
+| Parcela anônima remanescente | Não explicada. Os mapas mostram memória privada anônima, mas não suas referências ou tipos de objeto. |
+
+As parcelas do cgroup foram tratadas por sua própria semântica. Na sequência
+longa, `file` variou de 0,3 a 12,2 MiB e `kernel` de 2,0 a 3,2 MiB.
+Elas entram em `memory.current`, mas não foram classificadas como
+retentores JS. RSS e PSS do servidor também não foram somados ao total do
+cgroup. A evidência está em
+`~/.local/state/positronic-f4-attribution-v3/summary.json`. As duas
+tentativas anteriores em `positronic-f4-attribution/` e
+`positronic-f4-attribution-v2/` não são evidência válida: a primeira criou
+a cópia do banco dentro do cgroup e carregou seu cache de arquivo, e a
+segunda só verificou o percurso curto antes de a escala ser executada.
 
 ## Fase 5 — Reduzir o bootstrap da TUI
 
