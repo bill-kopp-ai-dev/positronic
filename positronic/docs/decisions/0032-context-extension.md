@@ -67,3 +67,13 @@ composição com o gestor compartilhado da aplicação, chamada protegida e
 preservação de erros no histórico durável. A evidência focal usa MCP stdio real
 e provedor simulado; a matriz E3 e a prova com LLM real E4 permanecem pendentes.
 Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
+
+## Adendo — poda da Home Positronic
+
+Na Location cuja raiz coincide com a Home Positronic configurada, a busca
+automática usa ripgrep e exclui na origem as árvores internas `runtime` e
+`logs`. O watcher Parcel aplica os mesmos caminhos absolutos nas assinaturas
+habilitadas. A escolha evita o índice e watcher próprios do FFF nessa Location;
+projetos mantêm o backend e os nomes de diretório usuais. Caminhos internos
+explicitamente solicitados continuam acessíveis sob a política existente.
+Detalhes e resultados estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

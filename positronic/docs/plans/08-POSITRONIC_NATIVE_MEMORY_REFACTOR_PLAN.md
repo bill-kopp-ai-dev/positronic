@@ -166,25 +166,58 @@ Definir o escopo para FFF, ripgrep e watcher separadamente. Se o FFF não
 suportar poda, usar raiz de busca separada ou backend com poda nessa Location.
 Não mudar `--dir`, placement, acesso explícito autorizado, nem leitura do banco.
 
-- [ ] Mapear o escopo consumido por `find`, `grep`, `glob` e pelas
+- [x] Mapear o escopo consumido por `find`, `grep`, `glob` e pelas
   assinaturas de watcher. Distinguir o filtro de caminho antes da descida do
   filtro de resultados aplicado depois. Partir de caminhos relativos à
   raiz Positronic validada, não de uma lista global de nomes proibidos.
-- [ ] Aplicar a poda à enumeração automática do HOME: no ripgrep, passar a
+- [x] Aplicar a poda à enumeração automática do HOME: no ripgrep, passar a
   exclusão à própria operação de busca; no Parcel, aplicá-la nas assinaturas
   efetivamente habilitadas; no FFF e no watcher do próprio índice, exigir
   suporte efetivo à poda ou selecionar um backend que a ofereça para o HOME.
   Não adicionar dependência ou trocar o backend global para contornar apenas
   este caso. O caminho explícito continua regido pela política existente.
-- [ ] Restringir também o inventário do fallback: não recriar o array de
+- [x] Restringir também o inventário do fallback: não recriar o array de
   diretórios para cada arquivo visitado; materializá-lo no momento da
   consulta. Preservar o comportamento de busca em Locations de projeto,
   inclusive quando tiverem seus próprios diretórios `runtime/` ou `logs/`.
-- [ ] **Verificação única:** abrir a Home e buscar arquivo permitido e
+- [x] **Verificação única:** abrir a Home e buscar arquivo permitido e
   entrada interna de controle, com uma árvore interna grande. Verificar
   poda antes da descida com contagem ou instrumentação pontual, acesso
   explícito autorizado e ausência de regressão na Location de projeto.
   Medir arquivos percorridos, `file`, `kernel` e pico total.
+
+**Resultado Fase 1 — 2026-11-20.** `find` usa índice FFF ou fallback
+ripgrep; `grep` e `glob` também têm consumidores diretos do ripgrep,
+inclusive a busca textual HTTP e tools V1/V2. Na raiz Home Positronic,
+ripgrep exclui `runtime` e `logs` na operação e substitui FFF, evitando
+seu índice e watcher próprios; o Parcel recebe os caminhos absolutos nas
+assinaturas habilitadas. O fallback materializa diretórios na consulta.
+Subdiretórios explicitamente buscados e Locations de projeto preservam seus
+resultados. Os testes do filesystem e watcher passaram (11 testes), assim
+como typecheck do Core e verificação do catálogo/arquitetura.
+
+Na fixture privada, sem MCPs no perfil, a candidata de desenvolvimento
+`0.1.0-native.724d83fb3930.dirty.7ca0df817030` (Bun 1.4.2, SHA-256
+`4970374161bce90dbfad65ce7ba7bdee6398cc2a700515003f317f2eb5729607`)
+rodou em scope dedicado de 2 GiB e namespace de filesystem com a árvore real
+montada somente para leitura e HOME operacional não montado. A Home tinha
+10.000 arquivos de controle em `runtime`: a busca retornou o arquivo permitido
+e nenhum interno; a busca textual também retornou apenas o controle permitido.
+A Location de projeto retornou seu `runtime/project-control.txt`, e a árvore
+real retornou 10 resultados. O acesso explícito foi verificado no teste do
+serviço. Diagnóstico `rg --debug` confirmou rejeição das entradas `runtime`
+e `logs` antes da descida; enumerou três arquivos fora dessas árvores, sem
+contagem exata das demais entradas visitadas.
+
+O `memory.peak` do scope foi 605.114.368 bytes (577,1 MiB); na amostra final,
+`file` 98.304 bytes e `kernel` 2.445.312 bytes, com swap zero e sem eventos
+`max`, `oom` ou `oom_kill`. `file` e `kernel` são amostras, não picos. Não
+há comparação quantitativa válida com a Fase 0, cuja atribuição de cgroup
+ficou inválida. Rodadas exploratórias anteriores desta fase configuraram
+HOME de fixture sem confinar o filesystem: o processo ainda podia acessar o
+HOME operacional. Foram encerradas e não são usadas como evidência de
+isolamento; a rodada acima foi repetida com esse acesso bloqueado. O teste é
+local e curto, não qualifica a instalação nem o orçamento integrado final.
 
 ## Fase 2 — Inicializar serviços pesados sob demanda
 

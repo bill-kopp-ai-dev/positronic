@@ -1521,6 +1521,7 @@
     "packages/core/src/filesystem/fff.bun.ts",
     "packages/core/src/filesystem/fff.node.ts",
     "packages/core/src/filesystem/ignore.ts",
+    "packages/core/src/filesystem/positronic-home.ts",
     "packages/core/src/filesystem/protected.ts",
     "packages/core/src/filesystem/search.ts",
     "packages/core/src/filesystem/watcher.ts",
@@ -7439,8 +7440,14 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "owned",
       "path": "patches/0032-context-extension-owned.patch",
-      "sha256": "c9c52bb54123f5ce7140746fa08ed7aee33249c72ac1b15fad5da9b37c40885a",
+      "sha256": "1ad28f2c0c7f5d8b79e076a07f1856ef87440b376c3826e843c5dd4f8600aad4",
       "files": [
+        {
+          "path": "packages/core/src/filesystem/positronic-home.ts",
+          "status": "A",
+          "sha256": "7576d34e6096b6d24b0911349090f35fa5405b4cab197a737ef3fc84c30f8693",
+          "mode": "100644"
+        },
         {
           "path": "packages/core/src/system-context/extension.ts",
           "status": "A",
@@ -7490,7 +7497,7 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "upstream",
       "path": "patches/0032-context-extension-upstream.patch",
-      "sha256": "6c2bf73f75732b0d7162efd7ffccc4f7f14d12c394196b92dc05cf76aeb49687",
+      "sha256": "4844e419eea67cc42bcf2569b01fdfc09c1bda06b7f164a15a4d55538878fdd5",
       "files": [
         {
           "path": "packages/core/package.json",
@@ -7511,6 +7518,18 @@
           "mode": "100644"
         },
         {
+          "path": "packages/core/src/filesystem/search.ts",
+          "status": "M",
+          "sha256": "4f099b34806fc4bdcc357b008f24cd3ead84e5df85785ec2d2b854293f48b00c",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/src/filesystem/watcher.ts",
+          "status": "M",
+          "sha256": "673fa4774c40ca1764811d402ecec9a662512cba79e3ce300934b4647bffd483",
+          "mode": "100644"
+        },
+        {
           "path": "packages/core/src/location-services.ts",
           "status": "M",
           "sha256": "77a9cb1d4f02c1f414e68be55b61e1a41886851bfe4e45ca4ee797afb4854ac3",
@@ -7520,6 +7539,12 @@
           "path": "packages/core/src/model.ts",
           "status": "M",
           "sha256": "5943c48de57be9f37f5c5c23f12bd398e72055138532cbfd15665ebb3023f699",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/src/ripgrep.ts",
+          "status": "M",
+          "sha256": "6203931cb08c8549f5a9e47363eb8c3d6e69ae89a44e2d5c508462e17684e32e",
           "mode": "100644"
         },
         {
@@ -7550,6 +7575,18 @@
           "path": "packages/core/src/tool/tools.ts",
           "status": "M",
           "sha256": "ad43722e639e7e968c45bb38b50e6edeb984f9d5c4f9cd84c60f412d300ecaf1",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/test/filesystem/search.test.ts",
+          "status": "M",
+          "sha256": "4ff4cc7cf18b092bbc1176eb4d9f783550159851dcb1b498ea674d68e2cd4058",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/test/filesystem/watcher.test.ts",
+          "status": "M",
+          "sha256": "33c21e77ceab4f7f83aa75487250deafad13cbfb98ebbc42bf89e189f6c62dba",
           "mode": "100644"
         },
         {

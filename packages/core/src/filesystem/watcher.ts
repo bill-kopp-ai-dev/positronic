@@ -16,6 +16,7 @@ import { Location } from "../location"
 import { lazy } from "../util/lazy"
 import { Ignore } from "./ignore"
 import { Protected } from "./protected"
+import { internalTrees } from "./positronic-home"
 
 declare const OPENCODE_LIBC: string | undefined
 
@@ -108,7 +109,7 @@ const layer = Layer.effect(
       .flatMap((item) => item.info.watcher?.ignore ?? [])
     if (location.vcs && (yield* Flag.OPENCODE_EXPERIMENTAL_FILEWATCHER)) {
       yield* Effect.forkScoped(
-        subscribe(location.directory, [...Ignore.PATTERNS, ...config, ...protecteds(location.directory)]),
+        subscribe(location.directory, [...Ignore.PATTERNS, ...config, ...protecteds(location.directory), ...internalTrees(location.directory)]),
       )
     }
 

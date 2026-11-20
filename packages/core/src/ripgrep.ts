@@ -7,6 +7,8 @@ import { makeGlobalNode } from "./effect/app-node"
 import { AppProcess, collectStream, waitForAbort } from "./process"
 import { NonNegativeInt, PositiveInt, RelativePath } from "./schema"
 import { RipgrepBinary } from "./ripgrep/binary"
+import { internalTrees } from "./filesystem/positronic-home"
+import path from "path"
 
 /**
  * Small core-owned ripgrep execution adapter. It deliberately exposes raw
@@ -164,6 +166,7 @@ const layer = Layer.effect(
             ...(input.follow ? ["--follow"] : []),
             `--glob=${input.pattern}`,
             "--glob=!**/.git/**",
+            ...internalTrees(input.cwd).map((item) => `--glob=!/${path.basename(item)}`),
             ".",
           ],
           parse: (line) =>
@@ -196,6 +199,7 @@ const layer = Layer.effect(
             ...(input.follow ? ["--follow"] : []),
             ...(input.pattern === "*" ? [] : [`--glob=${input.pattern}`]),
             "--glob=!**/.git/**",
+            ...internalTrees(input.cwd).map((item) => `--glob=!/${path.basename(item)}`),
             ".",
           ],
           parse: (line) => {
@@ -225,6 +229,7 @@ const layer = Layer.effect(
             "--no-messages",
             ...(input.include ? [`--glob=${input.include}`] : []),
             "--glob=!**/.git/**",
+            ...internalTrees(input.cwd).map((item) => `--glob=!/${path.basename(item)}`),
             "--",
             input.pattern,
             input.file ?? ".",

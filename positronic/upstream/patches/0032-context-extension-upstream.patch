@@ -64,6 +64,82 @@ index ed60fde6c55fe4df217bba241ed9e8fa1ba323d5..53cf6d57c8d3f5b45f9a9a1d9c6b644b
        yield* tx.run(`
          CREATE TABLE \`todo\` (
            \`session_id\` text NOT NULL,
+diff --git c/packages/core/src/filesystem/search.ts i/packages/core/src/filesystem/search.ts
+index c7738388bcc0c29088b015a693532848436fed8d..622f3e209373e9b01d9d5a163869f5ef64d9b590 100644
+--- c/packages/core/src/filesystem/search.ts
++++ i/packages/core/src/filesystem/search.ts
+@@ -11,6 +11,7 @@ import { Location } from "../location"
+ import { Ripgrep } from "../ripgrep"
+ import { RelativePath } from "../schema"
+ import { Flag } from "../flag/flag"
++import { internalTrees } from "./positronic-home"
+ 
+ export interface Interface {
+   readonly find: (input: FileSystem.FindInput) => Effect.Effect<FileSystem.Entry[]>
+@@ -29,7 +30,6 @@ export const ripgrepLayer = Layer.effect(
+     const scope = yield* Scope.Scope
+     const state = {
+       files: [] as string[],
+-      directories: [] as string[],
+     }
+     const directories = new Set<string>()
+     yield* ripgrep
+@@ -42,7 +42,6 @@ export const ripgrepLayer = Layer.effect(
+             state.files.push(entry.path)
+             const parts = entry.path.split("/")
+             parts.slice(0, -1).forEach((_, index) => directories.add(parts.slice(0, index + 1).join("/") + path.sep))
+-            state.directories = Array.from(directories)
+           }),
+       })
+       .pipe(Effect.orDie, Effect.asVoid, Effect.forkIn(scope))
+@@ -104,8 +103,8 @@ export const ripgrepLayer = Layer.effect(
+             input.type === "file"
+               ? state.files
+               : input.type === "directory"
+-                ? state.directories
+-                : [...state.files, ...state.directories]
++                ? Array.from(directories)
++                : [...state.files, ...directories]
+           return fuzzysort.go(input.query, items, { limit: input.limit ?? 50 }).map((item) => {
+             const relative = item.target
+             const type = relative.endsWith(path.sep) ? ("directory" as const) : ("file" as const)
+@@ -232,7 +231,14 @@ export const fffLayer = Layer.effect(
+   }),
+ )
+ 
+-const layer = Layer.unwrap(Effect.sync(() => (Flag.OPENCODE_DISABLE_FFF || !Fff.available() ? ripgrepLayer : fffLayer)))
++const layer = Layer.unwrap(
++  Effect.gen(function* () {
++    const location = yield* Location.Service
++    return Flag.OPENCODE_DISABLE_FFF || !Fff.available() || internalTrees(location.directory).length
++      ? ripgrepLayer
++      : fffLayer
++  }),
++)
+ 
+ export const locationLayer = layer
+ 
+diff --git c/packages/core/src/filesystem/watcher.ts i/packages/core/src/filesystem/watcher.ts
+index c5e20631917e73a240da569c7127b2048af9f977..c2da6ff42c8e1b01c2d45f2523515e180a5155e6 100644
+--- c/packages/core/src/filesystem/watcher.ts
++++ i/packages/core/src/filesystem/watcher.ts
+@@ -16,6 +16,7 @@ import { Location } from "../location"
+ import { lazy } from "../util/lazy"
+ import { Ignore } from "./ignore"
+ import { Protected } from "./protected"
++import { internalTrees } from "./positronic-home"
+ 
+ declare const OPENCODE_LIBC: string | undefined
+ 
+@@ -108,7 +109,7 @@ const layer = Layer.effect(
+       .flatMap((item) => item.info.watcher?.ignore ?? [])
+     if (location.vcs && (yield* Flag.OPENCODE_EXPERIMENTAL_FILEWATCHER)) {
+       yield* Effect.forkScoped(
+-        subscribe(location.directory, [...Ignore.PATTERNS, ...config, ...protecteds(location.directory)]),
++        subscribe(location.directory, [...Ignore.PATTERNS, ...config, ...protecteds(location.directory), ...internalTrees(location.directory)]),
+       )
+     }
+ 
 diff --git c/packages/core/src/location-services.ts i/packages/core/src/location-services.ts
 index 7da67673c31982abafc856f34fb52a2c82891525..f744879a1776bd2ad999d926d54b439546a22681 100644
 --- c/packages/core/src/location-services.ts
@@ -168,6 +244,43 @@ index 52fff98733b11acdd292115bd4dabe320ebc592f..01da47473d6b545806161255f081eb21
  export function parse(input: string): { providerID: ProviderV2.ID; modelID: ID } {
    const [providerID, ...modelID] = input.split("/")
    return {
+diff --git c/packages/core/src/ripgrep.ts i/packages/core/src/ripgrep.ts
+index 7e32ddb6038af2ee58ff19ced7f9a2217a9ffdd5..2369eb228a0632339aa35e2473f3936b65e1791d 100644
+--- c/packages/core/src/ripgrep.ts
++++ i/packages/core/src/ripgrep.ts
+@@ -7,6 +7,8 @@ import { makeGlobalNode } from "./effect/app-node"
+ import { AppProcess, collectStream, waitForAbort } from "./process"
+ import { NonNegativeInt, PositiveInt, RelativePath } from "./schema"
+ import { RipgrepBinary } from "./ripgrep/binary"
++import { internalTrees } from "./filesystem/positronic-home"
++import path from "path"
+ 
+ /**
+  * Small core-owned ripgrep execution adapter. It deliberately exposes raw
+@@ -164,6 +166,7 @@ const layer = Layer.effect(
+             ...(input.follow ? ["--follow"] : []),
+             `--glob=${input.pattern}`,
+             "--glob=!**/.git/**",
++            ...internalTrees(input.cwd).map((item) => `--glob=!/${path.basename(item)}`),
+             ".",
+           ],
+           parse: (line) =>
+@@ -196,6 +199,7 @@ const layer = Layer.effect(
+             ...(input.follow ? ["--follow"] : []),
+             ...(input.pattern === "*" ? [] : [`--glob=${input.pattern}`]),
+             "--glob=!**/.git/**",
++            ...internalTrees(input.cwd).map((item) => `--glob=!/${path.basename(item)}`),
+             ".",
+           ],
+           parse: (line) => {
+@@ -225,6 +229,7 @@ const layer = Layer.effect(
+             "--no-messages",
+             ...(input.include ? [`--glob=${input.include}`] : []),
+             "--glob=!**/.git/**",
++            ...internalTrees(input.cwd).map((item) => `--glob=!/${path.basename(item)}`),
+             "--",
+             input.pattern,
+             input.file ?? ".",
 diff --git c/packages/core/src/system-context/registry.ts i/packages/core/src/system-context/registry.ts
 index c1e7ca5e858683ff5c54bae7caaca61403b54687..ce7e6cfb696cbf2a4786cb07ebf55852dd4f1404 100644
 --- c/packages/core/src/system-context/registry.ts
@@ -526,6 +639,122 @@ index 0939ce957b45909896c24eb09389346922d85bf2..12f28458e3525158ab7256873a21c82e
    ) => Effect.Effect<void, Tool.RegistrationError, Scope.Scope>
  }
  
+diff --git c/packages/core/test/filesystem/search.test.ts i/packages/core/test/filesystem/search.test.ts
+index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..b81e2c5bd0a03f8e35c73e7dd6d80a7e7023bb89 100644
+--- c/packages/core/test/filesystem/search.test.ts
++++ i/packages/core/test/filesystem/search.test.ts
+@@ -1,11 +1,15 @@
+ import { describe, expect } from "bun:test"
+ import fs from "fs/promises"
+ import path from "path"
+-import { Effect } from "effect"
++import { Effect, Layer } from "effect"
+ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
++import { FileSystem } from "@opencode-ai/core/filesystem"
++import { Location } from "@opencode-ai/core/location"
+ import { Ripgrep } from "@opencode-ai/core/ripgrep"
++import { internalTrees } from "@opencode-ai/core/filesystem/positronic-home"
+ import { AbsolutePath, RelativePath } from "@opencode-ai/core/schema"
+ import { tmpdir } from "../fixture/tmpdir"
++import { location } from "../fixture/location"
+ import { testEffect } from "../lib/effect"
+ 
+ const it = testEffect(LayerNode.compile(Ripgrep.node))
+@@ -17,6 +21,63 @@ const withTmp = <A, E, R>(f: (directory: AbsolutePath) => Effect.Effect<A, E, R>
+   ).pipe(Effect.flatMap((tmp) => f(AbsolutePath.make(tmp.path))))
+ 
+ describe("Ripgrep", () => {
++  it.live("selects the pruned Home search and permits explicit internal paths", () =>
++    withTmp((cwd) =>
++      Effect.gen(function* () {
++        const previous = process.env.POSITRONIC_HOME
++        process.env.POSITRONIC_HOME = cwd
++        yield* Effect.addFinalizer(() => Effect.sync(() => {
++          if (previous === undefined) delete process.env.POSITRONIC_HOME
++          else process.env.POSITRONIC_HOME = previous
++        }))
++        yield* Effect.promise(() => fs.mkdir(path.join(cwd, "runtime")))
++        yield* Effect.promise(() => fs.writeFile(path.join(cwd, "allowed.txt"), "needle"))
++        yield* Effect.promise(() => fs.writeFile(path.join(cwd, "runtime", "internal.txt"), "needle"))
++        yield* Effect.gen(function* () {
++          const search = yield* FileSystem.Service
++          expect((yield* search.glob({ pattern: "**/*.txt" })).map((item) => item.path)).toEqual([RelativePath.make("allowed.txt")])
++          expect((yield* search.grep({ pattern: "needle" })).map((item) => item.entry.path)).toEqual([RelativePath.make("allowed.txt")])
++          expect((yield* search.grep({ pattern: "needle", path: RelativePath.make("runtime") })).map((item) => item.entry.path)).toEqual([RelativePath.make("runtime/internal.txt")])
++          yield* Effect.gen(function* () {
++            while (!(yield* search.find({ query: "allowed" })).length) yield* Effect.sleep("20 millis")
++          }).pipe(Effect.timeout("5 seconds"))
++          expect((yield* search.find({ query: "internal" })).length).toBe(0)
++          expect((yield* search.find({ query: "allowed" })).map((item) => item.path)).toContain(RelativePath.make("allowed.txt"))
++        }).pipe(Effect.provide(LayerNode.compile(FileSystem.node, [
++          [Location.node, Layer.succeed(Location.Service, Location.Service.of(location({ directory: cwd })))],
++        ])))
++      }),
++    ),
++  )
++
++  it.live("prunes internal Home trees while preserving explicit and project searches", () =>
++    withTmp((cwd) =>
++      Effect.gen(function* () {
++        const previous = process.env.POSITRONIC_HOME
++        process.env.POSITRONIC_HOME = cwd
++        yield* Effect.addFinalizer(() => Effect.sync(() => {
++          if (previous === undefined) delete process.env.POSITRONIC_HOME
++          else process.env.POSITRONIC_HOME = previous
++        }))
++        yield* Effect.promise(() => fs.mkdir(path.join(cwd, "runtime", "deep"), { recursive: true }))
++        yield* Effect.promise(() => fs.mkdir(path.join(cwd, "project", "runtime"), { recursive: true }))
++        yield* Effect.promise(() => fs.writeFile(path.join(cwd, "allowed.txt"), "needle"))
++        yield* Effect.promise(() => fs.writeFile(path.join(cwd, "runtime", "deep", "internal.txt"), "needle"))
++        yield* Effect.promise(() => fs.writeFile(path.join(cwd, "project", "runtime", "project.txt"), "needle"))
++        const rg = yield* Ripgrep.Service
++        const files = yield* rg.find({ cwd, pattern: "*", limit: 100 })
++        const expected = [RelativePath.make("allowed.txt"), RelativePath.make("project/runtime/project.txt")]
++        expect(files.map((item) => item.path).sort()).toEqual(expected)
++        expect((yield* rg.glob({ cwd, pattern: "**/*.txt", limit: 100 })).map((item) => item.path).sort()).toEqual(expected)
++        expect((yield* rg.grep({ cwd, pattern: "needle", limit: 100 })).map((item) => item.entry.path).sort()).toEqual(expected)
++        const explicit = path.join(cwd, "runtime")
++        expect(internalTrees(explicit)).toEqual([])
++        expect((yield* rg.find({ cwd: explicit, pattern: "*", limit: 100 })).map((item) => item.path)).toEqual([RelativePath.make("deep/internal.txt")])
++        expect(internalTrees(path.join(cwd, "project"))).toEqual([])
++      }),
++    ),
++  )
++
+   it.live("globs files as an array", () =>
+     withTmp((cwd) =>
+       Effect.gen(function* () {
+diff --git c/packages/core/test/filesystem/watcher.test.ts i/packages/core/test/filesystem/watcher.test.ts
+index 0a287ea010d97b0c702394a97f4de4ac4d22f625..4cd87d054daa037bfb7b78809502757da39071fb 100644
+--- c/packages/core/test/filesystem/watcher.test.ts
++++ i/packages/core/test/filesystem/watcher.test.ts
+@@ -144,6 +144,26 @@ function ready(directory: string) {
+ }
+ 
+ describeWatcher("Watcher", () => {
++  it.live("prunes internal trees from the enabled Home subscription", () => {
++    const previous = process.env.POSITRONIC_HOME
++    return withTmp(
++      (directory) =>
++        Effect.gen(function* () {
++          yield* Effect.addFinalizer(() => Effect.sync(() => {
++            if (previous === undefined) delete process.env.POSITRONIC_HOME
++            else process.env.POSITRONIC_HOME = previous
++          }))
++          yield* ready(directory)
++          const file = path.join(directory, "runtime", "hidden.txt")
++          yield* noUpdate((event) => event.file === file, Effect.promise(() => fs.writeFile(file, "hidden")))
++        }),
++      { git: true, init: async (directory) => {
++        process.env.POSITRONIC_HOME = directory
++        await fs.mkdir(path.join(directory, "runtime"))
++      } },
++    )
++  })
++
+   it.live("publishes root create, update, and delete events", () =>
+     withTmp(
+       (directory) =>
 diff --git c/packages/core/test/shared-schema.test.ts i/packages/core/test/shared-schema.test.ts
 index 959024cd4a943766e4db476a75358862fe7e7f14..5dcfa1170bea72dd66e75183a7ff6dc94d7cfed7 100644
 --- c/packages/core/test/shared-schema.test.ts

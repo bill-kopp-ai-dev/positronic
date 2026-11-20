@@ -144,6 +144,26 @@ function ready(directory: string) {
 }
 
 describeWatcher("Watcher", () => {
+  it.live("prunes internal trees from the enabled Home subscription", () => {
+    const previous = process.env.POSITRONIC_HOME
+    return withTmp(
+      (directory) =>
+        Effect.gen(function* () {
+          yield* Effect.addFinalizer(() => Effect.sync(() => {
+            if (previous === undefined) delete process.env.POSITRONIC_HOME
+            else process.env.POSITRONIC_HOME = previous
+          }))
+          yield* ready(directory)
+          const file = path.join(directory, "runtime", "hidden.txt")
+          yield* noUpdate((event) => event.file === file, Effect.promise(() => fs.writeFile(file, "hidden")))
+        }),
+      { git: true, init: async (directory) => {
+        process.env.POSITRONIC_HOME = directory
+        await fs.mkdir(path.join(directory, "runtime"))
+      } },
+    )
+  })
+
   it.live("publishes root create, update, and delete events", () =>
     withTmp(
       (directory) =>
