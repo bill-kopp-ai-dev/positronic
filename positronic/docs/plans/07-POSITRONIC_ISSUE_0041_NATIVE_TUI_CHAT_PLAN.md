@@ -845,7 +845,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   backup e release nativa de retorno. Após reiniciar, correlacionar versão
   servida e binário com E7, verificar health e a leitura de sessões
   anteriores, e comparar readiness MCP e memória com a baseline.
-- [x] Identificar MiniMax e os outros dois providers efetivamente usados
+- [ ] Identificar MiniMax e os outros dois providers efetivamente usados
   no relato de Bill. Conferir a Location retornada pela autoridade,
   a configuração efetiva e a elegibilidade de chat pelos metadados V2,
   com conexão ativa ou chave configurada por um fluxo suportado. E3
@@ -992,6 +992,10 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
 
 ### E8 — providers do relato e elegibilidade V2 — 2026-11-20
 
+**Correção:** a conclusão de elegibilidade e conexão abaixo foi baseada em
+`/provider` legado, não no catálogo efetivo V2. A reconciliação posterior nesta
+seção de E8 substitui essa conclusão; OpenAI segue sem conexão V2.
+
 - O relato/inputs reconciliados em E1 e E3 identificam OpenAI (`openai`), Kimi
   For Coding (`kimi-code-plan-global`) e MiniMax (`minimax`). Na authority TLS
   autenticada, `GET /experimental/positronic/placement/instance` retornou
@@ -1019,3 +1023,48 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   conclusão de elegibilidade acima vem dos metadados V2 da authority. Não houve
   chamadas de chat reais nesta task. Os turnos curtos, correlação visível e
   persistida e observação de resultado/custo continuam na task seguinte de E8.
+
+### E8 — turnos na TUI instalada e correção do catálogo — 2026-11-19/20
+
+- A authority serviu `0.1.0-native.542e2caba153.9e88d87e6c5c`. A consulta
+  correta `GET /api/model` e `GET /api/integration`, com Location explícita,
+  revelou que MiniMax tinha uma conexão V2, enquanto OpenAI e Kimi tinham
+  zero. O endpoint legado `/provider` da seção anterior não prova conexão nem
+  elegibilidade no runner V2. Antes da reconexão, apenas os modelos MiniMax
+  apareciam no catálogo V2 e no seletor, inclusive na Location
+  `/home/bill/.positronic`.
+- A conexão Kimi foi estabelecida por `POST /api/integration/kimi-code-plan-global/connect/key`,
+  usando em memória a chave API já existente no armazenamento legado, sem
+  exibir seu valor ou alterar a credencial original. A resposta foi 204; a
+  integração passou a ter uma conexão e `kimi-for-coding` passou a constar em
+  `/api/model`. OpenAI conserva OAuth legado, mas não possui conexão V2;
+  `openai/gpt-6-luna` não está disponível no catálogo V2. A conexão suportada
+  exige um login OAuth interativo ou uma chave API apropriada. Não foi enviado
+  turno OpenAI.
+- MiniMax: a TUI nova mostrou `minimax/MiniMax-M3` no prompt e enviou um
+  único input `msg_197de6a710b244418a23e22b3ded8ada`, sessão
+  `ses_2e0276d0280a4bdf94f12f4c1066937d`, Location `/home/bill` retornada
+  pela projeção. Admissão/promoção nas sequências 1/2, `step.started` 4 com
+  o mesmo modelo e `step.failed` 5 com `transport`/`TransportError`; a TUI
+  exibiu `HTTP transport failed`. A configuração do catálogo aponta para
+  `https://api.minimax.io/anthropic/v1`, mas não há evidência de resposta HTTP
+  ou de destino efetivamente alcançado. Sondagem anônima posterior no host
+  teve timeout de resolução DNS; esse sinal não prova a causa da falha do
+  turno. Não há custo observado nem texto de resposta.
+- Na mesma sessão, selecionei `minimax/MiniMax-M3.1-Flash`; o evento durável
+  `model.switched` é sequência 6. Após reabertura, o prompt e o seletor
+  mostraram a nova escolha e a projeção retornou o mesmo modelo e Location.
+  O banco manteve um único input e nenhum novo step; não houve novo envio.
+- Kimi: uma TUI nova mostrou `kimi-code-plan-global/kimi-for-coding` e
+  enviou o input `msg_a77e7e202597433b92a62333b275e347`, sessão
+  `ses_29a5ce849c814391bcd15e5e4f1b77c6`, Location
+  `/home/bill/.positronic`. Admissão/promoção 1/2, `step.started` 4 com o
+  mesmo modelo, `text.started`/`text.ended` 7/8 e `step.ended` 9 com
+  `finish: stop` e custo registrado 0. A TUI mostrou texto durante o turno;
+  a projeção manteve a seleção. O catálogo configura
+  `https://api.kimi.ai/coding/v1`; o sucesso demonstra resposta do provider,
+  mas não foi capturada evidência independente do destino efetivo do socket.
+- Após os turnos, `/api/session/active` retornou vazio. A task permanece
+  aberta: faltam a conexão e o turno OpenAI, uma prova positiva MiniMax e a
+  observação sanitizada do destino efetivo das chamadas. Não repetir o input
+  MiniMax original; seu resultado foi reconciliado acima.
