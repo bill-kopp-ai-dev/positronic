@@ -693,7 +693,7 @@ origem, com o perfil sem MCPs e com o banco representativo.
 - [x] Usar ciclos repetidos e repouso para investigar retenção ao longo do
   tempo; a referência curta não identifica crescimento sustentado. Reusar
   essa medição no fechamento quando o artefato e as condições forem equivalentes.
-- [ ] Registrar a composição do processo: RSS anônimo, RSS de arquivo,
+- [x] Registrar a composição do processo: RSS anônimo, RSS de arquivo,
   PSS, mapas privados sujos por nome de allocator, número de threads e
   descritores. Registrar o mesmo nas janelas da fase 0, para permitir
   comparação.
@@ -776,6 +776,77 @@ Para o fechamento, reusar esta curva apenas se artefato, dados iniciais,
 carga, duração, cache e perímetro forem equivalentes; caso contrário medir
 novamente. Ela não substitui a comparação integrada, os picos exatos por
 janela quando necessários, nem a investigação da instalação prolongada.
+
+### Resultado parcial — composição por processo, 2026-11-20
+
+O percurso da fase 0 foi repetido com a release da fase 3 identificada
+acima e cópia privada do banco da fixture da fase 0 **após** seu percurso:
+3.022.548.992 bytes, `quick_check` `ok`; ao final, 3.022.647.296 bytes.
+O binário e o estado inicial diferem dos da fase 0, portanto a comparação
+abaixo descreve janelas semelhantes, **não** mede o efeito de uma mudança.
+Não se acessou o HOME operacional. A árvore real foi exposta somente para
+leitura; provider determinístico fora do cgroup e perfil sem MCPs.
+
+O scope `positronic-f4-composition.scope` tinha limite de 2 GiB e swap
+desativado. O coletor externo resolveu a unidade a cada amostra e reconheceu
+`serve` e `attach` pelo comando exato entre os PIDs do cgroup. Foram 193
+amostras, sem erros de coleta ou de processo, swap zero e sem eventos `max`,
+`oom` ou `oom_kill`. As buscas, turnos V1/V2 e `summarize` tiveram HTTP 200,
+os dois turnos V2 drenaram e a TUI produziu conteúdo. O máximo amostrado do
+cgroup foi 963,5 MiB e o `memory.peak` global 1.084,0 MiB; as amostras não
+estabelecem picos exatos por janela. O servidor atingiu readiness em 1,52 s.
+
+Para cada janela, a tabela usa a amostra com maior `memory.current` do
+cgroup e a composição dos processos **nessa mesma amostra**; valores em MiB,
+exceto threads e descritores. RSS anônimo e de arquivo vêm de `/proc/status`,
+PSS e privado sujo de `smaps_rollup`; a leitura não é atômica. O intervalo
+nominal de coleta foi 0,8 s mais o tempo das leituras. A carga de pico e o
+primeiro turno tiveram apenas três e duas amostras, respectivamente.
+
+| Janela | Processo | RSS anônimo | RSS arquivo | PSS | Privado sujo | Threads | FDs |
+|---|---|---:|---:|---:|---:|---:|---:|
+| repouso inicial | servidor | 333,3 | 119,5 | 450,2 | 333,4 | 17 | 17 |
+| primeiro turno V1 | servidor | 662,9 | 131,6 | 789,6 | 663,7 | 18 | 27 |
+| repouso aquecido | servidor | 558,7 | 132,1 | 686,0 | 559,8 | 20 | 23 |
+| carga de pico | servidor | 638,2 | 132,1 | 765,4 | 638,2 | 20 | 23 |
+| repouso após pico | servidor | 517,1 | 132,2 | 644,5 | 517,2 | 20 | 23 |
+| TUI anexada | servidor | 668,3 | 132,2 | 736,5 | 668,3 | 20 | 41 |
+| TUI anexada | TUI | 250,6 | 135,7 | 324,5 | 252,1 | 17 | 34 |
+| repouso pós-detach | servidor | 479,2 | 132,2 | 606,6 | 479,2 | 19 | 23 |
+
+Nos mapas `smaps`, o privado sujo sem nome foi 323,6 MiB no repouso inicial,
+645,4 MiB no primeiro turno, 541,0 MiB no repouso aquecido, 618,0 MiB na
+carga de pico, 496,4 MiB no repouso após pico, 647,3 MiB no servidor com
+TUI e 459,4 MiB após detach. Na mesma amostra com TUI, ela tinha 237,6 MiB
+sem nome. Nessa janela os maiores mapas nomeados do servidor foram
+`JSJITCode` 12,3 MiB e `JSStructureHeap` 7,7 MiB; na TUI, 5,8 e 6,5 MiB,
+respectivamente. Não apareceu mapa com nome `WKFastMalloc`: os mapas sem
+nome não permitem atribuição a esse allocator ou a objetos JS específicos.
+RSS de arquivo inclui páginas compartilhadas e não equivale ao `file` do
+cgroup; PSS também não é heap vivo, e RSS dos processos não deve ser somado
+como memória exclusiva.
+
+**Referência original recuperável.** Na amostra de maior `memory.current`
+de cada janela original, o servidor registrou, respectivamente, RSS anônimo /
+RSS não anônimo / PSS em MiB e threads / FDs: repouso inicial
+298,4 / 108,8 / 404,6 e 17 / 17; repouso aquecido 561,9 / 126,5 / 683,4 e
+29 / 26; segundo repouso aquecido 480,0 / 126,5 / 601,5 e 27 / 26;
+repouso após pico 528,4 / 126,5 / 649,9 e 32 / 29; TUI anexada
+501,6 / 126,6 / 569,4 e 32 / 47; pós-detach 490,7 / 126,6 / 612,3 e
+31 / 29. O não anônimo foi calculado como RSS total menos anônimo e pode
+incluir memória compartilhada, não sendo uma leitura direta de `RssFile`.
+O coletor original não preservou mapas por nome e sua busca por TUI também
+incluía processos auxiliares; esses dados não podem ser reconstruídos com
+segurança. Não houve amostra durante a chamada do primeiro turno original:
+o valor rotulado como primeiro turno no relatório anterior pertence a uma
+janela mais ampla. Os dados históricos não permitem a comparação completa
+pedida para aquela execução, razão pela qual se mediram novamente as janelas.
+
+A evidência privada está em `~/.local/state/positronic-f4-composition/records/f4/`,
+com `composition.jsonl`, eventos e logs; os scripts de coleta e análise
+estão em `bin/` da fixture. A análise de heap, a atribuição causal e a
+repetição para verificar estabilidade permanecem pendentes; esta rodada não
+qualifica a instalação nem prova a causa do OOM.
 
 ## Fase 5 — Reduzir o bootstrap da TUI
 
