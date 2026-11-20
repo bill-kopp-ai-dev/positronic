@@ -697,7 +697,7 @@ origem, com o perfil sem MCPs e com o banco representativo.
   PSS, mapas privados sujos por nome de allocator, número de threads e
   descritores. Registrar o mesmo nas janelas da fase 0, para permitir
   comparação.
-- [ ] Obter uma imagem do heap do processo servidor em repouso e após o
+- [x] Obter uma imagem do heap do processo servidor em repouso e após o
   primeiro turno, e da TUI no attach e após repouso, quando suportado.
   Qualificar primeiro o método e sua sobrecarga em fixture; não adicionar
   captura ao caminho de produção. Se indisponível, registrar a limitação
@@ -847,6 +847,48 @@ com `composition.jsonl`, eventos e logs; os scripts de coleta e análise
 estão em `bin/` da fixture. A análise de heap, a atribuição causal e a
 repetição para verificar estabilidade permanecem pendentes; esta rodada não
 qualifica a instalação nem prova a causa do OOM.
+
+### Resultado parcial — qualificação de captura de heap, 2026-11-20
+
+**Resultado: indisponível neste perímetro.** Nenhuma das quatro imagens
+solicitadas foi obtida; a alternativa prevista nesta tarefa são os mapas e
+medições por processo da seção anterior. Eles não identificam objetos ou
+retentores. A atribuição causal e a verificação de estabilidade seguem
+pendentes. Não se adicionou captura ao produto nem se usou HOME operacional.
+
+Foi testado `Heap.snapshot` pelo protocolo WebKit do inspector Bun, iniciado
+com `BUN_INSPECT` apenas em servidor temporário com HOME vazio, porta local e
+a mesma release nativa da fase 3. Esse ensaio qualifica o método, não a carga
+representativa: não tinha o banco de 3 GB, o percurso da fase 0 nem a TUI.
+O cliente externo amostrou `/proc/<pid>/status` a cada 100 ms. Em uma
+primeira tentativa, o RSS do servidor passou de aproximadamente 415,9 MiB
+antes do pedido para um pico amostrado de 1.642,8 MiB; após cerca de 11 s
+desde o início da amostragem, a conexão WebSocket falhou sem entregar uma
+imagem. A causa dessa primeira falha não foi determinada; o pico não é
+necessariamente o máximo exato e o custo inclui o estado do servidor.
+
+Uma repetição foi limitada ao scope temporário
+`positronic-heap-qualification.scope`, `MemoryMax=1200M` e swap zero. Ela
+não produziu imagem: o journal do systemd registrou OOM kill na unidade,
+resultado `oom-kill` e pico de memória de 1,1 GiB. Esse ensaio demonstra que
+o método excedeu esse limite na fixture mínima, não que excederia necessariamente
+o limite de 2 GiB do cenário representativo. Diante do custo e da falha, não
+se executou a captura naquele cenário: não há medida de sobrecarga qualificada
+para ele, nem imagem do servidor em repouso ou após o primeiro turno.
+O script, a amostragem da primeira tentativa e o HOME descartável estão em
+`/tmp/positronic-heap-qualification/`; o journal identifica a segunda tentativa.
+O perfil automático na saída, tentado com `BUN_OPTIONS=--heap-prof` em
+`--version`, também não gerou arquivo e não oferece as janelas em processo.
+
+A interface de snapshot da TUI local usa `writeHeapSnapshot`, mas o caminho
+`attach` dessa release não fornece `onSnapshot` à aplicação da TUI; logo o
+comando não captura o heap da TUI anexada. A captura da TUI no attach e após
+repouso também permanece indisponível por este caminho. A API documentada de
+[Bun para heap](https://bun.sh/reference/bun/generateHeapSnapshot) e o
+[protocolo do inspector](https://github.com/oven-sh/bun/blob/main/packages/bun-inspector-protocol/src/protocol/jsc/index.d.ts)
+confirmam a existência das interfaces, mas não sua viabilidade nesta release
+e carga. Qualquer método alternativo precisa primeiro demonstrar isolamento,
+sobrecarga e fidelidade ao artefato antes de ser usado no cenário representativo.
 
 ## Fase 5 — Reduzir o bootstrap da TUI
 
