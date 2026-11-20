@@ -845,7 +845,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   backup e release nativa de retorno. Após reiniciar, correlacionar versão
   servida e binário com E7, verificar health e a leitura de sessões
   anteriores, e comparar readiness MCP e memória com a baseline.
-- [ ] Identificar MiniMax e os outros dois providers efetivamente usados
+- [x] Identificar MiniMax e os outros dois providers efetivamente usados
   no relato de Bill. Conferir a Location retornada pela autoridade,
   a configuração efetiva e a elegibilidade de chat pelos metadados V2,
   com conexão ativa ou chave configurada por um fluxo suportado. E3
@@ -989,3 +989,33 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   `memory.peak` 1.168.101.376 bytes; `oom`, `oom_kill` e `oom_group_kill`
   seguem zero. Health saudável. A task de instalação está concluída; as provas
   com providers reais e os critérios restantes de E8 continuam pendentes.
+
+### E8 — providers do relato e elegibilidade V2 — 2026-11-20
+
+- O relato/inputs reconciliados em E1 e E3 identificam OpenAI (`openai`), Kimi
+  For Coding (`kimi-code-plan-global`) e MiniMax (`minimax`). Na authority TLS
+  autenticada, `GET /experimental/positronic/placement/instance` retornou
+  instance `73fa2a7ba39d9d22b32d567bc932e1f7638ccafb2a527bc5c177f326a51721ad`.
+  Consultei `GET /provider` roteado para a Location
+  `/home/bill/.positronic`, HOME efetivo da instalação. O endpoint `/location`
+  respondeu 403 e não foi usado como evidência.
+- A configuração nativa efetiva continua apontando para esse HOME, o banco
+  existente `runtime/data/opencode/opencode-positronic-oci.db` e
+  `positronic/opencode.example.jsonc`. A resposta V2 de `/provider` lista os
+  três IDs em `connected`, com credenciais já configuradas no armazenamento
+  suportado; `positronic providers list` também mostrou credenciais para
+  OpenAI OAuth, Kimi For Coding API e MiniMax API. Valores não foram lidos,
+  exibidos nem alterados e não foi necessário iniciar fluxo de login.
+- Os metadados V2 mostram `openai/gpt-6-luna` `active`, API
+  `@ai-sdk/openai`, variantes `none/low/medium/high/xhigh/max`; e
+  `kimi-code-plan-global/kimi-for-coding` `active`, API
+  `@ai-sdk/openai-compatible`, endpoint `https://api.kimi.ai/coding/v1`,
+  variantes `none/low/high/max`. Ambos os modelos rejeitados em E3 estão
+  elegíveis agora. MiniMax `MiniMax-M3` e `MiniMax-M3.1-Flash` também estão
+  `active` no mesmo catálogo V2, com endpoints MiniMax e variantes disponíveis.
+  Assim, a disposição dos modelos originais de OpenAI e Kimi é retestar os
+  modelos originais; não foi preciso substituí-los por outro modelo do provider.
+- A lista V1 de `positronic models` foi usada apenas para checagem cruzada; a
+  conclusão de elegibilidade acima vem dos metadados V2 da authority. Não houve
+  chamadas de chat reais nesta task. Os turnos curtos, correlação visível e
+  persistida e observação de resultado/custo continuam na task seguinte de E8.
