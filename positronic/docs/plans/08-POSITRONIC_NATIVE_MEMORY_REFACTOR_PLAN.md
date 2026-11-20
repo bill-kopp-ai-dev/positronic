@@ -1,6 +1,7 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–4 executadas; a fase 0 foi reexecutada com
+**Status:** fases 0–4 executadas; fase 5 parcialmente executada; fases 6–14
+pendentes. A fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
 provou o comportamento sob demanda e **não** produziu ganho de memória
 observável no seu perímetro; a fase 3 entregou a listagem leve de sessões
@@ -9,7 +10,7 @@ observável no seu perímetro; a fase 3 entregou a listagem leve de sessões
 `anon` como origem dominante da composição e caracterizou a contribuição da
 TUI na fixture, mas não identificou objetos JS vivos; o pico do bloco de
 cargas variou entre execuções equivalentes. Atribuição por objeto e causa do
-OOM instalado seguem sem explicação. Fases 5–14 pendentes.
+OOM instalado seguem sem explicação.
 
 Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
 
@@ -1217,17 +1218,17 @@ obsoletas. Na conversa, usar uma janela inicial menor de mensagens e pedir
 diff sob demanda, preservando mesclagem V1/V2, paginação e streaming.
 
 - [x] Mapear as dependências da primeira pintura e de `--continue`.
-- [ ] Aplicar `projection: "light"` à lista do bootstrap, preservando
+- [x] Aplicar `projection: "light"` à lista do bootstrap, preservando
   filtros, retomada e detalhes já hidratados; cobrir a reconciliação com
   eventos e respostas em curso antes de considerar a troca concluída.
   Manter no caminho crítico seleção de modelo/agente, Location e dados
   exigidos pela tela; não adiar a inscrição de eventos a ponto de perder
   atualizações da janela inicial.
-- [ ] Mover consultas de inventário secundárias para as telas ou ações
+- [x] Mover consultas de inventário secundárias para as telas ou ações
   correspondentes. Não iniciar todos os pedidos adiados em segundo plano
   ao terminar a primeira pintura. Preservar indicadores necessários e a
   fronteira entre consultar status e iniciar recursos.
-- [ ] Deduplicar pedidos por contexto, cancelar ou ignorar respostas
+- [x] Deduplicar pedidos por contexto, cancelar ou ignorar respostas
   antigas ao trocar workspace/sessão. Hidratar histórico recente com
   janela menor e cursor estável; reter a mesclagem V1/V2 e a deduplicação
   com eventos ao vivo. Carregar diff ao abrir sua visualização.
@@ -1247,30 +1248,61 @@ diff sob demanda, preservando mesclagem V1/V2, paginação e streaming.
   cgroup pai e tempo até a tela utilizável. Medir servidor e TUI nos
   subgrupos, sem atribuir toda a diferença do pai à TUI.
 
+### Resultado de implementação — 2026-11-21
+
+No checkout, a lista de sessões usa a projeção leve, mantém filtros e escopo
+por workspace e só bloqueia o bootstrap quando `--continue` precisa escolher
+uma sessão. A reconciliação preserva sessões atualizadas/excluídas por eventos
+durante pedidos em voo e detalhes já hidratados. O bootstrap normal deixa de
+buscar a lista e inventários secundários; consumidores de Home, conversa,
+autocomplete, diálogos, seletor e sidebar chamam loaders deduplicados no
+workspace/Location aplicável. Respostas de contexto que perdeu vigência são
+ignoradas. Eventos sem workspace invalidam apenas catálogos já solicitados no
+mesmo diretório, incluindo os contextos de workspace correspondentes.
+
+A hidratação inicial mescla V1/V2 com janela de 30 mensagens, mantém streaming
+e deduplicação por ID, e deixa de consultar diff; o slot visível “Modified
+Files” solicita o diff ao montar. A seleção durável V2 vence quando presente;
+mensagens legadas recuperam a última seleção quando falta projeção V2, e uma
+resposta de sessão nova só é superada por troca ao vivo concorrente ou evento
+durável de modelo.
+
+**Verificação no checkout:** `bun typecheck` passou em `packages/tui`; os
+testes focados de catálogo, seleção de modelo, bootstrap, reconciliação de
+sessões e hidratação concorrente passaram (25 testes). A suíte completa teve
+775 aprovados, 1 skip e 3 falhas: expectativa de consulta a
+`/experimental/positronic/projects/opened` em `journal-route.test.tsx` e dois
+testes de callbacks de descarte em `plugin-api-fixtures.test.ts`. Esses testes
+e as rotas correspondentes não foram alterados; causa/base dessas falhas não
+foi estabelecida nesta execução. Mensagens `ENOENT` de KV e o fallback
+`ConfigRemoteAuthError` foram ruído de fixture sem falha correspondente.
+
+Os três itens acima não incluem paginação anterior para histórico legado/misto
+nem a verificação única com medições de requisições, retenção, memória e tempo
+até tela utilizável. Não se mediu ganho de memória ou latência nesta
+implementação; esses itens continuam pendentes e não se afirma qualificação
+instalada.
+
 ### Mapeamento da primeira tela e da retomada
 
-Inventário estático do checkout; nenhuma mudança de runtime ou medição da
-Fase 5 foi feita neste item. A primeira pintura e a tela utilizável têm
-condições distintas:
+O inventário abaixo registra a análise que orientou a implementação. A
+primeira pintura e a tela utilizável têm condições distintas:
 
 | Caminho | Dependências e comportamento atuais |
 |---|---|
 | Pintura | Em [app.tsx](../../../packages/tui/src/app.tsx), `ready` depende da conclusão de `pluginHost.start`, inclusive em falha; a Home ou a rota de sessão é montada depois disso. Esse sinal não espera `sync.status`. `OPENCODE_FAST_BOOT` altera o loading e `sync.ready`, mas não conclui as consultas. |
-| Bootstrap | [sync.tsx](../../../packages/tui/src/context/sync.tsx) inicia `project.sync`, providers legados, lista de providers, capabilities, console, agentes e config. `partial` espera os resultados, inclusive console, embora este não esteja no primeiro `Promise.all`; erro de capabilities/console usa fallback. `complete` espera também o lote secundário. |
-| Location | [project.tsx](../../../packages/tui/src/context/project.tsx) consulta path e projeto atuais e, havendo ID, directories. A lista depende desse resultado para calcular o path relativo ao worktree ou usar `scope: "project"`. O workspace corrente integra a Location e as consultas; a enumeração e o status de workspaces são outro passo. |
-| Modelo e agente | [local.tsx](../../../packages/tui/src/context/local.tsx) usa agentes e config do sync, seleção persistida localmente, defaults de providers e catálogo V2 da Location efetiva. [data.tsx](../../../packages/tui/src/context/data.tsx) inicia a leitura da Location e seus catálogos em paralelo; `local` atualiza modelo/provider para a Location selecionada. A prontidão do arquivo local de modelo não garante, por si só, que o catálogo remoto chegou. A Home espera `sync.ready` e `local.model.ready` para enviar `--prompt`. |
-| `--continue` | A rota inicial usa o ID provisório `dummy`; ao sair de `loading`, `app.tsx` escolhe a sessão raiz de maior `time.updated` na lista. `listSessions()` pede os últimos 30 dias e ordena por ID para o store; a lista é bloqueante apenas para `--continue`. Com `--fork`, a sessão escolhida é bifurcada antes da navegação. Sem correspondência não há navegação nesse efeito. |
-| Conversa | [routes/session/index.tsx](../../../packages/tui/src/routes/session/index.tsx) busca o detalhe, ajusta workspace e pode refazer o bootstrap; depois sincroniza a sessão. O sync busca detalhe, até 100 mensagens legadas e 100 V2, todo e diff; mescla por ID, preserva eventos concorrentes e limita a janela visível a 100. `local` também busca a projeção V2 da sessão e seu histórico de seleção de modelo. |
+| Bootstrap | [sync.tsx](../../../packages/tui/src/context/sync.tsx) inicia `project.sync`, providers legados, lista de providers, capabilities, agentes e config. A lista de sessões só é bloqueante com `--continue`; o bootstrap normal não busca inventários secundários nem dispara uma segunda rajada depois de completar. |
+| Location | [project.tsx](../../../packages/tui/src/context/project.tsx) consulta path e projeto atuais e, havendo ID, directories. A lista calcula o path relativo ao worktree ou usa `scope: "project"`. Consultas de workspace são deduplicadas e respostas de workspace obsoleto são ignoradas. |
+| Modelo e agente | [local.tsx](../../../packages/tui/src/context/local.tsx) usa agentes e config do sync, seleção persistida localmente, defaults de providers e catálogo V2 da Location efetiva. Catálogos de modelo/provider são solicitados pelo consumidor e atualizados por eventos quando já utilizados. A Home espera `sync.ready` e `local.model.ready` para enviar `--prompt`. |
+| `--continue` | A rota inicial usa o ID provisório `dummy`; ao sair de `loading`, `app.tsx` escolhe a sessão raiz de maior `time.updated` na lista leve. `listSessions()` pede os últimos 30 dias e ordena por ID para o store. Com `--fork`, a sessão escolhida é bifurcada antes da navegação. Sem correspondência não há navegação nesse efeito. |
+| Conversa | [routes/session/index.tsx](../../../packages/tui/src/routes/session/index.tsx) busca o detalhe, ajusta workspace e depois sincroniza a sessão. O sync busca detalhe, até 30 mensagens legadas e 30 V2 e todo; mescla por ID, preserva eventos concorrentes e limita a janela visível a 30. Diff é pedido pelo slot visível de arquivos. `local` usa a projeção V2 da sessão e mantém fallback para histórico legado de seleção de modelo. |
 
-O lote iniciado após `partial` inclui lista normal, comandos, LSP, status
-MCP, recursos MCP, formatadores, status de sessões, autenticação de provider,
-VCS e workspaces. Isso não significa que todos sejam dispensáveis: prompt e
-autocomplete consomem comandos e recursos; o rodapé da conversa mostra LSP,
-MCP e permissões; `/status`, `/mcp`, seleção de provider e workspaces têm
-seus próprios consumidores. `complete` também controla o diálogo de provider
-vazio e o `--session --fork`; alterar seu significado exige ajustar esses
-consumidores, não apenas remover consultas. Consulta de status não deve
-adquirir ou iniciar recursos.
+Comandos e recursos são carregados pelo autocomplete; LSP, MCP e status de
+sessão pela conversa ou diálogos; formatadores pelo Status; autenticação e
+estado Console pela seleção de provider; VCS por consumidores de diretório e
+Home; workspaces pelo seletor correspondente. O status `complete` é publicado
+quando o bootstrap essencial termina; status MCP/LSP continua sendo leitura
+observacional e não deve adquirir ou iniciar recursos.
 
 O [SDK](../../../packages/tui/src/context/sdk.tsx) inicia a fonte de eventos
 em `onMount`; `Sync` registra seu handler durante a inicialização e `Data`
@@ -1278,30 +1310,24 @@ registra o seu em `onMount`. A conexão SSE/assinatura externa é assíncrona e
 não existe aqui um handshake explícito que prove que ela antecede todos os
 snapshots. Não se deve deslocar esses registros para depois da pintura nem
 presumir que a ordem por si só elimina a janela de perda. A hidratação de
-mensagens rastreia IDs tocados ao vivo; a lista do bootstrap, porém, usa
-`reconcile` sobre a resposta inteira e pode sobrescrever eventos ou detalhes
-da sessão já recebidos enquanto a consulta estava em curso. A solução da
-próxima etapa precisa tratar conexão, snapshot e reconciliação de forma
-testável, sem alegar garantia ainda não demonstrada.
+mensagens rastreia IDs tocados ao vivo; a lista leve reconcilia revisões de
+eventos e preserva detalhes já hidratados. A assinatura SSE continua sem
+handshake explícito de prontidão, portanto a mudança não afirma eliminar essa
+janela.
 
-**Projeção leve pendente:** `listSessions()` ainda não envia `projection`,
-logo usa o default completo de `GET /session`. A opção `light` da Fase 3
-preserva os campos necessários para escolher a sessão e sua Location, mas
-omite `revert` e `summary.diffs`. O detalhe continua necessário para a
-conversa; uma lista leve tardia ou um novo bootstrap não pode apagar o
-detalhe já hidratado nem ressuscitar atualizações removidas ao vivo. O
-seletor também faz consultas próprias e `session.refresh()` reutiliza
-`listSessions()`; avaliar cada caminho sem mudar filtros ou escopo.
+`projection: "light"` omite `revert` e `summary.diffs`; o detalhe continua
+necessário para a conversa. O seletor carrega a lista sob demanda, e
+`session.refresh()` reutiliza a projeção leve sem mudar filtros ou escopo.
 
 Os testes existentes de [sync](../../../packages/tui/test/cli/cmd/tui/sync.test.tsx),
 [hidratação concorrente](../../../packages/tui/test/cli/cmd/tui/sync-live-hydration.test.tsx),
 [eventos V2](../../../packages/tui/test/cli/cmd/tui/sync-v2-live.test.tsx),
 [erro e retry](../../../packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx)
 e [lifecycle da aplicação](../../../packages/tui/test/app-lifecycle.test.tsx)
-oferecem pontos de partida. A implementação deve acrescentar cobertura para
-projeção/escopo, seleção de `--continue`, detalhe já hidratado e eventos
-durante bootstrap, além das verificações de navegação e métricas do último
-item. Os testes não foram executados para este inventário documental.
+cobrem projeção/escopo, seleção de `--continue`, detalhe já hidratado,
+hidratação concorrente e eventos durante bootstrap. A paginação de histórico
+legado/misto e as verificações de navegação e métricas do último item seguem
+pendentes.
 
 ## Fase 6 — Evitar carregamentos integrais repetidos do grafo
 

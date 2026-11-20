@@ -91,6 +91,10 @@ export function createDialogProviderOptions() {
   const { theme } = useTheme()
   const onboarded = useConnected()
 
+  onMount(() => {
+    void Promise.allSettled([sync.load.providerAuth(), sync.load.consoleState()])
+  })
+
   async function promptCustomProviderID(): Promise<string | undefined> {
     const value = await DialogPrompt.show(dialog, "Other", {
       placeholder: "Provider id",
@@ -371,7 +375,9 @@ function ApiMethod(props: ApiMethodProps) {
           opencode: (
             <box gap={1}>
               <text fg={theme.textMuted}>
-                {"<positronic> Zen gives you access to all the best coding models at the cheapest prices with a single API key."}
+                {
+                  "<positronic> Zen gives you access to all the best coding models at the cheapest prices with a single API key."
+                }
               </text>
               <text fg={theme.text}>
                 Go to <span style={{ fg: theme.primary }}>https://opencode.ai/zen</span> to get a key
@@ -381,7 +387,9 @@ function ApiMethod(props: ApiMethodProps) {
           "opencode-go": (
             <box gap={1}>
               <text fg={theme.textMuted}>
-                {"<positronic> Go is a $10 per month subscription that provides reliable access to popular open coding models with generous usage limits."}
+                {
+                  "<positronic> Go is a $10 per month subscription that provides reliable access to popular open coding models with generous usage limits."
+                }
               </text>
               <text fg={theme.text}>
                 Go to <span style={{ fg: theme.primary }}>https://opencode.ai/go</span> and enable &lt;positronic&gt; Go

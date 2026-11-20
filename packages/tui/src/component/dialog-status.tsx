@@ -3,7 +3,7 @@ import { fileURLToPath } from "bun"
 import { useTheme } from "../context/theme"
 import { useDialog } from "../ui/dialog"
 import { useSync } from "../context/sync"
-import { For, Match, Switch, Show, createMemo } from "solid-js"
+import { For, Match, Switch, Show, createMemo, onMount } from "solid-js"
 
 export type DialogStatusProps = {}
 
@@ -13,6 +13,10 @@ export function DialogStatus() {
   const dialog = useDialog()
 
   const enabledFormatters = createMemo(() => sync.data.formatter.filter((f) => f.enabled))
+
+  onMount(() => {
+    void Promise.allSettled([sync.load.formatter(), sync.load.lsp(), sync.load.mcp()])
+  })
 
   const plugins = createMemo(() => {
     const list = sync.data.config.plugin ?? []

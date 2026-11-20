@@ -73,13 +73,63 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
 
     const sdk = useSDK()
     const events = useEvent()
-    const modelRequests = new Map<string, number>()
+    const locationRequests = new Map<string, Promise<void>>()
+    const locationRevisions = new Map<string, number>()
+    const locationLoaded = new Set<string>()
+    const locationRefs = new Map<string, LocationRef>()
     const sessionRequests = new Map<string, number>()
+    const sessionRefreshes = new Map<string, Promise<void>>()
     const sessionModels = new Map<string, SessionV2Info["model"]>()
+    const sessionModelRevisions = new Map<string, number>()
     const [loadingSessions, setLoadingSessions] = createStore<Record<string, boolean>>({})
     const [defaultLocation, setDefaultLocation] = createSignal<LocationRef>({
       directory: sdk.directory ?? process.cwd(),
     })
+
+    function refreshLocation<T>(
+      name: string,
+      ref: LocationRef | undefined,
+      request: () => Promise<{ data: T; location: LocationRef }>,
+      apply: (key: string, value: T) => void,
+      force = false,
+    ) {
+      const requested = locationKey(ref ?? defaultLocation())
+      const requestKey = `${name}:${requested}`
+      locationRefs.set(requested, ref ?? defaultLocation())
+      if (!force && locationLoaded.has(requestKey)) return Promise.resolve()
+      const pending = locationRequests.get(requestKey)
+      if (pending && !force) return pending
+      const revision = (locationRevisions.get(requestKey) ?? 0) + 1
+      locationRevisions.set(requestKey, revision)
+      const task = request()
+        .then((result) => {
+          if (locationRevisions.get(requestKey) !== revision) return
+          const key = locationKey(result.location)
+          if (!store.location[key]) setStore("location", key, {})
+          apply(key, result.data)
+          locationLoaded.add(requestKey)
+        })
+        .finally(() => {
+          if (locationRequests.get(requestKey) === task) locationRequests.delete(requestKey)
+        })
+      locationRequests.set(requestKey, task)
+      return task
+    }
+
+    function locationRequested(name: string, ref?: LocationRef) {
+      const key = `${name}:${locationKey(ref ?? defaultLocation())}`
+      return locationLoaded.has(key) || locationRequests.has(key)
+    }
+
+    function requestedLocations(name: string, ref?: LocationRef) {
+      const requested = ref ?? defaultLocation()
+      return [...locationRefs.values()].filter(
+        (item) =>
+          item.directory === requested.directory &&
+          (requested.workspaceID === undefined || item.workspaceID === requested.workspaceID) &&
+          locationRequested(name, item),
+      )
+    }
 
     const message = {
       update(sessionID: string, fn: (messages: SessionMessage[]) => void) {
@@ -129,8 +179,12 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
       switch (event.type) {
         case "catalog.updated":
           void Promise.all([
-            result.location.model.refresh(event.location),
-            result.location.provider.refresh(event.location),
+            ...requestedLocations("model", event.location).map((location) =>
+              result.location.model.refresh(location, true),
+            ),
+            ...requestedLocations("provider", event.location).map((location) =>
+              result.location.provider.refresh(location, true),
+            ),
           ])
           break
         case "session.next.agent.switched":
@@ -145,6 +199,10 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           break
         case "session.next.model.switched":
           sessionModels.set(event.data.sessionID, event.data.model)
+          sessionModelRevisions.set(
+            event.data.sessionID,
+            (sessionModelRevisions.get(event.data.sessionID) ?? 0) + 1,
+          )
           if (store.session.info[event.data.sessionID])
             setStore("session", "info", event.data.sessionID, "model", event.data.model)
           setLoadingSessions(event.data.sessionID, false)
@@ -409,13 +467,23 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           })
           break
         case "reference.updated":
-          void result.location.reference.refresh()
+          void Promise.all(
+            requestedLocations("reference", event.location).map((location) =>
+              result.location.reference.refresh(location, true),
+            ),
+          )
           break
         case "integration.updated":
           void Promise.all([
-            result.location.integration.refresh(event.location),
-            result.location.model.refresh(event.location),
-            result.location.provider.refresh(event.location),
+            ...requestedLocations("integration", event.location).map((location) =>
+              result.location.integration.refresh(location, true),
+            ),
+            ...requestedLocations("model", event.location).map((location) =>
+              result.location.model.refresh(location, true),
+            ),
+            ...requestedLocations("provider", event.location).map((location) =>
+              result.location.provider.refresh(location, true),
+            ),
           ])
           break
       }
@@ -439,24 +507,34 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
         },
         setModel(sessionID: string, model: SessionV2Info["model"]) {
           sessionModels.set(sessionID, model)
+          sessionModelRevisions.set(sessionID, (sessionModelRevisions.get(sessionID) ?? 0) + 1)
           if (store.session.info[sessionID]) setStore("session", "info", sessionID, "model", model)
         },
-        async refresh(sessionID: string) {
+        refresh(sessionID: string) {
+          const pending = sessionRefreshes.get(sessionID)
+          if (pending) return pending
           const request = (sessionRequests.get(sessionID) ?? 0) + 1
+          const modelRevision = sessionModelRevisions.get(sessionID) ?? 0
           sessionRequests.set(sessionID, request)
           setLoadingSessions(sessionID, true)
-          try {
+          const task = (async () => {
             const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
             const history = await sdk.client.v2.session.history({ sessionID, limit: 100 }).catch(() => undefined)
             const switched = history?.data?.data.findLast((event) => event.type === "session.next.model.switched")
-            const model = switched?.data.model ?? sessionModels.get(sessionID)
+            const model =
+              (sessionModelRevisions.get(sessionID) ?? 0) !== modelRevision
+                ? sessionModels.get(sessionID)
+                : (switched?.data.model ?? result.data.data.model)
             if (switched) sessionModels.set(sessionID, switched.data.model)
             if (sessionRequests.get(sessionID) !== request) return
             setStore("session", "info", sessionID, result.data.data)
             if (model) setStore("session", "info", sessionID, "model", model)
-          } finally {
+          })().finally(() => {
             if (sessionRequests.get(sessionID) === request) setLoadingSessions(sessionID, false)
-          }
+            if (sessionRefreshes.get(sessionID) === task) sessionRefreshes.delete(sessionID)
+          })
+          sessionRefreshes.set(sessionID, task)
+          return task
         },
         message: {
           list(sessionID: string) {
@@ -512,97 +590,128 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
           list(location?: LocationRef) {
             return store.location[locationKey(location ?? defaultLocation())]?.agent
           },
-          async refresh(ref?: LocationRef) {
-            const result = await sdk.client.v2.agent.list({ location: locationQuery(ref) }, { throwOnError: true })
-            const key = locationKey(result.data.location)
-            setStore("location", key, "agent", result.data.data)
+          refresh(ref?: LocationRef) {
+            return refreshLocation(
+              "agent",
+              ref,
+              () =>
+                sdk.client.v2.agent.list({ location: locationQuery(ref) }, { throwOnError: true }).then((result) => ({
+                  data: result.data.data,
+                  location: result.data.location,
+                })),
+              (key, value) => setStore("location", key, "agent", value),
+            )
           },
         },
         command: {
           list(location?: LocationRef) {
             return store.location[locationKey(location ?? defaultLocation())]?.command
           },
-          async refresh(ref?: LocationRef) {
-            const result = await sdk.client.v2.command.list({ location: locationQuery(ref) }, { throwOnError: true })
-            const key = locationKey(result.data.location)
-            setStore("location", key, "command", result.data.data)
+          refresh(ref?: LocationRef) {
+            return refreshLocation(
+              "command",
+              ref,
+              () =>
+                sdk.client.v2.command.list({ location: locationQuery(ref) }, { throwOnError: true }).then((result) => ({
+                  data: result.data.data,
+                  location: result.data.location,
+                })),
+              (key, value) => setStore("location", key, "command", value),
+            )
           },
         },
         integration: {
           list(location?: LocationRef) {
             return store.location[locationKey(location ?? defaultLocation())]?.integration
           },
-          async refresh(ref?: LocationRef) {
-            const result = await sdk.client.v2.integration.list(
-              { location: locationQuery(ref) },
-              { throwOnError: true },
+          refresh(ref?: LocationRef, force = false) {
+            return refreshLocation(
+              "integration",
+              ref,
+              () =>
+                sdk.client.v2.integration
+                  .list({ location: locationQuery(ref) }, { throwOnError: true })
+                  .then((result) => ({ data: result.data.data, location: result.data.location })),
+              (key, value) => setStore("location", key, "integration", value),
+              force,
             )
-            const key = locationKey(result.data.location)
-            setStore("location", key, "integration", result.data.data)
           },
         },
         model: {
           list(location?: LocationRef) {
             return store.location[locationKey(location ?? defaultLocation())]?.model
           },
-          async refresh(ref?: LocationRef) {
-            const requested = locationKey(ref ?? defaultLocation())
-            const sequence = (modelRequests.get(requested) ?? 0) + 1
-            modelRequests.set(requested, sequence)
-            const result = await sdk.client.v2.model.list({ location: locationQuery(ref) }, { throwOnError: true })
-            if (modelRequests.get(requested) !== sequence) return
-            const key = locationKey(result.data.location)
-            if (!store.location[key]) setStore("location", key, {})
-            setStore("location", key, "model", result.data.data)
+          refresh(ref?: LocationRef, force = false) {
+            return refreshLocation(
+              "model",
+              ref,
+              () =>
+                sdk.client.v2.model.list({ location: locationQuery(ref) }, { throwOnError: true }).then((result) => ({
+                  data: result.data.data,
+                  location: result.data.location,
+                })),
+              (key, value) => setStore("location", key, "model", value),
+              force,
+            )
           },
         },
         provider: {
           list(location?: LocationRef) {
             return store.location[locationKey(location ?? defaultLocation())]?.provider
           },
-          async refresh(ref?: LocationRef) {
-            const result = await sdk.client.v2.provider.list({ location: locationQuery(ref) }, { throwOnError: true })
-            const key = locationKey(result.data.location)
-            if (!store.location[key]) setStore("location", key, {})
-            setStore("location", key, "provider", result.data.data)
+          refresh(ref?: LocationRef, force = false) {
+            return refreshLocation(
+              "provider",
+              ref,
+              () =>
+                sdk.client.v2.provider
+                  .list({ location: locationQuery(ref) }, { throwOnError: true })
+                  .then((result) => ({ data: result.data.data, location: result.data.location })),
+              (key, value) => setStore("location", key, "provider", value),
+              force,
+            )
           },
         },
         reference: {
           list(location?: LocationRef) {
             return store.location[locationKey(location ?? defaultLocation())]?.reference
           },
-          async refresh(ref?: LocationRef) {
-            const result = await sdk.client.v2.reference.list({ location: locationQuery(ref) }, { throwOnError: true })
-            const key = locationKey(result.data.location)
-            setStore("location", key, "reference", result.data.data)
+          refresh(ref?: LocationRef, force = false) {
+            return refreshLocation(
+              "reference",
+              ref,
+              () =>
+                sdk.client.v2.reference
+                  .list({ location: locationQuery(ref) }, { throwOnError: true })
+                  .then((result) => ({ data: result.data.data, location: result.data.location })),
+              (key, value) => setStore("location", key, "reference", value),
+              force,
+            )
           },
         },
         skill: {
           list(location?: LocationRef) {
             return store.location[locationKey(location ?? defaultLocation())]?.skill
           },
-          async refresh(ref?: LocationRef) {
-            const result = await sdk.client.v2.skill.list({ location: locationQuery(ref) }, { throwOnError: true })
-            const key = locationKey(result.data.location)
-            setStore("location", key, "skill", result.data.data)
+          refresh(ref?: LocationRef) {
+            return refreshLocation(
+              "skill",
+              ref,
+              () =>
+                sdk.client.v2.skill.list({ location: locationQuery(ref) }, { throwOnError: true }).then((result) => ({
+                  data: result.data.data,
+                  location: result.data.location,
+                })),
+              (key, value) => setStore("location", key, "skill", value),
+            )
           },
         },
       },
     }
 
     onMount(() => {
-      void Promise.allSettled([
-        result.location.refresh(),
-        result.location.agent.refresh(),
-        result.location.integration.refresh(),
-        result.location.model.refresh(),
-        result.location.provider.refresh(),
-        result.location.reference.refresh(),
-        result.location.command.refresh(),
-        result.location.skill.refresh(),
-      ]).then((settled) => {
-        for (const failure of settled.filter((item) => item.status === "rejected"))
-          console.error("Failed to refresh default location data", failure.reason)
+      void result.location.refresh().catch((error) => {
+        console.error("Failed to refresh default location", error)
       })
     })
 

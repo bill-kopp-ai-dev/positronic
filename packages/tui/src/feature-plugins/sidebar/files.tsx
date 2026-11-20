@@ -1,7 +1,8 @@
 import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
 import type { BuiltinTuiPlugin } from "../builtins"
-import { createMemo, For, Show, createSignal } from "solid-js"
+import { createMemo, For, Show, createSignal, onMount } from "solid-js"
 import { Locale } from "../../util/locale"
+import { useSync } from "../../context/sync"
 
 const id = "internal:sidebar-files"
 
@@ -12,9 +13,14 @@ function changeCountWidth(item: { additions: number; deletions: number }) {
 }
 
 function View(props: { api: TuiPluginApi; session_id: string }) {
+  const sync = useSync()
   const [open, setOpen] = createSignal(true)
   const theme = () => props.api.theme.current
   const list = createMemo(() => props.api.state.session.diff(props.session_id))
+
+  onMount(() => {
+    void sync.session.diff(props.session_id)
+  })
 
   return (
     <Show when={list().length > 0}>

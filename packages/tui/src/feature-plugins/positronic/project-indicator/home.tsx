@@ -1,8 +1,9 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import type { BoxRenderable } from "@opentui/core"
 import { useTerminalDimensions } from "@opentui/solid"
-import { createMemo, createSignal, Show, type Accessor } from "solid-js"
+import { createEffect, createMemo, createSignal, Show, type Accessor } from "solid-js"
 import { useTuiPaths } from "../../../context/runtime"
+import { useSync } from "../../../context/sync"
 import { useHomeSessionDestination } from "../../../routes/home/session-destination"
 import { abbreviateHome } from "../../../runtime"
 import { fit } from "./format"
@@ -12,6 +13,7 @@ import { Wordmark } from "./wordmark"
 
 export function ProjectHome(props: { api: TuiPluginApi; state: Accessor<IndicatorState> }) {
   const paths = useTuiPaths()
+  const sync = useSync()
   const destination = useHomeSessionDestination()
   const dimensions = useTerminalDimensions()
   const [width, setWidth] = createSignal(Math.max(1, dimensions().width - 4))
@@ -23,6 +25,12 @@ export function ProjectHome(props: { api: TuiPluginApi; state: Accessor<Indicato
     return abbreviateHome(selected.directory, paths.home) + (branch ? `:${branch}` : "")
   })
   const selected = () => destination?.explicitDestination()
+  createEffect(() => {
+    const value = selected()
+    if (value?.type !== "directory") return
+    if (value.directory !== (props.api.state.path.directory || paths.cwd)) return
+    void sync.load.vcs().catch(() => {})
+  })
   const label = () => {
     const value = selected()
     if (!value) return "no explicit Home destination"
@@ -34,7 +42,10 @@ export function ProjectHome(props: { api: TuiPluginApi; state: Accessor<Indicato
   const mcp = createMemo(() => props.api.state.mcp())
   const connected = () => mcp().filter((item) => item.status === "connected").length
   const version = () => fit(props.api.app.version, Infinity)
-  const empty = () => { const value = selected(); return value?.type !== "directory" || !value.projectKey }
+  const empty = () => {
+    const value = selected()
+    return value?.type !== "directory" || !value.projectKey
+  }
   const stale = () => false
   const inline = () =>
     Bun.stringWidth(

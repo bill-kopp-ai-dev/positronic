@@ -39,7 +39,7 @@ index bc8c1181e9e5cc7cabcad5ca14b6ec7166415e72..ca39346c287beecd1af1f26e5730194e
      "opentui-spinner": "catalog:",
      "remeda": "catalog:",
 diff --git c/packages/tui/src/app.tsx i/packages/tui/src/app.tsx
-index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ecb7373606 100644
+index 6852311f9e845639027804d8d18c7b3c23475b6e..b593037b7078388dcd80e8f01286e22b1a22b3a8 100644
 --- c/packages/tui/src/app.tsx
 +++ i/packages/tui/src/app.tsx
 @@ -86,6 +86,12 @@ import * as TuiAudio from "./audio"
@@ -63,45 +63,73 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ec
    headers?: RequestInit["headers"]
    events?: EventSource
    pluginHost: TuiPluginHost
-@@ -302,11 +309,13 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
+@@ -302,36 +309,40 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                            headers={input.headers}
                                            events={input.events}
                                          >
-+                                          <PlacementProvider value={input.placement}>
-                                           <PermissionProvider>
-                                             <ProjectProvider>
-                                               <SyncProvider>
-                                                 <DataProvider>
-                                                   <ThemeProvider mode={mode}>
-+                                                    <HomeSessionDestinationProvider>
-                                                     <LocalProvider>
-                                                       <PromptStashProvider>
-                                                         <DialogProvider>
-@@ -315,10 +324,10 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
-                                                               <PromptRefProvider>
-                                                                 <EditorContextProvider>
-                                                                   <LocationProvider>
+-                                          <PermissionProvider>
+-                                            <ProjectProvider>
+-                                              <SyncProvider>
+-                                                <DataProvider>
+-                                                  <ThemeProvider mode={mode}>
+-                                                    <LocalProvider>
+-                                                      <PromptStashProvider>
+-                                                        <DialogProvider>
+-                                                          <FrecencyProvider>
+-                                                            <PromptHistoryProvider>
+-                                                              <PromptRefProvider>
+-                                                                <EditorContextProvider>
+-                                                                  <LocationProvider>
 -                                                                    <App
 -                                                                      onSnapshot={input.onSnapshot}
 -                                                                      pluginHost={input.pluginHost}
 -                                                                    />
-+                                                                      <App
-+                                                                        onSnapshot={input.onSnapshot}
-+                                                                        pluginHost={input.pluginHost}
-+                                                                      />
-                                                                   </LocationProvider>
-                                                                 </EditorContextProvider>
-                                                               </PromptRefProvider>
-@@ -327,11 +336,13 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
-                                                         </DialogProvider>
-                                                       </PromptStashProvider>
-                                                     </LocalProvider>
-+                                                    </HomeSessionDestinationProvider>
-                                                   </ThemeProvider>
-                                                 </DataProvider>
-                                               </SyncProvider>
-                                             </ProjectProvider>
-                                           </PermissionProvider>
+-                                                                  </LocationProvider>
+-                                                                </EditorContextProvider>
+-                                                              </PromptRefProvider>
+-                                                            </PromptHistoryProvider>
+-                                                          </FrecencyProvider>
+-                                                        </DialogProvider>
+-                                                      </PromptStashProvider>
+-                                                    </LocalProvider>
+-                                                  </ThemeProvider>
+-                                                </DataProvider>
+-                                              </SyncProvider>
+-                                            </ProjectProvider>
+-                                          </PermissionProvider>
++                                          <PlacementProvider value={input.placement}>
++                                            <PermissionProvider>
++                                              <ProjectProvider>
++                                                <SyncProvider>
++                                                  <DataProvider>
++                                                    <ThemeProvider mode={mode}>
++                                                      <HomeSessionDestinationProvider>
++                                                        <LocalProvider>
++                                                          <PromptStashProvider>
++                                                            <DialogProvider>
++                                                              <FrecencyProvider>
++                                                                <PromptHistoryProvider>
++                                                                  <PromptRefProvider>
++                                                                    <EditorContextProvider>
++                                                                      <LocationProvider>
++                                                                        <App
++                                                                          onSnapshot={input.onSnapshot}
++                                                                          pluginHost={input.pluginHost}
++                                                                        />
++                                                                      </LocationProvider>
++                                                                    </EditorContextProvider>
++                                                                  </PromptRefProvider>
++                                                                </PromptHistoryProvider>
++                                                              </FrecencyProvider>
++                                                            </DialogProvider>
++                                                          </PromptStashProvider>
++                                                        </LocalProvider>
++                                                      </HomeSessionDestinationProvider>
++                                                    </ThemeProvider>
++                                                  </DataProvider>
++                                                </SyncProvider>
++                                              </ProjectProvider>
++                                            </PermissionProvider>
 +                                          </PlacementProvider>
                                          </SDKProvider>
                                        </PluginRuntimeProvider>
@@ -114,15 +142,25 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ec
    const toast = useToast()
    const themeState = useTheme()
    const { theme, mode, setMode, locked, lock, unlock } = themeState
-@@ -386,6 +398,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -386,6 +398,17 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const pluginRuntime = usePluginRuntime()
    const attention = createTuiAttention({ renderer, config: tuiConfig, kv })
    const clipboard = useClipboard()
 +  const homeSessionDestination = useHomeSessionDestination()
++
++  createEffect(() => {
++    const current = route.data
++    if (current.type === "home") {
++      void Promise.allSettled([sync.load.consoleState(), sync.load.mcp()])
++    }
++    const sessionID = current.type === "session" ? current.sessionID : undefined
++    if (sessionID === undefined) return
++    void Promise.allSettled([sync.load.mcp(), sync.load.lsp(), sync.load.sessionStatus()])
++  })
  
    const api = createTuiApi(
      createTuiApiAdapters({
-@@ -406,6 +419,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -406,6 +429,35 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
        Slot: pluginRuntime.Slot,
      }),
    )
@@ -132,7 +170,13 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ec
 +    if (route.data.type === "plugin" && typeof route.data.data?.sessionID === "string") return route.data.data.sessionID
 +    return undefined
 +  }
-+  const indicator = createProjectIndicator({ request: sdk.request, placement: { ...placement, readGlobal: async () => ({ projects: [] }) }, signal: indicatorLifecycle.signal, route: () => route.data.type, sessionID: indicatorSession })
++  const indicator = createProjectIndicator({
++    request: sdk.request,
++    placement: { ...placement, readGlobal: async () => ({ projects: [] }) },
++    signal: indicatorLifecycle.signal,
++    route: () => route.data.type,
++    sessionID: indicatorSession,
++  })
 +  const removeIndicator = pluginRuntime.registerCoreSlot(projectIndicatorSlots(api, indicator.state))
 +  createEffect(() => {
 +    const change = placement.changed()
@@ -142,12 +186,17 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ec
 +    if (event.properties.sessionID === indicatorSession()) indicator.refresh()
 +  })
 +  const offReconnect = event.on("server.connected", () => indicator.reset())
-+  onCleanup(() => { offPlacement(); offReconnect(); indicatorLifecycle.abort(); removeIndicator() })
++  onCleanup(() => {
++    offPlacement()
++    offReconnect()
++    indicatorLifecycle.abort()
++    removeIndicator()
++  })
 +
    const [ready, setReady] = createSignal(false)
    props.pluginHost
      .start({
-@@ -456,24 +487,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -456,24 +508,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      if (!terminalTitleEnabled() || Flag.OPENCODE_DISABLE_TERMINAL_TITLE) return
  
      if (route.data.type === "home") {
@@ -176,7 +225,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ec
      }
    })
  
-@@ -489,7 +520,6 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -489,7 +541,6 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
              message: `Invalid model format: ${args.model}`,
              duration: 3000,
            })
@@ -184,7 +233,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ec
        }
        if (args.sessionID && !args.fork) {
          route.navigate({
-@@ -569,6 +599,13 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -569,6 +620,13 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
            dialog.replace(() => <CommandPaletteDialog />)
          },
        },
@@ -198,7 +247,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ec
        {
          name: "session.list",
          title: "Switch session",
-@@ -588,6 +625,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -588,6 +646,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
          slashName: "new",
          slashAliases: ["clear"],
          run: () => {
@@ -206,7 +255,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ec
            route.navigate({
              type: "home",
            })
-@@ -708,7 +746,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -708,7 +767,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
          title: "Variant cycle",
          category: "Agent",
          run: () => {
@@ -215,7 +264,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ec
          },
        },
        {
-@@ -965,6 +1003,10 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -965,6 +1024,10 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      commands: appCommands(),
    }))
  
@@ -226,7 +275,7 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ec
    useBindings(() => ({
      mode: OPENCODE_BASE_MODE,
      bindings: tuiConfig.keybinds.gather("app", appBindingCommands),
-@@ -1072,7 +1114,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1072,7 +1135,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
      await DialogAlert.show(
        dialog,
        "Update Complete",
@@ -235,14 +284,62 @@ index 6852311f9e845639027804d8d18c7b3c23475b6e..ed2470e5bc5adf8c6a15f85d80e290ec
      )
  
      void exit()
-@@ -1081,6 +1123,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+@@ -1081,6 +1144,8 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
    const plugin = createMemo(() => {
      if (!ready()) return
      if (route.data.type !== "plugin") return
-+    if (route.data.id === "projects") return <ProjectsLayout api={api} placement={placement} indicator={indicator.state} />
++    if (route.data.id === "projects")
++      return <ProjectsLayout api={api} placement={placement} indicator={indicator.state} />
      const render = pluginRuntime.routes.get(route.data.id)
      if (!render) return <PluginRouteMissing id={route.data.id} onHome={() => route.navigate({ type: "home" })} />
      return render({ params: route.data.data })
+diff --git c/packages/tui/src/component/dialog-mcp.tsx i/packages/tui/src/component/dialog-mcp.tsx
+index c48c0f8ee188605c4986ef0e1d2e20ded0d8ba61..aae2115d41968fc592019d11abd402e8c7728c6a 100644
+--- c/packages/tui/src/component/dialog-mcp.tsx
++++ i/packages/tui/src/component/dialog-mcp.tsx
+@@ -1,11 +1,10 @@
+-import { createMemo, createSignal } from "solid-js"
++import { createMemo, createSignal, onMount } from "solid-js"
+ import { useLocal } from "../context/local"
+ import { useSync } from "../context/sync"
+ import { map, pipe, entries, sortBy } from "remeda"
+ import { DialogSelect, type DialogSelectRef, type DialogSelectOption } from "../ui/dialog-select"
+ import { useTheme } from "../context/theme"
+ import { TextAttributes } from "@opentui/core"
+-import { useSDK } from "../context/sdk"
+ 
+ function Status(props: { enabled: boolean; loading: boolean }) {
+   const { theme } = useTheme()
+@@ -21,10 +20,13 @@ function Status(props: { enabled: boolean; loading: boolean }) {
+ export function DialogMcp() {
+   const local = useLocal()
+   const sync = useSync()
+-  const sdk = useSDK()
+   const [, setRef] = createSignal<DialogSelectRef<unknown>>()
+   const [loading, setLoading] = createSignal<string | null>(null)
+ 
++  onMount(() => {
++    void sync.load.mcp().catch(() => {})
++  })
++
+   const options = createMemo(() => {
+     // Track sync data and loading state to trigger re-render when they change
+     const mcpData = sync.data.mcp
+@@ -55,13 +57,7 @@ export function DialogMcp() {
+         setLoading(option.value)
+         try {
+           await local.mcp.toggle(option.value)
+-          // Refresh MCP status from server
+-          const status = await sdk.client.mcp.status()
+-          if (status.data) {
+-            sync.set("mcp", status.data)
+-          } else {
+-            console.error("Failed to refresh MCP status: no data returned")
+-          }
++          await sync.load.mcp(true)
+         } catch (error) {
+           console.error("Failed to toggle MCP:", error)
+         } finally {
 diff --git c/packages/tui/src/component/dialog-model.tsx i/packages/tui/src/component/dialog-model.tsx
 index 38db569aaa24947987415dc96f7cf3ec65075382..cb6b8c44066096c570085c986a45b4fbfd4b0686 100644
 --- c/packages/tui/src/component/dialog-model.tsx
@@ -396,26 +493,41 @@ index 38db569aaa24947987415dc96f7cf3ec65075382..cb6b8c44066096c570085c986a45b4fb
      }
      dialog.clear()
 diff --git c/packages/tui/src/component/dialog-provider.tsx i/packages/tui/src/component/dialog-provider.tsx
-index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..a727595ee9cff09ba63ce1a2de01ba08eb75ae67 100644
+index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..299a44098fe43c574002bda9cf569683855189b1 100644
 --- c/packages/tui/src/component/dialog-provider.tsx
 +++ i/packages/tui/src/component/dialog-provider.tsx
-@@ -371,8 +371,7 @@ function ApiMethod(props: ApiMethodProps) {
+@@ -91,6 +91,10 @@ export function createDialogProviderOptions() {
+   const { theme } = useTheme()
+   const onboarded = useConnected()
+ 
++  onMount(() => {
++    void Promise.allSettled([sync.load.providerAuth(), sync.load.consoleState()])
++  })
++
+   async function promptCustomProviderID(): Promise<string | undefined> {
+     const value = await DialogPrompt.show(dialog, "Other", {
+       placeholder: "Provider id",
+@@ -371,8 +375,9 @@ function ApiMethod(props: ApiMethodProps) {
            opencode: (
              <box gap={1}>
                <text fg={theme.textMuted}>
 -                OpenCode Zen gives you access to all the best coding models at the cheapest prices with a single API
 -                key.
-+                {"<positronic> Zen gives you access to all the best coding models at the cheapest prices with a single API key."}
++                {
++                  "<positronic> Zen gives you access to all the best coding models at the cheapest prices with a single API key."
++                }
                </text>
                <text fg={theme.text}>
                  Go to <span style={{ fg: theme.primary }}>https://opencode.ai/zen</span> to get a key
-@@ -382,11 +381,10 @@ function ApiMethod(props: ApiMethodProps) {
+@@ -382,11 +387,12 @@ function ApiMethod(props: ApiMethodProps) {
            "opencode-go": (
              <box gap={1}>
                <text fg={theme.textMuted}>
 -                OpenCode Go is a $10 per month subscription that provides reliable access to popular open coding models
 -                with generous usage limits.
-+                {"<positronic> Go is a $10 per month subscription that provides reliable access to popular open coding models with generous usage limits."}
++                {
++                  "<positronic> Go is a $10 per month subscription that provides reliable access to popular open coding models with generous usage limits."
++                }
                </text>
                <text fg={theme.text}>
 -                Go to <span style={{ fg: theme.primary }}>https://opencode.ai/go</span> and enable OpenCode Go
@@ -423,6 +535,21 @@ index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..a727595ee9cff09ba63ce1a2de01ba08
                </text>
              </box>
            ),
+diff --git c/packages/tui/src/component/dialog-session-list.tsx i/packages/tui/src/component/dialog-session-list.tsx
+index c508fc6b7b01647282e90ba66847266b74adbf7f..09cf3200e142f7694cdcaa3013f92eeffd2f692a 100644
+--- c/packages/tui/src/component/dialog-session-list.tsx
++++ i/packages/tui/src/component/dialog-session-list.tsx
+@@ -59,6 +59,10 @@ export function DialogSessionList() {
+   const quickSwitch1 = useCommandShortcut("session.quick_switch.1")
+   const quickSwitch9 = useCommandShortcut("session.quick_switch.9")
+ 
++  onMount(() => {
++    void sync.load.sessionStatus().catch(() => {})
++  })
++
+   const [browseResults, { refetch: refetchBrowse }] = createResource(
+     () => sync.session.query(),
+     (filter) => loadDialogSessionList({ filter, list: (query) => sdk.client.session.list(query) }),
 diff --git c/packages/tui/src/component/dialog-session-rename.tsx i/packages/tui/src/component/dialog-session-rename.tsx
 index 9fd8049e1e4a59044820565e3d53c331a1f72849..73224985ec9150c8569f9c8049a8aa06873a6928 100644
 --- c/packages/tui/src/component/dialog-session-rename.tsx
@@ -503,6 +630,30 @@ index 9fd8049e1e4a59044820565e3d53c331a1f72849..73224985ec9150c8569f9c8049a8aa06
 +    </Show>
    )
  }
+diff --git c/packages/tui/src/component/dialog-status.tsx i/packages/tui/src/component/dialog-status.tsx
+index 6c8fabdbb3a3f4900c1996a2b7b150325f01ecbf..16998cc211797c375fd9a709c31e3ebf865466ea 100644
+--- c/packages/tui/src/component/dialog-status.tsx
++++ i/packages/tui/src/component/dialog-status.tsx
+@@ -3,7 +3,7 @@ import { fileURLToPath } from "bun"
+ import { useTheme } from "../context/theme"
+ import { useDialog } from "../ui/dialog"
+ import { useSync } from "../context/sync"
+-import { For, Match, Switch, Show, createMemo } from "solid-js"
++import { For, Match, Switch, Show, createMemo, onMount } from "solid-js"
+ 
+ export type DialogStatusProps = {}
+ 
+@@ -14,6 +14,10 @@ export function DialogStatus() {
+ 
+   const enabledFormatters = createMemo(() => sync.data.formatter.filter((f) => f.enabled))
+ 
++  onMount(() => {
++    void Promise.allSettled([sync.load.formatter(), sync.load.lsp(), sync.load.mcp()])
++  })
++
+   const plugins = createMemo(() => {
+     const list = sync.data.config.plugin ?? []
+     const result = list.map((item) => {
 diff --git c/packages/tui/src/component/dialog-variant.tsx i/packages/tui/src/component/dialog-variant.tsx
 index cbff7cd4fe63f0d1e0f054eb1aca9f1a4d51a5e2..92142be32960d5d2a72455108a3daad48283ebb7 100644
 --- c/packages/tui/src/component/dialog-variant.tsx
@@ -584,7 +735,7 @@ index 48f5f93309fb09568f3859e4a6ec154be0c28e8d..2a60ffc7f7e3a73a82f9ed6e89c564ff
          </Show>
        </box>
 diff --git c/packages/tui/src/component/prompt/autocomplete.tsx i/packages/tui/src/component/prompt/autocomplete.tsx
-index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b6f60d79a 100644
+index 099fa9d83eb71edda0af9907a783233216affdab..e809eda7a2d68d5226485e99f4daae3dfdbe9f3e 100644
 --- c/packages/tui/src/component/prompt/autocomplete.tsx
 +++ i/packages/tui/src/component/prompt/autocomplete.tsx
 @@ -20,7 +20,7 @@ import { useTerminalDimensions } from "@opentui/solid"
@@ -596,7 +747,24 @@ index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b
  import { displayCharAt, mentionTriggerIndex } from "../../prompt/display"
  import type { FileSystemEntry } from "@opencode-ai/sdk/v2"
  
-@@ -447,11 +447,12 @@ export function Autocomplete(props: {
+@@ -106,6 +106,16 @@ export function Autocomplete(props: {
+ 
+   const [positionTick, setPositionTick] = createSignal(0)
+ 
++  createEffect(() => {
++    const visible = store.visible
++    if (visible === "/") {
++      void sync.load.command().catch(() => {})
++      return
++    }
++    if (visible !== "@") return
++    void Promise.allSettled([sync.load.mcpResource(), data.location.reference.refresh(location())])
++  })
++
+   createEffect(() => {
+     if (!store.visible) return
+     const popMode = modeStack.push("autocomplete")
+@@ -447,11 +457,12 @@ export function Autocomplete(props: {
    const commands = createMemo((): AutocompleteOption[] => {
      const results: AutocompleteOption[] = [...slashes()]
  
@@ -613,7 +781,7 @@ index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38c59eca31 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..c076463deb081179841f07dcd1af3c5ed270b0e2 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
 @@ -24,6 +24,7 @@ import { useSDK } from "../../context/sdk"
@@ -633,12 +801,20 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
  import { usePromptStash } from "../../prompt/stash"
  import { DialogStash } from "../dialog-stash"
  import { type AutocompleteRef, Autocomplete } from "./autocomplete"
-@@ -51,15 +54,21 @@ import { createFadeIn } from "../../util/signal"
+@@ -51,15 +54,29 @@ import { createFadeIn } from "../../util/signal"
  import { DialogSkill } from "../dialog-skill"
  import { DialogWorkspaceUnavailable } from "../dialog-workspace-unavailable"
  import { useArgs } from "../../context/args"
 -import { OPENCODE_BASE_MODE, useBindings, useCommandShortcut, useLeaderActive, useOpencodeKeymap } from "../../keymap"
-+import { OPENCODE_BASE_MODE, matchCommandSlash, useCommandSlashes, useBindings, useCommandShortcut, useLeaderActive, useOpencodeKeymap } from "../../keymap"
++import {
++  OPENCODE_BASE_MODE,
++  matchCommandSlash,
++  useCommandSlashes,
++  useBindings,
++  useCommandShortcut,
++  useLeaderActive,
++  useOpencodeKeymap,
++} from "../../keymap"
  import { useTuiConfig } from "../../config"
  import { usePromptWorkspace } from "./workspace"
  import { usePromptMove } from "./move"
@@ -656,7 +832,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
  export type PromptProps = {
    sessionID?: string
    visible?: boolean
-@@ -145,6 +154,7 @@ export function Prompt(props: PromptProps) {
+@@ -145,6 +162,7 @@ export function Prompt(props: PromptProps) {
    let anchor: BoxRenderable
    const [inputTarget, setInputTarget] = createSignal<TextareaRenderable | undefined>()
  
@@ -664,7 +840,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
    const leader = useLeaderActive()
    const local = useLocal()
    const args = useArgs()
-@@ -153,10 +163,12 @@ export function Prompt(props: PromptProps) {
+@@ -153,10 +171,12 @@ export function Prompt(props: PromptProps) {
    const terminalEnvironment = useTuiTerminalEnvironment()
    const clipboard = useClipboard()
    const sdk = useSDK()
@@ -677,7 +853,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
    const tuiConfig = useTuiConfig()
    const dialog = useDialog()
    const toast = useToast()
-@@ -209,6 +221,12 @@ export function Prompt(props: PromptProps) {
+@@ -209,6 +229,12 @@ export function Prompt(props: PromptProps) {
    const [auto, setAuto] = createSignal<AutocompleteRef>()
    const workspace = usePromptWorkspace(props.sessionID)
    const move = usePromptMove({ projectID: project.project, sessionID: () => props.sessionID })
@@ -690,7 +866,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
    const [cursorVersion, setCursorVersion] = createSignal(0)
    const currentProviderLabel = createMemo(() => local.model.parsed().provider)
    const hasRightContent = createMemo(() => Boolean(props.right))
-@@ -315,7 +333,7 @@ export function Prompt(props: PromptProps) {
+@@ -315,7 +341,7 @@ export function Prompt(props: PromptProps) {
      const msg = lastUserMessage()
  
      if (sessionID !== syncedSessionID) {
@@ -699,7 +875,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
  
        syncedSessionID = sessionID
  
-@@ -324,10 +342,6 @@ export function Prompt(props: PromptProps) {
+@@ -324,10 +350,6 @@ export function Prompt(props: PromptProps) {
        if (msg.agent && isPrimaryAgent) {
          // Keep command line --agent if specified.
          if (!args.agent) local.agent.set(msg.agent)
@@ -710,7 +886,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
        }
      }
    })
-@@ -439,7 +453,7 @@ export function Prompt(props: PromptProps) {
+@@ -439,7 +461,7 @@ export function Prompt(props: PromptProps) {
            const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
  
            const value = text
@@ -719,7 +895,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
              renderer,
              value,
              cwd:
-@@ -447,7 +461,9 @@ export function Prompt(props: PromptProps) {
+@@ -447,7 +469,9 @@ export function Prompt(props: PromptProps) {
                project.instance.directory() ||
                paths.cwd,
            })
@@ -730,7 +906,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
            const normalized = normalizePromptContent(content)
  
            input.setText(normalized)
-@@ -958,6 +974,87 @@ export function Prompt(props: PromptProps) {
+@@ -958,6 +982,87 @@ export function Prompt(props: PromptProps) {
      if (workspace.creating() || move.creating()) return false
      if (auto()?.visible) return false
      if (!store.prompt.input) return false
@@ -818,7 +994,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -965,8 +1062,12 @@ export function Prompt(props: PromptProps) {
+@@ -965,8 +1070,12 @@ export function Prompt(props: PromptProps) {
        void exit()
        return true
      }
@@ -832,7 +1008,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
        void promptModelWarning()
        return false
      }
-@@ -987,76 +1088,104 @@ export function Prompt(props: PromptProps) {
+@@ -987,76 +1096,125 @@ export function Prompt(props: PromptProps) {
      }
  
      const variant = local.model.variant.current()
@@ -873,10 +1049,23 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
 -
 -      if (res.error) {
 +      try {
-+        const result = await sdk.client.v2.model.list({ location: { directory, workspace: workspaceID } }, { throwOnError: true })
-+        if (!result.data.data.some((model) => model.providerID === selectedModel.providerID && model.id === selectedModel.modelID && ModelV2.supportedChatApi(model.api))) {
++        const result = await sdk.client.v2.model.list(
++          { location: { directory, workspace: workspaceID } },
++          { throwOnError: true },
++        )
++        if (
++          !result.data.data.some(
++            (model) =>
++              model.providerID === selectedModel.providerID &&
++              model.id === selectedModel.modelID &&
++              ModelV2.supportedChatApi(model.api),
++          )
++        ) {
 +          if (finishMoveProgress) move.finishSubmit()
-+          toast.show({ message: `Model ${selectedModel.providerID}/${selectedModel.modelID} is unavailable in this location`, variant: "warning" })
++          toast.show({
++            message: `Model ${selectedModel.providerID}/${selectedModel.modelID} is unavailable in this location`,
++            variant: "warning",
++          })
 +          return false
 +        }
 +      } catch {
@@ -903,7 +1092,10 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
 +      } catch (error) {
 +        if (finishMoveProgress) move.finishSubmit()
 +        if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
-+        toast.show({ message: `Creating a session failed: ${errorMessage(error)}. Retry to reconcile it.`, variant: "error" })
++        toast.show({
++          message: `Creating a session failed: ${errorMessage(error)}. Retry to reconcile it.`,
++          variant: "error",
++        })
 +        return false
 +      }
 +      if (!response.ok) {
@@ -979,24 +1171,41 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
 -        : []
 +    const currentMode = capturedMode
 +    const editorParts = capturedEditorParts
++    const serverCommand =
++      currentMode !== "shell" && inputText.startsWith("/")
++        ? (await sync.load.command(),
++          sync.data.command.some((x) => x.name === inputText.split("\n")[0].split(" ")[0].slice(1)))
++        : false
  
 -    if (store.mode === "shell") {
 +    if (currentMode === "shell") {
        move.startSubmit()
        void sdk.client.session.shell({
          sessionID,
-@@ -1076,9 +1205,7 @@ export function Prompt(props: PromptProps) {
+@@ -1068,17 +1226,15 @@ export function Prompt(props: PromptProps) {
+         command: inputText,
+       })
+       setStore("mode", "normal")
+-    } else if (
+-      inputText.startsWith("/") &&
+-      sync.data.command.some((x) => x.name === inputText.split("\n")[0].split(" ")[0].slice(1))
+-    ) {
++    } else if (serverCommand) {
+       move.startSubmit()
        // Parse command from first line, preserve multi-line content in arguments
        const firstLineEnd = inputText.indexOf("\n")
        const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
 -      const [command, ...firstLineArgs] = firstLine.split(" ")
 -      const restOfInput = firstLineEnd === -1 ? "" : inputText.slice(firstLineEnd + 1)
 -      const args = firstLineArgs.join(" ") + (restOfInput ? "\n" + restOfInput : "")
-+      const [command, args] = parseSlashCommandInput(firstLine, firstLineEnd === -1 ? "" : inputText.slice(firstLineEnd + 1))
++      const [command, args] = parseSlashCommandInput(
++        firstLine,
++        firstLineEnd === -1 ? "" : inputText.slice(firstLineEnd + 1),
++      )
  
        void sdk.client.session.command({
          sessionID,
-@@ -1091,32 +1218,36 @@ export function Prompt(props: PromptProps) {
+@@ -1091,32 +1247,36 @@ export function Prompt(props: PromptProps) {
        })
      } else {
        move.startSubmit()
@@ -1038,7 +1247,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
 +              files: nonTextParts.flatMap((part) =>
 +                part.type === "file" ? [{ uri: part.url, mime: part.mime, name: part.filename }] : [],
 +              ),
-+              agents: nonTextParts.flatMap((part) => part.type === "agent" ? [{ name: part.name }] : []),
++              agents: nonTextParts.flatMap((part) => (part.type === "agent" ? [{ name: part.name }] : [])),
 +            },
 +            resume: true,
 +          }),
@@ -1058,7 +1267,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
        if (editorParts.length > 0) editor.markSelectionSent()
      }
      history.append({
-@@ -1134,10 +1265,13 @@ export function Prompt(props: PromptProps) {
+@@ -1134,10 +1294,13 @@ export function Prompt(props: PromptProps) {
      // temporary hack to make sure the message is sent
      if (!props.sessionID) {
        if (editorParts.length > 0) editor.preserveSelectionFromNewSession()
@@ -1073,7 +1282,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38
          })
        }, 50)
      }
-@@ -1714,3 +1848,11 @@ export function Prompt(props: PromptProps) {
+@@ -1714,3 +1877,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }
@@ -1123,32 +1332,105 @@ index 5dd7e4b5aafe91a13d033839025b3be836f5e448..6c382fa2a824fa170d5ea759c4fde5ee
    which_key_layout_toggle: "which-key.layout.toggle",
    which_key_pending_toggle: "which-key.pending.toggle",
 diff --git c/packages/tui/src/context/data.tsx i/packages/tui/src/context/data.tsx
-index 9b2e58907ad92b6b83b6c18a6de9667812fbec7c..9f96cfca292aa215f3cae390e8d03fe37c80af06 100644
+index 9b2e58907ad92b6b83b6c18a6de9667812fbec7c..372be8b4f7d52743723ac117a76fbee85baa2056 100644
 --- c/packages/tui/src/context/data.tsx
 +++ i/packages/tui/src/context/data.tsx
-@@ -73,6 +73,10 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+@@ -73,10 +73,64 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
  
      const sdk = useSDK()
      const events = useEvent()
-+    const modelRequests = new Map<string, number>()
++    const locationRequests = new Map<string, Promise<void>>()
++    const locationRevisions = new Map<string, number>()
++    const locationLoaded = new Set<string>()
++    const locationRefs = new Map<string, LocationRef>()
 +    const sessionRequests = new Map<string, number>()
++    const sessionRefreshes = new Map<string, Promise<void>>()
 +    const sessionModels = new Map<string, SessionV2Info["model"]>()
++    const sessionModelRevisions = new Map<string, number>()
 +    const [loadingSessions, setLoadingSessions] = createStore<Record<string, boolean>>({})
      const [defaultLocation, setDefaultLocation] = createSignal<LocationRef>({
        directory: sdk.directory ?? process.cwd(),
      })
-@@ -140,6 +144,10 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+ 
++    function refreshLocation<T>(
++      name: string,
++      ref: LocationRef | undefined,
++      request: () => Promise<{ data: T; location: LocationRef }>,
++      apply: (key: string, value: T) => void,
++      force = false,
++    ) {
++      const requested = locationKey(ref ?? defaultLocation())
++      const requestKey = `${name}:${requested}`
++      locationRefs.set(requested, ref ?? defaultLocation())
++      if (!force && locationLoaded.has(requestKey)) return Promise.resolve()
++      const pending = locationRequests.get(requestKey)
++      if (pending && !force) return pending
++      const revision = (locationRevisions.get(requestKey) ?? 0) + 1
++      locationRevisions.set(requestKey, revision)
++      const task = request()
++        .then((result) => {
++          if (locationRevisions.get(requestKey) !== revision) return
++          const key = locationKey(result.location)
++          if (!store.location[key]) setStore("location", key, {})
++          apply(key, result.data)
++          locationLoaded.add(requestKey)
++        })
++        .finally(() => {
++          if (locationRequests.get(requestKey) === task) locationRequests.delete(requestKey)
++        })
++      locationRequests.set(requestKey, task)
++      return task
++    }
++
++    function locationRequested(name: string, ref?: LocationRef) {
++      const key = `${name}:${locationKey(ref ?? defaultLocation())}`
++      return locationLoaded.has(key) || locationRequests.has(key)
++    }
++
++    function requestedLocations(name: string, ref?: LocationRef) {
++      const requested = ref ?? defaultLocation()
++      return [...locationRefs.values()].filter(
++        (item) =>
++          item.directory === requested.directory &&
++          (requested.workspaceID === undefined || item.workspaceID === requested.workspaceID) &&
++          locationRequested(name, item),
++      )
++    }
++
+     const message = {
+       update(sessionID: string, fn: (messages: SessionMessage[]) => void) {
+         setStore(
+@@ -125,8 +179,12 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+       switch (event.type) {
+         case "catalog.updated":
+           void Promise.all([
+-            result.location.model.refresh(event.location),
+-            result.location.provider.refresh(event.location),
++            ...requestedLocations("model", event.location).map((location) =>
++              result.location.model.refresh(location, true),
++            ),
++            ...requestedLocations("provider", event.location).map((location) =>
++              result.location.provider.refresh(location, true),
++            ),
+           ])
+           break
+         case "session.next.agent.switched":
+@@ -140,6 +198,14 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
            })
            break
          case "session.next.model.switched":
 +          sessionModels.set(event.data.sessionID, event.data.model)
++          sessionModelRevisions.set(
++            event.data.sessionID,
++            (sessionModelRevisions.get(event.data.sessionID) ?? 0) + 1,
++          )
 +          if (store.session.info[event.data.sessionID])
 +            setStore("session", "info", event.data.sessionID, "model", event.data.model)
 +          setLoadingSessions(event.data.sessionID, false)
            message.update(event.data.sessionID, (draft) => {
              message.prepend(draft, {
                id: event.data.messageID,
-@@ -164,6 +172,17 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+@@ -164,6 +230,17 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
          }
          case "session.next.prompt.admitted":
            break
@@ -1166,62 +1448,272 @@ index 9b2e58907ad92b6b83b6c18a6de9667812fbec7c..9f96cfca292aa215f3cae390e8d03fe3
          case "session.next.context.updated":
            message.update(event.data.sessionID, (draft) => {
              message.prepend(draft, {
-@@ -416,11 +435,28 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+@@ -390,13 +467,23 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+           })
+           break
+         case "reference.updated":
+-          void result.location.reference.refresh()
++          void Promise.all(
++            requestedLocations("reference", event.location).map((location) =>
++              result.location.reference.refresh(location, true),
++            ),
++          )
+           break
+         case "integration.updated":
+           void Promise.all([
+-            result.location.integration.refresh(event.location),
+-            result.location.model.refresh(event.location),
+-            result.location.provider.refresh(event.location),
++            ...requestedLocations("integration", event.location).map((location) =>
++              result.location.integration.refresh(location, true),
++            ),
++            ...requestedLocations("model", event.location).map((location) =>
++              result.location.model.refresh(location, true),
++            ),
++            ...requestedLocations("provider", event.location).map((location) =>
++              result.location.provider.refresh(location, true),
++            ),
+           ])
+           break
+       }
+@@ -416,11 +503,38 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
      const result = {
        session: {
          get(sessionID: string) {
 -          return store.session.info[sessionID]
 +          return loadingSessions[sessionID] ? undefined : store.session.info[sessionID]
-+        },
-+        setModel(sessionID: string, model: SessionV2Info["model"]) {
-+          sessionModels.set(sessionID, model)
-+          if (store.session.info[sessionID]) setStore("session", "info", sessionID, "model", model)
          },
-         async refresh(sessionID: string) {
+-        async refresh(sessionID: string) {
 -          const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
 -          setStore("session", "info", sessionID, result.data.data)
++        setModel(sessionID: string, model: SessionV2Info["model"]) {
++          sessionModels.set(sessionID, model)
++          sessionModelRevisions.set(sessionID, (sessionModelRevisions.get(sessionID) ?? 0) + 1)
++          if (store.session.info[sessionID]) setStore("session", "info", sessionID, "model", model)
++        },
++        refresh(sessionID: string) {
++          const pending = sessionRefreshes.get(sessionID)
++          if (pending) return pending
 +          const request = (sessionRequests.get(sessionID) ?? 0) + 1
++          const modelRevision = sessionModelRevisions.get(sessionID) ?? 0
 +          sessionRequests.set(sessionID, request)
 +          setLoadingSessions(sessionID, true)
-+          try {
++          const task = (async () => {
 +            const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
 +            const history = await sdk.client.v2.session.history({ sessionID, limit: 100 }).catch(() => undefined)
 +            const switched = history?.data?.data.findLast((event) => event.type === "session.next.model.switched")
-+            const model = switched?.data.model ?? sessionModels.get(sessionID)
++            const model =
++              (sessionModelRevisions.get(sessionID) ?? 0) !== modelRevision
++                ? sessionModels.get(sessionID)
++                : (switched?.data.model ?? result.data.data.model)
 +            if (switched) sessionModels.set(sessionID, switched.data.model)
 +            if (sessionRequests.get(sessionID) !== request) return
 +            setStore("session", "info", sessionID, result.data.data)
 +            if (model) setStore("session", "info", sessionID, "model", model)
-+          } finally {
++          })().finally(() => {
 +            if (sessionRequests.get(sessionID) === request) setLoadingSessions(sessionID, false)
-+          }
++            if (sessionRefreshes.get(sessionID) === task) sessionRefreshes.delete(sessionID)
++          })
++          sessionRefreshes.set(sessionID, task)
++          return task
          },
          message: {
            list(sessionID: string) {
-@@ -510,8 +546,13 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+@@ -476,91 +590,128 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+           list(location?: LocationRef) {
+             return store.location[locationKey(location ?? defaultLocation())]?.agent
+           },
+-          async refresh(ref?: LocationRef) {
+-            const result = await sdk.client.v2.agent.list({ location: locationQuery(ref) }, { throwOnError: true })
+-            const key = locationKey(result.data.location)
+-            setStore("location", key, "agent", result.data.data)
++          refresh(ref?: LocationRef) {
++            return refreshLocation(
++              "agent",
++              ref,
++              () =>
++                sdk.client.v2.agent.list({ location: locationQuery(ref) }, { throwOnError: true }).then((result) => ({
++                  data: result.data.data,
++                  location: result.data.location,
++                })),
++              (key, value) => setStore("location", key, "agent", value),
++            )
+           },
+         },
+         command: {
+           list(location?: LocationRef) {
+             return store.location[locationKey(location ?? defaultLocation())]?.command
+           },
+-          async refresh(ref?: LocationRef) {
+-            const result = await sdk.client.v2.command.list({ location: locationQuery(ref) }, { throwOnError: true })
+-            const key = locationKey(result.data.location)
+-            setStore("location", key, "command", result.data.data)
++          refresh(ref?: LocationRef) {
++            return refreshLocation(
++              "command",
++              ref,
++              () =>
++                sdk.client.v2.command.list({ location: locationQuery(ref) }, { throwOnError: true }).then((result) => ({
++                  data: result.data.data,
++                  location: result.data.location,
++                })),
++              (key, value) => setStore("location", key, "command", value),
++            )
+           },
+         },
+         integration: {
+           list(location?: LocationRef) {
+             return store.location[locationKey(location ?? defaultLocation())]?.integration
+           },
+-          async refresh(ref?: LocationRef) {
+-            const result = await sdk.client.v2.integration.list(
+-              { location: locationQuery(ref) },
+-              { throwOnError: true },
++          refresh(ref?: LocationRef, force = false) {
++            return refreshLocation(
++              "integration",
++              ref,
++              () =>
++                sdk.client.v2.integration
++                  .list({ location: locationQuery(ref) }, { throwOnError: true })
++                  .then((result) => ({ data: result.data.data, location: result.data.location })),
++              (key, value) => setStore("location", key, "integration", value),
++              force,
+             )
+-            const key = locationKey(result.data.location)
+-            setStore("location", key, "integration", result.data.data)
+           },
+         },
+         model: {
+           list(location?: LocationRef) {
              return store.location[locationKey(location ?? defaultLocation())]?.model
            },
-           async refresh(ref?: LocationRef) {
-+            const requested = locationKey(ref ?? defaultLocation())
-+            const sequence = (modelRequests.get(requested) ?? 0) + 1
-+            modelRequests.set(requested, sequence)
-             const result = await sdk.client.v2.model.list({ location: locationQuery(ref) }, { throwOnError: true })
-+            if (modelRequests.get(requested) !== sequence) return
-             const key = locationKey(result.data.location)
-+            if (!store.location[key]) setStore("location", key, {})
-             setStore("location", key, "model", result.data.data)
+-          async refresh(ref?: LocationRef) {
+-            const result = await sdk.client.v2.model.list({ location: locationQuery(ref) }, { throwOnError: true })
+-            const key = locationKey(result.data.location)
+-            setStore("location", key, "model", result.data.data)
++          refresh(ref?: LocationRef, force = false) {
++            return refreshLocation(
++              "model",
++              ref,
++              () =>
++                sdk.client.v2.model.list({ location: locationQuery(ref) }, { throwOnError: true }).then((result) => ({
++                  data: result.data.data,
++                  location: result.data.location,
++                })),
++              (key, value) => setStore("location", key, "model", value),
++              force,
++            )
            },
          },
-@@ -522,6 +563,7 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
-           async refresh(ref?: LocationRef) {
-             const result = await sdk.client.v2.provider.list({ location: locationQuery(ref) }, { throwOnError: true })
-             const key = locationKey(result.data.location)
-+            if (!store.location[key]) setStore("location", key, {})
-             setStore("location", key, "provider", result.data.data)
+         provider: {
+           list(location?: LocationRef) {
+             return store.location[locationKey(location ?? defaultLocation())]?.provider
+           },
+-          async refresh(ref?: LocationRef) {
+-            const result = await sdk.client.v2.provider.list({ location: locationQuery(ref) }, { throwOnError: true })
+-            const key = locationKey(result.data.location)
+-            setStore("location", key, "provider", result.data.data)
++          refresh(ref?: LocationRef, force = false) {
++            return refreshLocation(
++              "provider",
++              ref,
++              () =>
++                sdk.client.v2.provider
++                  .list({ location: locationQuery(ref) }, { throwOnError: true })
++                  .then((result) => ({ data: result.data.data, location: result.data.location })),
++              (key, value) => setStore("location", key, "provider", value),
++              force,
++            )
            },
          },
+         reference: {
+           list(location?: LocationRef) {
+             return store.location[locationKey(location ?? defaultLocation())]?.reference
+           },
+-          async refresh(ref?: LocationRef) {
+-            const result = await sdk.client.v2.reference.list({ location: locationQuery(ref) }, { throwOnError: true })
+-            const key = locationKey(result.data.location)
+-            setStore("location", key, "reference", result.data.data)
++          refresh(ref?: LocationRef, force = false) {
++            return refreshLocation(
++              "reference",
++              ref,
++              () =>
++                sdk.client.v2.reference
++                  .list({ location: locationQuery(ref) }, { throwOnError: true })
++                  .then((result) => ({ data: result.data.data, location: result.data.location })),
++              (key, value) => setStore("location", key, "reference", value),
++              force,
++            )
+           },
+         },
+         skill: {
+           list(location?: LocationRef) {
+             return store.location[locationKey(location ?? defaultLocation())]?.skill
+           },
+-          async refresh(ref?: LocationRef) {
+-            const result = await sdk.client.v2.skill.list({ location: locationQuery(ref) }, { throwOnError: true })
+-            const key = locationKey(result.data.location)
+-            setStore("location", key, "skill", result.data.data)
++          refresh(ref?: LocationRef) {
++            return refreshLocation(
++              "skill",
++              ref,
++              () =>
++                sdk.client.v2.skill.list({ location: locationQuery(ref) }, { throwOnError: true }).then((result) => ({
++                  data: result.data.data,
++                  location: result.data.location,
++                })),
++              (key, value) => setStore("location", key, "skill", value),
++            )
+           },
+         },
+       },
+     }
+ 
+     onMount(() => {
+-      void Promise.allSettled([
+-        result.location.refresh(),
+-        result.location.agent.refresh(),
+-        result.location.integration.refresh(),
+-        result.location.model.refresh(),
+-        result.location.provider.refresh(),
+-        result.location.reference.refresh(),
+-        result.location.command.refresh(),
+-        result.location.skill.refresh(),
+-      ]).then((settled) => {
+-        for (const failure of settled.filter((item) => item.status === "rejected"))
+-          console.error("Failed to refresh default location data", failure.reason)
++      void result.location.refresh().catch((error) => {
++        console.error("Failed to refresh default location", error)
+       })
+     })
+ 
+diff --git c/packages/tui/src/context/directory.ts i/packages/tui/src/context/directory.ts
+index b107a40b81640f778c114e1af9bcaac36765780e..5de0629f51b803149a30d2bd9bd198339b6e99e5 100644
+--- c/packages/tui/src/context/directory.ts
++++ i/packages/tui/src/context/directory.ts
+@@ -1,4 +1,4 @@
+-import { createMemo } from "solid-js"
++import { createEffect, createMemo } from "solid-js"
+ import { useProject } from "./project"
+ import { useSync } from "./sync"
+ import { abbreviateHome } from "../runtime"
+@@ -8,6 +8,11 @@ export function useDirectory() {
+   const project = useProject()
+   const sync = useSync()
+   const paths = useTuiPaths()
++  createEffect(() => {
++    const directory = project.instance.path().directory
++    if (!directory) return
++    void sync.load.vcs().catch(() => {})
++  })
+   return createMemo(() => {
+     const directory = project.instance.path().directory || paths.cwd
+     const result = abbreviateHome(directory, paths.home)
 diff --git c/packages/tui/src/context/local.tsx i/packages/tui/src/context/local.tsx
-index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf2163fa3bc2 100644
+index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..0e294e3cc99eaf488f4fd87bb37635b8b6a3c5b3 100644
 --- c/packages/tui/src/context/local.tsx
 +++ i/packages/tui/src/context/local.tsx
 @@ -13,6 +13,9 @@ import { useTheme } from "./theme"
@@ -1274,7 +1766,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf21
      }
  
      function getFirstValidModel(...modelFns: (() => { providerID: string; modelID: string } | undefined)[]) {
-@@ -221,19 +251,20 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -221,19 +251,22 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
            }
          }
  
@@ -1299,29 +1791,37 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf21
 +        if (route.data.type === "session") {
 +          const session = data.session.get(route.data.sessionID)
 +          if (session?.model) return { providerID: session.model.providerID, modelID: session.model.id }
++          const previous = sync.data.message[route.data.sessionID]?.findLast((item) => item.role === "user")?.model
++          if (previous) return { providerID: previous.providerID, modelID: previous.modelID }
 +          return
 +        }
          const a = agent.current()
          return (
            getFirstValidModel(
-@@ -244,8 +275,55 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -244,8 +277,61 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
          )
        })
  
-+      let restoredSessionID: string | undefined
++      let restoredSessionSelection: string | undefined
 +      createEffect(() => {
 +        if (route.data.type !== "session") {
-+          restoredSessionID = undefined
++          restoredSessionSelection = undefined
 +          return
 +        }
 +        const sessionID = route.data.sessionID
-+        if (restoredSessionID === sessionID) return
 +        const session = data.session.get(sessionID)
-+        if (!session) return
-+        if (session.model) {
-+          restoredSessionID = sessionID
++        if (session?.model) {
++          const selected = session.model
++          const key = JSON.stringify([sessionID, selected.providerID, selected.id, selected.variant])
++          if (restoredSessionSelection === key) return
++          restoredSessionSelection = key
++          const currentAgent = agent.current()?.name
++          if (currentAgent)
++            setModelStore("model", currentAgent, { providerID: selected.providerID, modelID: selected.id })
++          setModelStore("variant", `${selected.providerID}/${selected.id}`, selected.variant ?? "default")
 +          return
 +        }
++        if (!session || restoredSessionSelection === `${sessionID}:legacy`) return
 +        const messages = sync.data.message[sessionID]
 +        const currentLocation = location()
 +        if (!messages || !currentLocation || !data.location.model.list(currentLocation)) return
@@ -1332,7 +1832,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf21
 +          ? last.agent
 +          : agent.current()?.name
 +        if (!currentAgent) return
-+        restoredSessionID = sessionID
++        restoredSessionSelection = `${sessionID}:legacy`
 +        if (!selected || !isModelValid(selected)) return
 +        setModelStore("model", currentAgent, { providerID: selected.providerID, modelID: selected.modelID })
 +        setModelStore("variant", `${selected.providerID}/${selected.modelID}`, selected.variant ?? "default")
@@ -1360,7 +1860,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf21
          get ready() {
            return modelStore.ready
          },
-@@ -264,18 +342,18 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -264,18 +350,18 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
                reasoning: false,
              }
            }
@@ -1384,7 +1884,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf21
            const index = recent.findIndex((x) => x.providerID === current.providerID && x.modelID === current.modelID)
            if (index === -1) return
            let next = index + direction
-@@ -283,11 +361,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -283,11 +369,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
            if (next >= recent.length) next = 0
            const val = recent[next]
            if (!val) return
@@ -1398,7 +1898,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf21
            const favorites = modelStore.favorite.filter((item) => isModelValid(item))
            if (!favorites.length) {
              toast.show({
-@@ -311,11 +387,28 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -311,11 +395,28 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
            }
            const next = favorites[index]
            if (!next) return
@@ -1432,7 +1932,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf21
          },
          set(model: { providerID: string; modelID: string }, options?: { recent?: boolean }) {
            batch(() => {
-@@ -361,6 +454,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -361,6 +462,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
          },
          variant: {
            selected() {
@@ -1443,7 +1943,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf21
              const m = currentModel()
              if (!m) return undefined
              const key = `${m.providerID}/${m.modelID}`
-@@ -375,10 +472,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -375,10 +480,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
            list() {
              const m = currentModel()
              if (!m) return []
@@ -1456,7 +1956,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf21
            },
            set(value: string | undefined) {
              const m = currentModel()
-@@ -387,20 +482,20 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -387,20 +490,20 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
              setModelStore("variant", key, value ?? "default")
              save()
            },
@@ -1481,6 +1981,57 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf21
            },
          },
        }
+diff --git c/packages/tui/src/context/project.tsx i/packages/tui/src/context/project.tsx
+index d73a17e7ecda4c89ae291fe887d70c112f251be7..d48c8870bfd750043742632523a677cd9e693b5d 100644
+--- c/packages/tui/src/context/project.tsx
++++ i/packages/tui/src/context/project.tsx
+@@ -35,21 +35,34 @@ export const { use: useProject, provider: ProjectProvider } = createSimpleContex
+       },
+     })
+ 
++    let syncRevision = 0
++    let syncPending: { workspace: string | undefined; task: Promise<void> } | undefined
++
+     async function sync() {
+       const workspace = store.workspace.current
+-      const [instancePath, project] = await Promise.all([
+-        sdk.client.path.get({ workspace }),
+-        sdk.client.project.current({ workspace }),
+-      ])
+-      const directories = project.data?.id
+-        ? await sdk.client.project.directories({ projectID: project.data.id, workspace })
+-        : undefined
+-      batch(() => {
+-        setStore("instance", "path", reconcile(instancePath.data || defaultPath))
+-        setStore("project", "id", project.data?.id)
+-        setStore("project", "worktree", project.data?.worktree)
+-        setStore("project", "mainDir", directories?.data?.findLast((item) => item.strategy === undefined)?.directory)
++      const pending = syncPending
++      if (pending && pending.workspace === workspace) return pending.task
++      const revision = ++syncRevision
++      const task = (async () => {
++        const [instancePath, project] = await Promise.all([
++          sdk.client.path.get({ workspace }),
++          sdk.client.project.current({ workspace }),
++        ])
++        const directories = project.data?.id
++          ? await sdk.client.project.directories({ projectID: project.data.id, workspace })
++          : undefined
++        if (revision !== syncRevision || workspace !== store.workspace.current) return
++        batch(() => {
++          setStore("instance", "path", reconcile(instancePath.data || defaultPath))
++          setStore("project", "id", project.data?.id)
++          setStore("project", "worktree", project.data?.worktree)
++          setStore("project", "mainDir", directories?.data?.findLast((item) => item.strategy === undefined)?.directory)
++        })
++      })().finally(() => {
++        if (syncPending?.task === task) syncPending = undefined
+       })
++      syncPending = { workspace, task }
++      return task
+     }
+ 
+     async function syncWorkspace() {
 diff --git c/packages/tui/src/context/route.tsx i/packages/tui/src/context/route.tsx
 index 7355fe54d7dc7be76600cba82f5a51ecbbfdbb03..846d2a23232dd1ea334c76a694a71e6facab837e 100644
 --- c/packages/tui/src/context/route.tsx
@@ -1553,7 +2104,7 @@ index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3
        event: emitter,
        fetch: props.fetch ?? fetch,
 diff --git c/packages/tui/src/context/sync.tsx i/packages/tui/src/context/sync.tsx
-index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb2184570b707dcd 100644
+index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2facc1106 100644
 --- c/packages/tui/src/context/sync.tsx
 +++ i/packages/tui/src/context/sync.tsx
 @@ -4,6 +4,7 @@ import type {
@@ -1572,7 +2123,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb218457
  } from "@opencode-ai/sdk/v2"
  import { createStore, produce, reconcile } from "solid-js/store"
  import { useProject } from "./project"
-@@ -55,8 +57,75 @@ function compareMessage(a: Message, b: Message) {
+@@ -55,8 +57,90 @@ function compareMessage(a: Message, b: Message) {
    return a.time.created - b.time.created || a.id.localeCompare(b.id)
  }
  
@@ -1583,31 +2134,38 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb218457
 +  const time = value.time
 +  if (!time || typeof time !== "object") return undefined
 +  const failure = value.error ? toLegacyError(value.error as SessionFailure) : undefined
-+  const info = value.type === "user"
-+    ? {
-+        id: value.id,
-+        sessionID,
-+        role: "user",
-+        time,
-+        agent: value.agent ?? "",
-+        model: value.model ?? { providerID: "", modelID: "" },
-+        tools: value.tools ?? {},
-+      }
-+    : {
-+        id: value.id,
-+        sessionID,
-+        role: "assistant",
-+        time,
-+        parentID: value.parentID ?? "",
-+        modelID: value.model && typeof value.model === "object" ? (value.model as Record<string, unknown>).modelID ?? "" : "",
-+        providerID: value.model && typeof value.model === "object" ? (value.model as Record<string, unknown>).providerID ?? "" : "",
-+        mode: "",
-+        agent: value.agent ?? "",
-+        path: { cwd: "", root: "" },
-+        cost: value.cost ?? 0,
-+        tokens: value.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-+        ...(failure ? { error: failure } : {}),
-+      }
++  const info =
++    value.type === "user"
++      ? {
++          id: value.id,
++          sessionID,
++          role: "user",
++          time,
++          agent: value.agent ?? "",
++          model: value.model ?? { providerID: "", modelID: "" },
++          tools: value.tools ?? {},
++        }
++      : {
++          id: value.id,
++          sessionID,
++          role: "assistant",
++          time,
++          parentID: value.parentID ?? "",
++          modelID:
++            value.model && typeof value.model === "object"
++              ? ((value.model as Record<string, unknown>).modelID ?? "")
++              : "",
++          providerID:
++            value.model && typeof value.model === "object"
++              ? ((value.model as Record<string, unknown>).providerID ?? "")
++              : "",
++          mode: "",
++          agent: value.agent ?? "",
++          path: { cwd: "", root: "" },
++          cost: value.cost ?? 0,
++          tokens: value.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
++          ...(failure ? { error: failure } : {}),
++        }
 +  const parts: Part[] = []
 +  if (typeof value.id !== "string") return undefined
 +  if (value.type === "user" && typeof value.text === "string") {
@@ -1616,9 +2174,17 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb218457
 +  if (value.type === "assistant" && Array.isArray(value.content)) {
 +    for (const item of value.content) {
 +      if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.text !== "string") continue
-+      if (item.type === "text") parts.push({ id: item.id, sessionID, messageID: value.id, type: "text", text: item.text })
++      if (item.type === "text")
++        parts.push({ id: item.id, sessionID, messageID: value.id, type: "text", text: item.text })
 +      if (item.type === "reasoning") {
-+        parts.push({ id: item.id, sessionID, messageID: value.id, type: "reasoning", text: item.text, time: { start: item.time?.created ?? (time as { created: number }).created, end: item.time?.completed } })
++        parts.push({
++          id: item.id,
++          sessionID,
++          messageID: value.id,
++          type: "reasoning",
++          text: item.text,
++          time: { start: item.time?.created ?? (time as { created: number }).created, end: item.time?.completed },
++        })
 +      }
 +    }
 +  }
@@ -1648,15 +2214,32 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb218457
  export const {
    context: SyncContext,
    use: useSync,
-@@ -149,6 +218,7 @@ export const {
+@@ -148,8 +232,24 @@ export const {
+     const sdk = useSDK()
  
      const fullSyncedSessions = new Set<string>()
++    const sessionMessageWindow = 30
      const syncingSessions = new Map<string, Promise<void>>()
++    const syncingDiffs = new Map<string, Promise<void>>()
 +    const previousV2Cursor = new Map<string, string>()
      const hydratingSessions = new Map<string, { messages: Set<string>; parts: Set<string> }>()
++    const sessionRevisions = new Map<string, number>()
++    let sessionListCache:
++      | { workspace: string | undefined; sessions: Session[]; revisions: Map<string, number> }
++      | undefined
++    const diffRevisions = new Map<string, number>()
++    const workspaceRequests = new Map<string, Promise<void>>()
++    const workspaceRequestRevisions = new Map<string, number>()
++    const workspaceLoaded = new Set<string>()
++    const workspaceValues = new Map<string, unknown>()
++    let bootstrapRevision = 0
++    const markSessionChanged = (sessionID: string) => {
++      sessionRevisions.set(sessionID, (sessionRevisions.get(sessionID) ?? 0) + 1)
++    }
      const touchMessage = (sessionID: string, messageID: string) => {
        hydratingSessions.get(sessionID)?.messages.add(messageID)
-@@ -157,6 +227,71 @@ export const {
+     }
+@@ -157,6 +257,71 @@ export const {
        hydratingSessions.get(sessionID)?.parts.add(partID)
      }
  
@@ -1684,7 +2267,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb218457
 +        }),
 +      )
 +      const updated = store.message[info.sessionID]
-+      if (updated.length > 100) {
++      if (updated.length > sessionMessageWindow) {
 +        const oldest = updated[0]
 +        batch(() => {
 +          setStore(
@@ -1728,11 +2311,156 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb218457
      function sessionListQuery(): { scope?: "project"; path?: string } {
        if (!kv.get("session_directory_filter_enabled", true)) return { scope: "project" }
        if (!project.data.instance.path.worktree || !project.data.instance.path.directory) return { scope: "project" }
-@@ -313,49 +448,231 @@ export const {
+@@ -167,12 +332,112 @@ export const {
+       }
+     }
+ 
+-    function listSessions() {
++    function listSessions(workspace = project.workspace.current()) {
+       return sdk.client.session
+-        .list({ start: Date.now() - 30 * 24 * 60 * 60 * 1000, ...sessionListQuery() })
++        .list({
++          start: Date.now() - 30 * 24 * 60 * 60 * 1000,
++          projection: "light",
++          ...sessionListQuery(),
++          workspace,
++        })
+         .then((x) => (x.data ?? []).toSorted((a, b) => a.id.localeCompare(b.id)))
+     }
+ 
++    function applySessionList(sessions: Session[], revisions: Map<string, number>) {
++      const current = new Map(store.session.map((session) => [session.id, session]))
++      const listed = new Map(sessions.map((session) => [session.id, session]))
++      for (const [sessionID, revision] of sessionRevisions) {
++        if (revisions.get(sessionID) === revision) continue
++        const updated = current.get(sessionID)
++        if (updated) listed.set(sessionID, updated)
++        else listed.delete(sessionID)
++      }
++      for (const session of sessions) {
++        if ((sessionRevisions.get(session.id) ?? 0) !== (revisions.get(session.id) ?? 0)) continue
++        const existing = current.get(session.id)
++        if (existing) listed.set(session.id, { ...existing, ...session })
++      }
++      for (const [sessionID, revision] of sessionRevisions) {
++        if (revisions.get(sessionID) === revision || listed.has(sessionID)) continue
++        const updated = current.get(sessionID)
++        if (updated) listed.set(sessionID, updated)
++      }
++      setStore("session", reconcile([...listed.values()].toSorted((a, b) => a.id.localeCompare(b.id))))
++    }
++
++    function loadWorkspaceData<T>(
++      name: string,
++      request: (workspace: string | undefined) => Promise<T>,
++      apply: (value: T) => void,
++      force = false,
++    ) {
++      const workspace = project.workspace.current()
++      const key = `${name}:${workspace ?? ""}`
++      if (!force && workspaceLoaded.has(key)) {
++        apply(workspaceValues.get(key) as T)
++        return Promise.resolve()
++      }
++      const pending = workspaceRequests.get(key)
++      if (!force && pending) return pending
++      const revision = (workspaceRequestRevisions.get(key) ?? 0) + 1
++      workspaceRequestRevisions.set(key, revision)
++      const task = request(workspace)
++        .then((value) => {
++          if (project.workspace.current() !== workspace || workspaceRequestRevisions.get(key) !== revision) return
++          workspaceValues.set(key, value)
++          apply(value)
++          workspaceLoaded.add(key)
++        })
++        .finally(() => {
++          if (workspaceRequests.get(key) === task) workspaceRequests.delete(key)
++        })
++      workspaceRequests.set(key, task)
++      return task
++    }
++
++    function loadSessionDiff(sessionID: string) {
++      const pending = syncingDiffs.get(sessionID)
++      if (pending) return pending
++      const revision = diffRevisions.get(sessionID) ?? 0
++      const task = sdk.client.session
++        .diff({ sessionID }, { throwOnError: true })
++        .then((response) => {
++          if ((diffRevisions.get(sessionID) ?? 0) !== revision || !response.data) return
++          setStore("session_diff", sessionID, response.data)
++        })
++        .finally(() => {
++          if (syncingDiffs.get(sessionID) === task) syncingDiffs.delete(sessionID)
++        })
++      syncingDiffs.set(sessionID, task)
++      return task
++    }
++
++    function loadSessionList(force = false) {
++      const workspace = project.workspace.current()
++      const key = `session-list:${workspace ?? ""}`
++      const cached = sessionListCache
++      if (!force && cached && cached.workspace === workspace) {
++        applySessionList(cached.sessions, cached.revisions)
++        return Promise.resolve()
++      }
++      const pending = workspaceRequests.get(key)
++      if (!force && pending) return pending
++      const revisions = new Map(sessionRevisions)
++      const revision = (workspaceRequestRevisions.get(key) ?? 0) + 1
++      workspaceRequestRevisions.set(key, revision)
++      const task = listSessions(workspace)
++        .then((sessions) => {
++          if (project.workspace.current() !== workspace || workspaceRequestRevisions.get(key) !== revision) return
++          sessionListCache = { workspace, sessions, revisions }
++          applySessionList(sessions, revisions)
++        })
++        .finally(() => {
++          if (workspaceRequests.get(key) === task) workspaceRequests.delete(key)
++        })
++      workspaceRequests.set(key, task)
++      return task
++    }
++
+     event.subscribe((event, { directory, workspace }) => {
+       switch (event.type) {
+         case "server.instance.disposed":
+@@ -267,10 +532,12 @@ export const {
+           break
+ 
+         case "session.diff":
++          diffRevisions.set(event.properties.sessionID, (diffRevisions.get(event.properties.sessionID) ?? 0) + 1)
+           setStore("session_diff", event.properties.sessionID, event.properties.diff)
+           break
+ 
+         case "session.deleted": {
++          markSessionChanged(event.properties.info.id)
+           const result = search(store.session, event.properties.info.id, (s) => s.id)
+           if (result.found) {
+             setStore(
+@@ -283,6 +550,7 @@ export const {
+           break
+         }
+         case "session.updated": {
++          markSessionChanged(event.properties.info.id)
+           const result = search(store.session, event.properties.info.id, (s) => s.id)
+           if (result.found) {
+             setStore("session", result.index, reconcile(event.properties.info))
+@@ -298,6 +566,7 @@ export const {
+         }
+ 
+         case "session.next.moved": {
++          markSessionChanged(event.properties.sessionID)
+           const result = search(store.session, event.properties.sessionID, (s) => s.id)
+           if (!result.found) break
+           setStore(
+@@ -313,49 +582,232 @@ export const {
            break
          }
  
 +        case "session.next.title.updated": {
++          markSessionChanged(event.properties.sessionID)
 +          const result = search(store.session, event.properties.sessionID, (s) => s.id)
 +          if (!result.found) break
 +          setStore(
@@ -1997,7 +2725,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb218457
            break
          }
          case "message.removed": {
-@@ -374,24 +691,7 @@ export const {
+@@ -374,24 +826,7 @@ export const {
            break
          }
          case "message.part.updated": {
@@ -2023,18 +2751,285 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb218457
            break
          }
  
-@@ -598,20 +898,38 @@ export const {
+@@ -431,14 +866,18 @@ export const {
+         }
+ 
+         case "lsp.updated": {
+-          const workspace = project.workspace.current()
+-          void sdk.client.lsp.status({ workspace }).then((x) => setStore("lsp", x.data ?? []))
++          void result.load.lsp(true)
+           break
+         }
+ 
+         case "vcs.branch.updated": {
+           if (workspace === project.workspace.current()) {
+-            setStore("vcs", { branch: event.properties.branch })
++            const key = `vcs:${workspace ?? ""}`
++            workspaceRequestRevisions.set(key, (workspaceRequestRevisions.get(key) ?? 0) + 1)
++            workspaceLoaded.add(key)
++            const vcs = { branch: event.properties.branch }
++            workspaceValues.set(key, vcs)
++            setStore("vcs", vcs)
+           }
+           break
+         }
+@@ -450,105 +889,56 @@ export const {
+ 
+     async function bootstrap(input: { fatal?: boolean } = {}) {
+       const fatal = input.fatal ?? true
++      const revision = ++bootstrapRevision
+       const workspace = project.workspace.current()
+       const projectPromise = project.sync()
+-      const sessionListPromise = projectPromise.then(() => listSessions())
+-
+-      // blocking - include session.list when continuing a session
++      const sessionRevisionsAtStart = new Map(sessionRevisions)
++      const sessionListPromise = args.continue ? projectPromise.then(() => listSessions(workspace)) : undefined
+       const providersPromise = sdk.client.config.providers({ workspace }, { throwOnError: true })
+       const providerListPromise = sdk.client.provider.list({ workspace }, { throwOnError: true })
+       const capabilitiesPromise = sdk.client.experimental.capabilities
+         .get({ workspace }, { throwOnError: true })
+         .then((x) => x.data)
+         .catch(() => undefined)
+-      const consoleStatePromise = sdk.client.experimental.console
+-        .get({ workspace }, { throwOnError: true })
+-        .then((x) => x.data)
+-        .catch(() => emptyConsoleState)
+       const agentsPromise = sdk.client.app.agents({ workspace }, { throwOnError: true })
+       const configPromise = sdk.client.config.get({ workspace }, { throwOnError: true })
+-      await Promise.all([
+-        providersPromise,
+-        providerListPromise,
+-        capabilitiesPromise,
+-        agentsPromise,
+-        configPromise,
+-        projectPromise,
+-        ...(args.continue ? [sessionListPromise] : []),
+-      ])
+-        .then(async () => {
+-          const providersResponse = providersPromise.then((x) => x.data!)
+-          const providerListResponse = providerListPromise.then((x) => x.data!)
+-          const capabilitiesResponse = capabilitiesPromise
+-          const consoleStateResponse = consoleStatePromise
+-          const agentsResponse = agentsPromise.then((x) => x.data ?? [])
+-          const configResponse = configPromise.then((x) => x.data!)
+-          const sessionListResponse = args.continue ? sessionListPromise : undefined
+-
+-          return Promise.all([
+-            providersResponse,
+-            providerListResponse,
+-            capabilitiesResponse,
+-            consoleStateResponse,
+-            agentsResponse,
+-            configResponse,
+-            ...(sessionListResponse ? [sessionListResponse] : []),
+-          ]).then((responses) => {
+-            const providers = responses[0]
+-            const providerList = responses[1]
+-            const capabilities = responses[2]
+-            const consoleState = responses[3]
+-            const agents = responses[4]
+-            const config = responses[5]
+-            const sessions = responses[6]
+-
+-            batch(() => {
+-              setStore("provider", reconcile(providers.providers))
+-              setStore("provider_default", reconcile(providers.default))
+-              setStore("provider_next", reconcile(providerList))
+-              setStore("capabilities", "experimentalBackgroundSubagents", capabilities?.backgroundSubagents === true)
+-              setStore("console_state", reconcile(consoleState))
+-              setStore("agent", reconcile(agents))
+-              setStore("config", reconcile(config))
+-              if (sessions !== undefined) setStore("session", reconcile(sessions))
+-            })
+-          })
+-        })
+-        .then(() => {
+-          if (store.status !== "complete") setStore("status", "partial")
+-          // non-blocking
+-          void Promise.all([
+-            ...(args.continue ? [] : [sessionListPromise.then((sessions) => setStore("session", reconcile(sessions)))]),
+-            consoleStatePromise.then((consoleState) => setStore("console_state", reconcile(consoleState))),
+-            sdk.client.command.list({ workspace }).then((x) => setStore("command", reconcile(x.data ?? []))),
+-            sdk.client.lsp.status({ workspace }).then((x) => setStore("lsp", reconcile(x.data ?? []))),
+-            sdk.client.mcp.status({ workspace }).then((x) => setStore("mcp", reconcile(x.data ?? {}))),
+-            sdk.client.experimental.resource
+-              .list({ workspace })
+-              .then((x) => setStore("mcp_resource", reconcile(x.data ?? {}))),
+-            sdk.client.formatter.status({ workspace }).then((x) => setStore("formatter", reconcile(x.data ?? []))),
+-            sdk.client.session.status({ workspace }).then((x) => {
+-              setStore("session_status", reconcile(x.data ?? {}))
+-            }),
+-            sdk.client.provider.auth({ workspace }).then((x) => setStore("provider_auth", reconcile(x.data ?? {}))),
+-            sdk.client.vcs.get({ workspace }).then((x) => setStore("vcs", reconcile(x.data))),
+-            project.workspace.sync(),
+-          ]).then(() => {
+-            setStore("status", "complete")
+-          })
+-        })
+-        .catch(async (e) => {
+-          console.error("tui bootstrap failed", {
+-            error: e instanceof Error ? e.message : String(e),
+-            name: e instanceof Error ? e.name : undefined,
+-            stack: e instanceof Error ? e.stack : undefined,
+-          })
+-          if (fatal) {
+-            exit(e)
+-          } else {
+-            throw e
++      try {
++        const [providers, providerList, capabilities, agents, config, , sessions] = await Promise.all([
++          providersPromise,
++          providerListPromise,
++          capabilitiesPromise,
++          agentsPromise,
++          configPromise,
++          projectPromise,
++          ...(sessionListPromise ? [sessionListPromise] : []),
++        ])
++        if (revision !== bootstrapRevision || project.workspace.current() !== workspace) return
++        batch(() => {
++          setStore("provider", reconcile(providers.data!.providers))
++          setStore("provider_default", reconcile(providers.data!.default))
++          setStore("provider_next", reconcile(providerList.data!))
++          setStore("capabilities", "experimentalBackgroundSubagents", capabilities?.backgroundSubagents === true)
++          setStore("agent", reconcile(agents.data ?? []))
++          setStore("config", reconcile(config.data!))
++          if (sessions) {
++            sessionListCache = { workspace, sessions, revisions: sessionRevisionsAtStart }
++            applySessionList(sessions, sessionRevisionsAtStart)
+           }
++          setStore("status", "complete")
+         })
++      } catch (e) {
++        if (revision !== bootstrapRevision || project.workspace.current() !== workspace) return
++        console.error("tui bootstrap failed", {
++          error: e instanceof Error ? e.message : String(e),
++          name: e instanceof Error ? e.name : undefined,
++          stack: e instanceof Error ? e.stack : undefined,
++        })
++        if (fatal) {
++          exit(e)
++          return
++        }
++        throw e
++      }
+     }
+ 
+     onMount(() => {
+@@ -558,6 +948,84 @@ export const {
+     const result = {
+       data: store,
+       set: setStore,
++      load: {
++        consoleState(force = false) {
++          return loadWorkspaceData(
++            "console",
++            (workspace) =>
++              sdk.client.experimental.console
++                .get({ workspace }, { throwOnError: true })
++                .then((response) => response.data ?? emptyConsoleState)
++                .catch(() => emptyConsoleState),
++            (value) => setStore("console_state", reconcile(value)),
++            force,
++          )
++        },
++        command(force = false) {
++          return loadWorkspaceData(
++            "command",
++            (workspace) => sdk.client.command.list({ workspace }).then((response) => response.data ?? []),
++            (value) => setStore("command", reconcile(value)),
++            force,
++          )
++        },
++        lsp(force = false) {
++          return loadWorkspaceData(
++            "lsp",
++            (workspace) => sdk.client.lsp.status({ workspace }).then((response) => response.data ?? []),
++            (value) => setStore("lsp", reconcile(value)),
++            force,
++          )
++        },
++        mcp(force = false) {
++          return loadWorkspaceData(
++            "mcp",
++            (workspace) => sdk.client.mcp.status({ workspace }).then((response) => response.data ?? {}),
++            (value) => setStore("mcp", reconcile(value)),
++            force,
++          )
++        },
++        mcpResource(force = false) {
++          return loadWorkspaceData(
++            "mcp-resource",
++            (workspace) => sdk.client.experimental.resource.list({ workspace }).then((response) => response.data ?? {}),
++            (value) => setStore("mcp_resource", reconcile(value)),
++            force,
++          )
++        },
++        formatter(force = false) {
++          return loadWorkspaceData(
++            "formatter",
++            (workspace) => sdk.client.formatter.status({ workspace }).then((response) => response.data ?? []),
++            (value) => setStore("formatter", reconcile(value)),
++            force,
++          )
++        },
++        sessionStatus(force = false) {
++          return loadWorkspaceData(
++            "session-status",
++            (workspace) => sdk.client.session.status({ workspace }).then((response) => response.data ?? {}),
++            (value) => setStore("session_status", reconcile(value)),
++            force,
++          )
++        },
++        providerAuth(force = false) {
++          return loadWorkspaceData(
++            "provider-auth",
++            (workspace) => sdk.client.provider.auth({ workspace }).then((response) => response.data ?? {}),
++            (value) => setStore("provider_auth", reconcile(value)),
++            force,
++          )
++        },
++        vcs(force = false) {
++          return loadWorkspaceData(
++            "vcs",
++            (workspace) => sdk.client.vcs.get({ workspace }).then((response) => response.data),
++            (value) => setStore("vcs", reconcile(value)),
++            force,
++          )
++        },
++      },
+       get status() {
+         return store.status
+       },
+@@ -577,9 +1045,11 @@ export const {
+         query() {
+           return sessionListQuery()
+         },
++        load() {
++          return loadSessionList()
++        },
+         async refresh() {
+-          const list = await listSessions()
+-          setStore("session", reconcile(list))
++          await loadSessionList(true)
+         },
+         status(sessionID: string) {
+           const session = result.session.get(sessionID)
+@@ -597,21 +1067,45 @@ export const {
+           if (syncing) return syncing
            const tracker = { messages: new Set<string>(), parts: new Set<string>() }
            hydratingSessions.set(sessionID, tracker)
++          const sessionRevision = sessionRevisions.get(sessionID) ?? 0
            const task = (async () => {
 -            const [session, messages, todo, diff] = await Promise.all([
-+            const [session, messages, v2Messages, todo, diff] = await Promise.all([
++            const [session, messages, v2Messages, todo] = await Promise.all([
                sdk.client.session.get({ sessionID }, { throwOnError: true }),
 -              sdk.client.session.messages({ sessionID, limit: 100 }),
-+              sdk.client.session.messages({ sessionID, limit: 100 }, { throwOnError: true }),
-+              sdk.client.v2.session.messages({ sessionID, limit: 100 }, { throwOnError: true }),
++              sdk.client.session.messages({ sessionID, limit: sessionMessageWindow }, { throwOnError: true }),
++              sdk.client.v2.session.messages({ sessionID, limit: sessionMessageWindow }, { throwOnError: true }),
                sdk.client.session.todo({ sessionID }),
-               sdk.client.session.diff({ sessionID }),
+-              sdk.client.session.diff({ sessionID }),
              ])
 +            if (!Array.isArray(messages.data)) throw new Error("Invalid session messages response")
 +            if (!Array.isArray(v2Messages.data?.data)) throw new Error("Invalid V2 session messages response")
@@ -2044,9 +3039,10 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb218457
 +              const adapted = adaptV2Message(sessionID, message)
 +              if (adapted) {
 +                const legacy = byID.get(adapted.info.id)
-+                const info = legacy?.info.role === "user" && adapted.info.role === "user"
-+                  ? { ...adapted.info, agent: legacy.info.agent, model: legacy.info.model }
-+                  : adapted.info
++                const info =
++                  legacy?.info.role === "user" && adapted.info.role === "user"
++                    ? { ...adapted.info, agent: legacy.info.agent, model: legacy.info.model }
++                    : adapted.info
 +                byID.set(adapted.info.id, legacy ? { info, parts: legacy.parts } : adapted)
 +              }
 +            }
@@ -2056,7 +3052,13 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb218457
              setStore(
                produce((draft) => {
                  const match = search(draft.session, sessionID, (s) => s.id)
-                 if (match.found) draft.session[match.index] = session.data!
+-                if (match.found) draft.session[match.index] = session.data!
++                const currentSession = match.found ? draft.session[match.index] : undefined
++                const sessionInfo =
++                  (sessionRevisions.get(sessionID) ?? 0) !== sessionRevision && currentSession
++                    ? currentSession
++                    : session.data!
++                if (match.found) draft.session[match.index] = sessionInfo
                  if (!match.found) draft.session.splice(match.index, 0, session.data!)
 -                draft.todo[sessionID] = todo.data ?? []
 +                if (todo.data) draft.todo[sessionID] = todo.data
@@ -2066,42 +3068,55 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb218457
                    if (!tracker.messages.has(message.info.id)) return [message.info]
                    const current = currentMessages.find((item) => item.id === message.info.id)
                    return current ? [current] : []
-@@ -625,7 +943,7 @@ export const {
-                 const removed = infos.slice(0, -100)
-                 const visible = infos.slice(-100)
+@@ -622,10 +1116,10 @@ export const {
+                   ),
+                 )
+                 infos.sort(compareMessage)
+-                const removed = infos.slice(0, -100)
+-                const visible = infos.slice(-100)
++                const removed = infos.slice(0, -sessionMessageWindow)
++                const visible = infos.slice(-sessionMessageWindow)
                  const visibleIDs = new Set(visible.map((message) => message.id))
 -                for (const message of messages.data ?? []) {
 +                for (const message of combinedMessages) {
                    if (!visibleIDs.has(message.info.id)) {
                      delete draft.part[message.info.id]
                      continue
-@@ -654,7 +972,7 @@ export const {
+@@ -654,7 +1148,6 @@ export const {
                  }
                  for (const message of removed) delete draft.part[message.id]
                  draft.message[sessionID] = visible
 -                draft.session_diff[sessionID] = diff.data ?? []
-+                if (diff.data) draft.session_diff[sessionID] = diff.data
                }),
              )
              fullSyncedSessions.add(sessionID)
-@@ -665,6 +983,28 @@ export const {
+@@ -665,6 +1158,37 @@ export const {
            syncingSessions.set(sessionID, task)
            return task
          },
++        diff(sessionID: string) {
++          return loadSessionDiff(sessionID)
++        },
 +        async previous(sessionID: string) {
 +          const cursor = previousV2Cursor.get(sessionID)
 +          if (!cursor) return false
-+          const response = await sdk.client.v2.session.messages({ sessionID, limit: 100, cursor }, { throwOnError: true })
++          const response = await sdk.client.v2.session.messages(
++            { sessionID, limit: sessionMessageWindow, cursor },
++            { throwOnError: true },
++          )
 +          if (!Array.isArray(response.data?.data)) throw new Error("Invalid V2 session messages response")
-+          const messages = response.data.data.flatMap((message) => {
-+            const adapted = adaptV2Message(sessionID, message)
-+            return adapted ? [adapted] : []
-+          }).toSorted((a, b) => compareMessage(a.info, b.info))
++          const messages = response.data.data
++            .flatMap((message) => {
++              const adapted = adaptV2Message(sessionID, message)
++              return adapted ? [adapted] : []
++            })
++            .toSorted((a, b) => compareMessage(a.info, b.info))
 +          setStore(
 +            produce((draft) => {
 +              const visible = messages.map((message) => message.info)
 +              const visibleIDs = new Set(visible.map((message) => message.id))
-+              for (const message of draft.message[sessionID] ?? []) if (!visibleIDs.has(message.id)) delete draft.part[message.id]
++              for (const message of draft.message[sessionID] ?? [])
++                if (!visibleIDs.has(message.id)) delete draft.part[message.id]
 +              for (const message of messages) draft.part[message.info.id] = message.parts
 +              draft.message[sessionID] = visible
 +            }),
@@ -2454,6 +3469,61 @@ index d9ef81e40ccaf6238d065de30525995830901fda..ef6e395190c35f52ad7c66dca0ac7872
    "Commit your project's {highlight}AGENTS.md{/highlight} file to Git for team sharing",
    "Use {highlight}/review{/highlight} to review uncommitted changes, branches, or PRs",
    (shortcuts) => `Use ${commandText("/help", shortcuts.helpShow())} to show the help dialog`,
+diff --git c/packages/tui/src/feature-plugins/home/tips.tsx i/packages/tui/src/feature-plugins/home/tips.tsx
+index 9a853c371d00c1b686207ac67c01cab6123f9df9..9af4eb8e36bf6690f018bb2e73dc247542d7a170 100644
+--- c/packages/tui/src/feature-plugins/home/tips.tsx
++++ i/packages/tui/src/feature-plugins/home/tips.tsx
+@@ -1,12 +1,19 @@
+ import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
+ import type { BuiltinTuiPlugin } from "../builtins"
+-import { createMemo, Show } from "solid-js"
++import { createMemo, onMount, Show } from "solid-js"
+ import { Tips } from "./tips-view"
+ import { useBindings } from "../../keymap"
++import { useSync } from "../../context/sync"
+ 
+ const id = "internal:home-tips"
+ 
+ function View(props: { api: TuiPluginApi; hidden: boolean; show: boolean; connected: boolean }) {
++  const sync = useSync()
++
++  onMount(() => {
++    void sync.session.load().catch(() => {})
++  })
++
+   useBindings(() => ({
+     commands: [
+       {
+diff --git c/packages/tui/src/feature-plugins/sidebar/files.tsx i/packages/tui/src/feature-plugins/sidebar/files.tsx
+index 01f33f647d69b5985ce40233d1849604ee1adb4b..d11fbddd49b068145b01d1e9b55a49530401cf41 100644
+--- c/packages/tui/src/feature-plugins/sidebar/files.tsx
++++ i/packages/tui/src/feature-plugins/sidebar/files.tsx
+@@ -1,7 +1,8 @@
+ import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
+ import type { BuiltinTuiPlugin } from "../builtins"
+-import { createMemo, For, Show, createSignal } from "solid-js"
++import { createMemo, For, Show, createSignal, onMount } from "solid-js"
+ import { Locale } from "../../util/locale"
++import { useSync } from "../../context/sync"
+ 
+ const id = "internal:sidebar-files"
+ 
+@@ -12,10 +13,15 @@ function changeCountWidth(item: { additions: number; deletions: number }) {
+ }
+ 
+ function View(props: { api: TuiPluginApi; session_id: string }) {
++  const sync = useSync()
+   const [open, setOpen] = createSignal(true)
+   const theme = () => props.api.theme.current
+   const list = createMemo(() => props.api.state.session.diff(props.session_id))
+ 
++  onMount(() => {
++    void sync.session.diff(props.session_id)
++  })
++
+   return (
+     <Show when={list().length > 0}>
+       <box>
 diff --git c/packages/tui/src/feature-plugins/sidebar/footer.tsx i/packages/tui/src/feature-plugins/sidebar/footer.tsx
 index c59046a01722d985e71bc17346995f30c673e0ea..80c007e6fff6a02c61966cdccb142233e30808a4 100644
 --- c/packages/tui/src/feature-plugins/sidebar/footer.tsx
@@ -2710,10 +3780,18 @@ index 352010840ba0a5c6a4053c83ca67bd480e9819b8..2813aa54e1d52b54c69d32e3e4801491
        {props.children}
      </HomeSessionDestinationContext.Provider>
 diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
-index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..9fa17387cb9457c8a5955a2bf64cf8cfd7e46c5a 100644
+index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..b17e6cea5778cc233322725af43fe6ae2bd8859b 100644
 --- c/packages/tui/src/routes/session/index.tsx
 +++ i/packages/tui/src/routes/session/index.tsx
-@@ -813,7 +813,8 @@ export function Session() {
+@@ -311,6 +311,7 @@ export function Session() {
+       }
+       editor.reconnect(result.data.directory)
+       await sync.session.sync(sessionID)
++      void sync.session.load().catch(() => {})
+       if (route.sessionID === sessionID && scroll) scroll.scrollBy(100_000)
+     })().catch((error) => {
+       if (route.sessionID !== sessionID) return
+@@ -813,7 +814,8 @@ export function Session() {
        value: "session.first",
        category: "Session",
        hidden: true,
@@ -2723,7 +3801,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..9fa17387cb9457c8a5955a2bf64cf8cf
          scroll.scrollTo(0)
          dialog.clear()
        },
-@@ -982,7 +983,7 @@ export function Session() {
+@@ -982,7 +984,7 @@ export function Session() {
  
            if (options.openWithoutSaving) {
              // Just open in editor without saving
@@ -2732,7 +3810,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..9fa17387cb9457c8a5955a2bf64cf8cf
                renderer,
                value: transcript,
                cwd:
-@@ -990,6 +991,7 @@ export function Session() {
+@@ -990,6 +992,7 @@ export function Session() {
                  project.instance.directory() ||
                  paths.cwd,
              })
@@ -2740,7 +3818,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..9fa17387cb9457c8a5955a2bf64cf8cf
            } else {
              const exportDir = paths.cwd
              const filename = options.filename.trim()
-@@ -1006,8 +1008,9 @@ export function Session() {
+@@ -1006,8 +1009,9 @@ export function Session() {
                  project.instance.directory() ||
                  paths.cwd,
              })
@@ -2752,7 +3830,7 @@ index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..9fa17387cb9457c8a5955a2bf64cf8cf
              }
  
              toast.show({ message: `Session exported to ${filename}`, variant: "success" })
-@@ -2220,7 +2223,7 @@ function Task(props: ToolProps) {
+@@ -2220,7 +2224,7 @@ function Task(props: ToolProps) {
  
    onMount(() => {
      const sessionID = stringValue(props.metadata.sessionId)
@@ -2821,6 +3899,58 @@ index 94ccad22d0931f7bc1527157a3c450ae2a4575a7..795ab97ec3c6c86cf07f06341b4c517e
 +  if (!normalized) return undefined
 +  return normalized.length > titleMaxLength ? `${normalized.slice(0, titleMaxLength - 3)}...` : normalized
 +}
+diff --git c/packages/tui/test/cli/cmd/tui/sync-fixture.tsx i/packages/tui/test/cli/cmd/tui/sync-fixture.tsx
+index f81c4401a61a0f0b81955dd2db75520fadd88cd8..266ac83178101b865fdd5e8cb56865edcbf7de42 100644
+--- c/packages/tui/test/cli/cmd/tui/sync-fixture.tsx
++++ i/packages/tui/test/cli/cmd/tui/sync-fixture.tsx
+@@ -2,6 +2,7 @@
+ import { testRender } from "@opentui/solid"
+ import { onMount } from "solid-js"
+ import { ArgsProvider } from "../../../../src/context/args"
++import type { Args } from "../../../../src/context/args"
+ import { KVProvider, useKV } from "../../../../src/context/kv"
+ import { ProjectProvider, useProject } from "../../../../src/context/project"
+ import { SDKProvider } from "../../../../src/context/sdk"
+@@ -22,7 +23,7 @@ export async function wait(fn: () => boolean, timeout = 2000) {
+ 
+ type Ctx = { kv: ReturnType<typeof useKV>; project: ReturnType<typeof useProject>; sync: ReturnType<typeof useSync> }
+ 
+-export async function mount(override?: FetchHandler, state?: string) {
++export async function mount(override?: FetchHandler, state?: string, args: Args = {}) {
+   const calls = createFetch(override)
+   const events = createEventSource()
+   let sync!: ReturnType<typeof useSync>
+@@ -46,7 +47,7 @@ export async function mount(override?: FetchHandler, state?: string) {
+ 
+   const app = await testRender(() => (
+     <TestTuiContexts paths={state ? { state } : undefined}>
+-      <ArgsProvider>
++      <ArgsProvider {...args}>
+         <KVProvider>
+           <SDKProvider url="http://test" directory={directory} fetch={calls.fetch} events={events.source}>
+             <PermissionProvider>
+diff --git c/packages/tui/test/cli/cmd/tui/sync-live-hydration.test.tsx i/packages/tui/test/cli/cmd/tui/sync-live-hydration.test.tsx
+index de7d4eb2fafe8fa4b5701915997716dd2ac48ee6..34327c9e1548d21f095d389681ff87851114b45e 100644
+--- c/packages/tui/test/cli/cmd/tui/sync-live-hydration.test.tsx
++++ i/packages/tui/test/cli/cmd/tui/sync-live-hydration.test.tsx
+@@ -199,7 +199,7 @@ test("hydration does not clear text streamed before it starts", async () => {
+   }
+ })
+ 
+-test("live messages merged during hydration retain the 100 message window", async () => {
++test("live messages merged during hydration retain the 30 message window", async () => {
+   await using tmp = await tmpdir()
+   await Bun.write(`${tmp.path}/kv.json`, "{}")
+ 
+@@ -237,7 +237,7 @@ test("live messages merged during hydration retain the 100 message window", asyn
+     )
+     await hydrate
+ 
+-    expect(sync.data.message[sessionID]).toHaveLength(100)
++    expect(sync.data.message[sessionID]).toHaveLength(30)
+     expect(sync.data.message[sessionID].at(-1)?.id).toBe(live.id)
+     expect(sync.data.message[sessionID].some((message) => message.id === "msg_000")).toBe(false)
+     expect(sync.data.part.msg_000).toBeUndefined()
 diff --git c/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx i/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
 index 6aea128692614d6c352983e6af78d22787be4890..cbc7833a2775332e9a5b745fa3c807921d8ad4ef 100644
 --- c/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
@@ -2947,8 +4077,283 @@ index 6aea128692614d6c352983e6af78d22787be4890..cbc7833a2775332e9a5b745fa3c80792
      } finally {
        app.renderer.destroy()
      }
+diff --git c/packages/tui/test/cli/cmd/tui/sync.test.tsx i/packages/tui/test/cli/cmd/tui/sync.test.tsx
+index 6c70295b69c6773954a43bc2f505d1e4c89eed53..6afe2bb1ebb14555e65cd86bb7424169b17340d6 100644
+--- c/packages/tui/test/cli/cmd/tui/sync.test.tsx
++++ i/packages/tui/test/cli/cmd/tui/sync.test.tsx
+@@ -1,7 +1,7 @@
+ /** @jsxImportSource @opentui/solid */
+ import { describe, expect, test } from "bun:test"
+ import { tmpdir } from "../../../fixture/fixture"
+-import { mount, wait } from "./sync-fixture"
++import { json, mount, wait } from "./sync-fixture"
+ import type { GlobalEvent } from "@opencode-ai/sdk/v2"
+ 
+ function branchEvent(branch: string, workspace?: string): GlobalEvent {
+@@ -25,9 +25,13 @@ describe("tui sync", () => {
+ 
+     try {
+       expect(kv.get("session_directory_filter_enabled", true)).toBe(true)
++      expect(session).toHaveLength(0)
++
++      await sync.session.refresh()
+       expect(session.at(-1)?.searchParams.get("roots")).toBeNull()
+       expect(session.at(-1)?.searchParams.get("scope")).toBeNull()
+       expect(session.at(-1)?.searchParams.get("path")).toBe("packages/tui")
++      expect(session.at(-1)?.searchParams.get("projection")).toBe("light")
+ 
+       kv.set("session_directory_filter_enabled", false)
+       await sync.session.refresh()
+@@ -46,9 +50,11 @@ describe("tui sync", () => {
+     const { app, emit, project, sync } = await mount(undefined, tmp.path)
+ 
+     try {
++      await sync.load.vcs()
+       expect(sync.data.vcs?.branch).toBe("main")
+ 
+       project.workspace.set("ws_a")
++      await sync.load.vcs()
+       emit(branchEvent("other", "ws_b"))
+       await Bun.sleep(30)
+ 
+@@ -62,4 +68,235 @@ describe("tui sync", () => {
+       app.renderer.destroy()
+     }
+   })
++
++  test("bootstrap defers inventories and coalesces a requested status by workspace", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const requests: URL[] = []
++    const { app, project, sync } = await mount((url) => {
++      requests.push(url)
++      if (url.pathname === "/mcp") {
++        const workspace = url.searchParams.get("workspace") ?? "local"
++        return new Response(JSON.stringify({ [workspace]: { status: "connected" } }), {
++          headers: { "content-type": "application/json" },
++        })
++      }
++      return undefined
++    }, tmp.path)
++
++    try {
++      expect(requests.some((url) => ["/command", "/lsp", "/mcp", "/formatter", "/vcs"].includes(url.pathname))).toBe(
++        false,
++      )
++
++      await Promise.all([sync.load.mcp(), sync.load.mcp()])
++      expect(requests.filter((url) => url.pathname === "/mcp")).toHaveLength(1)
++      expect(sync.data.mcp.local?.status).toBe("connected")
++
++      project.workspace.set("ws_a")
++      await sync.load.mcp()
++      expect(sync.data.mcp.ws_a?.status).toBe("connected")
++
++      project.workspace.set(undefined)
++      await sync.load.mcp()
++      expect(sync.data.mcp.local?.status).toBe("connected")
++      expect(requests.filter((url) => url.pathname === "/mcp")).toHaveLength(2)
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++
++  test("obsolete workspace status responses do not replace the active workspace", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    let resolveOld!: (response: Response) => void
++    const oldResponse = new Promise<Response>((resolve) => {
++      resolveOld = resolve
++    })
++    let oldRequested = false
++    const { app, project, sync } = await mount((url) => {
++      if (url.pathname !== "/mcp") return
++      if (url.searchParams.get("workspace") === "ws_old") {
++        oldRequested = true
++        return oldResponse
++      }
++      return new Response(JSON.stringify({ ws_current: { status: "connected" } }), {
++        headers: { "content-type": "application/json" },
++      })
++    }, tmp.path)
++
++    try {
++      project.workspace.set("ws_old")
++      const oldLoad = sync.load.mcp()
++      await wait(() => oldRequested)
++
++      project.workspace.set("ws_current")
++      await sync.load.mcp()
++      resolveOld(
++        new Response(JSON.stringify({ ws_old: { status: "connected" } }), {
++          headers: { "content-type": "application/json" },
++        }),
++      )
++      await oldLoad
++
++      expect(sync.data.mcp).toEqual({ ws_current: { status: "connected" } })
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++
++  test("session hydration requests a bounded message window and defers diff", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const requests: URL[] = []
++    const sessionID = "ses_window"
++    const { app, sync } = await mount((url) => {
++      requests.push(url)
++      if (url.pathname === `/session/${sessionID}`)
++        return json({
++            id: sessionID,
++            slug: sessionID,
++            projectID: "proj_test",
++            title: "window",
++            time: { created: 1, updated: 1 },
++            version: "1",
++            directory: "/tmp/opencode",
++          })
++      if (url.pathname === `/session/${sessionID}/message`) return json([])
++      if (url.pathname === `/api/session/${sessionID}/message`)
++        return json({ data: [], cursor: {} })
++      if (url.pathname === `/session/${sessionID}/todo`) return json([])
++      return undefined
++    }, tmp.path)
++
++    try {
++      await sync.session.sync(sessionID)
++
++      expect(requests.find((url) => url.pathname === `/session/${sessionID}/message`)?.searchParams.get("limit")).toBe(
++        "30",
++      )
++      expect(
++        requests.find((url) => url.pathname === `/api/session/${sessionID}/message`)?.searchParams.get("limit"),
++      ).toBe("30")
++      expect(requests.some((url) => url.pathname === `/session/${sessionID}/diff`)).toBe(false)
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++
++  test("a deleted session is not restored by an in-flight light list", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const sessionID = "ses_deleted_during_list"
++    let resolveList!: (response: Response) => void
++    const list = new Promise<Response>((resolve) => {
++      resolveList = resolve
++    })
++    let requested = false
++    const { app, emit, sync } = await mount((url) => {
++      if (url.pathname !== "/session") return
++      requested = true
++      return list
++    }, tmp.path)
++
++    try {
++      const refresh = sync.session.refresh()
++      await wait(() => requested)
++      emit({
++        directory: "/tmp/other",
++        project: "proj_test",
++        payload: {
++          id: "evt_session_deleted",
++          type: "session.deleted",
++          properties: {
++            sessionID,
++            info: {
++              id: sessionID,
++            slug: sessionID,
++            projectID: "proj_test",
++              title: "deleted",
++              time: { created: 1, updated: 1 },
++              version: "1",
++              directory: "/tmp/opencode",
++            },
++          },
++        },
++      })
++      resolveList(
++        new Response(
++          JSON.stringify([
++            {
++              id: sessionID,
++              title: "stale",
++              time: { created: 1, updated: 1 },
++              version: "1",
++              directory: "/tmp/opencode",
++            },
++          ]),
++          { headers: { "content-type": "application/json" } },
++        ),
++      )
++      await refresh
++
++      expect(sync.data.session.some((session) => session.id === sessionID)).toBe(false)
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++
++  test("a light list preserves fields from an already hydrated session", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const { app, sync } = await mount((url) => {
++      if (url.pathname !== "/session") return
++      return new Response(
++        JSON.stringify([
++          {
++            id: "ses_hydrated",
++            title: "listed title",
++            time: { created: 1, updated: 2 },
++            version: "1",
++            directory: "/tmp/opencode",
++          },
++        ]),
++        { headers: { "content-type": "application/json" } },
++      )
++    }, tmp.path)
++    const session = {
++      id: "ses_hydrated",
++      slug: "ses_hydrated",
++      projectID: "proj_test",
++      title: "hydrated title",
++      time: { created: 1, updated: 1 },
++      version: "1",
++      directory: "/tmp/opencode",
++      revert: { messageID: "msg_revert", diff: "patch" },
++    }
++
++    try {
++      sync.set("session", [session])
++      await sync.session.refresh()
++
++      expect(sync.session.get(session.id)).toMatchObject({
++        title: "listed title",
++        revert: { messageID: "msg_revert", diff: "patch" },
++      })
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++
++  test("continue loads the lightweight session projection in its bootstrap", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const { app, session } = await mount(undefined, tmp.path, { continue: true })
++
++    try {
++      expect(session).toHaveLength(1)
++      expect(session[0]?.searchParams.get("projection")).toBe("light")
++      expect(session[0]?.searchParams.get("start")).not.toBeNull()
++    } finally {
++      app.renderer.destroy()
++    }
++  })
+ })
 diff --git c/packages/tui/test/cli/tui/data.test.tsx i/packages/tui/test/cli/tui/data.test.tsx
-index 279ba4d065c48c63451abbc3aeda99166f9ec795..d8f3cb4f953fb7b30ece9d476726cd6b43dffdeb 100644
+index 279ba4d065c48c63451abbc3aeda99166f9ec795..f9b9276ab7277b57444d2d927a10157a65af461f 100644
 --- c/packages/tui/test/cli/tui/data.test.tsx
 +++ i/packages/tui/test/cli/tui/data.test.tsx
 @@ -92,6 +92,98 @@ test("refreshes resources into reactive getters", async () => {
@@ -3050,7 +4455,19 @@ index 279ba4d065c48c63451abbc3aeda99166f9ec795..d8f3cb4f953fb7b30ece9d476726cd6b
  test("refreshes integrations after integration updates", async () => {
    const events = createEventSource()
    const requests = { integration: 0, model: 0, provider: 0 }
-@@ -159,6 +251,44 @@ test("refreshes integrations after integration updates", async () => {
+@@ -146,6 +238,11 @@ test("refreshes integrations after integration updates", async () => {
+ 
+   try {
+     await mounted
++    await Promise.all([
++      data.location.integration.refresh({ directory }),
++      data.location.model.refresh({ directory }),
++      data.location.provider.refresh({ directory }),
++    ])
+     await wait(() => data.location.integration.list() !== undefined)
+     expect(data.location.integration.list()).toEqual([])
+     const before = { ...requests }
+@@ -159,9 +256,48 @@ test("refreshes integrations after integration updates", async () => {
    }
  })
  
@@ -3077,10 +4494,10 @@ index 279ba4d065c48c63451abbc3aeda99166f9ec795..d8f3cb4f953fb7b30ece9d476726cd6b
 +    </TestTuiContexts>
 +  ))
 +  try {
-+    await wait(() => data?.location.model.list() !== undefined)
++    await data.location.model.refresh({ directory })
 +    delay = true
-+    const older = data.location.model.refresh({ directory })
-+    const newer = data.location.model.refresh({ directory })
++    const older = data.location.model.refresh({ directory }, true)
++    const newer = data.location.model.refresh({ directory }, true)
 +    await wait(() => pending.length === 2)
 +    pending[1]!(json({ location, data: [{ id: "new" }] }))
 +    await newer
@@ -3095,7 +4512,46 @@ index 279ba4d065c48c63451abbc3aeda99166f9ec795..d8f3cb4f953fb7b30ece9d476726cd6b
  test("refreshes effective catalog data after catalog updates", async () => {
    const events = createEventSource()
    const requests = { model: 0, provider: 0 }
-@@ -480,6 +610,19 @@ test("projects live context updates with their message ID", async () => {
++  let data!: ReturnType<typeof useData>
+   const calls = createFetch((url) => {
+     if (url.pathname === "/api/model") {
+       requests.model++
+@@ -172,13 +308,17 @@ test("refreshes effective catalog data after catalog updates", async () => {
+       return json({ location: { directory, project: { id: "proj_test", directory } }, data: [] })
+     }
+   }, events)
++  function Probe() {
++    data = useData()
++    return <box />
++  }
+ 
+   const app = await testRender(() => (
+     <TestTuiContexts>
+       <SDKProvider url="http://test" directory={directory} events={events.source} fetch={calls.fetch}>
+         <ProjectProvider>
+           <DataProvider>
+-            <box />
++            <Probe />
+           </DataProvider>
+         </ProjectProvider>
+       </SDKProvider>
+@@ -186,6 +326,7 @@ test("refreshes effective catalog data after catalog updates", async () => {
+   ))
+ 
+   try {
++    await Promise.all([data.location.model.refresh({ directory }), data.location.provider.refresh({ directory })])
+     await wait(() => requests.model > 0 && requests.provider > 0)
+     const before = { ...requests }
+     emitEvent(events, { id: "evt_catalog", type: "catalog.updated", properties: {} })
+@@ -232,6 +373,7 @@ test("refreshes references after updates", async () => {
+ 
+   try {
+     await mounted
++    await data.location.reference.refresh({ directory })
+     await wait(() => requests === 1)
+     emitEvent(events, { id: "evt_reference_1", type: "reference.updated", properties: {} })
+     await wait(() => data.location.reference.list()?.length === 1)
+@@ -480,6 +622,19 @@ test("projects live context updates with their message ID", async () => {
        type: "system",
        text: "Updated context",
      })

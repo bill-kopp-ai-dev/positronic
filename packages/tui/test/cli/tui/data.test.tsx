@@ -238,6 +238,11 @@ test("refreshes integrations after integration updates", async () => {
 
   try {
     await mounted
+    await Promise.all([
+      data.location.integration.refresh({ directory }),
+      data.location.model.refresh({ directory }),
+      data.location.provider.refresh({ directory }),
+    ])
     await wait(() => data.location.integration.list() !== undefined)
     expect(data.location.integration.list()).toEqual([])
     const before = { ...requests }
@@ -274,10 +279,10 @@ test("keeps the newest model catalog when refreshes finish out of order", async 
     </TestTuiContexts>
   ))
   try {
-    await wait(() => data?.location.model.list() !== undefined)
+    await data.location.model.refresh({ directory })
     delay = true
-    const older = data.location.model.refresh({ directory })
-    const newer = data.location.model.refresh({ directory })
+    const older = data.location.model.refresh({ directory }, true)
+    const newer = data.location.model.refresh({ directory }, true)
     await wait(() => pending.length === 2)
     pending[1]!(json({ location, data: [{ id: "new" }] }))
     await newer
@@ -292,6 +297,7 @@ test("keeps the newest model catalog when refreshes finish out of order", async 
 test("refreshes effective catalog data after catalog updates", async () => {
   const events = createEventSource()
   const requests = { model: 0, provider: 0 }
+  let data!: ReturnType<typeof useData>
   const calls = createFetch((url) => {
     if (url.pathname === "/api/model") {
       requests.model++
@@ -302,13 +308,17 @@ test("refreshes effective catalog data after catalog updates", async () => {
       return json({ location: { directory, project: { id: "proj_test", directory } }, data: [] })
     }
   }, events)
+  function Probe() {
+    data = useData()
+    return <box />
+  }
 
   const app = await testRender(() => (
     <TestTuiContexts>
       <SDKProvider url="http://test" directory={directory} events={events.source} fetch={calls.fetch}>
         <ProjectProvider>
           <DataProvider>
-            <box />
+            <Probe />
           </DataProvider>
         </ProjectProvider>
       </SDKProvider>
@@ -316,6 +326,7 @@ test("refreshes effective catalog data after catalog updates", async () => {
   ))
 
   try {
+    await Promise.all([data.location.model.refresh({ directory }), data.location.provider.refresh({ directory })])
     await wait(() => requests.model > 0 && requests.provider > 0)
     const before = { ...requests }
     emitEvent(events, { id: "evt_catalog", type: "catalog.updated", properties: {} })
@@ -362,6 +373,7 @@ test("refreshes references after updates", async () => {
 
   try {
     await mounted
+    await data.location.reference.refresh({ directory })
     await wait(() => requests === 1)
     emitEvent(events, { id: "evt_reference_1", type: "reference.updated", properties: {} })
     await wait(() => data.location.reference.list()?.length === 1)

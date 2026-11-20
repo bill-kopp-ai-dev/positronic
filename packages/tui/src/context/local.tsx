@@ -263,6 +263,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         if (route.data.type === "session") {
           const session = data.session.get(route.data.sessionID)
           if (session?.model) return { providerID: session.model.providerID, modelID: session.model.id }
+          const previous = sync.data.message[route.data.sessionID]?.findLast((item) => item.role === "user")?.model
+          if (previous) return { providerID: previous.providerID, modelID: previous.modelID }
           return
         }
         const a = agent.current()
@@ -275,20 +277,26 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         )
       })
 
-      let restoredSessionID: string | undefined
+      let restoredSessionSelection: string | undefined
       createEffect(() => {
         if (route.data.type !== "session") {
-          restoredSessionID = undefined
+          restoredSessionSelection = undefined
           return
         }
         const sessionID = route.data.sessionID
-        if (restoredSessionID === sessionID) return
         const session = data.session.get(sessionID)
-        if (!session) return
-        if (session.model) {
-          restoredSessionID = sessionID
+        if (session?.model) {
+          const selected = session.model
+          const key = JSON.stringify([sessionID, selected.providerID, selected.id, selected.variant])
+          if (restoredSessionSelection === key) return
+          restoredSessionSelection = key
+          const currentAgent = agent.current()?.name
+          if (currentAgent)
+            setModelStore("model", currentAgent, { providerID: selected.providerID, modelID: selected.id })
+          setModelStore("variant", `${selected.providerID}/${selected.id}`, selected.variant ?? "default")
           return
         }
+        if (!session || restoredSessionSelection === `${sessionID}:legacy`) return
         const messages = sync.data.message[sessionID]
         const currentLocation = location()
         if (!messages || !currentLocation || !data.location.model.list(currentLocation)) return
@@ -299,7 +307,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           ? last.agent
           : agent.current()?.name
         if (!currentAgent) return
-        restoredSessionID = sessionID
+        restoredSessionSelection = `${sessionID}:legacy`
         if (!selected || !isModelValid(selected)) return
         setModelStore("model", currentAgent, { providerID: selected.providerID, modelID: selected.modelID })
         setModelStore("variant", `${selected.providerID}/${selected.modelID}`, selected.variant ?? "default")

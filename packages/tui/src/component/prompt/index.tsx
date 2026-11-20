@@ -54,7 +54,15 @@ import { createFadeIn } from "../../util/signal"
 import { DialogSkill } from "../dialog-skill"
 import { DialogWorkspaceUnavailable } from "../dialog-workspace-unavailable"
 import { useArgs } from "../../context/args"
-import { OPENCODE_BASE_MODE, matchCommandSlash, useCommandSlashes, useBindings, useCommandShortcut, useLeaderActive, useOpencodeKeymap } from "../../keymap"
+import {
+  OPENCODE_BASE_MODE,
+  matchCommandSlash,
+  useCommandSlashes,
+  useBindings,
+  useCommandShortcut,
+  useLeaderActive,
+  useOpencodeKeymap,
+} from "../../keymap"
 import { useTuiConfig } from "../../config"
 import { usePromptWorkspace } from "./workspace"
 import { usePromptMove } from "./move"
@@ -1110,10 +1118,23 @@ export function Prompt(props: PromptProps) {
       finishMoveProgress = Boolean(move.progress())
 
       try {
-        const result = await sdk.client.v2.model.list({ location: { directory, workspace: workspaceID } }, { throwOnError: true })
-        if (!result.data.data.some((model) => model.providerID === selectedModel.providerID && model.id === selectedModel.modelID && ModelV2.supportedChatApi(model.api))) {
+        const result = await sdk.client.v2.model.list(
+          { location: { directory, workspace: workspaceID } },
+          { throwOnError: true },
+        )
+        if (
+          !result.data.data.some(
+            (model) =>
+              model.providerID === selectedModel.providerID &&
+              model.id === selectedModel.modelID &&
+              ModelV2.supportedChatApi(model.api),
+          )
+        ) {
           if (finishMoveProgress) move.finishSubmit()
-          toast.show({ message: `Model ${selectedModel.providerID}/${selectedModel.modelID} is unavailable in this location`, variant: "warning" })
+          toast.show({
+            message: `Model ${selectedModel.providerID}/${selectedModel.modelID} is unavailable in this location`,
+            variant: "warning",
+          })
           return false
         }
       } catch {
@@ -1139,7 +1160,10 @@ export function Prompt(props: PromptProps) {
       } catch (error) {
         if (finishMoveProgress) move.finishSubmit()
         if (homeCreation && homeDestination?.isCurrent(homeCreation.token)) homeDestination.mark("uncertain")
-        toast.show({ message: `Creating a session failed: ${errorMessage(error)}. Retry to reconcile it.`, variant: "error" })
+        toast.show({
+          message: `Creating a session failed: ${errorMessage(error)}. Retry to reconcile it.`,
+          variant: "error",
+        })
         return false
       }
       if (!response.ok) {
@@ -1184,6 +1208,11 @@ export function Prompt(props: PromptProps) {
     // Capture mode before it gets reset
     const currentMode = capturedMode
     const editorParts = capturedEditorParts
+    const serverCommand =
+      currentMode !== "shell" && inputText.startsWith("/")
+        ? (await sync.load.command(),
+          sync.data.command.some((x) => x.name === inputText.split("\n")[0].split(" ")[0].slice(1)))
+        : false
 
     if (currentMode === "shell") {
       move.startSubmit()
@@ -1197,15 +1226,15 @@ export function Prompt(props: PromptProps) {
         command: inputText,
       })
       setStore("mode", "normal")
-    } else if (
-      inputText.startsWith("/") &&
-      sync.data.command.some((x) => x.name === inputText.split("\n")[0].split(" ")[0].slice(1))
-    ) {
+    } else if (serverCommand) {
       move.startSubmit()
       // Parse command from first line, preserve multi-line content in arguments
       const firstLineEnd = inputText.indexOf("\n")
       const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
-      const [command, args] = parseSlashCommandInput(firstLine, firstLineEnd === -1 ? "" : inputText.slice(firstLineEnd + 1))
+      const [command, args] = parseSlashCommandInput(
+        firstLine,
+        firstLineEnd === -1 ? "" : inputText.slice(firstLineEnd + 1),
+      )
 
       void sdk.client.session.command({
         sessionID,
@@ -1231,7 +1260,7 @@ export function Prompt(props: PromptProps) {
               files: nonTextParts.flatMap((part) =>
                 part.type === "file" ? [{ uri: part.url, mime: part.mime, name: part.filename }] : [],
               ),
-              agents: nonTextParts.flatMap((part) => part.type === "agent" ? [{ name: part.name }] : []),
+              agents: nonTextParts.flatMap((part) => (part.type === "agent" ? [{ name: part.name }] : [])),
             },
             resume: true,
           }),

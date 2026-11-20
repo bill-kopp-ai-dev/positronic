@@ -1,12 +1,19 @@
 import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
 import type { BuiltinTuiPlugin } from "../builtins"
-import { createMemo, Show } from "solid-js"
+import { createMemo, onMount, Show } from "solid-js"
 import { Tips } from "./tips-view"
 import { useBindings } from "../../keymap"
+import { useSync } from "../../context/sync"
 
 const id = "internal:home-tips"
 
 function View(props: { api: TuiPluginApi; hidden: boolean; show: boolean; connected: boolean }) {
+  const sync = useSync()
+
+  onMount(() => {
+    void sync.session.load().catch(() => {})
+  })
+
   useBindings(() => ({
     commands: [
       {

@@ -107,6 +107,16 @@ export function Autocomplete(props: {
   const [positionTick, setPositionTick] = createSignal(0)
 
   createEffect(() => {
+    const visible = store.visible
+    if (visible === "/") {
+      void sync.load.command().catch(() => {})
+      return
+    }
+    if (visible !== "@") return
+    void Promise.allSettled([sync.load.mcpResource(), data.location.reference.refresh(location())])
+  })
+
+  createEffect(() => {
     if (!store.visible) return
     const popMode = modeStack.push("autocomplete")
     onCleanup(popMode)

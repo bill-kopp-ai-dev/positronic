@@ -35,21 +35,34 @@ export const { use: useProject, provider: ProjectProvider } = createSimpleContex
       },
     })
 
+    let syncRevision = 0
+    let syncPending: { workspace: string | undefined; task: Promise<void> } | undefined
+
     async function sync() {
       const workspace = store.workspace.current
-      const [instancePath, project] = await Promise.all([
-        sdk.client.path.get({ workspace }),
-        sdk.client.project.current({ workspace }),
-      ])
-      const directories = project.data?.id
-        ? await sdk.client.project.directories({ projectID: project.data.id, workspace })
-        : undefined
-      batch(() => {
-        setStore("instance", "path", reconcile(instancePath.data || defaultPath))
-        setStore("project", "id", project.data?.id)
-        setStore("project", "worktree", project.data?.worktree)
-        setStore("project", "mainDir", directories?.data?.findLast((item) => item.strategy === undefined)?.directory)
+      const pending = syncPending
+      if (pending && pending.workspace === workspace) return pending.task
+      const revision = ++syncRevision
+      const task = (async () => {
+        const [instancePath, project] = await Promise.all([
+          sdk.client.path.get({ workspace }),
+          sdk.client.project.current({ workspace }),
+        ])
+        const directories = project.data?.id
+          ? await sdk.client.project.directories({ projectID: project.data.id, workspace })
+          : undefined
+        if (revision !== syncRevision || workspace !== store.workspace.current) return
+        batch(() => {
+          setStore("instance", "path", reconcile(instancePath.data || defaultPath))
+          setStore("project", "id", project.data?.id)
+          setStore("project", "worktree", project.data?.worktree)
+          setStore("project", "mainDir", directories?.data?.findLast((item) => item.strategy === undefined)?.directory)
+        })
+      })().finally(() => {
+        if (syncPending?.task === task) syncPending = undefined
       })
+      syncPending = { workspace, task }
+      return task
     }
 
     async function syncWorkspace() {

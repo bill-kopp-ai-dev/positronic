@@ -41,6 +41,10 @@ o catálogo de patches é regenerado da base por SHA e verificado por replay.
 - `packages/tui/test/util/session.test.ts`
 - `packages/tui/test/cli/tui/prompt-submit-race.test.ts`
 - `packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx`
+- `packages/tui/test/cli/cmd/tui/sync.test.tsx`
+- `packages/tui/test/cli/cmd/tui/sync-live-hydration.test.tsx`
+- `packages/tui/test/cli/tui/data.test.tsx`
+- `packages/tui/test/context/model-eligibility.test.tsx`
 
 A verificação de integridade/replay cobre cada arquivo da família, incluindo
 assets e suporte. Testes comportamentais exercitam o contrato em execução;
@@ -130,3 +134,24 @@ a Location dessa projeção para o catálogo. A seleção persistida continua
 visível se o modelo deixar de estar disponível, e o operador pode escolher
 outro modelo elegível. Sessões sem seleção durável mantêm a recuperação pelo
 histórico. O plano da issue 0041 registra a cobertura e os limites da prova.
+
+## Adendo — bootstrap e hidratação sob demanda (2026-11-21)
+
+A lista de sessões usa `projection: "light"` e mantém filtros e escopo por
+workspace; somente `--continue` espera essa lista durante o bootstrap. A
+reconciliação preserva eventos concorrentes e detalhes já hidratados. A Home
+normal não inicia listagem ou inventários secundários em segundo plano.
+Comandos, recursos MCP, LSP, status de sessão, formatadores, autenticação,
+Console, VCS e demais catálogos são carregados por seus consumidores, com
+deduplicação por workspace/Location e descarte de respostas obsoletas.
+
+A hidratação inicial mescla projeções legada e V2 numa janela de 30 mensagens,
+preservando streaming e deduplicação por ID. Diff é adiado até montar o slot
+visível de arquivos. A seleção V2 fresca prevalece sobre cache anterior; uma
+troca de modelo concorrente à consulta prevalece sobre sua resposta, e
+histórico legado permanece fallback para sessões sem seleção V2. Esses
+comportamentos estão cobertos pelos testes de regressão listados acima.
+
+A implementação não qualifica paginação de histórico legado/misto nem ganho
+de memória ou latência; a verificação única de navegação e medição continua
+no [Plano 08, Fase 5](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

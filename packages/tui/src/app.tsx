@@ -310,38 +310,38 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
                                           events={input.events}
                                         >
                                           <PlacementProvider value={input.placement}>
-                                          <PermissionProvider>
-                                            <ProjectProvider>
-                                              <SyncProvider>
-                                                <DataProvider>
-                                                  <ThemeProvider mode={mode}>
-                                                    <HomeSessionDestinationProvider>
-                                                    <LocalProvider>
-                                                      <PromptStashProvider>
-                                                        <DialogProvider>
-                                                          <FrecencyProvider>
-                                                            <PromptHistoryProvider>
-                                                              <PromptRefProvider>
-                                                                <EditorContextProvider>
-                                                                  <LocationProvider>
-                                                                      <App
-                                                                        onSnapshot={input.onSnapshot}
-                                                                        pluginHost={input.pluginHost}
-                                                                      />
-                                                                  </LocationProvider>
-                                                                </EditorContextProvider>
-                                                              </PromptRefProvider>
-                                                            </PromptHistoryProvider>
-                                                          </FrecencyProvider>
-                                                        </DialogProvider>
-                                                      </PromptStashProvider>
-                                                    </LocalProvider>
-                                                    </HomeSessionDestinationProvider>
-                                                  </ThemeProvider>
-                                                </DataProvider>
-                                              </SyncProvider>
-                                            </ProjectProvider>
-                                          </PermissionProvider>
+                                            <PermissionProvider>
+                                              <ProjectProvider>
+                                                <SyncProvider>
+                                                  <DataProvider>
+                                                    <ThemeProvider mode={mode}>
+                                                      <HomeSessionDestinationProvider>
+                                                        <LocalProvider>
+                                                          <PromptStashProvider>
+                                                            <DialogProvider>
+                                                              <FrecencyProvider>
+                                                                <PromptHistoryProvider>
+                                                                  <PromptRefProvider>
+                                                                    <EditorContextProvider>
+                                                                      <LocationProvider>
+                                                                        <App
+                                                                          onSnapshot={input.onSnapshot}
+                                                                          pluginHost={input.pluginHost}
+                                                                        />
+                                                                      </LocationProvider>
+                                                                    </EditorContextProvider>
+                                                                  </PromptRefProvider>
+                                                                </PromptHistoryProvider>
+                                                              </FrecencyProvider>
+                                                            </DialogProvider>
+                                                          </PromptStashProvider>
+                                                        </LocalProvider>
+                                                      </HomeSessionDestinationProvider>
+                                                    </ThemeProvider>
+                                                  </DataProvider>
+                                                </SyncProvider>
+                                              </ProjectProvider>
+                                            </PermissionProvider>
                                           </PlacementProvider>
                                         </SDKProvider>
                                       </PluginRuntimeProvider>
@@ -400,6 +400,16 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   const clipboard = useClipboard()
   const homeSessionDestination = useHomeSessionDestination()
 
+  createEffect(() => {
+    const current = route.data
+    if (current.type === "home") {
+      void Promise.allSettled([sync.load.consoleState(), sync.load.mcp()])
+    }
+    const sessionID = current.type === "session" ? current.sessionID : undefined
+    if (sessionID === undefined) return
+    void Promise.allSettled([sync.load.mcp(), sync.load.lsp(), sync.load.sessionStatus()])
+  })
+
   const api = createTuiApi(
     createTuiApiAdapters({
       version: InstallationVersion,
@@ -425,7 +435,13 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
     if (route.data.type === "plugin" && typeof route.data.data?.sessionID === "string") return route.data.data.sessionID
     return undefined
   }
-  const indicator = createProjectIndicator({ request: sdk.request, placement: { ...placement, readGlobal: async () => ({ projects: [] }) }, signal: indicatorLifecycle.signal, route: () => route.data.type, sessionID: indicatorSession })
+  const indicator = createProjectIndicator({
+    request: sdk.request,
+    placement: { ...placement, readGlobal: async () => ({ projects: [] }) },
+    signal: indicatorLifecycle.signal,
+    route: () => route.data.type,
+    sessionID: indicatorSession,
+  })
   const removeIndicator = pluginRuntime.registerCoreSlot(projectIndicatorSlots(api, indicator.state))
   createEffect(() => {
     const change = placement.changed()
@@ -435,7 +451,12 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
     if (event.properties.sessionID === indicatorSession()) indicator.refresh()
   })
   const offReconnect = event.on("server.connected", () => indicator.reset())
-  onCleanup(() => { offPlacement(); offReconnect(); indicatorLifecycle.abort(); removeIndicator() })
+  onCleanup(() => {
+    offPlacement()
+    offReconnect()
+    indicatorLifecycle.abort()
+    removeIndicator()
+  })
 
   const [ready, setReady] = createSignal(false)
   props.pluginHost
@@ -1123,7 +1144,8 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
   const plugin = createMemo(() => {
     if (!ready()) return
     if (route.data.type !== "plugin") return
-    if (route.data.id === "projects") return <ProjectsLayout api={api} placement={placement} indicator={indicator.state} />
+    if (route.data.id === "projects")
+      return <ProjectsLayout api={api} placement={placement} indicator={indicator.state} />
     const render = pluginRuntime.routes.get(route.data.id)
     if (!render) return <PluginRouteMissing id={route.data.id} onHome={() => route.navigate({ type: "home" })} />
     return render({ params: route.data.data })

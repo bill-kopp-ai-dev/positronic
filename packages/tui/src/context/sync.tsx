@@ -64,31 +64,38 @@ function adaptV2Message(sessionID: string, input: unknown): { info: Message; par
   const time = value.time
   if (!time || typeof time !== "object") return undefined
   const failure = value.error ? toLegacyError(value.error as SessionFailure) : undefined
-  const info = value.type === "user"
-    ? {
-        id: value.id,
-        sessionID,
-        role: "user",
-        time,
-        agent: value.agent ?? "",
-        model: value.model ?? { providerID: "", modelID: "" },
-        tools: value.tools ?? {},
-      }
-    : {
-        id: value.id,
-        sessionID,
-        role: "assistant",
-        time,
-        parentID: value.parentID ?? "",
-        modelID: value.model && typeof value.model === "object" ? (value.model as Record<string, unknown>).modelID ?? "" : "",
-        providerID: value.model && typeof value.model === "object" ? (value.model as Record<string, unknown>).providerID ?? "" : "",
-        mode: "",
-        agent: value.agent ?? "",
-        path: { cwd: "", root: "" },
-        cost: value.cost ?? 0,
-        tokens: value.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-        ...(failure ? { error: failure } : {}),
-      }
+  const info =
+    value.type === "user"
+      ? {
+          id: value.id,
+          sessionID,
+          role: "user",
+          time,
+          agent: value.agent ?? "",
+          model: value.model ?? { providerID: "", modelID: "" },
+          tools: value.tools ?? {},
+        }
+      : {
+          id: value.id,
+          sessionID,
+          role: "assistant",
+          time,
+          parentID: value.parentID ?? "",
+          modelID:
+            value.model && typeof value.model === "object"
+              ? ((value.model as Record<string, unknown>).modelID ?? "")
+              : "",
+          providerID:
+            value.model && typeof value.model === "object"
+              ? ((value.model as Record<string, unknown>).providerID ?? "")
+              : "",
+          mode: "",
+          agent: value.agent ?? "",
+          path: { cwd: "", root: "" },
+          cost: value.cost ?? 0,
+          tokens: value.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          ...(failure ? { error: failure } : {}),
+        }
   const parts: Part[] = []
   if (typeof value.id !== "string") return undefined
   if (value.type === "user" && typeof value.text === "string") {
@@ -97,9 +104,17 @@ function adaptV2Message(sessionID: string, input: unknown): { info: Message; par
   if (value.type === "assistant" && Array.isArray(value.content)) {
     for (const item of value.content) {
       if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.text !== "string") continue
-      if (item.type === "text") parts.push({ id: item.id, sessionID, messageID: value.id, type: "text", text: item.text })
+      if (item.type === "text")
+        parts.push({ id: item.id, sessionID, messageID: value.id, type: "text", text: item.text })
       if (item.type === "reasoning") {
-        parts.push({ id: item.id, sessionID, messageID: value.id, type: "reasoning", text: item.text, time: { start: item.time?.created ?? (time as { created: number }).created, end: item.time?.completed } })
+        parts.push({
+          id: item.id,
+          sessionID,
+          messageID: value.id,
+          type: "reasoning",
+          text: item.text,
+          time: { start: item.time?.created ?? (time as { created: number }).created, end: item.time?.completed },
+        })
       }
     }
   }
@@ -217,9 +232,24 @@ export const {
     const sdk = useSDK()
 
     const fullSyncedSessions = new Set<string>()
+    const sessionMessageWindow = 30
     const syncingSessions = new Map<string, Promise<void>>()
+    const syncingDiffs = new Map<string, Promise<void>>()
     const previousV2Cursor = new Map<string, string>()
     const hydratingSessions = new Map<string, { messages: Set<string>; parts: Set<string> }>()
+    const sessionRevisions = new Map<string, number>()
+    let sessionListCache:
+      | { workspace: string | undefined; sessions: Session[]; revisions: Map<string, number> }
+      | undefined
+    const diffRevisions = new Map<string, number>()
+    const workspaceRequests = new Map<string, Promise<void>>()
+    const workspaceRequestRevisions = new Map<string, number>()
+    const workspaceLoaded = new Set<string>()
+    const workspaceValues = new Map<string, unknown>()
+    let bootstrapRevision = 0
+    const markSessionChanged = (sessionID: string) => {
+      sessionRevisions.set(sessionID, (sessionRevisions.get(sessionID) ?? 0) + 1)
+    }
     const touchMessage = (sessionID: string, messageID: string) => {
       hydratingSessions.get(sessionID)?.messages.add(messageID)
     }
@@ -251,7 +281,7 @@ export const {
         }),
       )
       const updated = store.message[info.sessionID]
-      if (updated.length > 100) {
+      if (updated.length > sessionMessageWindow) {
         const oldest = updated[0]
         batch(() => {
           setStore(
@@ -302,10 +332,110 @@ export const {
       }
     }
 
-    function listSessions() {
+    function listSessions(workspace = project.workspace.current()) {
       return sdk.client.session
-        .list({ start: Date.now() - 30 * 24 * 60 * 60 * 1000, ...sessionListQuery() })
+        .list({
+          start: Date.now() - 30 * 24 * 60 * 60 * 1000,
+          projection: "light",
+          ...sessionListQuery(),
+          workspace,
+        })
         .then((x) => (x.data ?? []).toSorted((a, b) => a.id.localeCompare(b.id)))
+    }
+
+    function applySessionList(sessions: Session[], revisions: Map<string, number>) {
+      const current = new Map(store.session.map((session) => [session.id, session]))
+      const listed = new Map(sessions.map((session) => [session.id, session]))
+      for (const [sessionID, revision] of sessionRevisions) {
+        if (revisions.get(sessionID) === revision) continue
+        const updated = current.get(sessionID)
+        if (updated) listed.set(sessionID, updated)
+        else listed.delete(sessionID)
+      }
+      for (const session of sessions) {
+        if ((sessionRevisions.get(session.id) ?? 0) !== (revisions.get(session.id) ?? 0)) continue
+        const existing = current.get(session.id)
+        if (existing) listed.set(session.id, { ...existing, ...session })
+      }
+      for (const [sessionID, revision] of sessionRevisions) {
+        if (revisions.get(sessionID) === revision || listed.has(sessionID)) continue
+        const updated = current.get(sessionID)
+        if (updated) listed.set(sessionID, updated)
+      }
+      setStore("session", reconcile([...listed.values()].toSorted((a, b) => a.id.localeCompare(b.id))))
+    }
+
+    function loadWorkspaceData<T>(
+      name: string,
+      request: (workspace: string | undefined) => Promise<T>,
+      apply: (value: T) => void,
+      force = false,
+    ) {
+      const workspace = project.workspace.current()
+      const key = `${name}:${workspace ?? ""}`
+      if (!force && workspaceLoaded.has(key)) {
+        apply(workspaceValues.get(key) as T)
+        return Promise.resolve()
+      }
+      const pending = workspaceRequests.get(key)
+      if (!force && pending) return pending
+      const revision = (workspaceRequestRevisions.get(key) ?? 0) + 1
+      workspaceRequestRevisions.set(key, revision)
+      const task = request(workspace)
+        .then((value) => {
+          if (project.workspace.current() !== workspace || workspaceRequestRevisions.get(key) !== revision) return
+          workspaceValues.set(key, value)
+          apply(value)
+          workspaceLoaded.add(key)
+        })
+        .finally(() => {
+          if (workspaceRequests.get(key) === task) workspaceRequests.delete(key)
+        })
+      workspaceRequests.set(key, task)
+      return task
+    }
+
+    function loadSessionDiff(sessionID: string) {
+      const pending = syncingDiffs.get(sessionID)
+      if (pending) return pending
+      const revision = diffRevisions.get(sessionID) ?? 0
+      const task = sdk.client.session
+        .diff({ sessionID }, { throwOnError: true })
+        .then((response) => {
+          if ((diffRevisions.get(sessionID) ?? 0) !== revision || !response.data) return
+          setStore("session_diff", sessionID, response.data)
+        })
+        .finally(() => {
+          if (syncingDiffs.get(sessionID) === task) syncingDiffs.delete(sessionID)
+        })
+      syncingDiffs.set(sessionID, task)
+      return task
+    }
+
+    function loadSessionList(force = false) {
+      const workspace = project.workspace.current()
+      const key = `session-list:${workspace ?? ""}`
+      const cached = sessionListCache
+      if (!force && cached && cached.workspace === workspace) {
+        applySessionList(cached.sessions, cached.revisions)
+        return Promise.resolve()
+      }
+      const pending = workspaceRequests.get(key)
+      if (!force && pending) return pending
+      const revisions = new Map(sessionRevisions)
+      const revision = (workspaceRequestRevisions.get(key) ?? 0) + 1
+      workspaceRequestRevisions.set(key, revision)
+      const task = listSessions(workspace)
+        .then((sessions) => {
+          if (project.workspace.current() !== workspace || workspaceRequestRevisions.get(key) !== revision) return
+          sessionListCache = { workspace, sessions, revisions }
+          applySessionList(sessions, revisions)
+        })
+        .finally(() => {
+          if (workspaceRequests.get(key) === task) workspaceRequests.delete(key)
+        })
+      workspaceRequests.set(key, task)
+      return task
     }
 
     event.subscribe((event, { directory, workspace }) => {
@@ -402,10 +532,12 @@ export const {
           break
 
         case "session.diff":
+          diffRevisions.set(event.properties.sessionID, (diffRevisions.get(event.properties.sessionID) ?? 0) + 1)
           setStore("session_diff", event.properties.sessionID, event.properties.diff)
           break
 
         case "session.deleted": {
+          markSessionChanged(event.properties.info.id)
           const result = search(store.session, event.properties.info.id, (s) => s.id)
           if (result.found) {
             setStore(
@@ -418,6 +550,7 @@ export const {
           break
         }
         case "session.updated": {
+          markSessionChanged(event.properties.info.id)
           const result = search(store.session, event.properties.info.id, (s) => s.id)
           if (result.found) {
             setStore("session", result.index, reconcile(event.properties.info))
@@ -433,6 +566,7 @@ export const {
         }
 
         case "session.next.moved": {
+          markSessionChanged(event.properties.sessionID)
           const result = search(store.session, event.properties.sessionID, (s) => s.id)
           if (!result.found) break
           setStore(
@@ -449,6 +583,7 @@ export const {
         }
 
         case "session.next.title.updated": {
+          markSessionChanged(event.properties.sessionID)
           const result = search(store.session, event.properties.sessionID, (s) => s.id)
           if (!result.found) break
           setStore(
@@ -731,14 +866,18 @@ export const {
         }
 
         case "lsp.updated": {
-          const workspace = project.workspace.current()
-          void sdk.client.lsp.status({ workspace }).then((x) => setStore("lsp", x.data ?? []))
+          void result.load.lsp(true)
           break
         }
 
         case "vcs.branch.updated": {
           if (workspace === project.workspace.current()) {
-            setStore("vcs", { branch: event.properties.branch })
+            const key = `vcs:${workspace ?? ""}`
+            workspaceRequestRevisions.set(key, (workspaceRequestRevisions.get(key) ?? 0) + 1)
+            workspaceLoaded.add(key)
+            const vcs = { branch: event.properties.branch }
+            workspaceValues.set(key, vcs)
+            setStore("vcs", vcs)
           }
           break
         }
@@ -750,105 +889,56 @@ export const {
 
     async function bootstrap(input: { fatal?: boolean } = {}) {
       const fatal = input.fatal ?? true
+      const revision = ++bootstrapRevision
       const workspace = project.workspace.current()
       const projectPromise = project.sync()
-      const sessionListPromise = projectPromise.then(() => listSessions())
-
-      // blocking - include session.list when continuing a session
+      const sessionRevisionsAtStart = new Map(sessionRevisions)
+      const sessionListPromise = args.continue ? projectPromise.then(() => listSessions(workspace)) : undefined
       const providersPromise = sdk.client.config.providers({ workspace }, { throwOnError: true })
       const providerListPromise = sdk.client.provider.list({ workspace }, { throwOnError: true })
       const capabilitiesPromise = sdk.client.experimental.capabilities
         .get({ workspace }, { throwOnError: true })
         .then((x) => x.data)
         .catch(() => undefined)
-      const consoleStatePromise = sdk.client.experimental.console
-        .get({ workspace }, { throwOnError: true })
-        .then((x) => x.data)
-        .catch(() => emptyConsoleState)
       const agentsPromise = sdk.client.app.agents({ workspace }, { throwOnError: true })
       const configPromise = sdk.client.config.get({ workspace }, { throwOnError: true })
-      await Promise.all([
-        providersPromise,
-        providerListPromise,
-        capabilitiesPromise,
-        agentsPromise,
-        configPromise,
-        projectPromise,
-        ...(args.continue ? [sessionListPromise] : []),
-      ])
-        .then(async () => {
-          const providersResponse = providersPromise.then((x) => x.data!)
-          const providerListResponse = providerListPromise.then((x) => x.data!)
-          const capabilitiesResponse = capabilitiesPromise
-          const consoleStateResponse = consoleStatePromise
-          const agentsResponse = agentsPromise.then((x) => x.data ?? [])
-          const configResponse = configPromise.then((x) => x.data!)
-          const sessionListResponse = args.continue ? sessionListPromise : undefined
-
-          return Promise.all([
-            providersResponse,
-            providerListResponse,
-            capabilitiesResponse,
-            consoleStateResponse,
-            agentsResponse,
-            configResponse,
-            ...(sessionListResponse ? [sessionListResponse] : []),
-          ]).then((responses) => {
-            const providers = responses[0]
-            const providerList = responses[1]
-            const capabilities = responses[2]
-            const consoleState = responses[3]
-            const agents = responses[4]
-            const config = responses[5]
-            const sessions = responses[6]
-
-            batch(() => {
-              setStore("provider", reconcile(providers.providers))
-              setStore("provider_default", reconcile(providers.default))
-              setStore("provider_next", reconcile(providerList))
-              setStore("capabilities", "experimentalBackgroundSubagents", capabilities?.backgroundSubagents === true)
-              setStore("console_state", reconcile(consoleState))
-              setStore("agent", reconcile(agents))
-              setStore("config", reconcile(config))
-              if (sessions !== undefined) setStore("session", reconcile(sessions))
-            })
-          })
-        })
-        .then(() => {
-          if (store.status !== "complete") setStore("status", "partial")
-          // non-blocking
-          void Promise.all([
-            ...(args.continue ? [] : [sessionListPromise.then((sessions) => setStore("session", reconcile(sessions)))]),
-            consoleStatePromise.then((consoleState) => setStore("console_state", reconcile(consoleState))),
-            sdk.client.command.list({ workspace }).then((x) => setStore("command", reconcile(x.data ?? []))),
-            sdk.client.lsp.status({ workspace }).then((x) => setStore("lsp", reconcile(x.data ?? []))),
-            sdk.client.mcp.status({ workspace }).then((x) => setStore("mcp", reconcile(x.data ?? {}))),
-            sdk.client.experimental.resource
-              .list({ workspace })
-              .then((x) => setStore("mcp_resource", reconcile(x.data ?? {}))),
-            sdk.client.formatter.status({ workspace }).then((x) => setStore("formatter", reconcile(x.data ?? []))),
-            sdk.client.session.status({ workspace }).then((x) => {
-              setStore("session_status", reconcile(x.data ?? {}))
-            }),
-            sdk.client.provider.auth({ workspace }).then((x) => setStore("provider_auth", reconcile(x.data ?? {}))),
-            sdk.client.vcs.get({ workspace }).then((x) => setStore("vcs", reconcile(x.data))),
-            project.workspace.sync(),
-          ]).then(() => {
-            setStore("status", "complete")
-          })
-        })
-        .catch(async (e) => {
-          console.error("tui bootstrap failed", {
-            error: e instanceof Error ? e.message : String(e),
-            name: e instanceof Error ? e.name : undefined,
-            stack: e instanceof Error ? e.stack : undefined,
-          })
-          if (fatal) {
-            exit(e)
-          } else {
-            throw e
+      try {
+        const [providers, providerList, capabilities, agents, config, , sessions] = await Promise.all([
+          providersPromise,
+          providerListPromise,
+          capabilitiesPromise,
+          agentsPromise,
+          configPromise,
+          projectPromise,
+          ...(sessionListPromise ? [sessionListPromise] : []),
+        ])
+        if (revision !== bootstrapRevision || project.workspace.current() !== workspace) return
+        batch(() => {
+          setStore("provider", reconcile(providers.data!.providers))
+          setStore("provider_default", reconcile(providers.data!.default))
+          setStore("provider_next", reconcile(providerList.data!))
+          setStore("capabilities", "experimentalBackgroundSubagents", capabilities?.backgroundSubagents === true)
+          setStore("agent", reconcile(agents.data ?? []))
+          setStore("config", reconcile(config.data!))
+          if (sessions) {
+            sessionListCache = { workspace, sessions, revisions: sessionRevisionsAtStart }
+            applySessionList(sessions, sessionRevisionsAtStart)
           }
+          setStore("status", "complete")
         })
+      } catch (e) {
+        if (revision !== bootstrapRevision || project.workspace.current() !== workspace) return
+        console.error("tui bootstrap failed", {
+          error: e instanceof Error ? e.message : String(e),
+          name: e instanceof Error ? e.name : undefined,
+          stack: e instanceof Error ? e.stack : undefined,
+        })
+        if (fatal) {
+          exit(e)
+          return
+        }
+        throw e
+      }
     }
 
     onMount(() => {
@@ -858,6 +948,84 @@ export const {
     const result = {
       data: store,
       set: setStore,
+      load: {
+        consoleState(force = false) {
+          return loadWorkspaceData(
+            "console",
+            (workspace) =>
+              sdk.client.experimental.console
+                .get({ workspace }, { throwOnError: true })
+                .then((response) => response.data ?? emptyConsoleState)
+                .catch(() => emptyConsoleState),
+            (value) => setStore("console_state", reconcile(value)),
+            force,
+          )
+        },
+        command(force = false) {
+          return loadWorkspaceData(
+            "command",
+            (workspace) => sdk.client.command.list({ workspace }).then((response) => response.data ?? []),
+            (value) => setStore("command", reconcile(value)),
+            force,
+          )
+        },
+        lsp(force = false) {
+          return loadWorkspaceData(
+            "lsp",
+            (workspace) => sdk.client.lsp.status({ workspace }).then((response) => response.data ?? []),
+            (value) => setStore("lsp", reconcile(value)),
+            force,
+          )
+        },
+        mcp(force = false) {
+          return loadWorkspaceData(
+            "mcp",
+            (workspace) => sdk.client.mcp.status({ workspace }).then((response) => response.data ?? {}),
+            (value) => setStore("mcp", reconcile(value)),
+            force,
+          )
+        },
+        mcpResource(force = false) {
+          return loadWorkspaceData(
+            "mcp-resource",
+            (workspace) => sdk.client.experimental.resource.list({ workspace }).then((response) => response.data ?? {}),
+            (value) => setStore("mcp_resource", reconcile(value)),
+            force,
+          )
+        },
+        formatter(force = false) {
+          return loadWorkspaceData(
+            "formatter",
+            (workspace) => sdk.client.formatter.status({ workspace }).then((response) => response.data ?? []),
+            (value) => setStore("formatter", reconcile(value)),
+            force,
+          )
+        },
+        sessionStatus(force = false) {
+          return loadWorkspaceData(
+            "session-status",
+            (workspace) => sdk.client.session.status({ workspace }).then((response) => response.data ?? {}),
+            (value) => setStore("session_status", reconcile(value)),
+            force,
+          )
+        },
+        providerAuth(force = false) {
+          return loadWorkspaceData(
+            "provider-auth",
+            (workspace) => sdk.client.provider.auth({ workspace }).then((response) => response.data ?? {}),
+            (value) => setStore("provider_auth", reconcile(value)),
+            force,
+          )
+        },
+        vcs(force = false) {
+          return loadWorkspaceData(
+            "vcs",
+            (workspace) => sdk.client.vcs.get({ workspace }).then((response) => response.data),
+            (value) => setStore("vcs", reconcile(value)),
+            force,
+          )
+        },
+      },
       get status() {
         return store.status
       },
@@ -877,9 +1045,11 @@ export const {
         query() {
           return sessionListQuery()
         },
+        load() {
+          return loadSessionList()
+        },
         async refresh() {
-          const list = await listSessions()
-          setStore("session", reconcile(list))
+          await loadSessionList(true)
         },
         status(sessionID: string) {
           const session = result.session.get(sessionID)
@@ -897,13 +1067,13 @@ export const {
           if (syncing) return syncing
           const tracker = { messages: new Set<string>(), parts: new Set<string>() }
           hydratingSessions.set(sessionID, tracker)
+          const sessionRevision = sessionRevisions.get(sessionID) ?? 0
           const task = (async () => {
-            const [session, messages, v2Messages, todo, diff] = await Promise.all([
+            const [session, messages, v2Messages, todo] = await Promise.all([
               sdk.client.session.get({ sessionID }, { throwOnError: true }),
-              sdk.client.session.messages({ sessionID, limit: 100 }, { throwOnError: true }),
-              sdk.client.v2.session.messages({ sessionID, limit: 100 }, { throwOnError: true }),
+              sdk.client.session.messages({ sessionID, limit: sessionMessageWindow }, { throwOnError: true }),
+              sdk.client.v2.session.messages({ sessionID, limit: sessionMessageWindow }, { throwOnError: true }),
               sdk.client.session.todo({ sessionID }),
-              sdk.client.session.diff({ sessionID }),
             ])
             if (!Array.isArray(messages.data)) throw new Error("Invalid session messages response")
             if (!Array.isArray(v2Messages.data?.data)) throw new Error("Invalid V2 session messages response")
@@ -913,9 +1083,10 @@ export const {
               const adapted = adaptV2Message(sessionID, message)
               if (adapted) {
                 const legacy = byID.get(adapted.info.id)
-                const info = legacy?.info.role === "user" && adapted.info.role === "user"
-                  ? { ...adapted.info, agent: legacy.info.agent, model: legacy.info.model }
-                  : adapted.info
+                const info =
+                  legacy?.info.role === "user" && adapted.info.role === "user"
+                    ? { ...adapted.info, agent: legacy.info.agent, model: legacy.info.model }
+                    : adapted.info
                 byID.set(adapted.info.id, legacy ? { info, parts: legacy.parts } : adapted)
               }
             }
@@ -925,7 +1096,12 @@ export const {
             setStore(
               produce((draft) => {
                 const match = search(draft.session, sessionID, (s) => s.id)
-                if (match.found) draft.session[match.index] = session.data!
+                const currentSession = match.found ? draft.session[match.index] : undefined
+                const sessionInfo =
+                  (sessionRevisions.get(sessionID) ?? 0) !== sessionRevision && currentSession
+                    ? currentSession
+                    : session.data!
+                if (match.found) draft.session[match.index] = sessionInfo
                 if (!match.found) draft.session.splice(match.index, 0, session.data!)
                 if (todo.data) draft.todo[sessionID] = todo.data
                 const currentMessages = draft.message[sessionID] ?? []
@@ -940,8 +1116,8 @@ export const {
                   ),
                 )
                 infos.sort(compareMessage)
-                const removed = infos.slice(0, -100)
-                const visible = infos.slice(-100)
+                const removed = infos.slice(0, -sessionMessageWindow)
+                const visible = infos.slice(-sessionMessageWindow)
                 const visibleIDs = new Set(visible.map((message) => message.id))
                 for (const message of combinedMessages) {
                   if (!visibleIDs.has(message.info.id)) {
@@ -972,7 +1148,6 @@ export const {
                 }
                 for (const message of removed) delete draft.part[message.id]
                 draft.message[sessionID] = visible
-                if (diff.data) draft.session_diff[sessionID] = diff.data
               }),
             )
             fullSyncedSessions.add(sessionID)
@@ -983,20 +1158,29 @@ export const {
           syncingSessions.set(sessionID, task)
           return task
         },
+        diff(sessionID: string) {
+          return loadSessionDiff(sessionID)
+        },
         async previous(sessionID: string) {
           const cursor = previousV2Cursor.get(sessionID)
           if (!cursor) return false
-          const response = await sdk.client.v2.session.messages({ sessionID, limit: 100, cursor }, { throwOnError: true })
+          const response = await sdk.client.v2.session.messages(
+            { sessionID, limit: sessionMessageWindow, cursor },
+            { throwOnError: true },
+          )
           if (!Array.isArray(response.data?.data)) throw new Error("Invalid V2 session messages response")
-          const messages = response.data.data.flatMap((message) => {
-            const adapted = adaptV2Message(sessionID, message)
-            return adapted ? [adapted] : []
-          }).toSorted((a, b) => compareMessage(a.info, b.info))
+          const messages = response.data.data
+            .flatMap((message) => {
+              const adapted = adaptV2Message(sessionID, message)
+              return adapted ? [adapted] : []
+            })
+            .toSorted((a, b) => compareMessage(a.info, b.info))
           setStore(
             produce((draft) => {
               const visible = messages.map((message) => message.info)
               const visibleIDs = new Set(visible.map((message) => message.id))
-              for (const message of draft.message[sessionID] ?? []) if (!visibleIDs.has(message.id)) delete draft.part[message.id]
+              for (const message of draft.message[sessionID] ?? [])
+                if (!visibleIDs.has(message.id)) delete draft.part[message.id]
               for (const message of messages) draft.part[message.info.id] = message.parts
               draft.message[sessionID] = visible
             }),

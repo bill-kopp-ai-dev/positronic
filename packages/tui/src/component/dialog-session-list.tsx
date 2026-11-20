@@ -59,6 +59,10 @@ export function DialogSessionList() {
   const quickSwitch1 = useCommandShortcut("session.quick_switch.1")
   const quickSwitch9 = useCommandShortcut("session.quick_switch.9")
 
+  onMount(() => {
+    void sync.load.sessionStatus().catch(() => {})
+  })
+
   const [browseResults, { refetch: refetchBrowse }] = createResource(
     () => sync.session.query(),
     (filter) => loadDialogSessionList({ filter, list: (query) => sdk.client.session.list(query) }),
