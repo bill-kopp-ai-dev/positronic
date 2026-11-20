@@ -1,8 +1,8 @@
 # Plano 7 — Restaurar o chat da TUI nativa (Issue 0041)
 
 **Prioridade máxima.** Começar por este plano. O número 07 é o identificador no índice.
-**Estado em 2026-11-20.** E1–E7 estão concluídas no checkout e na candidata de fixture;
-E8 continua pendente da qualificação na release instalada. E1–E3 reproduziram a
+**Estado em 2026-11-20.** E1–E8 estão concluídas no checkout, nas fixtures e na
+release nativa instalada. E1–E3 reproduziram a
 rejeição antes do HTTP e localizaram a perda da atualização ao vivo na TUI
 padrão. A causa específica da falha histórica de transporte do MiniMax segue
 indeterminada. E4 e E5 registram a persistência e a instalação anterior. E6
@@ -12,8 +12,8 @@ de preparação no checkout. Em E7, a entrega ao vivo V2 ao renderer padrão,
 a classificação de falha durável e a fixture de qualificação estão
 implementadas e commitadas nos itens 1–3. A seleção visual de Beta foi
 corrigida pela hidratação do histórico durável. A candidata limpa final passou
-os cenários positivos e negativos. Ela não foi instalada; evidência e
-identidade estão na seção 7.
+os cenários positivos e negativos. E8 também qualificou e instalou uma release
+nativa corrigida; evidência e identidade estão nas seções 7 e 8.
 Ver [issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md).
 
 ## Objetivo e limites
@@ -1064,10 +1064,11 @@ seção de E8 substitui essa conclusão; OpenAI segue sem conexão V2.
   a projeção manteve a seleção. O catálogo configura
   `https://api.kimi.ai/coding/v1`; o sucesso demonstra resposta do provider,
   mas não foi capturada evidência independente do destino efetivo do socket.
-- Após os turnos, `/api/session/active` retornou vazio. A task permanece
-  aberta: faltam a conexão e o turno OpenAI, uma prova positiva MiniMax e a
-  observação sanitizada do destino efetivo das chamadas. Não repetir o input
-  MiniMax original; seu resultado foi reconciliado acima.
+- Após os turnos, `/api/session/active` retornou vazio. Esta rodada inicial
+  ficou incompleta: a conexão e prova OpenAI, a prova positiva MiniMax e a
+  observação sanitizada do destino efetivo foram concluídas nas atualizações
+  posteriores de E8. Não repetir o input MiniMax original; seu resultado foi
+  reconciliado acima.
 
 ### E8 — OAuth OpenAI e nova tentativa MiniMax — 2026-11-20
 
@@ -1102,8 +1103,9 @@ seção de E8 substitui essa conclusão; OpenAI segue sem conexão V2.
   `step.ended` 7 com `finish: stop` e custo registrado 0. A TUI exibiu texto.
   A resposta prova o turno positivo, sem capturar independentemente o socket.
   Após as duas tentativas, `/api/session/active` retornou vazio.
-- Permanecem abertas a correção e a prova positiva OpenAI, além da correlação
-  sanitizada do destino efetivo das chamadas exigida pela task.
+- A correção e prova positiva OpenAI, além da correlação sanitizada do destino,
+  foram concluídas na atualização E8 abaixo. O input que recebeu 401 permanece
+  reconciliado e não foi reenviado.
 
 ### E8 — correção OAuth ChatGPT, fixture e instalação — 2026-11-20
 
@@ -1157,3 +1159,15 @@ seção de E8 substitui essa conclusão; OpenAI segue sem conexão V2.
   lista de sessões ativas voltou vazia. O input anterior com 401 permanece
   reconciliado sem reenvio. A fixture prova o destino da implementação; não
   houve captura independente do socket do turno real.
+
+**E8 concluída.** Foram exercitadas sessões novas por provider confirmado e
+elegível, incluindo MiniMax, Kimi e OpenAI. A fixture verificou o destino
+efetivo da rota OAuth ChatGPT e os metadados da chamada de forma sanitizada;
+para o turno real OpenAI, a evidência correlaciona seleção visível, Location,
+admissão, modelo em `step.started`, texto, término, projeção e retorno a ocioso,
+sem afirmar captura independente do socket. A troca de modelo foi persistida e
+confirmada no seletor, no prompt e na projeção após reabrir a TUI, sem chamada
+adicional. As tentativas de resultado incerto foram reconciliadas pelos IDs
+originais antes de novos envios. A release instalada, fixture, baseline, backup
+e caminho de retorno estão registrados nesta seção; não há trabalho restante
+para E8.
