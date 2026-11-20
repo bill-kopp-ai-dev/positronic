@@ -1,7 +1,8 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–4 executadas; fase 5 parcialmente executada; fases 6–14
-pendentes. A fase 0 foi reexecutada com
+**Status:** fases 0–5 encerradas; a fase 5 foi fechada como trabalho de
+implementação, com qualificação integrada inconclusiva; fases 6–14 pendentes.
+A fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
 provou o comportamento sob demanda e **não** produziu ganho de memória
 observável no seu perímetro; a fase 3 entregou a listagem leve de sessões
@@ -93,11 +94,12 @@ sem exigir sua reprodução para qualificar a refatoração nativa.
 
 ### Dependências e acompanhamento
 
-As fases 0–4 estão concluídas. Começar pelo bootstrap da TUI (fase 5),
-que consome a projeção da fase 3 e atua no attach à Home, onde ocorreu o
-maior total amostrado nos três percursos integrados da fase 4
-(1.076–1.087 MiB). Priorizar em seguida a saída real do shell (fase 11),
-cujo aumento foi consistente no pico amostrado e após 15 s. A fase 6 é
+As fases 0–5 estão encerradas; a fase 5 foi fechada como trabalho de
+implementação, mas sem qualificação integrada. Ela consumiu a projeção da fase
+3 e atuou no attach à Home, onde ocorreu o maior total amostrado nos três
+percursos integrados da fase 4 (1.076–1.087 MiB). Priorizar em seguida a saída
+real do shell (fase 11), cujo aumento foi consistente no pico amostrado e após
+15 s. A fase 6 é
 uma otimização localizada do recall opt-in: a releitura foi observada,
 mas o ganho de memória ainda é hipótese. As demais fases tratam custos
 de percursos específicos ou protegem contra cargas grandes, sem crédito
@@ -1239,7 +1241,12 @@ diff sob demanda, preservando mesclagem V1/V2, paginação e streaming.
   limitadas as mensagens e partes retidas. Preservar a falha explícita
   e o retry da hidratação V2; não marcar uma sessão como sincronizada
   usando apenas uma resposta parcial após erro.
-- [ ] **Verificação única:** abrir a Home sem abrir conversa, depois
+- [x] **Tentativa curta do gate V2:** confirmar o modelo no catálogo da
+  Location da sessão e realizar um turno contra o provider local, exigindo
+  chamada recebida pelo stub e resposta persistida. O resultado e as
+  limitações estão registrados abaixo; um gate reprovado não equivale a
+  comportamento qualificado.
+- [ ] **Qualificação integrada:** abrir a Home sem abrir conversa, depois
   retomar uma sessão mista longa com streaming, navegar para uma página
   anterior que inclua mensagens
   legadas e abrir um detalhe adiado. Conferir ordem, ausência de lacunas
@@ -1327,12 +1334,17 @@ provider estava corretamente configurado para o ensaio.
 Evidência diagnóstica privada: `/tmp/positronic-f5-v2-smoke-_twh9hvb/`
 (`server.log`, log do runtime e banco pequeno). Os processos do smoke foram
 encerrados. Não houve cópia do banco representativo, coleta cgroup, execução
-da TUI ou medição de Home/conversa. **Decisão:** parar conforme o gate, manter
-a verificação única desmarcada e a Fase 5 aberta. O próximo passo, se retomado,
-é corrigir a URL efetiva do provider para o stub numa configuração isolada
-compatível com V1/V2 e repetir somente o gate curto; a coleta integrada só
-fica autorizada pelos critérios do plano depois que esse gate passar. Nenhum
-ganho de memória ou latência foi demonstrado por esta tentativa.
+da TUI ou medição de Home/conversa.
+
+**Fechamento da Fase 5:** a implementação e os testes de checkout foram
+encerrados, registrando esta limitação de qualificação a pedido do owner. A
+qualificação integrada permanece pendente e não é considerada aprovada: faltam
+a resposta parcial visível na TUI, a paginação integrada de mensagens legadas,
+o detalhe/diff visível e as medições separadas de Home e conversa. O próximo
+passo, se retomado, é corrigir a URL efetiva do provider para o stub numa
+configuração isolada compatível com V1/V2, passar o gate curto e então executar
+uma única coleta integrada. Nenhum ganho de memória ou latência foi
+demonstrado. As fases 6–14 do Plano 08 continuam pendentes.
 
 ### Mapeamento da primeira tela e da retomada
 
