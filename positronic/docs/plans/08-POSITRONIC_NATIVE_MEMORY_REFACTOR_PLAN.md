@@ -88,8 +88,12 @@ Não operar containers alheios nem alterar a instalação ou o HOME do operador.
 
 **Preparação:** fixar release, Bun pinado, um provider determinístico fora do
 cgroup medido e um conjunto representativo e sanitizado de projetos e dados.
-Incluir árvore do HOME em escala real e SQLite com distribuição representativa
-de mensagens, partes e eventos, sem compartilhar banco e WAL ativos.
+**Decisão de Bill:** usar a árvore real como carga de busca. O agente executará
+em HOME/XDG de fixture isolados, apontando para essa árvore como entrada de
+busca, sem receber acesso amplo ao HOME operacional. Para o banco, usar uma
+cópia SQLite consistente e privada, com distribuição representativa de
+mensagens, partes e eventos; nunca compartilhar o banco ou WAL ativos. Antes
+da coleta, confirmar que a fixture não tem MCPs habilitados.
 Reusar o coletor existente, ancorando o servidor no PID/cgroup e marcando
 cada janela. Manter a preparação dos dados e inspeções pesadas fora da coleta.
 
