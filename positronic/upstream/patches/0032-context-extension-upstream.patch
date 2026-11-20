@@ -526,6 +526,18 @@ index 0939ce957b45909896c24eb09389346922d85bf2..12f28458e3525158ab7256873a21c82e
    ) => Effect.Effect<void, Tool.RegistrationError, Scope.Scope>
  }
  
+diff --git c/packages/core/test/shared-schema.test.ts i/packages/core/test/shared-schema.test.ts
+index 959024cd4a943766e4db476a75358862fe7e7f14..5dcfa1170bea72dd66e75183a7ff6dc94d7cfed7 100644
+--- c/packages/core/test/shared-schema.test.ts
++++ i/packages/core/test/shared-schema.test.ts
+@@ -144,6 +144,7 @@ test("Core reuses the canonical shared schemas", async () => {
+     [coreSessionInput.Admitted, SessionInput.Admitted],
+     [coreSessionMessage.ID, SessionMessage.ID],
+     [coreSessionMessage.UnknownError, SessionMessage.UnknownError],
++    [coreSessionMessage.Failure, SessionMessage.Failure],
+     [coreSessionMessage.AgentSwitched, SessionMessage.AgentSwitched],
+     [coreSessionMessage.ModelSwitched, SessionMessage.ModelSwitched],
+     [coreSessionMessage.User, SessionMessage.User],
 diff --git c/packages/core/test/system-context/registry.test.ts i/packages/core/test/system-context/registry.test.ts
 index 3e684930786aef4dea26f998828e018f7e6d215a..7f1b3aaba6755d4219458ec73b83efcad032f3dc 100644
 --- c/packages/core/test/system-context/registry.test.ts

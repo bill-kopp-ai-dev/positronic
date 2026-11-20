@@ -1,8 +1,8 @@
 import { describe, expect } from "bun:test"
 import { LLM } from "@opencode-ai/llm"
-import { LLMClient } from "@opencode-ai/llm/route"
-import { DateTime, Effect } from "effect"
-import { Headers } from "effect/unstable/http"
+import { LLMClient, RequestExecutor } from "@opencode-ai/llm/route"
+import { DateTime, Effect, Layer, Stream } from "effect"
+import { Headers, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/unstable/http"
 import { Credential } from "@opencode-ai/core/credential"
 import { Integration } from "@opencode-ai/core/integration"
 import { ModelV2 } from "@opencode-ai/core/model"
@@ -42,6 +42,112 @@ const model = (api: Api, variants: ModelV2.Info["variants"] = []) =>
   })
 
 describe("SessionRunnerModel", () => {
+  it.effect("routes ChatGPT OAuth to the Codex Responses endpoint with the selected model", () =>
+    Effect.gen(function* () {
+      const resolved = yield* SessionRunnerModel.fromCatalogModel(
+        ModelV2.Info.make({
+          ...model({ type: "aisdk", package: "@ai-sdk/openai", url: "https://ignored.example/v1" }),
+          providerID: ProviderV2.ID.openai,
+          request: { headers: {}, body: {} },
+        }),
+        Credential.OAuth.make({
+          type: "oauth",
+          methodID: Integration.MethodID.make("chatgpt-browser"),
+          access: "fixture-access-secret",
+          refresh: "fixture-refresh-secret",
+          expires: Date.now() + 60_000,
+          metadata: { accountID: "fixture-account" },
+        }),
+      )
+      const request = LLM.request({ model: resolved, prompt: "Hello" })
+      const body = yield* resolved.route.body.from(request)
+      const prepared = yield* resolved.route.prepareTransport(body, request)
+
+      expect(prepared.request.url).toBe("https://chatgpt.com/backend-api/codex/responses")
+      expect(prepared.request.headers.authorization).toBe("Bearer fixture-access-secret")
+      expect(prepared.request.headers["chatgpt-account-id"]).toBe("fixture-account")
+      expect(body).toMatchObject({ model: "api-test-model", store: false, instructions: "" })
+      expect(JSON.stringify(body)).not.toContain("fixture-access-secret")
+      expect(JSON.stringify(body)).not.toContain("fixture-refresh-secret")
+    }),
+  )
+
+  it.effect("streams a ChatGPT OAuth turn through the native HTTP executor", () =>
+    Effect.gen(function* () {
+      const resolved = yield* SessionRunnerModel.fromCatalogModel(
+        ModelV2.Info.make({
+          ...model({ type: "aisdk", package: "@ai-sdk/openai" }),
+          providerID: ProviderV2.ID.openai,
+          request: { headers: {}, body: {} },
+        }),
+        Credential.OAuth.make({
+          type: "oauth",
+          methodID: Integration.MethodID.make("chatgpt-headless"),
+          access: "fixture-access-secret",
+          refresh: "fixture-refresh-secret",
+          expires: Date.now() + 60_000,
+          metadata: { accountID: "fixture-account" },
+        }),
+      )
+      let calls = 0
+      const http = Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.gen(function* () {
+            expect(request.url).toBe("https://chatgpt.com/backend-api/codex/responses")
+            expect(request.headers.authorization).toBe("Bearer fixture-access-secret")
+            const web = yield* HttpClientRequest.toWeb(request).pipe(Effect.orDie)
+            const body = JSON.parse(yield* Effect.promise(() => web.text()))
+            expect(body.model).toBe("api-test-model")
+            expect(body.store).toBe(false)
+            expect(body.instructions).toBe("Fixture instructions")
+            expect(body.input.every((item: { role?: string }) => item.role !== "system")).toBe(true)
+            expect(JSON.stringify(body)).not.toContain("fixture-access-secret")
+            calls++
+            if (calls === 2)
+              return HttpClientResponse.fromWeb(
+                request,
+                new Response("rejected fixture-access-secret fixture-account", { status: 401 }),
+              )
+            if (calls === 3)
+              return HttpClientResponse.fromWeb(
+                request,
+                new Response(
+                  'data: {"type":"error","message":"fixture-access-secret fixture-account"}\n\n',
+                  { headers: { "content-type": "text/event-stream" } },
+                ),
+              )
+            return HttpClientResponse.fromWeb(
+              request,
+              new Response(
+                'data: {"type":"response.output_text.delta","item_id":"msg_fixture","delta":"Hello"}\n\ndata: {"type":"response.completed","response":{"id":"resp_fixture"}}\n\n',
+                { headers: { "content-type": "text/event-stream" } },
+              ),
+            )
+          }),
+        ),
+      )
+      const executor = RequestExecutor.layer.pipe(Layer.provide(http))
+      const client = LLMClient.layer.pipe(Layer.provide(executor))
+      const response = yield* LLMClient.generate(LLM.request({ model: resolved, system: "Fixture instructions", prompt: "Hello" })).pipe(
+        Effect.provide(client),
+      )
+      expect(JSON.stringify(response)).toContain("Hello")
+      const failure = yield* LLMClient.generate(
+        LLM.request({ model: resolved, system: "Fixture instructions", prompt: "Hello" }),
+      ).pipe(Effect.provide(client), Effect.flip)
+      expect(JSON.stringify(failure)).not.toContain("fixture-access-secret")
+      expect(JSON.stringify(failure)).not.toContain("fixture-account")
+      expect(JSON.stringify(failure)).toContain("401")
+      const events = yield* LLMClient.stream(
+        LLM.request({ model: resolved, system: "Fixture instructions", prompt: "Hello" }),
+      ).pipe(Stream.runCollect, Effect.provide(client))
+      expect(JSON.stringify(events)).not.toContain("fixture-access-secret")
+      expect(JSON.stringify(events)).not.toContain("fixture-account")
+      expect(JSON.stringify(events)).toContain("<redacted>")
+    }),
+  )
+
   it.effect("maps catalog OpenAI AI SDK models into native Responses routes", () =>
     Effect.gen(function* () {
       const resolved = yield* SessionRunnerModel.fromCatalogModel(

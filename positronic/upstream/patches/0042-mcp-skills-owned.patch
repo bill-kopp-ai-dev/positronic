@@ -3807,10 +3807,10 @@ index 0000000000000000000000000000000000000000..c3409881dfd3b5aeeca3ee7ca5776746
 +)
 diff --git c/packages/opencode/test/runtime-tools-v2.test.ts i/packages/opencode/test/runtime-tools-v2.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c44985b70ed10d1d56a729f291dea7159bcc483
+index 0000000000000000000000000000000000000000..fba6976cc12f1d76b4fe704e792b516fd3b50426
 --- /dev/null
 +++ i/packages/opencode/test/runtime-tools-v2.test.ts
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,349 @@
 +import { expect } from "bun:test"
 +import { DateTime, Effect, Layer } from "effect"
 +import { AppNodeBuilder } from "@positronic/opencode-core/effect/app-node-builder"
@@ -3987,10 +3987,11 @@ index 0000000000000000000000000000000000000000..3c44985b70ed10d1d56a729f291dea71
 +        call: { type: "tool-call", name: "runtime_capabilities", id: "call_discover", input: {} },
 +      })
 +      expect(result.result.type).toBe("text")
++      if (result.result.type !== "text") throw new Error("Expected runtime capabilities text result")
 +      expect(JSON.stringify(result)).toContain(
 +        RuntimeContracts.requestId(session.id, { messageID: "msg_before_crash", callID: "call_before_crash" }),
 +      )
-+      expect(JSON.parse(result.result.type === "text" ? result.result.value : "{}").policy).toMatchObject({
++      expect(result.result.value).toMatchObject({
 +        authorityConfigured: false,
 +        tools: [],
 +      })

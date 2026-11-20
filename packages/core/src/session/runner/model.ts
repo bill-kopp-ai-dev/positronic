@@ -14,6 +14,7 @@ import { Integration } from "../../integration"
 import { ModelV2 } from "../../model"
 import { ProviderV2 } from "../../provider"
 import { SessionSchema } from "../schema"
+import { route as chatgptRoute } from "./openai-chatgpt"
 
 export class ModelNotSelectedError extends Schema.TaggedErrorClass<ModelNotSelectedError>()(
   "SessionRunnerModel.ModelNotSelectedError",
@@ -140,6 +141,25 @@ export const fromCatalogModel = (
         })
   const key = apiKey(resolved, credential)
   if (resolved.api.type === "aisdk" && resolved.api.package === "@ai-sdk/openai") {
+    if (
+      resolved.providerID === ProviderV2.ID.openai &&
+      credential?.type === "oauth" &&
+      (credential.methodID === "chatgpt-browser" || credential.methodID === "chatgpt-headless")
+    ) {
+      return Effect.succeed(
+        chatgptRoute(credential)
+          .with({
+            headers: resolved.request.headers,
+            http: {
+              body: Object.fromEntries(
+                Object.entries(resolved.request.body).filter(([key]) => key !== "apiKey" && key !== "store"),
+              ),
+            },
+            limits: { context: resolved.limit.context, output: resolved.limit.output },
+          })
+          .model({ id: resolved.api.id }),
+      )
+    }
     return Effect.succeed(
       withDefaults(resolved, OpenAIResponses.route)
         .with({ auth: key === undefined ? Auth.none : Auth.bearer(key) })

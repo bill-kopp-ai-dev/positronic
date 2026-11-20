@@ -355,6 +355,21 @@ describe("RequestExecutor", () => {
     ),
   )
 
+  it.effect("redacts ChatGPT account identifiers echoed by a provider", () =>
+    Effect.gen(function* () {
+      const executor = yield* RequestExecutor.Service
+      const request = HttpClientRequest.post("https://provider.test/responses").pipe(
+        HttpClientRequest.setHeaders({ "chatgpt-account-id": "fixture-account-secret" }),
+      )
+      const error = yield* executor.execute(request).pipe(Effect.flip)
+      const details = errorHttp(error)
+      expect(details?.request.headers["chatgpt-account-id"]).toBe("<redacted>")
+      expect(details?.body).not.toContain("fixture-account-secret")
+    }).pipe(
+      Effect.provide(responsesLayer([new Response("provider echoed fixture-account-secret", { status: 401 })])),
+    ),
+  )
+
   it.effect("honors Retry-After delta seconds before retrying", () =>
     Effect.gen(function* () {
       const attempts = yield* Ref.make(0)

@@ -165,6 +165,12 @@ de MCP preserva os contratos do gestor e da ponte, com integração nativa ainda
 pendente de qualificação. O catálogo registra a alteração do gerador na família
 `build-support`; a alteração é documental e não modifica o runtime.
 
+## Adendo — identificação de conta ChatGPT nos erros
+
+O executor HTTP trata `chatgpt-account-id` como dado sensível nos cabeçalhos
+e nos valores refletidos em erros do provider, junto das credenciais existentes.
+A fixture do runner OAuth e o teste do executor verificam a redação.
+
 ## Adendo — E1/E4: contrato de criação e evento de título (2026-11-19)
 
 A superfície `/api/session` aceita `exact` opcional e declara `ConflictError`

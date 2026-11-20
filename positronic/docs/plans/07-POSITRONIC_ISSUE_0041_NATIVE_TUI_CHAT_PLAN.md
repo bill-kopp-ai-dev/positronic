@@ -1104,3 +1104,17 @@ seção de E8 substitui essa conclusão; OpenAI segue sem conexão V2.
   Após as duas tentativas, `/api/session/active` retornou vazio.
 - Permanecem abertas a correção e a prova positiva OpenAI, além da correlação
   sanitizada do destino efetivo das chamadas exigida pela task.
+
+### E8 — correção OAuth ChatGPT em andamento
+
+- O runner V2 distingue os métodos OAuth ChatGPT da OpenAI das chaves API e
+  dos demais providers. Para esses métodos, prepara a rota Codex Responses,
+  envia o modelo selecionado e usa o token e o identificador de conta apenas
+  nos cabeçalhos; separa instruções e força `store: false`. O executor passa a
+  redigir o identificador de conta também quando refletido por erros HTTP.
+- No checkout, a fixture do executor observou URL, modelo, autenticação e
+  resposta SSE de teste; um HTTP 401 simulado confirmou que token e conta não
+  aparecem no erro. Os testes focados de core e executor passaram. Esses
+  resultados ainda não qualificam uma release instalada nem demonstram a
+  compatibilidade com o serviço real. A fixture da release e o turno real
+  continuam pendentes.

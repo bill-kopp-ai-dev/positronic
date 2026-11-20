@@ -613,7 +613,7 @@ index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b
          onSelect: () => {
            const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
-index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..89eb494c49e2f418b86cc4b2d1dcf019cd8672aa 100644
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..50a5351fd6e2d37b832f2dc83ece3a38c59eca31 100644
 --- c/packages/tui/src/component/prompt/index.tsx
 +++ i/packages/tui/src/component/prompt/index.tsx
 @@ -24,6 +24,7 @@ import { useSDK } from "../../context/sdk"
@@ -818,7 +818,21 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..89eb494c49e2f418b86cc4b2d1dcf019
      const agent = local.agent.current()
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
-@@ -987,76 +1084,104 @@ export function Prompt(props: PromptProps) {
+@@ -965,8 +1062,12 @@ export function Prompt(props: PromptProps) {
+       void exit()
+       return true
+     }
+-    const selectedModel = local.model.current()
++    const selectedModel = props.sessionID ? await local.model.refreshSession() : local.model.current()
+     if (!selectedModel) {
++      if (props.sessionID) {
++        toast.show({ message: "Loading the session model; try sending again", variant: "info" })
++        return false
++      }
+       void promptModelWarning()
+       return false
+     }
+@@ -987,76 +1088,104 @@ export function Prompt(props: PromptProps) {
      }
  
      const variant = local.model.variant.current()
@@ -971,7 +985,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..89eb494c49e2f418b86cc4b2d1dcf019
        move.startSubmit()
        void sdk.client.session.shell({
          sessionID,
-@@ -1076,9 +1201,7 @@ export function Prompt(props: PromptProps) {
+@@ -1076,9 +1205,7 @@ export function Prompt(props: PromptProps) {
        // Parse command from first line, preserve multi-line content in arguments
        const firstLineEnd = inputText.indexOf("\n")
        const firstLine = firstLineEnd === -1 ? inputText : inputText.slice(0, firstLineEnd)
@@ -982,7 +996,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..89eb494c49e2f418b86cc4b2d1dcf019
  
        void sdk.client.session.command({
          sessionID,
-@@ -1091,32 +1214,36 @@ export function Prompt(props: PromptProps) {
+@@ -1091,32 +1218,36 @@ export function Prompt(props: PromptProps) {
        })
      } else {
        move.startSubmit()
@@ -1044,7 +1058,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..89eb494c49e2f418b86cc4b2d1dcf019
        if (editorParts.length > 0) editor.markSelectionSent()
      }
      history.append({
-@@ -1134,10 +1261,13 @@ export function Prompt(props: PromptProps) {
+@@ -1134,10 +1265,13 @@ export function Prompt(props: PromptProps) {
      // temporary hack to make sure the message is sent
      if (!props.sessionID) {
        if (editorParts.length > 0) editor.preserveSelectionFromNewSession()
@@ -1059,7 +1073,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..89eb494c49e2f418b86cc4b2d1dcf019
          })
        }, 50)
      }
-@@ -1714,3 +1844,11 @@ export function Prompt(props: PromptProps) {
+@@ -1714,3 +1848,11 @@ export function Prompt(props: PromptProps) {
      </>
    )
  }
@@ -1109,28 +1123,28 @@ index 5dd7e4b5aafe91a13d033839025b3be836f5e448..6c382fa2a824fa170d5ea759c4fde5ee
    which_key_layout_toggle: "which-key.layout.toggle",
    which_key_pending_toggle: "which-key.pending.toggle",
 diff --git c/packages/tui/src/context/data.tsx i/packages/tui/src/context/data.tsx
-index 9b2e58907ad92b6b83b6c18a6de9667812fbec7c..5f18d5da2b478e5ffe33842131fe3fd1a65ee846 100644
+index 9b2e58907ad92b6b83b6c18a6de9667812fbec7c..9f96cfca292aa215f3cae390e8d03fe37c80af06 100644
 --- c/packages/tui/src/context/data.tsx
 +++ i/packages/tui/src/context/data.tsx
-@@ -73,6 +73,9 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+@@ -73,6 +73,10 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
  
      const sdk = useSDK()
      const events = useEvent()
 +    const modelRequests = new Map<string, number>()
 +    const sessionRequests = new Map<string, number>()
++    const sessionModels = new Map<string, SessionV2Info["model"]>()
 +    const [loadingSessions, setLoadingSessions] = createStore<Record<string, boolean>>({})
      const [defaultLocation, setDefaultLocation] = createSignal<LocationRef>({
        directory: sdk.directory ?? process.cwd(),
      })
-@@ -140,6 +143,11 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+@@ -140,6 +144,10 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
            })
            break
          case "session.next.model.switched":
-+          if (store.session.info[event.data.sessionID]) {
-+            sessionRequests.set(event.data.sessionID, (sessionRequests.get(event.data.sessionID) ?? 0) + 1)
++          sessionModels.set(event.data.sessionID, event.data.model)
++          if (store.session.info[event.data.sessionID])
 +            setStore("session", "info", event.data.sessionID, "model", event.data.model)
-+            setLoadingSessions(event.data.sessionID, false)
-+          }
++          setLoadingSessions(event.data.sessionID, false)
            message.update(event.data.sessionID, (draft) => {
              message.prepend(draft, {
                id: event.data.messageID,
@@ -1152,7 +1166,7 @@ index 9b2e58907ad92b6b83b6c18a6de9667812fbec7c..5f18d5da2b478e5ffe33842131fe3fd1
          case "session.next.context.updated":
            message.update(event.data.sessionID, (draft) => {
              message.prepend(draft, {
-@@ -416,11 +435,20 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+@@ -416,11 +435,28 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
      const result = {
        session: {
          get(sessionID: string) {
@@ -1160,21 +1174,31 @@ index 9b2e58907ad92b6b83b6c18a6de9667812fbec7c..5f18d5da2b478e5ffe33842131fe3fd1
 +          return loadingSessions[sessionID] ? undefined : store.session.info[sessionID]
 +        },
 +        setModel(sessionID: string, model: SessionV2Info["model"]) {
-+          sessionRequests.set(sessionID, (sessionRequests.get(sessionID) ?? 0) + 1)
++          sessionModels.set(sessionID, model)
 +          if (store.session.info[sessionID]) setStore("session", "info", sessionID, "model", model)
          },
          async refresh(sessionID: string) {
+-          const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
+-          setStore("session", "info", sessionID, result.data.data)
 +          const request = (sessionRequests.get(sessionID) ?? 0) + 1
 +          sessionRequests.set(sessionID, request)
 +          setLoadingSessions(sessionID, true)
-           const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
-+          if (sessionRequests.get(sessionID) !== request) return
-           setStore("session", "info", sessionID, result.data.data)
-+          setLoadingSessions(sessionID, false)
++          try {
++            const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
++            const history = await sdk.client.v2.session.history({ sessionID, limit: 100 }).catch(() => undefined)
++            const switched = history?.data?.data.findLast((event) => event.type === "session.next.model.switched")
++            const model = switched?.data.model ?? sessionModels.get(sessionID)
++            if (switched) sessionModels.set(sessionID, switched.data.model)
++            if (sessionRequests.get(sessionID) !== request) return
++            setStore("session", "info", sessionID, result.data.data)
++            if (model) setStore("session", "info", sessionID, "model", model)
++          } finally {
++            if (sessionRequests.get(sessionID) === request) setLoadingSessions(sessionID, false)
++          }
          },
          message: {
            list(sessionID: string) {
-@@ -510,8 +538,13 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+@@ -510,8 +546,13 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
              return store.location[locationKey(location ?? defaultLocation())]?.model
            },
            async refresh(ref?: LocationRef) {
@@ -1188,7 +1212,7 @@ index 9b2e58907ad92b6b83b6c18a6de9667812fbec7c..5f18d5da2b478e5ffe33842131fe3fd1
              setStore("location", key, "model", result.data.data)
            },
          },
-@@ -522,6 +555,7 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
+@@ -522,6 +563,7 @@ export const { use: useData, provider: DataProvider } = createSimpleContext({
            async refresh(ref?: LocationRef) {
              const result = await sdk.client.v2.provider.list({ location: locationQuery(ref) }, { throwOnError: true })
              const key = locationKey(result.data.location)
@@ -1197,7 +1221,7 @@ index 9b2e58907ad92b6b83b6c18a6de9667812fbec7c..5f18d5da2b478e5ffe33842131fe3fd1
            },
          },
 diff --git c/packages/tui/src/context/local.tsx i/packages/tui/src/context/local.tsx
-index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..f2d00d464b01b128a09ec6e32a3aeaf8e1028200 100644
+index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..971b2aa447085a612afaa67e58bacf2163fa3bc2 100644
 --- c/packages/tui/src/context/local.tsx
 +++ i/packages/tui/src/context/local.tsx
 @@ -13,6 +13,9 @@ import { useTheme } from "./theme"
@@ -1274,13 +1298,13 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..f2d00d464b01b128a09ec6e32a3aeaf8
        const currentModel = createMemo(() => {
 +        if (route.data.type === "session") {
 +          const session = data.session.get(route.data.sessionID)
-+          if (!session) return undefined
-+          if (session.model) return { providerID: session.model.providerID, modelID: session.model.id }
++          if (session?.model) return { providerID: session.model.providerID, modelID: session.model.id }
++          return
 +        }
          const a = agent.current()
          return (
            getFirstValidModel(
-@@ -244,8 +275,41 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -244,8 +275,55 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
          )
        })
  
@@ -1316,13 +1340,27 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..f2d00d464b01b128a09ec6e32a3aeaf8
 +
        return {
          current: currentModel,
++        fallback: fallbackModel,
++        async refreshSession() {
++          if (route.data.type !== "session") return currentModel()
++          const sessionID = route.data.sessionID
++          const result = await sdk.client.v2.session.get({ sessionID }, { throwOnError: true })
++          const selected = result.data.data.model
++          if (!selected) return currentModel()
++          if (route.data.type === "session" && route.data.sessionID === sessionID) {
++            data.session.setModel(sessionID, selected)
++            const currentAgent = agent.current()
++            if (currentAgent) setModelStore("model", currentAgent.name, { providerID: selected.providerID, modelID: selected.id })
++          }
++          return { providerID: selected.providerID, modelID: selected.id }
++        },
 +        list: models,
 +        isValid: isModelValid,
 +        location,
          get ready() {
            return modelStore.ready
          },
-@@ -264,18 +328,18 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -264,18 +342,18 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
                reasoning: false,
              }
            }
@@ -1346,7 +1384,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..f2d00d464b01b128a09ec6e32a3aeaf8
            const index = recent.findIndex((x) => x.providerID === current.providerID && x.modelID === current.modelID)
            if (index === -1) return
            let next = index + direction
-@@ -283,11 +347,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -283,11 +361,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
            if (next >= recent.length) next = 0
            const val = recent[next]
            if (!val) return
@@ -1360,7 +1398,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..f2d00d464b01b128a09ec6e32a3aeaf8
            const favorites = modelStore.favorite.filter((item) => isModelValid(item))
            if (!favorites.length) {
              toast.show({
-@@ -311,11 +373,28 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -311,11 +387,28 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
            }
            const next = favorites[index]
            if (!next) return
@@ -1394,7 +1432,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..f2d00d464b01b128a09ec6e32a3aeaf8
          },
          set(model: { providerID: string; modelID: string }, options?: { recent?: boolean }) {
            batch(() => {
-@@ -361,6 +440,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -361,6 +454,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
          },
          variant: {
            selected() {
@@ -1405,7 +1443,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..f2d00d464b01b128a09ec6e32a3aeaf8
              const m = currentModel()
              if (!m) return undefined
              const key = `${m.providerID}/${m.modelID}`
-@@ -375,10 +458,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -375,10 +472,8 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
            list() {
              const m = currentModel()
              if (!m) return []
@@ -1418,7 +1456,7 @@ index a05d315166ed0ae40927ab3b5b0a9ba075e0425f..f2d00d464b01b128a09ec6e32a3aeaf8
            },
            set(value: string | undefined) {
              const m = currentModel()
-@@ -387,20 +468,20 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
+@@ -387,20 +482,20 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
              setModelStore("variant", key, value ?? "default")
              save()
            },
@@ -1515,10 +1553,26 @@ index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3
        event: emitter,
        fetch: props.fetch ?? fetch,
 diff --git c/packages/tui/src/context/sync.tsx i/packages/tui/src/context/sync.tsx
-index 71e050d11e68cc87df3dda585a2f0503ef02b189..03ca90281857d55248faa940dbe6c76716d5d16f 100644
+index 71e050d11e68cc87df3dda585a2f0503ef02b189..aea040ef7ce4d9adbab5dedadb2184570b707dcd 100644
 --- c/packages/tui/src/context/sync.tsx
 +++ i/packages/tui/src/context/sync.tsx
-@@ -55,6 +55,53 @@ function compareMessage(a: Message, b: Message) {
+@@ -4,6 +4,7 @@ import type {
+   Provider,
+   Session,
+   Part,
++  AssistantMessage,
+   Config,
+   Todo,
+   Command,
+@@ -19,6 +20,7 @@ import type {
+   VcsInfo,
+   SnapshotFileDiff,
+   ConsoleState,
++  SessionFailure,
+ } from "@opencode-ai/sdk/v2"
+ import { createStore, produce, reconcile } from "solid-js/store"
+ import { useProject } from "./project"
+@@ -55,8 +57,75 @@ function compareMessage(a: Message, b: Message) {
    return a.time.created - b.time.created || a.id.localeCompare(b.id)
  }
  
@@ -1528,6 +1582,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..03ca90281857d55248faa940dbe6c767
 +  if (value.type !== "user" && value.type !== "assistant") return undefined
 +  const time = value.time
 +  if (!time || typeof time !== "object") return undefined
++  const failure = value.error ? toLegacyError(value.error as SessionFailure) : undefined
 +  const info = value.type === "user"
 +    ? {
 +        id: value.id,
@@ -1551,6 +1606,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..03ca90281857d55248faa940dbe6c767
 +        path: { cwd: "", root: "" },
 +        cost: value.cost ?? 0,
 +        tokens: value.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
++        ...(failure ? { error: failure } : {}),
 +      }
 +  const parts: Part[] = []
 +  if (typeof value.id !== "string") return undefined
@@ -1571,8 +1627,28 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..03ca90281857d55248faa940dbe6c767
 +
  const messageKey = (message: Message) => message.time.created + message.id
  
++const emptyTokens = () => ({ input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } })
++
++// The default renderer understands the legacy assistant error union. Map the
++// sanitized V2 failure onto it so classified provider errors stay visible.
++function toLegacyError(error: SessionFailure): AssistantMessage["error"] {
++  if (error.type === "unknown") return { name: "UnknownError", data: { message: error.message } }
++  const status = "status" in error ? error.status : undefined
++  const statusCode = typeof status === "number" ? status : undefined
++  return {
++    name: "APIError",
++    data: {
++      message: error.message,
++      ...(statusCode === undefined ? {} : { statusCode }),
++      isRetryable: false,
++    },
++  }
++}
++
  export const {
-@@ -149,6 +196,7 @@ export const {
+   context: SyncContext,
+   use: useSync,
+@@ -149,6 +218,7 @@ export const {
  
      const fullSyncedSessions = new Set<string>()
      const syncingSessions = new Map<string, Promise<void>>()
@@ -1580,7 +1656,79 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..03ca90281857d55248faa940dbe6c767
      const hydratingSessions = new Map<string, { messages: Set<string>; parts: Set<string> }>()
      const touchMessage = (sessionID: string, messageID: string) => {
        hydratingSessions.get(sessionID)?.messages.add(messageID)
-@@ -313,6 +361,19 @@ export const {
+@@ -157,6 +227,71 @@ export const {
+       hydratingSessions.get(sessionID)?.parts.add(partID)
+     }
+ 
++    // The default session renderer consumes the legacy-shaped message/part
++    // stores below. V2 sessions never emit the legacy `message.*` events, so
++    // the `session.next.*` cases further down upsert the same shapes live,
++    // mirroring what `adaptV2Message` produces during hydration.
++    const upsertMessage = (info: Message) => {
++      touchMessage(info.sessionID, info.id)
++      const messages = store.message[info.sessionID]
++      if (!messages) {
++        setStore("message", info.sessionID, [info])
++        return
++      }
++      const result = search(messages, messageKey(info), messageKey)
++      if (result.found) {
++        setStore("message", info.sessionID, result.index, reconcile(info))
++        return
++      }
++      setStore(
++        "message",
++        info.sessionID,
++        produce((draft) => {
++          draft.splice(result.index, 0, info)
++        }),
++      )
++      const updated = store.message[info.sessionID]
++      if (updated.length > 100) {
++        const oldest = updated[0]
++        batch(() => {
++          setStore(
++            "message",
++            info.sessionID,
++            produce((draft) => {
++              draft.shift()
++            }),
++          )
++          setStore(
++            "part",
++            produce((draft) => {
++              delete draft[oldest.id]
++            }),
++          )
++        })
++      }
++    }
++
++    const upsertPart = (part: Part) => {
++      touchPart(part.sessionID, part.id)
++      const parts = store.part[part.messageID]
++      if (!parts) {
++        setStore("part", part.messageID, [part])
++        return
++      }
++      const result = search(parts, part.id, (item) => item.id)
++      if (result.found) {
++        setStore("part", part.messageID, result.index, reconcile(part))
++        return
++      }
++      setStore(
++        "part",
++        part.messageID,
++        produce((draft) => {
++          draft.splice(result.index, 0, part)
++        }),
++      )
++    }
++
+     function sessionListQuery(): { scope?: "project"; path?: string } {
+       if (!kv.get("session_directory_filter_enabled", true)) return { scope: "project" }
+       if (!project.data.instance.path.worktree || !project.data.instance.path.directory) return { scope: "project" }
+@@ -313,49 +448,231 @@ export const {
            break
          }
  
@@ -1597,10 +1745,285 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..03ca90281857d55248faa940dbe6c767
 +          break
 +        }
 +
++        case "session.next.prompted": {
++          const props = event.properties
++          upsertMessage({
++            id: props.messageID,
++            sessionID: props.sessionID,
++            role: "user",
++            time: { created: props.timestamp },
++            agent: "",
++            model: { providerID: "", modelID: "" },
++            tools: {},
++          })
++          if (props.prompt.text) {
++            upsertPart({
++              id: `prt_v2_${props.messageID}`,
++              sessionID: props.sessionID,
++              messageID: props.messageID,
++              type: "text",
++              text: props.prompt.text,
++            })
++          }
++          break
++        }
++
++        case "session.next.preparation.failed": {
++          const props = event.properties
++          const lastUser = (store.message[props.sessionID] ?? []).findLast((message) => message.role === "user")
++          upsertMessage({
++            id: props.messageID,
++            sessionID: props.sessionID,
++            role: "assistant",
++            time: { created: props.timestamp, completed: props.timestamp },
++            error: { name: "UnknownError", data: { message: props.message } },
++            parentID: lastUser?.id ?? "",
++            modelID: lastUser?.model?.modelID ?? "",
++            providerID: lastUser?.model?.providerID ?? "",
++            mode: "",
++            agent: lastUser?.agent ?? "",
++            path: { cwd: "", root: "" },
++            cost: 0,
++            tokens: emptyTokens(),
++          })
++          break
++        }
++
++        case "session.next.step.started": {
++          const props = event.properties
++          upsertMessage({
++            id: props.assistantMessageID,
++            sessionID: props.sessionID,
++            role: "assistant",
++            time: { created: props.timestamp },
++            parentID: "",
++            modelID: props.model.id,
++            providerID: props.model.providerID,
++            mode: "",
++            agent: props.agent,
++            path: { cwd: "", root: "" },
++            cost: 0,
++            tokens: emptyTokens(),
++          })
++          break
++        }
++
++        case "session.next.step.ended": {
++          const props = event.properties
++          touchMessage(props.sessionID, props.assistantMessageID)
++          const messages = store.message[props.sessionID]
++          const index = messages?.findIndex((item) => item.id === props.assistantMessageID) ?? -1
++          if (index === -1) break
++          setStore(
++            "message",
++            props.sessionID,
++            index,
++            produce((draft: Message) => {
++              if (draft.role !== "assistant") return
++              draft.time.completed = props.timestamp
++              draft.finish = props.finish
++              draft.cost = props.cost
++              draft.tokens = { ...props.tokens }
++            }),
++          )
++          break
++        }
++
++        case "session.next.step.failed": {
++          const props = event.properties
++          touchMessage(props.sessionID, props.assistantMessageID)
++          const messages = store.message[props.sessionID]
++          const index = messages?.findIndex((item) => item.id === props.assistantMessageID) ?? -1
++          if (index === -1) break
++          setStore(
++            "message",
++            props.sessionID,
++            index,
++            produce((draft: Message) => {
++              if (draft.role !== "assistant") return
++              draft.time.completed = props.timestamp
++              draft.error = toLegacyError(props.error)
++            }),
++          )
++          break
++        }
++
++        case "session.next.text.started": {
++          const props = event.properties
++          if (store.part[props.assistantMessageID]?.some((part) => part.id === props.textID)) break
++          upsertPart({
++            id: props.textID,
++            sessionID: props.sessionID,
++            messageID: props.assistantMessageID,
++            type: "text",
++            text: "",
++          })
++          break
++        }
++
++        case "session.next.text.delta": {
++          const props = event.properties
++          const parts = store.part[props.assistantMessageID]
++          const index = parts?.findIndex((part) => part.id === props.textID) ?? -1
++          if (index === -1) break
++          touchPart(props.sessionID, props.textID)
++          setStore(
++            "part",
++            props.assistantMessageID,
++            index,
++            produce((draft: Part) => {
++              if (draft.type === "text") draft.text += props.delta
++            }),
++          )
++          break
++        }
++
++        case "session.next.text.ended": {
++          const props = event.properties
++          upsertPart({
++            id: props.textID,
++            sessionID: props.sessionID,
++            messageID: props.assistantMessageID,
++            type: "text",
++            text: props.text,
++          })
++          break
++        }
++
++        case "session.next.reasoning.started": {
++          const props = event.properties
++          if (store.part[props.assistantMessageID]?.some((part) => part.id === props.reasoningID)) break
++          upsertPart({
++            id: props.reasoningID,
++            sessionID: props.sessionID,
++            messageID: props.assistantMessageID,
++            type: "reasoning",
++            text: "",
++            time: { start: props.timestamp },
++          })
++          break
++        }
++
++        case "session.next.reasoning.delta": {
++          const props = event.properties
++          const parts = store.part[props.assistantMessageID]
++          const index = parts?.findIndex((part) => part.id === props.reasoningID) ?? -1
++          if (index === -1) break
++          touchPart(props.sessionID, props.reasoningID)
++          setStore(
++            "part",
++            props.assistantMessageID,
++            index,
++            produce((draft: Part) => {
++              if (draft.type === "reasoning") draft.text += props.delta
++            }),
++          )
++          break
++        }
++
++        case "session.next.reasoning.ended": {
++          const props = event.properties
++          const parts = store.part[props.assistantMessageID]
++          const index = parts?.findIndex((part) => part.id === props.reasoningID) ?? -1
++          if (index === -1) {
++            upsertPart({
++              id: props.reasoningID,
++              sessionID: props.sessionID,
++              messageID: props.assistantMessageID,
++              type: "reasoning",
++              text: props.text,
++              time: { start: props.timestamp, end: props.timestamp },
++            })
++            break
++          }
++          touchPart(props.sessionID, props.reasoningID)
++          setStore(
++            "part",
++            props.assistantMessageID,
++            index,
++            produce((draft: Part) => {
++              if (draft.type !== "reasoning") return
++              draft.text = props.text
++              draft.time = { start: draft.time?.start ?? props.timestamp, end: props.timestamp }
++            }),
++          )
++          break
++        }
++
          case "session.status": {
            setStore("session_status", event.properties.sessionID, event.properties.status)
            break
-@@ -598,20 +659,38 @@ export const {
+         }
+ 
+         case "message.updated": {
+-          touchMessage(event.properties.info.sessionID, event.properties.info.id)
+-          const messages = store.message[event.properties.info.sessionID]
+-          if (!messages) {
+-            setStore("message", event.properties.info.sessionID, [event.properties.info])
+-            break
+-          }
+-          const result = search(messages, messageKey(event.properties.info), messageKey)
+-          if (result.found) {
+-            setStore("message", event.properties.info.sessionID, result.index, reconcile(event.properties.info))
+-            break
+-          }
+-          setStore(
+-            "message",
+-            event.properties.info.sessionID,
+-            produce((draft) => {
+-              draft.splice(result.index, 0, event.properties.info)
+-            }),
+-          )
+-          const updated = store.message[event.properties.info.sessionID]
+-          if (updated.length > 100) {
+-            const oldest = updated[0]
+-            batch(() => {
+-              setStore(
+-                "message",
+-                event.properties.info.sessionID,
+-                produce((draft) => {
+-                  draft.shift()
+-                }),
+-              )
+-              setStore(
+-                "part",
+-                produce((draft) => {
+-                  delete draft[oldest.id]
+-                }),
+-              )
+-            })
+-          }
++          upsertMessage(event.properties.info)
+           break
+         }
+         case "message.removed": {
+@@ -374,24 +691,7 @@ export const {
+           break
+         }
+         case "message.part.updated": {
+-          touchPart(event.properties.part.sessionID, event.properties.part.id)
+-          const parts = store.part[event.properties.part.messageID]
+-          if (!parts) {
+-            setStore("part", event.properties.part.messageID, [event.properties.part])
+-            break
+-          }
+-          const result = search(parts, event.properties.part.id, (part) => part.id)
+-          if (result.found) {
+-            setStore("part", event.properties.part.messageID, result.index, reconcile(event.properties.part))
+-            break
+-          }
+-          setStore(
+-            "part",
+-            event.properties.part.messageID,
+-            produce((draft) => {
+-              draft.splice(result.index, 0, event.properties.part)
+-            }),
+-          )
++          upsertPart(event.properties.part)
+           break
+         }
+ 
+@@ -598,20 +898,38 @@ export const {
            const tracker = { messages: new Set<string>(), parts: new Set<string>() }
            hydratingSessions.set(sessionID, tracker)
            const task = (async () => {
@@ -1643,7 +2066,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..03ca90281857d55248faa940dbe6c767
                    if (!tracker.messages.has(message.info.id)) return [message.info]
                    const current = currentMessages.find((item) => item.id === message.info.id)
                    return current ? [current] : []
-@@ -625,7 +704,7 @@ export const {
+@@ -625,7 +943,7 @@ export const {
                  const removed = infos.slice(0, -100)
                  const visible = infos.slice(-100)
                  const visibleIDs = new Set(visible.map((message) => message.id))
@@ -1652,7 +2075,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..03ca90281857d55248faa940dbe6c767
                    if (!visibleIDs.has(message.info.id)) {
                      delete draft.part[message.info.id]
                      continue
-@@ -654,7 +733,7 @@ export const {
+@@ -654,7 +972,7 @@ export const {
                  }
                  for (const message of removed) delete draft.part[message.id]
                  draft.message[sessionID] = visible
@@ -1661,7 +2084,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..03ca90281857d55248faa940dbe6c767
                }),
              )
              fullSyncedSessions.add(sessionID)
-@@ -665,6 +744,28 @@ export const {
+@@ -665,6 +983,28 @@ export const {
            syncingSessions.set(sessionID, task)
            return task
          },
@@ -2525,10 +2948,109 @@ index 6aea128692614d6c352983e6af78d22787be4890..cbc7833a2775332e9a5b745fa3c80792
        app.renderer.destroy()
      }
 diff --git c/packages/tui/test/cli/tui/data.test.tsx i/packages/tui/test/cli/tui/data.test.tsx
-index 279ba4d065c48c63451abbc3aeda99166f9ec795..b787123b4a93df0455e4109550d0a7b17c302a26 100644
+index 279ba4d065c48c63451abbc3aeda99166f9ec795..d8f3cb4f953fb7b30ece9d476726cd6b43dffdeb 100644
 --- c/packages/tui/test/cli/tui/data.test.tsx
 +++ i/packages/tui/test/cli/tui/data.test.tsx
-@@ -159,6 +159,44 @@ test("refreshes integrations after integration updates", async () => {
+@@ -92,6 +92,98 @@ test("refreshes resources into reactive getters", async () => {
+   }
+ })
+ 
++test("keeps a live session model switch when session hydration finishes later", async () => {
++  const events = createEventSource()
++  let resolveSession!: (response: Response) => void
++  const calls = createFetch((url) => {
++    if (url.pathname !== "/api/session/ses_test") return
++    return new Promise<Response>((resolve) => {
++      resolveSession = resolve
++    })
++  }, events)
++  let data!: ReturnType<typeof useData>
++  let ready!: () => void
++  const mounted = new Promise<void>((resolve) => {
++    ready = resolve
++  })
++
++  function Probe() {
++    data = useData()
++    onMount(ready)
++    return <box />
++  }
++
++  const app = await testRender(() => (
++    <TestTuiContexts>
++      <SDKProvider url="http://test" directory={directory} events={events.source} fetch={calls.fetch}>
++        <ProjectProvider><DataProvider><Probe /></DataProvider></ProjectProvider>
++      </SDKProvider>
++    </TestTuiContexts>
++  ))
++
++  try {
++    await mounted
++    const refresh = data.session.refresh("ses_test")
++    await wait(() => resolveSession !== undefined)
++    data.session.setModel("ses_test", { providerID: "beta", id: "beta-model", variant: "default" })
++    expect(data.session.get("ses_test")).toBeUndefined()
++    resolveSession(json({
++      data: {
++        id: "ses_test",
++        projectID: "proj_test",
++        cost: 0,
++        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
++        time: { created: 0, updated: 0 },
++        title: "Test session",
++        location: { directory },
++        model: { providerID: "alpha", id: "alpha-model", variant: "default" },
++      },
++    }))
++    await refresh
++    expect(data.session.get("ses_test")?.model).toEqual({ providerID: "beta", id: "beta-model", variant: "default" })
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("hydrates a durable session model switch when the session projection is stale", async () => {
++  const events = createEventSource()
++  const calls = createFetch((url) => {
++    if (url.pathname === "/api/session/ses_test")
++      return json({ data: { id: "ses_test", model: { providerID: "alpha", id: "alpha-model" } } })
++    if (url.pathname === "/api/session/ses_test/history")
++      return json({
++        data: [{
++          type: "session.next.model.switched",
++          data: { sessionID: "ses_test", messageID: "msg_switch", timestamp: 1, model: { providerID: "beta", id: "beta-model" } },
++        }],
++        hasMore: false,
++      })
++    return undefined
++  }, events)
++  let data!: ReturnType<typeof useData>
++
++  function Probe() {
++    data = useData()
++    return <box />
++  }
++
++  const app = await testRender(() => (
++    <TestTuiContexts>
++      <SDKProvider url="http://test" directory={directory} events={events.source} fetch={calls.fetch}>
++        <ProjectProvider><DataProvider><Probe /></DataProvider></ProjectProvider>
++      </SDKProvider>
++    </TestTuiContexts>
++  ))
++
++  try {
++    await data.session.refresh("ses_test")
++    expect(data.session.get("ses_test")?.model).toEqual({ providerID: "beta", id: "beta-model" })
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
+ test("refreshes integrations after integration updates", async () => {
+   const events = createEventSource()
+   const requests = { integration: 0, model: 0, provider: 0 }
+@@ -159,6 +251,44 @@ test("refreshes integrations after integration updates", async () => {
    }
  })
  
@@ -2573,7 +3095,7 @@ index 279ba4d065c48c63451abbc3aeda99166f9ec795..b787123b4a93df0455e4109550d0a7b1
  test("refreshes effective catalog data after catalog updates", async () => {
    const events = createEventSource()
    const requests = { model: 0, provider: 0 }
-@@ -480,6 +518,19 @@ test("projects live context updates with their message ID", async () => {
+@@ -480,6 +610,19 @@ test("projects live context updates with their message ID", async () => {
        type: "system",
        text: "Updated context",
      })

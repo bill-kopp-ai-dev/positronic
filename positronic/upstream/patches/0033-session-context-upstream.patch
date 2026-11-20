@@ -564,7 +564,7 @@ index 634075dd91b2d6d49ff947413cb9d6286abfc25f..21ee81d934b092a0c15cc4b586028895
    | SessionRunnerModel.Error
    | MessageDecodeError
 diff --git c/packages/core/src/session/runner/llm.ts i/packages/core/src/session/runner/llm.ts
-index 874086a06bdb2587db6e0754ab73522d6595e59e..4faf9fedc07f31ab5252020eb0557de637b84e9d 100644
+index 874086a06bdb2587db6e0754ab73522d6595e59e..010d76be604520f27eb156601ed952abc2eb01d5 100644
 --- c/packages/core/src/session/runner/llm.ts
 +++ i/packages/core/src/session/runner/llm.ts
 @@ -1,3 +1,5 @@
@@ -573,7 +573,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..4faf9fedc07f31ab5252020eb0557de6
  import {
    LLM,
    LLMClient,
-@@ -29,8 +31,10 @@ import { SessionCompaction } from "../compaction"
+@@ -29,11 +31,13 @@ import { SessionCompaction } from "../compaction"
  import { SessionEvent } from "../event"
  import { SessionHistory } from "../history"
  import { SessionInput } from "../input"
@@ -583,7 +583,11 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..4faf9fedc07f31ab5252020eb0557de6
 +import { SessionTitle } from "../title"
  import { type RunError, Service } from "./index"
  import { SessionRunnerModel } from "./model"
- import { createLLMEventPublisher } from "./publish-llm-event"
+-import { createLLMEventPublisher } from "./publish-llm-event"
++import { createLLMEventPublisher, toFailure } from "./publish-llm-event"
+ import { toLLMMessages } from "./to-llm-message"
+ import { MAX_STEPS_PROMPT } from "./max-steps"
+ import { Snapshot } from "../../snapshot"
 @@ -80,7 +84,8 @@ import { llmClient } from "../../effect/app-node-platform"
   * - Post-run maintenance
   *   - [ ] Settle final status and expose durable output events to replayable consumers.
@@ -696,6 +700,24 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..4faf9fedc07f31ab5252020eb0557de6
        let overflowFailure: ProviderErrorEvent | undefined
        const providerStream = llm.stream(request).pipe(
          Stream.runForEach((event) =>
+@@ -297,7 +347,7 @@ const layer = Layer.effect(
+           const llmFailure = failure instanceof LLMError ? failure : undefined
+           if (llmFailure && !publisher.hasProviderError()) {
+             yield* withPublication(publisher.failUnsettledTools("Provider did not return a tool result", true))
+-            yield* withPublication(publisher.failAssistant(llmFailure.reason.message))
++            yield* withPublication(publisher.failAssistant(toFailure(llmFailure)))
+           }
+           if (stream._tag === "Failure" && Cause.hasInterrupts(stream.cause)) yield* FiberSet.clear(toolFibers)
+           const settled = yield* restore(awaitToolFibers(toolFibers)).pipe(Effect.exit)
+@@ -313,7 +363,7 @@ const layer = Layer.effect(
+             yield* FiberSet.clear(toolFibers)
+             yield* withPublication(publisher.failUnsettledTools("Tool execution interrupted"))
+             if (publisher.hasActiveAssistant())
+-              yield* withPublication(publisher.failAssistant("Provider turn interrupted"))
++              yield* withPublication(publisher.failAssistant({ type: "unknown", message: "Provider turn interrupted" }))
+           }
+           if (settled._tag === "Failure" && !Cause.hasInterrupts(settled.cause)) {
+             const failure = Cause.squash(settled.cause)
 @@ -353,6 +403,36 @@ const layer = Layer.effect(
          }),
        )
@@ -748,10 +770,44 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..4faf9fedc07f31ab5252020eb0557de6
    }),
  )
 diff --git c/packages/core/src/session/runner/model.ts i/packages/core/src/session/runner/model.ts
-index 74e78120c20e41716b72e2d09f9f71033119fa1e..48c7840fcaafda24b41b0478efe2e9400230b13b 100644
+index 74e78120c20e41716b72e2d09f9f71033119fa1e..2da88c6a223b4694dea403488071144da2de932a 100644
 --- c/packages/core/src/session/runner/model.ts
 +++ i/packages/core/src/session/runner/model.ts
-@@ -172,11 +172,7 @@ export const fromCatalogModel = (
+@@ -14,6 +14,7 @@ import { Integration } from "../../integration"
+ import { ModelV2 } from "../../model"
+ import { ProviderV2 } from "../../provider"
+ import { SessionSchema } from "../schema"
++import { route as chatgptRoute } from "./openai-chatgpt"
+ 
+ export class ModelNotSelectedError extends Schema.TaggedErrorClass<ModelNotSelectedError>()(
+   "SessionRunnerModel.ModelNotSelectedError",
+@@ -140,6 +141,25 @@ export const fromCatalogModel = (
+         })
+   const key = apiKey(resolved, credential)
+   if (resolved.api.type === "aisdk" && resolved.api.package === "@ai-sdk/openai") {
++    if (
++      resolved.providerID === ProviderV2.ID.openai &&
++      credential?.type === "oauth" &&
++      (credential.methodID === "chatgpt-browser" || credential.methodID === "chatgpt-headless")
++    ) {
++      return Effect.succeed(
++        chatgptRoute(credential)
++          .with({
++            headers: resolved.request.headers,
++            http: {
++              body: Object.fromEntries(
++                Object.entries(resolved.request.body).filter(([key]) => key !== "apiKey" && key !== "store"),
++              ),
++            },
++            limits: { context: resolved.limit.context, output: resolved.limit.output },
++          })
++          .model({ id: resolved.api.id }),
++      )
++    }
+     return Effect.succeed(
+       withDefaults(resolved, OpenAIResponses.route)
+         .with({ auth: key === undefined ? Auth.none : Auth.bearer(key) })
+@@ -172,11 +192,7 @@ export const fromCatalogModel = (
  export const resolve = (session: SessionSchema.Info, model: ModelV2.Info, credential?: Credential.Value) =>
    withVariant(model, session.model?.variant).pipe(Effect.flatMap((model) => fromCatalogModel(model, credential)))
  
@@ -765,11 +821,101 @@ index 74e78120c20e41716b72e2d09f9f71033119fa1e..48c7840fcaafda24b41b0478efe2e940
  /** Resolves models from the catalog belonging to the current Location runtime. */
  export const locationLayer = Layer.effect(
 diff --git c/packages/core/src/session/runner/publish-llm-event.ts i/packages/core/src/session/runner/publish-llm-event.ts
-index 33652a618c93ebc6edd1a54410983d361e8f5e48..71234fb4e6cd4c7ba672e6251a242763226b1245 100644
+index 33652a618c93ebc6edd1a54410983d361e8f5e48..6fc3d185bd02cf5b0fc61fc4fc05eb91def230af 100644
 --- c/packages/core/src/session/runner/publish-llm-event.ts
 +++ i/packages/core/src/session/runner/publish-llm-event.ts
-@@ -41,10 +41,18 @@ const message = (value: unknown) => {
+@@ -1,4 +1,11 @@
+-import { ToolOutput, type LLMEvent, type ProviderMetadata, type ToolResultValue, type Usage } from "@opencode-ai/llm"
++import {
++  ToolOutput,
++  type LLMError,
++  type LLMEvent,
++  type ProviderMetadata,
++  type ToolResultValue,
++  type Usage,
++} from "@opencode-ai/llm"
+ import { DateTime, Effect } from "effect"
+ import { EventV2 } from "../../event"
+ import { ModelV2 } from "../../model"
+@@ -39,12 +46,95 @@ const message = (value: unknown) => {
+   }
+ }
  
++// Map a typed LLM failure to the durable session failure. Only sanitized
++// fields cross this boundary: category, message, safe subtype, HTTP status,
++// retry delay, and the correlation id the provider answered with. The
++// executor already redacts credentials, headers, query strings, and bodies;
++// those never reach the durable event or the TUI.
++export const toFailure = (error: LLMError): SessionMessage.Failure => {
++  const reason = error.reason
++  const http = "http" in reason ? reason.http : undefined
++  const status = http?.response?.status
++  const requestId = http?.requestId
++  switch (reason._tag) {
++    case "Transport":
++      return {
++        type: "transport",
++        message: reason.message,
++        ...(reason.kind === undefined ? {} : { kind: reason.kind }),
++      }
++    case "Authentication":
++      return {
++        type: "authentication",
++        message: reason.message,
++        ...(reason.kind === undefined ? {} : { kind: reason.kind }),
++        ...(status === undefined ? {} : { status }),
++        ...(requestId === undefined ? {} : { requestId }),
++      }
++    case "RateLimit":
++      return {
++        type: "rate-limit",
++        message: reason.message,
++        ...(reason.retryAfterMs === undefined ? {} : { retryAfterMs: reason.retryAfterMs }),
++        ...(status === undefined ? {} : { status }),
++        ...(requestId === undefined ? {} : { requestId }),
++      }
++    case "QuotaExceeded":
++      return {
++        type: "quota-exceeded",
++        message: reason.message,
++        ...(status === undefined ? {} : { status }),
++        ...(requestId === undefined ? {} : { requestId }),
++      }
++    case "ContentPolicy":
++      return {
++        type: "content-policy",
++        message: reason.message,
++        ...(status === undefined ? {} : { status }),
++        ...(requestId === undefined ? {} : { requestId }),
++      }
++    case "ProviderInternal":
++      return {
++        type: "provider-internal",
++        message: reason.message,
++        ...(reason.retryAfterMs === undefined ? {} : { retryAfterMs: reason.retryAfterMs }),
++        ...(status === undefined ? {} : { status }),
++        ...(requestId === undefined ? {} : { requestId }),
++      }
++    case "InvalidRequest":
++      return {
++        type: "invalid-request",
++        message: reason.message,
++        ...(reason.classification === undefined ? {} : { classification: reason.classification }),
++        ...(status === undefined ? {} : { status }),
++        ...(requestId === undefined ? {} : { requestId }),
++      }
++    case "UnknownProvider":
++      return {
++        type: "unknown-provider",
++        message: reason.message,
++        ...(status === undefined ? {} : { status }),
++        ...(requestId === undefined ? {} : { requestId }),
++      }
++    default:
++      return { type: "unknown", message: reason.message }
++  }
++}
++
  type SettledOutput =
    | { readonly structured: Record<string, unknown>; readonly content: ToolOutput["content"] }
 -  | { readonly error: { readonly type: "unknown"; readonly message: string } }
@@ -789,7 +935,25 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..71234fb4e6cd4c7ba672e6251a242763
    const settled = value ?? ToolOutput.fromResultValue(result)
    if (!settled) throw new Error(`Unsupported tool result: ${message(result)}`)
    return { structured: record(settled.structured), content: settled.content }
-@@ -355,7 +363,8 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+@@ -196,7 +286,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+     yield* flushFragments()
+   })
+ 
+-  const failAssistant = Effect.fnUntraced(function* (message: string) {
++  const failAssistant = Effect.fnUntraced(function* (failure: SessionMessage.Failure) {
+     if (assistantFailed) return
+     yield* flush()
+     const assistantMessageID = yield* startAssistant()
+@@ -206,7 +296,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+       sessionID: input.sessionID,
+       timestamp: yield* timestamp,
+       assistantMessageID,
+-      error: { type: "unknown", message },
++      error: failure,
+     })
+   })
+ 
+@@ -355,7 +445,8 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
              timestamp: yield* timestamp,
              assistantMessageID: tool.assistantMessageID,
              callID: event.id,
@@ -799,6 +963,15 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..71234fb4e6cd4c7ba672e6251a242763
              result: event.result,
              provider,
            })
+@@ -403,7 +494,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+         return
+       case "provider-error":
+         providerFailed = true
+-        yield* failAssistant(event.message)
++        yield* failAssistant({ type: "unknown", message: event.message })
+         return
+     }
+   })
 diff --git c/packages/core/src/session/runner/to-llm-message.ts i/packages/core/src/session/runner/to-llm-message.ts
 index b2b1af5d30f111f236359d82dc34a09ced3a48a4..7f2c8c7e0f1e2ffd912ff62a5d84a6d4d7b2e481 100644
 --- c/packages/core/src/session/runner/to-llm-message.ts
@@ -1097,8 +1270,137 @@ index c6bc9430b3ac0467db3e00d437d2b321ad963e47..9105c0150c87d519fbef4a35743e7c04
    it.effect("exposes the execution registry", () =>
      Effect.gen(function* () {
        activeSessions.add(sessionID)
+diff --git c/packages/core/test/session-runner-model.test.ts i/packages/core/test/session-runner-model.test.ts
+index 49bbce95a3816f0fff5ae896f51c6b781a604d94..b8a7e312623095d5f822e9b4b47a72686e7ec335 100644
+--- c/packages/core/test/session-runner-model.test.ts
++++ i/packages/core/test/session-runner-model.test.ts
+@@ -1,8 +1,8 @@
+ import { describe, expect } from "bun:test"
+ import { LLM } from "@opencode-ai/llm"
+-import { LLMClient } from "@opencode-ai/llm/route"
+-import { DateTime, Effect } from "effect"
+-import { Headers } from "effect/unstable/http"
++import { LLMClient, RequestExecutor } from "@opencode-ai/llm/route"
++import { DateTime, Effect, Layer, Stream } from "effect"
++import { Headers, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/unstable/http"
+ import { Credential } from "@opencode-ai/core/credential"
+ import { Integration } from "@opencode-ai/core/integration"
+ import { ModelV2 } from "@opencode-ai/core/model"
+@@ -42,6 +42,112 @@ const model = (api: Api, variants: ModelV2.Info["variants"] = []) =>
+   })
+ 
+ describe("SessionRunnerModel", () => {
++  it.effect("routes ChatGPT OAuth to the Codex Responses endpoint with the selected model", () =>
++    Effect.gen(function* () {
++      const resolved = yield* SessionRunnerModel.fromCatalogModel(
++        ModelV2.Info.make({
++          ...model({ type: "aisdk", package: "@ai-sdk/openai", url: "https://ignored.example/v1" }),
++          providerID: ProviderV2.ID.openai,
++          request: { headers: {}, body: {} },
++        }),
++        Credential.OAuth.make({
++          type: "oauth",
++          methodID: Integration.MethodID.make("chatgpt-browser"),
++          access: "fixture-access-secret",
++          refresh: "fixture-refresh-secret",
++          expires: Date.now() + 60_000,
++          metadata: { accountID: "fixture-account" },
++        }),
++      )
++      const request = LLM.request({ model: resolved, prompt: "Hello" })
++      const body = yield* resolved.route.body.from(request)
++      const prepared = yield* resolved.route.prepareTransport(body, request)
++
++      expect(prepared.request.url).toBe("https://chatgpt.com/backend-api/codex/responses")
++      expect(prepared.request.headers.authorization).toBe("Bearer fixture-access-secret")
++      expect(prepared.request.headers["chatgpt-account-id"]).toBe("fixture-account")
++      expect(body).toMatchObject({ model: "api-test-model", store: false, instructions: "" })
++      expect(JSON.stringify(body)).not.toContain("fixture-access-secret")
++      expect(JSON.stringify(body)).not.toContain("fixture-refresh-secret")
++    }),
++  )
++
++  it.effect("streams a ChatGPT OAuth turn through the native HTTP executor", () =>
++    Effect.gen(function* () {
++      const resolved = yield* SessionRunnerModel.fromCatalogModel(
++        ModelV2.Info.make({
++          ...model({ type: "aisdk", package: "@ai-sdk/openai" }),
++          providerID: ProviderV2.ID.openai,
++          request: { headers: {}, body: {} },
++        }),
++        Credential.OAuth.make({
++          type: "oauth",
++          methodID: Integration.MethodID.make("chatgpt-headless"),
++          access: "fixture-access-secret",
++          refresh: "fixture-refresh-secret",
++          expires: Date.now() + 60_000,
++          metadata: { accountID: "fixture-account" },
++        }),
++      )
++      let calls = 0
++      const http = Layer.succeed(
++        HttpClient.HttpClient,
++        HttpClient.make((request) =>
++          Effect.gen(function* () {
++            expect(request.url).toBe("https://chatgpt.com/backend-api/codex/responses")
++            expect(request.headers.authorization).toBe("Bearer fixture-access-secret")
++            const web = yield* HttpClientRequest.toWeb(request).pipe(Effect.orDie)
++            const body = JSON.parse(yield* Effect.promise(() => web.text()))
++            expect(body.model).toBe("api-test-model")
++            expect(body.store).toBe(false)
++            expect(body.instructions).toBe("Fixture instructions")
++            expect(body.input.every((item: { role?: string }) => item.role !== "system")).toBe(true)
++            expect(JSON.stringify(body)).not.toContain("fixture-access-secret")
++            calls++
++            if (calls === 2)
++              return HttpClientResponse.fromWeb(
++                request,
++                new Response("rejected fixture-access-secret fixture-account", { status: 401 }),
++              )
++            if (calls === 3)
++              return HttpClientResponse.fromWeb(
++                request,
++                new Response(
++                  'data: {"type":"error","message":"fixture-access-secret fixture-account"}\n\n',
++                  { headers: { "content-type": "text/event-stream" } },
++                ),
++              )
++            return HttpClientResponse.fromWeb(
++              request,
++              new Response(
++                'data: {"type":"response.output_text.delta","item_id":"msg_fixture","delta":"Hello"}\n\ndata: {"type":"response.completed","response":{"id":"resp_fixture"}}\n\n',
++                { headers: { "content-type": "text/event-stream" } },
++              ),
++            )
++          }),
++        ),
++      )
++      const executor = RequestExecutor.layer.pipe(Layer.provide(http))
++      const client = LLMClient.layer.pipe(Layer.provide(executor))
++      const response = yield* LLMClient.generate(LLM.request({ model: resolved, system: "Fixture instructions", prompt: "Hello" })).pipe(
++        Effect.provide(client),
++      )
++      expect(JSON.stringify(response)).toContain("Hello")
++      const failure = yield* LLMClient.generate(
++        LLM.request({ model: resolved, system: "Fixture instructions", prompt: "Hello" }),
++      ).pipe(Effect.provide(client), Effect.flip)
++      expect(JSON.stringify(failure)).not.toContain("fixture-access-secret")
++      expect(JSON.stringify(failure)).not.toContain("fixture-account")
++      expect(JSON.stringify(failure)).toContain("401")
++      const events = yield* LLMClient.stream(
++        LLM.request({ model: resolved, system: "Fixture instructions", prompt: "Hello" }),
++      ).pipe(Stream.runCollect, Effect.provide(client))
++      expect(JSON.stringify(events)).not.toContain("fixture-access-secret")
++      expect(JSON.stringify(events)).not.toContain("fixture-account")
++      expect(JSON.stringify(events)).toContain("<redacted>")
++    }),
++  )
++
+   it.effect("maps catalog OpenAI AI SDK models into native Responses routes", () =>
+     Effect.gen(function* () {
+       const resolved = yield* SessionRunnerModel.fromCatalogModel(
 diff --git c/packages/core/test/session-runner.test.ts i/packages/core/test/session-runner.test.ts
-index cc58b43b2957f11b3bbddc949a514756b4506b82..0016e6148af921ab6e6a7c46c67cb85434dd3cf9 100644
+index cc58b43b2957f11b3bbddc949a514756b4506b82..4405e4ae453d224a18294fb3d6e44ad8d9dbad50 100644
 --- c/packages/core/test/session-runner.test.ts
 +++ i/packages/core/test/session-runner.test.ts
 @@ -152,7 +152,7 @@ const echo = Layer.effectDiscard(
@@ -1129,6 +1431,15 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..0016e6148af921ab6e6a7c46c67cb854
  
  const replaySessionProjection = (id: SessionV2.ID) =>
    Effect.gen(function* () {
+@@ -516,7 +528,7 @@ const verifyPartialFlushOnFailure = (kind: FragmentKind) =>
+       {
+         type: "assistant",
+         finish: "error",
+-        error: { type: "unknown", message: "Provider unavailable" },
++        error: { type: "transport", message: "Provider unavailable" },
+         content: [fixture.expectedContent],
+       },
+     ])
 @@ -555,6 +567,62 @@ const verifyPartialFlushOnInterruption = (kind: FragmentKind) =>
    })
  
@@ -1202,6 +1513,24 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..0016e6148af921ab6e6a7c46c67cb854
        expect(
          yield* db
            .select()
+@@ -3234,7 +3305,7 @@ describe("SessionRunnerLLM", () => {
+       yield* replaySessionProjection(sessionID)
+       expect(yield* session.context(sessionID)).toMatchObject([
+         { type: "user", text: "Fail raw stream durably" },
+-        { type: "assistant", finish: "error", error: { type: "unknown", message: "Provider unavailable" } },
++        { type: "assistant", finish: "error", error: { type: "transport", message: "Provider unavailable" } },
+       ])
+     }),
+   )
+@@ -3350,7 +3421,7 @@ describe("SessionRunnerLLM", () => {
+         {
+           type: "assistant",
+           finish: "error",
+-          error: { type: "unknown", message: "Provider unavailable" },
++          error: { type: "transport", message: "Provider unavailable" },
+           content: [{ type: "tool", id: "call-hosted-raw-failure", state: { status: "error" } }],
+         },
+       ])
 @@ -3463,4 +3534,149 @@ describe("SessionRunnerLLM", () => {
        )
      }),

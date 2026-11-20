@@ -137,6 +137,14 @@ regenerar `positronic/upstream/patches.json` e patches com
 `python3 positronic/scripts/positronic-fork.py catalog`, e verificar com o
 mesmo script; este adendo, por ser somente decisão, não altera o catálogo.
 
+## Adendo — OAuth ChatGPT no runner V2
+
+As conexões OpenAI criadas pelos métodos OAuth ChatGPT usam a rota Responses
+do Codex, com o token e o identificador de conta no cabeçalho e sem aceitar
+um endpoint de catálogo alternativo. O corpo usa instruções separadas,
+`store: false` e o modelo selecionado. Chaves API e outros providers mantêm
+suas rotas existentes. O plano 7 registra a qualificação e seus limites.
+
 ## Adendo — falha de preparação do turno V2
 
 Antes de iniciar um step, a falha de preparação publica o evento durável
