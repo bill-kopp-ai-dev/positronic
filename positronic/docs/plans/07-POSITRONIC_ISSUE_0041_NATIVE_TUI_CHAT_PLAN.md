@@ -837,7 +837,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   causa observada ou o bloqueio concreto. A inspeção do host pode começar
   enquanto E7 estiver em andamento. Com a autoridade disponível, registrar
   a baseline autenticada de health, readiness MCP, memória, OOM e reinícios.
-- [ ] Na instalação autorizada, usar a release identificada e verificada
+- [x] Na instalação autorizada, usar a release identificada e verificada
   na fixture de E7. Se o artefato mudar, verificar a nova candidata na
   fixture antes de instalar. Reconciliar sessões, drenos V1 e V2, inputs
   pendentes, jobs e ownership do HOME antes da parada. Usar o instalador
@@ -936,3 +936,56 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   `0.1.0-native.52dfe95ad8bd.613d85d311b8` (fixture qualificada). Esta
   inspeção não instalou release nem alterou o runtime; a correlação com a
   candidata instalada pertence à próxima task de E8.
+
+### E8 — candidata E7 instalada e verificada após reboot — 2026-11-19
+
+- A candidata E7 original e sua fixture em `/tmp` não sobreviveram ao reboot.
+  Recriei uma candidata limpa do HEAD commitado `542e2caba153a69ef61a74a0f6e70f974b6ae154`
+  com Bun 1.4.2 em
+  `/tmp/positronic-issue0041-e8-build-20261119T234500Z/release`. A versão é
+  `0.1.0-native.542e2caba153.9e88d87e6c5c`, `dirty: false`, source tree
+  `9e88d87e6c5c8a7b58eca15bfc595b02d38aecd5f8eb83fefb0e7fa14314cdd7` e
+  SHA-256 do binário `570282866d0e123f9a4cb3720915912ea6956409d32225a848d80ebc8f9ac8a5`.
+  A fixture completa passou como `qualified`, `failures: []`, em
+  `/tmp/positronic-native-tui-chat-7arenumn`; cobriu streaming Alpha e Beta,
+  troca persistente após reabertura, seleção inelegível sem chamada/fallback,
+  falha de transporte e HTTP 401 sem retry.
+- Antes da parada, o serviço antigo estava saudável, sem restart, na versão
+  `0.1.0-native.8c6b4c48731c.23aea5a73aca`; o Engine pinado respondeu pelo
+  ID esperado. `/api/session/active` e `/session/status` estavam vazios. A
+  leitura SQLite encontrou 160 sessões, 31 inputs e zero inputs sem
+  `promoted_seq`. O inventário persistido do executor tinha 48 jobs, todos
+  terminais (43 `succeeded`, 5 `failed`); o executor permaneceu ativo e seu
+  processo host-owned foi preservado. Os quatro containers MCP filhos foram
+  correlacionados ao mesmo owner/instance deste HOME e deixados para o ciclo
+  suportado de stop/reconcile.
+- A amostra imediatamente anterior à instalação foi `memory.current`
+  687.407.104 bytes e `memory.peak` 1.230.376.960; todos os contadores OOM
+  eram zero. Readiness estava `degraded`, com agentmail, deep-research,
+  weather e osm `ready`, e khan-calendar e notes `not-started`, igual à
+  baseline E8. A sessão anterior `ses_ea6b920d8ffevhkZXO1qigyp20` foi listada
+  pela API, seus metadados foram lidos e uma página de mensagem foi retornada
+  sem registrar conteúdo.
+- O instalador suportado publicou o pacote
+  `dc36de22cf3215bce5827e3cf40b6607c333126e0755e0193b11deef37463da3`, mantendo
+  HOME `/home/bill/.positronic`, projetos `/home/bill`, configuração
+  `positronic/opencode.example.jsonc`, banco
+  `runtime/data/opencode/opencode-positronic-oci.db`, perfil Docker, Engine
+  `3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, bridge/policy existentes e Journal
+  OKF habilitado. O backup consistente é
+  `/home/bill/.local/state/positronic/backups/native-6ajm5x82`; o banco do
+  backup passou `integrity_check` e o registro aponta para a release nativa
+  anterior preservada em
+  `/home/bill/.local/share/positronic/native/5cc05352dda88fb47f8cec7c97351a5392078aa02a2ab5eb3fb3c8ab26cefe5a`.
+- Após a ativação, a unit está `active`, PID 311738, `NRestarts=0`. Launcher,
+  health autenticado, configuração e `build.json` concordam na versão
+  `0.1.0-native.542e2caba153.9e88d87e6c5c`; hash configurado, registrado e
+  calculado do binário concordam. O banco mantém 160 sessões e 31 inputs,
+  zero pendentes, e `quick_check` retorna `ok`. A mesma sessão histórica e sua
+  página foram lidas pela API após o restart. Uma TUI nova via launcher padrão
+  exibiu o prompt de chat no PTY sem enviar mensagem.
+- Readiness MCP pós-instalação permanece igual à baseline (quatro `ready`, dois
+  `not-started`). Memória após a inicialização: `memory.current` 654.643.200,
+  `memory.peak` 1.168.101.376 bytes; `oom`, `oom_kill` e `oom_group_kill`
+  seguem zero. Health saudável. A task de instalação está concluída; as provas
+  com providers reais e os critérios restantes de E8 continuam pendentes.
