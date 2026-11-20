@@ -702,12 +702,12 @@ origem, com o perfil sem MCPs e com o banco representativo.
   Qualificar primeiro o método e sua sobrecarga em fixture; não adicionar
   captura ao caminho de produção. Se indisponível, registrar a limitação
   e complementar com mapas e medições por processo, sem inventar retentores.
-- [x] Identificar os maiores retentores por origem (histórico, partes,
+- [ ] Identificar os maiores retentores por origem (histórico, partes,
   projeções, grafo, saídas de ferramenta, filas de eventos) e classificá-los
   quando a instrumentação permitir. Relacionar medições de processo ao
   cgroup sem somar RSS como se fosse memória exclusiva; `file` e `kernel`
   não são retentores do heap JS. Registrar o que não for explicável.
-- [ ] Correlacionar com as fases já implementadas: indicar, para as fases 1,
+- [x] Correlacionar com as fases já implementadas: indicar, para as fases 1,
   2 e 3, se o mecanismo observado é compatível com os efeitos medidos;
   para as fases pendentes, atualizar hipóteses sem antecipar resultados.
   Onde a correlação não se sustentar, registrar a fase como neutra ou
@@ -951,11 +951,13 @@ segue `bin/f4-composition-report.py` e as parcelas vêm de `memory.stat` das
 mesmas amostras. Esta análise não estabelece a causa de OOM ou do consumo da
 instalação operacional.
 
-### Resultado — atribuição por origem disponível na fixture, 2026-11-20
+### Resultado parcial — atribuição por origem disponível na fixture, 2026-11-20
 
-O ensaio de escala do histórico foi repetido em cópias privadas do banco
-representativo, criadas antes da entrada em cada cgroup. Cada servidor rodou
-em scope dedicado de 2 GiB, sem swap e sem MCPs. Após readiness, uma sessão
+O ensaio exploratório usou uma execução curta e uma sequência de vinte
+turnos, em cópias privadas do banco representativo preparadas antes de entrar
+nos cgroups. Cada servidor rodou em scope dedicado de 2 GiB, sem swap e sem
+MCPs. O provider ficou dentro do scope e o ensaio não teve o isolamento de
+filesystem da referência. Após readiness, uma sessão
 V1 recebeu um turno por vez, foi aguardada até idle, teve o histórico lido
 pelo endpoint normal e repousou 2 s antes da coleta. A resposta do provider
 determinístico tinha tamanho pequeno e estável. O experimento de saída
@@ -972,12 +974,13 @@ utilizado limitou a resposta. Ele foi descartado para atribuição.
 | Quinze turnos | 30 | 583,6 MiB | 566,9 MiB | 670,3 MiB |
 | Vinte turnos | 40 | 591,6 MiB | 574,8 MiB | 678,4 MiB |
 
-O primeiro turno elevou a memória anônima em aproximadamente 297 MiB. Entre
-duas e quarenta mensagens, a sequência passou por queda compatível com coleta
-de lixo e terminou 19,8 MiB abaixo da primeira janela pós-turno. Histórico e
-partes curtos foram classificados como custo de materialização do turno,
-sem crescimento sustentado demonstrado e sem evidência de serem o maior
-retentor. O dado não se generaliza para históricos, partes ou saídas grandes.
+Na execução curta, a parcela anônima subiu cerca de 297 MiB entre o repouso
+inicial e a primeira amostra pós-turno. Na sequência longa, variou de forma
+não monotônica e terminou 19,3 MiB abaixo da primeira janela pós-turno.
+Isso não identifica coleta de lixo, bytes retidos por histórico ou a causa
+do aumento inicial. Sem repetição e com repouso de 2 s, a série não resolve
+a hipótese de crescimento sustentado nem representa históricos com partes
+grandes.
 
 As demais classificações disponíveis são limitadas pelo percurso e pela
 instrumentação:
@@ -1000,6 +1003,42 @@ tentativas anteriores em `positronic-f4-attribution/` e
 `positronic-f4-attribution-v2/` não são evidência válida: a primeira criou
 a cópia do banco dentro do cgroup e carregou seu cache de arquivo, e a
 segunda só verificou o percurso curto antes de a escala ser executada.
+
+### Resultado — correlação com as fases 1–3 e hipóteses para 5–14
+
+As amostras das fases 0 e 4 apontam para o primeiro turno e o attach como
+janelas de investigação. A parcela anônima domina nas duas referências,
+mas as janelas usam artefatos e estados iniciais diferentes. A composição
+orienta a escolha dos ensaios e não fornece um delta causal entre fases.
+Os resultados abaixo usam somente as comparações válidas de cada fase.
+
+| Fase | Compatibilidade entre mecanismo e efeito | Decisão para a meta |
+|---|---|---|
+| 1 — Poda | A exclusão antes da descida confirma menos trabalho de enumeração e evita o índice FFF no HOME. A amostra final de `file` e `kernel` é compatível com esse percurso podado, sem contrafactual equivalente para atribuir a diferença à poda. O predomínio de `anon` na Fase 4 mantém aberta a origem do pico. | Manter a proteção. Efeito de memória indeterminado, com contribuição zero no balanço até haver comparação válida. |
+| 2 — Aquisição sob demanda | O registro de 3 → 1 construções confirma a eliminação de trabalho antecipado. As diferenças de memória nas três rodadas por build ficaram na variabilidade do próprio ensaio. A Fase 4 não identifica o índice como origem do patamar, e a maior latência mediana da primeira busca é compatível com a aquisição transferida para essa requisição. | Manter. Neutra em memória no cenário medido. A Fase 13 ainda trata a vida útil após a aquisição. |
+| 3 — Listagem leve | Com payload sintético, a página caiu de 12.629.137 para 52.597 bytes e o pico mediano da listagem de 407,1 para 328,4 MiB. Reduzir leitura, decodificação e serialização é compatível com o ganho local. O attach da Fase 4 não abriu uma conversa e não comparou as variantes da listagem. | Manter. Ganho demonstrado na janela da listagem sob carga sintética. Efeito global indeterminado, sem crédito na meta integrada. |
+
+As hipóteses abaixo passam a orientar as verificações já previstas em cada
+fase. Cada comparação deve relacionar o volume de trabalho à janela em que
+ele ocorre e registrar efeito neutro quando o delta de memória ficar dentro
+da variação do ensaio.
+
+| Fase | Hipótese revisada e evidência para avaliá-la |
+|---|---|
+| 5 — TUI | O attach justifica investigar primeiro o bootstrap. Separar primeira tela de abertura de conversa mista e medir bytes por consulta, volume de mensagens e partes no store e tempo até uso. A queda após detach inclui mudanças no servidor e não isola uma projeção. |
+| 6 — Grafo | A hipótese fica restrita ao pico de recall opt-in com leitura integral repetida. Relacionar leituras e decodificação ao pico e ao repouso no backend medido. O grafo não foi exercitado de forma representativa na Fase 4. |
+| 7 — Replay durável | Lotes menores podem reduzir bytes simultâneos durante replay longo. Medir lote em trânsito, volume total lido e pico durante o replay. O volume persistido do log e a ocupação da fila ao vivo têm hipóteses próprias nas fases 14 e 12. |
+| 8 — Contexto V1 | A hipótese é reduzir hidratação temporária quando há compactação válida e histórico anterior à fronteira. Medir páginas e partes efetivamente evitadas e pico do turno. A série curta da Fase 4 não atribui o salto inicial ao histórico nem mede esse percurso. |
+| 9 — Contexto V2 | Testar a coexistência de linhas, mensagens decodificadas e request do provider em uma sessão longa com continuação. Medir bytes máximos em cada etapa e o pico. A série V1 não serve de contrafactual para V2. |
+| 10 — Diffs | Testar pico durante mudanças grandes e geração do patch, incluindo subprocessos Git no cgroup. A economia da Fase 3 veio da leitura da lista e não quantifica a geração de diffs. |
+| 11 — Saídas de tools | Medir saída real de ferramenta e confirmar os bytes produzidos antes de comparar o pico. Incluir dados estruturados e medir o que permanece na projeção e no prompt. A resposta sintética do provider não qualificou essa carga. |
+| 12 — Filas | Testar crescimento durante rajada com consumidor lento e liberação após desconexão. Medir ocupação em eventos e bytes, além do pico. O limite V2 de 256 eventos não mede ocupação nem caracteriza as demais filas. |
+| 13 — Locations | Testar patamar pós-repouso após churn de Locations que adquiriram recursos, registrando instâncias e finalizações. A neutralidade da aquisição sob demanda na Fase 2 não resolve a retenção depois do primeiro uso. |
+| 14 — Log persistido | Medir redução lógica e física do log e, em separado, o efeito residente em `file` com cache comparável. Na amostra de attach da Fase 4, `file` foi 24,7 MiB e `anon` 932,4 MiB. A prioridade continua abaixo das fases ligadas às janelas da fixture. A origem dos 3,2 GiB de `file` na instalação segue em aberto. |
+
+A correlação está concluída. A classificação dos maiores retentores e a
+verificação de estabilidade por origem continuam abertas. O saldo anônimo,
+o pico entre amostras e a causa do OOM instalado seguem sem atribuição.
 
 ## Fase 5 — Reduzir o bootstrap da TUI
 
