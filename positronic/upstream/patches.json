@@ -3823,6 +3823,7 @@
     "packages/positronic-memory-graphify/src/evidence.ts",
     "packages/positronic-memory-graphify/src/global-adapter.ts",
     "packages/positronic-memory-graphify/src/global-operations.ts",
+    "packages/positronic-memory-graphify/src/global-sqlite.ts",
     "packages/positronic-memory-graphify/src/graphify-adapter.ts",
     "packages/positronic-memory-graphify/src/index.ts",
     "packages/positronic-memory-graphify/src/lock.ts",
@@ -3833,6 +3834,7 @@
     "packages/positronic-memory-graphify/src/sqlite-adapter.ts",
     "packages/positronic-memory-graphify/test/durability.test.ts",
     "packages/positronic-memory-graphify/test/fixture/global-corpus.ts",
+    "packages/positronic-memory-graphify/test/global-match.test.ts",
     "packages/positronic-memory-graphify/test/global-memory.test.ts",
     "packages/positronic-memory-graphify/test/journal-origin.test.ts",
     "packages/positronic-memory-graphify/test/maintenance-connections.test.ts",
@@ -7986,7 +7988,7 @@
       "adr": "positronic/docs/decisions/0035-dream-memory.md",
       "kind": "owned",
       "path": "patches/0035-dream-memory-owned.patch",
-      "sha256": "1ab3efab9ccc7045fbd5bf483d571ec97830065146243841607410019b63a1a8",
+      "sha256": "30996ac4b305f1f2c47b2bb1a90d03785f7a716b8ad6e7ae98af3f3b7eadf0b8",
       "files": [
         {
           "path": "packages/opencode/src/command/template/positronic/journal-add.txt",
@@ -8069,7 +8071,7 @@
         {
           "path": "packages/opencode/src/positronic/memory/access.ts",
           "status": "A",
-          "sha256": "86036139e711d7aaa91fe0d6369c7076dce8dd782fab5d5a7d82f4d5b8bf5d77",
+          "sha256": "4a13d29e8521528b34ddc7ea3957217311cd2e21098e8ab0a62d29ff00cf9db1",
           "mode": "100644"
         },
         {
@@ -8123,7 +8125,7 @@
         {
           "path": "packages/opencode/src/positronic/memory/global-storage.ts",
           "status": "A",
-          "sha256": "3b4b9f43fe5e847b988e0a9f7252a81a6e64ec9f80e9797abdfcf6f11e4712dc",
+          "sha256": "3fa76e01a650ff96e64de16758c5c9a5fb780b6c952dcd3f0f93d6df2832d59a",
           "mode": "100644"
         },
         {
@@ -8147,13 +8149,13 @@
         {
           "path": "packages/opencode/src/positronic/memory/recall.ts",
           "status": "A",
-          "sha256": "a7afdc118a8dd7674a3b898e09cc0a64f8440fb74efa538fa03f892f096e212e",
+          "sha256": "7104312e4c688436e7d3693ee3fcc6aec47eb2437bbd561be5c7417ca3a789fd",
           "mode": "100644"
         },
         {
           "path": "packages/opencode/src/positronic/memory/runtime.ts",
           "status": "A",
-          "sha256": "a8383ea4f1a24d44f94eee12315438c702fbaa7daca1492d4a7ebdef091b32c8",
+          "sha256": "84752f05afb2f1e2c4c6a36a898e550bbb12f75fb9afe00061c5bdd9b016d26b",
           "mode": "100644"
         },
         {
@@ -8303,7 +8305,7 @@
         {
           "path": "packages/opencode/test/memory-recall.test.ts",
           "status": "A",
-          "sha256": "85b4df3747b1af050bdcb887fe2c5c05823a796d988a2c807023280a7a81fdb3",
+          "sha256": "c3ae198f6fc58dc6a3966d40db1e6b438922d939bebbdbdbe5d0b11997172ada",
           "mode": "100644"
         },
         {
@@ -8735,13 +8737,19 @@
         {
           "path": "packages/positronic-memory-graphify/src/global-adapter.ts",
           "status": "A",
-          "sha256": "4975e49a5e462b31dfa4bb98874895fa8bc3c5bf850f8fdaddadf5bdaa34bacc",
+          "sha256": "9aa1f242beb31b895879bd73fc5ed92decbded7276ce320c32c2453375eeb25b",
           "mode": "100644"
         },
         {
           "path": "packages/positronic-memory-graphify/src/global-operations.ts",
           "status": "A",
-          "sha256": "17a8c3f16a624cb7db7728a7aa278e0a82692c04593570ebcc3dd9696e4c92c3",
+          "sha256": "a783d0db99f8afc974cb71dae97826365df555cb879ff48481ff95a6d57237a7",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/positronic-memory-graphify/src/global-sqlite.ts",
+          "status": "A",
+          "sha256": "b93bb621f5703d613a0734b46c116f71c470ca6be30e6030f2436de97a04fcbb",
           "mode": "100644"
         },
         {
@@ -8802,6 +8810,12 @@
           "path": "packages/positronic-memory-graphify/test/fixture/global-corpus.ts",
           "status": "A",
           "sha256": "a6b7c695b8f2fd41ee4704db1f536700512ba3a2e953d1d04d95d0e266a81f57",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/positronic-memory-graphify/test/global-match.test.ts",
+          "status": "A",
+          "sha256": "ad0e699615676ac74056fe2408c09d81ac554f777a870ee8dcebe6261c355b46",
           "mode": "100644"
         },
         {
@@ -11151,7 +11165,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "upstream",
       "path": "patches/0040-tui-capabilities-upstream.patch",
-      "sha256": "de4f74a4578c35ca704c27f69d4e74d792b9908ac4238983ff2baccfe3e2e2be",
+      "sha256": "ff0bd1c1f86f3f9affa685121f0316e8d9b842720c1fd82fae483828125a21a3",
       "files": [
         {
           "path": "packages/plugin/src/tui.ts",
@@ -11276,7 +11290,7 @@
         {
           "path": "packages/tui/src/context/sync.tsx",
           "status": "M",
-          "sha256": "22d6c99e6fbd17df3faebbb72a99b9dd8f43c39610dc2edfc3f1607e1b02b1ed",
+          "sha256": "fb78d72894d5daacd42f5a77598895a062a5527a96823ddb5cc1240a42777038",
           "mode": "100644"
         },
         {
@@ -11396,13 +11410,13 @@
         {
           "path": "packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx",
           "status": "M",
-          "sha256": "ea305f8cfe9e5b573351fe7c2071d63e89718cd934cf1482d2f390d5e940fea6",
+          "sha256": "0392f314b84781cf455c8b69b8473cd0d97b57739b34cb259b541fed1a94c09e",
           "mode": "100644"
         },
         {
           "path": "packages/tui/test/cli/cmd/tui/sync.test.tsx",
           "status": "M",
-          "sha256": "ad96abcc8be63f0b3e4c6cf81b3de3d01595fb5a0d99b6ae202cfdff75172d64",
+          "sha256": "800de86fce5633ab14109b0b547a0350f4c6bc851a8fded6f13f44807d96f31f",
           "mode": "100644"
         },
         {

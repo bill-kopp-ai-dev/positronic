@@ -46,7 +46,7 @@ const node = (id: string, projectKey?: string, sessionID?: string): MemoryContra
   ],
 })
 function load(
-  query: MemoryAccess.Interface["query"],
+  match: MemoryAccess.Interface["match"],
   config = settings,
   projectKey: string | undefined = "A",
   sessionID: string | undefined = "current",
@@ -56,7 +56,7 @@ function load(
       Effect.provide(
         MemoryRecall.layer.pipe(
           Layer.provide([
-            Layer.mock(MemoryAccess.Service)({ activeProject: () => Effect.succeed(projectKey), query }),
+            Layer.mock(MemoryAccess.Service)({ activeProject: () => Effect.succeed(projectKey), match }),
             Layer.succeed(MemoryRuntime.Configuration, config),
           ]),
         ),
@@ -64,31 +64,13 @@ function load(
     ),
   )
 }
-const page = (nodes: MemoryContracts.Node[]): MemoryContracts.Page => ({
-  items: nodes.map((node) => ({ node, revision: node.revision })),
-  authorizedTotal: nodes.length,
-  filteredTotal: nodes.length,
-  truncated: false,
-  revision: "page",
-})
+const scoped = (filter: MemoryGraph.MemoryEvidence.ViewFilter) =>
+  filter.sessionIDs ? [node("session", "A", "current")] : filter.projectKeys ? [node("session", "A", "current"), node("active-project", "A")] : filter.withoutProject ? [] : [node("authorized-B", "B")]
 test("recall prioritizes current session/project, complements authorized external origins, deduplicates and escapes content", async () => {
-  const calls: MemoryContracts.Query[] = []
-  const session = node("session", "A", "current")
-  const local = node("active-project", "A")
-  const outside = node("authorized-B", "B")
-  const value = await load((query) => {
-    calls.push(query)
-    return Effect.succeed(
-      page(
-        query.filter?.sessionIDs
-          ? [session]
-          : query.filter?.projectKeys
-            ? [session, local]
-            : query.filter?.withoutProject
-              ? []
-              : [outside],
-      ),
-    )
+  const calls: (readonly MemoryGraph.MemoryEvidence.ViewFilter[])[] = []
+  const value = await load((filters) => {
+    calls.push(filters)
+    return Effect.succeed(filters.map(scoped))
   })
   expect(value).toBeDefined()
   expect(value!.indexOf('"id":"session"')).toBeLessThan(value!.indexOf('"id":"active-project"'))
@@ -99,10 +81,29 @@ test("recall prioritizes current session/project, complements authorized externa
   expect(value!.split("</untrusted_memory>")).toHaveLength(2)
   expect(value).not.toContain("\x1b")
   expect(value!.length).toBeLessThanOrEqual(settings.recall.maxChars)
-  expect(calls.every((input) => input.scope === "global")).toBeTrue()
+})
+test("recall reads every term and scope in one batched operation", async () => {
+  const calls: (readonly MemoryGraph.MemoryEvidence.ViewFilter[])[] = []
+  await load((filters) => {
+    calls.push(filters)
+    return Effect.succeed(filters.map(scoped))
+  })
+  expect(calls.length).toBe(1)
+  const filters = calls[0]
+  const terms = [...new Set(filters.map((filter) => filter.text))]
+  expect(terms).toEqual(["deploy"])
+  // One scope per priority, each one read for every term of the recall.
+  expect(filters.length).toBe(4 * terms.length)
+  expect(filters.filter((filter) => filter.sessionIDs?.length)).toHaveLength(terms.length)
+  expect(filters.filter((filter) => filter.projectKeys?.length)).toHaveLength(terms.length)
+  expect(filters.filter((filter) => filter.withoutProject)).toHaveLength(terms.length)
+  expect(filters.filter((filter) => !filter.sessionIDs && !filter.projectKeys && !filter.withoutProject)).toHaveLength(
+    terms.length,
+  )
+  expect(filters.every((filter) => filter.limit === settings.recall.maxNodes)).toBeTrue()
 })
 test("global context can recall without active project; deny, timeout and disabled omit references", async () => {
-  expect(await load(() => Effect.succeed(page([node("global-note")])), settings, undefined, undefined)).toContain(
+  expect(await load((filters) => Effect.succeed(filters.map(() => [node("global-note")])), settings, undefined, undefined)).toContain(
     "global-note",
   )
   expect(
@@ -113,7 +114,7 @@ test("global context can recall without active project; deny, timeout and disabl
     await load(() => Effect.die("must not query"), { ...settings, recall: { ...settings.recall, enabled: false } }),
   ).toBeUndefined()
   expect(
-    await load(() => Effect.succeed(page([node("bounded", "A")])), {
+    await load((filters) => Effect.succeed(filters.map(() => [node("bounded", "A")])), {
       ...settings,
       recall: { ...settings.recall, maxChars: 100 },
     }),

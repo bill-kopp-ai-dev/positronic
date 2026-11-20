@@ -74,8 +74,9 @@ export const layer = Layer.effectContext(
         : Effect.try({
             try: () => new GlobalStorage(globalPaths, input ?? {}),
             catch: () => error("io", "invalid server HOME configuration"),
-          }).pipe(Effect.flatMap((storage) => storage.read(() => Effect.succeed(storage))))
-    const startup = yield* validation.pipe(Effect.result)
+          })
+    const storage = yield* validation.pipe(Effect.catch(() => Effect.succeed(undefined)))
+    const startup = yield* (storage ? storage.validate() : validation).pipe(Effect.result)
     let storageDiagnostic = startup._tag === "Failure" ? startup.failure.message : undefined
     const settings: Settings = {
       backend: input?.backend ?? "graphify",
@@ -102,10 +103,10 @@ export const layer = Layer.effectContext(
     const global: Authority["global"] = () =>
       Effect.gen(function* () {
         // Revalida arquivos sem alterar a configuracao capturada na inicializacao.
-        const current = yield* validation.pipe(Effect.result)
+        const current = yield* (storage ? storage.assertReadable() : validation).pipe(Effect.result)
         storageDiagnostic = current._tag === "Failure" ? current.failure.message : undefined
         if (current._tag === "Failure") return yield* Effect.fail(current.failure)
-        return current.success
+        return storage!
       })
     // Legacy requests must not silently become global writes or open experimental local files.
     const retired = <A>(): Effect.Effect<A, MemoryGraph.MemoryGraphError> =>

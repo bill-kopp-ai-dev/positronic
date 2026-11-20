@@ -1,7 +1,7 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–5 encerradas; a fase 5 foi fechada como trabalho de
-implementação, com qualificação integrada inconclusiva; fases 6–14 pendentes.
+**Status:** fases 0–6 encerradas; a fase 5 foi fechada como trabalho de
+implementação, com qualificação integrada inconclusiva; fases 7–14 pendentes.
 A fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
 provou o comportamento sob demanda e **não** produziu ganho de memória
@@ -10,8 +10,11 @@ observável no seu perímetro; a fase 3 entregou a listagem leve de sessões
 407,1 → 328,4 MiB) e **não** move o pico global do agente. A fase 4 confirmou
 `anon` como origem dominante da composição e caracterizou a contribuição da
 TUI na fixture, mas não identificou objetos JS vivos; o pico do bloco de
-cargas variou entre execuções equivalentes. Atribuição por objeto e causa do
-OOM instalado seguem sem explicação.
+cargas variou entre execuções equivalentes. A fase 6 fechou o recall opt-in:
+a releitura repetida do grafo por consulta foi eliminada (192 → 1 leitura
+integral por operação no backend de documento; 192 → 0 no SQLite), com ganho de
+processo medido em fixture, sem tocar o consumo do agente instalado. Atribuição
+por objeto e causa do OOM instalado seguem sem explicação.
 
 Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
 
@@ -94,14 +97,14 @@ sem exigir sua reprodução para qualificar a refatoração nativa.
 
 ### Dependências e acompanhamento
 
-As fases 0–5 estão encerradas; a fase 5 foi fechada como trabalho de
+As fases 0–6 estão encerradas; a fase 5 foi fechada como trabalho de
 implementação, mas sem qualificação integrada. Ela consumiu a projeção da fase
 3 e atuou no attach à Home, onde ocorreu o maior total amostrado nos três
 percursos integrados da fase 4 (1.076–1.087 MiB). Priorizar em seguida a saída
 real do shell (fase 11), cujo aumento foi consistente no pico amostrado e após
-15 s. A fase 6 é
-uma otimização localizada do recall opt-in: a releitura foi observada,
-mas o ganho de memória ainda é hipótese. As demais fases tratam custos
+15 s. A fase 6 fechou o recall opt-in: o grafo passou a ser lido uma vez por
+operação de recall em vez de uma vez por consulta, com ganho medido no
+processo da leitura e sem crédito na meta global. As demais fases tratam custos
 de percursos específicos ou protegem contra cargas grandes, sem crédito
 antecipado na meta. A fase 14 separa volume persistido de memória residente.
 
@@ -1043,7 +1046,7 @@ da variação do ensaio.
 | Fase | Hipótese revisada e evidência para avaliá-la |
 |---|---|
 | 5 — TUI | O attach justifica investigar primeiro o bootstrap. Separar primeira tela de abertura de conversa mista e medir bytes por consulta, volume de mensagens e partes no store e tempo até uso. A queda após detach inclui mudanças no servidor e não isola uma projeção. |
-| 6 — Grafo | A hipótese fica restrita ao pico de recall opt-in com leitura integral repetida. Relacionar leituras e decodificação ao pico e ao repouso no backend medido. O grafo não foi exercitado de forma representativa na Fase 4. |
+| 6 — Grafo | A hipótese fica restrita ao pico de recall opt-in com leitura integral repetida. Relacionar leituras e decodificação ao pico e ao repouso no backend medido. O grafo não foi exercitado de forma representativa na Fase 4. **Avaliada na fase 6:** 192 → 1 leitura integral por recall (documento) e 192 → 0 (SQLite), com pico de processo −145,7 MiB no backend de documento; sem crédito na meta global. |
 | 7 — Replay durável | Lotes menores podem reduzir bytes simultâneos durante replay longo. Medir lote em trânsito, volume total lido e pico durante o replay. O volume persistido do log e a ocupação da fila ao vivo têm hipóteses próprias nas fases 14 e 12. |
 | 8 — Contexto V1 | A hipótese é reduzir hidratação temporária quando há compactação válida e histórico anterior à fronteira. Medir páginas e partes efetivamente evitadas e pico do turno. A série curta da Fase 4 não atribui o salto inicial ao histórico nem mede esse percurso. |
 | 9 — Contexto V2 | Testar a coexistência de linhas, mensagens decodificadas e request do provider em uma sessão longa com continuação. Medir bytes máximos em cada etapa e o pico. A série V1 não serve de contrafactual para V2. |
@@ -1404,27 +1407,165 @@ reusar uma leitura apenas durante a operação, sem cache global de visões
 autorizadas. Preservar grants, precedência, revisão e cursor; manter recall
 opt-in e medir esta fase com ele ligado.
 
-- [ ] Mapear `recall → MemoryAccess → query → read` e identificar quais
+- [x] Mapear `recall → MemoryAccess → query → read` e identificar quais
   filtros, ranking e autorização são aplicados hoje. Agrupar os termos e
   escopos por turno para reutilizar a leitura sob a mesma revisão do grafo,
   sem misturar permissões entre atores ou sessões.
-- [ ] No SQLite, separar seleção de candidatos e hidratação de conteúdo:
+- [x] No SQLite, separar seleção de candidatos e hidratação de conteúdo:
   usar projeção e índices para filtros aplicáveis, buscar as evidências e
   suportes necessários aos candidatos, e avançar até preencher a página
   **após autorização**. Manter ranking, desempate, cursor e visibilidade
   observável. Se um filtro não puder ser empurrado para o SQL com a mesma
   semântica, aplicá-lo no lote antes de emitir, sem retornar linhas ocultas.
-- [ ] No backend de documento, reutilizar um snapshot validado durante
+- [x] No backend de documento, reutilizar um snapshot validado durante
   a operação de recall e liberá-lo ao terminar. Não alterar o formato ou
   a revisão de armazenamento só para unificar backends; um eventual índice
   novo no SQLite não substitui os controles da ADR 0022.
-- [ ] **Verificação única:** executar recall opt-in com vários termos sobre
+- [x] **Verificação única:** executar recall opt-in com vários termos sobre
   um grafo grande que misture evidências visíveis e ocultas. Comparar
   conteúdo, ordem e ausência de informação não autorizada; medir leituras
   integrais, itens decodificados, pico do turno e patamar pós-repouso.
   Priorizar o backend de documento, onde a fase 4 observou seis aberturas
   em duas rodadas. Se o SQLite também mudar, conferir o mesmo contrato com
   teste existente ou caso focado; não extrapolar o ganho ao outro backend.
+
+### Mapeamento do caminho de leitura
+
+| Trecho | Antes | Depois |
+|---|---|---|
+| `recall.load` | até 8 termos × 4 escopos = 32 chamadas de `access.query` por turno | uma chamada de `access.match` com os 32 filtros |
+| `MemoryAccess` | um principal por consulta (autorização de política por projeto), uma leitura de storage por consulta | um principal e uma leitura de storage para o lote inteiro |
+| `GlobalStorage.read` | validava o grafo publicado com uma leitura integral e executava o trabalho sob uma segunda leitura | valida uma vez (documento materializado e validado; SQLite confere o esquema publicado) e mantém o snapshot validado da operação |
+| `GlobalAdapter.query` | materializava o grafo inteiro e projetava por consulta | `match` materializa uma vez no backend de documento e seleciona candidatos no SQLite |
+| `GlobalOperations.project` | para cada nó, varria o conjunto inteiro de suportes e recalculava os termos lexicais das contribuições | índice de suportes por nó, uma projeção por escopo e um índice lexical por suporte compartilhado entre os escopos |
+
+Os filtros (sessão, projeto, sem projeto, todos), o ranking (termos presentes
+no conteúdo, desempate por ID), o teto de nós e a precedência entre escopos
+permanecem os mesmos. A autorização continua sendo produzida pelo servidor:
+suportes negados são removidos antes de busca, contagem, página e cursor, e a
+revisão pública do nó deriva só da projeção autorizada e da geração.
+
+### Implementação — 2026-11-21
+
+- `packages/positronic-memory-graphify/src/global-operations.ts`: a projeção
+  autorizada foi separada do filtro lexical. O escopo (sessão, projeto, origem,
+  kind) decide a projeção; o texto decide apenas a seleção. A seleção de
+  candidatos por escopo é calculada uma vez e reutilizada por todos os termos
+  daquele escopo, e o índice lexical é calculado uma vez por suporte e
+  compartilhado entre os escopos, guardado como uma única string de tokens por
+  suporte.
+- `packages/positronic-memory-graphify/src/global-adapter.ts`: `match` responde
+  a várias consultas em uma operação. No backend de documento, o grafo é
+  materializado e validado uma vez e o snapshot validado serve a operação, sendo
+  liberado com a lease. No backend SQLite, a seleção de candidatos acontece no
+  banco (escopo e termo) e só os nós, suportes e evidências dos candidatos são
+  hidratados e decodificados. O adaptador passou a expor contadores de leituras
+  integrais e de itens decodificados para a verificação da fase.
+- `packages/positronic-memory-graphify/src/global-sqlite.ts` (novo): seleção de
+  candidatos e hidratação no SQLite. O estreitamento por termo é sempre um
+  superconjunto: o casamento lexical exato continua valendo sobre a projeção
+  hidratada, e nenhuma linha oculta retorna. Sem a função de dobra do SQLite, o
+  estreitamento por texto só é aplicado quando o grafo não contém caractere que
+  a dobra mudaria.
+- `packages/opencode/src/positronic/memory/access.ts`: nova capability
+  `experimental.positronic.memory.match`, um lote de `ViewFilter` lido sob um
+  principal e uma revisão do grafo.
+- `packages/opencode/src/positronic/memory/recall.ts`: os termos e os escopos de
+  um turno são agrupados em uma única leitura; a ordem, o ranking, o teto e o
+  opt-in permanecem.
+- `packages/opencode/src/positronic/memory/global-storage.ts` e `runtime.ts`: a
+  leitura que serve um acesso valida o grafo uma vez por operação. A
+  revalidação por acesso passou a conferir a existência do artefato e a versão
+  de esquema publicada sem materializar o grafo; a inicialização do runtime
+  continua validando o grafo publicado e bloqueando artefatos incompatíveis sem
+  reparo nem reset.
+
+### Verificação no checkout
+
+`bun typecheck` passou em `packages/positronic-memory-graphify` e em
+`packages/opencode`. Os testes do pacote de memória passaram (46 testes), e os
+testes focados de memória do agente passaram (79 testes em oito arquivos:
+operações do grafo, storage global, operações globais, tools V2, runtime,
+inicialização limpa, recall e o transporte HTTP da memória global). O novo
+[teste de lote global](../../../packages/positronic-memory-graphify/test/global-match.test.ts)
+compara, nos dois backends, a resposta em lote com a consulta individual para
+seis filtros (escopo de sessão, de projeto, sem projeto e geral, com termos
+simples e compostos, conteúdo acentuado), verificando os mesmos IDs, a mesma
+ordem, o mesmo conteúdo, a mesma revisão e as mesmas contribuições; confirma
+que a evidência de um projeto sem grant não aparece, que um nó mantém apenas as
+contribuições do escopo autorizado e que o ganho do lote não depende do
+estreitamento por SQL. O teste de recall confirma uma única operação por turno,
+com um filtro por par termo/escopo. O catálogo de patches foi regenerado e
+verificado, e a documentação de capabilities foi regenerada com a nova
+capability.
+
+**Suíte completa do agente (comparação com o mesmo estado).** A suíte completa de
+`packages/opencode` foi executada duas vezes na mesma árvore de trabalho: uma no
+commit anterior e uma com a fase aplicada. As duas execuções falharam em **105
+testes**, com **o mesmo conjunto de nomes de teste** — a comparação dos dois
+conjuntos não mostrou nenhuma falha exclusiva de um dos lados. A execução com a
+fase aplicada aprovou 3.901 testes contra 3.900 do controle (um teste a mais,
+o novo caso de recall em lote). As falhas são pré-existentes e dependentes de
+ordem: entre elas, `httpapi-positronic-memory.test.ts` recebe a configuração de
+recall já capturada pelo runtime do processo e retorna `undefined` no recall,
+e o snapshot de texto de ajuda do CLI diverge do comando `mcp policy` já
+existente no código. Nenhuma delas foi introduzida pela fase; nenhuma foi
+corrigida aqui por pertencer a outras frentes.
+
+### Medição (fixture privada, sem MCPs)
+
+Fixture em `~/.local/state/positronic-f6/`, fora do Git: grafo sintético de
+1.500 nós, 1.500 evidências e 1.500 suportes (12,7 MB em `graph.json` e
+14,7 MB em SQLite), com evidências de projeto visível, projeto oculto e global,
+conteúdo acentuado e oito termos de recall. O percurso é o recall opt-in real
+(4 escopos × 8 termos = 32 filtros), executado três vezes por processo, em
+processo novo por combinação, com o backend de antes (commit `a4e1d49b80`, a
+mesma carga e a mesma fixture) e o de depois. O corpus e a fixture são
+idênticos nos dois lados.
+
+| Medida | Documento (antes → depois) | SQLite (antes → depois) |
+|---|---:|---:|
+| leituras integrais do grafo | 192 → 1 | 192 → 0 |
+| documentos materializados | 192 → 1 | 192 → 0 |
+| itens decodificados | 288.000 → 4.500 | 288.000 → 20.250 |
+| latência de três recalls | 16.476 ms → 809 ms | 17.941 ms → 5.989 ms |
+| pico de RSS do processo | 395,3 MiB → 249,6 MiB | 503,7 MiB → 464,1 MiB |
+| patamar após repouso e GC | 70,1 MiB → 64,1 MiB | 73,8 MiB → 68,3 MiB |
+
+As três rodadas de cada combinação concordam; o pico do SQLite variou entre
+400,1 e 550,5 MiB, e a mediana é a registrada acima. Os dois lados retornam os
+mesmos nós nos mesmos filtros (112 nós por recall, com o mesmo conteúdo e a
+mesma ordem).
+
+**Leitura do resultado.** O backend de documento deixa de reabrir o arquivo do
+grafo por consulta: a releitura observada na fase 4 (seis aberturas em duas
+rodadas) torna-se uma leitura por operação de recall, e a validação do grafo
+passa a ser a mesma leitura que serve as consultas. O custo por consulta
+desaparece porque a projeção é calculada por escopo e o índice lexical por
+suporte, e não por par termo/escopo. O backend SQLite deixa de materializar o
+documento: o documento integral não é lido e só os candidatos são hidratados.
+
+**Limites.** A medição é do processo, em fixture, e não do cgroup do agente
+instalado: ela mede o trabalho e o consumo do processo durante o recall, não a
+memória do agente em um turno real, e não substitui a referência da fase 0 nem
+o fechamento do plano. O corpus é sintético e a seletividade por termo é
+uniforme; um grafo real tem termos mais seletivos, o que reduz o conjunto de
+candidatos do SQLite. O pico do SQLite variou mais que o do documento entre
+rodadas equivalentes. A mudança é do caminho de leitura da memória global: ela
+não toca o consumo do agente observado na instalação, e não deve ser contada
+como parcela da meta global.
+
+**Decisão: manter.** A fase remove o trabalho repetido do recall opt-in sem
+alterar o que o leitor vê: os mesmos nós, a mesma ordem, a mesma revisão e a
+mesma ausência de informação não autorizada. O ganho medido aqui é do processo
+da leitura (−145,7 MiB de pico e −6,0 MiB de patamar no backend de documento),
+não do agente instalado; as fases seguintes continuam sendo o caminho para o
+consumo observado.
+
+Evidência privada fora do Git:
+`~/.local/state/positronic-f6/` (`bin/`, `corpus/`, `records/`), com
+`graphify-{old,new}.jsonl` e `sqlite-{old,new}.jsonl`. Nenhuma mensagem, token
+ou conteúdo privado foi gravado nas evidências.
 
 ## Fase 7 — Paginar o fluxo durável de eventos
 

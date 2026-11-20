@@ -37,22 +37,21 @@ export const layer = Layer.effect(
           ].slice(-8)
           if (!terms.length) return undefined
           const projectKey = yield* access.activeProject(actor)
-          const filters: MemoryEvidence.ViewFilter[] = [
+          const scopes: MemoryEvidence.ViewFilter[] = [
             ...(actor.sessionID ? [{ sessionIDs: [actor.sessionID] }] : []),
             ...(projectKey ? [{ projectKeys: [projectKey] }] : []),
             { withoutProject: true },
             {},
           ]
+          // One read answers every term of every scope: the graph is materialized once.
+          const filters = scopes.flatMap((scope) =>
+            terms.map((term) => ({ ...scope, text: term, limit: settings.recall.maxNodes })),
+          )
+          const pages = yield* access.match(filters, actor)
           const selected = new Map<string, MemoryContracts.Node>()
-          for (const filter of filters) {
+          for (let scope = 0; scope < scopes.length; scope++) {
             const nodes: MemoryContracts.Node[] = []
-            for (const term of terms) {
-              const page = yield* access.query(
-                { scope: "global", filter: { ...filter, text: term, limit: settings.recall.maxNodes } },
-                actor,
-              )
-              nodes.push(...page.items.map((item) => item.node))
-            }
+            for (let term = 0; term < terms.length; term++) nodes.push(...pages[scope * terms.length + term])
             const unique = [...new Map(nodes.map((node) => [node.id, node])).values()]
             unique.sort(
               (a, b) =>

@@ -46,6 +46,19 @@ Returns a bounded global projection after server-owned grants filter each eviden
 yield* access.query({ scope: "global", filter: { text: "release", limit: 8 } }, actor)
 ```
 
+## `experimental.positronic.memory.match`
+
+Answers several authorized lexical queries from one read of the global graph. The whole batch shares one principal and one revision of the graph.
+
+- **Quem invoca:** `agent`, `operator`, `runtime`
+- **Schema de input:** `Global ViewFilters, Actor`
+- **Schema de output:** `One authorized node list per filter, in the requested order`
+- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
+
+```ts
+yield* access.match([{ text: "release", limit: 8 }], actor)
+```
+
 ## `experimental.positronic.memory.get`
 
 Reads an exact global node and evidence after revalidating current grants.

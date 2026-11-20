@@ -5,6 +5,7 @@ import { Effect, Schema } from "effect"
 import { MemoryDurability } from "./durability"
 import { MemoryEvidence } from "./evidence"
 import { GlobalOperations } from "./global-operations"
+import { GlobalSqlite } from "./global-sqlite"
 import { MemoryGraphError, validateTraversal, type TraversalOptions } from "./schema"
 import { withLock } from "./lock"
 
@@ -14,6 +15,13 @@ export interface Commit {
   readonly supports: readonly MemoryEvidence.Support[]
   readonly expectedRevision?: string
   readonly ifAbsent?: boolean
+}
+/** Storage work performed by one adapter: integral graph loads and decoded items. */
+export interface ReadStats {
+  /** Integral graph materializations. A batched read never repeats them. */
+  documents: number
+  /** Nodes, evidence and supports decoded from storage. */
+  decoded: number
 }
 const failure = (cause: unknown) =>
   cause instanceof MemoryGraphError
@@ -26,6 +34,10 @@ const invalid = (message: string) => new MemoryGraphError({ reason: "invalid-inp
 
 /** One global context. Evidence and support commit atomically with structural nodes in either backend. */
 export class GlobalAdapter {
+  /** Diagnostics for the lifetime of this adapter: storage work performed. */
+  readonly stats: ReadStats = { documents: 0, decoded: 0 }
+  /** Validated graph kept for the lifetime of one operation and released with it. */
+  private snapshot?: MemoryEvidence.GlobalDocument
   constructor(
     readonly root: string,
     readonly backend: "graphify" | "sqlite",
@@ -93,6 +105,32 @@ export class GlobalAdapter {
   }
   query(principal: MemoryEvidence.Principal, filter: MemoryEvidence.ViewFilter = {}) {
     return this.read((doc) => GlobalOperations.page(doc, principal, filter, this.generation, this.evidenceVisible))
+  }
+  /**
+   * Answers several authorized lexical queries from one read of the graph.
+   * The document backend materializes and validates the graph once for the whole
+   * operation; the SQLite backend selects candidates and hydrates only what it
+   * returns. Grants, precedence and revision stay bound to the same principal.
+   */
+  match(principal: MemoryEvidence.Principal, filters: readonly MemoryEvidence.ViewFilter[]) {
+    const self = this
+    return self.backend === "sqlite"
+      ? self.sqlite((db) =>
+          db
+            .transaction(() =>
+              GlobalSqlite.match(
+                db,
+                principal,
+                filters,
+                self.generation,
+                self.evidenceVisible,
+                GlobalSqlite.prepare(db),
+                self.stats,
+              ),
+            )
+            .deferred(),
+        )
+      : self.read((doc) => GlobalOperations.match(doc, principal, filters, self.generation, self.evidenceVisible))
   }
   get(id: string, principal: MemoryEvidence.Principal) {
     return this.read((doc) => {
@@ -369,19 +407,85 @@ export class GlobalAdapter {
     })
   }
   close() {
+    this.snapshot = undefined
     return Effect.void
   }
-  private read<A>(run: (doc: MemoryEvidence.GlobalDocument) => A): Effect.Effect<A, MemoryGraphError> {
-    return this.guard().pipe(
+  /**
+   * Validates the published graph for this backend and keeps the validated
+   * snapshot for the operation. The document backend validates the graph it
+   * will read; the SQLite backend checks the published schema.
+   */
+  validate() {
+    return this.backend === "sqlite" ? this.assertReadable() : this.read((doc) => doc)
+  }
+  /**
+   * Confirms the published artifact exists and carries the expected schema
+   * without materializing the graph. A read that follows still validates it.
+   */
+  assertReadable() {
+    const self = this
+    return self.guard().pipe(
       Effect.andThen(
-        this.backend === "sqlite"
-          ? this.sqlite((db) => db.transaction(() => run(load(db))).deferred())
+        self.backend === "sqlite"
+          ? self.sqlite(() => undefined, true)
           : Effect.tryPromise({
-              try: async () => run(MemoryEvidence.validateDocument(await Bun.file(this.artifact).json())),
+              try: async () => {
+                const file = await open(self.artifact, "r")
+                const buffer = new Uint8Array(64)
+                const { bytesRead } = await file.read(buffer, 0, 64, 0).finally(() => file.close())
+                const head = new TextDecoder().decode(buffer.subarray(0, bytesRead))
+                const version = head.match(/^\{"version":(\d+)/)
+                if (!version || Number(version[1]) !== MemoryEvidence.GLOBAL_MEMORY_SCHEMA_VERSION)
+                  throw new Error("incompatible global memory schema")
+              },
               catch: failure,
             }),
       ),
     )
+  }
+  private read<A>(run: (doc: MemoryEvidence.GlobalDocument) => A): Effect.Effect<A, MemoryGraphError> {
+    const self = this
+    return self.guard().pipe(
+      Effect.andThen(
+        self.backend === "sqlite"
+          ? self.sqlite((db) => db.transaction(() => run(self.load(db))).deferred())
+          : Effect.tryPromise({
+              try: async () => {
+                if (self.snapshot) return run(self.snapshot)
+                const snapshot = MemoryEvidence.validateDocument(await Bun.file(self.artifact).json())
+                self.stats.documents += 1
+                self.stats.decoded +=
+                  snapshot.nodes.length + snapshot.evidence.length + snapshot.supports.length
+                self.snapshot = snapshot
+                return run(snapshot)
+              },
+              catch: failure,
+            }),
+      ),
+    )
+  }
+  /** Reads the graph again, outside any snapshot, under the write lock. */
+  private readFresh<A>(run: (doc: MemoryEvidence.GlobalDocument) => A): Effect.Effect<A, MemoryGraphError> {
+    const self = this
+    self.snapshot = undefined
+    return self.backend === "sqlite"
+      ? self.sqlite((db) => db.transaction(() => run(self.load(db))).deferred())
+      : Effect.tryPromise({
+          try: async () => {
+            const snapshot = MemoryEvidence.validateDocument(await Bun.file(self.artifact).json())
+            self.stats.documents += 1
+            self.stats.decoded += snapshot.nodes.length + snapshot.evidence.length + snapshot.supports.length
+            return run(snapshot)
+          },
+          catch: failure,
+        })
+  }
+  /** Materializes the whole graph from SQLite; a batched read never calls it. */
+  private load(db: Database) {
+    this.stats.documents += 1
+    const doc = load(db)
+    this.stats.decoded += doc.nodes.length + doc.evidence.length + doc.supports.length
+    return doc
   }
   private change<A>(
     run: (doc: MemoryEvidence.GlobalDocument) => { doc: MemoryEvidence.GlobalDocument; result: A },
@@ -396,15 +500,16 @@ export class GlobalAdapter {
             ? self.sqlite((db) =>
                 db
                   .transaction(() => {
-                    const next = run(load(db))
+                    const next = run(self.load(db))
                     save(db, MemoryEvidence.validateDocument(next.doc))
                     return next.result
                   })
                   .immediate(),
               )
             : Effect.gen(function* () {
-                const next = yield* self.read(run)
+                const next = yield* self.readFresh(run)
                 yield* MemoryDurability.writeJSON(self.artifact, MemoryEvidence.validateDocument(next.doc))
+                self.snapshot = undefined
                 return next.result
               }),
         ),

@@ -3366,10 +3366,10 @@ index 0000000000000000000000000000000000000000..f16fc78db1439279f68a7f004558e703
 +export * as JournalToolsV2 from "./tools-v2"
 diff --git c/packages/opencode/src/positronic/memory/access.ts i/packages/opencode/src/positronic/memory/access.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..415ed4353bf786bd0d9183f2d1d832ffb29e5639
+index 0000000000000000000000000000000000000000..f36d50dfec79f9b9918a830521e45b6efc3fd816
 --- /dev/null
 +++ i/packages/opencode/src/positronic/memory/access.ts
-@@ -0,0 +1,914 @@
+@@ -0,0 +1,931 @@
 +import { withLock } from "@positronic/memory-graphify/lock"
 +import { GlobalGraphOperations } from "./global-graph-operations"
 +import { Context, Effect, Layer, Option, Schema } from "effect"
@@ -3462,6 +3462,20 @@ index 0000000000000000000000000000000000000000..415ed4353bf786bd0d9183f2d1d832ff
 +    query: MemoryContracts.Query,
 +    actor: Actor,
 +  ) => Effect.Effect<MemoryContracts.Page, MemoryGraph.MemoryGraphError>
++  /**
++   * Answers several authorized lexical queries from one read of the global graph.
++   * The whole batch shares one principal and one revision of the graph.
++   * @capability experimental.positronic.memory.match
++   * @invoker agent, operator, runtime
++   * @input Global ViewFilters, Actor
++   * @output One authorized node list per filter, in the requested order
++   * @example yield* access.match([{ text: "release", limit: 8 }], actor)
++   * @adr 0022
++   */
++  readonly match: (
++    filters: readonly MemoryEvidence.ViewFilter[],
++    actor: Actor,
++  ) => Effect.Effect<readonly MemoryContracts.Node[][], MemoryGraph.MemoryGraphError>
 +  /**
 +   * Reads an exact global node and evidence after revalidating current grants.
 +   * @capability experimental.positronic.memory.get
@@ -3902,6 +3916,8 @@ index 0000000000000000000000000000000000000000..415ed4353bf786bd0d9183f2d1d832ff
 +          ),
 +        ),
 +      )
++    const match: Interface["match"] = (filters, actor) =>
++      read(actor, (lease, grants) => lease.memory.match(grants, filters))
 +    const traverse: Interface["traverse"] = (ref, options, actor) =>
 +      requireGlobal(ref.context).pipe(
 +        Effect.andThen(read(actor, (lease, grants) => lease.memory.traverse(ref.id, grants, options))),
@@ -4021,6 +4037,7 @@ index 0000000000000000000000000000000000000000..415ed4353bf786bd0d9183f2d1d832ff
 +      journalConnections,
 +      authorize,
 +      query,
++      match,
 +      get,
 +      traverse,
 +      traverseWithNodes,
@@ -6570,10 +6587,10 @@ index 0000000000000000000000000000000000000000..8ecadff4e2d9d4e458c806c7522e7a5e
 +export * as MemoryGlobalGraphOperations from "./global-graph-operations"
 diff --git c/packages/opencode/src/positronic/memory/global-storage.ts i/packages/opencode/src/positronic/memory/global-storage.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ed74b4002f76d699ee7232372105ecd4abdeba0d
+index 0000000000000000000000000000000000000000..d3a2d43f479b6e7cfb24ec08f7764c215fc8af76
 --- /dev/null
 +++ i/packages/opencode/src/positronic/memory/global-storage.ts
-@@ -0,0 +1,517 @@
+@@ -0,0 +1,531 @@
 +import { appendFile, chmod, cp, lstat, mkdir, open, readdir, rm } from "node:fs/promises"
 +import { dirname, join } from "node:path"
 +import { hostname } from "node:os"
@@ -6893,10 +6910,24 @@ index 0000000000000000000000000000000000000000..ed74b4002f76d699ee7232372105ecd4
 +        manifest.generation
 +          ? this.generation(
 +              manifest.generation,
-+              (lease) => lease.memory.query(emptyPrincipal).pipe(Effect.andThen(work(lease))),
++              (lease) => lease.memory.validate().pipe(Effect.andThen(work(lease))),
 +              manifest,
 +            )
 +          : work(undefined),
++      ),
++    )
++  }
++  /** Full validation of the published graph; the document is read and validated. */
++  validate() {
++    return this.read((lease) => Effect.succeed(lease)).pipe(Effect.as(this))
++  }
++  /** Cheap revalidation of the published storage, without materializing the graph. */
++  assertReadable() {
++    return this.manifest().pipe(
++      Effect.flatMap((manifest) =>
++        manifest.generation
++          ? this.generation(manifest.generation, (lease) => lease.memory.assertReadable(), manifest)
++          : Effect.void,
 +      ),
 +    )
 +  }
@@ -8381,10 +8412,10 @@ index 0000000000000000000000000000000000000000..7a3e99fed8c778cdb084b10275c5cdc7
 +export * as MemoryProjectStorage from "./project-storage"
 diff --git c/packages/opencode/src/positronic/memory/recall.ts i/packages/opencode/src/positronic/memory/recall.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0a1e82337d1159d3829f2738b2010698900792ef
+index 0000000000000000000000000000000000000000..75f739be06ed3f8c1254b367aa9c09ee2cda5c63
 --- /dev/null
 +++ i/packages/opencode/src/positronic/memory/recall.ts
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,82 @@
 +import { Context, Effect, Layer } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { MemoryEvidence, MemoryGraph } from "@positronic/memory-graphify"
@@ -8424,22 +8455,21 @@ index 0000000000000000000000000000000000000000..0a1e82337d1159d3829f2738b2010698
 +          ].slice(-8)
 +          if (!terms.length) return undefined
 +          const projectKey = yield* access.activeProject(actor)
-+          const filters: MemoryEvidence.ViewFilter[] = [
++          const scopes: MemoryEvidence.ViewFilter[] = [
 +            ...(actor.sessionID ? [{ sessionIDs: [actor.sessionID] }] : []),
 +            ...(projectKey ? [{ projectKeys: [projectKey] }] : []),
 +            { withoutProject: true },
 +            {},
 +          ]
++          // One read answers every term of every scope: the graph is materialized once.
++          const filters = scopes.flatMap((scope) =>
++            terms.map((term) => ({ ...scope, text: term, limit: settings.recall.maxNodes })),
++          )
++          const pages = yield* access.match(filters, actor)
 +          const selected = new Map<string, MemoryContracts.Node>()
-+          for (const filter of filters) {
++          for (let scope = 0; scope < scopes.length; scope++) {
 +            const nodes: MemoryContracts.Node[] = []
-+            for (const term of terms) {
-+              const page = yield* access.query(
-+                { scope: "global", filter: { ...filter, text: term, limit: settings.recall.maxNodes } },
-+                actor,
-+              )
-+              nodes.push(...page.items.map((item) => item.node))
-+            }
++            for (let term = 0; term < terms.length; term++) nodes.push(...pages[scope * terms.length + term])
 +            const unique = [...new Map(nodes.map((node) => [node.id, node])).values()]
 +            unique.sort(
 +              (a, b) =>
@@ -8470,10 +8500,10 @@ index 0000000000000000000000000000000000000000..0a1e82337d1159d3829f2738b2010698
 +export * as MemoryRecall from "./recall"
 diff --git c/packages/opencode/src/positronic/memory/runtime.ts i/packages/opencode/src/positronic/memory/runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9a6e7ddcd5781ccf6d7714c494ffcebe687ea588
+index 0000000000000000000000000000000000000000..645ad03f8ca64fc43ba94d2a3e6ddc673947e78e
 --- /dev/null
 +++ i/packages/opencode/src/positronic/memory/runtime.ts
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,140 @@
 +import { Context, Effect, Layer } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { MemoryGraph } from "@positronic/memory-graphify"
@@ -8550,8 +8580,9 @@ index 0000000000000000000000000000000000000000..9a6e7ddcd5781ccf6d7714c494ffcebe
 +        : Effect.try({
 +            try: () => new GlobalStorage(globalPaths, input ?? {}),
 +            catch: () => error("io", "invalid server HOME configuration"),
-+          }).pipe(Effect.flatMap((storage) => storage.read(() => Effect.succeed(storage))))
-+    const startup = yield* validation.pipe(Effect.result)
++          })
++    const storage = yield* validation.pipe(Effect.catch(() => Effect.succeed(undefined)))
++    const startup = yield* (storage ? storage.validate() : validation).pipe(Effect.result)
 +    let storageDiagnostic = startup._tag === "Failure" ? startup.failure.message : undefined
 +    const settings: Settings = {
 +      backend: input?.backend ?? "graphify",
@@ -8578,10 +8609,10 @@ index 0000000000000000000000000000000000000000..9a6e7ddcd5781ccf6d7714c494ffcebe
 +    const global: Authority["global"] = () =>
 +      Effect.gen(function* () {
 +        // Revalida arquivos sem alterar a configuracao capturada na inicializacao.
-+        const current = yield* validation.pipe(Effect.result)
++        const current = yield* (storage ? storage.assertReadable() : validation).pipe(Effect.result)
 +        storageDiagnostic = current._tag === "Failure" ? current.failure.message : undefined
 +        if (current._tag === "Failure") return yield* Effect.fail(current.failure)
-+        return current.success
++        return storage!
 +      })
 +    // Legacy requests must not silently become global writes or open experimental local files.
 +    const retired = <A>(): Effect.Effect<A, MemoryGraph.MemoryGraphError> =>
@@ -13253,10 +13284,10 @@ index 0000000000000000000000000000000000000000..d640597e3af1dcee629e8b12b4403147
 +  })
 diff --git c/packages/opencode/test/memory-recall.test.ts i/packages/opencode/test/memory-recall.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..134ea9c7042fa8da83c6cfece547eda3b89f25e9
+index 0000000000000000000000000000000000000000..a584946b753df5f26f187413ba314a4e85dc89d6
 --- /dev/null
 +++ i/packages/opencode/test/memory-recall.test.ts
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,122 @@
 +import { expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
 +import { MemoryGraph } from "@positronic/memory-graphify"
@@ -13305,7 +13336,7 @@ index 0000000000000000000000000000000000000000..134ea9c7042fa8da83c6cfece547eda3
 +  ],
 +})
 +function load(
-+  query: MemoryAccess.Interface["query"],
++  match: MemoryAccess.Interface["match"],
 +  config = settings,
 +  projectKey: string | undefined = "A",
 +  sessionID: string | undefined = "current",
@@ -13315,7 +13346,7 @@ index 0000000000000000000000000000000000000000..134ea9c7042fa8da83c6cfece547eda3
 +      Effect.provide(
 +        MemoryRecall.layer.pipe(
 +          Layer.provide([
-+            Layer.mock(MemoryAccess.Service)({ activeProject: () => Effect.succeed(projectKey), query }),
++            Layer.mock(MemoryAccess.Service)({ activeProject: () => Effect.succeed(projectKey), match }),
 +            Layer.succeed(MemoryRuntime.Configuration, config),
 +          ]),
 +        ),
@@ -13323,31 +13354,13 @@ index 0000000000000000000000000000000000000000..134ea9c7042fa8da83c6cfece547eda3
 +    ),
 +  )
 +}
-+const page = (nodes: MemoryContracts.Node[]): MemoryContracts.Page => ({
-+  items: nodes.map((node) => ({ node, revision: node.revision })),
-+  authorizedTotal: nodes.length,
-+  filteredTotal: nodes.length,
-+  truncated: false,
-+  revision: "page",
-+})
++const scoped = (filter: MemoryGraph.MemoryEvidence.ViewFilter) =>
++  filter.sessionIDs ? [node("session", "A", "current")] : filter.projectKeys ? [node("session", "A", "current"), node("active-project", "A")] : filter.withoutProject ? [] : [node("authorized-B", "B")]
 +test("recall prioritizes current session/project, complements authorized external origins, deduplicates and escapes content", async () => {
-+  const calls: MemoryContracts.Query[] = []
-+  const session = node("session", "A", "current")
-+  const local = node("active-project", "A")
-+  const outside = node("authorized-B", "B")
-+  const value = await load((query) => {
-+    calls.push(query)
-+    return Effect.succeed(
-+      page(
-+        query.filter?.sessionIDs
-+          ? [session]
-+          : query.filter?.projectKeys
-+            ? [session, local]
-+            : query.filter?.withoutProject
-+              ? []
-+              : [outside],
-+      ),
-+    )
++  const calls: (readonly MemoryGraph.MemoryEvidence.ViewFilter[])[] = []
++  const value = await load((filters) => {
++    calls.push(filters)
++    return Effect.succeed(filters.map(scoped))
 +  })
 +  expect(value).toBeDefined()
 +  expect(value!.indexOf('"id":"session"')).toBeLessThan(value!.indexOf('"id":"active-project"'))
@@ -13358,10 +13371,29 @@ index 0000000000000000000000000000000000000000..134ea9c7042fa8da83c6cfece547eda3
 +  expect(value!.split("</untrusted_memory>")).toHaveLength(2)
 +  expect(value).not.toContain("\x1b")
 +  expect(value!.length).toBeLessThanOrEqual(settings.recall.maxChars)
-+  expect(calls.every((input) => input.scope === "global")).toBeTrue()
++})
++test("recall reads every term and scope in one batched operation", async () => {
++  const calls: (readonly MemoryGraph.MemoryEvidence.ViewFilter[])[] = []
++  await load((filters) => {
++    calls.push(filters)
++    return Effect.succeed(filters.map(scoped))
++  })
++  expect(calls.length).toBe(1)
++  const filters = calls[0]
++  const terms = [...new Set(filters.map((filter) => filter.text))]
++  expect(terms).toEqual(["deploy"])
++  // One scope per priority, each one read for every term of the recall.
++  expect(filters.length).toBe(4 * terms.length)
++  expect(filters.filter((filter) => filter.sessionIDs?.length)).toHaveLength(terms.length)
++  expect(filters.filter((filter) => filter.projectKeys?.length)).toHaveLength(terms.length)
++  expect(filters.filter((filter) => filter.withoutProject)).toHaveLength(terms.length)
++  expect(filters.filter((filter) => !filter.sessionIDs && !filter.projectKeys && !filter.withoutProject)).toHaveLength(
++    terms.length,
++  )
++  expect(filters.every((filter) => filter.limit === settings.recall.maxNodes)).toBeTrue()
 +})
 +test("global context can recall without active project; deny, timeout and disabled omit references", async () => {
-+  expect(await load(() => Effect.succeed(page([node("global-note")])), settings, undefined, undefined)).toContain(
++  expect(await load((filters) => Effect.succeed(filters.map(() => [node("global-note")])), settings, undefined, undefined)).toContain(
 +    "global-note",
 +  )
 +  expect(
@@ -13372,7 +13404,7 @@ index 0000000000000000000000000000000000000000..134ea9c7042fa8da83c6cfece547eda3
 +    await load(() => Effect.die("must not query"), { ...settings, recall: { ...settings.recall, enabled: false } }),
 +  ).toBeUndefined()
 +  expect(
-+    await load(() => Effect.succeed(page([node("bounded", "A")])), {
++    await load((filters) => Effect.succeed(filters.map(() => [node("bounded", "A")])), {
 +      ...settings,
 +      recall: { ...settings.recall, maxChars: 100 },
 +    }),
@@ -24503,10 +24535,10 @@ index 0000000000000000000000000000000000000000..41937f9bc58cf6769404d5e893a216c9
 +export * as MemoryEvidence from "./evidence"
 diff --git c/packages/positronic-memory-graphify/src/global-adapter.ts i/packages/positronic-memory-graphify/src/global-adapter.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..17d5c4390d750eea1a8d697056addd12511299c5
+index 0000000000000000000000000000000000000000..7eeeee79b6a2d71857e44eb719fae1af9d47be40
 --- /dev/null
 +++ i/packages/positronic-memory-graphify/src/global-adapter.ts
-@@ -0,0 +1,471 @@
+@@ -0,0 +1,576 @@
 +import { Database } from "bun:sqlite"
 +import { mkdir, open, lstat } from "node:fs/promises"
 +import { join } from "node:path"
@@ -24514,6 +24546,7 @@ index 0000000000000000000000000000000000000000..17d5c4390d750eea1a8d697056addd12
 +import { MemoryDurability } from "./durability"
 +import { MemoryEvidence } from "./evidence"
 +import { GlobalOperations } from "./global-operations"
++import { GlobalSqlite } from "./global-sqlite"
 +import { MemoryGraphError, validateTraversal, type TraversalOptions } from "./schema"
 +import { withLock } from "./lock"
 +
@@ -24523,6 +24556,13 @@ index 0000000000000000000000000000000000000000..17d5c4390d750eea1a8d697056addd12
 +  readonly supports: readonly MemoryEvidence.Support[]
 +  readonly expectedRevision?: string
 +  readonly ifAbsent?: boolean
++}
++/** Storage work performed by one adapter: integral graph loads and decoded items. */
++export interface ReadStats {
++  /** Integral graph materializations. A batched read never repeats them. */
++  documents: number
++  /** Nodes, evidence and supports decoded from storage. */
++  decoded: number
 +}
 +const failure = (cause: unknown) =>
 +  cause instanceof MemoryGraphError
@@ -24535,6 +24575,10 @@ index 0000000000000000000000000000000000000000..17d5c4390d750eea1a8d697056addd12
 +
 +/** One global context. Evidence and support commit atomically with structural nodes in either backend. */
 +export class GlobalAdapter {
++  /** Diagnostics for the lifetime of this adapter: storage work performed. */
++  readonly stats: ReadStats = { documents: 0, decoded: 0 }
++  /** Validated graph kept for the lifetime of one operation and released with it. */
++  private snapshot?: MemoryEvidence.GlobalDocument
 +  constructor(
 +    readonly root: string,
 +    readonly backend: "graphify" | "sqlite",
@@ -24602,6 +24646,32 @@ index 0000000000000000000000000000000000000000..17d5c4390d750eea1a8d697056addd12
 +  }
 +  query(principal: MemoryEvidence.Principal, filter: MemoryEvidence.ViewFilter = {}) {
 +    return this.read((doc) => GlobalOperations.page(doc, principal, filter, this.generation, this.evidenceVisible))
++  }
++  /**
++   * Answers several authorized lexical queries from one read of the graph.
++   * The document backend materializes and validates the graph once for the whole
++   * operation; the SQLite backend selects candidates and hydrates only what it
++   * returns. Grants, precedence and revision stay bound to the same principal.
++   */
++  match(principal: MemoryEvidence.Principal, filters: readonly MemoryEvidence.ViewFilter[]) {
++    const self = this
++    return self.backend === "sqlite"
++      ? self.sqlite((db) =>
++          db
++            .transaction(() =>
++              GlobalSqlite.match(
++                db,
++                principal,
++                filters,
++                self.generation,
++                self.evidenceVisible,
++                GlobalSqlite.prepare(db),
++                self.stats,
++              ),
++            )
++            .deferred(),
++        )
++      : self.read((doc) => GlobalOperations.match(doc, principal, filters, self.generation, self.evidenceVisible))
 +  }
 +  get(id: string, principal: MemoryEvidence.Principal) {
 +    return this.read((doc) => {
@@ -24878,19 +24948,85 @@ index 0000000000000000000000000000000000000000..17d5c4390d750eea1a8d697056addd12
 +    })
 +  }
 +  close() {
++    this.snapshot = undefined
 +    return Effect.void
 +  }
-+  private read<A>(run: (doc: MemoryEvidence.GlobalDocument) => A): Effect.Effect<A, MemoryGraphError> {
-+    return this.guard().pipe(
++  /**
++   * Validates the published graph for this backend and keeps the validated
++   * snapshot for the operation. The document backend validates the graph it
++   * will read; the SQLite backend checks the published schema.
++   */
++  validate() {
++    return this.backend === "sqlite" ? this.assertReadable() : this.read((doc) => doc)
++  }
++  /**
++   * Confirms the published artifact exists and carries the expected schema
++   * without materializing the graph. A read that follows still validates it.
++   */
++  assertReadable() {
++    const self = this
++    return self.guard().pipe(
 +      Effect.andThen(
-+        this.backend === "sqlite"
-+          ? this.sqlite((db) => db.transaction(() => run(load(db))).deferred())
++        self.backend === "sqlite"
++          ? self.sqlite(() => undefined, true)
 +          : Effect.tryPromise({
-+              try: async () => run(MemoryEvidence.validateDocument(await Bun.file(this.artifact).json())),
++              try: async () => {
++                const file = await open(self.artifact, "r")
++                const buffer = new Uint8Array(64)
++                const { bytesRead } = await file.read(buffer, 0, 64, 0).finally(() => file.close())
++                const head = new TextDecoder().decode(buffer.subarray(0, bytesRead))
++                const version = head.match(/^\{"version":(\d+)/)
++                if (!version || Number(version[1]) !== MemoryEvidence.GLOBAL_MEMORY_SCHEMA_VERSION)
++                  throw new Error("incompatible global memory schema")
++              },
 +              catch: failure,
 +            }),
 +      ),
 +    )
++  }
++  private read<A>(run: (doc: MemoryEvidence.GlobalDocument) => A): Effect.Effect<A, MemoryGraphError> {
++    const self = this
++    return self.guard().pipe(
++      Effect.andThen(
++        self.backend === "sqlite"
++          ? self.sqlite((db) => db.transaction(() => run(self.load(db))).deferred())
++          : Effect.tryPromise({
++              try: async () => {
++                if (self.snapshot) return run(self.snapshot)
++                const snapshot = MemoryEvidence.validateDocument(await Bun.file(self.artifact).json())
++                self.stats.documents += 1
++                self.stats.decoded +=
++                  snapshot.nodes.length + snapshot.evidence.length + snapshot.supports.length
++                self.snapshot = snapshot
++                return run(snapshot)
++              },
++              catch: failure,
++            }),
++      ),
++    )
++  }
++  /** Reads the graph again, outside any snapshot, under the write lock. */
++  private readFresh<A>(run: (doc: MemoryEvidence.GlobalDocument) => A): Effect.Effect<A, MemoryGraphError> {
++    const self = this
++    self.snapshot = undefined
++    return self.backend === "sqlite"
++      ? self.sqlite((db) => db.transaction(() => run(self.load(db))).deferred())
++      : Effect.tryPromise({
++          try: async () => {
++            const snapshot = MemoryEvidence.validateDocument(await Bun.file(self.artifact).json())
++            self.stats.documents += 1
++            self.stats.decoded += snapshot.nodes.length + snapshot.evidence.length + snapshot.supports.length
++            return run(snapshot)
++          },
++          catch: failure,
++        })
++  }
++  /** Materializes the whole graph from SQLite; a batched read never calls it. */
++  private load(db: Database) {
++    this.stats.documents += 1
++    const doc = load(db)
++    this.stats.decoded += doc.nodes.length + doc.evidence.length + doc.supports.length
++    return doc
 +  }
 +  private change<A>(
 +    run: (doc: MemoryEvidence.GlobalDocument) => { doc: MemoryEvidence.GlobalDocument; result: A },
@@ -24905,15 +25041,16 @@ index 0000000000000000000000000000000000000000..17d5c4390d750eea1a8d697056addd12
 +            ? self.sqlite((db) =>
 +                db
 +                  .transaction(() => {
-+                    const next = run(load(db))
++                    const next = run(self.load(db))
 +                    save(db, MemoryEvidence.validateDocument(next.doc))
 +                    return next.result
 +                  })
 +                  .immediate(),
 +              )
 +            : Effect.gen(function* () {
-+                const next = yield* self.read(run)
++                const next = yield* self.readFresh(run)
 +                yield* MemoryDurability.writeJSON(self.artifact, MemoryEvidence.validateDocument(next.doc))
++                self.snapshot = undefined
 +                return next.result
 +              }),
 +        ),
@@ -24980,10 +25117,10 @@ index 0000000000000000000000000000000000000000..17d5c4390d750eea1a8d697056addd12
 +export * as GlobalMemoryAdapter from "./global-adapter"
 diff --git c/packages/positronic-memory-graphify/src/global-operations.ts i/packages/positronic-memory-graphify/src/global-operations.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..bf8ab38532db091488ac6fe384e19dd168f381d0
+index 0000000000000000000000000000000000000000..02fac50c865d49d92c91f839c295c78c322b4c00
 --- /dev/null
 +++ i/packages/positronic-memory-graphify/src/global-operations.ts
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,328 @@
 +import { Schema } from "effect"
 +import { fingerprint, lexical, walk } from "./operations"
 +import { MemoryGraphError, type MemoryEdge, type TraversalOptions } from "./schema"
@@ -25004,6 +25141,16 @@ index 0000000000000000000000000000000000000000..bf8ab38532db091488ac6fe384e19dd1
 +    readonly evidence?: MemoryEvidence.Evidence
 +  }[]
 +}
++/**
++ * The authorized corpus a projection may read. A whole graph is one corpus; a
++ * candidate selection may supply a subset that still carries every support of
++ * the nodes it contains.
++ */
++export interface Corpus {
++  readonly nodes: readonly MemoryEvidence.GlobalNode[]
++  readonly evidence: readonly MemoryEvidence.Evidence[]
++  readonly supports: readonly MemoryEvidence.Support[]
++}
 +export interface Projection {
 +  readonly nodes: readonly ProjectedNode[]
 +  readonly edges: readonly MemoryEdge[]
@@ -25017,6 +25164,17 @@ index 0000000000000000000000000000000000000000..bf8ab38532db091488ac6fe384e19dd1
 +}
 +export type EvidenceVisibility = (sourceId: string, sourceRevision: string) => boolean
 +
++interface ScopedNode extends ProjectedNode {
++  readonly supports: readonly MemoryEvidence.Support[]
++}
++interface ScopedProjection {
++  readonly evidence: Map<string, MemoryEvidence.Evidence>
++  readonly filtered: readonly MemoryEvidence.Support[]
++  readonly nodes: readonly ScopedNode[]
++  readonly tokens: Map<string, string>
++  readonly authorizedTotal: number
++}
++
 +/** Project supports first: private labels, search hits, edge paths and totals never enter the view. */
 +export function project(
 +  doc: MemoryEvidence.GlobalDocument,
@@ -25025,8 +25183,44 @@ index 0000000000000000000000000000000000000000..bf8ab38532db091488ac6fe384e19dd1
 +  permission: "read" | "traverse" = "read",
 +  evidenceVisible: EvidenceVisibility = () => true,
 +): Projection {
++  const scoped = scope(doc, principal, filter, permission, evidenceVisible, new Map())
++  const wanted = lexical(filter.text ?? "")
++  const nodes = scoped.nodes.filter((node) => matches(node, wanted, scoped.tokens)).map((node) => strip(node))
++  const ids = new Set(nodes.map((node) => node.id))
++  const edges = [
++    ...new Map(
++      scoped.filtered.flatMap((support) => {
++        if (support.target.type !== "edge" || !ids.has(support.target.sourceID) || !ids.has(support.target.targetID))
++          return []
++        const edge = {
++          sourceID: support.target.sourceID,
++          targetID: support.target.targetID,
++          relation: support.target.relation,
++          metadata: MemoryEvidence.permits(scoped.evidence.get(support.evidenceID)!, support.access, principal, "provenance")
++            ? support.metadata
++            : undefined,
++        }
++        return [[fingerprint(edge), edge] as const]
++      }),
++    ).values(),
++  ].toSorted((a, b) => fingerprint(a).localeCompare(fingerprint(b)))
++  return { nodes, edges, authorizedTotal: scoped.authorizedTotal, filteredTotal: nodes.length }
++}
++
++/**
++ * Authorized projection of one scope filter, before the lexical text filter.
++ * The support index is built once, so a node never scans the whole support set.
++ */
++function scope(
++  corpus: Corpus,
++  principal: MemoryEvidence.Principal,
++  filter: MemoryEvidence.ViewFilter,
++  permission: "read" | "traverse",
++  evidenceVisible: EvidenceVisibility,
++  tokens: Map<string, string>,
++): ScopedProjection {
 +  const evidence = new Map(
-+    doc.evidence
++    corpus.evidence
 +      .filter(
 +        (item) =>
 +          item.validity === "valid" &&
@@ -25034,7 +25228,7 @@ index 0000000000000000000000000000000000000000..bf8ab38532db091488ac6fe384e19dd1
 +      )
 +      .map((item) => [item.id, item]),
 +  )
-+  const supports = doc.supports.filter((support) => {
++  const supports = corpus.supports.filter((support) => {
 +    const item = evidence.get(support.evidenceID)
 +    return (
 +      !!item &&
@@ -25053,13 +25247,18 @@ index 0000000000000000000000000000000000000000..bf8ab38532db091488ac6fe384e19dd1
 +      (!filter.source || filter.source === origin.kind)
 +    )
 +  })
-+  const nodes = doc.nodes
++  const byNode = new Map<string, MemoryEvidence.Support[]>()
++  for (const support of filtered) {
++    if (support.target.type !== "node") continue
++    const existing = byNode.get(support.target.nodeID)
++    if (existing) existing.push(support)
++    else byNode.set(support.target.nodeID, [support])
++  }
++  const nodes = corpus.nodes
 +    .flatMap((node) => {
 +      if (filter.kinds && !filter.kinds.includes(node.kind)) return []
-+      const selected = filtered
-+        .filter((item) => item.target.type === "node" && item.target.nodeID === node.id)
-+        .toSorted((a, b) => a.id.localeCompare(b.id))
-+      if (!selected.length) return []
++      const selected = byNode.get(node.id)?.toSorted((a, b) => a.id.localeCompare(b.id))
++      if (!selected?.length) return []
 +      const contributions = selected.map((support) => {
 +        const item = evidence.get(support.evidenceID)!
 +        const provenance = MemoryEvidence.permits(item, support.access, principal, "provenance")
@@ -25070,12 +25269,13 @@ index 0000000000000000000000000000000000000000..bf8ab38532db091488ac6fe384e19dd1
 +          evidence: provenance ? item : undefined,
 +        }
 +      })
-+      const terms = lexical(
-+        contributions
-+          .map((item) => `${item.label ?? ""} ${item.content} ${Object.values(item.metadata ?? {}).join(" ")}`)
-+          .join(" "),
-+      )
-+      if (!lexical(filter.text ?? "").every((term) => terms.includes(term))) return []
++      // The lexical index follows the projected view: metadata denied by the
++      // provenance rule never becomes searchable.
++      for (const [index, support] of selected.entries()) {
++        if (tokens.has(support.id)) continue
++        const contribution = contributions[index]
++        tokens.set(support.id, supportTokens(contribution))
++      }
 +      // The internal revision may include denied changes. Expose a revision of this projection only.
 +      return [
 +        {
@@ -25093,29 +25293,93 @@ index 0000000000000000000000000000000000000000..bf8ab38532db091488ac6fe384e19dd1
 +              .flatMap((item) => (item.evidence ? [item.evidence.observedAt] : []))
 +              .toSorted()
 +              .at(-1) ?? "unavailable",
++          supports: selected,
 +        },
 +      ]
 +    })
 +    .toSorted((a, b) => a.id.localeCompare(b.id))
-+  const ids = new Set(nodes.map((node) => node.id))
-+  const edges = [
-+    ...new Map(
-+      filtered.flatMap((support) => {
-+        if (support.target.type !== "edge" || !ids.has(support.target.sourceID) || !ids.has(support.target.targetID))
-+          return []
-+        const edge = {
-+          sourceID: support.target.sourceID,
-+          targetID: support.target.targetID,
-+          relation: support.target.relation,
-+          metadata: MemoryEvidence.permits(evidence.get(support.evidenceID)!, support.access, principal, "provenance")
-+            ? support.metadata
-+            : undefined,
-+        }
-+        return [[fingerprint(edge), edge] as const]
-+      }),
-+    ).values(),
-+  ].toSorted((a, b) => fingerprint(a).localeCompare(fingerprint(b)))
-+  return { nodes, edges, authorizedTotal, filteredTotal: nodes.length }
++  return { evidence, filtered, nodes, tokens, authorizedTotal }
++}
++
++/**
++ * Answers several authorized lexical queries from one corpus. The projection is
++ * computed once per distinct scope and reused by every term that shares it, so
++ * one recall never materializes the same graph twice.
++ */
++export function match(
++  corpus: Corpus,
++  principal: MemoryEvidence.Principal,
++  filters: readonly MemoryEvidence.ViewFilter[],
++  generation: string,
++  evidenceVisible: EvidenceVisibility = () => true,
++): readonly ProjectedNode[][] {
++  const projections = new Map<string, ScopedProjection>()
++  const tokens = new Map<string, string>()
++  return filters.map((input) => {
++    const filter = decodeFilter(input)
++    const key = scopeKey(filter)
++    let projection = projections.get(key)
++    if (!projection) {
++      projection = scope(corpus, principal, filter, "read", evidenceVisible, tokens)
++      projections.set(key, projection)
++    }
++    const wanted = lexical(filter.text ?? "")
++    return projection.nodes
++      .filter((node) => matches(node, wanted, tokens))
++      .slice(0, filter.limit ?? 50)
++      .map((node) => bindNode(strip(node), generation))
++  })
++}
++
++/** A node carries a term when one of its authorized supports carries it. */
++function matches(node: ScopedNode, wanted: readonly string[], tokens: Map<string, string>) {
++  return wanted.every((term) =>
++    node.supports.some((support) => tokens.get(support.id)?.includes(` ${term} `)),
++  )
++}
++
++/**
++ * The lexical index of a contribution is independent of the scope that projects
++ * it. The tokens share one string per contribution, so a graph of many notes
++ * does not keep a set of words alive for each of them.
++ */
++export function supportTokens(contribution: {
++  readonly label?: string
++  readonly content: string
++  readonly metadata?: Record<string, string>
++}) {
++  return ` ${lexical(
++    `${contribution.label ?? ""} ${contribution.content} ${Object.values(contribution.metadata ?? {}).join(" ")}`,
++  ).join(" ")} `
++}
++
++/** The scope of a filter decides which supports a node may project; the text and page do not. */
++export function scopeKey(filter: MemoryEvidence.ViewFilter) {
++  return fingerprint({
++    projectKeys: filter.projectKeys,
++    withoutProject: filter.withoutProject,
++    sessionIDs: filter.sessionIDs,
++    source: filter.source,
++    kinds: filter.kinds,
++  })
++}
++export function decodeFilter(input: MemoryEvidence.ViewFilter) {
++  const decoded = Schema.decodeUnknownOption(MemoryEvidence.ViewFilter)(input)
++  if (decoded._tag === "None")
++    throw new MemoryGraphError({ reason: "invalid-input", message: "invalid global memory filter" })
++  return decoded.value
++}
++function strip(node: ScopedNode): ProjectedNode {
++  return {
++    id: node.id,
++    scope: node.scope,
++    kind: node.kind,
++    content: node.content,
++    contributions: node.contributions,
++    revision: node.revision,
++    createdAt: node.createdAt,
++    updatedAt: node.updatedAt,
++  }
 +}
 +const Cursor = Schema.Struct({
 +  version: Schema.Literal(1),
@@ -25129,10 +25393,7 @@ index 0000000000000000000000000000000000000000..bf8ab38532db091488ac6fe384e19dd1
 +  generation: string,
 +  evidenceVisible: EvidenceVisibility = () => true,
 +): GlobalPage {
-+  const decoded = Schema.decodeUnknownOption(MemoryEvidence.ViewFilter)(input)
-+  if (decoded._tag === "None")
-+    throw new MemoryGraphError({ reason: "invalid-input", message: "invalid global memory filter" })
-+  const filter = decoded.value
++  const filter = decodeFilter(input)
 +  const view = project(doc, principal, filter, "read", evidenceVisible)
 +  const binding = fingerprint([generation, principal, { ...filter, cursor: undefined }, view])
 +  const offset = filter.cursor ? decodeCursor(filter.cursor) : undefined
@@ -25188,6 +25449,216 @@ index 0000000000000000000000000000000000000000..bf8ab38532db091488ac6fe384e19dd1
 +  }
 +}
 +export * as GlobalOperations from "./global-operations"
+diff --git c/packages/positronic-memory-graphify/src/global-sqlite.ts i/packages/positronic-memory-graphify/src/global-sqlite.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f41d1ff64a29592436b44f558e22d3cddfbdeb40
+--- /dev/null
++++ i/packages/positronic-memory-graphify/src/global-sqlite.ts
+@@ -0,0 +1,204 @@
++import { Database, type SQLQueryBindings } from "bun:sqlite"
++import { Schema } from "effect"
++import { GlobalOperations } from "./global-operations"
++import { MemoryEvidence } from "./evidence"
++import { lexical } from "./operations"
++
++/** Folds text the same way the lexical index does, so SQL narrowing never hides a token. */
++const fold = (value: unknown) =>
++  String(value ?? "")
++    .normalize("NFD")
++    .replace(/\p{M}/gu, "")
++    .toLowerCase()
++
++interface Row {
++  readonly nodeID: string
++  readonly nodePayload?: string
++  readonly supportID: string
++  readonly supportPayload: string
++  readonly evidenceID: string
++  readonly evidencePayload: string
++}
++/** A runtime that may expose the SQL function used to narrow candidates. */
++type Foldable = { function?: (name: string, fn: (value: unknown) => string) => unknown }
++
++/** Registers the folding function used to narrow candidates in SQL. */
++export function prepare(db: Database) {
++  const foldable = db as Database & Foldable
++  if (typeof foldable.function !== "function") return false
++  foldable.function("fold", fold)
++  return true
++}
++
++/**
++ * Answers authorized lexical queries without materializing the whole graph:
++ * candidates are selected by scope and term, and only their nodes, supports and
++ * evidence are hydrated.
++ */
++export function match(
++  db: Database,
++  principal: MemoryEvidence.Principal,
++  filters: readonly MemoryEvidence.ViewFilter[],
++  generation: string,
++  evidenceVisible: GlobalOperations.EvidenceVisibility,
++  folded: boolean,
++  stats: { decoded: number },
++): readonly GlobalOperations.ProjectedNode[][] {
++  const scopes = new Map<
++    string,
++    { filter: MemoryEvidence.ViewFilter; filters: MemoryEvidence.ViewFilter[]; indexes: number[] }
++  >()
++  filters.forEach((input, index) => {
++    const filter = GlobalOperations.decodeFilter(input)
++    const key = GlobalOperations.scopeKey(filter)
++    const scope = scopes.get(key)
++    if (scope) {
++      scope.filters.push(filter)
++      scope.indexes.push(index)
++      return
++    }
++    scopes.set(key, { filter, filters: [filter], indexes: [index] })
++  })
++  const answers = new Map<number, GlobalOperations.ProjectedNode[]>()
++  for (const scope of scopes.values()) {
++    const corpus = candidates(db, scope.filter, scope.filters, folded, stats)
++    const pages = GlobalOperations.match(corpus, principal, scope.filters, generation, evidenceVisible)
++    scope.indexes.forEach((index, position) => answers.set(index, pages[position] ?? []))
++  }
++  // The answers keep the order of the requested filters.
++  return filters.map((_, index) => answers.get(index) ?? [])
++}
++
++/**
++ * Selects the candidate nodes of one scope and hydrates only what they need.
++ * The narrowing is always a superset: a token of the stored text appears
++ * verbatim in the stored payload, so it can never be hidden by it. The exact
++ * token match stays in the hydrated projection.
++ */
++function candidates(
++  db: Database,
++  filter: MemoryEvidence.ViewFilter,
++  filters: readonly MemoryEvidence.ViewFilter[],
++  folded: boolean,
++  stats: { decoded: number },
++): GlobalOperations.Corpus {
++  const terms = [...new Set(filters.flatMap((item) => lexical(item.text ?? "")))]
++  const scope = scopeClauses(filter)
++  const narrowing = narrow(db, terms, folded)
++  const rows = db
++    .query<Row, SQLQueryBindings[]>(
++      `WITH narrowed AS (
++         SELECT s.id AS supportID, s.payload AS supportPayload, e.id AS evidenceID, e.payload AS evidencePayload,
++                json_extract(s.payload, '$.target.nodeID') AS nodeID${narrowing.text}
++           FROM global_support s JOIN global_evidence e ON e.id = s.evidence_id
++          WHERE json_extract(s.payload, '$.target.type') = 'node'${scope.sql}
++       )
++       SELECT supportID, supportPayload, evidenceID, evidencePayload, nodeID FROM narrowed${narrowing.where}`,
++    )
++    .all(...scope.params, ...narrowing.params)
++  const nodes = new Set<string>()
++  for (const row of rows) {
++    const support = Schema.decodeUnknownSync(MemoryEvidence.Support)(JSON.parse(row.supportPayload))
++    stats.decoded += 1
++    const tokens = GlobalOperations.supportTokens({
++      label: support.label,
++      content: support.content ?? "",
++      metadata: support.metadata,
++    })
++    // A filter without text matches every authorized node of its scope.
++    if (terms.length && !terms.some((term) => tokens.includes(` ${term} `))) continue
++    nodes.add(row.nodeID)
++  }
++  return hydrate(db, filter, scope, [...nodes].toSorted(), stats)
++}
++
++/** Fetches the nodes, supports and evidence a candidate selection needs. */
++function hydrate(
++  db: Database,
++  filter: MemoryEvidence.ViewFilter,
++  scope: { sql: string; params: SQLQueryBindings[] },
++  nodeIDs: readonly string[],
++  stats: { decoded: number },
++): GlobalOperations.Corpus {
++  if (!nodeIDs.length) return { nodes: [], evidence: [], supports: [] }
++  const kinds = filter.kinds?.length
++    ? ` AND json_extract(n.payload, '$.kind') IN (${filter.kinds.map(() => "?").join(",")})`
++    : ""
++  const rows = db
++    .query<Row, SQLQueryBindings[]>(
++      `SELECT n.id AS nodeID, n.payload AS nodePayload, s.id AS supportID, s.payload AS supportPayload,
++              e.id AS evidenceID, e.payload AS evidencePayload
++         FROM global_support s
++         JOIN global_evidence e ON e.id = s.evidence_id
++         JOIN global_node n ON n.id = json_extract(s.payload, '$.target.nodeID')
++        WHERE json_extract(s.payload, '$.target.type') = 'node'${scope.sql}${kinds}
++          AND n.id IN (${nodeIDs.map(() => "?").join(",")})
++        ORDER BY n.id, s.id`,
++    )
++    .all(...scope.params, ...(filter.kinds?.length ? filter.kinds : []), ...nodeIDs)
++  const nodes = new Map<string, MemoryEvidence.GlobalNode>()
++  const evidence = new Map<string, MemoryEvidence.Evidence>()
++  const supports = new Map<string, MemoryEvidence.Support>()
++  for (const row of rows) {
++    if (row.nodePayload && !nodes.has(row.nodeID))
++      nodes.set(row.nodeID, Schema.decodeUnknownSync(MemoryEvidence.GlobalNode)(JSON.parse(row.nodePayload)))
++    if (!evidence.has(row.evidenceID))
++      evidence.set(row.evidenceID, Schema.decodeUnknownSync(MemoryEvidence.Evidence)(JSON.parse(row.evidencePayload)))
++    supports.set(row.supportID, Schema.decodeUnknownSync(MemoryEvidence.Support)(JSON.parse(row.supportPayload)))
++    stats.decoded += 1
++  }
++  return { nodes: [...nodes.values()], evidence: [...evidence.values()], supports: [...supports.values()] }
++}
++
++/** The scope of a filter decides which supports a node may project. */
++function scopeClauses(filter: MemoryEvidence.ViewFilter) {
++  const clauses: string[] = []
++  const params: SQLQueryBindings[] = []
++  if (filter.projectKeys) {
++    if (!filter.projectKeys.length) clauses.push("1 = 0")
++    else {
++      clauses.push(`json_extract(e.payload, '$.origin.projectKey') IN (${filter.projectKeys.map(() => "?").join(",")})`)
++      params.push(...filter.projectKeys)
++    }
++  }
++  if (filter.withoutProject) clauses.push("json_extract(e.payload, '$.origin.projectKey') IS NULL")
++  if (filter.sessionIDs) {
++    if (!filter.sessionIDs.length) clauses.push("1 = 0")
++    else {
++      clauses.push(`json_extract(e.payload, '$.origin.sessionID') IN (${filter.sessionIDs.map(() => "?").join(",")})`)
++      params.push(...filter.sessionIDs)
++    }
++  }
++  if (filter.source) {
++    clauses.push("json_extract(e.payload, '$.origin.kind') = ?")
++    params.push(filter.source)
++  }
++  return { sql: clauses.map((clause) => ` AND ${clause}`).join(""), params }
++}
++
++/**
++ * Narrows the candidate selection by term. The folded text is computed once per
++ * stored row, and the narrowing only removes rows whose folded text cannot
++ * contain any of the terms.
++ */
++function narrow(db: Database, terms: readonly string[], folded: boolean) {
++  if (!terms.length) return { text: "", where: "", params: [] as SQLQueryBindings[] }
++  if (folded)
++    return {
++      text: ", fold(s.payload) AS folded",
++      where: ` WHERE (${terms.map(() => "instr(folded, ?) > 0").join(" OR ")})`,
++      params: terms as SQLQueryBindings[],
++    }
++  // Without the folding function the payload is only comparable when it holds
++  // no character that folding would change.
++  const foreign = db
++    .query<{ found: number }, []>("SELECT 1 AS found FROM global_support WHERE payload GLOB '*[^ -~]*' LIMIT 1")
++    .get()
++  if (foreign) return { text: "", where: "", params: [] as SQLQueryBindings[] }
++  return {
++    text: "",
++    where: ` WHERE (${terms.map(() => "s.payload LIKE ?").join(" OR ")})`,
++    params: terms.map((term) => `%${term}%`),
++  }
++}
++export * as GlobalSqlite from "./global-sqlite"
 diff --git c/packages/positronic-memory-graphify/src/graphify-adapter.ts i/packages/positronic-memory-graphify/src/graphify-adapter.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..a2896407c23f8f05a50b66de78e00c6e19ae09a7
@@ -26635,6 +27106,239 @@ index 0000000000000000000000000000000000000000..b227a9b0d4bfcb69815011c3fe68d975
 +      MemoryEvidence.entityID("human:notes", "entity", "note:global"),
 +    ),
 +  ]
++}
+diff --git c/packages/positronic-memory-graphify/test/global-match.test.ts i/packages/positronic-memory-graphify/test/global-match.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a5f0793f62c588c49696854c81197920b48c70e9
+--- /dev/null
++++ i/packages/positronic-memory-graphify/test/global-match.test.ts
+@@ -0,0 +1,227 @@
++import { expect, test } from "bun:test"
++import { mkdtemp, rm } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { Database } from "bun:sqlite"
++import { Effect } from "effect"
++import { GlobalAdapter } from "../src/global-adapter"
++import { GlobalSqlite } from "../src/global-sqlite"
++import { MemoryEvidence } from "../src/evidence"
++import { admin, principal } from "./fixture/global-corpus"
++
++const now = "2026-10-13T00:00:00.000Z"
++const readerA = principal(["A"])
++const shared = MemoryEvidence.entityID("repo:architecture", "entity", "component:deploy")
++const pipeline = MemoryEvidence.entityID("repo:architecture", "entity", "component:pipeline")
++const global = MemoryEvidence.entityID("human:notes", "entity", "note:global")
++const secret = MemoryEvidence.entityID("repo:architecture", "entity", "component:secret")
++const mixed = MemoryEvidence.entityID("repo:architecture", "entity", "component:mixed")
++
++interface Support {
++  readonly projectKey?: string
++  readonly sessionID?: string
++  readonly label?: string
++  readonly content: string
++  readonly metadata?: Record<string, string>
++}
++interface Entry {
++  readonly nodeID: string
++  readonly domain: string
++  readonly semanticKey: string
++  readonly supports: readonly Support[]
++}
++/** One commit per support: every evidence keeps its own grants and revisions. */
++function* commits(entry: Entry) {
++  const node = {
++    id: entry.nodeID,
++    domain: entry.domain,
++    semanticKey: entry.semanticKey,
++    kind: "entity" as const,
++    revision: "server-owned",
++    createdAt: now,
++    updatedAt: now,
++  }
++  for (const [index, support] of entry.supports.entries()) {
++    const origin: MemoryEvidence.Origin = {
++      version: 1,
++      kind: support.projectKey ? "session" : "manual",
++      id: `${entry.nodeID}-${index}`,
++      projectKey: support.projectKey,
++      sessionID: support.sessionID,
++      resolution: "verified",
++    }
++    const evidenceID = MemoryEvidence.evidenceID(origin, `source-${index}`, "fixture-v1")
++    const access: MemoryEvidence.Access = { visibility: support.projectKey ? "project" : "global" }
++    yield {
++      ifAbsent: true,
++      evidence: {
++        version: 1,
++        id: evidenceID,
++        revision: "server-owned",
++        origin,
++        sourceRevision: `source-${index}`,
++        fingerprint: `fingerprint-${index}`,
++        extractorVersion: "fixture-v1",
++        observedAt: now,
++        validity: "valid",
++        access,
++      } satisfies MemoryEvidence.Evidence,
++      nodes: index === 0 ? [node] : [],
++      supports: [
++        {
++          version: 1,
++          id: MemoryEvidence.supportID(evidenceID, { type: "node", nodeID: entry.nodeID }),
++          evidenceID,
++          target: { type: "node", nodeID: entry.nodeID },
++          access,
++          label: support.label,
++          content: support.content,
++          metadata: support.metadata,
++        } satisfies MemoryEvidence.Support,
++      ],
++    }
++  }
++}
++async function seed(memory: GlobalAdapter) {
++  const entries: Entry[] = [
++    {
++      nodeID: shared,
++      domain: "repo:architecture",
++      semanticKey: "component:deploy",
++      supports: [
++        { projectKey: "A", sessionID: "session-shared", content: "deploy release notes café", label: "deploy" },
++      ],
++    },
++    {
++      nodeID: pipeline,
++      domain: "repo:architecture",
++      semanticKey: "component:pipeline",
++      supports: [{ projectKey: "A", sessionID: "session-shared", content: "deploy pipeline checklist" }],
++    },
++    {
++      nodeID: global,
++      domain: "human:notes",
++      semanticKey: "note:global",
++      supports: [{ content: "release checklist global", metadata: { description: "release notes" } }],
++    },
++    {
++      nodeID: secret,
++      domain: "repo:architecture",
++      semanticKey: "component:secret",
++      supports: [{ projectKey: "B", sessionID: "session-shared", content: "deploy secret for project B" }],
++    },
++    {
++      nodeID: mixed,
++      domain: "repo:architecture",
++      semanticKey: "component:mixed",
++      supports: [
++        { content: "release global note" },
++        { projectKey: "B", sessionID: "session-shared", content: "deploy hidden detail" },
++      ],
++    },
++  ]
++  for (const entry of entries)
++    for (const commit of commits(entry)) await Effect.runPromise(memory.commit(commit, admin))
++}
++
++const filters = [
++  { sessionIDs: ["session-shared"], text: "deploy", limit: 50 },
++  { projectKeys: ["A"], text: "deploy", limit: 50 },
++  { withoutProject: true, text: "release", limit: 50 },
++  { text: "deploy", limit: 50 },
++  { text: "cafe", limit: 50 },
++  { text: "release deploy", limit: 50 },
++]
++/** The seeded corpus holds five nodes, six evidences and six supports. */
++const items = 17
++const expected = [
++  [shared, pipeline],
++  [shared, pipeline],
++  [global, mixed],
++  [shared, pipeline],
++  [shared],
++  [shared],
++]
++
++for (const backend of ["graphify", "sqlite"] as const) {
++  test(`${backend}: a batched read answers the same nodes as one query per filter`, async () => {
++    const root = await mkdtemp(join(tmpdir(), "memory-global-match-"))
++    const memory = new GlobalAdapter(root, backend, "g1")
++    await Effect.runPromise(
++      Effect.gen(function* () {
++        yield* memory.initialize()
++        yield* Effect.promise(() => seed(memory))
++        const pages = yield* memory.match(readerA, filters)
++        expect(pages.length).toBe(filters.length)
++        for (const [index, filter] of filters.entries()) {
++          const page = yield* memory.query(readerA, filter)
++          expect(pages[index].map((node) => node.id)).toEqual(page.nodes.map((node) => node.id))
++          expect(pages[index].map((node) => node.content)).toEqual(page.nodes.map((node) => node.content))
++          expect(pages[index].map((node) => node.revision)).toEqual(page.nodes.map((node) => node.revision))
++          expect(pages[index].map((node) => node.contributions)).toEqual(page.nodes.map((node) => node.contributions))
++          expect([...pages[index].map((node) => node.id)].toSorted()).toEqual([...expected[index]].toSorted())
++        }
++        // Evidence of a project the principal does not hold never reaches the view.
++        const everything = pages[3].map((node) => node.content).join(" ")
++        expect(everything).not.toContain("secret")
++        expect(everything).not.toContain("hidden detail")
++        // A node keeps only the contributions its scope and grants allow.
++        expect(pages[2].find((node) => node.id === mixed)?.content).toBe("release global note")
++        // The answers keep the order of the requested filters, even when the
++        // scopes of the batch are interleaved.
++        const interleaved = [filters[0], filters[4], filters[1], filters[5], filters[2], filters[3]]
++        const mixedOrder = yield* memory.match(readerA, interleaved)
++        for (const [index, filter] of interleaved.entries()) {
++          const page = yield* memory.query(readerA, filter)
++          expect(mixedOrder[index].map((node) => node.id)).toEqual(page.nodes.map((node) => node.id))
++        }
++      }).pipe(Effect.ensuring(Effect.promise(() => rm(root, { recursive: true, force: true })))),
++    )
++  })
++
++  test(`${backend}: a batched read materializes the graph once`, async () => {
++    const root = await mkdtemp(join(tmpdir(), "memory-global-match-stats-"))
++    const memory = new GlobalAdapter(root, backend, "g1")
++    await Effect.runPromise(
++      Effect.gen(function* () {
++        yield* memory.initialize()
++        yield* Effect.promise(() => seed(memory))
++        const before = { ...memory.stats }
++        yield* memory.match(readerA, filters)
++        const batched = { ...memory.stats }
++        expect(batched.documents - before.documents).toBe(backend === "sqlite" ? 0 : 1)
++        expect(batched.decoded - before.decoded).toBeGreaterThan(0)
++        const single = { ...memory.stats }
++        for (const filter of filters) yield* memory.query(readerA, filter)
++        const repeated = { ...memory.stats }
++        // The document backend answers the whole operation from one validated
++        // snapshot; the SQLite backend selects candidates and hydrates only them.
++        expect(repeated.documents - single.documents).toBe(backend === "sqlite" ? filters.length : 0)
++        expect(repeated.decoded - single.decoded).toBe(backend === "sqlite" ? filters.length * items : 0)
++        if (backend === "sqlite") expect(batched.decoded - before.decoded).toBeLessThan(repeated.decoded - single.decoded)
++        else expect(batched.decoded - before.decoded).toBe(items)
++      }).pipe(Effect.ensuring(Effect.promise(() => rm(root, { recursive: true, force: true })))),
++    )
++  })
++
++  test(`${backend}: the batched read keeps its answer without the SQL narrowing`, async () => {
++    if (backend !== "sqlite") return
++    const root = await mkdtemp(join(tmpdir(), "memory-global-match-narrowing-"))
++    const memory = new GlobalAdapter(root, backend, "g1")
++    await Effect.runPromise(
++      Effect.gen(function* () {
++        yield* memory.initialize()
++        yield* Effect.promise(() => seed(memory))
++        const database = new Database(join(root, "memory.sqlite"), { create: false, readwrite: true })
++        const stats = { decoded: 0 }
++        const pages = GlobalSqlite.match(database, readerA, filters, "g1", () => true, false, stats)
++        database.close()
++        for (const [index, filter] of filters.entries()) {
++          const page = yield* memory.query(readerA, filter)
++          expect(pages[index].map((node) => node.id)).toEqual(page.nodes.map((node) => node.id))
++          expect(pages[index].map((node) => node.content)).toEqual(page.nodes.map((node) => node.content))
++        }
++      }).pipe(Effect.ensuring(Effect.promise(() => rm(root, { recursive: true, force: true })))),
++    )
++  })
 +}
 diff --git c/packages/positronic-memory-graphify/test/global-memory.test.ts i/packages/positronic-memory-graphify/test/global-memory.test.ts
 new file mode 100644

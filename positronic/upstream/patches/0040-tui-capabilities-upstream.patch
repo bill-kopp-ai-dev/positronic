@@ -2104,7 +2104,7 @@ index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3
        event: emitter,
        fetch: props.fetch ?? fetch,
 diff --git c/packages/tui/src/context/sync.tsx i/packages/tui/src/context/sync.tsx
-index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2facc1106 100644
+index 71e050d11e68cc87df3dda585a2f0503ef02b189..1f83ad9466ac8ad300e8a6577c95a8ed8ebd30c0 100644
 --- c/packages/tui/src/context/sync.tsx
 +++ i/packages/tui/src/context/sync.tsx
 @@ -4,6 +4,7 @@ import type {
@@ -2214,14 +2214,16 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
  export const {
    context: SyncContext,
    use: useSync,
-@@ -148,8 +232,24 @@ export const {
+@@ -148,8 +232,26 @@ export const {
      const sdk = useSDK()
  
      const fullSyncedSessions = new Set<string>()
 +    const sessionMessageWindow = 30
++    const sessionSourcePageSize = Math.ceil(sessionMessageWindow / 2)
      const syncingSessions = new Map<string, Promise<void>>()
 +    const syncingDiffs = new Map<string, Promise<void>>()
 +    const previousV2Cursor = new Map<string, string>()
++    const previousLegacyCursor = new Map<string, string>()
      const hydratingSessions = new Map<string, { messages: Set<string>; parts: Set<string> }>()
 +    const sessionRevisions = new Map<string, number>()
 +    let sessionListCache:
@@ -2239,7 +2241,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
      const touchMessage = (sessionID: string, messageID: string) => {
        hydratingSessions.get(sessionID)?.messages.add(messageID)
      }
-@@ -157,6 +257,71 @@ export const {
+@@ -157,6 +259,71 @@ export const {
        hydratingSessions.get(sessionID)?.parts.add(partID)
      }
  
@@ -2311,7 +2313,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
      function sessionListQuery(): { scope?: "project"; path?: string } {
        if (!kv.get("session_directory_filter_enabled", true)) return { scope: "project" }
        if (!project.data.instance.path.worktree || !project.data.instance.path.directory) return { scope: "project" }
-@@ -167,12 +332,112 @@ export const {
+@@ -167,12 +334,114 @@ export const {
        }
      }
  
@@ -2383,9 +2385,11 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
 +    function loadSessionDiff(sessionID: string) {
 +      const pending = syncingDiffs.get(sessionID)
 +      if (pending) return pending
++      const messageID = store.message[sessionID]?.findLast((message) => message.role === "user")?.id
++      if (!messageID) return Promise.resolve()
 +      const revision = diffRevisions.get(sessionID) ?? 0
 +      const task = sdk.client.session
-+        .diff({ sessionID }, { throwOnError: true })
++        .diff({ sessionID, messageID }, { throwOnError: true })
 +        .then((response) => {
 +          if ((diffRevisions.get(sessionID) ?? 0) !== revision || !response.data) return
 +          setStore("session_diff", sessionID, response.data)
@@ -2426,7 +2430,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
      event.subscribe((event, { directory, workspace }) => {
        switch (event.type) {
          case "server.instance.disposed":
-@@ -267,10 +532,12 @@ export const {
+@@ -267,10 +536,12 @@ export const {
            break
  
          case "session.diff":
@@ -2439,7 +2443,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
            const result = search(store.session, event.properties.info.id, (s) => s.id)
            if (result.found) {
              setStore(
-@@ -283,6 +550,7 @@ export const {
+@@ -283,6 +554,7 @@ export const {
            break
          }
          case "session.updated": {
@@ -2447,7 +2451,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
            const result = search(store.session, event.properties.info.id, (s) => s.id)
            if (result.found) {
              setStore("session", result.index, reconcile(event.properties.info))
-@@ -298,6 +566,7 @@ export const {
+@@ -298,6 +570,7 @@ export const {
          }
  
          case "session.next.moved": {
@@ -2455,7 +2459,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
            const result = search(store.session, event.properties.sessionID, (s) => s.id)
            if (!result.found) break
            setStore(
-@@ -313,49 +582,232 @@ export const {
+@@ -313,49 +586,232 @@ export const {
            break
          }
  
@@ -2725,7 +2729,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
            break
          }
          case "message.removed": {
-@@ -374,24 +826,7 @@ export const {
+@@ -374,24 +830,7 @@ export const {
            break
          }
          case "message.part.updated": {
@@ -2751,7 +2755,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
            break
          }
  
-@@ -431,14 +866,18 @@ export const {
+@@ -431,14 +870,18 @@ export const {
          }
  
          case "lsp.updated": {
@@ -2773,7 +2777,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
            }
            break
          }
-@@ -450,105 +889,56 @@ export const {
+@@ -450,105 +893,56 @@ export const {
  
      async function bootstrap(input: { fatal?: boolean } = {}) {
        const fatal = input.fatal ?? true
@@ -2917,7 +2921,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
      }
  
      onMount(() => {
-@@ -558,6 +948,84 @@ export const {
+@@ -558,6 +952,84 @@ export const {
      const result = {
        data: store,
        set: setStore,
@@ -3002,7 +3006,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
        get status() {
          return store.status
        },
-@@ -577,9 +1045,11 @@ export const {
+@@ -577,9 +1049,11 @@ export const {
          query() {
            return sessionListQuery()
          },
@@ -3016,7 +3020,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
          },
          status(sessionID: string) {
            const session = result.session.get(sessionID)
-@@ -597,21 +1067,45 @@ export const {
+@@ -597,21 +1071,46 @@ export const {
            if (syncing) return syncing
            const tracker = { messages: new Set<string>(), parts: new Set<string>() }
            hydratingSessions.set(sessionID, tracker)
@@ -3026,8 +3030,11 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
 +            const [session, messages, v2Messages, todo] = await Promise.all([
                sdk.client.session.get({ sessionID }, { throwOnError: true }),
 -              sdk.client.session.messages({ sessionID, limit: 100 }),
-+              sdk.client.session.messages({ sessionID, limit: sessionMessageWindow }, { throwOnError: true }),
-+              sdk.client.v2.session.messages({ sessionID, limit: sessionMessageWindow }, { throwOnError: true }),
++              sdk.client.session.messages({ sessionID, limit: sessionSourcePageSize }, { throwOnError: true }),
++              sdk.client.v2.session.messages(
++                { sessionID, limit: sessionSourcePageSize },
++                { throwOnError: true },
++              ),
                sdk.client.session.todo({ sessionID }),
 -              sdk.client.session.diff({ sessionID }),
              ])
@@ -3046,8 +3053,6 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
 +                byID.set(adapted.info.id, legacy ? { info, parts: legacy.parts } : adapted)
 +              }
 +            }
-+            if (v2Messages.data.cursor?.next) previousV2Cursor.set(sessionID, v2Messages.data.cursor.next)
-+            else previousV2Cursor.delete(sessionID)
 +            const combinedMessages = [...byID.values()]
              setStore(
                produce((draft) => {
@@ -3068,7 +3073,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
                    if (!tracker.messages.has(message.info.id)) return [message.info]
                    const current = currentMessages.find((item) => item.id === message.info.id)
                    return current ? [current] : []
-@@ -622,10 +1116,10 @@ export const {
+@@ -622,10 +1121,10 @@ export const {
                    ),
                  )
                  infos.sort(compareMessage)
@@ -3082,15 +3087,22 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
                    if (!visibleIDs.has(message.info.id)) {
                      delete draft.part[message.info.id]
                      continue
-@@ -654,7 +1148,6 @@ export const {
+@@ -654,9 +1153,13 @@ export const {
                  }
                  for (const message of removed) delete draft.part[message.id]
                  draft.message[sessionID] = visible
 -                draft.session_diff[sessionID] = diff.data ?? []
                }),
              )
++            const legacyCursor = messages.response.headers.get("x-next-cursor")
++            if (legacyCursor) previousLegacyCursor.set(sessionID, legacyCursor)
++            else previousLegacyCursor.delete(sessionID)
++            if (v2Messages.data.cursor?.next) previousV2Cursor.set(sessionID, v2Messages.data.cursor.next)
++            else previousV2Cursor.delete(sessionID)
              fullSyncedSessions.add(sessionID)
-@@ -665,6 +1158,37 @@ export const {
+           })().finally(() => {
+             syncingSessions.delete(sessionID)
+@@ -665,6 +1168,60 @@ export const {
            syncingSessions.set(sessionID, task)
            return task
          },
@@ -3098,19 +3110,39 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
 +          return loadSessionDiff(sessionID)
 +        },
 +        async previous(sessionID: string) {
-+          const cursor = previousV2Cursor.get(sessionID)
-+          if (!cursor) return false
-+          const response = await sdk.client.v2.session.messages(
-+            { sessionID, limit: sessionMessageWindow, cursor },
-+            { throwOnError: true },
-+          )
-+          if (!Array.isArray(response.data?.data)) throw new Error("Invalid V2 session messages response")
-+          const messages = response.data.data
-+            .flatMap((message) => {
-+              const adapted = adaptV2Message(sessionID, message)
-+              return adapted ? [adapted] : []
-+            })
-+            .toSorted((a, b) => compareMessage(a.info, b.info))
++          const legacyCursor = previousLegacyCursor.get(sessionID)
++          const v2Cursor = previousV2Cursor.get(sessionID)
++          if (!legacyCursor && !v2Cursor) return false
++          const [legacyResponse, v2Response] = await Promise.all([
++            legacyCursor
++              ? sdk.client.session.messages(
++                  { sessionID, limit: sessionSourcePageSize, before: legacyCursor },
++                  { throwOnError: true },
++                )
++              : undefined,
++            v2Cursor
++              ? sdk.client.v2.session.messages(
++                  { sessionID, limit: sessionSourcePageSize, cursor: v2Cursor },
++                  { throwOnError: true },
++                )
++              : undefined,
++          ])
++          if (legacyResponse && !Array.isArray(legacyResponse.data))
++            throw new Error("Invalid legacy session messages response")
++          if (v2Response && !Array.isArray(v2Response.data?.data))
++            throw new Error("Invalid V2 session messages response")
++          const byID = new Map((legacyResponse?.data ?? []).map((message) => [message.info.id, message]))
++          for (const message of v2Response?.data?.data ?? []) {
++            const adapted = adaptV2Message(sessionID, message)
++            if (!adapted) continue
++            const legacy = byID.get(adapted.info.id)
++            const info =
++              legacy?.info.role === "user" && adapted.info.role === "user"
++                ? { ...adapted.info, agent: legacy.info.agent, model: legacy.info.model }
++                : adapted.info
++            byID.set(adapted.info.id, legacy ? { info, parts: legacy.parts } : { info, parts: adapted.parts })
++          }
++          const messages = [...byID.values()].toSorted((a, b) => compareMessage(a.info, b.info))
 +          setStore(
 +            produce((draft) => {
 +              const visible = messages.map((message) => message.info)
@@ -3121,7 +3153,10 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1581de1c04c091d2dc309bd60446a6b2
 +              draft.message[sessionID] = visible
 +            }),
 +          )
-+          if (response.data.cursor?.next) previousV2Cursor.set(sessionID, response.data.cursor.next)
++          const nextLegacyCursor = legacyResponse?.response.headers.get("x-next-cursor")
++          if (nextLegacyCursor) previousLegacyCursor.set(sessionID, nextLegacyCursor)
++          else previousLegacyCursor.delete(sessionID)
++          if (v2Response?.data.cursor?.next) previousV2Cursor.set(sessionID, v2Response.data.cursor.next)
 +          else previousV2Cursor.delete(sessionID)
 +          return true
 +        },
@@ -3952,10 +3987,10 @@ index de7d4eb2fafe8fa4b5701915997716dd2ac48ee6..34327c9e1548d21f095d389681ff8785
      expect(sync.data.message[sessionID].some((message) => message.id === "msg_000")).toBe(false)
      expect(sync.data.part.msg_000).toBeUndefined()
 diff --git c/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx i/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
-index 6aea128692614d6c352983e6af78d22787be4890..cbc7833a2775332e9a5b745fa3c807921d8ad4ef 100644
+index 6aea128692614d6c352983e6af78d22787be4890..a509ddf969baae6c1438999d04aac3987e5b1a42 100644
 --- c/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
 +++ i/packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx
-@@ -13,7 +13,98 @@ import { directory, json, mount } from "./sync-fixture"
+@@ -13,7 +13,314 @@ import { directory, json, mount } from "./sync-fixture"
  const sessionID = "ses_undef"
  
  describe("tui sync (#26560)", () => {
@@ -4028,6 +4063,213 @@ index 6aea128692614d6c352983e6af78d22787be4890..cbc7833a2775332e9a5b745fa3c80792
 +      app.renderer.destroy()
 +    }
 +  })
++  test("merges older legacy and V2 pages without duplicates or gaps", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const session = {
++      id: sessionID,
++      title: "mixed pages",
++      time: { created: 0, updated: 0 },
++      version: "1.14.42",
++      directory,
++      project_id: "proj_test",
++    }
++    const latest = {
++      id: "msg_latest",
++      sessionID,
++      role: "user",
++      time: { created: 10 },
++      agent: "build",
++      model: { providerID: "beta", modelID: "beta-model" },
++    }
++    const shared = {
++      id: "msg_shared",
++      sessionID,
++      role: "user",
++      time: { created: 2 },
++      agent: "legacy",
++      model: { providerID: "legacy", modelID: "legacy-model" },
++    }
++    const previousLimits: number[] = []
++    const { app, sync } = await mount((url) => {
++      if (url.pathname === `/session/${sessionID}`) return json(session)
++      if (url.pathname === `/session/${sessionID}/message`) {
++        if (url.searchParams.has("before")) previousLimits.push(Number(url.searchParams.get("limit")))
++        if (url.searchParams.get("before") === "legacy-older") {
++          return json(
++            [
++              {
++                info: { ...shared, time: { created: 2 } },
++                parts: [
++                  { id: "prt_shared_legacy", sessionID, messageID: shared.id, type: "text", text: "legacy shared" },
++                ],
++              },
++              {
++                info: {
++                  id: "msg_legacy_old",
++                  sessionID,
++                  role: "user",
++                  time: { created: 1 },
++                  agent: "legacy",
++                  model: { providerID: "legacy", modelID: "legacy-model" },
++                },
++                parts: [],
++              },
++            ],
++            { headers: { "x-next-cursor": "legacy-older-2" } },
++          )
++        }
++        if (url.searchParams.get("before") === "legacy-older-2") {
++          return json([
++            {
++              info: {
++                id: "msg_legacy_older",
++                sessionID,
++                role: "user",
++                time: { created: 0 },
++                agent: "legacy",
++                model: { providerID: "legacy", modelID: "legacy-model" },
++              },
++              parts: [],
++            },
++          ])
++        }
++        return json([{ info: latest, parts: [] }], { headers: { "x-next-cursor": "legacy-older" } })
++      }
++      if (url.pathname === `/api/session/${sessionID}/message`) {
++        const cursor = url.searchParams.get("cursor")
++        if (cursor) previousLimits.push(Number(url.searchParams.get("limit")))
++        if (cursor === "v2-older") {
++          return json({
++            data: [
++              { id: shared.id, type: "user", time: { created: 2 }, text: "v2 shared" },
++              {
++                id: "msg_v2_old",
++                type: "assistant",
++                time: { created: 3 },
++                content: [{ id: "prt_v2_old", type: "text", text: "v2 old" }],
++              },
++            ],
++            cursor: { next: "v2-older-2" },
++          })
++        }
++        if (cursor === "v2-older-2") {
++          return json({
++            data: [{ id: "msg_v2_older", type: "user", time: { created: -1 }, text: "v2 older" }],
++            cursor: {},
++          })
++        }
++        return json({
++          data: [{ id: latest.id, type: "user", time: latest.time, text: "latest" }],
++          cursor: { next: "v2-older" },
++        })
++      }
++      if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`)
++        return json([])
++      if (url.pathname === "/session") return json([session])
++      return undefined
++    }, tmp.path)
++    try {
++      await sync.session.sync(sessionID)
++      await expect(sync.session.previous(sessionID)).resolves.toBe(true)
++      expect(sync.data.message[sessionID]?.map((message) => message.id)).toEqual([
++        "msg_legacy_old",
++        "msg_shared",
++        "msg_v2_old",
++      ])
++      expect(sync.data.part.msg_shared?.map((part) => part.id)).toEqual(["prt_shared_legacy"])
++      expect(sync.data.part.msg_v2_old?.[0]).toMatchObject({ type: "text", text: "v2 old" })
++      expect(Object.keys(sync.data.part)).toEqual(["msg_legacy_old", "msg_shared", "msg_v2_old"])
++      expect(previousLimits).toEqual([15, 15])
++      await expect(sync.session.previous(sessionID)).resolves.toBe(true)
++      expect(sync.data.message[sessionID]?.map((message) => message.id)).toEqual(["msg_v2_older", "msg_legacy_older"])
++      await expect(sync.session.previous(sessionID)).resolves.toBe(false)
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++  test("keeps both history cursors unchanged when one source fails", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const session = {
++      id: sessionID,
++      title: "retry page",
++      time: { created: 0, updated: 0 },
++      version: "1.14.42",
++      directory,
++      project_id: "proj_test",
++    }
++    let legacyAttempts = 0
++    let v2Attempts = 0
++    const { app, sync } = await mount((url) => {
++      if (url.pathname === `/session/${sessionID}`) return json(session)
++      if (url.pathname === `/session/${sessionID}/message`) {
++        const before = url.searchParams.get("before")
++        if (before === "legacy-older") {
++          legacyAttempts++
++          return json([
++            {
++              info: {
++                id: "msg_older",
++                sessionID,
++                role: "user",
++                time: { created: 1 },
++                agent: "legacy",
++                model: { providerID: "legacy", modelID: "legacy-model" },
++              },
++              parts: [],
++            },
++          ])
++        }
++        return json(
++          [
++            {
++              info: {
++                id: "msg_latest",
++                sessionID,
++                role: "user",
++                time: { created: 2 },
++                agent: "legacy",
++                model: { providerID: "legacy", modelID: "legacy-model" },
++              },
++              parts: [{ id: "prt_latest", sessionID, messageID: "msg_latest", type: "text", text: "confirmed" }],
++            },
++          ],
++          { headers: { "x-next-cursor": "legacy-older" } },
++        )
++      }
++      if (url.pathname === `/api/session/${sessionID}/message`) {
++        const cursor = url.searchParams.get("cursor")
++        if (cursor === "v2-older") {
++          v2Attempts++
++          return v2Attempts === 1
++            ? json({}, { status: 500 })
++            : json({ data: [{ id: "msg_older", type: "user", time: { created: 1 }, text: "older" }], cursor: {} })
++        }
++        return json({
++          data: [{ id: "msg_latest", type: "user", time: { created: 2 }, text: "latest" }],
++          cursor: { next: "v2-older" },
++        })
++      }
++      if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`)
++        return json([])
++      if (url.pathname === "/session") return json([session])
++      return undefined
++    }, tmp.path)
++    try {
++      await sync.session.sync(sessionID)
++      expect(sync.data.part.msg_latest?.[0]).toMatchObject({ type: "text", text: "confirmed" })
++      await expect(sync.session.previous(sessionID)).rejects.toBeDefined()
++      expect(sync.data.message[sessionID]?.map((message) => message.id)).toEqual(["msg_latest"])
++      expect(sync.data.part.msg_latest?.[0]).toMatchObject({ type: "text", text: "confirmed" })
++      await expect(sync.session.previous(sessionID)).resolves.toBe(true)
++      expect(legacyAttempts).toBe(2)
++      expect(v2Attempts).toBe(2)
++      expect(sync.data.message[sessionID]?.map((message) => message.id)).toEqual(["msg_older"])
++    } finally {
++      app.renderer.destroy()
++    }
++  })
 +  test("a failed V2 request preserves confirmed history and can be retried", async () => {
 +    await using tmp = await tmpdir()
 +    await Bun.write(`${tmp.path}/kv.json`, "{}")
@@ -4042,7 +4284,16 @@ index 6aea128692614d6c352983e6af78d22787be4890..cbc7833a2775332e9a5b745fa3c80792
 +      return undefined
 +    }, tmp.path)
 +    try {
-+      sync.set("message", sessionID, [{ id: "msg_existing", sessionID, role: "user", time: { created: 1 }, agent: "", model: { providerID: "", modelID: "" } }])
++      sync.set("message", sessionID, [
++        {
++          id: "msg_existing",
++          sessionID,
++          role: "user",
++          time: { created: 1 },
++          agent: "",
++          model: { providerID: "", modelID: "" },
++        },
++      ])
 +      await expect(sync.session.sync(sessionID)).rejects.toBeDefined()
 +      expect(sync.data.message[sessionID]?.[0]?.id).toBe("msg_existing")
 +      await expect(sync.session.sync(sessionID)).resolves.toBeUndefined()
@@ -4055,7 +4306,7 @@ index 6aea128692614d6c352983e6af78d22787be4890..cbc7833a2775332e9a5b745fa3c80792
      await using tmp = await tmpdir()
      await Bun.write(`${tmp.path}/kv.json`, "{}")
  
-@@ -25,9 +116,10 @@ describe("tui sync (#26560)", () => {
+@@ -25,9 +332,10 @@ describe("tui sync (#26560)", () => {
        directory,
        project_id: "proj_test",
      }
@@ -4067,7 +4318,7 @@ index 6aea128692614d6c352983e6af78d22787be4890..cbc7833a2775332e9a5b745fa3c80792
        if (url.pathname === `/session/${sessionID}/todo`) return json([])
        if (url.pathname === `/session/${sessionID}/diff`) return json([])
        if (url.pathname === "/session") return json([sessionPayload])
-@@ -35,7 +127,9 @@ describe("tui sync (#26560)", () => {
+@@ -35,7 +343,9 @@ describe("tui sync (#26560)", () => {
      }, tmp.path)
  
      try {
@@ -4078,7 +4329,7 @@ index 6aea128692614d6c352983e6af78d22787be4890..cbc7833a2775332e9a5b745fa3c80792
        app.renderer.destroy()
      }
 diff --git c/packages/tui/test/cli/cmd/tui/sync.test.tsx i/packages/tui/test/cli/cmd/tui/sync.test.tsx
-index 6c70295b69c6773954a43bc2f505d1e4c89eed53..6afe2bb1ebb14555e65cd86bb7424169b17340d6 100644
+index 6c70295b69c6773954a43bc2f505d1e4c89eed53..7dc29f142c577a33fadc7e2151ca6e700fc7614b 100644
 --- c/packages/tui/test/cli/cmd/tui/sync.test.tsx
 +++ i/packages/tui/test/cli/cmd/tui/sync.test.tsx
 @@ -1,7 +1,7 @@
@@ -4116,7 +4367,7 @@ index 6c70295b69c6773954a43bc2f505d1e4c89eed53..6afe2bb1ebb14555e65cd86bb7424169
        emit(branchEvent("other", "ws_b"))
        await Bun.sleep(30)
  
-@@ -62,4 +68,235 @@ describe("tui sync", () => {
+@@ -62,4 +68,317 @@ describe("tui sync", () => {
        app.renderer.destroy()
      }
    })
@@ -4197,11 +4448,37 @@ index 6c70295b69c6773954a43bc2f505d1e4c89eed53..6afe2bb1ebb14555e65cd86bb7424169
 +    }
 +  })
 +
-+  test("session hydration requests a bounded message window and defers diff", async () => {
++  test("session hydration requests bounded source pages, merges a 30-message window, and defers diff", async () => {
 +    await using tmp = await tmpdir()
 +    await Bun.write(`${tmp.path}/kv.json`, "{}")
 +    const requests: URL[] = []
 +    const sessionID = "ses_window"
++    const legacyMessages = Array.from({ length: 15 }, (_, index) => ({
++      info: {
++        id: `msg_legacy_${index}`,
++        sessionID,
++        role: "user",
++        time: { created: index + 1 },
++        agent: "build",
++        model: { providerID: "openai", modelID: "fixture-mini" },
++        tools: {},
++      },
++      parts: [
++        {
++          id: `prt_legacy_${index}`,
++          sessionID,
++          messageID: `msg_legacy_${index}`,
++          type: "text",
++          text: `legacy ${index}`,
++        },
++      ],
++    }))
++    const v2Messages = Array.from({ length: 15 }, (_, index) => ({
++      id: `msg_v2_${index}`,
++      type: "user",
++      time: { created: index + 16 },
++      text: `v2 ${index}`,
++    }))
 +    const { app, sync } = await mount((url) => {
 +      requests.push(url)
 +      if (url.pathname === `/session/${sessionID}`)
@@ -4214,9 +4491,9 @@ index 6c70295b69c6773954a43bc2f505d1e4c89eed53..6afe2bb1ebb14555e65cd86bb7424169
 +            version: "1",
 +            directory: "/tmp/opencode",
 +          })
-+      if (url.pathname === `/session/${sessionID}/message`) return json([])
++      if (url.pathname === `/session/${sessionID}/message`) return json(legacyMessages)
 +      if (url.pathname === `/api/session/${sessionID}/message`)
-+        return json({ data: [], cursor: {} })
++        return json({ data: v2Messages, cursor: {} })
 +      if (url.pathname === `/session/${sessionID}/todo`) return json([])
 +      return undefined
 +    }, tmp.path)
@@ -4225,12 +4502,68 @@ index 6c70295b69c6773954a43bc2f505d1e4c89eed53..6afe2bb1ebb14555e65cd86bb7424169
 +      await sync.session.sync(sessionID)
 +
 +      expect(requests.find((url) => url.pathname === `/session/${sessionID}/message`)?.searchParams.get("limit")).toBe(
-+        "30",
++        "15",
 +      )
 +      expect(
 +        requests.find((url) => url.pathname === `/api/session/${sessionID}/message`)?.searchParams.get("limit"),
-+      ).toBe("30")
++      ).toBe("15")
 +      expect(requests.some((url) => url.pathname === `/session/${sessionID}/diff`)).toBe(false)
++      expect(sync.data.message[sessionID]).toHaveLength(30)
++      expect(Object.keys(sync.data.part)).toHaveLength(30)
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++
++  test("deferred session diff uses the latest hydrated user message", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const requests: URL[] = []
++    const sessionID = "ses_deferred_diff"
++    const messageID = "msg_latest_user"
++    const { app, sync } = await mount((url) => {
++      requests.push(url)
++      if (url.pathname === `/session/${sessionID}`)
++        return json({
++          id: sessionID,
++          slug: sessionID,
++          projectID: "proj_test",
++          title: "deferred diff",
++          time: { created: 1, updated: 2 },
++          version: "1",
++          directory: "/tmp/opencode",
++        })
++      if (url.pathname === `/session/${sessionID}/message`)
++        return json([
++          {
++            info: {
++              id: messageID,
++              sessionID,
++              role: "user",
++              time: { created: 2 },
++              agent: "build",
++              model: { providerID: "openai", modelID: "fixture-mini" },
++              tools: {},
++            },
++            parts: [{ id: "prt_latest_user", sessionID, messageID, type: "text", text: "latest" }],
++          },
++        ])
++      if (url.pathname === `/api/session/${sessionID}/message`) return json({ data: [], cursor: {} })
++      if (
++        url.pathname === `/session/${sessionID}/todo` ||
++        url.pathname === `/session/${sessionID}/diff`
++      )
++        return json([])
++      return undefined
++    }, tmp.path)
++
++    try {
++      await sync.session.sync(sessionID)
++      await sync.session.diff(sessionID)
++
++      expect(
++        requests.find((url) => url.pathname === `/session/${sessionID}/diff`)?.searchParams.get("messageID"),
++      ).toBe(messageID)
 +    } finally {
 +      app.renderer.destroy()
 +    }

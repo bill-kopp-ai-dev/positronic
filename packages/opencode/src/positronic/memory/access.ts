@@ -91,6 +91,20 @@ export interface Interface {
     actor: Actor,
   ) => Effect.Effect<MemoryContracts.Page, MemoryGraph.MemoryGraphError>
   /**
+   * Answers several authorized lexical queries from one read of the global graph.
+   * The whole batch shares one principal and one revision of the graph.
+   * @capability experimental.positronic.memory.match
+   * @invoker agent, operator, runtime
+   * @input Global ViewFilters, Actor
+   * @output One authorized node list per filter, in the requested order
+   * @example yield* access.match([{ text: "release", limit: 8 }], actor)
+   * @adr 0022
+   */
+  readonly match: (
+    filters: readonly MemoryEvidence.ViewFilter[],
+    actor: Actor,
+  ) => Effect.Effect<readonly MemoryContracts.Node[][], MemoryGraph.MemoryGraphError>
+  /**
    * Reads an exact global node and evidence after revalidating current grants.
    * @capability experimental.positronic.memory.get
    * @invoker agent, operator, runtime
@@ -530,6 +544,8 @@ export const layer = Layer.effect(
           ),
         ),
       )
+    const match: Interface["match"] = (filters, actor) =>
+      read(actor, (lease, grants) => lease.memory.match(grants, filters))
     const traverse: Interface["traverse"] = (ref, options, actor) =>
       requireGlobal(ref.context).pipe(
         Effect.andThen(read(actor, (lease, grants) => lease.memory.traverse(ref.id, grants, options))),
@@ -649,6 +665,7 @@ export const layer = Layer.effect(
       journalConnections,
       authorize,
       query,
+      match,
       get,
       traverse,
       traverseWithNodes,

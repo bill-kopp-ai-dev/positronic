@@ -317,10 +317,24 @@ export class GlobalStorage {
         manifest.generation
           ? this.generation(
               manifest.generation,
-              (lease) => lease.memory.query(emptyPrincipal).pipe(Effect.andThen(work(lease))),
+              (lease) => lease.memory.validate().pipe(Effect.andThen(work(lease))),
               manifest,
             )
           : work(undefined),
+      ),
+    )
+  }
+  /** Full validation of the published graph; the document is read and validated. */
+  validate() {
+    return this.read((lease) => Effect.succeed(lease)).pipe(Effect.as(this))
+  }
+  /** Cheap revalidation of the published storage, without materializing the graph. */
+  assertReadable() {
+    return this.manifest().pipe(
+      Effect.flatMap((manifest) =>
+        manifest.generation
+          ? this.generation(manifest.generation, (lease) => lease.memory.assertReadable(), manifest)
+          : Effect.void,
       ),
     )
   }

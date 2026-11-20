@@ -119,3 +119,34 @@ respeita leases e depende da política/gate pertinente; nenhum purge é aprovado
 O [contrato operacional](../guides/JOURNAL_MAINTENANCE.md) registra comandos reais,
 pause/revogação, estados e limites de backup/restore. Ratificação documental
 não ativa produção nem certifica restauração integral ou síntese semântica.
+
+## Revisão — leitura global em lote (2026-11-21)
+
+A leitura global passou a responder várias consultas lexicais em uma única
+operação. `MemoryAccess` expõe a capability
+`experimental.positronic.memory.match`: um lote de `ViewFilter` lido sob um
+único principal e uma única revisão do grafo. O recall opt-in agrupa os termos
+e os escopos de um turno em uma chamada, em vez de uma consulta por par
+termo/escopo.
+
+No backend de documento, o grafo é materializado e validado uma vez por
+operação: o snapshot validado serve todas as consultas da operação e é
+liberado com a lease. No backend SQLite, a seleção de candidatos ocorre por
+escopo e termo no próprio banco, e apenas os nós, suportes e evidências dos
+candidatos são hidratados; o documento integral não é materializado.
+
+Preservados: grants e precedência por principal; remoção de suportes negados
+antes de busca, contagem, página e cursor; revisão pública derivada apenas da
+projeção autorizada e da geração; opacidade e invalidação dos cursores;
+visibilidade observável e ausência de informação não autorizada. A seleção de
+candidatos no SQLite é um superconjunto do resultado — o casamento lexical
+exato continua valendo sobre a projeção hidratada e nenhuma linha oculta
+retorna. Formato de armazenamento, revisão de armazenamento e esquema do
+banco não mudaram, e nenhum índice novo foi introduzido.
+
+A revalidação por acesso global passa a conferir a existência do artefato e a
+versão de esquema publicada sem materializar o grafo; a leitura que serve o
+acesso valida o documento integral, e a inicialização do runtime continua
+validando o grafo publicado e bloqueando artefatos incompatíveis sem reparo
+nem reset. O recall continua opt-in e a ordem, a precedência e o teto de nós
+permanecem os mesmos.

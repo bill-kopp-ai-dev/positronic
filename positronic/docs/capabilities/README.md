@@ -91,6 +91,7 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) define a execução nati
 | `experimental.positronic.project.journal.source.commit` | runtime | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.source.retract` | runtime | [journal.md](./journal.md) |
 | `experimental.positronic.memory.query` | agent, operator, runtime | [memory.md](./memory.md) |
+| `experimental.positronic.memory.match` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.get` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.upsert` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.delete` | operator, runtime | [memory.md](./memory.md) |
