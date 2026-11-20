@@ -845,7 +845,7 @@ reaberta. A prova abaixo usa a candidata que poderá ser instalada em E8.
   backup e release nativa de retorno. Após reiniciar, correlacionar versão
   servida e binário com E7, verificar health e a leitura de sessões
   anteriores, e comparar readiness MCP e memória com a baseline.
-- [ ] Identificar MiniMax e os outros dois providers efetivamente usados
+- [x] Identificar MiniMax e os outros dois providers efetivamente usados
   no relato de Bill. Conferir a Location retornada pela autoridade,
   a configuração efetiva e a elegibilidade de chat pelos metadados V2,
   com conexão ativa ou chave configurada por um fluxo suportado. E3
@@ -1068,3 +1068,39 @@ seção de E8 substitui essa conclusão; OpenAI segue sem conexão V2.
   aberta: faltam a conexão e o turno OpenAI, uma prova positiva MiniMax e a
   observação sanitizada do destino efetivo das chamadas. Não repetir o input
   MiniMax original; seu resultado foi reconciliado acima.
+
+### E8 — OAuth OpenAI e nova tentativa MiniMax — 2026-11-20
+
+- O login de Bill pelo seletor da TUI concluiu o fluxo legado e não criou
+  conexão V2. O código da TUI instalada usa `provider.oauth` legado. Iniciei
+  o método suportado `chatgpt-browser` da integração V2 e Bill concluiu a
+  autorização no navegador. `/api/integration` passou a mostrar uma conexão
+  OpenAI, e `/api/model` passou a listar `openai/gpt-6-luna`; a elegibilidade
+  de catálogo agora está confirmada. O valor das credenciais não foi registrado.
+- A TUI nova mostrou `GPT-6 Luna` e admitiu o input
+  `msg_22223a986e5f42fdb9ec80987962068b` na sessão
+  `ses_684a4b32305b4c1ba034999d774a22a8`, Location
+  `/home/bill/.positronic`; admissão/promoção 1/2 e `step.started` 4
+  confirmam `openai/gpt-6-luna`. O `step.failed` 5 registrou HTTP 401,
+  categoria `authentication`, código `invalid_request_error` e correlação
+  `req_5c04119867ec447193881c1704e7788a`; a resposta indicou ausência do
+  escopo `api.responses.write` e foi mostrada na TUI. Nenhuma resposta de
+  texto ou custo foi observada. A projeção conservou a seleção.
+- A inspeção do código aponta uma lacuna de integração: o resolver V2 usa o
+  access token OAuth como credencial do modelo, e o plugin V2 configura
+  Responses sem o redirecionamento implementado pelo plugin legado de
+  ChatGPT para o endpoint Codex. Isso é uma hipótese técnica consistente com
+  o 401, ainda sem captura independente do destino efetivo da chamada.
+  Corrigir e verificar esse caminho antes de outra prova OpenAI; não atribuir
+  o erro à conta de Bill nem repetir o input já reconciliado.
+- Após o DNS de `api.minimax.io` voltar a resolver, executei uma nova prova
+  MiniMax em sessão própria, com input
+  `msg_c873b8775c8c40e6908a7909ffd02a7b`, sessão
+  `ses_853f8f78e0d34a9ab51c1702983cd46e`, Location
+  `/home/bill/.positronic`. O seletor, prompt, projeção e `step.started` 4
+  identificaram `minimax/MiniMax-M3`; admissão/promoção 1/2, texto 5/6 e
+  `step.ended` 7 com `finish: stop` e custo registrado 0. A TUI exibiu texto.
+  A resposta prova o turno positivo, sem capturar independentemente o socket.
+  Após as duas tentativas, `/api/session/active` retornou vazio.
+- Permanecem abertas a correção e a prova positiva OpenAI, além da correlação
+  sanitizada do destino efetivo das chamadas exigida pela task.
