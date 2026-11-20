@@ -890,6 +890,67 @@ confirmam a existência das interfaces, mas não sua viabilidade nesta release
 e carga. Qualquer método alternativo precisa primeiro demonstrar isolamento,
 sobrecarga e fidelidade ao artefato antes de ser usado no cenário representativo.
 
+
+### Resultado parcial — origens e relação com o cgroup, 2026-11-20
+
+**Não foi possível identificar nem ordenar os maiores retentores.** A
+qualificação de heap acima não entregou snapshots e os mapas não identificam
+objetos ou referências. A investigação abaixo relaciona medições existentes a
+mecanismos presentes no código da release medida, sem atribuir bytes ou
+causalidade a esses mecanismos. O item continua aberto: classificá-los por
+retentor requer instrumentação viável e representativa; a correlação com as
+fases e a repetição de estabilidade são tarefas distintas ainda pendentes.
+
+Reanalisaram-se as mesmas amostras da fixture de composição, escolhendo em
+cada janela a amostra de maior `memory.current` e os processos nela presentes.
+Os valores são MiB, leituras não atômicas, e não são necessariamente os picos
+exatos; primeiro turno teve apenas duas amostras. O provider estava fora do
+scope; não havia MCPs. O `memory.peak` global foi 1.084,0 MiB, superior ao
+máximo amostrado de 963,5 MiB. PSS é por processo e não representa heap vivo.
+
+| Janela | `memory.current` | `anon` | `file` | `kernel` | PSS servidor | PSS TUI |
+|---|---:|---:|---:|---:|---:|---:|
+| Repouso inicial | 349,2 | 345,5 | 0,2 | 2,1 | 450,2 | — |
+| Primeiro turno V1 | 688,7 | 675,1 | 8,8 | 2,9 | 789,6 | — |
+| Repouso aquecido | 585,1 | 570,9 | 9,1 | 3,0 | 686,0 | — |
+| Repouso após pico | 545,7 | 529,3 | 11,4 | 3,2 | 644,5 | — |
+| TUI anexada | 963,5 | 932,4 | 24,7 | 5,2 | 736,5 | 324,5 |
+| Repouso pós-detach | 518,5 | 491,1 | 22,6 | 3,1 | 606,6 | — |
+
+Na amostra com TUI, `anon` corresponde a cerca de 96,8% do total do scope;
+o servidor tinha 668,3 MiB de RSS anônimo e a TUI 250,6 MiB, conforme a
+composição acima. São leituras de processos em um instante próximo, não uma
+partição aditiva do cgroup. O PSS servidor de 736,5 MiB mais o PSS TUI de
+324,5 MiB supera o `memory.current` de 963,5 MiB: contabilização de páginas
+compartilhadas e cobrança ao cgroup têm escopos diferentes, além da leitura
+não atômica. Não se deve somar RSS ou PSS para explicar o total. `file` e
+`kernel` são parcelas do cgroup, não retentores do heap JS; tampouco todo
+`anon` é heap JS vivo. Após detach, `anon` era 491,1 MiB, mas a diferença
+entre janelas inclui também mudanças do servidor e não mede isoladamente o
+custo da TUI. A referência da fase 0 usou outro artefato e estado inicial,
+portanto suas parcelas registradas acima não são um antes/depois causal.
+
+Foi inspecionado o código do commit de build `12b831dc0455`, e não presumida
+a identidade com alterações posteriores do checkout:
+
+| Origem | Evidência de mecanismo na release | Limite da evidência |
+|---|---|---|
+| Histórico e partes | `MessageV2.stream` acumula páginas de 50 mensagens com partes hidratadas antes de `filterCompacted`; `hydrate` agrupa as partes consultadas por mensagem. O loop V1 usa esse resultado. | Demonstra materialização durante o turno, não quanto permanece vivo no repouso nem que seja o maior retentor. O primeiro histórico consultado na fixture tinha apenas duas mensagens. |
+| Projeções e TUI | `sync` da TUI consulta V1 e V2 com limite de 100, combina resultados por ID e mantém mensagens e partes visíveis no store; também solicita todo e diff. | Esse caminho exige sincronizar uma sessão. A captura da fixture mostra a tela inicial, não comprova sua execução nem o tamanho do store. |
+| Saídas de ferramenta | A conversão V1 consulta `part.state.output` e pode truncá-la para o modelo; a hidratação já carrega as partes. | Não há medição de bytes vivos por saída. A resposta de 200.000 caracteres da carga não prova uma saída de ferramenta desse tamanho. |
+| Grafo | `GraphifyAdapter.read` lê e decodifica `graph.json`; consultas e `locate` podem materializar nós e grafos. | O percurso medido não comprova uma consulta de grafo representativa nem retenção após a operação; não há tamanho atribuível. |
+| Filas de eventos | O endpoint SSE V2 usa `EventV2.allBounded` com capacidade de 256 por assinante. | Um limite em número de eventos não determina bytes ou ocupação; não há telemetria de fila nem evidência de que ela domine. Isso não classifica outras filas. |
+
+Ficam sem explicação os objetos e allocators responsáveis pelos mapas privados
+anônimos, a permanência após repouso, a contribuição individual de cada
+origem e o pico global entre amostras. As mudanças entre janelas ocorreram
+junto a vários trabalhos e coleta de lixo não controlada; não isolam um
+mecanismo. O percurso e as leituras continuam disponíveis em
+`~/.local/state/positronic-f4-composition/records/f4/`; a seleção de janelas
+segue `bin/f4-composition-report.py` e as parcelas vêm de `memory.stat` das
+mesmas amostras. Esta análise não estabelece a causa de OOM ou do consumo da
+instalação operacional.
+
 ## Fase 5 — Reduzir o bootstrap da TUI
 
 **Mudança:** em [sync.tsx](../../../packages/tui/src/context/sync.tsx), carregar
