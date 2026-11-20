@@ -145,11 +145,37 @@ describe("tui sync", () => {
     }
   })
 
-  test("session hydration requests a bounded message window and defers diff", async () => {
+  test("session hydration requests bounded source pages, merges a 30-message window, and defers diff", async () => {
     await using tmp = await tmpdir()
     await Bun.write(`${tmp.path}/kv.json`, "{}")
     const requests: URL[] = []
     const sessionID = "ses_window"
+    const legacyMessages = Array.from({ length: 15 }, (_, index) => ({
+      info: {
+        id: `msg_legacy_${index}`,
+        sessionID,
+        role: "user",
+        time: { created: index + 1 },
+        agent: "build",
+        model: { providerID: "openai", modelID: "fixture-mini" },
+        tools: {},
+      },
+      parts: [
+        {
+          id: `prt_legacy_${index}`,
+          sessionID,
+          messageID: `msg_legacy_${index}`,
+          type: "text",
+          text: `legacy ${index}`,
+        },
+      ],
+    }))
+    const v2Messages = Array.from({ length: 15 }, (_, index) => ({
+      id: `msg_v2_${index}`,
+      type: "user",
+      time: { created: index + 16 },
+      text: `v2 ${index}`,
+    }))
     const { app, sync } = await mount((url) => {
       requests.push(url)
       if (url.pathname === `/session/${sessionID}`)
@@ -162,9 +188,9 @@ describe("tui sync", () => {
             version: "1",
             directory: "/tmp/opencode",
           })
-      if (url.pathname === `/session/${sessionID}/message`) return json([])
+      if (url.pathname === `/session/${sessionID}/message`) return json(legacyMessages)
       if (url.pathname === `/api/session/${sessionID}/message`)
-        return json({ data: [], cursor: {} })
+        return json({ data: v2Messages, cursor: {} })
       if (url.pathname === `/session/${sessionID}/todo`) return json([])
       return undefined
     }, tmp.path)
@@ -173,12 +199,68 @@ describe("tui sync", () => {
       await sync.session.sync(sessionID)
 
       expect(requests.find((url) => url.pathname === `/session/${sessionID}/message`)?.searchParams.get("limit")).toBe(
-        "30",
+        "15",
       )
       expect(
         requests.find((url) => url.pathname === `/api/session/${sessionID}/message`)?.searchParams.get("limit"),
-      ).toBe("30")
+      ).toBe("15")
       expect(requests.some((url) => url.pathname === `/session/${sessionID}/diff`)).toBe(false)
+      expect(sync.data.message[sessionID]).toHaveLength(30)
+      expect(Object.keys(sync.data.part)).toHaveLength(30)
+    } finally {
+      app.renderer.destroy()
+    }
+  })
+
+  test("deferred session diff uses the latest hydrated user message", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const requests: URL[] = []
+    const sessionID = "ses_deferred_diff"
+    const messageID = "msg_latest_user"
+    const { app, sync } = await mount((url) => {
+      requests.push(url)
+      if (url.pathname === `/session/${sessionID}`)
+        return json({
+          id: sessionID,
+          slug: sessionID,
+          projectID: "proj_test",
+          title: "deferred diff",
+          time: { created: 1, updated: 2 },
+          version: "1",
+          directory: "/tmp/opencode",
+        })
+      if (url.pathname === `/session/${sessionID}/message`)
+        return json([
+          {
+            info: {
+              id: messageID,
+              sessionID,
+              role: "user",
+              time: { created: 2 },
+              agent: "build",
+              model: { providerID: "openai", modelID: "fixture-mini" },
+              tools: {},
+            },
+            parts: [{ id: "prt_latest_user", sessionID, messageID, type: "text", text: "latest" }],
+          },
+        ])
+      if (url.pathname === `/api/session/${sessionID}/message`) return json({ data: [], cursor: {} })
+      if (
+        url.pathname === `/session/${sessionID}/todo` ||
+        url.pathname === `/session/${sessionID}/diff`
+      )
+        return json([])
+      return undefined
+    }, tmp.path)
+
+    try {
+      await sync.session.sync(sessionID)
+      await sync.session.diff(sessionID)
+
+      expect(
+        requests.find((url) => url.pathname === `/session/${sessionID}/diff`)?.searchParams.get("messageID"),
+      ).toBe(messageID)
     } finally {
       app.renderer.destroy()
     }

@@ -233,7 +233,7 @@ export const {
 
     const fullSyncedSessions = new Set<string>()
     const sessionMessageWindow = 30
-    const previousSourcePageSize = Math.ceil(sessionMessageWindow / 2)
+    const sessionSourcePageSize = Math.ceil(sessionMessageWindow / 2)
     const syncingSessions = new Map<string, Promise<void>>()
     const syncingDiffs = new Map<string, Promise<void>>()
     const previousV2Cursor = new Map<string, string>()
@@ -400,9 +400,11 @@ export const {
     function loadSessionDiff(sessionID: string) {
       const pending = syncingDiffs.get(sessionID)
       if (pending) return pending
+      const messageID = store.message[sessionID]?.findLast((message) => message.role === "user")?.id
+      if (!messageID) return Promise.resolve()
       const revision = diffRevisions.get(sessionID) ?? 0
       const task = sdk.client.session
-        .diff({ sessionID }, { throwOnError: true })
+        .diff({ sessionID, messageID }, { throwOnError: true })
         .then((response) => {
           if ((diffRevisions.get(sessionID) ?? 0) !== revision || !response.data) return
           setStore("session_diff", sessionID, response.data)
@@ -1073,8 +1075,11 @@ export const {
           const task = (async () => {
             const [session, messages, v2Messages, todo] = await Promise.all([
               sdk.client.session.get({ sessionID }, { throwOnError: true }),
-              sdk.client.session.messages({ sessionID, limit: sessionMessageWindow }, { throwOnError: true }),
-              sdk.client.v2.session.messages({ sessionID, limit: sessionMessageWindow }, { throwOnError: true }),
+              sdk.client.session.messages({ sessionID, limit: sessionSourcePageSize }, { throwOnError: true }),
+              sdk.client.v2.session.messages(
+                { sessionID, limit: sessionSourcePageSize },
+                { throwOnError: true },
+              ),
               sdk.client.session.todo({ sessionID }),
             ])
             if (!Array.isArray(messages.data)) throw new Error("Invalid session messages response")
@@ -1173,13 +1178,13 @@ export const {
           const [legacyResponse, v2Response] = await Promise.all([
             legacyCursor
               ? sdk.client.session.messages(
-                  { sessionID, limit: previousSourcePageSize, before: legacyCursor },
+                  { sessionID, limit: sessionSourcePageSize, before: legacyCursor },
                   { throwOnError: true },
                 )
               : undefined,
             v2Cursor
               ? sdk.client.v2.session.messages(
-                  { sessionID, limit: previousSourcePageSize, cursor: v2Cursor },
+                  { sessionID, limit: sessionSourcePageSize, cursor: v2Cursor },
                   { throwOnError: true },
                 )
               : undefined,
