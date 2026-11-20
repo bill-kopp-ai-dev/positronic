@@ -1,8 +1,38 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–12 planejadas; execução não iniciada.
+**Status:** fases 0 e 1 executadas; fase 0 **não qualificável** e a ser
+reexecutada. Fases 2–12 pendentes, mais as fases 13 e 14 adicionadas.
 
 Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
+
+## Decisões do owner — 2026-11-20
+
+Bill decide, sobre a análise da documentação do plano:
+
+1. **A meta permanece sobre `memory.current` total**, sem descontar
+   `inactive_file`. A parcela `file` conta contra o teto mesmo quando
+   reclamável. A observação instalada do
+   [Plano 2 §8.3](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
+   mediu `file` de 3,2 GiB contra `anon` de 630 MiB num banco de 2,9 GiB.
+   **Efeito dessa escolha, medido na reexecução da fase 0:** com o mesmo
+   banco representativo, `file` ficou em 29,1 MiB e o consumo foi 95%
+   `anon`. A meta sobre o total é, portanto, limitada por `anon` e não por
+   `file` no perímetro de fixture: a fase 14 (retainedores) e as fases de
+   materialização são o caminho crítico, e a fase 13 fica condicionada ao
+   que a fase 14 atribuir.
+2. **A fase 0 é reexecutada antes da fase 2**, com a atribuição de cgroup
+   corrigida e banco representativo. A execução anterior não produziu
+   referência utilizável, e o fechamento exige "recuperar a referência da
+   fase 0".
+3. **As duas lacunas da análise entram no plano** como fases 13 e 14:
+   nenhum phase tratava a tabela `event` de 2,2 GiB, e não havia
+   atribuição causal das alocações — a lacuna nomeada no
+   [Plano 2 §7](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md).
+
+A numeração 0–12 permanece estável para não invalidar as referências
+cruzadas dos Planos 1, 2 e 3. A ordem de execução é a da seção
+[Dependências e acompanhamento](#dependências-e-acompanhamento), que
+passa a ser a autoridade sobre a precedência.
 
 **Pendências incorporadas:** o seguimento nativo de M2/M3 em escala
 representativa pertence a este plano: referência na fase 0, retenção por
@@ -67,6 +97,44 @@ implementação independente quando não compartilham o mesmo caminho, mas
 medir um delta identificável por vez. A ordem não presume que uma única
 fase explique os picos observados em 18/11 e 20/11.
 
+**Ordem de execução vigente (2026-11-20).** A numeração 0–12 é estável
+por referência cruzada; a precedência é a desta lista.
+
+1. **Fase 0 (reexecução).** Instrumentação de cgroup corrigida e banco
+   representativo. Produz a referência contra a qual o fechamento compara.
+2. **Fase 14 — diagnóstico de retentores.** Estabelece a atribuição causal
+   antes das fases que alteram formato de leitura e escrita.
+3. **Fases 1–4.** A 1 já está implementada e medida; a 2 adquire sob demanda,
+   a 3 projeta a listagem e a 4 consome a projeção leve.
+4. **Fases 5–12.** Leitura paginada, retenção por Location e limites de
+   transporte. A 6 reutiliza a 14 para não repetir a materialização que a
+   14 já tiver atribuído.
+5. **Fase 13 — pegada do log durável.** Reduz o volume de dados que alimenta
+   a parcela `file` do `memory.current`. Executar antes do fechamento, com a
+   mesma referência da fase 0. **Condicionada** ao que a fase 14 atribuir:
+   se a fase 14 mostrar que `file` não cresce no perfil medida, esta fase
+   fica como melhoria de dado, não como parcela da meta, e deve ser
+   executada por essa razão explícita.
+6. **Fechamento.** Comparação integrada contra a referência da fase 0.
+
+**Interação fase 2 → fase 12.** A fase 2 adia a aquisição de índices e
+watchers para o primeiro uso, mas a expiração por ociosidade só chega na
+fase 12. Executar a 2 sem a 12 deixa um recurso adquirido na primeira busca
+retido pelo TTL do `LayerMap` (60 minutos) sem limite de capacidade. A
+fase 12 continua obrigatória e não pode ser tratada como melhoria opcional
+depois da 2.
+
+**Fase 13 e a parcela `file` — corrigido pela medição.** A meta é avaliada
+sobre `memory.current` total, sem descontar `inactive_file`. A referência
+reexecutada da fase 0 mediu `file` em 29,1 MiB com o banco representativo de
+3,0 GB: no perímetro medido o agente **não** lê o banco de forma massiva, e
+a fase 13 **não** é o caminho crítico para a referência. Ela permanece
+justificada pela observação **instalada** de longo prazo, onde `file`
+atingiu 3,2 GiB com um banco de 2,9 GiB, e onde a fase 14 e as fases de
+retenção são as que devem explicar o crescimento. Verificar o efeito de
+cada fase sobre `anon`, `file` e `kernel` separadamente, e nunca contabilizar
+a queda de `anon` como ganho total quando `file` subir na mesma janela.
+
 Marcar cada checkbox após executar o item. Quando uma alternativa
 condicional não se aplicar, registrar por quê na própria fase. Para
 concluir uma fase, anotar uma linha com `artefato | cenário | antes → depois |
@@ -96,6 +164,17 @@ mensagens, partes e eventos; nunca compartilhar o banco ou WAL ativos. Antes
 da coleta, confirmar que a fixture não tem MCPs habilitados.
 Reusar o coletor existente, ancorando o servidor no PID/cgroup e marcando
 cada janela. Manter a preparação dos dados e inspeções pesadas fora da coleta.
+
+**Escala do banco (corrigido em 2026-11-20).** A cópia do banco deve ter a
+**escala e a distribuição representativas** do agente instalado: o
+[Plano 2 §8.3](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
+mediu 2,9 GiB, com `event` em 2.227 MiB e `message.part.updated.1` em
+1.998 MiB para 341.377 linhas. Um banco de centenas de KB não contém a
+parcela `file` que domina `memory.current` na instalação, e com ele a meta
+não tem como ser avaliada. Registrar o tamanho e a composição da cópia
+usada; uma cópia reduzida é admitida apenas para verificações funcionais
+que não pretendam qualificar a meta, e isso deve estar escrito no
+resultado.
 
 - [x] **Isolar MCPs antes da primeira coleta.** Conferir a configuração
   efetiva da fixture (global e por projeto), inclusive MCPs locais e remotos
@@ -134,7 +213,30 @@ cada janela. Manter a preparação dos dados e inspeções pesadas fora da colet
   `file`/`anon` antes do attach como referência separada. Esta fase não
   exige atingir a meta.
 
-**Resultado Fase 0 — 2026-11-20.** Artefato `0.1.0-native.97e00308e0ff.344c063eff22`,
+**Correções exigidas na reexecução (2026-11-20).** A tentativa anterior
+falhou em três pontos de instrumentação, todos observáveis nos registros
+privados da rodada:
+
+1. **Atribuição de cgroup por PID em vez de por unidade.** O coletor
+   derivava o cgroup de `/proc/<pid>/cgroup` usando o PID do servidor, e
+   o processo observado permanecia no scope do terminal
+   (`app-Hyprland-...exec-*.scope`, `memory.max=max`), não no scope
+   dedicado de 2 GiB. A causa foi o `systemd-run --user --scope` não
+   mover o processo para a unidade criada. A reexecução resolve o cgroup
+   **pela unidade**, lendo `ControlGroup` da unidade e o diretório
+   correspondente em `/sys/fs/cgroup`, e **falha explicitamente** quando
+   `memory.max` do cgroup resolvido não for o limite pretendido. Um
+   `memory.max=max` na amostra é erro de instrumentação, nunca uma
+   observação.
+2. **Coletor frágil e com corrida.** A coleta abortou com
+   `PermissionError` ao ler `/proc/1/smaps_rollup`, e o coletor é
+   iniciado antes de o driver gravar o arquivo de PID, lendo um valor
+   obsoleto. A reexecução tolerante a `/proc` ilegível, aguarda o PID
+   válido e não encerra a coleta por erro de leitura.
+3. **Banco sem escala representativa.** Ver a nota de escala acima.
+
+**Resultado Fase 0 — tentativa 1, 2026-11-20 (não qualificável).**
+Artefato `0.1.0-native.97e00308e0ff.344c063eff22`,
 commit `97e00308e0ff576f14aaddede5a8a88543052493`, Bun 1.4.2, fixture privada
 `/tmp/positronic-f0-fixture`, provider determinístico local e perfil sem MCPs.
 A árvore real do checkout foi usada como Location de busca; o inventário tinha
@@ -155,6 +257,79 @@ meta. `artefato/fixture | percurso completo com árvore real | baseline não
 qualificável → repetir com cgroup correto | trabalho: busca, turno, TUI |
 contrato: provider determinístico, swap zero, sem MCP | decisão: manter a
 fixture e corrigir a atribuição do cgroup`.
+
+**Resultado Fase 0 — reexecução, 2026-11-20.** Artefato
+`0.1.0-native.97e00308e0ff.344c063eff22`, commit
+`97e00308e0ff576f14aaddede5a8a88543052493`, Bun 1.4.2, provider determinístico
+local **fora** do cgroup medido, perfil sem MCPs. Fixture privada em
+`/home/bill/.local/state/positronic-f0-ref/` (btrfs, fora do Git), com o HOME
+do agente, o XDG e o banco em disco real — não em tmpfs, para reproduzir a
+semântica de page cache da instalação. Banco: cópia consistente do
+`opencode-positronic-oci.db` instalado, 3.022.450.688 bytes, `quick_check`
+`ok`, com 167 sessões, 22.290 mensagens, 94.215 partes e 450.579 eventos.
+
+Cgroup: `positronic-f0-ref.scope`, `memory.max` 2.147.483.648 bytes,
+`memory.swap.max` 0, resolvido **pela unidade** e verificado a cada amostra;
+**zero erros de instrumentação** em 39 amostras de 191 s. Servidor e TUI
+rodaram dentro do scope e de um sandbox `bwrap` que expõe apenas o fixture,
+o build e a árvore real em leitura; o HOME operacional não era visível.
+`memory.events` sem `max`, `oom` ou `oom_kill` em todas as janelas.
+
+Evidência privada, fora do Git, em
+`/home/bill/.local/state/positronic-f0-ref/records/f0-ref/`: `samples.jsonl`,
+`events.jsonl`, `report.json`, `fixture.json`, `scope.json`, `server.log`,
+`scope.log`, `tui-pane.txt`. A instrumentação está em
+`/home/bill/.local/state/positronic-f0-ref/bin/` (`f0-run.py`,
+`f0-scenario.py`, `f0-collect.py`, `f0-report.py`), com o coletor resolvendo
+o cgroup pela unidade, o provider determinístico fora do scope, o servidor e
+a TUI dentro dele, e o sandbox expondo apenas fixture, build e árvore real.
+
+| Janela | `memory.current` máx. | `anon` | `file` | `kernel` | RSS servidor | RSS TUI |
+|---|---|---|---|---|---|---|
+| repouso ocioso sem TUI | 313,3 MiB | 310,5 | 0,1 | 2,0 | 407,2 MiB | — |
+| repouso após aquecimento | 589,7 MiB | 574,1 | 10,8 | 3,6 | 688,4 MiB | — |
+| repouso após aquecimento (2ª medição) | 507,7 MiB | 492,2 | 10,8 | 3,5 | 606,4 MiB | — |
+| primeiro turno V1 | 556,5 MiB | 536,4 | 15,0 | 3,9 | 650,7 MiB | — |
+| repouso após cargas de pico | 560,7 MiB | 540,6 | 15,5 | 4,0 | 654,8 MiB | — |
+| **TUI anexado** | **781,9 MiB** | 746,0 | 29,1 | 5,8 | 628,2 MiB | 356,1 MiB |
+| repouso pós-detach | 535,0 MiB | 502,8 | 27,4 | 4,0 | 617,2 MiB | — |
+
+Pico global `memory.current` 781,9 MiB; `memory.peak` do scope 926,5 MiB.
+Readiness 1,52 s; primeiro turno V1 1,32 s; carga de pico com resposta de
+200.000 caracteres, `summarize` (caminho de diff), sessão V2 com dois turnos
+(drenados, 4 → 7 entradas de histórico) e churn de 150 arquivos criados e 75
+modificados, com busca na Location do churn.
+
+**Achado que corrige a hipótese de trabalho.** Com o banco representativo de
+3,0 GB, a parcela `file` ficou em **29,1 MiB** — 3,7% do total. O agente
+não lê o banco de forma massiva no perímetro medido, e a hipótese de que a
+tabela `event` de 2,2 GiB explicaria o consumo total **não se sustenta
+nesta referência**. O consumo é **95% `anon`**, e o pico é a janela com a
+TUI anexada, onde o processo da TUI acrescenta 356,1 MiB de RSS ao servidor.
+Isso reposiciona a fase 14 (retainedores) e as fases de materialização
+(2, 3, 4, 7, 8, 10, 11) como o caminho crítico, e mantém a fase 13
+justificada pela observação **instalada** de longo prazo — não por esta
+referência.
+
+**Limitações.** O perímetro dura 191 s. Ele **não reproduz a condição de
+OOM**: a observação instalada do [Plano 2 §8](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
+registrou 4,24 GiB de `memory.current` e `anon` de 3,85 GiB no caso Docker,
+depois de tempo de execução e carga que esta referência não cobre. A
+referência qualifica o perímetro curto e já fica **abaixo** dos tetos
+(781,9 MiB < 1.024 MiB; 926,5 MiB < 1.536 MiB), o que significa que a meta
+não pode ser considerada atingida por esta rodada: o que falta é o
+comportamento de **retenção ao longo do tempo**, não o pico de um percurso
+curto. Essa lacuna é exatamente o objeto da fase 14 e do item de patamar
+pós-repouso do fechamento; registrá-la como pendência explícita, e não
+tratar a folga observada como sucesso da refatoração.
+
+`artefato/fixture | perímetro completo com banco representativo, cgroup
+verificado por unidade | pico 781,9 MiB, `memory.peak` 926,5 MiB, `anon`
+95% | trabalho: busca, turno, carga de pico, V2, churn, TUI | contrato:
+provider determinístico fora do cgroup, swap zero, sem MCP, sandbox sem o
+HOME operacional | decisão: manter a referência; corrigir a priorização das
+fases 13 e 14 conforme o achado; a retenção ao longo do tempo permanece
+aberta`.
 
 ## Fase 1 — Podar árvores internas antes da varredura
 
@@ -545,6 +720,107 @@ e não reduzir o TTL de todos os serviços às cegas.
   quando necessária; medir contagem de recursos, pico e patamar após
   repouso.
 
+## Fase 13 — Reduzir a pegada do log durável
+
+**Por que esta fase existe.** A observação instalada do
+[Plano 2 §8.3](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
+mediu 3,2 GiB de `file` contra um banco de 2,9 GiB cujo maior volume é a
+tabela `event` (450.579 linhas; `message.part.updated.1` com 341.377 linhas
+e 1.998 MiB), e a fase 6 pagina a *leitura* do fluxo durável proibindo
+podar o log — nenhuma fase do plano reduz o volume de dados persistidos.
+
+**Prioridade corrigida pela fase 0 reexecutada.** Na referência medida, com
+o mesmo banco representativo, `file` ficou em 29,1 MiB e o consumo foi 95%
+`anon`. A fase 13 **não** é o caminho crítico para o perímetro de fixture:
+o agente não lê o banco de forma massiva ali. Ela permanece no plano
+porque a observação instalada é de execução prolongada, condição que a
+referência de 191 s não reproduz, e porque é a única parcela do plano que
+age sobre o volume persistido. A fase 14 e as fases de retenção são as que
+devem explicar o `file` da instalação; a fase 13 não deve ser executada
+antes de a fase 14 dizer o que de fato cresce.
+
+**Mudança:** no [event.ts](../../../packages/core/src/event.ts) e nos
+produtores das Payloads de evento durável, reduzir o volume persistido por
+evento e o número de eventos duráveis por agregado, preservando o que os
+consumidores precisam. Endereçar, em ordem: o tamanho da linha persistida
+(`message.part.updated.1` responde por 1.998 MiB em 341.377 linhas); a
+redundância entre eventos sucessivos do mesmo agregado; e a retenção do log
+por agregado e por sessão, com o que os contratos de replay e cursor exigem.
+Não reduzir a tabela `event` por remoção que viole o contrato de replay:
+o log durável é a fonte de recuperação, e a [ADR 0030](../decisions/0030-journal-retention-and-purge-policy.md)
+e a [ADR 0022](../decisions/0022-global-memory-evidence.md) continuam
+aplicáveis.
+
+- [ ] Mapear o que cada tipo de evento durável precisa persistir e o que
+  os consumidores leem de fato. Distinguir payload reconstructível a
+  partir do estado atual do agregado de payload que só existe no evento.
+  Medir, por tipo, o número de linhas e os bytes persistidos.
+- [ ] Reduzir o volume por evento no ponto de escrita, sem alterar a
+  semântica observável: a forma do payload, a versão e a sequência. Onde a
+  redundância existir entre eventos sucessivos, eliminar a duplicação sem
+  introduzir estado reconstruível apenas por leitura parcial.
+- [ ] Definir a retenção por agregado e por sessão. Preservar o que o
+  replay, o cursor e a recuperação exigem; o critério é o que o consumidor
+  precisa, não um teto arbitrário. Registrar o que passa a ser podado e
+  por que, com a evidência de que nenhum consumidor dependia do que sumiu.
+- [ ] Manter a semântica de `readAggregate`, do cursor durável e da
+  transição histórico → ao vivo. A fase 6 continua válida: paginação de
+  leitura e redução de pegada são contratos distintos.
+- [ ] **Verificação única:** rodar o percurso da fase 0 com o banco
+  representativo antes e depois. Conferir o volume persistido por tipo de
+  evento, o número de linhas e o tamanho do banco; verificar que a
+  reprodução do histórico, a retomada por cursor e a leitura de detalhe
+  seguem corretas. Medir `file`, `anon` e `kernel` por janela e o tempo
+  de partida. Registrar que o efeito sobre `file` depende do
+  aquecimento do cache e é comparável apenas com a mesma condição.
+
+## Fase 14 — Diagnosticar retentores e atribuir causalidade
+
+**Por que esta fase existe.** O [Plano 2 §7](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
+registra que não existe linha de base do heap JS vivo nem atribuição causal
+das alocações, e que `WKFastMalloc` ocupava 847 MiB em mapas privados
+sujos — sinal de alocação nativa, não de heap JS. As fases 2–13 assumem
+onde estariam os custos; sem medição de retentores, um ganho pode ser
+atribuído à fase errada, e um custo relevante pode ficar sem fase. Esta
+fase é de medição, não de mudança: ela não altera comportamento.
+
+**Prioridade elevada pela fase 0 reexecutada.** A referência medida atribui
+**95% do consumo a `anon`** (746,0 de 781,9 MiB no pico), com `file` em
+29,1 MiB mesmo usando o banco representativo de 3,0 GB. `anon` é a
+parcela que cresce na observação instalada (3,85 GiB no caso Docker) e é
+a causa dos OOM. Esta fase é a que diz **quem** retém, e por isso precede
+as fases que alteram formato de leitura e escrita: sem ela, uma fase pode
+ser executada, registrar ganho e não tocar a causa, e o fechamento pode
+atribuir a ganho ao mecanismo errado.
+
+**Mudança:** nenhuma alteração de produto. Instrumentar a fixture e,
+quando disponível, a instalação, para obter a distribuição do consumo por
+origem, com o perfil sem MCPs e com o banco representativo.
+
+- [ ] Registrar a composição do processo: RSS anônimo, RSS de arquivo,
+  PSS, mapas privados sujos por nome de allocator, número de threads e
+  descritores. Registrar o mesmo nas janelas da fase 0, para permitir
+  comparação.
+- [ ] Obter uma imagem do heap do processo servidor em repouso e após o
+  primeiro turno, com o caminho de captura suportado pelo runtime. Não
+  introduzir flag de captura no caminho de produção sem a qualifier antes.
+  Se a imagem não for viável no runtime, registrar a limitação e usar
+  apenas a composição de mapas.
+- [ ] Identificar os maiores retentores por origem (histórico, partes,
+  projeções, grafo, saídas de ferramenta, filas de eventos) e classificá-los
+  entre `anon`, `file` e `kernel`. Registrar o que não for explicável pela
+  instrumentação disponível.
+- [ ] Correlacionar com as fases já implementadas: indicar, para a fase 1
+  e para a fase 13, se o mecanismo observado justifica o efeito medido.
+  Onde a correlação não se sustentar, registrar a fase como neutra ou
+  ajustar a hipótese antes das fases seguintes, em vez de esperar o
+  fechamento.
+- [ ] **Verificação única:** repetir a composição do processo nas janelas
+  de repouso, primeiro turno e pico, com o banco representativo. Conferir
+  que a distribuição por origem é estável entre execuções equivalentes e
+  que a diferença entre janelas corresponde ao trabalho executado em cada uma.
+  Registrar a linha de base de retentores no plano ativo.
+
 ## Fechamento
 
 - [ ] Identificar a candidata integrada e recuperar a referência da
@@ -552,16 +828,32 @@ e não reduzir o TTL de todos os serviços às cegas.
   comparável, mesmo escopo do cgroup e MCPs desativados. Reusar resultados
   funcionais das fases se as mudanças integradas não alterarem as condições
   cobertas por eles.
+- [ ] **Estender a referência ao perfil de retenção antes de declarar a
+  meta.** A referência da fase 0 cobre um perímetro de 191 s e já fica
+  abaixo dos tetos, mas a observação instalada que motivou o plano é de
+  execução prolongada. Medir o mesmo perímetro repetido até o patamar
+  estabilizar, com o cgroup e o banco da referência, e registrar a curva
+  de `anon` por ciclo. Sem esse item, a comparação integrada só pode
+  qualificar o percurso curto e **não** a condição de OOM; a meta permanece
+  aberta até que o patamar e a inclinação sejam demonstrados. Reusar a
+  infraestrutura de M2/M3 do [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md),
+  sem nova matriz de testes.
 - [ ] Executar **uma comparação integrada**. A candidata cumpre a meta
   quando o maior consumo em cada janela normal fica em **até 1.024 MiB**
   e o pico global em **até 1.536 MiB**, sem swap, OOM, reinício ou
   crescimento sustentado entre ciclos e sem regressão funcional nos
   caminhos alterados. A meta é de consumo observado, não de `MemoryMax`.
+  Por decisão do owner, o total **inclui** `file` reclamável: reportar
+  `anon`, `file` e `kernel` separadamente em cada janela e apontar a
+  parcela dominante, sem descontar `inactive_file` do critério.
 - [ ] Registrar referência, resultado, diferença para cada teto,
   escala coberta e limitações. Distinguir resultado da fixture daquilo
   que ainda precisa ser demonstrado na instalação pelo Plano 3. Se a
   medida não sustentar o critério, manter a qualificação em aberto e
-  registrar qual parcela e janela requerem a próxima ação.
+  registrar qual parcela e janela requerem a próxima ação. Registrar
+  também a parcela `file` separadamente do total, para que a
+  qualificação na instalação possa distinguir a parcela que a fase 13
+  ainda não reduziu.
 
 Se a meta não for atingida, registrar a diferença e atribuir a próxima ação
 à parcela ainda dominante. O seguimento de M2/M3 é condicional, sem nova
