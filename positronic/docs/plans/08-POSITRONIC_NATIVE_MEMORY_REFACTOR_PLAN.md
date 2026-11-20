@@ -1306,6 +1306,34 @@ reinicialização ou alteração de serviço foi feita. Não há medição nova 
 requisições/bytes, contagem integrada, pico do cgroup pai ou latência, nem
 qualificação de memória desta fase.
 
+### Resultado — gate curto V2, 2026-11-21
+
+Foi executado um único smoke com a build limpa do commit `ea9dcac015`,
+HOME/banco novos (SQLite de 258.048 bytes), Location exclusiva e provider
+stub local. O servidor recebeu `OPENCODE_CONFIG_DIR` apontando para a
+configuração privada da fixture, a mesma fonte usada pela TUI. Na Location da
+sessão, `GET /api/model` retornou HTTP 200 e incluiu `openai/fixture-mini`;
+criação da sessão e admissão do prompt também retornaram HTTP 200.
+
+**Gate reprovado:** o stub não recebeu requisição e a resposta esperada não
+apareceu na sessão. O log do runtime mostra que o turno tentou
+`https://api.openai.com/v1` e recebeu HTTP 401 `invalid_api_key`; a fixture
+usava uma chave fictícia, não uma credencial operacional. A causa observada é
+a precedência da migração V1→V2: `provider.api` aponta para o endpoint OpenAI,
+e prevalece sobre `provider.options.baseURL`, que aponta para o stub local.
+Assim, a presença do modelo no catálogo não demonstrava que o endpoint do
+provider estava corretamente configurado para o ensaio.
+
+Evidência diagnóstica privada: `/tmp/positronic-f5-v2-smoke-_twh9hvb/`
+(`server.log`, log do runtime e banco pequeno). Os processos do smoke foram
+encerrados. Não houve cópia do banco representativo, coleta cgroup, execução
+da TUI ou medição de Home/conversa. **Decisão:** parar conforme o gate, manter
+a verificação única desmarcada e a Fase 5 aberta. O próximo passo, se retomado,
+é corrigir a URL efetiva do provider para o stub numa configuração isolada
+compatível com V1/V2 e repetir somente o gate curto; a coleta integrada só
+fica autorizada pelos critérios do plano depois que esse gate passar. Nenhum
+ganho de memória ou latência foi demonstrado por esta tentativa.
+
 ### Mapeamento da primeira tela e da retomada
 
 O inventário abaixo registra a análise que orientou a implementação. A
