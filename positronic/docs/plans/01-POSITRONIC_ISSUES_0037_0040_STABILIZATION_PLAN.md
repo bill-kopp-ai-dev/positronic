@@ -29,7 +29,7 @@ release/runtime operacional; launcher, supervisão, recovery e qualificação
 instalada seguem o Plano 3. O Plano 2 preserva o diagnóstico de memória;
 a refatoração segue no [Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 A pendência de navegação paginada no histórico legado e misto de E2
-também segue na fase 4 do Plano 8; a qualificação instalada fica em E7.
+também segue na fase 5 do Plano 8; a qualificação instalada fica em E7.
 
 ## 1. Objetivo, fontes e limites da análise
 

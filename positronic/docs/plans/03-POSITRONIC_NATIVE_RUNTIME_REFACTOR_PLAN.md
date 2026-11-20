@@ -47,7 +47,7 @@ verifica o deployment instalado sob uso real.
 **Lacuna residual da 0039.** O checkout atual propaga falha da leitura V2
 e já navega páginas anteriores de V2. Completar a paginação legada e mista
 com janela limitada foi transferido para a
-[fase 4 do Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-4--reduzir-o-bootstrap-da-tui).
+[fase 5 do Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-5--reduzir-o-bootstrap-da-tui).
 A verificação da reabertura na release instalada continua aqui (E7),
 reutilizando a evidência funcional aplicável.
 

@@ -7,17 +7,17 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 | Ordem | Plano | Escopo e estado |
 |---:|---|---|
 | 7 | [Issue 0041 — restaurar o chat da TUI nativa](./07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) | Chat corrigido e qualificado na release nativa instalada, nos limites do registro de E1–E8. |
-| 1 | [Issues 0037–0040 — estabilização funcional](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) | Candidata E6 em fixture, incluindo a base dos comandos de projeto. E5 e E7 seguem no Plano 3; a paginação legada e mista de E2 segue na fase 4 do Plano 8. |
+| 1 | [Issues 0037–0040 — estabilização funcional](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) | Candidata E6 em fixture, incluindo a base dos comandos de projeto. E5 e E7 seguem no Plano 3; a paginação legada e mista de E2 segue na fase 5 do Plano 8. |
 | 2 | [Issue 0037 — diagnóstico de memória](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) | Evidências de M0–M3 e da observação instalada (§8). `file` dominou o aumento em 20/11, mas sua origem não foi isolada. O seguimento nativo em escala representativa está no Plano 8. |
 | 3 | [Refatoração do runtime nativo](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) | Etapas 1–5 concluídas. O agente nativo está ativo em testes. A qualificação local segue aberta, com evidência de chat no Plano 7 e metas de memória no Plano 8. A ordem de boot da unit nativa em relação ao executor permanece pendente. |
 | 4 | [F5 — release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md) | Distribuição geral, suporte, operação e plataformas além da qualificação local do plano 3. |
 | 5 | [F6 — catálogo e gestão MCP](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md) | Reavaliar e implementar catálogo e capacidades novas de gestão MCP; integração nativa pertence ao plano 3. |
 | 6 | [Skill Docker/MCP](./06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualizar e distribuir a orientação operacional depois que os fluxos nativos de Docker/MCP estiverem comprovados. |
-| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–14. Fase 0 reexecutada e qualificada (pico 781,9 MiB, 95% `anon`); fases 1–3 implementadas e medidas (fase 2: aquisição sob demanda do índice, 3 → 1 construções, sem ganho de memória observável; fase 3: listagem leve de sessões, 12.629.137 → 52.597 bytes por página, pico da janela 407,1 → 328,4 MiB, sem efeito no pico global). Próxima: fase 14 (retainedores). Metas: 1 GiB em uso normal e 1,5 GiB em pico, sem MCPs, sobre `memory.current` total. |
+| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–14. Fase 0 reexecutada e qualificada (pico 781,9 MiB, 95% `anon`); fases 1–3 implementadas e medidas (fase 2: aquisição sob demanda do índice, 3 → 1 construções, sem ganho de memória observável; fase 3: listagem leve de sessões, 12.629.137 → 52.597 bytes por página, pico da janela 407,1 → 328,4 MiB, sem efeito no pico global). Próxima: fase 4 (retentores). Metas: 1 GiB em uso normal e 1,5 GiB em pico, sem MCPs, sobre `memory.current` total. |
 
 ## Sequência recomendada
 
-A prioridade atual é o diagnóstico de retentores (fase 14 do Plano 8) e, em
+A prioridade atual é o diagnóstico de retentores (fase 4 do Plano 8) e, em
 seguida, a refatoração de memória. A fase 0 do Plano 8 foi reexecutada com
 atribuição de cgroup por unidade e banco representativo; a referência está
 qualificada e mostra que o consumo é dominado por `anon`.
