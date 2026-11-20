@@ -1,14 +1,15 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0, 1, 2 e 3 executadas; a fase 0 foi reexecutada com
+**Status:** fases 0–4 executadas; a fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
 provou o comportamento sob demanda e **não** produziu ganho de memória
 observável no seu perímetro; a fase 3 entregou a listagem leve de sessões
 (12.629.137 → 52.597 bytes por página com diffs grandes, pico da janela
-407,1 → 328,4 MiB) e **não** move o pico global do agente. O pico segue
-com contribuição relevante de `anon` e da TUI; sua origem ainda não foi
-atribuída (fase 4). Fases 4–14
-pendentes.
+407,1 → 328,4 MiB) e **não** move o pico global do agente. A fase 4 confirmou
+`anon` como origem dominante da composição e caracterizou a contribuição da
+TUI na fixture, mas não identificou objetos JS vivos; o pico do bloco de
+cargas variou entre execuções equivalentes. Atribuição por objeto e causa do
+OOM instalado seguem sem explicação. Fases 5–14 pendentes.
 
 Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
 
@@ -90,8 +91,8 @@ sem exigir sua reprodução para qualificar a refatoração nativa.
 
 ### Dependências e acompanhamento
 
-As fases 0–3 estão concluídas. A próxima é a fase 4, diagnóstico de
-retentores. Ela orienta a execução das fases 5–13, a começar pelo
+As fases 0–4 estão concluídas. A fase 4 diagnosticou a composição e orienta
+a execução das fases 5–13, a começar pelo
 bootstrap da TUI, que consome a projeção entregue na fase 3.
 A fase 14 avalia a pegada do log durável com base no diagnóstico e
 nos contratos de replay, cursor e recuperação. O fechamento compara
@@ -713,7 +714,7 @@ origem, com o perfil sem MCPs e com o banco representativo.
   Onde a correlação não se sustentar, registrar a fase como neutra ou
   ajustar a hipótese antes das fases seguintes, em vez de esperar o
   fechamento.
-- [ ] **Verificação única:** repetir a composição do processo nas janelas
+- [x] **Verificação única:** repetir a composição do processo nas janelas
   de repouso, primeiro turno e pico, com o banco representativo. Conferir
   que a distribuição por origem é estável entre execuções equivalentes e
   que a diferença entre janelas corresponde ao trabalho executado em cada uma.
@@ -1013,7 +1014,7 @@ Os resultados abaixo usam somente as comparações válidas de cada fase.
 
 | Fase | Compatibilidade entre mecanismo e efeito | Decisão para a meta |
 |---|---|---|
-| 1 — Poda | A exclusão antes da descida confirma menos trabalho de enumeração e evita o índice FFF no HOME. A amostra final de `file` e `kernel` é compatível com esse percurso podado, sem contrafactual equivalente para atribuir a diferença à poda. O predomínio de `anon` na Fase 4 mantém aberta a origem do pico. | Manter a proteção. Efeito de memória indeterminado, com contribuição zero no balanço até haver comparação válida. |
+| 1 — Poda | A exclusão antes da descida confirma menos trabalho de enumeração e evita o índice FFF no HOME. A amostra final de `file` e `kernel` é compatível com esse percurso podado, sem contrafactual equivalente para atribuir a diferença à poda. A Fase 4 confirma `anon` como classe dominante, mas não identifica um retentor JS que atribua à poda a memória do pico. | Manter a proteção. Efeito de memória indeterminado, com contribuição zero no balanço até haver comparação válida. |
 | 2 — Aquisição sob demanda | O registro de 3 → 1 construções confirma a eliminação de trabalho antecipado. As diferenças de memória nas três rodadas por build ficaram na variabilidade do próprio ensaio. A Fase 4 não identifica o índice como origem do patamar, e a maior latência mediana da primeira busca é compatível com a aquisição transferida para essa requisição. | Manter. Neutra em memória no cenário medido. A Fase 13 ainda trata a vida útil após a aquisição. |
 | 3 — Listagem leve | Com payload sintético, a página caiu de 12.629.137 para 52.597 bytes e o pico mediano da listagem de 407,1 para 328,4 MiB. Reduzir leitura, decodificação e serialização é compatível com o ganho local. O attach da Fase 4 não abriu uma conversa e não comparou as variantes da listagem. | Manter. Ganho demonstrado na janela da listagem sob carga sintética. Efeito global indeterminado, sem crédito na meta integrada. |
 
@@ -1112,13 +1113,85 @@ A tentativa de medir uma ferramenta com saída estruturada não completou o
 turno e foi descartada. A ocupação da fila interna e os bytes vivos por
 origem continuam sem medida. As rodadas não ordenam os maiores retentores
 JS nem explicam o patamar anônimo remanescente ou o OOM instalado. A
-verificação final da Fase 4 permanece aberta para o percurso integrado
-equivalente ao da Fase 0.
+verificação integrada equivalente à Fase 0 foi executada e seus limites
+estão registrados abaixo.
 
 Evidência privada em `~/.local/state/positronic-f4-paired-evidence/`,
 com séries por processo e cgroup, eventos das janelas, contadores do
 provider e procedimentos da fixture em `evidence.tar.gz`, além das
 amostras selecionadas em `summary.json`.
+
+### Resultado — verificação integrada e linha de base, 2026-11-20
+
+Executaram-se três percursos integrados equivalentes com processo novo e
+restauração do mesmo banco representativo de origem (3.022.745.600 bytes;
+`PRAGMA quick_check=ok` em cada cópia), usando o build
+`0.1.0-native.12b831dc0455.d241d4c8079f`, Bun 1.4.2 e executável SHA-256
+`de9ed666d8cdfe5b2c80540f1923db33697e718332228cc61782cf5b99878e19`.
+Cada fixture usou provider determinístico fora do cgroup, sem MCPs, a árvore
+real montada somente para leitura, scope dedicado de 2 GiB sem swap e
+amostragem de cerca de 150 ms. O percurso manteve 30 s de repouso inicial,
+30 s após o primeiro turno, bloco fixo de pico e attach/repouso da TUI na
+Home. As três cópias vieram do mesmo snapshot-fonte; seus hashes finais
+diferem porque cada percurso gravou sessões e eventos próprios. Não houve
+swap nem eventos `max`, `oom` ou `oom_kill`; `memory.peak` global ficou entre
+1.080,2 e 1.088,4 MiB.
+
+Valores em MiB. Repouso é a última amostra dos 10 s finais; primeiro turno
+e pico de carga são máximos amostrados de suas janelas. Cada célula informa
+mediana (faixa das três execuções). PSS/RSS e mapas são do servidor na mesma
+amostra aproximada e não se somam ao cgroup.
+
+| Janela | `memory.current` / `anon` / `file` / `kernel` | PSS servidor / RSS anônimo | Mapa privado sujo `[anonymous]` | `JSStructureHeap` / `JSJITCode` |
+|---|---:|---:|---:|---:|
+| Repouso inicial | 305,8 (303,1–305,8) / 302,9 (299,6–303,2) / 0,1 / 2,0 | 404,6 (401,4–404,8) / 290,8 (287,6–291,0) | 281,3 (277,9–281,5) | 4,8 / 4,3 |
+| Primeiro turno V1 | 692,2 (687,1–696,8) / 675,5 (671,1–680,0) / 12,0 (11,3–12,3) / 3,0 (3,0–3,3) | 788,2 (783,2–791,3) / 663,3 (658,9–667,9) | 646,4 (642,0–647,0) | 7,7 / 8,9 (8,4–8,9) |
+| Pico de carga (V1, `summarize`, V2, churn e busca) | 685,8 (669,2–840,6) / 668,9 (650,2–821,9) / 13,8 (13,0–13,8) / 3,0 (3,0–3,3) | 780,8 (762,6–934,4) / 656,2 (637,9–809,7) | 636,2 (617,4–776,9) | 7,7 / 11,3 |
+
+No primeiro turno, a elevação sobre o repouso inicial foi repetível: `anon`
+subiu 368–380 MiB e `memory.current`, 381–394 MiB. O turno retornou HTTP 200,
+a resposta tinha três partes e a hidratação seguinte contou duas mensagens.
+Em cada bloco de pico, `summarize` e as buscas retornaram HTTP 200, dois
+turnos V2 drenaram e foram criados/alterados 150 arquivos (75 modificados).
+Relativamente ao repouso aquecido imediatamente anterior, `anon` no máximo
+amostrado do bloco subiu 172, 187 e 341 MiB. Após 30 s, restaram 20, 22 e
+126 MiB acima desse patamar aquecido. Portanto a **classe de origem** foi
+estável (`anon` no cgroup e mapa privado sem nome no processo), mas a
+magnitude do pico e do residual não foi estável na terceira rodada. A mesma
+carga explica a posição temporal do aumento, porém os dados não separam
+alocação transitória, retenção por allocator e coleta de lixo; o excedente
+da terceira rodada fica sem atribuição.
+
+Para completar a composição de processo, o RSS de arquivo do servidor foi
+116,4–116,5 MiB em repouso e 128,9–129,5 MiB no primeiro turno e no bloco de
+pico. O servidor tinha 15–16 threads e 17–24 descritores em repouso;
+18–20 threads e 24–28 descritores no primeiro turno; no pico, 20 threads e
+23 descritores. Esses contadores acompanharam o processo, mas RSS de arquivo
+continua sobreposto/compartilhado e não deve ser adicionado ao cgroup.
+
+O attach da TUI à Home foi repetível e coincidiu com o maior pico global
+amostrado: `memory.current` 1.076–1.087 MiB, `anon` 1.042–1.053 MiB, `file`
+27,0–27,8 MiB e `kernel` 5,3 MiB. O PSS do servidor ficou em 851–861 MiB e o
+da TUI em 318–320 MiB; seus mapas `[anonymous]` ficaram em 764–773 e
+232–234 MiB, respectivamente. O RSS de arquivo foi 129,4–129,6 MiB no
+servidor e 132,7 MiB na TUI; eram 20/17 threads e 41/34 descritores.
+A soma dos PSS excede `memory.current`, por
+páginas compartilhadas e escopos de contabilização distintos. `anon` foi
+cerca de 97–99% do cgroup em todas as janelas; os mapas JS nomeados
+permaneceram pequenos. Isso registra a linha de base **por classe de origem
+e janela**, sem identificar objetos ou referências JS vivos. O maior mapa
+`[anonymous]` demonstra memória privada anônima, não prova de heap JS retido.
+`file` e `kernel` continuam parcelas do cgroup e não foram classificados
+como retentores JS.
+
+A amostragem por processo teve corridas de `/proc` quando processos
+auxiliares encerraram entre consultas; cgroup e servidor continuaram
+observáveis, sem perda de janela. Os registros completos, eventos e resumo
+por rodada estão em `~/.local/state/positronic-f4-integrated/`. A Fase 4 está
+concluída no perímetro da fixture, com variação do pico e do residual
+explicitamente registrada; atribuição por objeto, ocupação da fila interna
+e causa do OOM da instalação continuam sem explicação e ficam registradas
+como tais para as fases seguintes.
 
 ## Fase 5 — Reduzir o bootstrap da TUI
 
