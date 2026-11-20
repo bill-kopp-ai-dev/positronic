@@ -1,10 +1,13 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0, 1 e 2 executadas; a fase 0 foi reexecutada com
-instrumentação corrigida e banco representativo, e está qualificada. Fases
-3–12 pendentes, mais as fases 13 e 14 adicionadas. A fase 2 provou o
-comportamento sob demanda e **não** produziu ganho de memória observável no
-seu perímetro; o pico segue dominado pelo heap do Bun (fase 14).
+**Status:** fases 0, 1, 2 e 3 executadas; a fase 0 foi reexecutada com
+instrumentação corrigida e banco representativo, e está qualificada. A fase 2
+provou o comportamento sob demanda e **não** produziu ganho de memória
+observável no seu perímetro; a fase 3 entregou a listagem leve de sessões
+(12.629.137 → 52.597 bytes por página com diffs grandes, pico da janela
+407,1 → 328,4 MiB) e **não** move o pico global do agente. O pico segue
+dominado pelo heap do Bun e pelo platô de partida (fase 14). Fases 4–12
+pendentes, mais as fases 13 e 14 adicionadas.
 
 Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
 
@@ -108,7 +111,8 @@ por referência cruzada; a precedência é a desta lista.
 2. **Fase 14 — diagnóstico de retentores.** Estabelece a atribuição causal
    antes das fases que alteram formato de leitura e escrita.
 3. **Fases 1–4.** A 1 já está implementada e medida; a 2 adquire sob demanda,
-   a 3 projeta a listagem e a 4 consome a projeção leve.
+   a 3 projeta a listagem (implementada e medida; a troca do bootstrap fica
+   para a 4) e a 4 consome a projeção leve.
 4. **Fases 5–12.** Leitura paginada, retenção por Location e limites de
    transporte. A 6 reutiliza a 14 para não repetir a materialização que a
    14 já tiver atribuído.
@@ -539,23 +543,142 @@ Preservar ordenação, filtros, escopo por workspace e paginação. Se a listage
 pública existente exigir esses campos, criar uma opção/projeção compatível
 em vez de mudar o contrato silenciosamente.
 
-- [ ] Inventariar os campos consumidos na Home, seletor e caminhos de
+- [x] Inventariar os campos consumidos na Home, seletor e caminhos de
   retomada. Projetar IDs, título, datas e demais metadados usados
   efetivamente; manter as contagens de diff quando exibidas sem incluir
   os patches completos.
-- [ ] Alterar a projeção na consulta, antes da leitura e decodificação
+- [x] Alterar a projeção na consulta, antes da leitura e decodificação
   pelo Drizzle. Não buscar a linha inteira para removê-la da resposta.
   Conservar os filtros e critérios de desempate existentes; manter o
   caminho de detalhe e a resposta legada para consumidores incompatíveis
   com a projeção leve.
-- [ ] Conectar o caminho leve à API que a TUI pode consumir. Preferir
+- [x] Conectar o caminho leve à API que a TUI pode consumir. Preferir
   contrato existente compatível; para mudança pública, atualizar Schema/
   Protocol/Server conforme o caminho, regenerar os clientes pertinentes
   pelos scripts oficiais e deixar a troca do bootstrap para a fase 4.
-- [ ] **Verificação única:** consultar uma página com diffs grandes na
+- [x] **Verificação única:** consultar uma página com diffs grandes na
   referência e na projeção leve, depois buscar o detalhe. Conferir IDs,
   ordem e paginação, ausência do payload grande e acesso ao original;
   medir bytes retornados e pico na janela da lista.
+
+### Inventário dos campos consumidos pela listagem
+
+| Consumidor | Campos lidos da listagem |
+|---|---|
+| TUI `sync.tsx` (bootstrap e store de sessões) | `id`, `title`, `directory`, `path`, `parentID`, `workspaceID`, `time.created`, `time.updated`, `model`, `cost` |
+| TUI `dialog-session-list.tsx` (seletor de sessão) | `id`, `title`, `workspaceID` |
+| TUI `local.tsx` / `data.tsx` (retomada e modelo) | `id`, `model`, `parentID` |
+| app `home-sessions-controller.tsx` e `global-sync` | `id`, `title`, `parentID`, `time`, `location`/`directory`, `workspaceID` |
+| app `utils/session.ts` (normalização V1→V2) | `id`, `title`, `parentID`, `projectID`, `agent`, `model`, `cost`, `tokens`, `time`, `location`, `subpath` |
+| `heartbeat_inspect` (ferramenta interna) | `id`, `title`, `directory`, `time.updated` |
+
+Nenhum consumidor do repositório lê `summary.diffs` nem o payload de `revert`
+a partir de uma listagem: o TUI e o app obtêm a sessão em detalhe
+(`GET /session/:sessionID`) antes de usar o revert, e as ocorrências de
+`session.revert`/`session.share` no código da TUI são identificadores de
+comando, não leitura de campo. As contagens do resumo (`additions`,
+`deletions`, `files`) são exibidas e permanecem na projeção.
+
+### Implementação
+
+- `packages/opencode/src/session/session.ts`: projeção `listColumns` com as
+  colunas que a lista usa. `summary_diffs` e `revert` ficam de fora do
+  `SELECT`. `list` e `listGlobal` aceitam `projection: "full" | "light"`; a
+  opção `light` troca a lista de colunas e preserva filtro, escopo por
+  workspace, ordenação (`time_updated` desc, `id` desc), limite e
+  deslocamento. `fromRow` passou a aceitar a linha projetada; `get` e
+  `children` continuam lendo a linha completa.
+- `packages/core/src/session.ts` e `packages/core/src/session/info.ts`: a
+  listagem V2 deixa de ler as colunas que a info projetada nunca consome
+  (`summary_*`, `metadata`, `permission`, `share_url`, `slug`, `version`,
+  `placement_*`). A info projetada não muda, logo o contrato V2 não muda.
+- `GET /session` ganhou o parâmetro opcional `projection` (`full` padrão,
+  `light` opcional). A resposta padrão não muda; a opção é aditiva. O SDK
+  JavaScript foi regenerado por `./packages/sdk/js/script/build.ts` e o
+  `packages/client` não muda (o Protocol V2 não foi tocado).
+- O `heartbeat_inspect` passou a pedir a projeção leve na listagem global.
+
+### Contratos conferidos
+
+`bun typecheck` dos pacotes tocados e do repositório (22 tarefas) passou; a
+suíte do core passou (240 testes em `test/session`); os testes focados de
+`session-list` (13) e `httpapi-session` (22) passaram, incluindo os novos:
+mesma lista de IDs, mesma ordem e mesma janela de paginação entre as
+projeções, ausência de `summary.diffs` e de `revert` na projeção leve,
+presença do payload original no detalhe e na listagem legada. O catálogo
+upstream foi regenerado e verificado (`28 patches`, `1470 caminhos
+alterados`), com adendo no
+[ADR 0033](../decisions/0033-session-context.md) e no
+[ADR 0038](../decisions/0038-http-sdk.md).
+
+**Medição (fixture privada, sem MCPs, cgroup dedicado de 2 GiB, banco
+representativo de 3,0 GB, `memory.max` verificado por unidade, amostragem a
+0,2 s).** O banco da fixture não tinha payload pesado — `summary_diffs` e
+`revert` estavam vazios nas 168 sessões —, então a listagem não exercitaria a
+projeção. A cópia privada foi semeada com carga sintética declarada: 30
+sessões com `revert` pendente e 30 com `summary_diffs`, ~210 KB cada
+(12.577.290 bytes no total), com texto gerado no seed e nenhum conteúdo
+privado. Perímetro fixo antes da execução: prontidão → listagem (variante) →
+repouso de 15 s → detalhe → detalhe → encerramento. Cada rodada mede uma
+variante só, em processo novo, para que o pico de uma não seja contaminado
+pelo heap que a outra já cresceu. Build único
+`0.1.0-native.12b831dc0455.d241d4c8079f` (Bun 1.4.2, árvore limpa), três
+rodadas por variante, zero erros de instrumentação nas seis.
+
+| Medida | referência (3 rodadas) | projeção leve (3 rodadas) |
+|---|---|---|
+| bytes da resposta da listagem | 12.629.137 (3×) | 52.597 (3×) |
+| latência da listagem | 307,8 / 311,6 / 329,1 ms | 210,9 / 221,1 / 211,0 ms |
+| payload pesado na resposta | 12.577.290 bytes | 0 |
+| itens e IDs | 100, idênticos | 100, idênticos |
+| pico na janela da listagem | 407,1 / 403,9 / 414,2 MiB | 328,4 / 344,2 / 329,4 MiB |
+
+**Atribuição do pico (rodada de diagnóstico, amostragem a 0,05 s).** O pico
+global não é comparável entre as variantes: nas rodadas leves a última
+amostra caiu sobre o encerramento do servidor, que cresce ~100 MiB antes de
+sair (428,4 MiB no diagnóstico, presente em toda rodada). O diagnóstico
+fixou a ordem prontidão → detalhe → repouso → detalhe → repouso → detalhe →
+repouso → detalhe → repouso → listagem leve → repouso → encerramento, e
+mostrou que **os detalhes não provocam pico**: as quatro leituras de detalhe
+(212.074 e 207.162 bytes) mantiveram o consumo entre 326 e 336 MiB, e a
+listagem leve depois delas ficou em 354,6–358,2 MiB. O pico da listagem da
+referência (407–414 MiB) e o platô de partida (~377 MiB no boot, ~330 MiB
+depois) são, portanto, as magnitudes relevantes.
+
+**Leitura do resultado.** A projeção leve corta 99,6% dos bytes da página
+(12.629.137 → 52.597) e o pico da janela da listagem cai de 407,1 para
+328,4 MiB na mediana (−77,7 MiB, direção consistente nas três rodadas
+pareadas: −78,7 / −59,7 / −84,8 MiB). A listagem leve fica abaixo do platô
+de partida do servidor: ela não adiciona consumo mensurável. A latência
+melhora (mediana 311,6 → 211,0 ms), porque a página deixa de ser montada e
+serializada com 12,6 MB de patches. O ganho é consequência direta de não
+materializar o payload pesado, e o detalhe continua servindo o original.
+
+**Limites.** A carga pesada é sintética e deliberada: o agente instalado
+mantém `summary_diffs` vazio na maioria das sessões e `revert` apenas
+enquanto há revert pendente, de modo que o ganho absoluto no perfil real é
+menor que o desta carga. Esta fase **não** move o pico global do agente: o
+platô de ~330 MiB depois do boot e o pico de encerramento de ~100 MiB
+continuam dominating, e ambos são objeto da fase 14. A fase não conta como
+parcela da meta global.
+
+**Decisão: manter.** A mudança remove o trabalho de ler, decodificar e
+serializar payload que a listagem não usa, sem tocar no contrato público
+(resposta padrão inalterada, opção aditiva), sem regredir memória nem
+latência, e preservando o caminho de detalhe e a resposta legada. A troca do
+bootstrap da TUI para a listagem leve é da fase 4.
+
+**Pendências que esta fase deixa registradas.** A listagem global
+(`/experimental/session`) ainda não expõe a projeção; a listagem V2 ainda
+carrega o payload de `revert`, porque ele integra o schema `SessionV2.Info`
+e recortá-lo exige decisão de contrato própria; e a retenção da listagem
+completada pela fase 12 continua com o TTL de 60 min do `LayerMap`.
+
+Evidência privada fora do Git:
+`~/.local/state/positronic-f3/records/` (`f3-ref-1..3`, `f3-light-1..3`,
+`f3-diag`), com `samples.jsonl`, `events.jsonl`, `report.json`, `scope.json`,
+`list.json`, `detail.json` e o log do servidor preservado. Nenhuma mensagem,
+token ou conteúdo privado foi gravado nas evidências.
 
 ## Fase 4 — Reduzir o bootstrap da TUI
 
