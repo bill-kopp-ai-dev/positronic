@@ -10,6 +10,7 @@ import { Git } from "./git"
 import { Global } from "./global"
 import { Location } from "./location"
 import { AbsolutePath, RelativePath } from "./schema"
+import { acquire } from "./util/lazy"
 import { Hash } from "./util/hash"
 
 export const ID = Schema.String.pipe(Schema.brand("Snapshot.ID"))
@@ -91,13 +92,25 @@ const layer = Layer.effect(
     const git = yield* Git.Service
     const global = yield* Global.Service
     const location = yield* Location.Service
-    const source = yield* git.repo.discover(location.project.directory)
-    const worktree = source
-      ? AbsolutePath.make(yield* fs.realPath(source.worktree).pipe(Effect.orDie))
-      : location.project.directory
-    const gitDirectory = AbsolutePath.make(path.join(global.data, "snapshot", location.project.id, Hash.fast(worktree)))
+
+    // Discovering the repository spawns git processes. The discovery belongs to
+    // the first snapshot operation, not to the assembly of the Location.
+    const acquireRepository = yield* acquire(
+      Effect.gen(function* () {
+        const source = yield* git.repo.discover(location.project.directory)
+        const worktree = source
+          ? AbsolutePath.make(yield* fs.realPath(source.worktree).pipe(Effect.orDie))
+          : location.project.directory
+        return {
+          source,
+          worktree,
+          gitDirectory: AbsolutePath.make(path.join(global.data, "snapshot", location.project.id, Hash.fast(worktree))),
+        }
+      }),
+    )
 
     const scope = Effect.fnUntraced(function* () {
+      const { worktree } = yield* acquireRepository()
       const relative = path.relative(worktree, location.directory)
       if (relative.startsWith("..") || path.isAbsolute(relative))
         return yield* new Error({ operation: "capture", message: "Location is outside the project" })
@@ -105,6 +118,7 @@ const layer = Layer.effect(
     })
 
     const repository = Effect.fnUntraced(function* () {
+      const { source, worktree, gitDirectory } = yield* acquireRepository()
       if (!source) return yield* new Error({ operation: "capture", message: "Project is not a Git repository" })
       if (yield* fs.existsSafe(path.join(gitDirectory, "HEAD")))
         return new Git.Repository({
@@ -128,6 +142,7 @@ const layer = Layer.effect(
 
     const capture = Effect.fn("Snapshot.capture")(function* () {
       if (!(yield* enabled())) return undefined
+      const { source } = yield* acquireRepository()
       return yield* Effect.gen(function* () {
         const repo = yield* repository()
         return ID.make(
@@ -151,6 +166,7 @@ const layer = Layer.effect(
     const files = Effect.fn("Snapshot.files")(function* (input: CompareInput) {
       const comparison = yield* compare("files", input)
       const files = yield* git.tree.files(comparison).pipe(Effect.mapError((cause) => failure("files", cause)))
+      const { source } = yield* acquireRepository()
       if (!source) return files
       const ignored = yield* git.index
         .ignored({ repository: source, paths: files })
@@ -161,6 +177,7 @@ const layer = Layer.effect(
     const diff = Effect.fn("Snapshot.diff")(function* (input: DiffInput) {
       const comparison = yield* compare("diff", input)
       const files = yield* git.tree.files(comparison).pipe(Effect.mapError((cause) => failure("diff", cause)))
+      const { source } = yield* acquireRepository()
       const ignored = source
         ? yield* git.index
             .ignored({ repository: source, paths: files })
@@ -176,6 +193,7 @@ const layer = Layer.effect(
     })
 
     const plan = Effect.fnUntraced(function* (operation: "preview" | "restore", input: RestoreInput) {
+      const { worktree } = yield* acquireRepository()
       const files = new Map<RelativePath, Git.TreeID>()
       for (const [file, snapshot] of input.files) {
         const absolute = path.resolve(worktree, file)
@@ -190,6 +208,7 @@ const layer = Layer.effect(
       if (!(yield* enabled())) return yield* new Error({ operation: "preview", message: "Snapshots are disabled" })
       const repo = yield* repository().pipe(Effect.mapError((cause) => failure("preview", cause)))
       const files = yield* plan("preview", input)
+      const { source } = yield* acquireRepository()
       const current = yield* git.tree
         .capture({
           repository: repo,

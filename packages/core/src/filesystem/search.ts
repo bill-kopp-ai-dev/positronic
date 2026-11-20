@@ -2,7 +2,7 @@ export * as FileSystemSearch from "./search"
 
 import { makeLocationNode } from "../effect/app-node"
 import path from "path"
-import { Context, Effect, Layer, Scope } from "effect"
+import { Context, Effect, Fiber, Layer, Scope } from "effect"
 import { Fff } from "#fff"
 import fuzzysort from "fuzzysort"
 import { FileSystem } from "../filesystem"
@@ -11,7 +11,13 @@ import { Location } from "../location"
 import { Ripgrep } from "../ripgrep"
 import { RelativePath } from "../schema"
 import { Flag } from "../flag/flag"
+import { acquire } from "../util/lazy"
 import { internalTrees } from "./positronic-home"
+
+// The FFF index scans in the background. Waiting for the first scan keeps the
+// first search complete; the timeout keeps a large tree from blocking a
+// request indefinitely.
+const FFF_SCAN_TIMEOUT_MS = 10_000
 
 export interface Interface {
   readonly find: (input: FileSystem.FindInput) => Effect.Effect<FileSystem.Entry[]>
@@ -28,23 +34,42 @@ export const ripgrepLayer = Layer.effect(
     const location = yield* Location.Service
     const ripgrep = yield* Ripgrep.Service
     const scope = yield* Scope.Scope
-    const state = {
-      files: [] as string[],
-    }
+    const files = [] as string[]
     const directories = new Set<string>()
-    yield* ripgrep
-      .find({
-        cwd: location.directory,
-        pattern: "*",
-        limit: location.vcs ? Number.MAX_SAFE_INTEGER : 100_000,
-        onEntry: (entry) =>
-          Effect.sync(() => {
-            state.files.push(entry.path)
-            const parts = entry.path.split("/")
-            parts.slice(0, -1).forEach((_, index) => directories.add(parts.slice(0, index + 1).join("/") + path.sep))
-          }),
-      })
-      .pipe(Effect.orDie, Effect.asVoid, Effect.forkIn(scope))
+
+    // Walking the whole Location is the expensive part of the picker. It runs
+    // in the scope that owns the Location and is started only by the first
+    // search that needs it, so a Location that never searches pays nothing.
+    const enumerate = Effect.gen(function* () {
+      files.length = 0
+      directories.clear()
+      yield* ripgrep
+        .find({
+          cwd: location.directory,
+          pattern: "*",
+          limit: location.vcs ? Number.MAX_SAFE_INTEGER : 100_000,
+          onEntry: (entry) =>
+            Effect.sync(() => {
+              files.push(entry.path)
+              const parts = entry.path.split("/")
+              parts.slice(0, -1).forEach((_, index) => directories.add(parts.slice(0, index + 1).join("/") + path.sep))
+            }),
+        })
+        .pipe(Effect.orDie, Effect.asVoid)
+    })
+
+    const acquireFiles = yield* acquire(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkIn(scope)(enumerate)
+        yield* Fiber.join(fiber)
+        yield* Effect.logInfo("acquired file search index", {
+          directory: location.directory,
+          backend: "ripgrep",
+          files: files.length,
+        })
+      }),
+    )
+
     return Service.of({
       glob: (input) =>
         Effect.gen(function* () {
@@ -99,12 +124,13 @@ export const ripgrepLayer = Layer.effect(
         }),
       find: (input) =>
         Effect.gen(function* () {
+          yield* acquireFiles()
           const items =
             input.type === "file"
-              ? state.files
+              ? files
               : input.type === "directory"
                 ? Array.from(directories)
-                : [...state.files, ...directories]
+                : [...files, ...directories]
           return fuzzysort.go(input.query, items, { limit: input.limit ?? 50 }).map((item) => {
             const relative = item.target
             const type = relative.endsWith(path.sep) ? ("directory" as const) : ("file" as const)
@@ -122,32 +148,44 @@ export const fffLayer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const location = yield* Location.Service
-    const result = yield* Effect.try({
-      try: () =>
-        Fff.create({
-          basePath: location.directory,
-          aiMode: true,
-          disableMmapCache: true,
-          disableContentIndexing: true,
-        }),
-      catch: (cause) => cause,
-    }).pipe(
-      Effect.catch((error) => Effect.logWarning("failed to initialize fff", { error }).pipe(Effect.as(undefined))),
+    const scope = yield* Scope.Scope
+
+    // The FFF index is built on the first search and finalized by the scope
+    // that owns the Location. A Location that never searches builds no index.
+    const acquirePicker = yield* acquire(
+      Effect.gen(function* () {
+        const result = yield* Effect.try({
+          try: () =>
+            Fff.create({
+              basePath: location.directory,
+              aiMode: true,
+              disableMmapCache: true,
+              disableContentIndexing: true,
+            }),
+          catch: (cause) => cause,
+        }).pipe(
+          Effect.catch((error) => Effect.logWarning("failed to initialize fff", { error }).pipe(Effect.as(undefined))),
+        )
+        if (!result?.ok) {
+          if (result) yield* Effect.logWarning("failed to initialize fff", { error: result.error })
+          return undefined
+        }
+        yield* Scope.addFinalizer(scope, Effect.sync(() => result.value.destroy()).pipe(Effect.ignore))
+        const scanned = yield* Effect.promise(() => result.value.waitForScan(FFF_SCAN_TIMEOUT_MS))
+        if (scanned.ok && !scanned.value)
+          yield* Effect.logWarning("fff scan did not complete", { directory: location.directory })
+        yield* Effect.logInfo("acquired file search index", { directory: location.directory, backend: "fff" })
+        return result.value
+      }),
     )
-    if (!result?.ok) {
-      if (result) yield* Effect.logWarning("failed to initialize fff", { error: result.error })
-      return Service.of({
-        find: () => Effect.succeed([]),
-        glob: () => Effect.succeed([]),
-        grep: () => Effect.succeed([]),
-      })
-    }
-    yield* Effect.addFinalizer(() => Effect.sync(() => result.value.destroy()).pipe(Effect.ignore))
+
     return Service.of({
       glob: (input) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
+          const picker = yield* acquirePicker()
+          if (!picker) return []
           const prefix = input.path?.replaceAll("\\", "/").replace(/\/$/, "")
-          const found = result.value.glob(prefix ? `${prefix}/${input.pattern}` : input.pattern, {
+          const found = picker.glob(prefix ? `${prefix}/${input.pattern}` : input.pattern, {
             pageIndex: 0,
             pageSize: input.limit,
           })
@@ -160,9 +198,11 @@ export const fffLayer = Layer.effect(
           )
         }),
       grep: (input) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
+          const picker = yield* acquirePicker()
+          if (!picker) return []
           const prefix = input.path?.replaceAll("\\", "/").replace(/\/$/, "")
-          const found = result.value.grep(
+          const found = picker.grep(
             [prefix ? `${prefix}/**` : undefined, input.include, input.pattern]
               .filter((value) => value !== undefined)
               .join(" "),
@@ -188,11 +228,13 @@ export const fffLayer = Layer.effect(
           })
         }),
       find: (input) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
+          const picker = yield* acquirePicker()
+          if (!picker) return []
           const options = { pageIndex: 0, pageSize: input.limit ?? 50 }
           const items = (() => {
             if (input.type === "file") {
-              const found = result.value.fileSearch(input.query.trim(), options)
+              const found = picker.fileSearch(input.query.trim(), options)
               if (!found.ok) throw found.error
               return found.value.items.map((item, index) => ({
                 path: item.relativePath,
@@ -201,7 +243,7 @@ export const fffLayer = Layer.effect(
               }))
             }
             if (input.type === "directory") {
-              const found = result.value.directorySearch(input.query.trim(), options)
+              const found = picker.directorySearch(input.query.trim(), options)
               if (!found.ok) throw found.error
               return found.value.items.map((item, index) => ({
                 path: item.relativePath,
@@ -209,7 +251,7 @@ export const fffLayer = Layer.effect(
                 score: found.value.scores[index]?.total ?? 0,
               }))
             }
-            const found = result.value.mixedSearch(input.query.trim(), options)
+            const found = picker.mixedSearch(input.query.trim(), options)
             if (!found.ok) throw found.error
             return found.value.items.map((item, index) => ({
               path: item.item.relativePath,

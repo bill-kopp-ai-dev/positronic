@@ -77,3 +77,26 @@ habilitadas. A escolha evita o índice e watcher próprios do FFF nessa Location
 projetos mantêm o backend e os nomes de diretório usuais. Caminhos internos
 explicitamente solicitados continuam acessíveis sob a política existente.
 Detalhes e resultados estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+
+## Adendo — aquisição sob demanda na Location (2026-11-20)
+
+A montagem de uma Location não cria mais o índice de arquivos. No backend
+ripgrep, a enumeração recursiva da Location só é disparada pela primeira
+busca que precisa do seletor de arquivos; no backend FFF, o índice só é criado
+na primeira operação de busca, e a varredura inicial do FFF é aguardada com
+tempo limitado. A aquisição é única por escopo: requisições concorrentes
+compartilham a mesma aquisição, e uma aquisição falha não é retida — a
+próxima chamada repete o trabalho em vez de reproduzir uma rejeição eterna.
+O recurso adquirido é finalizado pelo escopo que possui a Location: o índice
+FFF é destruído no fechamento do escopo e a enumeração ripgrep é interrompida
+com ele.
+
+A descoberta do repositório de snapshot também saiu da montagem: ela ocorre na
+primeira operação de snapshot. A captura continua ocorrendo no início do turno
+e antes da ação mutante, como antes.
+
+O watcher Parcel e o registro de tools foram avaliados e permanecem como
+estavam: o watcher de `.git` alimenta o contrato ativo de atualização de
+branch, e o registro de tools já é materializado sob demanda.
+
+Detalhes e resultados estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

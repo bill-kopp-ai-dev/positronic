@@ -7497,7 +7497,7 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "upstream",
       "path": "patches/0032-context-extension-upstream.patch",
-      "sha256": "4844e419eea67cc42bcf2569b01fdfc09c1bda06b7f164a15a4d55538878fdd5",
+      "sha256": "a898fab2c980b59946f845f4ad01aaa215e0137ebbaa8b10c7fa817a55aa32af",
       "files": [
         {
           "path": "packages/core/package.json",
@@ -7520,7 +7520,7 @@
         {
           "path": "packages/core/src/filesystem/search.ts",
           "status": "M",
-          "sha256": "4f099b34806fc4bdcc357b008f24cd3ead84e5df85785ec2d2b854293f48b00c",
+          "sha256": "9b4f7105b62fefa1f221eb667c3331d3e28c1a60ee333c377c2a9cc827f2e30e",
           "mode": "100644"
         },
         {
@@ -7545,6 +7545,12 @@
           "path": "packages/core/src/ripgrep.ts",
           "status": "M",
           "sha256": "6203931cb08c8549f5a9e47363eb8c3d6e69ae89a44e2d5c508462e17684e32e",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/src/snapshot.ts",
+          "status": "M",
+          "sha256": "441167207099e811b4b4923e55e1dc59ae2a393b110fc2d8de8b914effbce90f",
           "mode": "100644"
         },
         {
@@ -7578,9 +7584,15 @@
           "mode": "100644"
         },
         {
+          "path": "packages/core/src/util/lazy.ts",
+          "status": "M",
+          "sha256": "8dfb4bd77779532e1c0eea7d1869ae92c3c213912675720a3a19ac110af43b13",
+          "mode": "100644"
+        },
+        {
           "path": "packages/core/test/filesystem/search.test.ts",
           "status": "M",
-          "sha256": "4ff4cc7cf18b092bbc1176eb4d9f783550159851dcb1b498ea674d68e2cd4058",
+          "sha256": "36928745086a552118aff4641c5218780857892170ad279e77324fb8a8d09f00",
           "mode": "100644"
         },
         {

@@ -1,9 +1,10 @@
 import { describe, expect } from "bun:test"
 import fs from "fs/promises"
 import path from "path"
-import { Effect, Layer } from "effect"
+import { Effect, Exit, Layer } from "effect"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { FileSystem } from "@opencode-ai/core/filesystem"
+import { FileSystemSearch } from "@opencode-ai/core/filesystem/search"
 import { Location } from "@opencode-ai/core/location"
 import { Ripgrep } from "@opencode-ai/core/ripgrep"
 import { internalTrees } from "@opencode-ai/core/filesystem/positronic-home"
@@ -100,6 +101,122 @@ describe("Ripgrep", () => {
         expect(result[0]?.entry.path).toBe(RelativePath.make("src/match.ts"))
         expect(result[0]?.submatches[0]?.text).toBe("needle")
       }),
+    ),
+  )
+})
+
+describe("Search acquisition", () => {
+  const withHome = <A, E, R>(cwd: AbsolutePath, f: () => Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      const previous = process.env.POSITRONIC_HOME
+      process.env.POSITRONIC_HOME = cwd
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (previous === undefined) delete process.env.POSITRONIC_HOME
+          else process.env.POSITRONIC_HOME = previous
+        }),
+      )
+      return yield* f()
+    })
+
+  // Counts the enumerations the search layer requests from ripgrep, so the
+  // test observes the acquisition instead of repeating it.
+  const countingRipgrep = (enumerations: { count: number }, failing: number[] = []) =>
+    Layer.effect(
+      Ripgrep.Service,
+      Effect.gen(function* () {
+        const real = yield* Ripgrep.Service
+        return Ripgrep.Service.of({
+          find: (input) =>
+            Effect.suspend(() => {
+              enumerations.count++
+              if (failing.includes(enumerations.count))
+                return Effect.fail(new Ripgrep.Error({ message: "enumeration failed" }))
+              return real.find(input)
+            }),
+          glob: real.glob,
+          grep: real.grep,
+        })
+      }),
+    ).pipe(Layer.provide(LayerNode.compile(Ripgrep.node)))
+
+  const withSearch = <A, E, R>(
+    cwd: AbsolutePath,
+    ripgrep: Layer.Layer<Ripgrep.Service>,
+    f: (search: FileSystemSearch.Interface) => Effect.Effect<A, E, R>,
+  ) =>
+    Effect.gen(function* () {
+      const search = yield* FileSystemSearch.Service
+      return yield* f(search)
+    }).pipe(
+      Effect.provide(
+        LayerNode.compile(FileSystemSearch.node, [
+          [Location.node, Layer.succeed(Location.Service, Location.Service.of(location({ directory: cwd })))],
+          [Ripgrep.node, ripgrep],
+        ]),
+      ),
+    )
+
+  it.live("enumerates the Location only when a search needs it", () =>
+    withTmp((cwd) =>
+      withHome(cwd, () =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => fs.writeFile(path.join(cwd, "allowed.txt"), "needle"))
+          const enumerations = { count: 0 }
+          yield* withSearch(cwd, countingRipgrep(enumerations), (search) =>
+            Effect.gen(function* () {
+              expect(enumerations.count).toBe(0)
+              const found = yield* search.find({ query: "allowed" })
+              expect(found.map((item) => item.path)).toContain(RelativePath.make("allowed.txt"))
+              expect(enumerations.count).toBe(1)
+              yield* search.find({ query: "allowed" })
+              expect(enumerations.count).toBe(1)
+            }),
+          )
+        }),
+      ),
+    ),
+  )
+
+  it.live("shares a single enumeration between concurrent searches", () =>
+    withTmp((cwd) =>
+      withHome(cwd, () =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => fs.writeFile(path.join(cwd, "allowed.txt"), "needle"))
+          const enumerations = { count: 0 }
+          yield* withSearch(cwd, countingRipgrep(enumerations), (search) =>
+            Effect.gen(function* () {
+              const found = yield* Effect.all(
+                [search.find({ query: "allowed" }), search.find({ query: "allow" }), search.find({ query: "allo" })],
+                { concurrency: 3 },
+              )
+              expect(enumerations.count).toBe(1)
+              expect(found.every((items) => items.length > 0)).toBe(true)
+            }),
+          )
+        }),
+      ),
+    ),
+  )
+
+  it.live("retries a failed enumeration instead of keeping the rejection", () =>
+    withTmp((cwd) =>
+      withHome(cwd, () =>
+        Effect.gen(function* () {
+          yield* Effect.promise(() => fs.writeFile(path.join(cwd, "allowed.txt"), "needle"))
+          const enumerations = { count: 0 }
+          yield* withSearch(cwd, countingRipgrep(enumerations, [1]), (search) =>
+            Effect.gen(function* () {
+              const failed = yield* Effect.exit(search.find({ query: "allowed" }))
+              expect(Exit.isFailure(failed)).toBe(true)
+              expect(enumerations.count).toBe(1)
+              const found = yield* search.find({ query: "allowed" })
+              expect(found.map((item) => item.path)).toContain(RelativePath.make("allowed.txt"))
+              expect(enumerations.count).toBe(2)
+            }),
+          )
+        }),
+      ),
     ),
   )
 })

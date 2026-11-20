@@ -65,45 +65,226 @@ index ed60fde6c55fe4df217bba241ed9e8fa1ba323d5..53cf6d57c8d3f5b45f9a9a1d9c6b644b
          CREATE TABLE \`todo\` (
            \`session_id\` text NOT NULL,
 diff --git c/packages/core/src/filesystem/search.ts i/packages/core/src/filesystem/search.ts
-index c7738388bcc0c29088b015a693532848436fed8d..622f3e209373e9b01d9d5a163869f5ef64d9b590 100644
+index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d5770083674 100644
 --- c/packages/core/src/filesystem/search.ts
 +++ i/packages/core/src/filesystem/search.ts
-@@ -11,6 +11,7 @@ import { Location } from "../location"
+@@ -2,7 +2,7 @@ export * as FileSystemSearch from "./search"
+ 
+ import { makeLocationNode } from "../effect/app-node"
+ import path from "path"
+-import { Context, Effect, Layer, Scope } from "effect"
++import { Context, Effect, Fiber, Layer, Scope } from "effect"
+ import { Fff } from "#fff"
+ import fuzzysort from "fuzzysort"
+ import { FileSystem } from "../filesystem"
+@@ -11,6 +11,13 @@ import { Location } from "../location"
  import { Ripgrep } from "../ripgrep"
  import { RelativePath } from "../schema"
  import { Flag } from "../flag/flag"
++import { acquire } from "../util/lazy"
 +import { internalTrees } from "./positronic-home"
++
++// The FFF index scans in the background. Waiting for the first scan keeps the
++// first search complete; the timeout keeps a large tree from blocking a
++// request indefinitely.
++const FFF_SCAN_TIMEOUT_MS = 10_000
  
  export interface Interface {
    readonly find: (input: FileSystem.FindInput) => Effect.Effect<FileSystem.Entry[]>
-@@ -29,7 +30,6 @@ export const ripgrepLayer = Layer.effect(
+@@ -27,25 +34,42 @@ export const ripgrepLayer = Layer.effect(
+     const location = yield* Location.Service
+     const ripgrep = yield* Ripgrep.Service
      const scope = yield* Scope.Scope
-     const state = {
-       files: [] as string[],
+-    const state = {
+-      files: [] as string[],
 -      directories: [] as string[],
-     }
+-    }
++    const files = [] as string[]
      const directories = new Set<string>()
-     yield* ripgrep
-@@ -42,7 +42,6 @@ export const ripgrepLayer = Layer.effect(
-             state.files.push(entry.path)
-             const parts = entry.path.split("/")
-             parts.slice(0, -1).forEach((_, index) => directories.add(parts.slice(0, index + 1).join("/") + path.sep))
+-    yield* ripgrep
+-      .find({
+-        cwd: location.directory,
+-        pattern: "*",
+-        limit: location.vcs ? Number.MAX_SAFE_INTEGER : 100_000,
+-        onEntry: (entry) =>
+-          Effect.sync(() => {
+-            state.files.push(entry.path)
+-            const parts = entry.path.split("/")
+-            parts.slice(0, -1).forEach((_, index) => directories.add(parts.slice(0, index + 1).join("/") + path.sep))
 -            state.directories = Array.from(directories)
-           }),
-       })
-       .pipe(Effect.orDie, Effect.asVoid, Effect.forkIn(scope))
-@@ -104,8 +103,8 @@ export const ripgrepLayer = Layer.effect(
+-          }),
+-      })
+-      .pipe(Effect.orDie, Effect.asVoid, Effect.forkIn(scope))
++
++    // Walking the whole Location is the expensive part of the picker. It runs
++    // in the scope that owns the Location and is started only by the first
++    // search that needs it, so a Location that never searches pays nothing.
++    const enumerate = Effect.gen(function* () {
++      files.length = 0
++      directories.clear()
++      yield* ripgrep
++        .find({
++          cwd: location.directory,
++          pattern: "*",
++          limit: location.vcs ? Number.MAX_SAFE_INTEGER : 100_000,
++          onEntry: (entry) =>
++            Effect.sync(() => {
++              files.push(entry.path)
++              const parts = entry.path.split("/")
++              parts.slice(0, -1).forEach((_, index) => directories.add(parts.slice(0, index + 1).join("/") + path.sep))
++            }),
++        })
++        .pipe(Effect.orDie, Effect.asVoid)
++    })
++
++    const acquireFiles = yield* acquire(
++      Effect.gen(function* () {
++        const fiber = yield* Effect.forkIn(scope)(enumerate)
++        yield* Fiber.join(fiber)
++        yield* Effect.logInfo("acquired file search index", {
++          directory: location.directory,
++          backend: "ripgrep",
++          files: files.length,
++        })
++      }),
++    )
++
+     return Service.of({
+       glob: (input) =>
+         Effect.gen(function* () {
+@@ -100,12 +124,13 @@ export const ripgrepLayer = Layer.effect(
+         }),
+       find: (input) =>
+         Effect.gen(function* () {
++          yield* acquireFiles()
+           const items =
              input.type === "file"
-               ? state.files
+-              ? state.files
++              ? files
                : input.type === "directory"
 -                ? state.directories
 -                : [...state.files, ...state.directories]
 +                ? Array.from(directories)
-+                : [...state.files, ...directories]
++                : [...files, ...directories]
            return fuzzysort.go(input.query, items, { limit: input.limit ?? 50 }).map((item) => {
              const relative = item.target
              const type = relative.endsWith(path.sep) ? ("directory" as const) : ("file" as const)
-@@ -232,7 +231,14 @@ export const fffLayer = Layer.effect(
+@@ -123,32 +148,44 @@ export const fffLayer = Layer.effect(
+   Service,
+   Effect.gen(function* () {
+     const location = yield* Location.Service
+-    const result = yield* Effect.try({
+-      try: () =>
+-        Fff.create({
+-          basePath: location.directory,
+-          aiMode: true,
+-          disableMmapCache: true,
+-          disableContentIndexing: true,
+-        }),
+-      catch: (cause) => cause,
+-    }).pipe(
+-      Effect.catch((error) => Effect.logWarning("failed to initialize fff", { error }).pipe(Effect.as(undefined))),
++    const scope = yield* Scope.Scope
++
++    // The FFF index is built on the first search and finalized by the scope
++    // that owns the Location. A Location that never searches builds no index.
++    const acquirePicker = yield* acquire(
++      Effect.gen(function* () {
++        const result = yield* Effect.try({
++          try: () =>
++            Fff.create({
++              basePath: location.directory,
++              aiMode: true,
++              disableMmapCache: true,
++              disableContentIndexing: true,
++            }),
++          catch: (cause) => cause,
++        }).pipe(
++          Effect.catch((error) => Effect.logWarning("failed to initialize fff", { error }).pipe(Effect.as(undefined))),
++        )
++        if (!result?.ok) {
++          if (result) yield* Effect.logWarning("failed to initialize fff", { error: result.error })
++          return undefined
++        }
++        yield* Scope.addFinalizer(scope, Effect.sync(() => result.value.destroy()).pipe(Effect.ignore))
++        const scanned = yield* Effect.promise(() => result.value.waitForScan(FFF_SCAN_TIMEOUT_MS))
++        if (scanned.ok && !scanned.value)
++          yield* Effect.logWarning("fff scan did not complete", { directory: location.directory })
++        yield* Effect.logInfo("acquired file search index", { directory: location.directory, backend: "fff" })
++        return result.value
++      }),
+     )
+-    if (!result?.ok) {
+-      if (result) yield* Effect.logWarning("failed to initialize fff", { error: result.error })
+-      return Service.of({
+-        find: () => Effect.succeed([]),
+-        glob: () => Effect.succeed([]),
+-        grep: () => Effect.succeed([]),
+-      })
+-    }
+-    yield* Effect.addFinalizer(() => Effect.sync(() => result.value.destroy()).pipe(Effect.ignore))
++
+     return Service.of({
+       glob: (input) =>
+-        Effect.sync(() => {
++        Effect.gen(function* () {
++          const picker = yield* acquirePicker()
++          if (!picker) return []
+           const prefix = input.path?.replaceAll("\\", "/").replace(/\/$/, "")
+-          const found = result.value.glob(prefix ? `${prefix}/${input.pattern}` : input.pattern, {
++          const found = picker.glob(prefix ? `${prefix}/${input.pattern}` : input.pattern, {
+             pageIndex: 0,
+             pageSize: input.limit,
+           })
+@@ -161,9 +198,11 @@ export const fffLayer = Layer.effect(
+           )
+         }),
+       grep: (input) =>
+-        Effect.sync(() => {
++        Effect.gen(function* () {
++          const picker = yield* acquirePicker()
++          if (!picker) return []
+           const prefix = input.path?.replaceAll("\\", "/").replace(/\/$/, "")
+-          const found = result.value.grep(
++          const found = picker.grep(
+             [prefix ? `${prefix}/**` : undefined, input.include, input.pattern]
+               .filter((value) => value !== undefined)
+               .join(" "),
+@@ -189,11 +228,13 @@ export const fffLayer = Layer.effect(
+           })
+         }),
+       find: (input) =>
+-        Effect.sync(() => {
++        Effect.gen(function* () {
++          const picker = yield* acquirePicker()
++          if (!picker) return []
+           const options = { pageIndex: 0, pageSize: input.limit ?? 50 }
+           const items = (() => {
+             if (input.type === "file") {
+-              const found = result.value.fileSearch(input.query.trim(), options)
++              const found = picker.fileSearch(input.query.trim(), options)
+               if (!found.ok) throw found.error
+               return found.value.items.map((item, index) => ({
+                 path: item.relativePath,
+@@ -202,7 +243,7 @@ export const fffLayer = Layer.effect(
+               }))
+             }
+             if (input.type === "directory") {
+-              const found = result.value.directorySearch(input.query.trim(), options)
++              const found = picker.directorySearch(input.query.trim(), options)
+               if (!found.ok) throw found.error
+               return found.value.items.map((item, index) => ({
+                 path: item.relativePath,
+@@ -210,7 +251,7 @@ export const fffLayer = Layer.effect(
+                 score: found.value.scores[index]?.total ?? 0,
+               }))
+             }
+-            const found = result.value.mixedSearch(input.query.trim(), options)
++            const found = picker.mixedSearch(input.query.trim(), options)
+             if (!found.ok) throw found.error
+             return found.value.items.map((item, index) => ({
+               path: item.item.relativePath,
+@@ -232,7 +273,14 @@ export const fffLayer = Layer.effect(
    }),
  )
  
@@ -281,6 +462,97 @@ index 7e32ddb6038af2ee58ff19ced7f9a2217a9ffdd5..2369eb228a0632339aa35e2473f3936b
              "--",
              input.pattern,
              input.file ?? ".",
+diff --git c/packages/core/src/snapshot.ts i/packages/core/src/snapshot.ts
+index de5962b48378c4d2d518e6c0283f24904bcba2a8..51579231b9e6dc62d3471badffa31cb335a15513 100644
+--- c/packages/core/src/snapshot.ts
++++ i/packages/core/src/snapshot.ts
+@@ -10,6 +10,7 @@ import { Git } from "./git"
+ import { Global } from "./global"
+ import { Location } from "./location"
+ import { AbsolutePath, RelativePath } from "./schema"
++import { acquire } from "./util/lazy"
+ import { Hash } from "./util/hash"
+ 
+ export const ID = Schema.String.pipe(Schema.brand("Snapshot.ID"))
+@@ -91,13 +92,25 @@ const layer = Layer.effect(
+     const git = yield* Git.Service
+     const global = yield* Global.Service
+     const location = yield* Location.Service
+-    const source = yield* git.repo.discover(location.project.directory)
+-    const worktree = source
+-      ? AbsolutePath.make(yield* fs.realPath(source.worktree).pipe(Effect.orDie))
+-      : location.project.directory
+-    const gitDirectory = AbsolutePath.make(path.join(global.data, "snapshot", location.project.id, Hash.fast(worktree)))
++
++    // Discovering the repository spawns git processes. The discovery belongs to
++    // the first snapshot operation, not to the assembly of the Location.
++    const acquireRepository = yield* acquire(
++      Effect.gen(function* () {
++        const source = yield* git.repo.discover(location.project.directory)
++        const worktree = source
++          ? AbsolutePath.make(yield* fs.realPath(source.worktree).pipe(Effect.orDie))
++          : location.project.directory
++        return {
++          source,
++          worktree,
++          gitDirectory: AbsolutePath.make(path.join(global.data, "snapshot", location.project.id, Hash.fast(worktree))),
++        }
++      }),
++    )
+ 
+     const scope = Effect.fnUntraced(function* () {
++      const { worktree } = yield* acquireRepository()
+       const relative = path.relative(worktree, location.directory)
+       if (relative.startsWith("..") || path.isAbsolute(relative))
+         return yield* new Error({ operation: "capture", message: "Location is outside the project" })
+@@ -105,6 +118,7 @@ const layer = Layer.effect(
+     })
+ 
+     const repository = Effect.fnUntraced(function* () {
++      const { source, worktree, gitDirectory } = yield* acquireRepository()
+       if (!source) return yield* new Error({ operation: "capture", message: "Project is not a Git repository" })
+       if (yield* fs.existsSafe(path.join(gitDirectory, "HEAD")))
+         return new Git.Repository({
+@@ -128,6 +142,7 @@ const layer = Layer.effect(
+ 
+     const capture = Effect.fn("Snapshot.capture")(function* () {
+       if (!(yield* enabled())) return undefined
++      const { source } = yield* acquireRepository()
+       return yield* Effect.gen(function* () {
+         const repo = yield* repository()
+         return ID.make(
+@@ -151,6 +166,7 @@ const layer = Layer.effect(
+     const files = Effect.fn("Snapshot.files")(function* (input: CompareInput) {
+       const comparison = yield* compare("files", input)
+       const files = yield* git.tree.files(comparison).pipe(Effect.mapError((cause) => failure("files", cause)))
++      const { source } = yield* acquireRepository()
+       if (!source) return files
+       const ignored = yield* git.index
+         .ignored({ repository: source, paths: files })
+@@ -161,6 +177,7 @@ const layer = Layer.effect(
+     const diff = Effect.fn("Snapshot.diff")(function* (input: DiffInput) {
+       const comparison = yield* compare("diff", input)
+       const files = yield* git.tree.files(comparison).pipe(Effect.mapError((cause) => failure("diff", cause)))
++      const { source } = yield* acquireRepository()
+       const ignored = source
+         ? yield* git.index
+             .ignored({ repository: source, paths: files })
+@@ -176,6 +193,7 @@ const layer = Layer.effect(
+     })
+ 
+     const plan = Effect.fnUntraced(function* (operation: "preview" | "restore", input: RestoreInput) {
++      const { worktree } = yield* acquireRepository()
+       const files = new Map<RelativePath, Git.TreeID>()
+       for (const [file, snapshot] of input.files) {
+         const absolute = path.resolve(worktree, file)
+@@ -190,6 +208,7 @@ const layer = Layer.effect(
+       if (!(yield* enabled())) return yield* new Error({ operation: "preview", message: "Snapshots are disabled" })
+       const repo = yield* repository().pipe(Effect.mapError((cause) => failure("preview", cause)))
+       const files = yield* plan("preview", input)
++      const { source } = yield* acquireRepository()
+       const current = yield* git.tree
+         .capture({
+           repository: repo,
 diff --git c/packages/core/src/system-context/registry.ts i/packages/core/src/system-context/registry.ts
 index c1e7ca5e858683ff5c54bae7caaca61403b54687..ce7e6cfb696cbf2a4786cb07ebf55852dd4f1404 100644
 --- c/packages/core/src/system-context/registry.ts
@@ -639,18 +911,57 @@ index 0939ce957b45909896c24eb09389346922d85bf2..12f28458e3525158ab7256873a21c82e
    ) => Effect.Effect<void, Tool.RegistrationError, Scope.Scope>
  }
  
+diff --git c/packages/core/src/util/lazy.ts i/packages/core/src/util/lazy.ts
+index 935ebe0f9549c82959fd3c8cdd4f4af6c44def05..5b1ad3a694118a5e2574dd0f889317ded1cfb760 100644
+--- c/packages/core/src/util/lazy.ts
++++ i/packages/core/src/util/lazy.ts
+@@ -1,3 +1,5 @@
++import { Cause, Duration, Effect, Exit, Option } from "effect"
++
+ export function lazy<T>(fn: () => T) {
+   let value: T | undefined
+   let loaded = false
+@@ -9,3 +11,27 @@ export function lazy<T>(fn: () => T) {
+     return value as T
+   }
+ }
++
++/**
++ * Acquire a resource once for the scope that owns it. Concurrent callers share
++ * a single acquisition, and a failed acquisition is not retained: the next call
++ * retries instead of replaying a rejected result forever.
++ */
++export function acquire<A, E, R>(effect: Effect.Effect<A, E, R>) {
++  return Effect.gen(function* () {
++    const [get, invalidate] = yield* Effect.cachedInvalidateWithTTL(effect, Duration.infinity)
++    return (): Effect.Effect<A, E, R> =>
++      Effect.suspend(() =>
++        Effect.exit(get).pipe(
++          Effect.flatMap((exit) => {
++            if (Exit.isSuccess(exit)) return Effect.succeed(exit.value)
++            const failure = Cause.findErrorOption(exit.cause)
++            return Effect.andThen(
++              invalidate,
++              Option.isSome(failure) ? Effect.fail(failure.value) : Effect.failCause(exit.cause),
++            )
++          }),
++        ),
++      )
++  })
++}
 diff --git c/packages/core/test/filesystem/search.test.ts i/packages/core/test/filesystem/search.test.ts
-index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..b81e2c5bd0a03f8e35c73e7dd6d80a7e7023bb89 100644
+index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..ad99a6c8aab497010baead2f53c2feae57155f10 100644
 --- c/packages/core/test/filesystem/search.test.ts
 +++ i/packages/core/test/filesystem/search.test.ts
-@@ -1,11 +1,15 @@
+@@ -1,11 +1,16 @@
  import { describe, expect } from "bun:test"
  import fs from "fs/promises"
  import path from "path"
 -import { Effect } from "effect"
-+import { Effect, Layer } from "effect"
++import { Effect, Exit, Layer } from "effect"
  import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 +import { FileSystem } from "@opencode-ai/core/filesystem"
++import { FileSystemSearch } from "@opencode-ai/core/filesystem/search"
 +import { Location } from "@opencode-ai/core/location"
  import { Ripgrep } from "@opencode-ai/core/ripgrep"
 +import { internalTrees } from "@opencode-ai/core/filesystem/positronic-home"
@@ -660,7 +971,7 @@ index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..b81e2c5bd0a03f8e35c73e7dd6d80a7e
  import { testEffect } from "../lib/effect"
  
  const it = testEffect(LayerNode.compile(Ripgrep.node))
-@@ -17,6 +21,63 @@ const withTmp = <A, E, R>(f: (directory: AbsolutePath) => Effect.Effect<A, E, R>
+@@ -17,6 +22,63 @@ const withTmp = <A, E, R>(f: (directory: AbsolutePath) => Effect.Effect<A, E, R>
    ).pipe(Effect.flatMap((tmp) => f(AbsolutePath.make(tmp.path))))
  
  describe("Ripgrep", () => {
@@ -724,6 +1035,126 @@ index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..b81e2c5bd0a03f8e35c73e7dd6d80a7e
    it.live("globs files as an array", () =>
      withTmp((cwd) =>
        Effect.gen(function* () {
+@@ -42,3 +104,119 @@ describe("Ripgrep", () => {
+     ),
+   )
+ })
++
++describe("Search acquisition", () => {
++  const withHome = <A, E, R>(cwd: AbsolutePath, f: () => Effect.Effect<A, E, R>) =>
++    Effect.gen(function* () {
++      const previous = process.env.POSITRONIC_HOME
++      process.env.POSITRONIC_HOME = cwd
++      yield* Effect.addFinalizer(() =>
++        Effect.sync(() => {
++          if (previous === undefined) delete process.env.POSITRONIC_HOME
++          else process.env.POSITRONIC_HOME = previous
++        }),
++      )
++      return yield* f()
++    })
++
++  // Counts the enumerations the search layer requests from ripgrep, so the
++  // test observes the acquisition instead of repeating it.
++  const countingRipgrep = (enumerations: { count: number }, failing: number[] = []) =>
++    Layer.effect(
++      Ripgrep.Service,
++      Effect.gen(function* () {
++        const real = yield* Ripgrep.Service
++        return Ripgrep.Service.of({
++          find: (input) =>
++            Effect.suspend(() => {
++              enumerations.count++
++              if (failing.includes(enumerations.count))
++                return Effect.fail(new Ripgrep.Error({ message: "enumeration failed" }))
++              return real.find(input)
++            }),
++          glob: real.glob,
++          grep: real.grep,
++        })
++      }),
++    ).pipe(Layer.provide(LayerNode.compile(Ripgrep.node)))
++
++  const withSearch = <A, E, R>(
++    cwd: AbsolutePath,
++    ripgrep: Layer.Layer<Ripgrep.Service>,
++    f: (search: FileSystemSearch.Interface) => Effect.Effect<A, E, R>,
++  ) =>
++    Effect.gen(function* () {
++      const search = yield* FileSystemSearch.Service
++      return yield* f(search)
++    }).pipe(
++      Effect.provide(
++        LayerNode.compile(FileSystemSearch.node, [
++          [Location.node, Layer.succeed(Location.Service, Location.Service.of(location({ directory: cwd })))],
++          [Ripgrep.node, ripgrep],
++        ]),
++      ),
++    )
++
++  it.live("enumerates the Location only when a search needs it", () =>
++    withTmp((cwd) =>
++      withHome(cwd, () =>
++        Effect.gen(function* () {
++          yield* Effect.promise(() => fs.writeFile(path.join(cwd, "allowed.txt"), "needle"))
++          const enumerations = { count: 0 }
++          yield* withSearch(cwd, countingRipgrep(enumerations), (search) =>
++            Effect.gen(function* () {
++              expect(enumerations.count).toBe(0)
++              const found = yield* search.find({ query: "allowed" })
++              expect(found.map((item) => item.path)).toContain(RelativePath.make("allowed.txt"))
++              expect(enumerations.count).toBe(1)
++              yield* search.find({ query: "allowed" })
++              expect(enumerations.count).toBe(1)
++            }),
++          )
++        }),
++      ),
++    ),
++  )
++
++  it.live("shares a single enumeration between concurrent searches", () =>
++    withTmp((cwd) =>
++      withHome(cwd, () =>
++        Effect.gen(function* () {
++          yield* Effect.promise(() => fs.writeFile(path.join(cwd, "allowed.txt"), "needle"))
++          const enumerations = { count: 0 }
++          yield* withSearch(cwd, countingRipgrep(enumerations), (search) =>
++            Effect.gen(function* () {
++              const found = yield* Effect.all(
++                [search.find({ query: "allowed" }), search.find({ query: "allow" }), search.find({ query: "allo" })],
++                { concurrency: 3 },
++              )
++              expect(enumerations.count).toBe(1)
++              expect(found.every((items) => items.length > 0)).toBe(true)
++            }),
++          )
++        }),
++      ),
++    ),
++  )
++
++  it.live("retries a failed enumeration instead of keeping the rejection", () =>
++    withTmp((cwd) =>
++      withHome(cwd, () =>
++        Effect.gen(function* () {
++          yield* Effect.promise(() => fs.writeFile(path.join(cwd, "allowed.txt"), "needle"))
++          const enumerations = { count: 0 }
++          yield* withSearch(cwd, countingRipgrep(enumerations, [1]), (search) =>
++            Effect.gen(function* () {
++              const failed = yield* Effect.exit(search.find({ query: "allowed" }))
++              expect(Exit.isFailure(failed)).toBe(true)
++              expect(enumerations.count).toBe(1)
++              const found = yield* search.find({ query: "allowed" })
++              expect(found.map((item) => item.path)).toContain(RelativePath.make("allowed.txt"))
++              expect(enumerations.count).toBe(2)
++            }),
++          )
++        }),
++      ),
++    ),
++  )
++})
 diff --git c/packages/core/test/filesystem/watcher.test.ts i/packages/core/test/filesystem/watcher.test.ts
 index 0a287ea010d97b0c702394a97f4de4ac4d22f625..4cd87d054daa037bfb7b78809502757da39071fb 100644
 --- c/packages/core/test/filesystem/watcher.test.ts
