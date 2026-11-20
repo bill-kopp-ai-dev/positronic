@@ -81,6 +81,213 @@ describe("tui sync (#26560)", () => {
       app.renderer.destroy()
     }
   })
+  test("merges older legacy and V2 pages without duplicates or gaps", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const session = {
+      id: sessionID,
+      title: "mixed pages",
+      time: { created: 0, updated: 0 },
+      version: "1.14.42",
+      directory,
+      project_id: "proj_test",
+    }
+    const latest = {
+      id: "msg_latest",
+      sessionID,
+      role: "user",
+      time: { created: 10 },
+      agent: "build",
+      model: { providerID: "beta", modelID: "beta-model" },
+    }
+    const shared = {
+      id: "msg_shared",
+      sessionID,
+      role: "user",
+      time: { created: 2 },
+      agent: "legacy",
+      model: { providerID: "legacy", modelID: "legacy-model" },
+    }
+    const previousLimits: number[] = []
+    const { app, sync } = await mount((url) => {
+      if (url.pathname === `/session/${sessionID}`) return json(session)
+      if (url.pathname === `/session/${sessionID}/message`) {
+        if (url.searchParams.has("before")) previousLimits.push(Number(url.searchParams.get("limit")))
+        if (url.searchParams.get("before") === "legacy-older") {
+          return json(
+            [
+              {
+                info: { ...shared, time: { created: 2 } },
+                parts: [
+                  { id: "prt_shared_legacy", sessionID, messageID: shared.id, type: "text", text: "legacy shared" },
+                ],
+              },
+              {
+                info: {
+                  id: "msg_legacy_old",
+                  sessionID,
+                  role: "user",
+                  time: { created: 1 },
+                  agent: "legacy",
+                  model: { providerID: "legacy", modelID: "legacy-model" },
+                },
+                parts: [],
+              },
+            ],
+            { headers: { "x-next-cursor": "legacy-older-2" } },
+          )
+        }
+        if (url.searchParams.get("before") === "legacy-older-2") {
+          return json([
+            {
+              info: {
+                id: "msg_legacy_older",
+                sessionID,
+                role: "user",
+                time: { created: 0 },
+                agent: "legacy",
+                model: { providerID: "legacy", modelID: "legacy-model" },
+              },
+              parts: [],
+            },
+          ])
+        }
+        return json([{ info: latest, parts: [] }], { headers: { "x-next-cursor": "legacy-older" } })
+      }
+      if (url.pathname === `/api/session/${sessionID}/message`) {
+        const cursor = url.searchParams.get("cursor")
+        if (cursor) previousLimits.push(Number(url.searchParams.get("limit")))
+        if (cursor === "v2-older") {
+          return json({
+            data: [
+              { id: shared.id, type: "user", time: { created: 2 }, text: "v2 shared" },
+              {
+                id: "msg_v2_old",
+                type: "assistant",
+                time: { created: 3 },
+                content: [{ id: "prt_v2_old", type: "text", text: "v2 old" }],
+              },
+            ],
+            cursor: { next: "v2-older-2" },
+          })
+        }
+        if (cursor === "v2-older-2") {
+          return json({
+            data: [{ id: "msg_v2_older", type: "user", time: { created: -1 }, text: "v2 older" }],
+            cursor: {},
+          })
+        }
+        return json({
+          data: [{ id: latest.id, type: "user", time: latest.time, text: "latest" }],
+          cursor: { next: "v2-older" },
+        })
+      }
+      if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`)
+        return json([])
+      if (url.pathname === "/session") return json([session])
+      return undefined
+    }, tmp.path)
+    try {
+      await sync.session.sync(sessionID)
+      await expect(sync.session.previous(sessionID)).resolves.toBe(true)
+      expect(sync.data.message[sessionID]?.map((message) => message.id)).toEqual([
+        "msg_legacy_old",
+        "msg_shared",
+        "msg_v2_old",
+      ])
+      expect(sync.data.part.msg_shared?.map((part) => part.id)).toEqual(["prt_shared_legacy"])
+      expect(sync.data.part.msg_v2_old?.[0]).toMatchObject({ type: "text", text: "v2 old" })
+      expect(Object.keys(sync.data.part)).toEqual(["msg_legacy_old", "msg_shared", "msg_v2_old"])
+      expect(previousLimits).toEqual([15, 15])
+      await expect(sync.session.previous(sessionID)).resolves.toBe(true)
+      expect(sync.data.message[sessionID]?.map((message) => message.id)).toEqual(["msg_v2_older", "msg_legacy_older"])
+      await expect(sync.session.previous(sessionID)).resolves.toBe(false)
+    } finally {
+      app.renderer.destroy()
+    }
+  })
+  test("keeps both history cursors unchanged when one source fails", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const session = {
+      id: sessionID,
+      title: "retry page",
+      time: { created: 0, updated: 0 },
+      version: "1.14.42",
+      directory,
+      project_id: "proj_test",
+    }
+    let legacyAttempts = 0
+    let v2Attempts = 0
+    const { app, sync } = await mount((url) => {
+      if (url.pathname === `/session/${sessionID}`) return json(session)
+      if (url.pathname === `/session/${sessionID}/message`) {
+        const before = url.searchParams.get("before")
+        if (before === "legacy-older") {
+          legacyAttempts++
+          return json([
+            {
+              info: {
+                id: "msg_older",
+                sessionID,
+                role: "user",
+                time: { created: 1 },
+                agent: "legacy",
+                model: { providerID: "legacy", modelID: "legacy-model" },
+              },
+              parts: [],
+            },
+          ])
+        }
+        return json(
+          [
+            {
+              info: {
+                id: "msg_latest",
+                sessionID,
+                role: "user",
+                time: { created: 2 },
+                agent: "legacy",
+                model: { providerID: "legacy", modelID: "legacy-model" },
+              },
+              parts: [{ id: "prt_latest", sessionID, messageID: "msg_latest", type: "text", text: "confirmed" }],
+            },
+          ],
+          { headers: { "x-next-cursor": "legacy-older" } },
+        )
+      }
+      if (url.pathname === `/api/session/${sessionID}/message`) {
+        const cursor = url.searchParams.get("cursor")
+        if (cursor === "v2-older") {
+          v2Attempts++
+          return v2Attempts === 1
+            ? json({}, { status: 500 })
+            : json({ data: [{ id: "msg_older", type: "user", time: { created: 1 }, text: "older" }], cursor: {} })
+        }
+        return json({
+          data: [{ id: "msg_latest", type: "user", time: { created: 2 }, text: "latest" }],
+          cursor: { next: "v2-older" },
+        })
+      }
+      if (url.pathname === `/session/${sessionID}/todo` || url.pathname === `/session/${sessionID}/diff`)
+        return json([])
+      if (url.pathname === "/session") return json([session])
+      return undefined
+    }, tmp.path)
+    try {
+      await sync.session.sync(sessionID)
+      expect(sync.data.part.msg_latest?.[0]).toMatchObject({ type: "text", text: "confirmed" })
+      await expect(sync.session.previous(sessionID)).rejects.toBeDefined()
+      expect(sync.data.message[sessionID]?.map((message) => message.id)).toEqual(["msg_latest"])
+      expect(sync.data.part.msg_latest?.[0]).toMatchObject({ type: "text", text: "confirmed" })
+      await expect(sync.session.previous(sessionID)).resolves.toBe(true)
+      expect(legacyAttempts).toBe(2)
+      expect(v2Attempts).toBe(2)
+      expect(sync.data.message[sessionID]?.map((message) => message.id)).toEqual(["msg_older"])
+    } finally {
+      app.renderer.destroy()
+    }
+  })
   test("a failed V2 request preserves confirmed history and can be retried", async () => {
     await using tmp = await tmpdir()
     await Bun.write(`${tmp.path}/kv.json`, "{}")
@@ -95,7 +302,16 @@ describe("tui sync (#26560)", () => {
       return undefined
     }, tmp.path)
     try {
-      sync.set("message", sessionID, [{ id: "msg_existing", sessionID, role: "user", time: { created: 1 }, agent: "", model: { providerID: "", modelID: "" } }])
+      sync.set("message", sessionID, [
+        {
+          id: "msg_existing",
+          sessionID,
+          role: "user",
+          time: { created: 1 },
+          agent: "",
+          model: { providerID: "", modelID: "" },
+        },
+      ])
       await expect(sync.session.sync(sessionID)).rejects.toBeDefined()
       expect(sync.data.message[sessionID]?.[0]?.id).toBe("msg_existing")
       await expect(sync.session.sync(sessionID)).resolves.toBeUndefined()

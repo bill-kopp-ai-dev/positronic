@@ -233,9 +233,11 @@ export const {
 
     const fullSyncedSessions = new Set<string>()
     const sessionMessageWindow = 30
+    const previousSourcePageSize = Math.ceil(sessionMessageWindow / 2)
     const syncingSessions = new Map<string, Promise<void>>()
     const syncingDiffs = new Map<string, Promise<void>>()
     const previousV2Cursor = new Map<string, string>()
+    const previousLegacyCursor = new Map<string, string>()
     const hydratingSessions = new Map<string, { messages: Set<string>; parts: Set<string> }>()
     const sessionRevisions = new Map<string, number>()
     let sessionListCache:
@@ -1090,8 +1092,6 @@ export const {
                 byID.set(adapted.info.id, legacy ? { info, parts: legacy.parts } : adapted)
               }
             }
-            if (v2Messages.data.cursor?.next) previousV2Cursor.set(sessionID, v2Messages.data.cursor.next)
-            else previousV2Cursor.delete(sessionID)
             const combinedMessages = [...byID.values()]
             setStore(
               produce((draft) => {
@@ -1150,6 +1150,11 @@ export const {
                 draft.message[sessionID] = visible
               }),
             )
+            const legacyCursor = messages.response.headers.get("x-next-cursor")
+            if (legacyCursor) previousLegacyCursor.set(sessionID, legacyCursor)
+            else previousLegacyCursor.delete(sessionID)
+            if (v2Messages.data.cursor?.next) previousV2Cursor.set(sessionID, v2Messages.data.cursor.next)
+            else previousV2Cursor.delete(sessionID)
             fullSyncedSessions.add(sessionID)
           })().finally(() => {
             syncingSessions.delete(sessionID)
@@ -1162,19 +1167,39 @@ export const {
           return loadSessionDiff(sessionID)
         },
         async previous(sessionID: string) {
-          const cursor = previousV2Cursor.get(sessionID)
-          if (!cursor) return false
-          const response = await sdk.client.v2.session.messages(
-            { sessionID, limit: sessionMessageWindow, cursor },
-            { throwOnError: true },
-          )
-          if (!Array.isArray(response.data?.data)) throw new Error("Invalid V2 session messages response")
-          const messages = response.data.data
-            .flatMap((message) => {
-              const adapted = adaptV2Message(sessionID, message)
-              return adapted ? [adapted] : []
-            })
-            .toSorted((a, b) => compareMessage(a.info, b.info))
+          const legacyCursor = previousLegacyCursor.get(sessionID)
+          const v2Cursor = previousV2Cursor.get(sessionID)
+          if (!legacyCursor && !v2Cursor) return false
+          const [legacyResponse, v2Response] = await Promise.all([
+            legacyCursor
+              ? sdk.client.session.messages(
+                  { sessionID, limit: previousSourcePageSize, before: legacyCursor },
+                  { throwOnError: true },
+                )
+              : undefined,
+            v2Cursor
+              ? sdk.client.v2.session.messages(
+                  { sessionID, limit: previousSourcePageSize, cursor: v2Cursor },
+                  { throwOnError: true },
+                )
+              : undefined,
+          ])
+          if (legacyResponse && !Array.isArray(legacyResponse.data))
+            throw new Error("Invalid legacy session messages response")
+          if (v2Response && !Array.isArray(v2Response.data?.data))
+            throw new Error("Invalid V2 session messages response")
+          const byID = new Map((legacyResponse?.data ?? []).map((message) => [message.info.id, message]))
+          for (const message of v2Response?.data?.data ?? []) {
+            const adapted = adaptV2Message(sessionID, message)
+            if (!adapted) continue
+            const legacy = byID.get(adapted.info.id)
+            const info =
+              legacy?.info.role === "user" && adapted.info.role === "user"
+                ? { ...adapted.info, agent: legacy.info.agent, model: legacy.info.model }
+                : adapted.info
+            byID.set(adapted.info.id, legacy ? { info, parts: legacy.parts } : { info, parts: adapted.parts })
+          }
+          const messages = [...byID.values()].toSorted((a, b) => compareMessage(a.info, b.info))
           setStore(
             produce((draft) => {
               const visible = messages.map((message) => message.info)
@@ -1185,7 +1210,10 @@ export const {
               draft.message[sessionID] = visible
             }),
           )
-          if (response.data.cursor?.next) previousV2Cursor.set(sessionID, response.data.cursor.next)
+          const nextLegacyCursor = legacyResponse?.response.headers.get("x-next-cursor")
+          if (nextLegacyCursor) previousLegacyCursor.set(sessionID, nextLegacyCursor)
+          else previousLegacyCursor.delete(sessionID)
+          if (v2Response?.data.cursor?.next) previousV2Cursor.set(sessionID, v2Response.data.cursor.next)
           else previousV2Cursor.delete(sessionID)
           return true
         },

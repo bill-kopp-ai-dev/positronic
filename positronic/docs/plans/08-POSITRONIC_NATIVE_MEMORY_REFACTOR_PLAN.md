@@ -1232,7 +1232,7 @@ diff sob demanda, preservando mesclagem V1/V2, paginação e streaming.
   antigas ao trocar workspace/sessão. Hidratar histórico recente com
   janela menor e cursor estável; reter a mesclagem V1/V2 e a deduplicação
   com eventos ao vivo. Carregar diff ao abrir sua visualização.
-- [ ] Completar o acesso a páginas anteriores para histórico legado e
+- [x] Completar o acesso a páginas anteriores para histórico legado e
   misto: hoje `session.previous()` navega apenas pelo cursor V2 e troca
   a janela visível. Reusar a navegação existente; avançar as fontes sem
   pular mensagens no encontro das janelas, reconciliar IDs e manter
@@ -1277,11 +1277,34 @@ e as rotas correspondentes não foram alterados; causa/base dessas falhas não
 foi estabelecida nesta execução. Mensagens `ENOENT` de KV e o fallback
 `ConfigRemoteAuthError` foram ruído de fixture sem falha correspondente.
 
-Os três itens acima não incluem paginação anterior para histórico legado/misto
-nem a verificação única com medições de requisições, retenção, memória e tempo
-até tela utilizável. Não se mediu ganho de memória ou latência nesta
-implementação; esses itens continuam pendentes e não se afirma qualificação
-instalada.
+Naquele estado parcial, os três itens implementados ainda não incluíam
+paginação anterior para histórico legado/misto nem a verificação única com
+medições de requisições, retenção, memória e tempo até tela utilizável. Não se
+mediu ganho de memória ou latência, nem se afirmou qualificação instalada.
+
+### Resultado — paginação de histórico misto, 2026-11-21
+
+`session.previous()` agora lê e avança separadamente o cursor V1 (`X-Next-Cursor`)
+e o cursor V2. Cada fonte busca até metade da janela de 30 mensagens; a união
+por ID, ordenada por horário e ID, não excede a janela mesmo quando as fontes
+retornam conjuntos sem sobreposição. Mensagens repetidas preservam partes e
+metadados legados quando disponíveis; ao trocar de página, partes fora da
+janela são removidas. Cursores e store só avançam depois de ambas as respostas
+necessárias serem válidas. Falha de uma fonte mantém a página confirmada e os
+dois cursores para retry.
+
+**Verificação no checkout:** os testes focados de paginação, hidratação e
+streaming passaram (18 testes); `bun typecheck` em `packages/tui` e
+`git diff --check` passaram. Os casos cobrem sobreposição de IDs, ordenação,
+duas páginas sucessivas, remoção de partes fora da janela e falha/retry sem
+avanço parcial. A verificação integrada abaixo não foi executada: o build
+nativo exige Bun 1.4.2, não encontrado nos caminhos locais verificados
+(o Bun disponível é 1.4.4), e o harness existente não cobre a sequência de
+retomar sessão mista longa, paginar e abrir detalhe adiado. O serviço nativo
+instalado foi apenas inspecionado e permaneceu ativo; nenhuma instalação,
+reinicialização ou alteração de serviço foi feita. Não há medição nova de
+requisições/bytes, contagem integrada, pico do cgroup pai ou latência, nem
+qualificação de memória desta fase.
 
 ### Mapeamento da primeira tela e da retomada
 
