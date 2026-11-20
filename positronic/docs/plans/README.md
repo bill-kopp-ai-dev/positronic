@@ -13,18 +13,16 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 | 4 | [F5 — release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md) | Distribuição geral, suporte, operação e plataformas além da qualificação local do plano 3. |
 | 5 | [F6 — catálogo e gestão MCP](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md) | Reavaliar e implementar catálogo e capacidades novas de gestão MCP; integração nativa pertence ao plano 3. |
 | 6 | [Skill Docker/MCP](./06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualizar e distribuir a orientação operacional depois que os fluxos nativos de Docker/MCP estiverem comprovados. |
-| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–14. Fase 0 reexecutada e qualificada (pico 781,9 MiB, 95% `anon`); fases 1–3 implementadas e medidas (fase 2: aquisição sob demanda do índice, 3 → 1 construções, sem ganho de memória observável; fase 3: listagem leve de sessões, 12.629.137 → 52.597 bytes por página, pico da janela 407,1 → 328,4 MiB, sem efeito no pico global). Próxima: fase 4 (retentores). Metas: 1 GiB em uso normal e 1,5 GiB em pico, sem MCPs, sobre `memory.current` total. |
+| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–4 concluídas na fixture. A fase 4 confirmou o predomínio de `anon`, sem identificar os retentores JS nem a causa do OOM instalado. Próximas prioridades: bootstrap da TUI (fase 5) e saída de ferramentas (fase 11). Metas: 1 GiB em uso normal e 1,5 GiB em pico, sem MCPs, sobre a memória total do cgroup. |
 
 ## Sequência recomendada
 
-A prioridade atual é o diagnóstico de retentores (fase 4 do Plano 8) e, em
-seguida, a refatoração de memória. A fase 0 do Plano 8 foi reexecutada com
-atribuição de cgroup por unidade e banco representativo; a referência está
-qualificada e mostra que o consumo é dominado por `anon`.
-A sequência abaixo registra o encadeamento entre os planos.
+A prioridade atual é executar a refatoração de memória com base nos
+resultados da fase 4. O Plano 8 reúne os controles de comparação e os
+limites da evidência; a qualificação instalada segue no Plano 3.
 
 1. **Estabilização funcional.** Reusar a candidata E6 e suas regressões para os caminhos cobertos. A verificação instalada usa a evidência do Plano 3.
-2. **Memória.** Reusar a infraestrutura M0–M3 do Plano 2, medir a nova referência sem MCPs, executar as fases do Plano 8 e entregar a candidata ao Plano 3.
+2. **Memória.** Executar as fases restantes do Plano 8, reusar referências equivalentes e a infraestrutura M0–M3 do Plano 2, e entregar a candidata ao Plano 3.
 3. **Runtime nativo.** Consolidar release, instalação, supervisão, MCP/ponte host e retorno em ambiente isolado. Verificar o deployment após o corte autorizado.
 4. **F5.0.** Completar requisitos de distribuição e operação além da qualificação local do plano 3, reutilizando suas evidências.
 5. **F6.0.** Completar catálogo e capacidades novas de gestão MCP; a integração nativa é executada no plano 3.

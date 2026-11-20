@@ -25,9 +25,9 @@ Bill decide, sobre a análise da documentação do plano:
    **Efeito dessa escolha, medido na reexecução da fase 0:** com o mesmo
    banco representativo, `file` ficou em 29,1 MiB e o consumo foi 95%
    `anon`. A meta sobre o total é, portanto, limitada por `anon` e não por
-   `file` no perímetro de fixture: a fase 4 (retentores) e as fases de
-   materialização são o caminho crítico, e a fase 14 fica condicionada ao
-   que a fase 4 atribuir.
+   `file` no perímetro de fixture. A fase 4 orienta a prioridade das
+   mudanças de materialização, sem atribuir a elas todo o consumo anônimo.
+   A fase 14 precisa demonstrar seu efeito residente separadamente.
 2. **A fase 0 é reexecutada antes da fase 2**, com a atribuição de cgroup
    corrigida e banco representativo. A execução anterior não produziu
    referência utilizável, e o fechamento exige "recuperar a referência da
@@ -75,8 +75,9 @@ sem exigir sua reprodução para qualificar a refatoração nativa.
   se fizer parte do perfil representativo, não misturá-lo à baseline ociosa.
   Fixar carga, estado inicial, condições de cache e critérios de início
   e fim de cada janela antes de medir. Marcar separadamente primeiro
-  attach e primeiro turno. Incluir ciclos equivalentes para comparar os
-  patamares após repouso. Não reclassificar janelas após ver o resultado.
+  attach, Home já utilizável e primeiro turno. Incluir ciclos equivalentes
+  para comparar os patamares após repouso. Não reclassificar janelas após
+  ver o resultado.
 - **Uma verificação focada por fase:** comprovar o comportamento mudado e
   medir a janela relevante antes/depois. Reusar a medição anterior quando
   equivalente; adicionar outra execução só se o delta for inconclusivo, o
@@ -91,12 +92,15 @@ sem exigir sua reprodução para qualificar a refatoração nativa.
 
 ### Dependências e acompanhamento
 
-As fases 0–4 estão concluídas. A fase 4 diagnosticou a composição e orienta
-a execução das fases 5–13, a começar pelo
-bootstrap da TUI, que consome a projeção entregue na fase 3.
-A fase 14 avalia a pegada do log durável com base no diagnóstico e
-nos contratos de replay, cursor e recuperação. O fechamento compara
-a candidata integrada com a referência da fase 0.
+As fases 0–4 estão concluídas. Começar pelo bootstrap da TUI (fase 5),
+que consome a projeção da fase 3 e atua no attach à Home, onde ocorreu o
+maior total amostrado nos três percursos integrados da fase 4
+(1.076–1.087 MiB). Priorizar em seguida a saída real do shell (fase 11),
+cujo aumento foi consistente no pico amostrado e após 15 s. A fase 6 é
+uma otimização localizada do recall opt-in: a releitura foi observada,
+mas o ganho de memória ainda é hipótese. As demais fases tratam custos
+de percursos específicos ou protegem contra cargas grandes, sem crédito
+antecipado na meta. A fase 14 separa volume persistido de memória residente.
 
 A fase 0 é pré-requisito da medição de todas as fases. As fases 1–3
 já foram concluídas; a fase 3 fornece a listagem leve que a fase 5
@@ -106,6 +110,16 @@ durável da 7 para os fluxos que têm cursor. As fases 5–12 podem ter
 implementação independente quando não compartilham o mesmo caminho, mas
 medir um delta identificável por vez. A ordem não presume que uma única
 fase explique os picos observados em 18/11 e 20/11.
+
+Nas verificações 5–14, comparar o mesmo trabalho com artefato de controle
+identificado, estado inicial restaurado, provider e carga fixos, cache
+e cgroup comparáveis. Reusar a fase 4 como controle só quando houver
+equivalência; nos demais casos, reusar seus cenários e contadores. Usar
+`memory.peak` por janela quando disponível e tratar máximos amostrados
+como limites inferiores. Se o delta não se distinguir da variação entre
+pares, registrar ganho de memória não demonstrado, mesmo quando houver
+redução comprovada de trabalho. A queda de `anon` não identifica por si
+só retentores JS nem explica o OOM instalado.
 
 **Interação fase 2 → fase 13.** A fase 2 adia a aquisição do índice de
 busca e da descoberta do repositório de snapshot; o watcher foi mantido
@@ -1221,11 +1235,14 @@ diff sob demanda, preservando mesclagem V1/V2, paginação e streaming.
   limitadas as mensagens e partes retidas. Preservar a falha explícita
   e o retry da hidratação V2; não marcar uma sessão como sincronizada
   usando apenas uma resposta parcial após erro.
-- [ ] **Verificação única:** abrir a Home, retomar uma sessão mista com
-  streaming, navegar para uma página anterior que inclua mensagens
+- [ ] **Verificação única:** abrir a Home sem abrir conversa, depois
+  retomar uma sessão mista longa com streaming, navegar para uma página
+  anterior que inclua mensagens
   legadas e abrir um detalhe adiado. Conferir ordem, ausência de lacunas
-  ou duplicatas e janela limitada; medir quantidade/bytes de requisições,
-  pico do cgroup pai e tempo até a TUI utilizável.
+  ou duplicatas. Marcar Home e conversa como janelas distintas: medir
+  requisições e bytes por consulta, mensagens e partes no store, pico do
+  cgroup pai e tempo até a tela utilizável. Medir servidor e TUI nos
+  subgrupos, sem atribuir toda a diferença do pai à TUI.
 
 ## Fase 6 — Evitar carregamentos integrais repetidos do grafo
 
@@ -1256,8 +1273,10 @@ opt-in e medir esta fase com ele ligado.
 - [ ] **Verificação única:** executar recall opt-in com vários termos sobre
   um grafo grande que misture evidências visíveis e ocultas. Comparar
   conteúdo, ordem e ausência de informação não autorizada; medir leituras
-  integrais, linhas decodificadas e pico do turno. Identificar o backend
-  medido; não extrapolar o ganho quantitativo ao outro.
+  integrais, itens decodificados, pico do turno e patamar pós-repouso.
+  Priorizar o backend de documento, onde a fase 4 observou seis aberturas
+  em duas rodadas. Se o SQLite também mudar, conferir o mesmo contrato com
+  teste existente ou caso focado; não extrapolar o ganho ao outro backend.
 
 ## Fase 7 — Paginar o fluxo durável de eventos
 
@@ -1273,8 +1292,10 @@ integral. Não podar o log.
 - [ ] Revisar os consumidores de `durable` e da consulta já paginada
   `readAggregate`. Definir leitura interna por sequência exclusiva,
   `ORDER BY seq`, limite de linhas e orçamento de bytes em trânsito; usar
-  os índices existentes se adequados. Tratar evento individual maior que
-  o orçamento do lote separadamente, sem omitir uma linha durável.
+  os índices existentes se adequados. Aplicar o orçamento antes de
+  materializar o lote de payloads no processo, por tamanho projetado ou
+  leitura incremental. Processar isoladamente evento maior que o orçamento, sem
+  omiti-lo, e registrar essa exceção ao teto do lote.
 - [ ] Vincular a leitura ao consumo do stream, sem carregar o próximo
   lote antes da demanda. Quando houver filtro na origem, não assumir que
   números de sequência sejam contíguos: a retomada deve acompanhar o
@@ -1288,7 +1309,8 @@ integral. Não podar o log.
 - [ ] **Verificação única:** ler histórico de várias páginas com
   publicação durante o replay, interromper e retomar pelo último evento
   recebido. Conferir a sequência esperada e a liberação do escopo; medir
-  tamanho máximo dos lotes, pico e volume lido, separadamente.
+  bytes simultâneos por lote, pico durante o replay e volume total lido,
+  separadamente; incluir um evento maior que o orçamento no mesmo percurso.
 
 ## Fase 8 — Encerrar a leitura V1 na fronteira de compactação
 
@@ -1312,7 +1334,10 @@ Evitar mexer nos leitores que realmente solicitam o histórico completo.
 - [ ] **Verificação única:** montar o contexto de uma sessão longa em que
   o resumo concluído e a cauda retida cruzem páginas. Comparar IDs,
   conteúdo e ordem com a referência; registrar páginas, partes hidratadas
-  e pico, confirmando que as páginas anteriores à fronteira não foram lidas.
+  e pico do turno, confirmando que as páginas anteriores à fronteira não
+  foram lidas. Cobrir o fallback sem resumo válido com teste existente
+  quando suficiente. O resultado vale para histórico longo compactado,
+  não para o salto do primeiro turno curto da fase 4.
 
 ## Fase 9 — Preparar contexto V2 sem cópias integrais desnecessárias
 
@@ -1346,7 +1371,9 @@ tools e uma chamada `llm.stream(request)` por turno de provider.
 - [ ] **Verificação única:** executar sessão longa que passe pela
   compactação e continue após uma ferramenta. Conferir no provider
   determinístico a seleção de contexto e a ordem de requisições e medir
-  pico total, `anon` e volume máximo mantido entre etapas.
+  pico total, `anon` e bytes simultâneos de linhas brutas, mensagens
+  decodificadas e requisição final. Usar controle V2 com o mesmo contexto
+  e continuação; a série V1 da fase 4 não é esse controle.
 
 ## Fase 10 — Gerar diffs por arquivo e com orçamento de bytes
 
@@ -1373,9 +1400,11 @@ Conservar snapshots necessários ao revert; a prévia não é fonte de restaura�
   obter o par de snapshots a partir das mensagens pertinentes ao turno,
   sem hidratar todas as partes das demais mensagens.
 - [ ] **Verificação única:** executar turno com alterações grandes,
-  consultar prévia e detalhe e acionar revert na fixture. Conferir
-  restauração, registrar bytes processados por lote e medir pico do
-  cgroup incluindo subprocessos Git.
+  incluindo arquivo acima do orçamento da prévia, consultar prévia e
+  detalhe e acionar revert na fixture. Conferir restauração; marcar a
+  geração do patch separadamente da consulta, registrar bytes
+  simultâneos por lote e medir pico incluindo subprocessos Git. O ganho
+  da listagem leve (fase 3) não é referência da geração.
 
 ## Fase 11 — Limitar saída de tools antes de materializá-la
 
@@ -1403,10 +1432,14 @@ forma explícita quando não for possível cumprir o contrato.
   leitura, projeção e replay não depende de uma referência já expirada:
   ativos duráveis exigem retenção compatível ou representação explícita
   de indisponibilidade. Não expandir novamente a íntegra no prompt.
-- [ ] **Verificação única:** executar ferramenta local que emita saída
-  grande com dados estruturados. Conferir prévia, recuperação autorizada
-  e erro explícito quando aplicável; medir bytes mantidos e pico. Manter
-  MCPs desligados e não extrapolar o resultado ao transporte MCP.
+- [ ] **Verificação única:** usar um percurso local que reproduza os
+  524.288 bytes de saída real do shell da fase 4, com continuação do
+  modelo, e exercite o limite de `structured` em uma chamada
+  determinística. Confirmar bytes na origem, na projeção e no pedido
+  ao provider; marcar pico e repouso pós-turno. Conferir prévia,
+  recuperação autorizada e erro explícito quando aplicável. Confirmar
+  que a chamada estruturada completou conforme o contrato antes de
+  aceitar sua medição. Manter MCPs desligados.
 
 ## Fase 12 — Colocar limite nas filas de clientes lentos
 
@@ -1433,7 +1466,12 @@ silenciosamente dados duráveis nem bloquear os publicadores atrás dele.
 - [ ] **Verificação única:** provocar rajada de duas Locations com um
   cliente lento e reconectá-lo. Verificar que só eventos elegíveis
   chegaram à fila, que a fila ficou limitada e que a reconexão recuperou
-  a visão; medir ocupação máxima e pico.
+  a visão. Observar separadamente a fila interna (eventos e bytes,
+  incluindo envio em andamento) e buffers TCP (`sock`/fila de envio);
+  medir pico e liberação após desconexão. A fase 4 reproduziu pressão
+  de rede, não crescimento da fila JS. A rajada precisa provocar
+  overflow para verificar a recuperação; o limite de 256 eventos no V2
+  não é evidência para a fila por Location.
 
 ## Fase 13 — Encerrar recursos pesados de Locations ociosas
 
@@ -1459,11 +1497,13 @@ e não reduzir o TTL de todos os serviços às cegas.
   já encerrada nem manter duas instâncias equivalentes vivas sem
   necessidade. Manter TTL e autoridade dos serviços restantes; separar
   invalidação por mudança de configuração de descarte por ociosidade.
-- [ ] **Verificação única:** alternar entre projetos, manter uma
-  operação ativa enquanto outras expiram e voltar a um projeto
+- [ ] **Verificação única:** alternar entre Locations distintas que
+  realmente adquiram índices ou watchers, manter uma operação ativa
+  enquanto outras expiram e voltar a um projeto
   descartado. Conferir liberação, preservação do ativo e nova aquisição
-  quando necessária; medir contagem de recursos, pico e patamar após
-  repouso.
+  quando necessária; medir instâncias vivas e finalizações, pico e
+  patamar `anon` após repousos equivalentes. Os seis ciclos da fase 4
+  reutilizaram a mesma Location; eles não testaram esse cenário.
 
 ## Fase 14 — Reduzir a pegada do log durável
 
@@ -1474,17 +1514,16 @@ tabela `event` (450.579 linhas; `message.part.updated.1` com 341.377 linhas
 e 1.998 MiB), e a fase 7 pagina a *leitura* do fluxo durável proibindo
 podar o log — nenhuma fase do plano reduz o volume de dados persistidos.
 
-**Prioridade corrigida pela fase 0 reexecutada.** Na referência medida, com
-o mesmo banco representativo, `file` ficou em 29,1 MiB e o consumo foi 95%
-`anon`. A fase 14 **não** é o caminho crítico para o perímetro de fixture:
-o agente não lê o banco de forma massiva ali. Ela permanece no plano
-porque a observação instalada é de execução prolongada, condição que a
-referência de 191 s não reproduz, e porque é a única parcela do plano que
-age sobre o volume persistido. A origem do `file` instalado continua
-desconhecida; a fase 4 pode
-investigar somente o que seu perfil e instrumentação permitirem. Avaliar
-a fase 14 após esse diagnóstico, sem presumir que o volume do banco
-determine a parcela residente.
+**Prioridade após a fase 4.** Com banco de escala representativa, `file`
+ficou em 29,1 MiB na amostra de maior total da fase 0 e em 27,0–27,8 MiB
+no attach dos percursos integrados da fase 4, em condições distintas.
+Essas amostras não mostram pressão relevante de `file` na fixture nem
+identificam a origem dos 3,2 GiB da instalação. A fase 14 não precede as
+otimizações com sinal medido. Manter a avaliação de volume persistido,
+mas só avançar para migração ou mudança de retenção se o benefício
+justificar a mudança e os contratos de recuperação forem preservados.
+Para tratar a mudança como mitigação de memória instalada, demonstrar
+antes que o log é fonte relevante da parcela `file` no perfil afetado.
 
 **Mudança:** no [event.ts](../../../packages/core/src/event.ts) e nos
 produtores das Payloads de evento durável, reduzir o volume persistido por
@@ -1513,31 +1552,38 @@ aplicáveis.
 - [ ] Manter a semântica de `readAggregate`, do cursor durável e da
   transição histórico → ao vivo. A fase 7 continua válida: paginação de
   leitura e redução de pegada são contratos distintos.
-- [ ] **Verificação única:** rodar o percurso da fase 0 com o banco
-  representativo antes e depois, incluindo produção de novos eventos;
-  mudanças apenas na escrita não reduzem automaticamente dados antigos.
+- [ ] **Verificação única:** se houver mudança compatível, comparar a
+  escrita do mesmo lote de eventos novos sobre cópias do mesmo banco
+  representativo; caso contrário, registrar a composição medida e o
+  motivo de manter o log. Mudanças apenas na escrita não reduzem
+  automaticamente dados antigos.
   Conferir o volume persistido por tipo de evento, o número de linhas e o
   tamanho lógico e físico do banco; verificar que a
   reprodução do histórico, a retomada por cursor e a leitura de detalhe
-  seguem corretas. Medir `file`, `anon` e `kernel` por janela e o tempo
-  de partida. Registrar que o efeito sobre `file` depende do
-  aquecimento do cache e é comparável apenas com a mesma condição.
+  seguem corretas. Medir `file`, `anon` e `kernel` na janela exercitada,
+  sob condição de cache equivalente. Só medir partida se a proposta
+  alterar esse caminho. Registrar separadamente o ganho em disco e o
+  efeito residente, inclusive quando este não for demonstrado.
 
 ## Fechamento
 
-- [ ] Identificar a candidata integrada e recuperar a referência da
-  fase 0. Confirmar estado inicial, volume dos dados, condição de cache
-  comparável, mesmo escopo do cgroup e MCPs desativados. Reusar resultados
-  funcionais das fases se as mudanças integradas não alterarem as condições
-  cobertas por eles.
+- [ ] Identificar a candidata integrada e recuperar os registros das
+  fases 0 e 4. A fase 0 é a referência histórica do plano; a fase 4
+  descreve o estado medido após a fase 3. Não subtrair os picos entre
+  essas referências. Reusar como controle apenas o resultado que tenha
+  carga, estado inicial, cache e escopo equivalentes; se faltar, medir
+  um controle com o artefato pré-refatoração pertinente à comparação.
+  Manter MCPs desativados e reusar resultados funcionais ainda válidos.
 - [ ] **Estender a referência ao perfil de retenção antes de declarar a
   meta.** A referência da fase 0 cobre um perímetro de 191 s e já fica
   abaixo dos tetos, mas a observação instalada que motivou o plano é de
   execução prolongada. Medir o mesmo perímetro repetido até o patamar
-  estabilizar, com o cgroup e o banco da referência, e registrar a curva
-  de `anon` por ciclo. Sem esse item, a comparação integrada só pode
-  qualificar o percurso curto e **não** a condição de OOM; a meta permanece
-  aberta até que o patamar e a inclinação sejam demonstrados. Reusar a
+  estabilizar, com cgroup e banco equivalentes, e registrar total e
+  `anon` após repouso por ciclo. Reusar a série de seis ciclos da fase 4
+  somente se for equivalente; ela não mostrou tendência sustentada na
+  carga ensaiada, nem reproduziu o perfil instalado. Sem observar o
+  patamar e a tendência, qualificar apenas o percurso curto e manter
+  aberta a meta de uso prolongado. Reusar a
   infraestrutura de M2/M3 do [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md),
   sem nova matriz de testes.
 - [ ] Executar **uma comparação integrada**. A candidata cumpre a meta
@@ -1560,12 +1606,15 @@ Se a meta não for atingida, registrar a diferença e atribuir a próxima ação
 à parcela ainda dominante. O seguimento de M2/M3 é condicional, sem nova
 matriz de testes:
 
-- [ ] Se partida, repouso sem TUI ou primeiro turno excederem o teto
+- [ ] Se partida, repouso, TUI ou primeiro turno excederem o teto
   aplicável de memória total, instrumentar apenas a janela afetada.
   Na partida, separar I/O do SQLite/WAL, migrações e serviços de fundo;
   no primeiro turno, distinguir aquecimento do provider de hidratação
-  de histórico/eventos. Aplicar a menor correção sustentada pela evidência
-  e medir novamente a janela afetada.
+  de histórico/eventos; não atribuir o salto repetível do primeiro turno
+  curto da fase 4 ao volume de histórico sem novo sinal. Se a Home em
+  regime normal ultrapassar o teto, separar a atividade do servidor da
+  TUI. Aplicar a menor correção sustentada pela evidência e medir
+  novamente a janela afetada.
 - [ ] Se o patamar pós-repouso crescer entre ciclos, estender apenas o
   cenário que mostrou a tendência, com churn representativo de Locations
   ou sessões. Correlacionar o patamar com recursos vivos e seu descarte;
