@@ -1,11 +1,14 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–14 encerradas; a fase 5 foi fechada como trabalho de
-implementação, com qualificação integrada inconclusiva. A comparação
+**Status:** fases 0–14 executadas no escopo registrado. A implementação da
+fase 5 está concluída, mas sua qualificação integrada e o perfil prolongado
+de retenção continuam pendentes e foram reunidos na Fase 15. A comparação
 integrada de 2026-11-21 (abaixo) compara a candidata instalada com a release
-pré-refatoração, em pares, e isola o mecanismo da queda de `file`; o item
-"estender a referência ao perfil de retenção" do fechamento **continua
-aberto**. A fase 0 foi reexecutada com
+pré-refatoração, em pares, e isola o mecanismo da queda de `file`; ela não
+substitui os novos fluxos de TUI nem a observação de retenção. O risco
+residual do feed legado `/global/event` foi corrigido no checkout em
+`377db37e5e` e documentado na ADR 0038; essa correção não equivale a
+qualificação da instalação operacional. A fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
 provou o comportamento sob demanda e **não** produziu ganho de memória
 observável no seu perímetro; a fase 3 entregou a listagem leve de sessões
@@ -3040,11 +3043,190 @@ tem teto de eventos e de bytes desde a fase 12. O aplicativo desktop consome
 o feed global do servidor V2 (`/api/event`) no modo V2 e o barramento global
 legado (`/global/event`) no modo V1.
 
-**Pendência aberta.** O barramento global legado (`/global/event`) não tem
-teto de eventos nem de bytes: a fila é criada sem limite. Ele não é
-coberto pelas correções acima e fica como item em aberto para decisão do
-owner: afeta o modo V1 do aplicativo desktop e não tem o contrato de
-recuperação por snapshot que os outros feeds têm.
+**Correção do feed legado — 2026-11-22.** O barramento `/global/event` e
+seu consumidor V1 foram corrigidos no checkout em `377db37e5e`. A fila por
+assinante tem limites de 256 eventos e 1 MiB codificado em UTF-8; overflow
+limpa a fila, remove o listener e encerra a resposta. Reconexões posteriores
+marcadas por `server.connected` fazem o consumidor refazer consultas
+autoritativas, inclusive durante a guarda curta de inicialização. A ADR
+0038 registra o contrato e os testes focados da rota passaram (12/12), assim
+como os typechecks de `packages/opencode` e `packages/app`. Esta evidência é
+do checkout; não inclui instalação nem reinício operacional. O risco não é
+mais uma implementação pendente do Plano 8.
+
+## Fase 15 — Qualificação integrada da TUI e perfil de retenção
+
+**Objetivo:** concluir os gates que permaneceram abertos após a implementação
+das fases anteriores: provar na TUI nativa o fluxo de Home, retomada de
+histórico misto V1/V2, streaming, paginação e detalhe adiado; e observar o
+perfil de memória após seis ciclos equivalentes de uso e repouso. Reusar a
+comparação pareada já registrada como referência histórica, sem tratá-la como
+prova desses fluxos.
+
+**Estado inicial:** planejada em 2026-11-22; ainda não executada. O harness
+avançado e os registros de tentativas em `/tmp` foram perdidos no reboot de
+2026-11-21. Permanecem no tree persistente
+`~/.local/state/positronic-eval/` os builds `candidate` e `control`, o banco
+representativo de 3.023.077.376 bytes, configurações e um harness Fase 0
+antigo, que não cobre esta qualificação. As tentativas interrompidas não são
+evidência válida para os gates.
+
+**Limites:** executar somente em fixture isolada. Não instalar release,
+alterar configuração operacional, parar/reiniciar serviços, migrar HOME,
+usar credenciais operacionais ou modificar containers/MCPs. O serviço nativo
+operacional fica fora do ensaio. Guardar harness, logs e resultados em uma
+nova pasta identificada sob `~/.local/state/positronic-eval/`, nunca em
+`/tmp`; não apagar nem sobrescrever as evidências anteriores. MCPs ficam
+desativados.
+
+### Etapa 15.1 — Preparar artefatos e perímetro isolado
+
+- [ ] Criar um `run-id` único e uma pasta de execução persistente com
+  subpastas distintas para harness, fixture, controle, candidata, logs e
+  relatórios. Não alterar o harness legado no lugar nem limpar resultados
+  existentes.
+- [ ] Fixar as identidades esperadas: controle
+  `0.1.0-native.6cfc7456f150.def18ca19587` e candidata
+  `0.1.0-native.35115026bcf3.d07e68e02eff`. Conferir executáveis, versões e
+  metadados de build. Reusar os artefatos sobreviventes se corresponderem às
+  identidades e incluírem as mudanças de TUI já qualificadas em checkout;
+  caso contrário, parar antes da carga e produzir builds novos com o Bun
+  fixado pelo script nativo, em diretórios exclusivos. Não usar o launcher
+  nem presumir que checkout, build e runtime instalado sejam a mesma versão.
+- [ ] Para cada lado, criar HOME, banco e estado de fixture próprios a partir
+  da mesma fonte congelada. Verificar tamanho, `PRAGMA quick_check` e
+  composição de tabelas antes do ensaio; registrar qualquer diferença. A
+  fixture não pode bind-mountar nem escrever em HOME, banco, config ou
+  diretórios da instalação operacional.
+- [ ] Escolher portas livres e exclusivas para servidor, provider determinístico
+  e proxy de instrumentação; registrar os endpoints efetivos. Manter o stub,
+  proxy e coletor fora do cgroup medido. Não alterar contexto global de
+  Docker, serviços do usuário ou configurações fora da fixture.
+- [ ] Criar um scope systemd com `MemoryMax=2G` e `MemorySwapMax=0` por
+  execução. Antes de gerar carga, comprovar `ControlGroup`, `memory.max` e
+  `memory.swap.max`; provar que servidor e TUI estão no perímetro esperado e
+  identificar seus subgrupos. Se a atribuição ou os limites não puderem ser
+  verificados, invalidar a execução em vez de reportar seus números como
+  qualificados.
+- [ ] Iniciar o coletor antes do servidor e confirmar amostras válidas do
+  cgroup pai e subgrupos. Capturar `memory.current`, `memory.peak`, `anon`,
+  `file`, `kernel`, swap, PSI, `memory.events` e processos por componente.
+  Incluir `file` no total, sem subtrair `inactive_file`.
+
+### Etapa 15.2 — Reconstituir o harness e validar os contratos
+
+- [ ] Recriar o cenário avançado na nova pasta persistente a partir do harness
+  Fase 0, acrescentando instrumentação sem alterar os artefatos medidos. Usar
+  socket tmux curto e `TMUX_TMPDIR=/tmp` em todos os comandos tmux executados
+  dentro do sandbox; confirmar que o caminho não excede limites de socket.
+- [ ] Instrumentar requests HTTP da TUI ao servidor por categoria, método,
+  status e janela, contando requisições, bytes de request/response e
+  latência mínima/média/máxima. Registrar contagens de mensagens e partes
+  quando a resposta permitir, sem armazenar conteúdo sensível ou credenciais.
+- [ ] Corrigir a configuração privada da fixture para que o endpoint
+  **efetivamente selecionado** pelo provider aponte ao stub/proxy local. A
+  tentativa curta anterior mostrou que `provider.api` prevalece sobre
+  `provider.options.baseURL`; configurar apenas `baseURL` não basta. Confirmar
+  no log local o destino sem registrar chave ou segredo.
+- [ ] Executar primeiro um gate curto: criar sessão, enviar um prompt
+  determinístico e confirmar simultaneamente que o stub recebeu o marcador
+  exclusivo e que a resposta esperada foi persistida. Se falhar, interromper
+  antes da coleta integrada e registrar HTTP, endpoint efetivo e causa.
+- [ ] Criar ou recuperar uma sessão representativa que contenha mensagens
+  V1 legadas e projeções V2 para o mesmo ID. Nas chamadas V1, enviar o modelo
+  como `{ id, providerID }`. Consultar V2 com `limit` entre 1 e 200
+  (usar 200 para a página máxima) e decodificar a resposta pelo envelope
+  `{ data, cursor }`; não usar `limit=1000` nem presumir que o corpo seja um
+  array.
+- [ ] Validar `v1_http`, `v2_http`, forma do envelope, IDs sobrepostos,
+  contagem única, ordenação cronológica, páginas/cursor e presença de
+  mensagens legadas na página anterior. Registrar falhas por fonte sem
+  marcar a sessão como válida com uma resposta parcial.
+
+### Etapa 15.3 — Qualificar o percurso funcional integrado
+
+- [ ] Medir a janela Home separadamente: iniciar/attach a TUI, esperar a
+  primeira tela utilizável e inspecionar Home sem abrir conversa. Registrar
+  tempo, tráfego por categoria e memória do servidor, da TUI, dos subgrupos e
+  do cgroup pai.
+- [ ] Na mesma fixture, abrir a listagem e retomar a sessão mista longa.
+  Registrar que ambas as fontes foram consultadas e que a janela inicial
+  não tem lacunas ou IDs duplicados.
+- [ ] Fazer o stub produzir streaming em partes separadas e observáveis, com
+  intervalo suficiente para a TUI renderizar conteúdo parcial. Usar
+  marcadores exclusivos e disjuntos para pedido, resposta parcial e final;
+  capturar a tela enquanto o stream ainda está aberto e provar
+  `partial_before_complete`, seguido do marcador final e da resposta
+  persistida. A ordem de chunks no log do provider, sozinha, não prova
+  renderização parcial na TUI.
+- [ ] Paginar para uma página anterior que contenha mensagens V1 e V2.
+  Verificar cursor, ordem, ausência de duplicatas/lacunas e que a página
+  permanece utilizável após a resposta das duas fontes.
+- [ ] Confirmar que a hidratação inicial não pede diff/detalhe. Acionar o
+  slot de arquivos modificados ou ação equivalente e comprovar a chamada
+  adiada, o conteúdo apresentado e sua associação à última mensagem
+  hidratada.
+- [ ] Gravar capturas de pane em pontos nomeados, trilha de eventos, requests,
+  bytes, mensagens/partes, latência e memória por janela. Distinguir Home e
+  conversa; não atribuir à TUI toda a memória do cgroup pai.
+- [ ] Exigir zero erros funcionais não explicados nos fluxos acima. Resposta
+  do provider sem renderização, página sem mensagem legada, detalhe carregado
+  na hidratação inicial ou evidência sem contadores atribuíveis deixam este
+  gate inconclusivo.
+
+### Etapa 15.4 — Medir seis ciclos de attach e repouso
+
+- [ ] Executar seis ciclos equivalentes na candidata e seis no controle,
+  em fixtures independentes derivadas da mesma base, configuração, árvore e
+  estado inicial. Preservar a ordem e o manifesto de cada ciclo. Não limpar
+  caches globais nem alterar dados do host entre lados.
+- [ ] Em cada ciclo, repetir o mesmo percurso sem mutações de histórico:
+  attach, Home, abrir a mesma sessão mista, paginar uma vez, abrir o detalhe
+  adiado e detach. Fazer o gate de streaming uma vez por lado fora dos ciclos
+  repetidos, para não aumentar o histórico e mudar a carga entre ciclos.
+- [ ] Após detach, amostrar a cada 5 s até obter três amostras consecutivas
+  em que `memory.current` e `anon` variem no máximo 5% em relação à mediana
+  do trio. Registrar o último ponto estável por ciclo e todos os valores de
+  `file`, `kernel`, swap, PSI e eventos. Limitar cada repouso a 10 minutos;
+  ausência de patamar nesse limite é resultado inconclusivo, não motivo para
+  ignorar o ciclo.
+- [ ] Analisar os seis pontos pós-repouso separadamente para total e `anon`.
+  Comparar a mediana dos ciclos 1–2 com a dos ciclos 5–6; crescimento acima
+  de `max(16 MiB, 5% da mediana inicial)`, acompanhado por subida em pelo
+  menos quatro das cinco transições, conta como tendência sustentada.
+  Sinal ascendente que não cumpra esse critério deve ser reportado como
+  inconclusivo/ruidoso, não como estabilidade demonstrada.
+- [ ] Se houver tendência sustentada, estender somente esse cenário com
+  churn representativo de Locations/sessões e correlacionar recursos vivos
+  ao descarte. Se faltar estabilidade, estender somente os repousos/ciclos
+  afetados. Não repetir a matriz geral M0–M3 sem um sinal que a justifique.
+
+### Etapa 15.5 — Critérios de decisão e encerramento
+
+- [ ] Validar que o maior `memory.current` de cada janela normal da candidata
+  não excede 1.024 MiB e que o `memory.peak` do cgroup pai não excede
+  1.536 MiB. O total inclui `file`. Exigir swap zero, nenhum incremento de
+  `max`, `oom` ou `oom_kill`, nenhuma reinicialização e nenhuma tendência
+  sustentada nos pontos pós-repouso. O controle serve de referência pareada;
+  as metas absolutas se aplicam à candidata.
+- [ ] Rejeitar como inválido qualquer lado com erro de instrumentação,
+  identidade de build/base/config divergente, processos fora dos subgrupos
+  declarados, endpoint de provider incorreto ou amostra ausente na janela
+  crítica. Reexecutar apenas o lado/janela inválidos, preservando os
+  registros anteriores.
+- [ ] Se qualquer teto for excedido ou surgir tendência, atribuir a parcela
+  dominante (`anon`, `file` ou `kernel`) e executar somente o diagnóstico
+  M2/M3 indicado para aquela janela. Aplicar uma correção mínima e repetir a
+  comparação integrada apenas se ela puder alterar pico ou patamar.
+- [ ] Acrescentar aqui resultados, IDs/versões, hashes ou identidade dos
+  artefatos, manifesto da fixture, tabelas de requests/memória, pontos dos
+  seis ciclos e limitações. Manter resultados privados de execução fora do
+  Git, referenciando seu caminho persistente.
+- [ ] Fechar os checkboxes correspondentes da Fase 5 e do Fechamento somente
+  com evidência válida. Atualizar o resumo deste plano e o índice de planos
+  indicando se o gate integrado passou, falhou ou ficou inconclusivo. Mesmo
+  com sucesso, não declarar qualificação de instalação, distribuição, MCPs
+  ou operação: essas dependem do Plano 3 e dos procedimentos próprios.
 
 ## Fechamento
 
