@@ -20,9 +20,18 @@ chamada de diff ausente na hidratação com a sidebar oculta e presente ao
 abrir a sidebar, e dois turnos curtos consecutivos com resposta na TUI,
 persistência e retorno a ocioso sobre o stub local. A lacuna do catálogo
 ficou fechada como artefato de instrumentação (catálogo pronto na 2ª
-consulta: 103 modelos, 5 provedores). A Etapa 15.4 — a série de seis
-ciclos — segue pendente: a 15.3 não qualifica paginação mista longa, o
-conteúdo do painel “Modified Files” nem o streaming parcial, todos
+consulta: 103 modelos, 5 provedores). A Etapa 15.4 foi executada em 2026-11-21: seis ciclos com o mesmo
+servidor e o mesmo pai, sem restauração entre ciclos, com platô de repouso
+atingido nos seis (124,2 s a 123,6 s, mínimo de 120 s fixado antes da
+rodada) e **ausência de crescimento detectável** em `memory.current` e em
+`anon` na referência dos ciclos 1–2 contra os ciclos 5–6 (crescimento
+negativo nas duas métricas, dentro de `max(16 MiB, 5%)`); pico global
+exato do pai de 1.044,9 MiB, swap zero e nenhum evento `max`/`oom`.
+Limites: os ciclos em uma Location não reproduzem uso instalado
+prolongado; o reset de `memory.peak` por janela não surtiu efeito (limitação
+pré-existente do coletor, igual na 15.3), de modo que o pico exato por
+janela normal continua sem evidência para a 15.5. A paginação mista longa, o
+conteúdo do painel “Modified Files” e o streaming parcial permanecem
 registrados como evidência ausente e não como regressão observada. A comparação integrada
 de 2026-11-21 confronta a candidata com a release pré-refatoração, em
 pares, e isola o mecanismo da queda de `file`; ela não substitui a
@@ -3524,12 +3533,21 @@ evento de OOM e com swap zero.
 
 ### Etapa 15.4 — Medir seis ciclos somente na candidata
 
-- [ ] Em uma cópia da base congelada, abrir Home, lista e a mesma sessão
+- [x] Em uma cópia da base congelada, abrir Home, lista e a mesma sessão
   curta, manter a tela pelo tempo fixado e sair. Fazer seis ciclos com
   o mesmo servidor e cgroup pai, sem restauração entre ciclos, mutações
   de histórico ou limpeza de caches. Confirmar saída da TUI e filhos a
   cada detach. Não publicar delta de retenção contra o controle.
-- [ ] Fixar previamente um repouso mínimo comum que cubra o descarte
+  **Cumprido em 2026-11-21** (rodada `f15-20261121T221104Z-s154`): Home,
+  lista e retomada da sessão mista `ses_de60e1aa67244ec891312262c60dd0a8`
+  reconhecíveis; seis ciclos com o mesmo servidor, o mesmo pai
+  `positronicf15s154.slice` e a mesma cópia da base congelada, sem
+  restauração, sem mutação de histórico (o tráfego por ciclo é o mesmo e
+  não há `POST /api/session`) e sem limpeza de caches; detach confirmado
+  nos seis (processo da interface encerrado, escopo da interface vazio,
+  `leftover_procs_in_tui_scope` = `[]`); nenhum delta publicado contra o
+  controle, que não foi medido nesta rodada.
+- [x] Fixar previamente um repouso mínimo comum que cubra o descarte
   relevante (dois minutos para recursos pesados ociosos na candidata,
   se a última referência tiver sido liberada). Contar a partir da saída
   da TUI e do fim das operações pendentes. Manter coleta contínua para
@@ -3538,7 +3556,16 @@ evento de OOM e com swap zero.
   variem no máximo 5% em relação à mediana do trio; registrar o último
   ponto, a duração e a composição. Atingir 10 minutos sem patamar é
   inconclusivo; não descartar nem interpolar o ciclo.
-- [ ] Analisar os seis pontos pós-repouso separadamente para total e `anon`.
+  **Cumprido em 2026-11-21:** repouso mínimo fixado em 120 s antes da
+  rodada (limite de 600 s), contado da saída da interface e do fim das
+  operações pendentes (escopo vazio); coleta contínua a 1 s para os
+  picos e pontos de 5 s para o teste de repouso; platô atingido nos seis
+  ciclos (124,2 s, 123,5 s, 123,7 s, 124,0 s, 123,9 s, 123,6 s), com
+  desvio máximo do trio de 0,88% no total e 1,01% em `anon`; último
+  ponto, duração e composição (`anon`, `file`, `kernel`, `slab`)
+  registrados por ciclo. Nenhum ciclo atingiu o limite de 10 min sem
+  patamar: nenhum foi descartado nem interpolado.
+- [x] Analisar os seis pontos pós-repouso separadamente para total e `anon`.
   Comparar a mediana dos ciclos 1–2 com a dos ciclos 5–6; crescimento acima
   de `max(16 MiB, 5% da mediana inicial)`, acompanhado por subida em pelo
   menos quatro das cinco transições, conta como tendência sustentada.
@@ -3547,9 +3574,124 @@ evento de OOM e com swap zero.
   de tendência, ou se faltarem patamares comparáveis, o resultado é
   inconclusivo. Pontos válidos dentro da margem superior demonstram
   apenas ausência de crescimento detectável nesse percurso.
-- [ ] Registrar que os ciclos em uma Location não reproduzem uso instalado
+  **Cumprido em 2026-11-21:** total — referência (mediana dos ciclos 1–2)
+  618.098.688 B, ponto final (mediana dos ciclos 5–6) 615.104.512 B,
+  margem 30.904.934 B (5% da referência, acima dos 16 MiB), crescimento
+  −2.994.176 B, 2 subidas em 5 transições, nenhum ponto dos ciclos 3–6
+  além da referência + margem; `anon` — referência 508.416.000 B, ponto
+  final 505.626.624 B, margem 25.420.800 B, crescimento −2.789.376 B, 2
+  subidas, mesmo resultado. Veredito: **ausência de crescimento
+  detectável** neste percurso, nas duas métricas; não há tendência
+  sustentada e não há lacuna de platô.
+- [x] Registrar que os ciclos em uma Location não reproduzem uso instalado
   prolongado. Não expandir a série por rotina; um sinal de crescimento
   segue o tratamento pontual de 15.5.
+  **Cumprido em 2026-11-21:** o limite está registrado na seção de
+  resultado abaixo; a série não foi expandida e nenhum ciclo foi
+  repetido por rotina.
+
+### Resultado — Etapa 15.4, 2026-11-21
+
+**Identidade e escopo.** Candidata `0.1.0-native.35115026bcf3.d07e68e02eff`,
+executável explícito da release candidata (o binário não foi alterado em
+nenhum momento). Rodada em
+`~/.local/state/positronic-eval/runs/f15-20261121T221104Z-s154/`. Fixture:
+cópia da base congelada por *reflink*, `PRAGMA quick_check` = `ok`. Perímetro:
+slice pai `positronicf15s154.slice` com `memory.max` 2.147.483.648 e
+`memory.swap.max` 0; portas 47121 (stub do provider), 54621 (servidor) e
+60311 (proxy de instrumentação). Servidor único e pai único para os seis
+ciclos; MCPs desativados; nenhum serviço, container ou credencial operacional
+tocado (o serviço em `127.0.0.1:4096` não foi parado nem reiniciado).
+
+**Marcos de abertura.** Home renderizado, diálogo “Sessions” renderizado,
+catálogo pronto na 2ª consulta (103 modelos, 5 provedores) e retomada da
+sessão mista `ses_de60e1aa67244ec891312262c60dd0a8` com os marcadores
+projetados e o conteúdo legado reconhecível (aRolagem para cima), como na
+15.3.
+
+**Os seis ciclos.** Em cada ciclo a interface foi aberta contra o mesmo
+servidor, na mesma sessão, com a tela mantida por 30 s; o detach foi
+confirmado nos seis (código de saída do processo da interface = −15, escopo
+da interface vazio, `leftover_procs_in_tui_scope` = `[]`). O descanso foi
+contado da saída da interface e do fim das operações pendentes.
+
+**Platôs (último ponto do trio, composição em bytes).**
+
+| Ciclo | Repouso (s) | `memory.current` | `anon` | `file` | `kernel` |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 124,2 | 545.722.368 | 505.442.304 | 36.061.184 | 2.797.568 |
+| 2 | 123,5 | 618.098.688 | 508.416.000 | 106.504.192 | 2.838.528 |
+| 3 | 123,7 | 615.612.416 | 505.643.008 | 106.311.680 | 2.846.720 |
+| 4 | 124,0 | 614.932.480 | 505.589.760 | 106.143.744 | 2.850.816 |
+| 5 | 123,9 | 615.104.512 | 505.364.480 | 106.340.352 | 2.854.912 |
+| 6 | 123,6 | 614.903.808 | 505.626.624 | 106.246.144 | 2.867.200 |
+
+**Critério de retenção (total e `anon`, analisados separadamente).**
+
+| Métrica | Referência (mediana 1–2) | Final (mediana 5–6) | Margem `max(16 MiB, 5%)` | Crescimento | Subidas em 5 transições | Veredito |
+| --- | --- | --- | --- | --- | --- | --- |
+| `memory.current` | 618.098.688 | 615.104.512 | 30.904.934 | −2.994.176 | 2 | ausência de crescimento detectável |
+| `anon` | 508.416.000 | 505.626.624 | 25.420.800 | −2.789.376 | 2 | ausência de crescimento detectável |
+
+Nenhum ponto dos ciclos 3–6 excedeu a referência inicial mais a margem, nas
+duas métricas; não há tendência sustentada nem patamar comparável faltante.
+O resultado demonstra apenas **ausência de crescimento detectável neste
+percurso**, que é o limite que o plano fixa.
+
+**Leitura do primeiro ciclo.** O `file` do platô do ciclo 1 (36.061.184 B) é
+menor que o dos ciclos 2–6 (≈106 MB): a page cache do fixture ainda estava
+sendo contabilizada no cgroup quando o primeiro descanso terminou. Como a
+referência do critério é a mediana dos ciclos 1–2, ela fica no valor mais
+alto (618.098.688 B) e a margem aplicável é a mais apertada possível (5% do
+maior) — o critério foi aplicado na direção exigente, não na favorável.
+
+**Picos e pressão.** Contador `memory.peak` do kernel no pai: máximo global
+1.095.663.616 B (1.044,9 MiB), abaixo do teto global de 1.536 MiB; primeira
+passagem acima de 1.024 MiB no ciclo 1 (1.037,7 MiB), 1.040,9 MiB no ciclo 2
+e 1.044,9 MiB no ciclo 4, sem nova subida nos ciclos 5 e 6. Máximos
+amostrados por janela (a 1 s): m1-home 821.477.376 B, m2 872.378.368 B,
+m3 966.381.568 B, ciclo 1 1.025.564.672 B, ciclo 2 954.863.616 B, ciclo 3
+963.022.848 B, ciclo 4 964.997.120 B, ciclo 5 1.002.962.944 B e ciclo 6
+1.047.281.664 B — todos abaixo de 1.024 MiB. Swap do pai medido: 0 em toda
+a coleta. Eventos `low`, `high`, `max`, `oom` e `oom_kill`: 0.
+
+**Limitação de instrumentação (afeta a 15.5, não esta etapa).** O reset de
+`memory.peak` por janela não surtiu efeito nesta rodada: o contador do
+kernel permaneceu monotônico e carregou a marca global de uma janela para a
+seguinte. O mesmo comportamento já existia na rodada 15.3, com o mesmo
+coletor (copiado sem alteração), portanto é limitação do instrumento e não
+efeito da candidata. Consequência: nesta rodada há pico global exato e
+máximos amostrados por janela, mas **não** há pico exato separado por janela
+normal — o que a Etapa 15.5 exige para o critério de tetos.
+
+**Falha do instrumento de relatório.** A escrita final do relatório do driver
+abortou por erro de tipo no auxiliar de pico por janela (comparação entre
+`str` e `int`), **depois** da série completa e **antes** do teardown. Nenhuma
+medição foi refeita: os valores foram recomputados dos artefatos preservados
+(`logs/samples.jsonl`, `logs/windows.jsonl`, `logs/driver.log`) com as mesmas
+funções do driver, e a recomputação reproduz exatamente os seis `rest_s`
+registrados no log (124,2/123,5/123,7/124,0/123,9/123,6 s) e os seis platôs.
+O teardown foi executado depois, por PID: nenhuma unit do ensaio ficou
+ativa, as três portas ficaram livres e o serviço operacional permaneceu
+intacto. A primeira tentativa da rodada abortou na preparação da fixture
+(diretório `fixture` ausente na rodada nova) **sem medir nada**; seu log
+foi preservado como `logs/driver-attempt-1.log`.
+
+**Veredito da etapa.** Critério de retenção **cumprido** no percurso medido:
+seis platôes comparáveis, ausência de crescimento detectável em `total` e
+em `anon`. Nenhuma regressão observada. Permanece como evidência ausente, e
+não como regressão: o pico exato por janela normal (limitação do
+instrumento), a paginação mista longa com sobreposição entre páginas, o
+conteúdo do painel “Modified Files” e o streaming parcial — todos já
+registrados pela 15.3.
+
+**Limites.** Os seis ciclos em uma Location, sobre uma cópia congelada da
+base e com uma sessão curta, **não reproduzem uso instalado prolongado**;
+o que se demonstra é a ausência de crescimento detectável neste percurso, na
+fixture. Nenhum controle foi medido nesta rodada e nenhum delta de retenção
+foi publicado. A série não foi expandida por rotina e nenhum sinal de
+crescimento foi observado, de modo que o tratamento pontual de 15.5 não foi
+acionado.
 
 ### Etapa 15.5 — Critérios de decisão e encerramento
 
