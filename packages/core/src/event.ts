@@ -495,8 +495,9 @@ export const layerWith = (options?: LayerOptions) =>
 
       function notify(event: Payload, isolateListeners: boolean) {
         return Effect.gen(function* () {
+          const subscribers = listeners.slice()
           yield* Effect.forEach(
-            listeners,
+            subscribers,
             (listener) => (isolateListeners ? observe(event, listener) : listener(event)),
             { discard: true },
           )

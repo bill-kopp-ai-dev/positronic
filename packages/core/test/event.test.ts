@@ -268,6 +268,29 @@ describe("EventV2", () => {
     }),
   )
 
+  it.effect("does not skip subscribers removed during publication", () =>
+    Effect.gen(function* () {
+      const events = yield* EventV2.Service
+      const received = new Array<string>()
+      let unsubscribe: Effect.Effect<void> = Effect.void
+      unsubscribe = yield* events.listen(() => unsubscribe)
+      yield* events.listen(() =>
+        Effect.sync(() => {
+          received.push("next")
+        }),
+      )
+      yield* events.listen(() =>
+        Effect.sync(() => {
+          received.push("last")
+        }),
+      )
+
+      yield* events.publish(Message, { text: "hello" })
+
+      expect(received).toEqual(["next", "last"])
+    }),
+  )
+
   it.effect("isolates observer defects after durable events commit", () =>
     Effect.gen(function* () {
       const events = yield* EventV2.Service

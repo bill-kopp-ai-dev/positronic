@@ -2454,19 +2454,21 @@ quando aplicável. Desconectar o consumidor atrasado e ressincronizar por
 cursor durável ou snapshot autoritativo, conforme o fluxo; nunca descartar
 silenciosamente dados duráveis nem bloquear os publicadores atrás dele.
 
-- [ ] Aplicar o filtro de Location e workspace antes de qualquer
+- [x] Aplicar o filtro de Location e workspace antes de qualquer
   enfileiramento por assinante. Preservar a ordem de registro do listener
   em relação ao sinal de conexão e a semântica dos eventos sem Location
   que já forem aceitos nessa rota.
-- [ ] Definir limite por assinante para número e bytes de eventos,
+- [x] Definir limite por assinante para número e bytes de eventos,
   incluindo lote em trânsito na etapa de envio. Contabilizar o tamanho
   sem serializar o mesmo evento repetidamente por consumidor; documentar
   como um único evento que ultrapasse o orçamento aciona overflow.
-- [ ] No overflow, interromper o stream e liberar listener, fila,
-  keepalive e referências já retidas. Caminho durável retoma por cursor;
-  para o caminho sem cursor, refazer a visão a partir do snapshot
-  autoritativo e reabrir a assinatura com reconciliação. Não bloquear
-  publicação atrás de um cliente lento nem tratar perda como sucesso.
+- [x] No overflow, interromper o stream e liberar listener, fila,
+  keepalive e referências já retidas. Não bloquear publicação atrás de um
+  cliente lento nem tratar overflow como sucesso.
+- [ ] Integrar a recuperação do consumidor após o fechamento. Esta rota
+  não expõe cursor SSE; o chamador deve refazer sua visão por snapshot
+  autoritativo antes de reabrir a assinatura. A reconciliação do consumidor
+  não foi implementada ou qualificada nesta execução.
 - [ ] **Verificação única:** provocar rajada de duas Locations com um
   cliente lento e reconectá-lo. Verificar que só eventos elegíveis
   chegaram à fila, que a fila ficou limitada e que a reconexão recuperou
@@ -2476,6 +2478,37 @@ silenciosamente dados duráveis nem bloquear os publicadores atrás dele.
   de rede, não crescimento da fila JS. A rajada precisa provocar
   overflow para verificar a recuperação; o limite de 256 eventos no V2
   não é evidência para a fila por Location.
+
+### Registro da execução (2026-11-21)
+
+Implementada no handler SSE por Location a filtragem de diretório/workspace
+antes de serializar ou enfileirar. Eventos sem `workspaceID` continuam
+elegíveis no mesmo diretório, como antes; eventos EventV2 sem Location
+continuam excluídos. O listener de descarte global mantém o filtro por
+diretório.
+
+Cada assinante agora limita a fila a 256 eventos e 1 MiB de quadros SSE
+codificados em UTF-8, contando o evento em trânsito no estágio de envio.
+Uma WeakMap compartilha a serialização do mesmo objeto de evento entre
+assinantes. Um evento individual acima do orçamento também causa overflow.
+O overflow desregistra os listeners, limpa a fila, registra os limites e
+encerra o stream com falha explícita; os publicadores não aguardam o cliente.
+O despacho do EventV2 passou a usar snapshot da lista de assinantes, para
+que a remoção durante o overflow não pule outros listeners da mesma
+publicação.
+
+Verificação no checkout: `bun test test/server/httpapi-event.test.ts` e
+`bun typecheck` em `packages/opencode`; `bun test test/event.test.ts` e
+`bun typecheck` em `packages/core`. Os testes cobrem isolamento por
+Location, aceitação de evento sem workspace, orçamento de eventos e bytes
+incluindo envio em andamento, overflow de evento único e remoção segura do
+listener.
+
+Limite da evidência: a camada HTTP de teste não exerce backpressure TCP; uma
+tentativa de rajada nessa camada drenou o corpo sem saturar a fila. Não foram
+medidos `sock`, fila de envio do socket, pico/liberação de memória em cgroup,
+nem reconexão real com reconciliação de snapshot. A verificação única acima
+permanece aberta, e nenhum release instalado foi alterado.
 
 ## Fase 13 — Encerrar recursos pesados de Locations ociosas
 

@@ -2,12 +2,23 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { InstanceState } from "@/effect/instance-state"
 import { GlobalBus } from "@/bus/global"
 import { EventV2 } from "@opencode-ai/core/event"
-import { Effect, Queue } from "effect"
+import { Cause, Effect, Queue } from "effect"
 import * as Stream from "effect/Stream"
 import { HttpServerResponse } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import * as Sse from "effect/unstable/encoding/Sse"
 import { EventApi } from "../groups/event"
+
+const subscriberMaxEvents = 256
+const subscriberMaxBytes = 1024 * 1024
+const encodedEvents = new WeakMap<object, BufferedEvent>()
+const encoder = new TextEncoder()
+
+type BufferedEvent = {
+  event: Sse.Event
+  type: string
+  bytes: number
+}
 
 function eventData(data: unknown): Sse.Event {
   return {
@@ -18,58 +29,145 @@ function eventData(data: unknown): Sse.Event {
   }
 }
 
+function bufferedEvent(key: object, data: { id: string; type: string; properties: unknown }): BufferedEvent {
+  const cached = encodedEvents.get(key)
+  if (cached) return cached
+  const event = eventData(data)
+  const buffered = {
+    event,
+    type: data.type,
+    bytes: encoder.encode(Sse.encoder.write(event)).byteLength,
+  }
+  encodedEvents.set(key, buffered)
+  return buffered
+}
+
 function eventID() {
   return EventV2.ID.create()
 }
+
+export const makeSubscriberQueue = (
+  limits = { maxEvents: subscriberMaxEvents, maxBytes: subscriberMaxBytes },
+  onOverflow: () => Effect.Effect<void> = () => Effect.void,
+) =>
+  Effect.gen(function* () {
+    const queue = yield* Queue.bounded<BufferedEvent>(limits.maxEvents)
+    let pendingEvents = 0
+    let pendingBytes = 0
+    let inFlight: BufferedEvent | undefined
+    let overflowed = false
+
+    const overflow = (incoming: BufferedEvent) =>
+      Effect.gen(function* () {
+        if (overflowed) return
+        overflowed = true
+        yield* onOverflow()
+        const discarded = yield* Queue.clear(queue)
+        pendingEvents -= discarded.length
+        pendingBytes -= discarded.reduce((total, item) => total + item.bytes, 0)
+        yield* Effect.logWarning("event subscriber overflow", {
+          pendingEvents,
+          pendingBytes,
+          incomingBytes: incoming.bytes,
+          maxEvents: limits.maxEvents,
+          maxBytes: limits.maxBytes,
+        })
+        yield* Effect.sync(() =>
+          Queue.failCauseUnsafe(queue, Cause.die(new Error("Location event subscriber overflow"))),
+        )
+      })
+
+    const enqueue = (item: BufferedEvent) =>
+      Effect.suspend(() => {
+        if (overflowed) return Effect.void
+        if (pendingEvents + 1 > limits.maxEvents || pendingBytes + item.bytes > limits.maxBytes)
+          return overflow(item)
+        if (!Queue.offerUnsafe(queue, item)) return overflow(item)
+        pendingEvents += 1
+        pendingBytes += item.bytes
+        return Effect.void
+      })
+
+    const stream = Stream.fromQueue(queue).pipe(
+      Stream.takeUntil((item) => item.type === "server.instance.disposed"),
+      Stream.mapEffect((item) =>
+        Effect.sync(() => {
+          if (inFlight) {
+            pendingEvents -= 1
+            pendingBytes -= inFlight.bytes
+          }
+          inFlight = item
+          return item.event
+        }),
+      ),
+    )
+
+    return {
+      enqueue: (key: object, data: { id: string; type: string; properties: unknown }) =>
+        enqueue(bufferedEvent(key, data)),
+      stream,
+      stats: () => ({ events: pendingEvents, bytes: pendingBytes }),
+      shutdown: Queue.shutdown(queue).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            inFlight = undefined
+            pendingEvents = 0
+            pendingBytes = 0
+          }),
+        ),
+      ),
+    }
+  })
 
 function eventResponse(events: EventV2.Interface) {
   return Effect.gen(function* () {
     const instance = yield* InstanceState.context
     const workspaceID = yield* InstanceState.workspaceID
-    // Listener registration is eager, so events published after this point cannot
-    // be lost while the HTTP body fiber is starting or emitting server.connected.
-    const queue = yield* Queue.unbounded<EventV2.Payload>()
-    const unsubscribe = yield* events.listen((event) => Effect.sync(() => Queue.offerUnsafe(queue, event)))
-    yield* Effect.addFinalizer(() => unsubscribe)
-    const stream = Stream.fromQueue(queue).pipe(
-      Stream.filter(
-        (event) =>
-          event.location?.directory === instance.directory &&
-          (event.location.workspaceID === undefined || event.location.workspaceID === workspaceID),
-      ),
-      Stream.map((event) => ({ id: event.id, type: event.type, properties: event.data })),
+    let unsubscribe: Effect.Effect<void> = Effect.void
+    let unsubscribeDisposed: Effect.Effect<void> = Effect.void
+
+    const queue = yield* makeSubscriberQueue(
+      undefined,
+      () => unsubscribe.pipe(Effect.andThen(unsubscribeDisposed)),
     )
-    const disposed = Stream.callback<{ id: string; type: string; properties: unknown }>((queue) => {
-      const listener = (event: {
-        directory?: string
-        payload: { id?: string; type?: string; properties?: unknown }
-      }) => {
-        if (event.directory !== instance.directory || event.payload.type !== "server.instance.disposed") return
-        Queue.offerUnsafe(queue, {
-          id: event.payload.id ?? eventID(),
-          type: "server.instance.disposed",
-          properties: event.payload.properties ?? {},
-        })
-      }
-      return Effect.acquireRelease(
-        Effect.sync(() => GlobalBus.on("event", listener)),
-        () => Effect.sync(() => GlobalBus.off("event", listener)),
+
+    // Register before emitting server.connected so no matching event is lost during startup.
+    unsubscribe = yield* events.listen((event) => {
+      if (
+        event.location?.directory !== instance.directory ||
+        (event.location.workspaceID !== undefined && event.location.workspaceID !== workspaceID)
       )
+        return Effect.void
+      return queue.enqueue(event, { id: event.id, type: event.type, properties: event.data })
     })
-    const output = stream.pipe(
-      Stream.merge(disposed, { haltStrategy: "left" }),
-      Stream.takeUntil((event) => event.type === "server.instance.disposed"),
+
+    const disposedListener = (event: {
+      directory?: string
+      payload: { id?: string; type?: string; properties?: unknown }
+    }) => {
+      if (event.directory !== instance.directory || event.payload.type !== "server.instance.disposed") return
+      return queue.enqueue(event, {
+        id: event.payload.id ?? eventID(),
+        type: "server.instance.disposed",
+        properties: event.payload.properties ?? {},
+      })
+    }
+    GlobalBus.on("event", disposedListener)
+    unsubscribeDisposed = Effect.sync(() => GlobalBus.off("event", disposedListener))
+    yield* Effect.addFinalizer(() =>
+      unsubscribe.pipe(Effect.andThen(unsubscribeDisposed), Effect.andThen(queue.shutdown), Effect.asVoid),
     )
+
     const heartbeat = Stream.tick("10 seconds").pipe(
       Stream.drop(1),
-      Stream.map(() => ({ id: eventID(), type: "server.heartbeat", properties: {} })),
+      Stream.map(() => eventData({ id: eventID(), type: "server.heartbeat", properties: {} })),
     )
 
     yield* Effect.logInfo("event connected")
     return HttpServerResponse.stream(
       Stream.make({ id: eventID(), type: "server.connected", properties: {} }).pipe(
-        Stream.concat(output.pipe(Stream.merge(heartbeat, { haltStrategy: "left" }))),
         Stream.map(eventData),
+        Stream.concat(queue.stream.pipe(Stream.merge(heartbeat, { haltStrategy: "left" }))),
         Stream.pipeThroughChannel(Sse.encode()),
         Stream.encodeText,
         Stream.ensuring(Effect.logInfo("event disconnected")),
