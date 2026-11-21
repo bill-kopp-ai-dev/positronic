@@ -484,7 +484,15 @@ const layer = Layer.effect(
         Stream.unwrap(
           result
             .get(input.sessionID)
-            .pipe(Effect.as(events.durable({ aggregateID: input.sessionID, after: input.after }))),
+            .pipe(
+              Effect.as(
+                events.durable({
+                  aggregateID: input.sessionID,
+                  after: input.after,
+                  types: Array.from(SessionDurable.definitions.keys()),
+                }),
+              ),
+            ),
         ).pipe(Stream.filter((event): event is SessionEvent.DurableEvent => isDurableSessionEvent(event))),
       history: Effect.fn("V2Session.history")(function* (input) {
         yield* result.get(input.sessionID)
