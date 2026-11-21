@@ -13,11 +13,12 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 | 4 | [F5 — release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md) | Distribuição geral, suporte, operação e plataformas além da qualificação local do plano 3. |
 | 5 | [F6 — catálogo e gestão MCP](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md) | Reavaliar e implementar catálogo e capacidades novas de gestão MCP; integração nativa pertence ao plano 3. |
 | 6 | [Skill Docker/MCP](./06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualizar e distribuir a orientação operacional depois que os fluxos nativos de Docker/MCP estiverem comprovados. |
-| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–14 executadas no escopo registrado. Na comparação curta em fixture de 2026-11-21, as medianas caíram de 1.094,5 para 924,2 MiB em `memory.peak` e de 861,6 para 791,2 MiB no pico amostrado. Um ensaio separado isolou a indexação da árvore interna do HOME como fonte de `file`. A [Fase 15](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção) ainda não foi executada: qualificação integrada da TUI, retenção e meta de uso prolongado seguem em aberto. |
+| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–14 executadas no escopo registrado. Na comparação curta em fixture de 2026-11-21, as medianas caíram de 1.094,5 para 924,2 MiB em `memory.peak` e de 861,6 para 791,2 MiB no pico amostrado. Um ensaio separado isolou a indexação da árvore interna do HOME como fonte de `file`. Na [Fase 15](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção), a Etapa 15.1 foi executada em 2026-11-21 (identidades conferidas, cópias congeladas e validadas dos dois lados, perímetro com pai e subgrupos verificados por unidade, preflight de atribuição aprovado); a qualificação integrada da TUI, a retenção e a meta de uso prolongado seguem em aberto nas Etapas 15.2–15.5. |
 
 ## Sequência recomendada
 
-A prioridade atual é executar a Fase 15 do Plano 8 em fixture. O Plano 8
+A prioridade atual é executar as Etapas 15.2 a 15.5 do Plano 8 em fixture. A
+Etapa 15.1 já preparou os artefatos e provou o perímetro isolado; o Plano 8
 reúne os controles de comparação e os limites da evidência; a qualificação
 instalada segue no Plano 3.
 

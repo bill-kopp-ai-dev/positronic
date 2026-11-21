@@ -2,7 +2,10 @@
 
 **Status:** fases 0–14 executadas no escopo registrado. A implementação da
 fase 5 está concluída, mas sua qualificação integrada e o perfil prolongado
-de retenção continuam pendentes e foram reunidos na Fase 15. A comparação
+de retenção continuam pendentes e foram reunidos na Fase 15. A Etapa 15.1
+(artefatos e perímetro isolado) foi executada em 2026-11-21: identidades
+conferidas, cópias congeladas e validadas dos dois lados e preflight de
+atribuição aprovado; as Etapas 15.2 a 15.5 continuam pendentes. A comparação
 integrada de 2026-11-21 (abaixo) compara a candidata instalada com a release
 pré-refatoração, em pares, e isola o mecanismo da queda de `file`; ela não
 substitui os novos fluxos de TUI nem a observação de retenção. O risco
@@ -3063,7 +3066,8 @@ provas distintas: o controle pré-refatoração não precisa implementar os
 contratos novos da TUI. Reusar a comparação curta de 2026-11-21 apenas para
 cargas e artefatos equivalentes, sem tratá-la como prova de retenção.
 
-**Estado inicial:** planejada em 2026-11-22; ainda não executada. O harness
+**Estado inicial:** planejada em 2026-11-22; a Etapa 15.1 foi executada em
+2026-11-21 e está registrada abaixo. O harness
 avançado e os registros de tentativas em `/tmp` foram perdidos no reboot de
 2026-11-21. Permanecem no tree persistente
 `~/.local/state/positronic-eval/` os builds `candidate` e `control`, o banco
@@ -3081,11 +3085,11 @@ desativados.
 
 ### Etapa 15.1 — Preparar artefatos e perímetro isolado
 
-- [ ] Criar um `run-id` único e uma pasta de execução persistente com
+- [x] Criar um `run-id` único e uma pasta de execução persistente com
   subpastas distintas para harness, fixture, controle, candidata, logs e
   relatórios. Não alterar o harness legado no lugar nem limpar resultados
   existentes.
-- [ ] Fixar as identidades esperadas: controle
+- [x] Fixar as identidades esperadas: controle
   `0.1.0-native.6cfc7456f150.def18ca19587` e candidata
   `0.1.0-native.35115026bcf3.d07e68e02eff`. Conferir executáveis, versões e
   registros de build/pacote (podem estar fora do diretório copiado).
@@ -3097,7 +3101,7 @@ desativados.
   não estender a elas o resultado nem trocar o build silenciosamente.
   Usar o executável explícito de cada release para servidor e `attach`,
   não o launcher operacional.
-- [ ] Para cada lado, criar HOME, banco e estado de fixture próprios a partir
+- [x] Para cada lado, criar HOME, banco e estado de fixture próprios a partir
   da mesma fonte congelada. Verificar hash, tamanho, `PRAGMA quick_check` e
   composição de tabelas antes do ensaio; copiar uma base consistente, sem
   reutilizar WAL/SHM ativos. Congelar também a sessão de teste, árvore,
@@ -3105,13 +3109,13 @@ desativados.
   com o mesmo procedimento de aquecimento do cache nos dois lados. A
   fixture não pode bind-mountar nem escrever em HOME, banco, config ou
   diretórios da instalação operacional.
-- [ ] Escolher portas livres e exclusivas para servidor, provider determinístico
+- [x] Escolher portas livres e exclusivas para servidor, provider determinístico
   e proxy de instrumentação; registrar os endpoints efetivos. Manter o stub,
   proxy e coletor fora do cgroup medido. Não alterar contexto global de
   Docker, serviços operacionais ou configurações fora da fixture. Restringir
   o acesso de rede a endpoints locais do ensaio, inclusive resolução do
   catálogo e callbacks, para que erro de configuração não gere chamada real.
-- [ ] Criar um cgroup v2 pai exclusivo via scope systemd delegado, com
+- [x] Criar um cgroup v2 pai exclusivo via scope systemd delegado, com
   `MemoryMax=2G` como proteção e `MemorySwapMax=0`. Antes de iniciar o
   agente, conferir `ControlGroup` pela unidade e os limites efetivos
   (`memory.high`, `memory.max`, swap) do pai, subgrupos e ancestrais.
@@ -3120,7 +3124,7 @@ desativados.
   e coletores fora do pai. Fazer um preflight curto de atribuição; sem
   delegação ou contadores válidos, não usar o scope plano da Fase 0 como
   substituto para esta prova. Não mudar limites operacionais.
-- [ ] Iniciar o coletor antes do servidor e confirmar amostras válidas do
+- [x] Iniciar o coletor antes do servidor e confirmar amostras válidas do
   cgroup pai e subgrupos. Capturar `memory.current`, `memory.peak`, `anon`,
   `file`, `kernel`, swap, PSI, `memory.events` e processos por componente.
   Incluir `file` no total, sem subtrair `inactive_file`. Marcar início e fim
@@ -3128,6 +3132,85 @@ desativados.
   sem reset e, quando suportado, usar descritor separado para reset/leitura
   de `memory.peak` em cada janela. Coletar antes da remoção do cgroup e
   registrar os deltas dos eventos, inclusive `high`, e sinais de pressão.
+
+**Resultado da Etapa 15.1 — 2026-11-21.** Rodada `f15-20261121T191656Z-5a6756`,
+em `~/.local/state/positronic-eval/runs/f15-20261121T191656Z-5a6756/`, com
+`harness/`, `fixture/`, `control/`, `candidate/`, `logs/` e `reports/`. O
+harness legado não foi alterado e as duas tentativas anteriores da rodada
+ficaram preservadas em `logs/attempt-1/` e `logs/attempt-2/`. Relatório
+completo em `reports/f15-15-1-report.md`.
+
+As identidades esperadas foram confirmadas pelo próprio executável:
+controle `0.1.0-native.6cfc7456f150.def18ca19587` (sha256 `c40eab4d…`) e
+candidata `0.1.0-native.35115026bcf3.d07e68e02eff` (sha256 `32adc669…`), com
+os dois commits ancestrais de `main`. Os registros `build.json` e
+`build-record.json` **não** existem nos diretórios copiados — foram perdidos
+com o `/tmp` no reboot de 2026-11-21 e não são recuperáveis sem reconstruir
+os artefatos; a identidade foi estabelecida pela versão declarada pelo
+executável, pelo sha256 e pela ancestria do commit. Não houve reconstrução:
+um build novo produziria outra árvore de fontes e quebraria a equivalência
+com as medições de 2026-11-21. Os pré-requisitos da Fase 5 estão presentes
+na candidata (`4b5e218155`, `b1d6cafcc5`, `ea9dcac015`, `projection: "light"`
+em `packages/tui/src/context/sync.tsx:341`) e ausentes no controle, como
+esperado. As correções posteriores de feed (`377db37e5e`) não estão nesta
+candidata e o resultado não se estende a elas.
+
+Cada lado recebeu HOME, banco e estado próprios a partir da mesma base
+congelada de 3.023.077.376 bytes: as duas cópias são idênticas por byte
+(sha256 `46a216d5…`), com `PRAGMA quick_check` `ok`, composição de 168
+sessões, 22.368 mensagens, 94.366 partes, 451.168 eventos, 43 `session_input`
+e 115 `session_message`; o WAL/SHM ativos da origem não foram reutilizados.
+A sessão de teste, a árvore (checkout limpo em `587cac94`), a configuração e
+o KV da TUI (sha256 `ca3d163b…`) foram congelados, e o aquecimento de cache
+foi idêntico nos dois lados. As duas únicas sessões mistas da base são
+`ses_e20723101ffeL2rVpj5p6cNPMp` (15 V1, 1 V2) e
+`ses_de60e1aa67244ec891312262c60dd0a8` (2 V1, 8 V2): **não há sessão mista
+longa** na base, e a prova de paginação de 15.2/15.3 ainda precisa de uma
+sessão composta na fixture. Portas exclusivas: 55121 (servidor do controle),
+44811 (servidor da candidata), 46923 (provider determinístico) e 43105 (proxy
+de instrumentação).
+
+O pai medido é uma **slice transitiva** criada pela API D-Bus do systemd,
+com `memory.max` 2.147.483.648, `memory.swap.max` 0 e `memory.high` `max`;
+servidor e TUI rodam em scopes distintos dentro dela, e driver, PTY,
+coletor, stub e proxy ficam fora. O plano pede um "scope systemd delegado"
+como pai; um scope hospeda um único comando e não comporta os dois subgrupos
+irmãos que a mesma etapa exige, e o scope plano da Fase 0 está recusado para
+esta prova — a slice transitiva entrega pai exclusivo, limites verificados
+pela unidade e subgrupos distintos, sem deixar unit file na configuração do
+operador. Os ancestrais estão todos sem limite inferior, o isolamento por
+`bwrap` exclui o HOME e a configuração operacionais e troca o resolvedor por
+uma porta de loopback fechada, e `provider.api` **e**
+`provider.options.baseURL` apontam para o stub local: nenhum host externo
+aparece nos logs.
+
+O preflight de atribuição passou nos dois lados, com o coletor iniciado
+antes do servidor e as amostras do pai confirmadas antes do arranque: 53
+amostras por lado, pico do pai de 914,3 MiB no controle e 1.114,9 MiB na
+candidata (servidor 667,9/872,1 MiB; TUI 269,0/254,0 MiB), `memory.events`
+com deltas zero em `low`, `high`, `max`, `oom` e `oom_kill`, swap zero, PSI
+zerada, nenhum processo fora dos subgrupos declarados, Home renderizada em
+3,5 s e todas as requisições da TUI em 200. As janelas usam relógio
+monotônico compartilhado e o pico do pai é zerado por descritor dedicado no
+início de cada janela, com o pico global preservado.
+
+**Limitações.** Os picos do preflight **não** são qualificação: a candidata
+chegou a 1.114,9 MiB no pai na partida a frio e primeira renderização desta
+fixture, acima do teto de 1.024 MiB das janelas normais — 15.3 e 15.4 têm de
+fixar as janelas e medir a retenção antes de qualquer afirmação sobre os
+tetos. O preflight consumiu as cópias do banco dos dois lados, então uma
+rodada pareada exige repreparação a partir da base congelada. A restrição de
+rede é por configuração e por resolução, não por filtro de kernel. O harness
+novo ainda não cobre a sincronização com o PTY da fixture de chat do Plano 7,
+que é o objeto da Etapa 15.2.
+
+`artefato | fixture | candidata 0.1.0-native.35115026bcf3.d07e68e02eff
+preparada e perímetro provado | 914,3 MiB (controle) e 1.114,9 MiB
+(candidata) de pico do pai no preflight | trabalho: cópias, validação e
+atribuição | contrato: identidades, `quick_check`, cgroup por unidade, swap
+zero, sem MCP, sem chamada externa | decisão: manter a fixture e o harness
+novos; a Etapa 15.1 está concluída e as Etapas 15.2 a 15.5 continuam
+pendentes`
 
 ### Etapa 15.2 — Reconstituir o harness e validar os contratos
 
