@@ -191,3 +191,25 @@ sequência entregue, nunca um número assumido. A ordem, o opt-in e a revisão
 pública permanecem os mesmos; a mudança é do caminho de leitura.
 
 Detalhes e medição estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+
+## Adendo — leitura V1 do contexto encerrada na fronteira de compactação (2026-11-21)
+
+A construção do contexto de uma sessão no V1 deixa de ler o histórico
+inteiro. `MessageV2.readCompacted` percorre as páginas da mensagem mais
+recente à mais antiga, com a ordenação e o cursor da consulta V1, e interrompe
+na fronteira de compactação: depois do resumo concluído e da cauda retida
+exigida, as páginas anteriores não são lidas e suas partes não são
+hidratadas. O estado do filtro atravessa as páginas; uma solicitação de
+compactação sem resumo concluído não é fronteira e a sessão continua sendo
+lida por inteiro.
+
+O contexto entregue ao modelo não muda: mesmos IDs, mesma ordem cronológica,
+mesmo conteúdo e o mesmo fallback quando não há compactação válida. A mudança
+é do caminho de leitura e vale para o consumo de contexto; os leitores que
+pedem o histórico completo (`MessageV2.stream`, `Session.messages`,
+`MessageV2.page`) continuam lendo a sessão inteira. O SQLite histórico, o
+esquema do banco e o fluxo de execução V2 não mudam.
+
+A regressão está em `packages/opencode/test/session/messages-pagination.test.ts`
+(bloco `MessageV2.readCompacted`); a medição e os limites estão no
+[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

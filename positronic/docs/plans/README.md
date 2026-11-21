@@ -13,7 +13,7 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 | 4 | [F5 — release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md) | Distribuição geral, suporte, operação e plataformas além da qualificação local do plano 3. |
 | 5 | [F6 — catálogo e gestão MCP](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md) | Reavaliar e implementar catálogo e capacidades novas de gestão MCP; integração nativa pertence ao plano 3. |
 | 6 | [Skill Docker/MCP](./06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualizar e distribuir a orientação operacional depois que os fluxos nativos de Docker/MCP estiverem comprovados. |
-| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–4 concluídas na fixture. A fase 4 confirmou o predomínio de `anon`, sem identificar os retentores JS nem a causa do OOM instalado. Próximas prioridades: bootstrap da TUI (fase 5) e saída de ferramentas (fase 11). Metas: 1 GiB em uso normal e 1,5 GiB em pico, sem MCPs, sobre a memória total do cgroup. |
+| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–8 encerradas na fixture. A fase 4 confirmou o predomínio de `anon`, sem identificar os retentores JS nem a causa do OOM instalado; as fases 6–8 paginaram o recall, o fluxo durável e o contexto V1 com ganhos de processo, sem crédito na meta global. Próximas prioridades: contexto V2 (fase 9) e saída de ferramentas (fase 11). Metas: 1 GiB em uso normal e 1,5 GiB em pico, sem MCPs, sobre a memória total do cgroup. |
 
 ## Sequência recomendada
 

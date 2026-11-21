@@ -1,7 +1,7 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–7 encerradas; a fase 5 foi fechada como trabalho de
-implementação, com qualificação integrada inconclusiva; fases 8–14 pendentes.
+**Status:** fases 0–8 encerradas; a fase 5 foi fechada como trabalho de
+implementação, com qualificação integrada inconclusiva; fases 9–14 pendentes.
 A fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
 provou o comportamento sob demanda e **não** produziu ganho de memória
@@ -16,7 +16,11 @@ integral por operação no backend de documento; 192 → 0 no SQLite), com ganho
 processo medido em fixture, sem tocar o consumo do agente instalado. A fase 7 paginou o fluxo durável de eventos: o
 histórico de um agregado deixou de ser materializado em uma leitura (bytes
 simultâneos no maior lote 31,5 MiB → 242,3 KiB; pico de processo −30 MB), com
-a latência do replay integral a frio como custo (70 ms → 230 ms). Atribuição
+a latência do replay integral a frio como custo (70 ms → 230 ms). A fase 8
+encerrou a leitura V1 na fronteira de compactação: com compactação válida, a
+construção do contexto lê 3 páginas em vez de 9 (sessão de 400 mensagens) e
+hidrata 101 partes em vez de 401, com pico de processo −13 MiB e latência
+menor; o contexto entregue é o mesmo. Atribuição
 por objeto e causa do OOM instalado seguem sem explicação.
 
 Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
@@ -1051,7 +1055,7 @@ da variação do ensaio.
 | 5 — TUI | O attach justifica investigar primeiro o bootstrap. Separar primeira tela de abertura de conversa mista e medir bytes por consulta, volume de mensagens e partes no store e tempo até uso. A queda após detach inclui mudanças no servidor e não isola uma projeção. |
 | 6 — Grafo | A hipótese fica restrita ao pico de recall opt-in com leitura integral repetida. Relacionar leituras e decodificação ao pico e ao repouso no backend medido. O grafo não foi exercitado de forma representativa na Fase 4. **Avaliada na fase 6:** 192 → 1 leitura integral por recall (documento) e 192 → 0 (SQLite), com pico de processo −145,7 MiB no backend de documento; sem crédito na meta global. |
 | 7 — Replay durável | Lotes menores podem reduzir bytes simultâneos durante replay longo. Medir lote em trânsito, volume total lido e pico durante o replay. O volume persistido do log e a ocupação da fila ao vivo têm hipóteses próprias nas fases 14 e 12. **Avaliada na fase 7:** bytes simultâneos no maior lote 31,5 MiB → 242,3 KiB (2.000 eventos, payload de 16 KiB), com pico de processo −30 MB; o volume total lido é o mesmo e a latência do replay a frio triplica (70 ms → 230 ms); sem crédito na meta global. |
-| 8 — Contexto V1 | A hipótese é reduzir hidratação temporária quando há compactação válida e histórico anterior à fronteira. Medir páginas e partes efetivamente evitadas e pico do turno. A série curta da Fase 4 não atribui o salto inicial ao histórico nem mede esse percurso. |
+| 8 — Contexto V1 | A hipótese é reduzir hidratação temporária quando há compactação válida e histórico anterior à fronteira. Medir páginas e partes efetivamente evitadas e pico do turno. A série curta da Fase 4 não atribui o salto inicial ao histórico nem mede esse percurso. **Avaliada na fase 8:** com compactação válida, 9 → 3 páginas lidas e 401 → 101 partes hidratadas (sessão de 400 mensagens), com pico de processo −13 MiB e latência menor; o contexto entregue é idêntico ao da leitura integral; sem crédito na meta global. |
 | 9 — Contexto V2 | Testar a coexistência de linhas, mensagens decodificadas e request do provider em uma sessão longa com continuação. Medir bytes máximos em cada etapa e o pico. A série V1 não serve de contrafactual para V2. |
 | 10 — Diffs | Testar pico durante mudanças grandes e geração do patch, incluindo subprocessos Git no cgroup. A economia da Fase 3 veio da leitura da lista e não quantifica a geração de diffs. |
 | 11 — Saídas de tools | Medir saída real de ferramenta e confirmar os bytes produzidos antes de comparar o pico. Incluir dados estruturados e medir o que permanece na projeção e no prompt. A resposta sintética do provider não qualificou essa carga. |
@@ -1750,24 +1754,163 @@ mais antiga; interromper após o resumo concluído e o `tail_start_id`
 necessário. Preservar ordem final e fallback para sessão sem resumo válido.
 Evitar mexer nos leitores que realmente solicitam o histórico completo.
 
-- [ ] Separar a enumeração paginada da função que devolve o histórico
+- [x] Separar a enumeração paginada da função que devolve o histórico
   inteiro. Reusar a ordenação e o cursor da consulta V1, sem trocar para
   `OFFSET` nem agrupar as páginas lidas em um array intermediário.
-- [ ] Manter o estado do filtro entre páginas: identificar o par
+- [x] Manter o estado do filtro entre páginas: identificar o par
   resumo concluído/solicitação de compactação, ignorar candidatos inválidos
   e parar somente depois de incluir o ponto de cauda retida exigido.
   Consumir apenas o necessário da última página; não agendar a seguinte.
-- [ ] Preservar o formato em ordem cronológica e o fallback sem
+- [x] Preservar o formato em ordem cronológica e o fallback sem
   compactação válida. Restringir a mudança ao consumo de contexto; não
   impor o corte aos leitores de histórico completo nem alterar o SQLite
   histórico ou o fluxo de execução V2.
-- [ ] **Verificação única:** montar o contexto de uma sessão longa em que
+- [x] **Verificação única:** montar o contexto de uma sessão longa em que
   o resumo concluído e a cauda retida cruzem páginas. Comparar IDs,
   conteúdo e ordem com a referência; registrar páginas, partes hidratadas
   e pico do turno, confirmando que as páginas anteriores à fronteira não
   foram lidas. Cobrir o fallback sem resumo válido com teste existente
   quando suficiente. O resultado vale para histórico longo compactado,
   não para o salto do primeiro turno curto da fase 4.
+
+### Mapeamento do caminho de leitura
+
+| Trecho | Antes | Depois |
+|---|---|---|
+| `MessageV2.filterCompactedEffect` | lia o histórico inteiro da sessão com `stream` e só depois aplicava o filtro de compactação | `readCompacted`: lê páginas da mais recente à mais antiga e interrompe na fronteira de compactação |
+| `MessageV2.page` | enumerava a página e hidratava as partes no mesmo passo | `readMessageRows` separa a enumeração das linhas da hidratação das partes; `page` mantém o contrato público (itens em ordem cronológica, `more`, `cursor`) |
+| `MessageV2.filterCompacted` | recebia o array completo e filtrava em memória | recebe a janela varrida; a varredura (`scanCompaction`) e a reordenação final (`reorderCompacted`) são as mesmas funções dos dois lados |
+| estado do filtro | nascia e morria com a leitura | `completed` (resumos concluídos) e `retain` (cauda retida) persistem entre páginas |
+| partes | hidratadas para todas as mensagens da página | hidratadas só para as mensagens retidas; a parte de compactação do candidato é lida à parte, porque decide a fronteira |
+| leitores de histórico completo | `stream`, `session.messages`, `MessageV2.page` | inalterados: continuam lendo a sessão inteira quando pedem a sessão inteira |
+
+A ordenação (`time_created` decrescente, `id` decrescente) e o cursor da
+consulta V1 foram reutilizados; não há `OFFSET` nem índice novo, e o esquema
+do banco não mudou. Nenhuma página é agregada em um array intermediário: a
+janela retida é o próprio resultado.
+
+### Implementação — 2026-11-21
+
+- `packages/opencode/src/session/message-v2.ts`: a enumeração
+  (`readMessageRows`) foi separada da hidratação. A função devolve as linhas
+  da página, o indicador de página seguinte e o cursor, e é usada tanto por
+  `page` (contrato público, inalterado) quanto pela leitura do contexto.
+- `packages/opencode/src/session/message-v2.ts`: o filtro de compactação foi
+  dividido em três peças reutilizadas pelos dois caminhos — `scanCompaction`
+  (passo do estado do filtro sobre uma mensagem), `scanWindow` (janela
+  varrida a partir de um iterável) e `reorderCompacted` (formato final em
+  ordem cronológica, com o resumo, a cauda retida e o resto). `filterCompacted`
+  continua disponível com a mesma assinatura e o mesmo resultado.
+- `packages/opencode/src/session/message-v2.ts`: `readCompacted` percorre as
+  páginas da mais recente à mais antiga com o cursor da consulta V1. O estado
+  do filtro (`completed`, `retain`) atravessa as páginas; candidatos inválidos
+  (solicitação de compactação sem a parte de compactação) são ignorados e a
+  varredura continua; a parada só acontece depois de incluída a cauda retida
+  exigida. A última página é consumida só até a fronteira e a página seguinte
+  não é agendada. As partes são hidratadas apenas para as mensagens retidas.
+- `packages/opencode/src/session/message-v2.ts`: `filterCompactedEffect`, o
+  único consumidor de produção (o laço do prompt), passou a usar a leitura
+  paginada. O resultado entregue ao modelo é o mesmo; só a leitura muda.
+- `packages/opencode/test/session/messages-pagination.test.ts`: dois casos
+  novos no bloco `MessageV2.readCompacted`.
+
+### Verificação no checkout
+
+`bun typecheck` passou em `packages/opencode`. O teste focado monta uma
+sessão de 160 mensagens com a solicitação de compactação e a cauda retida
+cruzando a fronteira de página (a cauda começa na página 2) e compara a
+leitura paginada com a referência de leitura integral
+(`filterCompacted(stream(sessionID))`): os IDs, a ordem e as partes são
+iguais, e a ordem esperada é a do contrato de compactação (solicitação,
+resumo, cauda retida, resto). O caso afirma que 2 páginas foram lidas
+contra as 4 que a sessão inteira exigiria, que as partes hidratadas são
+exatamente as da janela retida e que a página anterior à fronteira não foi
+lida. O segundo caso cobre o fallback: uma solicitação de compactação sem
+resumo concluído não é fronteira, a sessão inteira é lida (3 páginas) e o
+resultado coincide com a referência.
+
+Os testes de sessão do agente (`packages/opencode/test/session`) passaram em
+430 testes. A suíte completa de `packages/opencode` foi executada nos dois
+lados, em execuções isoladas: o código do commit `10598b5991` falha em 107
+casos e o da fase em 106. A diferença são os dois casos novos desta fase,
+que precisam da implementação, e um caso de snapshot em git
+(`tracks deleted files correctly`), que passa isolado. Os 105 casos
+comuns são de ambiente (inicialização de git, worktree, snapshots de
+help-text da CLI e smoke do SDK) e aparecem nos dois lados.
+
+### Medição (fixture privada)
+
+Fixture em `~/.local/state/positronic-f8/`, fora do Git: uma sessão sintética
+com a fronteira de compactação no meio da cauda retida (a solicitação de
+compactação fica 40 mensagens antes do fim e a cauda retida começa 100
+mensagens antes do fim), medida em dois percursos — payload de 16 KiB e payload
+de 1 KiB — com sessões de 400 e 1.000 mensagens e três rodadas por
+combinação. O lado "antes" é o código do commit `10598b5991` restaurado no
+mesmo caminho de árvore, com a mesma carga e a mesma fixture; o lado "depois"
+é o código da fase. A medição observa as páginas lidas e as partes
+hidratadas (contadores do próprio leitor), o RSS do processo por amostragem e
+o tempo da construção do contexto.
+
+| Medida (400 mensagens, payload de 16 KiB; sessão com 401 mensagens) | Antes → depois |
+|---|---:|
+| páginas lidas | 9 → 3 |
+| partes hidratadas | 401 → 101 |
+| pico de RSS sobre a linha de base | 17,8–18,5 MiB → 4,5–5,4 MiB |
+| pico de RSS absoluto | 178,3–179,1 MiB → 166,1–166,7 MiB |
+| latência da construção do contexto | 22–22 ms → 9–10 ms |
+
+| Medida (1.000 mensagens, payload de 16 KiB; sessão com 1.001 mensagens) | Antes → depois |
+|---|---:|
+| páginas lidas | 21 → 3 |
+| partes hidratadas | 1.001 → 101 |
+| pico de RSS sobre a linha de base | 26,4–27,3 MiB → 1,3–7,3 MiB |
+| pico de RSS absoluto | 228,2–231,9 MiB → 205,4–210,6 MiB |
+| latência da construção do contexto | 40–54 ms → 8–21 ms |
+
+| Medida (400 mensagens, payload de 1 KiB) | Antes → depois |
+|---|---:|
+| páginas lidas | 9 → 3 |
+| partes hidratadas | 401 → 101 |
+| pico de RSS sobre a linha de base | 2,5–3,6 MiB → 0,8–1,5 MiB |
+| pico de RSS absoluto | 146,9–148,1 MiB → 145,1–145,9 MiB |
+| latência da construção do contexto | 11–12 ms → 6–7 ms |
+
+O contexto entregue é o mesmo dos dois lados: 101 mensagens e 1.665.479 bytes
+no percurso de 16 KiB, 129.479 bytes no de 1 KiB. O que muda é o trabalho
+evitado — as páginas e as partes anteriores à fronteira deixam de ser lidas e
+materializadas.
+
+**Leitura do resultado.** A leitura V1 do contexto passou a terminar na
+fronteira de compactação: no percurso de 400 mensagens, 9 páginas viram 3 e
+401 partes hidratadas viram 101; no percurso de 1.000 mensagens, 21 páginas
+viram 3 e 1.001 partes viram 101. O pico do processo cai cerca de 13 MiB no
+percurso de 400 mensagens e de 18 a 26 MiB no de 1.000, e a latência cai
+também (22 ms → 9 ms e 40–54 ms → 8–21 ms): a leitura deixa de percorrer as
+páginas antigas, e cada página economizada é uma ida ao banco a menos. O
+padrão não depende do tamanho do payload: com 1 KiB o ganho é menor em
+bytes, mas a mesma economia de páginas aparece.
+
+**Limites.** A medição é do processo, em fixture, e não do cgroup do agente
+instalado: ela mede a construção do contexto em uma sessão sintética, não a
+memória do agente em um turno real, e não substitui a referência da fase 0
+nem o fechamento do plano. O corpus é uniforme: uma sessão real tem payloads
+de tamanho variável e partes de ferramenta grandes, o que muda a composição
+das páginas sem mudar a fronteira. A medição cobre a sessão com compactação
+válida; uma sessão sem resumo concluído continua lendo a sessão inteira, como
+antes — nesse caso não há nada a evitar. O ganho aqui é do processo da
+leitura, não do agente instalado, e não entra na meta global.
+
+**Decisão: manter.** A fase substitui a leitura integral do histórico V1 pela
+leitura até a fronteira de compactação, sem alterar o que o modelo recebe:
+mesmos IDs, mesma ordem, mesmo conteúdo e o mesmo fallback quando não há
+resumo válido. O ganho medido é do processo da leitura (−13 MiB de pico e
+−75% de partes hidratadas no percurso de 400 mensagens), não do agente
+instalado. As fases seguintes continuam sendo o caminho para o consumo
+observado.
+
+Evidência privada fora do Git: `~/.local/state/positronic-f8/` (`bin/`,
+`records/`), com `old.jsonl` e `new.jsonl`. Nenhuma mensagem, token ou
+conteúdo privado foi gravado nas evidências.
 
 ## Fase 9 — Preparar contexto V2 sem cópias integrais desnecessárias
 
