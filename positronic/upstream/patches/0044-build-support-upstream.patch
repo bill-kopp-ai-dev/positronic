@@ -3164,6 +3164,647 @@ index cebd08145d210d008b8a09a797b176061c1f0be7..a63e6198c482a9a2effccf8b7a2904ef
    const m = message(input.providerID, input.error)
    const body = json(input.error.responseBody)
    if (isContextOverflow(m) || input.error.statusCode === 413 || body?.error?.code === "context_length_exceeded") {
+diff --git c/packages/opencode/src/snapshot/index.ts i/packages/opencode/src/snapshot/index.ts
+index 4da9bc3ca86467bddaf19b69e570c9051da0842a..68ff98aaa82f9b511d5882582c4a809e8f96d351 100644
+--- c/packages/opencode/src/snapshot/index.ts
++++ i/packages/opencode/src/snapshot/index.ts
+@@ -1,5 +1,5 @@
+ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+-import { Cause, Duration, Effect, Layer, Schedule, Schema, Semaphore, Context } from "effect"
++import { Cause, Duration, Effect, Layer, Schedule, Schema, Semaphore, Context, Stream } from "effect"
+ import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
+ import { formatPatch, structuredPatch } from "diff"
+ import path from "path"
+@@ -25,6 +25,32 @@ const limit = 2 * 1024 * 1024
+ const core = ["-c", "core.longpaths=true", "-c", "core.symlinks=true"]
+ const cfg = ["-c", "core.autocrlf=false", ...core]
+ const quote = [...cfg, "-c", "core.quotepath=false"]
++
++/**
++ * Budgets of the presentation patch. The preview is generated per file with a
++ * finite context, so its size follows the change and not the size of the file.
++ * Files above the byte budget are reported with their status and an explicit
++ * limited preview instead of being materialized.
++ */
++const preview = {
++  /** Context lines kept around each hunk of the presentation patch. */
++  context: 3,
++  /** Largest file content materialized for the preview, per side. */
++  fileBytes: 1024 * 1024,
++  /** Largest amount of blob content materialized at the same time, per batch. */
++  batchBytes: 4 * 1024 * 1024,
++  /** Batches materialized at the same time. */
++  concurrency: 2,
++}
++
++/** Budgets of the detailed per-file diff, loaded on demand. */
++const detail = {
++  /** Context lines kept around each hunk of the detailed patch. */
++  context: 1000,
++  /** Largest file content materialized for the detailed diff, per side. */
++  fileBytes: 8 * 1024 * 1024,
++}
++
+ interface GitResult {
+   readonly code: ChildProcessSpawner.ExitCode
+   readonly text: string
+@@ -42,6 +68,12 @@ export interface Interface {
+   readonly revert: (patches: Patch[]) => Effect.Effect<void>
+   readonly diff: (hash: string) => Effect.Effect<string>
+   readonly diffFull: (from: string, to: string) => Effect.Effect<FileDiff[]>
++  /**
++   * Detailed diff of a single file between two snapshots. The preview kept by
++   * `diffFull` is bounded; this reads the file on demand, with a wider context
++   * and its own byte budget.
++   */
++  readonly diffFile: (from: string, to: string, file: string) => Effect.Effect<FileDiff | undefined>
+ }
+ 
+ export class Service extends Context.Service<Service, Interface>()("@opencode/Snapshot") {}
+@@ -543,217 +575,367 @@ const layer: Layer.Layer<Service, never, FSUtil.Service | AppProcess.Service | C
+           )
+         })
+ 
++        type Change = {
++          file: string
++          status: "added" | "deleted" | "modified"
++          binary: boolean
++          additions: number
++          deletions: number
++          before: number
++          after: number
++        }
++
++        const encoder = new TextEncoder()
++        const decoder = new TextDecoder()
++
++        const concat = (chunks: Uint8Array[]) => {
++          const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
++          const result = new Uint8Array(total)
++          let offset = 0
++          for (const chunk of chunks) {
++            result.set(chunk, offset)
++            offset += chunk.length
++          }
++          return result
++        }
++
++        /**
++         * Reads the size of every referenced blob without opening its content.
++         * The sizes decide which files fit the preview budget before any blob
++         * is materialized.
++         */
++        const blobSizes = Effect.fnUntraced(function* (refs: string[]) {
++          const sizes = new Map<string, number>()
++          if (!refs.length) return sizes
++          const result = yield* git([...cfg, ...args(["cat-file", "--batch-check"])], {
++            cwd: state.directory,
++            stdin: refs.join("\n") + "\n",
++          })
++          if (result.code !== 0) return sizes
++          const lines = result.text.split("\n")
++          refs.forEach((ref, index) => {
++            const match = lines[index]?.match(/^[0-9a-f]+ blob (\d+)$/)
++            if (match) sizes.set(ref, Number(match[1]))
++          })
++          return sizes
++        })
++
++        /**
++         * Metadata of the changes between two snapshots: status, counts and
++         * sizes. No blob content is opened here.
++         */
++        const changes = Effect.fnUntraced(function* (from: string, to: string) {
++          const [statuses, numstat] = yield* Effect.all(
++            [
++              git([...quote, ...args(["diff", "--no-ext-diff", "--name-status", "--no-renames", from, to, "--", "."])], {
++                cwd: state.directory,
++              }),
++              git([...quote, ...args(["diff", "--no-ext-diff", "--no-renames", "--numstat", from, to, "--", "."])], {
++                cwd: state.directory,
++              }),
++            ],
++            { concurrency: 2 },
++          )
++          if (statuses.code !== 0 || numstat.code !== 0) return [] as Change[]
++
++          const status = new Map<string, Change["status"]>()
++          for (const line of statuses.text.trim().split("\n")) {
++            if (!line) continue
++            const [code, file] = line.split("\t")
++            if (!code || !file) continue
++            status.set(file, code.startsWith("A") ? "added" : code.startsWith("D") ? "deleted" : "modified")
++          }
++
++          const rows = numstat.text
++            .trim()
++            .split("\n")
++            .filter(Boolean)
++            .flatMap((line) => {
++              const [adds, dels, file] = line.split("\t")
++              if (!file) return []
++              const binary = adds === "-" && dels === "-"
++              const additions = binary ? 0 : Number(adds)
++              const deletions = binary ? 0 : Number(dels)
++              return [
++                {
++                  file,
++                  binary,
++                  additions: Number.isFinite(additions) ? additions : 0,
++                  deletions: Number.isFinite(deletions) ? deletions : 0,
++                },
++              ]
++            })
++
++          const sizes = yield* blobSizes(rows.flatMap((row) => [`${from}:${row.file}`, `${to}:${row.file}`]))
++          return rows.map((row) => ({
++            ...row,
++            status: status.get(row.file) ?? "modified",
++            before: sizes.get(`${from}:${row.file}`) ?? 0,
++            after: sizes.get(`${to}:${row.file}`) ?? 0,
++          })) as Change[]
++        })
++
++        type Batch = {
++          buffer: Uint8Array
++          refs: string[]
++          index: number
++          contents: Map<string, string>
++          phase: "header" | "content" | "newline"
++          size: number
++          chunks: Uint8Array[]
++          length: number
++          failed: boolean
++        }
++
++        const batch = (refs: string[]): Batch => ({
++          buffer: new Uint8Array(0),
++          refs,
++          index: 0,
++          contents: new Map(),
++          phase: "header",
++          size: 0,
++          chunks: [],
++          length: 0,
++          failed: false,
++        })
++
++        /**
++         * Consumes the `git cat-file --batch` protocol incrementally: one blob
++         * is decoded at a time and released before the next one is read.
++         */
++        const consume = (state: Batch, chunk: Uint8Array) => {
++          const buffer = state.buffer.length ? concat([state.buffer, chunk]) : chunk
++          let offset = 0
++          while (true) {
++            if (state.phase === "header") {
++              const end = buffer.indexOf(10, offset)
++              if (end === -1) break
++              const header = decoder.decode(buffer.subarray(offset, end))
++              offset = end + 1
++              const ref = state.refs[state.index]
++              state.index += 1
++              if (!ref) {
++                state.failed = true
++                break
++              }
++              if (header.endsWith(" missing")) {
++                state.contents.set(ref, "")
++                continue
++              }
++              const match = header.match(/^[0-9a-f]+ blob (\d+)$/)
++              if (!match) {
++                state.failed = true
++                break
++              }
++              state.phase = "content"
++              state.size = Number(match[1])
++              state.chunks = []
++              state.length = 0
++              continue
++            }
++            if (state.phase === "content") {
++              const need = state.size - state.length
++              const available = buffer.length - offset
++              if (available < need) {
++                if (available > 0) {
++                  state.chunks.push(buffer.subarray(offset, buffer.length))
++                  state.length += available
++                }
++                offset = buffer.length
++                break
++              }
++              if (need > 0) {
++                state.chunks.push(buffer.subarray(offset, offset + need))
++                state.length += need
++                offset += need
++              }
++              state.phase = "newline"
++              continue
++            }
++            if (offset >= buffer.length) break
++            offset += 1
++            const ref = state.refs[state.index - 1]
++            if (ref) state.contents.set(ref, decoder.decode(concat(state.chunks)))
++            state.chunks = []
++            state.length = 0
++            state.phase = "header"
++          }
++          state.buffer = offset < buffer.length ? buffer.subarray(offset) : new Uint8Array(0)
++          return state
++        }
++
++        /**
++         * Reads the referenced blobs progressively. The references are written
++         * while the output is consumed, so a batch never waits for its own
++         * output to be drained.
++         */
++        const readBlobs = Effect.fnUntraced(function* (refs: string[]) {
++          const batchState = batch(refs)
++          if (!refs.length) return batchState.contents
++          yield* Effect.scoped(
++            Effect.gen(function* () {
++              const handle = yield* appProcess.spawn(
++                ChildProcess.make("git", [...cfg, ...args(["cat-file", "--batch"])], {
++                  cwd: state.directory,
++                  extendEnv: true,
++                  stdin: Stream.fromIterable(refs.map((ref) => encoder.encode(ref + "\n"))),
++                }),
++              )
++              yield* Stream.runFold(handle.stdout, () => batchState, (acc, chunk) => consume(acc, chunk))
++              const code = yield* handle.exitCode
++              if (code !== 0) {
++                yield* Effect.logWarning("failed to read snapshot blobs", { exitCode: code })
++              }
++              if (batchState.failed) {
++                yield* Effect.logWarning("unexpected git cat-file output while reading snapshot blobs", {
++                  refs: refs.length,
++                  read: batchState.index,
++                })
++              }
++            }),
++          ).pipe(Effect.catch(() => Effect.void))
++          return batchState.contents
++        })
++
++        /** Materializes the patch of a batch, reading the blobs it needs. */
++        const materialize = Effect.fnUntraced(function* (
++          from: string,
++          to: string,
++          group: Change[],
++          context: number,
++        ) {
++          const refs: string[] = []
++          for (const row of group) {
++            if (row.status !== "added") refs.push(`${from}:${row.file}`)
++            if (row.status !== "deleted") refs.push(`${to}:${row.file}`)
++          }
++          const contents = yield* readBlobs(refs)
++          const patches = new Map<string, string>()
++          for (const row of group) {
++            const before = row.status === "added" ? "" : (contents.get(`${from}:${row.file}`) ?? "")
++            const after = row.status === "deleted" ? "" : (contents.get(`${to}:${row.file}`) ?? "")
++            patches.set(
++              row.file,
++              formatPatch(structuredPatch(row.file, row.file, before, after, "", "", { context })),
++            )
++          }
++          return patches
++        })
++
++        /** Groups the files by the amount of content materialized at the same time. */
++        const batches = (rows: Change[]) => {
++          const groups: Change[][] = []
++          let current: Change[] = []
++          let bytes = 0
++          for (const row of rows) {
++            const size = Math.max(row.before, row.after)
++            if (current.length && bytes + size > preview.batchBytes) {
++              groups.push(current)
++              current = []
++              bytes = 0
++            }
++            current.push(row)
++            bytes += size
++          }
++          if (current.length) groups.push(current)
++          return groups
++        }
++
+         const diffFull = Effect.fnUntraced(function* (from: string, to: string) {
+           return yield* locked(
+             Effect.gen(function* () {
+-              type Row = {
+-                file: string
+-                status: "added" | "deleted" | "modified"
+-                binary: boolean
+-                additions: number
+-                deletions: number
+-              }
+-
+-              type Ref = {
+-                file: string
+-                side: "before" | "after"
+-                ref: string
+-              }
+-
+-              const show = Effect.fnUntraced(function* (row: Row) {
+-                if (row.binary) return ["", ""]
+-                if (row.status === "added") {
+-                  return [
+-                    "",
+-                    yield* git([...cfg, ...args(["show", `${to}:${row.file}`])]).pipe(Effect.map((item) => item.text)),
+-                  ]
+-                }
+-                if (row.status === "deleted") {
+-                  return [
+-                    yield* git([...cfg, ...args(["show", `${from}:${row.file}`])]).pipe(
+-                      Effect.map((item) => item.text),
+-                    ),
+-                    "",
+-                  ]
+-                }
+-                return yield* Effect.all(
+-                  [
+-                    git([...cfg, ...args(["show", `${from}:${row.file}`])]).pipe(Effect.map((item) => item.text)),
+-                    git([...cfg, ...args(["show", `${to}:${row.file}`])]).pipe(Effect.map((item) => item.text)),
+-                  ],
+-                  { concurrency: 2 },
+-                )
+-              })
+-
+-              const load = Effect.fnUntraced(
+-                function* (rows: Row[]) {
+-                  const refs = rows.flatMap((row) => {
+-                    if (row.binary) return []
+-                    if (row.status === "added")
+-                      return [{ file: row.file, side: "after", ref: `${to}:${row.file}` } satisfies Ref]
+-                    if (row.status === "deleted") {
+-                      return [{ file: row.file, side: "before", ref: `${from}:${row.file}` } satisfies Ref]
+-                    }
+-                    return [
+-                      { file: row.file, side: "before", ref: `${from}:${row.file}` } satisfies Ref,
+-                      { file: row.file, side: "after", ref: `${to}:${row.file}` } satisfies Ref,
+-                    ]
+-                  })
+-                  if (!refs.length) return new Map<string, { before: string; after: string }>()
+-
+-                  const batch = yield* appProcess.run(
+-                    ChildProcess.make("git", [...cfg, ...args(["cat-file", "--batch"])], {
+-                      cwd: state.directory,
+-                      extendEnv: true,
+-                    }),
+-                    { stdin: refs.map((item) => item.ref).join("\n") + "\n" },
+-                  )
+-                  if (batch.exitCode !== 0) {
+-                    yield* Effect.logInfo(
+-                      "git cat-file --batch failed during snapshot diff, falling back to per-file git show",
+-                      {
+-                        stderr: batch.stderr.toString("utf8"),
+-                        refs: refs.length,
+-                      },
+-                    )
+-                    return
+-                  }
+-                  const out = batch.stdout
+-
+-                  const fail = (msg: string, extra?: Record<string, string>) => {
+-                    return undefined
+-                  }
+-
+-                  const map = new Map<string, { before: string; after: string }>()
+-                  const dec = new TextDecoder()
+-                  let i = 0
+-                  for (const ref of refs) {
+-                    let end = i
+-                    while (end < out.length && out[end] !== 10) end += 1
+-                    if (end >= out.length) {
+-                      return fail(
+-                        "git cat-file --batch returned a truncated header during snapshot diff, falling back to per-file git show",
+-                      )
+-                    }
+-
+-                    const head = dec.decode(out.slice(i, end))
+-                    i = end + 1
+-                    const hit = map.get(ref.file) ?? { before: "", after: "" }
+-                    if (head.endsWith(" missing")) {
+-                      map.set(ref.file, hit)
+-                      continue
+-                    }
+-
+-                    const match = head.match(/^[0-9a-f]+ blob (\d+)$/)
+-                    if (!match) {
+-                      return fail(
+-                        "git cat-file --batch returned an unexpected header during snapshot diff, falling back to per-file git show",
+-                        { head },
+-                      )
+-                    }
+-
+-                    const size = Number(match[1])
+-                    if (!Number.isInteger(size) || size < 0 || i + size >= out.length || out[i + size] !== 10) {
+-                      return fail(
+-                        "git cat-file --batch returned truncated content during snapshot diff, falling back to per-file git show",
+-                        { head },
+-                      )
+-                    }
+-
+-                    const text = dec.decode(out.slice(i, i + size))
+-                    if (ref.side === "before") hit.before = text
+-                    if (ref.side === "after") hit.after = text
+-                    map.set(ref.file, hit)
+-                    i += size + 1
+-                  }
+-
+-                  if (i !== out.length) {
+-                    return fail(
+-                      "git cat-file --batch returned trailing data during snapshot diff, falling back to per-file git show",
+-                    )
+-                  }
+-
+-                  return map
+-                },
+-                Effect.scoped,
+-                Effect.catch(() =>
+-                  Effect.succeed<Map<string, { before: string; after: string }> | undefined>(undefined),
+-                ),
+-              )
+-
+-              const result: FileDiff[] = []
+-              const status = new Map<string, "added" | "deleted" | "modified">()
+-
+-              const statuses = yield* git(
+-                [...quote, ...args(["diff", "--no-ext-diff", "--name-status", "--no-renames", from, to, "--", "."])],
+-                { cwd: state.directory },
+-              )
+-
+-              for (const line of statuses.text.trim().split("\n")) {
+-                if (!line) continue
+-                const [code, file] = line.split("\t")
+-                if (!code || !file) continue
+-                status.set(file, code.startsWith("A") ? "added" : code.startsWith("D") ? "deleted" : "modified")
+-              }
+-
+-              const numstat = yield* git(
+-                [...quote, ...args(["diff", "--no-ext-diff", "--no-renames", "--numstat", from, to, "--", "."])],
+-                {
+-                  cwd: state.directory,
+-                },
+-              )
+-
+-              const rows = numstat.text
+-                .trim()
+-                .split("\n")
+-                .filter(Boolean)
+-                .flatMap((line) => {
+-                  const [adds, dels, file] = line.split("\t")
+-                  if (!file) return []
+-                  const binary = adds === "-" && dels === "-"
+-                  const additions = binary ? 0 : parseInt(adds)
+-                  const deletions = binary ? 0 : parseInt(dels)
+-                  return [
+-                    {
+-                      file,
+-                      status: status.get(file) ?? "modified",
+-                      binary,
+-                      additions: Number.isFinite(additions) ? additions : 0,
+-                      deletions: Number.isFinite(deletions) ? deletions : 0,
+-                    } satisfies Row,
+-                  ]
+-                })
++              const rows = yield* changes(from, to)
++              if (!rows.length) return [] as FileDiff[]
+ 
+               // Hide ignored-file removals from the user-facing diff output.
+-              const ignored = yield* ignore(rows.map((r) => r.file))
+-              if (ignored.size > 0) {
+-                const filtered = rows.filter((r) => !ignored.has(r.file))
+-                rows.length = 0
+-                rows.push(...filtered)
++              const ignored = yield* ignore(rows.map((row) => row.file))
++              const visible = rows.filter((row) => !ignored.has(row.file))
++
++              const results = new Map<string, FileDiff>()
++              const previewable: Change[] = []
++              for (const row of visible) {
++                if (row.binary) {
++                  results.set(row.file, {
++                    file: row.file,
++                    patch: "",
++                    additions: 0,
++                    deletions: 0,
++                    status: row.status,
++                  })
++                  continue
++                }
++                // A file above the budget is reported with its status and an
++                // explicit limited preview; the batch is not enlarged for it.
++                if (Math.max(row.before, row.after) > preview.fileBytes) {
++                  results.set(row.file, {
++                    file: row.file,
++                    additions: row.additions,
++                    deletions: row.deletions,
++                    status: row.status,
++                    limited: true,
++                  })
++                  continue
++                }
++                previewable.push(row)
+               }
+ 
+-              const step = 100
+-              const patch = (file: string, before: string, after: string) =>
+-                formatPatch(structuredPatch(file, file, before, after, "", "", { context: Number.MAX_SAFE_INTEGER }))
+-
+-              for (let i = 0; i < rows.length; i += step) {
+-                const run = rows.slice(i, i + step)
+-                const text = yield* load(run)
+-
+-                for (const row of run) {
+-                  const hit = text?.get(row.file) ?? { before: "", after: "" }
+-                  const [before, after] = row.binary ? ["", ""] : text ? [hit.before, hit.after] : yield* show(row)
+-                  result.push({
++              const groups = batches(previewable)
++              const patches = yield* Effect.all(
++                groups.map((group) => materialize(from, to, group, preview.context)),
++                { concurrency: preview.concurrency },
++              )
++              groups.forEach((group, index) => {
++                for (const row of group) {
++                  results.set(row.file, {
+                     file: row.file,
+-                    patch: row.binary ? "" : patch(row.file, before, after),
++                    patch: patches[index]?.get(row.file) ?? "",
+                     additions: row.additions,
+                     deletions: row.deletions,
+                     status: row.status,
+                   })
+                 }
+-              }
++              })
+ 
+-              return result
++              return visible.flatMap((row) => {
++                const item = results.get(row.file)
++                return item ? [item] : []
++              })
++            }),
++          )
++        })
++
++        const diffFile = Effect.fnUntraced(function* (from: string, to: string, file: string) {
++          return yield* locked(
++            Effect.gen(function* () {
++              const rows = yield* changes(from, to)
++              const row = rows.find((item) => item.file === file)
++              if (!row) return undefined
++              if (row.binary) {
++                return {
++                  file: row.file,
++                  patch: "",
++                  additions: 0,
++                  deletions: 0,
++                  status: row.status,
++                } satisfies FileDiff
++              }
++              if (Math.max(row.before, row.after) > detail.fileBytes) {
++                return {
++                  file: row.file,
++                  additions: row.additions,
++                  deletions: row.deletions,
++                  status: row.status,
++                  limited: true,
++                } satisfies FileDiff
++              }
++              const patches = yield* materialize(from, to, [row], detail.context)
++              return {
++                file: row.file,
++                patch: patches.get(row.file) ?? "",
++                additions: row.additions,
++                deletions: row.deletions,
++                status: row.status,
++              } satisfies FileDiff
+             }),
+           )
+         })
+@@ -765,7 +947,7 @@ const layer: Layer.Layer<Service, never, FSUtil.Service | AppProcess.Service | C
+           Effect.forkScoped,
+         )
+ 
+-        return { cleanup, track, patch, restore, revert, diff, diffFull }
++        return { cleanup, track, patch, restore, revert, diff, diffFull, diffFile }
+       }),
+     )
+ 
+@@ -794,6 +976,9 @@ const layer: Layer.Layer<Service, never, FSUtil.Service | AppProcess.Service | C
+       diffFull: Effect.fn("Snapshot.diffFull")(function* (from: string, to: string) {
+         return yield* InstanceState.useEffect(state, (s) => s.diffFull(from, to))
+       }),
++      diffFile: Effect.fn("Snapshot.diffFile")(function* (from: string, to: string, file: string) {
++        return yield* InstanceState.useEffect(state, (s) => s.diffFile(from, to, file))
++      }),
+     })
+   }),
+ )
 diff --git c/packages/opencode/src/worktree/index.ts i/packages/opencode/src/worktree/index.ts
 index a0c43ed2c3409b9dcf2ef7b8b08cef49d8e39c75..9cde4de7e8e2a66944657208555fa63aca0e9f33 100644
 --- c/packages/opencode/src/worktree/index.ts
@@ -3359,6 +4000,20 @@ index 675f09969c6008c339b99a97b1debd2d7f9a461e..ea2737b002edd356886bdccac03ee97e
 +  },
 +  "version": "0.0.0-positronic.f38"
  }
+diff --git c/packages/schema/src/file-diff.ts i/packages/schema/src/file-diff.ts
+index 45226df28ee3f809b2bd5aa2daa289ca2d565eb6..88d5146f53e49dd2cbc5a953d10dcbf72fb40373 100644
+--- c/packages/schema/src/file-diff.ts
++++ i/packages/schema/src/file-diff.ts
+@@ -9,5 +9,9 @@ export const Info = Schema.Struct({
+   additions: Schema.Finite,
+   deletions: Schema.Finite,
+   status: optional(Schema.Literals(["added", "deleted", "modified"])),
++  limited: Schema.Boolean.pipe(optional).annotate({
++    description:
++      "The preview of this file is limited: its content is above the preview budget, so no patch was generated.",
++  }),
+ }).annotate({ identifier: "SnapshotFileDiff" })
+ export interface Info extends Schema.Schema.Type<typeof Info> {}
 diff --git c/packages/schema/src/session-event.ts i/packages/schema/src/session-event.ts
 index 3a559c3e38a401218ac36e3f79051172df4dbe3d..9c8a32090e0e9f37e4892913e48e148804970348 100644
 --- c/packages/schema/src/session-event.ts

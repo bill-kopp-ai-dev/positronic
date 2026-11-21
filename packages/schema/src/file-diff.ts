@@ -9,5 +9,9 @@ export const Info = Schema.Struct({
   additions: Schema.Finite,
   deletions: Schema.Finite,
   status: optional(Schema.Literals(["added", "deleted", "modified"])),
+  limited: Schema.Boolean.pipe(optional).annotate({
+    description:
+      "The preview of this file is limited: its content is above the preview budget, so no patch was generated.",
+  }),
 }).annotate({ identifier: "SnapshotFileDiff" })
 export interface Info extends Schema.Schema.Type<typeof Info> {}

@@ -128,7 +128,15 @@ function DiffViewer(props: { api: TuiPluginApi }) {
     )
     return normalizeDiffs(result.data ?? [])
   })
-  const files = createMemo(() => diff() ?? [])
+  const [detailFile, setDetailFile] = createSignal<string | undefined>()
+  const [detailPatch, setDetailPatch] = createSignal<string | undefined>()
+  const files = createMemo(() => {
+    const list = diff() ?? []
+    const file = detailFile()
+    const patch = detailPatch()
+    if (!file || !patch) return list
+    return list.map((item) => (item.file === file ? { ...item, patch } : item))
+  })
   const [focus, setFocus] = createSignal<DiffViewerFocus>("patches")
   const [fileTreeEnabled, setFileTreeEnabled] = createSignal(
     props.api.kv.get<boolean>(KV_SHOW_FILE_TREE, true) !== false,
@@ -183,6 +191,37 @@ function DiffViewer(props: { api: TuiPluginApi }) {
     setSelectedFileIndex(undefined)
     setSelectedHunk(undefined)
     setReviewedFileNames(new Set<string>())
+  })
+
+  // The turn diff arrives as a bounded preview. The complete diff of the
+  // selected file is read on demand, one file at a time.
+  createEffect(() => {
+    const sessionID = params()?.sessionID
+    const messageID = params()?.messageID
+    const index = selectedFileIndex() ?? activePatchFileIndex()
+    const file = index === undefined ? undefined : (diff() ?? [])[index]?.file
+    if (mode() !== "last-turn" || !sessionID || !messageID || !file) {
+      setDetailFile(undefined)
+      setDetailPatch(undefined)
+      return
+    }
+    let cancelled = false
+    void props.api.client.session
+      .diff({ sessionID, messageID, file }, { throwOnError: true })
+      .then((result) => {
+        if (cancelled) return
+        const patch = result.data?.[0]?.patch
+        setDetailFile(file)
+        setDetailPatch(patch)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setDetailFile(undefined)
+        setDetailPatch(undefined)
+      })
+    return () => {
+      cancelled = true
+    }
   })
 
   const ensureHighlightedFileNode = () => {

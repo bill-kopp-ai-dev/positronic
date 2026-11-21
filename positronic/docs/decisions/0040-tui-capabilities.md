@@ -155,3 +155,14 @@ comportamentos estão cobertos pelos testes de regressão listados acima.
 A implementação não qualifica paginação de histórico legado/misto nem ganho
 de memória ou latência; a verificação única de navegação e medição continua
 no [Plano 08, Fase 5](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+
+## Adendo — detalhe do diff carregado sob demanda (2026-11-21)
+
+O visualizador de diff da TUI recebe a prévia do turno (com contexto finito)
+e carrega o diff completo do arquivo selecionado sob demanda, um arquivo por
+vez, pela rota de diff com o parâmetro `file`. A troca de arquivo troca o
+patch exibido; a prévia dos demais arquivos permanece a que foi servida.
+
+A mudança é do caminho de leitura da apresentação: o diff do arquivo
+selecionado é pedido quando ele é selecionado, em vez de vir materializado
+com a prévia de todos os arquivos.

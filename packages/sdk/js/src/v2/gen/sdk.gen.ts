@@ -8034,6 +8034,7 @@ export class Session3 extends HeyApiClient {
       directory?: string
       workspace?: string
       messageID?: string
+      file?: string
     },
     options?: Options<never, ThrowOnError>,
   ) {
@@ -8046,6 +8047,7 @@ export class Session3 extends HeyApiClient {
             { in: "query", key: "directory" },
             { in: "query", key: "workspace" },
             { in: "query", key: "messageID" },
+            { in: "query", key: "file" },
           ],
         },
       ],

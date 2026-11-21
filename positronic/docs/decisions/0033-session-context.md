@@ -246,3 +246,22 @@ caso `compacts and continues after a tool with the same context selection and
 request order` de `packages/core/test/session-runner.test.ts`; a medição e os
 limites estão no
 [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+
+## Adendo — resumo do turno lido pelas mensagens do turno (2026-11-21)
+
+A geração do resumo V1 não hidrata mais a sessão inteira. `MessageV2.get`
+lê a mensagem do turno e `MessageV2.children` lê os filhos pelo `parentID` com
+consulta no SQL, de modo que as partes das demais mensagens da sessão não são
+decodificadas. O par de snapshots que delimita a mudança vem dessas
+mensagens, e não de uma varredura da sessão.
+
+`SessionSummary.summarize` e `SessionSummary.diff` passam a usar essa
+leitura. `SessionSummary.diff` aceita o campo opcional `file`: sem ele
+devolve a prévia guardada no resumo da mensagem; com ele recalcula o diff
+detalhado de um arquivo a partir do par de snapshots do turno, sem
+materializar os demais arquivos da mudança.
+
+A ordem, as contagens e o par de snapshots são os mesmos. A regressão está
+em `packages/opencode/test/session/summary-turn.test.ts`; a medição e os
+limites estão no
+[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

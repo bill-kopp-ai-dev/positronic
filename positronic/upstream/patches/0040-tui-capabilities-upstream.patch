@@ -3572,6 +3572,65 @@ index c59046a01722d985e71bc17346995f30c673e0ea..80c007e6fff6a02c61966cdccb142233
              <text fg={theme().textMuted}>
                Connect from 75+ providers to use other models, including Claude, GPT, Gemini etc
              </text>
+diff --git c/packages/tui/src/feature-plugins/system/diff-viewer.tsx i/packages/tui/src/feature-plugins/system/diff-viewer.tsx
+index c4c6aed646e5a6871407541ea3c3fa1a570f612b..b64c7e117969fa930b49f919255e9b0c8a59915d 100644
+--- c/packages/tui/src/feature-plugins/system/diff-viewer.tsx
++++ i/packages/tui/src/feature-plugins/system/diff-viewer.tsx
+@@ -128,7 +128,15 @@ function DiffViewer(props: { api: TuiPluginApi }) {
+     )
+     return normalizeDiffs(result.data ?? [])
+   })
+-  const files = createMemo(() => diff() ?? [])
++  const [detailFile, setDetailFile] = createSignal<string | undefined>()
++  const [detailPatch, setDetailPatch] = createSignal<string | undefined>()
++  const files = createMemo(() => {
++    const list = diff() ?? []
++    const file = detailFile()
++    const patch = detailPatch()
++    if (!file || !patch) return list
++    return list.map((item) => (item.file === file ? { ...item, patch } : item))
++  })
+   const [focus, setFocus] = createSignal<DiffViewerFocus>("patches")
+   const [fileTreeEnabled, setFileTreeEnabled] = createSignal(
+     props.api.kv.get<boolean>(KV_SHOW_FILE_TREE, true) !== false,
+@@ -185,6 +193,37 @@ function DiffViewer(props: { api: TuiPluginApi }) {
+     setReviewedFileNames(new Set<string>())
+   })
+ 
++  // The turn diff arrives as a bounded preview. The complete diff of the
++  // selected file is read on demand, one file at a time.
++  createEffect(() => {
++    const sessionID = params()?.sessionID
++    const messageID = params()?.messageID
++    const index = selectedFileIndex() ?? activePatchFileIndex()
++    const file = index === undefined ? undefined : (diff() ?? [])[index]?.file
++    if (mode() !== "last-turn" || !sessionID || !messageID || !file) {
++      setDetailFile(undefined)
++      setDetailPatch(undefined)
++      return
++    }
++    let cancelled = false
++    void props.api.client.session
++      .diff({ sessionID, messageID, file }, { throwOnError: true })
++      .then((result) => {
++        if (cancelled) return
++        const patch = result.data?.[0]?.patch
++        setDetailFile(file)
++        setDetailPatch(patch)
++      })
++      .catch(() => {
++        if (cancelled) return
++        setDetailFile(undefined)
++        setDetailPatch(undefined)
++      })
++    return () => {
++      cancelled = true
++    }
++  })
++
+   const ensureHighlightedFileNode = () => {
+     const highlighted = highlightedFileNode()
+     if (highlighted !== undefined && fileRows().some((row) => row.id === highlighted)) return
 diff --git c/packages/tui/src/index.tsx i/packages/tui/src/index.tsx
 index 722c2baf51b08d6b830a386176ce36dc298f4fe5..d53aa9585b06c59a6ede603d6244102a397a8c2b 100644
 --- c/packages/tui/src/index.tsx

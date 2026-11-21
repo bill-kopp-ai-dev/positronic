@@ -27,6 +27,7 @@ import { eq } from "drizzle-orm"
 import { inArray } from "drizzle-orm"
 import { lt } from "drizzle-orm"
 import { or } from "drizzle-orm"
+import { sql } from "drizzle-orm"
 import { MessageTable, PartTable, SessionTable } from "@opencode-ai/core/session/sql"
 import { ProviderError } from "@/provider/error"
 import { iife } from "@/util/iife"
@@ -536,6 +537,30 @@ export const get = Effect.fn("MessageV2.get")(function* (input: { sessionID: Ses
     info: info(row),
     parts: yield* parts(input.messageID),
   }
+})
+
+/**
+ * Messages of a session whose parent is the given message, read without
+ * hydrating the parts of the other messages of the session.
+ */
+export const children = Effect.fn("MessageV2.children")(function* (input: {
+  sessionID: SessionID
+  parentID: MessageID
+}) {
+  const { db } = yield* Database.Service
+  const rows = yield* db
+    .select()
+    .from(MessageTable)
+    .where(
+      and(
+        eq(MessageTable.session_id, input.sessionID),
+        sql`json_extract(${MessageTable.data}, '$.parentID') = ${input.parentID}`,
+      ),
+    )
+    .orderBy(MessageTable.time_created, MessageTable.id)
+    .all()
+    .pipe(Effect.orDie)
+  return yield* hydrate(db, rows)
 })
 
 type CompactionState = {

@@ -1,7 +1,7 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–9 encerradas; a fase 5 foi fechada como trabalho de
-implementação, com qualificação integrada inconclusiva; fases 10–14 pendentes.
+**Status:** fases 0–10 encerradas; a fase 5 foi fechada como trabalho de
+implementação, com qualificação integrada inconclusiva; fases 11–14 pendentes.
 A fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
 provou o comportamento sob demanda e **não** produziu ganho de memória
@@ -27,7 +27,12 @@ inteira não coexistem com a representação do provider (coexistência no
 percurso de 1000 mensagens: +48,9 → +0,9 MiB), a cópia serializada do request
 deixa de existir e o request que seria compactado não é montado; o request, a
 estimativa e a ordem de requisições são os mesmos, com o controle V2 da fase
-como referência. Atribuição
+como referência. A fase 10 gerou os diffs por arquivo com orçamento de
+bytes: a prévia de apresentação usa contexto finito e é lida em lotes
+limitados por bytes, com leitura progressiva da saída do Git; o patch
+materializado encolhe 468× no percurso de 40 arquivos e 98× no de 200, e o
+resumo V1 passa a ler as mensagens do turno em vez de hidratar a sessão
+inteira; o diff completo de um arquivo é lido sob demanda. Atribuição
 por objeto e causa do OOM instalado seguem sem explicação.
 
 Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
@@ -111,7 +116,7 @@ sem exigir sua reprodução para qualificar a refatoração nativa.
 
 ### Dependências e acompanhamento
 
-As fases 0–9 estão encerradas; a fase 5 foi fechada como trabalho de
+As fases 0–10 estão encerradas; a fase 5 foi fechada como trabalho de
 implementação, mas sem qualificação integrada. Ela consumiu a projeção da fase
 3 e atuou no attach à Home, onde ocorreu o maior total amostrado nos três
 percursos integrados da fase 4 (1.076–1.087 MiB). Priorizar em seguida a saída
@@ -123,7 +128,12 @@ durável de eventos e a fase 8 encerrou a leitura V1 na fronteira de
 compactação; a fase 9 paginou e transformou em lotes a preparação do contexto
 V2, de modo que a janela projetada da sessão não coexista inteira com a
 representação do provider — as três com ganho medido no processo da leitura e
-sem crédito na meta global. As demais fases tratam custos
+sem crédito na meta global. A fase 10 fechou a geração de diffs do caminho
+legado V1: a prévia é gerada com orçamento de bytes e contexto finito, lida
+em lotes limitados por bytes, e o resumo do turno lê as mensagens do turno em
+vez de hidratar a sessão; o patch materializado encolhe 468× e 98× nos
+percurso medido, com ganho no processo da geração e sem crédito na meta
+global. As demais fases tratam custos
 de percursos específicos ou protegem contra cargas grandes, sem crédito
 antecipado na meta. A fase 14 separa volume persistido de memória residente.
 
@@ -2118,26 +2128,134 @@ quando houver truncamento. Carregar o diff completo por arquivo sob demanda;
 resumir o turno por suas mensagens/snapshots em vez de hidratar toda a sessão.
 Conservar snapshots necessários ao revert; a prévia não é fonte de restauração.
 
-- [ ] Separar a preparação de metadados da materialização dos blobs.
+- [x] Separar a preparação de metadados da materialização dos blobs.
   Descobrir arquivos alterados e seus tamanhos antes de abrir conteúdo
   grande. Manter snapshots e referências estáveis para reconstrução e
   revert; não usar patches de apresentação como fonte da restauração.
-- [ ] No caminho legado de snapshot, trocar lotes definidos só pela
+- [x] No caminho legado de snapshot, trocar lotes definidos só pela
   contagem de arquivos por lotes limitados por bytes e concorrência.
   Ler a saída Git progressivamente onde o contrato permitir. Para
   arquivos acima do orçamento, emitir status e indicação explícita de
   prévia limitada, sem ampliar o lote para acomodá-los.
-- [ ] Gerar o patch de apresentação com contexto finito e permitir
+- [x] Gerar o patch de apresentação com contexto finito e permitir
   leitura detalhada por arquivo em partes quando necessário. Preservar
   ordem, contagens e tratamento de binários. Na geração do resumo V1,
   obter o par de snapshots a partir das mensagens pertinentes ao turno,
   sem hidratar todas as partes das demais mensagens.
-- [ ] **Verificação única:** executar turno com alterações grandes,
+- [x] **Verificação única:** executar turno com alterações grandes,
   incluindo arquivo acima do orçamento da prévia, consultar prévia e
   detalhe e acionar revert na fixture. Conferir restauração; marcar a
   geração do patch separadamente da consulta, registrar bytes
   simultâneos por lote e medir pico incluindo subprocessos Git. O ganho
   da listagem leve (fase 3) não é referência da geração.
+
+### Fase 10 — implementação
+
+**Metadados antes do conteúdo.** `Snapshot.diffFull` deixou de abrir blob
+para saber o que mudou. A fase de metadados lê `--name-status` e
+`--numstat` (status, adições, remoções e binário) e consulta o tamanho dos
+blobs com `git cat-file --batch-check`, que responde metadado sem abrir
+conteúdo. O tamanho decide o que cabe no orçamento antes de qualquer
+materialização.
+
+**Orçamento por bytes, não por contagem.** O lote anterior agrupava 100
+arquivos por contagem e bufferizava a saída inteira do `git cat-file
+--batch`. O lote novo é formado por bytes de conteúdo (4 MiB por lote, 2
+lotes concorrentes), e a leitura é progressiva: o protocolo `cat-file
+--batch` é decodificado blob a blob, cada blob é liberado antes do
+seguinte, e um arquivo acima do orçamento por arquivo (1 MiB por lado) não
+entra no lote — o lote não é ampliado para acomodá-lo. O arquivo acima do
+orçamento é emitido com status, contagens e `limited: true`, sem patch.
+
+**Contexto finito e detalhe sob demanda.** A prévia de apresentação usa
+contexto finito (3 linhas por hunk), então o patch segue a mudança e não o
+tamanho do arquivo. O diff completo de um arquivo é lido sob demanda por
+`Snapshot.diffFile`, com contexto mais largo (1000 linhas) e orçamento
+próprio (8 MiB por lado): um arquivo acima desse orçamento também é
+reportado como prévia limitada. O snapshot continua sendo a fonte da
+restauração: `revert`/`restore` usam os objetos do Git, e o patch de
+apresentação não participa disso.
+
+**Resumo do turno sem hidratar a sessão.** `SessionSummary.summarize` não
+carrega mais a sessão inteira para achar o par de snapshots. `MessageV2.get`
+lê a mensagem do turno e `MessageV2.children` lê os filhos pelo
+`parentID` (consulta no SQL, sem decodificar as partes das demais
+mensagens). O par de snapshots vem dessas mensagens. A leitura do resumo
+(`SessionSummary.diff`) também passou a ler só a mensagem pedida, e aceita
+`file` para devolver o detalhe de um arquivo.
+
+**Superfície.** `FileDiff.Info` ganhou `limited` (opcional) e a rota
+`GET /session/{sessionID}/diff` ganhou o parâmetro opcional `file`; o SDK
+v2 foi regenerado. A TUI carrega o detalhe do arquivo selecionado no modo
+"last turn", um arquivo por vez.
+
+### Fase 10 — verificação
+
+- `packages/opencode/test/snapshot/snapshot-preview.test.ts`: contexto finito
+  (a prévia não contém o arquivo inteiro), arquivo acima do orçamento com
+  `limited: true` e contagens preservadas sem bloquear os demais arquivos,
+  detalhe por arquivo lido sob demanda, arquivo apagado acima do orçamento.
+- `packages/opencode/test/session/summary-turn.test.ts`: o resumo do turno
+  vem do par de snapshots das mensagens do turno, `MessageV2.children` devolve
+  só os filhos, e o detalhe por arquivo é servido pelo resumo.
+- `packages/opencode/test/snapshot/snapshot.test.ts` (55 casos) e
+  `packages/opencode/test/session` (432 casos) continuam passando: ordem,
+  contagens, binários, ciclo de patch/revert e o caso de corrida de snapshot
+  (que exercita o resumo de ponta a ponta) preservados.
+
+### Fase 10 — medição
+
+Fixture privada com snapshot real e controle no commit `864f2d0823`
+(implementação anterior) restaurado no mesmo caminho. Três cenários, cinco
+rodadas cada, sempre com um arquivo de 1,5 MiB acima do orçamento de prévia
+(1 MiB) e dentro do limite de snapshot (2 MiB). A geração do patch e a
+consulta do detalhe foram medidas separadamente; o pico é o RSS da árvore do
+processo (pai + subprocessos Git, amostrado a cada 5 ms) sobre a linha de
+base após GC.
+
+| Cenário | Patch materializado | Latência da geração | Pico sobre a base (mediana) |
+|---|---:|---:|---:|
+| 40 × 64 KiB, uma linha alterada por arquivo | 3.684.713 → 7.880 B | 137–161 → 111–132 ms | 6,2 → 5,5 MiB |
+| 200 × 16 KiB, uma linha alterada por arquivo | 3.842.713 → 39.000 B | 224–266 → 176–219 ms | 35,4 → 9,6 MiB |
+| 40 × 64 KiB reescritos por inteiro | 4.216.833 → 1.070.920 B | 8.122–8.775 → 8.065–8.588 s | 6,2 → 6,4 MiB |
+
+O detalhe por arquivo (novo) custa 13.160 B e 48–56 ms no primeiro
+cenário, 3.484 B e 56–68 ms no segundo e 26.773 B e 251–264 ms no
+terceiro. O revert restaurou os arquivos rastreados em todos os cenários,
+nos dois lados.
+
+**Leitura do resultado.** O patch de apresentação materializado — o que
+entra no resumo da mensagem e no banco — encolhe 468× no primeiro cenário
+e 98× no segundo, porque o contexto finito faz o patch seguir a mudança e
+não o tamanho do arquivo. O pico da geração cai de forma clara no cenário
+com muitos arquivos (mediana 35,4 → 9,6 MiB), onde o lote por contagem
+bufferizava a saída inteira do Git; nos outros dois o pico é dominado pelo
+processo e não se separa. A latência melhora ou fica igual. No cenário de
+reescrita total o patch continua grande por natureza: ele é a mudança.
+
+**Limites.** A medição é de processo, em fixture, e não do cgroup do agente
+instalado: ela mede a geração de diff do caminho legado V1, não a memória do
+agente em um turno real, e não substitui a referência da fase 0 nem o
+fechamento do plano. O pico é amostrado e varia entre rodadas; os
+indicadores determinísticos são os bytes do patch materializado e a
+latência. Um arquivo acima de 2 MiB não é rastreado pelo snapshot
+(`limit` em `snapshot/index.ts`) e portanto não entra no diff nem é
+restaurado pelo revert — contrato anterior à fase, que continua igual. O
+patch de apresentação não é fonte de restauração em nenhum dos lados: o
+revert usa os objetos do Git.
+
+**Decisão: manter.** A fase substitui a geração de diff por contagem de
+arquivos e contexto integral pela geração com orçamento de bytes, contexto
+finito e leitura progressiva, e a geração do resumo V1 pela leitura das
+mensagens do turno. Ordem, contagens e binários são os mesmos; o que muda
+é o trabalho evitado e o que fica guardado. O ganho medido é do processo da
+geração, não do agente instalado, e não entra na meta global.
+
+Evidência privada fora do Git: `~/.local/state/positronic-f10/records/`
+(`old-wide.json`, `old-many.json`, `old-rewrite.json`, `new-wide.json`,
+`new-many.json`, `new-rewrite.json`, `summary.md`), com o coletor em
+`bin/measure.ts` e o executor em `bin/run.sh`. Nenhuma mensagem, token ou
+conteúdo privado foi gravado nas evidências.
 
 ## Fase 11 — Limitar saída de tools antes de materializá-la
 

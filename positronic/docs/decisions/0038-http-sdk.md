@@ -194,3 +194,17 @@ troca do bootstrap da TUI para a projeção leve pertence à fase 4 do
 [plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); esta fase
 entrega o caminho leve exposto, o SDK regenerado pelos scripts oficiais e os
 testes do caminho HTTP.
+
+## Adendo — prévia limitada e detalhe por arquivo na rota de diff (2026-11-21)
+
+`FileDiff.Info` ganhou o campo opcional `limited`: ele marca o arquivo cuja
+prévia é limitada porque o conteúdo está acima do orçamento de prévia, sem
+patch gerado. A rota `GET /session/{sessionID}/diff` ganhou o parâmetro
+opcional `file`: sem ele a rota devolve a prévia guardada no resumo da
+mensagem; com ele devolve o diff detalhado de um arquivo, lido sob demanda.
+
+O SDK v2 foi regenerado com as duas mudanças. O contrato público anterior
+continua válido: o campo é opcional e o parâmetro é opcional.
+
+As fontes incorporadas dessa família são `packages/schema/src/file-diff.ts` e
+os artefatos gerados de `packages/sdk/js`.

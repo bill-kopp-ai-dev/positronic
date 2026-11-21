@@ -158,6 +158,7 @@ export type SnapshotFileDiff = {
   additions: number
   deletions: number
   status?: "added" | "deleted" | "modified"
+  limited?: boolean
 }
 
 export type PermissionAction = "allow" | "deny" | "ask"
@@ -17957,6 +17958,7 @@ export type SessionDiffData = {
     directory?: string
     workspace?: string
     messageID?: string
+    file?: string
   }
   url: "/session/{sessionID}/diff"
 }

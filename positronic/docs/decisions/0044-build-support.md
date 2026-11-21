@@ -186,3 +186,29 @@ O contrato derivado é gerado, nunca editado à mão: `bun run generate` em
 manifesto de eventos é a asserção de contagem do inventário; qualquer evento
 novo ou removido exige realinhá-lo. O catálogo de patches foi regenerado pela
 base fixada e verificado por replay, sem conflitos.
+
+## Adendo — diffs por arquivo com orçamento de bytes (2026-11-21)
+
+A geração de diffs do caminho legado V1 em
+`packages/opencode/src/snapshot/index.ts` separa metadados da materialização.
+Status, contagens e tamanho dos blobs vêm de `--name-status`, `--numstat` e
+`git cat-file --batch-check`, que respondem metadado sem abrir conteúdo. O
+lote deixou de ser definido por contagem de arquivos e passou a ser limitado
+por bytes (4 MiB por lote, 2 lotes concorrentes), com leitura progressiva da
+saída do `git cat-file --batch`: um blob por vez, liberado antes do seguinte.
+
+A prévia de apresentação usa contexto finito (3 linhas por hunk), de modo que
+o patch segue a mudança e não o tamanho do arquivo. Um arquivo acima do
+orçamento por arquivo (1 MiB por lado) não entra no lote — o lote não é
+ampliado para acomodá-lo — e é emitido com status, contagens e a marca
+`limited` de `FileDiff.Info`, sem patch. O diff completo de um arquivo é
+lido sob demanda por `Snapshot.diffFile`, com contexto mais largo (1000
+linhas) e orçamento próprio (8 MiB por lado).
+
+O snapshot continua sendo a fonte da restauração: `revert` e `restore` usam
+os objetos do Git, e o patch de apresentação não participa disso. Ordem,
+contagens e tratamento de binários são preservados.
+
+A regressão está em `packages/opencode/test/snapshot/snapshot-preview.test.ts`;
+a medição e os limites estão no
+[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

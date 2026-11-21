@@ -5,6 +5,8 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { Snapshot } from "@/snapshot"
 import { Session } from "./session"
 import { SessionID, MessageID } from "./schema"
+import { MessageV2 } from "./message-v2"
+import { Database } from "@opencode-ai/core/database/database"
 import { Config } from "@/config/config"
 
 function unquoteGitPath(input: string) {
@@ -65,7 +67,11 @@ function unquoteGitPath(input: string) {
 
 export interface Interface {
   readonly summarize: (input: { sessionID: SessionID; messageID: MessageID }) => Effect.Effect<void>
-  readonly diff: (input: { sessionID: SessionID; messageID?: MessageID }) => Effect.Effect<Snapshot.FileDiff[]>
+  readonly diff: (input: {
+    sessionID: SessionID
+    messageID?: MessageID
+    file?: string
+  }) => Effect.Effect<Snapshot.FileDiff[]>
   readonly computeDiff: (input: { messages: SessionV1.WithParts[] }) => Effect.Effect<Snapshot.FileDiff[]>
 }
 
@@ -78,11 +84,13 @@ const layer = Layer.effect(
     const snapshot = yield* Snapshot.Service
     const events = yield* EventV2Bridge.Service
     const config = yield* Config.Service
+    const database = yield* Database.Service
 
-    const computeDiff = Effect.fn("SessionSummary.computeDiff")(function* (input: { messages: SessionV1.WithParts[] }) {
+    /** Snapshot pair of a turn, taken from the messages of the turn itself. */
+    const snapshots = (messages: SessionV1.WithParts[]) => {
       let from: string | undefined
       let to: string | undefined
-      for (const item of input.messages) {
+      for (const item of messages) {
         if (!from) {
           for (const part of item.parts) {
             if (part.type === "step-start" && part.snapshot) {
@@ -95,8 +103,30 @@ const layer = Layer.effect(
           if (part.type === "step-finish" && part.snapshot) to = part.snapshot
         }
       }
+      return { from, to }
+    }
+
+    const computeDiff = Effect.fn("SessionSummary.computeDiff")(function* (input: { messages: SessionV1.WithParts[] }) {
+      const { from, to } = snapshots(input.messages)
       if (from && to) return yield* snapshot.diffFull(from, to)
       return []
+    })
+
+    /**
+     * Messages of a turn: the user message and its assistant replies. The
+     * parts of the other messages of the session are not hydrated.
+     */
+    const turn = Effect.fnUntraced(function* (sessionID: SessionID, messageID: MessageID) {
+      const target = yield* MessageV2.get({ sessionID, messageID }).pipe(
+        Effect.provideService(Database.Service, database),
+        Effect.catch(() => Effect.succeed(undefined)),
+      )
+      if (!target || target.info.role !== "user") return [] as SessionV1.WithParts[]
+      const children = yield* MessageV2.children({ sessionID, parentID: messageID }).pipe(
+        Effect.provideService(Database.Service, database),
+        Effect.catch(() => Effect.succeed([] as SessionV1.WithParts[])),
+      )
+      return [target, ...children] as SessionV1.WithParts[]
     })
 
     const summarize = Effect.fn("SessionSummary.summarize")(function* (input: {
@@ -113,23 +143,31 @@ const layer = Layer.effect(
       })
       yield* events.publish(Session.Event.Diff, { sessionID: input.sessionID, diff: [] })
       if ((yield* config.get()).snapshot === false) return
-      const all = yield* sessions.messages({ sessionID: input.sessionID }).pipe(Effect.orDie)
-      if (!all.length) return
-
-      const messages = all.filter(
-        (m) => m.info.id === input.messageID || (m.info.role === "assistant" && m.info.parentID === input.messageID),
-      )
-      const target = messages.find((m) => m.info.id === input.messageID)
-      if (!target || target.info.role !== "user") return
+      const messages = yield* turn(input.sessionID, input.messageID)
+      if (!messages.length) return
+      const target = messages[0]!
+      if (target.info.role !== "user") return
       const msgDiffs = yield* computeDiff({ messages })
       target.info.summary = { ...target.info.summary, diffs: msgDiffs }
       yield* sessions.updateMessage(target.info)
     })
 
-    const diff = Effect.fn("SessionSummary.diff")(function* (input: { sessionID: SessionID; messageID?: MessageID }) {
+    const diff = Effect.fn("SessionSummary.diff")(function* (input: {
+      sessionID: SessionID
+      messageID?: MessageID
+      file?: string
+    }) {
       if (!input.messageID) return []
-      const message = (yield* sessions.messages({ sessionID: input.sessionID }).pipe(Effect.orDie)).find(
-        (item) => item.info.id === input.messageID,
+      if (input.file) {
+        const messages = yield* turn(input.sessionID, input.messageID)
+        const { from, to } = snapshots(messages)
+        if (!from || !to) return []
+        const detail = yield* snapshot.diffFile(from, to, input.file)
+        return detail ? [detail] : []
+      }
+      const message = yield* MessageV2.get({ sessionID: input.sessionID, messageID: input.messageID }).pipe(
+        Effect.provideService(Database.Service, database),
+        Effect.catch(() => Effect.succeed(undefined)),
       )
       if (!message || message.info.role !== "user") return []
       const diffs = message.info.summary?.diffs ?? []
@@ -148,13 +186,14 @@ const layer = Layer.effect(
 export const DiffInput = Schema.Struct({
   sessionID: SessionID,
   messageID: Schema.optional(MessageID),
+  file: Schema.optional(Schema.String),
 })
 export type DiffInput = Schema.Schema.Type<typeof DiffInput>
 
 export const node = LayerNode.make({
   service: Service,
   layer: layer,
-  deps: [Session.node, Snapshot.node, EventV2Bridge.node, Config.node],
+  deps: [Session.node, Snapshot.node, EventV2Bridge.node, Config.node, Database.node],
 })
 
 export * as SessionSummary from "./summary"
