@@ -77,7 +77,7 @@ index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..bbcd49c55e67a3c2d58e456b25c737cd
    async handler() {},
  })
 diff --git c/packages/opencode/src/cli/cmd/run.ts i/packages/opencode/src/cli/cmd/run.ts
-index cccc2550179f87bb74763004910028f79ade60c9..d5fa240cca6184f864dd06fee03184d79c0ee63a 100644
+index cccc2550179f87bb74763004910028f79ade60c9..bcba0b6ab1e8b8199dc004b7d3082ae37bd43226 100644
 --- c/packages/opencode/src/cli/cmd/run.ts
 +++ i/packages/opencode/src/cli/cmd/run.ts
 @@ -25,6 +25,7 @@ import { Filesystem } from "@/util/filesystem"
@@ -110,7 +110,7 @@ index cccc2550179f87bb74763004910028f79ade60c9..d5fa240cca6184f864dd06fee03184d7
            let error: string | undefined
  
 -          for await (const event of events.stream) {
-+          for await (const event of subscribeRunEvents(client)) {
++          for await (const event of subscribeRunEvents(client, { sessionID })) {
              if (event.type === "session.created" && event.properties.info.parentID) {
                if (sessions.has(event.properties.info.parentID)) sessions.add(event.properties.info.id)
              }
@@ -1264,3 +1264,94 @@ index 3b6adeb30232495b242b70ba126b71cf37f110d4..4f154beac4bfa2f116c47c7c7bb128d7
      expect(warn.mock.calls.some((call) => String(call[0]).includes("tui plugin has no entrypoint"))).toBe(true)
    } finally {
      await TuiPluginRuntime.dispose()
+diff --git c/packages/slack/src/index.ts i/packages/slack/src/index.ts
+index bd5523a2a04ea6cf1333bfd9c82bdd51310224cf..cae8e0e25cdba33ba3a1028df5819cbad419b4be 100644
+--- c/packages/slack/src/index.ts
++++ i/packages/slack/src/index.ts
+@@ -19,23 +19,63 @@ const opencode = await createOpencode({
+ })
+ console.log("✅ Opencode server ready")
+ 
+-const sessions = new Map<string, { client: any; server: any; sessionId: string; channel: string; thread: string }>()
+-void (async () => {
+-  const events = await opencode.client.event.subscribe()
+-  for await (const event of events.stream) {
+-    if (event.type === "message.part.updated") {
+-      const part = event.properties.part
+-      if (part.type === "tool") {
+-        // Find the session for this tool update
+-        for (const [_sessionKey, session] of sessions.entries()) {
+-          if (session.sessionId === part.sessionID) {
+-            void handleToolUpdate(part, session.channel, session.thread)
+-            break
+-          }
+-        }
++const sessions = new Map<
++  string,
++  { client: any; server: any; sessionId: string; channel: string; thread: string; sentToolParts: Set<string> }
++>()
++
++function toolKey(part: { id?: string; state?: { status?: string } }) {
++  return `${part.id ?? ""}:${part.state?.status ?? ""}`
++}
++
++async function reconcileToolNotifications() {
++  for (const session of sessions.values()) {
++    const result = await session.client.session.messages({ path: { id: session.sessionId } }).catch(() => undefined)
++    for (const message of result?.data ?? []) {
++      for (const part of message.parts ?? []) {
++        if (part.type !== "tool" || part.state.status !== "completed") continue
++        const key = toolKey(part)
++        if (session.sentToolParts.has(key)) continue
++        session.sentToolParts.add(key)
++        await handleToolUpdate(part, session.channel, session.thread)
+       }
+     }
+   }
++}
++
++void (async () => {
++  let recovering = false
++  for (let attempt = 0; attempt < 3; attempt++) {
++    try {
++      const events = await opencode.client.event.subscribe()
++      const iterator = events.stream[Symbol.asyncIterator]()
++      const connected = await iterator.next()
++      if (connected.done) throw new Error("Slack event stream closed before readiness")
++      if (recovering) await reconcileToolNotifications()
++      recovering = true
++      while (true) {
++        const next = await iterator.next()
++        if (next.done) break
++        const event = next.value
++        if (event.type !== "message.part.updated") continue
++        const part = event.properties.part
++        if (part.type !== "tool") continue
++        for (const session of sessions.values()) {
++          if (session.sessionId !== part.sessionID) continue
++          if (part.state.status !== "completed") break
++          const key = toolKey(part)
++          if (session.sentToolParts.has(key)) break
++          session.sentToolParts.add(key)
++          void handleToolUpdate(part, session.channel, session.thread)
++          break
++        }
++      }
++    } catch (error) {
++      console.error("Slack event stream interrupted:", error)
++    }
++    recovering = true
++  }
++  await reconcileToolNotifications()
+ })()
+ 
+ async function handleToolUpdate(part: ToolPart, channel: string, thread: string) {
+@@ -90,7 +130,7 @@ app.message(async ({ message, say }) => {
+ 
+     console.log("✅ Created opencode session:", createResult.data.id)
+ 
+-    session = { client, server, sessionId: createResult.data.id, channel, thread }
++    session = { client, server, sessionId: createResult.data.id, channel, thread, sentToolParts: new Set() }
+     sessions.set(sessionKey, session)
+ 
+     const shareResult = await client.session.share({ path: { id: createResult.data.id } })

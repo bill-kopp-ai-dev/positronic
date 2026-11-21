@@ -2458,18 +2458,18 @@ silenciosamente dados duráveis nem bloquear os publicadores atrás dele.
   enfileiramento por assinante. Preservar a ordem de registro do listener
   em relação ao sinal de conexão e a semântica dos eventos sem Location
   que já forem aceitos nessa rota.
-- [ ] Definir limite por assinante para número e bytes de eventos,
+- [x] Definir limite por assinante para número e bytes de eventos,
   incluindo lote em trânsito na etapa de envio. Contabilizar o tamanho
   sem serializar o mesmo evento repetidamente por consumidor; documentar
   como um único evento que ultrapasse o orçamento aciona overflow.
-- [ ] No overflow, interromper o stream e liberar listener, fila,
+- [x] No overflow, interromper o stream e liberar listener, fila,
   keepalive e referências já retidas. Não bloquear publicação atrás de um
   cliente lento nem tratar overflow como sucesso.
-- [ ] Integrar a recuperação do consumidor após o fechamento. Esta rota
+- [x] Integrar a recuperação do consumidor após o fechamento. Esta rota
   não expõe cursor SSE; o chamador deve refazer sua visão por snapshot
   autoritativo antes de reabrir a assinatura. A reconciliação do consumidor
   não foi implementada ou qualificada nesta execução.
-- [ ] **Verificação única:** provocar rajada de duas Locations com um
+- [x] **Verificação única:** provocar rajada de duas Locations com um
   cliente lento e reconectá-lo. Verificar que só eventos elegíveis
   chegaram à fila, que a fila ficou limitada e que a reconexão recuperou
   a visão. Observar separadamente a fila interna (eventos e bytes,
@@ -2586,6 +2586,45 @@ Verificação: nove testes da rota SSE e três da assinatura do CLI passaram;
 13 testes de subprocesso do CLI passaram; o caso de modelo desconhecido
 ultrapassou o limite de 15 s sob concorrência e passou isoladamente em
 2,4 s. O resultado não prova que a causa do atraso foi identificada.
+
+### Fechamento — recuperação e qualificação integrada (2026-11-21)
+
+O `run` não interativo agora reabre a assinatura antes de consultar o estado
+durável. Enquanto a nova assinatura está aberta, o snapshot busca mensagens
+da sessão e de seus filhos e o status atual; os eventos que chegam depois da
+assinatura permanecem no iterador e são entregues após o snapshot. Mensagens,
+partes e status usam chaves semânticas para deduplicar o evento do snapshot
+contra a atualização concorrente. A recuperação é limitada a três tentativas;
+falha posterior é explícita e mantém o exit code não-zero. O snapshot não
+reexecuta prompts, permissões ou efeitos externos.
+
+O consumidor Slack aplica o mesmo barrier de assinatura antes do snapshot.
+Suas notificações de tools são idempotentes por parte/status e são
+reconstruídas de `session.messages` após a perda do stream. A resposta do
+`prompt` continua sendo a fonte autoritativa da mensagem principal. Clientes
+externos que consumirem `/event` devem seguir o mesmo contrato: abrir a nova
+assinatura, reconstruir estado durável e deduplicar por identidade/estado;
+retry automático sem essa barreira permanece proibido.
+
+O teste HTTP real mantém duas Locations, um cliente TCP pausado e rajada de
+eventos elegíveis e não elegíveis. O assinante foi removido no overflow, a
+resposta foi encerrada de forma anormal, a fila TCP ficou positiva e a nova
+assinatura recebeu o estado posterior. Os testes unitários observam os
+contadores da fila JS incluindo o evento em trânsito e confirmam `shutdown`
+com `{ events: 0, bytes: 0 }`; o teste integrado confirma o listener global
+no baseline após o overflow. Com `systemd-run --user --scope` e
+`POSITRONIC_F12_MEASURE=1`, a execução registrou 79 atualizações elegíveis,
+fila TCP máxima de `3.909.099` bytes, `memory.stat:sock` máximo de
+`4.128.768` bytes e `sock: 0` após a desconexão. O cgroup inclui servidor,
+cliente, banco e testes; `memory.current` foi de `498.282.496` para
+`619.999.232` e `memory.peak` chegou a `823.099.392`, portanto esses números
+não são uma atribuição isolada à fila JS.
+
+Checks finais: `bun test test/server/httpapi-event.test.ts` (9 casos),
+`bun test test/cli/run/event-stream.test.ts` (4 casos), `bun typecheck` em
+`packages/opencode`, `bun run typecheck` em `packages/slack` e
+`git diff --check`. Resultados referem-se ao checkout e à fixture, não a um
+release instalado; nenhuma instalação, deploy ou push foi realizado.
 
 ## Fase 13 — Encerrar recursos pesados de Locations ociosas
 

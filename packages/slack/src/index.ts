@@ -19,23 +19,63 @@ const opencode = await createOpencode({
 })
 console.log("✅ Opencode server ready")
 
-const sessions = new Map<string, { client: any; server: any; sessionId: string; channel: string; thread: string }>()
-void (async () => {
-  const events = await opencode.client.event.subscribe()
-  for await (const event of events.stream) {
-    if (event.type === "message.part.updated") {
-      const part = event.properties.part
-      if (part.type === "tool") {
-        // Find the session for this tool update
-        for (const [_sessionKey, session] of sessions.entries()) {
-          if (session.sessionId === part.sessionID) {
-            void handleToolUpdate(part, session.channel, session.thread)
-            break
-          }
-        }
+const sessions = new Map<
+  string,
+  { client: any; server: any; sessionId: string; channel: string; thread: string; sentToolParts: Set<string> }
+>()
+
+function toolKey(part: { id?: string; state?: { status?: string } }) {
+  return `${part.id ?? ""}:${part.state?.status ?? ""}`
+}
+
+async function reconcileToolNotifications() {
+  for (const session of sessions.values()) {
+    const result = await session.client.session.messages({ path: { id: session.sessionId } }).catch(() => undefined)
+    for (const message of result?.data ?? []) {
+      for (const part of message.parts ?? []) {
+        if (part.type !== "tool" || part.state.status !== "completed") continue
+        const key = toolKey(part)
+        if (session.sentToolParts.has(key)) continue
+        session.sentToolParts.add(key)
+        await handleToolUpdate(part, session.channel, session.thread)
       }
     }
   }
+}
+
+void (async () => {
+  let recovering = false
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const events = await opencode.client.event.subscribe()
+      const iterator = events.stream[Symbol.asyncIterator]()
+      const connected = await iterator.next()
+      if (connected.done) throw new Error("Slack event stream closed before readiness")
+      if (recovering) await reconcileToolNotifications()
+      recovering = true
+      while (true) {
+        const next = await iterator.next()
+        if (next.done) break
+        const event = next.value
+        if (event.type !== "message.part.updated") continue
+        const part = event.properties.part
+        if (part.type !== "tool") continue
+        for (const session of sessions.values()) {
+          if (session.sessionId !== part.sessionID) continue
+          if (part.state.status !== "completed") break
+          const key = toolKey(part)
+          if (session.sentToolParts.has(key)) break
+          session.sentToolParts.add(key)
+          void handleToolUpdate(part, session.channel, session.thread)
+          break
+        }
+      }
+    } catch (error) {
+      console.error("Slack event stream interrupted:", error)
+    }
+    recovering = true
+  }
+  await reconcileToolNotifications()
 })()
 
 async function handleToolUpdate(part: ToolPart, channel: string, thread: string) {
@@ -90,7 +130,7 @@ app.message(async ({ message, say }) => {
 
     console.log("✅ Created opencode session:", createResult.data.id)
 
-    session = { client, server, sessionId: createResult.data.id, channel, thread }
+    session = { client, server, sessionId: createResult.data.id, channel, thread, sentToolParts: new Set() }
     sessions.set(sessionKey, session)
 
     const shareResult = await client.session.share({ path: { id: createResult.data.id } })

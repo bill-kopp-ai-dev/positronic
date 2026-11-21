@@ -274,9 +274,11 @@ describe("event HttpApi", () => {
         expect(yield* Effect.promise(() => closed).pipe(Effect.timeout("5 seconds"))).toBe(true)
         if (measure) {
           yield* Effect.sleep("1 second")
+          const after = memory()
+          expect(after?.sock ?? 0).toBe(0)
           console.log(
             "F12_TCP_MEASUREMENT",
-            JSON.stringify({ updates, maxSendQueue, maxSock, before, after: memory() }),
+            JSON.stringify({ updates, maxSendQueue, maxSock, before, after }),
           )
         }
 

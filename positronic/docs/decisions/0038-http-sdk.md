@@ -222,3 +222,14 @@ estado idle, sem retomar silenciosamente uma visão incompleta. Isso não
 implementa recuperação, nem altera a política de outros consumidores ou do
 SDK. O estado e os limites da evidência estão
 na [fase 12 do plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
+
+## Extensão — contrato de reconciliação dos consumidores (2026-11-21)
+
+Como `/event` não expõe cursor durável, o consumidor deve abrir a nova
+assinatura antes de reconstruir sua visão por snapshot. O snapshot consulta o
+estado durável enquanto os eventos posteriores permanecem retidos pela nova
+assinatura; a entrega deduplica por identidade e conteúdo do recurso. O
+consumidor Slack aplica esse contrato às notificações de tools, e o `run`
+aplica-o a mensagens, partes, sessões filhas e status. Clientes externos não
+devem habilitar retry automático desacompanhado dessa barreira e devem tratar
+o snapshot como observação, nunca como autorização para repetir efeitos.

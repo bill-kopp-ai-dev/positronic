@@ -110,3 +110,12 @@ um encerramento antes do estado idle é informado como erro, pois a visão pode
 estar incompleta. Isso não cancela necessariamente o prompt nem recupera
 eventos perdidos. A recuperação por snapshot e seus limites estão na
 [fase 12 do plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
+
+## Extensão — recuperação do `run` após overflow (2026-11-21)
+
+O `run` não interativo abre uma nova assinatura antes de consultar mensagens,
+sessões filhas e status duráveis. Eventos concorrentes ficam pendentes no
+iterador e são deduplicados por identidade e conteúdo antes da apresentação.
+Há no máximo três recuperações; depois disso o comando falha explicitamente.
+O snapshot só reconstrói observação: não reenvia prompt, responde permissão ou
+repete qualquer efeito externo.

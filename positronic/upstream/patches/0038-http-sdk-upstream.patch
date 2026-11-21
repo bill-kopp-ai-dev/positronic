@@ -1195,7 +1195,7 @@ index 525bf34e205f4651c459e381df93dca2906e33fd..cc2577778fcd2b6575f9c1d1280b5538
      Effect.gen(function* () {
        const configError = new ConfigErrorV1.RemoteAuthError({
 diff --git c/packages/opencode/test/server/httpapi-event.test.ts i/packages/opencode/test/server/httpapi-event.test.ts
-index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..a8b350aadf1fa7ad270193d18e67c36f1ae1236d 100644
+index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..ad665cf0e95a1dff400c3a2cd3488e4423bdfa8c 100644
 --- c/packages/opencode/test/server/httpapi-event.test.ts
 +++ i/packages/opencode/test/server/httpapi-event.test.ts
 @@ -1,5 +1,10 @@
@@ -1235,7 +1235,7 @@ index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..a8b350aadf1fa7ad270193d18e67c36f
  
  describe("event HttpApi", () => {
    it.instance(
-@@ -91,4 +101,273 @@ describe("event HttpApi", () => {
+@@ -91,4 +101,275 @@ describe("event HttpApi", () => {
        }),
      { git: true, config: { formatter: false, lsp: false } },
    )
@@ -1412,9 +1412,11 @@ index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..a8b350aadf1fa7ad270193d18e67c36f
 +        expect(yield* Effect.promise(() => closed).pipe(Effect.timeout("5 seconds"))).toBe(true)
 +        if (measure) {
 +          yield* Effect.sleep("1 second")
++          const after = memory()
++          expect(after?.sock ?? 0).toBe(0)
 +          console.log(
 +            "F12_TCP_MEASUREMENT",
-+            JSON.stringify({ updates, maxSendQueue, maxSock, before, after: memory() }),
++            JSON.stringify({ updates, maxSendQueue, maxSock, before, after }),
 +          )
 +        }
 +

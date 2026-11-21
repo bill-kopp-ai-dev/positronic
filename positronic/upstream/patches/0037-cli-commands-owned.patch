@@ -4004,30 +4004,137 @@ index 0000000000000000000000000000000000000000..42ac569b96420896c17ed98e2dbdab25
 +}
 diff --git c/packages/opencode/src/cli/cmd/run/event-stream.ts i/packages/opencode/src/cli/cmd/run/event-stream.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..26f3fb6d2d0a50ea67fdf335a109477e0f840ef2
+index 0000000000000000000000000000000000000000..bd009c31d765460d4e014fe6a72b7edb56fbfc93
 --- /dev/null
 +++ i/packages/opencode/src/cli/cmd/run/event-stream.ts
-@@ -0,0 +1,21 @@
-+import type { OpencodeClient } from "@opencode-ai/sdk/v2"
+@@ -0,0 +1,128 @@
++import type { Event, Message, OpencodeClient, Part, SessionStatus } from "@opencode-ai/sdk/v2"
 +
-+export async function* subscribeRunEvents(client: OpencodeClient) {
++type RecoverOptions = {
++  sessionID?: string
++  maxRecoveries?: number
++}
++
++type SnapshotEvent = Extract<Event, { type: "message.updated" | "message.part.updated" | "session.status" }>
++
++export async function* subscribeRunEvents(client: OpencodeClient, options: RecoverOptions = {}) {
 +  let failure: unknown
-+  const abort = new AbortController()
-+  const events = await client.event.subscribe(undefined, {
-+    signal: abort.signal,
-+    sseMaxRetryAttempts: 1,
-+    onSseError: (error) => {
-+      failure = error
-+    },
-+  })
-+  try {
-+    yield* events.stream
-+    throw new Error("Session event stream closed before completion; inspect the session for missing output", {
-+      cause: failure,
++  let recoveries = 0
++  let recovering = false
++  const seen = new Set<string>()
++  const snapshot = new Map<string, string>()
++
++  while (true) {
++    const abort = new AbortController()
++    failure = undefined
++    const events = await client.event.subscribe(undefined, {
++      signal: abort.signal,
++      sseMaxRetryAttempts: 1,
++      onSseError: (error) => {
++        failure = error
++      },
 +    })
-+  } finally {
-+    abort.abort()
++    const iterator = events.stream[Symbol.asyncIterator]()
++
++    try {
++      if (recovering) {
++        const connected = await iterator.next()
++        if (connected.done) throw new Error("Recovery subscription closed before readiness")
++        recovering = false
++        const recovered = await recoverSnapshot(client, options.sessionID!, snapshot)
++        for (const event of recovered) {
++          const key = eventKey(event)
++          if (seen.has(key)) continue
++          seen.add(key)
++          yield event
++        }
++      }
++
++      while (true) {
++        const next = await iterator.next()
++        if (next.done) break
++        const event = next.value
++        const key = eventKey(event)
++        if (seen.has(key)) continue
++        seen.add(key)
++        yield event
++      }
++    } catch (error) {
++      failure = error
++    } finally {
++      abort.abort()
++    }
++
++    if (!options.sessionID || recoveries >= (options.maxRecoveries ?? 3)) {
++      throw new Error("Session event stream closed before completion; inspect the session for missing output", {
++        cause: failure,
++      })
++    }
++
++    recoveries += 1
++    recovering = true
 +  }
++}
++
++async function recoverSnapshot(
++  client: OpencodeClient,
++  sessionID: string,
++  fingerprints: Map<string, string>,
++): Promise<Array<SnapshotEvent>> {
++  const [children, statuses] = await Promise.all([client.session.children({ sessionID }), client.session.status()])
++  const sessionIDs = [sessionID, ...(children.data ?? []).map((item) => item.id)]
++  const messages = await Promise.all(sessionIDs.map((id) => client.session.messages({ sessionID: id, limit: 200 })))
++  const output: Array<SnapshotEvent> = []
++  for (const response of messages) {
++    for (const message of response.data ?? []) {
++      const info = message.info as Message
++      const messageKey = `message.updated:${info.id}`
++      const messageFingerprint = JSON.stringify(info)
++      if (fingerprints.get(messageKey) !== messageFingerprint) {
++        fingerprints.set(messageKey, messageFingerprint)
++        output.push({
++          id: `recovery:${messageKey}`,
++          type: "message.updated",
++          properties: { sessionID: info.sessionID, info },
++        })
++      }
++      for (const part of message.parts as Array<Part>) {
++        const partKey = `message.part.updated:${part.id}`
++        const partFingerprint = JSON.stringify(part)
++        if (fingerprints.get(partKey) === partFingerprint) continue
++        fingerprints.set(partKey, partFingerprint)
++        output.push({
++          id: `recovery:${partKey}`,
++          type: "message.part.updated",
++          properties: {
++            sessionID: info.sessionID,
++            part,
++            time: Date.now(),
++          },
++        })
++      }
++    }
++  }
++
++  for (const id of sessionIDs) {
++    const status = statuses.data?.[id] as SessionStatus | undefined
++    if (!status) continue
++    output.push({
++      id: `recovery:session.status:${id}:${JSON.stringify(status)}`,
++      type: "session.status",
++      properties: { sessionID: id, status },
++    })
++  }
++  return output
++}
++
++function eventKey(event: Event) {
++  if (event.type === "message.updated") return `${event.type}:${event.properties.info.id}:${JSON.stringify(event.properties.info)}`
++  if (event.type === "message.part.updated") return `${event.type}:${event.properties.part.id}:${JSON.stringify(event.properties.part)}`
++  if (event.type === "session.status") {
++    return `${event.type}:${event.properties.sessionID}:${JSON.stringify(event.properties.status)}`
++  }
++  return event.id
 +}
 diff --git c/packages/opencode/src/cli/placement-attach.ts i/packages/opencode/src/cli/placement-attach.ts
 new file mode 100644
@@ -6809,10 +6916,10 @@ index 0000000000000000000000000000000000000000..8dd8bef8f91b158a81488cd79861dfdb
 +)
 diff --git c/packages/opencode/test/cli/run/event-stream.test.ts i/packages/opencode/test/cli/run/event-stream.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a4e4d63e09668e18efed0fd28b6382aaf6927b10
+index 0000000000000000000000000000000000000000..14e16f480d572ea1e4219e69ce3dad717de68d8a
 --- /dev/null
 +++ i/packages/opencode/test/cli/run/event-stream.test.ts
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,127 @@
 +import { describe, expect, test } from "bun:test"
 +import { createOpencodeClient } from "@opencode-ai/sdk/v2"
 +import { subscribeRunEvents } from "../../../src/cli/cmd/run/event-stream"
@@ -6871,6 +6978,73 @@ index 0000000000000000000000000000000000000000..a4e4d63e09668e18efed0fd28b6382aa
 +      break
 +    }
 +    expect(request?.signal.aborted).toBe(true)
++  })
++
++  test("reconciles a session snapshot after reconnecting", async () => {
++    let eventRequests = 0
++    const requests: string[] = []
++    const client = createOpencodeClient({
++      baseUrl: "http://localhost",
++      fetch: Object.assign(
++        async (input: RequestInfo | URL) => {
++          const url = input instanceof Request ? input.url : String(input)
++          requests.push(url)
++          if (url.includes("/event")) {
++            eventRequests++
++            const stream = new ReadableStream({
++              start(controller) {
++                controller.enqueue(new TextEncoder().encode('data: {"type":"server.connected","id":"connected"}\n\n'))
++                if (eventRequests === 1) {
++                  controller.close()
++                  return
++                }
++                controller.enqueue(
++                  new TextEncoder().encode(
++                    'data: {"type":"message.part.updated","id":"live-part","properties":{"sessionID":"session-1","part":{"id":"part-1","type":"text","sessionID":"session-1","text":"recovered","time":{}},"time":1}}\n\n',
++                  ),
++                )
++                controller.enqueue(
++                  new TextEncoder().encode(
++                    'data: {"type":"session.status","id":"live-status","properties":{"sessionID":"session-1","status":{"type":"idle"}}}\n\n',
++                  ),
++                )
++                controller.close()
++              },
++            })
++            return new Response(stream, { headers: { "content-type": "text/event-stream" } })
++          }
++          if (url.includes("/message")) {
++            return Response.json([
++              {
++                info: { id: "message-1", role: "assistant", sessionID: "session-1" },
++                parts: [{ id: "part-1", type: "text", sessionID: "session-1", text: "recovered", time: {} }],
++              },
++            ])
++          }
++          if (url.includes("/children")) return Response.json([])
++          if (url.endsWith("/session/status")) return Response.json({ "session-1": { type: "busy" } })
++          throw new Error(`unexpected request: ${url}`)
++        },
++        { preconnect: fetch.preconnect },
++      ),
++    })
++
++    const received: string[] = []
++    let failure: unknown
++    try {
++      for await (const event of subscribeRunEvents(client, { sessionID: "session-1" })) {
++        received.push(event.type)
++        if (event.type === "session.status") break
++      }
++    } catch (error) {
++      failure = error
++    }
++
++    expect(failure).toBeUndefined()
++    expect(eventRequests).toBe(2)
++    expect(requests.some((url) => url.includes("/session/session-1/message"))).toBe(true)
++    expect(requests.some((url) => url.endsWith("/session/status"))).toBe(true)
++    expect(received).toEqual(["server.connected", "message.updated", "message.part.updated", "session.status"])
 +  })
 +})
 diff --git c/packages/opencode/test/cli/tui/worker.test.ts i/packages/opencode/test/cli/tui/worker.test.ts

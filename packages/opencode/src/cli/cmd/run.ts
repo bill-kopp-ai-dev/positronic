@@ -703,7 +703,7 @@ export const RunCommand = effectCmd({
           const sessions = new Set([sessionID])
           let error: string | undefined
 
-          for await (const event of subscribeRunEvents(client)) {
+          for await (const event of subscribeRunEvents(client, { sessionID })) {
             if (event.type === "session.created" && event.properties.info.parentID) {
               if (sessions.has(event.properties.info.parentID)) sessions.add(event.properties.info.id)
             }
