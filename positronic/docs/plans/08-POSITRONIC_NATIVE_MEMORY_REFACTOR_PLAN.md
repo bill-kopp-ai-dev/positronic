@@ -2730,22 +2730,22 @@ o log durável é a fonte de recuperação, e a [ADR 0030](../decisions/0030-jou
 e a [ADR 0022](../decisions/0022-global-memory-evidence.md) continuam
 aplicáveis.
 
-- [ ] Mapear o que cada tipo de evento durável precisa persistir e o que
+- [x] Mapear o que cada tipo de evento durável precisa persistir e o que
   os consumidores leem de fato. Distinguir payload reconstructível a
   partir do estado atual do agregado de payload que só existe no evento.
   Medir, por tipo, o número de linhas e os bytes persistidos.
-- [ ] Avaliar redução no ponto de escrita preservando o payload e a sequência
+- [x] Avaliar redução no ponto de escrita preservando o payload e a sequência
   observáveis. Mudança de formato, versão ou número de eventos exige contrato
   explícito de compatibilidade e migração; não presumir que deduplicação
   seja possível mantendo intactas essas propriedades.
-- [ ] Avaliar retenção por agregado e sessão sem podar o log enquanto replay,
+- [x] Avaliar retenção por agregado e sessão sem podar o log enquanto replay,
   cursor e recuperação exigirem seu histórico. Uma mudança de retenção requer
   contrato de expiração de cursor, recuperação, migração e ADR aplicável; se
   não houver solução compatível, manter os dados e registrar a pendência.
-- [ ] Manter a semântica de `readAggregate`, do cursor durável e da
+- [x] Manter a semântica de `readAggregate`, do cursor durável e da
   transição histórico → ao vivo. A fase 7 continua válida: paginação de
   leitura e redução de pegada são contratos distintos.
-- [ ] **Verificação única:** se houver mudança compatível, comparar a
+- [x] **Verificação única:** se houver mudança compatível, comparar a
   escrita do mesmo lote de eventos novos sobre cópias do mesmo banco
   representativo; caso contrário, registrar a composição medida e o
   motivo de manter o log. Mudanças apenas na escrita não reduzem
@@ -2757,6 +2757,119 @@ aplicáveis.
   sob condição de cache equivalente. Só medir partida se a proposta
   alterar esse caminho. Registrar separadamente o ganho em disco e o
   efeito residente, inclusive quando este não for demonstrado.
+
+### Resultado Fase 14 — 2026-11-21
+
+**Decisão:** manter o formato e a retenção atuais. A avaliação não encontrou
+uma redução de escrita demonstrada compatível com todos os leitores e com
+benefício suficiente para justificar migração. Não houve mudança de runtime,
+compressão, poda, migração, instalação ou mutação do banco operacional.
+Isso encerra a avaliação da fase, **não** reduz o log existente e não prova
+mitigação da memória instalada.
+
+**Inventário dos contratos.** O manifesto
+[`Durable`](../../../packages/schema/src/durable-event-manifest.ts) reúne
+as definições versionadas V1 e V2. Todos os campos definidos de cada evento
+continuam necessários para reproduzir seu payload público, mesmo quando um
+projetor consome apenas parte deles. O estado atual pode reconstruir valores
+atuais, mas não as versões anteriores, valores removidos nem a ordem dos
+eventos. Na tabela abaixo, os nomes V2 têm o prefixo `session.next.`:
+
+| Tipos duráveis | Conteúdo e consumidores |
+|---|---|
+| `session.created`, `session.updated`, `session.deleted` | `info` completo e ID: projetor atualiza/remove a sessão; versões anteriores e o `info` da exclusão pertencem ao histórico. |
+| `message.updated`, `message.removed`, `message.part.updated`, `message.part.removed` | mensagem/parte completa ou IDs, e tempo da atualização de parte: projetor mantém mensagem, parte e uso; alterações intermediárias e conteúdo removido não são recuperáveis da projeção atual. |
+| `agent.switched`, `model.switched` | ID de mensagem, agente ou modelo e tempo: projetor cria mensagens e atualiza a seleção; histórico conserva seleções anteriores. |
+| `moved`, `placement.changed` | Location/subdiretório; placement inclui request, revisão esperada/nova e identidade do projeto: projetor mantém posição e recibo idempotente; posições e transições anteriores exigem eventos. |
+| `prompt.admitted`, `prompted` | mesmo prompt, ID, entrega e tempo em admissão e promoção: inbox e projeção da mensagem usam limites e sequências diferentes; retry e replay dependem de ambos. |
+| `preparation.failed`, `title.updated`, `context.updated`, `synthetic` | falha e IDs de entrada, título ou texto com tempo: projetor registra falha, título condicional ou mensagem; valores anteriores e eventos sem efeito na projeção continuam no histórico. |
+| `shell.started`, `shell.ended` | ID, chamada, comando ou saída e tempo: projetor constrói a mensagem de shell; comando, saída e fronteiras são dados históricos. |
+| `step.started`, `step.ended.2`, `step.failed.2` | assistente, agente/modelo/snapshot ou resultado, tokens, custo, arquivos ou erro: projetor constrói e encerra o turno; metadados intermediários e falhas não podem ser inferidos apenas do estado final. |
+| `text.started`, `text.ended`, `reasoning.started`, `reasoning.ended` | IDs, texto completo, tempo e metadata do provider quando aplicável: projetor constrói conteúdo; deltas são somente ao vivo e o término é a fronteira durável. |
+| `tool.input.started`, `tool.input.ended`, `tool.called`, `tool.progress`, `tool.success`, `tool.failed` | chamada, nome/input bruto ou estruturado, conteúdo, resultados, caminhos, provider e erro conforme o tipo: projetor aplica transições e checkpoints; o estado final não conserva necessariamente cada input ou progresso. |
+| `retried`, `compaction.started`, `compaction.ended` | tentativa e erro ou motivo, mensagem e resumo/trecho recente: histórico preserva todos; `retried` e início de compactação não têm projetor registrado, enquanto o término atualiza a projeção. |
+| `revert.staged`, `revert.cleared`, `revert.committed` | estado de reversão ou ID de mensagem e tempo: projetor aplica a transição; o estado atual não recupera o anterior. |
+
+Além do projetor, `SessionV2.history` e `events` expõem eventos por sequência,
+e `EventV2.replay` exige ID, tipo versionado, sequência e payload iguais em
+retry, com sequência contígua para novos eventos. `/sync/history` e a
+transferência de workspace leem diretamente `EventTable.data` como JSON e
+`/sync/replay` o recebe; uma codificação interna alternativa teria de cobrir
+esses caminhos e interoperar com versões antigas. A paginação da fase 7 não
+muda esse contrato. A exclusão explícita já existente de uma sessão remove
+seu agregado; não foi introduzida retenção automática nem alterado esse fluxo.
+
+**Composição medida.** Leitura SQLite somente leitura e `immutable=1` da
+cópia privada da fase 0, WAL vazio, sem conteúdo de mensagens no registro.
+A fixture já havia recebido atividade após a referência original; por isso
+as contagens diferem ligeiramente das registradas na fase 0. Os bytes abaixo
+são `sum(length(cast(data as blob)))`, não caracteres nem tamanho físico por
+tipo. Tipos duráveis do manifesto não listados tiveram zero linhas.
+
+| Tipo versionado | Linhas | Bytes de payload UTF-8 |
+|---|---:|---:|
+| `message.part.updated.1` | 341.393 | 2.099.800.948 |
+| `message.updated.1` | 84.958 | 187.059.174 |
+| `session.updated.1` | 23.536 | 14.691.807 |
+| `session.next.tool.success.1` | 38 | 148.253 |
+| `session.created.1` | 169 | 86.958 |
+| `session.next.reasoning.ended.1` | 29 | 38.077 |
+| `session.next.text.ended.1` | 40 | 30.497 |
+| `session.next.prompted.1` | 42 | 19.726 |
+| `session.next.prompt.admitted.1` | 42 | 19.726 |
+| `session.next.tool.called.1` | 40 | 16.687 |
+| `session.next.placement.changed.1` | 46 | 16.158 |
+| `session.next.step.started.1` | 61 | 14.781 |
+| `session.next.tool.input.ended.1` | 40 | 14.773 |
+| `session.next.step.ended.2` | 53 | 14.186 |
+| `session.next.tool.input.started.1` | 40 | 8.089 |
+| `session.next.text.started.1` | 40 | 5.982 |
+| `session.next.reasoning.started.1` | 29 | 4.538 |
+| `session.next.step.failed.2` | 8 | 2.615 |
+| `session.next.title.updated.1` | 15 | 1.565 |
+| `session.next.tool.failed.1` | 2 | 1.262 |
+| `session.next.model.switched.1` | 6 | 1.098 |
+| `session.next.preparation.failed.1` | 2 | 538 |
+
+Total: 450.629 linhas e 2.301.997.438 bytes de payload. O arquivo SQLite
+tinha 3.022.548.992 bytes lógicos e 3.022.544.896 bytes alocados; páginas
+de 4.096 bytes, 737.927 páginas e freelist zero. `dbstat` atribuiu
+2.508.595.200 bytes em páginas à tabela `event` e 74.625.024 bytes aos
+três índices de evento; estes valores incluem overhead e não são soma de
+payloads. Não houve comparação antes/depois porque nenhuma escrita foi
+alterada; a composição não quantifica uma economia viável.
+
+**Alternativas e retenção.** Omitir campos, substituir snapshots por deltas,
+coalescer atualizações ou eliminar eventos mudaria o payload ou a sequência
+observáveis, inclusive no sync entre versões. Compressão ou normalização sem
+perda são alternativas possíveis, mas exigem contrato de formato, leitores
+diretos, interoperabilidade e recuperação, custos de CPU/memória, migração e
+rollback medidos antes da adoção; não foram implementadas ou qualificadas.
+Uma política de expiração precisaria definir cursors expirados, snapshot de
+recuperação, sincronização com réplicas, migração e ADR aplicável. Até existir
+tal solução, preservar o log; ADRs 0030 e 0022 continuam aplicáveis aos seus
+respectivos dados. Dados antigos não diminuem só com mudança de escrita.
+
+**Verificação e limite da memória.** No checkout, Bun 1.4.4:
+`packages/core` passou 65 testes de eventos/paginação/projetor e seis de
+histórico V2; `packages/opencode` passou 19 testes SDK HTTP, inclusive rotas
+de mensagem/parte e detalhe. Cobrem replay, retry divergente, retomada após
+cursor, transição histórico → ao vivo e leitura de detalhe em fixtures
+funcionais, não uma reconstrução integral do banco privado. A consulta agregada
+da composição foi executada em serviço cgroup privado com `memory.max`
+2 GiB, swap zero e sem MCP: ao terminar, `anon` 1.073.152, `file` 196.608 e
+`kernel` 323.584 bytes; `memory.peak` 6.184.960 bytes e nenhum evento
+`max`/OOM. Os valores por categoria são uma amostra **após** a consulta, não
+picos por categoria. O banco já estava aquecido em outro cgroup e não foi
+controlada a atribuição das páginas; esta leitura não é um ensaio pareado nem
+mede o efeito residente de uma alteração. Reutiliza-se a fase 0 para o
+percurso completo, sem extrapolar para a instalação.
+
+`checkout/fixture | inventário e contratos do log, sem mudança |
+2.301.997.438 bytes de payload em uma medição, sem comparação antes/depois |
+450.629 linhas examinadas; replay/cursor/detalhe em fixtures |
+sequência e payload preservados | manter o log; ganho em disco e efeito
+residente não demonstrados`.
 
 ## Fechamento
 
