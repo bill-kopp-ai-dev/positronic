@@ -213,3 +213,36 @@ esquema do banco e o fluxo de execução V2 não mudam.
 A regressão está em `packages/opencode/test/session/messages-pagination.test.ts`
 (bloco `MessageV2.readCompacted`); a medição e os limites estão no
 [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+
+## Adendo — contexto V2 preparado sem cópias integrais (2026-11-21)
+
+A preparação do contexto de um turno V2 deixa de materializar a sessão inteira
+três vezes. `SessionHistory.openReader` abre um leitor sobre a janela projetada
+da sessão e fixa, ao abrir, a fronteira de compactação e a sequência superior;
+`SessionHistory.forEachEntryPage` percorre essa janela por sequência, em
+páginas, e `SessionRunnerContext.build` transforma cada página em mensagens de
+provider e a libera antes da página seguinte. O histórico bruto, o histórico
+decodificado e a representação do provider deixam de coexistir: só as
+mensagens de provider acumulam, porque o request final precisa delas.
+
+A seleção visível é a mesma da leitura única que a fase substitui: a
+fronteira de compactação e a época do contexto continuam decidindo o que
+entra, inclusive as atualizações de contexto que a época exige antes da
+fronteira. A sequência superior fixada na abertura do leitor faz a janela
+consistente enquanto o turno corre: mensagens escritas durante o turno não
+entram no contexto.
+
+O request é dimensionado antes de ser montado
+(`SessionCompaction.estimateRequest`): o valor é o mesmo de
+`Token.estimate(JSON.stringify({system, messages, tools}))`, mas um elemento por
+vez, sem serializar o request inteiro como uma segunda cópia do contexto. O
+request que seria compactado não é montado: a compactação lê a mesma janela
+pelo mesmo leitor, e o turno recomeça com o contexto compactado. A releitura da
+projeção a cada continuação, a sequência de tools, a semântica de steering e a
+chamada única a `llm.stream(request)` por turno de provider permanecem.
+
+A regressão está em `packages/core/test/session-runner-context.test.ts` e no
+caso `compacts and continues after a tool with the same context selection and
+request order` de `packages/core/test/session-runner.test.ts`; a medição e os
+limites estão no
+[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

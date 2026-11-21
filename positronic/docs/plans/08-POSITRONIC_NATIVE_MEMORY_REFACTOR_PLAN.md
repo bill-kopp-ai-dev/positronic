@@ -1,7 +1,7 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–8 encerradas; a fase 5 foi fechada como trabalho de
-implementação, com qualificação integrada inconclusiva; fases 9–14 pendentes.
+**Status:** fases 0–9 encerradas; a fase 5 foi fechada como trabalho de
+implementação, com qualificação integrada inconclusiva; fases 10–14 pendentes.
 A fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
 provou o comportamento sob demanda e **não** produziu ganho de memória
@@ -20,7 +20,14 @@ a latência do replay integral a frio como custo (70 ms → 230 ms). A fase 8
 encerrou a leitura V1 na fronteira de compactação: com compactação válida, a
 construção do contexto lê 3 páginas em vez de 9 (sessão de 400 mensagens) e
 hidrata 101 partes em vez de 401, com pico de processo −13 MiB e latência
-menor; o contexto entregue é o mesmo. Atribuição
+menor; o contexto entregue é o mesmo. A fase 9 preparou o contexto V2 em
+lotes: a sessão projetada passa a ser lida por páginas e transformada por
+página, de modo que as linhas brutas e as mensagens decodificadas da sessão
+inteira não coexistem com a representação do provider (coexistência no
+percurso de 1000 mensagens: +48,9 → +0,9 MiB), a cópia serializada do request
+deixa de existir e o request que seria compactado não é montado; o request, a
+estimativa e a ordem de requisições são os mesmos, com o controle V2 da fase
+como referência. Atribuição
 por objeto e causa do OOM instalado seguem sem explicação.
 
 Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
@@ -104,14 +111,19 @@ sem exigir sua reprodução para qualificar a refatoração nativa.
 
 ### Dependências e acompanhamento
 
-As fases 0–6 estão encerradas; a fase 5 foi fechada como trabalho de
+As fases 0–9 estão encerradas; a fase 5 foi fechada como trabalho de
 implementação, mas sem qualificação integrada. Ela consumiu a projeção da fase
 3 e atuou no attach à Home, onde ocorreu o maior total amostrado nos três
 percursos integrados da fase 4 (1.076–1.087 MiB). Priorizar em seguida a saída
 real do shell (fase 11), cujo aumento foi consistente no pico amostrado e após
 15 s. A fase 6 fechou o recall opt-in: o grafo passou a ser lido uma vez por
 operação de recall em vez de uma vez por consulta, com ganho medido no
-processo da leitura e sem crédito na meta global. As demais fases tratam custos
+processo da leitura e sem crédito na meta global. A fase 7 paginou o fluxo
+durável de eventos e a fase 8 encerrou a leitura V1 na fronteira de
+compactação; a fase 9 paginou e transformou em lotes a preparação do contexto
+V2, de modo que a janela projetada da sessão não coexista inteira com a
+representação do provider — as três com ganho medido no processo da leitura e
+sem crédito na meta global. As demais fases tratam custos
 de percursos específicos ou protegem contra cargas grandes, sem crédito
 antecipado na meta. A fase 14 separa volume persistido de memória residente.
 
@@ -1923,30 +1935,178 @@ acionar a compactação antes de construir uma requisição grande quando
 possível. Manter a releitura da projeção a cada continuação, sequência de
 tools e uma chamada `llm.stream(request)` por turno de provider.
 
-- [ ] Mapear a passagem de `entriesForRunner` à conversão do provider e à
+- [x] Mapear a passagem de `entriesForRunner` à conversão do provider e à
   recuperação de overflow. Identificar o que precisa sobreviver até o
   fim do turno e o que pode ser descartado depois de transformar um lote.
-- [ ] Fixar os parâmetros de seleção da época e da compactação para a
+- [x] Fixar os parâmetros de seleção da época e da compactação para a
   leitura atual. Paginar pela sequência da sessão com a mesma visibilidade
   da leitura existente; usar um limite superior ou outra leitura
   consistente se necessário. Preservar atualizações de contexto ainda
   exigidas pela época mesmo se estiverem antes do ponto de compactação.
-- [ ] Decodificar e transformar páginas sem manter simultaneamente o
+- [x] Decodificar e transformar páginas sem manter simultaneamente o
   histórico bruto inteiro, o decodificado e o serializado. Prever uma
   passagem leve de estimativa de tamanho onde ela evitar montar requests
   que seriam compactados; não descartar silenciosamente conteúdo diante
   de um limite de estimativa. A requisição final pode precisar continuar
   materializada para o provider.
-- [ ] Reabrir o leitor a cada continuação após persistir os resultados
+- [x] Reabrir o leitor a cada continuação após persistir os resultados
   das ferramentas. Conservar a semântica de steering, a ordem das
   mensagens e tools, a compatibilidade de anexos e a chamada explícita
   única a `llm.stream(request)` por turno de provider.
-- [ ] **Verificação única:** executar sessão longa que passe pela
+- [x] **Verificação única:** executar sessão longa que passe pela
   compactação e continue após uma ferramenta. Conferir no provider
   determinístico a seleção de contexto e a ordem de requisições e medir
   pico total, `anon` e bytes simultâneos de linhas brutas, mensagens
   decodificadas e requisição final. Usar controle V2 com o mesmo contexto
   e continuação; a série V1 da fase 4 não é esse controle.
+
+### Mapeamento do caminho de leitura
+
+| Trecho | Antes | Depois |
+|---|---|---|
+| `SessionHistory.entriesForRunner` | lia a sessão inteira em uma consulta e devolvia todas as mensagens decodificadas | abre um leitor (`openReader`) que fixa a fronteira de compactação e a sequência superior, e percorre a janela por páginas (`forEachEntryPage`) |
+| linhas brutas | todas as linhas JSON da sessão ficavam vivas até o fim da decodificação | uma página por vez; a página é liberada depois de transformada |
+| mensagens decodificadas | todas as mensagens decodificadas ficavam vivas até a conversão | uma página por vez; a página é liberada depois de convertida |
+| conversão do provider | `toLLMMessages(context, model)` sobre o array inteiro | `toLLMMessage` por mensagem, acumulando só a representação do provider |
+| `SessionCompaction.compactIfNeeded` | recebia as mensagens decodificadas e o request montado | recebe o leitor e a estimativa do request; a compactação relê a mesma janela pelo mesmo leitor |
+| `SessionCompaction.compactAfterOverflow` | serializava as mensagens decodificadas já em memória | lê a janela pelo leitor e serializa página a página |
+| estimativa do request | `Token.estimate(JSON.stringify({system, messages, tools}))`, uma cópia serializada do request inteiro | `estimateRequest`, que soma o tamanho JSON de um elemento por vez e devolve o mesmo valor |
+| request | montado antes da decisão de compactar | montado depois: um request que seria compactado não chega a existir |
+
+**O que precisa sobreviver até o fim do turno:** apenas a representação do
+provider (o request final precisa dela) e, no caminho da compactação, a
+janela lida pelo leitor — que é relida pelo mesmo leitor, com a mesma
+fronteira e a mesma sequência superior, em vez de ser carregada desde o
+início do turno.
+
+**O que pode ser descartado depois de transformar um lote:** as linhas JSON
+brutas e as mensagens decodificadas da página. O que o runner ainda usa do
+histórico decodificado é o texto da última mensagem de usuário, que o
+construtor do contexto registra durante a própria passagem.
+
+### Implementação — 2026-11-21
+
+- `packages/core/src/session/history.ts`: `openReader` fixa, ao abrir, a
+  fronteira de compactação (`latestCompaction`) e a sequência superior da
+  janela projetada. `entryPage` lê uma página com a mesma visibilidade da
+  leitura única (a seleção de época e compactação) mais o cursor de
+  sequência e o limite superior. `forEachEntryPage` percorre as páginas e
+  entrega cada uma já decodificada.
+- `packages/core/src/session/runner/context.ts` (novo): `build` transforma a
+  janela em mensagens de provider, página a página, e devolve o texto da
+  última mensagem de usuário.
+- `packages/core/src/session/compaction.ts`: `estimateRequest` soma o
+  tamanho JSON de `system`, `messages` e `tools` elemento a elemento e
+  devolve o mesmo valor de
+  `Token.estimate(JSON.stringify({system, messages, tools}))`. A compactação
+  recebe o leitor em vez das mensagens decodificadas e monta a visão da
+  janela (conversa serializada e resumo anterior) lendo a janela de novo.
+- `packages/core/src/session/runner/llm.ts`: o leitor é aberto por turno de
+  provider; o contexto é transformado em lotes; o request é dimensionado
+  antes de ser montado; a compactação é decidida antes do request; o
+  request é montado só quando o turno vai ao provider.
+- `packages/core/src/util/token.ts`: `estimateLength` estima tokens a partir
+  de um tamanho em caracteres.
+- `packages/core/src/session/runner/to-llm-message.ts`: `toLLMMessage` passa
+  a ser exportado, para a conversão por mensagem.
+
+### Verificação no checkout
+
+`bun typecheck` passou em `packages/core`. Os testes de sessão do Core
+passaram (95 casos em `test/session-runner.test.ts`) e o arquivo novo
+`test/session-runner-context.test.ts` cobriu: a leitura por páginas entrega
+as mesmas mensagens, na mesma ordem e com o mesmo conteúdo da leitura
+inteira; as atualizações de contexto exigidas pela época antes da fronteira
+de compactação continuam visíveis; as mensagens escritas depois da abertura
+do leitor ficam de fora; a transformação em lotes produz as mesmas mensagens
+de provider da conversão do histórico inteiro; e a estimativa do request
+coincide com a da serialização completa.
+
+O caso novo `compacts and continues after a tool with the same context
+selection and request order` executa a sessão que responde com uma chamada
+de ferramenta, deixa a continuação reabrir o leitor, passa pela compactação e
+continua depois da ferramenta: três requisições ao provider determinístico
+nesta ordem (turno, resumo da compactação, continuação), com o contexto final
+carregando o checkpoint da compactação e sem repetir o histórico bruto. O
+mesmo caso passa no código do commit `61ced201b0`, que é o controle V2
+desta fase.
+
+A suíte completa de `packages/core` foi executada: 1157 casos passaram e a
+falha de `DatabaseMigration > declared schema has no ungenerated migrations`
+permanece, preexistente e reproduz na árvore sem estas mudanças.
+
+### Medição (fixture privada)
+
+Fixture em `~/.local/state/positronic-f9/`, fora do Git: sessões sintéticas
+com mensagens de usuário de tamanho fixo, sem conteúdo privado. O lado
+"antes" é o código do commit `61ced201b0` restaurado no mesmo caminho de
+árvore; o lado "depois" é o código da fase. O perímetro é a preparação do
+contexto V2: ler as mensagens projetadas, transformá-las em mensagens de
+provider e dimensionar o request. Medido no processo (RSS de
+`/proc/self/status`), com coleta a cada 2 ms e marcação por etapa.
+
+| 400 mensagens × 16 KiB (6,57 MB de linhas brutas) | Antes → depois |
+|---|---:|
+| leituras da sessão | 1 → 8 |
+| coexistência de linhas brutas e mensagens decodificadas no primeiro lote | +16,6 → +1,2 MiB |
+| pico do processo | 176,8 → 171,2 MiB (−5,6) |
+| pico sobre a linha de base | +46,0 → +38,1 MiB |
+| latência da construção | 41,8 → 41,2 ms |
+
+| 1000 mensagens × 16 KiB (16,42 MB de linhas brutas) | Antes → depois |
+|---|---:|
+| leituras da sessão | 1 → 20 |
+| coexistência de linhas brutas e mensagens decodificadas no primeiro lote | +48,9 → +0,9 MiB |
+| pico do processo | 258,4 → 219,8 MiB (−38,6) |
+| pico sobre a linha de base | +113,3 → +68,6 MiB |
+| latência da construção | 86,5 → 81,6 ms |
+
+| 1000 mensagens × 1 KiB (1,06 MB de linhas brutas) | Antes → depois |
+|---|---:|
+| coexistência de linhas brutas e mensagens decodificadas no primeiro lote | +8,4 → +1,1 MiB |
+| pico do processo | 171,6 → 169,9 MiB (−1,7) |
+| latência da construção | 48,9 → 54,5 ms (+5,6) |
+
+**Equivalência do resultado.** Nos três cenários os dois lados produzem o
+mesmo request (6.589.493, 16.473.894 e 1.113.894 bytes) e a mesma estimativa
+(1.647.392, 4.118.492 e 278.492 tokens). A estimativa nova devolve o mesmo
+valor da antiga, sem serializar o request inteiro.
+
+**Leitura do resultado.** O que muda é o trabalho evitado: as linhas brutas e
+as mensagens decodificadas da sessão inteira deixam de coexistir com a
+representação do provider (de +48,9 MiB para +0,9 MiB no percurso de 1000
+mensagens), e a cópia serializada do request — usada só para estimar o
+tamanho — deixa de existir (−38,6 MiB de pico no mesmo percurso). A latência
+melhora nos contextos grandes (−4,9 ms) porque a serialização do request
+inteiro sai da conta; em contextos pequenos a paginação custa ~5,6 ms, o
+preço de 20 leituras em vez de 1.
+
+**Limites.** A medição é do processo, em fixture, e não do cgroup do agente
+instalado: ela mede a construção do contexto em uma sessão sintética, não a
+memória do agente em um turno real, e não substitui a referência da fase 0
+nem o fechamento do plano. O corpus é uniforme (payloads de tamanho fixo,
+somente mensagens de usuário); uma sessão real mistura tamanhos e partes de
+ferramenta grandes, o que muda a composição das páginas sem mudar a
+fronteira. O request final continua materializado para o provider, como o
+plano admite: o que deixa de coexistir com ele são as linhas brutas, as
+mensagens decodificadas e a cópia serializada do request. A compactação
+relê a janela pelo mesmo leitor: no caminho da compactação há uma segunda
+leitura, em troca de não carregar o histórico decodificado desde o início do
+turno.
+
+**Decisão: manter.** A fase substitui a leitura integral da sessão V2 pela
+leitura paginada e transformada em lotes, sem alterar o que o modelo
+recebe: mesmo request, mesma estimativa, mesma ordem de requisições, mesmo
+fallback de compactação e o mesmo controle V2. O ganho medido é do processo
+da leitura (−38,6 MiB de pico e −48 MiB de coexistência no percurso de 1000
+mensagens), não do agente instalado, e não entra na meta global. As fases
+seguintes continuam sendo o caminho para o consumo observado.
+
+Evidência privada fora do Git: `~/.local/state/positronic-f9/records/`
+(`old-*.json`, `new-*.json`, `old-big-*.json`, `new-big-*.json`,
+`old-small-*.json`, `new-small-*.json`, `summary.md`), com o coletor em
+`bin/measure.ts` e o executor em `bin/run.sh`. Nenhuma mensagem, token ou
+conteúdo privado foi gravado nas evidências.
 
 ## Fase 10 — Gerar diffs por arquivo e com orçamento de bytes
 

@@ -334,6 +334,179 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..321c3841dd53e943101ff5aa5995e995
      SessionStore.node,
      LocationServiceMap.node,
      SessionProjector.node,
+diff --git c/packages/core/src/session/compaction.ts i/packages/core/src/session/compaction.ts
+index f714633295a5879f2a99cb7934fa9b3c66cee3ab..cf60ca9e1d0b5f5479dddaf3fafe155dd41082a5 100644
+--- c/packages/core/src/session/compaction.ts
++++ i/packages/core/src/session/compaction.ts
+@@ -3,12 +3,16 @@ export * as SessionCompaction from "./compaction"
+ import { LLM, LLMError, LLMEvent, Message, type LLMRequest, type Model } from "@opencode-ai/llm"
+ import { DateTime, Effect, Stream } from "effect"
+ import type { Config } from "../config"
++import type { Database } from "../database/database"
+ import type { EventV2 } from "../event"
+ import { SessionEvent } from "./event"
++import { SessionHistory } from "./history"
+ import { SessionMessage } from "./message"
+ import { SessionSchema } from "./schema"
+ import { Token } from "../util/token"
+ 
++type DatabaseService = Database.Interface["db"]
++
+ const DEFAULT_BUFFER = 20_000
+ const DEFAULT_KEEP_TOKENS = 8_000
+ const TOOL_OUTPUT_MAX_CHARS = 2_000
+@@ -54,11 +58,6 @@ When combining:
+ - If a blocker has been resolved, update the summary to reflect that while keeping any details still needed to continue the work.
+ - Update "Objective" and "Next Move" to reflect the current work state.`
+ 
+-type Entry = {
+-  readonly seq: number
+-  readonly message: SessionMessage.Message
+-}
+-
+ type Settings = {
+   readonly auto: boolean
+   readonly buffer: number
+@@ -71,16 +70,45 @@ type Dependencies = {
+     readonly stream: (request: LLMRequest) => Stream.Stream<LLMEvent, LLMError>
+   }
+   readonly config: readonly Config.Entry[]
++  readonly db: DatabaseService
+ }
+ 
+ type Input = {
+   readonly sessionID: SessionSchema.ID
+-  readonly entries: readonly Entry[]
+   readonly model: Model
+-  readonly request: LLMRequest
++  /** Reader over the same window the request was built from. */
++  readonly reader: SessionHistory.Reader
++  readonly http: LLMRequest["http"]
++  readonly output: number
++  /** Estimated tokens of the request that was about to be sent. */
++  readonly estimated: number
+ }
+ 
+-const estimate = (value: unknown) => Token.estimate(JSON.stringify(value))
++/** JSON length of one value, matching `JSON.stringify(value).length`. */
++const jsonLength = (value: unknown) => {
++  const encoded = JSON.stringify(value)
++  return encoded === undefined ? 4 : encoded.length
++}
++
++/** JSON length of an array, matching `JSON.stringify(array).length`. */
++const arrayLength = (items: readonly unknown[]) =>
++  items.length === 0 ? 2 : 2 + items.reduce<number>((total, item) => total + jsonLength(item), 0) + items.length - 1
++
++/**
++ * Estimate the tokens of a provider request without serializing it whole.
++ *
++ * The result matches `Token.estimate(JSON.stringify({system, messages, tools}))`,
++ * but one element is serialized at a time, so the request is never held as a
++ * second full copy of the context.
++ */
++export const estimateRequest = (request: {
++  readonly system: readonly unknown[]
++  readonly messages: readonly unknown[]
++  readonly tools: readonly unknown[]
++}) =>
++  Token.estimateLength(
++    10 + arrayLength(request.system) + 12 + arrayLength(request.messages) + 9 + arrayLength(request.tools) + 1,
++  )
+ 
+ const truncate = (value: string) =>
+   value.length <= TOOL_OUTPUT_MAX_CHARS ? value : `${value.slice(0, TOOL_OUTPUT_MAX_CHARS)}\n[truncated]`
+@@ -134,19 +162,40 @@ const settings = (documents: readonly Config.Entry[]) => {
+   )
+ }
+ 
++/**
++ * The conversation the summary is built from.
++ *
++ * The window is read again through the same reader, so the summary sees the
++ * same messages the request was built from without the request having to keep
++ * them alive.
++ */
++const view = Effect.fnUntraced(function* (db: DatabaseService, reader: SessionHistory.Reader) {
++  const conversation: string[] = []
++  let summary: SessionMessage.Compaction | undefined
++  yield* SessionHistory.forEachEntryPage(db, reader, SessionHistory.PageSize, (page) =>
++    Effect.sync(() => {
++      for (const entry of page) {
++        if (entry.message.type === "compaction") {
++          if (summary === undefined) summary = entry.message
++          continue
++        }
++        const text = serialize(entry.message)
++        if (text) conversation.push(text)
++      }
++    }),
++  )
++  return { conversation, summary }
++})
++
+ const select = (
+-  entries: readonly Entry[],
++  conversation: readonly string[],
+   tokens: number,
+ ): { readonly head: string; readonly recent: string } | undefined => {
+-  const conversation = entries
+-    .filter((entry) => entry.message.type !== "compaction")
+-    .map((entry) => serialize(entry.message))
+-    .filter(Boolean)
+   if (conversation.length === 0) return
+   let total = 0
+   let split = conversation.length
+   for (let index = conversation.length - 1; index >= 0; index--) {
+-    const next = total + Token.estimate(conversation[index])
++    const next = total + Token.estimate(conversation[index]!)
+     if (next > tokens) break
+     total = next
+     split = index
+@@ -178,13 +227,14 @@ export const make = (dependencies: Dependencies) => {
+   const compactAfterOverflow = Effect.fn("SessionCompaction.compactAfterOverflow")(function* (input: Input) {
+     const context = input.model.route.defaults.limits?.context
+     if (context === undefined || context <= 0) return false
+-    const output = input.request.generation?.maxTokens ?? input.model.route.defaults.limits?.output ?? 0
+-    const selected = select(input.entries, config.tokens)
+-    const previousSummary = input.entries.find((entry) => entry.message.type === "compaction")?.message
+-    if (!selected || (selected.head.length === 0 && previousSummary?.type !== "compaction")) return false
++    const output = input.output
++    const window = yield* view(dependencies.db, input.reader)
++    const selected = select(window.conversation, config.tokens)
++    const previousSummary = window.summary
++    if (!selected || (selected.head.length === 0 && previousSummary === undefined)) return false
+     const summaryPrompt = buildPrompt({
+-      previousSummary: previousSummary?.type === "compaction" ? previousSummary.summary : undefined,
+-      context: [previousSummary?.type === "compaction" ? previousSummary.recent : "", selected.head].filter(Boolean),
++      previousSummary: previousSummary?.summary,
++      context: [previousSummary?.recent ?? "", selected.head].filter(Boolean),
+     })
+     const summaryOutput = Math.min(output || SUMMARY_OUTPUT_TOKENS, SUMMARY_OUTPUT_TOKENS)
+     if (Token.estimate(summaryPrompt) > context - summaryOutput) return false
+@@ -202,7 +252,7 @@ export const make = (dependencies: Dependencies) => {
+       .stream(
+         LLM.request({
+           model: input.model,
+-          http: input.request.http,
++          http: input.http,
+           messages: [Message.user(summaryPrompt)],
+           tools: [],
+           generation: { maxTokens: summaryOutput },
+@@ -233,12 +283,7 @@ export const make = (dependencies: Dependencies) => {
+     if (!config.auto) return false
+     const context = input.model.route.defaults.limits?.context
+     if (context === undefined || context <= 0) return false
+-    const output = input.request.generation?.maxTokens ?? input.model.route.defaults.limits?.output ?? 0
+-    if (
+-      estimate({ system: input.request.system, messages: input.request.messages, tools: input.request.tools }) <=
+-      context - Math.max(output, config.buffer)
+-    )
+-      return false
++    if (input.estimated <= context - Math.max(input.output, config.buffer)) return false
+     return yield* compactAfterOverflow(input)
+   })
+   return {
 diff --git c/packages/core/src/session/execution/local.ts i/packages/core/src/session/execution/local.ts
 index d874c40832a3571297e78e912c2ae137fb7acc12..aa727ac7fe385e025abec49960eb11c17ade1704 100644
 --- c/packages/core/src/session/execution/local.ts
@@ -394,6 +567,205 @@ index d874c40832a3571297e78e912c2ae137fb7acc12..aa727ac7fe385e025abec49960eb11c1
  })
  
  export * as SessionExecutionLocal from "./local"
+diff --git c/packages/core/src/session/history.ts i/packages/core/src/session/history.ts
+index fb55ab075699644006f29dd0e2e2136df706c21b..a14a913441f54b8290597754504c7e187782cc88 100644
+--- c/packages/core/src/session/history.ts
++++ i/packages/core/src/session/history.ts
+@@ -1,4 +1,4 @@
+-import { and, asc, desc, eq, gt, gte, ne, or } from "drizzle-orm"
++import { and, asc, desc, eq, gt, gte, lte, ne, or, sql } from "drizzle-orm"
+ import { Effect, Schema } from "effect"
+ import { Database } from "../database/database"
+ import { MessageDecodeError } from "./error"
+@@ -10,6 +10,28 @@ type DatabaseService = Database.Interface["db"]
+ 
+ const decode = Schema.decodeUnknownEffect(SessionMessage.Message)
+ 
++/** Number of messages read per page. */
++export const PageSize = 50
++
++export interface Entry {
++  readonly seq: number
++  readonly message: SessionMessage.Message
++}
++
++/**
++ * A consistent view over the projected messages of one Session.
++ *
++ * The reader fixes the epoch baseline, the compaction boundary and the upper
++ * sequence when it opens, so every page read through it observes the same
++ * window even when the Session keeps growing while the turn runs.
++ */
++export interface Reader {
++  readonly sessionID: SessionSchema.ID
++  readonly baselineSeq: number
++  readonly compaction: { readonly seq: number } | undefined
++  readonly upperSeq: number
++}
++
+ export const latestCompaction = Effect.fnUntraced(function* (db: DatabaseService, sessionID: SessionSchema.ID) {
+   return yield* db
+     .select({ seq: SessionMessageTable.seq })
+@@ -21,6 +43,31 @@ export const latestCompaction = Effect.fnUntraced(function* (db: DatabaseService
+     .pipe(Effect.orDie)
+ })
+ 
++/**
++ * The rows visible to the runner: everything from the compaction boundary on,
++ * plus the System updates the epoch still requires even when they sit before
++ * that boundary.
++ */
++const visible = (
++  sessionID: SessionSchema.ID,
++  compaction: { readonly seq: number } | undefined,
++  baselineSeq: number | undefined,
++) =>
++  and(
++    eq(SessionMessageTable.session_id, sessionID),
++    compaction
++      ? or(
++          gte(SessionMessageTable.seq, compaction.seq),
++          baselineSeq === undefined
++            ? undefined
++            : and(eq(SessionMessageTable.type, "system"), gt(SessionMessageTable.seq, baselineSeq)),
++        )
++      : undefined,
++    baselineSeq === undefined
++      ? undefined
++      : or(ne(SessionMessageTable.type, "system"), gt(SessionMessageTable.seq, baselineSeq)),
++  )
++
+ const messageRows = Effect.fnUntraced(function* (
+   db: DatabaseService,
+   sessionID: SessionSchema.ID,
+@@ -30,22 +77,7 @@ const messageRows = Effect.fnUntraced(function* (
+   const rows = yield* db
+     .select()
+     .from(SessionMessageTable)
+-    .where(
+-      and(
+-        eq(SessionMessageTable.session_id, sessionID),
+-        compaction
+-          ? or(
+-              gte(SessionMessageTable.seq, compaction.seq),
+-              baselineSeq === undefined
+-                ? undefined
+-                : and(eq(SessionMessageTable.type, "system"), gt(SessionMessageTable.seq, baselineSeq)),
+-            )
+-          : undefined,
+-        baselineSeq === undefined
+-          ? undefined
+-          : or(ne(SessionMessageTable.type, "system"), gt(SessionMessageTable.seq, baselineSeq)),
+-      ),
+-    )
++    .where(visible(sessionID, compaction, baselineSeq))
+     .orderBy(asc(SessionMessageTable.seq))
+     .all()
+     .pipe(Effect.orDie)
+@@ -92,10 +124,100 @@ export const entriesForRunner = Effect.fn("SessionHistory.entriesForRunner")(fun
+   sessionID: SessionSchema.ID,
+   baselineSeq: number,
+ ) {
+-  const rows = yield* messageRows(db, sessionID, yield* latestCompaction(db, sessionID), baselineSeq)
+-  return yield* Effect.forEach(rows, (row) =>
+-    decodeMessageRow(row).pipe(Effect.map((message) => ({ seq: row.seq, message }))),
++  const reader = yield* openReader(db, sessionID, baselineSeq)
++  const entries: Entry[] = []
++  yield* forEachEntryPage(db, reader, PageSize, (page) =>
++    Effect.sync(() => {
++      entries.push(...page)
++    }),
+   )
++  return entries
++})
++
++/**
++ * Open a reader over the projected messages of one Session.
++ *
++ * The compaction boundary and the upper sequence are captured here, so the
++ * pages read afterwards describe the same window as the single read they
++ * replace, and messages written while the turn runs stay out of the context.
++ */
++export const openReader = Effect.fnUntraced(function* (
++  db: DatabaseService,
++  sessionID: SessionSchema.ID,
++  baselineSeq: number,
++) {
++  const [compaction, upper] = yield* Effect.all(
++    [
++      latestCompaction(db, sessionID),
++      db
++        .select({ seq: sql<number | null>`max(${SessionMessageTable.seq})` })
++        .from(SessionMessageTable)
++        .where(eq(SessionMessageTable.session_id, sessionID))
++        .get()
++        .pipe(Effect.orDie),
++    ],
++    { concurrency: "unbounded" },
++  )
++  return {
++    sessionID,
++    baselineSeq,
++    compaction,
++    upperSeq: upper?.seq ?? 0,
++  } satisfies Reader
++})
++
++/**
++ * Read one page of the reader window, ordered by the session sequence.
++ *
++ * The page continues after `afterSeq` and never reaches beyond the upper
++ * sequence captured when the reader opened.
++ */
++export const entryPage = Effect.fnUntraced(function* (
++  db: DatabaseService,
++  reader: Reader,
++  afterSeq: number,
++  limit: number,
++) {
++  return yield* db
++    .select()
++    .from(SessionMessageTable)
++    .where(
++      and(
++        visible(reader.sessionID, reader.compaction, reader.baselineSeq),
++        gt(SessionMessageTable.seq, afterSeq),
++        lte(SessionMessageTable.seq, reader.upperSeq),
++      ),
++    )
++    .orderBy(asc(SessionMessageTable.seq))
++    .limit(limit)
++    .all()
++    .pipe(Effect.orDie)
++})
++
++/**
++ * Walk the reader window page by page.
++ *
++ * Only one page of raw rows and one page of decoded messages are alive at a
++ * time: the caller receives the decoded page and the rows behind it are
++ * released before the next page is read.
++ */
++export const forEachEntryPage = Effect.fnUntraced(function* (
++  db: DatabaseService,
++  reader: Reader,
++  limit: number,
++  onPage: (entries: readonly Entry[]) => Effect.Effect<void>,
++) {
++  let afterSeq = -1
++  for (;;) {
++    const rows = yield* entryPage(db, reader, afterSeq, limit)
++    const last = rows.at(-1)
++    if (last === undefined) return
++    const entries = yield* Effect.forEach(rows, (row) =>
++      decodeMessageRow(row).pipe(Effect.map((message) => ({ seq: row.seq, message }))),
++    )
++    yield* onPage(entries)
++    afterSeq = last.seq
++  }
+ })
+ 
+ export * as SessionHistory from "./history"
 diff --git c/packages/core/src/session/info.ts i/packages/core/src/session/info.ts
 index 66832750fd65007941f881c0feeb1081738c7ff3..8c3076f5a6aa64feccb87336cfa69d0e5dbc61e3 100644
 --- c/packages/core/src/session/info.ts
@@ -638,7 +1010,7 @@ index 634075dd91b2d6d49ff947413cb9d6286abfc25f..21ee81d934b092a0c15cc4b586028895
    | SessionRunnerModel.Error
    | MessageDecodeError
 diff --git c/packages/core/src/session/runner/llm.ts i/packages/core/src/session/runner/llm.ts
-index 874086a06bdb2587db6e0754ab73522d6595e59e..010d76be604520f27eb156601ed952abc2eb01d5 100644
+index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d5192759381902fd5 100644
 --- c/packages/core/src/session/runner/llm.ts
 +++ i/packages/core/src/session/runner/llm.ts
 @@ -1,3 +1,5 @@
@@ -647,7 +1019,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..010d76be604520f27eb156601ed952ab
  import {
    LLM,
    LLMClient,
-@@ -29,11 +31,13 @@ import { SessionCompaction } from "../compaction"
+@@ -29,12 +31,14 @@ import { SessionCompaction } from "../compaction"
  import { SessionEvent } from "../event"
  import { SessionHistory } from "../history"
  import { SessionInput } from "../input"
@@ -658,10 +1030,12 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..010d76be604520f27eb156601ed952ab
  import { type RunError, Service } from "./index"
  import { SessionRunnerModel } from "./model"
 -import { createLLMEventPublisher } from "./publish-llm-event"
+-import { toLLMMessages } from "./to-llm-message"
 +import { createLLMEventPublisher, toFailure } from "./publish-llm-event"
- import { toLLMMessages } from "./to-llm-message"
++import { SessionRunnerContext } from "./context"
  import { MAX_STEPS_PROMPT } from "./max-steps"
  import { Snapshot } from "../../snapshot"
+ import { makeLocationNode } from "../../effect/app-node"
 @@ -80,7 +84,8 @@ import { llmClient } from "../../effect/app-node-platform"
   * - Post-run maintenance
   *   - [ ] Settle final status and expose durable output events to replayable consumers.
@@ -672,6 +1046,15 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..010d76be604520f27eb156601ed952ab
   *
   * Use `llm.stream(request)` for each provider turn. Keep tool execution and continuation here.
   * Durable continuation recovery remains a separate future slice with an explicit retry policy.
+@@ -106,7 +111,7 @@ const layer = Layer.effect(
+     const config = yield* Config.Service
+     const snapshots = yield* Snapshot.Service
+     const db = (yield* Database.Service).db
+-    const compaction = SessionCompaction.make({ events, llm, config: yield* config.entries() })
++    const compaction = SessionCompaction.make({ events, llm, config: yield* config.entries(), db })
+     const getSession = Effect.fn("SessionRunner.getSession")(function* (sessionID: SessionSchema.ID) {
+       const session = yield* store.get(sessionID)
+       if (!session) return yield* Effect.die(`Session not found: ${sessionID}`)
 @@ -170,15 +175,46 @@ const layer = Layer.effect(
          concurrency: "unbounded",
        }).pipe(Effect.map(SystemContext.combine))
@@ -720,7 +1103,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..010d76be604520f27eb156601ed952ab
        const agent = yield* agents.select(session.agent)
        const initialized = yield* SessionContextEpoch.initialize(db, loadSystemContext(agent), session.id)
        const toolFibers = yield* FiberSet.make<void, ToolOutputStore.Error>()
-@@ -186,19 +222,32 @@ const layer = Layer.effect(
+@@ -186,41 +222,74 @@ const layer = Layer.effect(
        let currentStep = step
        if (promotion) {
          const cutoff = yield* EventV2.latestSequence(db, session.id)
@@ -746,27 +1129,76 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..010d76be604520f27eb156601ed952ab
        const system =
          initialized ?? (yield* SessionContextEpoch.prepare(db, events, loadSystemContext(agent), session.id))
        const model = yield* models.resolve(session)
-       const entries = yield* SessionHistory.entriesForRunner(db, session.id, system.baselineSeq)
-       const context = entries.map((entry) => entry.message)
+-      const entries = yield* SessionHistory.entriesForRunner(db, session.id, system.baselineSeq)
+-      const context = entries.map((entry) => entry.message)
++      // The reader is opened per provider turn: it fixes the compaction boundary
++      // and the upper sequence, so the pages read here describe the same window
++      // as the single read they replace and stay consistent while the turn runs.
++      const reader = yield* SessionHistory.openReader(db, session.id, system.baselineSeq)
++      const context = yield* SessionRunnerContext.build(db, reader, model)
 +      const turnContext = yield* systemContext.loadTurn({
 +        sessionID: session.id,
 +        directory: session.location.directory,
-+        text: context.findLast((message) => message.type === "user")?.text ?? "",
++        text: context.lastUserText,
 +        permissions: agent.info?.permissions ?? [],
 +      })
        const isLastStep = agent.info?.steps !== undefined && currentStep >= agent.info.steps
        const toolMaterialization = isLastStep ? undefined : yield* tools.materialize(agent.info?.permissions)
        const promptCacheKey = /^ses_[0-9a-f]{64}$/.test(session.id) ? session.id.slice(4) : session.id
-@@ -212,7 +261,7 @@ const layer = Layer.effect(
-           },
-         },
++      const http = {
++        headers: {
++          "x-session-affinity": session.id,
++          "X-Session-Id": session.id,
++          ...(session.parentID ? { "x-parent-session-id": session.parentID } : {}),
++        },
++      }
++      const systemParts = [agent.info?.system, system.baseline, ...turnContext]
++        .filter((part): part is string => part !== undefined && part.length > 0)
++        .map(SystemPart.make)
++      const messages = [...context.messages, ...(isLastStep ? [Message.assistant(MAX_STEPS_PROMPT)] : [])]
++      const definitions = toolMaterialization?.definitions ?? []
++      const output = model.route.defaults.limits?.output ?? 0
++      // The request is sized before it is built, so a request that would be
++      // compacted is never assembled.
++      const estimated = SessionCompaction.estimateRequest({ system: systemParts, messages, tools: definitions })
++      if (
++        yield* compaction.compactIfNeeded({
++          sessionID: session.id,
++          model,
++          reader,
++          http,
++          output,
++          estimated,
++        })
++      )
++        return yield* Effect.die(continueAfterCompaction(currentStep))
+       const request = LLM.request({
+         model,
+-        http: {
+-          headers: {
+-            "x-session-affinity": session.id,
+-            "X-Session-Id": session.id,
+-            ...(session.parentID ? { "x-parent-session-id": session.parentID } : {}),
+-          },
+-        },
++        http,
          providerOptions: { openai: { promptCacheKey } },
 -        system: [agent.info?.system, system.baseline]
-+        system: [agent.info?.system, system.baseline, ...turnContext]
-           .filter((part): part is string => part !== undefined && part.length > 0)
-           .map(SystemPart.make),
-         messages: [...toLLMMessages(context, model), ...(isLastStep ? [Message.assistant(MAX_STEPS_PROMPT)] : [])],
-@@ -235,6 +284,7 @@ const layer = Layer.effect(
+-          .filter((part): part is string => part !== undefined && part.length > 0)
+-          .map(SystemPart.make),
+-        messages: [...toLLMMessages(context, model), ...(isLastStep ? [Message.assistant(MAX_STEPS_PROMPT)] : [])],
+-        tools: toolMaterialization?.definitions ?? [],
++        system: systemParts,
++        messages,
++        tools: definitions,
+         toolChoice: isLastStep ? "none" : undefined,
+       })
+-      if (yield* compaction.compactIfNeeded({ sessionID: session.id, entries, model, request }))
+-        return yield* Effect.die(continueAfterCompaction(currentStep))
+       const startSnapshot = yield* snapshots.capture()
+       const publisher = createLLMEventPublisher(events, {
+         sessionID: session.id,
+@@ -235,6 +304,7 @@ const layer = Layer.effect(
        const withPublication = Semaphore.makeUnsafe(1).withPermit
        const publish = (event: LLMEvent, outputPaths: ReadonlyArray<string> = []) =>
          withPublication(publisher.publish(event, outputPaths))
@@ -774,7 +1206,15 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..010d76be604520f27eb156601ed952ab
        let overflowFailure: ProviderErrorEvent | undefined
        const providerStream = llm.stream(request).pipe(
          Stream.runForEach((event) =>
-@@ -297,7 +347,7 @@ const layer = Layer.effect(
+@@ -290,14 +360,14 @@ const layer = Layer.effect(
+             recoverOverflow &&
+             !publisher.hasAssistantStarted() &&
+             isContextOverflowFailure(overflowFailure ?? failure) &&
+-            (yield* restore(recoverOverflow({ sessionID: session.id, entries, model, request })))
++            (yield* restore(recoverOverflow({ sessionID: session.id, model, reader, http, output, estimated })))
+           )
+             return yield* Effect.die(continueAfterOverflowCompaction(currentStep))
+           if (overflowFailure) yield* publish(overflowFailure)
            const llmFailure = failure instanceof LLMError ? failure : undefined
            if (llmFailure && !publisher.hasProviderError()) {
              yield* withPublication(publisher.failUnsettledTools("Provider did not return a tool result", true))
@@ -783,7 +1223,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..010d76be604520f27eb156601ed952ab
            }
            if (stream._tag === "Failure" && Cause.hasInterrupts(stream.cause)) yield* FiberSet.clear(toolFibers)
            const settled = yield* restore(awaitToolFibers(toolFibers)).pipe(Effect.exit)
-@@ -313,7 +363,7 @@ const layer = Layer.effect(
+@@ -313,7 +383,7 @@ const layer = Layer.effect(
              yield* FiberSet.clear(toolFibers)
              yield* withPublication(publisher.failUnsettledTools("Tool execution interrupted"))
              if (publisher.hasActiveAssistant())
@@ -792,7 +1232,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..010d76be604520f27eb156601ed952ab
            }
            if (settled._tag === "Failure" && !Cause.hasInterrupts(settled.cause)) {
              const failure = Cause.squash(settled.cause)
-@@ -353,6 +403,36 @@ const layer = Layer.effect(
+@@ -353,6 +423,36 @@ const layer = Layer.effect(
          }),
        )
      }, Effect.scoped)
@@ -829,7 +1269,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..010d76be604520f27eb156601ed952ab
      type RunTurn = (
        sessionID: SessionSchema.ID,
        promotion: SessionInput.Delivery | undefined,
-@@ -413,7 +493,12 @@ const layer = Layer.effect(
+@@ -413,7 +513,12 @@ const layer = Layer.effect(
      })
  
      return Service.of({
@@ -1047,9 +1487,18 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..6fc3d185bd02cf5b0fc61fc4fc05eb91
      }
    })
 diff --git c/packages/core/src/session/runner/to-llm-message.ts i/packages/core/src/session/runner/to-llm-message.ts
-index b2b1af5d30f111f236359d82dc34a09ced3a48a4..7f2c8c7e0f1e2ffd912ff62a5d84a6d4d7b2e481 100644
+index b2b1af5d30f111f236359d82dc34a09ced3a48a4..50fa014d4461ab392dc2117866626e30bb97614a 100644
 --- c/packages/core/src/session/runner/to-llm-message.ts
 +++ i/packages/core/src/session/runner/to-llm-message.ts
+@@ -112,7 +112,7 @@ const assistant = (message: SessionMessage.Assistant, model: Model) => {
+   ]
+ }
+ 
+-function toLLMMessage(message: SessionMessage.Message, model: Model): Message[] {
++export function toLLMMessage(message: SessionMessage.Message, model: Model): Message[] {
+   switch (message.type) {
+     case "agent-switched":
+     case "model-switched":
 @@ -132,6 +132,7 @@ function toLLMMessage(message: SessionMessage.Message, model: Model): Message[]
      case "synthetic":
        return [Message.make({ id: message.id, role: "user", content: message.text, metadata: message.metadata })]
@@ -1474,7 +1923,7 @@ index 49bbce95a3816f0fff5ae896f51c6b781a604d94..b8a7e312623095d5f822e9b4b47a7268
      Effect.gen(function* () {
        const resolved = yield* SessionRunnerModel.fromCatalogModel(
 diff --git c/packages/core/test/session-runner.test.ts i/packages/core/test/session-runner.test.ts
-index cc58b43b2957f11b3bbddc949a514756b4506b82..4405e4ae453d224a18294fb3d6e44ad8d9dbad50 100644
+index cc58b43b2957f11b3bbddc949a514756b4506b82..08e734a3e830c34e48507a1d24c7e84469688091 100644
 --- c/packages/core/test/session-runner.test.ts
 +++ i/packages/core/test/session-runner.test.ts
 @@ -152,7 +152,7 @@ const echo = Layer.effectDiscard(
@@ -1587,7 +2036,53 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..4405e4ae453d224a18294fb3d6e44ad8
        expect(
          yield* db
            .select()
-@@ -3234,7 +3305,7 @@ describe("SessionRunnerLLM", () => {
+@@ -1209,6 +1280,45 @@ describe("SessionRunnerLLM", () => {
+     }),
+   )
+ 
++  it.effect("compacts and continues after a tool with the same context selection and request order", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const session = yield* SessionV2.Service
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Echo this" }), resume: false })
++
++      currentModel = compactModel
++      requests.length = 0
++      executions.length = 0
++      const payload = "z".repeat(3_000)
++      responses = [
++        [
++          LLMEvent.stepStart({ index: 0 }),
++          LLMEvent.toolCall({ id: "call-echo", name: "echo", input: { text: payload } }),
++          LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
++          LLMEvent.finish({ reason: "tool-calls" }),
++        ],
++        fragmentFixture("text", "text-summary", ["## Objective\n- Preserve the task"]).completeEvents,
++        fragmentFixture("text", "text-final", ["Done"]).completeEvents,
++      ]
++
++      yield* session.resume(sessionID)
++
++      // The tool settles, the continuation reopens the reader, the compacted
++      // context reaches the provider and the turn continues after the tool.
++      expect(executions).toEqual([payload])
++      expect(requests).toHaveLength(3)
++      expect(requests[0]?.messages.map((message) => message.role)).toEqual(["user"])
++      expect(userTexts(requests[1]!)[0]).toContain("## Objective")
++      expect(userTexts(requests[1]!)[0]).toContain("[User]: Echo this")
++      expect(userTexts(requests[2]!)[0]).toContain("<summary>\n## Objective\n- Preserve the task\n</summary>")
++      expect(userTexts(requests[2]!)[0]).not.toContain(payload)
++
++      const context = yield* (yield* SessionStore.Service).context(sessionID)
++      expect(context.map((message) => message.type)).toEqual(["compaction", "assistant"])
++      expect(context[0]).toMatchObject({ type: "compaction", summary: "## Objective\n- Preserve the task" })
++    }),
++  )
++
+   it.effect("forces one compaction and retries after provider context overflow", () =>
+     Effect.gen(function* () {
+       const session = yield* setupOverflowRecovery
+@@ -3234,7 +3344,7 @@ describe("SessionRunnerLLM", () => {
        yield* replaySessionProjection(sessionID)
        expect(yield* session.context(sessionID)).toMatchObject([
          { type: "user", text: "Fail raw stream durably" },
@@ -1596,7 +2091,7 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..4405e4ae453d224a18294fb3d6e44ad8
        ])
      }),
    )
-@@ -3350,7 +3421,7 @@ describe("SessionRunnerLLM", () => {
+@@ -3350,7 +3460,7 @@ describe("SessionRunnerLLM", () => {
          {
            type: "assistant",
            finish: "error",
@@ -1605,7 +2100,7 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..4405e4ae453d224a18294fb3d6e44ad8
            content: [{ type: "tool", id: "call-hosted-raw-failure", state: { status: "error" } }],
          },
        ])
-@@ -3463,4 +3534,149 @@ describe("SessionRunnerLLM", () => {
+@@ -3463,4 +3573,149 @@ describe("SessionRunnerLLM", () => {
        )
      }),
    )

@@ -38,7 +38,7 @@ import { SessionTitle } from "../title"
 import { type RunError, Service } from "./index"
 import { SessionRunnerModel } from "./model"
 import { createLLMEventPublisher, toFailure } from "./publish-llm-event"
-import { toLLMMessages } from "./to-llm-message"
+import { SessionRunnerContext } from "./context"
 import { MAX_STEPS_PROMPT } from "./max-steps"
 import { Snapshot } from "../../snapshot"
 import { makeLocationNode } from "../../effect/app-node"
@@ -111,7 +111,7 @@ const layer = Layer.effect(
     const config = yield* Config.Service
     const snapshots = yield* Snapshot.Service
     const db = (yield* Database.Service).db
-    const compaction = SessionCompaction.make({ events, llm, config: yield* config.entries() })
+    const compaction = SessionCompaction.make({ events, llm, config: yield* config.entries(), db })
     const getSession = Effect.fn("SessionRunner.getSession")(function* (sessionID: SessionSchema.ID) {
       const session = yield* store.get(sessionID)
       if (!session) return yield* Effect.die(`Session not found: ${sessionID}`)
@@ -240,36 +240,56 @@ const layer = Layer.effect(
       const system =
         initialized ?? (yield* SessionContextEpoch.prepare(db, events, loadSystemContext(agent), session.id))
       const model = yield* models.resolve(session)
-      const entries = yield* SessionHistory.entriesForRunner(db, session.id, system.baselineSeq)
-      const context = entries.map((entry) => entry.message)
+      // The reader is opened per provider turn: it fixes the compaction boundary
+      // and the upper sequence, so the pages read here describe the same window
+      // as the single read they replace and stay consistent while the turn runs.
+      const reader = yield* SessionHistory.openReader(db, session.id, system.baselineSeq)
+      const context = yield* SessionRunnerContext.build(db, reader, model)
       const turnContext = yield* systemContext.loadTurn({
         sessionID: session.id,
         directory: session.location.directory,
-        text: context.findLast((message) => message.type === "user")?.text ?? "",
+        text: context.lastUserText,
         permissions: agent.info?.permissions ?? [],
       })
       const isLastStep = agent.info?.steps !== undefined && currentStep >= agent.info.steps
       const toolMaterialization = isLastStep ? undefined : yield* tools.materialize(agent.info?.permissions)
       const promptCacheKey = /^ses_[0-9a-f]{64}$/.test(session.id) ? session.id.slice(4) : session.id
+      const http = {
+        headers: {
+          "x-session-affinity": session.id,
+          "X-Session-Id": session.id,
+          ...(session.parentID ? { "x-parent-session-id": session.parentID } : {}),
+        },
+      }
+      const systemParts = [agent.info?.system, system.baseline, ...turnContext]
+        .filter((part): part is string => part !== undefined && part.length > 0)
+        .map(SystemPart.make)
+      const messages = [...context.messages, ...(isLastStep ? [Message.assistant(MAX_STEPS_PROMPT)] : [])]
+      const definitions = toolMaterialization?.definitions ?? []
+      const output = model.route.defaults.limits?.output ?? 0
+      // The request is sized before it is built, so a request that would be
+      // compacted is never assembled.
+      const estimated = SessionCompaction.estimateRequest({ system: systemParts, messages, tools: definitions })
+      if (
+        yield* compaction.compactIfNeeded({
+          sessionID: session.id,
+          model,
+          reader,
+          http,
+          output,
+          estimated,
+        })
+      )
+        return yield* Effect.die(continueAfterCompaction(currentStep))
       const request = LLM.request({
         model,
-        http: {
-          headers: {
-            "x-session-affinity": session.id,
-            "X-Session-Id": session.id,
-            ...(session.parentID ? { "x-parent-session-id": session.parentID } : {}),
-          },
-        },
+        http,
         providerOptions: { openai: { promptCacheKey } },
-        system: [agent.info?.system, system.baseline, ...turnContext]
-          .filter((part): part is string => part !== undefined && part.length > 0)
-          .map(SystemPart.make),
-        messages: [...toLLMMessages(context, model), ...(isLastStep ? [Message.assistant(MAX_STEPS_PROMPT)] : [])],
-        tools: toolMaterialization?.definitions ?? [],
+        system: systemParts,
+        messages,
+        tools: definitions,
         toolChoice: isLastStep ? "none" : undefined,
       })
-      if (yield* compaction.compactIfNeeded({ sessionID: session.id, entries, model, request }))
-        return yield* Effect.die(continueAfterCompaction(currentStep))
       const startSnapshot = yield* snapshots.capture()
       const publisher = createLLMEventPublisher(events, {
         sessionID: session.id,
@@ -340,7 +360,7 @@ const layer = Layer.effect(
             recoverOverflow &&
             !publisher.hasAssistantStarted() &&
             isContextOverflowFailure(overflowFailure ?? failure) &&
-            (yield* restore(recoverOverflow({ sessionID: session.id, entries, model, request })))
+            (yield* restore(recoverOverflow({ sessionID: session.id, model, reader, http, output, estimated })))
           )
             return yield* Effect.die(continueAfterOverflowCompaction(currentStep))
           if (overflowFailure) yield* publish(overflowFailure)

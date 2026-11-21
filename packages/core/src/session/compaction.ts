@@ -3,11 +3,15 @@ export * as SessionCompaction from "./compaction"
 import { LLM, LLMError, LLMEvent, Message, type LLMRequest, type Model } from "@opencode-ai/llm"
 import { DateTime, Effect, Stream } from "effect"
 import type { Config } from "../config"
+import type { Database } from "../database/database"
 import type { EventV2 } from "../event"
 import { SessionEvent } from "./event"
+import { SessionHistory } from "./history"
 import { SessionMessage } from "./message"
 import { SessionSchema } from "./schema"
 import { Token } from "../util/token"
+
+type DatabaseService = Database.Interface["db"]
 
 const DEFAULT_BUFFER = 20_000
 const DEFAULT_KEEP_TOKENS = 8_000
@@ -54,11 +58,6 @@ When combining:
 - If a blocker has been resolved, update the summary to reflect that while keeping any details still needed to continue the work.
 - Update "Objective" and "Next Move" to reflect the current work state.`
 
-type Entry = {
-  readonly seq: number
-  readonly message: SessionMessage.Message
-}
-
 type Settings = {
   readonly auto: boolean
   readonly buffer: number
@@ -71,16 +70,45 @@ type Dependencies = {
     readonly stream: (request: LLMRequest) => Stream.Stream<LLMEvent, LLMError>
   }
   readonly config: readonly Config.Entry[]
+  readonly db: DatabaseService
 }
 
 type Input = {
   readonly sessionID: SessionSchema.ID
-  readonly entries: readonly Entry[]
   readonly model: Model
-  readonly request: LLMRequest
+  /** Reader over the same window the request was built from. */
+  readonly reader: SessionHistory.Reader
+  readonly http: LLMRequest["http"]
+  readonly output: number
+  /** Estimated tokens of the request that was about to be sent. */
+  readonly estimated: number
 }
 
-const estimate = (value: unknown) => Token.estimate(JSON.stringify(value))
+/** JSON length of one value, matching `JSON.stringify(value).length`. */
+const jsonLength = (value: unknown) => {
+  const encoded = JSON.stringify(value)
+  return encoded === undefined ? 4 : encoded.length
+}
+
+/** JSON length of an array, matching `JSON.stringify(array).length`. */
+const arrayLength = (items: readonly unknown[]) =>
+  items.length === 0 ? 2 : 2 + items.reduce<number>((total, item) => total + jsonLength(item), 0) + items.length - 1
+
+/**
+ * Estimate the tokens of a provider request without serializing it whole.
+ *
+ * The result matches `Token.estimate(JSON.stringify({system, messages, tools}))`,
+ * but one element is serialized at a time, so the request is never held as a
+ * second full copy of the context.
+ */
+export const estimateRequest = (request: {
+  readonly system: readonly unknown[]
+  readonly messages: readonly unknown[]
+  readonly tools: readonly unknown[]
+}) =>
+  Token.estimateLength(
+    10 + arrayLength(request.system) + 12 + arrayLength(request.messages) + 9 + arrayLength(request.tools) + 1,
+  )
 
 const truncate = (value: string) =>
   value.length <= TOOL_OUTPUT_MAX_CHARS ? value : `${value.slice(0, TOOL_OUTPUT_MAX_CHARS)}\n[truncated]`
@@ -134,19 +162,40 @@ const settings = (documents: readonly Config.Entry[]) => {
   )
 }
 
+/**
+ * The conversation the summary is built from.
+ *
+ * The window is read again through the same reader, so the summary sees the
+ * same messages the request was built from without the request having to keep
+ * them alive.
+ */
+const view = Effect.fnUntraced(function* (db: DatabaseService, reader: SessionHistory.Reader) {
+  const conversation: string[] = []
+  let summary: SessionMessage.Compaction | undefined
+  yield* SessionHistory.forEachEntryPage(db, reader, SessionHistory.PageSize, (page) =>
+    Effect.sync(() => {
+      for (const entry of page) {
+        if (entry.message.type === "compaction") {
+          if (summary === undefined) summary = entry.message
+          continue
+        }
+        const text = serialize(entry.message)
+        if (text) conversation.push(text)
+      }
+    }),
+  )
+  return { conversation, summary }
+})
+
 const select = (
-  entries: readonly Entry[],
+  conversation: readonly string[],
   tokens: number,
 ): { readonly head: string; readonly recent: string } | undefined => {
-  const conversation = entries
-    .filter((entry) => entry.message.type !== "compaction")
-    .map((entry) => serialize(entry.message))
-    .filter(Boolean)
   if (conversation.length === 0) return
   let total = 0
   let split = conversation.length
   for (let index = conversation.length - 1; index >= 0; index--) {
-    const next = total + Token.estimate(conversation[index])
+    const next = total + Token.estimate(conversation[index]!)
     if (next > tokens) break
     total = next
     split = index
@@ -178,13 +227,14 @@ export const make = (dependencies: Dependencies) => {
   const compactAfterOverflow = Effect.fn("SessionCompaction.compactAfterOverflow")(function* (input: Input) {
     const context = input.model.route.defaults.limits?.context
     if (context === undefined || context <= 0) return false
-    const output = input.request.generation?.maxTokens ?? input.model.route.defaults.limits?.output ?? 0
-    const selected = select(input.entries, config.tokens)
-    const previousSummary = input.entries.find((entry) => entry.message.type === "compaction")?.message
-    if (!selected || (selected.head.length === 0 && previousSummary?.type !== "compaction")) return false
+    const output = input.output
+    const window = yield* view(dependencies.db, input.reader)
+    const selected = select(window.conversation, config.tokens)
+    const previousSummary = window.summary
+    if (!selected || (selected.head.length === 0 && previousSummary === undefined)) return false
     const summaryPrompt = buildPrompt({
-      previousSummary: previousSummary?.type === "compaction" ? previousSummary.summary : undefined,
-      context: [previousSummary?.type === "compaction" ? previousSummary.recent : "", selected.head].filter(Boolean),
+      previousSummary: previousSummary?.summary,
+      context: [previousSummary?.recent ?? "", selected.head].filter(Boolean),
     })
     const summaryOutput = Math.min(output || SUMMARY_OUTPUT_TOKENS, SUMMARY_OUTPUT_TOKENS)
     if (Token.estimate(summaryPrompt) > context - summaryOutput) return false
@@ -202,7 +252,7 @@ export const make = (dependencies: Dependencies) => {
       .stream(
         LLM.request({
           model: input.model,
-          http: input.request.http,
+          http: input.http,
           messages: [Message.user(summaryPrompt)],
           tools: [],
           generation: { maxTokens: summaryOutput },
@@ -233,12 +283,7 @@ export const make = (dependencies: Dependencies) => {
     if (!config.auto) return false
     const context = input.model.route.defaults.limits?.context
     if (context === undefined || context <= 0) return false
-    const output = input.request.generation?.maxTokens ?? input.model.route.defaults.limits?.output ?? 0
-    if (
-      estimate({ system: input.request.system, messages: input.request.messages, tools: input.request.tools }) <=
-      context - Math.max(output, config.buffer)
-    )
-      return false
+    if (input.estimated <= context - Math.max(input.output, config.buffer)) return false
     return yield* compactAfterOverflow(input)
   })
   return {

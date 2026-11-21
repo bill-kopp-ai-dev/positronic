@@ -1280,6 +1280,45 @@ describe("SessionRunnerLLM", () => {
     }),
   )
 
+  it.effect("compacts and continues after a tool with the same context selection and request order", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Echo this" }), resume: false })
+
+      currentModel = compactModel
+      requests.length = 0
+      executions.length = 0
+      const payload = "z".repeat(3_000)
+      responses = [
+        [
+          LLMEvent.stepStart({ index: 0 }),
+          LLMEvent.toolCall({ id: "call-echo", name: "echo", input: { text: payload } }),
+          LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
+          LLMEvent.finish({ reason: "tool-calls" }),
+        ],
+        fragmentFixture("text", "text-summary", ["## Objective\n- Preserve the task"]).completeEvents,
+        fragmentFixture("text", "text-final", ["Done"]).completeEvents,
+      ]
+
+      yield* session.resume(sessionID)
+
+      // The tool settles, the continuation reopens the reader, the compacted
+      // context reaches the provider and the turn continues after the tool.
+      expect(executions).toEqual([payload])
+      expect(requests).toHaveLength(3)
+      expect(requests[0]?.messages.map((message) => message.role)).toEqual(["user"])
+      expect(userTexts(requests[1]!)[0]).toContain("## Objective")
+      expect(userTexts(requests[1]!)[0]).toContain("[User]: Echo this")
+      expect(userTexts(requests[2]!)[0]).toContain("<summary>\n## Objective\n- Preserve the task\n</summary>")
+      expect(userTexts(requests[2]!)[0]).not.toContain(payload)
+
+      const context = yield* (yield* SessionStore.Service).context(sessionID)
+      expect(context.map((message) => message.type)).toEqual(["compaction", "assistant"])
+      expect(context[0]).toMatchObject({ type: "compaction", summary: "## Objective\n- Preserve the task" })
+    }),
+  )
+
   it.effect("forces one compaction and retries after provider context overflow", () =>
     Effect.gen(function* () {
       const session = yield* setupOverflowRecovery

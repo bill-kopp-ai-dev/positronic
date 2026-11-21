@@ -1240,6 +1240,19 @@ index 935ebe0f9549c82959fd3c8cdd4f4af6c44def05..5b1ad3a694118a5e2574dd0f889317de
 +      )
 +  })
 +}
+diff --git c/packages/core/src/util/token.ts i/packages/core/src/util/token.ts
+index d3d4a8de29bb5d101e967433cbc389bd5d7dcfd3..81699e43f59e373ae8409701f5ca6fc29074aacc 100644
+--- c/packages/core/src/util/token.ts
++++ i/packages/core/src/util/token.ts
+@@ -2,4 +2,7 @@ export * as Token from "./token"
+ 
+ const CHARS_PER_TOKEN = 4
+ 
+-export const estimate = (input: string) => Math.max(0, Math.round(input.length / CHARS_PER_TOKEN))
++/** Estimate the tokens of a payload already measured in characters. */
++export const estimateLength = (length: number) => Math.max(0, Math.round(length / CHARS_PER_TOKEN))
++
++export const estimate = (input: string) => estimateLength(input.length)
 diff --git c/packages/core/test/filesystem/search.test.ts i/packages/core/test/filesystem/search.test.ts
 index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..04dafafffeb0fcb357da9226fa0b3268711179cb 100644
 --- c/packages/core/test/filesystem/search.test.ts
