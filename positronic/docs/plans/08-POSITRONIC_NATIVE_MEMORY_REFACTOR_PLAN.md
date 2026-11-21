@@ -1,8 +1,11 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–11 encerradas; a fase 5 foi fechada como trabalho de
-implementação, com qualificação integrada inconclusiva; fases 12–14 pendentes.
-A fase 0 foi reexecutada com
+**Status:** fases 0–14 encerradas; a fase 5 foi fechada como trabalho de
+implementação, com qualificação integrada inconclusiva. A comparação
+integrada de 2026-11-21 (abaixo) compara a candidata instalada com a release
+pré-refatoração, em pares, e isola o mecanismo da queda de `file`; o item
+"estender a referência ao perfil de retenção" do fechamento **continua
+aberto**. A fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
 provou o comportamento sob demanda e **não** produziu ganho de memória
 observável no seu perímetro; a fase 3 entregou a listagem leve de sessões
@@ -2354,8 +2357,8 @@ da fronteira, não do produtor.
 `packages/core/src/process.ts`, `packages/core/src/tool/bash.ts` e
 `packages/core/src/config/tool-output.ts` mudaram; os ADRs das famílias
 receberam o adendo correspondente
-([0032](../../decisions/0032-context-extension.md),
-[0034](../../decisions/0034-policy-delegation.md)).
+([0032](../decisions/0032-context-extension.md),
+[0034](../decisions/0034-policy-delegation.md)).
 
 ### Fase 11 — verificação
 
@@ -2894,15 +2897,169 @@ integrada nem a observação prolongada exigidas para fechar o plano. O chat,
 a estabilidade de longo prazo e as metas de memória permanecem sem qualificação
 por esta verificação.
 
+## Comparação integrada — 2026-11-21
+
+**Controle.** Release `0.1.0-native.6cfc7456f150.def18ca19587` (pacote
+`b58485fc7afc…`), anterior ao ciclo de refatoração e ainda instalada no host.
+É a mesma artefato observada na instalação do
+[Plano 2 §8.1](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), o que
+torna a comparação de artefato idêntico e não aproximada.
+
+**Candidata.** `0.1.0-native.35115026bcf3.d07e68e02eff` (commit
+`35115026bcf35c4f460d82e8ab7d929c34ce7ba9`), instalada em teste pelo owner em
+2026-11-21 11:38.
+
+**Fixture pareada.** Harness da fase 0
+(`~/.local/state/positronic-f0-ref/bin/`) copiado para
+`~/.local/state/positronic-eval/bin/`. Provider determinístico fora do
+cgroup, HOME de fixture isolado, sandbox `bwrap` sem o HOME operacional,
+cgroup dedicado com `memory.max` verificado pela unidade, swap zero, sem
+MCPs. Banco representativo congelado (168 sessões, 22.368 mensagens, 94.366
+partes, 451.168 eventos; 3.023.077.376 bytes, `quick_check` `ok`), idêntico
+nos dois lados de cada par. Perímetro da fase 0: partida sem TUI → attach
+ocioso → buscas na árvore real → primeiro turno V1 → hidratação de histórico →
+cargas de pico (200.000 caracteres, `summarize`, 2 turnos V2, churn de 150
+arquivos) → TUI anexada → detach → repouso. Três pares, zero erros de
+instrumentação.
+
+| Medida (mediana de 3 pares) | Controle | Candidata | Δ |
+|---|---:|---:|---:|
+| `memory.peak` do cgroup | 1.094,5 MiB | **924,2 MiB** | −170,3 MiB (−15,6 %) |
+| pico amostrado do percurso | 861,6 MiB | **791,2 MiB** | −70,4 MiB (−8,2 %) |
+| `anon` no pico | 832,3 MiB | 762,6 MiB | −69,7 MiB |
+| `file` no pico | 22,7 MiB | 22,9 MiB | sem diferença |
+
+Por janela (`memory.current` máximo, mediana de 3 rodadas, MiB): repouso
+ocioso 296,7 → 315,4; repouso aquecido 581,3 → 578,4; primeiro turno 548,6 →
+641,3; repouso pós-pico 552,8 → 556,4; TUI anexada 861,6 → 791,2; repouso
+pós-detach 534,1 → 533,5.
+
+**Leitura.** O ganho do ciclo não é uniforme por janela: concentra-se no pico
+global e na janela com TUI anexada. O primeiro turno aparece 92,7 MiB mais
+alto na candidata, dentro da variação entre rodadas dessa janela
+(542,7–667,8 MiB) — com três rodadas, nem se declara regressão nem ganho.
+Os tetos do owner (1.024 MiB normal, 1.536 MiB pico) são cumpridos pelos dois
+lados neste perímetro.
+
+**Atribuição de `file` — experimento dedicado.** As duas releases foram
+executadas contra um HOME de fixture idêntico, com uma cópia real de 3 GB do
+banco operacional cujas páginas foram evictadas do cache do host por
+`POSIX_FADV_DONTNEED` (evicção por arquivo, sem manipulação global de cache) e
+uma árvore interna sintética de 120.000 arquivos sob `runtime/cache/tree`. O
+cenário monta a raiz do HOME como Location e faz uma busca nessa raiz — o que
+a tela Home da instalação faz. Cgroup dedicado de 5 GiB, igual ao da unidade
+instalada.
+
+| Janela | Controle `file` | Candidata `file` | Controle `current` | Candidata `current` |
+|---|---:|---:|---:|---:|
+| repouso após a partida | 0,4 MiB | 0,4 MiB | 315,9 MiB | 297,4 MiB |
+| após montar a raiz do HOME | 0,3 MiB | 0,4 MiB | 312,1 MiB | 292,3 MiB |
+| após buscar na raiz do HOME | **484,9 MiB** | **0,4 MiB** | **827,1 MiB** | **306,3 MiB** |
+
+`kernel` na terceira janela: 17,4 MiB contra 2,0 MiB; `memory.peak`: 836,2
+contra 341,6 MiB. As duas releases devolveram o mesmo resultado para a busca
+(HTTP 200, 1 resultado): a poda não esconde o arquivo visível da raiz.
+
+**Mecanismo isolado.** A release anterior indexa a árvore interna inteira do
+HOME quando ele é uma Location, e a leitura dos 120.000 arquivos internos
+entra no page cache do cgroup (+484,9 MiB, com +15,4 MiB de slab). A fase 1
+deste plano poda `runtime/` e `logs/` apenas na raiz do HOME do agente
+([`packages/core/src/filesystem/positronic-home.ts`](../../../packages/core/src/filesystem/positronic-home.ts))
+e desliga o índice FFF nessa raiz
+([`packages/core/src/filesystem/search.ts:281`](../../../packages/core/src/filesystem/search.ts)),
+e por isso não indexa a árvore interna: −484,5 MiB de `file` e −520,8 MiB de
+total na mesma janela. É a explicação medida da queda de `file` de 3,24 GiB
+para 99,3 MiB observada na instalação, cuja árvore real tem 243.641 arquivos e
+18,7 GB. A relação exata entre volume indexado e page cache carregado não foi
+quantificada, e o [Plano 2 §8.4](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
+registra que parte da parcela observada saiu por reclaim espontâneo.
+
+**Instalação medida.** Cgroup da unit nativa em operação, perfil operacional
+com MCPs, sem TUI: `memory.current` 436,4–441,7 MiB (`anon` 328,3–331,4,
+`file` 99,3, `kernel` 6,1), `memory.peak` 964,7 MiB, `memory.events` sem
+`max`/`oom`/`oom_kill`. Com TUI anexada, a candidata registra
+`MemoryCurrent` de 958,6 MiB e `MemoryPeak` de 1,262 GiB, contra 5,120 MiB e
+5,368 GiB da pré-refatoração, que tocou o `memory.max` de 5 GiB. A
+observação instalada anterior é de outro dia e de outro estado de cache; o
+item "estender a referência ao perfil de retenção" do fechamento continua
+aberto.
+
+**Achado operacional.** A unit nativa estava `failed` (`status=78`) após um
+reboot do host: o preflight faz `os.lstat` do socket do executor Docker sem
+esperar por ele, e `RestartPreventExitStatus=78` impede o reinício
+automático. É a pendência já registrada no
+[Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) ("a ordem de boot
+da unit nativa em relação ao executor permanece pendente"), não um
+regresso do ciclo.
+
+**Relatório completo.**
+[Relatório de avaliação de 2026-11-21](../reports/POSITRONIC_NATIVE_MEMORY_REFACTOR_EVALUATION_2026-11-21.md),
+com a revisão de código do ciclo (dois achados maiores, oito menores, nenhum
+bloqueador). Evidência privada fora do Git em
+`~/.local/state/positronic-eval/records/`.
+
+## Achados da revisão e correções — 2026-11-21
+
+Os dois achados maiores da revisão de código foram corrigidos neste ciclo.
+As correções são posteriores à candidata medida e não invalidam nenhum número
+da comparação integrada: a medição é do cgroup do agente (servidor + TUI) e o
+defeito do `run` da CLI vive em outro processo; o defeito do feed global só
+se manifesta em um assinante que para de ler, o que não ocorreu nas janelas
+medidas — a TUI consome o feed por Location, que já era limitado.
+
+**Achado 1 — feed global sem orçamento de bytes.** `EventV2.allBounded`
+recebia um número de eventos e enfileirava com `Queue.dropping(256)`, sem
+teto de bytes; o limite de 1 MiB da fase 12 existia apenas no feed por
+Location. `allBounded` passou a receber limites declarados (`maxEvents` e
+`maxBytes`), medindo o payload serializado de cada evento uma vez por
+evento, e o feed global do servidor V2 (`/api/event`) usa 256 eventos e
+1 MiB. O evento em consumo permanece contado até o próximo, e o estouro
+encerra o stream com `SubscriberOverflowError`, que passou a carregar
+`maxBytes` e `pendingBytes`. A reconciliação por snapshot do consumidor não
+muda. Regressão em `packages/core/test/event.test.ts`; adendo na
+[ADR 0032](../decisions/0032-context-extension.md) e na
+[ADR 0038](../decisions/0038-http-sdk.md).
+
+**Achado 2 — retenção sem limite no `run` da CLI.** O `run` mantinha, por
+evento distinto, o payload serializado completo, em um `Set` e em um `Map`
+de impressões digitais, até o fim da execução. A identidade passou a ser um
+resumo de 64 bits do conteúdo serializado; a deduplicação continua sendo
+por identidade e conteúdo do recurso, e um recurso com conteúdo alterado
+continua sendo apresentado de novo. Regressão em
+`packages/opencode/test/cli/run/event-stream.test.ts`; adendo na
+[ADR 0037](../decisions/0037-cli-commands.md).
+
+**Links.** Os dois links quebrados da seção de resultado da fase 11
+(`../../decisions/`) foram corrigidos para `../decisions/`, que é a
+profundidade correta a partir de `positronic/docs/plans/`.
+
+**Consumidores de feed, verificados.** A discussão que precedeu a correção
+atribuiu ao feed global o `run` da CLI e o Slack. A verificação por leitura
+do código mostra que ambos consomem o feed por Location (`/event`), que já
+tem teto de eventos e de bytes desde a fase 12. O aplicativo desktop consome
+o feed global do servidor V2 (`/api/event`) no modo V2 e o barramento global
+legado (`/global/event`) no modo V1.
+
+**Pendência aberta.** O barramento global legado (`/global/event`) não tem
+teto de eventos nem de bytes: a fila é criada sem limite. Ele não é
+coberto pelas correções acima e fica como item em aberto para decisão do
+owner: afeta o modo V1 do aplicativo desktop e não tem o contrato de
+recuperação por snapshot que os outros feeds têm.
+
 ## Fechamento
 
-- [ ] Identificar a candidata integrada e recuperar os registros das
+- [x] Identificar a candidata integrada e recuperar os registros das
   fases 0 e 4. A fase 0 é a referência histórica do plano; a fase 4
   descreve o estado medido após a fase 3. Não subtrair os picos entre
   essas referências. Reusar como controle apenas o resultado que tenha
   carga, estado inicial, cache e escopo equivalentes; se faltar, medir
   um controle com o artefato pré-refatoração pertinente à comparação.
   Manter MCPs desativados e reusar resultados funcionais ainda válidos.
+  **Cumprido em 2026-11-21:** candidata
+  `0.1.0-native.35115026bcf3.d07e68e02eff`; controle
+  `0.1.0-native.6cfc7456f150.def18ca19587` (pacote `b58485fc7afc…`), a
+  mesma artefato da observação instalada do Plano 2 §8.1, ainda instalada no
+  host; registros das fases 0 e 4 recuperados; MCPs desativados na fixture.
 - [ ] **Estender a referência ao perfil de retenção antes de declarar a
   meta.** A referência da fase 0 cobre um perímetro de 191 s e já fica
   abaixo dos tetos, mas a observação instalada que motivou o plano é de
@@ -2923,13 +3080,25 @@ por esta verificação.
   Por decisão do owner, o total **inclui** `file` reclamável: reportar
   `anon`, `file` e `kernel` separadamente em cada janela e apontar a
   parcela dominante, sem descontar `inactive_file` do critério.
-- [ ] Registrar referência, resultado, diferença para cada teto,
+  **Parcial em 2026-11-21:** a comparação pareada foi executada (3 pares,
+  ver "Comparação integrada"), com `memory.peak` de 924,2 MiB (≤ 1.536) e
+  maior janela de 791,2 MiB (≤ 1.024), sem swap, sem `max`/`oom`/`oom_kill` e
+  sem regressão funcional no caminho de busca. A cláusula de "crescimento
+  sustentado entre ciclos" depende do item anterior e **segue em aberto**:
+  enquanto o perfil de retenção não for observado, este item permanece
+  pendente e a meta não é declarada atingida.
+- [x] Registrar referência, resultado, diferença para cada teto,
   escala coberta e limitações. Distinguir resultado da fixture daquilo
   que ainda precisa ser demonstrado na instalação pelo Plano 3. Se a
   medida não sustentar o critério, manter a qualificação em aberto e
   registrar qual parcela e janela requerem a próxima ação. Registrar
   também a parcela `file` separadamente do total e o resultado ou limite
   da fase 14 para orientar a qualificação instalada.
+  **Cumprido em 2026-11-21:** registro em "Comparação integrada" e no
+  [relatório de avaliação](../reports/POSITRONIC_NATIVE_MEMORY_REFACTOR_EVALUATION_2026-11-21.md),
+  com diferença para cada teto, `anon`/`file`/`kernel` por janela, escala
+  coberta e limitações; resultado da fase 14 (log mantido, 2.301.997.438
+  bytes de payload) registrado no relatório.
 
 Se a meta não for atingida, registrar a diferença e atribuir a próxima ação
 à parcela ainda dominante. O seguimento de M2/M3 é condicional, sem nova
