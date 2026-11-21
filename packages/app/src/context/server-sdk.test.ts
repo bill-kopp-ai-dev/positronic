@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { adaptServerEvent, coalesceServerEvents, enqueueServerEvent, resumeStreamAfterPageShow } from "./server-sdk"
+import {
+  adaptServerEvent,
+  coalesceServerEvents,
+  enqueueServerEvent,
+  markServerReconnect,
+  resumeStreamAfterPageShow,
+} from "./server-sdk"
 import type { OpenCodeEvent } from "@opencode-ai/client/promise"
 import type { Event } from "@opencode-ai/sdk/v2/client"
 
@@ -29,6 +35,25 @@ describe("adaptServerEvent", () => {
       properties: { id: "perm_1", sessionID: "ses_1", permission: "read", patterns: ["src/**"] },
       current,
     })
+  })
+})
+
+describe("markServerReconnect", () => {
+  test("marks only server.connected events after the initial connection", () => {
+    const initial = markServerReconnect({ id: "initial", type: "server.connected", properties: {} } as Event, false)
+    expect(initial).toEqual({
+      connected: true,
+      payload: { id: "initial", type: "server.connected", properties: {} },
+    })
+
+    const reconnected = markServerReconnect(initial.payload, initial.connected)
+    expect(reconnected).toEqual({
+      connected: true,
+      payload: { id: "initial", type: "server.connected", properties: {}, reconnected: true },
+    })
+
+    const ordinary = markServerReconnect({ id: "update", type: "session.updated", properties: {} } as Event, true)
+    expect(ordinary.payload).not.toHaveProperty("reconnected")
   })
 })
 

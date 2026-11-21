@@ -8,11 +8,12 @@ import { HttpServer } from "effect/unstable/http"
 import { decodeDataSchema } from "effect/unstable/encoding/Sse"
 import { GlobalBus } from "../../src/bus/global"
 import { makeSubscriberQueue } from "../../src/server/routes/instance/httpapi/handlers/event"
+import { makeGlobalSubscriberQueue } from "../../src/server/routes/instance/httpapi/handlers/global"
 import { EventPaths } from "../../src/server/routes/instance/httpapi/groups/event"
 import { resetDatabase } from "../fixture/db"
 import { disposeAllInstances, TestInstance } from "../fixture/fixture"
 import { testEffect } from "../lib/effect"
-import { httpApiLayer, requestInDirectory } from "./httpapi-layer"
+import { httpApiLayer, request, requestInDirectory } from "./httpapi-layer"
 
 const EventData = Schema.Struct({
   id: Schema.optional(Schema.String),
@@ -50,6 +51,21 @@ const openEventStream = (directory: string) =>
     return { response, reader, closed }
   })
 
+const openGlobalEventStream = () =>
+  Effect.gen(function* () {
+    const response = yield* request("/global/event")
+    const chunks = yield* Queue.unbounded<Uint8Array>()
+    const closed = yield* Deferred.make<Exit.Exit<void, unknown>>()
+    yield* response.stream.pipe(
+      Stream.runForEach((chunk) => Queue.offer(chunks, chunk)),
+      Effect.asVoid,
+      Effect.exit,
+      Effect.flatMap((exit) => Deferred.succeed(closed, exit)),
+      Effect.forkScoped,
+    )
+    return { response, chunks, closed }
+  })
+
 afterEach(async () => {
   await disposeAllInstances()
   await resetDatabase()
@@ -60,6 +76,60 @@ const linuxInstance = process.platform === "linux" ? it.instance : it.instance.s
 const watcherInstance = Watcher.hasNativeBinding() ? it.instance : it.instance.skip
 
 describe("event HttpApi", () => {
+  it.effect("bounds legacy global subscribers by event count and encoded bytes", () =>
+    Effect.gen(function* () {
+      let overflowed = false
+      const countLimited = yield* makeGlobalSubscriberQueue(
+        () => {
+          overflowed = true
+        },
+        { maxEvents: 2, maxBytes: 10_000 },
+      )
+      const small = (id: string) => ({ payload: { id, type: "test", properties: {} } })
+      countLimited.enqueue({ payload: { id: "connected", type: "server.connected", properties: {} } })
+      countLimited.enqueue(small("one"))
+      expect(countLimited.stats().events).toBe(2)
+      countLimited.enqueue(small("two"))
+      expect(Exit.isFailure(yield* countLimited.stream.pipe(Stream.runDrain, Effect.exit))).toBe(true)
+      expect(overflowed).toBe(true)
+      yield* countLimited.shutdown
+      expect(countLimited.stats()).toEqual({ events: 0, bytes: 0 })
+
+      const byteLimited = yield* makeGlobalSubscriberQueue(
+        () => {},
+        { maxEvents: 10, maxBytes: 1200 },
+      )
+      const large = (id: string) => ({
+        payload: { id, type: "test", properties: { value: "x".repeat(1024) } },
+      })
+      byteLimited.enqueue(large("one"))
+      expect(byteLimited.stats().bytes).toBeLessThanOrEqual(1200)
+      byteLimited.enqueue(large("two"))
+      expect(Exit.isFailure(yield* byteLimited.stream.pipe(Stream.runDrain, Effect.exit))).toBe(true)
+      yield* byteLimited.shutdown
+      expect(byteLimited.stats()).toEqual({ events: 0, bytes: 0 })
+    }),
+  )
+
+  it.effect("closes an oversized legacy global event stream and releases its listener", () =>
+    Effect.gen(function* () {
+      const baseline = GlobalBus.listenerCount("event")
+      const { response, chunks, closed } = yield* openGlobalEventStream()
+      expect(response.status).toBe(200)
+      expect(new TextDecoder().decode(yield* Queue.take(chunks))).toContain("server.connected")
+      expect(GlobalBus.listenerCount("event")).toBe(baseline + 1)
+
+      yield* Effect.sync(() =>
+        GlobalBus.emit("event", {
+          directory: "global",
+          payload: { type: "test.oversized", properties: { value: "x".repeat(1024 * 1024) } },
+        }),
+      )
+      expect(Exit.isFailure(yield* Deferred.await(closed).pipe(Effect.timeout("5 seconds")))).toBe(true)
+      expect(GlobalBus.listenerCount("event")).toBe(baseline)
+    }),
+  )
+
   it.instance(
     "serves event stream",
     () =>

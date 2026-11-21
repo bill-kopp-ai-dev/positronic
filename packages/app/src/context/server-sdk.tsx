@@ -18,12 +18,20 @@ const isAbortError = (error: unknown) =>
   error !== null && typeof error === "object" && "name" in error && error.name === "AbortError"
 
 const isStreamClosed = (error: unknown, signal?: AbortSignal) => isAbortError(error) || signal?.aborted === true
-export type ServerEvent = Event & { current?: OpenCodeEvent }
+export type ServerEvent = Event & { current?: OpenCodeEvent; reconnected?: boolean }
 type QueuedServerEvent = { directory: string; payload: ServerEvent }
 type CurrentDelta = Extract<
   OpenCodeEvent,
   { type: "session.text.delta" | "session.reasoning.delta" | "session.tool.input.delta" | "session.compaction.delta" }
 >
+
+export function markServerReconnect(payload: ServerEvent, connected: boolean) {
+  const reconnected = payload.type === "server.connected" && connected
+  return {
+    connected: connected || payload.type === "server.connected",
+    payload: reconnected ? { ...payload, reconnected: true } : payload,
+  }
+}
 
 export function adaptServerEvent(event: OpenCodeEvent): ServerEvent {
   if (event.type === "permission.v2.asked") {
@@ -256,6 +264,7 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
   let run: Promise<void> | undefined
   let started = false
   let generation = 0
+  let connected = false
 
   const start = () => {
     if (started) return run
@@ -284,7 +293,9 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
             if (legacy && event.payload.type === "sync") continue
             const directory = legacy ? (event.directory ?? "global") : (event.location?.directory ?? "global")
             const payload = legacy ? (event.payload as Event) : adaptServerEvent(event)
-            if (enqueueServerEvent(queue, { directory, payload })) schedule()
+            const connection = markServerReconnect(payload, connected)
+            connected = connection.connected
+            if (enqueueServerEvent(queue, { directory, payload: connection.payload })) schedule()
 
             if (Date.now() - yielded < STREAM_YIELD_MS) continue
             yielded = Date.now()

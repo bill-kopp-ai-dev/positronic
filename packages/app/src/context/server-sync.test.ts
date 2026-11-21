@@ -10,12 +10,33 @@ import type {
 import { QueryClient } from "@tanstack/solid-query"
 import { canDisposeDirectory, pickDirectoriesToEvict } from "./global-sync/eviction"
 import { estimateRootSessionTotal, loadRootSessions } from "./global-sync/session-load"
-import { loadActiveSessionsQuery, loadMcpQuery, loadMcpResourcesQuery, seedActiveSessionStatuses } from "./server-sync"
+import {
+  loadActiveSessionsQuery,
+  loadMcpQuery,
+  loadMcpResourcesQuery,
+  shouldRefreshActiveSessions,
+  seedActiveSessionStatuses,
+  shouldSkipRecentRefresh,
+} from "./server-sync"
 import { ServerScope } from "@/utils/server-scope"
 import { createServerSession } from "./server-session"
 import type { ServerApi } from "@/utils/server"
 
 type McpApi = ServerApi["mcp"]
+
+describe("server reconnect refresh", () => {
+  test("bypasses the initial bootstrap guard after a feed reconnect", () => {
+    expect(shouldSkipRecentRefresh(true, false)).toBe(true)
+    expect(shouldSkipRecentRefresh(true, true)).toBe(false)
+    expect(shouldSkipRecentRefresh(false, false)).toBe(false)
+  })
+
+  test("refreshes cached active-session status after a feed reconnect", () => {
+    expect(shouldRefreshActiveSessions(false, false)).toBe(true)
+    expect(shouldRefreshActiveSessions(true, false)).toBe(false)
+    expect(shouldRefreshActiveSessions(true, true)).toBe(true)
+  })
+})
 
 describe("MCP queries", () => {
   test("loads current servers for the requested location", async () => {

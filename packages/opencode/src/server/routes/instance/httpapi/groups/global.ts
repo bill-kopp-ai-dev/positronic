@@ -91,7 +91,8 @@ export const GlobalApi = HttpApi.make("global").add(
         OpenApi.annotations({
           identifier: "global.event",
           summary: "Get global events",
-          description: "Subscribe to global events from the OpenCode system using server-sent events.",
+          description:
+            "Subscribe to global events using server-sent events. Each subscriber is limited to 256 events and 1 MiB of encoded frames; overflow closes the stream so clients can reconnect and rebuild state from authoritative APIs.",
         }),
       ),
       HttpApiEndpoint.get("configGet", GlobalPaths.config, {

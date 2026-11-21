@@ -263,5 +263,24 @@ O `run` não interativo e o Slack consomem o feed por Location (`/event`),
 que é limitado em eventos e em bytes. O aplicativo desktop consome o feed
 global do servidor V2 (`/api/event`) no modo V2 e o barramento global
 legado (`/global/event`) no modo V1. O barramento legado não tem teto de
-eventos nem de bytes; essa lacuna permanece aberta e não é coberta por esta
-decisão.
+eventos nem de bytes; a correção e o contrato de recuperação são registrados
+no adendo seguinte.
+
+## Extensão — orçamento e recuperação de `/global/event` (2026-11-22)
+
+Cada assinante de `/global/event` mantém no máximo 256 quadros SSE e 1 MiB
+codificado em UTF-8. A conexão inicial, heartbeats e eventos publicados usam
+a mesma fila e orçamento; o item em trânsito permanece contado até o próximo
+quadro. O overflow limpa a fila, remove o listener e encerra a resposta HTTP,
+inclusive no transporte Node, em vez de descartar eventos como sucesso.
+
+Esse feed global não tem cursor durável. O aplicativo desktop V1 identifica
+`server.connected` posteriores como reconexões e refaz as consultas
+autoritativas de bootstrap, sessões ativas, Home e Locations atualmente
+abertas, mesmo durante a guarda curta de inicialização. Não há replay nem
+tentativa automática de repetir mutações. Outros consumidores que usem essa
+rota devem igualmente reconstruir seu estado por APIs autoritativas após a
+reconexão; a rota não oferece recuperação transacional de eventos.
+
+Limites e regressões no checkout estão registrados na
+[fase 12 do Plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).

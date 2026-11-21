@@ -90,6 +90,14 @@ type SessionActiveApi = {
   readonly active: () => Promise<SessionActiveOutput>
 }
 
+export function shouldSkipRecentRefresh(recent: boolean, reconnected: boolean) {
+  return recent && !reconnected
+}
+
+export function shouldRefreshActiveSessions(hasData: boolean, reconnected: boolean) {
+  return reconnected || !hasData
+}
+
 export const loadMcpQuery = (
   scope: ServerScope,
   directory: string,
@@ -534,6 +542,7 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
     const event = e.details
     const eventType: string = event.type
     const recent = bootingRoot || Date.now() - bootedAt < 1500
+    const reconnected = eventType === "server.connected" && event.reconnected === true
 
     if (event.current) session.applyV2(event.current)
     session.apply(event)
@@ -544,13 +553,17 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
     if (eventType === "integration.connection.updated") void refreshProviders()
 
     if (directory === "global") {
-      if (eventType === "server.connected" && activeSessionsQuery.data === undefined && !activeSessionsQuery.isFetching)
+      if (
+        eventType === "server.connected" &&
+        shouldRefreshActiveSessions(activeSessionsQuery.data !== undefined, reconnected) &&
+        !activeSessionsQuery.isFetching
+      )
         void activeSessionsQuery.refetch()
       applyGlobalEvent({
         event,
         project: globalStore.project,
         refresh: () => {
-          if (recent) return
+          if (shouldSkipRecentRefresh(recent, reconnected)) return
           bootstrap.refetch()
         },
         setGlobalProject: setProjects,
@@ -563,7 +576,7 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
       )
         bootstrap.refetch()
       if (eventType === "server.connected" || eventType === "global.disposed") {
-        if (recent) return
+        if (shouldSkipRecentRefresh(recent, reconnected)) return
         for (const directory of Object.keys(children.children)) {
           if (!children.active(directory)) continue
           queue.push(directory)
