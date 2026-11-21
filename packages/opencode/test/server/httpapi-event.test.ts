@@ -1,5 +1,8 @@
 import { afterEach, describe, expect } from "bun:test"
+import { readFileSync } from "node:fs"
+import { get, type IncomingMessage } from "node:http"
 import { Deferred, Effect, Exit, Fiber, Layer, Queue, Schema, Stream } from "effect"
+import { HttpServer } from "effect/unstable/http"
 import { GlobalBus } from "../../src/bus/global"
 import { makeSubscriberQueue } from "../../src/server/routes/instance/httpapi/handlers/event"
 import { EventPaths } from "../../src/server/routes/instance/httpapi/groups/event"
@@ -46,6 +49,7 @@ afterEach(async () => {
 })
 
 const it = testEffect(httpApiLayer)
+const linuxInstance = process.platform === "linux" ? it.instance : it.instance.skip
 
 describe("event HttpApi", () => {
   it.instance(
@@ -166,6 +170,136 @@ describe("event HttpApi", () => {
       }),
     { git: true, config: { formatter: false, lsp: false } },
   )
+
+  linuxInstance(
+    "releases a subscriber when a paused TCP client overflows",
+    () =>
+      Effect.gen(function* () {
+        const { directory } = yield* TestInstance
+        const server = yield* HttpServer.HttpServer
+        if (server.address._tag !== "TcpAddress") throw new Error("TCP test server required")
+        const port = server.address.port
+        const created = yield* requestInDirectory("/session", directory, { method: "POST" })
+        const session = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(yield* created.json)
+        const otherDirectory = `${directory}-other`
+        const otherCreated = yield* requestInDirectory("/session", otherDirectory, { method: "POST" })
+        const otherSession = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(yield* otherCreated.json)
+        const baseline = GlobalBus.listenerCount("event")
+        const response = yield* Effect.acquireRelease(
+          Effect.promise(
+            () =>
+              new Promise<IncomingMessage>((resolve, reject) => {
+                const request = get(
+                  `http://127.0.0.1:${port}/event`,
+                  { headers: { "x-opencode-directory": directory } },
+                  (response) => {
+                    response.once("data", () => {
+                      response.pause()
+                      resolve(response)
+                    })
+                    response.once("error", reject)
+                  },
+                )
+                request.once("error", reject)
+              }),
+          ),
+          (response) => Effect.sync(() => response.destroy()),
+        )
+        expect(GlobalBus.listenerCount("event")).toBe(baseline + 1)
+
+        const localPort = response.socket.localPort
+        const remotePort = response.socket.remotePort
+        if (localPort === undefined || remotePort === undefined) throw new Error("TCP socket ports unavailable")
+        const sendQueue = () => {
+          const lines = ["/proc/net/tcp", "/proc/net/tcp6"].flatMap((path) => readFileSync(path, "utf8").split("\n"))
+          const row = lines.find((line) => {
+            const columns = line.trim().split(/\s+/)
+            return (
+              Number.parseInt(columns[1]?.split(":")[1] ?? "", 16) === remotePort &&
+              Number.parseInt(columns[2]?.split(":")[1] ?? "", 16) === localPort
+            )
+          })
+          return Number.parseInt(row?.trim().split(/\s+/)[4]?.split(":")[0] ?? "0", 16)
+        }
+        const title = "x".repeat(64 * 1024)
+        const measure = process.env.POSITRONIC_F12_MEASURE === "1"
+        const cgroup = measure ? readFileSync("/proc/self/cgroup", "utf8").trim().split("::")[1] : undefined
+        const memory = () => {
+          if (cgroup === undefined) return undefined
+          const root = `/sys/fs/cgroup${cgroup}`
+          const stat = readFileSync(`${root}/memory.stat`, "utf8")
+          return {
+            current: Number(readFileSync(`${root}/memory.current`, "utf8")),
+            peak: Number(readFileSync(`${root}/memory.peak`, "utf8")),
+            sock: Number(stat.match(/^sock (\d+)$/m)?.[1] ?? 0),
+          }
+        }
+        const before = memory()
+        for (let index = 0; index < 100; index++) {
+          const result = yield* requestInDirectory(`/session/${otherSession.id}`, otherDirectory, {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ title: `${index}:${title}` }),
+          })
+          expect(result.status).toBe(200)
+          yield* result.json
+        }
+        expect(GlobalBus.listenerCount("event")).toBe(baseline + 1)
+        expect(sendQueue()).toBe(0)
+        let updates = 0
+        let maxSendQueue = 0
+        let maxSock = 0
+        while (GlobalBus.listenerCount("event") > baseline && updates < 512) {
+          const result = yield* requestInDirectory(`/session/${session.id}`, directory, {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ title: `${updates}:${title}` }),
+          })
+          expect(result.status).toBe(200)
+          yield* result.json
+          maxSendQueue = Math.max(maxSendQueue, sendQueue())
+          maxSock = Math.max(maxSock, memory()?.sock ?? 0)
+          updates++
+        }
+        expect(updates).toBeLessThan(512)
+        expect(maxSendQueue).toBeGreaterThan(0)
+        expect(GlobalBus.listenerCount("event")).toBe(baseline)
+        expect(response.readableEnded).toBe(false)
+        const closed = new Promise<boolean>((resolve) => {
+          response.once("aborted", () => resolve(true))
+          response.once("end", () => resolve(false))
+          response.once("error", () => resolve(true))
+          response.resume()
+        })
+        expect(yield* Effect.promise(() => closed).pipe(Effect.timeout("5 seconds"))).toBe(true)
+        if (measure) {
+          yield* Effect.sleep("1 second")
+          console.log(
+            "F12_TCP_MEASUREMENT",
+            JSON.stringify({ updates, maxSendQueue, maxSock, before, after: memory() }),
+          )
+        }
+
+        const reconnected = yield* openEventStream(directory)
+        expect(yield* readEvent(reconnected.reader)).toMatchObject({ type: "server.connected" })
+        const snapshotResponse = yield* requestInDirectory(`/session/${session.id}`, directory)
+        const snapshot = Schema.decodeUnknownSync(Schema.Struct({ title: Schema.String }))(yield* snapshotResponse.json)
+        expect(snapshot.title).toBe(`${updates - 1}:${title}`)
+        const update = yield* requestInDirectory(`/session/${session.id}`, directory, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ title: "after reconnect" }),
+        })
+        expect(update.status).toBe(200)
+        yield* update.json
+        expect(yield* readEvent(reconnected.reader)).toMatchObject({
+          type: "session.updated",
+          properties: { info: { id: session.id, title: "after reconnect" } },
+        })
+      }),
+    { git: true, config: { formatter: false, lsp: false } },
+    60_000,
+  )
 })
 
 it.effect("keeps events in a pulled batch counted until consumed", () =>
@@ -180,9 +314,7 @@ it.effect("keeps events in a pulled batch counted until consumed", () =>
     }))
     for (const item of items.slice(0, 3)) yield* subscriber.enqueue(item, item)
     const consumer = yield* subscriber.stream.pipe(
-      Stream.runForEach(() =>
-        Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release))),
-      ),
+      Stream.runForEach(() => Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release)))),
       Effect.exit,
       Effect.forkScoped,
     )

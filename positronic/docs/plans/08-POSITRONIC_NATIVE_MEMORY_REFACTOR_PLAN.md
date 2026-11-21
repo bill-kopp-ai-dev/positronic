@@ -2545,6 +2545,48 @@ regenerado, incluindo a mudança anterior no barramento. Sua geração agora
 compara árvores em índice temporário sem criar commit ou alterar configuração
 Git; o procedimento de replay não foi alterado.
 
+### Continuação — cliente TCP lento e falha explícita (2026-11-21)
+
+O teste `packages/opencode/test/server/httpapi-event.test.ts` agora usa a
+rota HTTP real com um cliente TCP pausado. Cem atualizações de 64 KiB em
+outra Location não causaram envio nem removeram o assinante. Uma rajada na
+Location assinada provocou overflow com cada evento abaixo de 1 MiB: o
+listener global foi removido, o cliente observou encerramento anormal e uma
+nova assinatura pôde ler o snapshot da sessão e receber uma atualização
+posterior. O teste consulta as filas TCP do Linux e é ignorado em outras
+plataformas. Não observa diretamente a contabilidade interna da fila nem
+prova a finalização de todos os recursos.
+
+Em uma execução isolada por `systemd-run --user --scope`, 79 atualizações
+elegíveis provocaram overflow; a maior fila de envio TCP amostrada foi
+3.909.101 bytes, e `memory.stat:sock` atingiu 4.128.768 bytes e voltou a
+zero um segundo após a desconexão. O cgroup da fixture, que inclui servidor,
+cliente, banco e testes, registrou `memory.current` de 583.155.712 bytes
+antes da rajada, 913.031.168 bytes na amostra posterior e `memory.peak` de
+1.087.221.760 bytes. Esses valores não demonstram liberação da memória JS
+nem isolam o custo da fila. A reconexão testada não inclui mudanças
+concorrentes ao snapshot nem valida reconciliação de um consumidor real.
+
+Como proteção provisória, o `run` não interativo agora desabilita o retry
+automático dessa assinatura e reporta erro se ela termina antes do evento
+idle; a assinatura é abortada ao sair do loop. Testes do SDK real cobrem
+erro, EOF e saída normal, e o fluxo normal do CLI foi exercitado em
+subprocesso. A falha não reconstitui a saída ou permissões perdidas e não
+impede que um prompt já admitido prossiga no servidor. Outros consumidores,
+incluindo Slack e clientes externos, não foram alterados.
+
+Continuam pendentes a recuperação específica de cada consumidor, com
+tratamento de eventos concorrentes e deduplicação, a observação integrada
+da fila e de sua limpeza completa e a verificação de recuperação após
+overflow. Os itens permanecem abertos; os resultados são do checkout e da
+fixture, não do release instalado.
+
+Verificação: nove testes da rota SSE e três da assinatura do CLI passaram;
+`bun typecheck` passou em `packages/opencode`. Na execução combinada, 12 dos
+13 testes de subprocesso do CLI passaram; o caso de modelo desconhecido
+ultrapassou o limite de 15 s sob concorrência e passou isoladamente em
+2,4 s. O resultado não prova que a causa do atraso foi identificada.
+
 ## Fase 13 — Encerrar recursos pesados de Locations ociosas
 
 **Mudança:** dar a índices e watchers um ciclo de vida próprio com

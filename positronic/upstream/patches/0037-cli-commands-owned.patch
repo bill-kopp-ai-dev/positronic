@@ -4002,6 +4002,33 @@ index 0000000000000000000000000000000000000000..42ac569b96420896c17ed98e2dbdab25
 +    console.log([proposal.status, proposal.scopeLabel, proposal.name, proposal.agentID, proposal.createdAt].join("\t"))
 +  }
 +}
+diff --git c/packages/opencode/src/cli/cmd/run/event-stream.ts i/packages/opencode/src/cli/cmd/run/event-stream.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..26f3fb6d2d0a50ea67fdf335a109477e0f840ef2
+--- /dev/null
++++ i/packages/opencode/src/cli/cmd/run/event-stream.ts
+@@ -0,0 +1,21 @@
++import type { OpencodeClient } from "@opencode-ai/sdk/v2"
++
++export async function* subscribeRunEvents(client: OpencodeClient) {
++  let failure: unknown
++  const abort = new AbortController()
++  const events = await client.event.subscribe(undefined, {
++    signal: abort.signal,
++    sseMaxRetryAttempts: 1,
++    onSseError: (error) => {
++      failure = error
++    },
++  })
++  try {
++    yield* events.stream
++    throw new Error("Session event stream closed before completion; inspect the session for missing output", {
++      cause: failure,
++    })
++  } finally {
++    abort.abort()
++  }
++}
 diff --git c/packages/opencode/src/cli/placement-attach.ts i/packages/opencode/src/cli/placement-attach.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b8511959826429d854f85e62688fc7554bae83fc
@@ -6780,6 +6807,72 @@ index 0000000000000000000000000000000000000000..8dd8bef8f91b158a81488cd79861dfdb
 +    }).pipe(Effect.scoped),
 +  30_000,
 +)
+diff --git c/packages/opencode/test/cli/run/event-stream.test.ts i/packages/opencode/test/cli/run/event-stream.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a4e4d63e09668e18efed0fd28b6382aaf6927b10
+--- /dev/null
++++ i/packages/opencode/test/cli/run/event-stream.test.ts
+@@ -0,0 +1,60 @@
++import { describe, expect, test } from "bun:test"
++import { createOpencodeClient } from "@opencode-ai/sdk/v2"
++import { subscribeRunEvents } from "../../../src/cli/cmd/run/event-stream"
++
++describe("non-interactive session event stream", () => {
++  for (const termination of ["error", "end"] as const) {
++    test(`reports ${termination} without silently reconnecting`, async () => {
++      let requests = 0
++      let fail = () => {}
++      const client = createOpencodeClient({
++        baseUrl: "http://localhost",
++        fetch: Object.assign(
++          async () => {
++            requests++
++            return new Response(
++              new ReadableStream({
++                start(controller) {
++                  controller.enqueue(new TextEncoder().encode('data: {"type":"server.connected","properties":{}}\n\n'))
++                  if (termination === "error") {
++                    fail = () => controller.error(new Error("connection reset"))
++                    return
++                  }
++                  controller.close()
++                },
++              }),
++              { headers: { "content-type": "text/event-stream" } },
++            )
++          },
++          { preconnect: fetch.preconnect },
++        ),
++      })
++      const stream = subscribeRunEvents(client)
++      expect((await stream.next()).value).toMatchObject({ type: "server.connected" })
++      fail()
++      await expect(stream.next()).rejects.toThrow("Session event stream closed before completion")
++      expect(requests).toBe(1)
++    })
++  }
++
++  test("allows the caller to stop after the session becomes idle", async () => {
++    let request: Request | undefined
++    const client = createOpencodeClient({
++      baseUrl: "http://localhost",
++      fetch: Object.assign(
++        async (input: RequestInfo | URL) => {
++          if (input instanceof Request) request = input
++          return new Response('data: {"type":"server.connected","properties":{}}\n\n', {
++            headers: { "content-type": "text/event-stream" },
++          })
++        },
++        { preconnect: fetch.preconnect },
++      ),
++    })
++    for await (const event of subscribeRunEvents(client)) {
++      expect(event.type).toBe("server.connected")
++      break
++    }
++    expect(request?.signal.aborted).toBe(true)
++  })
++})
 diff --git c/packages/opencode/test/cli/tui/worker.test.ts i/packages/opencode/test/cli/tui/worker.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..b62eb33f9732f86ce752854c4e03852f7f6f9fef

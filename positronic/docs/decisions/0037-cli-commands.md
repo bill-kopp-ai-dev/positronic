@@ -102,3 +102,11 @@ Assim, uso incompleto retorna erro de contrato previsível mesmo quando a ponte
 não está configurada; nenhum pedido ou efeito é enviado. A alteração e o teste
 de regressão pertencem à família `cli-commands` do catálogo upstream, que deve
 ser regenerado e verificado junto com cada release OCI.
+
+## Extensão — interrupção do stream não interativo (2026-11-21)
+
+O `run` não interativo não tenta reabrir silenciosamente `/event` após falha:
+um encerramento antes do estado idle é informado como erro, pois a visão pode
+estar incompleta. Isso não cancela necessariamente o prompt nem recupera
+eventos perdidos. A recuperação por snapshot e seus limites estão na
+[fase 12 do plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).

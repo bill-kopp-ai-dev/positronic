@@ -77,10 +77,18 @@ index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..bbcd49c55e67a3c2d58e456b25c737cd
    async handler() {},
  })
 diff --git c/packages/opencode/src/cli/cmd/run.ts i/packages/opencode/src/cli/cmd/run.ts
-index cccc2550179f87bb74763004910028f79ade60c9..df10792843eee84fc316fba16e0a881082702fa1 100644
+index cccc2550179f87bb74763004910028f79ade60c9..d5fa240cca6184f864dd06fee03184d79c0ee63a 100644
 --- c/packages/opencode/src/cli/cmd/run.ts
 +++ i/packages/opencode/src/cli/cmd/run.ts
-@@ -675,7 +675,10 @@ export const RunCommand = effectCmd({
+@@ -25,6 +25,7 @@ import { Filesystem } from "@/util/filesystem"
+ import { createOpencodeClient, type OpencodeClient, type ToolPart } from "@opencode-ai/sdk/v2"
+ import { FormatError, FormatUnknownError } from "../error"
+ import { INTERACTIVE_INPUT_ERROR, resolveInteractiveStdin } from "./run/runtime.stdin"
++import { subscribeRunEvents } from "./run/event-stream"
+ 
+ type ModelInput = Parameters<OpencodeClient["session"]["prompt"]>[0]["model"]
+ 
+@@ -675,7 +676,10 @@ export const RunCommand = effectCmd({
          }
          const sessionID = sess.id
  
@@ -91,6 +99,31 @@ index cccc2550179f87bb74763004910028f79ade60c9..df10792843eee84fc316fba16e0a8810
            if (args.format === "json") {
              process.stdout.write(
                JSON.stringify({
+@@ -694,12 +698,12 @@ export const RunCommand = effectCmd({
+         // to stdout/UI. `client` is passed explicitly because attach mode may
+         // rebind the SDK to the session's directory after the subscription is
+         // created, and replies issued from inside the loop must use that client.
+-        async function loop(client: OpencodeClient, events: Awaited<ReturnType<typeof sdk.event.subscribe>>) {
++        async function loop(client: OpencodeClient) {
+           const toggles = new Map<string, boolean>()
+           const sessions = new Set([sessionID])
+           let error: string | undefined
+ 
+-          for await (const event of events.stream) {
++          for await (const event of subscribeRunEvents(client)) {
+             if (event.type === "session.created" && event.properties.info.parentID) {
+               if (sessions.has(event.properties.info.parentID)) sessions.add(event.properties.info.id)
+             }
+@@ -831,8 +835,7 @@ export const RunCommand = effectCmd({
+         await share(client, sessionID)
+ 
+         if (!interactive) {
+-          const events = await client.event.subscribe()
+-          const completed = loop(client, events).catch((e) => {
++          const completed = loop(client).catch((e) => {
+             console.error(e)
+             process.exitCode = 1
+           })
 @@ -909,11 +912,7 @@ export const RunCommand = effectCmd({
          const { runInteractiveLocalMode } = await import("./run/runtime")
          const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {

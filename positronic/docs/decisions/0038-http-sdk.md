@@ -212,9 +212,13 @@ os artefatos gerados de `packages/sdk/js`.
 ## Adendo — overflow do SSE por Location (2026-11-21)
 
 A rota legada `/event` limita a fila por assinante e filtra eventos antes de
-enfileirar. No adaptador Node, um overflow encerra a resposta HTTP, inclusive
-quando a escrita aguarda o consumidor; no caminho em memória a fila falha.
+enfileirar. No adaptador Node, um overflow destrói a resposta HTTP, inclusive
+quando a escrita pode estar aguardando o consumidor; no caminho em memória a fila falha.
 A rota não fornece cursor de replay. A reconciliação após desconexão ainda
 não foi implementada ou qualificada, e o fechamento não garante por si só a
-recuperação da visão do consumidor. O estado e os limites da evidência estão
+recuperação da visão do consumidor. O `run` não interativo limita sua
+assinatura a uma tentativa e informa falha se o stream termina antes do
+estado idle, sem retomar silenciosamente uma visão incompleta. Isso não
+implementa recuperação, nem altera a política de outros consumidores ou do
+SDK. O estado e os limites da evidência estão
 na [fase 12 do plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
