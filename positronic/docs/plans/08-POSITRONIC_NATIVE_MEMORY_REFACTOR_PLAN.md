@@ -14,8 +14,16 @@ diagnosticada em 2026-11-21 e é **artefato de instrumentação**: o catálogo
 V2 é populado por um boot de plugin por Location que corre depois da
 primeira resposta, e a sonda da 15.2 leu o estado anterior a esse boot;
 com o catálogo populado, a candidata produz turno real contra o stub
-local. As Etapas 15.3 e 15.4 seguem pendentes: a adaptação prova o
-percurso e a forma da medição, não a qualificação. A comparação integrada
+local. A Etapa 15.3 foi executada em 2026-11-21: Home, lista e retomada da
+sessão mista reconhecíveis (conteúdo legado só após rolagem para cima),
+chamada de diff ausente na hidratação com a sidebar oculta e presente ao
+abrir a sidebar, e dois turnos curtos consecutivos com resposta na TUI,
+persistência e retorno a ocioso sobre o stub local. A lacuna do catálogo
+ficou fechada como artefato de instrumentação (catálogo pronto na 2ª
+consulta: 103 modelos, 5 provedores). A Etapa 15.4 — a série de seis
+ciclos — segue pendente: a 15.3 não qualifica paginação mista longa, o
+conteúdo do painel “Modified Files” nem o streaming parcial, todos
+registrados como evidência ausente e não como regressão observada. A comparação integrada
 de 2026-11-21 confronta a candidata com a release pré-refatoração, em
 pares, e isola o mecanismo da queda de `file`; ela não substitui a
 verificação da TUI nem a série de
@@ -3416,23 +3424,103 @@ e o binário não foi alterado.
 
 ### Etapa 15.3 — Verificar a TUI uma vez na candidata
 
-- [ ] No primeiro ciclo de 15.4, abrir Home, listar sessões e retomar uma
+- [x] No primeiro ciclo de 15.4, abrir Home, listar sessões e retomar uma
   das sessões mistas já congeladas. Confirmar Home utilizável, lista e
   conteúdo legado/V2 reconhecível na abertura. Registrar capturas ou
   marcadores de pronto. Se houver uma sessão já pronta para observar
   diff, usar o proxy existente para verificar ausência da chamada na
   hidratação com sidebar oculta e presença ao abrir “Modified Files”.
   Não gerar dados para viabilizar esse cenário.
-- [ ] Depois da série sem mutações, fazer dois turnos curtos consecutivos
+- [x] Depois da série sem mutações, fazer dois turnos curtos consecutivos
   apenas se faltar evidência equivalente. Usar sessão descartável e stub local,
   sem gate separado: verificar no próprio percurso resposta na TUI,
   persistência e retorno a ocioso. Se não for possível ver o parcial,
   registrar streaming visível como não verificado; não deduzi-lo do
   log do stub. Não considerar a tentativa V2 reprovada da Fase 5 como
   prova de um turno válido.
-- [ ] Reportar à parte as regressões já cobertas no checkout. Uma sessão
+- [x] Reportar à parte as regressões já cobertas no checkout. Uma sessão
   curta não qualifica paginação mista longa, em especial sobreposição
   entre páginas. Distinguir evidência ausente de regressão observada.
+
+### Resultado — Etapa 15.3, 2026-11-21
+
+**Execução.** Uma rodada própria, com o harness da 15.2 reusado sem
+alteração (coletor, perímetro de cgroup, stub, proxy e preparação de
+fixture são os mesmos programas, copiados sem mudança) e apenas o driver
+alterado (`f15_15_3.py`): espera do boot do catálogo, marcadores com
+instante de primeira aparição, rolagem para o conteúdo legado, observação
+da chamada de diff e dois turnos curtos. Rodada em
+`~/.local/state/positronic-eval/runs/f15-20261121T220215Z-s153`, candidata
+`0.1.0-native.35115026bcf3.d07e68e02eff` pelo mesmo executável explícito e
+inalterado, cópia congelada da base com sha256 `46a216d5…` e
+`PRAGMA quick_check` `ok` (168 sessões, 22.368 mensagens, 94.366 partes,
+451.168 eventos, 43 `session_input`, 115 `session_message`), portas 46951
+(provider), 54497 (servidor) e 60279 (proxy), slice pai
+`positronicf15s153.slice` com `memory.max` 2.147.483.648 e
+`memory.swap.max` 0. Nada operacional foi tocado: nenhuma instalação,
+reinicialização, alteração de configuração ou de MCP; o serviço nativo
+operacional permaneceu ativo e fora do ensaio.
+
+**Marcos observados.**
+
+| Marco | Observação |
+| --- | --- |
+| Catálogo da Location | pronto na 2ª consulta: 103 modelos, 5 provedores |
+| Home | renderizada em 3,0 s, com a linha de versão |
+| Lista de sessões | diálogo “Sessions” renderizado em 1,1 s |
+| Retomada da sessão mista | marcadores projetados (“Estamos no projeto cevap-unesp”, “Em qual projeto estamos trabalhando aagora?”) em 1,5 s |
+| Conteúdo legado | só após 4 rolagens para cima: “/projects-list” e a resposta “## Projetos registrados” |
+| Diff na hidratação | **nenhuma** chamada com a sidebar oculta |
+| Diff ao abrir a sidebar | 1 chamada `GET /session/<id>/diff?messageID=…&directory=…`, 200, 2 bytes |
+| Turno 1 | “ping 15.3 turno A” → resposta na TUI (1ª ocorrência de `fixture-reply`) |
+| Turno 2 | “ping 15.3 turno B” → resposta na TUI (2ª ocorrência de `fixture-reply`) |
+| Ociosidade | sem “Thinking” no texto renderizado; `GET /session/status` respondeu `{}` durante a rodada |
+| Persistência | sessão `ses_fa825a5a31dd4441870dfb01653c462d` reaberta: os dois prompts e as duas respostas visíveis em 1,5 s |
+
+O percurso dos turnos é o do próprio agente: a interface criou a sessão
+(`POST /api/session`, 200) e enviou os dois prompts por
+`POST /api/session/<id>/prompt` (200 e 200). O stub local registrou
+exatamente duas chamadas, `model: fixture-mini`, `stream: true`, com
+`message_count` 2 e 4 — a conversa cresce e o turno é real, não a tentativa
+V2 reprovada da Fase 5. O preço da entrada foi de 30.359 e 30.463 bytes.
+
+**Streaming parcial: não verificado.** O stub responde com o corpo
+completo em um único evento de stream, o que não produz parcial
+observável na TUI. O parcial não é deduzido do log do stub.
+
+**Chamada de diff.** A ausência na hidratação com a sidebar oculta e a
+presença ao abrir a sidebar foram observadas pelo proxy. O **conteúdo**
+do painel “Modified Files” não foi observado: a sessão retomada não tem
+alterações de arquivo e a resposta da rota é a lista vazia, de modo que o
+painel não é renderizado. A base congelada não tem nenhuma sessão com
+`summary_files`/`summary_diffs` preenchidos e **nenhum dado foi gerado**
+para viabilizar o cenário: isso é evidência ausente, não regressão
+observada.
+
+**Regressões já cobertas no checkout, reportadas à parte.** A paginação
+de histórico misto foi verificada no checkout (resultado de 2026-11-21:
+`session.previous()` com cursores V1 e V2 separados; 18 testes focados
+cobrindo sobreposição de IDs, ordenação, duas páginas sucessivas, remoção
+de partes fora da janela e falha/retry sem avanço parcial; `bun typecheck`
+em `packages/tui` e `git diff --check` passaram). A verificação integrada
+não foi executada naquele estado. A rodada de 15.3 **não** qualifica
+paginação mista longa: a sessão observada (2 mensagens legadas e 8
+projetadas) cabe em uma única página — a interface pediu
+`GET /session/<id>/message?limit=15` e recebeu 2.375 e 2.800 bytes —, de
+modo que a sobreposição entre páginas continua sem evidência na
+candidata.
+
+**Evidência ausente × regressão observada.** Nenhuma regressão foi
+observada nesta rodada. Permanecem como evidência ausente: o conteúdo do
+painel “Modified Files”, o streaming parcial e a paginação mista longa
+(sobreposição entre páginas).
+
+**Limites.** Os dois turnos vieram depois dos marcos somente-leitura da
+etapa, sobre uma sessão descartável da cópia da fixture desta rodada: eles
+não qualificam a série de 15.4, que precisa da própria cópia da base
+congelada. Nenhuma comparação com o controle foi publicada e o binário não
+foi alterado. O pico observado no pai medido foi 1.247.694.848 bytes, sem
+evento de OOM e com swap zero.
 
 ### Etapa 15.4 — Medir seis ciclos somente na candidata
 
