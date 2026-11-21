@@ -9,11 +9,16 @@ atribuição aprovado. A Etapa 15.2 foi executada em 2026-11-21: o harness
 existente foi adaptado aos marcos de 15.3 e à forma de 15.4, sem alterar o
 binário, com quatro correções de perímetro que eram da fixture e duas
 lacunas registradas (catálogo da Location sem provider, portanto chat não
-verificado; paginação mista longa fora do escopo). As Etapas 15.3 e 15.4
-seguem pendentes: a adaptação prova o percurso e a forma da medição, não
-a qualificação. A comparação integrada de 2026-11-21 confronta a
-candidata com a release pré-refatoração, em pares, e isola o mecanismo da
-queda de `file`; ela não substitui a verificação da TUI nem a série de
+verificado; paginação mista longa fora do escopo). A primeira lacuna foi
+diagnosticada em 2026-11-21 e é **artefato de instrumentação**: o catálogo
+V2 é populado por um boot de plugin por Location que corre depois da
+primeira resposta, e a sonda da 15.2 leu o estado anterior a esse boot;
+com o catálogo populado, a candidata produz turno real contra o stub
+local. As Etapas 15.3 e 15.4 seguem pendentes: a adaptação prova o
+percurso e a forma da medição, não a qualificação. A comparação integrada
+de 2026-11-21 confronta a candidata com a release pré-refatoração, em
+pares, e isola o mecanismo da queda de `file`; ela não substitui a
+verificação da TUI nem a série de
 retenção. A meta no uso prolongado instalado segue em aberto no Plano 3. O
 risco residual do feed legado `/global/event` foi corrigido no checkout em
 `377db37e5e` e documentado na ADR 0038; essa correção não equivale a
@@ -3306,6 +3311,9 @@ fixture, não do candidato:
   confirma: "No provider selected / Connect a provider". **Consequência:**
   nenhum turno pode ser produzido contra o stub local e o marco de chat de
   15.3 fica **não verificado**, sem que isso seja regressão observada.
+  **Esta lacuna foi posteriormente diagnosticada e é um artefato de
+  instrumentação, não da candidata** — ver "Diagnóstico da lacuna do
+  catálogo" abaixo.
 - **Streaming parcial**: não observável por ausência de provider; não pode
   ser deduzido do log do stub.
 - **Conteúdo legado no recorte**: a mensagem legada da sessão mista curta
@@ -3327,6 +3335,83 @@ assim: seis ciclos, mesma sessão mista curta, mesma location, mesmo
 servidor e mesmo pai, sem restauração entre ciclos, repouso mínimo de
 120 s e limite de 600 s por ciclo. Nenhuma comparação com o controle é
 publicada.
+
+
+### Diagnóstico da lacuna do catálogo — 2026-11-21
+
+A lacuna "o catálogo da Location não expõe nenhum provider nem modelo"
+registrada na 15.2 foi investigada com um ensaio isolado, **sem tocar no
+binário, no serviço nativo operacional ou no HOME do operador**. O ensaio
+usou a candidata `0.1.0-native.35115026bcf3.d07e68e02eff` em HOME privado,
+com a mesma configuração privada da rodada 15.2, e ficou em
+`~/.local/state/positronic-eval/diag-15-3/`.
+
+**A lacuna não é da candidata: é uma corrida de instrumentação.** O
+catálogo V2 (`/api/provider`, `/api/model`) é populado por plugins internos
+que sobem por Location (`ConfigProviderPlugin` e `ModelsDevPlugin` em
+`packages/core/src/plugin/internal.ts`), em um fork que roda **após** a
+primeira resposta da Location. A sonda da 15.2 consultou o catálogo
+imediatamente depois do health check e leu o estado anterior a esse boot.
+
+A própria evidência da rodada 15.2 já mostrava isso, no proxy reusado: a
+mesma rota, no mesmo servidor, com o mesmo status 200, mudou de tamanho
+entre janelas —
+
+| janela | rota | status | bytes da resposta |
+|---|---|---|---|
+| `m1-home` | `GET /api/provider` | 200 | 142 (lista vazia) |
+| `m3-resume` | `GET /api/provider` | 200 | 405 (provider preenchido) |
+| `m1-home` | `GET /api/model` | 200 | 142 (lista vazia) |
+| `m3-resume` | `GET /api/model` | 200 | 3.906 (modelos preenchidos) |
+
+e o ensaio isolado reproduziu a mesma curva: a primeira consulta a
+`/api/provider` devolveu `data: []`, e as três seguintes, segundos depois,
+devolveram os providers (`opencode` e `fixture`) e 11 modelos, entre eles
+`fixture-mini`, estável nas doze consultas seguintes.
+
+**A configuração da fixture estava correta.** Decodificada pelo mesmo
+caminho do core (`ConfigMigrateV1.isV1` → `decodeV1Info` → `migrate` →
+`decodeInfo`), a configuração da 15.2 produz `providers: ["fixture"]`
+antes e depois da migração V1→V2, sem erro de decodificação. O
+`apiKey` declarado por opção migra para `api.settings.apiKey`, que é a
+condição de `available()` em `packages/core/src/catalog.ts`.
+
+**A candidata produz turno real contra o stub local.** Com a.Location
+aberta e o catálogo já populado, uma sessão descartável criada na própria
+Location respondeu `POST /session/<id>/message` com `providerID:
+fixture`, `modelID: fixture-mini` e uma mensagem de assistente com
+`finish: stop`; o stub local registrou a chamada com `stream: true` e
+`model: fixture-mini`. O marco de chat de 15.3 é, portanto, **alcançável
+com a instrumentação atual**: a barreira era a sonda prematura, não a
+candidata.
+
+**Consequências para a 15.3.**
+
+1. A sonda do catálogo passa a **esperar o boot**: consultar até que
+   `/api/provider` e `/api/model` devolvam conteúdo, com limite de tempo,
+   em vez de aceitar a primeira resposta. Sem isso, a Home voltaria a
+   exibir "No provider selected" por ordem do boot, e o marco de chat
+   seria julgado por uma falha de instrumentação.
+2. O marco de chat deixa de ser "não verificado" por falta de provider e
+   passa a ser verificável **no próprio percurso**, com o stub local.
+3. A lacuna registrada na 15.2 deve ser lida como **evidência ausente
+   causeda por timing**, não como regressão observada nem como defeito da
+   candidata. A Home da 15.2 exibiu "No provider selected" porque a
+   Location ainda não tinha concluded o boot do catálogo quando a
+   interface fez sua primeira consulta.
+4. **Streaming parcial** continua sem evidência própria: o stub responde
+   com o corpo completo em um único evento de stream, o que não produz
+   parcial observável na TUI. Só a resposta completa e a persistência
+   podem ser afirmadas; o parcial deve ser registrado como não
+   verificado, e nunca deduzido do log do stub.
+
+**Limites deste diagnóstico.** Foi um ensaio isolado de uma Location, com
+HOME privado e o servidor da candidata em execução própria: não é a
+execução da 15.3 e não qualifica a série de 15.4. A página de provedores
+continua depende do `opencode` embutido (o `models.dev` está desligado
+por `OPENCODE_DISABLE_MODELS_FETCH`), o que é comportamento esperado do
+perímetro, não defeito. Nenhuma comparação com o controle foi publicada
+e o binário não foi alterado.
 
 
 ### Etapa 15.3 — Verificar a TUI uma vez na candidata
