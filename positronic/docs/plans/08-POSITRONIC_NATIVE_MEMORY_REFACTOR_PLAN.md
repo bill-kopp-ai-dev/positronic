@@ -1,6 +1,7 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–14 executadas no escopo registrado. A implementação da
+**Status:** fases 0–15 executadas no escopo registrado; a Fase 15 está
+encerrada com o registro da Etapa 15.5. A implementação da
 fase 5 está concluída; faltam uma verificação curta da TUI e a série de
 retenção na fixture, ambas delimitadas na Fase 15. A Etapa 15.1
 (artefatos e perímetro isolado) foi executada em 2026-11-21: identidades
@@ -27,10 +28,19 @@ rodada) e **ausência de crescimento detectável** em `memory.current` e em
 `anon` na referência dos ciclos 1–2 contra os ciclos 5–6 (crescimento
 negativo nas duas métricas, dentro de `max(16 MiB, 5%)`); pico global
 exato do pai de 1.044,9 MiB, swap zero e nenhum evento `max`/`oom`.
+A Etapa 15.5 foi executada em 2026-11-21 e **encerra a fase**: vereditos
+separados — TUI **aprovado**, retenção **aprovada**, tetos **falhos no
+teto normal** de 1.024 MiB e **aprovados no teto global** de 1.536 MiB.
+A lacuna de `memory.peak` por janela foi resolvida sem refazer a série:
+o reset por janela não surte efeito neste kernel (escrita aceita,
+contador monotônico em 1049 amostras; confirmado em cgroup isolado com
+200 MiB alocados), mas o contador é monotônico e exato, o que permite
+reconstruir o pico exato de cada janela a partir dos artefatos
+preservados. Três janelas normais de TUI anexada excedem o teto normal
+(`cycle-1` 1.037,7 MiB, `cycle-2` 1.040,9 MiB, `cycle-4` 1.044,9 MiB), e
+as demais ficam inconclusivas por limite herdado acima do teto.
 Limites: os ciclos em uma Location não reproduzem uso instalado
-prolongado; o reset de `memory.peak` por janela não surtiu efeito (limitação
-pré-existente do coletor, igual na 15.3), de modo que o pico exato por
-janela normal continua sem evidência para a 15.5. A paginação mista longa, o
+prolongado. A paginação mista longa, o
 conteúdo do painel “Modified Files” e o streaming parcial permanecem
 registrados como evidência ausente e não como regressão observada. A comparação integrada
 de 2026-11-21 confronta a candidata com a release pré-refatoração, em
@@ -3695,20 +3705,43 @@ acionado.
 
 ### Etapa 15.5 — Critérios de decisão e encerramento
 
-- [ ] Antes da coleta, fixar no manifesto partida fria/primeiro attach
+- [x] Antes da coleta, fixar no manifesto partida fria/primeiro attach
   (pico) e Home utilizável, lista, retomada recente, chat curto aquecido
   se executado e repouso (normais).
   Marcar o início e o fim de cada janela; não reclassificar após medir.
   Para as demais cargas, reusar a comparação curta onde houver
   equivalência; marcar as demais como não demonstradas, sem abrir matriz.
-- [ ] Em cada rodada válida da candidata, exigir pico global do pai de
+  **Cumprido em 2026-11-21:** a taxonomia de janelas foi fixada antes da
+  rodada e **não foi reclassificada depois de medir**: `server-boot` é
+  pico (partida fria); `m2-session-list` (lista), `m3-resume` (retomada
+  recente), `cycle-1..6` (TUI anexada após a prontidão) e `rest-1..6`
+  (repouso) são janelas normais. A janela `m1-home` é ambígua pela
+  própria definição do plano, que nela faz coincidir o *primeiro attach*
+  (pico) e o *Home já utilizável* (normal) sem marcá-los separadamente; a
+  ambiguidade não altera veredito, porque o pico exato de `m1-home`
+  (790,5 MiB) fica abaixo do teto normal sob qualquer das duas leituras.
+  O critério de platô
+  (repouso mínimo de 120 s, pontos de 5 s, tolerância de 5%) também foi
+  fixado antes da coleta. A 15.5 aplicou a taxonomia já vigente, sem
+  abrir janela nova. O "chat curto aquecido" não foi executado na 15.4 e
+  permanece **não demonstrado** nesta fase, sem abrir matriz. Para as
+  cargas fora do percurso medido, a comparação curta de 2026-11-21 foi
+  reusada **apenas onde há equivalência** de carga, estado inicial, cache
+  e escopo; o restante foi marcado como não demonstrado.
+- [x] Em cada rodada válida da candidata, exigir pico global do pai de
   até 1.536 MiB e pico de cada janela normal de até 1.024 MiB, incluindo
   `file`. Se o pico global for até 1.024 MiB, ele prova ambos. Caso
   contrário, usar pico exato por janela normal: o máximo amostrado
   abaixo do teto não exclui um excesso entre amostras. Verificar também
   swap zero, nenhum incremento de `max`, `oom` ou `oom_kill`, ausência
   de reinício e patamares válidos dentro da margem de 15.4.
-- [ ] Tratar identidade divergente, erros de isolamento/instrumentação,
+  **Cumprido em 2026-11-21:** veredito **falhou** no teto normal de
+  1.024 MiB e **aprovado** no teto global de 1.536 MiB. Os picos exatos
+  por janela foram reconstruídos dos artefatos preservados (ver a
+  seção de resultado abaixo) e três janelas normais excedem 1.024 MiB.
+  Swap zero, deltas de `max`/`oom`/`oom_kill` zero, ausência de
+  reinício e patamares dentro da margem de 15.4 foram verificados.
+- [x] Tratar identidade divergente, erros de isolamento/instrumentação,
   pressão que comprima a medição ou ausência de dado crítico como
   inconclusivos no critério afetado. Não descartar excesso medido com
   atribuição válida. Se houver falha ou lacuna corrigível, fazer no
@@ -3716,13 +3749,190 @@ acionado.
   repetindo a menor unidade válida; uma série interrompida não pode ser
   completada com ciclos de outro processo. Sem resolução, registrar a
   próxima ação concreta, sem abrir outra rodada exploratória nesta fase.
-- [ ] Registrar no plano identidade e caminho persistente da rodada,
+  **Cumprido em 2026-11-21:** nenhuma das causas de inconclusividade
+  ocorre: identidade conferida (candidata
+  `0.1.0-native.35115026bcf3.d07e68e02eff`, executável explícito),
+  **zero** erro de instrumentação e **zero** processo fora dos subgrupos
+  declarados em 1049 amostras, deltas de `memory.events` zero em `low`,
+  `high`, `max`, `oom` e `oom_kill` no pai e nos dois subgrupos, swap
+  zero em toda a coleta e ausência de reinício (o servidor manteve o
+  mesmo par de PIDs de 11119,9 s a 12091,4 s). A lacuna de
+  instrumentação do `memory.peak` foi diagnosticada e **resolvida sem
+  refazer a série**: o reset por janela não surte efeito neste kernel,
+  mas o contador é monotônico e exato, o que permite reconstruir o pico
+  exato de cada janela a partir dos artefatos preservados. O excesso
+  medido tem atribuição válida e, pelo critério, **não foi descartado**.
+  Nenhuma rodada exploratória adicional foi aberta nesta fase; a
+  próxima ação concreta está registrada abaixo e entregue ao Plano 3.
+- [x] Registrar no plano identidade e caminho persistente da rodada,
   picos e composição (`anon`, `file`, `kernel`) por janela, seis patamares
   e os resultados separados de TUI, tetos e retenção (aprovado, falhou ou
   inconclusivo). Atualizar o resumo e o índice. Encerrar o trabalho da
   fase com esse registro; só marcar metas demonstradas. Entregar ao
   Plano 3 as lacunas do binário e a validação prolongada na instalação;
   não declarar qualificação operacional, de distribuição ou com MCPs.
+  **Cumprido em 2026-11-21:** registro na seção "Resultado — Etapa
+  15.5, 2026-11-21" abaixo, com identidade, caminho persistente, picos
+  exatos e composição por janela, os seis patamares e os três vereditos
+  separados. O resumo do plano e o índice foram atualizados, e o
+  trabalho da fase é encerrado com este registro. As metas de uso
+  prolongado na instalação, de qualificação operacional, de distribuição
+  e com MCPs **permanecem não declaradas** e são entregues ao Plano 3.
+
+### Resultado — Etapa 15.5, 2026-11-21
+
+**Identidade e caminho persistente.** Candidata
+`0.1.0-native.35115026bcf3.d07e68e02eff` (executável explícito da release
+candidata; o binário não foi alterado em nenhum momento). Rodada em
+`~/.local/state/positronic-eval/runs/f15-20261121T221104Z-s154/`. A 15.5
+**não executou nova coleta**: ela consolida a rodada válida da 15.4 e
+reusa a comparação curta de 2026-11-21 apenas onde há equivalência. O
+perímetro é o da 15.4: slice pai `positronicf15s154.slice` (`memory.max`
+2.147.483.648, `memory.swap.max` 0), MCPs desativados, servidor único e
+pai único, serviço operacional em 4096 nunca parado nem reiniciado.
+
+**Taxonomia de janelas (fixada antes da coleta, não reclassificada).**
+`server-boot` é a janela de pico (partida fria). São janelas **normais**:
+`m2-session-list` (lista), `m3-resume` (retomada recente) e, para cada
+um dos seis ciclos, a janela `cycle-N` (TUI anexada com a sessão retomada,
+depois da prontidão) e a janela `rest-N` (repouso). A janela `m1-home`
+é **ambígua pela definição do plano**: nela coincidem o *primeiro
+attach* (pico) e o *Home já utilizável* (normal), e o 15.4 não os
+marcou separadamente. A ambiguidade **não altera nenhum veredito**:
+o pico exato de `m1-home` é 828.919.808 B (790,5 MiB), abaixo do teto
+normal de qualquer modo. O "chat curto aquecido" **não foi executado** na
+15.4 e permanece não demonstrado, sem abrir matriz.
+
+**A lacuna de instrumentação foi resolvida sem refazer a série.** O reset
+de `memory.peak` por janela, tentado pelo coletor da 15.4, **não surte
+efeito neste kernel**: a escrita é aceita (sem erro) e o contador não
+cai. Isso foi verificado de duas formas. Na própria rodada: as 16
+tentativas de reset reportaram `ok: True` e o contador foi **monotônico
+em 1049 amostras**, sem uma única queda. E de forma direta, fora do
+ensaio: num cgroup transitório isolado com 200 MiB realmente alocados,
+`memory.peak` foi 214.085.632 antes da escrita e **214.085.632 depois**,
+com `memory.current` em 213.479.424 — a escrita é aceita e não surte
+efeito. É limitação do instrumento, não da candidata, e já existia
+igual na 15.3 com o mesmo coletor.
+
+O ponto decisivo é que essa limitação **não impede** o critério de
+tetos. O contador de `memory.peak` do kernel é **monotônico e exato**:
+ele guarda o máximo real de `memory.current` do cgroup desde a criação.
+Logo, sempre que o contador **sobe** dentro de uma janela, o novo valor
+é exatamente o pico daquela janela; e sempre que o contador **não sobe**
+dentro da janela, o pico da janela é **menor ou igual** ao valor que o
+contador já carregava. Os picos exatos por janela são assim reconstruídos
+dos artefatos preservados (`logs/samples.jsonl` com os limites de janela
+de `logs/windows.jsonl`), sem qualquer nova medição e sem interpolação.
+
+**Picos exatos por janela (bytes; `≤` indica janela em que o contador não
+subiu, cujo pico é limitado por cima pelo valor herdado; a composição
+mostrada é a do instante do pico exato).**
+
+| Janela | Classe | Pico exato | ≤ 1.024 MiB? | `anon` | `file` | `kernel` |
+| --- | --- | ---: | --- | ---: | ---: | ---: |
+| `server-boot` | pico | 306.130.944 | sim | 297.635.840 | 5.087.232 | 1.835.008 |
+| `m1-home` | pico/normal (ambígua) | 828.919.808 | sim | 743.227.392 | 36.573.184 | 4.276.224 |
+| `m2-session-list` | normal | ≤ 967.544.832 | sim | 825.135.104 | 39.976.960 | 4.603.904 |
+| `m3-resume` | normal | 1.004.351.488 | sim | 914.583.552 | 43.581.440 | 5.308.416 |
+| `cycle-1` | normal | **1.088.151.552** | **não** | 974.147.584 | 43.065.344 | 5.373.952 |
+| `cycle-2` | normal | **1.091.440.640** | **não** | 839.815.168 | 106.561.536 | 5.349.376 |
+| `cycle-3` | normal | ≤ 1.091.440.640 | inconclusivo | 847.892.480 | 106.565.632 | 5.365.760 |
+| `cycle-4` | normal | **1.095.663.616** | **não** | 834.764.800 | 106.565.632 | 5.361.664 |
+| `cycle-5` | normal | ≤ 1.095.663.616 | inconclusivo | 887.500.800 | 106.569.728 | 4.825.088 |
+| `cycle-6` | normal | ≤ 1.095.663.616 | inconclusivo | 931.880.960 | 106.569.728 | 5.357.568 |
+| `rest-1` | normal | ≤ 1.088.151.552 | inconclusivo | 554.602.496 | 42.627.072 | 2.854.912 |
+| `rest-2` | normal | ≤ 1.091.440.640 | inconclusivo | 508.928.000 | 106.561.536 | 2.908.160 |
+| `rest-3` | normal | ≤ 1.091.440.640 | inconclusivo | 512.946.176 | 106.565.632 | 2.945.024 |
+| `rest-4` | normal | ≤ 1.095.663.616 | inconclusivo | 511.500.288 | 106.565.632 | 2.863.104 |
+| `rest-5` | normal | ≤ 1.095.663.616 | inconclusivo | 510.009.344 | 106.602.496 | 2.953.216 |
+| `rest-6` | normal | ≤ 1.095.663.616 | inconclusivo | 510.418.944 | 106.610.688 | 2.908.160 |
+
+Para as janelas marcadas `≤`, a composição mostrada é a do **maior
+`memory.current` amostrado** da janela (limite inferior do pico real), não
+do pico: o contador não subiu dentro delas. Nessas janelas o limite
+superior herdado fica **acima** de 1.024 MiB, de modo que elas são
+**inconclusivas** para o teto normal: não se pode provar que a excederam,
+nem que ficaram abaixo — o máximo amostrado, por si só, não exclui um
+excesso entre amostras. Nas janelas `rest-*` o maior valor amostrado é o
+platô de repouso da 15.4 (601.894.912 a 623.497.216 B), com `anon` entre
+508.928.000 e 554.602.496 B, muito abaixo do teto normal.
+
+**Leitura do excesso.** Três janelas normais **excedem** o teto de
+1.024 MiB de forma exata e demonstrada: `cycle-1`, `cycle-2` e `cycle-4`
+— as janelas de TUI anexada. O excesso é de 14.409.728 B (1,3 %) sobre
+1.073.741.824 B em `cycle-1`, de 17.698.816 B (1,6 %) em `cycle-2` e de
+21.921.792 B (2,0 %) em `cycle-4`. A parcela dominante é `anon`
+(835–974 MiB); o `file` cresce de ~43 MiB para ~106,5 MiB entre o ciclo 1
+e o ciclo 2, o que é compatível com page cache do banco de 3 GB da
+fixture — e `file` **conta** contra o teto e nunca é subtraído, pelo
+critério. O plano proíbe descartar excesso medido com atribuição válida,
+e este tem atribuição válida: o pai é o cgroup correto, a identidade está
+conferida, não há erro de instrumentação nem processo fora dos subgrupos
+declarados.
+
+**Teto global.** O pico global exato do pai é 1.095.663.616 B
+(1.044,9 MiB), **abaixo** do teto global de 1.536 MiB, com folga de
+491,1 MiB. Swap do pai: 0 em toda a coleta. `memory.events`: deltas zero
+em `low`, `high`, `max`, `oom` e `oom_kill` no pai e nos dois subgrupos.
+Servidor sem reinício (mesmo par de PIDs de 11119,9 s a 12091,4 s).
+Nenhum processo fora dos subgrupos declarados em 1049 amostras e zero
+erro de instrumentação.
+
+**Os seis patamares (reusados da 15.4).** Repouso de 124,2 / 123,5 /
+123,7 / 124,0 / 123,9 / 123,6 s (mínimo de 120 s fixado antes da
+rodada), com totais de 545.722.368 / 618.098.688 / 615.612.416 /
+614.932.480 / 615.104.512 / 614.903.808 B. Critério de retenção de 15.4
+cumprido: referência (mediana dos ciclos 1–2) 618.098.688 B, final
+(mediana dos ciclos 5–6) 615.104.512 B, margem 30.904.934 B,
+crescimento −2.994.176 B, 2 subidas em 5 transições, nenhum ponto dos
+ciclos 3–6 além da referência mais a margem — **ausência de crescimento
+detectável** em `total` e em `anon`.
+
+**Vereditos separados.**
+
+| Critério | Veredito | Base |
+| --- | --- | --- |
+| TUI | **aprovado** | Home, lista, retomada com conteúdo legado e projetado, catálogo pronto na 2ª consulta, dois turnos curtos com resposta e persistência (15.3) e seis ciclos com detach limpo (15.4) |
+| Tetos | **falhou** no teto normal de 1.024 MiB; **aprovado** no teto global de 1.536 MiB | Picos exatos por janela: `cycle-1` 1.037,7 MiB, `cycle-2` 1.040,9 MiB, `cycle-4` 1.044,9 MiB (três janelas normais acima do teto, duas delas por 1,3 % e 1,6 %); pico global 1.044,9 MiB, com folga de 491,1 MiB |
+| Retenção | **aprovado** | Seis platôs comparáveis, ausência de crescimento detectável em `total` e `anon` dentro de `max(16 MiB, 5%)` |
+
+O veredito de tetos é **falha**, e não inconclusivo, porque o critério é
+satisfeito por exatidão onde o dado existe: três janelas normais têm
+pico exato acima de 1.024 MiB. As demais janelas normais
+(`m2-session-list`, `m3-resume`, `cycle-3`, `cycle-5`, `cycle-6` e os
+seis `rest-*`) são **inconclusivas** para o teto normal — o limite
+superior herdado do contador fica acima de 1.024 MiB —, exceto
+`m2-session-list` e `m3-resume`, cujo limite herdado (967.544.832 e
+1.004.351.488 B) está abaixo de 1.024 MiB e por isso as cumpre. A falha
+não depende das janelas inconclusivas: ela já é demonstrada pelas três
+janelas com pico exato acima do teto.
+
+**Consequência para o fechamento da fase.** A meta de **teto normal**
+(1.024 MiB) **não é demonstrada** pela candidata neste percurso: o
+pico exato de três janelas normais a excede. Isso **não** é uma
+regressão demonstrada da refatoração — é o limite do que o percurso
+medido mostra, e o número é da mesma ordem da diferença entre os
+perfis medidos. A meta de **teto global** é demonstrada, e a meta de
+**retenção** é demonstrada. A fase 15 é encerrada com este registro e
+**sem** declarar as metas de uso prolongado na instalação, de
+qualificação operacional, de distribuição ou com MCPs.
+
+**Lacunas que permanecem (evidência ausente, não regressão).** Paginação
+mista longa com sobreposição entre páginas; conteúdo do painel "Modified
+Files"; streaming parcial; e o chat curto aquecido, não executado na 15.4.
+Nenhuma delas foi convertida em regressão observada.
+
+**Próxima ação concreta (entregue ao Plano 3).** Isolar a origem do
+excesso de ~1,3–2,0 % sobre o teto normal nas janelas de TUI anexada:
+distribuir entre `anon` do servidor, `anon` da TUI e `file` de page cache
+do banco da fixture, medindo uma única janela de TUI anexada com
+atribuição por componente, sobre a mesma base congelada. A questão é
+se o `file` de ~106 MiB é cache reclamável da cópia de 3 GB e, portanto,
+uma parcela contada sem consumo de `anon` da candidata — o que o critério
+não permite descontar, mas que precisa ser medido antes de qualquer
+conclusão sobre o produto. Até essa medição, o excedente permanece
+registrado como falha do teto normal.
 
 ## Fechamento
 
@@ -3743,11 +3953,22 @@ acionado.
   da candidata de 924,2 MiB e maior valor individual de 989,6 MiB,
   suficientes para comprovar ambos os tetos nesse percurso, sem swap,
   `max`/`oom`/`oom_kill` nem regressão observada na busca.
-- [ ] Registrar o veredito da Fase 15 para TUI, tetos e retenção. Os tetos
+- [x] Registrar o veredito da Fase 15 para TUI, tetos e retenção. Os tetos
   permanecem em **1.024 MiB** nas janelas normais e **1.536 MiB** de pico
   global do pai, incluindo `file` reclamável. Os ciclos da Fase 4 e a
   comparação curta não substituem os patamares de 15.4. A meta de uso
   prolongado instalado não é dada como atingida no Plano 8.
+  **Cumprido em 2026-11-21** (registro da Etapa 15.5): **TUI
+  aprovado**; **retenção aprovada** (seis platôs comparáveis, ausência de
+  crescimento detectável em `total` e `anon` dentro de
+  `max(16 MiB, 5%)`); **tetos falhos no teto normal** de 1.024 MiB — três
+  janelas normais de TUI anexada com pico exato acima do teto
+  (`cycle-1` 1.037,7 MiB, `cycle-2` 1.040,9 MiB, `cycle-4` 1.044,9 MiB),
+  demais janelas normais inconclusivas por limite herdado acima do teto —
+  e **aprovados no teto global** de 1.536 MiB, com pico global exato de
+  1.044,9 MiB (folga de 491,1 MiB), swap zero, deltas de
+  `max`/`oom`/`oom_kill` zero e ausência de reinício. A meta de uso
+  prolongado instalado **não é dada como atingida** no Plano 8.
 - [x] Registrar referência, resultado, diferença para cada teto,
   escala coberta e limitações. Distinguir resultado da fixture daquilo
   que ainda precisa ser demonstrado na instalação pelo Plano 3. Se a
