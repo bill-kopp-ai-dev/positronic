@@ -5,13 +5,17 @@ fase 5 está concluída; faltam uma verificação curta da TUI e a série de
 retenção na fixture, ambas delimitadas na Fase 15. A Etapa 15.1
 (artefatos e perímetro isolado) foi executada em 2026-11-21: identidades
 conferidas, cópias congeladas e validadas dos dois lados e preflight de
-atribuição aprovado. A Etapa 15.2 agora é só uma triagem de reuso;
-o fechamento não depende de reconstruir o harness nem de repetir o controle.
-A comparação integrada de 2026-11-21 confronta a candidata com a release
-pré-refatoração, em pares, e isola o mecanismo da queda de `file`; ela não
-substitui a verificação da TUI nem a série de retenção. A meta no uso
-prolongado instalado segue em aberto no Plano 3. O risco
-residual do feed legado `/global/event` foi corrigido no checkout em
+atribuição aprovado. A Etapa 15.2 foi executada em 2026-11-21: o harness
+existente foi adaptado aos marcos de 15.3 e à forma de 15.4, sem alterar o
+binário, com quatro correções de perímetro que eram da fixture e duas
+lacunas registradas (catálogo da Location sem provider, portanto chat não
+verificado; paginação mista longa fora do escopo). As Etapas 15.3 e 15.4
+seguem pendentes: a adaptação prova o percurso e a forma da medição, não
+a qualificação. A comparação integrada de 2026-11-21 confronta a
+candidata com a release pré-refatoração, em pares, e isola o mecanismo da
+queda de `file`; ela não substitui a verificação da TUI nem a série de
+retenção. A meta no uso prolongado instalado segue em aberto no Plano 3. O
+risco residual do feed legado `/global/event` foi corrigido no checkout em
 `377db37e5e` e documentado na ADR 0038; essa correção não equivale a
 qualificação da instalação operacional. A fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
@@ -3211,7 +3215,7 @@ pendentes no escopo reduzido registrado acima`
   `f15_cgroup.py`, `f15_preflight.py`); configuração privada com ambos os
   endpoints do provider locais; sessão mista curta da base congelada;
   regressões da Fase 5 de paginação, hidratação e streaming.
-- [ ] Dedicar até 20 minutos, em uma única tentativa, a adaptar a execução
+- [x] Dedicar até 20 minutos, em uma única tentativa, a adaptar a execução
   existente aos marcos de 15.3/15.4, sem alterar o binário. Usar capturas do
   terminal e, se já disponíveis, rota/status no proxy. A
   [fixture do Plano 7](../../tests/native-tui-chat-fixture.py) é opcional
@@ -3220,6 +3224,110 @@ pendentes no escopo reduzido registrado acima`
   cursores, adicionar contagens do store ou estatísticas de tráfego.
   Se faltar uma capacidade de observação, registrar a lacuna e seguir
   com a coleta independente; não abrir nova frente de tooling.
+
+**Resultado da Etapa 15.2 — 2026-11-21.** O driver adaptado está em
+`~/.local/state/positronic-eval/runs/f15-20261121T210208Z-s152/harness/f15_15_2.py`,
+ao lado de cópias **inalteradas** do harness reusado (`f15_common.py`,
+`f15_cgroup.py`, `f15_collect.py`, `f15_proxy.py`, `f15_prepare.py`,
+`f15_stub2.py`); o harness da rodada 15.1 não foi tocado. A rodada tem
+`harness/`, `fixture/`, `candidate/`, `logs/` e `reports/`, com as quatro
+tentativas anteriores preservadas em `logs/attempt-1/` a `logs/attempt-4/` e
+a rodada de validação em `logs/`. Nenhum
+binário foi alterado: servidor e interface continuam sendo o executável
+explícito da candidata `0.1.0-native.35115026bcf3.d07e68e02eff`.
+
+O que a adaptação entrega, no perímetro já provado em 15.1 (slice transitiva
+exclusiva com `memory.max` de 2 GiB e `memory.swap.max` zero, coletor antes
+do servidor, servidor e interface em subgrupos distintos, driver, PTY,
+coletor, stub e proxy fora do pai):
+
+- **Marco de Home (15.3).** A interface anexada ao proxy renderiza a Home em
+  3,0 s, com o logotipo, o campo "Ask anything…" e a versão
+  `0.1.0-native.35115026bcf3.d07e68e02eff` no rodapé. Captura em
+  `logs/capture-m1-home.txt`.
+- **Marco da lista (15.3).** O diálogo "Switch session" abre por `ctrl+x l`
+  em 1,1 s, com os títulos das sessões e as ações de pin, rename e delete.
+  Captura em `logs/capture-m2-session-list.txt`. Nenhum driver de teclado
+  novo foi escrito: as teclas vão pela PTY que já existia.
+- **Marco de retomada (15.3).** `attach --session
+  ses_de60e1aa67244ec891312262c60dd0a8` (a sessão mista curta da base
+  congelada, 2 mensagens legadas e 8 projetadas) faz as duas fontes
+  responderem **200**: `/session/<id>/message?limit=15` (legado) e
+  `/api/session/<id>/message?limit=15` (projeção). A captura mostra a
+  sessão retomada com o conteúdo **projetado** reconhecível ("Em qual
+  projeto estamos trabalhando aagora?" e a resposta do assistente sobre o
+  projeto cevap-unesp). A mensagem legada mais antiga ("/projects-list")
+  **não** está no recorte renderizado — a interface mostra as mensagens
+  mais recentes —, portanto a busca por marcador não a encontra: é limite
+  do recorte do terminal, não falha da retomada. Os marcadores do driver
+  foram corrigidos para o conteúdo visível do tramo projetado; a
+  legada continua exigindo rolagem, que a etapa 15.3 deve observar
+  explicitamente. Rota e status de cada requisição já vinham do proxy
+  reusado, sem instrumentação nova.
+- **Forma de 15.4.** O driver abre a interface, mantém a tela por um tempo
+  fixo, sai, confirma que não sobrou processo no subgrupo da interface e
+  procura o patamar de repouso com o teste fixado pelo plano: pontos a cada
+  5 s, três amostras consecutivas em que `memory.current` e `anon` variam no
+  máximo 5% em relação à mediana do trio, contados a partir da saída da
+  interface. Na rodada de validação (repouso mínimo reduzido para 30 s) o
+  patamar foi alcançado em 30,9 s de repouso, sem processo remanescente no
+  subgrupo da interface, com `memory.current` de 504,5 MiB (`anon` 484,9
+  MiB, `file` 16,1 MiB, `kernel` 2,6 MiB) no ponto do patamar.
+
+**Quatro correções de perímetro foram necessárias**, e as quatro são da
+fixture, não do candidato:
+
+1. O proxy da rodada anterior (`f15_proxy2.py`) **descarta o cabeçalho de
+   autorização**: a interface recebia 401 de todas as rotas. O proxy
+   reusado da 15.1 (`f15_proxy.py`) encaminha a credencial e registra rota e
+   status; foi ele que passou a ser usado.
+2. A rota de projeção resolve o diretório **da própria sessão**. Com a
+   location da sessão fora do sandbox, `/api/session/<id>/message` devolvia
+   500 (`FileSystem.realPath` ENOENT) e a interface mostrava o erro na tela.
+   Com a location da sessão ligada em modo leitura no sandbox, as duas
+   fontes respondem 200. Era artefato do perímetro da fixture.
+3. A interface rodava **fora** do sandbox e lia a configuração global do
+   operador: o rodapé mostrava um provider real (MiniMax) e as credenciais
+   do host estavam ao alcance da fixture. A interface passou a rodar no
+   mesmo isolamento do servidor, com o resolver apontando para a porta
+   fechada do ensaio; nenhum host externo aparece nos logs.
+4. Um scope transitório **mantém o nome** por um instante depois de sair:
+   a interface seguinte recebia "Unit … was already loaded". O driver
+   espera o nome ficar livre e reprepara; o nome do subgrupo da interface
+   continua a mesma, para que a atribuição do coletor permaneça válida.
+
+**Lacunas registradas, sem abrir nova frente de tooling:**
+
+- **O catálogo da Location não expõe nenhum provider nem modelo**
+  (`/api/model` e `/api/provider` respondem 200 com lista vazia), mesmo
+  com a configuração privada escrita nos dois lugares que o servidor lê
+  (`OPENCODE_CONFIG` e o diretório de configuração da Location) e com a
+  credencial declarada por variável de ambiente **e** por opção. A Home
+  confirma: "No provider selected / Connect a provider". **Consequência:**
+  nenhum turno pode ser produzido contra o stub local e o marco de chat de
+  15.3 fica **não verificado**, sem que isso seja regressão observada.
+- **Streaming parcial**: não observável por ausência de provider; não pode
+  ser deduzido do log do stub.
+- **Conteúdo legado no recorte**: a mensagem legada da sessão mista curta
+  não aparece no recorte renderizado na abertura; reconhecê-la exige
+  rolagem, que o driver não faz por decisão da etapa (sem inventariar
+  cursores). Registrado como evidência ausente, não como regressão.
+- **Paginação mista longa**: continua fora do escopo; a base congelada não
+  tem sessão composta e a etapa proíbe compô-la. A sessão mista curta não
+  qualifica paginação, sobretudo a sobreposição entre páginas.
+- A fixture do Plano 7 não foi usada: ela monta o próprio ambiente e o
+  próprio stub, e portanto não roda com o perímetro já provado nesta
+  rodada; o chat permanece opcional.
+
+**Decisão.** O harness está adaptado e a adaptação foi validada nos marcos
+de 15.3 e na forma de 15.4. As Etapas 15.3 e 15.4 **seguem pendentes**:
+o que a rodada de validação demonstra é que o percurso funciona e como se
+mede, não a qualificação. Os parâmetros da série de 15.4 ficam fixados
+assim: seis ciclos, mesma sessão mista curta, mesma location, mesmo
+servidor e mesmo pai, sem restauração entre ciclos, repouso mínimo de
+120 s e limite de 600 s por ciclo. Nenhuma comparação com o controle é
+publicada.
+
 
 ### Etapa 15.3 — Verificar a TUI uma vez na candidata
 
