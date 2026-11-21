@@ -716,6 +716,95 @@ index 52fff98733b11acdd292115bd4dabe320ebc592f..01da47473d6b545806161255f081eb21
  export function parse(input: string): { providerID: ProviderV2.ID; modelID: ID } {
    const [providerID, ...modelID] = input.split("/")
    return {
+diff --git c/packages/core/src/process.ts i/packages/core/src/process.ts
+index 16e9118d1f59dfa1480008060b8392082044061d..833d740175b7a71276f6c82f83f0aeb8bc46b8b0 100644
+--- c/packages/core/src/process.ts
++++ i/packages/core/src/process.ts
+@@ -35,6 +35,19 @@ export interface RunStreamOptions {
+   readonly maxErrorBytes?: number
+ }
+ 
++export interface RunToSinkOptions {
++  readonly signal?: AbortSignal
++  readonly timeout?: Duration.Input
++  readonly maxBytes?: number
++}
++
++export interface RunToSinkResult {
++  readonly exitCode: number | undefined
++  readonly bytes: number
++  readonly truncated: boolean
++  readonly timedOut: boolean
++}
++
+ export interface RunResult {
+   readonly command: string
+   readonly exitCode: number
+@@ -52,6 +65,16 @@ export type Interface = ChildProcessSpawner["Service"] & {
+     command: ChildProcess.Command,
+     options?: RunStreamOptions,
+   ) => Stream.Stream<string, AppProcessError>
++  /**
++   * Stream the combined output of a command into a consumer without buffering it.
++   * The consumer effect completes when the bytes are persisted, so the command stays
++   * under backpressure and the full output never needs to fit in memory.
++   */
++  readonly runToSink: <E>(
++    command: ChildProcess.Command,
++    sink: (chunk: Uint8Array) => Effect.Effect<void, E>,
++    options?: RunToSinkOptions,
++  ) => Effect.Effect<RunToSinkResult, AppProcessError | E>
+ }
+ 
+ export class Service extends Context.Service<Service, Interface>()("@opencode/AppProcess") {}
+@@ -252,7 +275,46 @@ const layer = Layer.effect(
+       )
+     }
+ 
+-    return Service.of({ ...spawner, run, runStream })
++    const runToSink = <E>(
++      command: ChildProcess.Command,
++      sink: (chunk: Uint8Array) => Effect.Effect<void, E>,
++      options?: RunToSinkOptions,
++    ): Effect.Effect<RunToSinkResult, AppProcessError | E> =>
++      Effect.gen(function* () {
++        const description = describeCommand(command)
++        let bytes = 0
++        let truncated = false
++        const collect = Effect.scoped(
++          Effect.gen(function* () {
++            const handle = yield* spawner.spawn(command)
++            yield* Stream.runForEach(handle.all, (chunk) =>
++              Effect.suspend(() => {
++                if (options?.maxBytes !== undefined && bytes + chunk.length > options.maxBytes) {
++                  truncated = true
++                  return Effect.void
++                }
++                bytes += chunk.length
++                return sink(chunk)
++              }),
++            )
++            return yield* handle.exitCode
++          }),
++        )
++        const timed = options?.timeout
++          ? Effect.timeoutOrElse(collect, { duration: options.timeout, orElse: () => Effect.succeed(undefined) })
++          : collect
++        const aborted = options?.signal
++          ? timed.pipe(
++              Effect.raceFirst(
++                waitForAbort(options.signal).pipe(Effect.mapError((cause) => wrapError(description, cause))),
++              ),
++            )
++          : timed
++        const exitCode = yield* aborted.pipe(Effect.catch((cause) => Effect.fail(wrapError(description, cause))))
++        return { exitCode, bytes, truncated, timedOut: exitCode === undefined } satisfies RunToSinkResult
++      }).pipe(Effect.withSpan("AppProcess.runToSink"))
++
++    return Service.of({ ...spawner, run, runStream, runToSink })
+   }),
+ )
+ 
 diff --git c/packages/core/src/ripgrep.ts i/packages/core/src/ripgrep.ts
 index 7e32ddb6038af2ee58ff19ced7f9a2217a9ffdd5..2369eb228a0632339aa35e2473f3936b65e1791d 100644
 --- c/packages/core/src/ripgrep.ts
@@ -922,6 +1011,519 @@ index c1e7ca5e858683ff5c54bae7caaca61403b54687..ce7e6cfb696cbf2a4786cb07ebf55852
        register: Effect.fn("SystemContextRegistry.register")(function* (entry) {
          yield* Effect.acquireRelease(
            Ref.modify(entries, (current) => {
+diff --git c/packages/core/src/tool-output-store.ts i/packages/core/src/tool-output-store.ts
+index 1030ff22ffc54a8e1a0f08cce239750742d09d83..8d7ed825125dfd138b062cfc0a103d7dda3b1db0 100644
+--- c/packages/core/src/tool-output-store.ts
++++ i/packages/core/src/tool-output-store.ts
+@@ -12,10 +12,21 @@ import type { ToolOutput } from "@opencode-ai/llm"
+ 
+ export const MAX_LINES = 2_000
+ export const MAX_BYTES = 50 * 1024
++export const MAX_STRUCTURED_BYTES = 64 * 1024
++export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
++export const MAX_STORED_BYTES = 8 * 1024 * 1024
+ export const RETENTION = Duration.days(7)
+ 
+ export const MANAGED_DIRECTORY = "tool-output"
+ 
++export interface Limits {
++  readonly maxLines: number
++  readonly maxBytes: number
++  readonly maxStructuredBytes: number
++  readonly maxAttachmentBytes: number
++  readonly maxStoredBytes: number
++}
++
+ export interface BoundInput {
+   readonly sessionID: SessionSchema.ID
+   readonly toolCallID: string
+@@ -27,6 +38,39 @@ export interface BoundResult {
+   readonly outputPaths: ReadonlyArray<string>
+ }
+ 
++/** Managed output a producer streams into, keeping only a bounded preview in memory. */
++export interface Writer {
++  /** Path of the managed file, once the output outgrew the preview budget. */
++  readonly path: string | undefined
++  /** Append one chunk. The effect completes when the bytes are persisted, so the producer stays under backpressure. */
++  readonly append: (chunk: string | Uint8Array) => Effect.Effect<void, Error>
++  /** Complete the managed file and return its reference and bounded preview. */
++  readonly finish: () => Effect.Effect<Stored, Error>
++  /** Remove the partial managed file. */
++  readonly discard: () => Effect.Effect<void>
++}
++
++export interface Stored {
++  /** Managed file holding the complete output, when it outgrew the preview budget. */
++  readonly path: string | undefined
++  readonly bytes: number
++  readonly lines: number
++  readonly truncated: boolean
++  readonly preview: string
++}
++
++export interface OpenInput {
++  readonly sessionID: SessionSchema.ID
++  readonly toolCallID: string
++  /** Bytes and lines the producer adds to the text after the preview, kept out of the preview budget. */
++  readonly reserve?: { readonly bytes?: number; readonly lines?: number }
++}
++
++/** A managed file that holds a complete payload. */
++export interface Spilled extends Stored {
++  readonly path: string
++}
++
+ export class StorageError extends Schema.TaggedErrorClass<StorageError>()("ToolOutputStore.StorageError", {
+   operation: Schema.Literals(["encode", "write"]),
+   cause: Schema.Defect(),
+@@ -40,75 +84,106 @@ export class StorageError extends Schema.TaggedErrorClass<StorageError>()("ToolO
+ export type Error = StorageError
+ 
+ export interface Interface {
+-  readonly limits: () => Effect.Effect<{ readonly maxLines: number; readonly maxBytes: number }>
++  readonly limits: () => Effect.Effect<Limits>
++  /** Open a managed output for incremental writes. The partial file is removed when it fails or is cancelled. */
++  readonly open: (input: OpenInput) => Effect.Effect<Writer, Error>
+   readonly bound: (input: BoundInput) => Effect.Effect<BoundResult, Error>
+   readonly cleanup: () => Effect.Effect<void>
+ }
+ 
+ export class Service extends Context.Service<Service, Interface>()("@opencode/v2/ToolOutputStore") {}
+ 
+-const takePrefix = (input: string, maximumBytes: number) => {
+-  let bytes = 0
+-  let content = ""
+-  for (const char of input) {
+-    const size = Buffer.byteLength(char, "utf-8")
+-    if (bytes + size > maximumBytes) break
+-    content += char
+-    bytes += size
+-  }
+-  return content
+-}
++const encoder = new TextEncoder()
+ 
+-const takeSuffix = (input: string, maximumBytes: number) => {
+-  let bytes = 0
+-  const content: string[] = []
+-  for (const char of Array.from(input).toReversed()) {
+-    const size = Buffer.byteLength(char, "utf-8")
+-    if (bytes + size > maximumBytes) break
+-    content.unshift(char)
+-    bytes += size
+-  }
+-  return content.join("")
+-}
+-
+-const preview = (text: string, maxLines: number, maxBytes: number) => {
+-  const lines = text.split("\n")
+-  const headLines = Math.ceil(maxLines / 2)
+-  const tailLines = Math.floor(maxLines / 2)
+-  const sampled =
+-    lines.length <= maxLines
+-      ? text
+-      : [
+-          lines.slice(0, headLines).join("\n"),
+-          ...(tailLines > 0 ? [lines.slice(lines.length - tailLines).join("\n")] : []),
+-        ].join("\n")
+-  if (Buffer.byteLength(sampled, "utf-8") <= maxBytes) {
+-    return lines.length <= maxLines
+-      ? { head: sampled, tail: "" }
+-      : {
+-          head: lines.slice(0, headLines).join("\n"),
+-          tail: tailLines > 0 ? lines.slice(lines.length - tailLines).join("\n") : "",
+-        }
+-  }
+-  const headBytes = Math.ceil(maxBytes / 2)
+-  const tailBytes = Math.floor(maxBytes / 2)
+-  return { head: takePrefix(sampled, headBytes), tail: takeSuffix(sampled, tailBytes) }
+-}
+-
+-const boundedPreview = (text: string, marker: string, maxLines: number, maxBytes: number) => {
+-  const markerOnly = takePrefix(marker, maxBytes).split("\n").slice(0, maxLines).join("\n")
+-  const markerBytes = Buffer.byteLength(marker, "utf-8")
+-  if (maxLines <= 4 || maxBytes <= markerBytes + 4) return markerOnly
+-  const bounded = preview(text, maxLines - 4, maxBytes - markerBytes - 4)
+-  return bounded.tail ? `${bounded.head}\n\n${marker}\n\n${bounded.tail}` : `${bounded.head}\n\n${marker}`
+-}
++const byteLength = (value: string) => Buffer.byteLength(value, "utf-8")
+ 
+ const lineCount = (text: string) => {
+   let count = 1
+-  for (const char of text) if (char === "\n") count++
++  const bytes = Buffer.from(text, "utf-8")
++  for (const byte of bytes) if (byte === 10) count++
+   return count
+ }
+ 
++/** Keep the first lines of a text and cut it on a byte boundary. */
++const headLines = (text: string, maximumLines: number, maximumBytes: number) => {
++  const lines = text.split("\n")
++  const kept = lines.slice(0, Math.max(1, maximumLines)).join("\n")
++  return Buffer.from(kept, "utf-8").subarray(0, maximumBytes).toString("utf-8")
++}
++
++/** Keep the last lines of a text and cut it on a byte boundary. */
++const tailLines = (text: string, maximumLines: number, maximumBytes: number) => {
++  const lines = text.split("\n")
++  const kept = lines.slice(Math.max(0, lines.length - Math.max(1, maximumLines))).join("\n")
++  const bytes = Buffer.from(kept, "utf-8")
++  return bytes.subarray(Math.max(0, bytes.length - maximumBytes)).toString("utf-8")
++}
++
++/**
++ * Bounded view of a text stream: the head, a rolling tail of bytes, and the
++ * line and byte counters. The full content is never held in memory, so a
++ * preview never costs more than the budget allows.
++ */
++class Preview {
++  private head: Buffer = Buffer.alloc(0)
++  private readonly tail: Buffer[] = []
++  private tailBytes = 0
++  private tailPartial = false
++  private total = 0
++  private newlines = 0
++
++  constructor(
++    private readonly maximumBytes: number,
++    private readonly maximumLines: number,
++  ) {}
++
++  push(chunk: Uint8Array) {
++    this.total += chunk.length
++    for (const byte of chunk) if (byte === 10) this.newlines++
++    if (this.head.length < this.maximumBytes)
++      this.head = Buffer.concat([this.head, chunk.subarray(0, this.maximumBytes - this.head.length)])
++    this.tail.push(Buffer.from(chunk))
++    this.tailBytes += chunk.length
++    while (this.tailBytes > this.maximumBytes && this.tail.length > 1) {
++      const dropped = this.tail.shift()
++      if (!dropped) break
++      this.tailBytes -= dropped.length
++      this.tailPartial = this.tailPartial || dropped[dropped.length - 1] !== 10
++    }
++    if (this.tailBytes > this.maximumBytes && this.tail.length === 1) {
++      const only = this.tail[0]!
++      this.tail[0] = only.subarray(only.length - this.maximumBytes)
++      this.tailPartial = this.tailPartial || only[only.length - this.maximumBytes - 1] !== 10
++      this.tailBytes = this.maximumBytes
++    }
++  }
++
++  get bytes() {
++    return this.total
++  }
++
++  get lines() {
++    return this.newlines + 1
++  }
++
++  /** Bounded preview of the stream, with the managed reference when it does not fit. */
++  render(marker: string) {
++    if (this.total <= this.maximumBytes && this.lines <= this.maximumLines) return this.head.toString("utf-8")
++    const separator = `\n\n${marker}\n\n`
++    const budget = Math.max(0, this.maximumBytes - byteLength(separator))
++    const head = headLines(this.head.toString("utf-8"), Math.ceil(this.maximumLines / 2), Math.ceil(budget / 2))
++    const tail = tailLines(this.tailText(), Math.floor(this.maximumLines / 2), Math.floor(budget / 2))
++    return `${head}${separator}${tail}`
++  }
++
++  private tailText() {
++    const text = Buffer.concat(this.tail).toString("utf-8")
++    if (!this.tailPartial) return text
++    const index = text.indexOf("\n")
++    return index < 0 ? "" : text.slice(index + 1)
++  }
++}
++
+ const layer = Layer.effect(
+   Service,
+   Effect.gen(function* () {
+@@ -116,60 +191,229 @@ const layer = Layer.effect(
+     const global = yield* Global.Service
+     const config = yield* Effect.serviceOption(Config.Service)
+     const directory = path.join(global.data, MANAGED_DIRECTORY)
++    /** Managed paths opened by producers, keyed by tool call, so settlement can report them. */
++    const tracked = new Map<string, string[]>()
++
++    /** Track one managed path. The map is bounded: a call that never settles cannot grow it without limit. */
++    const track = (toolCallID: string, file: string) => {
++      tracked.set(toolCallID, [...(tracked.get(toolCallID) ?? []), file])
++      while (tracked.size > 256) {
++        const oldest = tracked.keys().next()
++        if (oldest.done) break
++        tracked.delete(oldest.value)
++      }
++    }
++
+     const limits = Effect.fn("ToolOutputStore.limits")(function* () {
+-      if (Option.isNone(config)) return { maxLines: MAX_LINES, maxBytes: MAX_BYTES }
++      if (Option.isNone(config)) return defaultLimits
+       const entries = yield* config.value.entries().pipe(Effect.catch(() => Effect.succeed([] as Config.Entry[])))
+       const configured = Object.assign(
+         {},
+         ...entries.flatMap((entry) => (entry.type === "document" ? [entry.info.tool_output ?? {}] : [])),
+       )
+-      return { maxLines: configured.max_lines ?? MAX_LINES, maxBytes: configured.max_bytes ?? MAX_BYTES }
++      return {
++        maxLines: configured.max_lines ?? MAX_LINES,
++        maxBytes: configured.max_bytes ?? MAX_BYTES,
++        maxStructuredBytes: configured.max_structured_bytes ?? MAX_STRUCTURED_BYTES,
++        maxAttachmentBytes: configured.max_attachment_bytes ?? MAX_ATTACHMENT_BYTES,
++        maxStoredBytes: configured.max_stored_bytes ?? MAX_STORED_BYTES,
++      }
+     })
+ 
+-    const write = Effect.fn("ToolOutputStore.write")(function* (content: string) {
+-      const file = path.join(directory, `tool_${Identifier.ascending()}`)
++    const ensureDirectory = Effect.fn("ToolOutputStore.ensureDirectory")(function* () {
+       yield* fs.ensureDir(directory).pipe(Effect.mapError((cause) => new StorageError({ operation: "write", cause })))
+-      yield* fs
+-        .writeFileString(file, content, { flag: "wx" })
+-        .pipe(Effect.mapError((cause) => new StorageError({ operation: "write", cause })))
+-      return file
+     })
+ 
++    /** Write one payload into managed storage and return its bounded preview. */
++    const spill = Effect.fn("ToolOutputStore.spill")(function* (content: string | Uint8Array, outputLimits: Limits) {
++      const file = path.join(directory, `tool_${Identifier.ascending()}`)
++      const preview = new Preview(outputLimits.maxBytes, outputLimits.maxLines)
++      const data = typeof content === "string" ? encoder.encode(content) : content
++      const kept = data.length > outputLimits.maxStoredBytes ? data.slice(0, outputLimits.maxStoredBytes) : data
++      yield* ensureDirectory()
++      yield* fs
++        .writeFile(file, kept, { flag: "wx" })
++        .pipe(Effect.mapError((cause) => new StorageError({ operation: "write", cause })))
++      preview.push(kept)
++      return {
++        path: file,
++        bytes: kept.length,
++        lines: preview.lines,
++        truncated: kept.length < data.length,
++        preview: preview.render(
++          `... output truncated; full output saved to ${file} (${data.length} bytes) ...`,
++        ),
++      } satisfies Spilled
++    })
++
++    const open = Effect.fn("ToolOutputStore.open")(function* (input: OpenInput) {
++      const outputLimits = yield* limits()
++      const previewBytes = Math.max(1_024, outputLimits.maxBytes - (input.reserve?.bytes ?? 0))
++      const previewLines = Math.max(1, outputLimits.maxLines - (input.reserve?.lines ?? 0))
++      const preview = new Preview(previewBytes, previewLines)
++      /** Bytes held in memory until the output outgrows the preview budget. */
++      const pending: Uint8Array[] = []
++      let file: string | undefined
++      let bytes = 0
++      let truncated = false
++      let closed = false
++
++      const write = (target: string, data: Uint8Array, flag: "wx" | "a") =>
++        fs
++          .writeFile(target, data, { flag })
++          .pipe(Effect.mapError((cause) => new StorageError({ operation: "write", cause })))
++
++      const append = (chunk: string | Uint8Array): Effect.Effect<void, StorageError> =>
++        Effect.suspend(() => {
++          if (closed) return Effect.void
++          const data = typeof chunk === "string" ? encoder.encode(chunk) : chunk
++          if (data.length === 0) return Effect.void
++          const remaining = outputLimits.maxStoredBytes - bytes
++          if (remaining <= 0) {
++            truncated = true
++            return Effect.void
++          }
++          const kept = data.length > remaining ? data.slice(0, remaining) : data
++          if (kept.length < data.length) truncated = true
++          bytes += kept.length
++          preview.push(kept)
++          if (file) return write(file, kept, "a")
++          pending.push(kept)
++          if (preview.bytes <= previewBytes && preview.lines <= previewLines) return Effect.void
++          // The output outgrew the preview budget: keep it in managed storage and
++          // let the producer keep streaming into the file.
++          const target = path.join(directory, `tool_${Identifier.ascending()}`)
++          const prefix = Buffer.concat(pending.map((chunk) => Buffer.from(chunk)))
++          pending.length = 0
++          file = target
++          track(input.toolCallID, target)
++          return Effect.gen(function* () {
++            yield* ensureDirectory()
++            yield* write(target, prefix, "wx")
++          })
++        })
++
++      const discard = Effect.fn("ToolOutputStore.discard")(function* () {
++        if (closed) return
++        closed = true
++        if (!file) return
++        tracked.set(
++          input.toolCallID,
++          (tracked.get(input.toolCallID) ?? []).filter((path) => path !== file),
++        )
++        yield* fs.remove(file, { force: true }).pipe(Effect.catch(() => Effect.void))
++      })
++
++      const finish = Effect.fn("ToolOutputStore.finish")(function* () {
++        if (!closed) closed = true
++        return {
++          path: file,
++          bytes,
++          lines: preview.lines,
++          truncated,
++          preview: preview.render(
++            file
++              ? `... output truncated; full output saved to ${file} (${bytes} bytes) ...`
++              : `... output truncated (${bytes} bytes) ...`,
++          ),
++        } satisfies Stored
++      })
++
++      return {
++        get path() {
++          return file
++        },
++        append,
++        finish,
++        discard,
++      }
++    })
++
++    const takeTracked = (toolCallID: string) => {
++      const paths = tracked.get(toolCallID) ?? []
++      tracked.delete(toolCallID)
++      return paths
++    }
++    const structuredText = (structured: unknown) =>
++      Effect.try({
++        try: () => JSON.stringify(structured, null, 2) ?? String(structured),
++        catch: (cause) => new StorageError({ operation: "encode", cause }),
++      })
++
++    /** Base64 payload of a data URI, measured without decoding it. */
++    const attachmentPayload = (uri: string) => {
++      const marker = ";base64,"
++      const index = uri.indexOf(marker)
++      if (!uri.startsWith("data:") || index < 0) return undefined
++      return uri.slice(index + marker.length)
++    }
++
+     const bound = Effect.fn("ToolOutputStore.bound")(function* (input: BoundInput) {
+       const outputLimits = yield* limits()
+-      const media = input.output.content.filter((item) => item.type === "file")
++      const paths = takeTracked(input.toolCallID)
+       const text = input.output.content.filter((item) => item.type === "text")
+-      const contextual =
+-        input.output.content.length === 0
+-          ? yield* Effect.try({
+-              try: () => JSON.stringify(input.output.structured, null, 2) ?? String(input.output.structured),
+-              catch: (cause) => new StorageError({ operation: "encode", cause }),
+-            })
+-          : text.map((item) => item.text).join("")
+-      if (
+-        lineCount(contextual) <= outputLimits.maxLines &&
+-        Buffer.byteLength(contextual, "utf-8") <= outputLimits.maxBytes
+-      )
++      const media = input.output.content.filter((item) => item.type === "file")
++      const encoded = yield* structuredText(input.output.structured).pipe(Effect.option)
++      const encodedText = Option.getOrUndefined(encoded)
++      const onlyStructured = input.output.content.length === 0
++      if (onlyStructured && encodedText === undefined)
++        return yield* Effect.fail(new StorageError({ operation: "encode", cause: "structured output is not encodable" }))
++
++      const contextual = onlyStructured ? (encodedText ?? "") : text.map((item) => item.text).join("")
++      const textFits = lineCount(contextual) <= outputLimits.maxLines && byteLength(contextual) <= outputLimits.maxBytes
++      const structuredFits = encodedText === undefined || byteLength(encodedText) <= outputLimits.maxStructuredBytes
++      const oversized = media.filter((item) => {
++        const payload = attachmentPayload(item.uri)
++        return payload !== undefined && payload.length > outputLimits.maxAttachmentBytes
++      })
++
++      if (textFits && structuredFits && oversized.length === 0)
+         return {
+           output: input.output,
+-          outputPaths: [],
++          outputPaths: paths,
+         }
+ 
+-      const outputPath = yield* write(contextual)
+-      const marker = `... output truncated; full content saved to ${outputPath} ...`
++      const content: Array<ToolOutput["content"][number]> = []
++      let structured: ToolOutput["structured"] = input.output.structured
++      let structuredFile: Spilled | undefined
++
++      if (textFits) content.push(...text)
++      else {
++        const stored = yield* spill(contextual, outputLimits)
++        paths.push(stored.path)
++        content.push({ type: "text" as const, text: stored.preview })
++        if (onlyStructured && !structuredFits) structuredFile = stored
++      }
++
++      for (const item of media) {
++        if (!oversized.includes(item)) {
++          content.push(item)
++          continue
++        }
++        const payload = attachmentPayload(item.uri) ?? ""
++        const bytes = Buffer.from(payload, "base64")
++        const stored = yield* spill(bytes, outputLimits)
++        paths.push(stored.path)
++        content.push({
++          type: "text" as const,
++          text: `... attachment not included; full content saved to ${stored.path} (${item.mime}, ${item.name ?? "unnamed"}, ${bytes.length} bytes) ...`,
++        })
++      }
++
++      if (!structuredFits) {
++        const stored = structuredFile ?? (yield* spill(encodedText ?? "", outputLimits))
++        if (!structuredFile) paths.push(stored.path)
++        structured = {
++          truncated: true,
++          bytes: byteLength(encodedText ?? ""),
++          reference: stored.path,
++          preview: stored.preview,
++        }
++      }
+ 
+       return {
+-        output: {
+-          structured: input.output.structured,
+-          content: [
+-            {
+-              type: "text" as const,
+-              text: boundedPreview(contextual, marker, outputLimits.maxLines, outputLimits.maxBytes),
+-            },
+-            ...media,
+-          ],
+-        },
+-        outputPaths: [outputPath],
++        output: { structured, content },
++        outputPaths: paths,
+       }
+     })
+ 
+@@ -188,10 +432,18 @@ const layer = Layer.effect(
+       }
+     })
+ 
+-    return Service.of({ limits, bound, cleanup })
++    return Service.of({ limits, open, bound, cleanup })
+   }),
+ )
+ 
++const defaultLimits: Limits = {
++  maxLines: MAX_LINES,
++  maxBytes: MAX_BYTES,
++  maxStructuredBytes: MAX_STRUCTURED_BYTES,
++  maxAttachmentBytes: MAX_ATTACHMENT_BYTES,
++  maxStoredBytes: MAX_STORED_BYTES,
++}
++
+ export const node = makeLocationNode({ service: Service, layer, deps: [FSUtil.node, Global.node, Config.node] })
+ 
+ export const nodeWithoutConfig = makeLocationNode({ service: Service, layer, deps: [FSUtil.node, Global.node] })
 diff --git c/packages/core/src/tool/application-tools.ts i/packages/core/src/tool/application-tools.ts
 index 4d541691b29a3ebe31dca516b10c41c991602e3a..d110e0c04eae3d08fe20910eed01a32fa075d5a1 100644
 --- c/packages/core/src/tool/application-tools.ts
@@ -1034,6 +1636,171 @@ index 4d541691b29a3ebe31dca516b10c41c991602e3a..d110e0c04eae3d08fe20910eed01a32f
      })
    }),
  )
+diff --git c/packages/core/src/tool/bash.ts i/packages/core/src/tool/bash.ts
+index 22423764bc672b82934b677f05a3cced4f10bd6f..1812614de6365767bf1fb857989a3279581633f2 100644
+--- c/packages/core/src/tool/bash.ts
++++ i/packages/core/src/tool/bash.ts
+@@ -11,6 +11,7 @@ import { LocationMutation } from "../location-mutation"
+ import { AppProcess } from "../process"
+ import { PermissionV2 } from "../permission"
+ import { PositiveInt } from "../schema"
++import { ToolOutputStore } from "../tool-output-store"
+ import { ToolRegistry } from "./registry"
+ import { Tool } from "./tool"
+ import { Tools } from "./tools"
+@@ -18,7 +19,6 @@ import { Tools } from "./tools"
+ export const name = "bash"
+ export const DEFAULT_TIMEOUT_MS = 2 * 60 * 1_000
+ export const MAX_TIMEOUT_MS = 10 * 60 * 1_000
+-export const MAX_CAPTURE_BYTES = 1024 * 1024
+ 
+ export const Input = Schema.Struct({
+   command: Schema.String.annotate({ description: "Shell command string to execute" }),
+@@ -36,6 +36,8 @@ const StructuredOutput = Schema.Struct({
+   exit: Schema.Number.pipe(Schema.optional),
+   truncated: Schema.Boolean,
+   timeout: Schema.Boolean.pipe(Schema.optional),
++  bytes: Schema.Number.pipe(Schema.optional),
++  limit: Schema.Number.pipe(Schema.optional),
+ })
+ 
+ const Output = Schema.Struct({
+@@ -52,13 +54,14 @@ const modelOutput = (output: Output) => {
+   const warnings = output.warnings?.length
+     ? `\n\nWarnings:\n${output.warnings.map((warning) => `- ${warning}`).join("\n")}`
+     : ""
+-  if (output.timeout) return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command timed out before completion.`
+-  return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command exited with code ${output.exit}.`
++  if (output.timeout)
++    return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command timed out before completion. Output was captured up to the timeout.`
++  const truncated = output.truncated
++    ? ` Output capture was truncated at ${output.bytes ?? 0} of ${output.limit} bytes.`
++    : ""
++  return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command exited with code ${output.exit}.${truncated}`
+ }
+ 
+-const isTimeout = (error: AppProcess.AppProcessError) =>
+-  error.cause instanceof Error && error.cause.message === "Timed out"
+-
+ /**
+  * Minimal V2 core shell boundary. Keep parity debt visible without pulling the
+  * legacy shell runtime into core.
+@@ -74,7 +77,6 @@ const isTimeout = (error: AppProcess.AppProcessError) =>
+ // TODO: Add HTTP background-job observation only after durable status, restart recovery, and authorization are defined.
+ // TODO: Revisit process-group cleanup and platform coverage with shell-specific tests if current AppProcess semantics do not fully cover it.
+ // TODO: Revisit binary output handling if stdout/stderr decoding is text-only.
+-// TODO: Stream full shell output into managed storage while retaining only a bounded in-memory preview.
+ 
+ const shellTokens = (command: string) => command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
+ const unquote = (value: string) => value.replace(/^(['"])(.*)\1$/, "$2")
+@@ -102,6 +104,7 @@ const layer = Layer.effectDiscard(
+     const appProcess = yield* AppProcess.Service
+     const config = yield* Config.Service
+     const permission = yield* PermissionV2.Service
++    const store = yield* ToolOutputStore.Service
+ 
+     yield* tools
+       .register({
+@@ -114,6 +117,8 @@ const layer = Layer.effectDiscard(
+             truncated: output.truncated,
+             ...(output.exit === undefined ? {} : { exit: output.exit }),
+             ...(output.timeout === undefined ? {} : { timeout: output.timeout }),
++            ...(output.bytes === undefined ? {} : { bytes: output.bytes }),
++            ...(output.limit === undefined ? {} : { limit: output.limit }),
+           }),
+           toModelOutput: ({ output }) => [
+             { type: "text", text: output.output },
+@@ -163,37 +168,56 @@ const layer = Layer.effectDiscard(
+                 forceKillAfter: Duration.seconds(3),
+               })
+               const timeout = input.timeout ?? DEFAULT_TIMEOUT_MS
++              const outputLimits = yield* store.limits()
++              // The command output is written into managed storage as it arrives, so the
++              // full capture never has to fit in memory. Only the bounded preview does.
++              const writer = yield* store.open({
++                sessionID: context.sessionID,
++                toolCallID: context.toolCallID,
++                reserve: { bytes: 256, lines: 4 },
++              })
+               const result = yield* appProcess
+-                .run(command, {
+-                  combineOutput: true,
+-                  timeout: Duration.millis(timeout),
+-                  maxOutputBytes: MAX_CAPTURE_BYTES,
+-                })
+-                .pipe(
+-                  Effect.catchTag("AppProcessError", (error) =>
+-                    isTimeout(error) ? Effect.succeed(undefined) : Effect.fail(error),
+-                  ),
++                .runToSink(
++                  command,
++                  (chunk) => writer.append(chunk),
++                  {
++                    timeout: Duration.millis(timeout),
++                    maxBytes: outputLimits.maxStoredBytes,
++                  },
+                 )
+-              if (!result) {
++                .pipe(
++                  Effect.onError(() => writer.discard()),
++                  Effect.onInterrupt(() => writer.discard()),
++                )
++              const stored = yield* writer.finish()
++
++              if (result.timedOut) {
++                const partial = stored.preview.length > 0 ? `${stored.preview}\n\n` : ""
+                 return {
+-                  output: `Command exceeded timeout of ${timeout} ms. Retry with a larger timeout if the command is expected to take longer.`,
+-                  truncated: false,
++                  output: `${partial}Command exceeded timeout of ${timeout} ms. Retry with a larger timeout if the command is expected to take longer.`,
++                  truncated: result.truncated,
+                   timeout: true,
++                  ...(stored.bytes === 0 ? {} : { bytes: stored.bytes }),
++                  limit: outputLimits.maxStoredBytes,
+                   ...(warnings.length ? { warnings } : {}),
+                 }
+               }
+ 
+-              const output = result.output?.toString("utf8") || "(no output)"
+-              const notice = result.outputTruncated
+-                ? "[output capture truncated at the in-memory safety limit]"
+-                : undefined
+               return {
+                 exit: result.exitCode,
+-                output: notice ? `${output}\n\n${notice}` : output,
+-                truncated: result.outputTruncated === true,
++                output: stored.preview.length > 0 ? stored.preview : "(no output)",
++                truncated: result.truncated,
++                ...(stored.bytes === 0 ? {} : { bytes: stored.bytes }),
++                limit: outputLimits.maxStoredBytes,
+                 ...(warnings.length ? { warnings } : {}),
+               }
+-            }).pipe(Effect.mapError(() => new ToolFailure({ message: `Unable to execute command: ${input.command}` }))),
++            }).pipe(
++              Effect.mapError((error) =>
++                error instanceof ToolOutputStore.StorageError
++                  ? new ToolFailure({ message: `Unable to store the command output: ${error.message}` })
++                  : new ToolFailure({ message: `Unable to execute command: ${input.command}` }),
++              ),
++            ),
+         }),
+       })
+       .pipe(Effect.orDie)
+@@ -203,5 +227,13 @@ const layer = Layer.effectDiscard(
+ export const node = makeLocationNode({
+   name: "tool/bash",
+   layer,
+-  deps: [ToolRegistry.node, LocationMutation.node, FSUtil.node, AppProcess.node, Config.node, PermissionV2.node],
++  deps: [
++    ToolRegistry.node,
++    LocationMutation.node,
++    FSUtil.node,
++    AppProcess.node,
++    Config.node,
++    PermissionV2.node,
++    ToolOutputStore.node,
++  ],
+ })
 diff --git c/packages/core/src/tool/registry.ts i/packages/core/src/tool/registry.ts
 index 1c2dfe7ab459a624044422bfd79d6a130beb4c19..0c3379b3a76d1cde4745b449777bb9e5cf834e4c 100644
 --- c/packages/core/src/tool/registry.ts
@@ -1580,3 +2347,363 @@ index 3e684930786aef4dea26f998828e018f7e6d215a..7f1b3aaba6755d4219458ec73b83efca
 +    expect(yield* registry.loadTurn(input)).toEqual([])
 +  }),
 +)
+diff --git c/packages/core/test/tool-bash.test.ts i/packages/core/test/tool-bash.test.ts
+index 1e67abe2bad9f66b5ee6afc057db32243ba7b8a2..229157c543801aef085b018e86dc2a41f7354d8b 100644
+--- c/packages/core/test/tool-bash.test.ts
++++ i/packages/core/test/tool-bash.test.ts
+@@ -28,19 +28,13 @@ const runs: Array<{
+   readonly command: string
+   readonly cwd?: string
+   readonly shell?: string | boolean
+-  readonly options?: AppProcess.RunOptions
++  readonly options?: AppProcess.RunToSinkOptions
+ }> = []
+ let denyAction: string | undefined
+-let result: AppProcess.RunResult = {
+-  command: "mock",
+-  exitCode: 0,
+-  output: Buffer.from("hello\n"),
+-  stdout: Buffer.from("hello\n"),
+-  stderr: Buffer.alloc(0),
+-  outputTruncated: false,
+-  stdoutTruncated: false,
+-  stderrTruncated: false,
+-}
++let output = Buffer.from("hello\n")
++let exitCode = 0
++let truncated = false
++let timedOut = false
+ let runFailure: AppProcess.AppProcessError | undefined
+ let afterPermission = (_input: PermissionV2.AssertInput): Effect.Effect<void> => Effect.void
+ 
+@@ -64,11 +58,24 @@ const permission = Layer.succeed(
+ const appProcess = Layer.succeed(
+   AppProcess.Service,
+   AppProcess.Service.of({
+-    run: (command: ChildProcess.Command, options?: AppProcess.RunOptions) =>
++    runToSink: (
++      command: ChildProcess.Command,
++      sink: (chunk: Uint8Array) => Effect.Effect<void>,
++      options?: AppProcess.RunToSinkOptions,
++    ) =>
+       Effect.suspend(() => {
+         if (command._tag !== "StandardCommand") throw new Error("expected standard command")
+         runs.push({ command: command.command, cwd: command.options.cwd, shell: command.options.shell, options })
+-        return runFailure ? Effect.fail(runFailure) : Effect.succeed(result)
++        if (runFailure) return Effect.fail(runFailure)
++        return Effect.gen(function* () {
++          if (!timedOut) yield* sink(output)
++          return {
++            exitCode: timedOut ? undefined : exitCode,
++            bytes: timedOut ? 0 : output.length,
++            truncated,
++            timedOut,
++          }
++        })
+       }),
+   } as unknown as AppProcess.Interface),
+ )
+@@ -85,16 +92,10 @@ const reset = () => {
+   denyAction = undefined
+   runFailure = undefined
+   afterPermission = () => Effect.void
+-  result = {
+-    command: "mock",
+-    exitCode: 0,
+-    output: Buffer.from("hello\n"),
+-    stdout: Buffer.from("hello\n"),
+-    stderr: Buffer.alloc(0),
+-    outputTruncated: false,
+-    stdoutTruncated: false,
+-    stderrTruncated: false,
+-  }
++  output = Buffer.from("hello\n")
++  exitCode = 0
++  truncated = false
++  timedOut = false
+ }
+ 
+ const withTool = <A, E, R>(
+@@ -160,6 +161,8 @@ describe("BashTool", () => {
+                 structured: {
+                   exit: 0,
+                   truncated: false,
++                  bytes: 6,
++                  limit: ToolOutputStore.MAX_STORED_BYTES,
+                 },
+                 content: [
+                   { type: "text", text: "hello\n" },
+@@ -169,8 +172,7 @@ describe("BashTool", () => {
+             })
+             expect(runs).toMatchObject([{ command: "pwd", cwd: realpathSync(tmp.path) }])
+             expect(runs[0]?.options).toMatchObject({
+-              combineOutput: true,
+-              maxOutputBytes: BashTool.MAX_CAPTURE_BYTES,
++              maxBytes: ToolOutputStore.MAX_STORED_BYTES,
+             })
+             expect(assertions).toMatchObject([{ sessionID, action: "bash", resources: ["pwd"], save: ["pwd"] }])
+           }),
+@@ -348,7 +350,8 @@ describe("BashTool", () => {
+       Effect.promise(() => tmpdir()),
+       (tmp) => {
+         reset()
+-        result = { ...result, exitCode: 7, output: Buffer.from("HEAD full output TAIL") }
++        exitCode = 7
++        output = Buffer.from("HEAD full output TAIL")
+         return withTool(tmp.path, (registry) => settleTool(registry, call({ command: "false" }, "call-overflow"))).pipe(
+           Effect.andThen((settled) =>
+             Effect.sync(() => {
+@@ -374,14 +377,14 @@ describe("BashTool", () => {
+       Effect.promise(() => tmpdir()),
+       (tmp) => {
+         reset()
+-        result = { ...result, outputTruncated: true }
++        truncated = true
+         return withTool(tmp.path, (registry) => settleTool(registry, call({ command: "verbose" }))).pipe(
+           Effect.andThen((settled) =>
+             Effect.sync(() => {
+               expect(settled.output?.structured).toMatchObject({ truncated: true })
+-              expect(settled.output?.content[0]).toMatchObject({
++              expect(settled.output?.content[1]).toMatchObject({
+                 type: "text",
+-                text: expect.stringContaining("output capture truncated"),
++                text: expect.stringContaining("Output capture was truncated"),
+               })
+               expect(settled.output?.structured).not.toHaveProperty("resource")
+             }),
+@@ -397,7 +400,7 @@ describe("BashTool", () => {
+       Effect.promise(() => tmpdir()),
+       (tmp) => {
+         reset()
+-        runFailure = new AppProcess.AppProcessError({ command: "sleep", cause: new Error("Timed out") })
++        timedOut = true
+         return withTool(tmp.path, (registry) => settleTool(registry, call({ command: "sleep 60", timeout: 10 }))).pipe(
+           Effect.andThen((settled) =>
+             Effect.sync(() => {
+@@ -416,6 +419,34 @@ describe("BashTool", () => {
+       (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+     ),
+   )
++
++  if (process.platform !== "win32") {
++    it.live("streams a large shell output into managed storage and keeps only a bounded preview", () =>
++      Effect.acquireUseRelease(
++        Effect.promise(() => tmpdir()),
++        (tmp) => {
++          reset()
++          return withTool(
++            tmp.path,
++            (registry) => settleTool(registry, call({ command: "head -c 524288 /dev/zero | tr '\\0' 'a'" })),
++            LayerNode.compile(AppProcess.node),
++          ).pipe(
++            Effect.andThen((settled) =>
++              Effect.sync(() => {
++                const preview = settled.output?.content[0]
++                if (preview?.type !== "text") throw new Error("expected a text preview")
++                expect(Buffer.byteLength(preview.text)).toBeLessThanOrEqual(ToolOutputStore.MAX_BYTES)
++                expect(preview.text).toContain("full output saved to")
++                expect(settled.output?.structured).toMatchObject({ exit: 0, bytes: 524_288 })
++                expect(settled.outputPaths).toHaveLength(1)
++              }),
++            ),
++          )
++        },
++        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
++      ),
++    )
++  }
+ })
+ 
+ test("keeps locked deferred parity TODOs visible", async () => {
+@@ -430,7 +461,6 @@ test("keeps locked deferred parity TODOs visible", async () => {
+     "Persist background job status and define restart recovery before exposing remote observation.",
+     "Revisit process-group cleanup and platform coverage with shell-specific tests if current AppProcess semantics do not fully cover it.",
+     "Revisit binary output handling if stdout/stderr decoding is text-only.",
+-    "Stream full shell output into managed storage while retaining only a bounded in-memory preview.",
+   ]) {
+     expect(source).toContain(`TODO: ${todo}`)
+   }
+diff --git c/packages/core/test/tool-output-store.test.ts i/packages/core/test/tool-output-store.test.ts
+index a2d132a74bbb66fca75efd17edf6ca6822f5ed6f..4da046cc5825e33087344cf137c9797af28b4477 100644
+--- c/packages/core/test/tool-output-store.test.ts
++++ i/packages/core/test/tool-output-store.test.ts
+@@ -70,23 +70,37 @@ describe("ToolOutputStore", () => {
+     ),
+   )
+ 
+-  it.live("uses bounded text for oversized structured-only output", () =>
++  it.live("bounds oversized structured-only output behind a managed reference", () =>
+     withStore(({ store, fs }) =>
+       Effect.gen(function* () {
+-        const structured = { text: "x".repeat(ToolOutputStore.MAX_BYTES) }
++        const structured = { text: "x".repeat(ToolOutputStore.MAX_STRUCTURED_BYTES + 1) }
+         const result = yield* store.bound({ sessionID, toolCallID: "call-json", output: { structured, content: [] } })
+-        expect(result.output.structured).toEqual(structured)
+         expect(result.outputPaths).toHaveLength(1)
+         expect(JSON.parse(yield* fs.readFileString(result.outputPaths[0]))).toEqual(structured)
+         expect(result.output.content).toHaveLength(1)
++        expect(result.output.structured).toMatchObject({
++          truncated: true,
++          reference: result.outputPaths[0],
++        })
+       }),
+     ),
+   )
+ 
+-  it.live("preserves native media and structured metadata without applying a settlement media limit", () =>
++  it.live("keeps structured metadata that fits its own budget", () =>
+     withStore(({ store }) =>
+       Effect.gen(function* () {
+-        const data = "a".repeat(6 * 1024 * 1024)
++        const structured = { kind: "report", note: "small" }
++        const result = yield* store.bound({ sessionID, toolCallID: "call-json-small", output: { structured, content: [] } })
++        expect(result.output.structured).toEqual(structured)
++        expect(result.outputPaths).toEqual([])
++      }),
++    ),
++  )
++
++  it.live("preserves native media under the attachment budget", () =>
++    withStore(({ store }) =>
++      Effect.gen(function* () {
++        const data = "a".repeat(1024)
+         const result = yield* store.bound({
+           sessionID,
+           toolCallID: "call-file",
+@@ -108,6 +122,31 @@ describe("ToolOutputStore", () => {
+     ),
+   )
+ 
++  it.live("moves an oversized attachment into managed storage", () =>
++    withStore(
++      ({ store, fs }) =>
++        Effect.gen(function* () {
++          const data = "a".repeat(512)
++          const result = yield* store.bound({
++            sessionID,
++            toolCallID: "call-file-large",
++            output: {
++              structured: { caption: "pixel" },
++              content: [{ type: "file", uri: `data:image/png;base64,${data}`, mime: "image/png", name: "pixel.png" }],
++            },
++          })
++          expect(result.outputPaths).toHaveLength(1)
++          expect(yield* fs.readFileString(result.outputPaths[0])).toBe(Buffer.from(data, "base64").toString("utf8"))
++          expect(result.output.content[0]?.type).toBe("text")
++          if (result.output.content[0]?.type !== "text") throw new Error("expected an attachment reference")
++          expect(result.output.content[0].text).toContain(result.outputPaths[0])
++        }),
++      new Config.Info({
++        tool_output: new ConfigToolOutput.Info({ max_attachment_bytes: 100 }),
++      }),
++    ),
++  )
++
+   it.live("preserves structured metadata and native media when bounding text", () =>
+     withStore(({ store, fs }) =>
+       Effect.gen(function* () {
+@@ -184,7 +223,7 @@ describe("ToolOutputStore", () => {
+           return FSUtil.Service.of({
+             ...fs,
+             ensureDir: () => Effect.void,
+-            writeFileString: () => Effect.never,
++            writeFile: () => Effect.never,
+           })
+         }),
+       ).pipe(Layer.provide(LayerNode.compile(FSUtil.node)))
+@@ -213,7 +252,13 @@ describe("ToolOutputStore", () => {
+     withStore(
+       ({ store }) =>
+         Effect.gen(function* () {
+-          expect(yield* store.limits()).toEqual({ maxLines: 2, maxBytes: 1_000 })
++          expect(yield* store.limits()).toEqual({
++            maxLines: 2,
++            maxBytes: 1_000,
++            maxStructuredBytes: ToolOutputStore.MAX_STRUCTURED_BYTES,
++            maxAttachmentBytes: ToolOutputStore.MAX_ATTACHMENT_BYTES,
++            maxStoredBytes: ToolOutputStore.MAX_STORED_BYTES,
++          })
+           const result = yield* store.bound({
+             sessionID,
+             toolCallID: "call-config",
+@@ -225,6 +270,58 @@ describe("ToolOutputStore", () => {
+     ),
+   )
+ 
++  it.live("streams a managed output without holding the full text in memory", () =>
++    withStore(({ store, fs }) =>
++      Effect.gen(function* () {
++        const writer = yield* store.open({ sessionID, toolCallID: "call-stream" })
++        const chunk = "x".repeat(64 * 1024)
++        for (let index = 0; index < 8; index++) yield* writer.append(chunk)
++        const stored = yield* writer.finish()
++
++        expect(stored.bytes).toBe(8 * 64 * 1024)
++        expect(stored.lines).toBe(1)
++        expect(Buffer.byteLength(stored.preview)).toBeLessThanOrEqual(ToolOutputStore.MAX_BYTES)
++        expect(stored.preview).toContain(stored.path ?? "")
++        if (!stored.path) throw new Error("expected a managed file")
++        expect((yield* fs.readFileString(stored.path)).length).toBe(8 * 64 * 1024)
++
++        const bounded = yield* store.bound({
++          sessionID,
++          toolCallID: "call-stream",
++          output: { structured: {}, content: [{ type: "text", text: stored.preview }] },
++        })
++        expect(bounded.outputPaths).toEqual([stored.path])
++        expect(bounded.output.content[0]).toEqual({ type: "text", text: stored.preview })
++      }),
++    ),
++  )
++
++  it.live("removes the partial managed file when the producer gives up", () =>
++    withStore(({ store, fs }) =>
++      Effect.gen(function* () {
++        const writer = yield* store.open({ sessionID, toolCallID: "call-discard" })
++        yield* writer.append("x".repeat(ToolOutputStore.MAX_BYTES + 1))
++        if (!writer.path) throw new Error("expected a managed file")
++        expect(yield* fs.exists(writer.path)).toBe(true)
++        yield* writer.discard()
++        expect(yield* fs.exists(writer.path)).toBe(false)
++      }),
++    ),
++  )
++
++  it.live("fails explicitly when the managed output cannot be written", () =>
++    withStore(({ root, store, fs }) =>
++      Effect.gen(function* () {
++        yield* fs.writeFileString(path.join(root, "tool-output"), "not a directory")
++        const writer = yield* store.open({ sessionID, toolCallID: "call-write-failure" })
++        const exit = yield* writer.append("x".repeat(ToolOutputStore.MAX_BYTES + 1)).pipe(Effect.exit)
++        expect(Exit.isFailure(exit)).toBe(true)
++        if (Exit.isFailure(exit))
++          expect(Option.getOrUndefined(Cause.findErrorOption(exit.cause))?._tag).toBe("ToolOutputStore.StorageError")
++      }),
++    ),
++  )
++
+   it.live("cleans expired managed files and preserves unrelated files", () =>
+     withStore(({ root, store, fs }) =>
+       Effect.gen(function* () {
+diff --git c/packages/core/test/tool-read.test.ts i/packages/core/test/tool-read.test.ts
+index 29b32bd03dcbda9691f6f8f7be446cc26b63bb5e..fb2d0a6ee74256411cb595710aac16949ee7b490 100644
+--- c/packages/core/test/tool-read.test.ts
++++ i/packages/core/test/tool-read.test.ts
+@@ -293,13 +293,12 @@ describe("ReadTool", () => {
+         call: { type: "tool-call", id: "call-large-image", name: "read", input: { path: "large.png" } },
+       })
+ 
+-      expect(settled.outputPaths).toBeUndefined()
++      expect(settled.outputPaths).toHaveLength(1)
+       expect(settled.output?.structured).toMatchObject({
+-        uri: "file:///large.png",
+-        name: "large.png",
+-        mime: "image/png",
+-        encoding: "base64",
++        truncated: true,
++        reference: settled.outputPaths?.[0],
+       })
++      expect(String((settled.output?.structured as { preview?: unknown }).preview)).toContain("large.png")
+       expect(settled.result).toEqual({
+         type: "content",
+         value: [

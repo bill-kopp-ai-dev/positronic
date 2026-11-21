@@ -11,6 +11,7 @@ import { LocationMutation } from "../location-mutation"
 import { AppProcess } from "../process"
 import { PermissionV2 } from "../permission"
 import { PositiveInt } from "../schema"
+import { ToolOutputStore } from "../tool-output-store"
 import { ToolRegistry } from "./registry"
 import { Tool } from "./tool"
 import { Tools } from "./tools"
@@ -18,7 +19,6 @@ import { Tools } from "./tools"
 export const name = "bash"
 export const DEFAULT_TIMEOUT_MS = 2 * 60 * 1_000
 export const MAX_TIMEOUT_MS = 10 * 60 * 1_000
-export const MAX_CAPTURE_BYTES = 1024 * 1024
 
 export const Input = Schema.Struct({
   command: Schema.String.annotate({ description: "Shell command string to execute" }),
@@ -36,6 +36,8 @@ const StructuredOutput = Schema.Struct({
   exit: Schema.Number.pipe(Schema.optional),
   truncated: Schema.Boolean,
   timeout: Schema.Boolean.pipe(Schema.optional),
+  bytes: Schema.Number.pipe(Schema.optional),
+  limit: Schema.Number.pipe(Schema.optional),
 })
 
 const Output = Schema.Struct({
@@ -52,12 +54,13 @@ const modelOutput = (output: Output) => {
   const warnings = output.warnings?.length
     ? `\n\nWarnings:\n${output.warnings.map((warning) => `- ${warning}`).join("\n")}`
     : ""
-  if (output.timeout) return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command timed out before completion.`
-  return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command exited with code ${output.exit}.`
+  if (output.timeout)
+    return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command timed out before completion. Output was captured up to the timeout.`
+  const truncated = output.truncated
+    ? ` Output capture was truncated at ${output.bytes ?? 0} of ${output.limit} bytes.`
+    : ""
+  return `${warnings.trimStart()}${warnings ? "\n\n" : ""}Command exited with code ${output.exit}.${truncated}`
 }
-
-const isTimeout = (error: AppProcess.AppProcessError) =>
-  error.cause instanceof Error && error.cause.message === "Timed out"
 
 /**
  * Minimal V2 core shell boundary. Keep parity debt visible without pulling the
@@ -74,7 +77,6 @@ const isTimeout = (error: AppProcess.AppProcessError) =>
 // TODO: Add HTTP background-job observation only after durable status, restart recovery, and authorization are defined.
 // TODO: Revisit process-group cleanup and platform coverage with shell-specific tests if current AppProcess semantics do not fully cover it.
 // TODO: Revisit binary output handling if stdout/stderr decoding is text-only.
-// TODO: Stream full shell output into managed storage while retaining only a bounded in-memory preview.
 
 const shellTokens = (command: string) => command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []
 const unquote = (value: string) => value.replace(/^(['"])(.*)\1$/, "$2")
@@ -102,6 +104,7 @@ const layer = Layer.effectDiscard(
     const appProcess = yield* AppProcess.Service
     const config = yield* Config.Service
     const permission = yield* PermissionV2.Service
+    const store = yield* ToolOutputStore.Service
 
     yield* tools
       .register({
@@ -114,6 +117,8 @@ const layer = Layer.effectDiscard(
             truncated: output.truncated,
             ...(output.exit === undefined ? {} : { exit: output.exit }),
             ...(output.timeout === undefined ? {} : { timeout: output.timeout }),
+            ...(output.bytes === undefined ? {} : { bytes: output.bytes }),
+            ...(output.limit === undefined ? {} : { limit: output.limit }),
           }),
           toModelOutput: ({ output }) => [
             { type: "text", text: output.output },
@@ -163,37 +168,56 @@ const layer = Layer.effectDiscard(
                 forceKillAfter: Duration.seconds(3),
               })
               const timeout = input.timeout ?? DEFAULT_TIMEOUT_MS
+              const outputLimits = yield* store.limits()
+              // The command output is written into managed storage as it arrives, so the
+              // full capture never has to fit in memory. Only the bounded preview does.
+              const writer = yield* store.open({
+                sessionID: context.sessionID,
+                toolCallID: context.toolCallID,
+                reserve: { bytes: 256, lines: 4 },
+              })
               const result = yield* appProcess
-                .run(command, {
-                  combineOutput: true,
-                  timeout: Duration.millis(timeout),
-                  maxOutputBytes: MAX_CAPTURE_BYTES,
-                })
-                .pipe(
-                  Effect.catchTag("AppProcessError", (error) =>
-                    isTimeout(error) ? Effect.succeed(undefined) : Effect.fail(error),
-                  ),
+                .runToSink(
+                  command,
+                  (chunk) => writer.append(chunk),
+                  {
+                    timeout: Duration.millis(timeout),
+                    maxBytes: outputLimits.maxStoredBytes,
+                  },
                 )
-              if (!result) {
+                .pipe(
+                  Effect.onError(() => writer.discard()),
+                  Effect.onInterrupt(() => writer.discard()),
+                )
+              const stored = yield* writer.finish()
+
+              if (result.timedOut) {
+                const partial = stored.preview.length > 0 ? `${stored.preview}\n\n` : ""
                 return {
-                  output: `Command exceeded timeout of ${timeout} ms. Retry with a larger timeout if the command is expected to take longer.`,
-                  truncated: false,
+                  output: `${partial}Command exceeded timeout of ${timeout} ms. Retry with a larger timeout if the command is expected to take longer.`,
+                  truncated: result.truncated,
                   timeout: true,
+                  ...(stored.bytes === 0 ? {} : { bytes: stored.bytes }),
+                  limit: outputLimits.maxStoredBytes,
                   ...(warnings.length ? { warnings } : {}),
                 }
               }
 
-              const output = result.output?.toString("utf8") || "(no output)"
-              const notice = result.outputTruncated
-                ? "[output capture truncated at the in-memory safety limit]"
-                : undefined
               return {
                 exit: result.exitCode,
-                output: notice ? `${output}\n\n${notice}` : output,
-                truncated: result.outputTruncated === true,
+                output: stored.preview.length > 0 ? stored.preview : "(no output)",
+                truncated: result.truncated,
+                ...(stored.bytes === 0 ? {} : { bytes: stored.bytes }),
+                limit: outputLimits.maxStoredBytes,
                 ...(warnings.length ? { warnings } : {}),
               }
-            }).pipe(Effect.mapError(() => new ToolFailure({ message: `Unable to execute command: ${input.command}` }))),
+            }).pipe(
+              Effect.mapError((error) =>
+                error instanceof ToolOutputStore.StorageError
+                  ? new ToolFailure({ message: `Unable to store the command output: ${error.message}` })
+                  : new ToolFailure({ message: `Unable to execute command: ${input.command}` }),
+              ),
+            ),
         }),
       })
       .pipe(Effect.orDie)
@@ -203,5 +227,13 @@ const layer = Layer.effectDiscard(
 export const node = makeLocationNode({
   name: "tool/bash",
   layer,
-  deps: [ToolRegistry.node, LocationMutation.node, FSUtil.node, AppProcess.node, Config.node, PermissionV2.node],
+  deps: [
+    ToolRegistry.node,
+    LocationMutation.node,
+    FSUtil.node,
+    AppProcess.node,
+    Config.node,
+    PermissionV2.node,
+    ToolOutputStore.node,
+  ],
 })

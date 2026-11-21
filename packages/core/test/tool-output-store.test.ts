@@ -70,23 +70,37 @@ describe("ToolOutputStore", () => {
     ),
   )
 
-  it.live("uses bounded text for oversized structured-only output", () =>
+  it.live("bounds oversized structured-only output behind a managed reference", () =>
     withStore(({ store, fs }) =>
       Effect.gen(function* () {
-        const structured = { text: "x".repeat(ToolOutputStore.MAX_BYTES) }
+        const structured = { text: "x".repeat(ToolOutputStore.MAX_STRUCTURED_BYTES + 1) }
         const result = yield* store.bound({ sessionID, toolCallID: "call-json", output: { structured, content: [] } })
-        expect(result.output.structured).toEqual(structured)
         expect(result.outputPaths).toHaveLength(1)
         expect(JSON.parse(yield* fs.readFileString(result.outputPaths[0]))).toEqual(structured)
         expect(result.output.content).toHaveLength(1)
+        expect(result.output.structured).toMatchObject({
+          truncated: true,
+          reference: result.outputPaths[0],
+        })
       }),
     ),
   )
 
-  it.live("preserves native media and structured metadata without applying a settlement media limit", () =>
+  it.live("keeps structured metadata that fits its own budget", () =>
     withStore(({ store }) =>
       Effect.gen(function* () {
-        const data = "a".repeat(6 * 1024 * 1024)
+        const structured = { kind: "report", note: "small" }
+        const result = yield* store.bound({ sessionID, toolCallID: "call-json-small", output: { structured, content: [] } })
+        expect(result.output.structured).toEqual(structured)
+        expect(result.outputPaths).toEqual([])
+      }),
+    ),
+  )
+
+  it.live("preserves native media under the attachment budget", () =>
+    withStore(({ store }) =>
+      Effect.gen(function* () {
+        const data = "a".repeat(1024)
         const result = yield* store.bound({
           sessionID,
           toolCallID: "call-file",
@@ -104,6 +118,31 @@ describe("ToolOutputStore", () => {
           mime: "image/png",
           name: "pixel.png",
         })
+      }),
+    ),
+  )
+
+  it.live("moves an oversized attachment into managed storage", () =>
+    withStore(
+      ({ store, fs }) =>
+        Effect.gen(function* () {
+          const data = "a".repeat(512)
+          const result = yield* store.bound({
+            sessionID,
+            toolCallID: "call-file-large",
+            output: {
+              structured: { caption: "pixel" },
+              content: [{ type: "file", uri: `data:image/png;base64,${data}`, mime: "image/png", name: "pixel.png" }],
+            },
+          })
+          expect(result.outputPaths).toHaveLength(1)
+          expect(yield* fs.readFileString(result.outputPaths[0])).toBe(Buffer.from(data, "base64").toString("utf8"))
+          expect(result.output.content[0]?.type).toBe("text")
+          if (result.output.content[0]?.type !== "text") throw new Error("expected an attachment reference")
+          expect(result.output.content[0].text).toContain(result.outputPaths[0])
+        }),
+      new Config.Info({
+        tool_output: new ConfigToolOutput.Info({ max_attachment_bytes: 100 }),
       }),
     ),
   )
@@ -184,7 +223,7 @@ describe("ToolOutputStore", () => {
           return FSUtil.Service.of({
             ...fs,
             ensureDir: () => Effect.void,
-            writeFileString: () => Effect.never,
+            writeFile: () => Effect.never,
           })
         }),
       ).pipe(Layer.provide(LayerNode.compile(FSUtil.node)))
@@ -213,7 +252,13 @@ describe("ToolOutputStore", () => {
     withStore(
       ({ store }) =>
         Effect.gen(function* () {
-          expect(yield* store.limits()).toEqual({ maxLines: 2, maxBytes: 1_000 })
+          expect(yield* store.limits()).toEqual({
+            maxLines: 2,
+            maxBytes: 1_000,
+            maxStructuredBytes: ToolOutputStore.MAX_STRUCTURED_BYTES,
+            maxAttachmentBytes: ToolOutputStore.MAX_ATTACHMENT_BYTES,
+            maxStoredBytes: ToolOutputStore.MAX_STORED_BYTES,
+          })
           const result = yield* store.bound({
             sessionID,
             toolCallID: "call-config",
@@ -222,6 +267,58 @@ describe("ToolOutputStore", () => {
           expect(result.outputPaths).toHaveLength(1)
         }),
       new Config.Info({ tool_output: new ConfigToolOutput.Info({ max_lines: 2, max_bytes: 1_000 }) }),
+    ),
+  )
+
+  it.live("streams a managed output without holding the full text in memory", () =>
+    withStore(({ store, fs }) =>
+      Effect.gen(function* () {
+        const writer = yield* store.open({ sessionID, toolCallID: "call-stream" })
+        const chunk = "x".repeat(64 * 1024)
+        for (let index = 0; index < 8; index++) yield* writer.append(chunk)
+        const stored = yield* writer.finish()
+
+        expect(stored.bytes).toBe(8 * 64 * 1024)
+        expect(stored.lines).toBe(1)
+        expect(Buffer.byteLength(stored.preview)).toBeLessThanOrEqual(ToolOutputStore.MAX_BYTES)
+        expect(stored.preview).toContain(stored.path ?? "")
+        if (!stored.path) throw new Error("expected a managed file")
+        expect((yield* fs.readFileString(stored.path)).length).toBe(8 * 64 * 1024)
+
+        const bounded = yield* store.bound({
+          sessionID,
+          toolCallID: "call-stream",
+          output: { structured: {}, content: [{ type: "text", text: stored.preview }] },
+        })
+        expect(bounded.outputPaths).toEqual([stored.path])
+        expect(bounded.output.content[0]).toEqual({ type: "text", text: stored.preview })
+      }),
+    ),
+  )
+
+  it.live("removes the partial managed file when the producer gives up", () =>
+    withStore(({ store, fs }) =>
+      Effect.gen(function* () {
+        const writer = yield* store.open({ sessionID, toolCallID: "call-discard" })
+        yield* writer.append("x".repeat(ToolOutputStore.MAX_BYTES + 1))
+        if (!writer.path) throw new Error("expected a managed file")
+        expect(yield* fs.exists(writer.path)).toBe(true)
+        yield* writer.discard()
+        expect(yield* fs.exists(writer.path)).toBe(false)
+      }),
+    ),
+  )
+
+  it.live("fails explicitly when the managed output cannot be written", () =>
+    withStore(({ root, store, fs }) =>
+      Effect.gen(function* () {
+        yield* fs.writeFileString(path.join(root, "tool-output"), "not a directory")
+        const writer = yield* store.open({ sessionID, toolCallID: "call-write-failure" })
+        const exit = yield* writer.append("x".repeat(ToolOutputStore.MAX_BYTES + 1)).pipe(Effect.exit)
+        expect(Exit.isFailure(exit)).toBe(true)
+        if (Exit.isFailure(exit))
+          expect(Option.getOrUndefined(Cause.findErrorOption(exit.cause))?._tag).toBe("ToolOutputStore.StorageError")
+      }),
     ),
   )
 

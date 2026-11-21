@@ -54,7 +54,7 @@ Definition filtering is catalog visibility, not execution authorization. A call 
 
 Built-ins return complete validated domain output. `ToolRegistry.Materialization.settle` is the only execution and generic model-output bounding boundary and owns managed retention paths.
 
-Producer capture limits are separate. For example, Bash keeps `AppProcess.maxOutputBytes` and accurately reports stdout/stderr capture loss, but it does not run model-output truncation or return a managed `outputPath`.
+Producer capture limits are separate and live in `ToolOutputStore`. A producer that can stream writes into managed storage as the bytes arrive and keeps only a bounded preview in memory; Bash does that through `AppProcess.runToSink`, which streams the combined output under backpressure instead of buffering it. The store owns the byte budget for text, for the `structured` field, and for attachments: content over budget becomes an explicit managed reference instead of a second copy in the projection or in the prompt. A producer that only holds a materialized payload is bounded at the frontier it exposes, before new copies are made; its internal peak is not limited by the store. A managed write failure is explicit and fails the tool; it never truncates silently.
 
 ## Current Gaps
 

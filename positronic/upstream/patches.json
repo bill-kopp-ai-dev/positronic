@@ -1891,6 +1891,7 @@
     "packages/core/test/session-runner-model.test.ts",
     "packages/core/test/session-runner-recorded.test.ts",
     "packages/core/test/session-runner-tool-events.test.ts",
+    "packages/core/test/session-runner-tool-output.test.ts",
     "packages/core/test/session-runner-tool-registry.test.ts",
     "packages/core/test/session-runner.test.ts",
     "packages/core/test/session-title.test.ts",
@@ -7510,7 +7511,7 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "upstream",
       "path": "patches/0032-context-extension-upstream.patch",
-      "sha256": "07918a2678fac6eaf47dbf00e58d988607964c820ef0218173cf3baa0a799785",
+      "sha256": "a77c4be5954f6968012930c091d40dadfeeb15676014134efcf34aa5d7cebc16",
       "files": [
         {
           "path": "packages/core/package.json",
@@ -7561,6 +7562,12 @@
           "mode": "100644"
         },
         {
+          "path": "packages/core/src/process.ts",
+          "status": "M",
+          "sha256": "845fb75195c8de0e42248aa6a518995a4a556535649de8e48e5db45222d8b374",
+          "mode": "100644"
+        },
+        {
           "path": "packages/core/src/ripgrep.ts",
           "status": "M",
           "sha256": "6203931cb08c8549f5a9e47363eb8c3d6e69ae89a44e2d5c508462e17684e32e",
@@ -7579,9 +7586,21 @@
           "mode": "100644"
         },
         {
+          "path": "packages/core/src/tool-output-store.ts",
+          "status": "M",
+          "sha256": "7528d3353a4e3634ee693c84e66f6c74128066612c406c8df5da6839fe91e028",
+          "mode": "100644"
+        },
+        {
           "path": "packages/core/src/tool/application-tools.ts",
           "status": "M",
           "sha256": "f2ca04c2e28b29f49c9c7aabc0bf81c93b134b1a91d6b0abd9635c76c1f65a5a",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/src/tool/bash.ts",
+          "status": "M",
+          "sha256": "42a3beb91aa18268f93cdc75189218a5646482314f50e3aa13895fc50cf8bcf8",
           "mode": "100644"
         },
         {
@@ -7637,6 +7656,24 @@
           "status": "M",
           "sha256": "f60199c3f0a5986605f760f6440c1d10dfeefb073efb0e85bfdac64da3b55d69",
           "mode": "100644"
+        },
+        {
+          "path": "packages/core/test/tool-bash.test.ts",
+          "status": "M",
+          "sha256": "ee9098e680fbccef14de1d1ae23ee75850285db4539ad8d501df7ff32865633f",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/test/tool-output-store.test.ts",
+          "status": "M",
+          "sha256": "47e9de45147b2a12e3bab35961a972a1cdc6b606fa7eed346632d8eafae97902",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/test/tool-read.test.ts",
+          "status": "M",
+          "sha256": "3059af720b6006c5812e277081ee71452eae4c6dc57551806f28de89f290e523",
+          "mode": "100644"
         }
       ]
     },
@@ -7645,7 +7682,7 @@
       "adr": "positronic/docs/decisions/0033-session-context.md",
       "kind": "owned",
       "path": "patches/0033-session-context-owned.patch",
-      "sha256": "e6a32dde84e366bd480852f505bb60246af694c614920c46b2afda6ca5825a6c",
+      "sha256": "82f9de51d3a0cdb6b45daafddffe5e02ad0a67ec68905a5c06ca8a3433c4c800",
       "files": [
         {
           "path": "packages/core/src/database/migration/20261114000000_session_placement.ts",
@@ -7699,6 +7736,12 @@
           "path": "packages/core/test/session-runner-failure.test.ts",
           "status": "A",
           "sha256": "8201c28ba71bdf253866494447484316ce0d206fb97edb5cecb00ca80326218d",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/test/session-runner-tool-output.test.ts",
+          "status": "A",
+          "sha256": "584efa347f87b1d1efb967248898f7f0be0ac4ebeb471e0f380b5ea6c6438602",
           "mode": "100644"
         },
         {
@@ -8008,8 +8051,14 @@
       "adr": "positronic/docs/decisions/0034-policy-delegation.md",
       "kind": "upstream",
       "path": "patches/0034-policy-delegation-upstream.patch",
-      "sha256": "d2c8033eb1b2f6939e03e9f56f517fe43c3e5ea3a92fdf96110b1735afcee9c0",
+      "sha256": "17ea5aa03a0de9f8818abf9fcd074ed9458fa43311c2a0f09575396189a0be36",
       "files": [
+        {
+          "path": "packages/core/src/config/tool-output.ts",
+          "status": "M",
+          "sha256": "24865bedd073aa02fde95f3076aea6218b66ba25d12388b2059c4cd1e1afa493",
+          "mode": "100644"
+        },
         {
           "path": "packages/core/src/v1/config/config.ts",
           "status": "M",
@@ -13531,7 +13580,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "upstream",
       "path": "patches/0045-documentation-assets-upstream.patch",
-      "sha256": "8b9dea8daad2d28f37c91c030b07852f4a60bbefcec0153ed1a89371c4ed0737",
+      "sha256": "f8f77cdeb2e68808cd75b4a596ab6873899a9e24df41643b844ec414e9c1f25e",
       "files": [
         {
           "path": "AGENTS.md",
@@ -13542,7 +13591,7 @@
         {
           "path": "packages/core/src/tool/AGENTS.md",
           "status": "M",
-          "sha256": "3a720eb54eeff06fe56e0e855dcaf56916a073185868b12f2759eb75d40a552c",
+          "sha256": "8d032c66b717e51996d10a3b14254a386955e5f352d7bb77493e8b3900fd64f4",
           "mode": "100644"
         },
         {

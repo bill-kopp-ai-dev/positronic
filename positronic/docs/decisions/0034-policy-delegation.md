@@ -55,3 +55,15 @@ via tools legado/V2, autorização verificável pelo host, CLI equivalente e ski
 orientadora. O backend único conserva escopo, CAS, recibos e recuperação;
 credencial comum da ponte não concede essa autoridade. Evidências e pendências
 operacionais ficam no [plano ativo](../plans/closed/POSITRONIC_ISSUE_0032_HOST_EXECUTOR_DIAGNOSTICS_PLAN.md).
+
+## Adendo — limites de bytes da saída de tools (2026-11-21)
+
+A configuração `tool_output` passou a ter três limites próprios além de
+`max_lines` e `max_bytes`: `max_structured_bytes` (orçamento do campo
+estruturado), `max_attachment_bytes` (orçamento de um anexo) e
+`max_stored_bytes` (bytes retidos por chamada de tool, que também é o teto de
+captura do shell). Os três têm valor padrão no código e são ajustáveis pela
+configuração, sem chave de política nova e sem alterar a forma de
+autorização: o efeito é apenas sobre quanto conteúdo de tool é materializado e
+guardado. Os detalhes e a medição estão no
+[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

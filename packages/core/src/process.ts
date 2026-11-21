@@ -35,6 +35,19 @@ export interface RunStreamOptions {
   readonly maxErrorBytes?: number
 }
 
+export interface RunToSinkOptions {
+  readonly signal?: AbortSignal
+  readonly timeout?: Duration.Input
+  readonly maxBytes?: number
+}
+
+export interface RunToSinkResult {
+  readonly exitCode: number | undefined
+  readonly bytes: number
+  readonly truncated: boolean
+  readonly timedOut: boolean
+}
+
 export interface RunResult {
   readonly command: string
   readonly exitCode: number
@@ -52,6 +65,16 @@ export type Interface = ChildProcessSpawner["Service"] & {
     command: ChildProcess.Command,
     options?: RunStreamOptions,
   ) => Stream.Stream<string, AppProcessError>
+  /**
+   * Stream the combined output of a command into a consumer without buffering it.
+   * The consumer effect completes when the bytes are persisted, so the command stays
+   * under backpressure and the full output never needs to fit in memory.
+   */
+  readonly runToSink: <E>(
+    command: ChildProcess.Command,
+    sink: (chunk: Uint8Array) => Effect.Effect<void, E>,
+    options?: RunToSinkOptions,
+  ) => Effect.Effect<RunToSinkResult, AppProcessError | E>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/AppProcess") {}
@@ -252,7 +275,46 @@ const layer = Layer.effect(
       )
     }
 
-    return Service.of({ ...spawner, run, runStream })
+    const runToSink = <E>(
+      command: ChildProcess.Command,
+      sink: (chunk: Uint8Array) => Effect.Effect<void, E>,
+      options?: RunToSinkOptions,
+    ): Effect.Effect<RunToSinkResult, AppProcessError | E> =>
+      Effect.gen(function* () {
+        const description = describeCommand(command)
+        let bytes = 0
+        let truncated = false
+        const collect = Effect.scoped(
+          Effect.gen(function* () {
+            const handle = yield* spawner.spawn(command)
+            yield* Stream.runForEach(handle.all, (chunk) =>
+              Effect.suspend(() => {
+                if (options?.maxBytes !== undefined && bytes + chunk.length > options.maxBytes) {
+                  truncated = true
+                  return Effect.void
+                }
+                bytes += chunk.length
+                return sink(chunk)
+              }),
+            )
+            return yield* handle.exitCode
+          }),
+        )
+        const timed = options?.timeout
+          ? Effect.timeoutOrElse(collect, { duration: options.timeout, orElse: () => Effect.succeed(undefined) })
+          : collect
+        const aborted = options?.signal
+          ? timed.pipe(
+              Effect.raceFirst(
+                waitForAbort(options.signal).pipe(Effect.mapError((cause) => wrapError(description, cause))),
+              ),
+            )
+          : timed
+        const exitCode = yield* aborted.pipe(Effect.catch((cause) => Effect.fail(wrapError(description, cause))))
+        return { exitCode, bytes, truncated, timedOut: exitCode === undefined } satisfies RunToSinkResult
+      }).pipe(Effect.withSpan("AppProcess.runToSink"))
+
+    return Service.of({ ...spawner, run, runStream, runToSink })
   }),
 )
 

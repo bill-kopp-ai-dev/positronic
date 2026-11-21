@@ -1,7 +1,7 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–10 encerradas; a fase 5 foi fechada como trabalho de
-implementação, com qualificação integrada inconclusiva; fases 11–14 pendentes.
+**Status:** fases 0–11 encerradas; a fase 5 foi fechada como trabalho de
+implementação, com qualificação integrada inconclusiva; fases 12–14 pendentes.
 A fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
 provou o comportamento sob demanda e **não** produziu ganho de memória
@@ -32,7 +32,16 @@ bytes: a prévia de apresentação usa contexto finito e é lida em lotes
 limitados por bytes, com leitura progressiva da saída do Git; o patch
 materializado encolhe 468× no percurso de 40 arquivos e 98× no de 200, e o
 resumo V1 passa a ler as mensagens do turno em vez de hidratar a sessão
-inteira; o diff completo de um arquivo é lido sob demanda. Atribuição
+inteira; o diff completo de um arquivo é lido sob demanda. A fase 11 aplicou
+orçamento em bytes na origem da saída de tools: a escrita no armazenamento
+gerenciado passou a ser incremental, com contrapressão e limpeza do arquivo
+parcial; o campo `structured`, que antes atravessava o limite de texto sem
+ser medido, passa a ter orçamento próprio e a virar referência explícita
+quando excede; o shell deixou de capturar a saída em memória e passa a
+gravá-la na origem; a prévia encolheu (51.200 → 25.556 B) e a latência da
+tool caiu (75–84 → 22–27 ms) na reprodução dos 524.288 bytes da fase 4. A
+medição é de processo, em fixture, e o sinal de RSS não separa o ganho de
+memória nessa escala (512 KiB), que fica em aberto. Atribuição
 por objeto e causa do OOM instalado seguem sem explicação.
 
 Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
@@ -2268,22 +2277,22 @@ sem manter outra cópia na projeção ou no prompt. Para produtor que entrega
 payload já materializado, impor limite na fronteira suportada e falhar de
 forma explícita quando não for possível cumprir o contrato.
 
-- [ ] Identificar o primeiro ponto onde cada produtor afetado acumula a
+- [x] Identificar o primeiro ponto onde cada produtor afetado acumula a
   saída. Aplicar o orçamento antes desse ponto, quando houver stream.
   Para o que já chega materializado, validar na fronteira disponível
   antes de criar novas cópias; registrar que isso não limita o pico
   ocorrido dentro de um produtor que não aceita leitura incremental.
-- [ ] Definir orçamento por saída e para trabalhos concorrentes em
+- [x] Definir orçamento por saída e para trabalhos concorrentes em
   trânsito. Limitar por bytes, incluindo UTF-8, campos estruturados e
   anexos. Usar escrita incremental com contrapressão, com limpeza de
   arquivo parcial em falha ou cancelamento; não construir a íntegra
   apenas para contar linhas, estimar tamanho ou gerar uma prévia.
-- [ ] Guardar o conteúdo em armazenamento gerenciado e expor prévia e
+- [x] Guardar o conteúdo em armazenamento gerenciado e expor prévia e
   referência com as permissões existentes. Confirmar que o contrato de
   leitura, projeção e replay não depende de uma referência já expirada:
   ativos duráveis exigem retenção compatível ou representação explícita
   de indisponibilidade. Não expandir novamente a íntegra no prompt.
-- [ ] **Verificação única:** usar um percurso local que reproduza os
+- [x] **Verificação única:** usar um percurso local que reproduza os
   524.288 bytes de saída real do shell da fase 4, com continuação do
   modelo, e exercite o limite de `structured` em uma chamada
   determinística. Confirmar bytes na origem, na projeção e no pedido
@@ -2291,6 +2300,150 @@ forma explícita quando não for possível cumprir o contrato.
   recuperação autorizada e erro explícito quando aplicável. Confirmar
   que a chamada estruturada completou conforme o contrato antes de
   aceitar sua medição. Manter MCPs desligados.
+
+### Fase 11 — implementação
+
+**Um orçamento só, medido em bytes.** O `ToolOutputStore` passou a ter um
+contrato único de limites (`maxLines`, `maxBytes`, `maxStructuredBytes`,
+`maxAttachmentBytes`, `maxStoredBytes`), com padrão de 2.000 linhas, 50 KiB
+de texto, 64 KiB de campo estruturado, 5 MiB por anexo e 8 MiB retidos por
+chamada. Os três últimos viraram configuração (`tool_output.max_structured_bytes`,
+`max_attachment_bytes`, `max_stored_bytes`), sem chave de política nova: o
+efeito é apenas sobre quanto conteúdo de tool é materializado e guardado.
+
+**O campo `structured` deixa de atravessar o limite.** Antes, o orçamento de
+texto não olhava para o campo estruturado: ele atravessava intacto. Agora
+`bound()` mede o campo estruturado contra o próprio orçamento e, quando
+excede, grava o valor integral no armazenamento gerenciado e substitui a
+projeção por `{truncated, bytes, reference, preview}` — os metadados seguem
+visíveis pela prévia. O mesmo vale para anexos: um anexo base64 acima do
+orçamento vai para arquivo e vira referência textual, em vez de viajar como
+payload.
+
+**Escrita incremental, com contrapressão e limpeza.** `ToolOutputStore.open`
+devolve um `Writer` (`path`, `append`, `finish`, `discard`). O produtor grava
+no arquivo gerenciado conforme os bytes chegam (`append` em modo `"a"`), e
+cada trecho só é confirmado quando está persistido — a contrapressão
+atravessa a fronteira de produtores e consumidores. A prévia é calculada em
+fluxo, por janelas de bytes no começo e no fim, sem materializar a íntegra.
+Quando o produtor falha ou o trabalho é cancelado, `discard` remove o
+arquivo parcial. Falha de escrita ou de codificação é explícita: o store
+levanta `StorageError` e a tool falha com o motivo da falha de
+armazenamento, sem truncar em silêncio.
+
+**O shell deixa de capturar a saída em memória.** `AppProcess` ganhou
+`runToSink(command, sink, {timeout, signal, maxBytes})`, que consome a saída
+combinada do processo (`handle.all`) como `Stream<Uint8Array>` sob
+contrapressão, gerencia o `Scope` internamente, aplica o timeout com
+`Effect.timeoutOrElse` e reporta `{exitCode, bytes, truncated, timedOut}`.
+A tool `bash` passou a usar essa API: abre o `Writer` do store, faz o
+streaming da saída combinada para o armazenamento gerenciado, mantém em
+memória apenas a prévia e chama `discard` em erro ou interrupção. O teto de
+captura é o `maxStoredBytes` do armazenamento (antes era um buffer fixo de
+1 MiB seguido de nova escrita a partir do materializado). O `StructuredOutput`
+ganhou `bytes` e `limit`, e o aviso de truncamento passou a declarar quantos
+bytes foram capturados.
+
+**Produtores que já entregam payload materializado.** O limite é aplicado na
+fronteira suportada, antes de criar cópias novas, com falha explícita quando
+o contrato não pode ser cumprido. O pico ocorrido *dentro* de um produtor que
+não aceita leitura incremental não é limitado por esta fase — a limitação é
+da fronteira, não do produtor.
+
+**Superfície.** `packages/core/src/tool-output-store.ts`,
+`packages/core/src/process.ts`, `packages/core/src/tool/bash.ts` e
+`packages/core/src/config/tool-output.ts` mudaram; os ADRs das famílias
+receberam o adendo correspondente
+([0032](../../decisions/0032-context-extension.md),
+[0034](../../decisions/0034-policy-delegation.md)).
+
+### Fase 11 — verificação
+
+- `packages/core/test/tool-output-store.test.ts` (15 casos): orçamento de
+  texto com um arquivo gerenciado, campo estruturado grande vira referência e
+  pequeno é preservado, mídia nativa dentro e fora do orçamento do anexo,
+  conteúdo projetado não conta duas vezes o dado estruturado duplicado,
+  falha explícita quando a retenção completa não cabe, interrupção preservando
+  a saída completa, limites configurados, streaming sem manter o texto
+  completo em memória, remoção do arquivo parcial quando o produtor desiste,
+  falha explícita quando o arquivo gerenciado não pode ser escrito e limpeza
+  de arquivos expirados preservando os não relacionados.
+- `packages/core/test/tool-bash.test.ts`: mock migrado para `runToSink` e
+  caso novo com saída real de 524.288 bytes — a prévia fica dentro de
+  `MAX_BYTES`, o arquivo gerenciado tem 524.288 bytes e o
+  `StructuredOutput` reporta `bytes: 524288`.
+- `packages/core/test/session-runner-tool-output.test.ts` (novo): shell real
+  de 524.288 bytes através do runner, com provider determinístico. A
+  projeção e o pedido ao provider contêm só a prévia; o arquivo gerenciado
+  tem os 524.288 bytes.
+- `packages/core/test/tool-read.test.ts`: o `structured` do PNG passou a ser
+  uma referência com prévia, como exige o contrato novo.
+- `bun typecheck` na raiz (22 tarefas) e em `packages/core`: sem erro.
+- Suíte de `packages/core`: 1164 casos passando e 1 falha — `DatabaseMigration
+  > declared schema has no ungenerated migrations` — falha pré-existente,
+  reproduzida igual no base. `packages/opencode`: 1 falha pré-existente em
+  `test/runtime-tools-v2.test.ts`, também reproduzida no base.
+- Suíte de `packages/opencode` comparada com o base (mesmo checkout, com a
+  implementação da fase restaurada por `git stash`): 4.040 testes nos dois
+  lados, com o mesmo conjunto de 210 marcadores de falha em ambos — a
+  diferença entre os conjuntos é vazia. A mudança no core não introduz
+  regressão em `packages/opencode`.
+
+### Fase 11 — medição
+
+Fixture privada, MCPs desligados, saída real do shell de 524.288 bytes (a
+mesma escala da fase 4). Controle no mesmo checkout com a implementação da
+fase restaurada por `git stash`; uma rodada por processo; cinco rodadas por
+lado.
+
+| Indicador (5 rodadas) | Base | Fase 11 |
+|---|---:|---:|
+| Bytes da prévia devolvida ao modelo | 51.200 B | 25.556 B |
+| Bytes no arquivo gerenciado | 524.480 B | 524.288 B |
+| Bytes capturados reportados pela tool | — (não existia) | 524.288 B |
+| Latência da tool `bash` | 75–84 ms | 22–27 ms |
+| Pico de RSS sobre a base (mediana) | 1,07 MB | 13,85 MB |
+| Repouso pós-turno sobre a base (mediana) | 36,89 MB | 20,43 MB |
+
+**Leitura do resultado.** Os indicadores determinísticos favorecem o lado
+novo: a prévia encolhe (51.200 → 25.556 B), o arquivo gerenciado passa a
+conter exatamente os bytes da saída, a tool passa a reportar quantos bytes
+capturou (o base não tinha esse campo) e a latência cai por um fator de
+~3× (75–84 → 22–27 ms), porque o shell deixou de montar o buffer de 1 MiB
+em memória e de reprocessar a saída materializada para gerar a prévia. O
+indicador de memória por processo, ao contrário, **não separa** nesta
+escala: o pico observado é maior no lado novo e o repouso menor, um
+resultado que o próprio sinal não sustenta — o RSS de um processo Bun de
+fixture é dominado pelo runtime e pela alocação do harness, não pelo
+conteúdo do tool. Nenhum ganho de memória é atribuído a esta fase com base
+nesta medição.
+
+**Limites.** A medição é de processo, em fixture, e não do cgroup do agente
+instalado; ela mede o percurso de saída de tool, não a memória do agente em
+um turno real, e não substitui a referência da fase 0 nem o fechamento do
+plano. A escala de 512 KiB não separa o sinal de memória do ruído do
+processo: separar exige cenário maior (8 MiB) e/ou um indicador determinístico
+adicional, o que fica em aberto. Os indicadores determinísticos desta fase
+são os bytes da prévia, os bytes do arquivo gerenciado, os bytes capturados
+e a latência. Nenhuma mensagem, token ou conteúdo privado foi gravado nas
+evidências.
+
+**Decisão: manter.** A fase substitui o limite de prévia de texto por um
+orçamento único em bytes que alcança texto, campo estruturado e anexos; a
+escrita no armazenamento gerenciado passa a ser incremental, com
+contrapressão e limpeza do arquivo parcial; o shell deixa de capturar a
+saída em memória e passa a gravá-la na origem; e a referência à íntegra é
+explícita, com retenção de 7 dias, sem segunda cópia na projeção ou no
+prompt. O que muda é o trabalho evitado — o buffer de 1 MiB, a reprocessagem
+da saída materializada e o payload estruturado que atravessava o limite — e
+o que fica guardado. A medição sustenta a redução de materialização e de
+latência; **não** sustenta uma afirmação de ganho de memória do agente, e a
+separação do sinal de RSS em escala maior fica pendente.
+
+Evidência privada fora do Git: `~/.local/state/positronic-f11/records/`
+(`new-phase4-r1.json` … `new-phase4-r5.json`, `old-phase4-r1.json` …
+`old-phase4-r5.json`, `phase4-summary.json`), com o coletor em `bin/measure.ts`
+e o executor em `bin/run.sh`.
 
 ## Fase 12 — Colocar limite nas filas de clientes lentos
 

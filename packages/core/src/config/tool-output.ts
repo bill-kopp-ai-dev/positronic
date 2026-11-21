@@ -6,4 +6,7 @@ import { PositiveInt } from "../schema"
 export class Info extends Schema.Class<Info>("ConfigV2.ToolOutput")({
   max_lines: PositiveInt.pipe(Schema.optional),
   max_bytes: PositiveInt.pipe(Schema.optional),
+  max_structured_bytes: PositiveInt.pipe(Schema.optional),
+  max_attachment_bytes: PositiveInt.pipe(Schema.optional),
+  max_stored_bytes: PositiveInt.pipe(Schema.optional),
 }) {}

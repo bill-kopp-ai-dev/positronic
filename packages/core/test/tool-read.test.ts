@@ -293,13 +293,12 @@ describe("ReadTool", () => {
         call: { type: "tool-call", id: "call-large-image", name: "read", input: { path: "large.png" } },
       })
 
-      expect(settled.outputPaths).toBeUndefined()
+      expect(settled.outputPaths).toHaveLength(1)
       expect(settled.output?.structured).toMatchObject({
-        uri: "file:///large.png",
-        name: "large.png",
-        mime: "image/png",
-        encoding: "base64",
+        truncated: true,
+        reference: settled.outputPaths?.[0],
       })
+      expect(String((settled.output?.structured as { preview?: unknown }).preview)).toContain("large.png")
       expect(settled.result).toEqual({
         type: "content",
         value: [

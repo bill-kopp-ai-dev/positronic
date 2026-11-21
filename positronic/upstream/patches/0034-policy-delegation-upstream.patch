@@ -1,3 +1,15 @@
+diff --git c/packages/core/src/config/tool-output.ts i/packages/core/src/config/tool-output.ts
+index 53e4d4d088b789c1d4716e0e0f1703d4832ccf3b..cb51494ea0d9ecbded0c04835993df1f7baedff2 100644
+--- c/packages/core/src/config/tool-output.ts
++++ i/packages/core/src/config/tool-output.ts
+@@ -6,4 +6,7 @@ import { PositiveInt } from "../schema"
+ export class Info extends Schema.Class<Info>("ConfigV2.ToolOutput")({
+   max_lines: PositiveInt.pipe(Schema.optional),
+   max_bytes: PositiveInt.pipe(Schema.optional),
++  max_structured_bytes: PositiveInt.pipe(Schema.optional),
++  max_attachment_bytes: PositiveInt.pipe(Schema.optional),
++  max_stored_bytes: PositiveInt.pipe(Schema.optional),
+ }) {}
 diff --git c/packages/core/src/v1/config/config.ts i/packages/core/src/v1/config/config.ts
 index 7ebb4b69b023a252e1234a02c420e03b30bdbcde..dc92294c778cc083d50cf0ed887710f0b49308e3 100644
 --- c/packages/core/src/v1/config/config.ts

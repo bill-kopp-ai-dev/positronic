@@ -265,7 +265,7 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..ef183f45ad6ac9fcf31ee8aada36a940
  - Reusing a Session ID adopts the existing Session. Reusing a prompt message ID reconciles an exact retry only when Session, prompt, and delivery mode match; conflicting reuse fails. Historical projected prompts lazily synthesize promoted inbox records during exact retry.
  - Keep `SessionExecution` process-global and Session-ID based. Its local implementation owns the process-local Session coordinator and discovers placement through `SessionStore` plus `LocationServiceMap.get(session.location)` only when a drain starts; no layer should take a Session ID. V2 interruption targets the active process-local ownership chain for that Session; idle or missing interruption is a no-op.
 diff --git c/packages/core/src/tool/AGENTS.md i/packages/core/src/tool/AGENTS.md
-index 5e8066e1df9cf186c3fda5bafa3329483e9cfd42..48c413afb00c3b34c5cb56842ee0daf6fd43f019 100644
+index 5e8066e1df9cf186c3fda5bafa3329483e9cfd42..d5102f8d407d0e9a4df58dba3a32205fb3210c48 100644
 --- c/packages/core/src/tool/AGENTS.md
 +++ i/packages/core/src/tool/AGENTS.md
 @@ -31,6 +31,10 @@ Leaves own resolution, permission, and side-effect ordering. Translate only expe
@@ -279,7 +279,13 @@ index 5e8066e1df9cf186c3fda5bafa3329483e9cfd42..48c413afb00c3b34c5cb56842ee0daf6
  Both are scoped:
  
  - The latest active same-placement registration wins.
-@@ -55,5 +59,5 @@ Producer capture limits are separate. For example, Bash keeps `AppProcess.maxOut
+@@ -50,10 +54,10 @@ Definition filtering is catalog visibility, not execution authorization. A call
+ 
+ Built-ins return complete validated domain output. `ToolRegistry.Materialization.settle` is the only execution and generic model-output bounding boundary and owns managed retention paths.
+ 
+-Producer capture limits are separate. For example, Bash keeps `AppProcess.maxOutputBytes` and accurately reports stdout/stderr capture loss, but it does not run model-output truncation or return a managed `outputPath`.
++Producer capture limits are separate and live in `ToolOutputStore`. A producer that can stream writes into managed storage as the bytes arrive and keeps only a bounded preview in memory; Bash does that through `AppProcess.runToSink`, which streams the combined output under backpressure instead of buffering it. The store owns the byte budget for text, for the `structured` field, and for attachments: content over budget becomes an explicit managed reference instead of a second copy in the projection or in the prompt. A producer that only holds a materialized payload is bounded at the frontier it exposes, before new copies are made; its internal peak is not limited by the store. A managed write failure is explicit and fails the tool; it never truncates silently.
+ 
  ## Current Gaps
  
  - Plugin boot has not been redesigned to register canonical tools through `Tools.Service`; do not redesign it as part of leaf migrations.

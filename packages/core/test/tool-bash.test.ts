@@ -28,19 +28,13 @@ const runs: Array<{
   readonly command: string
   readonly cwd?: string
   readonly shell?: string | boolean
-  readonly options?: AppProcess.RunOptions
+  readonly options?: AppProcess.RunToSinkOptions
 }> = []
 let denyAction: string | undefined
-let result: AppProcess.RunResult = {
-  command: "mock",
-  exitCode: 0,
-  output: Buffer.from("hello\n"),
-  stdout: Buffer.from("hello\n"),
-  stderr: Buffer.alloc(0),
-  outputTruncated: false,
-  stdoutTruncated: false,
-  stderrTruncated: false,
-}
+let output = Buffer.from("hello\n")
+let exitCode = 0
+let truncated = false
+let timedOut = false
 let runFailure: AppProcess.AppProcessError | undefined
 let afterPermission = (_input: PermissionV2.AssertInput): Effect.Effect<void> => Effect.void
 
@@ -64,11 +58,24 @@ const permission = Layer.succeed(
 const appProcess = Layer.succeed(
   AppProcess.Service,
   AppProcess.Service.of({
-    run: (command: ChildProcess.Command, options?: AppProcess.RunOptions) =>
+    runToSink: (
+      command: ChildProcess.Command,
+      sink: (chunk: Uint8Array) => Effect.Effect<void>,
+      options?: AppProcess.RunToSinkOptions,
+    ) =>
       Effect.suspend(() => {
         if (command._tag !== "StandardCommand") throw new Error("expected standard command")
         runs.push({ command: command.command, cwd: command.options.cwd, shell: command.options.shell, options })
-        return runFailure ? Effect.fail(runFailure) : Effect.succeed(result)
+        if (runFailure) return Effect.fail(runFailure)
+        return Effect.gen(function* () {
+          if (!timedOut) yield* sink(output)
+          return {
+            exitCode: timedOut ? undefined : exitCode,
+            bytes: timedOut ? 0 : output.length,
+            truncated,
+            timedOut,
+          }
+        })
       }),
   } as unknown as AppProcess.Interface),
 )
@@ -85,16 +92,10 @@ const reset = () => {
   denyAction = undefined
   runFailure = undefined
   afterPermission = () => Effect.void
-  result = {
-    command: "mock",
-    exitCode: 0,
-    output: Buffer.from("hello\n"),
-    stdout: Buffer.from("hello\n"),
-    stderr: Buffer.alloc(0),
-    outputTruncated: false,
-    stdoutTruncated: false,
-    stderrTruncated: false,
-  }
+  output = Buffer.from("hello\n")
+  exitCode = 0
+  truncated = false
+  timedOut = false
 }
 
 const withTool = <A, E, R>(
@@ -160,6 +161,8 @@ describe("BashTool", () => {
                 structured: {
                   exit: 0,
                   truncated: false,
+                  bytes: 6,
+                  limit: ToolOutputStore.MAX_STORED_BYTES,
                 },
                 content: [
                   { type: "text", text: "hello\n" },
@@ -169,8 +172,7 @@ describe("BashTool", () => {
             })
             expect(runs).toMatchObject([{ command: "pwd", cwd: realpathSync(tmp.path) }])
             expect(runs[0]?.options).toMatchObject({
-              combineOutput: true,
-              maxOutputBytes: BashTool.MAX_CAPTURE_BYTES,
+              maxBytes: ToolOutputStore.MAX_STORED_BYTES,
             })
             expect(assertions).toMatchObject([{ sessionID, action: "bash", resources: ["pwd"], save: ["pwd"] }])
           }),
@@ -348,7 +350,8 @@ describe("BashTool", () => {
       Effect.promise(() => tmpdir()),
       (tmp) => {
         reset()
-        result = { ...result, exitCode: 7, output: Buffer.from("HEAD full output TAIL") }
+        exitCode = 7
+        output = Buffer.from("HEAD full output TAIL")
         return withTool(tmp.path, (registry) => settleTool(registry, call({ command: "false" }, "call-overflow"))).pipe(
           Effect.andThen((settled) =>
             Effect.sync(() => {
@@ -374,14 +377,14 @@ describe("BashTool", () => {
       Effect.promise(() => tmpdir()),
       (tmp) => {
         reset()
-        result = { ...result, outputTruncated: true }
+        truncated = true
         return withTool(tmp.path, (registry) => settleTool(registry, call({ command: "verbose" }))).pipe(
           Effect.andThen((settled) =>
             Effect.sync(() => {
               expect(settled.output?.structured).toMatchObject({ truncated: true })
-              expect(settled.output?.content[0]).toMatchObject({
+              expect(settled.output?.content[1]).toMatchObject({
                 type: "text",
-                text: expect.stringContaining("output capture truncated"),
+                text: expect.stringContaining("Output capture was truncated"),
               })
               expect(settled.output?.structured).not.toHaveProperty("resource")
             }),
@@ -397,7 +400,7 @@ describe("BashTool", () => {
       Effect.promise(() => tmpdir()),
       (tmp) => {
         reset()
-        runFailure = new AppProcess.AppProcessError({ command: "sleep", cause: new Error("Timed out") })
+        timedOut = true
         return withTool(tmp.path, (registry) => settleTool(registry, call({ command: "sleep 60", timeout: 10 }))).pipe(
           Effect.andThen((settled) =>
             Effect.sync(() => {
@@ -416,6 +419,34 @@ describe("BashTool", () => {
       (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
     ),
   )
+
+  if (process.platform !== "win32") {
+    it.live("streams a large shell output into managed storage and keeps only a bounded preview", () =>
+      Effect.acquireUseRelease(
+        Effect.promise(() => tmpdir()),
+        (tmp) => {
+          reset()
+          return withTool(
+            tmp.path,
+            (registry) => settleTool(registry, call({ command: "head -c 524288 /dev/zero | tr '\\0' 'a'" })),
+            LayerNode.compile(AppProcess.node),
+          ).pipe(
+            Effect.andThen((settled) =>
+              Effect.sync(() => {
+                const preview = settled.output?.content[0]
+                if (preview?.type !== "text") throw new Error("expected a text preview")
+                expect(Buffer.byteLength(preview.text)).toBeLessThanOrEqual(ToolOutputStore.MAX_BYTES)
+                expect(preview.text).toContain("full output saved to")
+                expect(settled.output?.structured).toMatchObject({ exit: 0, bytes: 524_288 })
+                expect(settled.outputPaths).toHaveLength(1)
+              }),
+            ),
+          )
+        },
+        (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+      ),
+    )
+  }
 })
 
 test("keeps locked deferred parity TODOs visible", async () => {
@@ -430,7 +461,6 @@ test("keeps locked deferred parity TODOs visible", async () => {
     "Persist background job status and define restart recovery before exposing remote observation.",
     "Revisit process-group cleanup and platform coverage with shell-specific tests if current AppProcess semantics do not fully cover it.",
     "Revisit binary output handling if stdout/stderr decoding is text-only.",
-    "Stream full shell output into managed storage while retaining only a bounded in-memory preview.",
   ]) {
     expect(source).toContain(`TODO: ${todo}`)
   }

@@ -121,3 +121,39 @@ entre lotes. Nenhum índice novo é criado e o esquema do banco não muda.
 
 A regressão está em `packages/core/test/event-paging.test.ts`; a medição e os
 limites estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+
+## Adendo — orçamento de bytes na saída de tools (2026-11-21)
+
+A saída de uma tool deixa de ser materializada antes do limite. O
+`ToolOutputStore` passou a ter orçamento em bytes para texto, para o campo
+`structured` e para anexos, e a escrita no armazenamento gerenciado é
+incremental: o produtor grava no arquivo gerenciado conforme os bytes chegam e
+mantém em memória apenas a prévia limitada (cabeça e cauda). A escrita
+progride sob contrapressão — cada trecho só é confirmado quando está
+persistido — e o arquivo parcial é removido quando o produtor falha ou o
+trabalho é cancelado.
+
+O campo `structured`, que antes atravessava o limite de texto sem ser
+limitado, passa a ser medido: quando excede o orçamento, o valor integral vai
+para o armazenamento gerenciado e a projeção recebe uma referência explícita
+(`truncated`, `bytes`, `reference` e prévia). O mesmo vale para anexos acima
+do orçamento, que são gravados no armazenamento gerenciado e referenciados
+por texto em vez de transported como payload base64. A falha da escrita
+gerenciada é explícita: a tool falha com o motivo da falha de armazenamento,
+sem truncar em silêncio.
+
+A referência é um caminho sob o diretório gerenciado, com a retenção existente
+de 7 dias e as permissões existentes do armazenamento. Depois do prazo, a
+limpeza remove o arquivo e a ausência do arquivo é a representação explícita
+de indisponibilidade: a projeção e o prompt nunca guardam a íntegra, e nada
+expande a íntegra de volta no prompt.
+
+O shell deixou de capturar a saída em memória: `AppProcess` passou a
+oferecer `runToSink`, que consome a saída combinada do processo como fluxo de
+bytes e aplica o orçamento do armazenamento gerenciado como limite de captura.
+O produtor que entrega payload já materializado continua sendo limitado na
+fronteira suportada — a validação ocorre antes de criar cópias novas, e o
+pico ocorrido dentro de um produtor que não aceita leitura incremental não é
+limitado por esta fase.
+
+Detalhes e resultados estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
