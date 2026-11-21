@@ -1,7 +1,7 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
-**Status:** fases 0–6 encerradas; a fase 5 foi fechada como trabalho de
-implementação, com qualificação integrada inconclusiva; fases 7–14 pendentes.
+**Status:** fases 0–7 encerradas; a fase 5 foi fechada como trabalho de
+implementação, com qualificação integrada inconclusiva; fases 8–14 pendentes.
 A fase 0 foi reexecutada com
 instrumentação corrigida e banco representativo, e está qualificada. A fase 2
 provou o comportamento sob demanda e **não** produziu ganho de memória
@@ -13,7 +13,10 @@ TUI na fixture, mas não identificou objetos JS vivos; o pico do bloco de
 cargas variou entre execuções equivalentes. A fase 6 fechou o recall opt-in:
 a releitura repetida do grafo por consulta foi eliminada (192 → 1 leitura
 integral por operação no backend de documento; 192 → 0 no SQLite), com ganho de
-processo medido em fixture, sem tocar o consumo do agente instalado. Atribuição
+processo medido em fixture, sem tocar o consumo do agente instalado. A fase 7 paginou o fluxo durável de eventos: o
+histórico de um agregado deixou de ser materializado em uma leitura (bytes
+simultâneos no maior lote 31,5 MiB → 242,3 KiB; pico de processo −30 MB), com
+a latência do replay integral a frio como custo (70 ms → 230 ms). Atribuição
 por objeto e causa do OOM instalado seguem sem explicação.
 
 Base de diagnóstico: [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md), em especial a observação instalada de 19/20 de novembro.
@@ -1047,7 +1050,7 @@ da variação do ensaio.
 |---|---|
 | 5 — TUI | O attach justifica investigar primeiro o bootstrap. Separar primeira tela de abertura de conversa mista e medir bytes por consulta, volume de mensagens e partes no store e tempo até uso. A queda após detach inclui mudanças no servidor e não isola uma projeção. |
 | 6 — Grafo | A hipótese fica restrita ao pico de recall opt-in com leitura integral repetida. Relacionar leituras e decodificação ao pico e ao repouso no backend medido. O grafo não foi exercitado de forma representativa na Fase 4. **Avaliada na fase 6:** 192 → 1 leitura integral por recall (documento) e 192 → 0 (SQLite), com pico de processo −145,7 MiB no backend de documento; sem crédito na meta global. |
-| 7 — Replay durável | Lotes menores podem reduzir bytes simultâneos durante replay longo. Medir lote em trânsito, volume total lido e pico durante o replay. O volume persistido do log e a ocupação da fila ao vivo têm hipóteses próprias nas fases 14 e 12. |
+| 7 — Replay durável | Lotes menores podem reduzir bytes simultâneos durante replay longo. Medir lote em trânsito, volume total lido e pico durante o replay. O volume persistido do log e a ocupação da fila ao vivo têm hipóteses próprias nas fases 14 e 12. **Avaliada na fase 7:** bytes simultâneos no maior lote 31,5 MiB → 242,3 KiB (2.000 eventos, payload de 16 KiB), com pico de processo −30 MB; o volume total lido é o mesmo e a latência do replay a frio triplica (70 ms → 230 ms); sem crédito na meta global. |
 | 8 — Contexto V1 | A hipótese é reduzir hidratação temporária quando há compactação válida e histórico anterior à fronteira. Medir páginas e partes efetivamente evitadas e pico do turno. A série curta da Fase 4 não atribui o salto inicial ao histórico nem mede esse percurso. |
 | 9 — Contexto V2 | Testar a coexistência de linhas, mensagens decodificadas e request do provider em uma sessão longa com continuação. Medir bytes máximos em cada etapa e o pico. A série V1 não serve de contrafactual para V2. |
 | 10 — Diffs | Testar pico durante mudanças grandes e geração do patch, incluindo subprocessos Git no cgroup. A economia da Fase 3 veio da leitura da lista e não quantifica a geração de diffs. |
@@ -1578,28 +1581,166 @@ o estado corrente sem lacunas, duplicatas ou espera indevida entre lotes.
 Paginação limita bytes simultâneos, não necessariamente bytes lidos no replay
 integral. Não podar o log.
 
-- [ ] Revisar os consumidores de `durable` e da consulta já paginada
+- [x] Revisar os consumidores de `durable` e da consulta já paginada
   `readAggregate`. Definir leitura interna por sequência exclusiva,
   `ORDER BY seq`, limite de linhas e orçamento de bytes em trânsito; usar
   os índices existentes se adequados. Aplicar o orçamento antes de
   materializar o lote de payloads no processo, por tamanho projetado ou
   leitura incremental. Processar isoladamente evento maior que o orçamento, sem
   omiti-lo, e registrar essa exceção ao teto do lote.
-- [ ] Vincular a leitura ao consumo do stream, sem carregar o próximo
+- [x] Vincular a leitura ao consumo do stream, sem carregar o próximo
   lote antes da demanda. Quando houver filtro na origem, não assumir que
   números de sequência sejam contíguos: a retomada deve acompanhar o
   progresso real da consulta e nunca reconhecer como entregue um evento
   ainda não emitido ao consumidor.
-- [ ] Registrar a assinatura antes da primeira leitura; usar o sinal
+- [x] Registrar a assinatura antes da primeira leitura; usar o sinal
   apenas como notificação para continuar até esgotar a consulta. Exercitar
   no desenho a transição histórico → ao vivo e o cancelamento no meio de
   uma página. Não segurar transação ou conexão aberta enquanto o cliente
   remoto estiver parado entre lotes quando isso não for necessário.
-- [ ] **Verificação única:** ler histórico de várias páginas com
+- [x] **Verificação única:** ler histórico de várias páginas com
   publicação durante o replay, interromper e retomar pelo último evento
   recebido. Conferir a sequência esperada e a liberação do escopo; medir
   bytes simultâneos por lote, pico durante o replay e volume total lido,
   separadamente; incluir um evento maior que o orçamento no mesmo percurso.
+
+### Mapeamento do caminho de leitura
+
+| Trecho | Antes | Depois |
+|---|---|---|
+| `EventV2.durable` | lia o histórico inteiro do agregado em uma consulta e devolvia um array com todos os payloads já decodificados | leitura por página sob demanda; o consumidor recebe um evento por vez e o lote seguinte só é lido quando ele pede |
+| `readAfter` | `SELECT … WHERE aggregate_id = ? AND seq > ?` sem limite, com todo o payload materializado | `readAggregatePage`: sequência exclusiva, `ORDER BY seq`, teto de linhas e orçamento de bytes, com a varredura de candidatos projetando só `seq` e o tamanho do payload |
+| cursor do stream | avançava no fim da leitura, ou seja, antes de o evento ser entregue ao consumidor | avança com o evento entregue; a retomada parte da última sequência realmente recebida |
+| sinal de eventos novos | `Stream.fromSubscription` sobre a assinatura, reaberto a cada leitura | assinatura única, registrada antes da primeira leitura; o sinal é apenas notificação para continuar a leitura até esgotar a consulta |
+| `readAggregate` | página com `limit` linhas do manifesto da sessão | mesma leitura interna por página, agora com teto de bytes; `hasMore` continua preciso |
+| `session.events` | lia todos os eventos duráveis do agregado e descartava os de outros tipos depois de materializá-los | pede ao serviço apenas os tipos do manifesto durável da sessão; o filtro é aplicado no SQL |
+
+O índice existente `event_aggregate_seq_idx` (`aggregate_id`, `seq`) atende à
+leitura por sequência; nenhum índice novo foi criado e o esquema do banco não
+mudou. O log não é podado: a paginação limita os bytes simultâneos, não o
+volume lido no replay integral.
+
+### Implementação — 2026-11-21
+
+- `packages/core/src/event.ts`: a leitura interna por página
+  (`readAggregatePage`) projeta, na varredura de candidatos, apenas a
+  sequência e o tamanho do payload (`length(cast(data as blob))`), de modo que
+  o orçamento de bytes é aplicado antes de qualquer payload ser materializado
+  no processo. O lote é preenchido até o teto de linhas e o orçamento; um
+  evento maior que o orçamento é entregue sozinho, sem ser omitido, e a
+  exceção é registrada em log. O teto de linhas é 256 e o orçamento é 256 KiB
+  por leitura.
+- `packages/core/src/event.ts`: `readAggregate` passou a reutilizar a mesma
+  leitura interna, com o filtro de tipos do manifesto; o `hasMore` continua
+  indicando se existe página seguinte e a página pode ser menor que o
+  `limit` pedido quando o orçamento de bytes corta o lote.
+- `packages/core/src/event.ts`: `durable` passou a ser uma stream puxada
+  (`Stream.unfold`). A assinatura do agregado é registrada antes da primeira
+  leitura; o wake é apenas notificação; a leitura continua até a página
+  voltar vazia, e só então o stream espera. O cursor avança com o evento
+  entregue ao consumidor, de modo que a retomada nunca reconhece como
+  entregue um evento ainda não emitido. Nenhuma transação ou conexão fica
+  aberta entre lotes.
+- `packages/core/src/event.ts`: a interface de `durable` admite um filtro de
+  tipos versionados, aplicado na origem.
+- `packages/core/src/session.ts`: a visão pública de eventos da sessão usa o
+  manifesto durável da sessão como filtro de origem, alinhando `session.events`
+  à consulta já paginada `session.history`.
+- `packages/core/src/event.ts`: `LayerOptions` ganhou a opção
+  `observeDurableSubscribers`, usada pela regressão para conferir a liberação
+  do escopo da assinatura durável.
+
+### Verificação no checkout
+
+`bun typecheck` passou em `packages/core`. O novo
+[teste de paginação](../../../packages/core/test/event-paging.test.ts) (7 casos)
+cobre: histórico de 300 eventos lido em várias páginas, na ordem e sem
+duplicatas; publicação durante o replay, entregue na sequência esperada;
+interrupção no meio do replay e retomada pela última sequência recebida, sem
+lacuna nem duplicata; liberação da assinatura durável quando o stream termina
+(contagem de assinantes volta a zero); disponibilidade do banco para outra
+escrita enquanto o consumidor está parado entre lotes; evento maior que o
+orçamento no mesmo percurso, entregue isolado e na ordem (`[[0], [1, 2], [3]]`
+em três leituras); e filtro de tipos na origem, com sequências não contíguas e
+retomada pelo progresso real da consulta.
+
+A suíte de `packages/core` executou 1.151 testes: 1.150 passaram e uma falhou,
+`DatabaseMigration > declared schema has no ungenerated migrations`, falha
+pré-existente reproduzida na árvore de controle sem as mudanças da fase. Os
+testes de sessão do agente (`packages/opencode/test/session`) passaram em 430
+testes, e a suíte do cliente passou em 16.
+
+### Medição (fixture privada)
+
+Fixture em `~/.local/state/positronic-f7/`, fora do Git: um agregado sintético
+com 2.000 eventos duráveis de sessão, medido em dois percursos — payload de
+16 KiB (33.080.890 bytes no total) e payload de 1 KiB (2.360.890 bytes no
+total) — com três rodadas por combinação. O lado "antes" é
+o código do commit `bbfc8c676d` restaurado no mesmo caminho de árvore, com a
+mesma carga e a mesma fixture; o lado "depois" é o código da fase. A medição
+observa as leituras pelo gancho `beforeAggregateRead`, o RSS por amostragem do
+processo e o total de bytes de payload do log por consulta ao próprio banco.
+
+| Medida (2.000 eventos, payload de 16 KiB) | Antes → depois |
+|---|---:|
+| leituras do histórico | 1 → 134 |
+| bytes simultâneos no maior lote | 33.080.890 (31,5 MiB) → 248.115 (242,3 KiB) |
+| pico de RSS do processo | 273,4–280,4 MB → 248,2–250,6 MB |
+| patamar após o replay e GC | 232,5–238,4 MB → 246,4–248,7 MB |
+| latência do replay integral | 69–70 ms → 221–241 ms |
+
+| Medida (2.000 eventos, payload de 1 KiB) | Antes → depois |
+|---|---:|
+| leituras do histórico | 1 → 10 |
+| bytes simultâneos no maior lote | 2.360.890 (2,3 MiB) → 262.070 (255,9 KiB) |
+| pico de RSS do processo | 165,2–169,1 MB → 160,5–165,4 MB |
+| patamar após o replay e GC | 160,3–163,8 MB → 158,2–161,2 MB |
+| latência do replay integral | 18–22 ms → 29–32 ms |
+
+As três rodadas de cada combinação concordam nos volumes e no número de
+leituras. O volume total lido é o mesmo dos dois lados: os 33.080.890 bytes
+do log são lidos integralmente no replay. O que muda é a materialização
+simultânea, que passa a ser limitada pelo orçamento em vez do tamanho do
+histórico.
+
+**Leitura do resultado.** A leitura durável deixou de ser um-array-por-agregado:
+o maior lote em trânsito cai de 31,5 MiB para 242,3 KiB no percurso de payload
+grande e de 2,3 MiB para 255,9 KiB no de payload pequeno. O pico de RSS do
+processo cai cerca de 30 MB no percurso grande (delta sobre a linha de base de
+~79 MB para ~52 MB) e fica estável no pequeno, onde o log inteiro já cabia
+folgado. O custo é a latência do replay integral a frio, que triplica no
+percurso grande (70 ms → 230 ms) porque a página exige duas idas ao banco
+(varredura de candidatos e hidratação) e o percurso paginado faz 134 delas; no
+percurso pequeno, o teto de linhas limita a 10 leituras e o custo é de ~10 ms.
+A cauda viva, que é o caminho comum do consumidor SSE, lê uma página por
+sinal, sem o custo do replay integral.
+
+**Limites.** A medição é do processo, em fixture, e não do cgroup do agente
+instalado: ela mede o trabalho e o consumo do processo durante o replay, não a
+memória do agente em um turno real, e não substitui a referência da fase 0 nem
+o fechamento do plano. A varredura de candidatos faz o SQLite ler o conteúdo
+da linha para computar o tamanho, de modo que o volume lido no banco pode
+passar de uma vez; o que é limitado no processo é a materialização
+simultânea. O patamar após o replay e GC não melhora no percurso grande (fica
+~10 MB acima do lado anterior): o paginado distribui a alocação em muitos
+lotes, e o coletor do runtime não devolve o espaço ao processo da mesma forma
+que a array única anterior. O corpus é sintético e uniforme; um log real tem
+payloads de tamanho muito variável, o que muda a composição dos lotes sem
+mudar o teto. A latência medida é de replay frio em banco local, sem MCPs e
+sem concorrência de consumidores.
+
+**Decisão: manter.** A fase substitui a materialização do histórico inteiro
+por lotes limitados, sem alterar o que o leitor vê: as mesmas sequências, a
+mesma ordem, o mesmo conjunto de eventos e a mesma liberação do escopo. O
+ganho medido aqui é do processo da leitura (−30 MB de pico e −99,3% de bytes
+simultâneos no percurso grande), não do agente instalado; o custo é a latência
+do replay integral a frio. As fases seguintes continuam sendo o caminho para o
+consumo observado.
+
+Evidência privada fora do Git: `~/.local/state/positronic-f7/` (`bin/`,
+`records/`), com `old.jsonl`, `new.jsonl`, `old-small.jsonl` e
+`new-small.jsonl`. Nenhuma mensagem, token ou conteúdo privado foi gravado nas
+evidências.
 
 ## Fase 8 — Encerrar a leitura V1 na fronteira de compactação
 

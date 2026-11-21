@@ -1774,6 +1774,7 @@
     "packages/core/test/effect/layer-node/layer-node.test.ts",
     "packages/core/test/effect/layer-node/node-build.test.ts",
     "packages/core/test/effect/observability.test.ts",
+    "packages/core/test/event-paging.test.ts",
     "packages/core/test/event.test.ts",
     "packages/core/test/file-mutation.test.ts",
     "packages/core/test/filesystem/filesystem.test.ts",
@@ -7442,7 +7443,7 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "owned",
       "path": "patches/0032-context-extension-owned.patch",
-      "sha256": "1ad28f2c0c7f5d8b79e076a07f1856ef87440b376c3826e843c5dd4f8600aad4",
+      "sha256": "c94c23ed56f44c340d6b041eb64779c05f38e24b0a1ef5fa2700587034377855",
       "files": [
         {
           "path": "packages/core/src/filesystem/positronic-home.ts",
@@ -7460,6 +7461,12 @@
           "path": "packages/core/src/tool/registration-extension.ts",
           "status": "A",
           "sha256": "146c5a6b94c6d4ffbf0932cdbe6f00d9e747317171f6b470f8c8df729acaed45",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/test/event-paging.test.ts",
+          "status": "A",
+          "sha256": "edcdb41ba38c1f7b87b6deb3c252954deb2f3189b5f04a18f5730cca549ec9cc",
           "mode": "100644"
         },
         {
@@ -7499,7 +7506,7 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "upstream",
       "path": "patches/0032-context-extension-upstream.patch",
-      "sha256": "2932d2a9247ed772c7b5c5673423fe5ec46305aeeac741480878ee191e1ecaa9",
+      "sha256": "4545ef39619cbcde59e04dbda225f59c941a5ccaafac86797d617528f5e47e00",
       "files": [
         {
           "path": "packages/core/package.json",
@@ -7517,6 +7524,12 @@
           "path": "packages/core/src/database/schema.gen.ts",
           "status": "M",
           "sha256": "afc712e738370494e608b46928ec95513a53baae3cb2fc507f3ec97001d3f3f6",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/src/event.ts",
+          "status": "M",
+          "sha256": "0b903693a216cca3f033887a68d3946facf03996cd3aeb702af2b547ccb4b481",
           "mode": "100644"
         },
         {
@@ -7679,12 +7692,12 @@
       "adr": "positronic/docs/decisions/0033-session-context.md",
       "kind": "upstream",
       "path": "patches/0033-session-context-upstream.patch",
-      "sha256": "7ff8b1fa7f0061077107ac123f8f9e7dc075b76d8bb8eee921474be9f2a1c03d",
+      "sha256": "99aea2ae34978d988c208b7f1fb2227a081d62ece46b624ff2aee2c5044b298b",
       "files": [
         {
           "path": "packages/core/src/session.ts",
           "status": "M",
-          "sha256": "169d4fe1b4fe15e9040452984fc7986bb36ef3c348dfda9c0e113195c7a92b92",
+          "sha256": "f15df6d12dfaa89cfada788cb5302b5391358e27dbe1576948a58fae34cc54ab",
           "mode": "100644"
         },
         {

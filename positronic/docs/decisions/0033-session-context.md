@@ -176,3 +176,18 @@ disponíveis: no V1 a projeção leve é opt-in e a listagem padrão não muda. 
 testes do pacote opencode cobrem a igualdade de IDs, ordem e paginação entre as
 projeções, a ausência do payload pesado na projeção leve e a presença do
 payload original no detalhe.
+
+## Adendo — filtro de tipos na origem do fluxo de eventos da sessão (2026-11-21)
+
+A visão pública de eventos da sessão (`session.events`) passa a pedir ao
+serviço de eventos apenas os tipos duráveis do manifesto da sessão, e a
+leitura aplica o filtro no SQL em vez de descartar eventos depois de
+materializá-los. A visão fica alinhada à consulta já paginada
+`session.history`, que usa o mesmo manifesto.
+
+A retomada passa a acompanhar o progresso real da consulta: com filtro na
+origem, as sequências não são contíguas e o cursor do consumidor é a última
+sequência entregue, nunca um número assumido. A ordem, o opt-in e a revisão
+pública permanecem os mesmos; a mudança é do caminho de leitura.
+
+Detalhes e medição estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

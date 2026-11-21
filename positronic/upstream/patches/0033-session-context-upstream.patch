@@ -1,5 +1,5 @@
 diff --git c/packages/core/src/session.ts i/packages/core/src/session.ts
-index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..20bfc4652fb9f3e9fa1df3b80b77f8e329f9e7f2 100644
+index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..321c3841dd53e943101ff5aa5995e995caf3dea0 100644
 --- c/packages/core/src/session.ts
 +++ i/packages/core/src/session.ts
 @@ -3,7 +3,7 @@ export * from "./session/schema"
@@ -182,7 +182,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..20bfc4652fb9f3e9fa1df3b80b77f8e3
            .from(SessionTable)
            .where(conditions.length > 0 ? and(...conditions) : undefined)
            .orderBy(
-@@ -343,6 +398,88 @@ const layer = Layer.effect(
+@@ -343,11 +398,101 @@ const layer = Layer.effect(
          yield* result.get(sessionID)
          return yield* store.context(sessionID)
        }),
@@ -271,7 +271,21 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..20bfc4652fb9f3e9fa1df3b80b77f8e3
        events: (input) =>
          Stream.unwrap(
            result
-@@ -358,7 +495,9 @@ const layer = Layer.effect(
+             .get(input.sessionID)
+-            .pipe(Effect.as(events.durable({ aggregateID: input.sessionID, after: input.after }))),
++            .pipe(
++              Effect.as(
++                events.durable({
++                  aggregateID: input.sessionID,
++                  after: input.after,
++                  types: Array.from(SessionDurable.definitions.keys()),
++                }),
++              ),
++            ),
+         ).pipe(Stream.filter((event): event is SessionEvent.DurableEvent => isDurableSessionEvent(event))),
+       history: Effect.fn("V2Session.history")(function* (input) {
+         yield* result.get(input.sessionID)
+@@ -358,7 +503,9 @@ const layer = Layer.effect(
          })
        }),
        prompt: Effect.fn("V2Session.prompt")((input) =>
@@ -282,7 +296,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..20bfc4652fb9f3e9fa1df3b80b77f8e3
            Effect.gen(function* () {
              yield* result.get(input.sessionID)
              const prompt = resolvePrompt(input.prompt)
-@@ -382,7 +521,9 @@ const layer = Layer.effect(
+@@ -382,7 +529,9 @@ const layer = Layer.effect(
              if (input.resume !== false) yield* execution.wake(admitted.sessionID)
              return admitted
            }),
@@ -293,7 +307,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..20bfc4652fb9f3e9fa1df3b80b77f8e3
        ),
        shell: Effect.fn("V2Session.shell")(function* () {
          return yield* new OperationUnavailableError({ operation: "shell" })
-@@ -433,6 +574,8 @@ const layer = Layer.effect(
+@@ -433,6 +582,8 @@ const layer = Layer.effect(
        revert: {
          stage: Effect.fn("V2Session.revert.stage")(function* (input) {
            const session = yield* result.get(input.sessionID)
@@ -302,7 +316,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..20bfc4652fb9f3e9fa1df3b80b77f8e3
            return yield* SessionRevert.stage({ session, messageID: input.messageID, files: input.files }).pipe(
              Effect.provideService(Database.Service, database),
              Effect.provideService(EventV2.Service, events),
-@@ -441,6 +584,8 @@ const layer = Layer.effect(
+@@ -441,6 +592,8 @@ const layer = Layer.effect(
          }),
          clear: Effect.fn("V2Session.revert.clear")(function* (sessionID) {
            const session = yield* result.get(sessionID)
@@ -311,7 +325,7 @@ index 2dabfb2d6fba2eeff6306abcae0f5fb8c99b6f13..20bfc4652fb9f3e9fa1df3b80b77f8e3
            yield* SessionRevert.clear(session).pipe(
              Effect.provideService(EventV2.Service, events),
              Effect.provide(locations.get(session.location)),
-@@ -479,6 +624,8 @@ export const node = makeGlobalNode({
+@@ -479,6 +632,8 @@ export const node = makeGlobalNode({
      EventV2.node,
      ProjectV2.node,
      SessionExecution.node,

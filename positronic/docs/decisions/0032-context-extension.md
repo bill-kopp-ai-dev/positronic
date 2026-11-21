@@ -23,6 +23,7 @@ o catálogo de patches é regenerado da base por SHA e verificado por replay.
 
 - `packages/core/test/location-map-extension.test.ts`
 - `packages/core/test/system-context/registry.test.ts`
+- `packages/core/test/event-paging.test.ts`
 - `packages/opencode/test/system-context/positronic.test.ts`
 
 A verificação de integridade/replay cobre cada arquivo da família, incluindo
@@ -100,3 +101,23 @@ estavam: o watcher de `.git` alimenta o contrato ativo de atualização de
 branch, e o registro de tools já é materializado sob demanda.
 
 Detalhes e resultados estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+
+## Adendo — leitura paginada do fluxo durável de eventos (2026-11-21)
+
+O serviço de eventos deixa de materializar o histórico inteiro de um agregado
+em uma única leitura. A leitura interna passa a ser paginada: sequência
+exclusiva, `ORDER BY seq`, teto de linhas e orçamento de bytes em trânsito. O
+orçamento é aplicado antes de materializar qualquer payload, porque a
+varredura de candidatos projeta apenas a sequência e o tamanho do payload. Um
+evento maior que o orçamento é processado isoladamente, sem ser omitido, e a
+exceção é registrada.
+
+O consumo passa a ser puxado: o próximo lote só é lido quando o consumidor o
+demanda, o cursor avança com o evento entregue ao consumidor e o sinal de
+eventos novos permanece registrado antes da primeira leitura, sendo usado
+apenas como notificação para continuar até esgotar a consulta. A leitura não
+segura transação nem conexão aberta enquanto o cliente remoto está parado
+entre lotes. Nenhum índice novo é criado e o esquema do banco não muda.
+
+A regressão está em `packages/core/test/event-paging.test.ts`; a medição e os
+limites estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

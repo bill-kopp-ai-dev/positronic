@@ -110,10 +110,10 @@ const readAggregatePage = Effect.fn("EventV2.readAggregatePage")(function* (
     .all()
     .pipe(Effect.orDie)
 
-  const window = candidates.slice(0, input.maxRows)
-  const selected: typeof window = []
+  const scanned = candidates.slice(0, input.maxRows)
+  const selected: typeof scanned = []
   let bytes = 0
-  for (const candidate of window) {
+  for (const candidate of scanned) {
     if (selected.length > 0 && bytes + candidate.bytes > input.maxBytes) break
     selected.push(candidate)
     bytes += candidate.bytes
@@ -149,7 +149,7 @@ const readAggregatePage = Effect.fn("EventV2.readAggregatePage")(function* (
     })
   }
 
-  return { rows, hasMore: candidates.length > selected.length, oversized: oversized.length }
+  return { rows, hasMore: candidates.length > selected.length }
 })
 
 export const readAggregate = Effect.fn("EventV2.readAggregate")(function* <A>(

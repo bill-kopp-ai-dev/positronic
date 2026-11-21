@@ -64,6 +64,297 @@ index ed60fde6c55fe4df217bba241ed9e8fa1ba323d5..53cf6d57c8d3f5b45f9a9a1d9c6b644b
        yield* tx.run(`
          CREATE TABLE \`todo\` (
            \`session_id\` text NOT NULL,
+diff --git c/packages/core/src/event.ts i/packages/core/src/event.ts
+index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..9f3381e228555588760adcf3a4c073ca26ba1b78 100644
+--- c/packages/core/src/event.ts
++++ i/packages/core/src/event.ts
+@@ -3,7 +3,7 @@ export * as EventV2 from "./event"
+ import { Cause, Context, Effect, Layer, Option, PubSub, Queue, Schema, Stream } from "effect"
+ import { Event } from "@opencode-ai/schema/event"
+ import type { Data, Definition, Payload } from "@opencode-ai/schema/event"
+-import { and, asc, eq, gt, inArray } from "drizzle-orm"
++import { and, asc, eq, gt, inArray, sql } from "drizzle-orm"
+ import { Database } from "./database/database"
+ import { EventSequenceTable, EventTable } from "./event/sql"
+ import { Location } from "./location"
+@@ -60,6 +60,98 @@ const decodeSerializedEvent = (event: SerializedEvent): Payload => {
+   }
+ }
+ 
++/** Maximum number of aggregate event rows materialized by a single read. */
++export const AggregatePageRows = 256
++
++/** Maximum number of payload bytes materialized by a single aggregate read. */
++export const AggregatePageBytes = 262_144
++
++type AggregateRow = {
++  readonly id: ID
++  readonly aggregate_id: string
++  readonly seq: number
++  readonly type: string
++  readonly data: Record<string, unknown>
++}
++
++/**
++ * Reads one bounded page of an aggregate log.
++ *
++ * The candidate scan only projects the sequence and the payload size, so the
++ * byte budget is applied before any payload is materialized in the process.
++ * An event larger than the budget is delivered alone instead of being
++ * omitted, and the exception is reported to the caller.
++ */
++const readAggregatePage = Effect.fn("EventV2.readAggregatePage")(function* (
++  db: Database.Interface["db"],
++  input: {
++    readonly aggregateID: string
++    readonly after: number
++    readonly types?: ReadonlyArray<string>
++    readonly maxRows: number
++    readonly maxBytes: number
++  },
++) {
++  const candidates = yield* db
++    .select({
++      seq: EventTable.seq,
++      bytes: sql<number>`length(cast(${EventTable.data} as blob))`,
++    })
++    .from(EventTable)
++    .where(
++      and(
++        eq(EventTable.aggregate_id, input.aggregateID),
++        gt(EventTable.seq, input.after),
++        input.types && input.types.length > 0 ? inArray(EventTable.type, input.types) : undefined,
++      ),
++    )
++    .orderBy(asc(EventTable.seq))
++    .limit(input.maxRows + 1)
++    .all()
++    .pipe(Effect.orDie)
++
++  const scanned = candidates.slice(0, input.maxRows)
++  const selected: typeof scanned = []
++  let bytes = 0
++  for (const candidate of scanned) {
++    if (selected.length > 0 && bytes + candidate.bytes > input.maxBytes) break
++    selected.push(candidate)
++    bytes += candidate.bytes
++    if (candidate.bytes > input.maxBytes) break
++  }
++
++  const rows: AggregateRow[] = []
++  if (selected.length > 0) {
++    const found = yield* db
++      .select()
++      .from(EventTable)
++      .where(
++        and(
++          eq(EventTable.aggregate_id, input.aggregateID),
++          inArray(
++            EventTable.seq,
++            selected.map((candidate) => candidate.seq),
++          ),
++        ),
++      )
++      .orderBy(asc(EventTable.seq))
++      .all()
++      .pipe(Effect.orDie)
++    rows.push(...found)
++  }
++
++  const oversized = selected.filter((candidate) => candidate.bytes > input.maxBytes)
++  if (oversized.length > 0) {
++    yield* Effect.logWarning("Durable event exceeds the aggregate page byte budget", {
++      aggregateID: input.aggregateID,
++      bytes: oversized[0]?.bytes,
++      maxBytes: input.maxBytes,
++    })
++  }
++
++  return { rows, hasMore: candidates.length > selected.length }
++})
++
+ export const readAggregate = Effect.fn("EventV2.readAggregate")(function* <A>(
+   db: Database.Interface["db"],
+   input: {
+@@ -72,24 +164,15 @@ export const readAggregate = Effect.fn("EventV2.readAggregate")(function* <A>(
+     }
+   },
+ ) {
+-  const after = input.after ?? -1
+-  const rows = yield* db
+-    .select()
+-    .from(EventTable)
+-    .where(
+-      and(
+-        eq(EventTable.aggregate_id, input.aggregateID),
+-        gt(EventTable.seq, after),
+-        inArray(EventTable.type, Array.from(input.manifest.definitions.keys())),
+-      ),
+-    )
+-    .orderBy(asc(EventTable.seq))
+-    .limit(input.limit + 1)
+-    .all()
+-    .pipe(Effect.orDie)
+-  const page = rows.slice(0, input.limit)
++  const page = yield* readAggregatePage(db, {
++    aggregateID: input.aggregateID,
++    after: input.after ?? -1,
++    types: Array.from(input.manifest.definitions.keys()),
++    maxRows: Math.min(input.limit, AggregatePageRows),
++    maxBytes: AggregatePageBytes,
++  })
+   const decode = Schema.decodeUnknownSync(input.manifest.schema)
+-  const events = page.map((event) =>
++  const events = page.rows.map((event) =>
+     decode({
+       id: event.id,
+       type: input.manifest.definitions.get(event.type)?.type ?? event.type,
+@@ -103,7 +186,7 @@ export const readAggregate = Effect.fn("EventV2.readAggregate")(function* <A>(
+   )
+   return {
+     events,
+-    hasMore: rows.length > input.limit,
++    hasMore: page.hasMore,
+   }
+ })
+ 
+@@ -131,7 +214,12 @@ export interface Interface {
+   ) => Effect.Effect<Payload<D>>
+   readonly subscribe: <D extends Definition>(definition: D) => Stream.Stream<Payload<D>>
+   readonly all: () => Stream.Stream<Payload>
+-  readonly durable: (input: { readonly aggregateID: string; readonly after?: number }) => Stream.Stream<Payload>
++  readonly durable: (input: {
++    readonly aggregateID: string
++    readonly after?: number
++    /** Restricts the read to these versioned event types at the source. */
++    readonly types?: ReadonlyArray<string>
++  }) => Stream.Stream<Payload>
+   /** @deprecated Use `all()` and consume the returned stream. */
+   readonly listen: (listener: Subscriber) => Effect.Effect<Unsubscribe>
+   readonly project: <D extends Definition>(definition: D, projector: Subscriber<D>) => Effect.Effect<void>
+@@ -165,6 +253,8 @@ export const allBounded = (events: Interface, capacity: number) =>
+ 
+ export interface LayerOptions {
+   readonly beforeAggregateRead?: (aggregateID: string) => Effect.Effect<void>
++  /** Reports the live durable subscriber count of an aggregate. Used by regression tests. */
++  readonly observeDurableSubscribers?: (aggregateID: string, subscribers: number) => Effect.Effect<void>
+ }
+ 
+ export const layerWith = (options?: LayerOptions) =>
+@@ -538,19 +628,19 @@ export const layerWith = (options?: LayerOptions) =>
+ 
+       const streamAll = (): Stream.Stream<Payload> => Stream.fromPubSub(pubsub.all)
+ 
+-      const readAfter = (aggregateID: string, after: number) =>
++      const readPage = (aggregateID: string, after: number, types?: ReadonlyArray<string>) =>
+         (options?.beforeAggregateRead?.(aggregateID) ?? Effect.void).pipe(
+           Effect.andThen(
+-            db
+-              .select()
+-              .from(EventTable)
+-              .where(and(eq(EventTable.aggregate_id, aggregateID), gt(EventTable.seq, after)))
+-              .orderBy(asc(EventTable.seq))
+-              .all(),
++            readAggregatePage(db, {
++              aggregateID,
++              after,
++              types,
++              maxRows: AggregatePageRows,
++              maxBytes: AggregatePageBytes,
++            }),
+           ),
+-          Effect.orDie,
+-          Effect.map((rows) =>
+-            rows.map((event) =>
++          Effect.map((page) => ({
++            events: page.rows.map((event) =>
+               decodeSerializedEvent({
+                 id: event.id,
+                 aggregateID: event.aggregate_id,
+@@ -559,7 +649,13 @@ export const layerWith = (options?: LayerOptions) =>
+                 data: event.data,
+               }),
+             ),
+-          ),
++            hasMore: page.hasMore,
++          })),
++        )
++
++      const observeSubscribers = (aggregateID: string) =>
++        Effect.suspend(
++          () => options?.observeDurableSubscribers?.(aggregateID, pubsub.durable.get(aggregateID)?.size ?? 0) ?? Effect.void,
+         )
+ 
+       const subscribeDurable = (aggregateID: string) =>
+@@ -571,35 +667,52 @@ export const layerWith = (options?: LayerOptions) =>
+               const wakes = pubsub.durable.get(aggregateID) ?? new Set()
+               wakes.add(wake)
+               pubsub.durable.set(aggregateID, wakes)
+-            }),
++            }).pipe(Effect.andThen(observeSubscribers(aggregateID))),
+             () =>
+               Effect.sync(() => {
+                 const wakes = pubsub.durable.get(aggregateID)
+                 wakes?.delete(wake)
+                 if (wakes?.size === 0) pubsub.durable.delete(aggregateID)
+-              }).pipe(Effect.andThen(PubSub.shutdown(wake))),
++              }).pipe(Effect.andThen(PubSub.shutdown(wake)), Effect.andThen(observeSubscribers(aggregateID))),
+           )
+           return subscription
+         })
+ 
+-      const durable = (input: { readonly aggregateID: string; readonly after?: number }): Stream.Stream<Payload> =>
++      const durable = (input: {
++        readonly aggregateID: string
++        readonly after?: number
++        readonly types?: ReadonlyArray<string>
++      }): Stream.Stream<Payload> =>
+         Stream.unwrap(
+           Effect.gen(function* () {
+             const wakes = yield* subscribeDurable(input.aggregateID)
+-            let sequence = input.after ?? -1
+-            const read = Effect.suspend(() => readAfter(input.aggregateID, sequence)).pipe(
+-              Effect.tap((events) =>
+-                Effect.sync(() => {
+-                  sequence = events.at(-1)?.durable?.seq ?? sequence
+-                }),
+-              ),
++            // The cursor follows the last event handed to the consumer, so a
++            // resumed read never skips an event that was not emitted.
++            const state = {
++              cursor: input.after ?? -1,
++              page: [] as Payload[],
++              offset: 0,
++              more: false,
++              started: false,
++            }
++            return Stream.unfold(state, (state) =>
++              Effect.gen(function* () {
++                while (state.offset >= state.page.length) {
++                  // The wake is only a notification to look again: the page is
++                  // read until the log is drained, then the stream waits.
++                  if (state.started && !state.more) yield* PubSub.takeAll(wakes)
++                  const page = yield* readPage(input.aggregateID, state.cursor, input.types)
++                  state.page = page.events
++                  state.offset = 0
++                  state.more = page.hasMore
++                  state.started = true
++                }
++                const event = state.page[state.offset]
++                state.offset += 1
++                state.cursor = event.durable?.seq ?? state.cursor
++                return [event, state] as const
++              }),
+             )
+-            const historical = yield* read
+-            const live = Stream.fromSubscription(wakes).pipe(
+-              Stream.mapEffect(() => read),
+-              Stream.flattenIterable,
+-            )
+-            return Stream.concat(Stream.fromIterable(historical), live)
+           }),
+         )
+ 
 diff --git c/packages/core/src/filesystem/search.ts i/packages/core/src/filesystem/search.ts
 index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d5770083674 100644
 --- c/packages/core/src/filesystem/search.ts
