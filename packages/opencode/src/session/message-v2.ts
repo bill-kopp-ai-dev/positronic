@@ -68,6 +68,9 @@ type Cursor = typeof Cursor.Type
 
 const decodeCursor = Schema.decodeUnknownSync(Cursor)
 
+/** Messages read per page when the session history is walked backwards. */
+const CONTEXT_PAGE_SIZE = 50
+
 export const cursor = {
   encode(input: Cursor) {
     return Buffer.from(JSON.stringify(input)).toString("base64url")
@@ -95,26 +98,28 @@ const part = (row: typeof PartTable.$inferSelect) =>
 const older = (row: Cursor) =>
   or(lt(MessageTable.time_created, row.time), and(eq(MessageTable.time_created, row.time), lt(MessageTable.id, row.id)))
 
-function hydrate(db: Database.Interface["db"], rows: (typeof MessageTable.$inferSelect)[]) {
-  const ids = rows.map((row) => row.id)
-  const partByMessage = new Map<string, Part[]>()
-  return Effect.gen(function* () {
-    if (ids.length > 0) {
-      const partRows = yield* db
-        .select()
-        .from(PartTable)
-        .where(inArray(PartTable.message_id, ids))
-        .orderBy(PartTable.message_id, PartTable.id)
-        .all()
-        .pipe(Effect.orDie)
-      for (const row of partRows) {
-        const next = part(row)
-        const list = partByMessage.get(row.message_id)
-        if (list) list.push(next)
-        else partByMessage.set(row.message_id, [next])
-      }
-    }
+const partsFor = Effect.fnUntraced(function* (db: Database.Interface["db"], ids: string[]) {
+  const byMessage = new Map<string, Part[]>()
+  if (ids.length === 0) return byMessage
+  const partRows = yield* db
+    .select()
+    .from(PartTable)
+    .where(inArray(PartTable.message_id, ids as MessageID[]))
+    .orderBy(PartTable.message_id, PartTable.id)
+    .all()
+    .pipe(Effect.orDie)
+  for (const row of partRows) {
+    const next = part(row)
+    const list = byMessage.get(row.message_id)
+    if (list) list.push(next)
+    else byMessage.set(row.message_id, [next])
+  }
+  return byMessage
+})
 
+function hydrate(db: Database.Interface["db"], rows: (typeof MessageTable.$inferSelect)[]) {
+  return Effect.gen(function* () {
+    const partByMessage = yield* partsFor(db, rows.map((row) => row.id))
     return rows.map((row) => ({
       info: info(row),
       parts: partByMessage.get(row.id) ?? [],
@@ -422,7 +427,11 @@ export function toModelMessages(
   return Effect.runPromise(toModelMessagesEffect(input, model, options))
 }
 
-export const page = Effect.fn("MessageV2.page")(function* (input: {
+/**
+ * Reads one page of message rows, newest first, reusing the V1 ordering and
+ * cursor. The extra row only tells whether another page exists.
+ */
+const readMessageRows = Effect.fnUntraced(function* (input: {
   sessionID: SessionID
   limit: number
   before?: string
@@ -448,26 +457,37 @@ export const page = Effect.fn("MessageV2.page")(function* (input: {
       .get()
       .pipe(Effect.orDie)
     if (!row) return yield* new NotFoundError({ message: `Session not found: ${input.sessionID}` })
-    return {
-      items: [] as WithParts[],
-      more: false,
-    }
+    return { rows: [] as (typeof MessageTable.$inferSelect)[], more: false, cursor: undefined as string | undefined }
   }
 
   const more = rows.length > input.limit
   const slice = more ? rows.slice(0, input.limit) : rows
-  const items = yield* hydrate(db, slice)
-  items.reverse()
   const tail = slice.at(-1)
   return {
-    items,
+    rows: slice,
     more,
     cursor: more && tail ? cursor.encode({ id: tail.id, time: tail.time_created }) : undefined,
   }
 })
 
+export const page = Effect.fn("MessageV2.page")(function* (input: {
+  sessionID: SessionID
+  limit: number
+  before?: string
+}) {
+  const { rows, more, cursor: next } = yield* readMessageRows(input)
+  const { db } = yield* Database.Service
+  const items = yield* hydrate(db, rows)
+  items.reverse()
+  return {
+    items,
+    more,
+    cursor: next,
+  }
+})
+
 export function stream(sessionID: SessionID) {
-  const size = 50
+  const size = CONTEXT_PAGE_SIZE
   return Effect.gen(function* () {
     const result = [] as WithParts[]
     let before: string | undefined
@@ -518,30 +538,42 @@ export const get = Effect.fn("MessageV2.get")(function* (input: { sessionID: Ses
   }
 })
 
-export function filterCompacted(msgs: Iterable<WithParts>) {
-  const result = [] as WithParts[]
-  const completed = new Set<string>()
-  let retain: MessageID | undefined
-  for (const msg of msgs) {
-    result.push(msg)
-    if (retain) {
-      if (msg.info.id === retain) break
-      continue
-    }
-    if (msg.info.role === "user" && completed.has(msg.info.id)) {
-      const part = msg.parts.find((item): item is CompactionPart => item.type === "compaction")
-      if (!part) continue
-      if (!part.tail_start_id) break
-      retain = part.tail_start_id
-      if (msg.info.id === retain) break
-      continue
-    }
-    if (msg.info.role === "user" && completed.has(msg.info.id) && msg.parts.some((part) => part.type === "compaction"))
-      break
-    if (msg.info.role === "assistant" && msg.info.summary && msg.info.finish && !msg.info.error)
-      completed.add(msg.info.parentID)
+type CompactionState = {
+  completed: Set<string>
+  retain?: MessageID
+}
+
+/**
+ * Advances the compaction scan over one message, newest first. Returns true
+ * when the message closes the compacted context: the completed summary was
+ * found and the retained tail it points to was already included.
+ */
+const scanCompaction = (state: CompactionState, msg: { info: Info; parts: Part[] }) => {
+  if (state.retain) return msg.info.id === state.retain
+  if (msg.info.role === "user" && state.completed.has(msg.info.id)) {
+    const compaction = msg.parts.find((item): item is CompactionPart => item.type === "compaction")
+    if (!compaction) return false
+    if (!compaction.tail_start_id) return true
+    state.retain = compaction.tail_start_id
+    return msg.info.id === state.retain
   }
-  result.reverse()
+  if (msg.info.role === "assistant" && msg.info.summary && msg.info.finish && !msg.info.error)
+    state.completed.add(msg.info.parentID)
+  return false
+}
+
+const scanWindow = (msgs: Iterable<WithParts>) => {
+  const window = [] as WithParts[]
+  const state: CompactionState = { completed: new Set() }
+  for (const msg of msgs) {
+    window.push(msg)
+    if (scanCompaction(state, msg)) break
+  }
+  return window
+}
+
+const reorderCompacted = (window: WithParts[]) => {
+  const result = window.slice().reverse()
   const compactionIndex = result.findLastIndex(
     (msg) =>
       msg.info.role === "user" &&
@@ -571,8 +603,72 @@ export function filterCompacted(msgs: Iterable<WithParts>) {
   return result
 }
 
+export function filterCompacted(msgs: Iterable<WithParts>) {
+  return reorderCompacted(scanWindow(msgs))
+}
+
+/**
+ * Builds the compacted context of a session reading pages from the newest to
+ * the oldest message and stopping at the compaction boundary: the pages before
+ * the retained tail are never read. The result matches the full read.
+ */
+export const readCompacted = Effect.fnUntraced(function* (input: { sessionID: SessionID }) {
+  const { db } = yield* Database.Service
+  const window = [] as WithParts[]
+  const state: CompactionState = { completed: new Set() }
+  const hydrated = new Map<string, Part[]>()
+  let before: string | undefined
+  let pages = 0
+  let parts = 0
+
+  while (true) {
+    const read = yield* readMessageRows({ sessionID: input.sessionID, limit: CONTEXT_PAGE_SIZE, before }).pipe(
+      Effect.catchIf(NotFoundError.isInstance, () => Effect.succeed(undefined)),
+    )
+    if (!read) break
+    const { rows, more, cursor: next } = read
+    if (rows.length === 0) break
+    pages++
+
+    const kept = [] as Info[]
+    let stop = false
+    for (const row of rows) {
+      const msg = info(row)
+      let msgParts = hydrated.get(row.id)
+      // The compaction part of the request decides the boundary, so it is read
+      // on demand; the remaining parts are only hydrated for the messages that
+      // survive the boundary.
+      if (!msgParts && msg.role === "user" && state.completed.has(msg.id)) {
+        msgParts = yield* partsFor(db, [row.id]).pipe(Effect.map((found) => found.get(row.id) ?? []))
+        hydrated.set(row.id, msgParts)
+        parts += msgParts.length
+      }
+      kept.push(msg)
+      if (scanCompaction(state, { info: msg, parts: msgParts ?? [] })) {
+        stop = true
+        break
+      }
+    }
+
+    const found = yield* partsFor(
+      db,
+      kept.filter((msg) => !hydrated.has(msg.id)).map((msg) => msg.id),
+    )
+    for (const [id, list] of found) {
+      hydrated.set(id, list)
+      parts += list.length
+    }
+    for (const msg of kept) window.push({ info: msg, parts: hydrated.get(msg.id) ?? [] })
+
+    if (stop || !more || !next) break
+    before = next
+  }
+
+  return { messages: reorderCompacted(window), pages, parts }
+})
+
 export const filterCompactedEffect = Effect.fnUntraced(function* (sessionID: SessionID) {
-  return filterCompacted(yield* stream(sessionID))
+  return (yield* readCompacted({ sessionID })).messages
 })
 
 // filterCompacted reorders messages for model consumption

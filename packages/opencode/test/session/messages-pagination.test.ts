@@ -968,6 +968,57 @@ describe("MessageV2.filterCompacted", () => {
   })
 })
 
+describe("MessageV2.readCompacted", () => {
+  it.instance("stops at the compaction boundary and never reads the older pages", () =>
+    withSession(({ sessionID }) =>
+      Effect.gen(function* () {
+        const base = Date.now() - 10_000
+        const ids = yield* fill(sessionID, 160, (i: number) => base + i)
+        const compaction = ids[140]!
+        const tailStart = ids[100]!
+        yield* addCompactionPart(sessionID, compaction, tailStart)
+        const summary = yield* addAssistant(sessionID, compaction, { summary: true, finish: "end_turn" })
+
+        const reference = MessageV2.filterCompacted(yield* MessageV2.stream(sessionID))
+        const read = yield* MessageV2.readCompacted({ sessionID })
+
+        expect(read.messages.map((msg) => msg.info.id)).toEqual(reference.map((msg) => msg.info.id))
+        expect(read.messages.map((msg) => msg.parts)).toEqual(reference.map((msg) => msg.parts))
+        // the compacted context keeps the boundary, the summary and the retained tail
+        expect(reference.map((msg) => msg.info.id)).toEqual([
+          compaction,
+          ...ids.slice(141),
+          summary,
+          ...ids.slice(100, 140),
+        ])
+        // 161 messages need 4 pages, the boundary sits in the second one
+        expect(read.pages).toBe(2)
+        // only the parts of the retained messages were hydrated
+        expect(read.parts).toBe(reference.flatMap((msg) => msg.parts).length)
+      }),
+    ),
+  )
+
+  it.instance("keeps the whole session when no summary completes the compaction", () =>
+    withSession(({ sessionID }) =>
+      Effect.gen(function* () {
+        const base = Date.now() - 10_000
+        const ids = yield* fill(sessionID, 120, (i: number) => base + i)
+        // a compaction request without a completed summary is not a boundary
+        yield* addCompactionPart(sessionID, ids[100]!, ids[95]!)
+
+        const reference = MessageV2.filterCompacted(yield* MessageV2.stream(sessionID))
+        const read = yield* MessageV2.readCompacted({ sessionID })
+
+        expect(read.messages.map((msg) => msg.info.id)).toEqual(reference.map((msg) => msg.info.id))
+        expect(read.messages).toHaveLength(120)
+        expect(read.pages).toBe(3)
+        expect(read.parts).toBe(reference.flatMap((msg) => msg.parts).length)
+      }),
+    ),
+  )
+})
+
 describe("MessageV2.cursor", () => {
   test("encode/decode roundtrip", () => {
     const input = { id: MessageID.ascending(), time: 1234567890 }

@@ -7692,7 +7692,7 @@
       "adr": "positronic/docs/decisions/0033-session-context.md",
       "kind": "upstream",
       "path": "patches/0033-session-context-upstream.patch",
-      "sha256": "99aea2ae34978d988c208b7f1fb2227a081d62ece46b624ff2aee2c5044b298b",
+      "sha256": "ff50e8e275bf17426e029a16c72f702683a7f901b2daa3a19fd48be8413ef2b8",
       "files": [
         {
           "path": "packages/core/src/session.ts",
@@ -7809,6 +7809,12 @@
           "mode": "100644"
         },
         {
+          "path": "packages/opencode/src/session/message-v2.ts",
+          "status": "M",
+          "sha256": "3838e3b038bbe967454766c9c9fed267cfa6f7b23c9723cbbeecd9b7d7bb9e20",
+          "mode": "100644"
+        },
+        {
           "path": "packages/opencode/src/session/processor.ts",
           "status": "M",
           "sha256": "4ac5374561f86b1a8e848eb075c15d20e11dbf70fbfda5554bf5268707c0e3f1",
@@ -7848,6 +7854,12 @@
           "path": "packages/opencode/src/session/tools.ts",
           "status": "M",
           "sha256": "2728bf8f4c2e369b2ebc7201262993d8d3aeaba5cdf5ae76980395ffb897e061",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/session/messages-pagination.test.ts",
+          "status": "M",
+          "sha256": "93de6e58205e4ba559bd2efc84b2f97d4a9243fc4f3c6f38ad83a1607464b667",
           "mode": "100644"
         },
         {
