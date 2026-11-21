@@ -2636,27 +2636,67 @@ Eliminar proprietários duplicados onde a composição HTTP e o runner
 materializem recursos equivalentes. Manter a autoridade global de execução
 e não reduzir o TTL de todos os serviços às cegas.
 
-- [ ] Identificar quem adquire índices e watchers na composição HTTP
+- [x] Identificar quem adquire índices e watchers na composição HTTP
   e no runner. Definir a chave de compartilhamento pela Location e
   opções efetivas, incluindo workspace e escopo de política quando
   relevantes; diretório igual por si só não basta.
-- [ ] Reusar a aquisição sob demanda do índice da fase 2, acrescentando
+- [x] Reusar a aquisição sob demanda do índice da fase 2, acrescentando
   referência durante o uso; tratar o watcher mantido ativo separadamente.
   Admitir expiração ociosa ou descarte por capacidade apenas depois
   da última referência, respeitando assinaturas que ainda precisem do
   watcher. Cancelar trabalhos em segundo plano do recurso descartado
   e garantir que cada instância finalize uma única vez.
-- [ ] Tratar aquisição concorrente à expiração sem entregar instância
+- [x] Tratar aquisição concorrente à expiração sem entregar instância
   já encerrada nem manter duas instâncias equivalentes vivas sem
   necessidade. Manter TTL e autoridade dos serviços restantes; separar
   invalidação por mudança de configuração de descarte por ociosidade.
-- [ ] **Verificação única:** alternar entre Locations distintas que
+- [x] **Verificação única:** alternar entre Locations distintas que
   realmente adquiram índices ou watchers, manter uma operação ativa
   enquanto outras expiram e voltar a um projeto
   descartado. Conferir liberação, preservação do ativo e nova aquisição
   quando necessária; medir instâncias vivas e finalizações, pico e
   patamar `anon` após repousos equivalentes. Os seis ciclos da fase 4
   reutilizaram a mesma Location; eles não testaram esse cenário.
+
+### Resultado Fase 13
+
+A busca HTTP e o PTY legado usavam um mapa padrão, separado do mapa do
+runner. A composição do servidor agora usa um único mapa para essas rotas e
+para `SessionExecutionLocal`. Busca HTTP preserva o workspace roteado. A
+chave do grafo inclui diretório e workspace; cada geração resolve sua própria
+configuração, opções e política. A invalidação explícita por diretório retira
+do roteamento todas as gerações correspondentes, sem tomar as referências
+ativas nem confundir a liberação antiga com a nova. O TTL geral permanece
+em 60 minutos.
+
+O cache por mapa guarda no máximo 16 recursos pesados ociosos, somando
+índices e watchers, por até dois minutos após a última referência. Expiração
+e descarte por capacidade fecham o escopo do recurso; uma aquisição
+concorrente espera o fechamento. FFF e enumeração ripgrep continuam sob
+demanda. `/event` retém o watcher da Location; os feeds globais e o worker
+embarcado mantêm demanda pelas Locations montadas. Git continua sendo a
+fonte das leituras de branch durante lacunas sem assinantes.
+
+**Fixture privada:** cinco repositórios temporários, Bun 1.4.4, cgroup de
+2 GiB sem swap, sem MCP. O mesmo código rodou com controle de retenção de
+60 min sem limite de capacidade e com janela abreviada de 1 s e dois slots
+para o teste. Foram feitas quatro buscas em Locations distintas com uma
+assinatura Parcel mantida em outra. No controle, quatro índices continuaram
+vivos; no limitado, dois foram descartados por capacidade e os restantes
+expiraram, deixando apenas o watcher ativo (nenhuma finalização dele nessa
+janela). A volta ao primeiro projeto descartado reacquiriu o índice. Após
+liberar a assinatura, o watcher finalizou uma vez. O teste também cobriu
+workspaces com o mesmo diretório e invalidação com referências ativas.
+
+| Condição | `anon` inicial | `anon` pós-repouso, antes da volta | Pico do cgroup no cenário |
+|---|---:|---:|---:|
+| Controle | 97.845.248 B | 136.491.008 B | 164.519.936 B |
+| Cache limitado | 95.834.112 B | 134.836.224 B | 160.120.832 B |
+
+Uma rodada por condição, no checkout. A variação de `anon` sobre o inicial
+foi semelhante (+38,6 MB contra +39,0 MB); não há ganho de memória atribuído
+à fase nesse cenário nem evidência sobre o release instalado. Nenhum deploy
+ou push foi realizado.
 
 ## Fase 14 — Reduzir a pegada do log durável
 

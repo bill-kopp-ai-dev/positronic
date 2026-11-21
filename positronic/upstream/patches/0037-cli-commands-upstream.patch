@@ -610,7 +610,7 @@ index 3c1604a0b8354c49fa06a93e825e4b11041cc5dd..17c8f3d4cec4cb5b6e19bd15ef984beb
      UI.println(UI.logo("  "))
      UI.empty()
 diff --git c/packages/opencode/src/cli/tui/worker.ts i/packages/opencode/src/cli/tui/worker.ts
-index 4cf6b2d446b3c842c18b8567a7485a6aa7ed8ae9..ce1734b60a3f1f3a325a2c793715cd5479667640 100644
+index 4cf6b2d446b3c842c18b8567a7485a6aa7ed8ae9..b8e932b9a36e6e09e36eda227d0e3b38ea07244e 100644
 --- c/packages/opencode/src/cli/tui/worker.ts
 +++ i/packages/opencode/src/cli/tui/worker.ts
 @@ -4,7 +4,6 @@ import { Rpc } from "@/util/rpc"
@@ -637,7 +637,7 @@ index 4cf6b2d446b3c842c18b8567a7485a6aa7ed8ae9..ce1734b60a3f1f3a325a2c793715cd54
        body: input.body,
      })
 -    const response = await Server.Default().app.fetch(request)
-+    const response = await Server.fetchLocal(request)
++    const response = await Server.fetchLocal(request, true)
      const body = await response.text()
      return {
        status: response.status,

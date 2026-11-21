@@ -3,9 +3,13 @@ import { EffectBridge } from "@/effect/bridge"
 import { InstanceState } from "@/effect/instance-state"
 import { GlobalBus } from "@/bus/global"
 import { EventV2 } from "@opencode-ai/core/event"
+import { Watcher } from "@opencode-ai/core/filesystem/watcher"
+import { Location } from "@opencode-ai/core/location"
+import { LocationServiceMap } from "@opencode-ai/core/location-services"
+import { AbsolutePath } from "@opencode-ai/core/schema"
 import { NodeHttpServerRequest } from "@effect/platform-node"
 import { IncomingMessage } from "node:http"
-import { Cause, Effect, Queue } from "effect"
+import { Cause, Context, Effect, Queue } from "effect"
 import * as Stream from "effect/Stream"
 import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
@@ -83,8 +87,7 @@ export const makeSubscriberQueue = (
     const enqueue = (item: BufferedEvent) =>
       Effect.suspend(() => {
         if (overflowed) return Effect.void
-        if (pendingEvents + 1 > limits.maxEvents || pendingBytes + item.bytes > limits.maxBytes)
-          return overflow(item)
+        if (pendingEvents + 1 > limits.maxEvents || pendingBytes + item.bytes > limits.maxBytes) return overflow(item)
         if (!Queue.offerUnsafe(queue, item)) return overflow(item)
         pendingEvents += 1
         pendingBytes += item.bytes
@@ -122,26 +125,38 @@ export const makeSubscriberQueue = (
     }
   })
 
-function eventResponse(events: EventV2.Interface) {
+function eventResponse(events: EventV2.Interface, locations: LocationServiceMap.Service["Service"]) {
   return Effect.gen(function* () {
     const instance = yield* InstanceState.context
     const workspaceID = yield* InstanceState.workspaceID
     const request = yield* HttpServerRequest.HttpServerRequest
     const bridge = yield* EffectBridge.make()
+    const watcher =
+      instance.project.vcs === "git"
+        ? yield* locations
+            .contextEffect(
+              Location.Ref.make({
+                directory: AbsolutePath.make(instance.directory),
+                workspaceID,
+              }),
+            )
+            .pipe(
+              Effect.orDie,
+              Effect.map((context) => Context.get(context, Watcher.Service)),
+            )
+        : undefined
     let unsubscribe: Effect.Effect<void> = Effect.void
     let unsubscribeDisposed: Effect.Effect<void> = Effect.void
 
-    const queue = yield* makeSubscriberQueue(
-      undefined,
-      () =>
-        unsubscribe.pipe(
-          Effect.andThen(unsubscribeDisposed),
-          Effect.andThen(
-            Effect.sync(() => {
-              if (request.source instanceof IncomingMessage) NodeHttpServerRequest.toServerResponse(request).destroy()
-            }),
-          ),
+    const queue = yield* makeSubscriberQueue(undefined, () =>
+      unsubscribe.pipe(
+        Effect.andThen(unsubscribeDisposed),
+        Effect.andThen(
+          Effect.sync(() => {
+            if (request.source instanceof IncomingMessage) NodeHttpServerRequest.toServerResponse(request).destroy()
+          }),
         ),
+      ),
     )
 
     // Register before emitting server.connected so no matching event is lost during startup.
@@ -172,6 +187,8 @@ function eventResponse(events: EventV2.Interface) {
     yield* Effect.addFinalizer(() =>
       unsubscribe.pipe(Effect.andThen(unsubscribeDisposed), Effect.andThen(queue.shutdown), Effect.asVoid),
     )
+
+    if (watcher) yield* watcher.retain
 
     yield* Effect.sleep("10 seconds").pipe(
       Effect.andThen(
@@ -208,10 +225,11 @@ function eventResponse(events: EventV2.Interface) {
 export const eventHandlers = HttpApiBuilder.group(EventApi, "event", (handlers) =>
   Effect.gen(function* () {
     const events = yield* EventV2Bridge.Service
+    const locations = yield* LocationServiceMap.Service
     return handlers.handleRaw(
       "subscribe",
       Effect.fn("EventHttpApi.subscribe")(function* () {
-        return yield* eventResponse(events)
+        return yield* eventResponse(events, locations)
       }),
     )
   }),

@@ -340,7 +340,11 @@ const layer: Layer.Layer<Service, never, Git.Service | EventV2Bridge.Service> = 
         yield* InstanceState.get(state).pipe(Effect.forkIn(scope))
       }),
       branch: Effect.fn("Vcs.branch")(function* () {
-        return yield* InstanceState.use(state, (x) => x.current)
+        const ctx = yield* InstanceState.context
+        if (ctx.project.vcs !== "git") return
+        yield* InstanceState.get(state)
+        // The notification watcher need not be running between subscriptions.
+        return yield* git.branch(ctx.directory)
       }),
       defaultBranch: Effect.fn("Vcs.defaultBranch")(function* () {
         return yield* InstanceState.use(state, (x) => x.root?.name)
@@ -379,7 +383,7 @@ const layer: Layer.Layer<Service, never, Git.Service | EventV2Bridge.Service> = 
         }
 
         if (!value.root) return []
-        if (value.current && value.current === value.root.name) return []
+        if ((yield* git.branch(ctx.directory)) === value.root.name) return []
         const ref = yield* git.mergeBase(ctx.directory, value.root.ref)
         if (!ref) return []
         return yield* diffAgainstRef(git, ctx.directory, ref, options)

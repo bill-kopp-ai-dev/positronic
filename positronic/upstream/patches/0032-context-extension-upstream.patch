@@ -367,7 +367,7 @@ index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..2c883ba19c922bdbec895549b8daed7a
          )
  
 diff --git c/packages/core/src/filesystem/search.ts i/packages/core/src/filesystem/search.ts
-index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d5770083674 100644
+index c7738388bcc0c29088b015a693532848436fed8d..e9d8d5b8f6262734fe93e5a20a773d6624516280 100644
 --- c/packages/core/src/filesystem/search.ts
 +++ i/packages/core/src/filesystem/search.ts
 @@ -2,7 +2,7 @@ export * as FileSystemSearch from "./search"
@@ -375,7 +375,7 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
  import { makeLocationNode } from "../effect/app-node"
  import path from "path"
 -import { Context, Effect, Layer, Scope } from "effect"
-+import { Context, Effect, Fiber, Layer, Scope } from "effect"
++import { Context, Effect, Layer } from "effect"
  import { Fff } from "#fff"
  import fuzzysort from "fuzzysort"
  import { FileSystem } from "../filesystem"
@@ -383,8 +383,8 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
  import { Ripgrep } from "../ripgrep"
  import { RelativePath } from "../schema"
  import { Flag } from "../flag/flag"
-+import { acquire } from "../util/lazy"
 +import { internalTrees } from "./positronic-home"
++import { IdleResources } from "./idle-resources"
 +
 +// The FFF index scans in the background. Waiting for the first scan keeps the
 +// first search complete; the timeout keeps a large tree from blocking a
@@ -393,16 +393,16 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
  
  export interface Interface {
    readonly find: (input: FileSystem.FindInput) => Effect.Effect<FileSystem.Entry[]>
-@@ -27,25 +34,42 @@ export const ripgrepLayer = Layer.effect(
+@@ -26,26 +33,41 @@ export const ripgrepLayer = Layer.effect(
+     const fs = yield* FSUtil.Service
      const location = yield* Location.Service
      const ripgrep = yield* Ripgrep.Service
-     const scope = yield* Scope.Scope
+-    const scope = yield* Scope.Scope
 -    const state = {
 -      files: [] as string[],
 -      directories: [] as string[],
 -    }
-+    const files = [] as string[]
-     const directories = new Set<string>()
+-    const directories = new Set<string>()
 -    yield* ripgrep
 -      .find({
 -        cwd: location.directory,
@@ -414,51 +414,51 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
 -            const parts = entry.path.split("/")
 -            parts.slice(0, -1).forEach((_, index) => directories.add(parts.slice(0, index + 1).join("/") + path.sep))
 -            state.directories = Array.from(directories)
--          }),
--      })
--      .pipe(Effect.orDie, Effect.asVoid, Effect.forkIn(scope))
-+
-+    // Walking the whole Location is the expensive part of the picker. It runs
-+    // in the scope that owns the Location and is started only by the first
-+    // search that needs it, so a Location that never searches pays nothing.
-+    const enumerate = Effect.gen(function* () {
-+      files.length = 0
-+      directories.clear()
-+      yield* ripgrep
-+        .find({
-+          cwd: location.directory,
-+          pattern: "*",
-+          limit: location.vcs ? Number.MAX_SAFE_INTEGER : 100_000,
-+          onEntry: (entry) =>
-+            Effect.sync(() => {
-+              files.push(entry.path)
-+              const parts = entry.path.split("/")
-+              parts.slice(0, -1).forEach((_, index) => directories.add(parts.slice(0, index + 1).join("/") + path.sep))
-+            }),
-+        })
-+        .pipe(Effect.orDie, Effect.asVoid)
-+    })
-+
-+    const acquireFiles = yield* acquire(
++    const pool = yield* IdleResources.Service
++    const acquireFiles = yield* pool.resource(
 +      Effect.gen(function* () {
-+        const fiber = yield* Effect.forkIn(scope)(enumerate)
-+        yield* Fiber.join(fiber)
++        const files: string[] = []
++        const directories = new Set<string>()
++        yield* ripgrep
++          .find({
++            cwd: location.directory,
++            pattern: "*",
++            limit: location.vcs ? Number.MAX_SAFE_INTEGER : 100_000,
++            onEntry: (entry) =>
++              Effect.sync(() => {
++                files.push(entry.path)
++                const parts = entry.path.split("/")
++                parts
++                  .slice(0, -1)
++                  .forEach((_, index) => directories.add(parts.slice(0, index + 1).join("/") + path.sep))
++              }),
++          })
++          .pipe(Effect.orDie, Effect.asVoid)
 +        yield* Effect.logInfo("acquired file search index", {
 +          directory: location.directory,
 +          backend: "ripgrep",
 +          files: files.length,
 +        })
++        yield* Effect.addFinalizer(() =>
++          Effect.logInfo("released file search index", {
++            directory: location.directory,
++            backend: "ripgrep",
+           }),
+-      })
+-      .pipe(Effect.orDie, Effect.asVoid, Effect.forkIn(scope))
++        )
++        return { files, directories }
 +      }),
 +    )
 +
      return Service.of({
        glob: (input) =>
          Effect.gen(function* () {
-@@ -100,12 +124,13 @@ export const ripgrepLayer = Layer.effect(
+@@ -100,12 +122,13 @@ export const ripgrepLayer = Layer.effect(
          }),
        find: (input) =>
          Effect.gen(function* () {
-+          yield* acquireFiles()
++          const { files, directories } = yield* acquireFiles
            const items =
              input.type === "file"
 -              ? state.files
@@ -471,7 +471,16 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
            return fuzzysort.go(input.query, items, { limit: input.limit ?? 50 }).map((item) => {
              const relative = item.target
              const type = relative.endsWith(path.sep) ? ("directory" as const) : ("file" as const)
-@@ -123,32 +148,44 @@ export const fffLayer = Layer.effect(
+@@ -114,7 +137,7 @@ export const ripgrepLayer = Layer.effect(
+               type,
+             })
+           })
+-        }),
++        }).pipe(Effect.scoped),
+     })
+   }),
+ )
+@@ -123,32 +146,48 @@ export const fffLayer = Layer.effect(
    Service,
    Effect.gen(function* () {
      const location = yield* Location.Service
@@ -486,11 +495,9 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
 -      catch: (cause) => cause,
 -    }).pipe(
 -      Effect.catch((error) => Effect.logWarning("failed to initialize fff", { error }).pipe(Effect.as(undefined))),
-+    const scope = yield* Scope.Scope
++    const pool = yield* IdleResources.Service
 +
-+    // The FFF index is built on the first search and finalized by the scope
-+    // that owns the Location. A Location that never searches builds no index.
-+    const acquirePicker = yield* acquire(
++    const acquirePicker = yield* pool.resource(
 +      Effect.gen(function* () {
 +        const result = yield* Effect.try({
 +          try: () =>
@@ -508,7 +515,13 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
 +          if (result) yield* Effect.logWarning("failed to initialize fff", { error: result.error })
 +          return undefined
 +        }
-+        yield* Scope.addFinalizer(scope, Effect.sync(() => result.value.destroy()).pipe(Effect.ignore))
++        yield* Effect.addFinalizer(() =>
++          Effect.sync(() => result.value.destroy()).pipe(
++            Effect.ensuring(
++              Effect.logInfo("released file search index", { directory: location.directory, backend: "fff" }),
++            ),
++          ),
++        )
 +        const scanned = yield* Effect.promise(() => result.value.waitForScan(FFF_SCAN_TIMEOUT_MS))
 +        if (scanned.ok && !scanned.value)
 +          yield* Effect.logWarning("fff scan did not complete", { directory: location.directory })
@@ -530,7 +543,7 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
        glob: (input) =>
 -        Effect.sync(() => {
 +        Effect.gen(function* () {
-+          const picker = yield* acquirePicker()
++          const picker = yield* acquirePicker
 +          if (!picker) return []
            const prefix = input.path?.replaceAll("\\", "/").replace(/\/$/, "")
 -          const found = result.value.glob(prefix ? `${prefix}/${input.pattern}` : input.pattern, {
@@ -538,13 +551,16 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
              pageIndex: 0,
              pageSize: input.limit,
            })
-@@ -161,9 +198,11 @@ export const fffLayer = Layer.effect(
+@@ -159,11 +198,13 @@ export const fffLayer = Layer.effect(
+               type: "file",
+             }),
            )
-         }),
+-        }),
++        }).pipe(Effect.scoped),
        grep: (input) =>
 -        Effect.sync(() => {
 +        Effect.gen(function* () {
-+          const picker = yield* acquirePicker()
++          const picker = yield* acquirePicker
 +          if (!picker) return []
            const prefix = input.path?.replaceAll("\\", "/").replace(/\/$/, "")
 -          const found = result.value.grep(
@@ -552,13 +568,16 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
              [prefix ? `${prefix}/**` : undefined, input.include, input.pattern]
                .filter((value) => value !== undefined)
                .join(" "),
-@@ -189,11 +228,13 @@ export const fffLayer = Layer.effect(
+@@ -187,13 +228,15 @@ export const fffLayer = Layer.effect(
+               })),
+             })
            })
-         }),
+-        }),
++        }).pipe(Effect.scoped),
        find: (input) =>
 -        Effect.sync(() => {
 +        Effect.gen(function* () {
-+          const picker = yield* acquirePicker()
++          const picker = yield* acquirePicker
 +          if (!picker) return []
            const options = { pageIndex: 0, pageSize: input.limit ?? 50 }
            const items = (() => {
@@ -568,7 +587,7 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
                if (!found.ok) throw found.error
                return found.value.items.map((item, index) => ({
                  path: item.relativePath,
-@@ -202,7 +243,7 @@ export const fffLayer = Layer.effect(
+@@ -202,7 +245,7 @@ export const fffLayer = Layer.effect(
                }))
              }
              if (input.type === "directory") {
@@ -577,7 +596,7 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
                if (!found.ok) throw found.error
                return found.value.items.map((item, index) => ({
                  path: item.relativePath,
-@@ -210,7 +251,7 @@ export const fffLayer = Layer.effect(
+@@ -210,7 +253,7 @@ export const fffLayer = Layer.effect(
                  score: found.value.scores[index]?.total ?? 0,
                }))
              }
@@ -586,7 +605,13 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
              if (!found.ok) throw found.error
              return found.value.items.map((item, index) => ({
                path: item.item.relativePath,
-@@ -232,7 +273,14 @@ export const fffLayer = Layer.effect(
+@@ -227,13 +270,24 @@ export const fffLayer = Layer.effect(
+                 type: item.type,
+               })
+             })
+-        }),
++        }).pipe(Effect.scoped),
+     })
    }),
  )
  
@@ -602,32 +627,300 @@ index c7738388bcc0c29088b015a693532848436fed8d..8ff2c6b101a816db74e79f0260326d57
  
  export const locationLayer = layer
  
+-export const node = makeLocationNode({ service: Service, layer, deps: [FSUtil.node, Location.node, Ripgrep.node] })
++export const node = makeLocationNode({
++  service: Service,
++  layer,
++  deps: [FSUtil.node, Location.node, Ripgrep.node, IdleResources.node],
++})
 diff --git c/packages/core/src/filesystem/watcher.ts i/packages/core/src/filesystem/watcher.ts
-index c5e20631917e73a240da569c7127b2048af9f977..c2da6ff42c8e1b01c2d45f2523515e180a5155e6 100644
+index c5e20631917e73a240da569c7127b2048af9f977..7df1a077ee2dac8438e1ae76d45a32477b6db6bd 100644
 --- c/packages/core/src/filesystem/watcher.ts
 +++ i/packages/core/src/filesystem/watcher.ts
-@@ -16,6 +16,7 @@ import { Location } from "../location"
+@@ -3,8 +3,8 @@ export * as Watcher from "./watcher"
+ // @ts-ignore
+ import { createWrapper } from "@parcel/watcher/wrapper"
+ import type ParcelWatcher from "@parcel/watcher"
+-import { makeLocationNode } from "../effect/app-node"
+-import { Cause, Context, Effect, Layer } from "effect"
++import { makeGlobalNode, makeLocationNode } from "../effect/app-node"
++import { Cause, Context, Effect, Fiber, Layer, Scope, Stream, SubscriptionRef } from "effect"
+ import { FileSystemWatcher } from "@opencode-ai/schema/filesystem-watcher"
+ import path from "path"
+ import { Config } from "../config"
+@@ -16,6 +16,8 @@ import { Location } from "../location"
  import { lazy } from "../util/lazy"
  import { Ignore } from "./ignore"
  import { Protected } from "./protected"
 +import { internalTrees } from "./positronic-home"
++import { IdleResources } from "./idle-resources"
  
  declare const OPENCODE_LIBC: string | undefined
  
-@@ -108,7 +109,7 @@ const layer = Layer.effect(
-       .flatMap((item) => item.info.watcher?.ignore ?? [])
-     if (location.vcs && (yield* Flag.OPENCODE_EXPERIMENTAL_FILEWATCHER)) {
-       yield* Effect.forkScoped(
--        subscribe(location.directory, [...Ignore.PATTERNS, ...config, ...protecteds(location.directory)]),
-+        subscribe(location.directory, [...Ignore.PATTERNS, ...config, ...protecteds(location.directory), ...internalTrees(location.directory)]),
-       )
-     }
+@@ -50,91 +52,153 @@ function protecteds(dir: string) {
  
+ export const hasNativeBinding = () => !!watcher()
+ 
+-export interface Interface {}
++export class Demand extends Context.Service<Demand, SubscriptionRef.SubscriptionRef<number>>()(
++  "@opencode/FileWatcher/Demand",
++) {}
++
++export const demandLayer = Layer.effect(Demand, SubscriptionRef.make(0))
++export const embeddedDemandLayer = Layer.effect(Demand, SubscriptionRef.make(1))
++export const demandNode = makeGlobalNode({ service: Demand, layer: demandLayer, deps: [] })
++
++export const retainGlobal = (demand: SubscriptionRef.SubscriptionRef<number>) =>
++  Effect.acquireRelease(
++    SubscriptionRef.update(demand, (count) => count + 1),
++    () => SubscriptionRef.update(demand, (count) => count - 1),
++  )
++
++export interface Interface {
++  readonly retain: Effect.Effect<void, never, Scope.Scope>
++}
+ 
+ export class Service extends Context.Service<Service, Interface>()("@opencode/v2/FileWatcher") {}
+ 
++const subscribeLocation = Effect.gen(function* () {
++  if (yield* Flag.OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER) return
++  const backend = getBackend()
++  const location = yield* Location.Service
++  if (!backend) {
++    yield* Effect.logError("watcher backend not supported", {
++      directory: location.directory,
++      platform: process.platform,
++    })
++    return
++  }
++
++  const w = watcher()
++  if (!w || !location.vcs) return
++
++  const events = yield* EventV2.Service
++  const fs = yield* FSUtil.Service
++  const git = yield* Git.Service
++  const context = yield* Effect.context()
++  const runFork = Effect.runForkWith(context)
++  const scope = yield* Scope.Scope
++  const subscriptions: Promise<ParcelWatcher.AsyncSubscription>[] = []
++  let active = true
++  yield* Effect.addFinalizer(() =>
++    Effect.gen(function* () {
++      active = false
++      yield* Effect.promise(() =>
++        Promise.allSettled(subscriptions.map((pending) => pending.then((subscription) => subscription.unsubscribe()))),
++      )
++      if (subscriptions.length) yield* Effect.logInfo("released location watcher", { directory: location.directory })
++    }),
++  )
++
++  const callback: ParcelWatcher.SubscribeCallback = (_error, updates) => {
++    if (!active || !updates) return
++    for (const update of updates) {
++      const event = update.type === "create" ? "add" : update.type === "delete" ? "unlink" : "change"
++      Fiber.runIn(runFork(events.publish(Event.Updated, { file: update.path, event })), scope)
++    }
++  }
++
++  const subscribe = Effect.fnUntraced(function* (directory: string, ignore: string[], only?: string) {
++    const pending = w.subscribe(
++      directory,
++      only === undefined
++        ? callback
++        : (error, updates) =>
++            callback(
++              error,
++              updates?.filter((update) => update.path === only),
++            ),
++      { ignore, backend },
++    )
++    subscriptions.push(pending)
++    yield* Effect.tryPromise(() => pending).pipe(
++      Effect.timeout(SUBSCRIBE_TIMEOUT_MS),
++      Effect.catch((error) => Effect.logError("failed to subscribe", { directory, error })),
++    )
++  })
++
++  const configService = yield* Config.Service
++  const config = (yield* configService.entries())
++    .filter((entry): entry is Config.Document => entry.type === "document")
++    .flatMap((item) => item.info.watcher?.ignore ?? [])
++  const start = []
++  if (yield* Flag.OPENCODE_EXPERIMENTAL_FILEWATCHER) {
++    start.push(
++      subscribe(location.directory, [
++        ...Ignore.PATTERNS,
++        ...config,
++        ...protecteds(location.directory),
++        ...internalTrees(location.directory),
++      ]),
++    )
++  }
++
++  if (location.vcs?.type === "git") {
++    const resolved = (yield* git.repo.discover(location.directory))?.gitDirectory
++    const vcs = resolved ? yield* fs.realPath(resolved).pipe(Effect.catch(() => Effect.succeed(resolved))) : undefined
++    if (vcs && !config.includes(".git") && !config.includes(vcs) && (!resolved || !config.includes(resolved))) {
++      const ignore = (yield* fs.readDirectoryEntries(vcs).pipe(Effect.catch(() => Effect.succeed([])))).flatMap(
++        (entry) => (entry.name === "HEAD" ? [] : [entry.name]),
++      )
++      start.push(subscribe(vcs, ignore, path.join(vcs, "HEAD")))
++    }
++  }
++
++  if (!start.length) return
++  yield* Effect.all(start, { concurrency: "unbounded", discard: true })
++  yield* Effect.logInfo("acquired location watcher", { directory: location.directory, backend })
++})
++
+ const layer = Layer.effect(
+   Service,
+   Effect.gen(function* () {
+-    if (yield* Flag.OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER) return Service.of({})
+-
+-    const backend = getBackend()
+     const location = yield* Location.Service
+-    if (!backend) {
+-      yield* Effect.logError("watcher backend not supported", {
+-        directory: location.directory,
+-        platform: process.platform,
+-      })
+-      return Service.of({})
+-    }
+-
+-    const w = watcher()
+-    if (!w) return Service.of({})
+-
+-    yield* Effect.logInfo("watcher backend", { directory: location.directory, platform: process.platform, backend })
+-    const events = yield* EventV2.Service
+-    const fs = yield* FSUtil.Service
+-    const git = yield* Git.Service
+-    const context = yield* Effect.context()
+-    const runFork = Effect.runForkWith(context)
+-    const subscriptions: ParcelWatcher.AsyncSubscription[] = []
+-    yield* Effect.addFinalizer(() =>
+-      Effect.promise(() => Promise.allSettled(subscriptions.map((subscription) => subscription.unsubscribe()))),
++    if (!location.vcs) return Service.of({ retain: Effect.void })
++    const pool = yield* IdleResources.Service
++    const demand = yield* Demand
++    const context = yield* Effect.context<Effect.Services<typeof subscribeLocation>>()
++    const retain = yield* pool.resource(
++      subscribeLocation.pipe(
++        Effect.catch((error) => Effect.logError("failed to configure watcher service", { error })),
++        Effect.catchDefect((defect) => Effect.logError("failed to init watcher service", { cause: Cause.die(defect) })),
++        Effect.provide(Context.omit(Scope.Scope)(context)),
++      ),
+     )
+ 
+-    const callback: ParcelWatcher.SubscribeCallback = (_error, updates) => {
+-      for (const update of updates) {
+-        if (update.type === "create") runFork(events.publish(Event.Updated, { file: update.path, event: "add" }))
+-        if (update.type === "update") runFork(events.publish(Event.Updated, { file: update.path, event: "change" }))
+-        if (update.type === "delete") runFork(events.publish(Event.Updated, { file: update.path, event: "unlink" }))
+-      }
+-    }
+-
+-    const subscribe = (directory: string, ignore: string[]) => {
+-      const pending = w.subscribe(directory, callback, { ignore, backend })
+-      return Effect.promise(() => pending).pipe(
+-        Effect.tap((subscription) => Effect.sync(() => subscriptions.push(subscription))),
+-        Effect.timeout(SUBSCRIBE_TIMEOUT_MS),
+-        Effect.catchCause((cause) => {
+-          pending.then((subscription) => subscription.unsubscribe()).catch(() => {})
+-          return Effect.logError("failed to subscribe", { directory, cause: Cause.pretty(cause) })
+-        }),
++    // Global event feeds have no Location filter. Keep the watcher of each
++    // mounted Location only while that feed actually has a consumer.
++    const changes = SubscriptionRef.changes(demand).pipe(Stream.map((count) => count > 0))
++    const wait = (active: boolean) =>
++      changes.pipe(
++        Stream.filter((value) => value === active),
++        Stream.runHead,
+       )
+-    }
+-
+-    const config = (yield* (yield* Config.Service).entries())
+-      .filter((entry): entry is Config.Document => entry.type === "document")
+-      .flatMap((item) => item.info.watcher?.ignore ?? [])
+-    if (location.vcs && (yield* Flag.OPENCODE_EXPERIMENTAL_FILEWATCHER)) {
+-      yield* Effect.forkScoped(
+-        subscribe(location.directory, [...Ignore.PATTERNS, ...config, ...protecteds(location.directory)]),
+-      )
+-    }
+-
+-    if (location.vcs?.type === "git") {
+-      const resolved = (yield* git.repo.discover(location.directory))?.gitDirectory
+-      const vcs = resolved ? yield* fs.realPath(resolved).pipe(Effect.catch(() => Effect.succeed(resolved))) : undefined
+-      if (vcs && !config.includes(".git") && !config.includes(vcs) && (!resolved || !config.includes(resolved))) {
+-        const ignore = (yield* fs.readDirectoryEntries(vcs).pipe(Effect.catch(() => Effect.succeed([])))).flatMap(
+-          (entry) => (entry.name === "HEAD" ? [] : [entry.name]),
+-        )
+-        yield* Effect.forkScoped(subscribe(vcs, ignore))
+-      }
+-    }
+-
+-    return Service.of({})
+-  }).pipe(
+-    Effect.catchCause((cause) => {
+-      return Effect.logError("failed to init watcher service", { cause: Cause.pretty(cause) }).pipe(
+-        Effect.as(Service.of({})),
+-      )
+-    }),
+-  ),
++    yield* wait(true).pipe(
++      Effect.andThen(retain.pipe(Effect.andThen(wait(false)), Effect.scoped)),
++      Effect.forever,
++      Effect.forkScoped,
++    )
++    return Service.of({ retain })
++  }),
+ )
+ 
+ export const node = makeLocationNode({
+   service: Service,
+   layer,
+-  deps: [FSUtil.node, Location.node, Config.node, Git.node, EventV2.node],
++  deps: [FSUtil.node, Location.node, Config.node, Git.node, EventV2.node, IdleResources.node, demandNode],
+ })
+diff --git c/packages/core/src/location-service-map.ts i/packages/core/src/location-service-map.ts
+index 1a6c26737dd5d0142cbb1c5aafa8b97c135f32fa..8098627588bbf67e7aa90c974a0320d296e9fdd1 100644
+--- c/packages/core/src/location-service-map.ts
++++ i/packages/core/src/location-service-map.ts
+@@ -1,13 +1,18 @@
+-import { Context, Effect, Layer, LayerMap } from "effect"
++import { Context, Effect, Layer, Scope } from "effect"
+ import { LayerNode } from "./effect/layer-node"
+ import { Node } from "./effect/app-node"
+ import { Location } from "./location"
+ import type { LocationError, LocationServices } from "./location-services"
+ 
+-export class Service extends Context.Service<
+-  Service,
+-  LayerMap.LayerMap<Location.Ref, LocationServices, LocationError>
+->()("@opencode/example/LocationServiceMap") {
++export interface Interface {
++  readonly get: (ref: Location.Ref) => Layer.Layer<LocationServices, LocationError>
++  readonly contextEffect: (
++    ref: Location.Ref,
++  ) => Effect.Effect<Context.Context<LocationServices>, LocationError, Scope.Scope>
++  readonly invalidateDirectory: (directory: string) => Effect.Effect<void>
++}
++
++export class Service extends Context.Service<Service, Interface>()("@opencode/example/LocationServiceMap") {
+   static get(ref: Location.Ref) {
+     return Layer.unwrap(Effect.map(Service, (locations) => locations.get(ref)))
+   }
 diff --git c/packages/core/src/location-services.ts i/packages/core/src/location-services.ts
-index 7da67673c31982abafc856f34fb52a2c82891525..f744879a1776bd2ad999d926d54b439546a22681 100644
+index 7da67673c31982abafc856f34fb52a2c82891525..beca0de23e1501a6ff4629833a825dbba19440fa 100644
 --- c/packages/core/src/location-services.ts
 +++ i/packages/core/src/location-services.ts
-@@ -5,7 +5,7 @@ import { Catalog } from "./catalog"
+@@ -1,15 +1,16 @@
+-import { Effect, Layer, LayerMap } from "effect"
++import { Context, Effect, Layer, LayerMap } from "effect"
+ import { AgentV2 } from "./agent"
+ import { AISDK } from "./aisdk"
+ import { Catalog } from "./catalog"
  import { CommandV2 } from "./command"
  import { Config } from "./config"
  import { LayerNode } from "./effect/layer-node"
@@ -636,7 +929,12 @@ index 7da67673c31982abafc856f34fb52a2c82891525..f744879a1776bd2ad999d926d54b4395
  import { FileMutation } from "./file-mutation"
  import { FileSystem } from "./filesystem"
  import { FileSystemSearch } from "./filesystem/search"
-@@ -31,6 +31,7 @@ import { SkillV2 } from "./skill"
+ import { Watcher } from "./filesystem/watcher"
++import { IdleResources } from "./filesystem/idle-resources"
+ import { Image } from "./image"
+ import { Integration } from "./integration"
+ import { Location } from "./location"
+@@ -31,6 +32,7 @@ import { SkillV2 } from "./skill"
  import { SkillGuidance } from "./skill/guidance"
  import { Snapshot } from "./snapshot"
  import { SystemContextBuiltIns } from "./system-context/builtins"
@@ -644,7 +942,7 @@ index 7da67673c31982abafc856f34fb52a2c82891525..f744879a1776bd2ad999d926d54b4395
  import { SystemContextRegistry } from "./system-context/registry"
  import { BuiltInTools } from "./tool/builtins"
  import { ReadToolFileSystem } from "./tool/read-filesystem"
-@@ -60,6 +61,7 @@ export const locationServices = LayerNode.group([
+@@ -60,6 +62,7 @@ export const locationServices = LayerNode.group([
    SkillV2.node,
    SystemContextRegistry.node,
    SystemContextBuiltIns.node,
@@ -652,7 +950,11 @@ index 7da67673c31982abafc856f34fb52a2c82891525..f744879a1776bd2ad999d926d54b4395
    LocationMutation.node,
    FileMutation.node,
    PermissionV2.node,
-@@ -86,28 +88,35 @@ export function buildLocationServiceMap(
+@@ -83,31 +86,76 @@ export type LocationError = LayerNode.Error<typeof locationServices>
+ 
+ export function buildLocationServiceMap(
+   replacements: LayerNode.Replacements = [],
++  resourceLayer = IdleResources.layer,
  ): Layer.Layer<LocationServiceMap.Service> {
    return Layer.effect(
      LocationServiceMap.Service,
@@ -671,40 +973,75 @@ index 7da67673c31982abafc856f34fb52a2c82891525..f744879a1776bd2ad999d926d54b4395
 -            Effect.logInfo("booting location services", {
 -              directory: ref.directory,
 -              workspaceID: ref.workspaceID,
--            }),
--          ),
++    Effect.gen(function* () {
++      const pool = yield* Layer.build(resourceLayer)
++      const generations = new Map<string, { ref: Location.Ref; id: string }>()
++      const entries: LayerMap.LayerMap<{ ref: Location.Ref; id: string }, LocationServices, LocationError> =
++        yield* LayerMap.make(
++          (key: { ref: Location.Ref; id: string }) => {
++            const ref = key.ref
++            // Global extensions can depend on the owning map (for example
++            // Journal recovery). Bind that dependency to this map rather than
++            // recursively constructing a second one while loading a Location.
++            const mapNode = makeGlobalNode({
++              service: LocationServiceMap.Service,
++              layer: Layer.succeed(LocationServiceMap.Service, locations),
++              deps: [],
++            })
++            const allReplacements = replacements.concat([
++              [Location.node, Location.boundNode(ref)],
++              [LocationServiceMap.node, mapNode],
++              [IdleResources.node, Layer.succeed(IdleResources.Service, Context.get(pool, IdleResources.Service))],
++            ])
++            // Replacements can introduce tagged dependencies; apply before hoist.
++            const location = LayerNode.hoist(locationServices, Node.tags.values.global, allReplacements)
++            return LayerNode.compile(location.node).pipe(
++              Layer.fresh,
++              Layer.tap(() =>
++                Effect.logInfo("booting location services", { directory: ref.directory, workspaceID: ref.workspaceID }),
++              ),
++              Layer.provide(LayerNode.compile(location.hoisted)),
++              Layer.provide(
++                Layer.effectDiscard(
++                  Effect.addFinalizer(() =>
++                    Effect.sync(() => {
++                      if (generations.get(key.id) === key) generations.delete(key.id)
++                    }),
++                  ),
++                ),
++              ),
++            )
++          },
++          { idleTimeToLive: "60 minutes" },
++        )
++      const contextEffect = (ref: Location.Ref) =>
++        Effect.suspend(() => {
++          const id = JSON.stringify([ref.directory, ref.workspaceID])
++          const previous = generations.get(id)
++          if (previous) return entries.contextEffect(previous)
++          const key = { ref, id }
++          generations.set(id, key)
++          return entries.contextEffect(key)
++        })
++      const locations: LocationServiceMap.Interface = {
++        contextEffect,
++        get: (ref) => Layer.effectContext(contextEffect(ref)),
++        invalidateDirectory: (directory) =>
++          Effect.uninterruptible(
++            Effect.suspend(() => {
++              // A new generation has a distinct map key. Releasing an old lease
++              // must not close (or remove) the replacement for the same Location.
++              const retired = [...generations.values()].filter((key) => key.ref.directory === directory)
++              retired.forEach((key) => generations.delete(key.id))
++              return Effect.forEach(retired, (key) => entries.invalidate(key), { discard: true })
+             }),
+           ),
 -          Layer.provide(LayerNode.compile(location.hoisted)),
 -        )
 -      },
 -      { idleTimeToLive: "60 minutes" },
 -    ),
-+    Effect.gen(function* () {
-+      const locations: LayerMap.LayerMap<Location.Ref, LocationServices, LocationError> = yield* LayerMap.make(
-+        (ref: Location.Ref) => {
-+          // Global extensions can depend on the owning map (for example
-+          // Journal recovery). Bind that dependency to this map rather than
-+          // recursively constructing a second one while loading a Location.
-+          const mapNode = makeGlobalNode({
-+            service: LocationServiceMap.Service,
-+            layer: Layer.succeed(LocationServiceMap.Service, locations),
-+            deps: [],
-+          })
-+          const allReplacements = replacements.concat([
-+            [Location.node, Location.boundNode(ref)],
-+            [LocationServiceMap.node, mapNode],
-+          ])
-+          // Replacements can introduce tagged dependencies; apply before hoist.
-+          const location = LayerNode.hoist(locationServices, Node.tags.values.global, allReplacements)
-+          return LayerNode.compile(location.node).pipe(
-+            Layer.fresh,
-+            Layer.tap(() =>
-+              Effect.logInfo("booting location services", { directory: ref.directory, workspaceID: ref.workspaceID }),
-+            ),
-+            Layer.provide(LayerNode.compile(location.hoisted)),
-+          )
-+        },
-+        { idleTimeToLive: "60 minutes" },
-+      )
++      }
 +      return locations
 +    }),
    )
@@ -2031,6 +2368,29 @@ index d3d4a8de29bb5d101e967433cbc389bd5d7dcfd3..81699e43f59e373ae8409701f5ca6fc2
 +export const estimateLength = (length: number) => Math.max(0, Math.round(length / CHARS_PER_TOKEN))
 +
 +export const estimate = (input: string) => estimateLength(input.length)
+diff --git c/packages/core/test/effect/layer-node/node-build.test.ts i/packages/core/test/effect/layer-node/node-build.test.ts
+index e9ff2fc149e77654f6e9c54bf233057f1600168f..8a39c4c6158c3eb65036cf14f4b9fd16c7ca1efa 100644
+--- c/packages/core/test/effect/layer-node/node-build.test.ts
++++ i/packages/core/test/effect/layer-node/node-build.test.ts
+@@ -49,7 +49,7 @@ describe("node build", () => {
+       LocationServiceMap.Service,
+       Effect.gen(function* () {
+         const service = yield* CycleB
+-        return yield* LayerMap.make(
++        const map = yield* LayerMap.make(
+           (ref: Location.Ref) =>
+             Layer.succeed(
+               Location.Service,
+@@ -61,7 +61,8 @@ describe("node build", () => {
+             ),
+           { idleTimeToLive: "1 minute" },
+         )
+-      }) as unknown as Effect.Effect<LayerMap.LayerMap<Location.Ref, LocationServices, LocationError>, never, CycleB>,
++        return { ...map, invalidateDirectory: () => Effect.void }
++      }) as unknown as Effect.Effect<LocationServiceMap.Interface, never, CycleB>,
+     )
+     const map = Node.makeGlobalNode({ service: LocationServiceMap.Service, layer: mapLayer, deps: [b] })
+     expect(() => AppNodeBuilder.build(LayerNode.group([a]), [[LocationServiceMap.node, map]])).toThrow(
 diff --git c/packages/core/test/event.test.ts i/packages/core/test/event.test.ts
 index e4329a2dde9884ca9ae1c5f34ae2ef3c35af6c51..57ca7fbe7cdb6660c919ca303c655f607829570c 100644
 --- c/packages/core/test/event.test.ts
@@ -2319,36 +2679,118 @@ index 6c47c85e963537b7ce97f3b9898baa1f797f99f4..04dafafffeb0fcb357da9226fa0b3268
 +  )
 +})
 diff --git c/packages/core/test/filesystem/watcher.test.ts i/packages/core/test/filesystem/watcher.test.ts
-index 0a287ea010d97b0c702394a97f4de4ac4d22f625..4cd87d054daa037bfb7b78809502757da39071fb 100644
+index 0a287ea010d97b0c702394a97f4de4ac4d22f625..4f535d48abffd6a9ed8fa0cd73458ab9304f6e45 100644
 --- c/packages/core/test/filesystem/watcher.test.ts
 +++ i/packages/core/test/filesystem/watcher.test.ts
-@@ -144,6 +144,26 @@ function ready(directory: string) {
+@@ -9,6 +9,7 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+ import { EventV2 } from "@opencode-ai/core/event"
+ import { FSUtil } from "@opencode-ai/core/fs-util"
+ import { Watcher } from "@opencode-ai/core/filesystem/watcher"
++import { IdleResources } from "@opencode-ai/core/filesystem/idle-resources"
+ import { Location } from "@opencode-ai/core/location"
+ import { AbsolutePath } from "@opencode-ai/core/schema"
+ import { location } from "../fixture/location"
+@@ -44,13 +45,14 @@ function provide(directory: string, vcs?: Location.Interface["vcs"]) {
+     AppNodeBuilder.build(Watcher.node, [
+       [Config.node, configLayer],
+       [Location.node, locationLayer],
++      [IdleResources.node, Layer.effect(IdleResources.Service, IdleResources.make({ capacity: 1, ttl: "100 millis" }))],
+     ]).pipe(Layer.provide(flagsLayer)),
+   )
+ }
+ 
+ function withTmp<A, E, R>(
+   f: (directory: string, vcs?: Location.Interface["vcs"]) => Effect.Effect<A, E, R>,
+-  options?: { git?: boolean; init?: (directory: string) => Promise<void> },
++  options?: { git?: boolean; init?: (directory: string) => Promise<void>; manual?: boolean },
+ ) {
+   return Effect.acquireRelease(
+     Effect.promise(async () => {
+@@ -66,7 +68,17 @@ function withTmp<A, E, R>(
+       return { tmp, vcs: { type: "git" as const, store: AbsolutePath.make(path.join(tmp.path, ".git")) } }
+     }),
+     ({ tmp }) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+-  ).pipe(Effect.flatMap(({ tmp, vcs }) => f(tmp.path, vcs).pipe(provide(tmp.path, vcs))))
++  ).pipe(
++    Effect.flatMap(({ tmp, vcs }) =>
++      Effect.gen(function* () {
++        if (!options?.manual) {
++          const watcher = yield* Watcher.Service
++          yield* watcher.retain
++        }
++        return yield* f(tmp.path, vcs)
++      }).pipe(provide(tmp.path, vcs)),
++    ),
++  )
+ }
+ 
+ function wait(check: (event: WatcherEvent) => boolean) {
+@@ -144,6 +156,56 @@ function ready(directory: string) {
  }
  
  describeWatcher("Watcher", () => {
++  it.live("retains the native subscription until the last borrower leaves, then reacquires", () =>
++    withTmp(
++      (directory) =>
++        Effect.gen(function* () {
++          const watcher = yield* Watcher.Service
++          const lease = yield* Effect.forkScoped(watcher.retain.pipe(Effect.andThen(Effect.never), Effect.scoped))
++          yield* ready(directory)
++          yield* watcher.retain.pipe(Effect.scoped)
++          yield* Effect.sleep("150 millis")
++          yield* ready(directory)
++          yield* Fiber.interrupt(lease)
++          yield* Effect.sleep("150 millis")
++          const fs = yield* FSUtil.Service
++          const file = path.join(directory, "idle.txt")
++          yield* noUpdate((event) => event.file === file, fs.writeFileString(file, "idle"))
++          yield* watcher.retain
++          yield* ready(directory)
++        }),
++      { git: true, manual: true },
++    ),
++  )
++
 +  it.live("prunes internal trees from the enabled Home subscription", () => {
 +    const previous = process.env.POSITRONIC_HOME
 +    return withTmp(
 +      (directory) =>
 +        Effect.gen(function* () {
-+          yield* Effect.addFinalizer(() => Effect.sync(() => {
-+            if (previous === undefined) delete process.env.POSITRONIC_HOME
-+            else process.env.POSITRONIC_HOME = previous
-+          }))
++          yield* Effect.addFinalizer(() =>
++            Effect.sync(() => {
++              if (previous === undefined) delete process.env.POSITRONIC_HOME
++              else process.env.POSITRONIC_HOME = previous
++            }),
++          )
 +          yield* ready(directory)
 +          const file = path.join(directory, "runtime", "hidden.txt")
-+          yield* noUpdate((event) => event.file === file, Effect.promise(() => fs.writeFile(file, "hidden")))
++          yield* noUpdate(
++            (event) => event.file === file,
++            Effect.promise(() => fs.writeFile(file, "hidden")),
++          )
 +        }),
-+      { git: true, init: async (directory) => {
-+        process.env.POSITRONIC_HOME = directory
-+        await fs.mkdir(path.join(directory, "runtime"))
-+      } },
++      {
++        git: true,
++        init: async (directory) => {
++          process.env.POSITRONIC_HOME = directory
++          await fs.mkdir(path.join(directory, "runtime"))
++        },
++      },
 +    )
 +  })
 +
    it.live("publishes root create, update, and delete events", () =>
      withTmp(
        (directory) =>
+@@ -186,7 +248,7 @@ describeWatcher("Watcher", () => {
+         Effect.promise(() => tmpdir()),
+         (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
+       )
+-      yield* ready(tmp.path).pipe(
++      yield* Watcher.Service.use((watcher) => watcher.retain.pipe(Effect.andThen(ready(tmp.path)))).pipe(
+         provide(tmp.path, { type: "git", store: AbsolutePath.make(path.join(tmp.path, ".git")) }),
+         Effect.scoped,
+       )
 diff --git c/packages/core/test/shared-schema.test.ts i/packages/core/test/shared-schema.test.ts
 index 959024cd4a943766e4db476a75358862fe7e7f14..5dcfa1170bea72dd66e75183a7ff6dc94d7cfed7 100644
 --- c/packages/core/test/shared-schema.test.ts

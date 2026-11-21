@@ -1,4 +1,4 @@
-import { Effect, Layer, LayerMap } from "effect"
+import { Context, Effect, Layer, LayerMap } from "effect"
 import { AgentV2 } from "./agent"
 import { AISDK } from "./aisdk"
 import { Catalog } from "./catalog"
@@ -10,6 +10,7 @@ import { FileMutation } from "./file-mutation"
 import { FileSystem } from "./filesystem"
 import { FileSystemSearch } from "./filesystem/search"
 import { Watcher } from "./filesystem/watcher"
+import { IdleResources } from "./filesystem/idle-resources"
 import { Image } from "./image"
 import { Integration } from "./integration"
 import { Location } from "./location"
@@ -85,36 +86,74 @@ export type LocationError = LayerNode.Error<typeof locationServices>
 
 export function buildLocationServiceMap(
   replacements: LayerNode.Replacements = [],
+  resourceLayer = IdleResources.layer,
 ): Layer.Layer<LocationServiceMap.Service> {
   return Layer.effect(
     LocationServiceMap.Service,
     Effect.gen(function* () {
-      const locations: LayerMap.LayerMap<Location.Ref, LocationServices, LocationError> = yield* LayerMap.make(
-        (ref: Location.Ref) => {
-          // Global extensions can depend on the owning map (for example
-          // Journal recovery). Bind that dependency to this map rather than
-          // recursively constructing a second one while loading a Location.
-          const mapNode = makeGlobalNode({
-            service: LocationServiceMap.Service,
-            layer: Layer.succeed(LocationServiceMap.Service, locations),
-            deps: [],
-          })
-          const allReplacements = replacements.concat([
-            [Location.node, Location.boundNode(ref)],
-            [LocationServiceMap.node, mapNode],
-          ])
-          // Replacements can introduce tagged dependencies; apply before hoist.
-          const location = LayerNode.hoist(locationServices, Node.tags.values.global, allReplacements)
-          return LayerNode.compile(location.node).pipe(
-            Layer.fresh,
-            Layer.tap(() =>
-              Effect.logInfo("booting location services", { directory: ref.directory, workspaceID: ref.workspaceID }),
-            ),
-            Layer.provide(LayerNode.compile(location.hoisted)),
-          )
-        },
-        { idleTimeToLive: "60 minutes" },
-      )
+      const pool = yield* Layer.build(resourceLayer)
+      const generations = new Map<string, { ref: Location.Ref; id: string }>()
+      const entries: LayerMap.LayerMap<{ ref: Location.Ref; id: string }, LocationServices, LocationError> =
+        yield* LayerMap.make(
+          (key: { ref: Location.Ref; id: string }) => {
+            const ref = key.ref
+            // Global extensions can depend on the owning map (for example
+            // Journal recovery). Bind that dependency to this map rather than
+            // recursively constructing a second one while loading a Location.
+            const mapNode = makeGlobalNode({
+              service: LocationServiceMap.Service,
+              layer: Layer.succeed(LocationServiceMap.Service, locations),
+              deps: [],
+            })
+            const allReplacements = replacements.concat([
+              [Location.node, Location.boundNode(ref)],
+              [LocationServiceMap.node, mapNode],
+              [IdleResources.node, Layer.succeed(IdleResources.Service, Context.get(pool, IdleResources.Service))],
+            ])
+            // Replacements can introduce tagged dependencies; apply before hoist.
+            const location = LayerNode.hoist(locationServices, Node.tags.values.global, allReplacements)
+            return LayerNode.compile(location.node).pipe(
+              Layer.fresh,
+              Layer.tap(() =>
+                Effect.logInfo("booting location services", { directory: ref.directory, workspaceID: ref.workspaceID }),
+              ),
+              Layer.provide(LayerNode.compile(location.hoisted)),
+              Layer.provide(
+                Layer.effectDiscard(
+                  Effect.addFinalizer(() =>
+                    Effect.sync(() => {
+                      if (generations.get(key.id) === key) generations.delete(key.id)
+                    }),
+                  ),
+                ),
+              ),
+            )
+          },
+          { idleTimeToLive: "60 minutes" },
+        )
+      const contextEffect = (ref: Location.Ref) =>
+        Effect.suspend(() => {
+          const id = JSON.stringify([ref.directory, ref.workspaceID])
+          const previous = generations.get(id)
+          if (previous) return entries.contextEffect(previous)
+          const key = { ref, id }
+          generations.set(id, key)
+          return entries.contextEffect(key)
+        })
+      const locations: LocationServiceMap.Interface = {
+        contextEffect,
+        get: (ref) => Layer.effectContext(contextEffect(ref)),
+        invalidateDirectory: (directory) =>
+          Effect.uninterruptible(
+            Effect.suspend(() => {
+              // A new generation has a distinct map key. Releasing an old lease
+              // must not close (or remove) the replacement for the same Location.
+              const retired = [...generations.values()].filter((key) => key.ref.directory === directory)
+              retired.forEach((key) => generations.delete(key.id))
+              return Effect.forEach(retired, (key) => entries.invalidate(key), { discard: true })
+            }),
+          ),
+      }
       return locations
     }),
   )

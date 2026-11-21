@@ -71,12 +71,14 @@ import { ToolRegistry } from "@/tool/registry"
 import { Truncate } from "@/tool/truncate"
 import { Worktree } from "@/worktree"
 import { RuntimeFlags } from "@/effect/runtime-flags"
+import { registerDisposer } from "@/effect/instance-registry"
 import { MoveSession } from "@opencode-ai/core/control-plane/move-session"
 import { Database } from "@opencode-ai/core/database/database"
 import { AppNodeBuilderV1 } from "@/effect/app-node-builder-v1"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { httpClient } from "@opencode-ai/core/effect/app-node-platform"
 import { EventV2 } from "@opencode-ai/core/event"
+import { Watcher } from "@opencode-ai/core/filesystem/watcher"
 import { ModelsDev } from "@opencode-ai/core/models-dev"
 import { Npm } from "@opencode-ai/core/npm"
 import { PermissionSaved } from "@opencode-ai/core/permission/saved"
@@ -318,12 +320,15 @@ const app = LayerNode.group([
 
 export function createRoutes(
   corsOptions?: CorsOptions,
+  watcherDemandLayer = Watcher.demandLayer,
 ): Layer.Layer<never, EffectConfig.ConfigError, RouteRequirements> {
   const locationServiceMapV2 = Layer.unwrap(
     Effect.gen(function* () {
       const mcp = yield* MCP.Service
       const instances = yield* InstanceStore.Service
+      const watcherDemand = yield* Watcher.Demand
       return buildLocationServiceMap([
+        [Watcher.demandNode, Layer.succeed(Watcher.Demand, watcherDemand)],
         [ToolRegistrationExtension.node, McpLocationTools.node(mcp, instances)],
         [SystemContextExtension.node, PositronicSystemContext.node],
         [
@@ -336,7 +341,17 @@ export function createRoutes(
             deps: [MemoryToolsV2.node, JournalToolsV2.node, RuntimeToolsV2.node],
           }),
         ],
-      ])
+      ]).pipe(
+        Layer.tap((context) => {
+          const locations = Context.get(context, LocationServiceMap.Service)
+          return Effect.acquireRelease(
+            Effect.sync(() =>
+              registerDisposer((directory) => Effect.runPromise(locations.invalidateDirectory(directory))),
+            ),
+            (unregister) => Effect.sync(unregister),
+          )
+        }),
+      )
     }),
   )
 
@@ -371,6 +386,7 @@ export function createRoutes(
       ]),
     ),
     Layer.provide(locationServiceMapV2),
+    Layer.provide(watcherDemandLayer),
 
     Layer.provide(AppNodeBuilderV1.build(app)),
     // Must stay last: layers provided later in this pipe build beneath earlier ones,
@@ -385,6 +401,16 @@ export const routes = createRoutes()
 
 export const webHandler = lazy(() =>
   HttpRouter.toWebHandler(routes, {
+    disableLogger: true,
+    memoMap,
+    middleware: disposeMiddleware,
+  }),
+)
+
+// The embedded TUI receives the global feed through its worker, without
+// opening the HTTP subscription that normally supplies watcher demand.
+export const tuiWebHandler = lazy(() =>
+  HttpRouter.toWebHandler(createRoutes(undefined, Watcher.embeddedDemandLayer), {
     disableLogger: true,
     memoMap,
     middleware: disposeMiddleware,

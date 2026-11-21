@@ -9,6 +9,7 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { EventV2 } from "@opencode-ai/core/event"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Watcher } from "@opencode-ai/core/filesystem/watcher"
+import { IdleResources } from "@opencode-ai/core/filesystem/idle-resources"
 import { Location } from "@opencode-ai/core/location"
 import { AbsolutePath } from "@opencode-ai/core/schema"
 import { location } from "../fixture/location"
@@ -44,13 +45,14 @@ function provide(directory: string, vcs?: Location.Interface["vcs"]) {
     AppNodeBuilder.build(Watcher.node, [
       [Config.node, configLayer],
       [Location.node, locationLayer],
+      [IdleResources.node, Layer.effect(IdleResources.Service, IdleResources.make({ capacity: 1, ttl: "100 millis" }))],
     ]).pipe(Layer.provide(flagsLayer)),
   )
 }
 
 function withTmp<A, E, R>(
   f: (directory: string, vcs?: Location.Interface["vcs"]) => Effect.Effect<A, E, R>,
-  options?: { git?: boolean; init?: (directory: string) => Promise<void> },
+  options?: { git?: boolean; init?: (directory: string) => Promise<void>; manual?: boolean },
 ) {
   return Effect.acquireRelease(
     Effect.promise(async () => {
@@ -66,7 +68,17 @@ function withTmp<A, E, R>(
       return { tmp, vcs: { type: "git" as const, store: AbsolutePath.make(path.join(tmp.path, ".git")) } }
     }),
     ({ tmp }) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
-  ).pipe(Effect.flatMap(({ tmp, vcs }) => f(tmp.path, vcs).pipe(provide(tmp.path, vcs))))
+  ).pipe(
+    Effect.flatMap(({ tmp, vcs }) =>
+      Effect.gen(function* () {
+        if (!options?.manual) {
+          const watcher = yield* Watcher.Service
+          yield* watcher.retain
+        }
+        return yield* f(tmp.path, vcs)
+      }).pipe(provide(tmp.path, vcs)),
+    ),
+  )
 }
 
 function wait(check: (event: WatcherEvent) => boolean) {
@@ -144,23 +156,53 @@ function ready(directory: string) {
 }
 
 describeWatcher("Watcher", () => {
+  it.live("retains the native subscription until the last borrower leaves, then reacquires", () =>
+    withTmp(
+      (directory) =>
+        Effect.gen(function* () {
+          const watcher = yield* Watcher.Service
+          const lease = yield* Effect.forkScoped(watcher.retain.pipe(Effect.andThen(Effect.never), Effect.scoped))
+          yield* ready(directory)
+          yield* watcher.retain.pipe(Effect.scoped)
+          yield* Effect.sleep("150 millis")
+          yield* ready(directory)
+          yield* Fiber.interrupt(lease)
+          yield* Effect.sleep("150 millis")
+          const fs = yield* FSUtil.Service
+          const file = path.join(directory, "idle.txt")
+          yield* noUpdate((event) => event.file === file, fs.writeFileString(file, "idle"))
+          yield* watcher.retain
+          yield* ready(directory)
+        }),
+      { git: true, manual: true },
+    ),
+  )
+
   it.live("prunes internal trees from the enabled Home subscription", () => {
     const previous = process.env.POSITRONIC_HOME
     return withTmp(
       (directory) =>
         Effect.gen(function* () {
-          yield* Effect.addFinalizer(() => Effect.sync(() => {
-            if (previous === undefined) delete process.env.POSITRONIC_HOME
-            else process.env.POSITRONIC_HOME = previous
-          }))
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              if (previous === undefined) delete process.env.POSITRONIC_HOME
+              else process.env.POSITRONIC_HOME = previous
+            }),
+          )
           yield* ready(directory)
           const file = path.join(directory, "runtime", "hidden.txt")
-          yield* noUpdate((event) => event.file === file, Effect.promise(() => fs.writeFile(file, "hidden")))
+          yield* noUpdate(
+            (event) => event.file === file,
+            Effect.promise(() => fs.writeFile(file, "hidden")),
+          )
         }),
-      { git: true, init: async (directory) => {
-        process.env.POSITRONIC_HOME = directory
-        await fs.mkdir(path.join(directory, "runtime"))
-      } },
+      {
+        git: true,
+        init: async (directory) => {
+          process.env.POSITRONIC_HOME = directory
+          await fs.mkdir(path.join(directory, "runtime"))
+        },
+      },
     )
   })
 
@@ -206,7 +248,7 @@ describeWatcher("Watcher", () => {
         Effect.promise(() => tmpdir()),
         (tmp) => Effect.promise(() => tmp[Symbol.asyncDispose]()),
       )
-      yield* ready(tmp.path).pipe(
+      yield* Watcher.Service.use((watcher) => watcher.retain.pipe(Effect.andThen(ready(tmp.path)))).pipe(
         provide(tmp.path, { type: "git", store: AbsolutePath.make(path.join(tmp.path, ".git")) }),
         Effect.scoped,
       )

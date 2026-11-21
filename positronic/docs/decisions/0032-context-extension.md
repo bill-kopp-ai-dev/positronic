@@ -79,6 +79,23 @@ projetos mantêm o backend e os nomes de diretório usuais. Caminhos internos
 explicitamente solicitados continuam acessíveis sob a política existente.
 Detalhes e resultados estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
+## Adendo — retenção de índices e watchers por Location
+
+O mapa de Location mantém o TTL de 60 minutos para o grafo geral. Cada
+composição compartilha um cache separado, com até 16 recursos pesados
+ociosos (índices e watchers juntos) por até dois minutos depois da última
+referência. A capacidade descarta o ocioso mais antigo; recursos ativos
+não contam para esse limite. Busca, inicialização e assinatura mantêm a
+referência no escopo que as consome. Reaquisição e fechamento são
+serializados: uma referência não recebe uma instância em finalização.
+
+O compartilhamento exige o mesmo mapa, diretório e workspace, na mesma
+geração de configuração e política. Descarte ocioso não recarrega a
+configuração do grafo. Invalidação explícita retira a geração antiga do
+roteamento, preserva suas referências ativas e inicia uma geração nova
+somente se for solicitada. A autoridade de execução de sessões não muda.
+Evidência e limites na [Fase 13 do plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-13--encerrar-recursos-pesados-de-locations-ociosas).
+
 ## Adendo — remoção de assinantes durante despacho (2026-11-21)
 
 O despacho de `EventV2` percorre uma cópia da lista de listeners para que

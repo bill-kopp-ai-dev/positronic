@@ -69,8 +69,9 @@ export const Default = lazy(() => {
 })
 
 // Only in-process callers use this entrypoint; HTTP listeners keep the default context.
-export function fetchLocal(request: Request) {
-  return HttpApiApp.webHandler().handler(request, Context.add(HttpApiApp.context, ServerAuth.LocalOperator, true))
+export function fetchLocal(request: Request, embeddedTui = false) {
+  const app = embeddedTui ? HttpApiApp.tuiWebHandler() : HttpApiApp.webHandler()
+  return app.handler(request, Context.add(HttpApiApp.context, ServerAuth.LocalOperator, true))
 }
 
 export async function openapi() {

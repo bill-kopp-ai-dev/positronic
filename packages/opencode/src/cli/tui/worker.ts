@@ -33,7 +33,7 @@ export const rpc = {
       headers: input.headers,
       body: input.body,
     })
-    const response = await Server.fetchLocal(request)
+    const response = await Server.fetchLocal(request, true)
     const body = await response.text()
     return {
       status: response.status,

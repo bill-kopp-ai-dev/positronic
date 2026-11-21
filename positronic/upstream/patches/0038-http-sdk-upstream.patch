@@ -86,19 +86,23 @@ index 959a303dc964e97c02056ea634213b39d9da3f08..400ba3bb4075ecda9cfc23a05c2ea9f0
            OpenApi.annotations({
              identifier: "session.command",
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts
-index 4f24fbb4b694a3eec3438a556ecf27053b66eee9..f875bd6203fc994765ba736100ed77b0c78782ea 100644
+index 4f24fbb4b694a3eec3438a556ecf27053b66eee9..d4884dae5042bd133cbb7ff8a06a7750ebd2e6d8 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts
-@@ -1,14 +1,28 @@
+@@ -1,14 +1,32 @@
  import { EventV2Bridge } from "@/event-v2-bridge"
 +import { EffectBridge } from "@/effect/bridge"
  import { InstanceState } from "@/effect/instance-state"
  import { GlobalBus } from "@/bus/global"
  import { EventV2 } from "@opencode-ai/core/event"
 -import { Effect, Queue } from "effect"
++import { Watcher } from "@opencode-ai/core/filesystem/watcher"
++import { Location } from "@opencode-ai/core/location"
++import { LocationServiceMap } from "@opencode-ai/core/location-services"
++import { AbsolutePath } from "@opencode-ai/core/schema"
 +import { NodeHttpServerRequest } from "@effect/platform-node"
 +import { IncomingMessage } from "node:http"
-+import { Cause, Effect, Queue } from "effect"
++import { Cause, Context, Effect, Queue } from "effect"
  import * as Stream from "effect/Stream"
 -import { HttpServerResponse } from "effect/unstable/http"
 +import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
@@ -120,7 +124,7 @@ index 4f24fbb4b694a3eec3438a556ecf27053b66eee9..f875bd6203fc994765ba736100ed77b0
  function eventData(data: unknown): Sse.Event {
    return {
      _tag: "Event",
-@@ -18,58 +32,163 @@ function eventData(data: unknown): Sse.Event {
+@@ -18,58 +36,176 @@ function eventData(data: unknown): Sse.Event {
    }
  }
  
@@ -141,6 +145,7 @@ index 4f24fbb4b694a3eec3438a556ecf27053b66eee9..f875bd6203fc994765ba736100ed77b0
    return EventV2.ID.create()
  }
  
+-function eventResponse(events: EventV2.Interface) {
 +export const makeSubscriberQueue = (
 +  limits = { maxEvents: subscriberMaxEvents, maxBytes: subscriberMaxBytes },
 +  onOverflow: () => Effect.Effect<void> = () => Effect.void,
@@ -175,8 +180,7 @@ index 4f24fbb4b694a3eec3438a556ecf27053b66eee9..f875bd6203fc994765ba736100ed77b0
 +    const enqueue = (item: BufferedEvent) =>
 +      Effect.suspend(() => {
 +        if (overflowed) return Effect.void
-+        if (pendingEvents + 1 > limits.maxEvents || pendingBytes + item.bytes > limits.maxBytes)
-+          return overflow(item)
++        if (pendingEvents + 1 > limits.maxEvents || pendingBytes + item.bytes > limits.maxBytes) return overflow(item)
 +        if (!Queue.offerUnsafe(queue, item)) return overflow(item)
 +        pendingEvents += 1
 +        pendingBytes += item.bytes
@@ -214,7 +218,7 @@ index 4f24fbb4b694a3eec3438a556ecf27053b66eee9..f875bd6203fc994765ba736100ed77b0
 +    }
 +  })
 +
- function eventResponse(events: EventV2.Interface) {
++function eventResponse(events: EventV2.Interface, locations: LocationServiceMap.Service["Service"]) {
    return Effect.gen(function* () {
      const instance = yield* InstanceState.context
      const workspaceID = yield* InstanceState.workspaceID
@@ -228,24 +232,35 @@ index 4f24fbb4b694a3eec3438a556ecf27053b66eee9..f875bd6203fc994765ba736100ed77b0
 -        (event) =>
 -          event.location?.directory === instance.directory &&
 -          (event.location.workspaceID === undefined || event.location.workspaceID === workspaceID),
--      ),
--      Stream.map((event) => ({ id: event.id, type: event.type, properties: event.data })),
 +    const request = yield* HttpServerRequest.HttpServerRequest
 +    const bridge = yield* EffectBridge.make()
++    const watcher =
++      instance.project.vcs === "git"
++        ? yield* locations
++            .contextEffect(
++              Location.Ref.make({
++                directory: AbsolutePath.make(instance.directory),
++                workspaceID,
++              }),
++            )
++            .pipe(
++              Effect.orDie,
++              Effect.map((context) => Context.get(context, Watcher.Service)),
++            )
++        : undefined
 +    let unsubscribe: Effect.Effect<void> = Effect.void
 +    let unsubscribeDisposed: Effect.Effect<void> = Effect.void
 +
-+    const queue = yield* makeSubscriberQueue(
-+      undefined,
-+      () =>
-+        unsubscribe.pipe(
-+          Effect.andThen(unsubscribeDisposed),
-+          Effect.andThen(
-+            Effect.sync(() => {
-+              if (request.source instanceof IncomingMessage) NodeHttpServerRequest.toServerResponse(request).destroy()
-+            }),
-+          ),
++    const queue = yield* makeSubscriberQueue(undefined, () =>
++      unsubscribe.pipe(
++        Effect.andThen(unsubscribeDisposed),
++        Effect.andThen(
++          Effect.sync(() => {
++            if (request.source instanceof IncomingMessage) NodeHttpServerRequest.toServerResponse(request).destroy()
++          }),
 +        ),
+       ),
+-      Stream.map((event) => ({ id: event.id, type: event.type, properties: event.data })),
      )
 -    const disposed = Stream.callback<{ id: string; type: string; properties: unknown }>((queue) => {
 -      const listener = (event: {
@@ -296,6 +311,8 @@ index 4f24fbb4b694a3eec3438a556ecf27053b66eee9..f875bd6203fc994765ba736100ed77b0
 -      Stream.drop(1),
 -      Stream.map(() => ({ id: eventID(), type: "server.heartbeat", properties: {} })),
 +
++    if (watcher) yield* watcher.retain
++
 +    yield* Effect.sleep("10 seconds").pipe(
 +      Effect.andThen(
 +        Effect.suspend(() => {
@@ -316,11 +333,90 @@ index 4f24fbb4b694a3eec3438a556ecf27053b66eee9..f875bd6203fc994765ba736100ed77b0
          Stream.pipeThroughChannel(Sse.encode()),
          Stream.encodeText,
          Stream.ensuring(Effect.logInfo("event disconnected")),
+@@ -89,10 +225,11 @@ function eventResponse(events: EventV2.Interface) {
+ export const eventHandlers = HttpApiBuilder.group(EventApi, "event", (handlers) =>
+   Effect.gen(function* () {
+     const events = yield* EventV2Bridge.Service
++    const locations = yield* LocationServiceMap.Service
+     return handlers.handleRaw(
+       "subscribe",
+       Effect.fn("EventHttpApi.subscribe")(function* () {
+-        return yield* eventResponse(events)
++        return yield* eventResponse(events, locations)
+       }),
+     )
+   }),
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/file.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/file.ts
+index 6a826022a0a0b13e916778ad55208708d6d44e6b..ab55dbad813208bdf0d397ac537d063f70b01b25 100644
+--- c/packages/opencode/src/server/routes/instance/httpapi/handlers/file.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/file.ts
+@@ -1,11 +1,11 @@
+ import * as InstanceState from "@/effect/instance-state"
+ import { FileSystem } from "@opencode-ai/core/filesystem"
+-import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
++import { LocationServiceMap } from "@opencode-ai/core/location-services"
+ import { Ripgrep } from "@opencode-ai/core/ripgrep"
+ import { FSUtil } from "@opencode-ai/core/fs-util"
+ import { Location } from "@opencode-ai/core/location"
+ import { AbsolutePath, RelativePath } from "@opencode-ai/core/schema"
+-import { Effect, Layer, Option } from "effect"
++import { Effect, Option } from "effect"
+ import ignore from "ignore"
+ import path from "path"
+ import { HttpApiBuilder } from "effect/unstable/httpapi"
+@@ -19,7 +19,12 @@ export const fileHandlers = HttpApiBuilder.group(InstanceHttpApi, "file", (handl
+     const filesystem = Effect.fnUntraced(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
+       return yield* effect.pipe(
+         Effect.provide(
+-          locations.get(Location.Ref.make({ directory: AbsolutePath.make((yield* InstanceState.context).directory) })),
++          locations.get(
++            Location.Ref.make({
++              directory: AbsolutePath.make((yield* InstanceState.context).directory),
++              workspaceID: yield* InstanceState.workspaceID,
++            }),
++          ),
+         ),
+       )
+     })
+@@ -136,4 +141,4 @@ export const fileHandlers = HttpApiBuilder.group(InstanceHttpApi, "file", (handl
+       .handle("content", content)
+       .handle("status", status)
+   }),
+-).pipe(Layer.provide(locationServiceMapLayer))
++)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
-index ac909032f90bf1f372a58cd39badb7f0ff62427c..9780bfb9703f5a90e59f8b1f17bb450d2cdc123f 100644
+index ac909032f90bf1f372a58cd39badb7f0ff62427c..0a121abff689779c31dd350e1c49c672a0b138e0 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
-@@ -87,6 +87,12 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
+@@ -2,10 +2,11 @@ import { Config } from "@/config/config"
+ import { GlobalBus, type GlobalEvent as GlobalBusEvent } from "@/bus/global"
+ import { EffectBridge } from "@/effect/bridge"
+ import { EventV2 } from "@opencode-ai/core/event"
++import { Watcher } from "@opencode-ai/core/filesystem/watcher"
+ import { Installation } from "@/installation"
+ import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
+ import { InstallationVersion } from "@opencode-ai/core/installation/version"
+-import { Effect, Queue } from "effect"
++import { Effect, Option, Queue } from "effect"
+ import * as Stream from "effect/Stream"
+ import { HttpServerResponse } from "effect/unstable/http"
+ import { HttpApiBuilder } from "effect/unstable/httpapi"
+@@ -62,12 +63,14 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
+     const config = yield* Config.Service
+     const installation = yield* Installation.Service
+     const bridge = yield* EffectBridge.make()
++    const watcherDemand = yield* Effect.serviceOption(Watcher.Demand)
+ 
+     const health = Effect.fn("GlobalHttpApi.health")(function* () {
+       return { healthy: true as const, version: InstallationVersion }
+     })
+ 
+     const event = Effect.fn("GlobalHttpApi.event")(function* () {
++      if (Option.isSome(watcherDemand)) yield* Watcher.retainGlobal(watcherDemand.value)
+       return yield* eventResponse()
+     })
+ 
+@@ -87,6 +90,12 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
      })
  
      const upgrade = Effect.fn("GlobalHttpApi.upgrade")(function* (ctx: { payload: typeof GlobalUpgradeInput.Type }) {
@@ -333,6 +429,69 @@ index ac909032f90bf1f372a58cd39badb7f0ff62427c..9780bfb9703f5a90e59f8b1f17bb450d
        const method = yield* installation.method()
        if (method === "unknown") {
          return HttpServerResponse.jsonUnsafe(
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/pty.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/pty.ts
+index 6446c9d28bc50fbecbde1c80909a239a7dd91029..e8f2f5d72bca7cea5968408e854b96a9471feff9 100644
+--- c/packages/opencode/src/server/routes/instance/httpapi/handlers/pty.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/pty.ts
+@@ -1,12 +1,11 @@
+ import * as InstanceState from "@/effect/instance-state"
+-import { registerDisposer } from "@/effect/instance-registry"
+ import { InstanceRef, WorkspaceRef } from "@/effect/instance-ref"
+ import { Plugin } from "@/plugin"
+ import { Pty } from "@opencode-ai/core/pty"
+ import { PtyProtocol } from "@opencode-ai/core/pty/protocol"
+ import { PtyID } from "@opencode-ai/core/pty/schema"
+ import { PtyTicket } from "@opencode-ai/core/pty/ticket"
+-import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
++import { LocationServiceMap } from "@opencode-ai/core/location-services"
+ import { Location } from "@opencode-ai/core/location"
+ import { AbsolutePath } from "@opencode-ai/core/schema"
+ import { Shell } from "@opencode-ai/core/shell"
+@@ -16,7 +15,7 @@ import {
+   PTY_CONNECT_TOKEN_HEADER,
+   PTY_CONNECT_TOKEN_HEADER_VALUE,
+ } from "@/server/shared/pty-ticket"
+-import { Effect, Layer, Option, Queue, Schema } from "effect"
++import { Effect, Option, Queue, Schema } from "effect"
+ import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
+ import { HttpApiBuilder } from "effect/unstable/httpapi"
+ import * as Socket from "effect/unstable/socket/Socket"
+@@ -44,10 +43,6 @@ export const ptyHandlers = HttpApiBuilder.group(InstanceHttpApi, "pty", (handler
+     const cors = yield* CorsConfig
+     const plugin = yield* Plugin.Service
+     const locations = yield* LocationServiceMap.Service
+-    const unregister = registerDisposer((directory) =>
+-      Effect.runPromise(locations.invalidate(Location.Ref.make({ directory: AbsolutePath.make(directory) }))),
+-    )
+-    yield* Effect.addFinalizer(() => Effect.sync(unregister))
+ 
+     const pty = Effect.fnUntraced(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
+       return yield* effect.pipe(
+@@ -158,17 +153,13 @@ export const ptyHandlers = HttpApiBuilder.group(InstanceHttpApi, "pty", (handler
+       .handle("remove", remove)
+       .handle("connectToken", connectToken)
+   }),
+-).pipe(Layer.provide(locationServiceMapLayer))
++)
+ 
+ export const ptyConnectHandlers = HttpApiBuilder.group(PtyConnectApi, "pty-connect", (handlers) =>
+   Effect.gen(function* () {
+     const tickets = yield* PtyTicket.Service
+     const cors = yield* CorsConfig
+     const locations = yield* LocationServiceMap.Service
+-    const unregister = registerDisposer((directory) =>
+-      Effect.runPromise(locations.invalidate(Location.Ref.make({ directory: AbsolutePath.make(directory) }))),
+-    )
+-    yield* Effect.addFinalizer(() => Effect.sync(unregister))
+ 
+     const pty = Effect.fnUntraced(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
+       return yield* effect.pipe(
+@@ -270,4 +261,4 @@ export const ptyConnectHandlers = HttpApiBuilder.group(PtyConnectApi, "pty-conne
+       }),
+     )
+   }),
+-).pipe(Layer.provide(locationServiceMapLayer))
++)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/session-errors.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/session-errors.ts
 index e297bdd0a84310fe521a3a30945a1c95333bdfeb..f797c97c24fc2eadba6a0932e3a1ecfa9e3f1586 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/handlers/session-errors.ts
@@ -771,7 +930,7 @@ index 873abd834938ac1a03d705600a823b3836e06926..9cbc8608ec1ced56365c906ea358e9a8
      const workspaceID = url.pathname.startsWith("/api/")
        ? selectedV2WorkspaceID(url, session?.workspaceID)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/server.ts i/packages/opencode/src/server/routes/instance/httpapi/server.ts
-index fb9d2db65621540a514786f2061714f16b6c766c..7828752ca4329c6a5e245cd87c233f72b77a1162 100644
+index fb9d2db65621540a514786f2061714f16b6c766c..e56fa1799700e829f1f860fbf22e15eabdda22fe 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/server.ts
 +++ i/packages/opencode/src/server/routes/instance/httpapi/server.ts
 @@ -1,3 +1,7 @@
@@ -814,7 +973,22 @@ index fb9d2db65621540a514786f2061714f16b6c766c..7828752ca4329c6a5e245cd87c233f72
  import { Skill } from "@/skill"
  import { Discovery } from "@/skill/discovery"
  import { Snapshot } from "@/snapshot"
-@@ -70,6 +92,11 @@ import { lazy } from "@/util/lazy"
+@@ -49,12 +71,14 @@ import { ToolRegistry } from "@/tool/registry"
+ import { Truncate } from "@/tool/truncate"
+ import { Worktree } from "@/worktree"
+ import { RuntimeFlags } from "@/effect/runtime-flags"
++import { registerDisposer } from "@/effect/instance-registry"
+ import { MoveSession } from "@opencode-ai/core/control-plane/move-session"
+ import { Database } from "@opencode-ai/core/database/database"
+ import { AppNodeBuilderV1 } from "@/effect/app-node-builder-v1"
+ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+ import { httpClient } from "@opencode-ai/core/effect/app-node-platform"
+ import { EventV2 } from "@opencode-ai/core/event"
++import { Watcher } from "@opencode-ai/core/filesystem/watcher"
+ import { ModelsDev } from "@opencode-ai/core/models-dev"
+ import { Npm } from "@opencode-ai/core/npm"
+ import { PermissionSaved } from "@opencode-ai/core/permission/saved"
+@@ -70,6 +94,11 @@ import { lazy } from "@/util/lazy"
  import { CorsConfig, isAllowedCorsOrigin, type CorsOptions } from "@opencode-ai/server/cors"
  import { serveUIEffect } from "@/server/shared/ui"
  import { ServerAuth } from "@/server/auth"
@@ -826,7 +1000,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..7828752ca4329c6a5e245cd87c233f72
  import { InstanceHttpApi, RootHttpApi } from "./api"
  import { Api } from "@opencode-ai/server/api"
  import { PublicApi } from "./public"
-@@ -91,6 +118,7 @@ import { globalHandlers } from "./handlers/global"
+@@ -91,6 +120,7 @@ import { globalHandlers } from "./handlers/global"
  import { instanceHandlers } from "./handlers/instance"
  import { mcpHandlers } from "./handlers/mcp"
  import { permissionHandlers } from "./handlers/permission"
@@ -834,7 +1008,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..7828752ca4329c6a5e245cd87c233f72
  import { projectHandlers } from "./handlers/project"
  import { projectCopyHandlers } from "./handlers/project-copy"
  import { providerHandlers } from "./handlers/provider"
-@@ -158,6 +186,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
+@@ -158,6 +188,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
      fileHandlers,
      instanceHandlers,
      mcpHandlers,
@@ -842,7 +1016,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..7828752ca4329c6a5e245cd87c233f72
      projectHandlers,
      projectCopyHandlers,
      ptyHandlers,
-@@ -266,12 +295,50 @@ const app = LayerNode.group([
+@@ -266,12 +297,63 @@ const app = LayerNode.group([
    ProjectV2.node,
    ProjectCopy.node,
    PtyTicket.node,
@@ -869,13 +1043,16 @@ index fb9d2db65621540a514786f2061714f16b6c766c..7828752ca4329c6a5e245cd87c233f72
  
  export function createRoutes(
    corsOptions?: CorsOptions,
++  watcherDemandLayer = Watcher.demandLayer,
  ): Layer.Layer<never, EffectConfig.ConfigError, RouteRequirements> {
 -  const locationServiceMapV2 = buildLocationServiceMap()
 +  const locationServiceMapV2 = Layer.unwrap(
 +    Effect.gen(function* () {
 +      const mcp = yield* MCP.Service
 +      const instances = yield* InstanceStore.Service
++      const watcherDemand = yield* Watcher.Demand
 +      return buildLocationServiceMap([
++        [Watcher.demandNode, Layer.succeed(Watcher.Demand, watcherDemand)],
 +        [ToolRegistrationExtension.node, McpLocationTools.node(mcp, instances)],
 +        [SystemContextExtension.node, PositronicSystemContext.node],
 +        [
@@ -888,13 +1065,23 @@ index fb9d2db65621540a514786f2061714f16b6c766c..7828752ca4329c6a5e245cd87c233f72
 +            deps: [MemoryToolsV2.node, JournalToolsV2.node, RuntimeToolsV2.node],
 +          }),
 +        ],
-+      ])
++      ]).pipe(
++        Layer.tap((context) => {
++          const locations = Context.get(context, LocationServiceMap.Service)
++          return Effect.acquireRelease(
++            Effect.sync(() =>
++              registerDisposer((directory) => Effect.runPromise(locations.invalidateDirectory(directory))),
++            ),
++            (unregister) => Effect.sync(unregister),
++          )
++        }),
++      )
 +    }),
 +  )
  
    return Layer.mergeAll(
      rootApiRoutes,
-@@ -281,6 +348,8 @@ export function createRoutes(
+@@ -281,6 +363,8 @@ export function createRoutes(
      serverRoutes,
      docRoute,
      uiRoute,
@@ -903,8 +1090,31 @@ index fb9d2db65621540a514786f2061714f16b6c766c..7828752ca4329c6a5e245cd87c233f72
    ).pipe(
      Layer.provide([
        errorLayer,
+@@ -302,6 +386,7 @@ export function createRoutes(
+       ]),
+     ),
+     Layer.provide(locationServiceMapV2),
++    Layer.provide(watcherDemandLayer),
+ 
+     Layer.provide(AppNodeBuilderV1.build(app)),
+     // Must stay last: layers provided later in this pipe build beneath earlier ones,
+@@ -322,4 +407,14 @@ export const webHandler = lazy(() =>
+   }),
+ )
+ 
++// The embedded TUI receives the global feed through its worker, without
++// opening the HTTP subscription that normally supplies watcher demand.
++export const tuiWebHandler = lazy(() =>
++  HttpRouter.toWebHandler(createRoutes(undefined, Watcher.embeddedDemandLayer), {
++    disableLogger: true,
++    memoMap,
++    middleware: disposeMiddleware,
++  }),
++)
++
+ export * as HttpApiApp from "./server"
 diff --git c/packages/opencode/src/server/server.ts i/packages/opencode/src/server/server.ts
-index 440b992c155774c9611dd01b3de2f400a522e71b..2a956b21a7bc3da23c8126648c772576622f671f 100644
+index 440b992c155774c9611dd01b3de2f400a522e71b..8703c828fed3f2657eeae3e888940641e2b4871c 100644
 --- c/packages/opencode/src/server/server.ts
 +++ i/packages/opencode/src/server/server.ts
 @@ -5,7 +5,9 @@ import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
@@ -927,19 +1137,20 @@ index 440b992c155774c9611dd01b3de2f400a522e71b..2a956b21a7bc3da23c8126648c772576
  
  // @ts-ignore This global is needed to prevent ai-sdk from logging warnings to stdout https://github.com/vercel/ai/blob/2dc67e0ef538307f21368db32d5a12345d98831b/packages/ai/src/logger/log-warnings.ts#L85
  globalThis.AI_SDK_LOG_WARNINGS = false
-@@ -64,6 +68,11 @@ export const Default = lazy(() => {
+@@ -64,6 +68,12 @@ export const Default = lazy(() => {
    return { app }
  })
  
 +// Only in-process callers use this entrypoint; HTTP listeners keep the default context.
-+export function fetchLocal(request: Request) {
-+  return HttpApiApp.webHandler().handler(request, Context.add(HttpApiApp.context, ServerAuth.LocalOperator, true))
++export function fetchLocal(request: Request, embeddedTui = false) {
++  const app = embeddedTui ? HttpApiApp.tuiWebHandler() : HttpApiApp.webHandler()
++  return app.handler(request, Context.add(HttpApiApp.context, ServerAuth.LocalOperator, true))
 +}
 +
  export async function openapi() {
    return OpenApi.fromApi(PublicApi)
  }
-@@ -146,7 +155,8 @@ function tcpAddress(state: ListenerState) {
+@@ -146,7 +156,8 @@ function tcpAddress(state: ListenerState) {
  }
  
  function makeURL(hostname: string, port: number) {
@@ -949,7 +1160,7 @@ index 440b992c155774c9611dd01b3de2f400a522e71b..2a956b21a7bc3da23c8126648c772576
    result.hostname = hostname
    result.port = String(port)
    return result
-@@ -197,7 +207,13 @@ function forceClose(state: ListenerState) {
+@@ -197,7 +208,13 @@ function forceClose(state: ListenerState) {
  }
  
  function serverLayer(opts: { port: number; hostname: string }) {
@@ -1195,28 +1406,61 @@ index 525bf34e205f4651c459e381df93dca2906e33fd..cc2577778fcd2b6575f9c1d1280b5538
      Effect.gen(function* () {
        const configError = new ConfigErrorV1.RemoteAuthError({
 diff --git c/packages/opencode/test/server/httpapi-event.test.ts i/packages/opencode/test/server/httpapi-event.test.ts
-index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..ad665cf0e95a1dff400c3a2cd3488e4423bdfa8c 100644
+index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..5510dac8045dec04993d9ee5982ab5aeed58939b 100644
 --- c/packages/opencode/test/server/httpapi-event.test.ts
 +++ i/packages/opencode/test/server/httpapi-event.test.ts
-@@ -1,5 +1,10 @@
+@@ -1,5 +1,13 @@
  import { afterEach, describe, expect } from "bun:test"
 -import { Effect, Layer, Queue, Schema, Stream } from "effect"
 +import { readFileSync } from "node:fs"
 +import { get, type IncomingMessage } from "node:http"
++import path from "node:path"
++import { Watcher } from "@opencode-ai/core/filesystem/watcher"
 +import { Deferred, Effect, Exit, Fiber, Layer, Queue, Schema, Stream } from "effect"
 +import { HttpServer } from "effect/unstable/http"
++import { decodeDataSchema } from "effect/unstable/encoding/Sse"
 +import { GlobalBus } from "../../src/bus/global"
 +import { makeSubscriberQueue } from "../../src/server/routes/instance/httpapi/handlers/event"
  import { EventPaths } from "../../src/server/routes/instance/httpapi/groups/event"
  import { resetDatabase } from "../fixture/db"
  import { disposeAllInstances, TestInstance } from "../fixture/fixture"
-@@ -27,11 +32,15 @@ const openEventStream = (directory: string) =>
+@@ -12,26 +20,34 @@ const EventData = Schema.Struct({
+   properties: Schema.Record(Schema.String, Schema.Any),
+ })
+ 
+-const readEvent = (reader: Queue.Dequeue<Uint8Array>) =>
++const readEvent = (reader: Queue.Dequeue<typeof EventData.Type>, type?: string) =>
+   Effect.gen(function* () {
+-    const value = yield* Queue.take(reader).pipe(
+-      Effect.timeoutOrElse({
+-        duration: "5 seconds",
+-        orElse: () => Effect.fail(new Error("timed out waiting for event")),
+-      }),
+-    )
+-    return Schema.decodeUnknownSync(EventData)(JSON.parse(new TextDecoder().decode(value).replace(/^data: /, "")))
+-  })
++    while (true) {
++      const event = yield* Queue.take(reader)
++      if (type === undefined || event.type === type) return event
++    }
++  }).pipe(
++    Effect.timeoutOrElse({
++      duration: "5 seconds",
++      orElse: () => Effect.fail(new Error("timed out waiting for event")),
++    }),
++  )
+ 
+ const openEventStream = (directory: string) =>
    Effect.gen(function* () {
      const response = yield* requestInDirectory(EventPaths.event, directory)
-     const reader = yield* Queue.unbounded<Uint8Array>()
+-    const reader = yield* Queue.unbounded<Uint8Array>()
++    const reader = yield* Queue.unbounded<typeof EventData.Type>()
 +    const closed = yield* Deferred.make<Exit.Exit<void, unknown>>()
      yield* response.stream.pipe(
-       Stream.runForEach((value) => Queue.offer(reader, value)),
+-      Stream.runForEach((value) => Queue.offer(reader, value)),
++      Stream.decodeText(),
++      Stream.pipeThroughChannel(decodeDataSchema(EventData)),
++      Stream.runForEach((value) => Queue.offer(reader, value.data)),
 +      Effect.asVoid,
 +      Effect.exit,
 +      Effect.flatMap((exit) => Deferred.succeed(closed, exit)),
@@ -1227,18 +1471,57 @@ index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..ad665cf0e95a1dff400c3a2cd3488e44
    })
  
  afterEach(async () => {
-@@ -40,6 +49,7 @@ afterEach(async () => {
+@@ -40,6 +56,8 @@ afterEach(async () => {
  })
  
  const it = testEffect(httpApiLayer)
 +const linuxInstance = process.platform === "linux" ? it.instance : it.instance.skip
++const watcherInstance = Watcher.hasNativeBinding() ? it.instance : it.instance.skip
  
  describe("event HttpApi", () => {
    it.instance(
-@@ -91,4 +101,275 @@ describe("event HttpApi", () => {
+@@ -64,12 +82,12 @@ describe("event HttpApi", () => {
+     () =>
+       Effect.gen(function* () {
+         const { directory } = yield* TestInstance
+-        const { reader } = yield* openEventStream(directory)
++        const { reader, closed } = yield* openEventStream(directory)
+         expect(yield* readEvent(reader)).toMatchObject({ type: "server.connected", properties: {} })
+ 
+-        // If no second event arrives within 250ms, the stream is still open.
+-        const status = yield* Queue.take(reader).pipe(
+-          Effect.as("event" as const),
++        // Unrelated events may arrive; only completion means it closed.
++        const status = yield* Deferred.await(closed).pipe(
++          Effect.as("closed" as const),
+           Effect.timeoutOrElse({ duration: "250 millis", orElse: () => Effect.succeed("open" as const) }),
+         )
+         expect(status).toBe("open")
+@@ -87,8 +105,292 @@ describe("event HttpApi", () => {
+ 
+         const created = yield* requestInDirectory("/session", directory, { method: "POST" })
+         expect(created.status).toBe(200)
+-        expect(yield* readEvent(reader)).toMatchObject({ type: "session.created" })
++        expect(yield* readEvent(reader, "session.created")).toMatchObject({ type: "session.created" })
        }),
      { git: true, config: { formatter: false, lsp: false } },
    )
++
++  watcherInstance(
++    "retains the Git HEAD watcher for the lifetime of a Location stream",
++    () =>
++      Effect.gen(function* () {
++        const { directory } = yield* TestInstance
++        const { reader } = yield* openEventStream(directory)
++        expect(yield* readEvent(reader)).toMatchObject({ type: "server.connected" })
++        const head = path.join(directory, ".git", "HEAD")
++        yield* Effect.promise(() => Bun.write(head, "ref: refs/heads/watcher-lease-probe\n"))
++        expect(yield* readEvent(reader, Watcher.Event.Updated.type)).toMatchObject({
++          properties: { file: head, event: "change" },
++        })
++      }),
++    { git: true, config: { formatter: false, lsp: false } },
++  )
 +
 +  it.instance(
 +    "filters locations before buffering while accepting workspace-unspecified events",
@@ -1252,7 +1535,7 @@ index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..ad665cf0e95a1dff400c3a2cd3488e44
 +          method: "POST",
 +          body: JSON.stringify({ title: "other location" }),
 +        })
-+        const ignored = yield* Queue.take(reader).pipe(
++        const ignored = yield* readEvent(reader, "session.created").pipe(
 +          Effect.as(true),
 +          Effect.timeoutOrElse({ duration: "250 millis", orElse: () => Effect.succeed(false) }),
 +        )
@@ -1262,7 +1545,7 @@ index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..ad665cf0e95a1dff400c3a2cd3488e44
 +          method: "POST",
 +          body: JSON.stringify({ title: "same location" }),
 +        })
-+        expect(yield* readEvent(reader)).toMatchObject({ type: "session.created" })
++        expect(yield* readEvent(reader, "session.created")).toMatchObject({ type: "session.created" })
 +      }),
 +    { git: true, config: { formatter: false, lsp: false } },
 +  )
@@ -1281,7 +1564,7 @@ index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..ad665cf0e95a1dff400c3a2cd3488e44
 +            payload: { type: "server.instance.disposed", properties: { directory } },
 +          }),
 +        )
-+        expect(yield* readEvent(reader)).toMatchObject({
++        expect(yield* readEvent(reader, "server.instance.disposed")).toMatchObject({
 +          type: "server.instance.disposed",
 +          properties: { directory },
 +        })
@@ -1414,10 +1697,7 @@ index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..ad665cf0e95a1dff400c3a2cd3488e44
 +          yield* Effect.sleep("1 second")
 +          const after = memory()
 +          expect(after?.sock ?? 0).toBe(0)
-+          console.log(
-+            "F12_TCP_MEASUREMENT",
-+            JSON.stringify({ updates, maxSendQueue, maxSock, before, after }),
-+          )
++          console.log("F12_TCP_MEASUREMENT", JSON.stringify({ updates, maxSendQueue, maxSock, before, after }))
 +        }
 +
 +        const reconnected = yield* openEventStream(directory)
@@ -15022,6 +15302,35 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..fbf4a0f892c1e13d70dce570fc52463c
  }
  
  export type V2SessionCreateError = V2SessionCreateErrors[keyof V2SessionCreateErrors]
+diff --git c/packages/server/src/handlers/event.ts i/packages/server/src/handlers/event.ts
+index 47e94731ee081f77cd5f6d38165899c8f0cff8be..fe589c8404fa46f78bb998be757d1b382c2d7b83 100644
+--- c/packages/server/src/handlers/event.ts
++++ i/packages/server/src/handlers/event.ts
+@@ -1,6 +1,7 @@
+ import { EventV2 } from "@opencode-ai/core/event"
++import { Watcher } from "@opencode-ai/core/filesystem/watcher"
+ import { OpenCodeEvent } from "@opencode-ai/protocol/groups/event"
+-import { Effect, Schema, Stream } from "effect"
++import { Effect, Option, Schema, Stream } from "effect"
+ import { HttpServerResponse } from "effect/unstable/http"
+ import { HttpApiBuilder } from "effect/unstable/httpapi"
+ import * as Sse from "effect/unstable/encoding/Sse"
+@@ -20,6 +21,7 @@ function eventData(data: unknown): Sse.Event {
+ export const EventHandler = HttpApiBuilder.group(Api, "server.event", (handlers) =>
+   Effect.gen(function* () {
+     const events = yield* EventV2.Service
++    const watcherDemand = yield* Effect.serviceOption(Watcher.Demand)
+     return handlers.handleRaw("event.subscribe", () =>
+       Effect.gen(function* () {
+         const connected = {
+@@ -31,6 +33,7 @@ export const EventHandler = HttpApiBuilder.group(Api, "server.event", (handlers)
+           Effect.gen(function* () {
+             // Acquiring the bounded stream installs its listener before readiness is observable.
+             const live = yield* EventV2.allBounded(events, subscriberCapacity)
++            if (Option.isSome(watcherDemand)) yield* Watcher.retainGlobal(watcherDemand.value)
+             return Stream.make(connected).pipe(Stream.concat(live))
+           }),
+         ).pipe(Stream.map(eventData), Stream.pipeThroughChannel(Sse.encode()))
 diff --git c/packages/server/src/handlers/model.ts i/packages/server/src/handlers/model.ts
 index 36639ae7b1e64d537d4ac6ed2920fed81d3f8e1b..75eff94532b212370ffeaa7b1d8b98368ac182ef 100644
 --- c/packages/server/src/handlers/model.ts

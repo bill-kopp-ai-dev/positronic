@@ -3139,6 +3139,32 @@ index 4300220255b3ba717eeb229afd26f5e745c330ed..47ad37b086939697e1c8e34ba15d58dc
          let upgradeResult: { code: number; stdout: string; stderr: string } | undefined
          switch (m) {
            case "curl":
+diff --git c/packages/opencode/src/project/vcs.ts i/packages/opencode/src/project/vcs.ts
+index eca56c0501a16180af6a71ea68a2841c85606769..d3d6d3b3d9978615cdcc8014802f6654544bc551 100644
+--- c/packages/opencode/src/project/vcs.ts
++++ i/packages/opencode/src/project/vcs.ts
+@@ -340,7 +340,11 @@ const layer: Layer.Layer<Service, never, Git.Service | EventV2Bridge.Service> =
+         yield* InstanceState.get(state).pipe(Effect.forkIn(scope))
+       }),
+       branch: Effect.fn("Vcs.branch")(function* () {
+-        return yield* InstanceState.use(state, (x) => x.current)
++        const ctx = yield* InstanceState.context
++        if (ctx.project.vcs !== "git") return
++        yield* InstanceState.get(state)
++        // The notification watcher need not be running between subscriptions.
++        return yield* git.branch(ctx.directory)
+       }),
+       defaultBranch: Effect.fn("Vcs.defaultBranch")(function* () {
+         return yield* InstanceState.use(state, (x) => x.root?.name)
+@@ -379,7 +383,7 @@ const layer: Layer.Layer<Service, never, Git.Service | EventV2Bridge.Service> =
+         }
+ 
+         if (!value.root) return []
+-        if (value.current && value.current === value.root.name) return []
++        if ((yield* git.branch(ctx.directory)) === value.root.name) return []
+         const ref = yield* git.mergeBase(ctx.directory, value.root.ref)
+         if (!ref) return []
+         return yield* diffAgainstRef(git, ctx.directory, ref, options)
 diff --git c/packages/opencode/src/provider/error.ts i/packages/opencode/src/provider/error.ts
 index cebd08145d210d008b8a09a797b176061c1f0be7..a63e6198c482a9a2effccf8b7a2904ef520cac0a 100644
 --- c/packages/opencode/src/provider/error.ts

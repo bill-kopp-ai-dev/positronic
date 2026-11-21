@@ -1,8 +1,11 @@
 import { afterEach, describe, expect } from "bun:test"
 import { readFileSync } from "node:fs"
 import { get, type IncomingMessage } from "node:http"
+import path from "node:path"
+import { Watcher } from "@opencode-ai/core/filesystem/watcher"
 import { Deferred, Effect, Exit, Fiber, Layer, Queue, Schema, Stream } from "effect"
 import { HttpServer } from "effect/unstable/http"
+import { decodeDataSchema } from "effect/unstable/encoding/Sse"
 import { GlobalBus } from "../../src/bus/global"
 import { makeSubscriberQueue } from "../../src/server/routes/instance/httpapi/handlers/event"
 import { EventPaths } from "../../src/server/routes/instance/httpapi/groups/event"
@@ -17,24 +20,28 @@ const EventData = Schema.Struct({
   properties: Schema.Record(Schema.String, Schema.Any),
 })
 
-const readEvent = (reader: Queue.Dequeue<Uint8Array>) =>
+const readEvent = (reader: Queue.Dequeue<typeof EventData.Type>, type?: string) =>
   Effect.gen(function* () {
-    const value = yield* Queue.take(reader).pipe(
-      Effect.timeoutOrElse({
-        duration: "5 seconds",
-        orElse: () => Effect.fail(new Error("timed out waiting for event")),
-      }),
-    )
-    return Schema.decodeUnknownSync(EventData)(JSON.parse(new TextDecoder().decode(value).replace(/^data: /, "")))
-  })
+    while (true) {
+      const event = yield* Queue.take(reader)
+      if (type === undefined || event.type === type) return event
+    }
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: "5 seconds",
+      orElse: () => Effect.fail(new Error("timed out waiting for event")),
+    }),
+  )
 
 const openEventStream = (directory: string) =>
   Effect.gen(function* () {
     const response = yield* requestInDirectory(EventPaths.event, directory)
-    const reader = yield* Queue.unbounded<Uint8Array>()
+    const reader = yield* Queue.unbounded<typeof EventData.Type>()
     const closed = yield* Deferred.make<Exit.Exit<void, unknown>>()
     yield* response.stream.pipe(
-      Stream.runForEach((value) => Queue.offer(reader, value)),
+      Stream.decodeText(),
+      Stream.pipeThroughChannel(decodeDataSchema(EventData)),
+      Stream.runForEach((value) => Queue.offer(reader, value.data)),
       Effect.asVoid,
       Effect.exit,
       Effect.flatMap((exit) => Deferred.succeed(closed, exit)),
@@ -50,6 +57,7 @@ afterEach(async () => {
 
 const it = testEffect(httpApiLayer)
 const linuxInstance = process.platform === "linux" ? it.instance : it.instance.skip
+const watcherInstance = Watcher.hasNativeBinding() ? it.instance : it.instance.skip
 
 describe("event HttpApi", () => {
   it.instance(
@@ -74,12 +82,12 @@ describe("event HttpApi", () => {
     () =>
       Effect.gen(function* () {
         const { directory } = yield* TestInstance
-        const { reader } = yield* openEventStream(directory)
+        const { reader, closed } = yield* openEventStream(directory)
         expect(yield* readEvent(reader)).toMatchObject({ type: "server.connected", properties: {} })
 
-        // If no second event arrives within 250ms, the stream is still open.
-        const status = yield* Queue.take(reader).pipe(
-          Effect.as("event" as const),
+        // Unrelated events may arrive; only completion means it closed.
+        const status = yield* Deferred.await(closed).pipe(
+          Effect.as("closed" as const),
           Effect.timeoutOrElse({ duration: "250 millis", orElse: () => Effect.succeed("open" as const) }),
         )
         expect(status).toBe("open")
@@ -97,7 +105,23 @@ describe("event HttpApi", () => {
 
         const created = yield* requestInDirectory("/session", directory, { method: "POST" })
         expect(created.status).toBe(200)
-        expect(yield* readEvent(reader)).toMatchObject({ type: "session.created" })
+        expect(yield* readEvent(reader, "session.created")).toMatchObject({ type: "session.created" })
+      }),
+    { git: true, config: { formatter: false, lsp: false } },
+  )
+
+  watcherInstance(
+    "retains the Git HEAD watcher for the lifetime of a Location stream",
+    () =>
+      Effect.gen(function* () {
+        const { directory } = yield* TestInstance
+        const { reader } = yield* openEventStream(directory)
+        expect(yield* readEvent(reader)).toMatchObject({ type: "server.connected" })
+        const head = path.join(directory, ".git", "HEAD")
+        yield* Effect.promise(() => Bun.write(head, "ref: refs/heads/watcher-lease-probe\n"))
+        expect(yield* readEvent(reader, Watcher.Event.Updated.type)).toMatchObject({
+          properties: { file: head, event: "change" },
+        })
       }),
     { git: true, config: { formatter: false, lsp: false } },
   )
@@ -114,7 +138,7 @@ describe("event HttpApi", () => {
           method: "POST",
           body: JSON.stringify({ title: "other location" }),
         })
-        const ignored = yield* Queue.take(reader).pipe(
+        const ignored = yield* readEvent(reader, "session.created").pipe(
           Effect.as(true),
           Effect.timeoutOrElse({ duration: "250 millis", orElse: () => Effect.succeed(false) }),
         )
@@ -124,7 +148,7 @@ describe("event HttpApi", () => {
           method: "POST",
           body: JSON.stringify({ title: "same location" }),
         })
-        expect(yield* readEvent(reader)).toMatchObject({ type: "session.created" })
+        expect(yield* readEvent(reader, "session.created")).toMatchObject({ type: "session.created" })
       }),
     { git: true, config: { formatter: false, lsp: false } },
   )
@@ -143,7 +167,7 @@ describe("event HttpApi", () => {
             payload: { type: "server.instance.disposed", properties: { directory } },
           }),
         )
-        expect(yield* readEvent(reader)).toMatchObject({
+        expect(yield* readEvent(reader, "server.instance.disposed")).toMatchObject({
           type: "server.instance.disposed",
           properties: { directory },
         })
@@ -276,10 +300,7 @@ describe("event HttpApi", () => {
           yield* Effect.sleep("1 second")
           const after = memory()
           expect(after?.sock ?? 0).toBe(0)
-          console.log(
-            "F12_TCP_MEASUREMENT",
-            JSON.stringify({ updates, maxSendQueue, maxSock, before, after }),
-          )
+          console.log("F12_TCP_MEASUREMENT", JSON.stringify({ updates, maxSendQueue, maxSock, before, after }))
         }
 
         const reconnected = yield* openEventStream(directory)

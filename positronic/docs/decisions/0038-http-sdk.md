@@ -233,3 +233,12 @@ consumidor Slack aplica esse contrato às notificações de tools, e o `run`
 aplica-o a mensagens, partes, sessões filhas e status. Clientes externos não
 devem habilitar retry automático desacompanhado dessa barreira e devem tratar
 o snapshot como observação, nunca como autorização para repetir efeitos.
+
+## Extensão — demanda de watcher por assinaturas
+
+No servidor Positronic, `/event` mantém uma referência ao watcher da Location
+roteada enquanto a resposta estiver aberta. `/global/event` e `/api/event`
+não filtram por Location: enquanto houver consumidores, mantêm demanda
+pelos watchers das Locations montadas. Não há mudança no formato dos eventos
+nem nos endpoints. A busca HTTP usa o mesmo mapa do runner, incluindo o
+workspace roteado, conforme a [ADR 0032](0032-context-extension.md).

@@ -119,3 +119,10 @@ iterador e são deduplicados por identidade e conteúdo antes da apresentação.
 Há no máximo três recuperações; depois disso o comando falha explicitamente.
 O snapshot só reconstrói observação: não reenvia prompt, responde permissão ou
 repete qualquer efeito externo.
+
+## Extensão — eventos do worker da TUI embarcada
+
+Quando a TUI embarcada recebe o feed global pelo worker em vez de HTTP,
+o runtime web local contabiliza esse consumidor como demanda global de
+watchers. A demanda acompanha o runtime do worker, sem abrir um SSE
+paralelo. Ver [ADR 0032](0032-context-extension.md).

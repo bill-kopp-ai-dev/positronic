@@ -212,3 +212,10 @@ contagens e tratamento de binários são preservados.
 A regressão está em `packages/opencode/test/snapshot/snapshot-preview.test.ts`;
 a medição e os limites estão no
 [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+
+## Adendo — leitura de branch sem watcher ativo
+
+O estado do watcher serve à emissão de eventos, não é a autoridade para
+leituras de branch. `Vcs.branch()` e a comparação que decide se há diff
+contra a branch padrão consultam o Git diretamente, inclusive depois de
+uma janela sem assinantes. Ver [ADR 0032](0032-context-extension.md).

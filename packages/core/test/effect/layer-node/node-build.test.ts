@@ -49,7 +49,7 @@ describe("node build", () => {
       LocationServiceMap.Service,
       Effect.gen(function* () {
         const service = yield* CycleB
-        return yield* LayerMap.make(
+        const map = yield* LayerMap.make(
           (ref: Location.Ref) =>
             Layer.succeed(
               Location.Service,
@@ -61,7 +61,8 @@ describe("node build", () => {
             ),
           { idleTimeToLive: "1 minute" },
         )
-      }) as unknown as Effect.Effect<LayerMap.LayerMap<Location.Ref, LocationServices, LocationError>, never, CycleB>,
+        return { ...map, invalidateDirectory: () => Effect.void }
+      }) as unknown as Effect.Effect<LocationServiceMap.Interface, never, CycleB>,
     )
     const map = Node.makeGlobalNode({ service: LocationServiceMap.Service, layer: mapLayer, deps: [b] })
     expect(() => AppNodeBuilder.build(LayerNode.group([a]), [[LocationServiceMap.node, map]])).toThrow(
