@@ -192,7 +192,13 @@ export const readAggregate = Effect.fn("EventV2.readAggregate")(function* <A>(
 
 export class SubscriberOverflowError extends Schema.TaggedErrorClass<SubscriberOverflowError>()(
   "EventV2.SubscriberOverflow",
-  { capacity: Schema.Int },
+  {
+    capacity: Schema.Int,
+    /** Byte budget of the subscriber, when one is configured. */
+    maxBytes: Schema.optional(Schema.Int),
+    /** Bytes retained by the subscriber when the overflow was detected. */
+    pendingBytes: Schema.optional(Schema.Int),
+  },
 ) {}
 
 export const define = Event.define
@@ -237,18 +243,89 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/Event") {}
 
-export const allBounded = (events: Interface, capacity: number) =>
+export interface SubscriberLimits {
+  /** Maximum number of events retained for a subscriber that stops reading. */
+  readonly maxEvents: number
+  /** Maximum payload bytes retained for a subscriber that stops reading. */
+  readonly maxBytes?: number
+}
+
+const encoder = new TextEncoder()
+const sizes = new WeakMap<object, number>()
+
+/**
+ * Size of an event in bytes, measured once per event and shared by every
+ * subscriber of the same event.
+ */
+function sizeOf(event: Payload) {
+  const cached = sizes.get(event)
+  if (cached !== undefined) return cached
+  const bytes = encoder.encode(JSON.stringify(event.data)).byteLength
+  sizes.set(event, bytes)
+  return bytes
+}
+
+/**
+ * Bounded view over every published event.
+ *
+ * The subscriber retains at most `maxEvents` events and, when a byte budget
+ * is configured, at most `maxBytes` of payload. The event being consumed
+ * stays counted until the next one is pulled, so a subscriber that stops
+ * reading cannot accumulate more than the budget. Exceeding either limit
+ * ends the stream with `SubscriberOverflowError` instead of growing without
+ * bound; the consumer recovers by reconciling its view from the durable
+ * state.
+ */
+export const allBounded = (events: Interface, limits: SubscriberLimits) =>
   Effect.gen(function* () {
-    const queue = yield* Queue.dropping<Payload, SubscriberOverflowError>(capacity)
+    const queue = yield* Queue.dropping<Payload, SubscriberOverflowError>(limits.maxEvents)
+    let retainedBytes = 0
+    let inFlightBytes = 0
+    let overflowed = false
+    const overflow = (error: SubscriberOverflowError) =>
+      Effect.suspend(() => {
+        overflowed = true
+        return Queue.fail(queue, error)
+      }).pipe(Effect.asVoid)
     const unsubscribe = yield* events.listen((event) =>
-      Queue.offer(queue, event).pipe(
-        Effect.flatMap((accepted) =>
-          accepted ? Effect.void : Queue.fail(queue, new SubscriberOverflowError({ capacity })).pipe(Effect.asVoid),
-        ),
-      ),
+      Effect.suspend(() => {
+        if (overflowed) return Effect.void
+        const bytes = sizeOf(event)
+        if (limits.maxBytes !== undefined && retainedBytes + bytes > limits.maxBytes) {
+          return overflow(
+            new SubscriberOverflowError({
+              capacity: limits.maxEvents,
+              maxBytes: limits.maxBytes,
+              pendingBytes: retainedBytes,
+            }),
+          )
+        }
+        return Queue.offer(queue, event).pipe(
+          Effect.flatMap((accepted) =>
+            accepted
+              ? Effect.sync(() => {
+                  retainedBytes += bytes
+                })
+              : overflow(new SubscriberOverflowError({ capacity: limits.maxEvents })),
+          ),
+        )
+      }),
     )
     yield* Effect.addFinalizer(() => unsubscribe.pipe(Effect.andThen(Queue.shutdown(queue)), Effect.asVoid))
-    return Stream.fromQueue(queue)
+    return Stream.fromQueue(queue).pipe(
+      Stream.tap((event) =>
+        Effect.sync(() => {
+          retainedBytes -= inFlightBytes
+          inFlightBytes = sizeOf(event)
+        }),
+      ),
+      Stream.ensuring(
+        Effect.sync(() => {
+          retainedBytes -= inFlightBytes
+          inFlightBytes = 0
+        }),
+      ),
+    )
   })
 
 export interface LayerOptions {

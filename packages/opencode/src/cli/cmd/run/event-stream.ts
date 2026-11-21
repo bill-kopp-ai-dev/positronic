@@ -1,4 +1,5 @@
 import type { Event, Message, OpencodeClient, Part, SessionStatus } from "@opencode-ai/sdk/v2"
+import { createHash } from "node:crypto"
 
 type RecoverOptions = {
   sessionID?: string
@@ -79,7 +80,7 @@ async function recoverSnapshot(
     for (const message of response.data ?? []) {
       const info = message.info as Message
       const messageKey = `message.updated:${info.id}`
-      const messageFingerprint = JSON.stringify(info)
+      const messageFingerprint = fingerprint(info)
       if (fingerprints.get(messageKey) !== messageFingerprint) {
         fingerprints.set(messageKey, messageFingerprint)
         output.push({
@@ -90,7 +91,7 @@ async function recoverSnapshot(
       }
       for (const part of message.parts as Array<Part>) {
         const partKey = `message.part.updated:${part.id}`
-        const partFingerprint = JSON.stringify(part)
+        const partFingerprint = fingerprint(part)
         if (fingerprints.get(partKey) === partFingerprint) continue
         fingerprints.set(partKey, partFingerprint)
         output.push({
@@ -110,7 +111,7 @@ async function recoverSnapshot(
     const status = statuses.data?.[id] as SessionStatus | undefined
     if (!status) continue
     output.push({
-      id: `recovery:session.status:${id}:${JSON.stringify(status)}`,
+      id: `recovery:session.status:${id}:${fingerprint(status)}`,
       type: "session.status",
       properties: { sessionID: id, status },
     })
@@ -118,11 +119,24 @@ async function recoverSnapshot(
   return output
 }
 
-function eventKey(event: Event) {
-  if (event.type === "message.updated") return `${event.type}:${event.properties.info.id}:${JSON.stringify(event.properties.info)}`
-  if (event.type === "message.part.updated") return `${event.type}:${event.properties.part.id}:${JSON.stringify(event.properties.part)}`
+export function eventKey(event: Event) {
+  if (event.type === "message.updated") return `${event.type}:${event.properties.info.id}:${fingerprint(event.properties.info)}`
+  if (event.type === "message.part.updated")
+    return `${event.type}:${event.properties.part.id}:${fingerprint(event.properties.part)}`
   if (event.type === "session.status") {
-    return `${event.type}:${event.properties.sessionID}:${JSON.stringify(event.properties.status)}`
+    return `${event.type}:${event.properties.sessionID}:${fingerprint(event.properties.status)}`
   }
   return event.id
+}
+
+/**
+ * Deduplication identity of a payload, kept instead of the payload itself.
+ *
+ * The run retains one entry per distinct event for the whole execution, so
+ * storing the serialized payload would keep every tool output alive in the
+ * CLI process. A 64-bit digest of the same bytes identifies the content
+ * without retaining it.
+ */
+export function fingerprint(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16)
 }

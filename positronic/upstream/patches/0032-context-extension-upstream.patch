@@ -65,7 +65,7 @@ index ed60fde6c55fe4df217bba241ed9e8fa1ba323d5..53cf6d57c8d3f5b45f9a9a1d9c6b644b
          CREATE TABLE \`todo\` (
            \`session_id\` text NOT NULL,
 diff --git c/packages/core/src/event.ts i/packages/core/src/event.ts
-index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..2c883ba19c922bdbec895549b8daed7a8f7ed696 100644
+index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..30937b7276f31b9e6561cc8993638f4d53f93e71 100644
 --- c/packages/core/src/event.ts
 +++ i/packages/core/src/event.ts
 @@ -3,7 +3,7 @@ export * as EventV2 from "./event"
@@ -209,7 +209,7 @@ index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..2c883ba19c922bdbec895549b8daed7a
      decode({
        id: event.id,
        type: input.manifest.definitions.get(event.type)?.type ?? event.type,
-@@ -103,7 +186,7 @@ export const readAggregate = Effect.fn("EventV2.readAggregate")(function* <A>(
+@@ -103,13 +186,19 @@ export const readAggregate = Effect.fn("EventV2.readAggregate")(function* <A>(
    )
    return {
      events,
@@ -218,7 +218,20 @@ index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..2c883ba19c922bdbec895549b8daed7a
    }
  })
  
-@@ -131,7 +214,12 @@ export interface Interface {
+ export class SubscriberOverflowError extends Schema.TaggedErrorClass<SubscriberOverflowError>()(
+   "EventV2.SubscriberOverflow",
+-  { capacity: Schema.Int },
++  {
++    capacity: Schema.Int,
++    /** Byte budget of the subscriber, when one is configured. */
++    maxBytes: Schema.optional(Schema.Int),
++    /** Bytes retained by the subscriber when the overflow was detected. */
++    pendingBytes: Schema.optional(Schema.Int),
++  },
+ ) {}
+ 
+ export const define = Event.define
+@@ -131,7 +220,12 @@ export interface Interface {
    ) => Effect.Effect<Payload<D>>
    readonly subscribe: <D extends Definition>(definition: D) => Stream.Stream<Payload<D>>
    readonly all: () => Stream.Stream<Payload>
@@ -232,7 +245,102 @@ index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..2c883ba19c922bdbec895549b8daed7a
    /** @deprecated Use `all()` and consume the returned stream. */
    readonly listen: (listener: Subscriber) => Effect.Effect<Unsubscribe>
    readonly project: <D extends Definition>(definition: D, projector: Subscriber<D>) => Effect.Effect<void>
-@@ -165,6 +253,8 @@ export const allBounded = (events: Interface, capacity: number) =>
+@@ -149,22 +243,95 @@ export interface Interface {
+ 
+ export class Service extends Context.Service<Service, Interface>()("@opencode/Event") {}
+ 
+-export const allBounded = (events: Interface, capacity: number) =>
++export interface SubscriberLimits {
++  /** Maximum number of events retained for a subscriber that stops reading. */
++  readonly maxEvents: number
++  /** Maximum payload bytes retained for a subscriber that stops reading. */
++  readonly maxBytes?: number
++}
++
++const encoder = new TextEncoder()
++const sizes = new WeakMap<object, number>()
++
++/**
++ * Size of an event in bytes, measured once per event and shared by every
++ * subscriber of the same event.
++ */
++function sizeOf(event: Payload) {
++  const cached = sizes.get(event)
++  if (cached !== undefined) return cached
++  const bytes = encoder.encode(JSON.stringify(event.data)).byteLength
++  sizes.set(event, bytes)
++  return bytes
++}
++
++/**
++ * Bounded view over every published event.
++ *
++ * The subscriber retains at most `maxEvents` events and, when a byte budget
++ * is configured, at most `maxBytes` of payload. The event being consumed
++ * stays counted until the next one is pulled, so a subscriber that stops
++ * reading cannot accumulate more than the budget. Exceeding either limit
++ * ends the stream with `SubscriberOverflowError` instead of growing without
++ * bound; the consumer recovers by reconciling its view from the durable
++ * state.
++ */
++export const allBounded = (events: Interface, limits: SubscriberLimits) =>
+   Effect.gen(function* () {
+-    const queue = yield* Queue.dropping<Payload, SubscriberOverflowError>(capacity)
++    const queue = yield* Queue.dropping<Payload, SubscriberOverflowError>(limits.maxEvents)
++    let retainedBytes = 0
++    let inFlightBytes = 0
++    let overflowed = false
++    const overflow = (error: SubscriberOverflowError) =>
++      Effect.suspend(() => {
++        overflowed = true
++        return Queue.fail(queue, error)
++      }).pipe(Effect.asVoid)
+     const unsubscribe = yield* events.listen((event) =>
+-      Queue.offer(queue, event).pipe(
+-        Effect.flatMap((accepted) =>
+-          accepted ? Effect.void : Queue.fail(queue, new SubscriberOverflowError({ capacity })).pipe(Effect.asVoid),
+-        ),
+-      ),
++      Effect.suspend(() => {
++        if (overflowed) return Effect.void
++        const bytes = sizeOf(event)
++        if (limits.maxBytes !== undefined && retainedBytes + bytes > limits.maxBytes) {
++          return overflow(
++            new SubscriberOverflowError({
++              capacity: limits.maxEvents,
++              maxBytes: limits.maxBytes,
++              pendingBytes: retainedBytes,
++            }),
++          )
++        }
++        return Queue.offer(queue, event).pipe(
++          Effect.flatMap((accepted) =>
++            accepted
++              ? Effect.sync(() => {
++                  retainedBytes += bytes
++                })
++              : overflow(new SubscriberOverflowError({ capacity: limits.maxEvents })),
++          ),
++        )
++      }),
+     )
+     yield* Effect.addFinalizer(() => unsubscribe.pipe(Effect.andThen(Queue.shutdown(queue)), Effect.asVoid))
+-    return Stream.fromQueue(queue)
++    return Stream.fromQueue(queue).pipe(
++      Stream.tap((event) =>
++        Effect.sync(() => {
++          retainedBytes -= inFlightBytes
++          inFlightBytes = sizeOf(event)
++        }),
++      ),
++      Stream.ensuring(
++        Effect.sync(() => {
++          retainedBytes -= inFlightBytes
++          inFlightBytes = 0
++        }),
++      ),
++    )
+   })
  
  export interface LayerOptions {
    readonly beforeAggregateRead?: (aggregateID: string) => Effect.Effect<void>
@@ -241,7 +349,7 @@ index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..2c883ba19c922bdbec895549b8daed7a
  }
  
  export const layerWith = (options?: LayerOptions) =>
-@@ -405,8 +495,9 @@ export const layerWith = (options?: LayerOptions) =>
+@@ -405,8 +572,9 @@ export const layerWith = (options?: LayerOptions) =>
  
        function notify(event: Payload, isolateListeners: boolean) {
          return Effect.gen(function* () {
@@ -252,7 +360,7 @@ index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..2c883ba19c922bdbec895549b8daed7a
              (listener) => (isolateListeners ? observe(event, listener) : listener(event)),
              { discard: true },
            )
-@@ -538,19 +629,19 @@ export const layerWith = (options?: LayerOptions) =>
+@@ -538,19 +706,19 @@ export const layerWith = (options?: LayerOptions) =>
  
        const streamAll = (): Stream.Stream<Payload> => Stream.fromPubSub(pubsub.all)
  
@@ -282,7 +390,7 @@ index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..2c883ba19c922bdbec895549b8daed7a
                decodeSerializedEvent({
                  id: event.id,
                  aggregateID: event.aggregate_id,
-@@ -559,7 +650,13 @@ export const layerWith = (options?: LayerOptions) =>
+@@ -559,7 +727,13 @@ export const layerWith = (options?: LayerOptions) =>
                  data: event.data,
                }),
              ),
@@ -297,7 +405,7 @@ index c92ac0ac2ce30d7cdf0f44075e9a82bb2fc0875e..2c883ba19c922bdbec895549b8daed7a
          )
  
        const subscribeDurable = (aggregateID: string) =>
-@@ -571,35 +668,52 @@ export const layerWith = (options?: LayerOptions) =>
+@@ -571,35 +745,52 @@ export const layerWith = (options?: LayerOptions) =>
                const wakes = pubsub.durable.get(aggregateID) ?? new Set()
                wakes.add(wake)
                pubsub.durable.set(aggregateID, wakes)
@@ -2392,7 +2500,7 @@ index e9ff2fc149e77654f6e9c54bf233057f1600168f..8a39c4c6158c3eb65036cf14f4b9fd16
      const map = Node.makeGlobalNode({ service: LocationServiceMap.Service, layer: mapLayer, deps: [b] })
      expect(() => AppNodeBuilder.build(LayerNode.group([a]), [[LocationServiceMap.node, map]])).toThrow(
 diff --git c/packages/core/test/event.test.ts i/packages/core/test/event.test.ts
-index e4329a2dde9884ca9ae1c5f34ae2ef3c35af6c51..57ca7fbe7cdb6660c919ca303c655f607829570c 100644
+index e4329a2dde9884ca9ae1c5f34ae2ef3c35af6c51..74cd30d67a92d3981761bb24ca23ae47c24d7c36 100644
 --- c/packages/core/test/event.test.ts
 +++ i/packages/core/test/event.test.ts
 @@ -268,6 +268,29 @@ describe("EventV2", () => {
@@ -2423,6 +2531,81 @@ index e4329a2dde9884ca9ae1c5f34ae2ef3c35af6c51..57ca7fbe7cdb6660c919ca303c655f60
 +  )
 +
    it.effect("isolates observer defects after durable events commit", () =>
+     Effect.gen(function* () {
+       const events = yield* EventV2.Service
+@@ -325,8 +348,8 @@ describe("EventV2", () => {
+       const events = yield* EventV2.Service
+       const consuming = yield* Deferred.make<void>()
+       const release = yield* Deferred.make<void>()
+-      const slowStream = yield* EventV2.allBounded(events, 1)
+-      const fastStream = yield* EventV2.allBounded(events, 8)
++      const slowStream = yield* EventV2.allBounded(events, { maxEvents: 1 })
++      const fastStream = yield* EventV2.allBounded(events, { maxEvents: 8 })
+       const slow = yield* slowStream.pipe(
+         Stream.runForEach(() => Deferred.succeed(consuming, undefined).pipe(Effect.andThen(Deferred.await(release)))),
+         Effect.forkScoped,
+@@ -351,6 +374,63 @@ describe("EventV2", () => {
+     }),
+   )
+ 
++  it.effect("ends a bounded subscriber that exceeds its byte budget", () =>
++    Effect.gen(function* () {
++      const events = yield* EventV2.Service
++      const consuming = yield* Deferred.make<void>()
++      const release = yield* Deferred.make<void>()
++      const slowStream = yield* EventV2.allBounded(events, { maxEvents: 8, maxBytes: 128 })
++      const fastStream = yield* EventV2.allBounded(events, { maxEvents: 8 })
++      const slow = yield* slowStream.pipe(
++        Stream.runForEach(() => Deferred.succeed(consuming, undefined).pipe(Effect.andThen(Deferred.await(release)))),
++        Effect.forkScoped,
++      )
++      const fast = yield* fastStream.pipe(Stream.take(2), Stream.runCollect, Effect.forkScoped)
++
++      // The first event stays in flight, so the second one exceeds the budget.
++      yield* events.publish(Message, { text: "x".repeat(64) })
++      yield* Deferred.await(consuming)
++      yield* events.publish(Message, { text: "y".repeat(64) })
++      yield* Deferred.succeed(release, undefined)
++
++      const slowExit = yield* Fiber.await(slow)
++      const overflow = Exit.findErrorOption(slowExit).pipe(Option.getOrUndefined)
++      expect(overflow).toBeInstanceOf(EventV2.SubscriberOverflowError)
++      expect(overflow?.maxBytes).toBe(128)
++      expect(overflow?.pendingBytes).toBeGreaterThan(0)
++      expect(Array.from(yield* Fiber.join(fast))).toHaveLength(2)
++    }),
++  )
++
++  it.effect("isolates an event that alone exceeds the byte budget", () =>
++    Effect.gen(function* () {
++      const events = yield* EventV2.Service
++      const slowStream = yield* EventV2.allBounded(events, { maxEvents: 8, maxBytes: 64 })
++      const fastStream = yield* EventV2.allBounded(events, { maxEvents: 8 })
++      const slow = yield* slowStream.pipe(Stream.runCollect, Effect.forkScoped)
++      const fast = yield* fastStream.pipe(Stream.take(1), Stream.runCollect, Effect.forkScoped)
++
++      yield* events.publish(Message, { text: "x".repeat(256) })
++
++      const slowExit = yield* Fiber.await(slow)
++      expect(Exit.findErrorOption(slowExit).pipe(Option.getOrUndefined)).toBeInstanceOf(EventV2.SubscriberOverflowError)
++      expect(Array.from(yield* Fiber.join(fast))).toHaveLength(1)
++    }),
++  )
++
++  it.effect("releases the byte budget of consumed events", () =>
++    Effect.gen(function* () {
++      const events = yield* EventV2.Service
++      const stream = yield* EventV2.allBounded(events, { maxEvents: 8, maxBytes: 128 })
++
++      yield* events.publish(Message, { text: "x".repeat(64) })
++      yield* stream.pipe(Stream.take(1), Stream.runCollect)
++      yield* events.publish(Message, { text: "y".repeat(64) })
++
++      expect(Array.from(yield* stream.pipe(Stream.take(1), Stream.runCollect))).toHaveLength(1)
++    }),
++  )
++
+   it.effect("preserves observer interruption", () =>
      Effect.gen(function* () {
        const events = yield* EventV2.Service
 diff --git c/packages/core/test/filesystem/search.test.ts i/packages/core/test/filesystem/search.test.ts

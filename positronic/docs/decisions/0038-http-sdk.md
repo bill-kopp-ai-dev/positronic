@@ -242,3 +242,26 @@ não filtram por Location: enquanto houver consumidores, mantêm demanda
 pelos watchers das Locations montadas. Não há mudança no formato dos eventos
 nem nos endpoints. A busca HTTP usa o mesmo mapa do runner, incluindo o
 workspace roteado, conforme a [ADR 0032](0032-context-extension.md).
+
+## Extensão — orçamento de bytes no feed global (2026-11-21)
+
+A rota global do servidor V2 (`/api/event`) passou a limitar a fila por
+assinante em eventos e em bytes: no máximo 256 eventos e 1 MiB de payload
+retidos. O teto de bytes foi aplicado no mesmo contrato do feed de Location
+(`/event`), que já o possuía desde a fase 12. O tamanho de cada evento é
+medido no payload serializado, e o evento em consumo permanece contado até
+o próximo.
+
+O estouro encerra o stream com erro explícito, como antes; a reconciliação
+após a desconexão continua sendo responsabilidade do consumidor, que abre
+uma nova assinatura e reconstrói a visão por snapshot. Nenhum formato de
+evento, rota ou contrato de autorização mudou.
+
+## Extensão — feeds por Location e por consumo (2026-11-21)
+
+O `run` não interativo e o Slack consomem o feed por Location (`/event`),
+que é limitado em eventos e em bytes. O aplicativo desktop consome o feed
+global do servidor V2 (`/api/event`) no modo V2 e o barramento global
+legado (`/global/event`) no modo V1. O barramento legado não tem teto de
+eventos nem de bytes; essa lacuna permanece aberta e não é coberta por esta
+decisão.

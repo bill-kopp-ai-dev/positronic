@@ -348,8 +348,8 @@ describe("EventV2", () => {
       const events = yield* EventV2.Service
       const consuming = yield* Deferred.make<void>()
       const release = yield* Deferred.make<void>()
-      const slowStream = yield* EventV2.allBounded(events, 1)
-      const fastStream = yield* EventV2.allBounded(events, 8)
+      const slowStream = yield* EventV2.allBounded(events, { maxEvents: 1 })
+      const fastStream = yield* EventV2.allBounded(events, { maxEvents: 8 })
       const slow = yield* slowStream.pipe(
         Stream.runForEach(() => Deferred.succeed(consuming, undefined).pipe(Effect.andThen(Deferred.await(release)))),
         Effect.forkScoped,
@@ -371,6 +371,63 @@ describe("EventV2", () => {
         expect.objectContaining({ data: { text: "overflow" } }),
         last,
       ])
+    }),
+  )
+
+  it.effect("ends a bounded subscriber that exceeds its byte budget", () =>
+    Effect.gen(function* () {
+      const events = yield* EventV2.Service
+      const consuming = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const slowStream = yield* EventV2.allBounded(events, { maxEvents: 8, maxBytes: 128 })
+      const fastStream = yield* EventV2.allBounded(events, { maxEvents: 8 })
+      const slow = yield* slowStream.pipe(
+        Stream.runForEach(() => Deferred.succeed(consuming, undefined).pipe(Effect.andThen(Deferred.await(release)))),
+        Effect.forkScoped,
+      )
+      const fast = yield* fastStream.pipe(Stream.take(2), Stream.runCollect, Effect.forkScoped)
+
+      // The first event stays in flight, so the second one exceeds the budget.
+      yield* events.publish(Message, { text: "x".repeat(64) })
+      yield* Deferred.await(consuming)
+      yield* events.publish(Message, { text: "y".repeat(64) })
+      yield* Deferred.succeed(release, undefined)
+
+      const slowExit = yield* Fiber.await(slow)
+      const overflow = Exit.findErrorOption(slowExit).pipe(Option.getOrUndefined)
+      expect(overflow).toBeInstanceOf(EventV2.SubscriberOverflowError)
+      expect(overflow?.maxBytes).toBe(128)
+      expect(overflow?.pendingBytes).toBeGreaterThan(0)
+      expect(Array.from(yield* Fiber.join(fast))).toHaveLength(2)
+    }),
+  )
+
+  it.effect("isolates an event that alone exceeds the byte budget", () =>
+    Effect.gen(function* () {
+      const events = yield* EventV2.Service
+      const slowStream = yield* EventV2.allBounded(events, { maxEvents: 8, maxBytes: 64 })
+      const fastStream = yield* EventV2.allBounded(events, { maxEvents: 8 })
+      const slow = yield* slowStream.pipe(Stream.runCollect, Effect.forkScoped)
+      const fast = yield* fastStream.pipe(Stream.take(1), Stream.runCollect, Effect.forkScoped)
+
+      yield* events.publish(Message, { text: "x".repeat(256) })
+
+      const slowExit = yield* Fiber.await(slow)
+      expect(Exit.findErrorOption(slowExit).pipe(Option.getOrUndefined)).toBeInstanceOf(EventV2.SubscriberOverflowError)
+      expect(Array.from(yield* Fiber.join(fast))).toHaveLength(1)
+    }),
+  )
+
+  it.effect("releases the byte budget of consumed events", () =>
+    Effect.gen(function* () {
+      const events = yield* EventV2.Service
+      const stream = yield* EventV2.allBounded(events, { maxEvents: 8, maxBytes: 128 })
+
+      yield* events.publish(Message, { text: "x".repeat(64) })
+      yield* stream.pipe(Stream.take(1), Stream.runCollect)
+      yield* events.publish(Message, { text: "y".repeat(64) })
+
+      expect(Array.from(yield* stream.pipe(Stream.take(1), Stream.runCollect))).toHaveLength(1)
     }),
   )
 

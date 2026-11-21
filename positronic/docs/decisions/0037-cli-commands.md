@@ -126,3 +126,20 @@ Quando a TUI embarcada recebe o feed global pelo worker em vez de HTTP,
 o runtime web local contabiliza esse consumidor como demanda global de
 watchers. A demanda acompanha o runtime do worker, sem abrir um SSE
 paralelo. Ver [ADR 0032](0032-context-extension.md).
+
+## Extensão — retenção por resumo no `run` não interativo (2026-11-21)
+
+O `run` não interativo mantém, para cada evento distinto, a identidade usada
+na deduplicação. Essa identidade passou a ser um resumo de 64 bits do
+conteúdo serializado, e não o payload: o processo do CLI retém o resumo e
+descarta o payload, em vez de manter vivas as saídas de tools — inclusive as
+maiores — até o fim da execução. O mesmo resumo substitui o payload no
+mapa de impressões digitais usado para reconciliar a visão após uma
+reconexão, e no identificador do evento de status reconciliado.
+
+A semântica de entrega não muda: a deduplicação continua sendo por
+identidade e conteúdo do recurso, e um recurso com o mesmo identificador e
+conteúdo alterado continua sendo apresentado de novo. O resumo é um
+identificador, não uma autorização: ele não reenvia prompt, não responde
+permissão e não repete efeito externo. A regressão está em
+`packages/opencode/test/cli/run/event-stream.test.ts`.

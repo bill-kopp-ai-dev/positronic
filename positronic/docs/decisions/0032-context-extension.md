@@ -182,3 +182,23 @@ pico ocorrido dentro de um produtor que não aceita leitura incremental não é
 limitado por esta fase.
 
 Detalhes e resultados estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+
+## Adendo — orçamento de bytes na assinatura de eventos (2026-11-21)
+
+`EventV2.allBounded` deixou de receber um número de eventos e passou a
+receber limites declarados: `maxEvents` e `maxBytes`. O tamanho de um evento
+é medido no payload serializado, em UTF-8, uma vez por evento e
+compartilhado entre os assinantes. O assinante retém, no máximo, o
+orçamento configurado: o evento em consumo permanece contado até o
+próximo, de modo que um assinante que para de ler não acumule mais do que
+o teto.
+
+O estouro do orçamento de bytes encerra o stream com
+`SubscriberOverflowError`, que agora carrega `maxBytes` e `pendingBytes`.
+O contrato de recuperação não muda: o consumidor reconcilia a visão a
+partir do estado durável. Um evento que, sozinho, excede o orçamento não é
+entregue e isola apenas o assinante que o excedeu.
+
+A regressão está em `packages/core/test/event.test.ts`; as medições e os
+limites estão no
+[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

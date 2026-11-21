@@ -7,7 +7,8 @@ import { HttpApiBuilder } from "effect/unstable/httpapi"
 import * as Sse from "effect/unstable/encoding/Sse"
 import { Api } from "../api"
 
-const subscriberCapacity = 256
+const subscriberMaxEvents = 256
+const subscriberMaxBytes = 1024 * 1024
 
 function eventData(data: unknown): Sse.Event {
   return {
@@ -32,7 +33,10 @@ export const EventHandler = HttpApiBuilder.group(Api, "server.event", (handlers)
         const output = Stream.unwrap(
           Effect.gen(function* () {
             // Acquiring the bounded stream installs its listener before readiness is observable.
-            const live = yield* EventV2.allBounded(events, subscriberCapacity)
+            const live = yield* EventV2.allBounded(events, {
+              maxEvents: subscriberMaxEvents,
+              maxBytes: subscriberMaxBytes,
+            })
             if (Option.isSome(watcherDemand)) yield* Watcher.retainGlobal(watcherDemand.value)
             return Stream.make(connected).pipe(Stream.concat(live))
           }),
