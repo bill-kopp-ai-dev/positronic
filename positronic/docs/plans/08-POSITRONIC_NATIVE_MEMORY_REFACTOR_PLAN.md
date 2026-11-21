@@ -2871,6 +2871,29 @@ percurso completo, sem extrapolar para a instalação.
 sequência e payload preservados | manter o log; ganho em disco e efeito
 residente não demonstrados`.
 
+### Instalação para teste — 2026-11-21
+
+Por solicitação de Bill para testar a versão atual pelo comando `positronic`,
+foi instalada a candidata nativa construída com Bun 1.4.2 a partir do checkout
+limpo no commit `35115026bcf35c4f460d82e8ab7d929c34ce7ba9`. A release é
+`0.1.0-native.35115026bcf3.d07e68e02eff`, SHA-256 do executável
+`32adc6690f3789b749accb297b88712f31145d357ee3f7b5ef78d9ac294fcf6e`.
+O instalador preservou HOME, banco, configuração, Engine e opt-in Journal;
+o backup está em `/home/bill/.local/state/positronic/backups/native-q0f9jkz3`
+e a release anterior foi mantida.
+
+Antes da troca, a consulta V2 global e o status legado da Home estavam vazios,
+sem inputs duráveis não promovidos ou execuções agendadas sem término.
+O serviço iniciou saudável, sem reinícios, e uma TUI em PTY aberta pelo
+launcher exibiu a nova versão; nenhum prompt foi enviado. O readiness MCP
+permaneceu igual ao anterior: quatro servidores prontos e `khan-calendar` e
+`notes` em `not-started`. Após a abertura da TUI, o serviço reportou
+`MemoryCurrent` de 1.005.436.928 bytes e `MemoryPeak` de 1.322.795.008 bytes.
+Essas amostras incluem o perfil operacional com MCPs e não são a comparação
+integrada nem a observação prolongada exigidas para fechar o plano. O chat,
+a estabilidade de longo prazo e as metas de memória permanecem sem qualificação
+por esta verificação.
+
 ## Fechamento
 
 - [ ] Identificar a candidata integrada e recuperar os registros das
