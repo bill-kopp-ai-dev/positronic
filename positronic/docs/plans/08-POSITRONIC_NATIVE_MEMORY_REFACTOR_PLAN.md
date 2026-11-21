@@ -3934,6 +3934,17 @@ não permite descontar, mas que precisa ser medido antes de qualquer
 conclusão sobre o produto. Até essa medição, o excedente permanece
 registrado como falha do teto normal.
 
+**Release instalada após a fase.** Em 2026-11-21 a release nativa
+`0.1.0-native.cb95b292f2cb.cfd80a298154` (commit `cb95b292f2`) foi
+instalada no deployment e passou a ser servida pelo comando `positronic`.
+Ela **não** é a candidata qualificada nesta fase: a candidata medida na
+15.4 é byte a byte igual à release anterior
+(`0.1.0-native.35115026bcf3.d07e68e02eff`, commit `35115026bc`), e o
+delta traz as correções `dda1a91432` e `377db37e5e`, que limitam o
+acúmulo de eventos por bytes no feed. Os vereditos da Fase 15 descrevem
+portanto a candidata, não a release instalada; a re-medição da série
+memoriosa sobre o binário atual é a próxima ação do Plano 3.
+
 ## Fechamento
 
 - [x] Identificar a candidata integrada e recuperar os registros das

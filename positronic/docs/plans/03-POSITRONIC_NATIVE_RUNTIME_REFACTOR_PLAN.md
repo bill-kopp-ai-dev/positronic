@@ -850,6 +850,38 @@ causal à mudança de TUI.
   da janela de recuperação. Usar o resultado para a revisão posterior da
   IaC do agente. [Guia do serviço nativo](../guides/native-broker.md)
 
+#### Atualização da release nativa — 2026-11-21
+
+O comando `positronic` do terminal passou a servir a release
+`0.1.0-native.cb95b292f2cb.cfd80a298154` (commit `cb95b292f2`, árvore
+limpa, Bun 1.4.2, lockfile `bf908800…`), construída em
+`~/.local/state/positronic/builds/native-20261121T234001Z` e instalada
+pelo procedimento de release nativa. A release anterior
+(`0.1.0-native.35115026bcf3.d07e68e02eff`, commit `35115026bc`) foi
+preservada em `~/.local/share/positronic/native/dd4b8758…`, com backup de
+configuração, unit, wrappers e banco em
+`~/.local/state/positronic/backups/native-6hkjh64c`.
+
+O instalador preservou HOME, projetos, banco SQLite, porta 4096, perfil
+Docker, Engine `3ff6ad9a-…`, ponte e chave de política, e a opted-in de
+Journal (`POSITRONIC_JOURNAL_OKF=1`, via `--journal-okf`). A verificação
+pós-instalação: health responde `healthy` com a nova versão e PID novo;
+readiness MCP idêntico à baseline (`degraded`, os mesmos `khan-calendar`
+e `notes` `not-started`, quatro `ready`); Engine inalterado; a TUI aberta
+por `positronic` em PTY renderizou a nova versão, o seletor de modelo e o
+indicador de 4 MCPs, sem processo residual. O `degraded` de readiness é
+estado pré-existente da baseline, não regressão.
+
+**Limite relevante.** O delta entre a release anterior e esta são as
+correções `dda1a91432` (bound de assinantes de evento por bytes de
+payload) e `377db37e5e` (bound do stream global legado e recuperação de
+estado V1), ambas posteriores à candidata qualificada na Fase 15 do
+[Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) — a candidata
+medida na 15.4 é byte a byte igual à release anterior. A série de memória
+da Fase 15 **não** qualifica esta release; a re-medição fica pendente
+neste plano, junto com a origem do excesso de `file` já delimitada pela
+15.5.
+
 ## Verificação e encerramento
 
 Reusar [testes de attach](../../tests/native-attach-test.py),
