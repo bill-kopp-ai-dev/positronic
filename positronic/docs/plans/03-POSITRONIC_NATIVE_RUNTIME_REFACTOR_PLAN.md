@@ -752,6 +752,10 @@ OOM de 17/11. O [Plano 2, §8](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLA
 preserva as medições. A remediação no código e a medição sem MCPs estão
 no [Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); este plano
 qualifica a candidata na instalação e no perfil operacional aplicável.
+Na etapa 6, reusar os resultados da Fase 15 do Plano 8 para cargas
+equivalentes e observar os tetos e a retenção durante o uso prolongado
+da instalação. Confirmar na release instalada apenas as lacunas de TUI
+aplicáveis ao perfil operacional; não repetir a rodada em fixture.
 
 #### Diagnóstico preliminar do chat na TUI nativa — 2026-11-19
 

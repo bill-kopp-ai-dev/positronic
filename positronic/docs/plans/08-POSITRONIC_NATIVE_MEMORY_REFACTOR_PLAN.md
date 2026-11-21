@@ -1,14 +1,16 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
 **Status:** fases 0–14 executadas no escopo registrado. A implementação da
-fase 5 está concluída, mas sua qualificação integrada e o perfil prolongado
-de retenção continuam pendentes e foram reunidos na Fase 15. A Etapa 15.1
+fase 5 está concluída; faltam uma verificação curta da TUI e a série de
+retenção na fixture, ambas delimitadas na Fase 15. A Etapa 15.1
 (artefatos e perímetro isolado) foi executada em 2026-11-21: identidades
 conferidas, cópias congeladas e validadas dos dois lados e preflight de
-atribuição aprovado; as Etapas 15.2 a 15.5 continuam pendentes. A comparação
-integrada de 2026-11-21 (abaixo) compara a candidata instalada com a release
+atribuição aprovado. A Etapa 15.2 agora é só uma triagem de reuso;
+o fechamento não depende de reconstruir o harness nem de repetir o controle.
+A comparação integrada de 2026-11-21 confronta a candidata com a release
 pré-refatoração, em pares, e isola o mecanismo da queda de `file`; ela não
-substitui os novos fluxos de TUI nem a observação de retenção. O risco
+substitui a verificação da TUI nem a série de retenção. A meta no uso
+prolongado instalado segue em aberto no Plano 3. O risco
 residual do feed legado `/global/event` foi corrigido no checkout em
 `377db37e5e` e documentado na ADR 0038; essa correção não equivale a
 qualificação da instalação operacional. A fase 0 foi reexecutada com
@@ -79,10 +81,10 @@ Bill decide, sobre a análise da documentação do plano:
    atribuição causal das alocações — a lacuna nomeada no
    [Plano 2 §7](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md).
 
-**Pendências incorporadas:** o seguimento nativo de M2/M3 em escala
-representativa pertence a este plano: referência na fase 0, retenção por
-Location na fase 13 e investigação adicional condicionada ao resultado
-no fechamento. A fase 5 recebe a parte ainda aplicável da lacuna de
+**Pendências incorporadas:** este plano cobre a referência na fase 0,
+retenção por Location na fase 13 e a série limitada em fixture na fase 15.
+A investigação adicional depende de sinal medido; a observação de uso
+prolongado na instalação fica no Plano 3. A fase 5 recebe a lacuna de
 histórico da 0039, vinda de E2 do Plano 1 via Plano 3. Launcher,
 supervisão, prontidão do executor, recuperação e qualificação instalada
 continuam no [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md).
@@ -1296,14 +1298,9 @@ diff sob demanda, preservando mesclagem V1/V2, paginação e streaming.
   chamada recebida pelo stub e resposta persistida. O resultado e as
   limitações estão registrados abaixo; um gate reprovado não equivale a
   comportamento qualificado.
-- [ ] **Qualificação integrada:** abrir a Home sem abrir conversa, depois
-  retomar uma sessão mista longa com streaming, navegar para uma página
-  anterior que inclua mensagens
-  legadas e abrir um detalhe adiado. Conferir ordem, ausência de lacunas
-  ou duplicatas. Marcar Home e conversa como janelas distintas: medir
-  requisições e bytes por consulta, mensagens e partes no store, pico do
-  cgroup pai e tempo até a tela utilizável. Medir servidor e TUI nos
-  subgrupos, sem atribuir toda a diferença do pai à TUI.
+- [ ] **Qualificação da fixture:** combinar as regressões detalhadas do
+  checkout com a verificação curta do binário da [Fase 15](#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção).
+  Reportar separadamente o que foi observado em cada escopo.
 
 ### Resultado de implementação — 2026-11-21
 
@@ -1388,10 +1385,9 @@ da TUI ou medição de Home/conversa.
 
 **Fechamento da Fase 5:** a implementação e os testes de checkout foram
 encerrados, registrando esta limitação de qualificação a pedido do owner. A
-qualificação integrada permanece pendente e não é considerada aprovada: faltam
-a resposta parcial visível na TUI, a paginação integrada de mensagens legadas,
-o detalhe/diff visível e as medições separadas de Home e conversa. O seguimento
-está na [Fase 15](#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção).
+qualificação do binário permanece pendente. O seguimento mínimo está na
+[Fase 15](#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção),
+que distingue o que já foi testado no checkout das lacunas no binário.
 Este resultado da Fase 5 não demonstrou ganho de memória ou latência.
 
 ### Mapeamento da primeira tela e da retomada
@@ -2986,9 +2982,8 @@ com MCPs, sem TUI: `memory.current` 436,4–441,7 MiB (`anon` 328,3–331,4,
 `max`/`oom`/`oom_kill`. Com TUI anexada, a candidata registra
 `MemoryCurrent` de 958,6 MiB e `MemoryPeak` de 1,232 GiB, contra 5.120 MiB e
 5.368.713.216 bytes (≈ 5 GiB) da pré-refatoração, que tocou o `memory.max`
-de 5 GiB. A observação instalada anterior é de outro dia e de outro estado de cache; o
-item "estender a referência ao perfil de retenção" do fechamento continua
-aberto.
+de 5 GiB. A observação instalada anterior é de outro dia e de outro estado de
+cache; ela não demonstra retenção prolongada, que segue aberta no Plano 3.
 
 **Achado operacional.** A unit nativa estava `failed` (`status=78`) após um
 reboot do host: o preflight faz `os.lstat` do socket do executor Docker sem
@@ -3059,12 +3054,12 @@ mais uma implementação pendente do Plano 8.
 
 ## Fase 15 — Qualificação integrada da TUI e perfil de retenção
 
-**Objetivo:** qualificar Home, retomada de histórico misto V1/V2, streaming,
-paginação e diff adiado na candidata nativa; e medir a retenção em seis
-ciclos de uso e repouso em uma fixture representativa sem MCPs. São duas
-provas distintas: o controle pré-refatoração não precisa implementar os
-contratos novos da TUI. Reusar a comparação curta de 2026-11-21 apenas para
-cargas e artefatos equivalentes, sem tratá-la como prova de retenção.
+**Objetivo:** fechar a refatoração no escopo demonstrado: reusar as
+regressões da Fase 5 e a comparação curta de 2026-11-21, verificar uma vez
+o percurso básico da TUI nativa e medir a retenção em seis ciclos apenas
+na candidata, sem MCPs. Não repetir o comparativo pré-refatoração: o
+critério restante é absoluto. A série em fixture não substitui a
+observação prolongada da instalação pelo Plano 3.
 
 **Estado inicial:** planejada em 2026-11-22; a Etapa 15.1 foi executada em
 2026-11-21 e está registrada abaixo. O harness
@@ -3194,119 +3189,65 @@ zerada, nenhum processo fora dos subgrupos declarados, Home renderizada em
 monotônico compartilhado e o pico do pai é zerado por descritor dedicado no
 início de cada janela, com o pico global preservado.
 
-**Limitações.** Os picos do preflight **não** são qualificação: a candidata
-chegou a 1.114,9 MiB no pai na partida a frio e primeira renderização desta
-fixture, acima do teto de 1.024 MiB das janelas normais — 15.3 e 15.4 têm de
-fixar as janelas e medir a retenção antes de qualquer afirmação sobre os
-tetos. O preflight consumiu as cópias do banco dos dois lados, então uma
-rodada pareada exige repreparação a partir da base congelada. A restrição de
-rede é por configuração e por resolução, não por filtro de kernel. O harness
-novo ainda não cobre a sincronização com o PTY da fixture de chat do Plano 7,
-que é o objeto da Etapa 15.2.
+**Limitações.** Os picos do preflight **não** são qualificação: os
+1.114,9 MiB da candidata agregam partida fria e primeira renderização,
+sem separar as janelas normais. Usar uma cópia da base congelada para a
+nova rodada da candidata, preservando as cópias históricas. A restrição
+de rede é por configuração e por resolução, não por filtro de kernel.
 
+Registro da 15.1 à época:
 `artefato | fixture | candidata 0.1.0-native.35115026bcf3.d07e68e02eff
 preparada e perímetro provado | 914,3 MiB (controle) e 1.114,9 MiB
 (candidata) de pico do pai no preflight | trabalho: cópias, validação e
 atribuição | contrato: identidades, `quick_check`, cgroup por unidade, swap
 zero, sem MCP, sem chamada externa | decisão: manter a fixture e o harness
-novos; a Etapa 15.1 está concluída e as Etapas 15.2 a 15.5 continuam
-pendentes`
+novos; a Etapa 15.1 está concluída; as Etapas 15.2 a 15.5 seguem
+pendentes no escopo reduzido registrado acima`
 
-### Etapa 15.2 — Reconstituir o harness e validar os contratos
+### Etapa 15.2 — Reusar o harness e as verificações existentes
 
-- [ ] Reusar o harness da Fase 0 para a coleta e a
-  [fixture de chat do Plano 7](../../tests/native-tui-chat-fixture.py) para o
-  stub, proxy SSE e sincronização com o PTY. Adaptar a saída para o
-  diretório persistente da rodada, sem alterar o binário medido. Se usar
-  tmux, fixar dimensões e socket exclusivo e curto; usar o mesmo
-  `TMUX_TMPDIR` privado em todos os comandos. `/tmp` privado do sandbox
-  pode guardar socket efêmero, não evidência.
-- [ ] Instrumentar requests HTTP da TUI ao servidor por categoria, método,
-  status e janela, contando requisições, bytes de request/response e
-  latência mínima/média/máxima. No SSE, atribuir bytes à janela em que
-  passam, marcar primeiro byte/trecho e encaminhar incrementalmente, sem
-  aguardar o corpo completo. Distinguir registros recebidos via HTTP de
-  elementos mantidos no store; não inferir estes pela resposta ou pelo
-  scrollback. Se não houver observabilidade no binário, coletar a contagem
-  do store em verificação de checkout separada e rotular a limitação.
-  Não armazenar conteúdo sensível ou credenciais.
-- [ ] Corrigir a configuração privada da fixture para que o endpoint
-  **efetivamente selecionado** pelo provider aponte ao stub/proxy local. A
-  tentativa curta anterior mostrou que `provider.api` prevalece sobre
-  `provider.options.baseURL`; configurar apenas `baseURL` não basta. Confirmar
-  no log local o destino sem registrar chave ou segredo.
-- [ ] Em cópia descartável, executar primeiro um gate curto V2: verificar
-  o modelo elegível na Location, criar sessão, admitir um prompt
-  determinístico e correlacionar input, chamada ao stub, resposta persistida
-  e retorno a ocioso. Se falhar, interromper o percurso dependente do
-  provider e registrar estado HTTP, endpoint efetivo e causa observada.
-- [ ] Criar ou recuperar uma sessão representativa que contenha mensagens
-  V1 legadas e projeções V2 para o mesmo ID. Nas chamadas V1, enviar o modelo
-  como `{ id, providerID }` no payload da API de sessão. Para o inventário,
-  seguir `X-Next-Cursor` via `before` no V1 e `cursor.next` via `cursor` no
-  V2 (envelope `{ data, cursor }`, `limit` de 1 a 200). Isso não muda os
-  limites usados pela TUI: 15 por fonte na candidata fixada, até 30 na união.
-- [ ] Fora da coleta, montar referência pelas duas fontes: IDs, timestamps,
-  sobreposição, mensagens exclusivas de cada versão e marcadores sintéticos
-  no conteúdo exibível. Incluir sobreposição na fronteira de páginas e
-  volumes diferentes por fonte, para detectar repetição ou salto que a
-  deduplicação interna de uma página não revela. Fixar o ID da sessão raiz,
-  a Location e o ID da última mensagem **de usuário** da página em que o
-  diff será aberto, com um diff verificável para essa mensagem. Não aceitar
-  respostas parciais nem preparar o manifesto no cgroup da medição.
+- [x] Identificar o mínimo reutilizável: coletor, cgroup e preflight
+  preservados em `harness/` da rodada 15.1 (`f15_collect.py`,
+  `f15_cgroup.py`, `f15_preflight.py`); configuração privada com ambos os
+  endpoints do provider locais; sessão mista curta da base congelada;
+  regressões da Fase 5 de paginação, hidratação e streaming.
+- [ ] Dedicar até 20 minutos, em uma única tentativa, a adaptar a execução
+  existente aos marcos de 15.3/15.4, sem alterar o binário. Usar capturas do
+  terminal e, se já disponíveis, rota/status no proxy. A
+  [fixture do Plano 7](../../tests/native-tui-chat-fixture.py) é opcional
+  para chat, se rodar com a candidata e o isolamento existentes. Não
+  reconstruir driver PTY/SSE, compor sessão mista longa, inventariar
+  cursores, adicionar contagens do store ou estatísticas de tráfego.
+  Se faltar uma capacidade de observação, registrar a lacuna e seguir
+  com a coleta independente; não abrir nova frente de tooling.
 
-### Etapa 15.3 — Qualificar o percurso funcional integrado
+### Etapa 15.3 — Verificar a TUI uma vez na candidata
 
-- [ ] Na candidata, marcar primeiro attach e Home em regime como janelas
-  distintas. Medir tempo do attach até a Home aceitar interação, com
-  modelo/agente disponíveis, sem abrir conversa. Registrar tráfego por
-  categoria e memória do pai e dos subgrupos.
-- [ ] Na mesma fixture, abrir a listagem e retomar a sessão mista longa.
-  Registrar que ambas as fontes foram consultadas e que a janela inicial
-  não tem lacunas ou IDs duplicados.
-- [ ] Com a sidebar inicialmente oculta, comprovar que a hidratação não
-  pede diff (detalhe da sessão e lista de tarefas são esperados).
-  Paginar com a ação da TUI e confrontar cursores, ordem e marcadores das
-  páginas com a referência de 15.2, inclusive a fronteira entre páginas
-  e a presença de entradas exclusivas de V1 e V2 na página anterior.
-  A mesclagem atual deduplica por página, não entre páginas; tratar a
-  sobreposição entre fronteiras como risco a verificar, não como
-  comportamento já qualificado. HTTP 200 ou contagem de uma só página
-  não comprovam continuidade.
-- [ ] Mostrar a sidebar na página escolhida e comprovar que “Modified
-  Files” dispara a chamada para o `sessionID` e a última mensagem de
-  usuário daquela janela e exibe o arquivo e as contagens esperadas.
-  A montagem do slot é o gatilho; a abertura do patch completo por
-  arquivo é outro contrato.
-- [ ] Retomar a janela recente e enviar o prompt pela TUI após a prova de
-  paginação/diff, para não deslocar o histórico usado como referência.
-  Usar marcadores distintos para pedido, trecho parcial e trecho final.
-  O stub aguarda a comprovação do parcial no PTY antes de liberar o restante
-  (com timeout). Correlacionar `partial_before_complete`, resposta final
-  na tela, persistência e retorno a ocioso ao mesmo input e sessão.
-  Chunks no log do provider não demonstram renderização parcial.
-- [ ] Gravar capturas de pane em pontos nomeados, trilha de eventos, requests,
-  bytes, mensagens/partes, latência e memória por janela. Distinguir Home e
-  conversa; não atribuir à TUI toda a memória do cgroup pai.
-- [ ] Distinguir violação confirmada do contrato (falha) de evidência
-  insuficiente (inconclusivo). Não aprovar com perda de renderização,
-  lacunas/duplicatas, fonte legada omitida ou diff antecipado com o
-  consumidor oculto.
+- [ ] No primeiro ciclo de 15.4, abrir Home, listar sessões e retomar uma
+  das sessões mistas já congeladas. Confirmar Home utilizável, lista e
+  conteúdo legado/V2 reconhecível na abertura. Registrar capturas ou
+  marcadores de pronto. Se houver uma sessão já pronta para observar
+  diff, usar o proxy existente para verificar ausência da chamada na
+  hidratação com sidebar oculta e presença ao abrir “Modified Files”.
+  Não gerar dados para viabilizar esse cenário.
+- [ ] Depois da série sem mutações, fazer dois turnos curtos consecutivos
+  apenas se faltar evidência equivalente. Usar sessão descartável e stub local,
+  sem gate separado: verificar no próprio percurso resposta na TUI,
+  persistência e retorno a ocioso. Se não for possível ver o parcial,
+  registrar streaming visível como não verificado; não deduzi-lo do
+  log do stub. Não considerar a tentativa V2 reprovada da Fase 5 como
+  prova de um turno válido.
+- [ ] Reportar à parte as regressões já cobertas no checkout. Uma sessão
+  curta não qualifica paginação mista longa, em especial sobreposição
+  entre páginas. Distinguir evidência ausente de regressão observada.
 
-### Etapa 15.4 — Medir seis ciclos de attach e repouso
+### Etapa 15.4 — Medir seis ciclos somente na candidata
 
-- [ ] Em novas cópias da mesma base, executar seis ciclos por lado com
-  a mesma carga suportada nos dois artefatos: abrir uma nova TUI, Home,
-  listagem, abrir a mesma sessão mista, manter a tela pelo tempo fixado e
-  sair. O controle busca diff na hidratação e só pagina V2; registrar
-  essas diferenças naturais, sem simular o comportamento novo por API.
-  Se medir paginação mista ou diff adiado em uma série própria da
-  candidata, reportá-la separadamente, sem delta pareado.
-- [ ] Preservar o mesmo processo servidor e cgroup pai nos seis ciclos
-  de cada lado, sem restauração entre ciclos ou mutações de histórico.
-  Confirmar que a TUI e seus filhos saíram a cada detach. Manter ordem,
-  duração de atividade e manifesto; não limpar caches globais.
-  Streaming e outros turnos que gravam histórico ficam em rodada separada.
+- [ ] Em uma cópia da base congelada, abrir Home, lista e a mesma sessão
+  curta, manter a tela pelo tempo fixado e sair. Fazer seis ciclos com
+  o mesmo servidor e cgroup pai, sem restauração entre ciclos, mutações
+  de histórico ou limpeza de caches. Confirmar saída da TUI e filhos a
+  cada detach. Não publicar delta de retenção contra o controle.
 - [ ] Fixar previamente um repouso mínimo comum que cubra o descarte
   relevante (dois minutos para recursos pesados ociosos na candidata,
   se a última referência tiver sido liberada). Contar a partir da saída
@@ -3325,54 +3266,40 @@ pendentes`
   de tendência, ou se faltarem patamares comparáveis, o resultado é
   inconclusivo. Pontos válidos dentro da margem superior demonstram
   apenas ausência de crescimento detectável nesse percurso.
-- [ ] Se houver tendência sustentada, estender somente esse cenário com
-  churn representativo de Locations/sessões e correlacionar recursos vivos
-  ao descarte. Se faltar estabilidade, estender somente o cenário
-  afetado, preservando a sequência e a comparabilidade. Se a carga da
-  instalação incluir churn ou outros retentores que a série de uma única
-  Location não cobre, registrar esse limite; seis ciclos não reproduzem
-  por si sós o uso prolongado instalado. Não repetir a matriz M0–M3 sem
-  sinal ou lacuna de cobertura que a justifique.
+- [ ] Registrar que os ciclos em uma Location não reproduzem uso instalado
+  prolongado. Não expandir a série por rotina; um sinal de crescimento
+  segue o tratamento pontual de 15.5.
 
 ### Etapa 15.5 — Critérios de decisão e encerramento
 
-- [ ] Fixar no manifesto a cobertura das janelas normais e de pico da
-  seção “Medição e verificações”. Reusar os resultados individuais do
-  percurso curto para cenários equivalentes; medir apenas lacunas (por
-  exemplo, chat curto repetido após aquecimento, fora da série sem
-  mutações). Não reclassificar janelas após medir.
+- [ ] Antes da coleta, fixar no manifesto partida fria/primeiro attach
+  (pico) e Home utilizável, lista, retomada recente, chat curto aquecido
+  se executado e repouso (normais).
+  Marcar o início e o fim de cada janela; não reclassificar após medir.
+  Para as demais cargas, reusar a comparação curta onde houver
+  equivalência; marcar as demais como não demonstradas, sem abrir matriz.
 - [ ] Em cada rodada válida da candidata, exigir pico global do pai de
   até 1.536 MiB e pico de cada janela normal de até 1.024 MiB, incluindo
   `file`. Se o pico global for até 1.024 MiB, ele prova ambos. Caso
   contrário, usar pico exato por janela normal: o máximo amostrado
   abaixo do teto não exclui um excesso entre amostras. Verificar também
   swap zero, nenhum incremento de `max`, `oom` ou `oom_kill`, ausência
-  de reinício e patamares válidos dentro da margem de 15.4. O controle
-  serve de referência; não precisa atingir as metas absolutas.
-- [ ] Rejeitar como inválido qualquer lado com erro de instrumentação,
-  identidade de build/base/config divergente, processos fora dos subgrupos
-  declarados, endpoint de provider incorreto ou medição crítica ausente.
-  Pressão externa relevante ou contenção causada por limites não provam
-  o teto; se um excesso já foi medido com atribuição válida, registrá-lo
-  como falha, não descartá-lo como ruído. Repetir a menor unidade que
-  preserve o estado necessário: para perda de um ciclo ou reinício,
-  repetir a série daquele lado desde a base. Se o outro lado perdeu
-  equivalência, não publicar um delta pareado entre essas rodadas.
-- [ ] Se qualquer teto for excedido ou surgir tendência, atribuir a parcela
-  dominante (`anon`, `file` ou `kernel`) e executar somente o diagnóstico
-  M2/M3 indicado para aquela janela. Aplicar uma correção mínima e repetir a
-  comparação integrada apenas se ela puder alterar pico ou patamar.
-- [ ] Acrescentar aqui resultados, IDs/versões, hashes ou identidade dos
-  artefatos, manifesto da fixture, tabelas de requests/memória, pontos dos
-  seis ciclos e limitações. Manter resultados privados de execução fora do
-  Git, referenciando seu caminho persistente.
-- [ ] Fechar os checkboxes correspondentes da Fase 5 e do Fechamento somente
-  com evidência válida. Atualizar o resumo deste plano e o índice de planos
-  com resultados separados para TUI, tetos e retenção (aprovado, falhou
-  ou inconclusivo). Se o perfil prolongado representativo não tiver
-  cobertura, manter essa meta aberta. Mesmo com sucesso na fixture,
-  não declarar qualificação de instalação, distribuição, MCPs ou operação:
-  essas dependem do Plano 3 e dos procedimentos próprios.
+  de reinício e patamares válidos dentro da margem de 15.4.
+- [ ] Tratar identidade divergente, erros de isolamento/instrumentação,
+  pressão que comprima a medição ou ausência de dado crítico como
+  inconclusivos no critério afetado. Não descartar excesso medido com
+  atribuição válida. Se houver falha ou lacuna corrigível, fazer no
+  máximo um seguimento focado (M2/M3 só quando houver sinal de memória),
+  repetindo a menor unidade válida; uma série interrompida não pode ser
+  completada com ciclos de outro processo. Sem resolução, registrar a
+  próxima ação concreta, sem abrir outra rodada exploratória nesta fase.
+- [ ] Registrar no plano identidade e caminho persistente da rodada,
+  picos e composição (`anon`, `file`, `kernel`) por janela, seis patamares
+  e os resultados separados de TUI, tetos e retenção (aprovado, falhou ou
+  inconclusivo). Atualizar o resumo e o índice. Encerrar o trabalho da
+  fase com esse registro; só marcar metas demonstradas. Entregar ao
+  Plano 3 as lacunas do binário e a validação prolongada na instalação;
+  não declarar qualificação operacional, de distribuição ou com MCPs.
 
 ## Fechamento
 
@@ -3388,31 +3315,16 @@ pendentes`
   `0.1.0-native.6cfc7456f150.def18ca19587` (pacote `b58485fc7afc…`), o
   mesmo artefato da observação instalada do Plano 2 §8.1; registros das
   fases 0 e 4 recuperados; MCPs desativados na fixture.
-- [ ] **Estender a referência ao perfil de retenção antes de declarar a
-  meta.** A referência da fase 0 cobre um perímetro de 191 s e já fica
-  abaixo dos tetos, mas a observação instalada que motivou o plano é de
-  execução prolongada. Usar 15.4 para registrar total e `anon` após
-  repouso por ciclo, com cgroup e banco equivalentes. Os seis ciclos
-  da Fase 4 não substituem essa série: não cobriram o percurso novo da
-  TUI nem reproduziram o perfil instalado. Sem patamares válidos ou sem
-  cobertura representativa, declarar só o perímetro demonstrado e
-  manter aberta a meta de uso prolongado. Reusar a
-  infraestrutura de M2/M3 do [Plano 2](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md),
-  sem nova matriz de testes.
-- [ ] Executar **uma comparação integrada**. A candidata cumpre a meta
-  quando o maior consumo em cada janela normal fica em **até 1.024 MiB**
-  e o pico global do cgroup pai (`memory.peak`) em **até 1.536 MiB**, sem swap, OOM, reinício ou
-  crescimento sustentado entre ciclos e sem regressão funcional nos
-  caminhos alterados. A meta é de consumo observado, não de `MemoryMax`.
-  Por decisão do owner, o total **inclui** `file` reclamável: reportar
-  `anon`, `file` e `kernel` separadamente em cada janela e apontar a
-  parcela dominante, sem descontar `inactive_file` do critério.
-  **Parcial em 2026-11-21:** a comparação pareada foi executada (3 pares).
-  Na candidata, `memory.peak` global teve mediana de 924,2 MiB e maior
-  valor individual de 989,6 MiB; nesse percurso, o próprio pico global
-  comprova ambos os tetos. Não houve swap, `max`/`oom`/`oom_kill` nem
-  regressão funcional observada na busca. A integração da TUI e a
-  retenção continuam pendentes conforme 15.3–15.5.
+- [x] Executar **uma comparação integrada** no percurso curto.
+  **Cumprido em 2026-11-21:** três pares, mediana de `memory.peak`
+  da candidata de 924,2 MiB e maior valor individual de 989,6 MiB,
+  suficientes para comprovar ambos os tetos nesse percurso, sem swap,
+  `max`/`oom`/`oom_kill` nem regressão observada na busca.
+- [ ] Registrar o veredito da Fase 15 para TUI, tetos e retenção. Os tetos
+  permanecem em **1.024 MiB** nas janelas normais e **1.536 MiB** de pico
+  global do pai, incluindo `file` reclamável. Os ciclos da Fase 4 e a
+  comparação curta não substituem os patamares de 15.4. A meta de uso
+  prolongado instalado não é dada como atingida no Plano 8.
 - [x] Registrar referência, resultado, diferença para cada teto,
   escala coberta e limitações. Distinguir resultado da fixture daquilo
   que ainda precisa ser demonstrado na instalação pelo Plano 3. Se a
@@ -3426,30 +3338,10 @@ pendentes`
   coberta e limitações; resultado da fase 14 (log mantido, 2.301.997.438
   bytes de payload) registrado no relatório.
 
-Se a meta não for atingida, registrar a diferença e atribuir a próxima ação
-à parcela ainda dominante. O seguimento de M2/M3 é condicional, sem nova
-matriz de testes:
-
-- [ ] Se partida, repouso, TUI ou primeiro turno excederem o teto
-  aplicável de memória total, instrumentar apenas a janela afetada.
-  Na partida, separar I/O do SQLite/WAL, migrações e serviços de fundo;
-  no primeiro turno, distinguir aquecimento do provider de hidratação
-  de histórico/eventos; não atribuir o salto repetível do primeiro turno
-  curto da fase 4 ao volume de histórico sem novo sinal. Se a Home em
-  regime normal ultrapassar o teto, separar a atividade do servidor da
-  TUI. Aplicar a menor correção sustentada pela evidência e medir
-  novamente a janela afetada.
-- [ ] Se o patamar pós-repouso crescer entre ciclos, estender apenas o
-  cenário que mostrou a tendência, com churn representativo de Locations
-  ou sessões. Correlacionar o patamar com recursos vivos e seu descarte;
-  não repetir o endurance histórico por duração fixa.
-
 Não confundir cache interno do SQLite com page cache do Linux nem usar
 limpeza global de caches, descarte de dados ou aumento do limite como
-resultado da refatoração. Se uma correção posterior puder deslocar picos
-ou mudar o patamar de outras janelas, repetir a comparação integrada;
-caso contrário, combinar apenas evidências que continuem equivalentes
-e registrar essa equivalência. Entregar ao
+resultado da refatoração. Para seguimento, aplicar a regra limitada de
+15.5 e reusar apenas as evidências que continuarem equivalentes. Entregar ao
 [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) a identidade da
 candidata, o perfil sem MCPs, os resultados e as limitações. A qualificação
 instalada depende do perfil operacional e de autorização própria; não

@@ -13,17 +13,16 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 | 4 | [F5 — release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md) | Distribuição geral, suporte, operação e plataformas além da qualificação local do plano 3. |
 | 5 | [F6 — catálogo e gestão MCP](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md) | Reavaliar e implementar catálogo e capacidades novas de gestão MCP; integração nativa pertence ao plano 3. |
 | 6 | [Skill Docker/MCP](./06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualizar e distribuir a orientação operacional depois que os fluxos nativos de Docker/MCP estiverem comprovados. |
-| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–14 executadas no escopo registrado. Na comparação curta em fixture de 2026-11-21, as medianas caíram de 1.094,5 para 924,2 MiB em `memory.peak` e de 861,6 para 791,2 MiB no pico amostrado. Um ensaio separado isolou a indexação da árvore interna do HOME como fonte de `file`. Na [Fase 15](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção), a Etapa 15.1 foi executada em 2026-11-21 (identidades conferidas, cópias congeladas e validadas dos dois lados, perímetro com pai e subgrupos verificados por unidade, preflight de atribuição aprovado); a qualificação integrada da TUI, a retenção e a meta de uso prolongado seguem em aberto nas Etapas 15.2–15.5. |
+| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–14 executadas no escopo registrado. Na comparação curta de 2026-11-21, a mediana de `memory.peak` caiu de 1.094,5 para 924,2 MiB; o maior pico da candidata foi 989,6 MiB. Na [Fase 15](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção), o isolamento foi preparado na 15.1. Restam a verificação curta da TUI, os tetos das janelas restantes e seis ciclos de retenção só na candidata em fixture. O uso prolongado instalado segue no Plano 3. |
 
 ## Sequência recomendada
 
-A prioridade atual é executar as Etapas 15.2 a 15.5 do Plano 8 em fixture. A
-Etapa 15.1 já preparou os artefatos e provou o perímetro isolado; o Plano 8
-reúne os controles de comparação e os limites da evidência; a qualificação
-instalada segue no Plano 3.
+A prioridade atual é concluir a Fase 15 do Plano 8 em fixture, reusando o
+perímetro, o coletor e os testes existentes. Não reconstruir o harness nem
+repetir a comparação com o controle. A qualificação instalada segue no Plano 3.
 
 1. **Estabilização funcional.** Reusar a candidata E6 e suas regressões para os caminhos cobertos. A verificação instalada usa a evidência do Plano 3.
-2. **Memória.** Executar as fases restantes do Plano 8, reusar referências equivalentes e a infraestrutura M0–M3 do Plano 2, e entregar a candidata ao Plano 3.
+2. **Memória.** Executar somente a rodada delimitada da Fase 15 e entregar ao Plano 3 os resultados e as limitações. Reusar M2/M3 só se houver sinal de memória que exija seguimento.
 3. **Runtime nativo.** Consolidar release, instalação, supervisão, MCP/ponte host e retorno em ambiente isolado. Verificar o deployment após o corte autorizado.
 4. **F5.0.** Completar requisitos de distribuição e operação além da qualificação local do plano 3, reutilizando suas evidências.
 5. **F6.0.** Completar catálogo e capacidades novas de gestão MCP; a integração nativa é executada no plano 3.
