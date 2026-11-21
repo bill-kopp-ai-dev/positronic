@@ -13,13 +13,13 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 | 4 | [F5 — release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md) | Distribuição geral, suporte, operação e plataformas além da qualificação local do plano 3. |
 | 5 | [F6 — catálogo e gestão MCP](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md) | Reavaliar e implementar catálogo e capacidades novas de gestão MCP; integração nativa pertence ao plano 3. |
 | 6 | [Skill Docker/MCP](./06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md) | Atualizar e distribuir a orientação operacional depois que os fluxos nativos de Docker/MCP estiverem comprovados. |
-| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–14 encerradas. A comparação integrada de 2026-11-21 mediu a candidata instalada contra a release pré-refatoração, em pares: `memory.peak` de 1.094,5 → 924,2 MiB e pico do percurso de 861,6 → 791,2 MiB, e isolou o mecanismo da queda de `file` na instalação (indexação da árvore interna do HOME). O perfil de retenção e a meta de uso prolongado **seguem em aberto**. Relatório: [avaliação de 2026-11-21](../reports/POSITRONIC_NATIVE_MEMORY_REFACTOR_EVALUATION_2026-11-21.md). |
+| 8 · Prioridade atual | [Refatoração de memória do agente nativo](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | Fases 0–14 executadas no escopo registrado. Na comparação curta em fixture de 2026-11-21, as medianas caíram de 1.094,5 para 924,2 MiB em `memory.peak` e de 861,6 para 791,2 MiB no pico amostrado. Um ensaio separado isolou a indexação da árvore interna do HOME como fonte de `file`. A [Fase 15](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-15--qualificação-integrada-da-tui-e-perfil-de-retenção) ainda não foi executada: qualificação integrada da TUI, retenção e meta de uso prolongado seguem em aberto. |
 
 ## Sequência recomendada
 
-A prioridade atual é executar a refatoração de memória com base nos
-resultados da fase 4. O Plano 8 reúne os controles de comparação e os
-limites da evidência; a qualificação instalada segue no Plano 3.
+A prioridade atual é executar a Fase 15 do Plano 8 em fixture. O Plano 8
+reúne os controles de comparação e os limites da evidência; a qualificação
+instalada segue no Plano 3.
 
 1. **Estabilização funcional.** Reusar a candidata E6 e suas regressões para os caminhos cobertos. A verificação instalada usa a evidência do Plano 3.
 2. **Memória.** Executar as fases restantes do Plano 8, reusar referências equivalentes e a infraestrutura M0–M3 do Plano 2, e entregar a candidata ao Plano 3.
