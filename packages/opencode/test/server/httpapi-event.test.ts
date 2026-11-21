@@ -1,5 +1,6 @@
 import { afterEach, describe, expect } from "bun:test"
-import { Effect, Exit, Layer, Queue, Schema, Stream } from "effect"
+import { Deferred, Effect, Exit, Fiber, Layer, Queue, Schema, Stream } from "effect"
+import { GlobalBus } from "../../src/bus/global"
 import { makeSubscriberQueue } from "../../src/server/routes/instance/httpapi/handlers/event"
 import { EventPaths } from "../../src/server/routes/instance/httpapi/groups/event"
 import { resetDatabase } from "../fixture/db"
@@ -28,11 +29,15 @@ const openEventStream = (directory: string) =>
   Effect.gen(function* () {
     const response = yield* requestInDirectory(EventPaths.event, directory)
     const reader = yield* Queue.unbounded<Uint8Array>()
+    const closed = yield* Deferred.make<Exit.Exit<void, unknown>>()
     yield* response.stream.pipe(
       Stream.runForEach((value) => Queue.offer(reader, value)),
+      Effect.asVoid,
+      Effect.exit,
+      Effect.flatMap((exit) => Deferred.succeed(closed, exit)),
       Effect.forkScoped,
     )
-    return { response, reader }
+    return { response, reader, closed }
   })
 
 afterEach(async () => {
@@ -119,7 +124,77 @@ describe("event HttpApi", () => {
       }),
     { git: true, config: { formatter: false, lsp: false } },
   )
+
+  it.instance(
+    "delivers the instance disposal event and closes the stream",
+    () =>
+      Effect.gen(function* () {
+        const { directory } = yield* TestInstance
+        const { reader, closed } = yield* openEventStream(directory)
+        expect(yield* readEvent(reader)).toMatchObject({ type: "server.connected" })
+
+        yield* Effect.sync(() =>
+          GlobalBus.emit("event", {
+            directory,
+            payload: { type: "server.instance.disposed", properties: { directory } },
+          }),
+        )
+        expect(yield* readEvent(reader)).toMatchObject({
+          type: "server.instance.disposed",
+          properties: { directory },
+        })
+        expect(Exit.isSuccess(yield* Deferred.await(closed).pipe(Effect.timeout("5 seconds")))).toBe(true)
+      }),
+    { git: true, config: { formatter: false, lsp: false } },
+  )
+
+  it.instance(
+    "closes the HTTP connection on an oversized event",
+    () =>
+      Effect.gen(function* () {
+        const { directory } = yield* TestInstance
+        const { reader, closed } = yield* openEventStream(directory)
+        expect(yield* readEvent(reader)).toMatchObject({ type: "server.connected" })
+
+        yield* Effect.sync(() =>
+          GlobalBus.emit("event", {
+            directory,
+            payload: { type: "server.instance.disposed", properties: { value: "x".repeat(1024 * 1024) } },
+          }),
+        )
+        expect(Exit.isFailure(yield* Deferred.await(closed).pipe(Effect.timeout("5 seconds")))).toBe(true)
+      }),
+    { git: true, config: { formatter: false, lsp: false } },
+  )
 })
+
+it.effect("keeps events in a pulled batch counted until consumed", () =>
+  Effect.gen(function* () {
+    const subscriber = yield* makeSubscriberQueue({ maxEvents: 3, maxBytes: 100_000 })
+    const entered = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    const items = ["first", "second", "third", "overflow"].map((id) => ({
+      id,
+      type: "test",
+      properties: {},
+    }))
+    for (const item of items.slice(0, 3)) yield* subscriber.enqueue(item, item)
+    const consumer = yield* subscriber.stream.pipe(
+      Stream.runForEach(() =>
+        Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release))),
+      ),
+      Effect.exit,
+      Effect.forkScoped,
+    )
+    yield* Deferred.await(entered)
+    expect(subscriber.stats().events).toBe(3)
+    yield* subscriber.enqueue(items[3]!, items[3]!)
+    expect(subscriber.stats().events).toBe(1)
+    yield* Deferred.succeed(release, undefined)
+    expect(Exit.isFailure(yield* Fiber.join(consumer))).toBe(true)
+    yield* subscriber.shutdown
+  }),
+)
 
 it.effect("bounds queued and in-flight event count and bytes", () =>
   Effect.gen(function* () {

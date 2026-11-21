@@ -139,19 +139,22 @@ def catalog():
     families = read("families.json")
     with tempfile.TemporaryDirectory(prefix="positronic-patch-catalog-") as temporary:
         scratch = Path(temporary)
-        initialize(scratch)
+        git("init", "-q", cwd=scratch)
+        for name, (data, filemode) in base.items(): write_file(scratch, name, data, filemode)
+        git("add", "-f", ".", cwd=scratch)
+        base_tree = git("write-tree", cwd=scratch).decode().strip()
         for name in set(base) - paths:
             path = scratch / name
             if path.is_file() or path.is_symlink(): path.unlink()
         for name in paths: write_file(scratch, name, content(ROOT / name), mode(ROOT / name))
         git("add", "-f", ".", cwd=scratch)
-        changes = [line.split("\t") for line in git("diff", "--cached", "--name-status", "--no-renames", cwd=scratch).decode().splitlines()]
+        changes = [line.split("\t") for line in git("diff", "--cached", "--name-status", "--no-renames", base_tree, cwd=scratch).decode().splitlines()]
         patches = []
         for item in families:
             entries = [(status, name) for status, name in changes if family(name) == item["name"]]
             for kind, selected in [("owned", [(s, p) for s, p in entries if s == "A"]), ("upstream", [(s, p) for s, p in entries if s != "A"])]:
                 if not selected: continue
-                patch = git("diff", "--cached", "--binary", "--full-index", "--no-renames", "--", *(p for _, p in selected), cwd=scratch)
+                patch = git("diff", "--cached", "--binary", "--full-index", "--no-renames", base_tree, "--", *(p for _, p in selected), cwd=scratch)
                 filename = f"patches/{item['id']}-{item['name']}-{kind}.patch"
                 (CATALOG / filename).parent.mkdir(parents=True, exist_ok=True)
                 (CATALOG / filename).write_bytes(patch)

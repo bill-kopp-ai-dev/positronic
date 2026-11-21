@@ -208,3 +208,13 @@ continua válido: o campo é opcional e o parâmetro é opcional.
 
 As fontes incorporadas dessa família são `packages/schema/src/file-diff.ts` e
 os artefatos gerados de `packages/sdk/js`.
+
+## Adendo — overflow do SSE por Location (2026-11-21)
+
+A rota legada `/event` limita a fila por assinante e filtra eventos antes de
+enfileirar. No adaptador Node, um overflow encerra a resposta HTTP, inclusive
+quando a escrita aguarda o consumidor; no caminho em memória a fila falha.
+A rota não fornece cursor de replay. A reconciliação após desconexão ainda
+não foi implementada ou qualificada, e o fechamento não garante por si só a
+recuperação da visão do consumidor. O estado e os limites da evidência estão
+na [fase 12 do plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).

@@ -1,10 +1,13 @@
 import { EventV2Bridge } from "@/event-v2-bridge"
+import { EffectBridge } from "@/effect/bridge"
 import { InstanceState } from "@/effect/instance-state"
 import { GlobalBus } from "@/bus/global"
 import { EventV2 } from "@opencode-ai/core/event"
+import { NodeHttpServerRequest } from "@effect/platform-node"
+import { IncomingMessage } from "node:http"
 import { Cause, Effect, Queue } from "effect"
 import * as Stream from "effect/Stream"
-import { HttpServerResponse } from "effect/unstable/http"
+import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import * as Sse from "effect/unstable/encoding/Sse"
 import { EventApi } from "../groups/event"
@@ -61,7 +64,6 @@ export const makeSubscriberQueue = (
       Effect.gen(function* () {
         if (overflowed) return
         overflowed = true
-        yield* onOverflow()
         const discarded = yield* Queue.clear(queue)
         pendingEvents -= discarded.length
         pendingBytes -= discarded.reduce((total, item) => total + item.bytes, 0)
@@ -72,6 +74,7 @@ export const makeSubscriberQueue = (
           maxEvents: limits.maxEvents,
           maxBytes: limits.maxBytes,
         })
+        yield* onOverflow()
         yield* Effect.sync(() =>
           Queue.failCauseUnsafe(queue, Cause.die(new Error("Location event subscriber overflow"))),
         )
@@ -88,7 +91,7 @@ export const makeSubscriberQueue = (
         return Effect.void
       })
 
-    const stream = Stream.fromQueue(queue).pipe(
+    const stream = Stream.fromEffectRepeat(Queue.take(queue)).pipe(
       Stream.takeUntil((item) => item.type === "server.instance.disposed"),
       Stream.mapEffect((item) =>
         Effect.sync(() => {
@@ -123,12 +126,22 @@ function eventResponse(events: EventV2.Interface) {
   return Effect.gen(function* () {
     const instance = yield* InstanceState.context
     const workspaceID = yield* InstanceState.workspaceID
+    const request = yield* HttpServerRequest.HttpServerRequest
+    const bridge = yield* EffectBridge.make()
     let unsubscribe: Effect.Effect<void> = Effect.void
     let unsubscribeDisposed: Effect.Effect<void> = Effect.void
 
     const queue = yield* makeSubscriberQueue(
       undefined,
-      () => unsubscribe.pipe(Effect.andThen(unsubscribeDisposed)),
+      () =>
+        unsubscribe.pipe(
+          Effect.andThen(unsubscribeDisposed),
+          Effect.andThen(
+            Effect.sync(() => {
+              if (request.source instanceof IncomingMessage) NodeHttpServerRequest.toServerResponse(request).destroy()
+            }),
+          ),
+        ),
     )
 
     // Register before emitting server.connected so no matching event is lost during startup.
@@ -146,11 +159,13 @@ function eventResponse(events: EventV2.Interface) {
       payload: { id?: string; type?: string; properties?: unknown }
     }) => {
       if (event.directory !== instance.directory || event.payload.type !== "server.instance.disposed") return
-      return queue.enqueue(event, {
-        id: event.payload.id ?? eventID(),
-        type: "server.instance.disposed",
-        properties: event.payload.properties ?? {},
-      })
+      bridge.fork(
+        queue.enqueue(event, {
+          id: event.payload.id ?? eventID(),
+          type: "server.instance.disposed",
+          properties: event.payload.properties ?? {},
+        }),
+      )
     }
     GlobalBus.on("event", disposedListener)
     unsubscribeDisposed = Effect.sync(() => GlobalBus.off("event", disposedListener))
@@ -158,16 +173,22 @@ function eventResponse(events: EventV2.Interface) {
       unsubscribe.pipe(Effect.andThen(unsubscribeDisposed), Effect.andThen(queue.shutdown), Effect.asVoid),
     )
 
-    const heartbeat = Stream.tick("10 seconds").pipe(
-      Stream.drop(1),
-      Stream.map(() => eventData({ id: eventID(), type: "server.heartbeat", properties: {} })),
+    yield* Effect.sleep("10 seconds").pipe(
+      Effect.andThen(
+        Effect.suspend(() => {
+          const heartbeat = { id: eventID(), type: "server.heartbeat", properties: {} }
+          return queue.enqueue(heartbeat, heartbeat)
+        }),
+      ),
+      Effect.forever,
+      Effect.forkScoped,
     )
 
     yield* Effect.logInfo("event connected")
     return HttpServerResponse.stream(
       Stream.make({ id: eventID(), type: "server.connected", properties: {} }).pipe(
         Stream.map(eventData),
-        Stream.concat(queue.stream.pipe(Stream.merge(heartbeat, { haltStrategy: "left" }))),
+        Stream.concat(queue.stream),
         Stream.pipeThroughChannel(Sse.encode()),
         Stream.encodeText,
         Stream.ensuring(Effect.logInfo("event disconnected")),

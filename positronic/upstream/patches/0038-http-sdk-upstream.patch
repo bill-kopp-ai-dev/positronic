@@ -85,6 +85,237 @@ index 959a303dc964e97c02056ea634213b39d9da3f08..400ba3bb4075ecda9cfc23a05c2ea9f0
          }).annotateMerge(
            OpenApi.annotations({
              identifier: "session.command",
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts
+index 4f24fbb4b694a3eec3438a556ecf27053b66eee9..f875bd6203fc994765ba736100ed77b0c78782ea 100644
+--- c/packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts
+@@ -1,14 +1,28 @@
+ import { EventV2Bridge } from "@/event-v2-bridge"
++import { EffectBridge } from "@/effect/bridge"
+ import { InstanceState } from "@/effect/instance-state"
+ import { GlobalBus } from "@/bus/global"
+ import { EventV2 } from "@opencode-ai/core/event"
+-import { Effect, Queue } from "effect"
++import { NodeHttpServerRequest } from "@effect/platform-node"
++import { IncomingMessage } from "node:http"
++import { Cause, Effect, Queue } from "effect"
+ import * as Stream from "effect/Stream"
+-import { HttpServerResponse } from "effect/unstable/http"
++import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
+ import { HttpApiBuilder } from "effect/unstable/httpapi"
+ import * as Sse from "effect/unstable/encoding/Sse"
+ import { EventApi } from "../groups/event"
+ 
++const subscriberMaxEvents = 256
++const subscriberMaxBytes = 1024 * 1024
++const encodedEvents = new WeakMap<object, BufferedEvent>()
++const encoder = new TextEncoder()
++
++type BufferedEvent = {
++  event: Sse.Event
++  type: string
++  bytes: number
++}
++
+ function eventData(data: unknown): Sse.Event {
+   return {
+     _tag: "Event",
+@@ -18,58 +32,163 @@ function eventData(data: unknown): Sse.Event {
+   }
+ }
+ 
++function bufferedEvent(key: object, data: { id: string; type: string; properties: unknown }): BufferedEvent {
++  const cached = encodedEvents.get(key)
++  if (cached) return cached
++  const event = eventData(data)
++  const buffered = {
++    event,
++    type: data.type,
++    bytes: encoder.encode(Sse.encoder.write(event)).byteLength,
++  }
++  encodedEvents.set(key, buffered)
++  return buffered
++}
++
+ function eventID() {
+   return EventV2.ID.create()
+ }
+ 
++export const makeSubscriberQueue = (
++  limits = { maxEvents: subscriberMaxEvents, maxBytes: subscriberMaxBytes },
++  onOverflow: () => Effect.Effect<void> = () => Effect.void,
++) =>
++  Effect.gen(function* () {
++    const queue = yield* Queue.bounded<BufferedEvent>(limits.maxEvents)
++    let pendingEvents = 0
++    let pendingBytes = 0
++    let inFlight: BufferedEvent | undefined
++    let overflowed = false
++
++    const overflow = (incoming: BufferedEvent) =>
++      Effect.gen(function* () {
++        if (overflowed) return
++        overflowed = true
++        const discarded = yield* Queue.clear(queue)
++        pendingEvents -= discarded.length
++        pendingBytes -= discarded.reduce((total, item) => total + item.bytes, 0)
++        yield* Effect.logWarning("event subscriber overflow", {
++          pendingEvents,
++          pendingBytes,
++          incomingBytes: incoming.bytes,
++          maxEvents: limits.maxEvents,
++          maxBytes: limits.maxBytes,
++        })
++        yield* onOverflow()
++        yield* Effect.sync(() =>
++          Queue.failCauseUnsafe(queue, Cause.die(new Error("Location event subscriber overflow"))),
++        )
++      })
++
++    const enqueue = (item: BufferedEvent) =>
++      Effect.suspend(() => {
++        if (overflowed) return Effect.void
++        if (pendingEvents + 1 > limits.maxEvents || pendingBytes + item.bytes > limits.maxBytes)
++          return overflow(item)
++        if (!Queue.offerUnsafe(queue, item)) return overflow(item)
++        pendingEvents += 1
++        pendingBytes += item.bytes
++        return Effect.void
++      })
++
++    const stream = Stream.fromEffectRepeat(Queue.take(queue)).pipe(
++      Stream.takeUntil((item) => item.type === "server.instance.disposed"),
++      Stream.mapEffect((item) =>
++        Effect.sync(() => {
++          if (inFlight) {
++            pendingEvents -= 1
++            pendingBytes -= inFlight.bytes
++          }
++          inFlight = item
++          return item.event
++        }),
++      ),
++    )
++
++    return {
++      enqueue: (key: object, data: { id: string; type: string; properties: unknown }) =>
++        enqueue(bufferedEvent(key, data)),
++      stream,
++      stats: () => ({ events: pendingEvents, bytes: pendingBytes }),
++      shutdown: Queue.shutdown(queue).pipe(
++        Effect.andThen(
++          Effect.sync(() => {
++            inFlight = undefined
++            pendingEvents = 0
++            pendingBytes = 0
++          }),
++        ),
++      ),
++    }
++  })
++
+ function eventResponse(events: EventV2.Interface) {
+   return Effect.gen(function* () {
+     const instance = yield* InstanceState.context
+     const workspaceID = yield* InstanceState.workspaceID
+-    // Listener registration is eager, so events published after this point cannot
+-    // be lost while the HTTP body fiber is starting or emitting server.connected.
+-    const queue = yield* Queue.unbounded<EventV2.Payload>()
+-    const unsubscribe = yield* events.listen((event) => Effect.sync(() => Queue.offerUnsafe(queue, event)))
+-    yield* Effect.addFinalizer(() => unsubscribe)
+-    const stream = Stream.fromQueue(queue).pipe(
+-      Stream.filter(
+-        (event) =>
+-          event.location?.directory === instance.directory &&
+-          (event.location.workspaceID === undefined || event.location.workspaceID === workspaceID),
+-      ),
+-      Stream.map((event) => ({ id: event.id, type: event.type, properties: event.data })),
++    const request = yield* HttpServerRequest.HttpServerRequest
++    const bridge = yield* EffectBridge.make()
++    let unsubscribe: Effect.Effect<void> = Effect.void
++    let unsubscribeDisposed: Effect.Effect<void> = Effect.void
++
++    const queue = yield* makeSubscriberQueue(
++      undefined,
++      () =>
++        unsubscribe.pipe(
++          Effect.andThen(unsubscribeDisposed),
++          Effect.andThen(
++            Effect.sync(() => {
++              if (request.source instanceof IncomingMessage) NodeHttpServerRequest.toServerResponse(request).destroy()
++            }),
++          ),
++        ),
+     )
+-    const disposed = Stream.callback<{ id: string; type: string; properties: unknown }>((queue) => {
+-      const listener = (event: {
+-        directory?: string
+-        payload: { id?: string; type?: string; properties?: unknown }
+-      }) => {
+-        if (event.directory !== instance.directory || event.payload.type !== "server.instance.disposed") return
+-        Queue.offerUnsafe(queue, {
++
++    // Register before emitting server.connected so no matching event is lost during startup.
++    unsubscribe = yield* events.listen((event) => {
++      if (
++        event.location?.directory !== instance.directory ||
++        (event.location.workspaceID !== undefined && event.location.workspaceID !== workspaceID)
++      )
++        return Effect.void
++      return queue.enqueue(event, { id: event.id, type: event.type, properties: event.data })
++    })
++
++    const disposedListener = (event: {
++      directory?: string
++      payload: { id?: string; type?: string; properties?: unknown }
++    }) => {
++      if (event.directory !== instance.directory || event.payload.type !== "server.instance.disposed") return
++      bridge.fork(
++        queue.enqueue(event, {
+           id: event.payload.id ?? eventID(),
+           type: "server.instance.disposed",
+           properties: event.payload.properties ?? {},
+-        })
+-      }
+-      return Effect.acquireRelease(
+-        Effect.sync(() => GlobalBus.on("event", listener)),
+-        () => Effect.sync(() => GlobalBus.off("event", listener)),
++        }),
+       )
+-    })
+-    const output = stream.pipe(
+-      Stream.merge(disposed, { haltStrategy: "left" }),
+-      Stream.takeUntil((event) => event.type === "server.instance.disposed"),
++    }
++    GlobalBus.on("event", disposedListener)
++    unsubscribeDisposed = Effect.sync(() => GlobalBus.off("event", disposedListener))
++    yield* Effect.addFinalizer(() =>
++      unsubscribe.pipe(Effect.andThen(unsubscribeDisposed), Effect.andThen(queue.shutdown), Effect.asVoid),
+     )
+-    const heartbeat = Stream.tick("10 seconds").pipe(
+-      Stream.drop(1),
+-      Stream.map(() => ({ id: eventID(), type: "server.heartbeat", properties: {} })),
++
++    yield* Effect.sleep("10 seconds").pipe(
++      Effect.andThen(
++        Effect.suspend(() => {
++          const heartbeat = { id: eventID(), type: "server.heartbeat", properties: {} }
++          return queue.enqueue(heartbeat, heartbeat)
++        }),
++      ),
++      Effect.forever,
++      Effect.forkScoped,
+     )
+ 
+     yield* Effect.logInfo("event connected")
+     return HttpServerResponse.stream(
+       Stream.make({ id: eventID(), type: "server.connected", properties: {} }).pipe(
+-        Stream.concat(output.pipe(Stream.merge(heartbeat, { haltStrategy: "left" }))),
+         Stream.map(eventData),
++        Stream.concat(queue.stream),
+         Stream.pipeThroughChannel(Sse.encode()),
+         Stream.encodeText,
+         Stream.ensuring(Effect.logInfo("event disconnected")),
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
 index ac909032f90bf1f372a58cd39badb7f0ff62427c..9780bfb9703f5a90e59f8b1f17bb450d2cdc123f 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
@@ -963,6 +1194,182 @@ index 525bf34e205f4651c459e381df93dca2906e33fd..cc2577778fcd2b6575f9c1d1280b5538
    it.live("returns remote auth defects as structured client errors", () =>
      Effect.gen(function* () {
        const configError = new ConfigErrorV1.RemoteAuthError({
+diff --git c/packages/opencode/test/server/httpapi-event.test.ts i/packages/opencode/test/server/httpapi-event.test.ts
+index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..bb74c1d63c78191e53e0f3eac5300a5fb28de06b 100644
+--- c/packages/opencode/test/server/httpapi-event.test.ts
++++ i/packages/opencode/test/server/httpapi-event.test.ts
+@@ -1,5 +1,7 @@
+ import { afterEach, describe, expect } from "bun:test"
+-import { Effect, Layer, Queue, Schema, Stream } from "effect"
++import { Deferred, Effect, Exit, Fiber, Layer, Queue, Schema, Stream } from "effect"
++import { GlobalBus } from "../../src/bus/global"
++import { makeSubscriberQueue } from "../../src/server/routes/instance/httpapi/handlers/event"
+ import { EventPaths } from "../../src/server/routes/instance/httpapi/groups/event"
+ import { resetDatabase } from "../fixture/db"
+ import { disposeAllInstances, TestInstance } from "../fixture/fixture"
+@@ -27,11 +29,15 @@ const openEventStream = (directory: string) =>
+   Effect.gen(function* () {
+     const response = yield* requestInDirectory(EventPaths.event, directory)
+     const reader = yield* Queue.unbounded<Uint8Array>()
++    const closed = yield* Deferred.make<Exit.Exit<void, unknown>>()
+     yield* response.stream.pipe(
+       Stream.runForEach((value) => Queue.offer(reader, value)),
++      Effect.asVoid,
++      Effect.exit,
++      Effect.flatMap((exit) => Deferred.succeed(closed, exit)),
+       Effect.forkScoped,
+     )
+-    return { response, reader }
++    return { response, reader, closed }
+   })
+ 
+ afterEach(async () => {
+@@ -91,4 +97,145 @@ describe("event HttpApi", () => {
+       }),
+     { git: true, config: { formatter: false, lsp: false } },
+   )
++
++  it.instance(
++    "filters locations before buffering while accepting workspace-unspecified events",
++    () =>
++      Effect.gen(function* () {
++        const { directory } = yield* TestInstance
++        const { reader } = yield* openEventStream(directory)
++        expect(yield* readEvent(reader)).toMatchObject({ type: "server.connected" })
++
++        yield* requestInDirectory("/session", `${directory}-other`, {
++          method: "POST",
++          body: JSON.stringify({ title: "other location" }),
++        })
++        const ignored = yield* Queue.take(reader).pipe(
++          Effect.as(true),
++          Effect.timeoutOrElse({ duration: "250 millis", orElse: () => Effect.succeed(false) }),
++        )
++        expect(ignored).toBe(false)
++
++        yield* requestInDirectory("/session", directory, {
++          method: "POST",
++          body: JSON.stringify({ title: "same location" }),
++        })
++        expect(yield* readEvent(reader)).toMatchObject({ type: "session.created" })
++      }),
++    { git: true, config: { formatter: false, lsp: false } },
++  )
++
++  it.instance(
++    "delivers the instance disposal event and closes the stream",
++    () =>
++      Effect.gen(function* () {
++        const { directory } = yield* TestInstance
++        const { reader, closed } = yield* openEventStream(directory)
++        expect(yield* readEvent(reader)).toMatchObject({ type: "server.connected" })
++
++        yield* Effect.sync(() =>
++          GlobalBus.emit("event", {
++            directory,
++            payload: { type: "server.instance.disposed", properties: { directory } },
++          }),
++        )
++        expect(yield* readEvent(reader)).toMatchObject({
++          type: "server.instance.disposed",
++          properties: { directory },
++        })
++        expect(Exit.isSuccess(yield* Deferred.await(closed).pipe(Effect.timeout("5 seconds")))).toBe(true)
++      }),
++    { git: true, config: { formatter: false, lsp: false } },
++  )
++
++  it.instance(
++    "closes the HTTP connection on an oversized event",
++    () =>
++      Effect.gen(function* () {
++        const { directory } = yield* TestInstance
++        const { reader, closed } = yield* openEventStream(directory)
++        expect(yield* readEvent(reader)).toMatchObject({ type: "server.connected" })
++
++        yield* Effect.sync(() =>
++          GlobalBus.emit("event", {
++            directory,
++            payload: { type: "server.instance.disposed", properties: { value: "x".repeat(1024 * 1024) } },
++          }),
++        )
++        expect(Exit.isFailure(yield* Deferred.await(closed).pipe(Effect.timeout("5 seconds")))).toBe(true)
++      }),
++    { git: true, config: { formatter: false, lsp: false } },
++  )
+ })
++
++it.effect("keeps events in a pulled batch counted until consumed", () =>
++  Effect.gen(function* () {
++    const subscriber = yield* makeSubscriberQueue({ maxEvents: 3, maxBytes: 100_000 })
++    const entered = yield* Deferred.make<void>()
++    const release = yield* Deferred.make<void>()
++    const items = ["first", "second", "third", "overflow"].map((id) => ({
++      id,
++      type: "test",
++      properties: {},
++    }))
++    for (const item of items.slice(0, 3)) yield* subscriber.enqueue(item, item)
++    const consumer = yield* subscriber.stream.pipe(
++      Stream.runForEach(() =>
++        Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release))),
++      ),
++      Effect.exit,
++      Effect.forkScoped,
++    )
++    yield* Deferred.await(entered)
++    expect(subscriber.stats().events).toBe(3)
++    yield* subscriber.enqueue(items[3]!, items[3]!)
++    expect(subscriber.stats().events).toBe(1)
++    yield* Deferred.succeed(release, undefined)
++    expect(Exit.isFailure(yield* Fiber.join(consumer))).toBe(true)
++    yield* subscriber.shutdown
++  }),
++)
++
++it.effect("bounds queued and in-flight event count and bytes", () =>
++  Effect.gen(function* () {
++    const subscriber = yield* makeSubscriberQueue({ maxEvents: 2, maxBytes: 100_000 })
++    const first = { id: "first", type: "test", properties: {} }
++    const second = { id: "second", type: "test", properties: {} }
++    const third = { id: "third", type: "test", properties: {} }
++
++    yield* subscriber.enqueue(first, first)
++    const firstStats = subscriber.stats()
++    yield* subscriber.stream.pipe(Stream.take(1), Stream.runCollect)
++    expect(subscriber.stats()).toEqual(firstStats)
++    yield* subscriber.enqueue(second, second)
++    expect(subscriber.stats().events).toBe(2)
++
++    yield* subscriber.enqueue(third, third)
++    expect(subscriber.stats().events).toBe(1)
++    expect(subscriber.stats().bytes).toBe(firstStats.bytes)
++    expect(Exit.isFailure(yield* subscriber.stream.pipe(Stream.runDrain, Effect.exit))).toBe(true)
++    yield* subscriber.shutdown
++    expect(subscriber.stats()).toEqual({ events: 0, bytes: 0 })
++
++    const byteLimited = yield* makeSubscriberQueue({ maxEvents: 10, maxBytes: 2000 })
++    const inFlight = { id: "in-flight", type: "test", properties: { value: "x".repeat(1100) } }
++    const queued = { id: "queued", type: "test", properties: { value: "y".repeat(1100) } }
++    yield* byteLimited.enqueue(inFlight, inFlight)
++    const inFlightStats = byteLimited.stats()
++    yield* byteLimited.stream.pipe(Stream.take(1), Stream.runCollect)
++    expect(byteLimited.stats()).toEqual(inFlightStats)
++    yield* byteLimited.enqueue(queued, queued)
++    expect(byteLimited.stats()).toEqual(inFlightStats)
++    expect(Exit.isFailure(yield* byteLimited.stream.pipe(Stream.runDrain, Effect.exit))).toBe(true)
++    yield* byteLimited.shutdown
++    expect(byteLimited.stats()).toEqual({ events: 0, bytes: 0 })
++
++    const singleEventLimit = yield* makeSubscriberQueue({ maxEvents: 10, maxBytes: 1024 })
++    const oversized = { id: "oversized", type: "test", properties: { value: "x".repeat(2048) } }
++    yield* singleEventLimit.enqueue(oversized, oversized)
++    expect(singleEventLimit.stats()).toEqual({ events: 0, bytes: 0 })
++    expect(Exit.isFailure(yield* singleEventLimit.stream.pipe(Stream.runDrain, Effect.exit))).toBe(true)
++    yield* singleEventLimit.shutdown
++    expect(singleEventLimit.stats()).toEqual({ events: 0, bytes: 0 })
++  }),
++)
 diff --git c/packages/opencode/test/server/httpapi-exercise/index.ts i/packages/opencode/test/server/httpapi-exercise/index.ts
 index c8e11ea8451b84c674a650ab01e004dd958cf96c..bb4508f31c73ec4828bde2a3fff516db4a3f778b 100644
 --- c/packages/opencode/test/server/httpapi-exercise/index.ts

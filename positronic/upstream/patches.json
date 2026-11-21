@@ -7511,7 +7511,7 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "upstream",
       "path": "patches/0032-context-extension-upstream.patch",
-      "sha256": "a77c4be5954f6968012930c091d40dadfeeb15676014134efcf34aa5d7cebc16",
+      "sha256": "31013b981dac5801259ae0ce3f9cd234674aa8702fb0a1dec4fe2e9bb047c9ce",
       "files": [
         {
           "path": "packages/core/package.json",
@@ -7534,7 +7534,7 @@
         {
           "path": "packages/core/src/event.ts",
           "status": "M",
-          "sha256": "0b903693a216cca3f033887a68d3946facf03996cd3aeb702af2b547ccb4b481",
+          "sha256": "b5454bd2b7175d173b5123127db0e42839aa0b7bc8f4ab9ffd240fa0f77db2bd",
           "mode": "100644"
         },
         {
@@ -7631,6 +7631,12 @@
           "path": "packages/core/src/util/token.ts",
           "status": "M",
           "sha256": "b4fae9b724b823f3e59bf38c9c7cd612ff25b1954169638c29571ecf406bb763",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/core/test/event.test.ts",
+          "status": "M",
+          "sha256": "18384311cd12f55a2f9bf8603222421cf3aed47f0b641cff71a399b09c9963d7",
           "mode": "100644"
         },
         {
@@ -9857,7 +9863,7 @@
       "adr": "positronic/docs/decisions/0038-http-sdk.md",
       "kind": "upstream",
       "path": "patches/0038-http-sdk-upstream.patch",
-      "sha256": "3788cb38c96edc06e2d65fa66c33b4effeedfbf9ed9fa503a2c57b664698e8a4",
+      "sha256": "697120cbf7224a8a645bf505b286248263ba381bd136f6933bb277cce5812c0d",
       "files": [
         {
           "path": "packages/opencode/src/server/auth.ts",
@@ -9881,6 +9887,12 @@
           "path": "packages/opencode/src/server/routes/instance/httpapi/groups/session.ts",
           "status": "M",
           "sha256": "c58e3ff1d86d0840185c2ecaa7a2ffaef04cb536a16c93fc77897a78df99fc8a",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts",
+          "status": "M",
+          "sha256": "5dcc9b08abf56d655ad83cfef94d34b38012943a3a941b9344399816a5188271",
           "mode": "100644"
         },
         {
@@ -9953,6 +9965,12 @@
           "path": "packages/opencode/test/server/httpapi-error-middleware.test.ts",
           "status": "M",
           "sha256": "48ba61635839c277a69f160b6af623bc92d1c1eac3d470663f84d014b8b45685",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/server/httpapi-event.test.ts",
+          "status": "M",
+          "sha256": "63c6968f0a73e7cc976d73024d681c867322d64c5efb26cd47d6756781507748",
           "mode": "100644"
         },
         {

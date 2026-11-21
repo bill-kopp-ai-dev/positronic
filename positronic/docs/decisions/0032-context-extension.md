@@ -79,6 +79,14 @@ projetos mantêm o backend e os nomes de diretório usuais. Caminhos internos
 explicitamente solicitados continuam acessíveis sob a política existente.
 Detalhes e resultados estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
+## Adendo — remoção de assinantes durante despacho (2026-11-21)
+
+O despacho de `EventV2` percorre uma cópia da lista de listeners para que
+uma remoção durante a publicação não pule o assinante seguinte. O teste
+`packages/core/test/event.test.ts` cobre a remoção pelo próprio listener.
+Os limites do SSE por Location estão na
+[fase 12 do plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
+
 ## Adendo — aquisição sob demanda na Location (2026-11-20)
 
 A montagem de uma Location não cria mais o índice de arquivos. No backend

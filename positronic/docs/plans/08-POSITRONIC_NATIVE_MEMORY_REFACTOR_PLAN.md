@@ -2458,11 +2458,11 @@ silenciosamente dados duráveis nem bloquear os publicadores atrás dele.
   enfileiramento por assinante. Preservar a ordem de registro do listener
   em relação ao sinal de conexão e a semântica dos eventos sem Location
   que já forem aceitos nessa rota.
-- [x] Definir limite por assinante para número e bytes de eventos,
+- [ ] Definir limite por assinante para número e bytes de eventos,
   incluindo lote em trânsito na etapa de envio. Contabilizar o tamanho
   sem serializar o mesmo evento repetidamente por consumidor; documentar
   como um único evento que ultrapasse o orçamento aciona overflow.
-- [x] No overflow, interromper o stream e liberar listener, fila,
+- [ ] No overflow, interromper o stream e liberar listener, fila,
   keepalive e referências já retidas. Não bloquear publicação atrás de um
   cliente lento nem tratar overflow como sucesso.
 - [ ] Integrar a recuperação do consumidor após o fechamento. Esta rota
@@ -2509,6 +2509,41 @@ tentativa de rajada nessa camada drenou o corpo sem saturar a fila. Não foram
 medidos `sock`, fila de envio do socket, pico/liberação de memória em cgroup,
 nem reconexão real com reconciliação de snapshot. A verificação única acima
 permanece aberta, e nenhum release instalado foi alterado.
+
+### Continuação — correções e limites (2026-11-21)
+
+O callback de `server.instance.disposed` retornava um Effect sem executá-lo;
+ele agora usa a ponte de callbacks e um teste HTTP confirma a entrega e o
+encerramento normal do stream. A retirada da fila passou a ser um evento por
+vez: `Stream.fromQueue` podia retirar um lote inteiro antes de contabilizar
+cada item como em trânsito. O heartbeat agora entra na mesma fila, evitando
+a antecipação adicional pelo `merge`. Um teste bloqueia o consumidor com
+eventos pendentes e confirma que o overflow continua contando o evento em
+trânsito.
+
+No servidor Node, o overflow também destrói a resposta HTTP para interromper
+um envio aguardando `drain`; o caminho em memória continua terminando pela
+falha da fila. Um teste com socket HTTP real e evento individual acima de
+1 MiB observou erro no leitor e encerramento. Na primeira tentativa, falhar
+a fila antes de destruir a resposta permitiu ao adaptador Node encerrar o
+corpo normalmente; a ordem foi corrigida. Esse teste não provocou
+backpressure TCP nem comprovou a liberação sob socket bloqueado.
+
+Os itens de contabilidade e limpeza voltaram a ficar abertos até a verificação
+integrada. A rota não fornece cursor, e os consumidores incluem o CLI e
+clientes externos cujo SDK pode tentar reconexão após erro. Reabrir a
+assinatura ou buscar snapshot antes de assiná-la, sem reconciliar eventos
+concorrentes, deixa uma janela de perda; a implementação e a qualificação
+dessa recuperação continuam pendentes, assim como os indicadores TCP e
+cgroup. Resultados referem-se ao checkout, não ao release instalado.
+
+Verificação desta continuação: `bun test test/server/httpapi-event.test.ts`
+(8 casos) e `bun typecheck` em `packages/opencode`;
+`bun test test/event.test.ts` (45 casos) em `packages/core`; `bun run
+check:arch` e `positronic-fork.py verify` passaram. O catálogo foi
+regenerado, incluindo a mudança anterior no barramento. Sua geração agora
+compara árvores em índice temporário sem criar commit ou alterar configuração
+Git; o procedimento de replay não foi alterado.
 
 ## Fase 13 — Encerrar recursos pesados de Locations ociosas
 
