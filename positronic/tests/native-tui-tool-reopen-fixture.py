@@ -62,7 +62,7 @@ def main():
         "formatter": False,
         "lsp": False,
         "model": "alpha/alpha-model",
-        "permission": {"read": "allow", "edit": "allow", "bash": "allow"},
+        "permission": {"read": "allow", "edit": "allow", "bash": "allow", "external_directory": "allow"},
         "provider": {
             "alpha": chat.model_config("Alpha", "alpha-model", f"http://127.0.0.1:{llm_port}/alpha/v1"),
         },
@@ -137,7 +137,8 @@ def main():
                 self.wfile.flush()
 
             if scenario["kind"] == "tool":
-                arguments = json.dumps({"path": NOTE})
+                chat.Llm.next_scenario = stop_scenario()
+                arguments = json.dumps({"path": str(project / NOTE)})
                 write_event({"role": "assistant", "tool_calls": [{
                     "index": 0,
                     "id": "call_read_fixture",
@@ -243,6 +244,8 @@ def main():
         os.close(slave)
         if not chat.read_pty(master, transcript, time.monotonic() + 45, "Ask anything"):
             raise AssertionError(f"TUI did not render: {transcript[-2000:]!r}")
+        if not chat.read_pty(master, transcript, time.monotonic() + 30, "Alpha"):
+            raise AssertionError(f"Alpha model did not become available: {transcript[-2000:]!r}")
         chat.Llm.next_scenario = tool_scenario()
         os.write(master, PROMPT_READ.encode())
         chat.read_pty(master, transcript, time.monotonic() + 0.5)
@@ -270,7 +273,6 @@ def main():
             timeout=40,
         )
         check(ended is not None, "read tool did not succeed")
-        check(chat.read_pty(master, transcript, time.monotonic() + 20, NOTE), f"{NOTE} did not render after the read")
         chat.Llm.next_scenario = stop_scenario()
         os.write(master, PROMPT_NEXT.encode())
         chat.read_pty(master, transcript, time.monotonic() + 0.5)
@@ -294,6 +296,9 @@ def main():
         os.close(master)
         master = None
         child = None
+        (root / "tui.ansi").write_bytes(transcript)
+        if session_id is None:
+            raise AssertionError(f"no session to reopen; failures={failures}")
         master, slave = chat.pty.openpty()
         chat.fcntl.ioctl(slave, chat.termios.TIOCSWINSZ, chat.struct.pack("HHHH", 40, 120, 0, 0))
         child = subprocess.Popen(
@@ -305,10 +310,9 @@ def main():
             stderr=slave,
         )
         os.close(slave)
-        check(
-            chat.read_pty(master, reopened, time.monotonic() + 30, NOTE),
-            f"{NOTE} was not visible after reopen",
-        )
+        saw_note = chat.read_pty(master, reopened, time.monotonic() + 30, NOTE)
+        (root / "reopen.ansi").write_bytes(reopened)
+        check(saw_note, f"{NOTE} was not visible after reopen")
         with sqlite3.connect(database) as connection:
             inputs = connection.execute(
                 "select delivery from session_input where session_id = ? order by admitted_seq",

@@ -160,6 +160,8 @@ function legacyToolPart(sessionID: string, messageID: string, item: Record<strin
   const start = epoch(time.ran, epoch(time.created, created)) ?? created
   const end = epoch(time.completed, start) ?? start
   const input = record(state.input)
+  // The session renderer prints read/write/edit from filePath.
+  if (typeof input.path === "string" && typeof input.filePath !== "string") input.filePath = input.path
   const base = { id: item.id, sessionID, messageID, type: "tool" as const, callID: item.id, tool: item.name }
   if (status === "pending") {
     return { ...base, state: { status: "pending", input, raw: typeof state.input === "string" ? state.input : "" } }
