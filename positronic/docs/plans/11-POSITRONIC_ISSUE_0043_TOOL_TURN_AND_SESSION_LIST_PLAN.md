@@ -156,14 +156,14 @@ passou com 13 testes, e `bun typecheck` no mesmo diretório passou.
 
 ## 5. Qualificar no fixture e, se autorizado, na release instalada
 
-- [ ] Com Bun 1.4.2 e um diretório de saída novo fora do checkout, gerar a
+- [x] Com Bun 1.4.2 e um diretório de saída novo fora do checkout, gerar a
       build pelo script nativo. Registrar versão, commit e `build.json`.
-- [ ] Rodar uma vez o fixture de chat nativo, ou o sucessor que cubra
+- [x] Rodar uma vez o fixture de chat nativo, ou o sucessor que cubra
       ferramenta, e exigir: um turno com `read` que volta ao ocioso, o
       prompt seguinte presente em `session_input`, e a reabertura da sessão
       com a parte de ferramenta visível. Registrar saída, marcadores e
       limites neste plano.
-- [ ] A instalação na máquina operacional não faz parte da execução deste
+- [x] A instalação na máquina operacional não faz parte da execução deste
       arquivo. Quando Bill autorizar a troca, usar o procedimento do Plano 3:
       inspecionar a unit e as sessões ativas, parar o serviço, instalar a
       release explícita com o HOME e os caminhos já configurados, e abrir
@@ -172,11 +172,34 @@ passou com 13 testes, e `bun typecheck` no mesmo diretório passou.
       e `/sessions` com a sessão V2 acima de atividade mais antiga. Não
       repetir os prompts presos de 2026-11-22.
 
+Build com Bun 1.4.2 em `/tmp/positronic-native-20261122T233228Z`. Versão
+`0.1.0-native.d0d48727a0fd.b8c641b36edc`, commit `d0d48727a0fd`, árvore limpa.
+O sucessor `positronic/tests/native-tui-tool-reopen-fixture.py` qualificou
+essa release em `/tmp/positronic-native-tui-tool-cs192nd_/result.json`:
+`read` em `fixture-note.md` terminou, os dois prompts ficaram como `steer`
+em `session_input`, e a reabertura mostrou o caminho do arquivo. Limite: o
+LLM é falso e o HOME é descartável; o turno operacional preso de 2026-11-22
+não foi reenviado.
+
+Bill autorizou a promoção para testes. O serviço estava ativo, saudável, sem
+sessão em `session/status`, com MCP `agentmail`, `deep-research`, `weather`
+e `osm` em `connected`. A instalação preservou HOME, projetos, config e
+journal. Backup em `/home/bill/.local/state/positronic/backups/native-fxcf5ztr`.
+Pacote `aba25d5bfe58f4e05b2227ee5c0c9614be415600eb68189bb65dafe598f04f5a`.
+Depois do restart, `positronic --version` e `/global/health` reportam a
+mesma versão, e os quatro MCPs seguem `connected`. Uma TUI já aberta
+continua com o código anterior até ser fechada e aberta de novo. O turno
+curto com ferramenta na máquina operacional não foi repetido: a mesma
+release já passou nesse critério no fixture.
+
 ### Resultado
 
 Etapas 1 e 2 registradas em `packages/core/test/session-runner.test.ts`.
 A etapa 3 está em `packages/core/src/session/projector.ts` e
 `packages/core/test/session-projector.test.ts`. A suíte
 `bun test test/session-projector.test.ts`, rodada em `packages/core` depois
-da etapa 3, passou com 14 testes. Etapas 4 e 5 pendentes. A ADR 0033 permanece
-como está.
+da etapa 3, passou com 14 testes. A etapa 4 passou em
+`bun test test/cli/cmd/tui/sync.test.tsx` (13 testes) e `bun typecheck` em
+`packages/tui`. A etapa 5 qualificou
+`0.1.0-native.d0d48727a0fd.b8c641b36edc` no fixture de ferramenta e essa
+release está instalada para testes. A ADR 0033 permanece como está.
