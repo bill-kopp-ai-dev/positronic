@@ -1424,27 +1424,30 @@ index 0000000000000000000000000000000000000000..6d02a238252c9bc233717ca0ab32ea03
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3ab840505907840447e5f0fc2a7d626b28fc6d4a
+index 0000000000000000000000000000000000000000..481c15a962a39f982e17e0dee2e74177b49c5cbe
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,44 @@
 +import type { Accessor } from "solid-js"
 +import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 +
 +export type Mode = "browse" | "help"
-+type Action = "tab1" | "tab2" | "up" | "down" | "nextPage" | "previousPage" | "pause" | "refresh" | "help" | "close" | "cancel"
++type Action = "tab1" | "tab2" | "tab3" | "up" | "down" | "nextPage" | "previousPage" | "pause" | "refresh" | "measure" | "detail" | "help" | "close" | "cancel"
 +type Binding = { key: string; action: Action; desc: string }
 +
 +const bindings: Record<Mode, readonly Binding[]> = {
 +  browse: [
 +    { key: "1", action: "tab1", desc: "Show the Agent tab" },
 +    { key: "2", action: "tab2", desc: "Show the MCP tab" },
-+    { key: "up", action: "up", desc: "Select the previous MCP instance" },
-+    { key: "down", action: "down", desc: "Select the next MCP instance" },
-+    { key: "n", action: "nextPage", desc: "Show the next MCP page" },
-+    { key: "p", action: "previousPage", desc: "Show the previous MCP page" },
++    { key: "3", action: "tab3", desc: "Show the Projects tab" },
++    { key: "up", action: "up", desc: "Select the previous row" },
++    { key: "down", action: "down", desc: "Select the next row" },
++    { key: "n", action: "nextPage", desc: "Show the next page" },
++    { key: "p", action: "previousPage", desc: "Show the previous page" },
 +    { key: "space", action: "pause", desc: "Pause or resume the automatic sampling" },
-+    { key: "r", action: "refresh", desc: "Read a new sample now" },
++    { key: "r", action: "refresh", desc: "Refresh the active view" },
++    { key: "enter", action: "measure", desc: "Measure the selected project" },
++    { key: "d", action: "detail", desc: "Show project details" },
 +    { key: "?", action: "help", desc: "Agent Stats help" },
 +    { key: "q,escape", action: "close", desc: "Return to the previous screen" },
 +  ],
@@ -1654,10 +1657,10 @@ index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabb
 +export type AgentStatsController = ReturnType<typeof createAgentStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..2b462c7a417cd20f42b337e19cc87f584a89a2f2
+index 0000000000000000000000000000000000000000..126d92950007d72415b64889979011421bac0576
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,76 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createSignal, onCleanup, onMount } from "solid-js"
@@ -1666,22 +1669,31 @@ index 0000000000000000000000000000000000000000..2b462c7a417cd20f42b337e19cc87f58
 +import { createAgentStatsController } from "./controller"
 +import { AgentStatsScreen } from "./screen"
 +import { createMcpStatsController } from "./mcp-controller"
++import { createProjectStatsController } from "./projects-controller"
 +
 +export function AgentStatsLayout(props: { api: TuiPluginApi }) {
 +  const [mode, setMode] = createSignal<Mode>("browse")
-+  const [tab, setTab] = createSignal<1 | 2>(1)
++  const [tab, setTab] = createSignal<1 | 2 | 3>(1)
 +  const state = createAgentStatsController(props.api)
 +  const mcp = createMcpStatsController(props.api)
++  const projects = createProjectStatsController(props.api)
 +  onMount(() => state.start())
-+  onCleanup(() => { state.stop(); mcp.stop() })
-+  function selectTab(next: 1 | 2) {
++  onCleanup(() => { state.stop(); mcp.stop(); projects.stop() })
++  function selectTab(next: 1 | 2 | 3) {
 +    setTab(next)
 +    if (next === 2) {
 +      state.pause()
++      projects.stop()
 +      mcp.start()
 +      return
 +    }
 +    mcp.stop()
++    if (next === 3) {
++      state.pause()
++      projects.start()
++      return
++    }
++    projects.stop()
 +    state.resume()
 +  }
 +  useAgentStatsBindings(mode, {
@@ -1690,10 +1702,11 @@ index 0000000000000000000000000000000000000000..2b462c7a417cd20f42b337e19cc87f58
 +      selectTab(1)
 +    },
 +    tab2: () => { if (mode() === "browse") selectTab(2) },
-+    up: () => { if (mode() === "browse" && tab() === 2) mcp.move(-1) },
-+    down: () => { if (mode() === "browse" && tab() === 2) mcp.move(1) },
-+    nextPage: () => { if (mode() === "browse" && tab() === 2) mcp.nextPage() },
-+    previousPage: () => { if (mode() === "browse" && tab() === 2) mcp.previousPage() },
++    tab3: () => { if (mode() === "browse") selectTab(3) },
++    up: () => { if (mode() === "browse" && tab() === 2) mcp.move(-1); if (mode() === "browse" && tab() === 3) projects.move(-1) },
++    down: () => { if (mode() === "browse" && tab() === 2) mcp.move(1); if (mode() === "browse" && tab() === 3) projects.move(1) },
++    nextPage: () => { if (mode() === "browse" && tab() === 2) mcp.nextPage(); if (mode() === "browse" && tab() === 3) projects.nextPage() },
++    previousPage: () => { if (mode() === "browse" && tab() === 2) mcp.previousPage(); if (mode() === "browse" && tab() === 3) projects.previousPage() },
 +    pause: () => {
 +      if (mode() !== "browse") return
 +      if (state.paused()) state.resume()
@@ -1702,8 +1715,11 @@ index 0000000000000000000000000000000000000000..2b462c7a417cd20f42b337e19cc87f58
 +    refresh: () => {
 +      if (mode() !== "browse") return
 +      if (tab() === 1) state.refresh()
-+      else mcp.refreshNow()
++      else if (tab() === 2) mcp.refreshNow()
++      else projects.refresh()
 +    },
++    measure: () => { if (mode() === "browse" && tab() === 3) void projects.measure() },
++    detail: () => { if (mode() === "browse" && tab() === 3) projects.toggleDetail() },
 +    help: () => {
 +      if (mode() === "browse") setMode("help")
 +    },
@@ -1713,12 +1729,13 @@ index 0000000000000000000000000000000000000000..2b462c7a417cd20f42b337e19cc87f58
 +        return
 +      }
 +        mcp.stop()
++        projects.stop()
 +        state.stop()
 +        navigateToReturnRoute(props.api)
 +    },
 +    cancel: () => setMode("browse"),
 +  })
-+  return <AgentStatsScreen api={props.api} state={state} mcp={mcp} tab={tab()} selectTab={selectTab} help={() => setMode("help")} helpOpen={mode() === "help"} />
++  return <AgentStatsScreen api={props.api} state={state} mcp={mcp} projects={projects} tab={tab()} selectTab={selectTab} help={() => setMode("help")} helpOpen={mode() === "help"} />
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts
 new file mode 100644
@@ -1964,12 +1981,223 @@ index 0000000000000000000000000000000000000000..f93be7585aa90c6acbd8a2b4c80bebd2
 +    })
 +    .join("")
 +}
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/projects-api.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/projects-api.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ff7cf7f3867b17c442c7c7b3563797d482271376
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/agent-stats/projects-api.ts
+@@ -0,0 +1,55 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { ManagedMcpApi } from "../mcp/managed-api"
++
++export const PROJECTS_INVENTORY_PATH = "/experimental/positronic/agent/projects"
++
++export type ProjectInventoryItem = { projectKey: string; label: string }
++export type ProjectInventoryPage = {
++  items: ProjectInventoryItem[]
++  offset: number
++  limit: number
++  total: number
++  effectiveProjectKey?: string
++}
++export type ProjectMeasurement = {
++  status: "busy" | "measured"
++  observedAt?: string
++  durationMs?: number
++  coverage?: "complete" | "partial" | "unavailable"
++  logicalBytes?: number
++  files?: number
++  directories?: number
++  entriesVisited?: number
++  reason?: string
++}
++
++export async function readProjectInventory(api: TuiPluginApi, offset: number, signal: AbortSignal) {
++  const token = await ManagedMcpApi.localToken().catch(() => undefined)
++  const response = await api.request(`${PROJECTS_INVENTORY_PATH}?offset=${offset}&limit=32`, {
++    signal,
++    ...(token ? { headers: { "x-positronic-operator": token } } : {}),
++  }).catch(() => undefined)
++  if (!response) throw new Error("Unable to reach the server")
++  if (response.status === 401) throw new Error("Authentication required")
++  if (response.status === 403) throw new Error("This credential cannot read project inventory")
++  if (!response.ok) throw new Error(response.status === 404 ? "Project inventory is not supported by this server" : "Unable to read project inventory")
++  const body = await response.json().catch(() => undefined) as ProjectInventoryPage | undefined
++  if (!body || !Array.isArray(body.items) || typeof body.total !== "number") throw new Error("The server returned an unreadable project inventory")
++  return body
++}
++
++export async function measureProjectInventory(api: TuiPluginApi, projectKey: string, signal: AbortSignal) {
++  const token = await ManagedMcpApi.localToken().catch(() => undefined)
++  const response = await api.request(`${PROJECTS_INVENTORY_PATH}/${encodeURIComponent(projectKey)}/measure`, {
++    method: "POST",
++    signal,
++    ...(token ? { headers: { "x-positronic-operator": token } } : {}),
++  }).catch(() => undefined)
++  if (!response) throw new Error("Unable to reach the server")
++  if (response.status === 401) throw new Error("Authentication required")
++  if (response.status === 403) throw new Error("This credential cannot measure project inventory")
++  if (!response.ok) throw new Error(response.status === 404 ? "Project inventory measurement is not supported by this server" : "Unable to measure project inventory")
++  const body = await response.json().catch(() => undefined) as ProjectMeasurement | undefined
++  if (!body || (body.status !== "busy" && body.status !== "measured")) throw new Error("The server returned an unreadable project measurement")
++  return body
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/projects-controller.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/projects-controller.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890511da058
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/agent-stats/projects-controller.ts
+@@ -0,0 +1,144 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { createSignal } from "solid-js"
++import { measureProjectInventory, readProjectInventory, type ProjectInventoryPage, type ProjectMeasurement } from "./projects-api"
++
++export function createProjectStatsController(api: TuiPluginApi) {
++  const [page, setPage] = createSignal<ProjectInventoryPage>()
++  const [error, setError] = createSignal<string>()
++  const [busy, setBusy] = createSignal(false)
++  const [selected, setSelected] = createSignal<string>()
++  const [measurement, setMeasurement] = createSignal<{ projectKey: string; value: ProjectMeasurement }>()
++  const [detailOpen, setDetailOpen] = createSignal(false)
++  let active = false
++  let sequence = 0
++  let pending = false
++  let offset = 0
++  let request: AbortController | undefined
++  let measurementRequest: AbortController | undefined
++
++  function cancel() {
++    sequence++
++    request?.abort()
++    request = undefined
++    pending = false
++    setBusy(false)
++  }
++
++  async function load() {
++    if (!active || pending) return
++    pending = true
++    setBusy(true)
++    const current = ++sequence
++    const controller = new AbortController()
++    request = controller
++    try {
++      const result = await readProjectInventory(api, offset, controller.signal)
++      if (!active || current !== sequence) return
++      setPage(result)
++      setError(undefined)
++      if (!result.items.some((item) => item.projectKey === selected())) {
++        setSelected(result.effectiveProjectKey ?? result.items[0]?.projectKey)
++        setMeasurement(undefined)
++      }
++    } catch (cause) {
++      if (!active || current !== sequence) return
++      setError(cause instanceof Error ? cause.message : "Unable to read project inventory")
++    } finally {
++      if (request === controller) {
++        pending = false
++        request = undefined
++        setBusy(false)
++      }
++    }
++  }
++
++  return {
++    page,
++    error,
++    busy,
++    selected,
++    detailOpen,
++    measurement: () => measurement()?.projectKey === selected() ? measurement()?.value : undefined,
++    selectedItem: () => page()?.items.find((item) => item.projectKey === selected()),
++    start() {
++      active = true
++      void load()
++    },
++    stop() {
++      active = false
++      cancel()
++      measurementRequest = undefined
++    },
++    refresh() {
++      cancel()
++      if (active) void load()
++    },
++    select(projectKey: string) {
++      if (selected() === projectKey) return
++      const wasPending = pending
++      cancel()
++      setSelected(projectKey)
++      setMeasurement(undefined)
++      setDetailOpen(false)
++      measurementRequest = undefined
++      if (wasPending) void load()
++    },
++    move(delta: number) {
++      const items = page()?.items ?? []
++      const index = items.findIndex((item) => item.projectKey === selected())
++      const next = items[index + delta]
++      if (next) this.select(next.projectKey)
++    },
++    async measure() {
++      const projectKey = selected()
++      if (!active || !projectKey || pending) return
++      if (request) {
++        sequence++
++        request.abort()
++        request = undefined
++      }
++      pending = true
++      setBusy(true)
++      setDetailOpen(true)
++      const current = ++sequence
++      const controller = new AbortController()
++      measurementRequest = controller
++      try {
++        const value = await measureProjectInventory(api, projectKey, controller.signal)
++        if (!active || current !== sequence || selected() !== projectKey) return
++        setMeasurement({ projectKey, value })
++        setError(value.status === "busy" ? "Another project measurement is in progress" : undefined)
++      } catch (cause) {
++        if (!active || current !== sequence) return
++        setError(cause instanceof Error ? cause.message : "Unable to measure project inventory")
++      } finally {
++        if (measurementRequest === controller) {
++          pending = false
++          measurementRequest = undefined
++          setBusy(false)
++        }
++      }
++    },
++    toggleDetail() {
++      setDetailOpen((value) => !value)
++    },
++    nextPage() {
++      if (!page() || offset + page()!.limit >= page()!.total) return
++      offset += page()!.limit
++      setSelected(undefined)
++      setMeasurement(undefined)
++      cancel()
++      if (active) void load()
++    },
++    previousPage() {
++      if (offset === 0 || !page()) return
++      offset = Math.max(0, offset - page()!.limit)
++      setSelected(undefined)
++      setMeasurement(undefined)
++      cancel()
++      if (active) void load()
++    },
++  }
++}
++
++export type ProjectStatsController = ReturnType<typeof createProjectStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..7062f32f85c0edee11c03ffb6b3984ef39869ab8
+index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1efc27e4117
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,349 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes, type RGBA } from "@opentui/core"
@@ -1978,6 +2206,7 @@ index 0000000000000000000000000000000000000000..7062f32f85c0edee11c03ffb6b3984ef
 +import { Frame } from "../projects/frame"
 +import type { AgentStatsController } from "./controller"
 +import type { McpStatsController } from "./mcp-controller"
++import type { ProjectStatsController } from "./projects-controller"
 +import {
 +  formatAge,
 +  formatBytes,
@@ -1995,9 +2224,10 @@ index 0000000000000000000000000000000000000000..7062f32f85c0edee11c03ffb6b3984ef
 +  state: AgentStatsController
 +  help: () => void
 +  helpOpen: boolean
-+  tab: 1 | 2
-+  selectTab: (tab: 1 | 2) => void
++  tab: 1 | 2 | 3
++  selectTab: (tab: 1 | 2 | 3) => void
 +  mcp: McpStatsController
++  projects: ProjectStatsController
 +}) {
 +  const state = props.state
 +  const dimensions = useTerminalDimensions()
@@ -2019,7 +2249,7 @@ index 0000000000000000000000000000000000000000..7062f32f85c0edee11c03ffb6b3984ef
 +        <box flexDirection="column" width="100%">
 +          <box flexDirection="row" justifyContent="space-between" width="100%">
 +            <text fg={state.error() ? props.api.theme.current.warning : props.api.theme.current.text}>
-+            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
++            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : props.tab === 3 ? props.projects.error() ?? (props.projects.busy() ? "Reading project inventory" : "Projects are measured on demand") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
 +            </text>
 +            <text fg={props.api.theme.current.text}>
 +              {snapshot()
@@ -2031,8 +2261,8 @@ index 0000000000000000000000000000000000000000..7062f32f85c0edee11c03ffb6b3984ef
 +            {props.helpOpen
 +              ? "?/q/Esc Close help"
 +              : wide()
-+                ? "1 Agent · Space Pause · r Refresh · ? Help · Esc Back"
-+                : "1–2 Tabs · ↑↓ Select · n/p Page · r Refresh · ? Help · Esc Back"}
++                ? "1–3 Tabs · Enter Measure · r Refresh · ? Help · Esc Back"
++                : "1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page · r Refresh · ? Help · Esc Back"}
 +          </text>
 +        </box>
 +      }
@@ -2041,7 +2271,9 @@ index 0000000000000000000000000000000000000000..7062f32f85c0edee11c03ffb6b3984ef
 +      <Show when={!props.helpOpen}>
 +        {props.tab === 1
 +          ? <AgentPanel api={props.api} state={state} compact={!wide()} />
-+          : <McpPanel api={props.api} state={props.mcp} compact={!wide()} />}
++          : props.tab === 2
++            ? <McpPanel api={props.api} state={props.mcp} compact={!wide()} />
++            : <ProjectsPanel api={props.api} state={props.projects} compact={!wide()} />}
 +      </Show>
 +      <Show when={props.helpOpen}>
 +        <AgentHelp api={props.api} />
@@ -2050,7 +2282,7 @@ index 0000000000000000000000000000000000000000..7062f32f85c0edee11c03ffb6b3984ef
 +  )
 +}
 +
-+function AgentTabs(props: { api: TuiPluginApi; compact: boolean; tab: 1 | 2; selectTab: (tab: 1 | 2) => void }) {
++function AgentTabs(props: { api: TuiPluginApi; compact: boolean; tab: 1 | 2 | 3; selectTab: (tab: 1 | 2 | 3) => void }) {
 +  return (
 +    <box flexDirection="row" flexShrink={0} gap={1} paddingY={props.compact ? 0 : 1} data-testid="agent-stats-tabs">
 +      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
@@ -2063,6 +2295,58 @@ index 0000000000000000000000000000000000000000..7062f32f85c0edee11c03ffb6b3984ef
 +          {`${props.tab === 2 ? "▸" : " "}2 MCP`}
 +        </text>
 +      </box>
++      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
++        <text attributes={props.tab === 3 ? TextAttributes.BOLD : undefined} fg={props.tab === 3 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(3)}>
++          {`${props.tab === 3 ? "▸" : " "}3 Projects`}
++        </text>
++      </box>
++    </box>
++  )
++}
++
++function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController; compact: boolean }) {
++  const page = () => props.state.page()
++  const result = () => props.state.measurement()
++  const detail = () => props.compact && props.state.detailOpen()
++  const item = () => props.state.selectedItem()
++  const formatted = () => {
++    const bytes = result()?.logicalBytes
++    if (bytes === undefined) return "—"
++    const units = ["B", "KiB", "MiB", "GiB", "TiB"]
++    let value = bytes
++    let unit = 0
++    while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++ }
++    return `${value.toFixed(unit === 0 ? 0 : 2)} ${units[unit]}`
++  }
++  return (
++    <box flexDirection={props.compact && !detail() ? "column" : "row"} flexGrow={1} minHeight={0} gap={1} data-testid="agent-stats-projects">
++      <box flexDirection="column" width={props.compact && !detail() ? "100%" : "48%"} flexShrink={0}>
++        <text fg={props.api.theme.current.textMuted}>{page() ? `${page()!.total} registered projects` : "Registered projects"}</text>
++        <Show when={props.state.error()}><text fg={props.api.theme.current.warning}>{props.state.error()}</text></Show>
++        <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading project list…</text></Show>
++        <Show when={page() && page()!.items.length === 0}><text fg={props.api.theme.current.text}>No registered projects</text></Show>
++        <For each={page()?.items ?? []}>{(project) => (
++          <text fg={props.state.selected() === project.projectKey ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === project.projectKey ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(project.projectKey)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
++            {`${props.state.selected() === project.projectKey ? "▸" : " "} ${project.label}${page()?.effectiveProjectKey === project.projectKey ? " · Session" : ""}`}
++          </text>
++        )}</For>
++        <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
++      </box>
++      <Show when={Boolean(item()) && (!props.compact || detail())} fallback={null}>
++        <box flexDirection="column" flexGrow={1}>
++          <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{item()!.label}</text>
++          <Show when={!result()}><text fg={props.api.theme.current.text}>{props.compact ? "Enter opens details and measures" : "Not measured · Enter to measure"}</text></Show>
++          <Show when={result()}>{(measurement) => (
++            <>
++              <text fg={props.api.theme.current.text}>{measurement().status === "busy" ? "Busy · another measurement is running" : `${measurement().coverage === "complete" ? "Complete" : measurement().coverage === "partial" ? "Partial" : "Unavailable"} · Logical size ${formatted()}`}</text>
++              <Show when={measurement().status === "measured"}><text fg={props.api.theme.current.text}>{`${measurement().files} files · ${measurement().directories} directories · ${measurement().entriesVisited} entries · ${Math.round(measurement().durationMs ?? 0)} ms`}</text></Show>
++              <Show when={measurement().reason}><text fg={props.api.theme.current.warning}>{`Coverage: ${measurement().reason}`}</text></Show>
++              <Show when={measurement().observedAt}><text fg={props.api.theme.current.textMuted}>{`Measured ${formatAge(Math.max(0, Date.now() - Date.parse(measurement().observedAt!)))}`}</text></Show>
++            </>
++          )}</Show>
++          <text fg={props.api.theme.current.textMuted} wrapMode="word">Logical size sums regular file st_size values. Exclusions apply; partial results cover only visited entries.</text>
++        </box>
++      </Show>
 +    </box>
 +  )
 +}
@@ -23321,6 +23605,75 @@ index 0000000000000000000000000000000000000000..c80e217c7f4409fcc79571acbbac1eca
 +  expect(graph).toHaveLength(4)
 +  expect(graph).not.toContain(" ")
 +})
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ca8635a03afe27ebdf951d1b70fef9312f8d5bb
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts
+@@ -0,0 +1,63 @@
++import { expect, test } from "bun:test"
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { createProjectStatsController } from "../../../src/feature-plugins/positronic/agent-stats/projects-controller"
++
++const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
++const page = {
++  items: [{ projectKey: "project-a", label: "Alpha" }, { projectKey: "project-b", label: "Beta" }],
++  offset: 0,
++  limit: 32,
++  total: 2,
++}
++
++test("Projects loads metadata only and Enter issues one explicit measurement", async () => {
++  const requests: { path: string; method: string }[] = []
++  const api = {
++    request: async (path: string, init?: { method?: string }) => {
++      requests.push({ path, method: init?.method ?? "GET" })
++      return path.includes("/measure")
++        ? Response.json({ status: "measured", observedAt: "2026-11-22T00:00:00.000Z", durationMs: 7, coverage: "complete", logicalBytes: 8, files: 2, directories: 1, entriesVisited: 3 })
++        : Response.json(page)
++    },
++  } as unknown as TuiPluginApi
++  const controller = createProjectStatsController(api)
++  controller.start()
++  await flush()
++  expect(requests).toEqual([{ path: "/experimental/positronic/agent/projects?offset=0&limit=32", method: "GET" }])
++  await controller.measure()
++  expect(requests).toHaveLength(2)
++  expect(requests[1]).toMatchObject({ path: "/experimental/positronic/agent/projects/project-a/measure", method: "POST" })
++  expect(controller.measurement()).toMatchObject({ coverage: "complete", logicalBytes: 8 })
++  controller.stop()
++})
++
++test("changing selection discards an old measurement response and exit ignores it", async () => {
++  let resolveMeasurement: ((response: Response) => void) | undefined
++  let measurementCalls = 0
++  const api = {
++    request: (path: string) => {
++      if (path.includes("/measure")) {
++        measurementCalls++
++        return new Promise<Response>((resolve) => { resolveMeasurement = resolve })
++      }
++      return Promise.resolve(Response.json(page))
++    },
++  } as unknown as TuiPluginApi
++  const controller = createProjectStatsController(api)
++  controller.start()
++  await flush()
++  const pending = controller.measure()
++  await flush()
++  controller.select("project-b")
++  resolveMeasurement!(Response.json({ status: "measured", observedAt: "2026-11-22T00:00:00.000Z", durationMs: 4, coverage: "complete", logicalBytes: 99, files: 1, directories: 0, entriesVisited: 1 }))
++  await pending
++  expect(controller.measurement()).toBeUndefined()
++  expect(measurementCalls).toBe(1)
++
++  const late = controller.measure()
++  await flush()
++  controller.stop()
++  resolveMeasurement!(Response.json({ status: "measured", observedAt: "2026-11-22T00:00:00.000Z", durationMs: 4, coverage: "complete", logicalBytes: 99, files: 1, directories: 0, entriesVisited: 1 }))
++  await late
++  expect(controller.measurement()).toBeUndefined()
++})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-route.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-route.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3d0c6fd60f27ec4bd98782f4229198f45be4cbd6
@@ -23365,10 +23718,10 @@ index 0000000000000000000000000000000000000000..3d0c6fd60f27ec4bd98782f4229198f4
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..2706d13890334feacabaa42720bd766a69cb8c36
+index 0000000000000000000000000000000000000000..966742d36f14c7b1d41e83710ae5da5dc3783697
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,156 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import { testRender } from "@opentui/solid"
@@ -23376,6 +23729,7 @@ index 0000000000000000000000000000000000000000..2706d13890334feacabaa42720bd766a
 +import { AgentStatsScreen } from "../../../src/feature-plugins/positronic/agent-stats/screen"
 +import { createAgentStatsController } from "../../../src/feature-plugins/positronic/agent-stats/controller"
 +import { createMcpStatsController } from "../../../src/feature-plugins/positronic/agent-stats/mcp-controller"
++import { createProjectStatsController } from "../../../src/feature-plugins/positronic/agent-stats/projects-controller"
 +import { api } from "./__fixtures__"
 +
 +const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -23416,12 +23770,46 @@ index 0000000000000000000000000000000000000000..2706d13890334feacabaa42720bd766a
 +  state.start()
 +  await flush()
 +  const app = await testRender(
-+    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
++    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} projects={createProjectStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
 +    { width, height },
 +  )
 +  await app.renderOnce()
 +  await app.renderOnce()
 +  return { app, state }
++}
++
++async function renderProjects(width: number, height: number) {
++  const requestApi = {
++    ...api,
++    request: async () => Response.json({ items: [{ projectKey: "known-project", label: "Fixture Project" }], offset: 0, limit: 32, total: 1 }),
++  } as unknown as TuiPluginApi
++  const state = createAgentStatsController(requestApi, { now: () => 1000, rss: () => undefined })
++  const projects = createProjectStatsController(requestApi)
++  projects.start()
++  await flush()
++  const app = await testRender(
++    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} projects={projects} tab={3} selectTab={() => {}} help={() => {}} helpOpen={false} />,
++    { width, height },
++  )
++  await app.renderOnce()
++  return { app, state, projects }
++}
++
++for (const [width, height] of [[100, 30], [60, 20]]) {
++  test(`Projects tab ${width}x${height} shows a light list and no implicit measurement`, async () => {
++    const { app, state, projects } = await renderProjects(width, height)
++    try {
++      const frame = app.captureCharFrame()
++      expect(frame).toContain("3 Projects")
++      expect(frame).toContain("Fixture Project")
++      expect(frame).toContain(width < 90 ? "Enter Measure" : "Not measured · Enter to measure")
++      expect(frame).toContain("1–3 Tabs")
++    } finally {
++      app.renderer.destroy()
++      state.stop()
++      projects.stop()
++    }
++  })
 +}
 +
 +for (const [width, height] of [
@@ -23444,7 +23832,7 @@ index 0000000000000000000000000000000000000000..2706d13890334feacabaa42720bd766a
 +      expect(frame).toContain("612 MiB")
 +      expect(frame).toContain("PRESSURE")
 +      expect(frame).toContain("TUI local")
-+      expect(frame).toContain("Space Pause")
++      expect(frame).toContain("1–3 Tabs")
 +      expect(frame).not.toContain("Degraded")
 +    } finally {
 +      app.renderer.destroy()
@@ -23476,7 +23864,7 @@ index 0000000000000000000000000000000000000000..2706d13890334feacabaa42720bd766a
 +  state.start()
 +  await flush()
 +  const app = await testRender(
-+    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
++    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} projects={createProjectStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
 +    { width: 100, height: 30 },
 +  )
 +  try {

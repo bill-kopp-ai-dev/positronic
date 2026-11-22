@@ -1020,10 +1020,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9550109bf4aa46c89c8896d70b49ef4d512b49b4
+index 0000000000000000000000000000000000000000..cf71f0c08460aaade0e4478348ac8e894fcc753d
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1756 @@
+@@ -0,0 +1,1782 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -1119,6 +1119,21 @@ index 0000000000000000000000000000000000000000..9550109bf4aa46c89c8896d70b49ef4d
 +  total: Schema.Number,
 +  effectiveProjectKey: Schema.optional(Schema.String),
 +}).annotate({ identifier: "PositronicAgentStatsProjects" })
++
++const AgentStatsProjectMeasurementResponse = Schema.Union([
++  Schema.Struct({ status: Schema.Literal("busy") }),
++  Schema.Struct({
++    status: Schema.Literal("measured"),
++    observedAt: Schema.String,
++    durationMs: Schema.Number,
++    coverage: Schema.Literals(["complete", "partial", "unavailable"]),
++    logicalBytes: Schema.Number,
++    files: Schema.Number,
++    directories: Schema.Number,
++    entriesVisited: Schema.Number,
++    reason: Schema.optional(Schema.String),
++  }),
++]).annotate({ identifier: "PositronicAgentStatsProjectMeasurement" })
 +
 +const ProjectStatsSchema = Schema.Struct({
 +  lastActivityAt: Schema.optional(Schema.Number),
@@ -1960,6 +1975,16 @@ index 0000000000000000000000000000000000000000..9550109bf4aa46c89c8896d70b49ef4d
 +  description: "Read a paginated projection of registered project keys and labels without tree statistics, Git, or Location construction.",
 +}))
 +
++export const agentStatsProjectMeasureEndpoint = HttpApiEndpoint.post("agentStatsProjectMeasure", `${PositronicPaths.agentStatsProjects}/:projectKey/measure`, {
++  params: Schema.Struct({ projectKey: Schema.String }),
++  success: described(AgentStatsProjectMeasurementResponse, "Explicit project inventory measurement"),
++  error: [HttpApiError.Forbidden, HttpApiError.NotFound, HttpApiError.InternalServerError],
++}).annotateMerge(OpenApi.annotations({
++  identifier: "experimental.positronic.agentStats.projects.measure",
++  summary: "Measure a registered project inventory",
++  description: "Explicitly measure a registered project key with bounded traversal. A concurrent measurement returns busy without queueing.",
++}))
++
 +export const PositronicApi = HttpApi.make("positronic")
 +  .add(
 +    HttpApiGroup.make("positronic")
@@ -2760,6 +2785,7 @@ index 0000000000000000000000000000000000000000..9550109bf4aa46c89c8896d70b49ef4d
 +        agentStatsEndpoint,
 +        mcpInventoryEndpoint,
 +        agentStatsProjectsEndpoint,
++        agentStatsProjectMeasureEndpoint,
 +      )
 +      .annotateMerge(
 +        OpenApi.annotations({
@@ -3027,10 +3053,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..25e7c4d8bd6fe417a022361d069fe5c71f4e8017
+index 0000000000000000000000000000000000000000..c5d01f9504d83c344d9ffa220f81c4979324e8c9
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1881 @@
+@@ -0,0 +1,1905 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -4654,6 +4680,29 @@ index 0000000000000000000000000000000000000000..25e7c4d8bd6fe417a022361d069fe5c7
 +      return effective ? { ...page, effectiveProjectKey: effective } : page
 +    })
 +
++    const agentStatsProjectMeasure = Effect.fn("PositronicHttpApi.agentStatsProjectMeasure")(function* (ctx: {
++      params: { projectKey: string }
++    }) {
++      yield* requirePlacementOperator()
++      const result = yield* projects.measureInventory(ctx.params.projectKey).pipe(
++        Effect.mapError((cause) => cause instanceof Projects.RegistryError && cause.reason === "not-found"
++          ? new HttpApiError.NotFound({})
++          : asInternal(cause)),
++      )
++      if (result.status === "busy") return result
++      return {
++        status: result.status,
++        observedAt: new Date().toISOString(),
++        durationMs: result.durationMs,
++        coverage: result.result.coverage,
++        logicalBytes: result.result.logicalBytes,
++        files: result.result.files,
++        directories: result.result.directories,
++        entriesVisited: result.result.entriesVisited,
++        ...(result.result.reason ? { reason: result.result.reason } : {}),
++      }
++    })
++
 +    return handlers
 +      .handle("listProjects", listProjects)
 +      .handle("infoProject", infoProject)
@@ -4910,6 +4959,7 @@ index 0000000000000000000000000000000000000000..25e7c4d8bd6fe417a022361d069fe5c7
 +      .handle("agentStats", agentStats)
 +      .handle("mcpInventory", mcpInventory)
 +      .handle("agentStatsProjects", agentStatsProjects)
++      .handle("agentStatsProjectMeasure", agentStatsProjectMeasure)
 +  }),
 +)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts i/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts

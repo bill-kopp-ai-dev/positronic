@@ -1,4 +1,4 @@
-import { Effect, Layer, Schema, Context, Semaphore } from "effect"
+import { Effect, Layer, Schema, Context, Semaphore, Option } from "effect"
 import { resolve, join, relative, sep, isAbsolute, dirname, basename } from "node:path"
 import { lstat, realpath, rename, writeFile as fsWriteFile } from "node:fs/promises"
 import { isDeepStrictEqual } from "node:util"
@@ -76,6 +76,7 @@ export type FileResponse = Tree.FileResponse
 
 // Serialize CAS admissions across registry instances in this server process.
 const fileWrites = Semaphore.makeUnsafe(1)
+const inventoryMeasurements = Semaphore.makeUnsafe(1)
 
 export class RegistryError extends Schema.TaggedErrorClass<RegistryError>()("ProjectRegistryError", {
   reason: Schema.Literals(["outside-root", "already-exists", "not-found", "io"]),
@@ -144,7 +145,7 @@ export interface Interface {
   readonly measureInventory: (
     projectKey: string,
     options?: Inventory.InventoryOptions,
-  ) => Effect.Effect<Inventory.InventoryResult, RegistryErrorOrFs, Requirements>
+  ) => Effect.Effect<{ status: "busy" } | { status: "measured"; result: Inventory.InventoryResult; durationMs: number }, RegistryErrorOrFs, Requirements>
   /** Resolves validated capsule ownership without collecting tree/journal presentation statistics. */
   readonly owner: (
     keyOrName: string,
@@ -520,10 +521,19 @@ export class RegistryImpl implements Interface {
   measureInventory(
     projectKey: string,
     options: Inventory.InventoryOptions = {},
-  ): Effect.Effect<Inventory.InventoryResult, RegistryErrorOrFs, Requirements> {
+  ): Effect.Effect<{ status: "busy" } | { status: "measured"; result: Inventory.InventoryResult; durationMs: number }, RegistryErrorOrFs, Requirements> {
     const self = this
-    return Effect.gen(function* () {
-      const target = yield* self.measurementTarget(projectKey)
+    const measurement = Effect.gen(function* () {
+      if (!PROJECT_KEY_REGEX.test(projectKey))
+        return yield* new RegistryError({ reason: "not-found", message: "project key is not registered" })
+      const startedAt = performance.now()
+      const target = yield* self.measurementTarget(projectKey).pipe(
+        Effect.match({
+          onFailure: () => undefined,
+          onSuccess: (value) => value,
+        }),
+      )
+      if (!target) return { status: "measured" as const, result: Inventory.unavailable("root-invalid"), durationMs: performance.now() - startedAt }
       const protectedPaths = yield* Effect.forEach(
         [self.env.HOME, self.paths.home, ...(options.protectedPaths ?? [])].filter((path): path is string => Boolean(path)),
         (path) => Effect.tryPromise({ try: () => realpath(path), catch: () => path }),
@@ -531,6 +541,9 @@ export class RegistryImpl implements Interface {
       const measured = yield* Effect.tryPromise({
         try: () => Inventory.measure(target, {
           ...options,
+          maxEntries: Math.min(50_000, options.maxEntries ?? 50_000),
+          maxDepth: Math.min(64, options.maxDepth ?? 64),
+          maxDurationMs: Math.min(3000, options.maxDurationMs ?? 3000),
           protectedPaths,
         }),
         catch: (cause) => ioError("project inventory", cause),
@@ -538,12 +551,16 @@ export class RegistryImpl implements Interface {
       const current = yield* self.measurementTarget(projectKey).pipe(
         Effect.match({ onFailure: () => undefined, onSuccess: (value) => value }),
       )
-      if (!current) return Inventory.unavailable("root-changed")
+      if (!current) return { status: "measured" as const, result: Inventory.unavailable("root-changed"), durationMs: performance.now() - startedAt }
       if (current.projectRoot !== target.projectRoot || current.rootDevice !== target.rootDevice || current.rootInode !== target.rootInode)
-        return Inventory.unavailable("root-changed")
-      if (current.policyRevision !== target.policyRevision) return Inventory.unavailable("policy-changed")
-      return measured
+        return { status: "measured" as const, result: Inventory.unavailable("root-changed"), durationMs: performance.now() - startedAt }
+      if (current.policyRevision !== target.policyRevision)
+        return { status: "measured" as const, result: Inventory.unavailable("policy-changed"), durationMs: performance.now() - startedAt }
+      return { status: "measured" as const, result: measured, durationMs: performance.now() - startedAt }
     })
+    return inventoryMeasurements.withPermitsIfAvailable(1)(measurement).pipe(
+      Effect.map(Option.match({ onNone: () => ({ status: "busy" as const }), onSome: (value) => value })),
+    )
   }
 
   private measurementTarget(projectKey: string): Effect.Effect<Inventory.InventoryTarget, RegistryErrorOrFs, Requirements> {

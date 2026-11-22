@@ -1,17 +1,17 @@
 # Agent Stats
 
-`/agent-stats` abre um painel de leitura do consumo de memória do agente. A
-entrega atual cobre as abas `1 Agent` e `2 MCP`: consumo do agente e inventário
-passivo de instâncias MCP visíveis, com memória quando o cgroup do container
-gerenciado pode ser atribuído. `3 Projects` entra na etapa E3 do
-[Plano 10](../../../../../positronic/docs/plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md).
-A interface é sempre em inglês.
+`/agent-stats` abre um painel de leitura com `1 Agent`, `2 MCP` e `3 Projects`:
+consumo do agente, inventário passivo de instâncias MCP visíveis e inventário
+leve de projetos com medição explícita do projeto selecionado. A interface é
+sempre em inglês.
 
 | Ação                         | Techa                |
 | ---------------------------- | -------------------- |
-| Selecionar uma aba           | `1`/`2` ou clique na aba |
-| Selecionar MCP               | `↑` / `↓` |
-| Paginar MCP                  | `n` próxima · `p` anterior |
+| Selecionar uma aba           | `1`/`2`/`3` ou clique na aba |
+| Selecionar uma linha         | `↑` / `↓` |
+| Paginar MCP ou projetos      | `n` próxima · `p` anterior |
+| Medir projeto selecionado    | `Enter` |
+| Abrir detalhe em tela compacta | `Enter` (também mede) |
 | Pausar / retomar o acompanha | `Space`              |
 | Ler uma amostra agora        | `r`                  |
 | Abrir / fechar ajuda         | `?`                  |
@@ -78,3 +78,22 @@ ownership e processo antes de publicar; sem atribuição, mostram
 `Memory unavailable` com motivo. A interface identifica a fonte. O cliente
 consulta a cada 5 s enquanto a aba está ativa e descarta respostas atrasadas ao
 sair, atualizar ou trocar a página.
+
+## Aba Projects
+
+`GET /experimental/positronic/agent/projects` lista apenas chaves e labels de
+projetos registrados. Abrir a aba, selecionar um item e `r` não mede árvores.
+`Enter` envia uma única medição explícita por chave registrada; concorrência
+responde `busy`, sem fila. Os resultados informam `Complete`, `Partial` ou
+`Unavailable`, bytes lógicos, arquivos, diretórios, entradas visitadas,
+duração e motivo sanitizado. O walker limita a 50.000 entradas, 64 níveis ou
+3 s, conta entradas filtradas no orçamento e mantém um único resultado para a
+seleção atual. Trocar seleção descarta uma resposta anterior; sair cancela as
+leituras da TUI, enquanto a medida admitida termina no servidor dentro do seu
+orçamento e libera descritores/slot após o I/O.
+
+`Logical size` soma `st_size` de arquivos regulares visitados. Exclusões,
+paths sensíveis, symlinks e fronteiras de mount reduzem o recorte; resultado
+parcial descreve só o subconjunto visitado e nunca é apresentado como total.
+O projeto efetivo da sessão é apenas destacado quando o placement autorizado
+o identifica; a Home não muda a seleção global.

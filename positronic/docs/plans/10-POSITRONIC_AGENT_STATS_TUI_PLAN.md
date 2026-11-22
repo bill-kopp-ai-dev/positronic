@@ -1,8 +1,7 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
-**Status:** E0, E1 e E2 executados em 2026-11-22; E3.1 e E3.2 executados em 2026-11-22; E3.3–E5 pendentes.
-**Escopo autorizado neste registro:** elaboração do plano e as etapas E0, E1,
-E2.1–E2.3 e E3.1–E3.2.
+**Status:** E0, E1, E2 e E3 executados em 2026-11-22; E4–E5 pendentes.
+**Escopo autorizado neste registro:** elaboração do plano e as etapas E0–E3.4.
 Não inclui build, instalação, mudança de configuração ou alteração do runtime em
 operação.
 **Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
@@ -704,7 +703,7 @@ com recorte verificável.
   isolado ou comparação apenas de dispositivo não bastam para provar
   confinamento sob troca concorrente ou bind mount. Onde não for possível
   garantir a passagem, não descer e marcar cobertura parcial.
-- [ ] **E3.3 — Controlar admissão, término e gestos.** Aplicar slot único e
+- [x] **E3.3 — Controlar admissão, término e gestos.** Aplicar slot único e
   orçamentos de §4 incluindo entradas lidas e filtradas. Diferenciar
   `complete` (esgotou o recorte), `partial` (subconjunto medido) e
   `unavailable` (sem raiz/resultado utilizável); concorrência retorna
@@ -719,7 +718,7 @@ com recorte verificável.
   projeto, cancelar e ignorar a resposta anterior; manter no máximo o
   resultado da seleção atual e seu horário, sem histórico nem retry
   automático.
-- [ ] **E3.4 — Provar contagem, cobertura e custo de trabalho.** Teste de
+- [x] **E3.4 — Provar contagem, cobertura e custo de trabalho.** Teste de
   tabela sobre diretórios temporários com tamanhos e contagens fixados
   antes do teste, cobrindo em conjunto: vazio, regular, esparso
   (`st_size`), hard link, link simbólico, ignorado, sensível, árvore
@@ -729,6 +728,50 @@ com recorte verificável.
   para verificar que a lista não o chama, que ramos podados não são
   abertos e que o cap não depende de materializar todo um diretório.
   Exercitar `Enter`, saída e mudança de seleção em OpenTUI.
+
+**Resultado E3.3–E3.4 — 2026-11-22.** `Registry.measureInventory` admite no
+máximo uma medição por processo via `withPermitsIfAvailable`; concorrentes
+recebem `busy` sem fila. A admissão engloba resolução da chave, walker e
+revalidação final. O permit só é liberado quando a Promise termina e todos os
+descritores são fechados. O walker aplica 50.000 entradas lidas (inclusive
+filtradas), 64 níveis e 3 s com relógio monotônico; limites de tempo, entrada,
+profundidade, permissão, I/O, mount e confinamento têm motivos estáveis e
+produzem `partial`. Mudança de raiz, policy ou gitignore invalida os agregados.
+
+A rota autenticada `POST
+/experimental/positronic/agent/projects/:projectKey/measure` exige chave
+registrada e responde `busy` ou resultado sem paths, com duração, cobertura e
+contagens. A TUI apresenta primeiro apenas a lista; abrir, selecionar e `r`
+fazem somente GET de metadados. `Enter` dispara uma medida; em tela compacta
+abre também o detalhe. `↑`/`↓` mudam seleção, `n`/`p` paginam e a TUI invalida
+respostas antigas de lista ou medida após troca de chave e saída. Uma medida
+admitida termina no servidor dentro do orçamento mesmo se o cliente sair; o
+slot fica retido até o fim do I/O. Não há polling ou retry automático de
+Projects, e só o resultado da seleção atual permanece.
+
+Provas em diretórios temporários: conjunto com hard link, symlink, `.gitignore`,
+paths sensíveis e ramo interno protegido confirmou apenas arquivos regulares
+visíveis; raiz trocada não publicou contagens; caps de entrada, profundidade e
+prazo retornaram cobertura parcial; duas chamadas concorrentes produziram uma
+medida e `busy`. Testes TUI confirmaram GET sem POST ao abrir, exatamente um
+POST no `Enter`, descarte de resposta ao mudar projeto/sair e layout em 100×30
+e 60×20. Verificações: `bun test test/inventory.test.ts` em
+`packages/positronic-projects` (5 casos); testes Projects e wireframes em
+`packages/tui` (8 casos); `bun typecheck` em `packages/positronic-projects`,
+`packages/opencode` e `packages/tui`; `bun run generate` em `packages/client`.
+
+Registros: `fan-out | cap 1 → parcial com uma entrada | incremental | aceito`;
+`profundidade | limite 1 → parcial/depth-limit | sem descer | aceito`;
+`prazo vencido antes da visita | zero entradas → parcial/time-limit | aceito`;
+`duas medidas | medida + busy | sem fila | aceito`; `abrir/selecionar/atualizar
+Projects | só GET → sem varredura | aceito`; `Enter | POST único → resultado
+associado à seleção | aceito`; `troca de seleção/saída | resposta antiga
+ignorada; operação admitida termina no servidor | slot até fim do I/O | aceito`.
+
+Limites: o ambiente não forneceu mount descartável para testar mount aninhado
+ou bind mount; o limite de 3 s foi exercitado por relógio injetado, sem perfil
+quantitativo de custo em cgroup. Essas medições de custo e integração visual
+ponta a ponta continuam em E4.
 
 **Resultado E3.1 — 2026-11-22.** O Registry agora fornece `projection()` com
 ordem estável, paginação limitada a 64 e apenas `projectKey` e label lidos do

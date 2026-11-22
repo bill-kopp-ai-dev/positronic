@@ -3874,6 +3874,7 @@
     "packages/positronic-projects/src/clone.ts",
     "packages/positronic-projects/src/git.ts",
     "packages/positronic-projects/src/index.ts",
+    "packages/positronic-projects/src/inventory.ts",
     "packages/positronic-projects/src/paths.ts",
     "packages/positronic-projects/src/registry.ts",
     "packages/positronic-projects/src/service.ts",
@@ -3883,6 +3884,7 @@
     "packages/positronic-projects/test/capsule.test.ts",
     "packages/positronic-projects/test/clone.test.ts",
     "packages/positronic-projects/test/git.test.ts",
+    "packages/positronic-projects/test/inventory.test.ts",
     "packages/positronic-projects/test/paths.test.ts",
     "packages/positronic-projects/test/registry.test.ts",
     "packages/positronic-projects/test/selection.test.ts",
@@ -4500,6 +4502,8 @@
     "packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts",
     "packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts",
     "packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts",
+    "packages/tui/src/feature-plugins/positronic/agent-stats/projects-api.ts",
+    "packages/tui/src/feature-plugins/positronic/agent-stats/projects-controller.ts",
     "packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx",
     "packages/tui/src/feature-plugins/positronic/goals/README.md",
     "packages/tui/src/feature-plugins/positronic/goals/actions.ts",
@@ -4757,6 +4761,7 @@
     "packages/tui/test/feature-plugins/positronic/agent-stats-mcp-api.test.ts",
     "packages/tui/test/feature-plugins/positronic/agent-stats-mcp-controller.test.ts",
     "packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts",
+    "packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts",
     "packages/tui/test/feature-plugins/positronic/agent-stats-route.test.ts",
     "packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx",
     "packages/tui/test/feature-plugins/positronic/goals-actions-bridge.test.ts",
@@ -9784,7 +9789,7 @@
       "adr": "positronic/docs/decisions/0038-http-sdk.md",
       "kind": "owned",
       "path": "patches/0038-http-sdk-owned.patch",
-      "sha256": "e6024cf8bfc4d8cfb728adc20d6d15f6e9adc786913522ed0b6c699b470ace87",
+      "sha256": "92b532ed4e0da275d6308b2baac558025b62279aa9cfe5fb7745a715d412ca30",
       "files": [
         {
           "path": "packages/opencode/src/positronic/agent-stats/cgroup.ts",
@@ -9831,7 +9836,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts",
           "status": "A",
-          "sha256": "3514a55799bc6b5d12b2039e081c96b9982e7ba80f747476c38184fd7e3fa570",
+          "sha256": "d5bf728575faa337b4a172557786fd0ba2598bf8a058aa2a7172aa29415e81de",
           "mode": "100644"
         },
         {
@@ -9849,7 +9854,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts",
           "status": "A",
-          "sha256": "237b434922b09ac132adc2d1bfc73215f84b3692e20bd469434eaad026643fc0",
+          "sha256": "e84bb288f405ce6628ba0a4ac80ed3a127ae07804520cd34e64f6f0987534afd",
           "mode": "100644"
         },
         {
@@ -10306,7 +10311,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "6f5122937cea1ce390474b5d1788e57acb57b00ba85a080eef23241518128982",
+      "sha256": "149512377b276cadf3e80daf52b26b5ce72cee3fa59dbdaf5da52d728d2dcc4c",
       "files": [
         {
           "path": "packages/tui/src/component/prompt/commands.ts",
@@ -10371,7 +10376,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts",
           "status": "A",
-          "sha256": "f0e5e0be7b8ce4835be4167489905b7cc1ebe5dd023b7ebf32f95b03ba258f99",
+          "sha256": "f7dfb09a68849ce01995ca7b22e992190719700bc125ff61fdd575c971f60f88",
           "mode": "100644"
         },
         {
@@ -10383,7 +10388,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx",
           "status": "A",
-          "sha256": "d9156c108e149eaec847fff128f81fa54bfac2a2aaf273b5e8db7584a5e3a8dc",
+          "sha256": "4d6f78abc4e98e23533f4eb36cef4ecee586e80a9b89a54cfa72f6ef51188876",
           "mode": "100644"
         },
         {
@@ -10405,9 +10410,21 @@
           "mode": "100644"
         },
         {
+          "path": "packages/tui/src/feature-plugins/positronic/agent-stats/projects-api.ts",
+          "status": "A",
+          "sha256": "1332b6b0d8067361d775d624eb153160e362ae2f8aeaf42faea1b8aa0356bf06",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/src/feature-plugins/positronic/agent-stats/projects-controller.ts",
+          "status": "A",
+          "sha256": "c8a371dff7b5887459b4b4c4b3c0518ac9a391e220323d5d40af857ba6ff19fa",
+          "mode": "100644"
+        },
+        {
           "path": "packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx",
           "status": "A",
-          "sha256": "9088ba861b6dcae80c0c25e87e55da725856c1a8163137c714a7a2d3162741e5",
+          "sha256": "96a33ffca28e60952aa1ef10f739dee498e3495d396bb7b150bcac0e9378278d",
           "mode": "100644"
         },
         {
@@ -11125,6 +11142,12 @@
           "mode": "100644"
         },
         {
+          "path": "packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts",
+          "status": "A",
+          "sha256": "0697e37898378451f19bb543aa7e12dcc2a139179de4eb96a28fca3c80a3b334",
+          "mode": "100644"
+        },
+        {
           "path": "packages/tui/test/feature-plugins/positronic/agent-stats-route.test.ts",
           "status": "A",
           "sha256": "bb9ce4a02f25cb701c71511396b354f79d421349e8c42d91b5c5d92a825c6e72",
@@ -11133,7 +11156,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx",
           "status": "A",
-          "sha256": "d172aa0a531ed4693894bd78497e14429630201e2f673f599930daf1f669c5fa",
+          "sha256": "19857ac7bf91a1aaae55ecaf96cabc4f962ac1f0fe6d2dc9f194a210f33b9744",
           "mode": "100644"
         },
         {
@@ -12712,7 +12735,7 @@
       "adr": "positronic/docs/decisions/0043-core-boundary.md",
       "kind": "owned",
       "path": "patches/0043-core-boundary-owned.patch",
-      "sha256": "446b6bb88e2c751af6df0348eb31b67dc8a7b4e977ab73f8c0067a91c985f6f0",
+      "sha256": "62924b1502e0ddff0811415a39fd700f87464e5f4f582c40a670b64d4f0a7bb2",
       "files": [
         {
           "path": "packages/core/src/file-lock.ts",
@@ -13083,7 +13106,7 @@
         {
           "path": "packages/positronic-projects/src/capsule.ts",
           "status": "A",
-          "sha256": "3a51879be57afb7661aa84bab1bea31096ad3430e9f07f847418f7e8e9cec439",
+          "sha256": "df45fb662be5735a07d80680f0d287a2930890d0172c285faf87c874ffafa55a",
           "mode": "100644"
         },
         {
@@ -13105,6 +13128,12 @@
           "mode": "100644"
         },
         {
+          "path": "packages/positronic-projects/src/inventory.ts",
+          "status": "A",
+          "sha256": "1b52fc9ee873c4683809d946cd3cc53e96261cf06ff370fe5696b6cd0df67e5e",
+          "mode": "100644"
+        },
+        {
           "path": "packages/positronic-projects/src/paths.ts",
           "status": "A",
           "sha256": "6e4c6aaabe21e6820e85a1651da974fe412725f64be52ae22de63bea87a2ec8f",
@@ -13113,7 +13142,7 @@
         {
           "path": "packages/positronic-projects/src/registry.ts",
           "status": "A",
-          "sha256": "c09cfeace2f2334af0c22eb2dd7095c4c11be0dd24e174f84ea827ef876d8418",
+          "sha256": "d43480ba0a861e8540b67888b8840b7dfbff1d0fbdfe0351d09a82b9356519ea",
           "mode": "100644"
         },
         {
@@ -13137,7 +13166,7 @@
         {
           "path": "packages/positronic-projects/src/tree.ts",
           "status": "A",
-          "sha256": "8d5fd4763a89808398dd5ef3b8afdc3b96f33b684fe078f60b4f4c3a6e28b719",
+          "sha256": "999923362ca44f8f52f00bdf9f58080687f95f9d1bc1e216e233badbf85e70e5",
           "mode": "100644"
         },
         {
@@ -13156,6 +13185,12 @@
           "path": "packages/positronic-projects/test/git.test.ts",
           "status": "A",
           "sha256": "df05fd4aaf5b74006511da760e5fa2a1cc9e8dbace8e0e05b7a4763f4e11d5a8",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/positronic-projects/test/inventory.test.ts",
+          "status": "A",
+          "sha256": "fe4e43d1ee8d794d37428dd3e9d7ca7949fb1e5874fe0b0691c61c4f9bb6b617",
           "mode": "100644"
         },
         {
@@ -13693,7 +13728,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "owned",
       "path": "patches/0045-documentation-assets-owned.patch",
-      "sha256": "4fa8c0f2d608b811ebd1df262e364363766452e0151a52ef409919ccb211b366",
+      "sha256": "fc787cbe91d4963eb221b54d1fb2524604cd465e6fb41fd4ab0a6b9476eba4f7",
       "files": [
         {
           "path": "packages/positronic-global-agent/README.md",
@@ -13824,7 +13859,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-stats/README.md",
           "status": "A",
-          "sha256": "231844279e36b03047e9ce100ba79d5b0b1ca50434516684a186b1821142834d",
+          "sha256": "17eb8f4a99818514b8ad6b87fa6e9027961e8457717209f0336aeec4fc27c1a7",
           "mode": "100644"
         },
         {

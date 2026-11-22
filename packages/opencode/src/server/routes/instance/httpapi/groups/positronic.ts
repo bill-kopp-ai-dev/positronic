@@ -94,6 +94,21 @@ const AgentStatsProjectsResponse = Schema.Struct({
   effectiveProjectKey: Schema.optional(Schema.String),
 }).annotate({ identifier: "PositronicAgentStatsProjects" })
 
+const AgentStatsProjectMeasurementResponse = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("busy") }),
+  Schema.Struct({
+    status: Schema.Literal("measured"),
+    observedAt: Schema.String,
+    durationMs: Schema.Number,
+    coverage: Schema.Literals(["complete", "partial", "unavailable"]),
+    logicalBytes: Schema.Number,
+    files: Schema.Number,
+    directories: Schema.Number,
+    entriesVisited: Schema.Number,
+    reason: Schema.optional(Schema.String),
+  }),
+]).annotate({ identifier: "PositronicAgentStatsProjectMeasurement" })
+
 const ProjectStatsSchema = Schema.Struct({
   lastActivityAt: Schema.optional(Schema.Number),
   entryCount: Schema.optional(Schema.Number),
@@ -934,6 +949,16 @@ export const agentStatsProjectsEndpoint = HttpApiEndpoint.get("agentStatsProject
   description: "Read a paginated projection of registered project keys and labels without tree statistics, Git, or Location construction.",
 }))
 
+export const agentStatsProjectMeasureEndpoint = HttpApiEndpoint.post("agentStatsProjectMeasure", `${PositronicPaths.agentStatsProjects}/:projectKey/measure`, {
+  params: Schema.Struct({ projectKey: Schema.String }),
+  success: described(AgentStatsProjectMeasurementResponse, "Explicit project inventory measurement"),
+  error: [HttpApiError.Forbidden, HttpApiError.NotFound, HttpApiError.InternalServerError],
+}).annotateMerge(OpenApi.annotations({
+  identifier: "experimental.positronic.agentStats.projects.measure",
+  summary: "Measure a registered project inventory",
+  description: "Explicitly measure a registered project key with bounded traversal. A concurrent measurement returns busy without queueing.",
+}))
+
 export const PositronicApi = HttpApi.make("positronic")
   .add(
     HttpApiGroup.make("positronic")
@@ -1734,6 +1759,7 @@ export const PositronicApi = HttpApi.make("positronic")
         agentStatsEndpoint,
         mcpInventoryEndpoint,
         agentStatsProjectsEndpoint,
+        agentStatsProjectMeasureEndpoint,
       )
       .annotateMerge(
         OpenApi.annotations({

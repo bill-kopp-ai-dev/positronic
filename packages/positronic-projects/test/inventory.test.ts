@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
-import { link, lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, unlink, writeFile } from "node:fs/promises"
+import { link, lstat, mkdir, mkdtemp, open, readFile, rename, rm, symlink, unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
@@ -22,6 +22,10 @@ describe("project inventory recorte", () => {
       const outside = join(root, "outside-secret")
       await writeFile(join(projectRoot, ".gitignore"), "ignored/\n*.log\n")
       await writeFile(join(projectRoot, "README.md"), "ok")
+      await writeFile(join(projectRoot, "empty.txt"), "")
+      const sparse = await open(join(projectRoot, "sparse.bin"), "w")
+      await sparse.truncate(4096)
+      await sparse.close()
       await mkdir(join(projectRoot, "src"), { recursive: true })
       await writeFile(join(projectRoot, "src", "main.ts"), "code")
       await writeFile(join(projectRoot, "src", ".env"), "sensitive")
@@ -51,8 +55,8 @@ describe("project inventory recorte", () => {
       })
       expect(result).toMatchObject({
         coverage: "complete",
-        logicalBytes: 8,
-        files: 3,
+        logicalBytes: 4104,
+        files: 5,
         directories: 3,
       })
       expect(result.entriesVisited).toBeGreaterThan(result.files + result.directories)
@@ -107,14 +111,67 @@ describe("project inventory recorte", () => {
       const project = await run(registry.create({ name: "measured", git: { enabled: false } }))
       await writeFile(join(project.projectRoot, "file.txt"), "bytes")
       const result = await run(registry.measureInventory(project.projectKey))
-      expect(result.coverage).toBe("complete")
-      expect(result.logicalBytes).toBeGreaterThanOrEqual(5)
+      expect(result.status).toBe("measured")
+      if (result.status !== "measured") throw new Error("measurement slot unexpectedly busy")
+      expect(result.result.coverage).toBe("complete")
+      expect(result.result.logicalBytes).toBeGreaterThanOrEqual(5)
       expect(await run(registry.measureInventory(project.projectRoot).pipe(Effect.exit)).then((exit) => exit._tag)).toBe("Failure")
+      const invalidKey = await run(registry.measureInventory("/arbitrary/path").pipe(Effect.exit))
+      expect(invalidKey._tag).toBe("Failure")
       const policyPath = join(project.projectRoot, ".positronic", "policy.json")
       await unlink(policyPath)
       await symlink(join(root, "external-policy.json"), policyPath)
       await writeFile(join(root, "external-policy.json"), JSON.stringify({ sensitivePaths: [] }))
-      expect(await run(registry.measureInventory(project.projectKey).pipe(Effect.exit)).then((exit) => exit._tag)).toBe("Failure")
+      const changedPolicy = await run(registry.measureInventory(project.projectKey))
+      expect(changedPolicy.status).toBe("measured")
+      if (changedPolicy.status !== "measured") throw new Error("measurement slot unexpectedly busy")
+      expect(changedPolicy.result.coverage).toBe("unavailable")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("reports bounded entry and depth coverage with monotonic elapsed duration", async () => {
+    const root = await mkdtemp(join(tmpdir(), "positronic-inventory-bounds-"))
+    const projectRoot = join(root, "project")
+    await mkdir(join(projectRoot, "deep", "deeper"), { recursive: true })
+    await writeFile(join(projectRoot, "deep", "deeper", "file"), "12345")
+    const stat = await lstat(projectRoot, { bigint: true })
+    try {
+      const target = {
+        projectKey: "fixture-project-key",
+        projectRoot,
+        rootDevice: stat.dev.toString(),
+        rootInode: stat.ino.toString(),
+        policy: {},
+        policyRevision: "fixture-policy-revision",
+      }
+      const depth = await Inventory.measure(target, { maxDepth: 1 })
+      expect(depth).toMatchObject({ coverage: "partial", reason: "depth-limit", files: 0, directories: 1 })
+      const capped = await Inventory.measure(target, { maxEntries: 1 })
+      expect(capped).toMatchObject({ coverage: "partial", reason: "entry-limit", entriesVisited: 1 })
+      let tick = 0
+      const timed = await Inventory.measure(target, { maxDurationMs: 1, now: () => tick++ * 2 })
+      expect(timed).toMatchObject({ coverage: "partial", reason: "time-limit", entriesVisited: 0 })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("admits one registry measurement and returns busy for overlapping work", async () => {
+    const root = await mkdtemp(join(tmpdir(), "positronic-inventory-slot-"))
+    const registry = new RegistryImpl(resolvePositronicPaths({
+      HOME: root,
+      POSITRONIC_HOME: join(root, "home"),
+      POSITRONIC_PROJECTS: join(root, "projects"),
+    }))
+    await mkdir(join(root, "home"), { recursive: true })
+    try {
+      const project = await run(registry.create({ name: "slot", git: { enabled: false } }))
+      const first = registry.measureInventory(project.projectKey, { now: () => 0 })
+      const second = registry.measureInventory(project.projectKey)
+      const [a, b] = await Promise.all([run(first), run(second)])
+      expect([a.status, b.status].toSorted()).toEqual(["busy", "measured"])
     } finally {
       await rm(root, { recursive: true, force: true })
     }

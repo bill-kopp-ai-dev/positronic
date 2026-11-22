@@ -5,6 +5,7 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { AgentStatsScreen } from "../../../src/feature-plugins/positronic/agent-stats/screen"
 import { createAgentStatsController } from "../../../src/feature-plugins/positronic/agent-stats/controller"
 import { createMcpStatsController } from "../../../src/feature-plugins/positronic/agent-stats/mcp-controller"
+import { createProjectStatsController } from "../../../src/feature-plugins/positronic/agent-stats/projects-controller"
 import { api } from "./__fixtures__"
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -45,12 +46,46 @@ async function render(body: unknown, width: number, height: number) {
   state.start()
   await flush()
   const app = await testRender(
-    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
+    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} projects={createProjectStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
     { width, height },
   )
   await app.renderOnce()
   await app.renderOnce()
   return { app, state }
+}
+
+async function renderProjects(width: number, height: number) {
+  const requestApi = {
+    ...api,
+    request: async () => Response.json({ items: [{ projectKey: "known-project", label: "Fixture Project" }], offset: 0, limit: 32, total: 1 }),
+  } as unknown as TuiPluginApi
+  const state = createAgentStatsController(requestApi, { now: () => 1000, rss: () => undefined })
+  const projects = createProjectStatsController(requestApi)
+  projects.start()
+  await flush()
+  const app = await testRender(
+    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} projects={projects} tab={3} selectTab={() => {}} help={() => {}} helpOpen={false} />,
+    { width, height },
+  )
+  await app.renderOnce()
+  return { app, state, projects }
+}
+
+for (const [width, height] of [[100, 30], [60, 20]]) {
+  test(`Projects tab ${width}x${height} shows a light list and no implicit measurement`, async () => {
+    const { app, state, projects } = await renderProjects(width, height)
+    try {
+      const frame = app.captureCharFrame()
+      expect(frame).toContain("3 Projects")
+      expect(frame).toContain("Fixture Project")
+      expect(frame).toContain(width < 90 ? "Enter Measure" : "Not measured · Enter to measure")
+      expect(frame).toContain("1–3 Tabs")
+    } finally {
+      app.renderer.destroy()
+      state.stop()
+      projects.stop()
+    }
+  })
 }
 
 for (const [width, height] of [
@@ -73,7 +108,7 @@ for (const [width, height] of [
       expect(frame).toContain("612 MiB")
       expect(frame).toContain("PRESSURE")
       expect(frame).toContain("TUI local")
-      expect(frame).toContain("Space Pause")
+      expect(frame).toContain("1–3 Tabs")
       expect(frame).not.toContain("Degraded")
     } finally {
       app.renderer.destroy()
@@ -105,7 +140,7 @@ test("the panel reports the absence of a sample instead of inventing one", async
   state.start()
   await flush()
   const app = await testRender(
-    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
+    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} projects={createProjectStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
     { width: 100, height: 30 },
   )
   try {

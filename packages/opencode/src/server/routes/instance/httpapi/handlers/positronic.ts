@@ -1621,6 +1621,29 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return effective ? { ...page, effectiveProjectKey: effective } : page
     })
 
+    const agentStatsProjectMeasure = Effect.fn("PositronicHttpApi.agentStatsProjectMeasure")(function* (ctx: {
+      params: { projectKey: string }
+    }) {
+      yield* requirePlacementOperator()
+      const result = yield* projects.measureInventory(ctx.params.projectKey).pipe(
+        Effect.mapError((cause) => cause instanceof Projects.RegistryError && cause.reason === "not-found"
+          ? new HttpApiError.NotFound({})
+          : asInternal(cause)),
+      )
+      if (result.status === "busy") return result
+      return {
+        status: result.status,
+        observedAt: new Date().toISOString(),
+        durationMs: result.durationMs,
+        coverage: result.result.coverage,
+        logicalBytes: result.result.logicalBytes,
+        files: result.result.files,
+        directories: result.result.directories,
+        entriesVisited: result.result.entriesVisited,
+        ...(result.result.reason ? { reason: result.result.reason } : {}),
+      }
+    })
+
     return handlers
       .handle("listProjects", listProjects)
       .handle("infoProject", infoProject)
@@ -1877,5 +1900,6 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("agentStats", agentStats)
       .handle("mcpInventory", mcpInventory)
       .handle("agentStatsProjects", agentStatsProjects)
+      .handle("agentStatsProjectMeasure", agentStatsProjectMeasure)
   }),
 )

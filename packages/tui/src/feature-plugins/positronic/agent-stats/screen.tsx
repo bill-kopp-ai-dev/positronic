@@ -6,6 +6,7 @@ import { createMemo, For, Show } from "solid-js"
 import { Frame } from "../projects/frame"
 import type { AgentStatsController } from "./controller"
 import type { McpStatsController } from "./mcp-controller"
+import type { ProjectStatsController } from "./projects-controller"
 import {
   formatAge,
   formatBytes,
@@ -23,9 +24,10 @@ export function AgentStatsScreen(props: {
   state: AgentStatsController
   help: () => void
   helpOpen: boolean
-  tab: 1 | 2
-  selectTab: (tab: 1 | 2) => void
+  tab: 1 | 2 | 3
+  selectTab: (tab: 1 | 2 | 3) => void
   mcp: McpStatsController
+  projects: ProjectStatsController
 }) {
   const state = props.state
   const dimensions = useTerminalDimensions()
@@ -47,7 +49,7 @@ export function AgentStatsScreen(props: {
         <box flexDirection="column" width="100%">
           <box flexDirection="row" justifyContent="space-between" width="100%">
             <text fg={state.error() ? props.api.theme.current.warning : props.api.theme.current.text}>
-            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
+            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : props.tab === 3 ? props.projects.error() ?? (props.projects.busy() ? "Reading project inventory" : "Projects are measured on demand") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
             </text>
             <text fg={props.api.theme.current.text}>
               {snapshot()
@@ -59,8 +61,8 @@ export function AgentStatsScreen(props: {
             {props.helpOpen
               ? "?/q/Esc Close help"
               : wide()
-                ? "1 Agent · Space Pause · r Refresh · ? Help · Esc Back"
-                : "1–2 Tabs · ↑↓ Select · n/p Page · r Refresh · ? Help · Esc Back"}
+                ? "1–3 Tabs · Enter Measure · r Refresh · ? Help · Esc Back"
+                : "1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page · r Refresh · ? Help · Esc Back"}
           </text>
         </box>
       }
@@ -69,7 +71,9 @@ export function AgentStatsScreen(props: {
       <Show when={!props.helpOpen}>
         {props.tab === 1
           ? <AgentPanel api={props.api} state={state} compact={!wide()} />
-          : <McpPanel api={props.api} state={props.mcp} compact={!wide()} />}
+          : props.tab === 2
+            ? <McpPanel api={props.api} state={props.mcp} compact={!wide()} />
+            : <ProjectsPanel api={props.api} state={props.projects} compact={!wide()} />}
       </Show>
       <Show when={props.helpOpen}>
         <AgentHelp api={props.api} />
@@ -78,7 +82,7 @@ export function AgentStatsScreen(props: {
   )
 }
 
-function AgentTabs(props: { api: TuiPluginApi; compact: boolean; tab: 1 | 2; selectTab: (tab: 1 | 2) => void }) {
+function AgentTabs(props: { api: TuiPluginApi; compact: boolean; tab: 1 | 2 | 3; selectTab: (tab: 1 | 2 | 3) => void }) {
   return (
     <box flexDirection="row" flexShrink={0} gap={1} paddingY={props.compact ? 0 : 1} data-testid="agent-stats-tabs">
       <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
@@ -91,6 +95,58 @@ function AgentTabs(props: { api: TuiPluginApi; compact: boolean; tab: 1 | 2; sel
           {`${props.tab === 2 ? "▸" : " "}2 MCP`}
         </text>
       </box>
+      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
+        <text attributes={props.tab === 3 ? TextAttributes.BOLD : undefined} fg={props.tab === 3 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(3)}>
+          {`${props.tab === 3 ? "▸" : " "}3 Projects`}
+        </text>
+      </box>
+    </box>
+  )
+}
+
+function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController; compact: boolean }) {
+  const page = () => props.state.page()
+  const result = () => props.state.measurement()
+  const detail = () => props.compact && props.state.detailOpen()
+  const item = () => props.state.selectedItem()
+  const formatted = () => {
+    const bytes = result()?.logicalBytes
+    if (bytes === undefined) return "—"
+    const units = ["B", "KiB", "MiB", "GiB", "TiB"]
+    let value = bytes
+    let unit = 0
+    while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++ }
+    return `${value.toFixed(unit === 0 ? 0 : 2)} ${units[unit]}`
+  }
+  return (
+    <box flexDirection={props.compact && !detail() ? "column" : "row"} flexGrow={1} minHeight={0} gap={1} data-testid="agent-stats-projects">
+      <box flexDirection="column" width={props.compact && !detail() ? "100%" : "48%"} flexShrink={0}>
+        <text fg={props.api.theme.current.textMuted}>{page() ? `${page()!.total} registered projects` : "Registered projects"}</text>
+        <Show when={props.state.error()}><text fg={props.api.theme.current.warning}>{props.state.error()}</text></Show>
+        <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading project list…</text></Show>
+        <Show when={page() && page()!.items.length === 0}><text fg={props.api.theme.current.text}>No registered projects</text></Show>
+        <For each={page()?.items ?? []}>{(project) => (
+          <text fg={props.state.selected() === project.projectKey ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === project.projectKey ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(project.projectKey)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
+            {`${props.state.selected() === project.projectKey ? "▸" : " "} ${project.label}${page()?.effectiveProjectKey === project.projectKey ? " · Session" : ""}`}
+          </text>
+        )}</For>
+        <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
+      </box>
+      <Show when={Boolean(item()) && (!props.compact || detail())} fallback={null}>
+        <box flexDirection="column" flexGrow={1}>
+          <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{item()!.label}</text>
+          <Show when={!result()}><text fg={props.api.theme.current.text}>{props.compact ? "Enter opens details and measures" : "Not measured · Enter to measure"}</text></Show>
+          <Show when={result()}>{(measurement) => (
+            <>
+              <text fg={props.api.theme.current.text}>{measurement().status === "busy" ? "Busy · another measurement is running" : `${measurement().coverage === "complete" ? "Complete" : measurement().coverage === "partial" ? "Partial" : "Unavailable"} · Logical size ${formatted()}`}</text>
+              <Show when={measurement().status === "measured"}><text fg={props.api.theme.current.text}>{`${measurement().files} files · ${measurement().directories} directories · ${measurement().entriesVisited} entries · ${Math.round(measurement().durationMs ?? 0)} ms`}</text></Show>
+              <Show when={measurement().reason}><text fg={props.api.theme.current.warning}>{`Coverage: ${measurement().reason}`}</text></Show>
+              <Show when={measurement().observedAt}><text fg={props.api.theme.current.textMuted}>{`Measured ${formatAge(Math.max(0, Date.now() - Date.parse(measurement().observedAt!)))}`}</text></Show>
+            </>
+          )}</Show>
+          <text fg={props.api.theme.current.textMuted} wrapMode="word">Logical size sums regular file st_size values. Exclusions apply; partial results cover only visited entries.</text>
+        </box>
+      </Show>
     </box>
   )
 }

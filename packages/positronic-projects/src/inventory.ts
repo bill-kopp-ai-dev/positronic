@@ -18,6 +18,7 @@ export type InventoryReason =
   | "io-error"
   | "entry-limit"
   | "depth-limit"
+  | "time-limit"
   | "root-overlap"
 
 export interface InventoryResult {
@@ -41,6 +42,8 @@ export interface InventoryTarget {
 export interface InventoryOptions {
   readonly maxEntries?: number
   readonly maxDepth?: number
+  readonly maxDurationMs?: number
+  readonly now?: () => number
   readonly protectedPaths?: readonly string[]
 }
 
@@ -88,6 +91,11 @@ export async function measure(target: InventoryTarget, options: InventoryOptions
   const maxDepth = Number.isFinite(options.maxDepth)
     ? Math.min(64, Math.max(1, Math.floor(options.maxDepth!)))
     : 64
+  const maxDurationMs = Number.isFinite(options.maxDurationMs)
+    ? Math.min(3000, Math.max(1, options.maxDurationMs!))
+    : 3000
+  const now = options.now ?? (() => performance.now())
+  const startedAt = now()
   const counters = { bytes: 0n, files: 0, directories: 0, entriesVisited: 0 }
   let partialReason: InventoryReason | undefined
   const markPartial = (reason: InventoryReason) => {
@@ -122,7 +130,7 @@ export async function measure(target: InventoryTarget, options: InventoryOptions
     if (protectedRelPaths.some((path) => path === ".")) return unavailable("root-overlap")
 
     const visit = async (directory: FileHandle, relDirectory: string, depth: number): Promise<void> => {
-      if (partialReason === "entry-limit") return
+      if (partialReason === "entry-limit" || partialReason === "time-limit") return
       const dir = await opendir(`/proc/self/fd/${directory.fd}`).catch((cause) => {
         markPartial(reasonFor(cause))
         return undefined
@@ -130,6 +138,10 @@ export async function measure(target: InventoryTarget, options: InventoryOptions
       if (!dir) return
       try {
         for await (const entry of dir) {
+          if (now() - startedAt >= maxDurationMs) {
+            markPartial("time-limit")
+            return
+          }
           if (counters.entriesVisited >= maxEntries) {
             markPartial("entry-limit")
             return
@@ -221,6 +233,7 @@ export async function measure(target: InventoryTarget, options: InventoryOptions
     const gitignoreAfter = await readGitignore(rootFDPath, rootMountID)
     if (gitignoreAfter === undefined) return unavailable("gitignore-unavailable")
     if (gitignoreAfter.revision !== gitignore.revision) return unavailable("policy-changed")
+    if (now() - startedAt >= maxDurationMs) markPartial("time-limit")
 
     const rootAfter = await open(target.projectRoot, directoryFlags).catch(() => undefined)
     const canonicalAfter = await realpath(target.projectRoot).catch(() => undefined)

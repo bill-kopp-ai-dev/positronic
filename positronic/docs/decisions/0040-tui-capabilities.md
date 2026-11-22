@@ -53,6 +53,16 @@ Aceites e resultados são registrados no relatório F3.8, sem presumir sucesso.
 
 ## Elimination path
 
+## Complemento — Agent Stats Projects (2026-11-22)
+
+`/agent-stats` compõe a aba Projects pela API pública da TUI e pelo endpoint
+tipado Positronic. A listagem usa somente a projeção leve do registry; a
+varredura exige `Enter`, apresenta cobertura e mantém um resultado associado à
+seleção atual. A rota não altera projeto, sessão nem envia prompt. Controles,
+provas e limites de runtime estão registrados no [Plano 10](../plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md);
+os arquivos incorporados e regressões permanecem na família
+`tui-capabilities` do catálogo.
+
 Adotar feature plugin paths e keybinds públicos quando disponíveis.
 
 ## Consequences and alternatives
