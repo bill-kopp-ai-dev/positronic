@@ -1080,7 +1080,7 @@ Os valores dos wireframes são ilustrativos.
 
 #### E6.2 — Aba Agent
 
-- [ ] **E6.2 — Dar escala ao número, ao gráfico e à composição.** A primeira
+- [x] **E6.2 — Dar escala ao número, ao gráfico e à composição.** A primeira
   linha é a comparação. `Memory now`, `kernel peak` e `observed max` ficam
   na mesma unidade, a do maior valor definido entre os três, para que
   `715 MiB` e `1.22 GiB` se leiam na mesma escala. Ausência de um deles

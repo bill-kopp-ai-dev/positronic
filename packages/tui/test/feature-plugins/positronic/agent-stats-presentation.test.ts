@@ -1,10 +1,16 @@
 import { expect, test } from "bun:test"
 import {
   clipLabel,
+  compositionBar,
+  compositionScale,
   formatAge,
   formatBytes,
+  formatCompared,
   formatPercent,
+  pressureSummary,
+  sparkColumns,
   sparkline,
+  sparkTrack,
 } from "../../../src/feature-plugins/positronic/agent-stats/presentation"
 
 test("a long label is cut with an ellipsis and a short label stays whole", () => {
@@ -40,6 +46,48 @@ test("the graph draws one column per sample and leaves a blank column for a gap"
   expect(graph.split(" ")).toHaveLength(2)
   expect(graph[0]).not.toBe(" ")
   expect(graph[2]).toBe(" ")
+})
+
+test("the comparison row uses the unit of the largest defined counter", () => {
+  const gib = 1.22 * 1024 * 1024 * 1024
+  const now = 0.7 * 1024 * 1024 * 1024
+  expect(formatCompared(now, [now, gib, undefined])).toBe("0.70 GiB")
+  expect(formatCompared(gib, [now, gib, undefined])).toBe("1.22 GiB")
+  expect(formatCompared(undefined, [now, gib, undefined])).toBe("—")
+  expect(formatCompared(742 * 1024 * 1024, [742 * 1024 * 1024, 918 * 1024 * 1024, undefined])).toBe("742 MiB")
+})
+
+test("composition bars scale to the largest component and skip an absent one", () => {
+  const anon = 669 * 1024 * 1024
+  const file = 83 * 1024 * 1024
+  const scale = compositionScale([anon, file, 20 * 1024 * 1024, 0])
+  expect(compositionBar(anon, scale, 24).startsWith("█")).toBe(true)
+  expect(compositionBar(anon, scale, 24)).toHaveLength(24)
+  expect(compositionBar(0, scale, 24)).toBe("░".repeat(24))
+  expect(compositionBar(undefined, scale, 24)).toBe("")
+  expect(compositionBar(file, scale, 12).length).toBe(12)
+})
+
+test("the spark track pads with muted blocks that are not samples", () => {
+  expect(sparkColumns(100)).toBe(50)
+  expect(sparkColumns(40)).toBe(32)
+  expect(sparkColumns(200)).toBe(80)
+  const track = sparkTrack([{ at: 0, bytes: 10 }, { at: 2000, bytes: 10 }], 8)
+  expect(track.prefix).toBe("▁▁▁▁▁▁")
+  expect(track.samples).toHaveLength(2)
+  expect(sparkTrack([], 8).prefix).toBe("▁".repeat(8))
+  expect(sparkTrack([], 8).samples).toBe("")
+})
+
+test("pressure is quiet only when every field is a measured zero", () => {
+  const quiet = pressureSummary({ some: 0, full: 0, high: 0, max: 0, oom: 0, oomKill: 0 })
+  expect(quiet.quiet).toBe(true)
+  const active = pressureSummary({ some: 0, full: 0, high: 2, max: 0, oom: 0, oomKill: 0 })
+  expect(active.quiet).toBe(false)
+  expect(active.events.find((event) => event.label === "high")?.positive).toBe(true)
+  const absent = pressureSummary({ some: 0, full: undefined, high: 0, max: 0, oom: 0, oomKill: 0 })
+  expect(absent.quiet).toBe(false)
+  expect(absent.psi).toContain("—")
 })
 
 test("the graph keeps the most recent columns when the series is longer than the graph", () => {

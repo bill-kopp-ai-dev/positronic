@@ -9,16 +9,18 @@ import type { McpStatsController } from "./mcp-controller"
 import type { ProjectStatsController } from "./projects-controller"
 import {
   clipLabel,
+  compositionBar,
+  compositionScale,
   formatAge,
   formatBytes,
-  formatPercent,
+  formatCompared,
+  pressureSummary,
   REASON_LABELS,
   SCOPE_LABELS,
   SOURCE_LABELS,
-  sparkline,
+  sparkColumns,
+  sparkTrack,
 } from "./presentation"
-
-const SPARK_COLUMNS = 32
 
 export function AgentStatsScreen(props: {
   api: TuiPluginApi
@@ -233,11 +235,35 @@ function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact
 
 function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; compact: boolean }) {
   const state = props.state
+  const dimensions = useTerminalDimensions()
   const snapshot = createMemo(() => state.snapshot())
-  const spark = createMemo(() => sparkline(state.series(), SPARK_COLUMNS))
-  const delta = () => state.eventDelta()
+  const contentWidth = () => Math.max(0, dimensions().width - (props.compact ? 2 : 6))
+  const spark = createMemo(() => sparkTrack(state.series(), sparkColumns(contentWidth())))
+  const parts = () => {
+    const value = snapshot()
+    if (!value) return []
+    return [value.metrics.anon, value.metrics.file, value.metrics.kernel, value.metrics.swapCurrent]
+  }
+  const scale = () => compositionScale(parts())
+  const barWidth = () => (props.compact ? 12 : 24)
+  const pressure = () => {
+    const value = snapshot()
+    const delta = state.eventDelta()
+    return pressureSummary({
+      some: value?.pressure.someAvg10,
+      full: value?.pressure.fullAvg10,
+      high: delta.high,
+      max: delta.max,
+      oom: delta.oom,
+      oomKill: delta.oomKill,
+    })
+  }
+  const compared = (bytes: number | undefined) => {
+    const value = snapshot()
+    return formatCompared(bytes, [value?.metrics.current, value?.metrics.peak, state.observedMax()])
+  }
   return (
-    <box flexDirection="column" flexGrow={1} minHeight={0} data-testid="agent-stats-panel">
+    <box flexDirection="column" flexGrow={1} minHeight={0} overflow="hidden" data-testid="agent-stats-panel">
       <Show
         when={snapshot()}
         fallback={
@@ -254,74 +280,54 @@ function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; com
       >
         {(value) => (
           <>
-            <box flexDirection="row" justifyContent="space-between" flexShrink={0}>
-              <box flexDirection="row" gap={1}>
-                <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>
-                  {formatBytes(value().metrics.current)}
-                </text>
-                <text fg={props.api.theme.current.text}>Memory now</text>
-                <Show when={state.stale()}>
-                  <text fg={props.api.theme.current.warning}>stale</text>
-                </Show>
-              </box>
-              <box flexDirection="column" alignItems="flex-end">
-                <text fg={props.api.theme.current.text}>{`kernel peak  ${formatBytes(value().metrics.peak)}`}</text>
-                <text fg={props.api.theme.current.text}>{`observed max ${formatBytes(state.observedMax())}`}</text>
-              </box>
-            </box>
-            <text fg={props.api.theme.current.textMuted}>
-              {`${SCOPE_LABELS[value().scope]} · ${SOURCE_LABELS[value().source]}`}
-            </text>
-            <box flexDirection="row" justifyContent="space-between" flexShrink={0} marginTop={props.compact ? 0 : 1}>
-              <box flexDirection="row" gap={1}>
-                <text fg={props.api.theme.current.text}>{spark()}</text>
-                <text fg={props.api.theme.current.textMuted}>Since open</text>
-              </box>
-            </box>
-            <box flexDirection="row" flexShrink={0} marginTop={props.compact ? 0 : 1}>
-              <box
-                flexDirection="column"
-                flexShrink={0}
-                width={props.compact ? "48%" : "40%"}
-                paddingRight={2}
-                data-testid="agent-stats-composition"
-              >
-                <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
-                  COMPOSITION
-                </text>
-                <CompositionRow label="anon" value={value().metrics.anon} color={props.api.theme.current.text} />
-                <CompositionRow label="file" value={value().metrics.file} color={props.api.theme.current.text} />
-                <CompositionRow label="kernel" value={value().metrics.kernel} color={props.api.theme.current.text} />
-                <CompositionRow label="swap" value={value().metrics.swapCurrent} color={props.api.theme.current.text} />
-              </box>
-              <box
-                flexDirection="column"
-                flexShrink={0}
-                width={props.compact ? "52%" : "60%"}
-                data-testid="agent-stats-pressure"
-              >
-                <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
-                  PRESSURE &amp; EVENTS
-                </text>
-                <text fg={props.api.theme.current.text}>
-                  {`PSI some ${formatPercent(value().pressure.someAvg10)} · full ${formatPercent(value().pressure.fullAvg10)}`}
-                </text>
-                <For each={["high", "max", "oom", "oomKill"] as const}>
-                  {(counter) => (
-                    <text fg={props.api.theme.current.text}>
-                      {`${counter === "oomKill" ? "OOM kills" : counter} +${delta()[counter] ?? 0} since open`}
+            <Show
+              when={!props.compact}
+              fallback={
+                <box flexDirection="column" flexShrink={0}>
+                  <box flexDirection="row" gap={1}>
+                    <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>
+                      {compared(value().metrics.current)}
                     </text>
-                  )}
-                </For>
+                    <text fg={props.api.theme.current.text}>Memory now</text>
+                    <Show when={state.stale()}>
+                      <text fg={props.api.theme.current.warning}>stale</text>
+                    </Show>
+                  </box>
+                  <text fg={props.api.theme.current.text}>{`kernel peak  ${compared(value().metrics.peak)}`}</text>
+                  <text fg={props.api.theme.current.text}>{`observed max ${compared(state.observedMax())}`}</text>
+                </box>
+              }
+            >
+              <box flexDirection="row" justifyContent="space-between" gap={2} flexShrink={0}>
+                <box flexDirection="row" gap={1}>
+                  <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>
+                    {compared(value().metrics.current)}
+                  </text>
+                  <text fg={props.api.theme.current.text}>Memory now</text>
+                  <Show when={state.stale()}>
+                    <text fg={props.api.theme.current.warning}>stale</text>
+                  </Show>
+                </box>
+                <box flexDirection="row" gap={1}>
+                  <text fg={props.api.theme.current.text}>kernel peak</text>
+                  <text fg={props.api.theme.current.text}>{compared(value().metrics.peak)}</text>
+                </box>
+                <box flexDirection="row" gap={1}>
+                  <text fg={props.api.theme.current.text}>observed max</text>
+                  <text fg={props.api.theme.current.text}>{compared(state.observedMax())}</text>
+                </box>
               </box>
-            </box>
-            <box flexDirection="column" flexShrink={0} marginTop={props.compact ? 0 : 1}>
+            </Show>
+            <box flexDirection="column" flexShrink={0}>
+              <text fg={props.api.theme.current.textMuted}>
+                {`${SCOPE_LABELS[value().scope]} · ${SOURCE_LABELS[value().source]}`}
+              </text>
               <Show when={!props.compact}>
                 <text fg={props.api.theme.current.textMuted} wrapMode="word">
                   {value().boundary}
                 </text>
               </Show>
-              <text fg={props.api.theme.current.text} wrapMode="word">
+              <text fg={props.api.theme.current.textMuted} wrapMode="word">
                 {`TUI local ${formatBytes(state.tuiRss())} · measured on this client, not part of the group above`}
               </text>
               <Show when={value().reason}>
@@ -332,6 +338,73 @@ function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; com
                 )}
               </Show>
             </box>
+            <box flexDirection="row" gap={1} flexShrink={0} marginTop={props.compact ? 0 : 1}>
+              <text fg={props.api.theme.current.textMuted}>{spark().prefix}</text>
+              <text fg={props.api.theme.current.text}>{spark().samples}</text>
+              <text fg={props.api.theme.current.textMuted}>Since open</text>
+            </box>
+            <box
+              flexDirection={props.compact ? "column" : "row"}
+              flexShrink={props.compact ? 1 : 0}
+              minHeight={0}
+              overflow="hidden"
+              marginTop={props.compact ? 0 : 1}
+            >
+              <box
+                flexDirection="column"
+                flexShrink={0}
+                width={props.compact ? "100%" : "40%"}
+                paddingRight={props.compact ? 0 : 2}
+                data-testid="agent-stats-composition"
+              >
+                <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
+                  COMPOSITION
+                </text>
+                <CompositionRow label="anon" value={value().metrics.anon} scale={scale()} width={barWidth()} color={props.api.theme.current.text} />
+                <CompositionRow label="file" value={value().metrics.file} scale={scale()} width={barWidth()} color={props.api.theme.current.text} />
+                <CompositionRow label="kernel" value={value().metrics.kernel} scale={scale()} width={barWidth()} color={props.api.theme.current.text} />
+                <CompositionRow label="swap" value={value().metrics.swapCurrent} scale={scale()} width={barWidth()} color={props.api.theme.current.text} />
+              </box>
+              <box
+                flexDirection="column"
+                flexShrink={0}
+                width={props.compact ? "100%" : "60%"}
+                data-testid="agent-stats-pressure"
+              >
+                <Show
+                  when={pressure().quiet}
+                  fallback={
+                    <box flexDirection="column">
+                      <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
+                        PRESSURE &amp; EVENTS
+                      </text>
+                      <text fg={props.api.theme.current.text}>{pressure().psi}</text>
+                      <For each={pressure().events}>
+                        {(event) => (
+                          <Show
+                            when={!event.absent}
+                            fallback={<text fg={props.api.theme.current.text}>{`${event.label} —`}</text>}
+                          >
+                            <box flexDirection="row" gap={1}>
+                              <text fg={props.api.theme.current.text}>{event.label}</text>
+                              <text fg={event.positive ? props.api.theme.current.warning : props.api.theme.current.text}>
+                                {event.value}
+                              </text>
+                              <text fg={props.api.theme.current.text}>since open</text>
+                            </box>
+                          </Show>
+                        )}
+                      </For>
+                    </box>
+                  }
+                >
+                  <text fg={props.api.theme.current.text} wrapMode="word">
+                    Pressure quiet · PSI some 0.00% · full 0.00% · no high, max, oom, or kills since open
+                  </text>
+                </Show>
+              </box>
+            </box>
+
           </>
         )}
       </Show>
@@ -339,15 +412,30 @@ function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; com
   )
 }
 
-function CompositionRow(props: { label: string; value: number | undefined; color: RGBA }) {
-  return <text fg={props.color}>{`${props.label}  ${formatBytes(props.value)}`}</text>
+function CompositionRow(props: {
+  label: string
+  value: number | undefined
+  scale: number | undefined
+  width: number
+  color: RGBA
+}) {
+  const bar = () => compositionBar(props.value, props.scale, props.width)
+  return (
+    <box flexDirection="row" gap={1}>
+      <text fg={props.color}>{props.label.padEnd(6)}</text>
+      <text fg={props.color}>{formatBytes(props.value).padStart(8)}</text>
+      <Show when={bar()}>
+        <text fg={props.color}>{bar()}</text>
+      </Show>
+    </box>
+  )
 }
 
 function AgentHelp(props: { api: TuiPluginApi }) {
   const sections = [
     [
       "Measured",
-      "Bytes use B, MiB or GiB. Kernel peak may predate the panel. Observed max is the graph's lower bound. TUI RSS is separate. MCP memory is not summed in. Logical size prunes .git, node_modules, caches, sensitive paths and internal branches. Partial covers the visited subset. A dash means absent. A missing endpoint stops sampling.",
+      "Bytes use B, MiB or GiB. Kernel peak may predate the panel. Observed max is the graph's lower bound. TUI RSS is separate. MCP memory is not summed in. Logical size prunes .git, node_modules, caches, sensitive paths and internal branches. Partial covers the visited subset. A dash means absent. A missing endpoint stops sampling. Composition bars are relative to the largest component. Enter measures only on Projects.",
     ],
     [
       "Keys",

@@ -63,6 +63,100 @@ export function formatAge(milliseconds: number | undefined): string {
  * pause or a failed sample leaves a visible blank column instead of being
  * interpolated, and the columns beyond the retained window are dropped.
  */
+/** Unit of the largest defined byte counter. An absent counter does not vote. */
+export function comparisonUnit(values: readonly (number | undefined)[]) {
+  let largest = -1
+  for (const value of values) {
+    if (value !== undefined && value > largest) largest = value
+  }
+  if (largest < 1024) return "B" as const
+  if (largest < 1024 * 1024 * 1024) return "MiB" as const
+  return "GiB" as const
+}
+
+/** Renders one counter in a unit chosen from its peers. Absence stays a dash. */
+export function formatCompared(value: number | undefined, peers: readonly (number | undefined)[]) {
+  if (value === undefined) return "—"
+  const unit = comparisonUnit(peers)
+  if (unit === "B") return `${value} B`
+  if (unit === "MiB") {
+    const mib = value / 1024 / 1024
+    return `${mib.toFixed(mib < 10 ? 1 : 0)} MiB`
+  }
+  return `${(value / 1024 / 1024 / 1024).toFixed(2)} GiB`
+}
+
+/** Largest defined composition component. Undefined does not set the scale. */
+export function compositionScale(values: readonly (number | undefined)[]) {
+  let largest: number | undefined
+  for (const value of values) {
+    if (value === undefined) continue
+    largest = largest === undefined ? value : Math.max(largest, value)
+  }
+  return largest
+}
+
+/** Bar relative to the largest component. A measured zero is an empty bar. Absence draws nothing. */
+export function compositionBar(value: number | undefined, scale: number | undefined, width: number) {
+  if (value === undefined || width <= 0) return ""
+  if (scale === undefined || scale <= 0 || value <= 0) return "░".repeat(width)
+  const filled = Math.min(width, Math.max(1, Math.round((value / scale) * width)))
+  return "█".repeat(filled) + "░".repeat(width - filled)
+}
+
+export const SPARK_TRACK_MIN = 32
+export const SPARK_TRACK_MAX = 80
+
+/** Half the content width, clamped so the track stays between 32 and 80 columns. */
+export function sparkColumns(contentWidth: number) {
+  return Math.min(SPARK_TRACK_MAX, Math.max(SPARK_TRACK_MIN, Math.floor(Math.max(0, contentWidth) / 2)))
+}
+
+/**
+ * Leading muted blocks are the unfilled track. They are not samples and are
+ * excluded from the sparkline scale. `samples` is the existing sparkline.
+ */
+export function sparkTrack(points: readonly AgentStatsSample[], columns: number, gapMs = 6000) {
+  const samples = sparkline(points, columns, gapMs)
+  return { prefix: "▁".repeat(Math.max(0, columns - samples.length)), samples }
+}
+
+const PRESSURE_EVENTS = [
+  ["high", "high"],
+  ["max", "max"],
+  ["oom", "oom"],
+  ["oomKill", "OOM kills"],
+] as const
+
+/** Quiet only when every pressure field is a measured zero. Absence blocks the summary. */
+export function pressureSummary(input: {
+  some: number | undefined
+  full: number | undefined
+  high: number | undefined
+  max: number | undefined
+  oom: number | undefined
+  oomKill: number | undefined
+}) {
+  const events = PRESSURE_EVENTS.map(([key, label]) => {
+    const value = input[key]
+    return {
+      label,
+      absent: value === undefined,
+      positive: value !== undefined && value > 0,
+      value: value === undefined ? "—" : `+${value}`,
+    }
+  })
+  const quiet =
+    input.some === 0 &&
+    input.full === 0 &&
+    events.every((event) => !event.absent && !event.positive && event.value === "+0")
+  return {
+    quiet,
+    psi: `PSI some ${formatPercent(input.some)} · full ${formatPercent(input.full)}`,
+    events,
+  }
+}
+
 export function sparkline(points: readonly AgentStatsSample[], columns: number, gapMs = 6000): string {
   if (!points.length || columns <= 0) return ""
   const slots: (number | undefined)[] = []

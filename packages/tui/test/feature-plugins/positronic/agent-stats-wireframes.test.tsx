@@ -107,7 +107,7 @@ for (const [width, height] of [
       expect(frame).toContain("COMPOSITION")
       expect(frame).toContain("anon")
       expect(frame).toContain("612 MiB")
-      expect(frame).toContain("PRESSURE")
+      expect(frame).toContain("Pressure quiet")
       expect(frame).toContain("TUI local")
       expect(frame).toContain("1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back")
       expect(frame).not.toContain("Enter Measure")

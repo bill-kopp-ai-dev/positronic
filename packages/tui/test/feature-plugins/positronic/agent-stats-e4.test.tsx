@@ -137,7 +137,7 @@ for (const [width, height] of [
     expect(live.frame).toContain("observed max")
     expect(live.frame).toContain("COMPOSITION")
     expect(live.frame).toContain("anon")
-    expect(live.frame).toContain("PRESSURE")
+    expect(live.frame).toContain("Pressure quiet")
     expect(live.frame).toContain("TUI local")
     expect(live.frame).toContain("64 MiB")
     expect(live.frame).toContain("1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back")
