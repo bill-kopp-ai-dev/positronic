@@ -4025,7 +4025,7 @@ index c67f82d9c71b2b3c265e51384ed9ac0945a16113..42026bbe539e32c50f8e45dceb8fcf02
    provideTmpdirServer(
      ({ dir, llm }) =>
 diff --git c/packages/opencode/test/session/prompt.test.ts i/packages/opencode/test/session/prompt.test.ts
-index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e1b49bcce 100644
+index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..46803d84b40e0c52855c4f7ea7a0b3fc4e9825a2 100644
 --- c/packages/opencode/test/session/prompt.test.ts
 +++ i/packages/opencode/test/session/prompt.test.ts
 @@ -1,3 +1,4 @@
@@ -4085,7 +4085,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e
  
  const summary = Layer.succeed(
    SessionSummary.Service,
-@@ -113,7 +134,11 @@ function makeMcp(instructions: MCP.ServerInstructions[] = []) {
+@@ -113,7 +134,20 @@ function makeMcp(instructions: MCP.ServerInstructions[] = []) {
    return Layer.succeed(
      MCP.Service,
      MCP.Service.of({
@@ -4093,11 +4093,20 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e
 +      callProtected: () => Effect.die("Unexpected MCP call"),
        status: () => Effect.succeed({}),
 +      managedObservation: () => Effect.succeed({}),
++      managedInventory: () =>
++        Effect.succeed({
++          schemaVersion: 1 as const,
++          location: "Home",
++          rows: [],
++          offset: 0,
++          limit: 16,
++          total: 0,
++        }),
 +      reconcileManaged: () => Effect.succeed({}),
        clients: () => Effect.succeed({}),
        instructions: () => Effect.succeed(instructions),
        tools: () => Effect.succeed({}),
-@@ -166,6 +191,19 @@ const blockingProcessor = Layer.succeed(
+@@ -166,6 +200,19 @@ const blockingProcessor = Layer.succeed(
  
  const runtimeFlags = RuntimeFlags.layer({ experimentalEventSystem: true })
  
@@ -4117,7 +4126,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e
  const testLLMServerNode = LayerNode.make({ service: TestLLMServer, layer: TestLLMServer.layer, deps: [] })
  
  const promptRoot = LayerNode.group([
-@@ -206,33 +244,55 @@ const promptRoot = LayerNode.group([
+@@ -206,33 +253,55 @@ const promptRoot = LayerNode.group([
    SystemPrompt.node,
    CrossSpawnSpawner.node,
    RuntimeFlags.node,
@@ -4179,7 +4188,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e
  }
  
  function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking" }) {
-@@ -240,6 +300,115 @@ function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[
+@@ -240,6 +309,115 @@ function makeHttpNoLLMServer(input?: { mcpInstructions?: MCP.ServerInstructions[
  }
  
  const it = testEffect(makeHttp())
@@ -4295,7 +4304,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e
  const noLLMServer = testEffect(makeHttpNoLLMServer())
  const raceNoLLMServer = testEffect(makeHttpNoLLMServer({ processor: "blocking" }))
  const withMcpInstructions = testEffect(
-@@ -444,6 +613,138 @@ const boot = Effect.fn("test.boot")(function* (input?: { title?: string }) {
+@@ -444,6 +622,138 @@ const boot = Effect.fn("test.boot")(function* (input?: { title?: string }) {
  
  // Loop semantics
  
@@ -4434,7 +4443,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e
  noLLMServer.instance(
    "loop exits immediately when last assistant has stop finish",
    () =>
-@@ -554,6 +855,110 @@ it.instance("loop calls LLM and returns assistant message", () =>
+@@ -554,6 +864,110 @@ it.instance("loop calls LLM and returns assistant message", () =>
    }),
  )
  
@@ -4545,7 +4554,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e
  withMcpInstructions.instance(
    "loop includes MCP instructions in model system context",
    () =>
-@@ -729,7 +1134,7 @@ noLLMServer.instance.skip(
+@@ -729,7 +1143,7 @@ noLLMServer.instance.skip(
  
        const messages = yield* SessionV2.Service.use((session) => session.messages({ sessionID: chat.id })).pipe(
          Effect.provide(
@@ -4554,7 +4563,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e
              [SessionExecution.node, SessionExecution.noopLayer],
              [LocationServiceMap.node, locationServiceMapLayer],
            ]),
-@@ -1811,6 +2216,152 @@ it.instance(
+@@ -1811,6 +2225,152 @@ it.instance(
    10_000,
  )
  
@@ -4707,7 +4716,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e
  unix(
    "command ! expansion uses configured shell over env shell",
    () =>
-@@ -2468,3 +3019,38 @@ noLLMServer.instance(
+@@ -2468,3 +3028,38 @@ noLLMServer.instance(
      }),
    30_000,
  )
@@ -4747,7 +4756,7 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..f81373a00bdbb0d0cc1a3d9f9104247e
 +  15000,
 +)
 diff --git c/packages/opencode/test/session/snapshot-tool-race.test.ts i/packages/opencode/test/session/snapshot-tool-race.test.ts
-index 1265237840f3cdaed76ad9bd981bfcdb812b5dda..6ac23795d6a020593af7c3a8b921544ab9592bb5 100644
+index 1265237840f3cdaed76ad9bd981bfcdb812b5dda..d8e01db8cf0c4257a6c4dc8b8aa5bc6ef7ec726b 100644
 --- c/packages/opencode/test/session/snapshot-tool-race.test.ts
 +++ i/packages/opencode/test/session/snapshot-tool-race.test.ts
 @@ -1,3 +1,4 @@
@@ -4755,7 +4764,7 @@ index 1265237840f3cdaed76ad9bd981bfcdb812b5dda..6ac23795d6a020593af7c3a8b921544a
  /**
   * Reproducer for snapshot race condition with instant tool execution.
   *
-@@ -35,7 +36,11 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
+@@ -35,7 +36,20 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
  const mcp = Layer.succeed(
    MCP.Service,
    MCP.Service.of({
@@ -4763,11 +4772,20 @@ index 1265237840f3cdaed76ad9bd981bfcdb812b5dda..6ac23795d6a020593af7c3a8b921544a
 +    callProtected: () => Effect.die("Unexpected MCP call"),
      status: () => Effect.succeed({}),
 +    managedObservation: () => Effect.succeed({}),
++    managedInventory: () =>
++      Effect.succeed({
++        schemaVersion: 1 as const,
++        location: "Home",
++        rows: [],
++        offset: 0,
++        limit: 16,
++        total: 0,
++      }),
 +    reconcileManaged: () => Effect.succeed({}),
      clients: () => Effect.succeed({}),
      instructions: () => Effect.succeed([]),
      tools: () => Effect.succeed({}),
-@@ -88,6 +93,7 @@ const root = LayerNode.group([
+@@ -88,6 +102,7 @@ const root = LayerNode.group([
  ])
  const it = testEffect(
    LayerNode.compile(root, [

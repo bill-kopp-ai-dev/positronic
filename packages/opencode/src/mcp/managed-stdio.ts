@@ -41,6 +41,11 @@ export class ManagedStdioTransport implements Transport {
   get ownsExecution() {
     return !this.closed && !!this.acquired?.run && !!this.acquired.container
   }
+  /** Passive ownership evidence of the running execution. It never reaches the Engine. */
+  get execution() {
+    if (!this.acquired?.run || !this.acquired.container) return undefined
+    return { run: this.acquired.run, container: this.acquired.container }
+  }
   get diagnostic() {
     return this.message
   }

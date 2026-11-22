@@ -1,3 +1,243 @@
+diff --git c/packages/opencode/src/mcp/inventory.ts i/packages/opencode/src/mcp/inventory.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..311b236e43128cb0005fbd51b619469a04364db9
+--- /dev/null
++++ i/packages/opencode/src/mcp/inventory.ts
+@@ -0,0 +1,234 @@
++import { Schema } from "effect"
++import { createHash } from "node:crypto"
++import { join } from "node:path"
++import { Paths } from "@positronic/projects"
++import { Managed } from "@positronic/mcp-docker"
++import { homeIdentity } from "@positronic/mcp-docker/execution"
++
++/**
++ * Passive inventory of the MCP servers visible in one Location.
++ *
++ * The projection never reaches the Engine. It reuses the installed registry,
++ * the state the broker already holds and the ownership evidence of the
++ * executions it owns. A server without a valid observation is reported as
++ * `not-observed`; an activated server is never presumed to be connected.
++ */
++
++/** One MCP server instance visible in the current Location. */
++export const Row = Schema.Struct({
++  /** Opaque row identity. Stable while the server keeps the same Location. */
++  key: Schema.String,
++  label: Schema.String,
++  scope: Schema.Literals(["global", "local"]),
++  /** Presentation label of the Location. Never an absolute path. */
++  location: Schema.String,
++  state: Schema.Literals(["connected", "degraded", "not-observed"]),
++  reason: Schema.optional(
++    Schema.Literals([
++      "not-started",
++      "connection-failed",
++      "transport-closed",
++      "identity-mismatch",
++      "observation-unavailable",
++      "needs-auth",
++      "needs-client-registration",
++    ]),
++  ),
++}).annotate({ identifier: "PositronicMcpInventoryRow" })
++export type Row = Schema.Schema.Type<typeof Row>
++
++/** One page of the inventory, ordered by a stable key. */
++export const Page = Schema.Struct({
++  schemaVersion: Schema.Literal(1),
++  location: Schema.String,
++  rows: Schema.Array(Row),
++  offset: Schema.Number,
++  limit: Schema.Number,
++  total: Schema.Number,
++  reason: Schema.optional(Schema.Literals(["registry-unavailable"])),
++}).annotate({ identifier: "PositronicMcpInventoryPage" })
++export type Page = Schema.Schema.Type<typeof Page>
++
++/** An installed server as recorded in the managed registry. */
++export interface InstalledServer {
++  readonly id: string
++  readonly displayName: string
++  readonly scope: "global" | "local"
++  readonly activated: boolean
++  readonly allowedProjects: readonly { readonly projectKey: string; readonly projectRoot: string }[]
++}
++
++/** What the broker already knows about one server in this Location. */
++export interface OpenInstance {
++  readonly serverId: string
++  readonly status: "connected" | "failed" | "disabled" | "needs_auth" | "needs_client_registration"
++  readonly managed: boolean
++  readonly ownsExecution: boolean
++  readonly failure?: "connection-failed" | "transport-closed"
++  readonly run?: string
++  readonly container?: string
++}
++
++/** The Location the page belongs to. */
++export interface Location {
++  /** Opaque identity, comparable with the execution context label. */
++  readonly identity: string
++  /** Presentation label. Never an absolute path. */
++  readonly label: string
++  readonly kind: "home" | "project"
++  readonly projectKey?: string
++  readonly projectRoot?: string
++}
++
++/** A row plus the execution identity a collector uses to attribute a sample. */
++export interface Entry extends Row {
++  readonly serverId: string
++  readonly run?: string
++  readonly container?: string
++}
++
++const DEFAULT_LIMIT = 16
++const MAX_LIMIT = 64
++const HOME_LABEL = "Home"
++const PROJECT_LABEL = "Project"
++
++/** Opaque row identity: the server and its Location, never the execution. */
++export function keyFor(serverId: string, location: Location) {
++  return createHash("sha256")
++    .update(serverId)
++    .update(" ")
++    .update(location.identity)
++    .digest("hex")
++    .slice(0, 32)
++}
++
++/**
++ * Resolves the Location of an instance directory. The identity matches the
++ * context label the broker records for the executions it owns, so a row and
++ * its execution can be compared without exposing either. A server configured
++ * with its own working directory records that directory instead.
++ */
++export async function resolveLocation(directory: string): Promise<Location> {
++  const root = await Managed.projectRootForDirectory(directory)
++  if (!root)
++    return {
++      identity: homeIdentity(directory),
++      label: HOME_LABEL,
++      kind: "home",
++    }
++  return {
++    identity: homeIdentity(directory),
++    label: await projectLabel(root),
++    kind: "project",
++    projectKey: Paths.projectKeyForPath(root),
++    projectRoot: root,
++  }
++}
++
++async function projectLabel(root: string) {
++  const text = await Bun.file(join(root, ".positronic", "project.json"))
++    .text()
++    .catch(() => undefined)
++  if (text === undefined) return PROJECT_LABEL
++  const parsed = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(text)
++  if (parsed._tag === "None") return PROJECT_LABEL
++  const config = Schema.decodeUnknownOption(Schema.Struct({ displayName: Schema.optional(Schema.String) }))(parsed.value)
++  if (config._tag === "None") return PROJECT_LABEL
++  const displayName = config.value.displayName?.trim()
++  return displayName && displayName.length > 0 ? displayName : PROJECT_LABEL
++}
++
++/**
++ * A server is visible here when it is activated and its reach covers this
++ * Location: a Global server reaches every project, a Local server only the
++ * projects it was assigned to.
++ */
++function visible(server: InstalledServer, location: Location) {
++  if (!server.activated) return false
++  if (server.scope === "global") return true
++  if (!location.projectKey || !location.projectRoot) return false
++  return server.allowedProjects.some(
++    (project) =>
++      project.projectKey === location.projectKey && project.projectRoot === location.projectRoot,
++  )
++}
++
++function stateFor(instance: OpenInstance | undefined): { state: Row["state"]; reason?: Row["reason"] } {
++  if (!instance) return { state: "not-observed", reason: "not-started" }
++  if (instance.status === "connected")
++    return instance.managed && !instance.ownsExecution
++      ? { state: "degraded", reason: "identity-mismatch" }
++      : { state: "connected" }
++  if (instance.status === "failed") return { state: "degraded", reason: instance.failure ?? "connection-failed" }
++  if (instance.status === "needs_auth") return { state: "degraded", reason: "needs-auth" }
++  if (instance.status === "needs_client_registration")
++    return { state: "degraded", reason: "needs-client-registration" }
++  return { state: "not-observed", reason: "not-started" }
++}
++
++/**
++ * Projects the visible servers of one Location. The order is stable, so a
++ * page boundary does not move a row between pages.
++ */
++export function project(input: {
++  location: Location
++  installed: readonly InstalledServer[]
++  open: readonly OpenInstance[]
++}): Entry[] {
++  const open = new Map(input.open.map((instance) => [instance.serverId, instance]))
++  return input.installed
++    .filter((server) => visible(server, input.location))
++    .map((server) => {
++      const instance = open.get(server.id)
++      const observed = stateFor(instance)
++      return {
++        key: keyFor(server.id, input.location),
++        label: server.displayName,
++        scope: server.scope,
++        location: input.location.label,
++        state: observed.state,
++        ...(observed.reason ? { reason: observed.reason } : {}),
++        serverId: server.id,
++        ...(instance?.run ? { run: instance.run } : {}),
++        ...(instance?.container ? { container: instance.container } : {}),
++      }
++    })
++    .sort((left, right) => {
++      if (left.label !== right.label) return left.label < right.label ? -1 : 1
++      if (left.serverId === right.serverId) return 0
++      return left.serverId < right.serverId ? -1 : 1
++    })
++}
++
++/** Cuts one page out of the projected rows. */
++export function page(input: {
++  location: Location
++  entries: readonly Entry[]
++  offset?: number
++  limit?: number
++  reason?: Page["reason"]
++}): Page {
++  const offset = Number.isFinite(input.offset) ? Math.max(0, Math.floor(input.offset!)) : 0
++  const limit = Number.isFinite(input.limit)
++    ? Math.min(MAX_LIMIT, Math.max(1, Math.floor(input.limit!)))
++    : DEFAULT_LIMIT
++  const rows = input.entries.slice(offset, offset + limit).map((entry) => ({
++    key: entry.key,
++    label: entry.label,
++    scope: entry.scope,
++    location: entry.location,
++    state: entry.state,
++    ...(entry.reason ? { reason: entry.reason } : {}),
++  }))
++  return {
++    schemaVersion: 1,
++    location: input.location.label,
++    rows,
++    offset,
++    limit,
++    total: input.entries.length,
++    ...(input.reason ? { reason: input.reason } : {}),
++  }
++}
++
++export * as McpInventory from "./inventory"
 diff --git c/packages/opencode/src/mcp/location-tools.ts i/packages/opencode/src/mcp/location-tools.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f2cdb3d1db16eeb640957e460bcfe844eafab4d6
@@ -358,10 +598,10 @@ index 0000000000000000000000000000000000000000..f2cdb3d1db16eeb640957e460bcfe844
 +}
 diff --git c/packages/opencode/src/mcp/managed-stdio.ts i/packages/opencode/src/mcp/managed-stdio.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ec0c1b6ced6e91f7029690709781f041f90c84a1
+index 0000000000000000000000000000000000000000..30eed70437d45e06ae4b6e047a0afdbb86c004e7
 --- /dev/null
 +++ i/packages/opencode/src/mcp/managed-stdio.ts
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,155 @@
 +import { StdioClientTransport, type StdioServerParameters } from "@modelcontextprotocol/sdk/client/stdio.js"
 +import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js"
 +import type { LifecycleEvent, ManagedServers } from "@positronic/mcp-docker/managed"
@@ -404,6 +644,11 @@ index 0000000000000000000000000000000000000000..ec0c1b6ced6e91f7029690709781f041
 +  }
 +  get ownsExecution() {
 +    return !this.closed && !!this.acquired?.run && !!this.acquired.container
++  }
++  /** Passive ownership evidence of the running execution. It never reaches the Engine. */
++  get execution() {
++    if (!this.acquired?.run || !this.acquired.container) return undefined
++    return { run: this.acquired.run, container: this.acquired.container }
 +  }
 +  get diagnostic() {
 +    return this.message
@@ -2102,6 +2347,464 @@ index 0000000000000000000000000000000000000000..55391598495f99fa626877a2aa9baedb
 +    }
 +  }, 15_000)
 +}
+diff --git c/packages/opencode/test/mcp/inventory-broker.test.ts i/packages/opencode/test/mcp/inventory-broker.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..50f34ecc02732acb53c380faeb536f669c5ab40f
+--- /dev/null
++++ i/packages/opencode/test/mcp/inventory-broker.test.ts
+@@ -0,0 +1,194 @@
++import { expect } from "bun:test"
++import { mkdir } from "node:fs/promises"
++import { join } from "node:path"
++import { Paths } from "@positronic/projects"
++import { McpDocker, Managed } from "@positronic/mcp-docker"
++import { LayerNode } from "@opencode-ai/core/effect/layer-node"
++import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
++import { ApplicationTools } from "@opencode-ai/core/tool/application-tools"
++import { EventV2 } from "@opencode-ai/core/event"
++import { Context, Effect, Layer } from "effect"
++import { MCP } from "../../src/mcp"
++import { TestInstance } from "../fixture/fixture"
++import { testEffect } from "../lib/effect"
++
++const it = testEffect(LayerNode.compile(LayerNode.group([EventV2.node, ApplicationTools.node, CrossSpawnSpawner.node])))
++const imageID = `sha256:${"a".repeat(64)}`
++
++// Real registry, real broker state and real stdio MCP. Only the Engine is
++// replaced, so the test can prove that reading the inventory never reaches it.
++function setup(scope: "global" | "local" = "global") {
++  return Effect.gen(function* () {
++    const root = (yield* TestInstance).directory
++    const projectRoot = join(root, "Projects", "demo")
++    const directory = scope === "local" ? projectRoot : root
++    const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: `${root}/home` })
++    const counters = { acquisitions: 0, observations: 0 }
++    class FixtureManagedServers extends Managed.ManagedServers {
++      override ownsCommand() {
++        return true
++      }
++      override async execution() {
++        counters.acquisitions++
++        return {
++          run: crypto.randomUUID(),
++          container: "a".repeat(64),
++          command: [
++            process.execPath,
++            `${import.meta.dir}/../fixture/mcp-v2-controlled-stdio.ts`,
++            `${directory}/calls.jsonl`,
++          ],
++          observe: async () => {
++            counters.observations++
++            return "running" as const
++          },
++          close: async () => {},
++        }
++      }
++    }
++    const managed = new FixtureManagedServers(paths, async () => ({ Id: imageID, RepoDigests: [] }))
++    yield* Effect.promise(() => mkdir(join(directory, ".positronic"), { recursive: true }))
++    yield* Effect.promise(() => Bun.write(join(directory, ".positronic", "project.json"), JSON.stringify({ displayName: "Demo" })))
++    yield* Effect.promise(() => managed.authorizeLocalImage(imageID, 0))
++    const installed = yield* Effect.promise(() =>
++      managed.install({
++        id: "managed",
++        displayName: "Synthetic",
++        description: "E2.1 fixture",
++        version: "1",
++        scope,
++        source: { type: "local-image", imageId: imageID },
++      }),
++    )
++    const assigned =
++      scope === "local"
++        ? yield* Effect.promise(async () => {
++            const preview = await managed.previewTransition({
++              id: "managed",
++              targetScope: "local",
++              expectedServerRevision: installed.revision,
++              projects: [{ projectKey: Paths.projectKeyForPath(projectRoot), projectRoot }],
++              activateWhenReady: false,
++              saveDisabledDraft: true,
++            })
++            expect(preview.blockers).toEqual([])
++            return (await managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID())).server
++          })
++        : installed
++    yield* Effect.promise(() =>
++      managed.saveConfig(
++        "managed",
++        scope === "local" ? projectRoot : undefined,
++        { network: "none", mounts: [], allowedTools: ["echo"] },
++        0,
++      ),
++    )
++    yield* Effect.promise(() => managed.activate("managed", true, assigned.revision))
++    const events = yield* EventV2.Service
++    const context = yield* Layer.build(
++      Layer.fresh(
++        LayerNode.compile(MCP.node, [
++          [
++            McpDocker.node,
++            Layer.mock(McpDocker.Service, {
++              managedServers: managed,
++              activeConfigs: (project) =>
++                Effect.promise(async () =>
++                  Object.fromEntries(
++                    Object.entries(await managed.effective(project)).map(([id, item]) => [
++                      id,
++                      {
++                        type: "local" as const,
++                        enabled: true as const,
++                        command: [
++                          "docker",
++                          "run",
++                          "--label",
++                          "io.positronic.managed=mcp",
++                          "--label",
++                          "io.positronic.server-name=managed",
++                          "fixture",
++                        ],
++                        refreshKey: item.refreshKey,
++                        requestPolicy: item.requestPolicy,
++                      },
++                    ]),
++                  ),
++                ),
++            }),
++          ],
++          [EventV2.node, Layer.succeed(EventV2.Service, events)],
++        ]),
++      ),
++    )
++    const mcp = Context.get(context, MCP.Service)
++    // The broker materializes its own state when the instance starts.
++    yield* mcp.tools()
++    return { mcp, managed, counters, directory, projectRoot }
++  })
++}
++
++it.instance("the inventory reads the registry and the open state without touching the Engine", () =>
++  Effect.gen(function* () {
++    const fixture = yield* setup()
++    const baseline = { ...fixture.counters }
++    const page = yield* fixture.mcp.managedInventory()
++    expect(page.rows).toHaveLength(1)
++    expect(page.rows[0]?.label).toBe("Synthetic")
++    expect(page.rows[0]?.scope).toBe("global")
++    expect(page.rows[0]?.state).toBe("connected")
++    expect(page.total).toBe(1)
++    expect(fixture.counters).toEqual(baseline)
++  }),
++)
++
++it.instance("reading the inventory again neither acquires nor observes", () =>
++  Effect.gen(function* () {
++    const fixture = yield* setup()
++    const baseline = { ...fixture.counters }
++    yield* fixture.mcp.managedInventory()
++    yield* fixture.mcp.managedInventory()
++    expect(fixture.counters).toEqual(baseline)
++    expect(fixture.counters.observations).toBe(0)
++  }),
++)
++
++it.instance("the published row exposes no path, container or run", () =>
++  Effect.gen(function* () {
++    const fixture = yield* setup()
++    const page = yield* fixture.mcp.managedInventory()
++    const serialized = JSON.stringify(page)
++    expect(serialized).not.toContain(fixture.directory)
++    expect(serialized).not.toContain("a".repeat(64))
++    expect(page.rows[0]?.key).toMatch(/^[a-f0-9]{32}$/)
++  }),
++)
++
++it.instance("a Local server of another project is not part of the page", () =>
++  Effect.gen(function* () {
++    const fixture = yield* setup("local")
++    const page = yield* fixture.mcp.managedInventory()
++    expect(page.rows).toEqual([])
++    expect(page.total).toBe(0)
++  }),
++)
++
++it.instance("the page reports the Location of the instance", () =>
++  Effect.gen(function* () {
++    const fixture = yield* setup()
++    const page = yield* fixture.mcp.managedInventory()
++    expect(page.location).toBe("Demo")
++    expect(page.schemaVersion).toBe(1)
++  }),
++)
++
++it.instance("the inventory pages by a stable order", () =>
++  Effect.gen(function* () {
++    const fixture = yield* setup()
++    const first = yield* fixture.mcp.managedInventory({ limit: 1 })
++    const second = yield* fixture.mcp.managedInventory({ offset: 1, limit: 1 })
++    expect(first.rows).toHaveLength(1)
++    expect(second.rows).toEqual([])
++    expect(first.total).toBe(1)
++  }),
++)
+diff --git c/packages/opencode/test/mcp/inventory.test.ts i/packages/opencode/test/mcp/inventory.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..504cf568302f1d94a20c389f2c4e12800b88dd33
+--- /dev/null
++++ i/packages/opencode/test/mcp/inventory.test.ts
+@@ -0,0 +1,252 @@
++import { describe, expect, test } from "bun:test"
++import { mkdir } from "node:fs/promises"
++import { join } from "node:path"
++import { Paths } from "@positronic/projects"
++import { McpInventory } from "../../src/mcp/inventory"
++
++const home: McpInventory.Location = { identity: "a".repeat(64), label: "Home", kind: "home" }
++const project: McpInventory.Location = {
++  identity: "b".repeat(64),
++  label: "Demo",
++  kind: "project",
++  projectKey: "psd_demo",
++  projectRoot: "/projects/demo",
++}
++
++function installed(overrides: Partial<McpInventory.InstalledServer> = {}): McpInventory.InstalledServer {
++  return {
++    id: "notes",
++    displayName: "Percival Notes",
++    scope: "global",
++    activated: true,
++    allowedProjects: [],
++    ...overrides,
++  }
++}
++
++function open(overrides: Partial<McpInventory.OpenInstance> = {}): McpInventory.OpenInstance {
++  return {
++    serverId: "notes",
++    status: "connected",
++    managed: true,
++    ownsExecution: true,
++    run: "run-1",
++    container: "c".repeat(64),
++    ...overrides,
++  }
++}
++
++describe("visibility", () => {
++  test("an activated Global server is visible in a project Location", () => {
++    const entries = McpInventory.project({ location: project, installed: [installed()], open: [] })
++    expect(entries).toHaveLength(1)
++    expect(entries[0]?.scope).toBe("global")
++  })
++
++  test("a deactivated server is not part of the inventory", () => {
++    const entries = McpInventory.project({
++      location: home,
++      installed: [installed({ activated: false })],
++      open: [],
++    })
++    expect(entries).toEqual([])
++  })
++
++  test("a Local server assigned to another project is not visible here", () => {
++    const entries = McpInventory.project({
++      location: project,
++      installed: [
++        installed({
++          scope: "local",
++          allowedProjects: [{ projectKey: "psd_other", projectRoot: "/projects/other" }],
++        }),
++      ],
++      open: [],
++    })
++    expect(entries).toEqual([])
++  })
++
++  test("a Local server assigned to this project is visible here", () => {
++    const entries = McpInventory.project({
++      location: project,
++      installed: [
++        installed({
++          scope: "local",
++          allowedProjects: [{ projectKey: "psd_demo", projectRoot: "/projects/demo" }],
++        }),
++      ],
++      open: [],
++    })
++    expect(entries).toHaveLength(1)
++    expect(entries[0]?.scope).toBe("local")
++  })
++
++  test("a Local server is not visible in the HOME Location", () => {
++    const entries = McpInventory.project({
++      location: home,
++      installed: [
++        installed({
++          scope: "local",
++          allowedProjects: [{ projectKey: "psd_demo", projectRoot: "/projects/demo" }],
++        }),
++      ],
++      open: [],
++    })
++    expect(entries).toEqual([])
++  })
++})
++
++describe("known state", () => {
++  test("an activated server without an observation is not observed, not connected", () => {
++    const entries = McpInventory.project({ location: home, installed: [installed()], open: [] })
++    expect(entries[0]?.state).toBe("not-observed")
++    expect(entries[0]?.reason).toBe("not-started")
++  })
++
++  test("a running owned execution is connected", () => {
++    const entries = McpInventory.project({ location: home, installed: [installed()], open: [open()] })
++    expect(entries[0]?.state).toBe("connected")
++    expect(entries[0]?.reason).toBeUndefined()
++  })
++
++  test("a managed server without the execution ownership is degraded", () => {
++    const entries = McpInventory.project({
++      location: home,
++      installed: [installed()],
++      open: [open({ ownsExecution: false })],
++    })
++    expect(entries[0]?.state).toBe("degraded")
++    expect(entries[0]?.reason).toBe("identity-mismatch")
++  })
++
++  test("a closed transport is reported as a transport failure", () => {
++    const entries = McpInventory.project({
++      location: home,
++      installed: [installed()],
++      open: [open({ status: "failed", failure: "transport-closed" })],
++    })
++    expect(entries[0]?.state).toBe("degraded")
++    expect(entries[0]?.reason).toBe("transport-closed")
++  })
++
++  test("a refused connection is reported as a connection failure", () => {
++    const entries = McpInventory.project({
++      location: home,
++      installed: [installed()],
++      open: [open({ status: "failed", failure: "connection-failed" })],
++    })
++    expect(entries[0]?.state).toBe("degraded")
++    expect(entries[0]?.reason).toBe("connection-failed")
++  })
++
++  test("a server waiting for authorization keeps its known state", () => {
++    const entries = McpInventory.project({
++      location: home,
++      installed: [installed()],
++      open: [open({ status: "needs_auth" })],
++    })
++    expect(entries[0]?.state).toBe("degraded")
++    expect(entries[0]?.reason).toBe("needs-auth")
++  })
++})
++
++describe("row identity", () => {
++  test("the key is opaque and stable for the same server and Location", () => {
++    const first = McpInventory.project({ location: home, installed: [installed()], open: [open()] })
++    const second = McpInventory.project({ location: home, installed: [installed()], open: [open()] })
++    expect(first[0]?.key).toBe(second[0]?.key)
++    expect(first[0]?.key).toMatch(/^[a-f0-9]{32}$/)
++    expect(first[0]?.key).not.toContain("notes")
++    expect(first[0]?.key).not.toContain("c".repeat(64))
++  })
++
++  test("the same server in another Location has another key", () => {
++    const here = McpInventory.project({ location: home, installed: [installed()], open: [] })
++    const there = McpInventory.project({ location: project, installed: [installed()], open: [] })
++    expect(here[0]?.key).not.toBe(there[0]?.key)
++  })
++
++  test("the published row carries no path, container or run", () => {
++    const entries = McpInventory.project({ location: home, installed: [installed()], open: [open()] })
++    const page = McpInventory.page({ location: home, entries })
++    expect(page.rows).toHaveLength(1)
++    const row = page.rows[0]
++    expect(Object.keys(row).sort()).toEqual(["key", "label", "location", "scope", "state"])
++    expect(JSON.stringify(row)).not.toContain("/projects")
++    expect(JSON.stringify(row)).not.toContain("run-1")
++    expect(JSON.stringify(row)).not.toContain("c".repeat(64))
++  })
++
++  test("the entry keeps the execution identity for the collector", () => {
++    const entries = McpInventory.project({ location: home, installed: [installed()], open: [open()] })
++    expect(entries[0]?.run).toBe("run-1")
++    expect(entries[0]?.container).toBe("c".repeat(64))
++  })
++})
++
++describe("pagination", () => {
++  const servers = [
++    installed({ id: "c", displayName: "Weather" }),
++    installed({ id: "a", displayName: "Percival Notes" }),
++    installed({ id: "b", displayName: "Remote Search" }),
++  ]
++
++  test("the order is stable and independent of the registry order", () => {
++    const entries = McpInventory.project({ location: home, installed: servers, open: [] })
++    expect(entries.map((entry) => entry.label)).toEqual(["Percival Notes", "Remote Search", "Weather"])
++  })
++
++  test("a page cuts the rows without moving them", () => {
++    const entries = McpInventory.project({ location: home, installed: servers, open: [] })
++    const first = McpInventory.page({ location: home, entries, limit: 2 })
++    const second = McpInventory.page({ location: home, entries, offset: first.offset + first.rows.length, limit: 2 })
++    expect(first.rows.map((row) => row.label)).toEqual(["Percival Notes", "Remote Search"])
++    expect(second.rows.map((row) => row.label)).toEqual(["Weather"])
++    expect(first.total).toBe(3)
++    expect(second.total).toBe(3)
++  })
++
++  test("the page reports the Location and bounds the page size", () => {
++    const entries = McpInventory.project({ location: project, installed: servers, open: [] })
++    const page = McpInventory.page({ location: project, entries, limit: 1000 })
++    expect(page.limit).toBe(64)
++    expect(page.location).toBe("Demo")
++    expect(page.schemaVersion).toBe(1)
++  })
++
++  test("an offset beyond the inventory returns no rows and keeps the total", () => {
++    const entries = McpInventory.project({ location: home, installed: servers, open: [] })
++    const page = McpInventory.page({ location: home, entries, offset: 99 })
++    expect(page.rows).toEqual([])
++    expect(page.total).toBe(3)
++  })
++
++  test("an unusable page request falls back to the default page", () => {
++    const entries = McpInventory.project({ location: home, installed: servers, open: [] })
++    const page = McpInventory.page({ location: home, entries, offset: Number.NaN, limit: Number.NaN })
++    expect(page.offset).toBe(0)
++    expect(page.limit).toBe(16)
++  })
++})
++
++describe("location", () => {
++  test("a directory without a capsule is the HOME Location", async () => {
++    const directory = join(process.env["TMPDIR"] ?? "/tmp", `mcp-inventory-${crypto.randomUUID()}`)
++    await mkdir(directory, { recursive: true })
++    const location = await McpInventory.resolveLocation(directory)
++    expect(location.kind).toBe("home")
++    expect(location.label).toBe("Home")
++    expect(location.identity).toMatch(/^[a-f0-9]{64}$/)
++  })
++
++  test("a project capsule names the Location without its path", async () => {
++    const directory = join(process.env["TMPDIR"] ?? "/tmp", `mcp-inventory-${crypto.randomUUID()}`)
++    await mkdir(join(directory, ".positronic"), { recursive: true })
++    await Bun.write(join(directory, ".positronic", "project.json"), JSON.stringify({ displayName: "Demo" }))
++    const location = await McpInventory.resolveLocation(directory)
++    expect(location.kind).toBe("project")
++    expect(location.label).toBe("Demo")
++    expect(location.projectKey).toBe(Paths.projectKeyForPath(directory))
++    expect(location.label).not.toContain(directory)
++  })
++})
 diff --git c/packages/opencode/test/mcp/location-tools-managed.test.ts i/packages/opencode/test/mcp/location-tools-managed.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5805338cb46f1d1493bf39d7c9ac08016ca202a7

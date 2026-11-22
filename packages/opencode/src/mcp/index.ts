@@ -39,6 +39,7 @@ import { McpEvent } from "@opencode-ai/schema/mcp-event"
 import { McpBrowser } from "./browser"
 import { McpDocker } from "@positronic/mcp-docker"
 import { managedStdio, ManagedStdioTransport } from "./managed-stdio"
+import { McpInventory } from "./inventory"
 
 const DEFAULT_TIMEOUT = 30_000
 const CLIENT_OPTIONS = {
@@ -196,6 +197,10 @@ export interface Interface {
 
   readonly status: () => Effect.Effect<Record<string, Status>>
   readonly managedObservation: () => Effect.Effect<Record<string, ManagedObservation>>
+  readonly managedInventory: (input?: {
+    offset?: number
+    limit?: number
+  }) => Effect.Effect<McpInventory.Page>
   readonly reconcileManaged: (name?: string) => Effect.Effect<Record<string, ManagedObservation>>
   readonly clients: () => Effect.Effect<Record<string, MCPClient>>
   readonly instructions: () => Effect.Effect<ServerInstructions[]>
@@ -741,6 +746,60 @@ const layer = Layer.effect(
       }), { concurrency: 4 },
         ),
       )
+    })
+
+    /**
+     * The MCP servers this Location can see, read from the registry, the state
+     * the broker already holds and the ownership of the running executions.
+     * The projection never reaches the Engine and never visits another
+     * Location.
+     */
+    const managedInventory = Effect.fn("MCP.managedInventory")(function* (input?: {
+      offset?: number
+      limit?: number
+    }) {
+      const directory = yield* InstanceState.directory
+      const location = yield* Effect.promise(() => McpInventory.resolveLocation(directory))
+      const registry = yield* Effect.promise(() =>
+        mcpDocker.managedServers
+          .registry()
+          .then((value) => ({ servers: value.servers, unavailable: false as const }))
+          .catch(() => ({ servers: [] as McpInventory.InstalledServer[], unavailable: true as const })),
+      )
+      const open = yield* openInstances()
+      return McpInventory.page({
+        location,
+        entries: McpInventory.project({ location, installed: registry.servers, open }),
+        offset: input?.offset,
+        limit: input?.limit,
+        ...(registry.unavailable ? { reason: "registry-unavailable" as const } : {}),
+      })
+    })
+
+    const openInstances = Effect.fn("MCP.openInstances")(function* () {
+      if (!(yield* InstanceState.has(state))) return [] as McpInventory.OpenInstance[]
+      const s = yield* InstanceState.get(state)
+      const names = new Set([
+        ...Object.keys(s.managedCommands),
+        ...Object.keys(s.clients),
+        ...Object.keys(s.status),
+      ])
+      return [...names].map((serverId) => {
+        const transport = s.clients[serverId]?.transport
+        const managed = Object.hasOwn(s.managedCommands, serverId)
+        const execution = transport instanceof ManagedStdioTransport ? transport.execution : undefined
+        const status = s.status[serverId]
+        return {
+          serverId,
+          status: status?.status ?? ("disabled" as const),
+          managed,
+          ownsExecution: transport instanceof ManagedStdioTransport && transport.ownsExecution,
+          ...(status?.status === "failed"
+            ? { failure: status.error === "Connection closed" ? ("transport-closed" as const) : ("connection-failed" as const) }
+            : {}),
+          ...(execution ? { run: execution.run, container: execution.container } : {}),
+        }
+      })
     })
 
     const reconcileManaged = Effect.fn("MCP.reconcileManaged")(function* (name?: string) {
@@ -1306,6 +1365,7 @@ const layer = Layer.effect(
       callProtected,
       status,
       managedObservation,
+      managedInventory,
       reconcileManaged,
       clients,
       instructions,

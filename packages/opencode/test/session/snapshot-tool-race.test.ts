@@ -40,6 +40,15 @@ const mcp = Layer.succeed(
     callProtected: () => Effect.die("Unexpected MCP call"),
     status: () => Effect.succeed({}),
     managedObservation: () => Effect.succeed({}),
+    managedInventory: () =>
+      Effect.succeed({
+        schemaVersion: 1 as const,
+        location: "Home",
+        rows: [],
+        offset: 0,
+        limit: 16,
+        total: 0,
+      }),
     reconcileManaged: () => Effect.succeed({}),
     clients: () => Effect.succeed({}),
     instructions: () => Effect.succeed([]),

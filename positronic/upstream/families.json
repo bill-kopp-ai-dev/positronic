@@ -162,6 +162,8 @@
     "tests": [
       "packages/opencode/test/cli/acp/skills.test.ts",
       "packages/opencode/test/mcp/catalog.test.ts",
+      "packages/opencode/test/mcp/inventory.test.ts",
+      "packages/opencode/test/mcp/inventory-broker.test.ts",
       "packages/opencode/test/mcp/location-tools-managed.test.ts",
       "packages/opencode/test/mcp/location-tools-regressions.test.ts",
       "packages/opencode/test/mcp/location-tools-schema.test.ts",

@@ -2829,6 +2829,7 @@
     "packages/opencode/src/mcp/browser.ts",
     "packages/opencode/src/mcp/catalog.ts",
     "packages/opencode/src/mcp/index.ts",
+    "packages/opencode/src/mcp/inventory.ts",
     "packages/opencode/src/mcp/location-tools.ts",
     "packages/opencode/src/mcp/managed-stdio.ts",
     "packages/opencode/src/mcp/oauth-callback.ts",
@@ -3376,6 +3377,8 @@
     "packages/opencode/test/mcp/cancellation-transports.test.ts",
     "packages/opencode/test/mcp/catalog.test.ts",
     "packages/opencode/test/mcp/headers.test.ts",
+    "packages/opencode/test/mcp/inventory-broker.test.ts",
+    "packages/opencode/test/mcp/inventory.test.ts",
     "packages/opencode/test/mcp/lifecycle.test.ts",
     "packages/opencode/test/mcp/location-tools-managed.test.ts",
     "packages/opencode/test/mcp/location-tools-regressions.test.ts",
@@ -7812,7 +7815,7 @@
       "adr": "positronic/docs/decisions/0033-session-context.md",
       "kind": "upstream",
       "path": "patches/0033-session-context-upstream.patch",
-      "sha256": "6aafedf1049d7a9da248f6e77752889b7951693676e44d65d6ee0d1c2469c946",
+      "sha256": "b3e197094717b01d8307b8f26ace35cd8dfcbb0daebb3f36bf7cb4bd167c4a6b",
       "files": [
         {
           "path": "packages/core/src/session.ts",
@@ -8009,13 +8012,13 @@
         {
           "path": "packages/opencode/test/session/prompt.test.ts",
           "status": "M",
-          "sha256": "fac3c897f6c44b2cac5bef0fe4677fb9975a40e6c9a6455976e23d7c7ea25dde",
+          "sha256": "f73cb80960379c64997eb1f5dbce52586f4bf720e29aaf4032bbf54abafe6e36",
           "mode": "100644"
         },
         {
           "path": "packages/opencode/test/session/snapshot-tool-race.test.ts",
           "status": "M",
-          "sha256": "8f0c345f8aae5b52b1a8da2b1962d9c610695e26dc81f52d5018c541ce1edaad",
+          "sha256": "fe7ac591ba94bfa039c539e68d09eba115ad4800c73cbc8c98460ca447b99e16",
           "mode": "100644"
         },
         {
@@ -11829,8 +11832,14 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "8a64d74c94f8bfec29f14bd90450ca4c280500702a96128c6d0ce979ce66a9eb",
+      "sha256": "15626adcdbab80604e39cafc1f153866f1d1613ea628df177594ba31ef18cb2c",
       "files": [
+        {
+          "path": "packages/opencode/src/mcp/inventory.ts",
+          "status": "A",
+          "sha256": "eabe8d7b242877abb8cdd06584cea6a3b45c2b824c1dcfbbd5cc13f4a2387aee",
+          "mode": "100644"
+        },
         {
           "path": "packages/opencode/src/mcp/location-tools.ts",
           "status": "A",
@@ -11840,7 +11849,7 @@
         {
           "path": "packages/opencode/src/mcp/managed-stdio.ts",
           "status": "A",
-          "sha256": "3ba46aebb9324a6627eb0e3c59969aadd2ae56cf540564077ce4c70a852ab579",
+          "sha256": "9d68cb00cc5badb7f8097f6ba7afbb42d5b015246fa7cf12abcda9472d80e974",
           "mode": "100644"
         },
         {
@@ -11889,6 +11898,18 @@
           "path": "packages/opencode/test/mcp/cancellation-transports.test.ts",
           "status": "A",
           "sha256": "0506ecf92e3402deecdb69c8f5ed2eea248220c2792380c0080748f2bf8acf93",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/mcp/inventory-broker.test.ts",
+          "status": "A",
+          "sha256": "dd6f9814a6b346ef5fcacdd79a6e8312808df65520b40ddfc136b854f8a9d125",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/mcp/inventory.test.ts",
+          "status": "A",
+          "sha256": "9c2f315bd0c4ced4f849d19948d6e94d08e290d60b35a9caed51897cfb8d2f0a",
           "mode": "100644"
         },
         {
@@ -12576,7 +12597,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "upstream",
       "path": "patches/0042-mcp-skills-upstream.patch",
-      "sha256": "cc743fc5a44b738f35bbf2e8fa7eb5db1b7cab59680848141b9809082bc5c87b",
+      "sha256": "06673f397aae8f722e8a5e5d3e4f328d2009a4cd92cd224d92e5c81549f094a6",
       "files": [
         {
           "path": "packages/opencode/src/acp/service.ts",
@@ -12593,7 +12614,7 @@
         {
           "path": "packages/opencode/src/mcp/index.ts",
           "status": "M",
-          "sha256": "564eb1ce69f7c48166a84d3c8bc6fc7faacae56f89ceb1ef6fcd67d7e95fefad",
+          "sha256": "3de86a154e88f20d1a751c9fe1d8abd12261e9a48c3e6190b8e70c8cfdaa3498",
           "mode": "100644"
         },
         {

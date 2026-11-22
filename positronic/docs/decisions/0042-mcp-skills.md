@@ -255,3 +255,34 @@ serviços explicitamente condicionados por `profiles`; esses serviços não faze
 parte do inventário padrão enquanto nenhum profile for ativado. Serviços extras
 sem profile continuam bloqueando a validação. A regressão fica coberta por
 `packages/positronic-mcp-docker/test/update-host-layout.test.ts`.
+
+## Adendo — inventário passivo de MCP (E2.1, 2026-11-22)
+
+A autoridade expõe um inventário passivo dos servidores MCP visíveis na Location
+atual. A projeção reutiliza o registro instalado, o estado que o broker já
+mantém e a evidência de ownership das execuções abertas. Ela não lê o Engine,
+não adquire, não faz discovery, handshake, reconnect nem gestão, e não percorre
+outras Locations para montar a página. As superfícies existentes
+`mcpInstalled`, `activeConfigs` e `reconcileManaged` continuam fora deste
+caminho: elas leem status de todos os servidores, inspecionam imagens e
+reconciliam execuções.
+
+Cada linha carrega chave de linha opaca, label, escopo Global/Local, label de
+apresentação da Location e o estado conhecido (`connected`, `degraded`,
+`not-observed`) com motivo sanitizado. A chave deriva do servidor e da
+Location, permanece estável enquanto a execução muda e não revela path, CID,
+argv ou credencial. A ordem é estável e a página é recortada por `offset` e
+`limit`, com 16 linhas por página e teto de 64.
+
+A visibilidade é aplicada antes de qualquer resolução de amostra: um servidor
+Global ativado aparece em toda Location, um Local apenas nos projetos atribuídos
+e um servidor desativado fica fora do inventário. Um servidor ativado sem
+observação válida é `not-observed`, nunca "conectado". A Location aparece pelo
+nome do projeto ou como `Home`, sem path absoluto, e um registro ilegível é
+declarado como `registry-unavailable`, nunca como lista vazia.
+
+O contrato fica em `packages/opencode/src/mcp/inventory.ts`, exposto pelo broker
+como `MCP.managedInventory()`. As regressões são
+`packages/opencode/test/mcp/inventory.test.ts` e
+`packages/opencode/test/mcp/inventory-broker.test.ts`. A leitura de memória por
+instância, a revalidação de Engine, owner e geração e a aba MCP são E2.2.

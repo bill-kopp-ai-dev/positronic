@@ -1,7 +1,8 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
-**Status:** E0 e E1 executados em 2026-11-22; E2–E5 pendentes.
-**Escopo autorizado neste registro:** elaboração do plano e as etapas E0 e E1.
+**Status:** E0, E1 e E2.1 executados em 2026-11-22; E2.2–E5 pendentes.
+**Escopo autorizado neste registro:** elaboração do plano e as etapas E0, E1 e
+E2.1.
 Não inclui build, instalação, mudança de configuração ou alteração do runtime em
 operação.
 **Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
@@ -230,7 +231,7 @@ degradado não vale como prova do caminho completo. Cada etapa fecha com uma
 linha: `cenário | esperado → observado | decisão | limite`. Resultado
 inconclusivo fica registrado como inconclusivo, sem rodada exploratória nova.
 Capturas e logs vão para um diretório de resultados isolado, sem segredos. As
-etapas E0 e E1 foram executadas; E2–E5 seguem pendentes.
+etapas E0, E1 e E2.1 foram executadas; E2.2–E5 seguem pendentes.
 
 ### E0 — Identificar fontes, permissões e fixture
 
@@ -508,7 +509,7 @@ exclusivo, a aba fecha com o recorte menor claramente rotulado.
 **Objetivo.** Mostrar conexão e memória por instância, sem transformar
 observação em lifecycle ou acesso geral ao Engine.
 
-- [ ] **E2.1 — Projetar inventário passivo.** Reusar registro, estado
+- [x] **E2.1 — Projetar inventário passivo.** Reusar registro, estado
   já aberto e evidência de ownership do broker; extrair a projeção mínima
   se a superfície atual não oferecer paginação e leitura sem side effects.
   Filtrar por visibilidade antes de resolver amostras. Paginar por ordem
@@ -540,6 +541,55 @@ observação em lifecycle ou acesso geral ao Engine.
   nenhuma chamada de gestão, aquisição, handshake ou reconnect. Provar
   separadamente o fluxo com Docker ausente e o isolamento de erro entre
   abas. Validar descarte de respostas atrasadas em troca de aba/página.
+
+**Resultado E2.1 — 2026-11-22.** O broker MCP ganhou a projeção passiva em
+`packages/opencode/src/mcp/inventory.ts`, exposta como `MCP.managedInventory()`
+em `packages/opencode/src/mcp/index.ts`. A linha carrega chave de linha opaca,
+label, escopo Global/Local, label de apresentação da Location e estado
+conhecido (`connected`, `degraded`, `not-observed`) com motivo sanitizado
+(`not-started`, `connection-failed`, `transport-closed`, `identity-mismatch`,
+`observation-unavailable`, `needs-auth`, `needs-client-registration`). A página
+traz `location`, `rows`, `offset`, `limit` e `total`, com 16 linhas por página e
+teto de 64, e `registry-unavailable` quando o registro não pôde ser lido.
+
+As fontes reusadas são o registro instalado, lido como arquivo, o estado já
+aberto do broker e a evidência de ownership da execução, exposta de forma
+passiva pelo transporte gerenciado como run e CID. `activeConfigs`,
+`mcpInstalled` e `reconcileManaged` foram rejeitados como fonte de polling:
+`activeConfigs` inspeciona a imagem no Engine e `recoverExecutions` consulta a
+identidade do Engine, `mcpInstalled` lê o estado de todos os servidores e das
+suas Locations, e `reconcileManaged` reconecta.
+
+A visibilidade é aplicada antes de qualquer resolução de amostra: um Global
+ativado aparece em toda Location, um Local apenas nos projetos atribuídos e um
+servidor desativado fica fora do inventário. Um servidor ativado sem
+observação válida é `not-observed`, nunca "conectado", e um cliente conectado
+sem ownership da execução é `degraded` por `identity-mismatch`. A Location
+aparece pelo nome do projeto ou como `Home`, sem path absoluto, e a chave de
+linha deriva do servidor e da Location: permanece estável quando a execução
+troca e não revela path, CID, argv ou credencial.
+
+Registros: `Global ativado em Location de projeto | visível com escopo global |
+aceito | visibilidade por alcance`; `Local ativado de outro projeto | ausente da
+página | aceito | filtro antes de amostra`; `servidor ativado sem execução
+aberta | not-observed / not-started | aceito | ativado não prova conexão`;
+`cliente conectado sem ownership | degraded / identity-mismatch | aceito |
+degradação declarada`; `leitura repetida do inventário | nenhuma aquisição e
+nenhuma observação do Engine | aprovado | leitura passiva`; `linha publicada |
+sem path, CID, argv ou run | aprovado | —`; `registro ilegível |
+registry-unavailable | aceito | ausência declarada, nunca lista vazia`.
+
+Verificações: `bun typecheck` em `packages/opencode`; 22 casos da projeção e 6
+casos do broker com registro real, estado real e MCP stdio real, contando as
+aquisições e as observações do Engine. O catálogo do fork foi regenerado e
+verificado (28 patches) e a família `mcp-skills` recebeu as duas regressões.
+
+Limites de E2.1: a projeção ainda não é exposta por HTTP — a operação
+autenticada, a leitura de memória por instância, a revalidação de Engine, owner
+e geração e a aba MCP na TUI são E2.2; MCPs configurados fora do registro
+gerenciado não têm escopo Global/Local gerenciado e ficam fora do inventário; a
+identidade de Engine e owner da execução ainda não é lida de forma passiva, o
+que condiciona a revalidação de E2.2.
 
 **Fechamento de E2.** Uma linha por cenário `escopo | fonte | valor direto →
 publicado | operações observadas`. Identidade ambígua ou perda do Engine não
