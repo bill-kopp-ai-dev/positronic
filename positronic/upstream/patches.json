@@ -9784,7 +9784,7 @@
       "adr": "positronic/docs/decisions/0038-http-sdk.md",
       "kind": "owned",
       "path": "patches/0038-http-sdk-owned.patch",
-      "sha256": "96b0bec6a62c094fe503941fa63dca568541ef915f1c33b1d9c385403aee88cc",
+      "sha256": "e6024cf8bfc4d8cfb728adc20d6d15f6e9adc786913522ed0b6c699b470ace87",
       "files": [
         {
           "path": "packages/opencode/src/positronic/agent-stats/cgroup.ts",
@@ -9831,7 +9831,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts",
           "status": "A",
-          "sha256": "a05234e6827a1855fbae9555c5e66ceb545f899902c5237f18bd9f7374c83895",
+          "sha256": "3514a55799bc6b5d12b2039e081c96b9982e7ba80f747476c38184fd7e3fa570",
           "mode": "100644"
         },
         {
@@ -9849,7 +9849,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts",
           "status": "A",
-          "sha256": "bc917a9f45b9549a6298f990284746f7fce2f00b9c2d31bdc94129264472b985",
+          "sha256": "237b434922b09ac132adc2d1bfc73215f84b3692e20bd469434eaad026643fc0",
           "mode": "100644"
         },
         {
@@ -12712,7 +12712,7 @@
       "adr": "positronic/docs/decisions/0043-core-boundary.md",
       "kind": "owned",
       "path": "patches/0043-core-boundary-owned.patch",
-      "sha256": "1b666d65d48d568840f8c1e007fcca5ace4fe83adcf9079c9b0c195bfd9f6812",
+      "sha256": "446b6bb88e2c751af6df0348eb31b67dc8a7b4e977ab73f8c0067a91c985f6f0",
       "files": [
         {
           "path": "packages/core/src/file-lock.ts",
@@ -13113,7 +13113,7 @@
         {
           "path": "packages/positronic-projects/src/registry.ts",
           "status": "A",
-          "sha256": "5eaf399d31aa07bba3613a94b7e7a3bce231a42ebbca5a7ae36d6896a88c3b21",
+          "sha256": "c09cfeace2f2334af0c22eb2dd7095c4c11be0dd24e174f84ea827ef876d8418",
           "mode": "100644"
         },
         {
@@ -13167,7 +13167,7 @@
         {
           "path": "packages/positronic-projects/test/registry.test.ts",
           "status": "A",
-          "sha256": "9e21d39584c5dba2ead9de36067ad6e837e8ad4cedd7ab85f3d8b65dd0f6de3b",
+          "sha256": "e3e43f2fe66007d307e9616f33775376f8d58c66d75fed6eaf2b667753768340",
           "mode": "100644"
         },
         {

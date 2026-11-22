@@ -103,6 +103,20 @@ export interface SessionSelection {
   readonly scope?: "global"
 }
 
+export const ProjectProjection = Schema.Struct({
+  projectKey: Schema.String,
+  label: Schema.String,
+})
+export interface ProjectProjection extends Schema.Schema.Type<typeof ProjectProjection> {}
+
+export const ProjectProjectionPage = Schema.Struct({
+  items: Schema.Array(ProjectProjection),
+  offset: Schema.Number,
+  limit: Schema.Number,
+  total: Schema.Number,
+})
+export interface ProjectProjectionPage extends Schema.Schema.Type<typeof ProjectProjectionPage> {}
+
 const SessionProjects = Context.Reference<ReadonlyMap<RegistryImpl, readonly ProjectSummary[]>>(
   "@positronic/SessionProjects",
   {
@@ -122,6 +136,8 @@ export interface Interface {
     RegistryErrorOrFs,
     Requirements
   >
+  /** Lists only registered project identities and labels; never walks project trees or resolves Git. */
+  readonly projection: (input?: { offset?: number; limit?: number }) => Effect.Effect<ProjectProjectionPage, RegistryErrorOrFs, Requirements>
   /** Resolves validated capsule ownership without collecting tree/journal presentation statistics. */
   readonly owner: (
     keyOrName: string,
@@ -464,6 +480,33 @@ export class RegistryImpl implements Interface {
         (entry) => self.owner(resolve(root, entry.name)).pipe(Effect.catch(() => Effect.succeed(undefined))),
       )
       return owners.filter((owner) => owner !== undefined).toSorted((a, b) => a.projectKey.localeCompare(b.projectKey))
+    })
+  }
+
+  projection(input: { offset?: number; limit?: number } = {}): Effect.Effect<ProjectProjectionPage, RegistryErrorOrFs, Requirements> {
+    const offset = Math.max(0, Math.floor(input.offset ?? 0))
+    const limit = Math.min(64, Math.max(1, Math.floor(input.limit ?? 32)))
+    const self = this
+    return Effect.gen(function* () {
+      const fs = yield* FSUtil.Service
+      const root = Paths.projectsRoot(self.paths)
+      if (!(yield* fs.existsSafe(root))) return { items: [], offset, limit, total: 0 }
+      const entries = yield* fs.readDirectoryEntries(root)
+      const registered = yield* Effect.forEach(
+        entries.filter((entry) => entry.type === "directory").toSorted((a, b) => a.name.localeCompare(b.name)),
+        (entry) => Effect.gen(function* () {
+          const projectRoot = yield* self.resolveKey(resolve(root, entry.name))
+          const capsule = yield* Capsule.readCapsule(projectRoot)
+          return { projectKey: Paths.projectKeyForPath(projectRoot), label: capsule.config.displayName }
+        }).pipe(Effect.catch(() => Effect.succeed(undefined))),
+      )
+      const items = registered.filter((item) => item !== undefined)
+      return {
+        items: items.slice(offset, offset + limit),
+        offset,
+        limit,
+        total: items.length,
+      }
     })
   }
 

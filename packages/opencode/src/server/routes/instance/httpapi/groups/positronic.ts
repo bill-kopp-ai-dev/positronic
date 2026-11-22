@@ -83,7 +83,16 @@ export const PositronicPaths = {
   tokens: "/experimental/positronic/agent/tokens",
   agentStats: "/experimental/positronic/agent/stats",
   mcpInventory: "/experimental/positronic/mcp/inventory",
+  agentStatsProjects: "/experimental/positronic/agent/projects",
 } as const
+
+const AgentStatsProjectsResponse = Schema.Struct({
+  items: Schema.Array(Schema.Struct({ projectKey: Schema.String, label: Schema.String })),
+  offset: Schema.Number,
+  limit: Schema.Number,
+  total: Schema.Number,
+  effectiveProjectKey: Schema.optional(Schema.String),
+}).annotate({ identifier: "PositronicAgentStatsProjects" })
 
 const ProjectStatsSchema = Schema.Struct({
   lastActivityAt: Schema.optional(Schema.Number),
@@ -911,6 +920,20 @@ export const mcpInventoryEndpoint = HttpApiEndpoint.get("mcpInventory", Positron
   description: "Read one paginated MCP inventory for the current Location. Memory is included only when a running owned container's cgroup v2 identity is revalidated on the same Engine.",
 }))
 
+export const agentStatsProjectsEndpoint = HttpApiEndpoint.get("agentStatsProjects", PositronicPaths.agentStatsProjects, {
+  query: Schema.Struct({
+    offset: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+    limit: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 64 }))),
+    sessionID: Schema.optional(Schema.String),
+  }),
+  success: described(AgentStatsProjectsResponse, "Lightweight registered project identities"),
+  error: [HttpApiError.Forbidden, HttpApiError.InternalServerError],
+}).annotateMerge(OpenApi.annotations({
+  identifier: "experimental.positronic.agentStats.projects",
+  summary: "List registered projects for Agent Stats",
+  description: "Read a paginated projection of registered project keys and labels without tree statistics, Git, or Location construction.",
+}))
+
 export const PositronicApi = HttpApi.make("positronic")
   .add(
     HttpApiGroup.make("positronic")
@@ -1710,6 +1733,7 @@ export const PositronicApi = HttpApi.make("positronic")
         ),
         agentStatsEndpoint,
         mcpInventoryEndpoint,
+        agentStatsProjectsEndpoint,
       )
       .annotateMerge(
         OpenApi.annotations({

@@ -3756,10 +3756,10 @@ index 0000000000000000000000000000000000000000..fcbdaab29fcc1dfa02ae58a90ee2c9da
 +export * as Paths from "./paths"
 diff --git c/packages/positronic-projects/src/registry.ts i/packages/positronic-projects/src/registry.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f10dc9a19bc6817e8097ff12e5a411061a590a4c
+index 0000000000000000000000000000000000000000..e713bc243479a8e1857dd7ca22ad978a5e0e30ad
 --- /dev/null
 +++ i/packages/positronic-projects/src/registry.ts
-@@ -0,0 +1,1365 @@
+@@ -0,0 +1,1408 @@
 +import { Effect, Layer, Schema, Context, Semaphore } from "effect"
 +import { resolve, join, relative, sep, isAbsolute, dirname, basename } from "node:path"
 +import { lstat, realpath, rename, writeFile as fsWriteFile } from "node:fs/promises"
@@ -3865,6 +3865,20 @@ index 0000000000000000000000000000000000000000..f10dc9a19bc6817e8097ff12e5a41106
 +  readonly scope?: "global"
 +}
 +
++export const ProjectProjection = Schema.Struct({
++  projectKey: Schema.String,
++  label: Schema.String,
++})
++export interface ProjectProjection extends Schema.Schema.Type<typeof ProjectProjection> {}
++
++export const ProjectProjectionPage = Schema.Struct({
++  items: Schema.Array(ProjectProjection),
++  offset: Schema.Number,
++  limit: Schema.Number,
++  total: Schema.Number,
++})
++export interface ProjectProjectionPage extends Schema.Schema.Type<typeof ProjectProjectionPage> {}
++
 +const SessionProjects = Context.Reference<ReadonlyMap<RegistryImpl, readonly ProjectSummary[]>>(
 +  "@positronic/SessionProjects",
 +  {
@@ -3884,6 +3898,8 @@ index 0000000000000000000000000000000000000000..f10dc9a19bc6817e8097ff12e5a41106
 +    RegistryErrorOrFs,
 +    Requirements
 +  >
++  /** Lists only registered project identities and labels; never walks project trees or resolves Git. */
++  readonly projection: (input?: { offset?: number; limit?: number }) => Effect.Effect<ProjectProjectionPage, RegistryErrorOrFs, Requirements>
 +  /** Resolves validated capsule ownership without collecting tree/journal presentation statistics. */
 +  readonly owner: (
 +    keyOrName: string,
@@ -4226,6 +4242,33 @@ index 0000000000000000000000000000000000000000..f10dc9a19bc6817e8097ff12e5a41106
 +        (entry) => self.owner(resolve(root, entry.name)).pipe(Effect.catch(() => Effect.succeed(undefined))),
 +      )
 +      return owners.filter((owner) => owner !== undefined).toSorted((a, b) => a.projectKey.localeCompare(b.projectKey))
++    })
++  }
++
++  projection(input: { offset?: number; limit?: number } = {}): Effect.Effect<ProjectProjectionPage, RegistryErrorOrFs, Requirements> {
++    const offset = Math.max(0, Math.floor(input.offset ?? 0))
++    const limit = Math.min(64, Math.max(1, Math.floor(input.limit ?? 32)))
++    const self = this
++    return Effect.gen(function* () {
++      const fs = yield* FSUtil.Service
++      const root = Paths.projectsRoot(self.paths)
++      if (!(yield* fs.existsSafe(root))) return { items: [], offset, limit, total: 0 }
++      const entries = yield* fs.readDirectoryEntries(root)
++      const registered = yield* Effect.forEach(
++        entries.filter((entry) => entry.type === "directory").toSorted((a, b) => a.name.localeCompare(b.name)),
++        (entry) => Effect.gen(function* () {
++          const projectRoot = yield* self.resolveKey(resolve(root, entry.name))
++          const capsule = yield* Capsule.readCapsule(projectRoot)
++          return { projectKey: Paths.projectKeyForPath(projectRoot), label: capsule.config.displayName }
++        }).pipe(Effect.catch(() => Effect.succeed(undefined))),
++      )
++      const items = registered.filter((item) => item !== undefined)
++      return {
++        items: items.slice(offset, offset + limit),
++        offset,
++        limit,
++        total: items.length,
++      }
 +    })
 +  }
 +
@@ -6979,10 +7022,10 @@ index 0000000000000000000000000000000000000000..d05e09aae11dcc09d37a2cea1df19b08
 +})
 diff --git c/packages/positronic-projects/test/registry.test.ts i/packages/positronic-projects/test/registry.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..84c1b809b04e1007cf6b9cd2c3d0b999f8d3f762
+index 0000000000000000000000000000000000000000..40c98b49ef48719f4080c3e6ce4e585cfaddd92e
 --- /dev/null
 +++ i/packages/positronic-projects/test/registry.test.ts
-@@ -0,0 +1,552 @@
+@@ -0,0 +1,584 @@
 +import { describe, expect, test } from "bun:test"
 +import { Effect, Layer } from "effect"
 +import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises"
@@ -7534,6 +7577,38 @@ index 0000000000000000000000000000000000000000..84c1b809b04e1007cf6b9cd2c3d0b999
 +  ])
 +  expect(reads).toEqual([setupResult.projectsRoot])
 +  await rm(setupResult.root, { recursive: true, force: true })
++})
++
++test("agent stats projection pages registered identities without walking project trees", async () => {
++  const env = await setup()
++  try {
++    const registry = new RegistryImpl(env.paths)
++    const alpha = await run(registry.create({ name: "alpha", displayName: "Alpha project", git: { enabled: false } }))
++    const beta = await run(registry.create({ name: "beta", displayName: "Beta project", git: { enabled: false } }))
++    await mkdir(join(env.projectsRoot, "invalid"))
++    const reads: string[] = []
++    const fs = await Effect.runPromise(FSUtil.Service.pipe(Effect.provide(fsLayer)))
++    const page = await Effect.runPromise(registry.projection({ offset: 1, limit: 1 }).pipe(
++      Effect.provide(Layer.succeed(FSUtil.Service, {
++        ...fs,
++        readDirectoryEntries: (path) => {
++          reads.push(path)
++          return fs.readDirectoryEntries(path)
++        },
++      })),
++    ))
++    expect(page).toEqual({
++      items: [{ projectKey: beta.projectKey, label: "Beta project" }],
++      offset: 1,
++      limit: 1,
++      total: 2,
++    })
++    expect(reads).toEqual([env.projectsRoot])
++    expect(page.items[0]).not.toHaveProperty("projectRoot")
++    expect(page.items[0]?.projectKey).not.toBe(alpha.projectKey)
++  } finally {
++    await rm(env.root, { recursive: true, force: true })
++  }
 +})
 diff --git c/packages/positronic-projects/test/selection.test.ts i/packages/positronic-projects/test/selection.test.ts
 new file mode 100644

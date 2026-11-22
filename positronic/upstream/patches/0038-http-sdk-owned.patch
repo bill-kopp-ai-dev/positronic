@@ -1020,10 +1020,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..90149bae4040a1e8a33a8f6131205115d7205d33
+index 0000000000000000000000000000000000000000..9550109bf4aa46c89c8896d70b49ef4d512b49b4
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1732 @@
+@@ -0,0 +1,1756 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -1109,7 +1109,16 @@ index 0000000000000000000000000000000000000000..90149bae4040a1e8a33a8f6131205115
 +  tokens: "/experimental/positronic/agent/tokens",
 +  agentStats: "/experimental/positronic/agent/stats",
 +  mcpInventory: "/experimental/positronic/mcp/inventory",
++  agentStatsProjects: "/experimental/positronic/agent/projects",
 +} as const
++
++const AgentStatsProjectsResponse = Schema.Struct({
++  items: Schema.Array(Schema.Struct({ projectKey: Schema.String, label: Schema.String })),
++  offset: Schema.Number,
++  limit: Schema.Number,
++  total: Schema.Number,
++  effectiveProjectKey: Schema.optional(Schema.String),
++}).annotate({ identifier: "PositronicAgentStatsProjects" })
 +
 +const ProjectStatsSchema = Schema.Struct({
 +  lastActivityAt: Schema.optional(Schema.Number),
@@ -1937,6 +1946,20 @@ index 0000000000000000000000000000000000000000..90149bae4040a1e8a33a8f6131205115
 +  description: "Read one paginated MCP inventory for the current Location. Memory is included only when a running owned container's cgroup v2 identity is revalidated on the same Engine.",
 +}))
 +
++export const agentStatsProjectsEndpoint = HttpApiEndpoint.get("agentStatsProjects", PositronicPaths.agentStatsProjects, {
++  query: Schema.Struct({
++    offset: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
++    limit: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 64 }))),
++    sessionID: Schema.optional(Schema.String),
++  }),
++  success: described(AgentStatsProjectsResponse, "Lightweight registered project identities"),
++  error: [HttpApiError.Forbidden, HttpApiError.InternalServerError],
++}).annotateMerge(OpenApi.annotations({
++  identifier: "experimental.positronic.agentStats.projects",
++  summary: "List registered projects for Agent Stats",
++  description: "Read a paginated projection of registered project keys and labels without tree statistics, Git, or Location construction.",
++}))
++
 +export const PositronicApi = HttpApi.make("positronic")
 +  .add(
 +    HttpApiGroup.make("positronic")
@@ -2736,6 +2759,7 @@ index 0000000000000000000000000000000000000000..90149bae4040a1e8a33a8f6131205115
 +        ),
 +        agentStatsEndpoint,
 +        mcpInventoryEndpoint,
++        agentStatsProjectsEndpoint,
 +      )
 +      .annotateMerge(
 +        OpenApi.annotations({
@@ -3003,10 +3027,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4063fbaf398d6c5a5bd94be574c0fc5e9bfab1f8
+index 0000000000000000000000000000000000000000..25e7c4d8bd6fe417a022361d069fe5c71f4e8017
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1863 @@
+@@ -0,0 +1,1881 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -4613,6 +4637,23 @@ index 0000000000000000000000000000000000000000..4063fbaf398d6c5a5bd94be574c0fc5e
 +      return yield* mcp.managedInventory(ctx.query)
 +    })
 +
++    const agentStatsProjects = Effect.fn("PositronicHttpApi.agentStatsProjects")(function* (ctx: {
++      query: { offset?: number; limit?: number; sessionID?: string }
++    }) {
++      if (ctx.query.sessionID) yield* requirePlacementOperator()
++      const page = yield* projects.projection(ctx.query).pipe(Effect.mapError(asInternal))
++      if (!ctx.query.sessionID) return page
++      const placement = yield* sessionV2.placement(SessionV2.ID.make(ctx.query.sessionID)).pipe(
++        Effect.catch(() => Effect.succeed(undefined)),
++      )
++      if (!placement || placement.selection !== "project" || !placement.projectKey) return page
++      const effective = yield* projects.owner(placement.projectKey).pipe(
++        Effect.map((owner) => owner.projectKey),
++        Effect.catch(() => Effect.succeed(undefined)),
++      )
++      return effective ? { ...page, effectiveProjectKey: effective } : page
++    })
++
 +    return handlers
 +      .handle("listProjects", listProjects)
 +      .handle("infoProject", infoProject)
@@ -4868,6 +4909,7 @@ index 0000000000000000000000000000000000000000..4063fbaf398d6c5a5bd94be574c0fc5e
 +      .handle("tokenList", tokenList)
 +      .handle("agentStats", agentStats)
 +      .handle("mcpInventory", mcpInventory)
++      .handle("agentStatsProjects", agentStatsProjects)
 +  }),
 +)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts i/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts

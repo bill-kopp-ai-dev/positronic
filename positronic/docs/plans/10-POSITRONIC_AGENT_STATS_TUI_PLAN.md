@@ -1,8 +1,8 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
-**Status:** E0, E1 e E2 executados em 2026-11-22; E3–E5 pendentes.
+**Status:** E0, E1 e E2 executados em 2026-11-22; E3.1 executado em 2026-11-22; E3.2–E5 pendentes.
 **Escopo autorizado neste registro:** elaboração do plano e as etapas E0, E1,
-E2.1–E2.3.
+E2.1–E2.3 e E3.1.
 Não inclui build, instalação, mudança de configuração ou alteração do runtime em
 operação.
 **Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
@@ -311,7 +311,7 @@ qualificado para a prova do Agent.
 | execução MCP | Sim na fixture gerenciada e no coletor externo | Engine e labels de HOME, owner, instância, Location, run e servidor; PIDs de containers → scopes Docker | `Not observed` | filtro, geração e coleta passiva no handler E2 |
 | container alheio | Controle existente e ativo | CID `cf6de97a902…`, label exclusivo `positronic.fixture.foreign`, sem labels de ownership MCP | omitido | provar o filtro pelo handler E2 |
 | Docker ausente | Socket fictício inacessível na fixture | HOME isolado e `DOCKER_HOST` explícito para socket inexistente | estado degradado `Engine unavailable` | smoke do handler E2 |
-| inventário de projetos | Metadados e stats atuais, sim | raiz direta `$POSITRONIC_PROJECTS/Projects` | lista vazia/indisponível | projeção leve autorizada sem stats ou walk |
+| inventário de projetos | Metadados e stats atuais, sim | raiz direta `$POSITRONIC_PROJECTS/Projects` | lista vazia/indisponível | projeção leve E3.1 implementada; medição isolada segue E3.2–E3.4 |
 
 `managedObservation()` não instancia `InstanceState` quando ela inexiste, mas
 itera todos os `managedCommands` já materializados e chama
@@ -687,7 +687,7 @@ a outro Engine. A captura visual da TUI conectada à fixture permanece para E4.
 **Objetivo.** Entregar inventário sem varredura e medida sob demanda
 com recorte verificável.
 
-- [ ] **E3.1 — Criar a projeção leve.** Resolver metadados autorizados
+- [x] **E3.1 — Criar a projeção leve.** Resolver metadados autorizados
   do registry com paginação e projeto efetivo da sessão quando conhecido.
   Não chamar a listagem que calcula `stats`, o walker de árvore, Git ou
   montagem de Location. No contrato, retornar só identificador, label e
@@ -729,6 +729,31 @@ com recorte verificável.
   para verificar que a lista não o chama, que ramos podados não são
   abertos e que o cap não depende de materializar todo um diretório.
   Exercitar `Enter`, saída e mudança de seleção em OpenTUI.
+
+**Resultado E3.1 — 2026-11-22.** O Registry agora fornece `projection()` com
+ordem estável, paginação limitada a 64 e apenas `projectKey` e label lidos do
+manifesto validado da cápsula. A operação não chama `list()`, `summaryFor()`,
+Git, stats da árvore, walker ou construção de Location; projetos inválidos e
+symlinks rejeitados não entram no total. A nova rota autenticada
+`GET /experimental/positronic/agent/projects` entrega a página e aceita um
+`sessionID` opcional. Com sessão, exige a autorização de placement já usada
+pelas rotas de sessão, lê a seleção persistida, valida a chave efetiva pelo
+Registry e só então a inclui. Sem sessão, placement global, projeto removido
+ou placement ilegível, a página permanece válida sem destaque. Nenhum path é
+retornado. A rota não inicia medição; a operação futura deverá exigir uma
+`projectKey` autorizada e revalidar raiz e política.
+
+Registro: `registry com duas cápsulas válidas e uma inválida | página offset 1,
+limit 1 → segunda identidade válida, total 2, sem raiz | aprovado | teste
+instrumentado observou leitura somente do diretório raiz`; `projeção | payload
+limitado a projectKey e label | aprovado | não prova coleta nem presentation da
+TUI`.
+
+Verificações: `bun test test/registry.test.ts` em
+`packages/positronic-projects` (33 casos); `bun typecheck` em
+`packages/positronic-projects` e `packages/opencode`; `bun run generate` em
+`packages/client`. Sem varredura, chamadas Git, leitura de stats ou Location
+foram observadas no caminho testado.
 
 **Fechamento de E3.** Uma linha por árvore `perfil | esperado → medido |
 visitas | estado`. Se uma árvore real ultrapassar o orçamento, parcial é

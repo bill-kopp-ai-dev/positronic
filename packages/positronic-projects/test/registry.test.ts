@@ -550,3 +550,35 @@ test("owner inventory skips invalid capsules and never traverses project trees f
   expect(reads).toEqual([setupResult.projectsRoot])
   await rm(setupResult.root, { recursive: true, force: true })
 })
+
+test("agent stats projection pages registered identities without walking project trees", async () => {
+  const env = await setup()
+  try {
+    const registry = new RegistryImpl(env.paths)
+    const alpha = await run(registry.create({ name: "alpha", displayName: "Alpha project", git: { enabled: false } }))
+    const beta = await run(registry.create({ name: "beta", displayName: "Beta project", git: { enabled: false } }))
+    await mkdir(join(env.projectsRoot, "invalid"))
+    const reads: string[] = []
+    const fs = await Effect.runPromise(FSUtil.Service.pipe(Effect.provide(fsLayer)))
+    const page = await Effect.runPromise(registry.projection({ offset: 1, limit: 1 }).pipe(
+      Effect.provide(Layer.succeed(FSUtil.Service, {
+        ...fs,
+        readDirectoryEntries: (path) => {
+          reads.push(path)
+          return fs.readDirectoryEntries(path)
+        },
+      })),
+    ))
+    expect(page).toEqual({
+      items: [{ projectKey: beta.projectKey, label: "Beta project" }],
+      offset: 1,
+      limit: 1,
+      total: 2,
+    })
+    expect(reads).toEqual([env.projectsRoot])
+    expect(page.items[0]).not.toHaveProperty("projectRoot")
+    expect(page.items[0]?.projectKey).not.toBe(alpha.projectKey)
+  } finally {
+    await rm(env.root, { recursive: true, force: true })
+  }
+})

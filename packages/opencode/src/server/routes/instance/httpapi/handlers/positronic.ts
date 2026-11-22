@@ -1604,6 +1604,23 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return yield* mcp.managedInventory(ctx.query)
     })
 
+    const agentStatsProjects = Effect.fn("PositronicHttpApi.agentStatsProjects")(function* (ctx: {
+      query: { offset?: number; limit?: number; sessionID?: string }
+    }) {
+      if (ctx.query.sessionID) yield* requirePlacementOperator()
+      const page = yield* projects.projection(ctx.query).pipe(Effect.mapError(asInternal))
+      if (!ctx.query.sessionID) return page
+      const placement = yield* sessionV2.placement(SessionV2.ID.make(ctx.query.sessionID)).pipe(
+        Effect.catch(() => Effect.succeed(undefined)),
+      )
+      if (!placement || placement.selection !== "project" || !placement.projectKey) return page
+      const effective = yield* projects.owner(placement.projectKey).pipe(
+        Effect.map((owner) => owner.projectKey),
+        Effect.catch(() => Effect.succeed(undefined)),
+      )
+      return effective ? { ...page, effectiveProjectKey: effective } : page
+    })
+
     return handlers
       .handle("listProjects", listProjects)
       .handle("infoProject", infoProject)
@@ -1859,5 +1876,6 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("tokenList", tokenList)
       .handle("agentStats", agentStats)
       .handle("mcpInventory", mcpInventory)
+      .handle("agentStatsProjects", agentStatsProjects)
   }),
 )
