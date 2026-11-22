@@ -49,15 +49,25 @@ export const HARD_EXCLUDES = new Set([
   ".git",
   "dist",
   ".cache",
+  "cache",
+  "caches",
   ".positronic/journal",
+  ".positronic/runtime",
+  ".positronic/logs",
+  ".positronic/memory",
+  ".positronic/cache",
+  "__pycache__",
+  ".pytest_cache",
+  ".turbo",
+  ".next/cache",
 ])
 
 export function isHardExcluded(relPath: string): boolean {
-  for (const prefix of HARD_EXCLUDES) {
-    if (relPath === prefix) return true
-    if (relPath.startsWith(prefix + "/")) return true
-  }
-  return false
+  const segments = relPath.split("/")
+  return [...HARD_EXCLUDES].some((exclude) => {
+    const parts = exclude.split("/")
+    return segments.some((_, index) => parts.every((part, partIndex) => segments[index + partIndex] === part))
+  })
 }
 
 /**
@@ -135,7 +145,7 @@ export function walk(input: {
             if (!stat) return undefined
             const rel = relativePath(projectRoot, absolute)
             const isDir = entry.type === "directory"
-            const matches = matchesEntry({
+            const matches = isVisibleEntry({
               entry: entry.name,
               relPath: rel,
               matcher,
@@ -216,7 +226,7 @@ function relativePath(projectRoot: string, absolute: string): string {
   return rel === "" ? "." : rel
 }
 
-function matchesEntry(input: {
+export function isVisibleEntry(input: {
   entry: string
   relPath: string
   matcher: GitignoreMatcher
@@ -262,7 +272,9 @@ export function loadSensitivePatterns(policy: Capsule.ProjectPolicy): readonly s
 
 export function isSensitive(patterns: readonly string[], relPath: string): boolean {
   for (const pattern of patterns) {
-    if (matchGlob(pattern, relPath)) return true
+    const normalized = pattern.endsWith("/") ? pattern.slice(0, -1) : pattern
+    if (matchGlob(pattern, relPath) || matchGlob(normalized, relPath)) return true
+    if (pattern.endsWith("/") && relPath.startsWith(`${normalized}/`)) return true
   }
   return false
 }

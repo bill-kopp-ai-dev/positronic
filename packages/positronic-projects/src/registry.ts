@@ -2,6 +2,7 @@ import { Effect, Layer, Schema, Context, Semaphore } from "effect"
 import { resolve, join, relative, sep, isAbsolute, dirname, basename } from "node:path"
 import { lstat, realpath, rename, writeFile as fsWriteFile } from "node:fs/promises"
 import { isDeepStrictEqual } from "node:util"
+import { createHash } from "node:crypto"
 import { FSUtil } from "@positronic/opencode-core/fs-util"
 import * as Capsule from "./capsule"
 import * as Clone from "./clone"
@@ -10,6 +11,7 @@ import * as State from "./state"
 import * as Git from "./git"
 import * as Tree from "./tree"
 import * as Stats from "./stats"
+import * as Inventory from "./inventory"
 
 /**
  * Pre-computed project activity counters. The TUI renders these in the
@@ -138,6 +140,11 @@ export interface Interface {
   >
   /** Lists only registered project identities and labels; never walks project trees or resolves Git. */
   readonly projection: (input?: { offset?: number; limit?: number }) => Effect.Effect<ProjectProjectionPage, RegistryErrorOrFs, Requirements>
+  /** Measures the visible project-tree subset for an authorized registry key. */
+  readonly measureInventory: (
+    projectKey: string,
+    options?: Inventory.InventoryOptions,
+  ) => Effect.Effect<Inventory.InventoryResult, RegistryErrorOrFs, Requirements>
   /** Resolves validated capsule ownership without collecting tree/journal presentation statistics. */
   readonly owner: (
     keyOrName: string,
@@ -507,6 +514,66 @@ export class RegistryImpl implements Interface {
         limit,
         total: items.length,
       }
+    })
+  }
+
+  measureInventory(
+    projectKey: string,
+    options: Inventory.InventoryOptions = {},
+  ): Effect.Effect<Inventory.InventoryResult, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const target = yield* self.measurementTarget(projectKey)
+      const protectedPaths = yield* Effect.forEach(
+        [self.env.HOME, self.paths.home, ...(options.protectedPaths ?? [])].filter((path): path is string => Boolean(path)),
+        (path) => Effect.tryPromise({ try: () => realpath(path), catch: () => path }),
+      )
+      const measured = yield* Effect.tryPromise({
+        try: () => Inventory.measure(target, {
+          ...options,
+          protectedPaths,
+        }),
+        catch: (cause) => ioError("project inventory", cause),
+      })
+      const current = yield* self.measurementTarget(projectKey).pipe(
+        Effect.match({ onFailure: () => undefined, onSuccess: (value) => value }),
+      )
+      if (!current) return Inventory.unavailable("root-changed")
+      if (current.projectRoot !== target.projectRoot || current.rootDevice !== target.rootDevice || current.rootInode !== target.rootInode)
+        return Inventory.unavailable("root-changed")
+      if (current.policyRevision !== target.policyRevision) return Inventory.unavailable("policy-changed")
+      return measured
+    })
+  }
+
+  private measurementTarget(projectKey: string): Effect.Effect<Inventory.InventoryTarget, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const projectRoot = yield* self.resolveKey(projectKey)
+      if (Paths.projectKeyForPath(projectRoot) !== projectKey)
+        return yield* new RegistryError({ reason: "not-found", message: "project key is not registered" })
+      const canonicalRoot = yield* Effect.tryPromise({
+        try: () => realpath(projectRoot),
+        catch: (cause) => ioError(projectRoot, cause),
+      })
+      const stat = yield* Effect.tryPromise({
+        try: () => lstat(canonicalRoot, { bigint: true }),
+        catch: (cause) => ioError(projectRoot, cause),
+      })
+      if (!stat.isDirectory() || stat.isSymbolicLink())
+        return yield* new RegistryError({ reason: "outside-root", path: projectRoot, message: "project root identity is invalid" })
+      const policy = yield* Effect.tryPromise({
+        try: () => Inventory.readPolicy(canonicalRoot),
+        catch: (cause) => ioError(projectRoot, cause),
+      })
+      return {
+        projectKey,
+        projectRoot: canonicalRoot,
+        rootDevice: stat.dev.toString(),
+        rootInode: stat.ino.toString(),
+        policy,
+        policyRevision: createHash("sha256").update(JSON.stringify(policy)).digest("hex"),
+      } satisfies Inventory.InventoryTarget
     })
   }
 

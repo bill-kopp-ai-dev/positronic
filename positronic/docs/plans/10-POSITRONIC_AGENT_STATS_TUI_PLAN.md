@@ -1,8 +1,8 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
-**Status:** E0, E1 e E2 executados em 2026-11-22; E3.1 executado em 2026-11-22; E3.2–E5 pendentes.
+**Status:** E0, E1 e E2 executados em 2026-11-22; E3.1 e E3.2 executados em 2026-11-22; E3.3–E5 pendentes.
 **Escopo autorizado neste registro:** elaboração do plano e as etapas E0, E1,
-E2.1–E2.3 e E3.1.
+E2.1–E2.3 e E3.1–E3.2.
 Não inclui build, instalação, mudança de configuração ou alteração do runtime em
 operação.
 **Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
@@ -311,7 +311,7 @@ qualificado para a prova do Agent.
 | execução MCP | Sim na fixture gerenciada e no coletor externo | Engine e labels de HOME, owner, instância, Location, run e servidor; PIDs de containers → scopes Docker | `Not observed` | filtro, geração e coleta passiva no handler E2 |
 | container alheio | Controle existente e ativo | CID `cf6de97a902…`, label exclusivo `positronic.fixture.foreign`, sem labels de ownership MCP | omitido | provar o filtro pelo handler E2 |
 | Docker ausente | Socket fictício inacessível na fixture | HOME isolado e `DOCKER_HOST` explícito para socket inexistente | estado degradado `Engine unavailable` | smoke do handler E2 |
-| inventário de projetos | Metadados e stats atuais, sim | raiz direta `$POSITRONIC_PROJECTS/Projects` | lista vazia/indisponível | projeção leve E3.1 implementada; medição isolada segue E3.2–E3.4 |
+| inventário de projetos | Metadados e stats atuais, sim | raiz direta `$POSITRONIC_PROJECTS/Projects` | lista vazia/indisponível | projeção E3.1 e recorte seguro E3.2 implementados; admissão e apresentação seguem E3.3–E3.4 |
 
 `managedObservation()` não instancia `InstanceState` quando ela inexiste, mas
 itera todos os `managedCommands` já materializados e chama
@@ -694,7 +694,7 @@ com recorte verificável.
   contexto necessário para seleção; exigir `projectKey` autorizado na
   operação explícita de medida. Revalidar identidade da raiz e versão da
   política; troca durante a coleta invalida o resultado afetado.
-- [ ] **E3.2 — Definir e executar o recorte.** Reusar matcher e exclusões
+- [x] **E3.2 — Definir e executar o recorte.** Reusar matcher e exclusões
   aplicáveis, não os arrays/filas do walker atual. Onde `/projects` apenas
   sinaliza paths sensíveis, a medição deve podar esses ramos e omitir
   seus agregados. Usar percurso incremental com memória proporcional à
@@ -754,6 +754,44 @@ Verificações: `bun test test/registry.test.ts` em
 `packages/positronic-projects` e `packages/opencode`; `bun run generate` em
 `packages/client`. Sem varredura, chamadas Git, leitura de stats ou Location
 foram observadas no caminho testado.
+
+**Resultado E3.2 — 2026-11-22.** `Registry.measureInventory(projectKey)` resolve
+somente uma chave de projeto registrada e captura identidade do inode raiz e
+hash da policy validada antes da leitura; após o percurso, relê a identidade e
+a policy e descarta todo o resultado se mudaram. A coleta em
+`packages/positronic-projects/src/inventory.ts` mantém diretórios abertos por
+profundidade, itera `opendir` sem acumular nomes, abre filhos pelo descritor do
+pai, não segue symlinks, usa `O_PATH` para obter apenas metadados dos arquivos
+regulares e compara inode/dispositivo antes/depois. A `mnt_id` do
+`/proc/self/fdinfo` é comparada à raiz em cada diretório; a identidade do mount
+é revalidada ao retornar e no fim. Se `/proc` não provar o recorte, o ramo fica
+indisponível/parcial. O `.gitignore` é lido apenas pela raiz ancorada, limitado
+a 64 KiB, exige o mesmo `mnt_id` e é revalidado; alteração o invalida. O
+manifesto e `policy.json` são lidos por descritores ancorados em `.positronic`,
+sem symlink ou mount cruzado, com limite de 1 MiB e validação de schema. A
+coleta reutiliza o matcher e o
+filtro oculto do walker, poda regras sensíveis e hard excludes em qualquer
+profundidade, incluindo caches e ramos `.positronic/runtime`, `logs`, `memory`
+e `cache`; protege também `$HOME` e `$POSITRONIC_HOME` quando ficam dentro da
+raiz. Hard links distintos contam por entrada (`st_size`), symlinks e arquivos
+especiais não são seguidos nem contados. O limite técnico atual é 50.000
+entradas/64 níveis; prazo e slot único são E3.3.
+
+Registros: `árvore de fixture com README, hard link, arquivo regular, `.env`,
+`secrets/**`, diretório sensível `private/`, `.gitignore`, `node_modules`, `.positronic/runtime` e symlink
+externo | 3 arquivos regulares e 8 bytes → 3/8, ramos excluídos ausentes |
+visitas incrementais | completo`; `raiz substituída antes da abertura | zero
+contagens → unavailable/root-changed | — | aprovado`; `medida via Registry |
+projectKey registrada → resultado; path livre e policy symlink → rejeitados |
+leitura só de metadados | aprovado`. A fixture atravessou diretórios no mesmo mount e leu
+`mnt_id` dos descritores. Não havia montagem aninhada descartável para testar
+um ID de mount diferente; o detector compara IDs (não `st_dev`) e o ensaio de
+bind mount permanece condicional para E3.4.
+
+Verificações: suíte completa `bun test test/` em
+`packages/positronic-projects` (149 casos, 0 falhas) e `bun typecheck` no mesmo
+pacote. A rota HTTP, orçamento temporal, slot único e comportamento visual
+continuam para E3.3; esta etapa não mediu o custo em árvores grandes.
 
 **Fechamento de E3.** Uma linha por árvore `perfil | esperado → medido |
 visitas | estado`. Se uma árvore real ultrapassar o orçamento, parcial é

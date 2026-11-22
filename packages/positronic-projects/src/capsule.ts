@@ -183,7 +183,7 @@ export class CapsuleError extends Schema.TaggedErrorClass<CapsuleError>()("Proje
   message: Schema.optional(Schema.String),
 }) {}
 
-const DEFAULT_POLICY: ProjectPolicy = { trust: "full", default: "allow", rules: [] }
+export const DEFAULT_POLICY: ProjectPolicy = { trust: "full", default: "allow", rules: [] }
 
 const PROJECT_INSTRUCTIONS_TEMPLATE = (displayName: string) =>
   `# ${displayName}\n\nProject instructions for alternative-positronic.\n\nThis file is loaded by the agent on every session. Edit it to give the\nagent durable knowledge about this project: architecture, conventions,\nrecurring tasks, and operator preferences.\n`
