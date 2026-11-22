@@ -1,0 +1,503 @@
+# Plano 10: Agent Stats (`/agent-stats`)
+
+**Status:** proposta documentada em 2026-11-22; implementação e qualificação não iniciadas.
+**Escopo autorizado neste registro:** elaboração do plano. Não inclui build,
+instalação, mudança de configuração ou alteração do runtime em operação.
+**Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
+nativo) e ao Plano 4 (F5, operação). Não depende do catálogo ou do gerenciador
+MCP do Plano 5.
+
+## 1. Objetivo e evidência
+
+Criar um painel de leitura para responder, sem sair da TUI: **quanto o agente
+usa agora, como esse consumo mudou, quais MCPs têm consumo atribuível e quanto
+espaço os projetos ocupam?** A primeira entrega cobre memória, pressão de
+memória e inventário de arquivos. CPU, rede, histórico persistente, exportação
+e alertas automáticos ficam fora da primeira entrega, assim como gestão de
+MCPs, projetos e limites de memória.
+
+O [Plano 08](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) dá a referência:
+
+| Evidência | Implicação para o painel |
+|---|---|
+| No percurso curto pareado em fixture, a mediana de `memory.peak` caiu de 1.094,5 para 924,2 MiB (−15,6%). Na série 15.4/15.5, o pico global foi 1.044,9 MiB; três janelas normais com TUI ultrapassaram 1.024 MiB. | Exibir valor atual, pico do kernel e máximo observado com rótulos diferentes. As referências de 1.024/1.536 MiB não são limites do sistema nem um veredito automático. |
+| Seis ciclos não mostraram crescimento detectável nos platôs de `memory.current` e `anon`, no perímetro da fixture. | Uma tendência curta ajuda a investigar. Não comprova ausência de retenção nem qualifica uso prolongado instalado. |
+| A poda da árvore interna evitou crescimento de `file` e `kernel` na busca reproduzida; o Plano 2 havia observado `file` dominante na instalação, sem isolar sua origem total. | Mostrar composição separada e manter page cache no total. A coleta de projetos deve podar antes de descer e medir seu próprio efeito em `file` e `kernel`. |
+| O kernel da fixture não reiniciou `memory.peak` por janela, mesmo aceitando a escrita. | Só ler o contador. O gráfico começa ao abrir o painel; seu máximo amostrado pode perder picos entre amostras. |
+
+O Plano 08 mediu um pai exclusivo com servidor, TUI e subprocessos,
+sem MCPs ou Percival. O [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md)
+continua responsável pela qualificação instalada, pelo perfil prolongado e
+pela investigação do teto normal. O painel pode gerar novas observações,
+mas não substitui o harness nem reabre a Fase 15.
+
+## 2. Experiência e desenho visual
+
+`/agent-stats` abre uma rota de tela cheia a partir da Home ou do chat, na
+categoria `Positronic` da paleta. Fechar volta à rota de origem com os mesmos
+parâmetros da sessão; invocar novamente com o painel aberto não empilha rotas.
+Nenhuma ação do painel envia prompt ou troca o projeto da sessão.
+
+| Aba | Conteúdo | Interação |
+|---|---|---|
+| `1 Agent` | Consumo atual em destaque, perímetro e fonte junto do número, minigráfico de `memory.current`, pico do cgroup e máximo observado. Em detalhe: `anon`, `file`, `kernel`, swap, pressão e eventos quando disponíveis. | Pausar para inspecionar; retomar sem interpolar a lacuna. |
+| `2 MCP` | Lista de instâncias observadas, nome, escopo Global/Local, estado da conexão e memória atual quando atribuível. A lista identifica a Location Local sem mostrar seu path absoluto. | Selecionar uma instância para ver origem, horário, estado e motivo de ausência da métrica. |
+| `3 Projects` | Lista leve de projetos registrados, com destaque para o projeto efetivo da sessão quando conhecido. Detalhe com bytes lógicos, arquivos regulares, diretórios e estado da medição. | `Enter` mede só o projeto selecionado. Seleção inicial ou mudança de aba não inicia varredura. |
+
+Referências: moldura, cabeçalho e rodapé de
+[`/projects`](../../../packages/tui/src/feature-plugins/positronic/projects/frame.tsx);
+abas, leitura sob demanda e descarte de respostas antigas de
+[`/agent-harness`](../../../packages/tui/src/feature-plugins/positronic/agent-harness/layout.tsx);
+lista/detalhe, rótulos de estado e cores semânticas do
+[Navigator MCP](../../../packages/tui/src/feature-plugins/positronic/mcp/manage.tsx).
+Usar Solid/OpenTUI, cores do tema atual, bordas discretas e números alinhados
+à direita. Cor reforça o texto, nunca é a única indicação. Manter os
+rótulos curtos em inglês como nas telas de referência.
+
+Wireframes propostos (valores ilustrativos):
+
+```text
+<positronic>  Agent Stats                         LIVE · sample 2s ago
+ [1 Agent]   2 MCP   3 Projects
+┌─ Agent service ───────────────────────────────────────────────────┐
+│  742 MiB  Memory now             scope: service only · cgroup v2   │
+│  ▁▁▂▂▅▄▃▃▂▂▃▃  Since open       kernel peak            918 MiB    │
+│                                  observed max           781 MiB    │
+├─ Composition ────────────────────┬─ Pressure & events ────────────┤
+│  anon  612 MiB    file  96 MiB    │  swap 0 B    PSI some 0.00%    │
+│  kernel 29 MiB                   │  +0 max    +0 OOM since open   │
+└──────────────────────────────────┴─────────────────────────────────┘
+ 1–3 tabs · Space pause · r refresh · ? help · Esc back
+```
+
+```text
+ 2 MCP                       │ Percival Notes · Global
+ ▸ Percival Notes   82 MiB   │ Connected · Docker cgroup · 4s ago
+   Weather          41 MiB   │ Charged memory: 82 MiB
+   Remote Search        —    │
+                             │ Remote servers do not expose memory here.
+
+ 3 Projects                  │ alternative-positronic · Complete
+ ▸ alternative-positronic   │ 1.42 GiB · 31,203 files · 8,021 directories
+   demo                      │ Logical size · exclusions applied
+                             │ Enter measure again · last measured 34s ago
+```
+
+`1`–`3` e clique trocam de aba; `↑`/`↓` escolhem uma linha; `Space` pausa
+apenas o acompanhamento automático; `r` atualiza a aba (na de projetos,
+apenas o inventário); `?` explica fontes, unidades, exclusões e teclas.
+`Esc` fecha a ajuda ou o detalhe compacto antes de voltar. Em largura compacta, lista e
+detalhe alternam em vez de truncar números; nos testes, cobrir 100×30
+e 60×20, com nomes longos. Nos estados vazios, antigos, parciais,
+incompatíveis ou indisponíveis, mostrar texto e horário da última leitura
+válida, nunca preencher ausência com zero.
+
+## 3. Contrato de medição
+
+### Agente
+
+- Resolver o cgroup v2 efetivo do `opencode serve` no host da autoridade.
+  Expor `memory.current` bruto, `memory.peak`, `memory.stat` (`anon`, `file`,
+  `kernel`), `memory.swap.current`, `memory.events` (`high`, `max`, `oom`,
+  `oom_kill`) e PSI de memória quando legíveis. PSI `some`/`full` com
+  `avg10` em porcentagem; deltas de eventos desde a primeira leitura válida do
+  painel na mesma geração. As leituras não são um snapshot atômico.
+- Usar rótulos explícitos: **Agent total** somente para pai exclusivo
+  comprovado que inclua a TUI e os subprocessos do agente sem outros serviços;
+  **Agent service** para o grupo verificado do serviço, sem prometer incluir
+  a TUI; em OCI, **Agent container** apenas se o cgroup visível for atribuível
+  ao agente. O caminho da unit ou do mount sozinho não prova o perímetro.
+  Não usar a slice inteira como substituto, somar picos independentes
+  ou subtrair `inactive_file`.
+- Mostrar a memória da **TUI local** separadamente, como RSS do processo
+  cliente e sem somá-lo ao cgroup. Se não houver cgroup confiável, oferecer
+  RSS do servidor explicitamente como medida só do processo, sem simular
+  total nem decomposição. Em attach remoto, rotular servidor e TUI como
+  origens distintas. Troca de servidor, cgroup ou geração reinicia a série e a
+  referência de eventos; pausas/desconexões deixam lacunas visíveis.
+- `Kernel peak` é o contador lido do cgroup, que pode anteceder a abertura.
+  `Observed max` é o maior `memory.current` amostrado na janela atual do
+  gráfico e só constitui um limite inferior do pico real. Mostrar metas do
+  Plano 08 apenas como referências no escopo equivalente, sem equipará-las
+  a `memory.high`/`memory.max` ou classificar a carga por conta própria.
+  Sem escopo equivalente, o painel continua útil e não emite comparação.
+
+### MCPs
+
+- Reusar a observação passiva do broker e a identidade dos containers em
+  execução: Engine, CID completo, owner/instância, geração e Location.
+  Nome, imagem e estado configurado não provam conexão ou ownership.
+  Não chamar discovery, handshake, reconnect, acquire ou operações de gestão.
+  Ler apenas as instâncias observadas pela autoridade e autorizadas no
+  inventário. Mesmo servidor pode ter instâncias distintas por Location;
+  agrupar visualmente, sem duplicar a mesma medida de Engine + CID.
+- Preferir leitura bruta identificável do cgroup do container quando
+  acessível e confiável; caso contrário, usar snapshot sem stream da API do
+  Engine já autorizado (`memory_stats.usage` quando presente e validado
+  nesse backend). Rotular a fonte e não usar a coluna de `docker stats`
+  como equivalente do total bruto: ela pode descontar cache.
+  Validar a atribuição antes de publicar a amostra; troca de CID/geração
+  encerra a série anterior. Sem novo acesso ao socket nem fallback silencioso
+  para outro Engine. Não somar MCPs ao agente.
+- Para MCP externo/remoto, stdio sem métrica isolável, conexão parada,
+  runtime sem Docker ou informação não atribuível, apresentar o estado
+  conhecido e `Unavailable`/`Not applicable` com o motivo. Em falha do
+  Engine, preservar a última leitura como antiga, sem apresentá-la como
+  atual nem interromper as outras abas.
+
+### Projetos
+
+- Resolver a raiz no registry pelo `projectKey` permitido; nunca aceitar
+  path livre da TUI ou montar uma Location para medir. Preservar a seleção
+  efetiva da sessão segundo `/projects`; a Home usa a seleção conhecida,
+  sem mudar o projeto global. Caminhar no host do servidor e retornar
+  agregados, nunca lista de nomes, conteúdo de arquivos ou paths internos.
+- Definir `Logical size` como soma de `st_size` dos arquivos regulares
+  visitados; contar entradas de arquivos regulares (hard links distintos
+  contam por entrada) e subdiretórios visitados (sem a raiz). Não equivale a
+  blocos alocados, tamanho de Git ou consumo de memória. Não seguir
+  symlinks nem cruzar mounts aninhados, inclusive bind mounts quando
+  detectáveis; se não for possível garantir o recorte, marcar parcial.
+- Reusar as barreiras de visibilidade do walker de `/projects`, incluindo
+  política de paths sensíveis, gitignore e exclusões rígidas. Podar antes
+  de descer em `.git`, `node_modules`, caches e ramos internos protegidos
+  do Positronic; não varrer HOME/runtime/logs do agente por acidente se
+  a raiz coincidir com um ancestral. Expor o perfil de exclusão na ajuda.
+  Aplicar o confinamento da raiz também sob troca concorrente de diretórios
+  ou symlinks. Raiz inválida, erro de permissão, alteração detectada ou limite
+  atingido não produzem `Complete`; um resultado parcial descreve o
+  subconjunto visitado, nunca uma estimativa automática do total.
+
+## 4. Arquitetura e orçamento propostos
+
+- `opencode serve` permanece a autoridade. Usar o grupo Positronic do
+  `HttpApi` existente com operações tipadas e autenticadas, sob
+  `experimental.positronic.agentStats.*`. Na topologia atual, partir dos
+  [schemas](../../../packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts)
+  e [handlers](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts)
+  Positronic. Encaixar coletores nos donos do domínio (runtime Linux, broker
+  MCP e projects). Não criar daemon, watcher, assinatura de eventos,
+  dependência externa ou armazenamento novo.
+- Separar snapshots `Agent` e `MCP` da medição explícita de projeto.
+  Preservar autenticação e o escopo de visibilidade na fronteira HTTP;
+  não devolver argumentos de processos, env, sockets, paths privados ou
+  credenciais. Respostas pequenas e paginadas quando houver listas; cada
+  amostra traz fonte, perímetro, identidade opaca de geração, instante,
+  valor em bytes e disponibilidade. O projeto traz contagens, duração,
+  cobertura e motivo sanitizado de interrupção. Reusar o transporte e
+  tratamento de incompatibilidade da TUI; não introduzir importações de
+  Core ou Server no cliente.
+- No frontend, registrar a rota em
+  [`routes.tsx`](../../../packages/tui/src/feature-plugins/positronic/routes.tsx)
+  e criar `agent-stats/` com controlador, apresentação e keymap próprios.
+  Registrar a ação da paleta como navegação local, não como comando de
+  prompt. A abertura da Home e o primeiro turno não devem consultar
+  métricas nem inicializar os coletores.
+
+| Controle | Valor inicial para validar em fixture |
+|---|---|
+| Amostragem | `Agent` a cada 2 s; `MCP` a cada 5 s, só na aba ativa. `Projects` não tem polling. No máximo uma requisição pendente por painel; coalescer leituras simultâneas de escopo equivalente no servidor. Timeout, recuo até 30 s em falha e sem fila de ticks atrasados. |
+| Retenção | Até 150 amostras numéricas na série exibida do agente (cerca de 5 min em ritmo normal, expirar por tempo também); descartar ao sair. MCP mantém só o último snapshot válido por linha visível, com paginação limitada, sem histórico por container na v1. |
+| Docker | Consultar só CIDs verificados da página ativa, até 16 por página e concorrência máxima 2, com prazo total inferior ao intervalo nominal. Se o prazo estourar, publicar estados parciais; nunca iniciar outro ciclo enquanto houver trabalho ativo. |
+| Varredura | Uma medição em andamento por autoridade, até 50.000 entradas visitadas ou 3 s por solicitação, o que vier primeiro; profundidade máxima de 64. Contar no orçamento também entradas filtradas já lidas. Iterar incrementalmente, sem carregar todas as entradas de um diretório ou produzir índice. Outros pedidos recebem estado ocupado, sem fila. |
+| Custo incremental | Meta inicial: aumento de até 16 MiB no pico do pai exclusivo na janela pareada do painel, sem pressão adicional distinguível da variação de controle. Reportar também `anon`, `file`, `kernel`, CPU e duração da coleta; medir a varredura separadamente e ajustar os limites se o painel perturbar o que mede. |
+
+Pausar cancela a coleta automática; trocar de aba ou sair cancela os
+trabalhos daquela visualização.
+Medição explícita segue o prazo mesmo com cliente interrompido e deve liberar
+descritores e slot no cancelamento; uma operação de SO ainda bloqueada não
+pode liberar o slot antes de terminar. Rejeitar respostas atrasadas de
+outra geração de rota, projeto ou servidor. Ajustar os defaults com
+evidência, sem multiplicar configurações nem elevar limites do sistema.
+
+## 5. Etapas e verificação
+
+### Ordem e registro
+
+| Etapa | Entrada | Entrega |
+|---|---|---|
+| E0 | Planos 03 e 08, fixtures reaproveitáveis | Matriz de atribuição e fixture pronta |
+| E1 | Perímetro e permissões de E0 | Rota, aba Agent e ciclo de vida comum |
+| E2 | Fonte MCP de E0 e moldura de E1 | Aba MCP com leitura passiva e atribuição verificada |
+| E3 | Registry e visibilidade de E0; moldura de E1 | Aba Projects com inventário leve e medida explícita |
+| E4 | Três abas integradas | Evidência visual, funcional e de custo em fixture |
+| E5 | Delta final e resultados de E1–E4 | Contrato gerado, documentação e conclusão |
+
+Depois de E0, E2 e E3 avançam em paralelo; a moldura de E1 as habilita. Falta
+de Engine ou de fixture bloqueia só a prova que depende dela, e o caminho
+degradado não vale como prova do caminho completo. Cada etapa fecha com uma
+linha: `cenário | esperado → observado | decisão | limite`. Resultado
+inconclusivo fica registrado como inconclusivo, sem rodada exploratória nova.
+Capturas e logs vão para um diretório de resultados isolado, sem segredos. As
+etapas abaixo ainda não foram executadas.
+
+### E0 — Identificar fontes, permissões e fixture
+
+**Objetivo.** Definir o que a autoridade pode medir com os privilégios atuais
+e preparar os controles antes de escrever coletores.
+
+- [ ] **E0.1 — Fixar a fixture e o perímetro.** Reusar a instalação de
+  teste do [Plano 03](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#sequência-de-execução)
+  ou preparar uma equivalente: HOME, projetos, porta, credenciais fictícias
+  e cgroups exclusivos; nenhum restart, mudança de unit ou leitura de
+  credenciais do deployment operacional. Registrar apenas o que diverge do
+  registro do Plano 03 (build, binário, kernel, autoridade, endpoint do
+  attach). Correlacionar `/proc/self/cgroup` e `/proc/self/mountinfo` no
+  namespace do servidor com a associação observada externamente, com e sem
+  TUI anexada, para identificar quais arquivos `memory.*` são legíveis e qual
+  recorte é exclusivo. Distinguir pai exclusivo de fixture, grupo da unit e
+  container; não deduzir exclusividade pela ausência momentânea de processos
+  alheios. Para attach remoto, registrar a separação de origens; para OCI,
+  registrar o ramo como não qualificado.
+- [ ] **E0.2 — Traçar a leitura MCP.** Seguir
+  [`managedObservation`](../../../packages/opencode/src/mcp/index.ts)
+  até o transporte e o backend efetivo. Localizar onde o broker compara
+  Engine, CID, owner e geração; confirmar se é possível ler o estado já
+  materializado sem instanciar Location nem observar todos os transportes.
+  Diferenciar isso de `MCP.status()`/`reconcileManaged()` e do inventário
+  HTTP completo, que não são o caminho do polling.
+- [ ] **E0.3 — Traçar inventário e autorização.** Inspecionar
+  [`Registry`](../../../packages/positronic-projects/src/registry.ts),
+  [`summarizeTree`](../../../packages/positronic-projects/src/stats.ts),
+  [`tree.walk`](../../../packages/positronic-projects/src/tree.ts) e os
+  handlers Positronic. O `list()` atual chama o sumarizador, e o walker de
+  navegação acumula entradas; delimitar a projeção de metadados e as regras
+  reutilizáveis sem acionar esses trabalhos. Confirmar que ator pode ler
+  cada métrica, como a sessão resolve o projeto efetivo e como distinguir
+  acesso negado de incompatibilidade de versão sem revelar recursos fora
+  do escopo do ator.
+- [ ] **E0.4 — Preparar os cenários.** Reusar o preflight, o coletor externo
+  e os marcos da Fase 15 do Plano 08 quando disponíveis. Preparar: sessão
+  curta com provider determinístico (a
+  [fixture de chat nativo](../../tests/native-tui-chat-fixture.py) é ponto
+  de partida), projeto pequeno com contagens conhecidas, árvore de grande
+  fan-out, fixture MCP com instâncias Global e Local, um container alheio e
+  um cenário sem Docker. Identificar os recursos da fixture antes de usá-los
+  ou removê-los; não operar os MCPs reais.
+
+**Fechamento de E0.** Matriz `fonte | acessível? | perímetro verificável |
+fallback | prova pendente` e a fixture pronta. Se uma fonte exigir ampliar
+privilégios, adotar o estado degradado com o motivo em vez de conceder
+acesso novo.
+
+### E1 — Implementar a rota e a aba Agent
+
+**Objetivo.** Entregar a primeira leitura ponta a ponta e estabelecer as
+regras comuns de navegação, atualização e descarte.
+
+- [ ] **E1.1 — Implementar resolução e leitura.** Resolver fonte e identidade
+  com as regras de E0, sem aceitar PID, path de cgroup ou escopo imposto pelo
+  cliente. Ler os poucos arquivos de §3 com limites de entrada e tempo;
+  validar números seguros e não negativos, distinguir zero de ausência e
+  tolerar campos opcionais ausentes. Confirmar a identidade antes de publicar
+  a amostra e descartar coletas atravessadas por troca de grupo. Não habilitar
+  heap profiling nem escrever no cgroup.
+- [ ] **E1.2 — Fechar o contrato e montar a rota.** Definir uma operação GET
+  de snapshot no grupo de §4, tipando recorte, fonte, geração opaca, bytes,
+  horário e disponibilidade por métrica; sem composição inventada, paths ou
+  detalhes de falha do SO. Testar ator permitido e negado pelo handler real.
+  Registrar `/agent-stats` na paleta e na rota nativa da TUI, preservando a
+  origem durante a visita. Capturar contexto sem recriar sessão, alterar
+  projeto ou enviar mensagem; iniciar a coleta só após o mount e cancelar
+  temporizador e requisição no cleanup. Reinvocação preserva a origem
+  inicial. Reusar transporte autenticado e convenções de frame/keymap de §2.
+- [ ] **E1.3 — Implementar a leitura temporal.** Agendar o próximo snapshot
+  após a conclusão do anterior, sem empilhar ticks. Aplicar cadência,
+  recuo e retenção de §4. Calcular o máximo observado só sobre pontos
+  retidos e os deltas de eventos desde a primeira leitura válida de cada
+  contador na geração. Pausa, erro, expiração ou reinício não recebem
+  pontos inventados. Troca de geração limpa série, máximos e referências;
+  erro sem troca retém a última leitura marcada como antiga. Usar o
+  monotônico do cliente para intervalos; não assumir relógios sincronizados
+  em attach remoto. Renderizar o RSS da TUI em linha separada.
+- [ ] **E1.4 — Provar medição e navegação.** Teste do coletor cobrindo
+  campos ausentes/malformados, identidade concorrente, RSS e valores zero.
+  Na fixture cgroup v2, confrontar a amostra HTTP com a leitura direta do
+  mesmo cgroup em patamar estável e, sob carga, confirmar que o pico do
+  kernel pode anteceder o painel. Na TUI, abrir da Home e do chat, fechar
+  para a mesma rota, pausar/retomar e simular resposta atrasada após a
+  saída; nenhuma chamada de métricas antes da abertura e nenhum pedido de
+  admissão de prompt pela rota.
+
+**Fechamento de E1.** Captura do terminal pareada com a amostra externa, com
+fonte, intervalo e geração conferidos. Divergência entre valores se resolve
+por perímetro, fonte e horário, não por aumentar tolerância. Sem pai
+exclusivo, a aba fecha com o recorte menor claramente rotulado.
+
+### E2 — Implementar a aba MCP
+
+**Objetivo.** Mostrar conexão e memória por instância, sem transformar
+observação em lifecycle ou acesso geral ao Engine.
+
+- [ ] **E2.1 — Projetar inventário passivo.** Reusar registro, estado
+  já aberto e evidência de ownership do broker; extrair a projeção mínima
+  se a superfície atual não oferecer paginação e leitura sem side effects.
+  Filtrar por visibilidade antes de resolver amostras. Paginar por ordem
+  estável e emitir chave de linha opaca, label, Global/Local, Location de
+  apresentação e estado conhecido. Sem observação válida, informar
+  `Not observed`, não presumir que um servidor ativado está conectado.
+  Não percorrer todas as Locations para montar a página.
+- [ ] **E2.2 — Leitura, revalidação e apresentação.** Selecionar a fonte
+  de §3 para cada CID verificado da página. Comparar Engine, owner,
+  geração e identidade de execução antes/depois da leitura; se trocar,
+  descartar o valor com motivo sanitizado. Reusar a amostra de um mesmo
+  CID para linhas que representem a mesma execução, sem confundir Location.
+  Aplicar teto de concorrência e prazo total de §4 também entre clientes;
+  ao estourar o prazo, devolver o subconjunto válido e marcar as linhas
+  sem leitura. Falha de um servidor não invalida as demais linhas. Na TUI,
+  consultar só a página visível da aba ativa, preservar a seleção por
+  chave e não por posição, e mostrar `Connected`/degradado
+  independentemente da disponibilidade de memória. Mostrar fonte e idade
+  do dado; preservar valor antigo só com a mesma identidade, removê-lo ao
+  trocar CID ou perder atribuição. Nenhuma tecla reconecta, adquire ou
+  ativa MCP.
+- [ ] **E2.3 — Executar prova de isolamento.** Em Engine autorizado,
+  medir duas Locations independentes com instâncias distinguíveis,
+  uma instância Global e um container alheio. Comparar a medida publicada
+  a `memory.current` ou à resposta bruta do mesmo Engine em patamar
+  estável, anotando a fonte. Trocar CID só na fixture e verificar que o
+  valor antigo não é entregue como se fosse do novo. Contar operações
+  do backend ao abrir/rolar/fechar: só leituras de instâncias elegíveis,
+  nenhuma chamada de gestão, aquisição, handshake ou reconnect. Provar
+  separadamente o fluxo com Docker ausente e o isolamento de erro entre
+  abas. Validar descarte de respostas atrasadas em troca de aba/página.
+
+**Fechamento de E2.** Uma linha por cenário `escopo | fonte | valor direto →
+publicado | operações observadas`. Identidade ambígua ou perda do Engine não
+autoriza nova aquisição nem consulta a outro Engine; fechar a limitação com
+o rótulo correto e apontar a prova ainda necessária se nenhum caso com
+Docker real puder ser executado.
+
+### E3 — Implementar a aba Projects
+
+**Objetivo.** Entregar inventário sem varredura e medida sob demanda
+com recorte verificável.
+
+- [ ] **E3.1 — Criar a projeção leve.** Resolver metadados autorizados
+  do registry com paginação e projeto efetivo da sessão quando conhecido.
+  Não chamar a listagem que calcula `stats`, o walker de árvore, Git ou
+  montagem de Location. No contrato, retornar só identificador, label e
+  contexto necessário para seleção; exigir `projectKey` autorizado na
+  operação explícita de medida. Revalidar identidade da raiz e versão da
+  política; troca durante a coleta invalida o resultado afetado.
+- [ ] **E3.2 — Definir e executar o recorte.** Reusar matcher e exclusões
+  aplicáveis, não os arrays/filas do walker atual. Onde `/projects` apenas
+  sinaliza paths sensíveis, a medição deve podar esses ramos e omitir
+  seus agregados. Usar percurso incremental com memória proporcional à
+  profundidade; aplicar exclusões antes de abrir filhos e ler só metadados
+  dos arquivos contados. Validar confinamento e fronteira de mounts com
+  as primitivas verificadas em E0; comparação textual de paths, `lstat`
+  isolado ou comparação apenas de dispositivo não bastam para provar
+  confinamento sob troca concorrente ou bind mount. Onde não for possível
+  garantir a passagem, não descer e marcar cobertura parcial.
+- [ ] **E3.3 — Controlar admissão, término e gestos.** Aplicar slot único e
+  orçamentos de §4 incluindo entradas lidas e filtradas. Diferenciar
+  `complete` (esgotou o recorte), `partial` (subconjunto medido) e
+  `unavailable` (sem raiz/resultado utilizável); concorrência retorna
+  `busy`, sem fila. Medir duração com relógio monotônico, encerrar
+  descritores ao terminar/cancelar e não liberar o slot enquanto houver
+  I/O pendente. Reportar razões estáveis para prazo, profundidade, cap,
+  permissão e identidade alterada, sem devolver paths; se a raiz ou a
+  política perder a validade, não apresentar contagens do escopo anterior.
+  Na TUI, exibir primeiro a lista e `Not measured`; só `Enter` dispara a
+  medida, em largura compacta o mesmo gesto abre o detalhe e dispara um
+  único pedido, e `r` relê metadados sem medir. Ao selecionar outro
+  projeto, cancelar e ignorar a resposta anterior; manter no máximo o
+  resultado da seleção atual e seu horário, sem histórico nem retry
+  automático.
+- [ ] **E3.4 — Provar contagem, cobertura e custo de trabalho.** Teste de
+  tabela sobre diretórios temporários com tamanhos e contagens fixados
+  antes do teste, cobrindo em conjunto: vazio, regular, esparso
+  (`st_size`), hard link, link simbólico, ignorado, sensível, árvore
+  interna proibida, mount aninhado (quando o runtime da fixture permitir),
+  raiz substituída, falha de I/O, prazo, profundidade, fan-out e
+  concorrência. Instrumentar a entrada do coletor e as visitas na fixture
+  para verificar que a lista não o chama, que ramos podados não são
+  abertos e que o cap não depende de materializar todo um diretório.
+  Exercitar `Enter`, saída e mudança de seleção em OpenTUI.
+
+**Fechamento de E3.** Uma linha por árvore `perfil | esperado → medido |
+visitas | estado`. Se uma árvore real ultrapassar o orçamento, parcial é
+resultado válido; não aumentar limite nem exibir como tamanho completo
+para ocultar a limitação. A diferença entre custo do inventário e custo da
+medição explícita vai para E4.
+
+### E4 — Qualificar apresentação, ciclo de vida e custo
+
+**Objetivo.** Provar que o painel é utilizável e que seu custo não afeta de
+forma material as leituras que apresenta.
+
+- [ ] **E4.1 — Validar composição visual.** Usar o renderer de testes
+  OpenTUI e capturas a 100×30 e 60×20. Percorrer `Agent → MCP → Projects`
+  por teclado e mouse, verificando foco, abreviação de nomes, números com
+  unidades visíveis, hierarquia de títulos, contraste do tema e orientação
+  do rodapé. Capturar um estado normal e um degradado de cada aba, mais
+  ajuda, pausa, lista vazia, loading e erro, sem depender só de cor. Uma
+  sessão PTY na fixture cobre abertura, navegação e retorno ao chat.
+- [ ] **E4.2 — Verificar compatibilidade e encerramento.** Contra uma
+  autoridade sem os novos endpoints, manter Home/chat utilizáveis e
+  indicar incompatibilidade sem retry infinito. Diferenciar 401/403,
+  erro transitório, indisponibilidade parcial e endpoint ausente.
+  Verificar que não há requisição fora da aba ativa, durante a pausa e
+  depois de sair, e que nenhuma requisição anterior sobrevive à reabertura
+  da rota.
+- [ ] **E4.3 — Fixar os pares de medição.** Usar a mesma build e o mesmo
+  estado inicial por braço, cgroups pais novos e equivalentes, TUI anexada
+  dos dois lados, coletor/driver/provider fora do pai e, para o ensaio
+  MCP, containers fora do perímetro do agente. Comparar Home sem painel
+  com a aba Agent ativa e a mesma carga determinística no servidor, sem
+  enviar inputs extras pelo painel. Identificar abertura, regime estável e
+  repouso; colher `memory.current`, `memory.peak`, `anon`, `file`, `kernel`,
+  swap, eventos, PSI, CPU, latências e contagem de chamadas. Medir a
+  varredura de árvore grande em janela separada, contra o inventário
+  aberto sem varrer, e registrar o custo no Engine quando observável.
+- [ ] **E4.4 — Aplicar a decisão de custo.** Comparar o delta pareado
+  do pico atribuível ao orçamento de 16 MiB de §4; reportar também
+  composição, pressão e latência. Se só o máximo amostrado couber no
+  orçamento, não declarar aprovação do pico. Identidade divergente,
+  carga não equivalente, pressão externa ou falta de medida crítica
+  tornam o critério afetado inconclusivo. Um excesso atribuível pede
+  ajuste localizado (cadência, página ou orçamento de varredura), seguido
+  só da menor repetição que confine o delta. Não mudar tetos do Plano 08
+  nem reclassificar uma janela depois de ver os valores.
+
+**Fechamento de E4.** Imagens ou texto de terminal por largura e uma tabela
+`cenário | controle → painel | delta | decisão`, com vereditos separados
+para apresentação, ciclo de vida e custo. Usar os resultados do Plano 08
+como metodologia, não como controle numérico de outra build.
+
+### E5 — Fechar o contrato e documentar a entrega
+
+**Objetivo.** Consolidar o que foi verificado, manter coerência entre
+contrato, cliente e documentação, e separar entrega em fixture de instalação.
+
+- [ ] **E5.1 — Fechar a superfície pública.** Rever o delta final das
+  operações tipadas, autenticação e ausência de campos privados. Após
+  mudança no `HttpApi`, rodar `bun run generate` em `packages/client`,
+  revisar o delta dos gerados sem editá-los à mão e conferir que as
+  dependências de cliente não alcançam Core ou Server. Reusar os checks de
+  incompatibilidade e autorização das etapas anteriores quando o contrato
+  final não os invalidar; não aceitar um corpo de erro como snapshot vazio.
+- [ ] **E5.2 — Rodar verificações proporcionais.** Identificar no diff
+  os pacotes tocados. Executar `bun typecheck` e `bun test` de cada um
+  deles, com os caminhos finais fixados no registro. Para fontes
+  incorporadas, regenerar o catálogo pelo `positronic-fork.py catalog`,
+  registrar o ADR da família apropriada e rodar `bun run check:arch`.
+  Não repetir build ou smoke que já prove o mesmo artefato e contrato.
+- [ ] **E5.3 — Documentar e registrar a entrega.** Documentar comando,
+  telas e teclas, fontes de medida, a diferença entre pico e máximo
+  amostrado, escopos não comparáveis, falhas de atribuição MCP e cobertura
+  parcial de projetos, na fonte da capability e sem duplicar evidência.
+  Atualizar o índice de planos com a entrega e as pendências. Vincular
+  resultados e hashes do checkout e da fixture a este plano. A release
+  operacional fica `não instalada/não qualificada` até autorização própria;
+  quando houver instalação autorizada, seguir o Plano 03, preservar HOME,
+  backup e retorno, e conferir `/agent-stats` na nova TUI contra a
+  autoridade instalada, sem repetir a série de E4 apenas pela instalação.
+
+**Fechamento de E5.** Três abas comprovadas no checkout e na fixture
+aplicável, com dado atribuível ou limitação explícita, sem consultas fora
+da rota, ações mutantes ou regressão na Home/chat. O orçamento final deve
+estar documentado e sustentado por medição; resultado inconclusivo não
+equivale a custo aprovado. A qualificação instalada e as metas de uso
+prolongado do Plano 03 não fazem parte desse fechamento.
