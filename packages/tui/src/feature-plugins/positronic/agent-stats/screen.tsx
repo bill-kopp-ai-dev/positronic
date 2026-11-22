@@ -8,6 +8,7 @@ import type { AgentStatsController } from "./controller"
 import type { McpStatsController } from "./mcp-controller"
 import type { ProjectStatsController } from "./projects-controller"
 import {
+  clipLabel,
   formatAge,
   formatBytes,
   formatPercent,
@@ -34,6 +35,17 @@ export function AgentStatsScreen(props: {
   const snapshot = createMemo(() => state.snapshot())
   const wide = () => dimensions().width >= 90
   const headerHint = () => {
+    if (props.tab === 2) {
+      if (props.mcp.paused()) return "PAUSED"
+      if (props.mcp.error()) return "ERROR"
+      if (!props.mcp.page()) return "Connecting…"
+      return "LIVE · MCP"
+    }
+    if (props.tab === 3) {
+      if (props.projects.error()) return "ERROR"
+      if (!props.projects.page()) return "Connecting…"
+      return "ON DEMAND"
+    }
     if (state.paused()) return "PAUSED"
     if (state.error()) return "ERROR"
     if (!snapshot()) return "Connecting…"
@@ -49,7 +61,7 @@ export function AgentStatsScreen(props: {
         <box flexDirection="column" width="100%">
           <box flexDirection="row" justifyContent="space-between" width="100%">
             <text fg={state.error() ? props.api.theme.current.warning : props.api.theme.current.text}>
-            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : props.tab === 3 ? props.projects.error() ?? (props.projects.busy() ? "Reading project inventory" : "Projects are measured on demand") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
+            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.paused() ? "Automatic sampling paused" : props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : props.tab === 3 ? props.projects.error() ?? (props.projects.busy() ? "Reading project inventory" : "Projects are measured on demand") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
             </text>
             <text fg={props.api.theme.current.text}>
               {snapshot()
@@ -72,8 +84,8 @@ export function AgentStatsScreen(props: {
         {props.tab === 1
           ? <AgentPanel api={props.api} state={state} compact={!wide()} />
           : props.tab === 2
-            ? <McpPanel api={props.api} state={props.mcp} compact={!wide()} />
-            : <ProjectsPanel api={props.api} state={props.projects} compact={!wide()} />}
+            ? <McpPanel api={props.api} state={props.mcp} compact={!wide()} width={wide() ? Math.floor(dimensions().width * 0.48) : dimensions().width - 4} />
+            : <ProjectsPanel api={props.api} state={props.projects} compact={!wide()} width={wide() ? Math.floor(dimensions().width * 0.48) : dimensions().width - 4} />}
       </Show>
       <Show when={props.helpOpen}>
         <AgentHelp api={props.api} />
@@ -104,7 +116,12 @@ function AgentTabs(props: { api: TuiPluginApi; compact: boolean; tab: 1 | 2 | 3;
   )
 }
 
-function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController; compact: boolean }) {
+function fitLabel(label: string, suffix: string, width: number) {
+  const marker = 2
+  return clipLabel(label, Math.max(4, width - marker - Bun.stringWidth(suffix)))
+}
+
+function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController; compact: boolean; width: number }) {
   const page = () => props.state.page()
   const result = () => props.state.measurement()
   const detail = () => props.compact && props.state.detailOpen()
@@ -125,11 +142,15 @@ function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController
         <Show when={props.state.error()}><text fg={props.api.theme.current.warning}>{props.state.error()}</text></Show>
         <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading project list…</text></Show>
         <Show when={page() && page()!.items.length === 0}><text fg={props.api.theme.current.text}>No registered projects</text></Show>
-        <For each={page()?.items ?? []}>{(project) => (
+        <For each={page()?.items ?? []}>{(project) => {
+          const session = page()?.effectiveProjectKey === project.projectKey ? " · Session" : ""
+          const label = fitLabel(project.label, session, props.width)
+          return (
           <text fg={props.state.selected() === project.projectKey ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === project.projectKey ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(project.projectKey)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
-            {`${props.state.selected() === project.projectKey ? "▸" : " "} ${project.label}${page()?.effectiveProjectKey === project.projectKey ? " · Session" : ""}`}
+            {`${props.state.selected() === project.projectKey ? "▸" : " "} ${label}${session}`}
           </text>
-        )}</For>
+          )
+        }}</For>
         <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
       </box>
       <Show when={Boolean(item()) && (!props.compact || detail())} fallback={null}>
@@ -151,7 +172,7 @@ function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController
   )
 }
 
-function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact: boolean }) {
+function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact: boolean; width: number }) {
   const page = () => props.state.page()
   const selected = () => props.state.row()
   const age = (observedAt?: string) => {
@@ -176,11 +197,15 @@ function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact
         <text fg={props.api.theme.current.textMuted}>{page() ? `${page()!.location} · ${page()!.total} instances` : "Visible instances"}</text>
         <Show when={page()?.reason === "registry-unavailable"}><text fg={props.api.theme.current.warning}>MCP registry unavailable</text></Show>
         <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading visible instances…</text></Show>
-        <For each={page()?.rows ?? []}>{(row) => (
+        <Show when={page() && page()!.rows.length === 0}><text fg={props.api.theme.current.text}>No visible MCP instances</text></Show>
+        <For each={page()?.rows ?? []}>{(row) => {
+          const suffix = ` · ${row.scope === "global" ? "Global" : "Local"} · ${row.state === "connected" ? "Connected" : row.state === "degraded" ? "Degraded" : "Not observed"} · ${row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"}`
+          return (
           <text fg={props.state.selected() === row.key ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === row.key ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(row.key)}>
-            {`${props.state.selected() === row.key ? "▸" : " "} ${row.label} · ${row.scope === "global" ? "Global" : "Local"} · ${row.state === "connected" ? "Connected" : row.state === "degraded" ? "Degraded" : "Not observed"} · ${row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"}`}
+            {`${props.state.selected() === row.key ? "▸" : " "} ${fitLabel(row.label, suffix, props.width)}${suffix}`}
           </text>
-        )}</For>
+          )
+        }}</For>
         <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
       </box>
       <Show when={selected()}>{(row) => (
@@ -211,8 +236,11 @@ function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; com
         fallback={
           <box flexDirection="column">
             <text fg={props.api.theme.current.text}>{state.error() ?? "Reading the first sample…"}</text>
-            <Show when={state.error()}>
+            <Show when={state.error() && !state.terminal()}>
               <text fg={props.api.theme.current.warning}>The panel keeps retrying on its own cadence.</text>
+            </Show>
+            <Show when={state.terminal()}>
+              <text fg={props.api.theme.current.warning}>Automatic sampling stopped for this server.</text>
             </Show>
           </box>
         }
@@ -315,16 +343,12 @@ function CompositionRow(props: { label: string; value: number | undefined; color
 function AgentHelp(props: { api: TuiPluginApi }) {
   const sections = [
     [
-      "What is measured",
-      "The authority reads the Linux cgroup v2 group that holds its own processes. The scope line names the perimeter: Agent service for a verified service or scope group, Agent container for a container cgroup, Server process when no group is attributable to the agent.\nKernel peak is the counter read from the cgroup and may predate this panel. Observed max is the largest sample retained in the graph, so it is a lower bound of the real peak.\nThe TUI line is the resident memory of this local client. It is never added to the group above.",
-    ],
-    [
-      "Missing values",
-      "A metric that could not be read stays absent and is shown as a dash. Zero is a measured value and is shown as zero.\nThe graph starts when the panel opens. A pause or a failed sample leaves a visible gap; no point is interpolated.",
+      "Measured",
+      "Bytes use B, MiB or GiB. Kernel peak may predate the panel. Observed max is the graph's lower bound. TUI RSS is separate. MCP memory is not summed in. Logical size prunes .git, node_modules, caches, sensitive paths and internal branches. Partial covers the visited subset. A dash means absent. A missing endpoint stops sampling.",
     ],
     [
       "Keys",
-      "1 shows the Agent tab. Space pauses and resumes the automatic sampling. r reads a new sample now. ? opens this help. q or Esc returns to the previous screen.",
+      "1–3 tabs. Arrows select. Space pauses. r refreshes. Enter measures. Esc closes help, then returns.",
     ],
   ]
   return (

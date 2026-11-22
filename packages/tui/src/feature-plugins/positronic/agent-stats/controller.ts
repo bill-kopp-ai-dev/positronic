@@ -41,6 +41,7 @@ export function createAgentStatsController(api: TuiPluginApi, options: AgentStat
   const [stale, setStale] = createSignal(false)
   const [error, setError] = createSignal<string>()
   const [paused, setPaused] = createSignal(false)
+  const [terminal, setTerminal] = createSignal(false)
   const [series, setSeries] = createSignal<AgentStatsSample[]>([])
   const [generation, setGeneration] = createSignal<string>()
   const [eventDelta, setEventDelta] = createSignal<Record<string, number>>({})
@@ -48,6 +49,7 @@ export function createAgentStatsController(api: TuiPluginApi, options: AgentStat
   const [receivedAt, setReceivedAt] = createSignal<number>()
 
   let running = false
+  let held = false
   let pending = false
   let failures = 0
   let sequence = 0
@@ -55,8 +57,12 @@ export function createAgentStatsController(api: TuiPluginApi, options: AgentStat
   let controller: AbortController | undefined
   let baseline: Record<string, number> = {}
 
+  function automatic() {
+    return running && !paused() && !held
+  }
+
   function schedule(ms: number) {
-    if (!running) return
+    if (!automatic()) return
     clearTimer(timer)
     timer = setTimer(() => {
       timer = undefined
@@ -64,11 +70,20 @@ export function createAgentStatsController(api: TuiPluginApi, options: AgentStat
     }, ms)
   }
 
+  function invalidateInFlight() {
+    sequence++
+    const current = controller
+    controller = undefined
+    pending = false
+    current?.abort()
+  }
+
   function publish(next: AgentStatsSnapshot) {
     const at = now()
     setSnapshot(next)
     setStale(false)
     setError(undefined)
+    setTerminal(false)
     setTuiRss(rss())
     setReceivedAt(at)
     if (generation() !== next.generation) {
@@ -98,30 +113,38 @@ export function createAgentStatsController(api: TuiPluginApi, options: AgentStat
     setEventDelta(delta)
   }
 
-  async function cycle() {
+  async function cycle(manual = false) {
     if (!running) return
+    if (!manual && !automatic()) return
     if (pending) {
-      schedule(intervalMs)
-      return
+      if (!manual) return
+      invalidateInFlight()
     }
     pending = true
     const request = ++sequence
-    controller = new AbortController()
+    const own = new AbortController()
+    controller = own
     try {
-      const next = await readAgentStats(api, controller.signal)
+      const next = await readAgentStats(api, own.signal)
       if (!running || request !== sequence) return
       publish(next)
       failures = 0
-      schedule(intervalMs)
+      if (automatic()) schedule(intervalMs)
     } catch (cause) {
       if (!running || request !== sequence) return
-      failures++
+      const reason = cause instanceof AgentStatsRequestError ? cause.reason : "http"
+      const stopped = reason === "unauthorized" || reason === "forbidden" || reason === "missing" || reason === "malformed"
       setStale(true)
+      setTerminal(stopped)
       setError(cause instanceof AgentStatsRequestError ? cause.message : "Unable to read agent stats. Retrying")
+      if (stopped || !automatic()) return
+      failures++
       schedule(Math.min(intervalMs * 2 ** failures, backoffMs))
     } finally {
-      pending = false
-      controller = undefined
+      if (controller === own) {
+        pending = false
+        controller = undefined
+      }
     }
   }
 
@@ -130,6 +153,7 @@ export function createAgentStatsController(api: TuiPluginApi, options: AgentStat
     stale,
     error,
     paused,
+    terminal,
     series,
     generation,
     eventDelta,
@@ -149,27 +173,38 @@ export function createAgentStatsController(api: TuiPluginApi, options: AgentStat
     },
     stop() {
       running = false
+      held = false
       clearTimer(timer)
       timer = undefined
-      controller?.abort()
-      controller = undefined
-      sequence++
+      invalidateInFlight()
     },
     refresh() {
       clearTimer(timer)
       timer = undefined
-      void cycle()
+      void cycle(true)
     },
     pause() {
       if (paused()) return
       setPaused(true)
       clearTimer(timer)
       timer = undefined
+      invalidateInFlight()
     },
     resume() {
       if (!paused()) return
       setPaused(false)
-      void cycle()
+      if (automatic()) void cycle()
+    },
+    /** Stops sampling while another tab is visible, without marking a user pause. */
+    hold() {
+      held = true
+      clearTimer(timer)
+      timer = undefined
+      invalidateInFlight()
+    },
+    release() {
+      held = false
+      if (automatic()) void cycle()
     },
   }
 }

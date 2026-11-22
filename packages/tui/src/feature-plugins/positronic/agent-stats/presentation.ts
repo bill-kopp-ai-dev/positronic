@@ -22,6 +22,19 @@ export const REASON_LABELS: Record<string, string> = {
 
 const BLOCKS = "▁▂▃▄▅▆▇█"
 
+/** Keeps a row label inside the list column and marks the cut with an ellipsis. */
+export function clipLabel(value: string, width: number) {
+  if (width <= 0) return ""
+  if (Bun.stringWidth(value) <= width) return value
+  if (width === 1) return "…"
+  let result = ""
+  for (const item of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)) {
+    if (Bun.stringWidth(result + item.segment + "…") > width) break
+    result += item.segment
+  }
+  return result + "…"
+}
+
 /** Formats a byte counter. An absent counter stays absent and is never zero. */
 export function formatBytes(value: number | undefined): string {
   if (value === undefined) return "—"

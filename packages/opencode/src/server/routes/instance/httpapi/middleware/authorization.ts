@@ -44,6 +44,21 @@ export function requireMcpOperator() {
   })
 }
 
+// An attached TUI is not the in-process local operator. It proves the same
+// HOME by presenting the operator token. Callers without that header still
+// need the placement check.
+export function requireAttachedMeasureOperator() {
+  return Effect.gen(function* () {
+    if (yield* ServerAuth.LocalOperator) return "local" as const
+    const request = yield* HttpServerRequest.HttpServerRequest
+    if (request.headers["x-positronic-operator"] !== undefined) {
+      yield* requireMcpOperator()
+      return "operator" as const
+    }
+    return "placement" as const
+  })
+}
+
 const AUTH_TOKEN_QUERY = "auth_token"
 const UNAUTHORIZED = 401
 const WWW_AUTHENTICATE = 'Basic realm="Secure Area", Bearer'

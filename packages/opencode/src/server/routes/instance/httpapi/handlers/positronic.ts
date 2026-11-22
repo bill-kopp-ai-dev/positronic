@@ -44,7 +44,7 @@ import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 import { Dream } from "@/dream"
 import * as InstanceState from "@/effect/instance-state"
 import { InstanceHttpApi } from "../api"
-import { requireMcpOperator } from "../middleware/authorization"
+import { requireAttachedMeasureOperator, requireMcpOperator } from "../middleware/authorization"
 import type { McpManagedCommand, McpTransitionChoices, McpTransitionApply } from "../groups/positronic"
 import { ServiceUnavailableError } from "../errors"
 import { discoverManagedTools } from "../mcp-discovery"
@@ -1624,7 +1624,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const agentStatsProjectMeasure = Effect.fn("PositronicHttpApi.agentStatsProjectMeasure")(function* (ctx: {
       params: { projectKey: string }
     }) {
-      yield* requirePlacementOperator()
+      if ((yield* requireAttachedMeasureOperator()) === "placement") yield* requirePlacementOperator()
       const result = yield* projects.measureInventory(ctx.params.projectKey).pipe(
         Effect.mapError((cause) => cause instanceof Projects.RegistryError && cause.reason === "not-found"
           ? new HttpApiError.NotFound({})

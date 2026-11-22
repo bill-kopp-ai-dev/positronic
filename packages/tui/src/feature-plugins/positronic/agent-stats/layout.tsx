@@ -18,20 +18,29 @@ export function AgentStatsLayout(props: { api: TuiPluginApi }) {
   onCleanup(() => { state.stop(); mcp.stop(); projects.stop() })
   function selectTab(next: 1 | 2 | 3) {
     setTab(next)
+    if (next === 1) state.release()
+    else state.hold()
     if (next === 2) {
-      state.pause()
       projects.stop()
       mcp.start()
       return
     }
     mcp.stop()
     if (next === 3) {
-      state.pause()
       projects.start()
       return
     }
     projects.stop()
-    state.resume()
+  }
+  function leave() {
+    if (mode() === "help") {
+      setMode("browse")
+      return
+    }
+    mcp.stop()
+    projects.stop()
+    state.stop()
+    navigateToReturnRoute(props.api)
   }
   useAgentStatsBindings(mode, {
     tab1: () => {
@@ -46,6 +55,12 @@ export function AgentStatsLayout(props: { api: TuiPluginApi }) {
     previousPage: () => { if (mode() === "browse" && tab() === 2) mcp.previousPage(); if (mode() === "browse" && tab() === 3) projects.previousPage() },
     pause: () => {
       if (mode() !== "browse") return
+      if (tab() === 2) {
+        if (mcp.paused()) mcp.resume()
+        else mcp.pause()
+        return
+      }
+      if (tab() === 3) return
       if (state.paused()) state.resume()
       else state.pause()
     },
@@ -60,17 +75,11 @@ export function AgentStatsLayout(props: { api: TuiPluginApi }) {
     help: () => {
       if (mode() === "browse") setMode("help")
     },
-    close: () => {
-      if (mode() === "help") {
-        setMode("browse")
-        return
-      }
-        mcp.stop()
-        projects.stop()
-        state.stop()
-        navigateToReturnRoute(props.api)
-    },
+    close: () => leave(),
+    dismiss: () => leave(),
     cancel: () => setMode("browse"),
+    leaveHelp: () => setMode("browse"),
+    dismissHelp: () => setMode("browse"),
   })
   return <AgentStatsScreen api={props.api} state={state} mcp={mcp} projects={projects} tab={tab()} selectTab={selectTab} help={() => setMode("help")} helpOpen={mode() === "help"} />
 }

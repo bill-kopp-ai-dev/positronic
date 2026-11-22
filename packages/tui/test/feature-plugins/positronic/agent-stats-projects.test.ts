@@ -10,6 +10,31 @@ const page = {
   total: 2,
 }
 
+test("a server without project inventory is reported once and is distinct from auth failures", async () => {
+  for (const [status, message] of [
+    [404, "Project inventory is not supported by this server"],
+    [401, "Authentication required"],
+    [403, "This credential cannot read project inventory"],
+    [500, "Unable to read project inventory"],
+  ] as const) {
+    let calls = 0
+    const api = {
+      request: async () => {
+        calls++
+        return Response.json({ reason: "fixture" }, { status })
+      },
+    } as unknown as TuiPluginApi
+    const controller = createProjectStatsController(api)
+    controller.start()
+    await flush()
+    await flush()
+    expect(controller.error()).toBe(message)
+    expect(controller.page()).toBeUndefined()
+    expect(calls).toBe(1)
+    controller.stop()
+  }
+})
+
 test("Projects loads metadata only and Enter issues one explicit measurement", async () => {
   const requests: { path: string; method: string }[] = []
   const api = {

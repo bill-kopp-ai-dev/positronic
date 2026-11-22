@@ -1,10 +1,17 @@
 import { expect, test } from "bun:test"
 import {
+  clipLabel,
   formatAge,
   formatBytes,
   formatPercent,
   sparkline,
 } from "../../../src/feature-plugins/positronic/agent-stats/presentation"
+
+test("a long label is cut with an ellipsis and a short label stays whole", () => {
+  expect(clipLabel("short", 12)).toBe("short")
+  expect(clipLabel("positronic-alternative-memory-explorer", 12).endsWith("…")).toBe(true)
+  expect(Bun.stringWidth(clipLabel("positronic-alternative-memory-explorer", 12))).toBeLessThanOrEqual(12)
+})
 
 test("an absent counter is a dash and a measured zero stays zero", () => {
   expect(formatBytes(undefined)).toBe("—")

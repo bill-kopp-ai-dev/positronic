@@ -44,12 +44,17 @@ valor medido e aparece como zero.
 ## Ciclo de vida
 
 Uma requisição pendente por painel. O próximo tique só é agendado depois que a
-amostra anterior termina, sem fila de ticks atrasados. A cadência é de 2 s e o
-recuo em falha chega a 30 s. A série retém 150 amostras e expira por tempo.
-Uma troca de geração — servidor, grupo ou fonte diferente — limpa a série, o
-máximo e as referências de evento. Erro sem troca de geração mantém a última
-leitura marcada como antiga. O relógio do cliente, monotônico, mede os
-intervalos; as amostras atrasadas de uma rota já fechada são descartadas.
+amostra anterior termina, sem fila de ticks atrasados. A cadência do agente é
+de 2 s e a do MCP, só com a aba ativa, é de 5 s. O recuo em falha transitória
+chega a 30 s no agente e a 10 s no MCP. Credencial recusada (401/403), payload
+ilegível ou endpoint ausente (404) param a amostragem automática e dizem o
+motivo; erro transitório mantém a última leitura marcada como antiga e tenta
+de novo. A série do agente retém 150 amostras e expira por tempo. Uma troca de
+geração — servidor, grupo ou fonte diferente — limpa a série, o máximo e as
+referências de evento. O relógio do cliente, monotônico, mede os intervalos.
+Pausar, trocar de aba ou sair aborta a leitura automática daquela vista; uma
+resposta atrasada não preenche a vista reaberta. Projects não faz polling:
+`r` relê a lista e só `Enter` mede.
 
 O gráfico começa quando o painel abre. Uma pausa ou uma amostra falha deixa
 uma coluna em branco: nenhum ponto é interpolado.

@@ -151,6 +151,88 @@ test("a response that arrives after the panel closed is discarded", async () => 
   expect(controller.series()).toHaveLength(0)
 })
 
+test("a missing endpoint, a refused credential and an unreadable payload stop automatic sampling", async () => {
+  for (const [status, reason, message] of [
+    [404, "missing", "This server does not expose agent stats"],
+    [401, "unauthorized", "Authentication required for agent stats"],
+    [403, "forbidden", "This credential cannot read agent stats"],
+  ] as const) {
+    const fixture = harness([() => Response.json({ reason }, { status })])
+    fixture.controller.start()
+    await flush()
+    expect(fixture.controller.terminal()).toBe(true)
+    expect(fixture.controller.error()).toBe(message)
+    expect(fixture.pendingTimers()).toHaveLength(0)
+    expect(fixture.calls()).toBe(1)
+    fixture.controller.stop()
+  }
+})
+
+test("pausing aborts an in-flight sample and does not publish it later", async () => {
+  let resolveRequest: ((value: Response) => void) | undefined
+  const fixture = harness([
+    () =>
+      new Promise<Response>((resolve) => {
+        resolveRequest = resolve
+      }),
+  ])
+  fixture.controller.start()
+  await flush()
+  fixture.controller.pause()
+  resolveRequest!(Response.json(snapshot()))
+  await flush()
+  expect(fixture.calls()).toBe(1)
+  expect(fixture.controller.snapshot()).toBeUndefined()
+  expect(fixture.controller.paused()).toBe(true)
+  expect(fixture.pendingTimers()).toHaveLength(0)
+})
+
+test("leaving the tab suspends sampling and returning resumes it unless the operator paused", async () => {
+  const fixture = harness([() => Response.json(snapshot())])
+  fixture.controller.start()
+  await flush()
+  fixture.controller.hold()
+  await fixture.fire()
+  expect(fixture.calls()).toBe(1)
+  fixture.controller.release()
+  await flush()
+  expect(fixture.calls()).toBe(2)
+
+  fixture.controller.pause()
+  fixture.controller.hold()
+  fixture.controller.release()
+  await flush()
+  expect(fixture.calls()).toBe(2)
+  expect(fixture.controller.paused()).toBe(true)
+  fixture.controller.resume()
+  await flush()
+  expect(fixture.calls()).toBe(3)
+})
+
+test("reopening the panel discards a response from the previous opening", async () => {
+  const pending: ((value: Response) => void)[] = []
+  const api = {
+    request: () =>
+      new Promise<Response>((resolve) => {
+        pending.push(resolve)
+      }),
+  } as unknown as TuiPluginApi
+  const first = createAgentStatsController(api, { now: () => 0, rss: () => undefined })
+  first.start()
+  await flush()
+  first.stop()
+  const second = createAgentStatsController(api, { now: () => 0, rss: () => undefined })
+  second.start()
+  await flush()
+  pending[0]!(Response.json(snapshot({ generation: "old" })))
+  await flush()
+  expect(second.snapshot()).toBeUndefined()
+  pending[1]!(Response.json(snapshot({ generation: "new" })))
+  await flush()
+  expect(second.snapshot()?.generation).toBe("new")
+  second.stop()
+})
+
 test("the local client memory is reported apart from the measured group", async () => {
   const fixture = harness([() => Response.json(snapshot())])
   fixture.controller.start()

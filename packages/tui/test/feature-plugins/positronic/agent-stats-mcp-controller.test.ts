@@ -77,6 +77,53 @@ test("a page change cancels and discards a late response from the previous page"
   controller.stop()
 })
 
+test("a missing MCP endpoint does not schedule another read", async () => {
+  let calls = 0
+  const api = {
+    request: async () => {
+      calls++
+      return Response.json({ reason: "missing" }, { status: 404 })
+    },
+  } as unknown as TuiPluginApi
+  const timers: (() => void)[] = []
+  const controller = createMcpStatsController(api, {
+    setTimer: (fn) => {
+      timers.push(fn)
+      return timers.length
+    },
+    clearTimer: () => {},
+  })
+  controller.start()
+  await flush()
+  expect(controller.error()).toBe("MCP inventory is not supported by this server")
+  expect(timers).toHaveLength(0)
+  expect(calls).toBe(1)
+  controller.stop()
+})
+
+test("pausing the MCP tab drops the in-flight read and the next tick", async () => {
+  let resolveRequest: ((value: Response) => void) | undefined
+  let calls = 0
+  const api = {
+    request: () => {
+      calls++
+      return new Promise<Response>((resolve) => {
+        resolveRequest = resolve
+      })
+    },
+  } as unknown as TuiPluginApi
+  const controller = createMcpStatsController(api)
+  controller.start()
+  await flush()
+  controller.pause()
+  resolveRequest!(Response.json(page(0, "late")))
+  await flush()
+  expect(controller.page()).toBeUndefined()
+  expect(controller.paused()).toBe(true)
+  expect(calls).toBe(1)
+  controller.stop()
+})
+
 test("an MCP read error does not replace the Agent tab snapshot", async () => {
   const home = await mkdtemp(join(tmpdir(), "positronic-agent-stats-mcp-isolation-"))
   const previous = process.env.POSITRONIC_HOME

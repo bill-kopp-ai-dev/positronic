@@ -2,7 +2,7 @@ import type { Accessor } from "solid-js"
 import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 
 export type Mode = "browse" | "help"
-type Action = "tab1" | "tab2" | "tab3" | "up" | "down" | "nextPage" | "previousPage" | "pause" | "refresh" | "measure" | "detail" | "help" | "close" | "cancel"
+type Action = "tab1" | "tab2" | "tab3" | "up" | "down" | "nextPage" | "previousPage" | "pause" | "refresh" | "measure" | "detail" | "help" | "close" | "dismiss" | "cancel" | "leaveHelp" | "dismissHelp"
 type Binding = { key: string; action: Action; desc: string }
 
 const bindings: Record<Mode, readonly Binding[]> = {
@@ -19,9 +19,14 @@ const bindings: Record<Mode, readonly Binding[]> = {
     { key: "enter", action: "measure", desc: "Measure the selected project" },
     { key: "d", action: "detail", desc: "Show project details" },
     { key: "?", action: "help", desc: "Agent Stats help" },
-    { key: "q,escape", action: "close", desc: "Return to the previous screen" },
+    { key: "q", action: "close", desc: "Return to the previous screen" },
+    { key: "escape", action: "dismiss", desc: "Return to the previous screen" },
   ],
-  help: [{ key: "?,q,escape", action: "cancel", desc: "Close help" }],
+  help: [
+    { key: "?", action: "cancel", desc: "Close help" },
+    { key: "q", action: "leaveHelp", desc: "Close help" },
+    { key: "escape", action: "dismissHelp", desc: "Close help" },
+  ],
 }
 
 export const agentStatsBindings = (mode: Mode) => bindings[mode]

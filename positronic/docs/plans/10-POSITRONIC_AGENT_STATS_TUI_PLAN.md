@@ -1,7 +1,7 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
-**Status:** E0, E1, E2 e E3 executados em 2026-11-22; E4–E5 pendentes.
-**Escopo autorizado neste registro:** elaboração do plano e as etapas E0–E3.4.
+**Status:** E0–E4 executados em 2026-11-22; E5 pendente.
+**Escopo autorizado neste registro:** elaboração do plano e as etapas E0–E4.
 Não inclui build, instalação, mudança de configuração ou alteração do runtime em
 operação.
 **Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
@@ -230,7 +230,7 @@ degradado não vale como prova do caminho completo. Cada etapa fecha com uma
 linha: `cenário | esperado → observado | decisão | limite`. Resultado
 inconclusivo fica registrado como inconclusivo, sem rodada exploratória nova.
 Capturas e logs vão para um diretório de resultados isolado, sem segredos. As
-etapas E0, E1 e E2 foram executadas; E3–E5 seguem pendentes.
+etapas E0, E1, E2, E3 e E4 foram executadas em 2026-11-22; E5 segue pendente.
 
 ### E0 — Identificar fontes, permissões e fixture
 
@@ -847,21 +847,21 @@ medição explícita vai para E4.
 **Objetivo.** Provar que o painel é utilizável e que seu custo não afeta de
 forma material as leituras que apresenta.
 
-- [ ] **E4.1 — Validar composição visual.** Usar o renderer de testes
+- [x] **E4.1 — Validar composição visual.** Usar o renderer de testes
   OpenTUI e capturas a 100×30 e 60×20. Percorrer `Agent → MCP → Projects`
   por teclado e mouse, verificando foco, abreviação de nomes, números com
   unidades visíveis, hierarquia de títulos, contraste do tema e orientação
   do rodapé. Capturar um estado normal e um degradado de cada aba, mais
   ajuda, pausa, lista vazia, loading e erro, sem depender só de cor. Uma
   sessão PTY na fixture cobre abertura, navegação e retorno ao chat.
-- [ ] **E4.2 — Verificar compatibilidade e encerramento.** Contra uma
+- [x] **E4.2 — Verificar compatibilidade e encerramento.** Contra uma
   autoridade sem os novos endpoints, manter Home/chat utilizáveis e
   indicar incompatibilidade sem retry infinito. Diferenciar 401/403,
   erro transitório, indisponibilidade parcial e endpoint ausente.
   Verificar que não há requisição fora da aba ativa, durante a pausa e
   depois de sair, e que nenhuma requisição anterior sobrevive à reabertura
   da rota.
-- [ ] **E4.3 — Fixar os pares de medição.** Usar a mesma build e o mesmo
+- [x] **E4.3 — Fixar os pares de medição.** Usar a mesma build e o mesmo
   estado inicial por braço, cgroups pais novos e equivalentes, TUI anexada
   dos dois lados, coletor/driver/provider fora do pai e, para o ensaio
   MCP, containers fora do perímetro do agente. Comparar Home sem painel
@@ -871,7 +871,7 @@ forma material as leituras que apresenta.
   swap, eventos, PSI, CPU, latências e contagem de chamadas. Medir a
   varredura de árvore grande em janela separada, contra o inventário
   aberto sem varrer, e registrar o custo no Engine quando observável.
-- [ ] **E4.4 — Aplicar a decisão de custo.** Comparar o delta pareado
+- [x] **E4.4 — Aplicar a decisão de custo.** Comparar o delta pareado
   do pico atribuível ao orçamento de 16 MiB de §4; reportar também
   composição, pressão e latência. Se só o máximo amostrado couber no
   orçamento, não declarar aprovação do pico. Identidade divergente,
@@ -880,6 +880,68 @@ forma material as leituras que apresenta.
   ajuste localizado (cadência, página ou orçamento de varredura), seguido
   só da menor repetição que confine o delta. Não mudar tetos do Plano 08
   nem reclassificar uma janela depois de ver os valores.
+
+**Resultado E4.1–E4.4 — 2026-11-22.** A qualificação ficou na fixture
+`~/.local/state/positronic-eval/runs/e4-20261122-agent-stats/`, sobre a árvore
+de trabalho cujo pai é `b411ebf91f55`. O Bun do ensaio foi 1.4.4; o pin do
+build nativo continua 1.4.2. Servidor e TUI saíram de `packages/opencode`, com
+`--dir` vazio. O coletor, o driver e o provider ficaram fora do pai. Cada pai
+exclusivo teve `memory.max` de 2 GiB e swap corrente zero. Nenhum container
+novo apareceu no Engine `3ff6ad9a-7b61-4001-847a-8bffd1742cc7` (Docker 29.9.2);
+o custo de Engine desta fixture é não observável.
+
+O renderer OpenTUI gravou, em 100×30 e 60×20, os estados live, pausa,
+degradado, loading, erro e ausência de endpoint da aba Agent; live, degradado,
+vazio e parcial da aba MCP; e live, vazio e loading de Projects, mais a ajuda.
+O teste percorre Agent → MCP → Projects por tecla e mouse, confirma que a aba
+inativa não continua o pedido anterior, que a pausa não emite outra leitura,
+que Projects não mede ao abrir e que `q` volta à sessão. `Esc` fecha a ajuda e,
+na sequência, a rota. Um servidor que responde 404 nas três leituras mantém uma
+chamada por rota e fecha para a Home. As capturas estão no diretório
+`captures/` da fixture.
+
+Uma sessão PTY, no pai `p10e4-present`, abriu a paleta, mostrou `Memory now` na
+aba Agent, `No visible MCP instances` na aba MCP, `Not measured` na aba
+Projects e voltou ao prompt `Ask anything…` com `Esc`. O stderr dos servidores
+de custo ficou vazio, então a contagem de chamadas não foi observada no
+processo; a cadência continua provada nos testes de cliente (Agent 2 s, MCP
+5 s só na aba, Projects sem polling, 401/403/404 sem novo agendamento).
+
+A primeira medida ao vivo da árvore de 50.000 arquivos recebeu 403: o attach
+HTTP não é o operador local do processo, e a assinatura de placement não está
+habilitada sem TLS. A TUI já enviava `x-positronic-operator`. A admissão da
+medida agora aceita esse token do HOME; sem o header, a verificação de
+placement permanece. O par de varredura foi repetido só depois dessa admissão.
+O par Home/Agent permanece o da passagem anterior, com as mesmas janelas.
+
+Janelas declaradas antes da leitura: 2 s de assentamento, 8 s de abertura,
+24 s estáveis, 12 s de repouso, amostra a cada 0,5 s.
+
+| Cenário | Controle → painel | Delta | Decisão |
+|---|---|---|---|
+| Apresentação, 100×30 e 60×20 | texto e foco em cada estado pedido → capturas e uma sessão PTY até o prompt | — | aprovado |
+| Ciclo de vida | aba ativa, pausa, saída e endpoint ausente sem retry → testes de cliente e PTY | — | aprovado |
+| Pico Home → Agent | `memory.peak` 1.090,9 → 970,8 MiB | −120,1 MiB | inconclusivo |
+| Pico inventário → varredura | `memory.peak` 959,8 → 964,8 MiB | +5,0 MiB | inconclusivo |
+
+O pico Home → Agent é inconclusivo porque, antes do tratamento,
+`memory.current` diferiu 158,1 MiB e `memory.peak` diferiu 120,1 MiB. O pico
+inventário → varredura é inconclusivo porque `memory.current` pré-tratamento
+diferiu 49,2 MiB. Os dois pais eram exclusivos, sem swap e sem eventos
+`low`/`high`/`max`/`oom`/`oom_kill`. A pressão `some` e `full` ficou em zero.
+O máximo amostrado não aprova o pico. Na varredura, o `memory.peak` do kernel
+não subiu durante a janela; o `memory.current` amostrado subiu 46,9 MiB em
+relação ao próprio pré-tratamento, contra 0 MiB no inventário aberto. A
+varredura exibiu `Partial` em 3,029 s. A CPU da janela foi 1,75 s na Home,
+1,87 s na aba Agent, 1,83 s no inventário e 5,05 s na varredura. Não houve
+ajuste de cadência, página ou orçamento, nem rodada extra para estreitar o
+pré-tratamento. Os tetos do Plano 08 não foram alterados. A qualificação
+instalada continua no Plano 3.
+
+Verificações: `bun test` dos cinco arquivos de Agent Stats em `packages/tui`
+(30 casos, 0 falhas) e `bun typecheck` no mesmo pacote; `bun test
+test/server/httpapi-authorization.test.ts` em `packages/opencode` (13 casos) e
+`bun typecheck` no mesmo pacote.
 
 **Fechamento de E4.** Imagens ou texto de terminal por largura e uma tabela
 `cenário | controle → painel | delta | decisão`, com vereditos separados

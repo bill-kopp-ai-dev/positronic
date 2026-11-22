@@ -15,6 +15,7 @@ import {
   serverAuthorizationLayer,
   requireMcpOperator,
   ensureMcpOperatorToken,
+  requireAttachedMeasureOperator,
 } from "../../src/server/routes/instance/httpapi/middleware/authorization"
 import { testEffect } from "../lib/effect"
 
@@ -58,6 +59,27 @@ const adminHandlers = HttpApiBuilder.group(AdminApi, "admin", (handlers) =>
     return "ok"
   })),
 )
+
+const MeasureApi = HttpApi.make("test-measure-operator").add(
+  HttpApiGroup.make("measure")
+    .add(HttpApiEndpoint.post("measure", "/experimental/positronic/agent/projects/:projectKey/measure", {
+      params: Schema.Struct({ projectKey: Schema.String }),
+      success: Schema.String,
+      error: [HttpApiError.Unauthorized, HttpApiError.Forbidden, HttpApiError.InternalServerError],
+    }))
+    .middleware(Authorization),
+)
+const measureHandlers = HttpApiBuilder.group(MeasureApi, "measure", (handlers) =>
+  handlers.handle("measure", () => Effect.gen(function* () {
+    const admission = yield* requireAttachedMeasureOperator()
+    if (admission === "placement") return yield* new HttpApiError.Forbidden({})
+    return admission
+  })),
+)
+const measureApiLayer = HttpRouter.serve(
+  HttpApiBuilder.layer(MeasureApi).pipe(Layer.provide(measureHandlers), Layer.provide(authorizationLayer)),
+  { disableListenLog: true, disableLogger: true },
+).pipe(Layer.provideMerge(NodeHttpServer.layerTest))
 const adminApiLayer = HttpRouter.serve(
   HttpApiBuilder.layer(AdminApi).pipe(Layer.provide(adminHandlers), Layer.provide(authorizationLayer)),
   { disableListenLog: true, disableLogger: true },
@@ -95,6 +117,7 @@ const bearerTokensLayer = Layer.mock(Tokens.Service, {
   authenticate: (input) => Effect.succeed(input.token === "ptok_valid" ? ("allow" as const) : ("deny" as const)),
 })
 const itAdmin = testEffect(adminApiLayer.pipe(Layer.provide([noAuthLayer, bearerTokensLayer])))
+const itMeasure = testEffect(measureApiLayer.pipe(Layer.provide([noAuthLayer, tokensLayer])))
 
 const it = testEffect(apiLayer.pipe(Layer.provide([noAuthLayer, tokensLayer])))
 const itSecret = testEffect(apiLayer.pipe(Layer.provide([secretLayer, tokensLayer])))
@@ -114,6 +137,29 @@ const getProbe = (headers?: Record<string, string>) =>
   )
 
 describe("HttpApi authorization middleware", () => {
+  itMeasure.live("admits an attached project measurement with the HOME operator token", () =>
+    Effect.gen(function* () {
+      const previous = process.env.POSITRONIC_HOME
+      process.env.POSITRONIC_HOME = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "positronic-measure-auth-")))
+      try {
+        const credential = yield* Effect.promise(ensureMcpOperatorToken)
+        const post = (headers?: Record<string, string>) => HttpClientRequest.post("/experimental/positronic/agent/projects/fixture-key/measure").pipe(
+          headers ? HttpClientRequest.setHeaders(headers) : (value) => value,
+          HttpClient.execute,
+        )
+        const missing = yield* post()
+        const wrong = yield* post({ "x-positronic-operator": "0".repeat(64) })
+        const operator = yield* post({ "x-positronic-operator": credential })
+        expect(missing.status).toBe(403)
+        expect(wrong.status).toBe(401)
+        expect(operator.status).toBe(200)
+        expect(yield* operator.json).toBe("operator")
+      } finally {
+        if (previous === undefined) delete process.env.POSITRONIC_HOME
+        else process.env.POSITRONIC_HOME = previous
+      }
+    }),
+  )
   itAdmin.live("requires operator credential even with a valid remote bearer", () =>
     Effect.gen(function* () {
       const previous = process.env.POSITRONIC_HOME
