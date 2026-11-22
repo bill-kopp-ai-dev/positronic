@@ -180,3 +180,37 @@ export function sparkline(points: readonly AgentStatsSample[], columns: number, 
     })
     .join("")
 }
+
+const MCP_MARKER = 2
+const MCP_GAP = 2
+
+/** Scope leaves before Name shrinks. State and Memory keep their full width. */
+export function mcpColumnLayout(width: number, nameWidthNeeded: number, memoryWidth: number) {
+  const stateWidth = Math.max(Bun.stringWidth("State"), Bun.stringWidth("Not observed"))
+  const scopeWidth = Math.max(Bun.stringWidth("Scope"), Bun.stringWidth("Global"), Bun.stringWidth("Local"))
+  const nameNeeded = Math.max(Bun.stringWidth("Name"), nameWidthNeeded)
+  const withScope = MCP_MARKER + nameNeeded + MCP_GAP + scopeWidth + MCP_GAP + stateWidth + MCP_GAP + memoryWidth
+  const showScope = withScope <= Math.max(0, width)
+  const fixed = showScope
+    ? MCP_MARKER + MCP_GAP + scopeWidth + MCP_GAP + stateWidth + MCP_GAP + memoryWidth
+    : MCP_MARKER + MCP_GAP + stateWidth + MCP_GAP + memoryWidth
+  return {
+    showScope,
+    nameWidth: Math.max(1, width - fixed),
+    scopeWidth,
+    stateWidth,
+    memoryWidth,
+  }
+}
+
+export function padEndWidth(value: string, width: number) {
+  const gap = width - Bun.stringWidth(value)
+  if (gap <= 0) return value
+  return value + " ".repeat(gap)
+}
+
+export function padStartWidth(value: string, width: number) {
+  const gap = width - Bun.stringWidth(value)
+  if (gap <= 0) return value
+  return " ".repeat(gap) + value
+}

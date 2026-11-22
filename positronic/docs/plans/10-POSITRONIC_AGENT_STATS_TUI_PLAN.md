@@ -1133,7 +1133,7 @@ Os valores dos wireframes são ilustrativos.
 
 #### E6.3 — Aba MCP
 
-- [ ] **E6.3 — Alinhar a lista e deixar o detalhe para o que a linha não diz.**
+- [x] **E6.3 — Alinhar a lista e deixar o detalhe para o que a linha não diz.**
   A lista vira colunas `Name`, `Scope`, `State` e `Memory`. A memória alinha
   à direita e não é cortada. O estado escreve `Connected`, `Degraded` ou
   `Not observed`; a cor reforça a palavra (`success` para conectado,
@@ -1169,6 +1169,14 @@ Os valores dos wireframes são ilustrativos.
   `Memory` permanecem por extenso.
 - Paginação, página vazia, registry indisponível e seleção por `↑`/`↓` ou
   clique permanecem.
+
+**Resultado E6.3 — 2026-11-22.** A lista MCP passa a colunas `Name`, `Scope`,
+`State` e `Memory`. `Scope` sai antes de o nome encolher; `State` e `Memory`
+ficam por extenso, com a memória à direita. O detalhe deixa de repetir estado,
+escopo, Location e o byte da linha. A ressalva do cgroup fica uma vez sob o
+cabeçalho. Registro: `lista MCP | quatro colunas, Scope omitido quando o nome
+não cabe, detalhe sem repetir a linha → testes de apresentação e wireframe
+E4 | aceito | a release instalada continua sem este arranjo`.
 
 #### E6.4 — Aba Projects
 

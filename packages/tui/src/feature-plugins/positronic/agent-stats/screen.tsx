@@ -14,6 +14,9 @@ import {
   formatAge,
   formatBytes,
   formatCompared,
+  mcpColumnLayout,
+  padEndWidth,
+  padStartWidth,
   pressureSummary,
   REASON_LABELS,
   SCOPE_LABELS,
@@ -184,6 +187,17 @@ function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController
 function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact: boolean; width: number }) {
   const page = () => props.state.page()
   const selected = () => props.state.row()
+  const rows = () => page()?.rows ?? []
+  const columns = () => {
+    const memories = rows().map((row) => (row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"))
+    const memoryWidth = Math.max(Bun.stringWidth("Memory"), ...memories.map((value) => Bun.stringWidth(value)))
+    const nameWidth = Math.max(0, ...rows().map((row) => Bun.stringWidth(row.label)))
+    return mcpColumnLayout(props.width, nameWidth, memoryWidth)
+  }
+  const stateLabel = (state: "connected" | "degraded" | "not-observed") =>
+    state === "connected" ? "Connected" : state === "degraded" ? "Degraded" : "Not observed"
+  const stateColor = (state: "connected" | "degraded" | "not-observed") =>
+    state === "connected" ? props.api.theme.current.success : props.api.theme.current.warning
   const age = (observedAt?: string) => {
     if (!observedAt) return "never"
     const seconds = Math.max(0, Math.round((Date.now() - Date.parse(observedAt)) / 1000))
@@ -204,15 +218,36 @@ function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact
     <box flexDirection={props.compact ? "column" : "row"} flexGrow={1} minHeight={0} gap={1} data-testid="agent-stats-mcp">
       <box flexDirection="column" width={props.compact ? "100%" : "48%"} flexShrink={0}>
         <text fg={props.api.theme.current.textMuted}>{page() ? `${page()!.location} · ${page()!.total} instances` : "Visible instances"}</text>
+        <Show when={page()}>
+          <text fg={props.api.theme.current.textMuted} wrapMode="word">Remote, stdio-only, stopped, or unowned instances have no isolated container cgroup.</text>
+        </Show>
         <Show when={page()?.reason === "registry-unavailable"}><text fg={props.api.theme.current.warning}>MCP registry unavailable</text></Show>
         <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading visible instances…</text></Show>
         <Show when={page() && page()!.rows.length === 0}><text fg={props.api.theme.current.text}>No visible MCP instances</text></Show>
-        <For each={page()?.rows ?? []}>{(row) => {
-          const suffix = ` · ${row.scope === "global" ? "Global" : "Local"} · ${row.state === "connected" ? "Connected" : row.state === "degraded" ? "Degraded" : "Not observed"} · ${row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"}`
+        <Show when={rows().length > 0}>
+          <box flexDirection="row" gap={2}>
+            <text fg={props.api.theme.current.textMuted}>{` ${padEndWidth("Name", columns().nameWidth)}`}</text>
+            <Show when={columns().showScope}>
+              <text fg={props.api.theme.current.textMuted}>{padEndWidth("Scope", columns().scopeWidth)}</text>
+            </Show>
+            <text fg={props.api.theme.current.textMuted}>{padEndWidth("State", columns().stateWidth)}</text>
+            <text fg={props.api.theme.current.textMuted}>{padStartWidth("Memory", columns().memoryWidth)}</text>
+          </box>
+        </Show>
+        <For each={rows()}>{(row) => {
+          const active = props.state.selected() === row.key
+          const memory = row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"
           return (
-          <text fg={props.state.selected() === row.key ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === row.key ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(row.key)}>
-            {`${props.state.selected() === row.key ? "▸" : " "} ${fitLabel(row.label, suffix, props.width)}${suffix}`}
-          </text>
+            <box flexDirection="row" gap={2} onMouseDown={() => props.state.select(row.key)}>
+              <text fg={active ? props.api.theme.current.primary : props.api.theme.current.text} attributes={active ? TextAttributes.BOLD : undefined}>
+                {`${active ? "▸" : " "} ${padEndWidth(clipLabel(row.label, columns().nameWidth), columns().nameWidth)}`}
+              </text>
+              <Show when={columns().showScope}>
+                <text fg={props.api.theme.current.text}>{padEndWidth(row.scope === "global" ? "Global" : "Local", columns().scopeWidth)}</text>
+              </Show>
+              <text fg={stateColor(row.state)}>{padEndWidth(stateLabel(row.state), columns().stateWidth)}</text>
+              <text fg={props.api.theme.current.text}>{padStartWidth(memory, columns().memoryWidth)}</text>
+            </box>
           )
         }}</For>
         <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
@@ -220,13 +255,19 @@ function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact
       <Show when={selected()}>{(row) => (
         <box flexDirection="column" flexGrow={1}>
           <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{row().label}</text>
-          <text fg={props.api.theme.current.text}>{`${row().state === "connected" ? "Connected" : row().state === "degraded" ? "Degraded" : "Not observed"} · ${row().scope === "global" ? "Global" : "Local"} · ${row().location}`}</text>
-          <Show when={row().reason}><text fg={props.api.theme.current.warning}>{`Status: ${row().reason}`}</text></Show>
-          <Show when={row().memory?.status === "available"} fallback={<text fg={props.api.theme.current.text}>{`Memory unavailable · ${memoryReason(row().memory?.reason)}`}</text>}>
-            <text fg={props.api.theme.current.text}>{`Memory: ${formatBytes(row().memory?.bytes)} · ${row().memory?.source === "container-cgroup-v2" ? "Container cgroup v2" : "Docker Engine API raw usage"}`}</text>
+          <Show when={row().reason}><text fg={props.api.theme.current.warning} wrapMode="none">{`Status: ${row().reason}`}</text></Show>
+          <Show
+            when={row().memory?.status === "available"}
+            fallback={
+              <box flexDirection="column">
+                <text fg={props.api.theme.current.text} wrapMode="none">Memory unavailable</text>
+                <text fg={props.api.theme.current.text} wrapMode="none">{memoryReason(row().memory?.reason)}</text>
+              </box>
+            }
+          >
+            <text fg={props.api.theme.current.text} wrapMode="none">{row().memory?.source === "container-cgroup-v2" ? "Container cgroup v2" : "Docker Engine API raw usage"}</text>
           </Show>
           <Show when={row().memory}><text fg={props.api.theme.current.textMuted}>{`Memory sample ${age(row().memory?.observedAt)}`}</text></Show>
-          <text fg={props.api.theme.current.textMuted} wrapMode="word">Remote, stdio-only, stopped, or unowned instances have no isolated container cgroup measurement.</text>
         </box>
       )}</Show>
     </box>

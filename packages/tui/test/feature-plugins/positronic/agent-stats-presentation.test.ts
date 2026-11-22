@@ -11,7 +11,20 @@ import {
   sparkColumns,
   sparkline,
   sparkTrack,
+  mcpColumnLayout,
 } from "../../../src/feature-plugins/positronic/agent-stats/presentation"
+
+test("MCP columns drop Scope before the name shrinks", () => {
+  const wide = mcpColumnLayout(80, 18, 8)
+  expect(wide.showScope).toBe(true)
+  expect(wide.nameWidth).toBeGreaterThanOrEqual(18)
+  expect(wide.stateWidth).toBe("Not observed".length)
+  const tight = mcpColumnLayout(40, 48, 8)
+  expect(tight.showScope).toBe(false)
+  expect(tight.nameWidth).toBeLessThan(48)
+  expect(tight.stateWidth).toBe("Not observed".length)
+  expect(tight.memoryWidth).toBe(8)
+})
 
 test("a long label is cut with an ellipsis and a short label stays whole", () => {
   expect(clipLabel("short", 12)).toBe("short")
