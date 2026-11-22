@@ -75,9 +75,10 @@ fecha o detalhe antes de sair.
 definido entre os três. Ausência continua `—` e não escolhe a unidade. A barra
 de composição é relativa ao maior componente definido na mesma amostra
 (`anon`, `file`, `kernel`, `swap`); não é percentual de `memory.current`.
-Componente ausente não desenha barra. Pressão quieta só quando PSI e os
-deltas `high`, `max`, `oom` e `oom_kill` são zero medido. Um delta positivo
-volta às linhas de eventos.
+Componente ausente não desenha barra. Quando PSI e os deltas `high`, `max`,
+`oom` e `oom_kill` são zero medido, a seção mostra o título `PRESSURE` e a
+frase “No memory stall since this panel opened.” PSI diferente de zero, ou um
+delta positivo, volta às linhas de eventos e às porcentagens.
 
 A lista MCP tem `Name`, `Scope`, `State` e `Memory`. Se a largura não couber,
 `Scope` sai antes de o nome encolher. A memória alinha à direita. O detalhe

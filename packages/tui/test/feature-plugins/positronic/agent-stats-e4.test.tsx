@@ -138,7 +138,9 @@ for (const [width, height] of [
     expect(live.frame).toContain("observed max")
     expect(live.frame).toContain("COMPOSITION")
     expect(live.frame).toContain("anon")
-    expect(live.frame).toContain("Pressure quiet")
+    expect(live.frame).toContain("PRESSURE")
+    expect(live.frame).toContain("No memory stall since this panel opened.")
+    expect(live.frame).not.toContain("PSI some")
     expect(live.frame).toContain("Since open")
     expect(live.frame).toContain("▁")
     expect(live.frame).toContain("TUI local")
@@ -220,7 +222,7 @@ for (const [width, height] of [
     expect(pressured.frame).toContain("PRESSURE")
     expect(pressured.frame).toContain("high")
     expect(pressured.frame).toContain("+5")
-    expect(pressured.frame).not.toContain("Pressure quiet")
+    expect(pressured.frame).not.toContain("No memory stall")
 
     let releaseLoading: ((value: Response) => void) | undefined
     const loading = await show(
@@ -655,6 +657,12 @@ test("E4 keyboard and mouse stay on the active tab and leave the route", async (
     expect(mcp).toContain("One")
     expect(mcp).toContain("▸")
     expect(calls.filter((call) => call.includes("/agent/stats"))).toHaveLength(agentCalls)
+    expect(calls.filter((call) => call.includes("/mcp/"))).toHaveLength(1)
+
+    app.mockInput.pressArrow("down")
+    await flush()
+    await app.renderOnce()
+    expect(app.captureCharFrame().split("\n").some((line) => line.includes("▸") && line.includes("Two"))).toBe(true)
     expect(calls.filter((call) => call.includes("/mcp/"))).toHaveLength(1)
 
     app.mockInput.pressKey(" ")

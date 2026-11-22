@@ -267,12 +267,12 @@ function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact
           </box>
         </Show>
         <For each={rows()}>{(row) => {
-          const active = props.state.selected() === row.key
+          const picked = () => props.state.selected() === row.key
           const memory = row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"
           return (
             <box flexDirection="row" gap={2} onMouseDown={() => props.state.select(row.key)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
-              <text fg={active ? props.api.theme.current.primary : props.api.theme.current.text} attributes={active ? TextAttributes.BOLD : undefined}>
-                {`${active ? "▸" : " "} ${padEndWidth(clipLabel(row.label, columns().nameWidth), columns().nameWidth)}`}
+              <text fg={picked() ? props.api.theme.current.primary : props.api.theme.current.text} attributes={picked() ? TextAttributes.BOLD : undefined}>
+                {`${picked() ? "▸" : " "} ${padEndWidth(clipLabel(row.label, columns().nameWidth), columns().nameWidth)}`}
               </text>
               <Show when={columns().showScope}>
                 <text fg={props.api.theme.current.text}>{padEndWidth(row.scope === "global" ? "Global" : "Local", columns().scopeWidth)}</text>
@@ -472,9 +472,14 @@ function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; com
                     </box>
                   }
                 >
-                  <text fg={props.api.theme.current.text} wrapMode="word">
-                    Pressure quiet · PSI some 0.00% · full 0.00% · no high, max, oom, or kills since open
-                  </text>
+                  <box flexDirection="column">
+                    <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
+                      PRESSURE
+                    </text>
+                    <text fg={props.api.theme.current.text} wrapMode="word">
+                      No memory stall since this panel opened.
+                    </text>
+                  </box>
                 </Show>
               </box>
             </box>

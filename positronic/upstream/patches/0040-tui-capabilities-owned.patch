@@ -2529,10 +2529,10 @@ index 0000000000000000000000000000000000000000..a852da4ea90ece69c115b1438ac5ae64
 +export type ProjectStatsController = ReturnType<typeof createProjectStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..e71d1a95c063c31e956984d166a005119327bf1c
+index 0000000000000000000000000000000000000000..da9a2aebff5a21df0d2cfd804966b1862bcbfadd
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
-@@ -0,0 +1,538 @@
+@@ -0,0 +1,543 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes, type RGBA } from "@opentui/core"
@@ -2802,12 +2802,12 @@ index 0000000000000000000000000000000000000000..e71d1a95c063c31e956984d166a00511
 +          </box>
 +        </Show>
 +        <For each={rows()}>{(row) => {
-+          const active = props.state.selected() === row.key
++          const picked = () => props.state.selected() === row.key
 +          const memory = row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"
 +          return (
 +            <box flexDirection="row" gap={2} onMouseDown={() => props.state.select(row.key)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
-+              <text fg={active ? props.api.theme.current.primary : props.api.theme.current.text} attributes={active ? TextAttributes.BOLD : undefined}>
-+                {`${active ? "▸" : " "} ${padEndWidth(clipLabel(row.label, columns().nameWidth), columns().nameWidth)}`}
++              <text fg={picked() ? props.api.theme.current.primary : props.api.theme.current.text} attributes={picked() ? TextAttributes.BOLD : undefined}>
++                {`${picked() ? "▸" : " "} ${padEndWidth(clipLabel(row.label, columns().nameWidth), columns().nameWidth)}`}
 +              </text>
 +              <Show when={columns().showScope}>
 +                <text fg={props.api.theme.current.text}>{padEndWidth(row.scope === "global" ? "Global" : "Local", columns().scopeWidth)}</text>
@@ -3007,9 +3007,14 @@ index 0000000000000000000000000000000000000000..e71d1a95c063c31e956984d166a00511
 +                    </box>
 +                  }
 +                >
-+                  <text fg={props.api.theme.current.text} wrapMode="word">
-+                    Pressure quiet · PSI some 0.00% · full 0.00% · no high, max, oom, or kills since open
-+                  </text>
++                  <box flexDirection="column">
++                    <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
++                      PRESSURE
++                    </text>
++                    <text fg={props.api.theme.current.text} wrapMode="word">
++                      No memory stall since this panel opened.
++                    </text>
++                  </box>
 +                </Show>
 +              </box>
 +            </box>
@@ -23981,10 +23986,10 @@ index 0000000000000000000000000000000000000000..4ba6cf2db531f9663b2c9108ba75ebbb
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-e4.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-stats-e4.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..bec8ffdc39f0f9ecaf345f1f07c4709472a59631
+index 0000000000000000000000000000000000000000..e2487b8cdbf4bb329ca533a240f6bbdcd01703af
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-e4.test.tsx
-@@ -0,0 +1,814 @@
+@@ -0,0 +1,822 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import { mkdirSync, writeFileSync } from "node:fs"
@@ -24125,7 +24130,9 @@ index 0000000000000000000000000000000000000000..bec8ffdc39f0f9ecaf345f1f07c47094
 +    expect(live.frame).toContain("observed max")
 +    expect(live.frame).toContain("COMPOSITION")
 +    expect(live.frame).toContain("anon")
-+    expect(live.frame).toContain("Pressure quiet")
++    expect(live.frame).toContain("PRESSURE")
++    expect(live.frame).toContain("No memory stall since this panel opened.")
++    expect(live.frame).not.toContain("PSI some")
 +    expect(live.frame).toContain("Since open")
 +    expect(live.frame).toContain("▁")
 +    expect(live.frame).toContain("TUI local")
@@ -24207,7 +24214,7 @@ index 0000000000000000000000000000000000000000..bec8ffdc39f0f9ecaf345f1f07c47094
 +    expect(pressured.frame).toContain("PRESSURE")
 +    expect(pressured.frame).toContain("high")
 +    expect(pressured.frame).toContain("+5")
-+    expect(pressured.frame).not.toContain("Pressure quiet")
++    expect(pressured.frame).not.toContain("No memory stall")
 +
 +    let releaseLoading: ((value: Response) => void) | undefined
 +    const loading = await show(
@@ -24642,6 +24649,12 @@ index 0000000000000000000000000000000000000000..bec8ffdc39f0f9ecaf345f1f07c47094
 +    expect(mcp).toContain("One")
 +    expect(mcp).toContain("▸")
 +    expect(calls.filter((call) => call.includes("/agent/stats"))).toHaveLength(agentCalls)
++    expect(calls.filter((call) => call.includes("/mcp/"))).toHaveLength(1)
++
++    app.mockInput.pressArrow("down")
++    await flush()
++    await app.renderOnce()
++    expect(app.captureCharFrame().split("\n").some((line) => line.includes("▸") && line.includes("Two"))).toBe(true)
 +    expect(calls.filter((call) => call.includes("/mcp/"))).toHaveLength(1)
 +
 +    app.mockInput.pressKey(" ")
@@ -25298,7 +25311,7 @@ index 0000000000000000000000000000000000000000..3d0c6fd60f27ec4bd98782f4229198f4
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..db5096d47386a8b61dccad97e7e51b6df55b7e23
+index 0000000000000000000000000000000000000000..ef8ffa63ec6e0e7066b4d53f35f74168092399d4
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx
 @@ -0,0 +1,158 @@
@@ -25411,7 +25424,7 @@ index 0000000000000000000000000000000000000000..db5096d47386a8b61dccad97e7e51b6d
 +      expect(frame).toContain("COMPOSITION")
 +      expect(frame).toContain("anon")
 +      expect(frame).toContain("612 MiB")
-+      expect(frame).toContain("Pressure quiet")
++      expect(frame).toContain("No memory stall since this panel opened.")
 +      expect(frame).toContain("TUI local")
 +      expect(frame).toContain("1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back")
 +      expect(frame).not.toContain("Enter Measure")
