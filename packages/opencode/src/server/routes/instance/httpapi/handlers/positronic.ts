@@ -38,6 +38,7 @@ import { PlacementAuthority } from "@/server/placement-authority"
 import { McpDocker, McpSchema } from "@positronic/mcp-docker"
 import { MCP } from "@/mcp"
 import { RuntimeAccess } from "@/positronic/runtime/access"
+import { AgentStats } from "@/positronic/agent-stats/collector"
 import { SkillWorkshop } from "@positronic/skill-workshop"
 import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 import { Dream } from "@/dream"
@@ -424,6 +425,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const memoryConfig = yield* MemoryRuntime.status()
     const memoryStorage = yield* MemoryRuntime.Storage
     const dreamReview = yield* DreamReview.Service
+    const agentStatsService = yield* AgentStats.Service
     // This authenticated HTTP surface is the operator entry point. Agent tools
     // and runtime jobs supply their own invoker internally, never in payloads.
     const actor = Effect.succeed({ invoker: "operator" as const })
@@ -1593,6 +1595,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return { tokens: yield* tokens.list().pipe(Effect.mapError(asInternal)) }
     })
 
+    const agentStats = Effect.fn("PositronicHttpApi.agentStats")(function* () {
+      return yield* agentStatsService.snapshot()
+    })
+
     return handlers
       .handle("listProjects", listProjects)
       .handle("infoProject", infoProject)
@@ -1846,5 +1852,6 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("skillEdit", skillEdit)
       .handle("skillDelete", skillDelete)
       .handle("tokenList", tokenList)
+      .handle("agentStats", agentStats)
   }),
 )

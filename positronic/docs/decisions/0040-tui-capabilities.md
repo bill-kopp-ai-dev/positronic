@@ -169,3 +169,25 @@ patch exibido; a prévia dos demais arquivos permanece a que foi servida.
 A mudança é do caminho de leitura da apresentação: o diff do arquivo
 selecionado é pedido quando ele é selecionado, em vez de vir materializado
 com a prévia de todos os arquivos.
+
+## Adendo — painel `/agent-stats` na TUI (2026-11-22)
+
+A rota `/agent-stats` abre um painel de leitura do consumo de memória do
+agente. A primeira entrega cobre a aba `1 Agent`: consumo atual, perímetro e
+fonte, minigráfico de `memory.current`, pico do cgroup, máximo observado,
+composição, swap, pressão e eventos. As abas `MCP` e `Projects` entram nas
+etapas E2 e E3 do [Plano 10](../plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md).
+
+O painel nasce fechado: a Home e o primeiro turno não consultam métricas nem
+iniciam coletores. A amostragem começa no montaje da rota, com uma requisição
+pendente por painel e o próximo tique agendado só depois da amostra anterior,
+sem fila de ticks atrasados. A cadência é de 2 s, o recuo em falha chega a
+30 s, e a série retém 150 amostras com expiração por tempo. Uma troca de
+geração limpa a série, o máximo e as referências de evento; erro sem troca
+mantém a última leitura marcada como antiga. O relógio monotônico do cliente
+mede os intervalos, e uma resposta que chega depois da saída da rota é
+descartada. O RSS da TUI local aparece em linha própria e nunca é somado ao
+grupo do agente.
+
+Nenhuma ação do painel envia prompt, troca o projeto da sessão ou escreve no
+cgroup. A rota preserva a origem: reabri-la não empilha rotas.

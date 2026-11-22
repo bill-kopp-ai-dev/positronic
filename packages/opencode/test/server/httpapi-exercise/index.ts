@@ -386,6 +386,14 @@ const scenarios: Scenario[] = [
     array(body.tokens)
   }),
   http.protected
+    .get("/experimental/positronic/agent/stats", "positronic.agent.stats.snapshot")
+    .json(200, (body) => {
+      object(body)
+      check(body.schemaVersion === 1, "agent stats should publish the schema version")
+      check(typeof body.generation === "string", "agent stats should publish a generation")
+      check(typeof body.scope === "string", "agent stats should publish the measured scope")
+    }),
+  http.protected
     .post("/mcp", "mcp.add")
     .mutating()
     .at((ctx) => ({

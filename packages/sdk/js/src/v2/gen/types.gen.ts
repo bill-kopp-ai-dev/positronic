@@ -3608,6 +3608,40 @@ export type PositronicTokenList = {
   }>
 }
 
+export type PositronicAgentStats = {
+  schemaVersion: 1
+  observedAt: string
+  generation: string
+  scope: "agent-service" | "agent-container" | "server-process"
+  source: "cgroup-v2" | "process-rss"
+  boundary: string
+  metrics: {
+    current?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    peak?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    anon?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    file?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    kernel?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    swapCurrent?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    swapPeak?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  }
+  events: {
+    high?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    max?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    oom?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    oomKill?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  }
+  pressure: {
+    someAvg10?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    fullAvg10?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  }
+  reason?:
+    | "cgroup-unavailable"
+    | "cgroup-not-attributable"
+    | "cgroup-not-exclusive"
+    | "cgroup-unreadable"
+    | "process-rss-unavailable"
+}
+
 export type Project = {
   id: string
   worktree: string
@@ -16928,6 +16962,37 @@ export type ExperimentalPositronicAgentTokensListResponses = {
 
 export type ExperimentalPositronicAgentTokensListResponse =
   ExperimentalPositronicAgentTokensListResponses[keyof ExperimentalPositronicAgentTokensListResponses]
+
+export type ExperimentalPositronicAgentStatsSnapshotData = {
+  body?: never
+  path?: never
+  query?: never
+  url: "/experimental/positronic/agent/stats"
+}
+
+export type ExperimentalPositronicAgentStatsSnapshotErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * InternalServerError
+   */
+  500: EffectHttpApiErrorInternalServerError
+}
+
+export type ExperimentalPositronicAgentStatsSnapshotError =
+  ExperimentalPositronicAgentStatsSnapshotErrors[keyof ExperimentalPositronicAgentStatsSnapshotErrors]
+
+export type ExperimentalPositronicAgentStatsSnapshotResponses = {
+  /**
+   * Agent memory footprint snapshot
+   */
+  200: PositronicAgentStats
+}
+
+export type ExperimentalPositronicAgentStatsSnapshotResponse =
+  ExperimentalPositronicAgentStatsSnapshotResponses[keyof ExperimentalPositronicAgentStatsSnapshotResponses]
 
 export type ProjectListData = {
   body?: never

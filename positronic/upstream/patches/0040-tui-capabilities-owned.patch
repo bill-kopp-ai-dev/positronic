@@ -1355,6 +1355,666 @@ index 0000000000000000000000000000000000000000..13c0dead943f40c56bb9228c819f86b7
 +    </box>
 +  )
 +}
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/api.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/api.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6d02a238252c9bc233717ca0ab32ea03c7124f86
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/agent-stats/api.ts
+@@ -0,0 +1,61 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++
++export const AGENT_STATS_PATH = "/experimental/positronic/agent/stats"
++
++export type AgentStatsScope = "agent-service" | "agent-container" | "server-process"
++export type AgentStatsSource = "cgroup-v2" | "process-rss"
++
++export type AgentStatsSnapshot = {
++  schemaVersion: number
++  observedAt: string
++  generation: string
++  scope: AgentStatsScope
++  source: AgentStatsSource
++  boundary: string
++  metrics: {
++    current?: number
++    peak?: number
++    anon?: number
++    file?: number
++    kernel?: number
++    swapCurrent?: number
++    swapPeak?: number
++  }
++  events: { high?: number; max?: number; oom?: number; oomKill?: number }
++  pressure: { someAvg10?: number; fullAvg10?: number }
++  reason?: string
++}
++
++export class AgentStatsRequestError extends Error {
++  constructor(
++    readonly status: number,
++    readonly reason: string,
++  ) {
++    super(messages[reason] ?? "Unable to read agent stats")
++  }
++}
++
++const messages: Record<string, string> = {
++  transport: "Unable to reach the server. Retrying",
++  malformed: "The server returned an unreadable agent stats payload",
++  unauthorized: "Authentication required for agent stats",
++  forbidden: "This credential cannot read agent stats",
++  missing: "This server does not expose agent stats",
++  http: "Unable to read agent stats. Retrying",
++}
++
++export async function readAgentStats(api: TuiPluginApi, signal?: AbortSignal): Promise<AgentStatsSnapshot> {
++  const response = await api.request(AGENT_STATS_PATH, signal ? { signal } : undefined).catch(() => {
++    throw new AgentStatsRequestError(0, "transport")
++  })
++  if (!response.ok) {
++    if (response.status === 401) throw new AgentStatsRequestError(401, "unauthorized")
++    if (response.status === 403) throw new AgentStatsRequestError(403, "forbidden")
++    if (response.status === 404) throw new AgentStatsRequestError(404, "missing")
++    throw new AgentStatsRequestError(response.status, "http")
++  }
++  const body = (await response.json().catch(() => undefined)) as AgentStatsSnapshot | undefined
++  if (!body || typeof body.generation !== "string" || typeof body.scope !== "string")
++    throw new AgentStatsRequestError(0, "malformed")
++  return body
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..67be7b983b8cf1aa2de53500dbc44369fc7a6b13
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts
+@@ -0,0 +1,36 @@
++import type { Accessor } from "solid-js"
++import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
++
++export type Mode = "browse" | "help"
++type Action = "tab1" | "pause" | "refresh" | "help" | "close" | "cancel"
++type Binding = { key: string; action: Action; desc: string }
++
++const bindings: Record<Mode, readonly Binding[]> = {
++  browse: [
++    { key: "1", action: "tab1", desc: "Show the Agent tab" },
++    { key: "space", action: "pause", desc: "Pause or resume the automatic sampling" },
++    { key: "r", action: "refresh", desc: "Read a new sample now" },
++    { key: "?", action: "help", desc: "Agent Stats help" },
++    { key: "q,escape", action: "close", desc: "Return to the previous screen" },
++  ],
++  help: [{ key: "?,q,escape", action: "cancel", desc: "Close help" }],
++}
++
++export const agentStatsBindings = (mode: Mode) => bindings[mode]
++
++export function useAgentStatsBindings(mode: Accessor<Mode>, actions: Record<Action, () => void>) {
++  useBindings(() => ({
++    mode: OPENCODE_BASE_MODE,
++    commands: agentStatsBindings(mode()).map((binding) => ({
++      name: `positronic.agent.stats.${binding.action}`,
++      title: binding.desc,
++      category: "Agent Stats",
++      run: actions[binding.action],
++    })),
++    bindings: agentStatsBindings(mode()).map((binding) => ({
++      key: binding.key,
++      cmd: `positronic.agent.stats.${binding.action}`,
++      desc: binding.desc,
++    })),
++  }))
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/controller.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/controller.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabbd51e3234
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/agent-stats/controller.ts
+@@ -0,0 +1,177 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { createSignal } from "solid-js"
++import { AgentStatsRequestError, readAgentStats, type AgentStatsSnapshot } from "./api"
++
++export type AgentStatsSample = {
++  /** Monotonic instant the sample was received, in milliseconds. */
++  at: number
++  bytes: number
++}
++
++export type AgentStatsControllerOptions = {
++  intervalMs?: number
++  maxSamples?: number
++  backoffMs?: number
++  ttlMs?: number
++  now?: () => number
++  setTimer?: (fn: () => void, ms: number) => unknown
++  clearTimer?: (handle: unknown) => void
++  rss?: () => number | undefined
++}
++
++const EVENT_COUNTERS = ["high", "max", "oom", "oomKill"] as const
++
++/**
++ * Owns the sampling lifecycle of the agent tab: one request in flight, the
++ * next tick scheduled only after the previous sample settles, a bounded
++ * series, and a generation that resets the series whenever the measured group
++ * or the server changes.
++ */
++export function createAgentStatsController(api: TuiPluginApi, options: AgentStatsControllerOptions = {}) {
++  const intervalMs = options.intervalMs ?? 2000
++  const maxSamples = options.maxSamples ?? 150
++  const backoffMs = options.backoffMs ?? 30_000
++  const ttlMs = options.ttlMs ?? 5 * 60 * 1000
++  const now = options.now ?? (() => performance.now())
++  const setTimer = options.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms))
++  const clearTimer = options.clearTimer ?? ((handle: unknown) => clearTimeout(handle as never))
++  const rss = options.rss ?? (() => process.memoryUsage.rss())
++
++  const [snapshot, setSnapshot] = createSignal<AgentStatsSnapshot>()
++  const [stale, setStale] = createSignal(false)
++  const [error, setError] = createSignal<string>()
++  const [paused, setPaused] = createSignal(false)
++  const [series, setSeries] = createSignal<AgentStatsSample[]>([])
++  const [generation, setGeneration] = createSignal<string>()
++  const [eventDelta, setEventDelta] = createSignal<Record<string, number>>({})
++  const [tuiRss, setTuiRss] = createSignal<number>()
++  const [receivedAt, setReceivedAt] = createSignal<number>()
++
++  let running = false
++  let pending = false
++  let failures = 0
++  let sequence = 0
++  let timer: unknown
++  let controller: AbortController | undefined
++  let baseline: Record<string, number> = {}
++
++  function schedule(ms: number) {
++    if (!running) return
++    clearTimer(timer)
++    timer = setTimer(() => {
++      timer = undefined
++      void cycle()
++    }, ms)
++  }
++
++  function publish(next: AgentStatsSnapshot) {
++    const at = now()
++    setSnapshot(next)
++    setStale(false)
++    setError(undefined)
++    setTuiRss(rss())
++    setReceivedAt(at)
++    if (generation() !== next.generation) {
++      setGeneration(next.generation)
++      setSeries([])
++      baseline = {}
++      setEventDelta({})
++    }
++    if (next.metrics.current !== undefined) {
++      const cutoff = at - ttlMs
++      setSeries((points) =>
++        [...points.filter((point) => point.at >= cutoff), { at, bytes: next.metrics.current! }].slice(-maxSamples),
++      )
++    }
++    const delta: Record<string, number> = {}
++    for (const counter of EVENT_COUNTERS) {
++      const value = next.events[counter]
++      if (value === undefined) continue
++      const base = baseline[counter]
++      if (base === undefined) {
++        baseline[counter] = value
++        delta[counter] = 0
++        continue
++      }
++      delta[counter] = value - base
++    }
++    setEventDelta(delta)
++  }
++
++  async function cycle() {
++    if (!running) return
++    if (pending) {
++      schedule(intervalMs)
++      return
++    }
++    pending = true
++    const request = ++sequence
++    controller = new AbortController()
++    try {
++      const next = await readAgentStats(api, controller.signal)
++      if (!running || request !== sequence) return
++      publish(next)
++      failures = 0
++      schedule(intervalMs)
++    } catch (cause) {
++      if (!running || request !== sequence) return
++      failures++
++      setStale(true)
++      setError(cause instanceof AgentStatsRequestError ? cause.message : "Unable to read agent stats. Retrying")
++      schedule(Math.min(intervalMs * 2 ** failures, backoffMs))
++    } finally {
++      pending = false
++      controller = undefined
++    }
++  }
++
++  return {
++    snapshot,
++    stale,
++    error,
++    paused,
++    series,
++    generation,
++    eventDelta,
++    tuiRss,
++    receivedAt,
++    /** Age of the last accepted sample, measured on the client monotonic clock. */
++    age: () => (receivedAt() === undefined ? undefined : now() - receivedAt()!),
++    observedMax: () => {
++      const points = series()
++      if (!points.length) return undefined
++      return points.reduce((highest, point) => Math.max(highest, point.bytes), 0)
++    },
++    start() {
++      if (running) return
++      running = true
++      void cycle()
++    },
++    stop() {
++      running = false
++      clearTimer(timer)
++      timer = undefined
++      controller?.abort()
++      controller = undefined
++      sequence++
++    },
++    refresh() {
++      clearTimer(timer)
++      timer = undefined
++      void cycle()
++    },
++    pause() {
++      if (paused()) return
++      setPaused(true)
++      clearTimer(timer)
++      timer = undefined
++    },
++    resume() {
++      if (!paused()) return
++      setPaused(false)
++      void cycle()
++    },
++  }
++}
++
++export type AgentStatsController = ReturnType<typeof createAgentStatsController>
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e3395e931650d05e340740baca7348c448cfd1a
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx
+@@ -0,0 +1,41 @@
++/** @jsxImportSource @opentui/solid */
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { createSignal, onCleanup, onMount } from "solid-js"
++import { navigateToReturnRoute } from "../projects/frame"
++import { useAgentStatsBindings, type Mode } from "./bindings"
++import { createAgentStatsController } from "./controller"
++import { AgentStatsScreen } from "./screen"
++
++export function AgentStatsLayout(props: { api: TuiPluginApi }) {
++  const [mode, setMode] = createSignal<Mode>("browse")
++  const state = createAgentStatsController(props.api)
++  onMount(() => state.start())
++  onCleanup(() => state.stop())
++  useAgentStatsBindings(mode, {
++    tab1: () => {
++      if (mode() !== "browse") return
++      setMode("browse")
++    },
++    pause: () => {
++      if (mode() !== "browse") return
++      if (state.paused()) state.resume()
++      else state.pause()
++    },
++    refresh: () => {
++      if (mode() !== "browse") return
++      state.refresh()
++    },
++    help: () => {
++      if (mode() === "browse") setMode("help")
++    },
++    close: () => {
++      if (mode() === "help") {
++        setMode("browse")
++        return
++      }
++      navigateToReturnRoute(props.api)
++    },
++    cancel: () => setMode("browse"),
++  })
++  return <AgentStatsScreen api={props.api} state={state} help={() => setMode("help")} helpOpen={mode() === "help"} />
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f93be7585aa90c6acbd8a2b4c80bebd255adeb95
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts
+@@ -0,0 +1,75 @@
++import type { AgentStatsScope, AgentStatsSource } from "./api"
++import type { AgentStatsSample } from "./controller"
++
++export const SCOPE_LABELS: Record<AgentStatsScope, string> = {
++  "agent-service": "Agent service",
++  "agent-container": "Agent container",
++  "server-process": "Server process",
++}
++
++export const SOURCE_LABELS: Record<AgentStatsSource, string> = {
++  "cgroup-v2": "cgroup v2",
++  "process-rss": "process RSS",
++}
++
++export const REASON_LABELS: Record<string, string> = {
++  "cgroup-unavailable": "cgroup v2 is not available to the authority",
++  "cgroup-not-attributable": "no cgroup group is attributable to the agent",
++  "cgroup-not-exclusive": "the cgroup group also holds unrelated processes",
++  "cgroup-unreadable": "the cgroup counters could not be read",
++  "process-rss-unavailable": "no memory source is available",
++}
++
++const BLOCKS = "▁▂▃▄▅▆▇█"
++
++/** Formats a byte counter. An absent counter stays absent and is never zero. */
++export function formatBytes(value: number | undefined): string {
++  if (value === undefined) return "—"
++  if (value < 1024) return `${value} B`
++  const mib = value / 1024 / 1024
++  if (mib < 1024) return `${mib.toFixed(mib < 10 ? 1 : 0)} MiB`
++  return `${(mib / 1024).toFixed(2)} GiB`
++}
++
++export function formatPercent(value: number | undefined): string {
++  if (value === undefined) return "—"
++  return `${value.toFixed(2)}%`
++}
++
++export function formatAge(milliseconds: number | undefined): string {
++  if (milliseconds === undefined) return "never"
++  const seconds = Math.max(0, Math.round(milliseconds / 1000))
++  if (seconds < 60) return `${seconds}s ago`
++  const minutes = Math.floor(seconds / 60)
++  if (minutes < 60) return `${minutes}m ago`
++  return `${Math.floor(minutes / 60)}h ago`
++}
++
++/**
++ * Draws the retained samples one column each, in the order they arrived. A
++ * pause or a failed sample leaves a visible blank column instead of being
++ * interpolated, and the columns beyond the retained window are dropped.
++ */
++export function sparkline(points: readonly AgentStatsSample[], columns: number, gapMs = 6000): string {
++  if (!points.length || columns <= 0) return ""
++  const slots: (number | undefined)[] = []
++  for (let index = 0; index < points.length; index++) {
++    const point = points[index]!
++    const previous = points[index - 1]
++    if (previous && point.at - previous.at > gapMs) slots.push(undefined)
++    slots.push(point.bytes)
++  }
++  const visible = slots.length > columns ? slots.slice(-columns) : slots
++  const values = visible.filter((value): value is number => value !== undefined)
++  if (!values.length) return ""
++  const min = Math.min(...values)
++  const max = Math.max(...values)
++  return visible
++    .map((value) => {
++      if (value === undefined) return " "
++      if (max === min) return BLOCKS[Math.floor(BLOCKS.length / 2)]!
++      const ratio = (value - min) / (max - min)
++      return BLOCKS[Math.min(BLOCKS.length - 1, Math.max(0, Math.round(ratio * (BLOCKS.length - 1))))]!
++    })
++    .join("")
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..bcfec7886d7df2c9817d7522389a36b852a397a6
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
+@@ -0,0 +1,234 @@
++/** @jsxImportSource @opentui/solid */
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { TextAttributes, type RGBA } from "@opentui/core"
++import { useTerminalDimensions } from "@opentui/solid"
++import { createMemo, For, Show } from "solid-js"
++import { Frame } from "../projects/frame"
++import type { AgentStatsController } from "./controller"
++import {
++  formatAge,
++  formatBytes,
++  formatPercent,
++  REASON_LABELS,
++  SCOPE_LABELS,
++  SOURCE_LABELS,
++  sparkline,
++} from "./presentation"
++
++const SPARK_COLUMNS = 32
++
++export function AgentStatsScreen(props: {
++  api: TuiPluginApi
++  state: AgentStatsController
++  help: () => void
++  helpOpen: boolean
++}) {
++  const state = props.state
++  const dimensions = useTerminalDimensions()
++  const snapshot = createMemo(() => state.snapshot())
++  const wide = () => dimensions().width >= 90
++  const headerHint = () => {
++    if (state.paused()) return "PAUSED"
++    if (state.error()) return "ERROR"
++    if (!snapshot()) return "Connecting…"
++    return `LIVE · sample ${formatAge(state.age())}`
++  }
++  return (
++    <Frame
++      api={props.api}
++      title="Agent Stats"
++      compact
++      headerHint={headerHint()}
++      footer={
++        <box flexDirection="column" width="100%">
++          <box flexDirection="row" justifyContent="space-between" width="100%">
++            <text fg={state.error() ? props.api.theme.current.warning : props.api.theme.current.text}>
++              {state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
++            </text>
++            <text fg={props.api.theme.current.text}>
++              {snapshot()
++                ? `${SCOPE_LABELS[snapshot()!.scope]} · ${SOURCE_LABELS[snapshot()!.source]}`
++                : "No sample yet"}
++            </text>
++          </box>
++          <text fg={props.api.theme.current.text} wrapMode="word">
++            {props.helpOpen
++              ? "?/q/Esc Close help"
++              : wide()
++                ? "1 Agent · Space Pause · r Refresh · ? Help · Esc Back"
++                : "Space Pause · r Refresh · ? Help · Esc Back"}
++          </text>
++        </box>
++      }
++    >
++      <AgentTabs api={props.api} compact={!wide()} />
++      <Show when={!props.helpOpen}>
++        <AgentPanel api={props.api} state={state} compact={!wide()} />
++      </Show>
++      <Show when={props.helpOpen}>
++        <AgentHelp api={props.api} />
++      </Show>
++    </Frame>
++  )
++}
++
++function AgentTabs(props: { api: TuiPluginApi; compact: boolean }) {
++  return (
++    <box flexDirection="row" flexShrink={0} gap={1} paddingY={props.compact ? 0 : 1} data-testid="agent-stats-tabs">
++      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
++        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
++          {"▸1 Agent"}
++        </text>
++      </box>
++    </box>
++  )
++}
++
++function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; compact: boolean }) {
++  const state = props.state
++  const snapshot = createMemo(() => state.snapshot())
++  const spark = createMemo(() => sparkline(state.series(), SPARK_COLUMNS))
++  const delta = () => state.eventDelta()
++  return (
++    <box flexDirection="column" flexGrow={1} minHeight={0} data-testid="agent-stats-panel">
++      <Show
++        when={snapshot()}
++        fallback={
++          <box flexDirection="column">
++            <text fg={props.api.theme.current.text}>{state.error() ?? "Reading the first sample…"}</text>
++            <Show when={state.error()}>
++              <text fg={props.api.theme.current.warning}>The panel keeps retrying on its own cadence.</text>
++            </Show>
++          </box>
++        }
++      >
++        {(value) => (
++          <>
++            <box flexDirection="row" justifyContent="space-between" flexShrink={0}>
++              <box flexDirection="row" gap={1}>
++                <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>
++                  {formatBytes(value().metrics.current)}
++                </text>
++                <text fg={props.api.theme.current.text}>Memory now</text>
++                <Show when={state.stale()}>
++                  <text fg={props.api.theme.current.warning}>stale</text>
++                </Show>
++              </box>
++              <text fg={props.api.theme.current.textMuted}>
++                {props.compact
++                  ? SOURCE_LABELS[value().source]
++                  : `scope: ${SCOPE_LABELS[value().scope]} · ${SOURCE_LABELS[value().source]}`}
++              </text>
++            </box>
++            <box flexDirection="row" justifyContent="space-between" flexShrink={0} marginTop={props.compact ? 0 : 1}>
++              <box flexDirection="row" gap={1}>
++                <text fg={props.api.theme.current.text}>{spark()}</text>
++                <Show when={!props.compact}>
++                  <text fg={props.api.theme.current.textMuted}>Since open</text>
++                </Show>
++              </box>
++              <box flexDirection="column" alignItems="flex-end">
++                <text fg={props.api.theme.current.text}>{`kernel peak  ${formatBytes(value().metrics.peak)}`}</text>
++                <text fg={props.api.theme.current.text}>{`observed max ${formatBytes(state.observedMax())}`}</text>
++              </box>
++            </box>
++            <box flexDirection="row" flexGrow={1} minHeight={0} marginTop={props.compact ? 0 : 1}>
++              <box
++                flexDirection="column"
++                flexShrink={0}
++                width={props.compact ? "48%" : "40%"}
++                paddingRight={2}
++                data-testid="agent-stats-composition"
++              >
++                <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
++                  COMPOSITION
++                </text>
++                <CompositionRow label="anon" value={value().metrics.anon} color={props.api.theme.current.text} />
++                <CompositionRow label="file" value={value().metrics.file} color={props.api.theme.current.text} />
++                <CompositionRow label="kernel" value={value().metrics.kernel} color={props.api.theme.current.text} />
++                <CompositionRow label="swap" value={value().metrics.swapCurrent} color={props.api.theme.current.text} />
++              </box>
++              <box
++                flexDirection="column"
++                flexShrink={0}
++                width={props.compact ? "52%" : "60%"}
++                data-testid="agent-stats-pressure"
++              >
++                <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
++                  PRESSURE &amp; EVENTS
++                </text>
++                <text fg={props.api.theme.current.text}>
++                  {`PSI some ${formatPercent(value().pressure.someAvg10)} · full ${formatPercent(value().pressure.fullAvg10)}`}
++                </text>
++                <For each={["high", "max", "oom", "oomKill"] as const}>
++                  {(counter) => (
++                    <text fg={props.api.theme.current.text}>
++                      {`${counter === "oomKill" ? "OOM kills" : counter} +${delta()[counter] ?? 0} since open`}
++                    </text>
++                  )}
++                </For>
++              </box>
++            </box>
++            <box flexDirection="column" flexShrink={0}>
++              <Show when={!props.compact}>
++                <text fg={props.api.theme.current.textMuted} wrapMode="word">
++                  {value().boundary}
++                </text>
++              </Show>
++              <text fg={props.api.theme.current.text} wrapMode="word">
++                {`TUI local ${formatBytes(state.tuiRss())} · measured on this client, not part of the group above`}
++              </text>
++              <Show when={value().reason}>
++                {(reason) => (
++                  <text fg={props.api.theme.current.warning} wrapMode="word">
++                    {`Degraded: ${REASON_LABELS[reason()] ?? reason()}`}
++                  </text>
++                )}
++              </Show>
++            </box>
++          </>
++        )}
++      </Show>
++    </box>
++  )
++}
++
++function CompositionRow(props: { label: string; value: number | undefined; color: RGBA }) {
++  return <text fg={props.color}>{`${props.label}  ${formatBytes(props.value)}`}</text>
++}
++
++function AgentHelp(props: { api: TuiPluginApi }) {
++  const sections = [
++    [
++      "What is measured",
++      "The authority reads the Linux cgroup v2 group that holds its own processes. The scope line names the perimeter: Agent service for a verified service or scope group, Agent container for a container cgroup, Server process when no group is attributable to the agent.\nKernel peak is the counter read from the cgroup and may predate this panel. Observed max is the largest sample retained in the graph, so it is a lower bound of the real peak.\nThe TUI line is the resident memory of this local client. It is never added to the group above.",
++    ],
++    [
++      "Missing values",
++      "A metric that could not be read stays absent and is shown as a dash. Zero is a measured value and is shown as zero.\nThe graph starts when the panel opens. A pause or a failed sample leaves a visible gap; no point is interpolated.",
++    ],
++    [
++      "Keys",
++      "1 shows the Agent tab. Space pauses and resumes the automatic sampling. r reads a new sample now. ? opens this help. q or Esc returns to the previous screen.",
++    ],
++  ]
++  return (
++    <box flexDirection="column" width="100%" maxWidth={96}>
++      <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>
++        Help · Agent Stats
++      </text>
++      <For each={sections}>
++        {(section) => (
++          <box flexDirection="column" marginTop={1} flexShrink={0}>
++            <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>
++              {section[0]}
++            </text>
++            <text fg={props.api.theme.current.text} wrapMode="word">
++              {section[1]}
++            </text>
++          </box>
++        )}
++      </For>
++    </box>
++  )
++}
 diff --git c/packages/tui/src/feature-plugins/positronic/goals/actions.ts i/packages/tui/src/feature-plugins/positronic/goals/actions.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f97c44c63405ed9bdce14d08d7bbfd188eb68cd7
@@ -12006,15 +12666,16 @@ index 0000000000000000000000000000000000000000..8f5c0a63853312d90947a80bd42bae6d
 +  | "error"
 diff --git c/packages/tui/src/feature-plugins/positronic/routes.tsx i/packages/tui/src/feature-plugins/positronic/routes.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..88ac063406e32c5bb7212237a1e15e202321d26f
+index 0000000000000000000000000000000000000000..905bc390fa14155d0d0796346d44cbb885406cf6
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/routes.tsx
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,145 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Match, Switch } from "solid-js"
 +import type { BuiltinTuiPlugin } from "../builtins"
 +import { AgentHarnessLayout } from "./agent-harness/layout"
++import { AgentStatsLayout } from "./agent-stats/layout"
 +import { SkillsLayout } from "./skills/layout"
 +import { GoalWorkshopLayout } from "./goals/layout"
 +import { McpLayout } from "./mcp/layout"
@@ -12030,6 +12691,7 @@ index 0000000000000000000000000000000000000000..88ac063406e32c5bb7212237a1e15e20
 +  "mcp-navigator",
 +  "skill-workshop",
 +  "agent",
++  "agent-stats",
 +] as const
 +
 +function titleCase(name: string): string {
@@ -12079,6 +12741,9 @@ index 0000000000000000000000000000000000000000..88ac063406e32c5bb7212237a1e15e20
 +      <Match when={props.route === "agent"}>
 +        <AgentHarnessLayout api={props.api} />
 +      </Match>
++      <Match when={props.route === "agent-stats"}>
++        <AgentStatsLayout api={props.api} />
++      </Match>
 +    </Switch>
 +  )
 +}
@@ -12108,8 +12773,9 @@ index 0000000000000000000000000000000000000000..88ac063406e32c5bb7212237a1e15e20
 +            return
 +          }
 +          const params: Record<string, unknown> | undefined = "params" in current ? current.params : undefined
++          // Reopening a route that is already on screen keeps the origin it was
++          // opened from, so the panel never stacks itself as its own parent.
 +          const origin =
-+            route === "journal-navigator" &&
 +            current.name === route &&
 +            typeof params?.returnRoute === "object" &&
 +            params.returnRoute !== null &&
@@ -12141,6 +12807,7 @@ index 0000000000000000000000000000000000000000..88ac063406e32c5bb7212237a1e15e20
 +      "positronic.mcp-navigator.open",
 +      "positronic.skill-workshop.open",
 +      "positronic.agent.open",
++      "positronic.agent-stats.open",
 +    ]),
 +  })
 +}
@@ -22009,6 +22676,388 @@ index 0000000000000000000000000000000000000000..446b777bb189733b4ced1ea079dfbb5b
 +    }
 +  })
 +}
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-controller.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-controller.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..159d1c949ae5300296671d41dfc7a6c4cf315b5f
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/agent-stats-controller.test.ts
+@@ -0,0 +1,159 @@
++import { expect, test } from "bun:test"
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { createAgentStatsController } from "../../../src/feature-plugins/positronic/agent-stats/controller"
++import type { AgentStatsSnapshot } from "../../../src/feature-plugins/positronic/agent-stats/api"
++
++const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
++
++function snapshot(overrides: Partial<AgentStatsSnapshot> = {}): AgentStatsSnapshot {
++  return {
++    schemaVersion: 1,
++    observedAt: "2026-11-22T12:00:00.000Z",
++    generation: "gen-a",
++    scope: "agent-service",
++    source: "cgroup-v2",
++    boundary: "Service group of the agent only; the TUI runs outside this group.",
++    metrics: { current: 742 * 1024 * 1024, peak: 918 * 1024 * 1024, anon: 612 * 1024 * 1024 },
++    events: { high: 0, max: 0, oom: 0, oomKill: 0 },
++    pressure: { someAvg10: 0, fullAvg10: 0 },
++    ...overrides,
++  }
++}
++
++function harness(responses: Array<() => Response | Promise<Response>>) {
++  let clock = 0
++  let calls = 0
++  const timers: (() => void)[] = []
++  const api = {
++    request: async () => {
++      const next = responses[Math.min(calls, responses.length - 1)]!
++      calls++
++      return next()
++    },
++  } as unknown as TuiPluginApi
++  const controller = createAgentStatsController(api, {
++    intervalMs: 2000,
++    backoffMs: 30000,
++    now: () => clock,
++    rss: () => 42 * 1024 * 1024,
++    setTimer: (fn) => {
++      timers.push(fn)
++      return timers.length - 1
++    },
++    clearTimer: (handle) => {
++      timers[handle as number] = undefined as never
++    },
++  })
++  return {
++    api,
++    controller,
++    calls: () => calls,
++    advance: (ms: number) => {
++      clock += ms
++    },
++    pendingTimers: () => timers.filter((timer) => timer !== undefined),
++    fire: async () => {
++      const timer = timers.pop()
++      timer?.()
++      await flush()
++    },
++  }
++}
++
++test("the panel never asks for metrics before it is opened", () => {
++  const fixture = harness([() => Response.json(snapshot())])
++  expect(fixture.calls()).toBe(0)
++  expect(fixture.controller.snapshot()).toBeUndefined()
++})
++
++test("one sample is published per tick and the next tick follows the previous one", async () => {
++  const fixture = harness([() => Response.json(snapshot())])
++  fixture.controller.start()
++  await flush()
++  expect(fixture.calls()).toBe(1)
++  expect(fixture.controller.snapshot()?.metrics.current).toBe(742 * 1024 * 1024)
++  expect(fixture.pendingTimers()).toHaveLength(1)
++
++  await fixture.fire()
++  expect(fixture.calls()).toBe(2)
++  expect(fixture.controller.series()).toHaveLength(2)
++})
++
++test("a failed sample keeps the last reading and marks it stale", async () => {
++  let mode: "ok" | "fail" = "ok"
++  const fixture = harness([
++    () => (mode === "ok" ? Response.json(snapshot()) : Response.json({ reason: "io" }, { status: 500 })),
++  ])
++  fixture.controller.start()
++  await flush()
++  mode = "fail"
++  await fixture.fire()
++  expect(fixture.controller.stale()).toBe(true)
++  expect(fixture.controller.error()).toBe("Unable to read agent stats. Retrying")
++  expect(fixture.controller.snapshot()?.metrics.current).toBe(742 * 1024 * 1024)
++  expect(fixture.controller.series()).toHaveLength(1)
++})
++
++test("event counters are compared with the first valid read of the generation", async () => {
++  const fixture = harness([
++    () => Response.json(snapshot({ events: { high: 5, max: 0, oom: 0, oomKill: 0 } })),
++    () => Response.json(snapshot({ events: { high: 9, max: 0, oom: 0, oomKill: 0 } })),
++  ])
++  fixture.controller.start()
++  await flush()
++  expect(fixture.controller.eventDelta().high).toBe(0)
++  await fixture.fire()
++  expect(fixture.controller.eventDelta().high).toBe(4)
++})
++
++test("a generation change clears the series, the maximum and the event baseline", async () => {
++  const fixture = harness([
++    () => Response.json(snapshot({ generation: "gen-a", events: { high: 5, max: 0, oom: 0, oomKill: 0 } })),
++    () => Response.json(snapshot({ generation: "gen-b", events: { high: 2, max: 0, oom: 0, oomKill: 0 } })),
++  ])
++  fixture.controller.start()
++  await flush()
++  await fixture.fire()
++  expect(fixture.controller.generation()).toBe("gen-b")
++  expect(fixture.controller.series()).toHaveLength(1)
++  expect(fixture.controller.eventDelta().high).toBe(0)
++})
++
++test("a paused panel stops the automatic sampling and adds no invented point", async () => {
++  const fixture = harness([() => Response.json(snapshot())])
++  fixture.controller.start()
++  await flush()
++  fixture.controller.pause()
++  expect(fixture.pendingTimers()).toHaveLength(0)
++  await fixture.fire()
++  expect(fixture.calls()).toBe(1)
++  expect(fixture.controller.series()).toHaveLength(1)
++  fixture.controller.resume()
++  await flush()
++  expect(fixture.calls()).toBe(2)
++  expect(fixture.controller.series()).toHaveLength(2)
++})
++
++test("a response that arrives after the panel closed is discarded", async () => {
++  let resolveRequest: ((value: Response) => void) | undefined
++  const api = {
++    request: () =>
++      new Promise<Response>((resolve) => {
++        resolveRequest = resolve
++      }),
++  } as unknown as TuiPluginApi
++  const controller = createAgentStatsController(api, { now: () => 0, rss: () => undefined })
++  controller.start()
++  controller.stop()
++  resolveRequest!(Response.json(snapshot()))
++  await flush()
++  expect(controller.snapshot()).toBeUndefined()
++  expect(controller.series()).toHaveLength(0)
++})
++
++test("the local client memory is reported apart from the measured group", async () => {
++  const fixture = harness([() => Response.json(snapshot())])
++  fixture.controller.start()
++  await flush()
++  expect(fixture.controller.tuiRss()).toBe(42 * 1024 * 1024)
++})
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c80e217c7f4409fcc79571acbbac1eca5536218f
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts
+@@ -0,0 +1,43 @@
++import { expect, test } from "bun:test"
++import {
++  formatAge,
++  formatBytes,
++  formatPercent,
++  sparkline,
++} from "../../../src/feature-plugins/positronic/agent-stats/presentation"
++
++test("an absent counter is a dash and a measured zero stays zero", () => {
++  expect(formatBytes(undefined)).toBe("—")
++  expect(formatBytes(0)).toBe("0 B")
++  expect(formatBytes(742 * 1024 * 1024)).toBe("742 MiB")
++  expect(formatBytes(1.5 * 1024 * 1024 * 1024)).toBe("1.50 GiB")
++  expect(formatPercent(undefined)).toBe("—")
++  expect(formatPercent(0)).toBe("0.00%")
++})
++
++test("the sample age is measured on the client clock", () => {
++  expect(formatAge(undefined)).toBe("never")
++  expect(formatAge(2000)).toBe("2s ago")
++  expect(formatAge(120_000)).toBe("2m ago")
++  expect(formatAge(7_200_000)).toBe("2h ago")
++})
++
++test("the graph draws one column per sample and leaves a blank column for a gap", () => {
++  const points = [
++    { at: 0, bytes: 100 },
++    { at: 2000, bytes: 200 },
++    { at: 40_000, bytes: 300 },
++  ]
++  const graph = sparkline(points, 8)
++  expect(graph).toHaveLength(4)
++  expect(graph.split(" ")).toHaveLength(2)
++  expect(graph[0]).not.toBe(" ")
++  expect(graph[2]).toBe(" ")
++})
++
++test("the graph keeps the most recent columns when the series is longer than the graph", () => {
++  const points = Array.from({ length: 10 }, (_, index) => ({ at: index * 2000, bytes: index * 10 }))
++  const graph = sparkline(points, 4)
++  expect(graph).toHaveLength(4)
++  expect(graph).not.toContain(" ")
++})
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-route.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-route.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3d0c6fd60f27ec4bd98782f4229198f45be4cbd6
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/agent-stats-route.test.ts
+@@ -0,0 +1,36 @@
++import { expect, test } from "bun:test"
++import { stubPluginApi } from "./plugin-api-fixtures"
++import plugin from "../../../src/feature-plugins/positronic/routes"
++
++test("the agent stats route opens from the palette and keeps the origin on reopen", async () => {
++  const commands: { name: string; title?: string; slashName?: string; run: () => void }[] = []
++  const moves: unknown[] = []
++  const route = {
++    current: { name: "home" } as { name: string; params?: Record<string, unknown> },
++    register() {},
++    navigate(name: string, params?: Record<string, unknown>) {
++      moves.push({ name, params })
++      route.current = { name, params }
++    },
++  }
++  await using fixture = stubPluginApi({
++    route,
++    keymap: {
++      registerLayer(layer: { commands: typeof commands }) {
++        commands.push(...layer.commands)
++      },
++    },
++    tuiConfig: { keybinds: { gather: () => [] } },
++    ui: { dialog: { clear() {} } },
++  })
++  await plugin.tui!(fixture.api, undefined, {} as Parameters<typeof plugin.tui>[2])
++  const command = commands.find((c) => c.name === "positronic.agent-stats.open")!
++  expect(command).toMatchObject({ title: "Open Agent Stats", slashName: "agent-stats", category: "Positronic" })
++  command.run()
++  expect(route.current).toMatchObject({ name: "agent-stats", params: { returnRoute: { name: "home" } } })
++  // Reopening while the panel is on screen keeps the original origin instead of
++  // stacking the panel as its own parent.
++  command.run()
++  expect(route.current.params?.returnRoute).toEqual({ name: "home" })
++  expect(moves).toHaveLength(2)
++})
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..c126eb80af31af87a065b061045566966a0f6b15
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx
+@@ -0,0 +1,120 @@
++/** @jsxImportSource @opentui/solid */
++import { expect, test } from "bun:test"
++import { testRender } from "@opentui/solid"
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { AgentStatsScreen } from "../../../src/feature-plugins/positronic/agent-stats/screen"
++import { createAgentStatsController } from "../../../src/feature-plugins/positronic/agent-stats/controller"
++import { api } from "./__fixtures__"
++
++const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
++
++const healthy = {
++  schemaVersion: 1,
++  observedAt: "2026-11-22T12:00:00.000Z",
++  generation: "generation-fixture",
++  scope: "agent-service",
++  source: "cgroup-v2",
++  boundary: "Service group of the agent only; the TUI runs outside this group.",
++  metrics: {
++    current: 742 * 1024 * 1024,
++    peak: 918 * 1024 * 1024,
++    anon: 612 * 1024 * 1024,
++    file: 96 * 1024 * 1024,
++    kernel: 29 * 1024 * 1024,
++    swapCurrent: 0,
++  },
++  events: { high: 0, max: 0, oom: 0, oomKill: 0 },
++  pressure: { someAvg10: 0, fullAvg10: 0 },
++}
++
++const degraded = {
++  ...healthy,
++  scope: "server-process",
++  source: "process-rss",
++  boundary: "Server process only; no cgroup group attributable to the agent was available.",
++  metrics: { current: 78 * 1024 * 1024 },
++  events: {},
++  pressure: {},
++  reason: "cgroup-not-exclusive",
++}
++
++async function render(body: unknown, width: number, height: number) {
++  const requestApi = { ...api, request: async () => Response.json(body) } as unknown as TuiPluginApi
++  const state = createAgentStatsController(requestApi, { now: () => 1000, rss: () => 64 * 1024 * 1024 })
++  state.start()
++  await flush()
++  const app = await testRender(
++    () => <AgentStatsScreen api={requestApi} state={state} help={() => {}} helpOpen={false} />,
++    { width, height },
++  )
++  await app.renderOnce()
++  await app.renderOnce()
++  return { app, state }
++}
++
++for (const [width, height] of [
++  [100, 30],
++  [60, 20],
++]) {
++  test(`agent stats ${width}x${height}: the perimeter, the peaks and the composition are readable`, async () => {
++    const { app, state } = await render(healthy, width, height)
++    try {
++      const frame = app.captureCharFrame()
++      expect(frame).toContain("Agent Stats")
++      expect(frame).toContain("Memory now")
++      expect(frame).toContain("742 MiB")
++      expect(frame).toContain("Agent service")
++      expect(frame).toContain("kernel peak")
++      expect(frame).toContain("918 MiB")
++      expect(frame).toContain("observed max")
++      expect(frame).toContain("COMPOSITION")
++      expect(frame).toContain("anon")
++      expect(frame).toContain("612 MiB")
++      expect(frame).toContain("PRESSURE")
++      expect(frame).toContain("TUI local")
++      expect(frame).toContain("Space Pause")
++      expect(frame).not.toContain("Degraded")
++    } finally {
++      app.renderer.destroy()
++      state.stop()
++    }
++  })
++}
++
++test("a degraded scope states the perimeter and never fills an absence with zero", async () => {
++  const { app, state } = await render(degraded, 100, 30)
++  try {
++    const frame = app.captureCharFrame()
++    expect(frame).toContain("Server process")
++    expect(frame).toContain("Degraded")
++    expect(frame).toContain("cgroup group also holds unrelated processes")
++    expect(frame).toContain("—")
++  } finally {
++    app.renderer.destroy()
++    state.stop()
++  }
++})
++
++test("the panel reports the absence of a sample instead of inventing one", async () => {
++  const requestApi = {
++    ...api,
++    request: async () => Response.json({ reason: "io" }, { status: 500 }),
++  } as unknown as TuiPluginApi
++  const state = createAgentStatsController(requestApi, { now: () => 1000, rss: () => undefined })
++  state.start()
++  await flush()
++  const app = await testRender(
++    () => <AgentStatsScreen api={requestApi} state={state} help={() => {}} helpOpen={false} />,
++    { width: 100, height: 30 },
++  )
++  try {
++    await app.renderOnce()
++    const frame = app.captureCharFrame()
++    expect(frame).toContain("Agent Stats")
++    expect(frame).toContain("Unable to read agent stats")
++    expect(state.stale()).toBe(true)
++  } finally {
++    app.renderer.destroy()
++    state.stop()
++  }
++})
 diff --git c/packages/tui/test/feature-plugins/positronic/goals-actions-bridge.test.ts i/packages/tui/test/feature-plugins/positronic/goals-actions-bridge.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..191622c9393ee60cfc5c93cf75b1c2fbeb239649

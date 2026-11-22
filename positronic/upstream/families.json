@@ -99,6 +99,8 @@
     "tests": [
       "packages/opencode/test/server/httpapi-sdk.test.ts",
       "packages/opencode/test/server/httpapi-positronic-goal.test.ts",
+      "packages/opencode/test/agent-stats-cgroup.test.ts",
+      "packages/opencode/test/server/httpapi-positronic-agent-stats.test.ts",
       "packages/opencode/test/server/httpapi-project-slash.test.ts"
     ],
     "review": "manter",
@@ -127,6 +129,10 @@
       "packages/tui/test/config.test.tsx",
       "packages/tui/test/editor.test.ts",
       "packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts",
+      "packages/tui/test/feature-plugins/positronic/agent-stats-controller.test.ts",
+      "packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts",
+      "packages/tui/test/feature-plugins/positronic/agent-stats-route.test.ts",
+      "packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx",
       "packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx",
       "packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts",
       "packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx",

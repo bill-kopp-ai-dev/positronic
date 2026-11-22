@@ -17,6 +17,7 @@ import { InstanceContextMiddleware } from "../middleware/instance-context"
 import { WorkspaceRoutingMiddleware } from "../middleware/workspace-routing"
 import { described } from "./metadata"
 import { ServiceUnavailableError } from "../errors"
+import { AgentStats } from "@/positronic/agent-stats/collector"
 
 export const PositronicPaths = {
   projects: "/experimental/positronic/projects",
@@ -79,6 +80,7 @@ export const PositronicPaths = {
   skillEdit: "/experimental/positronic/skill/edit",
   skillDelete: "/experimental/positronic/skill/delete",
   tokens: "/experimental/positronic/agent/tokens",
+  agentStats: "/experimental/positronic/agent/stats",
 } as const
 
 const ProjectStatsSchema = Schema.Struct({
@@ -882,6 +884,18 @@ const HeartbeatErrors = [
   HttpApiError.InternalServerError,
 ] as const
 
+export const agentStatsEndpoint = HttpApiEndpoint.get("agentStats", PositronicPaths.agentStats, {
+  success: described(AgentStats.Snapshot, "Agent memory footprint snapshot"),
+  error: HttpApiError.InternalServerError,
+}).annotateMerge(
+  OpenApi.annotations({
+    identifier: "experimental.positronic.agentStats.snapshot",
+    summary: "Read the agent memory footprint",
+    description:
+      "Return one memory sample for the group that runs the agent, read from the Linux cgroup v2 of the authority. The scope names the measured perimeter; when no group is attributable to the agent, only the server process RSS is reported. Unavailable metrics are absent, never zero.",
+  }),
+)
+
 export const PositronicApi = HttpApi.make("positronic")
   .add(
     HttpApiGroup.make("positronic")
@@ -1679,6 +1693,7 @@ export const PositronicApi = HttpApi.make("positronic")
             description: "Return bearer token metadata without token secrets.",
           }),
         ),
+        agentStatsEndpoint,
       )
       .annotateMerge(
         OpenApi.annotations({

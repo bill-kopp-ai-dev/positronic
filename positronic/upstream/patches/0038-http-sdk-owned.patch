@@ -1,3 +1,259 @@
+diff --git c/packages/opencode/src/positronic/agent-stats/cgroup.ts i/packages/opencode/src/positronic/agent-stats/cgroup.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..db26a481f0e70084f53251e54d43814cbce5e114
+--- /dev/null
++++ i/packages/opencode/src/positronic/agent-stats/cgroup.ts
+@@ -0,0 +1,154 @@
++/**
++ * Parsers for the Linux cgroup v2 and proc files the agent stats panel reads.
++ *
++ * Every parser is total: an unreadable, malformed or negative value becomes
++ * absent instead of zero, so the panel can tell "not measured" from "measured
++ * zero" and never fills an absence with a fabricated number.
++ */
++
++export type Cgroup2Mount = {
++  /** Mount root of the cgroup2 filesystem, e.g. `/` for the unified hierarchy. */
++  readonly root: string
++  /** Absolute mount point of the cgroup2 filesystem, e.g. `/sys/fs/cgroup`. */
++  readonly mountPoint: string
++}
++
++/** `/proc/self/cgroup` line for the unified hierarchy: `0::/user.slice/…`. */
++export function parseCgroupV2Path(content: string): string | undefined {
++  for (const line of content.split("\n")) {
++    const match = /^0::(\S*)$/.exec(line.trim())
++    if (match && match[1]) return match[1]
++  }
++  return undefined
++}
++
++function decodeMountField(value: string) {
++  return value.replace(/\\(040|011|012|134)/g, (_match, code: string) =>
++    code === "040" ? " " : code === "011" ? "\t" : code === "012" ? "\n" : "\\",
++  )
++}
++
++/**
++ * Locates the cgroup2 mount in `/proc/self/mountinfo`. The mount root differs
++ * from `/` inside a cgroup namespace, which is how a container is detected.
++ */
++export function parseCgroup2Mount(mountinfo: string): Cgroup2Mount | undefined {
++  for (const line of mountinfo.split("\n")) {
++    const fields = line.trim().split(/\s+/)
++    if (fields.length < 10) continue
++    const separator = fields.indexOf("-")
++    if (separator === -1 || fields[separator + 1] !== "cgroup2") continue
++    const root = decodeMountField(fields[3] ?? "")
++    const mountPoint = decodeMountField(fields[4] ?? "")
++    if (!root || !mountPoint) continue
++    return { root, mountPoint }
++  }
++  return undefined
++}
++
++function safeBytes(value: number | undefined) {
++  if (value === undefined) return undefined
++  if (!Number.isSafeInteger(value) || value < 0) return undefined
++  return value
++}
++
++/** `key value` files such as `memory.stat`, `memory.events` and `cgroup.procs`. */
++export function parseKeyedValues(content: string): Map<string, number> {
++  const values = new Map<string, number>()
++  for (const line of content.split("\n")) {
++    const match = /^([A-Za-z_][A-Za-z0-9_]*)\s+(\d+)\s*$/.exec(line.trim())
++    if (!match) continue
++    const value = safeBytes(Number(match[2]))
++    if (value !== undefined) values.set(match[1]!, value)
++  }
++  return values
++}
++
++export function parseMemoryStat(content: string) {
++  const values = parseKeyedValues(content)
++  return {
++    anon: values.get("anon"),
++    file: values.get("file"),
++    kernel: values.get("kernel"),
++  }
++}
++
++export function parseMemoryEvents(content: string) {
++  const values = parseKeyedValues(content)
++  return {
++    high: values.get("high"),
++    max: values.get("max"),
++    oom: values.get("oom"),
++    oomKill: values.get("oom_kill"),
++  }
++}
++
++/**
++ * `memory.pressure` reports `some` and `full` lines with `avg10` in percent:
++ * `some avg10=0.00 avg60=0.00 avg300=0.00 total=0`.
++ */
++export function parseMemoryPressure(content: string) {
++  let someAvg10: number | undefined
++  let fullAvg10: number | undefined
++  for (const line of content.split("\n")) {
++    const match = /^(some|full)\s+avg10=([0-9]+(?:\.[0-9]+)?)/.exec(line.trim())
++    if (!match) continue
++    const value = Number(match[2])
++    if (!Number.isFinite(value) || value < 0) continue
++    if (match[1] === "some") someAvg10 = value
++    else fullAvg10 = value
++  }
++  return { someAvg10, fullAvg10 }
++}
++
++/** Resident set size of the calling process, in bytes, from `/proc/self/status`. */
++export function parseVmRss(content: string): number | undefined {
++  const match = /^VmRSS:\s+(\d+)\s+kB$/m.exec(content)
++  if (!match) return undefined
++  const kilobytes = Number(match[1])
++  if (!Number.isSafeInteger(kilobytes) || kilobytes < 0) return undefined
++  return kilobytes * 1024
++}
++
++/** Process start time in clock ticks, from field 22 of `/proc/self/stat`. */
++export function parseProcessStartTime(content: string): string | undefined {
++  const fields = statFields(content)
++  const startTime = fields[19]
++  return startTime && /^\d+$/.test(startTime) ? startTime : undefined
++}
++
++/** Parent process id, from field 4 of `/proc/<pid>/stat`. */
++export function parseProcessParent(content: string): number | undefined {
++  const fields = statFields(content)
++  const parent = fields[1]
++  if (!parent || !/^\d+$/.test(parent)) return undefined
++  const value = Number(parent)
++  return Number.isSafeInteger(value) ? value : undefined
++}
++
++/** Fields after the `pid (comm)` prefix, so index 0 is the process state. */
++function statFields(content: string): string[] {
++  const closing = content.lastIndexOf(")")
++  if (closing === -1) return []
++  return content.slice(closing + 2).split(" ")
++}
++
++/** A single byte counter such as `memory.current` or `memory.swap.current`. */
++export function parseByteValue(content: string): number | undefined {
++  const match = /^\s*(\d+)\s*$/.exec(content)
++  if (!match) return undefined
++  return safeBytes(Number(match[1]))
++}
++
++/**
++ * Resolves the cgroup directory that holds the given cgroup path. The mount
++ * root is stripped because a cgroup namespace exposes a subtree as its root.
++ */
++export function resolveCgroupDirectory(mount: Cgroup2Mount, cgroupPath: string): string | undefined {
++  if (!cgroupPath.startsWith("/")) return undefined
++  const relative = mount.root === "/" ? cgroupPath : cgroupPath.slice(mount.root.length)
++  if (!relative.startsWith("/")) return undefined
++  const segments = relative.split("/").filter((segment) => segment.length > 0)
++  if (segments.includes("..")) return undefined
++  return [mount.mountPoint, ...segments].join("/")
++}
+diff --git c/packages/opencode/src/positronic/agent-stats/collector.ts i/packages/opencode/src/positronic/agent-stats/collector.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2258035df87a69b051c6f0808a23a4c19361fa81
+GIT binary patch
+literal 11158
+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
+VpiG2V7Xn>atEUf5$oWM|TmXaxf7Sp1
+
+literal 0
+HcmV?d00001
+
 diff --git c/packages/opencode/src/server/placement-authority.ts i/packages/opencode/src/server/placement-authority.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..bb300d128e958c65829e13379255cb39b9dcf641
@@ -764,10 +1020,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..31fc58ea1cce7d1731bbb961854e5af9a60fced8
+index 0000000000000000000000000000000000000000..9fa405b4da234a94d0ac8fb1b75112b5dc123a32
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1701 @@
+@@ -0,0 +1,1716 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -787,6 +1043,7 @@ index 0000000000000000000000000000000000000000..31fc58ea1cce7d1731bbb961854e5af9
 +import { WorkspaceRoutingMiddleware } from "../middleware/workspace-routing"
 +import { described } from "./metadata"
 +import { ServiceUnavailableError } from "../errors"
++import { AgentStats } from "@/positronic/agent-stats/collector"
 +
 +export const PositronicPaths = {
 +  projects: "/experimental/positronic/projects",
@@ -849,6 +1106,7 @@ index 0000000000000000000000000000000000000000..31fc58ea1cce7d1731bbb961854e5af9
 +  skillEdit: "/experimental/positronic/skill/edit",
 +  skillDelete: "/experimental/positronic/skill/delete",
 +  tokens: "/experimental/positronic/agent/tokens",
++  agentStats: "/experimental/positronic/agent/stats",
 +} as const
 +
 +const ProjectStatsSchema = Schema.Struct({
@@ -1652,6 +1910,18 @@ index 0000000000000000000000000000000000000000..31fc58ea1cce7d1731bbb961854e5af9
 +  HttpApiError.InternalServerError,
 +] as const
 +
++export const agentStatsEndpoint = HttpApiEndpoint.get("agentStats", PositronicPaths.agentStats, {
++  success: described(AgentStats.Snapshot, "Agent memory footprint snapshot"),
++  error: HttpApiError.InternalServerError,
++}).annotateMerge(
++  OpenApi.annotations({
++    identifier: "experimental.positronic.agentStats.snapshot",
++    summary: "Read the agent memory footprint",
++    description:
++      "Return one memory sample for the group that runs the agent, read from the Linux cgroup v2 of the authority. The scope names the measured perimeter; when no group is attributable to the agent, only the server process RSS is reported. Unavailable metrics are absent, never zero.",
++  }),
++)
++
 +export const PositronicApi = HttpApi.make("positronic")
 +  .add(
 +    HttpApiGroup.make("positronic")
@@ -2449,6 +2719,7 @@ index 0000000000000000000000000000000000000000..31fc58ea1cce7d1731bbb961854e5af9
 +            description: "Return bearer token metadata without token secrets.",
 +          }),
 +        ),
++        agentStatsEndpoint,
 +      )
 +      .annotateMerge(
 +        OpenApi.annotations({
@@ -2716,10 +2987,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a09493ce7d036b22f1c0c78d62b88d1f33b0f598
+index 0000000000000000000000000000000000000000..ebe5b3fe68af89a892dc959fbf53529fac420a8e
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1850 @@
+@@ -0,0 +1,1857 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -2760,6 +3031,7 @@ index 0000000000000000000000000000000000000000..a09493ce7d036b22f1c0c78d62b88d1f
 +import { McpDocker, McpSchema } from "@positronic/mcp-docker"
 +import { MCP } from "@/mcp"
 +import { RuntimeAccess } from "@/positronic/runtime/access"
++import { AgentStats } from "@/positronic/agent-stats/collector"
 +import { SkillWorkshop } from "@positronic/skill-workshop"
 +import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 +import { Dream } from "@/dream"
@@ -3146,6 +3418,7 @@ index 0000000000000000000000000000000000000000..a09493ce7d036b22f1c0c78d62b88d1f
 +    const memoryConfig = yield* MemoryRuntime.status()
 +    const memoryStorage = yield* MemoryRuntime.Storage
 +    const dreamReview = yield* DreamReview.Service
++    const agentStatsService = yield* AgentStats.Service
 +    // This authenticated HTTP surface is the operator entry point. Agent tools
 +    // and runtime jobs supply their own invoker internally, never in payloads.
 +    const actor = Effect.succeed({ invoker: "operator" as const })
@@ -4315,6 +4588,10 @@ index 0000000000000000000000000000000000000000..a09493ce7d036b22f1c0c78d62b88d1f
 +      return { tokens: yield* tokens.list().pipe(Effect.mapError(asInternal)) }
 +    })
 +
++    const agentStats = Effect.fn("PositronicHttpApi.agentStats")(function* () {
++      return yield* agentStatsService.snapshot()
++    })
++
 +    return handlers
 +      .handle("listProjects", listProjects)
 +      .handle("infoProject", infoProject)
@@ -4568,6 +4845,7 @@ index 0000000000000000000000000000000000000000..a09493ce7d036b22f1c0c78d62b88d1f
 +      .handle("skillEdit", skillEdit)
 +      .handle("skillDelete", skillDelete)
 +      .handle("tokenList", tokenList)
++      .handle("agentStats", agentStats)
 +  }),
 +)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts i/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts
@@ -4615,6 +4893,169 @@ index 0000000000000000000000000000000000000000..8b6d0e27e155cdaf5eb79d02fde621a8
 +  if (!cleanup) return { tools: [], error: "MCP cleanup-pending; inspect private execution records before retrying." }
 +  return result
 +}
+diff --git c/packages/opencode/test/agent-stats-cgroup.test.ts i/packages/opencode/test/agent-stats-cgroup.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fa2210d17fd0552ac35ef20781b72a41388b497c
+--- /dev/null
++++ i/packages/opencode/test/agent-stats-cgroup.test.ts
+@@ -0,0 +1,157 @@
++import { describe, expect, test } from "bun:test"
++import {
++  parseByteValue,
++  parseCgroup2Mount,
++  parseCgroupV2Path,
++  parseMemoryEvents,
++  parseMemoryPressure,
++  parseMemoryStat,
++  parseProcessParent,
++  parseProcessStartTime,
++  parseVmRss,
++  resolveCgroupDirectory,
++} from "../src/positronic/agent-stats/cgroup"
++
++describe("cgroup v2 path", () => {
++  test("reads the unified hierarchy line", () => {
++    expect(parseCgroupV2Path("0::/user.slice/user-1000.slice/app.slice/agent.service\n")).toBe(
++      "/user.slice/user-1000.slice/app.slice/agent.service",
++    )
++  })
++
++  test("ignores legacy hierarchies and malformed lines", () => {
++    expect(parseCgroupV2Path("12:cpuset:/\n11:memory:/user.slice\n")).toBeUndefined()
++    expect(parseCgroupV2Path("0::/\n")).toBe("/")
++    expect(parseCgroupV2Path("0::\n")).toBeUndefined()
++    expect(parseCgroupV2Path("")).toBeUndefined()
++    expect(parseCgroupV2Path("0::relative\n")).toBe("relative")
++  })
++})
++
++describe("cgroup2 mount", () => {
++  test("finds the cgroup2 filesystem among other mounts", () => {
++    const mountinfo = [
++      "25 30 0:24 / /proc rw,nosuid,nodev,noexec,relatime shared:15 - proc proc rw",
++      "31 25 0:26 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:9 - cgroup2 cgroup rw",
++      "32 25 0:27 / /sys rw,nosuid,nodev,noexec,relatime shared:7 - sysfs sysfs rw",
++    ].join("\n")
++    expect(parseCgroup2Mount(mountinfo)).toEqual({ root: "/", mountPoint: "/sys/fs/cgroup" })
++  })
++
++  test("keeps a namespaced mount root", () => {
++    const mountinfo = "31 25 0:26 /docker/abc /sys/fs/cgroup rw - cgroup2 cgroup rw"
++    expect(parseCgroup2Mount(mountinfo)).toEqual({ root: "/docker/abc", mountPoint: "/sys/fs/cgroup" })
++  })
++
++  test("decodes escaped mount fields", () => {
++    const mountinfo = "31 25 0:26 / /sys/fs/cgroup\\040x rw - cgroup2 cgroup rw"
++    expect(parseCgroup2Mount(mountinfo)).toEqual({ root: "/", mountPoint: "/sys/fs/cgroup x" })
++  })
++
++  test("returns nothing without a cgroup2 mount", () => {
++    expect(parseCgroup2Mount("25 30 0:24 / /proc rw - proc proc rw")).toBeUndefined()
++    expect(parseCgroup2Mount("")).toBeUndefined()
++  })
++})
++
++describe("cgroup directory resolution", () => {
++  test("joins the mount point with the cgroup path", () => {
++    expect(resolveCgroupDirectory({ root: "/", mountPoint: "/sys/fs/cgroup" }, "/user.slice/agent.service")).toBe(
++      "/sys/fs/cgroup/user.slice/agent.service",
++    )
++  })
++
++  test("strips the namespace mount root", () => {
++    expect(resolveCgroupDirectory({ root: "/docker/abc", mountPoint: "/sys/fs/cgroup" }, "/docker/abc/app")).toBe(
++      "/sys/fs/cgroup/app",
++    )
++  })
++
++  test("rejects a path outside the mount root", () => {
++    expect(resolveCgroupDirectory({ root: "/docker/abc", mountPoint: "/sys/fs/cgroup" }, "/other/app")).toBeUndefined()
++    expect(resolveCgroupDirectory({ root: "/", mountPoint: "/sys/fs/cgroup" }, "relative")).toBeUndefined()
++  })
++})
++
++describe("byte counters", () => {
++  test("reads a plain counter", () => {
++    expect(parseByteValue("1048576\n")).toBe(1048576)
++  })
++
++  test("keeps zero as a measured value", () => {
++    expect(parseByteValue("0")).toBe(0)
++  })
++
++  test("treats malformed and negative counters as absent", () => {
++    expect(parseByteValue("not-a-number")).toBeUndefined()
++    expect(parseByteValue("-1")).toBeUndefined()
++    expect(parseByteValue("")).toBeUndefined()
++    expect(parseByteValue("1.5")).toBeUndefined()
++  })
++})
++
++describe("memory.stat", () => {
++  test("reads the composition counters", () => {
++    const content = ["anon 612000000", "file 96000000", "kernel 29000000", "sock 1000", ""].join("\n")
++    expect(parseMemoryStat(content)).toEqual({ anon: 612000000, file: 96000000, kernel: 29000000 })
++  })
++
++  test("keeps absent counters absent and zero measured", () => {
++    expect(parseMemoryStat("anon 0\n")).toEqual({ anon: 0, file: undefined, kernel: undefined })
++    expect(parseMemoryStat("")).toEqual({ anon: undefined, file: undefined, kernel: undefined })
++  })
++
++  test("ignores malformed lines", () => {
++    expect(parseMemoryStat("anon abc\nfile 96\n")).toEqual({ anon: undefined, file: 96, kernel: undefined })
++  })
++})
++
++describe("memory.events", () => {
++  test("reads the event counters", () => {
++    const content = ["high 3", "max 1", "oom 0", "oom_kill 0", "low 0", ""].join("\n")
++    expect(parseMemoryEvents(content)).toEqual({ high: 3, max: 1, oom: 0, oomKill: 0 })
++  })
++
++  test("distinguishes a missing counter from a zero counter", () => {
++    expect(parseMemoryEvents("oom 0\n")).toEqual({ high: undefined, max: undefined, oom: 0, oomKill: undefined })
++    expect(parseMemoryEvents("")).toEqual({ high: undefined, max: undefined, oom: undefined, oomKill: undefined })
++  })
++})
++
++describe("memory.pressure", () => {
++  test("reads the avg10 percentages", () => {
++    const content = [
++      "some avg10=1.25 avg60=0.50 avg300=0.10 total=9",
++      "full avg10=0.00 avg60=0.00 avg300=0.00 total=0",
++      "",
++    ].join("\n")
++    expect(parseMemoryPressure(content)).toEqual({ someAvg10: 1.25, fullAvg10: 0 })
++  })
++
++  test("keeps absent pressure absent", () => {
++    expect(parseMemoryPressure("")).toEqual({ someAvg10: undefined, fullAvg10: undefined })
++    expect(parseMemoryPressure("some avgX=1.0\n")).toEqual({ someAvg10: undefined, fullAvg10: undefined })
++  })
++})
++
++describe("process status", () => {
++  test("reads the resident set size in bytes", () => {
++    expect(parseVmRss("Name:\topencode\nVmRSS:\t  204800 kB\nVmHWM:\t  409600 kB\n")).toBe(204800 * 1024)
++  })
++
++  test("keeps an absent or malformed RSS absent", () => {
++    expect(parseVmRss("Name:\topencode\n")).toBeUndefined()
++    expect(parseVmRss("VmRSS:\tnot-a-number kB\n")).toBeUndefined()
++  })
++
++  test("reads the parent pid and the start time from proc stat", () => {
++    const stat = "4242 (opencode) S 4200 4242 4242 0 -1 4194304 100 0 0 0 12 3 0 0 20 0 1 0 987654 123456789 456"
++    expect(parseProcessParent(stat)).toBe(4200)
++    expect(parseProcessStartTime(stat)).toBe("987654")
++  })
++
++  test("keeps an unparsable proc stat absent", () => {
++    expect(parseProcessParent("not-a-stat")).toBeUndefined()
++    expect(parseProcessStartTime("not-a-stat")).toBeUndefined()
++  })
++})
 diff --git c/packages/opencode/test/server/httpapi-mcp-redaction.test.ts i/packages/opencode/test/server/httpapi-mcp-redaction.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..eed520f8f4bc1ba95d474d94ca88bd1f6619037e
@@ -4692,6 +5133,139 @@ index 0000000000000000000000000000000000000000..eed520f8f4bc1ba95d474d94ca88bd1f
 +  } finally {
 +    await server.dispose()
 +  }
++})
+diff --git c/packages/opencode/test/server/httpapi-positronic-agent-stats.test.ts i/packages/opencode/test/server/httpapi-positronic-agent-stats.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5f82694f10cba2aed78c3a192d32ea4e225b8494
+--- /dev/null
++++ i/packages/opencode/test/server/httpapi-positronic-agent-stats.test.ts
+@@ -0,0 +1,127 @@
++import { describe, expect } from "bun:test"
++import { NodeHttpServer } from "@effect/platform-node"
++import { Effect, Layer, Option } from "effect"
++import { HttpClient, HttpRouter } from "effect/unstable/http"
++import { HttpApi, HttpApiBuilder, HttpApiGroup } from "effect/unstable/httpapi"
++import { Tokens } from "@positronic/global-agent"
++import { ServerAuth } from "../../src/server/auth"
++import { Authorization, authorizationLayer } from "../../src/server/routes/instance/httpapi/middleware/authorization"
++import { agentStatsEndpoint } from "../../src/server/routes/instance/httpapi/groups/positronic"
++import { AgentStats } from "../../src/positronic/agent-stats/collector"
++import { testEffect } from "../lib/effect"
++
++const endpoint = "/experimental/positronic/agent/stats"
++
++// The real endpoint definition and the real collector, served behind the real
++// authorization middleware, so the actor matrix exercises the shipped contract.
++const Api = HttpApi.make("agent-stats-test").add(
++  HttpApiGroup.make("positronic").add(agentStatsEndpoint).middleware(Authorization),
++)
++
++function server(secured = false) {
++  const handlers = HttpApiBuilder.group(Api, "positronic", (h) =>
++    Effect.gen(function* () {
++      const stats = yield* AgentStats.Service
++      return h.handle("agentStats", () => stats.snapshot())
++    }),
++  )
++  return HttpRouter.serve(HttpApiBuilder.layer(Api).pipe(Layer.provide(handlers), Layer.provide(authorizationLayer)), {
++    disableListenLog: true,
++    disableLogger: true,
++  }).pipe(
++    Layer.provideMerge(NodeHttpServer.layerTest),
++    Layer.provideMerge(AgentStats.layer),
++    Layer.provide(
++      Layer.mock(Tokens.Service)({
++        active: () => Effect.succeed(false),
++        authenticate: ({ token }) => Effect.succeed(token === "valid-remote" ? ("allow" as const) : ("deny" as const)),
++      }),
++    ),
++    Layer.provide(
++      Layer.succeed(ServerAuth.Config, {
++        username: "opencode",
++        password: secured ? Option.some("fixture-password") : Option.none(),
++      }),
++    ),
++  )
++}
++
++const open = testEffect(server(false))
++const secured = testEffect(server(true))
++
++type SnapshotBody = {
++  schemaVersion: number
++  observedAt: string
++  generation: string
++  scope: string
++  source: string
++  boundary: string
++  metrics: Record<string, number | undefined>
++  events: Record<string, number | undefined>
++  pressure: Record<string, number | undefined>
++  reason?: string
++}
++
++describe("agent stats HttpApi", () => {
++  open.live("reports one attributed snapshot without leaking paths or process details", () =>
++    Effect.gen(function* () {
++      const client = yield* HttpClient.HttpClient
++      const response = yield* client.get(endpoint)
++      expect(response.status).toBe(200)
++      const body = (yield* response.json) as SnapshotBody
++      expect(body.schemaVersion).toBe(1)
++      expect(Number.isNaN(Date.parse(body.observedAt))).toBe(false)
++      expect(body.generation).not.toBe("")
++      expect(["agent-service", "agent-container", "server-process"]).toContain(body.scope)
++      expect(["cgroup-v2", "process-rss"]).toContain(body.source)
++      expect(body.boundary).not.toBe("")
++      expect(typeof body.metrics.current).toBe("number")
++      expect(body.metrics.current!).toBeGreaterThan(0)
++      const text = JSON.stringify(body)
++      expect(text).not.toContain("/sys/fs/cgroup")
++      expect(text).not.toContain("/proc/")
++      expect(text).not.toContain("cgroup.procs")
++    }),
++  )
++
++  open.live("keeps the generation stable while the measured group does not change", () =>
++    Effect.gen(function* () {
++      const client = yield* HttpClient.HttpClient
++      const first = (yield* (yield* client.get(endpoint)).json) as SnapshotBody
++      const second = (yield* (yield* client.get(endpoint)).json) as SnapshotBody
++      expect(second.generation).toBe(first.generation)
++    }),
++  )
++
++  open.live("never reports an unavailable metric as zero", () =>
++    Effect.gen(function* () {
++      const client = yield* HttpClient.HttpClient
++      const body = (yield* (yield* client.get(endpoint)).json) as SnapshotBody
++      if (body.source === "process-rss") {
++        // The process fallback cannot decompose the footprint, so the
++        // composition counters stay absent instead of reporting zeros.
++        expect(body.metrics.peak).toBeUndefined()
++        expect(body.metrics.anon).toBeUndefined()
++        expect(body.metrics.file).toBeUndefined()
++        expect(body.metrics.kernel).toBeUndefined()
++      }
++      for (const group of [body.metrics, body.events, body.pressure]) {
++        for (const value of Object.values(group)) {
++          expect(typeof value).toBe("number")
++          expect(value!).toBeGreaterThanOrEqual(0)
++        }
++      }
++    }),
++  )
++
++  secured.live("requires authentication and never accepts an invalid credential", () =>
++    Effect.gen(function* () {
++      const client = yield* HttpClient.HttpClient
++      expect((yield* client.get(endpoint)).status).toBe(401)
++      expect((yield* client.get(endpoint, { headers: { authorization: "Bearer invalid" } })).status).toBe(401)
++      const allowed = yield* client.get(endpoint, { headers: { authorization: "Bearer valid-remote" } })
++      expect(allowed.status).toBe(200)
++      expect(((yield* allowed.json) as SnapshotBody).schemaVersion).toBe(1)
++    }),
++  )
 +})
 diff --git c/packages/opencode/test/server/httpapi-positronic-goal.test.ts i/packages/opencode/test/server/httpapi-positronic-goal.test.ts
 new file mode 100644

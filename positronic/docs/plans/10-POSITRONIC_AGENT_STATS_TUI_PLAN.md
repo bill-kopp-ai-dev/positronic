@@ -1,8 +1,9 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
-**Status:** proposta documentada em 2026-11-22; implementação e qualificação não iniciadas.
-**Escopo autorizado neste registro:** elaboração do plano. Não inclui build,
-instalação, mudança de configuração ou alteração do runtime em operação.
+**Status:** E0 e E1 executados em 2026-11-22; E2–E5 pendentes.
+**Escopo autorizado neste registro:** elaboração do plano e as etapas E0 e E1.
+Não inclui build, instalação, mudança de configuração ou alteração do runtime em
+operação.
 **Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
 nativo) e ao Plano 4 (F5, operação). Não depende do catálogo ou do gerenciador
 MCP do Plano 5.
@@ -229,7 +230,7 @@ degradado não vale como prova do caminho completo. Cada etapa fecha com uma
 linha: `cenário | esperado → observado | decisão | limite`. Resultado
 inconclusivo fica registrado como inconclusivo, sem rodada exploratória nova.
 Capturas e logs vão para um diretório de resultados isolado, sem segredos. As
-etapas E1–E5 ainda não foram executadas.
+etapas E0 e E1 foram executadas; E2–E5 seguem pendentes.
 
 ### E0 — Identificar fontes, permissões e fixture
 
@@ -402,7 +403,7 @@ segura verificada no controle da imagem`.
 **Objetivo.** Entregar a primeira leitura ponta a ponta e estabelecer as
 regras comuns de navegação, atualização e descarte.
 
-- [ ] **E1.1 — Implementar resolução e leitura.** Resolver fonte e identidade
+- [x] **E1.1 — Implementar resolução e leitura.** Resolver fonte e identidade
   com as regras de E0, sem aceitar PID, path de cgroup ou escopo imposto pelo
   cliente. Ler os poucos arquivos de §3 com limites de entrada e tempo;
   validar números seguros e não negativos, distinguir zero de ausência e
@@ -415,7 +416,7 @@ regras comuns de navegação, atualização e descarte.
   coletor externo. Habilitar `Agent total` só com pai exclusivo comprovado
   e acessível à autoridade. Se faltar essa evidência, seguir com o menor
   recorte verificável, sem novo mount nem grant.
-- [ ] **E1.2 — Fechar o contrato e montar a rota.** Definir uma operação GET
+- [x] **E1.2 — Fechar o contrato e montar a rota.** Definir uma operação GET
   de snapshot no grupo de §4, tipando recorte, fonte, geração opaca, bytes,
   horário e disponibilidade por métrica; sem composição inventada, paths ou
   detalhes de falha do SO. Testar ator permitido e negado pelo handler real.
@@ -424,7 +425,7 @@ regras comuns de navegação, atualização e descarte.
   projeto ou enviar mensagem; iniciar a coleta só após o mount e cancelar
   temporizador e requisição no cleanup. Reinvocação preserva a origem
   inicial. Reusar transporte autenticado e convenções de frame/keymap de §2.
-- [ ] **E1.3 — Implementar a leitura temporal.** Agendar o próximo snapshot
+- [x] **E1.3 — Implementar a leitura temporal.** Agendar o próximo snapshot
   após a conclusão do anterior, sem empilhar ticks. Aplicar cadência,
   recuo e retenção de §4. Calcular o máximo observado só sobre pontos
   retidos e os deltas de eventos desde a primeira leitura válida de cada
@@ -433,7 +434,7 @@ regras comuns de navegação, atualização e descarte.
   erro sem troca retém a última leitura marcada como antiga. Usar o
   monotônico do cliente para intervalos; não assumir relógios sincronizados
   em attach remoto. Renderizar o RSS da TUI em linha separada.
-- [ ] **E1.4 — Provar medição e navegação.** Teste do coletor cobrindo
+- [x] **E1.4 — Provar medição e navegação.** Teste do coletor cobrindo
   campos ausentes/malformados, identidade concorrente, RSS e valores zero.
   Na fixture cgroup v2, confrontar a amostra HTTP com a leitura direta do
   mesmo cgroup em patamar estável e, sob carga, confirmar que o pico do
@@ -441,6 +442,61 @@ regras comuns de navegação, atualização e descarte.
   para a mesma rota, pausar/retomar e simular resposta atrasada após a
   saída; nenhuma chamada de métricas antes da abertura e nenhum pedido de
   admissão de prompt pela rota.
+
+**Resultado E1 — 2026-11-22.** A autoridade ganhou o coletor
+`packages/opencode/src/positronic/agent-stats/` (parsers de cgroup v2 e de
+`/proc` em `cgroup.ts`, serviço em `collector.ts`), registrado como nó global
+no grafo do servidor. O endpoint é `GET /experimental/positronic/agent/stats`
+(`experimental.positronic.agentStats.snapshot`), no grupo Positronic, sob a
+autenticação do grupo; a TUI ganhou a rota `/agent-stats` e a aba `1 Agent`
+em `packages/tui/src/feature-plugins/positronic/agent-stats/`.
+
+A resolução usa `/proc/self/cgroup` para o grupo efetivo e
+`/proc/self/mountinfo` para a montagem cgroup2, de modo que um namespace de
+cgroup é distinguido de uma hierarquia do host pela raiz do mount. O grupo só
+é declarado do agente quando `cgroup.procs` mostra apenas a árvore de
+processos da própria autoridade: um scope de terminal com processos alheios
+não é atribuível e a leitura degrada para o RSS do processo do servidor, com
+o motivo `cgroup-not-exclusive`. Não há `Agent total`: um pai exclusivo que
+inclua a TUI não é comprovável a partir do namespace da autoridade, e o rótulo
+menor é usado com o perímetro declarado.
+
+O perímetro da prova foi um scope systemd dedicado no host
+(`positronic-stats-evidence.scope`), criado e encerrado no ensaio e sem tocar
+a unit operacional. A leitura direta do mesmo cgroup e a amostra publicada
+conferem: `memory.current` direto 53.223.424 B contra 52.961.280 B
+publicados (Δ 262.144 B, 0,49 %), `memory.peak` 53.223.424 B contra
+53.223.424 B, `anon` 48.988.160 B, `file` 4.096 B, `kernel` 901.120 B e
+`swap.current` 0 B nos dois lados. A diferença é compatível com o processo
+alocar entre as duas leituras, que não são atômicas; o `memory.peak` do
+kernel é monotônico e pode anteceder a abertura do painel. A captura do
+terminal e a amostra pareada estão em
+`~/.local/state/positronic-eval/runs/e1-20261122-agent-stats/`
+(`agent-tab-capture.txt` e `cgroup-sample.json`), sem segredos.
+
+Registros: `scope dedicado | leitura direta do cgroup → amostra publicada |
+aceito: leituras não atômicas | o máximo amostrado é limite inferior do
+pico real`; `scope com processos alheios | grupo não atribuível → RSS do
+servidor com motivo | degradação declarada | nenhum grupo do agente
+provado`; `ator autenticado | 200 com snapshot tipado, sem path nem
+argumento de processo | aprovado | não qualifica a release instalada`;
+`ator sem credencial com senha exigida | 401 | aprovado | —`; `painel antes
+de abrir | nenhuma requisição de métricas | aprovado | —`; `resposta tardia
+após a saída | descartada, sem publicar | aprovado | —`.
+
+Verificações: `bun typecheck` e `bun test` em `packages/opencode` e
+`packages/tui`; 23 casos de parser, 4 casos do endpoint com a matriz de
+atores, 8 casos do controlador, 4 de apresentação, 1 de rota e 4 de
+wireframe em 100×30 e 60×20. O SDK legado foi regenerado e o exerciser do
+`HttpApi` cobre a rota nova. A suíte completa de `packages/opencode` falha
+em 106 casos e a de TUI em 3, e a mesma contagem aparece na árvore sem as
+mudanças de E1: são falhas pré-existentes, fora do escopo deste registro.
+
+Limites de E1: as abas `MCP` e `Projects` são E2 e E3; a fixture de E0, sem
+montagem cgroup2 no namespace do servidor, continua degradando para o RSS do
+processo; a release operacional não foi construida, instalada nem
+reconfigurada, e a qualificação instalada continua no Plano 3; o custo do
+painel sobre a carga medida é E4.
 
 **Fechamento de E1.** Captura do terminal pareada com a amostra externa, com
 fonte, intervalo e geração conferidos. Divergência entre valores se resolve

@@ -93,6 +93,7 @@ def family(path):
         if "session" in path: return "session-context"
         return "context-extension"
     if path.startswith("packages/sdk/") or "/server/" in path: return "http-sdk"
+    if "agent-stats" in path: return "http-sdk"
     if "/positronic/memory/" in path or "/positronic/journal/" in path or "/dream" in path or "/memory-" in path or "/journal-" in path:
         return "dream-memory"
     if "/positronic/runtime/" in path or "/test/runtime-tools" in path:

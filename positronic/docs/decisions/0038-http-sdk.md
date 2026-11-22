@@ -284,3 +284,28 @@ reconexão; a rota não oferece recuperação transacional de eventos.
 
 Limites e regressões no checkout estão registrados na
 [fase 12 do Plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
+
+## Extensão — leitura do consumo de memória do agente (2026-11-22)
+
+O grupo Positronic do `HttpApi` ganhou `GET /experimental/positronic/agent/stats`
+(identificador `experimental.positronic.agentStats.snapshot`). A operação é de
+leitura, autenticada pela política do grupo, e devolve uma amostra do grupo do
+cgroup v2 que contém os processos da própria autoridade: `memory.current`,
+`memory.peak`, `memory.stat` (`anon`, `file`, `kernel`),
+`memory.swap.current`, `memory.swap.peak`, `memory.events` (`high`, `max`,
+`oom`, `oom_kill`) e PSI de memória (`some` e `full` com `avg10`).
+
+O perímetro vem no corpo: `agent-service`, `agent-container` ou
+`server-process`. Um grupo só é declarado do agente quando `cgroup.procs`
+mostra apenas a árvore de processos da própria autoridade; sem essa prova, a
+operação degrada para o RSS do processo do servidor e informa o motivo. O
+caminho da unit ou do mount, sozinho, não prova o perímetro. A identidade da
+geração é opaca e muda quando o grupo ou o servidor mudam. A operação não
+devolve paths, argumentos de processo, sockets ou credenciais, e uma métrica
+ausente é omitida, nunca zero. A leitura não escreve no cgroup e não habilita
+perfilamento de heap.
+
+O coletor vive em `packages/opencode/src/positronic/agent-stats/`, no dono do
+domínio Linux, e é registrado como nó global no grafo do servidor. O SDK
+legado foi regenerado e o cenário de cobertura da rota foi adicionado ao
+exerciser do `HttpApi`.

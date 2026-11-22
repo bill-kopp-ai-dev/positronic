@@ -46,6 +46,8 @@ import type {
   ExperimentalPositronicAgentIdentityEditResponses,
   ExperimentalPositronicAgentIdentityReadErrors,
   ExperimentalPositronicAgentIdentityReadResponses,
+  ExperimentalPositronicAgentStatsSnapshotErrors,
+  ExperimentalPositronicAgentStatsSnapshotResponses,
   ExperimentalPositronicAgentTokensListErrors,
   ExperimentalPositronicAgentTokensListResponses,
   ExperimentalPositronicContextGetErrors,
@@ -5202,6 +5204,21 @@ export class Skill extends HeyApiClient {
   }
 }
 
+export class AgentStats extends HeyApiClient {
+  /**
+   * Read the agent memory footprint
+   *
+   * Return one memory sample for the group that runs the agent, read from the Linux cgroup v2 of the authority. The scope names the measured perimeter; when no group is attributable to the agent, only the server process RSS is reported. Unavailable metrics are absent, never zero.
+   */
+  public snapshot<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicAgentStatsSnapshotResponses,
+      ExperimentalPositronicAgentStatsSnapshotErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/agent/stats", ...options })
+  }
+}
+
 export class Positronic extends HeyApiClient {
   private _dream?: Dream
   get dream(): Dream {
@@ -5271,6 +5288,11 @@ export class Positronic extends HeyApiClient {
   private _skill?: Skill
   get skill(): Skill {
     return (this._skill ??= new Skill({ client: this.client }))
+  }
+
+  private _agentStats?: AgentStats
+  get agentStats(): AgentStats {
+    return (this._agentStats ??= new AgentStats({ client: this.client }))
   }
 }
 
@@ -5688,7 +5710,7 @@ export class Global extends HeyApiClient {
   /**
    * Get global events
    *
-   * Subscribe to global events from the OpenCode system using server-sent events.
+   * Subscribe to global events using server-sent events. Each subscriber is limited to 256 events and 1 MiB of encoded frames; overflow closes the stream so clients can reconnect and rebuild state from authoritative APIs.
    */
   public event<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
     return (options?.client ?? this.client).sse.get<GlobalEventResponses, GlobalEventErrors, ThrowOnError>({
