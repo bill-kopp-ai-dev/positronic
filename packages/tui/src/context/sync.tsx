@@ -1107,7 +1107,11 @@ export const {
                     ? currentSession
                     : session.data!
                 if (match.found) draft.session[match.index] = sessionInfo
-                if (!match.found) draft.session.splice(match.index, 0, session.data!)
+                if (!match.found) {
+                  // A list captured before hydration must preserve this entry.
+                  markSessionChanged(sessionID)
+                  draft.session.splice(match.index, 0, session.data!)
+                }
                 if (todo.data) draft.todo[sessionID] = todo.data
                 const currentMessages = draft.message[sessionID] ?? []
                 const infos = combinedMessages.flatMap((message) => {

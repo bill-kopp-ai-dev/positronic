@@ -139,7 +139,10 @@ histórico. O plano da issue 0041 registra a cobertura e os limites da prova.
 
 A lista de sessões usa `projection: "light"` e mantém filtros e escopo por
 workspace; somente `--continue` espera essa lista durante o bootstrap. A
-reconciliação preserva eventos concorrentes e detalhes já hidratados. A Home
+reconciliação preserva eventos concorrentes e detalhes já hidratados. A
+inserção de uma sessão hidratada por ID registra uma revisão no store. Uma
+lista capturada antes dessa revisão preserva a sessão mesmo quando ainda
+não chegou um evento de título. A Home
 normal não inicia listagem ou inventários secundários em segundo plano.
 Comandos, recursos MCP, LSP, status de sessão, formatadores, autenticação,
 Console, VCS e demais catálogos são carregados por seus consumidores, com

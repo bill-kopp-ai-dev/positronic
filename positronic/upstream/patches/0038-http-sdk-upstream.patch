@@ -52,6 +52,20 @@ index 5e35d6a79a3ca0547e05b6eb3b35b9de82ef8ceb..8e3ce7a0e8efa5333310e9f24bfd4a79
  export class UnauthorizedError extends Schema.TaggedErrorClass<UnauthorizedError>()(
    "UnauthorizedError",
    { message: Schema.String },
+diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/global.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/global.ts
+index 5dded3acf3be0a3e41a9817a9477c439a8ccf97f..521f9a7096759160a8ae90e276a9ec9138d55a63 100644
+--- c/packages/opencode/src/server/routes/instance/httpapi/groups/global.ts
++++ i/packages/opencode/src/server/routes/instance/httpapi/groups/global.ts
+@@ -91,7 +91,8 @@ export const GlobalApi = HttpApi.make("global").add(
+         OpenApi.annotations({
+           identifier: "global.event",
+           summary: "Get global events",
+-          description: "Subscribe to global events from the OpenCode system using server-sent events.",
++          description:
++            "Subscribe to global events using server-sent events. Each subscriber is limited to 256 events and 1 MiB of encoded frames; overflow closes the stream so clients can reconnect and rebuild state from authoritative APIs.",
+         }),
+       ),
+       HttpApiEndpoint.get("configGet", GlobalPaths.config, {
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts
 index 959a303dc964e97c02056ea634213b39d9da3f08..400ba3bb4075ecda9cfc23a05c2ea9f065623244 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts
@@ -385,10 +399,10 @@ index 6a826022a0a0b13e916778ad55208708d6d44e6b..ab55dbad813208bdf0d397ac537d063f
 -).pipe(Layer.provide(locationServiceMapLayer))
 +)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
-index ac909032f90bf1f372a58cd39badb7f0ff62427c..0a121abff689779c31dd350e1c49c672a0b138e0 100644
+index ac909032f90bf1f372a58cd39badb7f0ff62427c..db5dbc50693fddf4fa55b8e61552e95aab07b618 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts
-@@ -2,10 +2,11 @@ import { Config } from "@/config/config"
+@@ -2,17 +2,25 @@ import { Config } from "@/config/config"
  import { GlobalBus, type GlobalEvent as GlobalBusEvent } from "@/bus/global"
  import { EffectBridge } from "@/effect/bridge"
  import { EventV2 } from "@opencode-ai/core/event"
@@ -397,11 +411,172 @@ index ac909032f90bf1f372a58cd39badb7f0ff62427c..0a121abff689779c31dd350e1c49c672
  import { disposeAllInstancesAndEmitGlobalDisposed } from "@/server/global-lifecycle"
  import { InstallationVersion } from "@opencode-ai/core/installation/version"
 -import { Effect, Queue } from "effect"
-+import { Effect, Option, Queue } from "effect"
++import { NodeHttpServerRequest } from "@effect/platform-node"
++import { Cause, Effect, Option, Queue } from "effect"
  import * as Stream from "effect/Stream"
- import { HttpServerResponse } from "effect/unstable/http"
+-import { HttpServerResponse } from "effect/unstable/http"
++import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
  import { HttpApiBuilder } from "effect/unstable/httpapi"
-@@ -62,12 +63,14 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
+ import * as Sse from "effect/unstable/encoding/Sse"
++import { IncomingMessage } from "node:http"
+ import { RootHttpApi } from "../api"
+ import { GlobalUpgradeInput } from "../groups/global"
+ 
++const subscriberMaxEvents = 256
++const subscriberMaxBytes = 1024 * 1024
++const encoder = new TextEncoder()
++const encodedEvents = new WeakMap<object, { event: Sse.Event; bytes: number }>()
++
+ function eventData(data: unknown): Sse.Event {
+   return {
+     _tag: "Event",
+@@ -22,28 +30,134 @@ function eventData(data: unknown): Sse.Event {
+   }
+ }
+ 
++function bufferedEvent(event: GlobalBusEvent) {
++  const cached = encodedEvents.get(event)
++  if (cached) return cached
++  const frame = eventData(event)
++  const buffered = { event: frame, bytes: encoder.encode(Sse.encoder.write(frame)).byteLength }
++  encodedEvents.set(event, buffered)
++  return buffered
++}
++
++export const makeGlobalSubscriberQueue = (
++  onOverflow: () => void,
++  limits = { maxEvents: subscriberMaxEvents, maxBytes: subscriberMaxBytes },
++) =>
++  Effect.gen(function* () {
++    const queue = yield* Queue.bounded<{ event: Sse.Event; bytes: number }>(limits.maxEvents)
++    const bridge = yield* EffectBridge.make()
++    let pendingEvents = 0
++    let pendingBytes = 0
++    let inFlight: { event: Sse.Event; bytes: number } | undefined
++    let overflowed = false
++
++    const overflow = (incoming: { event: Sse.Event; bytes: number }) => {
++      if (overflowed) return
++      overflowed = true
++      bridge.fork(
++        Effect.gen(function* () {
++          const discarded = yield* Queue.clear(queue)
++          pendingEvents -= discarded.length
++          pendingBytes -= discarded.reduce((total, item) => total + item.bytes, 0)
++          yield* Effect.logWarning("global event subscriber overflow", {
++            pendingEvents,
++            pendingBytes,
++            incomingBytes: incoming.bytes,
++            maxEvents: limits.maxEvents,
++            maxBytes: limits.maxBytes,
++          })
++          yield* Effect.sync(onOverflow)
++          yield* Effect.sync(() =>
++            Queue.failCauseUnsafe(queue, Cause.die(new Error("Global event subscriber overflow"))),
++          )
++        }),
++      )
++    }
++
++    const enqueue = (event: GlobalBusEvent) => {
++      if (overflowed) return
++      const item = bufferedEvent(event)
++      if (pendingEvents + 1 > limits.maxEvents || pendingBytes + item.bytes > limits.maxBytes) {
++        overflow(item)
++        return
++      }
++      if (!Queue.offerUnsafe(queue, item)) {
++        overflow(item)
++        return
++      }
++      pendingEvents += 1
++      pendingBytes += item.bytes
++    }
++
++    const stream = Stream.fromEffectRepeat(Queue.take(queue)).pipe(
++      Stream.mapEffect((item) =>
++        Effect.sync(() => {
++          if (inFlight) {
++            pendingEvents -= 1
++            pendingBytes -= inFlight.bytes
++          }
++          inFlight = item
++          return item.event
++        }),
++      ),
++    )
++
++    return {
++      enqueue,
++      stream,
++      stats: () => ({ events: pendingEvents, bytes: pendingBytes }),
++      shutdown: Queue.shutdown(queue).pipe(
++        Effect.andThen(
++          Effect.sync(() => {
++            inFlight = undefined
++            pendingEvents = 0
++            pendingBytes = 0
++          }),
++        ),
++      ),
++    }
++  })
++
+ function eventResponse() {
+   return Effect.gen(function* () {
+     yield* Effect.logInfo("global event connected")
+-    const events = Stream.callback<GlobalBusEvent>((queue) => {
+-      const handler = (event: GlobalBusEvent) => Queue.offerUnsafe(queue, event)
+-      return Effect.acquireRelease(
+-        Effect.sync(() => GlobalBus.on("event", handler)),
+-        () => Effect.sync(() => GlobalBus.off("event", handler)),
+-      )
++    const request = yield* HttpServerRequest.HttpServerRequest
++    let unsubscribe = () => {}
++    const events = yield* makeGlobalSubscriberQueue(() => {
++      unsubscribe()
++      if (request.source instanceof IncomingMessage) NodeHttpServerRequest.toServerResponse(request).destroy()
+     })
++    const handler = (event: GlobalBusEvent) => events.enqueue(event)
++    events.enqueue({
++      directory: "global",
++      payload: { id: EventV2.ID.create(), type: "server.connected", properties: {} },
++    })
++    unsubscribe = () => GlobalBus.off("event", handler)
++    GlobalBus.on("event", handler)
+     const heartbeat = Stream.tick("10 seconds").pipe(
+       Stream.drop(1),
+-      Stream.map(() => ({ payload: { id: EventV2.ID.create(), type: "server.heartbeat", properties: {} } })),
++      Stream.tap(() =>
++        Effect.sync(() =>
++          events.enqueue({
++            directory: "global",
++            payload: { id: EventV2.ID.create(), type: "server.heartbeat", properties: {} },
++          }),
++        ),
++      ),
++      Stream.drain,
+     )
+ 
+     return HttpServerResponse.stream(
+-      Stream.make({ payload: { id: EventV2.ID.create(), type: "server.connected", properties: {} } }).pipe(
+-        Stream.concat(events.pipe(Stream.merge(heartbeat, { haltStrategy: "left" }))),
+-        Stream.map(eventData),
++      events.stream.pipe(
++        Stream.merge(heartbeat, { haltStrategy: "left" }),
+         Stream.pipeThroughChannel(Sse.encode()),
+         Stream.encodeText,
+-        Stream.ensuring(Effect.logInfo("global event disconnected")),
++        Stream.ensuring(
++          Effect.sync(unsubscribe).pipe(
++            Effect.andThen(events.shutdown),
++            Effect.andThen(Effect.logInfo("global event disconnected")),
++          ),
++        ),
+       ),
+       {
+         contentType: "text/event-stream",
+@@ -62,12 +176,14 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
      const config = yield* Config.Service
      const installation = yield* Installation.Service
      const bridge = yield* EffectBridge.make()
@@ -416,7 +591,7 @@ index ac909032f90bf1f372a58cd39badb7f0ff62427c..0a121abff689779c31dd350e1c49c672
        return yield* eventResponse()
      })
  
-@@ -87,6 +90,12 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
+@@ -87,6 +203,12 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
      })
  
      const upgrade = Effect.fn("GlobalHttpApi.upgrade")(function* (ctx: { payload: typeof GlobalUpgradeInput.Type }) {
@@ -1406,10 +1581,10 @@ index 525bf34e205f4651c459e381df93dca2906e33fd..cc2577778fcd2b6575f9c1d1280b5538
      Effect.gen(function* () {
        const configError = new ConfigErrorV1.RemoteAuthError({
 diff --git c/packages/opencode/test/server/httpapi-event.test.ts i/packages/opencode/test/server/httpapi-event.test.ts
-index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..5510dac8045dec04993d9ee5982ab5aeed58939b 100644
+index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..909285981b69d18dab66a49588ac92cc1bc7c822 100644
 --- c/packages/opencode/test/server/httpapi-event.test.ts
 +++ i/packages/opencode/test/server/httpapi-event.test.ts
-@@ -1,5 +1,13 @@
+@@ -1,10 +1,19 @@
  import { afterEach, describe, expect } from "bun:test"
 -import { Effect, Layer, Queue, Schema, Stream } from "effect"
 +import { readFileSync } from "node:fs"
@@ -1421,10 +1596,17 @@ index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..5510dac8045dec04993d9ee5982ab5ae
 +import { decodeDataSchema } from "effect/unstable/encoding/Sse"
 +import { GlobalBus } from "../../src/bus/global"
 +import { makeSubscriberQueue } from "../../src/server/routes/instance/httpapi/handlers/event"
++import { makeGlobalSubscriberQueue } from "../../src/server/routes/instance/httpapi/handlers/global"
  import { EventPaths } from "../../src/server/routes/instance/httpapi/groups/event"
  import { resetDatabase } from "../fixture/db"
  import { disposeAllInstances, TestInstance } from "../fixture/fixture"
-@@ -12,26 +20,34 @@ const EventData = Schema.Struct({
+ import { testEffect } from "../lib/effect"
+-import { httpApiLayer, requestInDirectory } from "./httpapi-layer"
++import { httpApiLayer, request, requestInDirectory } from "./httpapi-layer"
+ 
+ const EventData = Schema.Struct({
+   id: Schema.optional(Schema.String),
+@@ -12,26 +21,49 @@ const EventData = Schema.Struct({
    properties: Schema.Record(Schema.String, Schema.Any),
  })
  
@@ -1468,10 +1650,25 @@ index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..5510dac8045dec04993d9ee5982ab5ae
      )
 -    return { response, reader }
 +    return { response, reader, closed }
++  })
++
++const openGlobalEventStream = () =>
++  Effect.gen(function* () {
++    const response = yield* request("/global/event")
++    const chunks = yield* Queue.unbounded<Uint8Array>()
++    const closed = yield* Deferred.make<Exit.Exit<void, unknown>>()
++    yield* response.stream.pipe(
++      Stream.runForEach((chunk) => Queue.offer(chunks, chunk)),
++      Effect.asVoid,
++      Effect.exit,
++      Effect.flatMap((exit) => Deferred.succeed(closed, exit)),
++      Effect.forkScoped,
++    )
++    return { response, chunks, closed }
    })
  
  afterEach(async () => {
-@@ -40,6 +56,8 @@ afterEach(async () => {
+@@ -40,8 +72,64 @@ afterEach(async () => {
  })
  
  const it = testEffect(httpApiLayer)
@@ -1479,8 +1676,64 @@ index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..5510dac8045dec04993d9ee5982ab5ae
 +const watcherInstance = Watcher.hasNativeBinding() ? it.instance : it.instance.skip
  
  describe("event HttpApi", () => {
++  it.effect("bounds legacy global subscribers by event count and encoded bytes", () =>
++    Effect.gen(function* () {
++      let overflowed = false
++      const countLimited = yield* makeGlobalSubscriberQueue(
++        () => {
++          overflowed = true
++        },
++        { maxEvents: 2, maxBytes: 10_000 },
++      )
++      const small = (id: string) => ({ payload: { id, type: "test", properties: {} } })
++      countLimited.enqueue({ payload: { id: "connected", type: "server.connected", properties: {} } })
++      countLimited.enqueue(small("one"))
++      expect(countLimited.stats().events).toBe(2)
++      countLimited.enqueue(small("two"))
++      expect(Exit.isFailure(yield* countLimited.stream.pipe(Stream.runDrain, Effect.exit))).toBe(true)
++      expect(overflowed).toBe(true)
++      yield* countLimited.shutdown
++      expect(countLimited.stats()).toEqual({ events: 0, bytes: 0 })
++
++      const byteLimited = yield* makeGlobalSubscriberQueue(
++        () => {},
++        { maxEvents: 10, maxBytes: 1200 },
++      )
++      const large = (id: string) => ({
++        payload: { id, type: "test", properties: { value: "x".repeat(1024) } },
++      })
++      byteLimited.enqueue(large("one"))
++      expect(byteLimited.stats().bytes).toBeLessThanOrEqual(1200)
++      byteLimited.enqueue(large("two"))
++      expect(Exit.isFailure(yield* byteLimited.stream.pipe(Stream.runDrain, Effect.exit))).toBe(true)
++      yield* byteLimited.shutdown
++      expect(byteLimited.stats()).toEqual({ events: 0, bytes: 0 })
++    }),
++  )
++
++  it.effect("closes an oversized legacy global event stream and releases its listener", () =>
++    Effect.gen(function* () {
++      const baseline = GlobalBus.listenerCount("event")
++      const { response, chunks, closed } = yield* openGlobalEventStream()
++      expect(response.status).toBe(200)
++      expect(new TextDecoder().decode(yield* Queue.take(chunks))).toContain("server.connected")
++      expect(GlobalBus.listenerCount("event")).toBe(baseline + 1)
++
++      yield* Effect.sync(() =>
++        GlobalBus.emit("event", {
++          directory: "global",
++          payload: { type: "test.oversized", properties: { value: "x".repeat(1024 * 1024) } },
++        }),
++      )
++      expect(Exit.isFailure(yield* Deferred.await(closed).pipe(Effect.timeout("5 seconds")))).toBe(true)
++      expect(GlobalBus.listenerCount("event")).toBe(baseline)
++    }),
++  )
++
    it.instance(
-@@ -64,12 +82,12 @@ describe("event HttpApi", () => {
+     "serves event stream",
+     () =>
+@@ -64,12 +152,12 @@ describe("event HttpApi", () => {
      () =>
        Effect.gen(function* () {
          const { directory } = yield* TestInstance
@@ -1497,7 +1750,7 @@ index 2b6be2ab6ad7fc5f9b37a1cf8d9928ebf0076c8e..5510dac8045dec04993d9ee5982ab5ae
            Effect.timeoutOrElse({ duration: "250 millis", orElse: () => Effect.succeed("open" as const) }),
          )
          expect(status).toBe("open")
-@@ -87,8 +105,292 @@ describe("event HttpApi", () => {
+@@ -87,8 +175,292 @@ describe("event HttpApi", () => {
  
          const created = yield* requestInDirectory("/session", directory, { method: "POST" })
          expect(created.status).toBe(200)

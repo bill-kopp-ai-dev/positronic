@@ -9909,7 +9909,7 @@
       "adr": "positronic/docs/decisions/0038-http-sdk.md",
       "kind": "upstream",
       "path": "patches/0038-http-sdk-upstream.patch",
-      "sha256": "4ef579f7ccca998b4a3fbfb861e114f7ee62539a2efd985abcf301fdbd99d2e0",
+      "sha256": "7aa857acf15a784e469a31a60e604c63061f2f8c60ed54a53b5a383df717e877",
       "files": [
         {
           "path": "packages/opencode/src/server/auth.ts",
@@ -9927,6 +9927,12 @@
           "path": "packages/opencode/src/server/routes/instance/httpapi/errors.ts",
           "status": "M",
           "sha256": "27c5cb4cdd5a0de7d2a76d15ec71f3bfc6b601ec93de120789768bdad2bd90ca",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/src/server/routes/instance/httpapi/groups/global.ts",
+          "status": "M",
+          "sha256": "616e0f3ed8582d700dbba80bcd5832c91547a3840cedab16b4a4078483e762c8",
           "mode": "100644"
         },
         {
@@ -9950,7 +9956,7 @@
         {
           "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts",
           "status": "M",
-          "sha256": "3806af81ae9e8a527c78b6a40bea747e374a5b44e939d8bcb6a1213442b3935e",
+          "sha256": "79659c9ba20ecd7e77cc96ffb01bde68b67f8e646e8020b679a93aff883c0224",
           "mode": "100644"
         },
         {
@@ -10028,7 +10034,7 @@
         {
           "path": "packages/opencode/test/server/httpapi-event.test.ts",
           "status": "M",
-          "sha256": "b01fdac17c27d7a8d3879b153209ead44106b3ab1d371e3b2ca216bde01979ec",
+          "sha256": "6c576d9976b160997f1ee73c4a86caa3022369e0d5b4eeee608dacf58fea8264",
           "mode": "100644"
         },
         {
@@ -11367,7 +11373,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "upstream",
       "path": "patches/0040-tui-capabilities-upstream.patch",
-      "sha256": "de841764cd66ed5f63a289d7edc9b62faf2b38b355a63df17e60a6a054fa4624",
+      "sha256": "9c78eb8f8d6695a37b936673f21333c2ecaa9b8da8e96799a6ed851d5f356bd8",
       "files": [
         {
           "path": "packages/plugin/src/tui.ts",
@@ -11492,7 +11498,7 @@
         {
           "path": "packages/tui/src/context/sync.tsx",
           "status": "M",
-          "sha256": "fb78d72894d5daacd42f5a77598895a062a5527a96823ddb5cc1240a42777038",
+          "sha256": "db7a3a09bfb89e9f5fe211d413bb2f2de5eee8ffb74639043f706decc646f56c",
           "mode": "100644"
         },
         {
@@ -11624,7 +11630,7 @@
         {
           "path": "packages/tui/test/cli/cmd/tui/sync.test.tsx",
           "status": "M",
-          "sha256": "800de86fce5633ab14109b0b547a0350f4c6bc851a8fded6f13f44807d96f31f",
+          "sha256": "dbddacefcf50a13a4a0fe6c687ddee28d868c3fdcd24b558025717e5577b5050",
           "mode": "100644"
         },
         {
@@ -13308,7 +13314,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "upstream",
       "path": "patches/0044-build-support-upstream.patch",
-      "sha256": "ded65853bb9d51e9f094ceb8063cafe747a208df4dc919f70bbbed77ffa51b82",
+      "sha256": "9d1aa7d5bf0f90d7e32c4454ea8b315981dd2bb809d1dc755cbb412215a747a4",
       "files": [
         {
           "path": ".gitignore",
@@ -13332,6 +13338,30 @@
           "path": "package.json",
           "status": "M",
           "sha256": "086544afa32ab579e877add0e1847d3ec93dd7f0b58ae74d3a07872bee07bdab",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/app/src/context/server-sdk.test.ts",
+          "status": "M",
+          "sha256": "a3c03cc7d35963240b31cf4eeee3ad68a0cd851a35ff3d8691d0226675804df2",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/app/src/context/server-sdk.tsx",
+          "status": "M",
+          "sha256": "2d9c844f3cae5a8648e05923cd9b0b243df3399639f912b0a7d29c92a33b08f9",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/app/src/context/server-sync.test.ts",
+          "status": "M",
+          "sha256": "762990a82ff2df4d769ba9e8225de9fbdc5b11eb38ac149ac5c45e91d905ea70",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/app/src/context/server-sync.tsx",
+          "status": "M",
+          "sha256": "7af5b25af79e55c96b3b0c5befb12d32c1219b9432904d3fabb2f1a793fc1ac9",
           "mode": "100644"
         },
         {

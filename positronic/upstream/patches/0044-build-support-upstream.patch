@@ -2094,6 +2094,191 @@ index a3f9544410da3e258778f7968641ed0bbbd6d442..7f2cdbce86956eedfa6e29440555a8fb
 +  },
 +  "version": "0.1.0"
  }
+diff --git c/packages/app/src/context/server-sdk.test.ts i/packages/app/src/context/server-sdk.test.ts
+index 57e1cd86f3ace4a5af5d0b3d92ab846b49b9d557..131f2e28dde43bb8d13edd073f53b520b81218e3 100644
+--- c/packages/app/src/context/server-sdk.test.ts
++++ i/packages/app/src/context/server-sdk.test.ts
+@@ -1,5 +1,11 @@
+ import { describe, expect, test } from "bun:test"
+-import { adaptServerEvent, coalesceServerEvents, enqueueServerEvent, resumeStreamAfterPageShow } from "./server-sdk"
++import {
++  adaptServerEvent,
++  coalesceServerEvents,
++  enqueueServerEvent,
++  markServerReconnect,
++  resumeStreamAfterPageShow,
++} from "./server-sdk"
+ import type { OpenCodeEvent } from "@opencode-ai/client/promise"
+ import type { Event } from "@opencode-ai/sdk/v2/client"
+ 
+@@ -32,6 +38,25 @@ describe("adaptServerEvent", () => {
+   })
+ })
+ 
++describe("markServerReconnect", () => {
++  test("marks only server.connected events after the initial connection", () => {
++    const initial = markServerReconnect({ id: "initial", type: "server.connected", properties: {} } as Event, false)
++    expect(initial).toEqual({
++      connected: true,
++      payload: { id: "initial", type: "server.connected", properties: {} },
++    })
++
++    const reconnected = markServerReconnect(initial.payload, initial.connected)
++    expect(reconnected).toEqual({
++      connected: true,
++      payload: { id: "initial", type: "server.connected", properties: {}, reconnected: true },
++    })
++
++    const ordinary = markServerReconnect({ id: "update", type: "session.updated", properties: {} } as Event, true)
++    expect(ordinary.payload).not.toHaveProperty("reconnected")
++  })
++})
++
+ describe("coalesceServerEvents", () => {
+   const delta = (value: string, field = "text", partID = "part") => ({
+     directory: "/repo",
+diff --git c/packages/app/src/context/server-sdk.tsx i/packages/app/src/context/server-sdk.tsx
+index 7dd2a6e59edff7f70e521eee2055db3ce5f3b9b4..13bd7ebe932fe99444d0d5d10420a352e85c3b74 100644
+--- c/packages/app/src/context/server-sdk.tsx
++++ i/packages/app/src/context/server-sdk.tsx
+@@ -18,13 +18,21 @@ const isAbortError = (error: unknown) =>
+   error !== null && typeof error === "object" && "name" in error && error.name === "AbortError"
+ 
+ const isStreamClosed = (error: unknown, signal?: AbortSignal) => isAbortError(error) || signal?.aborted === true
+-export type ServerEvent = Event & { current?: OpenCodeEvent }
++export type ServerEvent = Event & { current?: OpenCodeEvent; reconnected?: boolean }
+ type QueuedServerEvent = { directory: string; payload: ServerEvent }
+ type CurrentDelta = Extract<
+   OpenCodeEvent,
+   { type: "session.text.delta" | "session.reasoning.delta" | "session.tool.input.delta" | "session.compaction.delta" }
+ >
+ 
++export function markServerReconnect(payload: ServerEvent, connected: boolean) {
++  const reconnected = payload.type === "server.connected" && connected
++  return {
++    connected: connected || payload.type === "server.connected",
++    payload: reconnected ? { ...payload, reconnected: true } : payload,
++  }
++}
++
+ export function adaptServerEvent(event: OpenCodeEvent): ServerEvent {
+   if (event.type === "permission.v2.asked") {
+     return {
+@@ -256,6 +264,7 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
+   let run: Promise<void> | undefined
+   let started = false
+   let generation = 0
++  let connected = false
+ 
+   const start = () => {
+     if (started) return run
+@@ -284,7 +293,9 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
+             if (legacy && event.payload.type === "sync") continue
+             const directory = legacy ? (event.directory ?? "global") : (event.location?.directory ?? "global")
+             const payload = legacy ? (event.payload as Event) : adaptServerEvent(event)
+-            if (enqueueServerEvent(queue, { directory, payload })) schedule()
++            const connection = markServerReconnect(payload, connected)
++            connected = connection.connected
++            if (enqueueServerEvent(queue, { directory, payload: connection.payload })) schedule()
+ 
+             if (Date.now() - yielded < STREAM_YIELD_MS) continue
+             yielded = Date.now()
+diff --git c/packages/app/src/context/server-sync.test.ts i/packages/app/src/context/server-sync.test.ts
+index 7821a09e207faad07e8ce1530957694fcafb9b36..8f805f6ce739b95ea361eda1208db97b7be1d76e 100644
+--- c/packages/app/src/context/server-sync.test.ts
++++ i/packages/app/src/context/server-sync.test.ts
+@@ -10,13 +10,34 @@ import type {
+ import { QueryClient } from "@tanstack/solid-query"
+ import { canDisposeDirectory, pickDirectoriesToEvict } from "./global-sync/eviction"
+ import { estimateRootSessionTotal, loadRootSessions } from "./global-sync/session-load"
+-import { loadActiveSessionsQuery, loadMcpQuery, loadMcpResourcesQuery, seedActiveSessionStatuses } from "./server-sync"
++import {
++  loadActiveSessionsQuery,
++  loadMcpQuery,
++  loadMcpResourcesQuery,
++  shouldRefreshActiveSessions,
++  seedActiveSessionStatuses,
++  shouldSkipRecentRefresh,
++} from "./server-sync"
+ import { ServerScope } from "@/utils/server-scope"
+ import { createServerSession } from "./server-session"
+ import type { ServerApi } from "@/utils/server"
+ 
+ type McpApi = ServerApi["mcp"]
+ 
++describe("server reconnect refresh", () => {
++  test("bypasses the initial bootstrap guard after a feed reconnect", () => {
++    expect(shouldSkipRecentRefresh(true, false)).toBe(true)
++    expect(shouldSkipRecentRefresh(true, true)).toBe(false)
++    expect(shouldSkipRecentRefresh(false, false)).toBe(false)
++  })
++
++  test("refreshes cached active-session status after a feed reconnect", () => {
++    expect(shouldRefreshActiveSessions(false, false)).toBe(true)
++    expect(shouldRefreshActiveSessions(true, false)).toBe(false)
++    expect(shouldRefreshActiveSessions(true, true)).toBe(true)
++  })
++})
++
+ describe("MCP queries", () => {
+   test("loads current servers for the requested location", async () => {
+     const calls: unknown[] = []
+diff --git c/packages/app/src/context/server-sync.tsx i/packages/app/src/context/server-sync.tsx
+index 13a0b74bc6f3a3e1156787e9facc17ba3241d53a..d9b285a2f4d1f4acde48b3bf0d8e39e1ee60aaae 100644
+--- c/packages/app/src/context/server-sync.tsx
++++ i/packages/app/src/context/server-sync.tsx
+@@ -90,6 +90,14 @@ type SessionActiveApi = {
+   readonly active: () => Promise<SessionActiveOutput>
+ }
+ 
++export function shouldSkipRecentRefresh(recent: boolean, reconnected: boolean) {
++  return recent && !reconnected
++}
++
++export function shouldRefreshActiveSessions(hasData: boolean, reconnected: boolean) {
++  return reconnected || !hasData
++}
++
+ export const loadMcpQuery = (
+   scope: ServerScope,
+   directory: string,
+@@ -534,6 +542,7 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
+     const event = e.details
+     const eventType: string = event.type
+     const recent = bootingRoot || Date.now() - bootedAt < 1500
++    const reconnected = eventType === "server.connected" && event.reconnected === true
+ 
+     if (event.current) session.applyV2(event.current)
+     session.apply(event)
+@@ -544,13 +553,17 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
+     if (eventType === "integration.connection.updated") void refreshProviders()
+ 
+     if (directory === "global") {
+-      if (eventType === "server.connected" && activeSessionsQuery.data === undefined && !activeSessionsQuery.isFetching)
++      if (
++        eventType === "server.connected" &&
++        shouldRefreshActiveSessions(activeSessionsQuery.data !== undefined, reconnected) &&
++        !activeSessionsQuery.isFetching
++      )
+         void activeSessionsQuery.refetch()
+       applyGlobalEvent({
+         event,
+         project: globalStore.project,
+         refresh: () => {
+-          if (recent) return
++          if (shouldSkipRecentRefresh(recent, reconnected)) return
+           bootstrap.refetch()
+         },
+         setGlobalProject: setProjects,
+@@ -563,7 +576,7 @@ export function createServerSyncContextInner(serverSDK: ServerSDK) {
+       )
+         bootstrap.refetch()
+       if (eventType === "server.connected" || eventType === "global.disposed") {
+-        if (recent) return
++        if (shouldSkipRecentRefresh(recent, reconnected)) return
+         for (const directory of Object.keys(children.children)) {
+           if (!children.active(directory)) continue
+           queue.push(directory)
 diff --git c/packages/client/src/generated-effect/client.ts i/packages/client/src/generated-effect/client.ts
 index 024c9782806c127182f3d25cc626cfb90a428003..eb9efee14463af89bc7b8b0c92725b39ac5d68ae 100644
 --- c/packages/client/src/generated-effect/client.ts

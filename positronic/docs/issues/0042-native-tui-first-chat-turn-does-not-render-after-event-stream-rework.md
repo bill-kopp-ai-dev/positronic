@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — regressão isolada por bisect em `377db37e5e`; mecanismo exato ainda não fechado; deployment restaurado para a release anterior** |
+| Status | **Resolvida — correção confirmada em fixture e na release instalada** |
 | Prioridade | Máxima — a release candidata com a regressão não qualifica o chat e foi revertida |
 | Severidade | Alta — o chat da TUI nativa não renderiza o turno; a sessão só aparece ao reabrir |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-21 |
-| Componentes | Handler global SSE do servidor OpenCode, fila de assinantes, stream de eventos da TUI nativa, fixture de chat da TUI |
-| Execução | [Plano 3 — runtime nativo](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); [Plano 8 — memória nativa](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) |
+| Componentes | Store e hidratação de sessões da TUI, handler global SSE do servidor OpenCode, fixture de chat da TUI |
+| Execução | [Plano 9 — correção e confirmação](../plans/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md) |
 | Relações | [Issue 0041 — chat da TUI nativa sem resposta](../issues/0041-native-tui-chat-provider-requests-fail.md); [Issue 0037 — memória e indisponibilidade do servidor](../issues/0037-server-oom-leaves-launcher-connection-refused.md); [Plano 7 — chat da TUI nativa](../plans/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md); [ADR 0057 — runtime nativo](../decisions/0057-native-agent-runtime.md) |
 
 ## Relato
@@ -101,8 +101,7 @@ Conclusões: o culpado é `377db37e5e`; a tag `directory: "global"` **não** é 
 causa; o commit de core não é o culpado.
 
 `git diff --stat 35115026bc cb95b292f2 -- packages/tui packages/sdk packages/ui`
-é vazio: TUI, SDK e UI são **byte-idênticos** entre as duas releases. O defeito
-é do lado **servidor**.
+é vazio. A mudança no servidor expôs uma corrida já presente no código da TUI.
 
 O upstream `anomalyco/opencode`, no pin base
 `3dd1b3053979971d8eb03ef37b29de07b892d95c`, contém a implementação original
@@ -191,82 +190,38 @@ cliente aceita os frames novos.
 
 ## Diagnóstico atual
 
-O bisect fixa a responsabilidade em `377db37e5e`, que reescreveu
-`packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts`:
-`Stream.callback` → fila limitada (`Queue.bounded(256)`, 1 MiB por assinante),
-`server.connected` e `heartbeat` passingo pela fila, `overflow()` com
-`Queue.failCauseUnsafe` e `NodeHttpServerRequest.toServerResponse(request).destroy()`,
-e `Stream.fromEffectRepeat(Queue.take(queue))` no lugar do stream de callback.
+A TUI hidrata a sessão recém-criada e, logo depois, reaplica a lista de sessões
+em cache, obtida antes da criação. Essa lista remove a sessão do store.
+O conteúdo da rota depende de `session()`, então o chat fica oculto mesmo
+enquanto o cliente continua recebendo e aplicando os eventos de texto.
+O [Plano 3 registra a sequência, o controle com a release anterior e a
+contraprova](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#diagnóstico-da-issue-0042).
 
-O mecanismo **mecânico** que impede a primeira TUI de pintar o turno continua
-em aberto. As explicações compatíveis com a evidência são:
-
-- **(A) O stream SSE do cliente morreu naquela janela.** A TUI consome
-  `sdk.global.event({ signal, sseMaxRetryAttempts: 0 })` e, em
-  `packages/tui/src/context/sdk.tsx`, o `for await` está dentro de
-  `.catch(() => {})`: **uma falha de stream não reconecta e não é reportada**.
-  Se o stream do primeiro assinante foi encerrado (por overflow, reset de
-  conexão ou erro de stream), a TUI fica permanentemente cega — o sintoma exato
-  observado. O `overflow()` do handler novo destrói a resposta e falha a fila,
-  o que produz exatamente esse tipo de encerramento.
-- **(B) O render da primeira instância ficou bloqueado ou diferido**, e a
-  sincronização só ocorreu quando outra ação repintou a tela (reabertura da
-  sessão), coerente com o texto aparecer completo e em layout estático.
-- **(C) Uma diferença de servidor invisível no conteúdo dos frames** —
-  chunking/flush da resposta, encerramento da conexão ou reset entre o evento
-  de título e os eventos de texto.
-
-A evidência disponível **não** separa (A) de (B): o proxy registra o que o
-servidor escreveu, não o que a instância do cliente aplicou, e não há
-instrumentação do lado do cliente nesta rodada.
-
-Independentemente da causa, há uma fragilidade estrutural a registrar: o
-handler novo pode **encerrar o stream do assinante** (overflow → fila com falha
-→ resposta destruída), e a TUI **não reconecta** após falha de stream
-(`sseMaxRetryAttempts: 0` + `.catch(() => {})`). Um stream limitado que falha
-vira, no cliente atual, uma tela permanentemente vazia em vez de um resync.
+O servidor da candidata manteve o stream aberto durante o turno observado.
+A recuperação após desconexão e os testes de overflow ficam para trabalho posterior.
+O loop da TUI tenta reconectar se o iterador termina, e a saída por exceção
+é silenciada pelo `.catch(() => {})` externo. A reconexão por si só não
+reidrata a sessão ativa.
 
 ## Reprodução segura e critérios de resolução
 
-- [ ] Instrumentar o cliente (TUI) em fixture isolada para registrar cada
-      evento recebido durante o primeiro turno, e separar de forma conclusiva
-      "o servidor não entregou ao assinante" de "o cliente não aplicou".
-- [ ] Determinar se a conexão SSE da primeira instância foi encerrada ou
-      resetada entre o evento de título e os eventos de texto, correlacionando
-      log de acesso do servidor, erro de `fetch` no cliente e evento de
-      desconexão.
-- [ ] Explicar mecanicamente o porquê de a primeira instância não pintar e a
-      segunda pintar o mesmo turno, a partir da evidência instrumentada.
-- [ ] Corrigir a causa comprovada em
-      `packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts`,
-      preservando a intenção de `377db37e5e` (stream limitado e recuperação de
-      estado V1) e sem reintroduzir o crescimento não limitado do stream.
-- [ ] Tornar a falha do stream recuperável no cliente (reconexão ou
-      ressincronização a partir das APIs autoritativas), de modo que um
-      stream encerrado degrade para resync e não para tela vazia permanente.
-      Registrar a decisão de escopo no plano ativo.
-- [ ] Cobrir o comportamento em `packages/opencode/test/server/httpapi-event.test.ts`
-      (alterado por `377db37e5e`), incluindo limite de eventos/bytes, caminho
-      de overflow e encerramento do assinante.
-- [ ] Reexecutar o fixture oficial contra a release corrigida e exigir
-      passagem integral, incluindo o turno `alpha` e a renderização em
-      streaming.
-- [ ] Após instalar a release corrigida, confirmar versão, serviço, health,
-      MCP readiness e a renderização do chat em uma TUI **nova**; manter o
-      procedimento de restore pronto caso a qualificação falhe.
-- [ ] Registrar o incidente, o rollback e a correção no plano ativo (Plano 3 /
-      Plano 8), com a distinção entre o que foi provado e o que permanece
-      hipótese.
+- [x] Instrumentar a TUI e confirmar o recebimento e a aplicação dos eventos
+      na primeira instância.
+- [x] Verificar a continuidade da conexão SSE entre o evento de título e os
+      eventos de texto.
+- [x] Explicar o primeiro turno oculto e a renderização ao reabrir a sessão.
+- [x] Registrar o incidente, o rollback e o diagnóstico no Plano 3.
+- [x] Corrigir a sincronização e confirmar o primeiro turno em streaming
+      conforme o [Plano 9](../plans/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md).
 
 ## Estado do deployment e limites desta issue
 
-O deployment está **restaurado** para a release anterior
-`0.1.0-native.35115026bcf3.d07e68e02eff`, com o serviço ativo e o chat
-funcionando. A release com a regressão permanece em disco, **fora de uso**.
+O deployment usou a release anterior `0.1.0-native.35115026bcf3.d07e68e02eff`
+após o rollback. A release corrigida `0.1.0-native.8302bcd1704c.34eae2253b1c`
+está ativa e renderizou o primeiro turno em uma TUI nova.
+[Registro da implantação](../plans/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md#implantação-local)
 
-Limites: o mecanismo mecânico não está fechado; `memory.peak` não é
-resettable neste kernel (contador monotônico), herança da Fase 15; a
-comparação de chamadas HTTP da release anterior foi concluída apenas na
-execução `positronic-native-tui-chat-st7fw0dn`; a evidência de renderização
-não cobre o caso de múltiplos assinantes simultâneos nem o caminho de
-overflow, que permanece não exercitado.
+A comparação de chamadas HTTP da release anterior usa a execução
+`positronic-native-tui-chat-st7fw0dn`. A evidência deste incidente cobre
+a renderização do primeiro turno. Overflow e comportamento com múltiplos
+assinantes simultâneos permanecem sem qualificação nesta issue.

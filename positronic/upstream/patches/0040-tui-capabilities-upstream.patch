@@ -2104,7 +2104,7 @@ index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3
        event: emitter,
        fetch: props.fetch ?? fetch,
 diff --git c/packages/tui/src/context/sync.tsx i/packages/tui/src/context/sync.tsx
-index 71e050d11e68cc87df3dda585a2f0503ef02b189..1f83ad9466ac8ad300e8a6577c95a8ed8ebd30c0 100644
+index 71e050d11e68cc87df3dda585a2f0503ef02b189..a3081080e9156608c5c14f2b22d54ec967dfd091 100644
 --- c/packages/tui/src/context/sync.tsx
 +++ i/packages/tui/src/context/sync.tsx
 @@ -4,6 +4,7 @@ import type {
@@ -3020,7 +3020,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1f83ad9466ac8ad300e8a6577c95a8ed
          },
          status(sessionID: string) {
            const session = result.session.get(sessionID)
-@@ -597,21 +1071,46 @@ export const {
+@@ -597,21 +1071,50 @@ export const {
            if (syncing) return syncing
            const tracker = { messages: new Set<string>(), parts: new Set<string>() }
            hydratingSessions.set(sessionID, tracker)
@@ -3058,14 +3058,19 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1f83ad9466ac8ad300e8a6577c95a8ed
                produce((draft) => {
                  const match = search(draft.session, sessionID, (s) => s.id)
 -                if (match.found) draft.session[match.index] = session.data!
+-                if (!match.found) draft.session.splice(match.index, 0, session.data!)
+-                draft.todo[sessionID] = todo.data ?? []
 +                const currentSession = match.found ? draft.session[match.index] : undefined
 +                const sessionInfo =
 +                  (sessionRevisions.get(sessionID) ?? 0) !== sessionRevision && currentSession
 +                    ? currentSession
 +                    : session.data!
 +                if (match.found) draft.session[match.index] = sessionInfo
-                 if (!match.found) draft.session.splice(match.index, 0, session.data!)
--                draft.todo[sessionID] = todo.data ?? []
++                if (!match.found) {
++                  // A list captured before hydration must preserve this entry.
++                  markSessionChanged(sessionID)
++                  draft.session.splice(match.index, 0, session.data!)
++                }
 +                if (todo.data) draft.todo[sessionID] = todo.data
                  const currentMessages = draft.message[sessionID] ?? []
 -                const infos = (messages.data ?? []).flatMap((message) => {
@@ -3073,7 +3078,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1f83ad9466ac8ad300e8a6577c95a8ed
                    if (!tracker.messages.has(message.info.id)) return [message.info]
                    const current = currentMessages.find((item) => item.id === message.info.id)
                    return current ? [current] : []
-@@ -622,10 +1121,10 @@ export const {
+@@ -622,10 +1125,10 @@ export const {
                    ),
                  )
                  infos.sort(compareMessage)
@@ -3087,7 +3092,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1f83ad9466ac8ad300e8a6577c95a8ed
                    if (!visibleIDs.has(message.info.id)) {
                      delete draft.part[message.info.id]
                      continue
-@@ -654,9 +1153,13 @@ export const {
+@@ -654,9 +1157,13 @@ export const {
                  }
                  for (const message of removed) delete draft.part[message.id]
                  draft.message[sessionID] = visible
@@ -3102,7 +3107,7 @@ index 71e050d11e68cc87df3dda585a2f0503ef02b189..1f83ad9466ac8ad300e8a6577c95a8ed
              fullSyncedSessions.add(sessionID)
            })().finally(() => {
              syncingSessions.delete(sessionID)
-@@ -665,6 +1168,60 @@ export const {
+@@ -665,6 +1172,60 @@ export const {
            syncingSessions.set(sessionID, task)
            return task
          },
@@ -4388,7 +4393,7 @@ index 6aea128692614d6c352983e6af78d22787be4890..a509ddf969baae6c1438999d04aac398
        app.renderer.destroy()
      }
 diff --git c/packages/tui/test/cli/cmd/tui/sync.test.tsx i/packages/tui/test/cli/cmd/tui/sync.test.tsx
-index 6c70295b69c6773954a43bc2f505d1e4c89eed53..7dc29f142c577a33fadc7e2151ca6e700fc7614b 100644
+index 6c70295b69c6773954a43bc2f505d1e4c89eed53..2800b84a76f2497085fe8d44f0743f96adaab0f4 100644
 --- c/packages/tui/test/cli/cmd/tui/sync.test.tsx
 +++ i/packages/tui/test/cli/cmd/tui/sync.test.tsx
 @@ -1,7 +1,7 @@
@@ -4426,7 +4431,7 @@ index 6c70295b69c6773954a43bc2f505d1e4c89eed53..7dc29f142c577a33fadc7e2151ca6e70
        emit(branchEvent("other", "ws_b"))
        await Bun.sleep(30)
  
-@@ -62,4 +68,317 @@ describe("tui sync", () => {
+@@ -62,4 +68,350 @@ describe("tui sync", () => {
        app.renderer.destroy()
      }
    })
@@ -4683,6 +4688,39 @@ index 6c70295b69c6773954a43bc2f505d1e4c89eed53..7dc29f142c577a33fadc7e2151ca6e70
 +      await refresh
 +
 +      expect(sync.data.session.some((session) => session.id === sessionID)).toBe(false)
++    } finally {
++      app.renderer.destroy()
++    }
++  })
++
++  test("replaying a cached empty list preserves a session hydrated by ID", async () => {
++    await using tmp = await tmpdir()
++    await Bun.write(`${tmp.path}/kv.json`, "{}")
++    const entry = {
++      id: "ses_new",
++      slug: "new",
++      projectID: "proj_test",
++      title: "New session",
++      time: { created: 1, updated: 1 },
++      version: "1",
++      directory: "/tmp/opencode",
++    }
++    const { app, sync, session } = await mount((url) => {
++      if (url.pathname === `/session/${entry.id}`) return json(entry)
++      if (url.pathname === `/session/${entry.id}/message` || url.pathname === `/session/${entry.id}/todo`)
++        return json([])
++    }, tmp.path)
++
++    try {
++      await sync.session.load()
++      expect(sync.data.session).toHaveLength(0)
++      await sync.session.sync(entry.id)
++      expect(sync.session.get(entry.id)).toEqual(entry)
++
++      await sync.session.load()
++
++      expect(session).toHaveLength(1)
++      expect(sync.session.get(entry.id)).toEqual(entry)
 +    } finally {
 +      app.renderer.destroy()
 +    }

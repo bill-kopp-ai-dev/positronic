@@ -326,6 +326,39 @@ describe("tui sync", () => {
     }
   })
 
+  test("replaying a cached empty list preserves a session hydrated by ID", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const entry = {
+      id: "ses_new",
+      slug: "new",
+      projectID: "proj_test",
+      title: "New session",
+      time: { created: 1, updated: 1 },
+      version: "1",
+      directory: "/tmp/opencode",
+    }
+    const { app, sync, session } = await mount((url) => {
+      if (url.pathname === `/session/${entry.id}`) return json(entry)
+      if (url.pathname === `/session/${entry.id}/message` || url.pathname === `/session/${entry.id}/todo`)
+        return json([])
+    }, tmp.path)
+
+    try {
+      await sync.session.load()
+      expect(sync.data.session).toHaveLength(0)
+      await sync.session.sync(entry.id)
+      expect(sync.session.get(entry.id)).toEqual(entry)
+
+      await sync.session.load()
+
+      expect(session).toHaveLength(1)
+      expect(sync.session.get(entry.id)).toEqual(entry)
+    } finally {
+      app.renderer.destroy()
+    }
+  })
+
   test("a light list preserves fields from an already hydrated session", async () => {
     await using tmp = await tmpdir()
     await Bun.write(`${tmp.path}/kv.json`, "{}")

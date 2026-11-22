@@ -882,6 +882,57 @@ da Fase 15 **não** qualifica esta release; a re-medição fica pendente
 neste plano, junto com a origem do excesso de `file` já delimitada pela
 15.5.
 
+#### Diagnóstico da issue 0042
+
+A instalação de `0.1.0-native.cb95b292f2cb.cfd80a298154` passou nos checks
+iniciais de health, MCP e abertura do TUI. O primeiro chat ficou em branco,
+o que motivou o rollback para `0.1.0-native.35115026bcf3.d07e68e02eff`.
+O bisect e o retorno operacional estão registrados na
+[issue 0042](../issues/0042-native-tui-first-chat-turn-does-not-render-after-event-stream-rework.md).
+
+A fixture com provedor simulado confirmou uma corrida na sincronização da
+lista de sessões, introduzida em `4b5e218155`. Após hidratar a sessão por ID,
+[a rota chama `sync.session.load()`](../../../packages/tui/src/routes/session/index.tsx#L313).
+[`loadSessionList()`](../../../packages/tui/src/context/sync.tsx#L419) reaplica
+a lista em cache, capturada na Home antes de a sessão existir.
+[`applySessionList()`](../../../packages/tui/src/context/sync.tsx#L348)
+preserva entradas com revisão posterior à captura. Com a candidata,
+a hidratação já tinha inserido a sessão, e nenhuma revisão tinha sido
+registrada para ela. O cache vazio substituiu `store.session`.
+O evento `session.next.title.updated` chegou ao store depois da remoção
+e só atualiza uma entrada existente.
+[`<Show when={session()}>`](../../../packages/tui/src/routes/session/index.tsx#L1183)
+ocultou o chat enquanto os eventos de texto continuavam preenchendo o store
+de mensagens. Ao reabrir, a hidratação leu o turno completo do servidor
+e a lista nova já continha a sessão.
+
+Na candidata, a rota observou a sessão aos 1.446 ms após `server.connected`,
+aplicou o cache aos 1.454 ms e perdeu a sessão aos 1.456 ms. O título foi
+aplicado aos 1.474 ms e o primeiro delta aos 1.509 ms, com a sessão
+ausente na rota. O mesmo processo aplicou `text.ended` e continuou
+recebendo heartbeats. O iterador só terminou após o abort de encerramento
+da primeira TUI. No controle com o servidor anterior, o título marcou a
+revisão 47 ms antes da reaplicação do cache, preservando a sessão.
+
+A contraprova usou o mesmo servidor da candidata e uma variante temporária
+da TUI que marcou a revisão ao hidratar a sessão. O título ainda chegou
+depois do cache, a sessão permaneceu visível e a fixture passou inteira,
+incluindo os marcadores parcial e final de Alpha no primeiro processo.
+O controle anterior também passou com a mesma TUI instrumentada e a
+proteção desligada. Os códigos de saída foram 1 na candidata, 0 no
+controle e 0 na contraprova. A instrumentação foi compilada com Bun 1.4.2 em
+cópia isolada. Os logs `issue0042-tui.log`, `issue0042-proxy.log` e o
+`result.json` de cada rodada estão sob `/tmp/positronic-0042.aKzfS1`,
+nos diretórios de fixture `aqv5_kob` (candidata), `hbwpj339` (controle) e
+`ii5d00xs` (contraprova), todos com prefixo
+`positronic-native-tui-chat-`.
+
+A reescrita SSE em `377db37e5e` é o gatilho identificado pelo bisect. A
+instrumentação identifica a ordem de aplicação no cliente. A origem da
+diferença de temporização no transporte continua em aberto. A correção
+da TUI e os checks de confirmação seguem no
+[Plano 9](./09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md).
+
 ## Verificação e encerramento
 
 Reusar [testes de attach](../../tests/native-attach-test.py),
