@@ -78,8 +78,9 @@ for (const [width, height] of [[100, 30], [60, 20]]) {
       const frame = app.captureCharFrame()
       expect(frame).toContain("3 Projects")
       expect(frame).toContain("Fixture Project")
-      expect(frame).toContain(width < 90 ? "Enter Measure" : "Not measured · Enter to measure")
-      expect(frame).toContain("1–3 Tabs")
+      expect(frame).toContain(width < 90 ? "1–3 Tabs" : "Not measured · Enter to measure")
+      expect(frame).toContain("1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page")
+      expect(frame).not.toContain("Space Pause")
     } finally {
       app.renderer.destroy()
       state.stop()
@@ -108,7 +109,8 @@ for (const [width, height] of [
       expect(frame).toContain("612 MiB")
       expect(frame).toContain("PRESSURE")
       expect(frame).toContain("TUI local")
-      expect(frame).toContain("1–3 Tabs")
+      expect(frame).toContain("1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back")
+      expect(frame).not.toContain("Enter Measure")
       expect(frame).not.toContain("Degraded")
     } finally {
       app.renderer.destroy()

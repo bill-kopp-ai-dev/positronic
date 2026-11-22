@@ -51,6 +51,22 @@ export function AgentStatsScreen(props: {
     if (!snapshot()) return "Connecting…"
     return `LIVE · sample ${formatAge(state.age())}`
   }
+  const footerError = () => (props.tab === 2 ? props.mcp.error() : props.tab === 3 ? props.projects.error() : state.error())
+  const footerStatus = () => {
+    if (props.tab === 2) {
+      return props.mcp.error() ?? (props.mcp.paused() ? "Automatic sampling paused" : props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready")
+    }
+    if (props.tab === 3) {
+      return props.projects.error() ?? (props.projects.busy() ? "Reading project inventory" : "Projects are measured on demand")
+    }
+    return state.error() ?? (state.paused() ? "Automatic sampling paused" : state.terminal() ? "Automatic sampling stopped" : "Automatic sampling running")
+  }
+  const keyHint = () => {
+    if (props.helpOpen) return "?/q/Esc Close help"
+    if (props.tab === 2) return "1–3 Tabs · ↑↓ Select · n/p Page · Space Pause · r Refresh · ? Help · Esc Back"
+    if (props.tab === 3) return "1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page · r Refresh · ? Help · Esc Back"
+    return "1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back"
+  }
   return (
     <Frame
       api={props.api}
@@ -59,22 +75,11 @@ export function AgentStatsScreen(props: {
       headerHint={headerHint()}
       footer={
         <box flexDirection="column" width="100%">
-          <box flexDirection="row" justifyContent="space-between" width="100%">
-            <text fg={state.error() ? props.api.theme.current.warning : props.api.theme.current.text}>
-            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.paused() ? "Automatic sampling paused" : props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : props.tab === 3 ? props.projects.error() ?? (props.projects.busy() ? "Reading project inventory" : "Projects are measured on demand") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
-            </text>
-            <text fg={props.api.theme.current.text}>
-              {snapshot()
-                ? `${SCOPE_LABELS[snapshot()!.scope]} · ${SOURCE_LABELS[snapshot()!.source]}`
-                : "No sample yet"}
-            </text>
-          </box>
+          <text fg={footerError() ? props.api.theme.current.warning : props.api.theme.current.text} wrapMode="word">
+            {footerStatus()}
+          </text>
           <text fg={props.api.theme.current.text} wrapMode="word">
-            {props.helpOpen
-              ? "?/q/Esc Close help"
-              : wide()
-                ? "1–3 Tabs · Enter Measure · r Refresh · ? Help · Esc Back"
-                : "1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page · r Refresh · ? Help · Esc Back"}
+            {keyHint()}
           </text>
         </box>
       }
@@ -95,23 +100,25 @@ export function AgentStatsScreen(props: {
 }
 
 function AgentTabs(props: { api: TuiPluginApi; compact: boolean; tab: 1 | 2 | 3; selectTab: (tab: 1 | 2 | 3) => void }) {
+  const tab = (id: 1 | 2 | 3, label: string) => {
+    const active = props.tab === id
+    return (
+      <box flexShrink={0} paddingX={active ? 1 : 0} backgroundColor={active ? props.api.theme.current.backgroundElement : undefined}>
+        <text
+          attributes={active ? TextAttributes.BOLD : undefined}
+          fg={active ? props.api.theme.current.primary : props.api.theme.current.text}
+          onMouseDown={() => props.selectTab(id)}
+        >
+          {active ? `▸ ${label}` : label}
+        </text>
+      </box>
+    )
+  }
   return (
-    <box flexDirection="row" flexShrink={0} gap={1} paddingY={props.compact ? 0 : 1} data-testid="agent-stats-tabs">
-      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
-        <text attributes={props.tab === 1 ? TextAttributes.BOLD : undefined} fg={props.tab === 1 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(1)}>
-          {`${props.tab === 1 ? "▸" : " "}1 Agent`}
-        </text>
-      </box>
-      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
-        <text attributes={props.tab === 2 ? TextAttributes.BOLD : undefined} fg={props.tab === 2 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(2)}>
-          {`${props.tab === 2 ? "▸" : " "}2 MCP`}
-        </text>
-      </box>
-      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
-        <text attributes={props.tab === 3 ? TextAttributes.BOLD : undefined} fg={props.tab === 3 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(3)}>
-          {`${props.tab === 3 ? "▸" : " "}3 Projects`}
-        </text>
-      </box>
+    <box flexDirection="row" flexShrink={0} gap={2} paddingY={props.compact ? 0 : 1} data-testid="agent-stats-tabs">
+      {tab(1, "1 Agent")}
+      {tab(2, "2 MCP")}
+      {tab(3, "3 Projects")}
     </box>
   )
 }
@@ -257,25 +264,21 @@ function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; com
                   <text fg={props.api.theme.current.warning}>stale</text>
                 </Show>
               </box>
-              <text fg={props.api.theme.current.textMuted}>
-                {props.compact
-                  ? SOURCE_LABELS[value().source]
-                  : `scope: ${SCOPE_LABELS[value().scope]} · ${SOURCE_LABELS[value().source]}`}
-              </text>
-            </box>
-            <box flexDirection="row" justifyContent="space-between" flexShrink={0} marginTop={props.compact ? 0 : 1}>
-              <box flexDirection="row" gap={1}>
-                <text fg={props.api.theme.current.text}>{spark()}</text>
-                <Show when={!props.compact}>
-                  <text fg={props.api.theme.current.textMuted}>Since open</text>
-                </Show>
-              </box>
               <box flexDirection="column" alignItems="flex-end">
                 <text fg={props.api.theme.current.text}>{`kernel peak  ${formatBytes(value().metrics.peak)}`}</text>
                 <text fg={props.api.theme.current.text}>{`observed max ${formatBytes(state.observedMax())}`}</text>
               </box>
             </box>
-            <box flexDirection="row" flexGrow={1} minHeight={0} marginTop={props.compact ? 0 : 1}>
+            <text fg={props.api.theme.current.textMuted}>
+              {`${SCOPE_LABELS[value().scope]} · ${SOURCE_LABELS[value().source]}`}
+            </text>
+            <box flexDirection="row" justifyContent="space-between" flexShrink={0} marginTop={props.compact ? 0 : 1}>
+              <box flexDirection="row" gap={1}>
+                <text fg={props.api.theme.current.text}>{spark()}</text>
+                <text fg={props.api.theme.current.textMuted}>Since open</text>
+              </box>
+            </box>
+            <box flexDirection="row" flexShrink={0} marginTop={props.compact ? 0 : 1}>
               <box
                 flexDirection="column"
                 flexShrink={0}
@@ -312,7 +315,7 @@ function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; com
                 </For>
               </box>
             </box>
-            <box flexDirection="column" flexShrink={0}>
+            <box flexDirection="column" flexShrink={0} marginTop={props.compact ? 0 : 1}>
               <Show when={!props.compact}>
                 <text fg={props.api.theme.current.textMuted} wrapMode="word">
                   {value().boundary}

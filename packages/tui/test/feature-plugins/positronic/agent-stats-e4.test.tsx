@@ -140,6 +140,8 @@ for (const [width, height] of [
     expect(live.frame).toContain("PRESSURE")
     expect(live.frame).toContain("TUI local")
     expect(live.frame).toContain("64 MiB")
+    expect(live.frame).toContain("1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back")
+    expect(live.frame).not.toContain("Enter Measure")
     expect(live.frame).not.toContain("Degraded")
 
     const paused = await show("agent-paused", width, height, 1, async () => Response.json(healthy), async ({ state }) => {
@@ -252,6 +254,9 @@ for (const [width, height] of [
         await flush()
       },
     )
+    expect(mcp.frame).toContain("1–3 Tabs · ↑↓ Select · n/p Page · Space Pause")
+    expect(mcp.frame).not.toContain("Enter Measure")
+    expect(mcp.frame).not.toContain("Agent service")
     expect(mcp.frame).toContain("LIVE · MCP")
     expect(mcp.frame).toContain("Connected")
     expect(mcp.frame).toContain("Container cgroup v2")
@@ -355,6 +360,9 @@ for (const [width, height] of [
       },
     )
     expect(projects.frame).toContain("ON DEMAND")
+    expect(projects.frame).toContain("1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page")
+    expect(projects.frame).not.toContain("Space Pause")
+    expect(projects.frame).not.toContain("Agent service")
     expect(projects.frame).toContain("Partial")
     expect(projects.frame).toContain("Logical size")
     expect(flat(projects.frame)).toContain("Logical size")

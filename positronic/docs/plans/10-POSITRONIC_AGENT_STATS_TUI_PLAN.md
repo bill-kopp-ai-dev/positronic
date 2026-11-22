@@ -1,9 +1,9 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
-**Status:** E0–E5 executados em 2026-11-22. Entrega de fixture; release operacional não instalada/não qualificada.
-**Escopo autorizado neste registro:** elaboração do plano e as etapas E0–E5.
-Não inclui build, instalação, mudança de configuração ou alteração do runtime em
-operação.
+**Status:** E0–E5 executados em 2026-11-22. E6 especificada em 2026-11-22 e ainda não executada. Entrega de fixture; a qualificação instalada permanece no Plano 3.
+**Escopo autorizado neste registro:** elaboração do plano, as etapas E0–E5 e a
+especificação de E6. A execução de E6 aguarda autorização. O registro não inclui
+build, instalação, mudança de configuração ou alteração do runtime em operação.
 **Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
 nativo) e ao Plano 4 (F5, operação). Não depende do catálogo ou do gerenciador
 MCP do Plano 5.
@@ -92,6 +92,10 @@ detalhe alternam em vez de truncar números; nos testes, cobrir 100×30
 e 60×20, com nomes longos. Nos estados vazios, antigos, parciais,
 incompatíveis ou indisponíveis, mostrar texto e horário da última leitura
 válida, nunca preencher ausência com zero.
+
+Os wireframes acima são o arranjo da entrega E1–E5. A etapa E6 substitui a
+disposição, os indicadores e o texto do rodapé. Os dados, as teclas e os
+limites de medida permanecem os desta seção e da seção 3.
 
 ## 3. Contrato de medição
 
@@ -223,6 +227,7 @@ evidência, sem multiplicar configurações nem elevar limites do sistema.
 | E3 | Registry e visibilidade de E0; moldura de E1 | Aba Projects com inventário leve e medida explícita |
 | E4 | Três abas integradas | Evidência visual, funcional e de custo em fixture |
 | E5 | Delta final e resultados de E1–E4 | Contrato gerado, documentação e conclusão |
+| E6 | Revisão visual na release de teste | Apresentação densa das três abas, com indicadores, sem contrato novo |
 
 Depois de E0, E2 e E3 avançam em paralelo; a moldura de E1 as habilita. Falta
 de Engine ou de fixture bloqueia só a prova que depende dela, e o caminho
@@ -230,7 +235,8 @@ degradado não vale como prova do caminho completo. Cada etapa fecha com uma
 linha: `cenário | esperado → observado | decisão | limite`. Resultado
 inconclusivo fica registrado como inconclusivo, sem rodada exploratória nova.
 Capturas e logs vão para um diretório de resultados isolado, sem segredos. As
-etapas E0, E1, E2, E3, E4 e E5 foram executadas em 2026-11-22.
+etapas E0, E1, E2, E3, E4 e E5 foram executadas em 2026-11-22. A etapa E6 está
+especificada e aguarda execução.
 
 ### E0 — Identificar fontes, permissões e fixture
 
@@ -1015,3 +1021,233 @@ da rota, ações mutantes ou regressão na Home/chat. O orçamento final deve
 estar documentado e sustentado por medição; resultado inconclusivo não
 equivale a custo aprovado. A qualificação instalada e as metas de uso
 prolongado do Plano 03 não fazem parte desse fechamento.
+
+### E6 — Recompor a apresentação das três abas
+
+**Objetivo.** A revisão de 2026-11-22 no comando `positronic`, release
+`0.1.0-native.a8243442f2aa.557ecb9cf47b`, confirmou as três abas funcionais.
+Nas capturas Foot de `~/Pictures/Screenshots` (16:41–16:42, cerca de 190
+colunas) o conteúdo fica no canto superior esquerdo. A faixa de composição e
+pressão cresce com a janela e empurra a nota da TUI para o rodapé. O
+minigráfico ocupa 32 colunas e some quando a série é curta. MCP e Projects
+repetem a mesma frase na lista e no detalhe. O rodapé oferece `Enter Measure`
+nas abas em que Enter não mede, e repete `Agent service · cgroup v2` fora da
+aba Agent.
+
+E6 recompõe a apresentação em
+`packages/tui/src/feature-plugins/positronic/agent-stats/`. As três abas
+permanecem seções separadas: cada uma tem o seu bloco, o seu rodapé e o seu
+indicador. Lista e detalhe continuam lado a lado em largura ≥ 90 e alternam
+abaixo disso. Números ficam alinhados e inteiros; o nome é que cede, com a
+reticências já usada por `clipLabel`.
+
+**Permanece como está.** Contrato HTTP, autenticação, cadência, retenção,
+paginação, orçamentos de varredura e de Docker, teclas, rótulos em inglês e a
+série de custo de E4. Ausência continua `—`. Zero medido continua zero. Pico
+do kernel, máximo observado, RSS da TUI e memória de container continuam
+rótulos diferentes e não se somam. Os tetos de 1.024/1.536 MiB do Plano 08 não
+viram medidor. CPU, rede, alerta, exportação, histórico persistente e gestão
+de MCP, projeto ou limite continuam fora. A execução de E6 não publica a
+release: o `positronic` instalado mostra o arranjo novo só depois de uma
+release nativa autorizada, construída com Bun 1.4.2, sem repetir E4.
+
+Os valores dos wireframes são ilustrativos.
+
+#### E6.1 — Moldura, abas e rodapé
+
+- [x] **E6.1 — Separar a moldura do miolo.** A aba ativa usa fundo
+  `backgroundElement`, texto `primary`, negrito e `▸`. As inativas ficam só
+  com o texto do tema, sem cápsula e sem `▸`. `1`–`3` e o clique permanecem.
+- O corpo empilha a partir do topo, com uma linha em branco entre grupos. A
+  faixa de composição deixa de usar `flexGrow` para abrir vazio vertical. Não
+  centralizar o miolo nem inserir espaçadores.
+- O escopo (`Agent service`, `Agent container` ou `Server process`, mais a
+  fonte) aparece uma vez, na aba Agent, debaixo dos três números. O rodapé
+  das abas MCP e Projects não repete esse escopo. O canto do título mantém
+  `LIVE`, `PAUSED`, `ON DEMAND` ou `ERROR`, com a idade da amostra na aba
+  Agent.
+- O rodapé de teclas segue a aba, nas duas larguras. Se não couber, quebra a
+  linha; não troca o texto pelo de outra aba.
+  - Agent: `1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back`
+  - MCP: `1–3 Tabs · ↑↓ Select · n/p Page · Space Pause · r Refresh · ? Help · Esc Back`
+  - Projects: `1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page · r Refresh · ? Help · Esc Back`
+  - Ajuda: `?/q/Esc Close help`
+- As frases de estado já existentes permanecem à esquerda do rodapé
+  (`Automatic sampling running`, `Automatic sampling paused`,
+  `Automatic sampling stopped`, `MCP inventory ready`,
+  `Reading visible MCP page`, `Projects are measured on demand`,
+  `Reading project inventory` e o erro da aba).
+
+#### E6.2 — Aba Agent
+
+- [ ] **E6.2 — Dar escala ao número, ao gráfico e à composição.** A primeira
+  linha é a comparação. `Memory now`, `kernel peak` e `observed max` ficam
+  na mesma unidade, a do maior valor definido entre os três, para que
+  `715 MiB` e `1.22 GiB` se leiam na mesma escala. Ausência de um deles
+  continua `—` e não entra na escolha da unidade. As outras linhas seguem
+  `formatBytes`. O marcador `stale` permanece ao lado de `Memory now`.
+
+```text
+<positronic>  Agent Stats                         LIVE · sample 0s ago
+ [1 Agent]   2 MCP   3 Projects
+
+ 0.70 GiB  Memory now     kernel peak  1.22 GiB     observed max  0.70 GiB
+ Agent service · cgroup v2
+ TUI local 373 MiB · measured on this client, not part of the group above
+
+ ▁▁▁▂▃▅▇▇▆▅▃▂▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁  Since open
+
+ COMPOSITION
+ anon     669 MiB  ████████████████████████
+ file      83 MiB  ███░░░░░░░░░░░░░░░░░░░░░
+ kernel    20 MiB  █░░░░░░░░░░░░░░░░░░░░░░░
+ swap       0 B    ░░░░░░░░░░░░░░░░░░░░░░░░
+
+ Pressure quiet · PSI some 0.00% · full 0.00% · no high, max, oom, or kills since open
+```
+
+- A trilha do gráfico reserva largura: metade da área útil, entre 32 e 80
+  colunas, sem passar das 150 amostras retidas. Antes da primeira amostra, e
+  no trecho ainda não preenchido, a trilha usa `▁` em `textMuted`. Esse
+  preenchimento não é amostra e não entra no mínimo nem no máximo da escala.
+  Pausa, falha ou intervalo maior que o já usado por `sparkline` continuam
+  uma coluna em branco, sem interpolar. Série plana usa o bloco do meio sobre
+  a trilha. O rótulo permanece `Since open`.
+- A barra de composição é relativa ao maior componente definido na mesma
+  amostra (`anon`, `file`, `kernel`, `swap`). Não é percentual de
+  `memory.current` e não afirma que os quatro contadores particionam o total.
+  Não subtrair `inactive_file` e não somar a TUI. Largura de 24 células em
+  tela larga e 12 na compacta, com `█` e `░`. Zero medido desenha a barra
+  vazia e o texto do byte. Componente ausente mostra `—` e não desenha barra.
+  Os rótulos `anon`, `file`, `kernel` e `swap` permanecem, com o número
+  alinhado.
+- Pressão quieta só quando `high`, `max`, `oom` e `oom_kill` são zero medido
+  e PSI `some`/`full` também são zero medido. A linha é a do wireframe. Se
+  algum delta é positivo, voltam as linhas `high +N since open`, `max`,
+  `oom` e `OOM kills`, com o valor positivo em `warning`, mais a linha de PSI
+  e o título `PRESSURE & EVENTS`. Campo ausente fica `—` na própria linha e
+  impede o resumo quieto. A frase de fronteira do snapshot (`boundary`) fica
+  com o escopo e a TUI, em `textMuted`, não no fim da janela.
+- A ajuda ganha uma frase: a barra é relativa ao maior componente, e Enter
+  mede só na aba Projects. O restante do texto `Measured` permanece.
+
+#### E6.3 — Aba MCP
+
+- [ ] **E6.3 — Alinhar a lista e deixar o detalhe para o que a linha não diz.**
+  A lista vira colunas `Name`, `Scope`, `State` e `Memory`. A memória alinha
+  à direita e não é cortada. O estado escreve `Connected`, `Degraded` ou
+  `Not observed`; a cor reforça a palavra (`success` para conectado,
+  `warning` para degradado e não observado) e não a substitui. A linha
+  selecionada marca o nome com `primary` e negrito. A ordem continua a da
+  página servida.
+
+```text
+ 1 Agent  [2 MCP]  3 Projects                    LIVE · MCP
+
+ Home · 6 instances
+ Remote, stdio-only, stopped, or unowned instances have no isolated container cgroup.
+
+ Name                      Scope    State           Memory
+ ▸ Percival AgentMail      Global   Connected        72 MiB
+   Percival Deep Research  Global   Connected       424 MiB
+   Percival Khan Calendar  Global   Not observed         —
+   Percival Notes          Global   Not observed         —
+
+ Percival Notes
+ Status: not-started
+ Memory unavailable · No running owned container was observed
+ Memory sample 4s ago
+```
+
+- A ressalva do cgroup fica uma vez, sob o cabeçalho da lista, em
+  `textMuted`. O detalhe não repete estado, escopo, Location nem o byte que
+  a linha já mostra. Mostra o motivo sanitizado quando existe, a origem da
+  amostra (`Container cgroup v2` ou `Docker Engine API raw usage`) e a idade.
+  Memória indisponível mostra a frase de motivo já usada; a linha fica com
+  `—`. Location continua rótulo, nunca path absoluto. Se a largura não couber
+  as quatro colunas, sai primeiro `Scope`, depois encolhe `Name`. `State` e
+  `Memory` permanecem por extenso.
+- Paginação, página vazia, registry indisponível e seleção por `↑`/`↓` ou
+  clique permanecem.
+
+#### E6.4 — Aba Projects
+
+- [ ] **E6.4 — Mostrar a cobertura na lista e o resultado no cartão.** A lista
+  tem colunas `Name`, `Session` e `Coverage`. `Session` marca só o projeto
+  efetivo da página. `Coverage` lê o último resultado daquela `projectKey`
+  enquanto o painel está aberto: `—`, `Busy`, `Complete`, `Partial` ou
+  `Unavailable`. Trocar de seleção ou de página não apaga os resultados das
+  outras chaves. Sair do painel descarta o mapa. Nada disso é persistido nem
+  volta ao servidor.
+
+```text
+ 1 Agent   2 MCP  [3 Projects]                   ON DEMAND
+
+ 14 registered projects
+ Name                      Session   Coverage
+ ▸ alternative-positronic      ·     —
+   okf-bundle-core                   —
+
+ alternative-positronic
+ Not measured
+ Enter measures logical size for this project.
+ Logical size sums regular file st_size values.
+ Exclusions apply; partial results cover only visited entries.
+```
+
+```text
+ alternative-positronic
+ 1.42 GiB  logical size · Partial
+ 31,203 files · 8,021 directories · 50,000 entries · 3,029 ms
+ Coverage: entry budget
+ Measured 34s ago
+```
+
+- O controlador hoje guarda uma medição e a limpa em `select`. Passa a guardar
+  o último valor por `projectKey` durante a visita. A resposta entra no mapa
+  da chave pedida quando a geração da rota ainda é a mesma e o painel segue
+  aberto, mesmo que a seleção já tenha mudado. Não pinta esse resultado no
+  cartão de outra chave. `measurement()` visível continua o da chave
+  selecionada.
+- Sem resultado, o cartão explica o Enter e a definição de logical size, uma
+  vez. Com resultado, o tamanho lógico é o número em destaque, seguido de
+  arquivos, diretórios, entradas, duração e, quando houver, o motivo
+  sanitizado. `Busy` continua no cartão da chave em medição. Enter mede só o
+  projeto selecionado. Seleção e troca de aba não iniciam varredura. Na
+  largura compacta, Enter continua abrindo o detalhe e medindo.
+
+#### E6.5 — Verificar a apresentação
+
+- [ ] **E6.5 — Fixar o arranjo em teste e na documentação da capability.**
+  A lógica de trilha, unidade comparada, barra e resumo de pressão fica em
+  funções puras de `presentation.ts`, cobertas sem repetir a fórmula no
+  teste. Atualizar as asserções que prendem o arranjo E1–E5, em especial
+  `packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx`
+  e `agent-stats-e4.test.tsx`: `Enter Measure` só na aba Projects, trilha
+  visível com série curta, coluna em branco na pausa, barra ausente quando o
+  componente é `—`, pressão quieta com zeros medidos e linhas expandidas
+  quando um delta é positivo. Manter as asserções de `kernel peak`,
+  `observed max`, TUI fora do grupo, `—` para métrica ausente e amostragem
+  interrompida.
+- Cobrir 100×30 e 60×20, com nome longo. O número não é truncado. Em 60×20,
+  lista e detalhe alternam.
+- Rodar, a partir de `packages/tui`, `bun test` dos arquivos de Agent Stats e
+  `bun typecheck`. Não há mudança de `HttpApi`: não rodar `generate` nem
+  regenerar o SDK por causa desta etapa. Não repetir os pares de custo de E4.
+- Atualizar o README da capability com o arranjo, a trilha, a barra relativa,
+  a pressão quieta, as colunas e o rodapé por aba. O contrato de medida desse
+  README permanece. O guia de comandos já descreve teclas e `—`; só muda se
+  alguma frase deixar de bater com o rodapé por aba. O ADR 0040 permanece. O
+  README é fonte incorporada da família `0045-documentation-assets`: regenerar
+  o catálogo com `positronic-fork.py catalog` e rodar `bun run check:arch`.
+- E6 fecha no checkout. Publicar no `positronic` é autorização à parte e
+  segue o procedimento de release nativa com Bun 1.4.2, preservando HOME,
+  projetos, configuração do OpenCode e o opt-in de Journal já concedido. A
+  conferência visual na TUI recém-aberta não repete a série de E4 nem qualifica
+  o Plano 3.
+
+**Fechamento de E6.** Uma linha por aba
+`aba | arranjo esperado → observado em 100×30 e 60×20 | decisão | limite`,
+mais a linha do catálogo quando o README mudar. Indicador desenhado para
+ausência, pausa ou perímetro diferente fica explícito no teste. A release
+instalada anterior não é evidência do arranjo novo.
