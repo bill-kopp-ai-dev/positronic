@@ -34,6 +34,13 @@ export const Row = Schema.Struct({
       "needs-client-registration",
     ]),
   ),
+  memory: Schema.optional(Schema.Struct({
+    status: Schema.Literals(["available", "unavailable"]),
+    source: Schema.Literal("container-cgroup-v2"),
+    observedAt: Schema.String,
+    bytes: Schema.optional(Schema.Number),
+    reason: Schema.optional(Schema.String),
+  })),
 }).annotate({ identifier: "PositronicMcpInventoryRow" })
 export type Row = Schema.Schema.Type<typeof Row>
 
@@ -67,6 +74,7 @@ export interface OpenInstance {
   readonly failure?: "connection-failed" | "transport-closed"
   readonly run?: string
   readonly container?: string
+  readonly memory?: () => Promise<{ status: "available"; bytes: number } | { status: "unavailable"; reason: string }>
 }
 
 /** The Location the page belongs to. */

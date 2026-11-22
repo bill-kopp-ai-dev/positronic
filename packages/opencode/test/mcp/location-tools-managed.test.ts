@@ -67,6 +67,7 @@ function setup(
           container: "fixture-container",
           command: fixtureCommand,
           observe: async () => "running" as const,
+          memory: async () => ({ status: "unavailable" as const, reason: "fixture" }),
           close: async () => {
             if (acquisition.closeFails) throw new Error("fixture cleanup pending")
           },

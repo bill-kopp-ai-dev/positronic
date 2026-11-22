@@ -1020,10 +1020,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9fa405b4da234a94d0ac8fb1b75112b5dc123a32
+index 0000000000000000000000000000000000000000..90149bae4040a1e8a33a8f6131205115d7205d33
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1716 @@
+@@ -0,0 +1,1732 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -1044,6 +1044,7 @@ index 0000000000000000000000000000000000000000..9fa405b4da234a94d0ac8fb1b75112b5
 +import { described } from "./metadata"
 +import { ServiceUnavailableError } from "../errors"
 +import { AgentStats } from "@/positronic/agent-stats/collector"
++import { McpInventory } from "@/mcp/inventory"
 +
 +export const PositronicPaths = {
 +  projects: "/experimental/positronic/projects",
@@ -1107,6 +1108,7 @@ index 0000000000000000000000000000000000000000..9fa405b4da234a94d0ac8fb1b75112b5
 +  skillDelete: "/experimental/positronic/skill/delete",
 +  tokens: "/experimental/positronic/agent/tokens",
 +  agentStats: "/experimental/positronic/agent/stats",
++  mcpInventory: "/experimental/positronic/mcp/inventory",
 +} as const
 +
 +const ProjectStatsSchema = Schema.Struct({
@@ -1922,6 +1924,19 @@ index 0000000000000000000000000000000000000000..9fa405b4da234a94d0ac8fb1b75112b5
 +  }),
 +)
 +
++export const mcpInventoryEndpoint = HttpApiEndpoint.get("mcpInventory", PositronicPaths.mcpInventory, {
++  query: Schema.Struct({
++    offset: Schema.optional(Schema.NumberFromString),
++    limit: Schema.optional(Schema.NumberFromString),
++  }),
++  success: described(McpInventory.Page, "Passive inventory and memory snapshot for the visible MCP page"),
++  error: [HttpApiError.Forbidden, HttpApiError.InternalServerError],
++}).annotateMerge(OpenApi.annotations({
++  identifier: "experimental.positronic.agentStats.mcp",
++  summary: "Read visible MCP instances and memory",
++  description: "Read one paginated MCP inventory for the current Location. Memory is included only when a running owned container's cgroup v2 identity is revalidated on the same Engine.",
++}))
++
 +export const PositronicApi = HttpApi.make("positronic")
 +  .add(
 +    HttpApiGroup.make("positronic")
@@ -2720,6 +2735,7 @@ index 0000000000000000000000000000000000000000..9fa405b4da234a94d0ac8fb1b75112b5
 +          }),
 +        ),
 +        agentStatsEndpoint,
++        mcpInventoryEndpoint,
 +      )
 +      .annotateMerge(
 +        OpenApi.annotations({
@@ -2987,10 +3003,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ebe5b3fe68af89a892dc959fbf53529fac420a8e
+index 0000000000000000000000000000000000000000..4063fbaf398d6c5a5bd94be574c0fc5e9bfab1f8
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1857 @@
+@@ -0,0 +1,1863 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -4592,6 +4608,11 @@ index 0000000000000000000000000000000000000000..ebe5b3fe68af89a892dc959fbf53529f
 +      return yield* agentStatsService.snapshot()
 +    })
 +
++    const mcpInventory = Effect.fn("PositronicHttpApi.mcpInventory")(function* (ctx: { query: { offset?: number; limit?: number } }) {
++      yield* requireMcpOperator()
++      return yield* mcp.managedInventory(ctx.query)
++    })
++
 +    return handlers
 +      .handle("listProjects", listProjects)
 +      .handle("infoProject", infoProject)
@@ -4846,6 +4867,7 @@ index 0000000000000000000000000000000000000000..ebe5b3fe68af89a892dc959fbf53529f
 +      .handle("skillDelete", skillDelete)
 +      .handle("tokenList", tokenList)
 +      .handle("agentStats", agentStats)
++      .handle("mcpInventory", mcpInventory)
 +  }),
 +)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts i/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts

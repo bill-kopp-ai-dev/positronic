@@ -5,17 +5,35 @@ import { navigateToReturnRoute } from "../projects/frame"
 import { useAgentStatsBindings, type Mode } from "./bindings"
 import { createAgentStatsController } from "./controller"
 import { AgentStatsScreen } from "./screen"
+import { createMcpStatsController } from "./mcp-controller"
 
 export function AgentStatsLayout(props: { api: TuiPluginApi }) {
   const [mode, setMode] = createSignal<Mode>("browse")
+  const [tab, setTab] = createSignal<1 | 2>(1)
   const state = createAgentStatsController(props.api)
+  const mcp = createMcpStatsController(props.api)
   onMount(() => state.start())
-  onCleanup(() => state.stop())
+  onCleanup(() => { state.stop(); mcp.stop() })
+  function selectTab(next: 1 | 2) {
+    setTab(next)
+    if (next === 2) {
+      state.pause()
+      mcp.start()
+      return
+    }
+    mcp.stop()
+    state.resume()
+  }
   useAgentStatsBindings(mode, {
     tab1: () => {
       if (mode() !== "browse") return
-      setMode("browse")
+      selectTab(1)
     },
+    tab2: () => { if (mode() === "browse") selectTab(2) },
+    up: () => { if (mode() === "browse" && tab() === 2) mcp.move(-1) },
+    down: () => { if (mode() === "browse" && tab() === 2) mcp.move(1) },
+    nextPage: () => { if (mode() === "browse" && tab() === 2) mcp.nextPage() },
+    previousPage: () => { if (mode() === "browse" && tab() === 2) mcp.previousPage() },
     pause: () => {
       if (mode() !== "browse") return
       if (state.paused()) state.resume()
@@ -23,7 +41,8 @@ export function AgentStatsLayout(props: { api: TuiPluginApi }) {
     },
     refresh: () => {
       if (mode() !== "browse") return
-      state.refresh()
+      if (tab() === 1) state.refresh()
+      else mcp.refreshNow()
     },
     help: () => {
       if (mode() === "browse") setMode("help")
@@ -33,9 +52,11 @@ export function AgentStatsLayout(props: { api: TuiPluginApi }) {
         setMode("browse")
         return
       }
-      navigateToReturnRoute(props.api)
+        mcp.stop()
+        state.stop()
+        navigateToReturnRoute(props.api)
     },
     cancel: () => setMode("browse"),
   })
-  return <AgentStatsScreen api={props.api} state={state} help={() => setMode("help")} helpOpen={mode() === "help"} />
+  return <AgentStatsScreen api={props.api} state={state} mcp={mcp} tab={tab()} selectTab={selectTab} help={() => setMode("help")} helpOpen={mode() === "help"} />
 }

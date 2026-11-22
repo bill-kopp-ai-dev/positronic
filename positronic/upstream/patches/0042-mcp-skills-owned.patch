@@ -1,9 +1,9 @@
 diff --git c/packages/opencode/src/mcp/inventory.ts i/packages/opencode/src/mcp/inventory.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..311b236e43128cb0005fbd51b619469a04364db9
+index 0000000000000000000000000000000000000000..d0ec8ee082d1cbdd0c14c752456b7f18c2711a3d
 --- /dev/null
 +++ i/packages/opencode/src/mcp/inventory.ts
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,242 @@
 +import { Schema } from "effect"
 +import { createHash } from "node:crypto"
 +import { join } from "node:path"
@@ -40,6 +40,13 @@ index 0000000000000000000000000000000000000000..311b236e43128cb0005fbd51b619469a
 +      "needs-client-registration",
 +    ]),
 +  ),
++  memory: Schema.optional(Schema.Struct({
++    status: Schema.Literals(["available", "unavailable"]),
++    source: Schema.Literal("container-cgroup-v2"),
++    observedAt: Schema.String,
++    bytes: Schema.optional(Schema.Number),
++    reason: Schema.optional(Schema.String),
++  })),
 +}).annotate({ identifier: "PositronicMcpInventoryRow" })
 +export type Row = Schema.Schema.Type<typeof Row>
 +
@@ -73,6 +80,7 @@ index 0000000000000000000000000000000000000000..311b236e43128cb0005fbd51b619469a
 +  readonly failure?: "connection-failed" | "transport-closed"
 +  readonly run?: string
 +  readonly container?: string
++  readonly memory?: () => Promise<{ status: "available"; bytes: number } | { status: "unavailable"; reason: string }>
 +}
 +
 +/** The Location the page belongs to. */
@@ -598,10 +606,10 @@ index 0000000000000000000000000000000000000000..f2cdb3d1db16eeb640957e460bcfe844
 +}
 diff --git c/packages/opencode/src/mcp/managed-stdio.ts i/packages/opencode/src/mcp/managed-stdio.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..30eed70437d45e06ae4b6e047a0afdbb86c004e7
+index 0000000000000000000000000000000000000000..315cb7072cea187490fc3b563271690cd5d87551
 --- /dev/null
 +++ i/packages/opencode/src/mcp/managed-stdio.ts
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,158 @@
 +import { StdioClientTransport, type StdioServerParameters } from "@modelcontextprotocol/sdk/client/stdio.js"
 +import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js"
 +import type { LifecycleEvent, ManagedServers } from "@positronic/mcp-docker/managed"
@@ -655,6 +663,9 @@ index 0000000000000000000000000000000000000000..30eed70437d45e06ae4b6e047a0afdbb
 +  }
 +  observe() {
 +    return this.acquired?.observe() ?? Promise.resolve("container-not-running" as const)
++  }
++  memory() {
++    return this.acquired?.memory() ?? Promise.resolve({ status: "unavailable" as const, reason: "not-observed" })
 +  }
 +  initialized() {
 +    this.stage = "tools-list"
@@ -2349,10 +2360,10 @@ index 0000000000000000000000000000000000000000..55391598495f99fa626877a2aa9baedb
 +}
 diff --git c/packages/opencode/test/mcp/inventory-broker.test.ts i/packages/opencode/test/mcp/inventory-broker.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..50f34ecc02732acb53c380faeb536f669c5ab40f
+index 0000000000000000000000000000000000000000..a863fe4d0ea738e7cfeb04407d45583e379a5f4b
 --- /dev/null
 +++ i/packages/opencode/test/mcp/inventory-broker.test.ts
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,195 @@
 +import { expect } from "bun:test"
 +import { mkdir } from "node:fs/promises"
 +import { join } from "node:path"
@@ -2397,6 +2408,7 @@ index 0000000000000000000000000000000000000000..50f34ecc02732acb53c380faeb536f66
 +            counters.observations++
 +            return "running" as const
 +          },
++          memory: async () => ({ status: "unavailable" as const, reason: "fixture" }),
 +          close: async () => {},
 +        }
 +      }
@@ -2807,10 +2819,10 @@ index 0000000000000000000000000000000000000000..504cf568302f1d94a20c389f2c4e1280
 +})
 diff --git c/packages/opencode/test/mcp/location-tools-managed.test.ts i/packages/opencode/test/mcp/location-tools-managed.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5805338cb46f1d1493bf39d7c9ac08016ca202a7
+index 0000000000000000000000000000000000000000..7b20971b2c1275ece4c933494c95a8005aa450cc
 --- /dev/null
 +++ i/packages/opencode/test/mcp/location-tools-managed.test.ts
-@@ -0,0 +1,475 @@
+@@ -0,0 +1,476 @@
 +import { expect } from "bun:test"
 +import { mkdir } from "node:fs/promises"
 +import { Paths } from "@positronic/projects"
@@ -2880,6 +2892,7 @@ index 0000000000000000000000000000000000000000..5805338cb46f1d1493bf39d7c9ac0801
 +          container: "fixture-container",
 +          command: fixtureCommand,
 +          observe: async () => "running" as const,
++          memory: async () => ({ status: "unavailable" as const, reason: "fixture" }),
 +          close: async () => {
 +            if (acquisition.closeFails) throw new Error("fixture cleanup pending")
 +          },
@@ -6475,10 +6488,10 @@ index 0000000000000000000000000000000000000000..16c01a3e6ab123a37e180c082f315193
 +}
 diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..52c419f329c876293e267f81da9d013ecd87eb28
+index 0000000000000000000000000000000000000000..54f43c5d5641c93fc8ceff0d116550e34ada4bfe
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/execution.ts
-@@ -0,0 +1,376 @@
+@@ -0,0 +1,432 @@
 +import { createHash } from "node:crypto"
 +import { mkdir, open, readFile, readdir, readlink, rename, rm } from "node:fs/promises"
 +import { join, resolve } from "node:path"
@@ -6584,6 +6597,7 @@ index 0000000000000000000000000000000000000000..52c419f329c876293e267f81da9d013e
 +        ...acquired,
 +        command: ["bun", "/opt/positronic/runtime/mcp-stdio.ts", acquired.run],
 +        observe: () => request<"running" | "engine-unavailable" | "identity-mismatch" | "container-not-running">("observe", [acquired.run]),
++        memory: () => request<{ status: "available"; bytes: number } | { status: "unavailable"; reason: string }>("memory", [acquired.run]),
 +        close: () => request<void>("close", [acquired.run]),
 +      }
 +    }
@@ -6679,6 +6693,7 @@ index 0000000000000000000000000000000000000000..52c419f329c876293e267f81da9d013e
 +          if (output === undefined) return "engine-unavailable" as const
 +          return output.trim() === container ? "running" as const : "container-not-running" as const
 +        },
++        memory: () => readMemory(record, container),
 +        close: () =>
 +          (closing.promise ??= cleanup(directory, acquired).catch(async (cause) => {
 +            await save(directory, { ...acquired, state: "cleanup-pending" })
@@ -6814,6 +6829,60 @@ index 0000000000000000000000000000000000000000..52c419f329c876293e267f81da9d013e
 +  await rm(directory, { recursive: true, force: true })
 +}
 +
++async function readMemory(record: LeaseRecord, container: string) {
++  const unavailable = (reason: string) => ({ status: "unavailable" as const, reason })
++  const identify = async () => {
++    const engine = await invoke(record.docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
++    if (!engine) return { reason: "engine-unavailable" as const }
++    if (engine.trim() !== record.engine) return { reason: "identity-mismatch" as const }
++    const output = await invoke(record.docker, ["inspect", "--format", "{{json .}}", container], 3_000).catch(() => undefined)
++    if (!output) return { reason: "container-unavailable" as const }
++    const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(output)
++    const value = Schema.decodeUnknownOption(Schema.Struct({
++      Id: Schema.String,
++      State: Schema.Struct({ Running: Schema.Boolean, Pid: Schema.Number }),
++      Config: Schema.Struct({ Labels: Schema.Record(Schema.String, Schema.String) }),
++    }))(json._tag === "Some" ? json.value : undefined)
++    if (value._tag === "None") return { reason: "container-not-running" as const }
++    const inspected = value.value
++    if (inspected.Id !== container || !inspected.State.Running) return { reason: "container-not-running" as const }
++    const labels = inspected.Config.Labels
++    if (labels[`${prefix}.managed`] !== "mcp" || labels[`${prefix}.home`] !== record.home ||
++      labels[`${prefix}.run`] !== record.run || labels[`${prefix}.owner`] !== record.nonce ||
++      labels[`${prefix}.instance`] !== (record.instance.container ?? record.machine) ||
++      labels[`${prefix}.context`] !== record.context || labels[`${prefix}.server`] !== record.server)
++      return { reason: "identity-mismatch" as const }
++    return { pid: inspected.State.Pid }
++  }
++  const before = await identify()
++  if (!("pid" in before)) return unavailable(before.reason ?? "identity-mismatch")
++  const cgroup = await readFile(`/proc/${before.pid}/cgroup`, "utf8").catch(() => undefined)
++  const mountinfo = await readFile(`/proc/${before.pid}/mountinfo`, "utf8").catch(() => undefined)
++  const relative = cgroup?.split("\n").find((line) => line.startsWith("0::"))?.slice(3)
++  const mount = mountinfo?.split("\n").map((line) => {
++    const [left, right] = line.split(" - ")
++    const fields = left?.split(" ")
++    if (right?.startsWith("cgroup2 ") && fields?.[3] && fields[4])
++      return { root: fields[3]!.replaceAll("\\040", " "), path: fields[4]!.replaceAll("\\040", " ") }
++  }).find((entry) => entry !== undefined)
++  if (!relative || !mount) return unavailable("cgroup-unavailable")
++  const subtree = relative === mount.root ? "" : relative.startsWith(`${mount.root}/`) ? relative.slice(mount.root.length + 1) : undefined
++  if (subtree === undefined) return unavailable("cgroup-unavailable")
++  const directory = resolve(mount.path, subtree)
++  if (!directory.startsWith(`${resolve(mount.path)}/`) && directory !== resolve(mount.path))
++    return unavailable("cgroup-unavailable")
++  const raw = await readFile(join(directory, "memory.current"), "utf8").catch(() => undefined)
++  if (!raw || !/^\d+\n?$/.test(raw)) return unavailable("cgroup-unreadable")
++  const bytes = Number(raw.trim())
++  if (!Number.isSafeInteger(bytes) || bytes < 0) return unavailable("cgroup-unreadable")
++  const after = await identify()
++  if ("reason" in after || after.pid !== before.pid) return unavailable("identity-mismatch")
++  const cgroupAfter = await readFile(`/proc/${after.pid}/cgroup`, "utf8").catch(() => undefined)
++  if (cgroupAfter?.split("\n").find((line) => line.startsWith("0::"))?.slice(3) !== relative)
++    return unavailable("identity-mismatch")
++  return { status: "available" as const, bytes }
++}
++
 +async function save(directory: string, record: RunRecord) {
 +  const temporary = join(directory, `owner-${crypto.randomUUID()}.tmp`)
 +  const handle = await open(temporary, "wx", 0o600)
@@ -6857,10 +6926,10 @@ index 0000000000000000000000000000000000000000..52c419f329c876293e267f81da9d013e
 +}
 diff --git c/packages/positronic-mcp-docker/src/executor.ts i/packages/positronic-mcp-docker/src/executor.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b32e4dc1191e86567b407f1f07368549770aada4
+index 0000000000000000000000000000000000000000..b668b63d5456f678f01268cc33cab51ad3ca06d8
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/executor.ts
-@@ -0,0 +1,480 @@
+@@ -0,0 +1,481 @@
 +import { connect, createServer, type Socket } from "node:net"
 +import { spawn } from "node:child_process"
 +import { chmod, lstat, readFile, rm } from "node:fs/promises"
@@ -7192,6 +7261,7 @@ index 0000000000000000000000000000000000000000..b32e4dc1191e86567b407f1f07368549
 +        if (operation === "pull") return managed.acquire(id)
 +        if (operation === "close") return release(id)
 +        if (operation === "observe") return leases.get(id)?.execution.observe() ?? "container-not-running"
++        if (operation === "memory") return leases.get(id)?.execution.memory() ?? { status: "unavailable", reason: "not-observed" }
 +        throw new Error("Unsupported operation")
 +      })()
 +      socket.end(JSON.stringify({ ok: true, value }) + "\n")

@@ -1,8 +1,8 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
-**Status:** E0, E1 e E2.1 executados em 2026-11-22; E2.2–E5 pendentes.
-**Escopo autorizado neste registro:** elaboração do plano e as etapas E0, E1 e
-E2.1.
+**Status:** E0, E1, E2.1 e E2.2 executados em 2026-11-22; E2.3–E5 pendentes.
+**Escopo autorizado neste registro:** elaboração do plano e as etapas E0, E1,
+E2.1 e E2.2.
 Não inclui build, instalação, mudança de configuração ou alteração do runtime em
 operação.
 **Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
@@ -517,7 +517,7 @@ observação em lifecycle ou acesso geral ao Engine.
   apresentação e estado conhecido. Sem observação válida, informar
   `Not observed`, não presumir que um servidor ativado está conectado.
   Não percorrer todas as Locations para montar a página.
-- [ ] **E2.2 — Leitura, revalidação e apresentação.** Selecionar a fonte
+- [x] **E2.2 — Leitura, revalidação e apresentação.** Selecionar a fonte
   de §3 para cada CID verificado da página. Comparar Engine, owner,
   geração e identidade de execução antes/depois da leitura; se trocar,
   descartar o valor com motivo sanitizado. Reusar a amostra de um mesmo
@@ -590,6 +590,46 @@ e geração e a aba MCP na TUI são E2.2; MCPs configurados fora do registro
 gerenciado não têm escopo Global/Local gerenciado e ficam fora do inventário; a
 identidade de Engine e owner da execução ainda não é lida de forma passiva, o
 que condiciona a revalidação de E2.2.
+
+**Resultado E2.2 — 2026-11-22.** A rota autenticada
+`GET /experimental/positronic/mcp/inventory` consulta somente a página da
+Location atual, depois de `requireMcpOperator()`, e devolve estado e amostra por
+linha. A fonte de memória é `memory.current` bruto do cgroup v2 do PID do
+container. A leitura usa o endpoint/Engine registrado na aquisição e compara
+Engine, CID, labels de managed/HOME/run/owner/instance/context/server, estado e
+PID antes e depois; também confirma que o processo permaneceu no mesmo cgroup.
+Sem cgroup v2 legível ou com qualquer discrepância, a memória fica indisponível
+com motivo sanitizado. Não usa `docker stats`, não troca de Engine e não soma
+memória MCP ao Agent.
+
+A TUI consulta apenas na aba `2 MCP`, com uma requisição por controlador e
+cadência de 5 s após a resposta; sair da aba aborta a requisição e invalida a
+sequência. A seleção é preservada pela chave opaca entre amostras; `↑`/`↓`
+selecionam, `n`/`p` paginam, `r` atualiza e clique ou `1`/`2` troca a aba. A
+amostragem Agent pausa enquanto MCP está ativo. Lista e detalhe mostram conexão
+separada da disponibilidade de memória, fonte, idade e motivo. A amostra não
+identifica CID/run no payload.
+
+Registros: `ator MCP autorizado | inventário paginado da Location atual →
+200 tipado | aceito | sem descoberta ou gestão`; `ator sem permissão | acesso
+negado antes da leitura | aceito | sem amostra`; `container gerenciado com
+cgroup acessível e identidade estável | memory.current bruto → valor em bytes |
+aceito | leitura não atômica`; `Engine/container/owner/PID/cgroup mudou ou não
+é legível | memória indisponível com motivo | aceito | sem fallback para
+docker stats`; `aba MCP ativa | polling da página a cada 5 s, concorrência
+máxima 2 | implementado | sem ensaio com Engine da fixture nesta etapa`.
+
+Verificações: `bun typecheck` em `packages/opencode`, `packages/tui` e
+`packages/positronic-mcp-docker`; geração do cliente executada em
+`packages/client`. A prova HTTP de atores, leitura pareada do cgroup, troca
+controlada de CID, limite temporal do backend e descarte visual sob paginação
+seguem para E2.3; não houve chamada aos MCPs operacionais.
+
+Limites de E2.2: namespaces sem montagem cgroup2 não recebem medida MCP; a
+qualificação de identidade e isolamento depende da fixture e fica para E2.3.
+O endpoint cliente não persiste amostras antigas entre respostas; cada
+resposta inválida conserva estado/conexão, mas mostra a memória como
+indisponível, sem reutilizar um valor cuja identidade não possa ser reaprovada.
 
 **Fechamento de E2.** Uma linha por cenário `escopo | fonte | valor direto →
 publicado | operações observadas`. Identidade ambígua ou perda do Engine não

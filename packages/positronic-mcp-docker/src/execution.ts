@@ -103,6 +103,7 @@ export class Executions {
         ...acquired,
         command: ["bun", "/opt/positronic/runtime/mcp-stdio.ts", acquired.run],
         observe: () => request<"running" | "engine-unavailable" | "identity-mismatch" | "container-not-running">("observe", [acquired.run]),
+        memory: () => request<{ status: "available"; bytes: number } | { status: "unavailable"; reason: string }>("memory", [acquired.run]),
         close: () => request<void>("close", [acquired.run]),
       }
     }
@@ -198,6 +199,7 @@ export class Executions {
           if (output === undefined) return "engine-unavailable" as const
           return output.trim() === container ? "running" as const : "container-not-running" as const
         },
+        memory: () => readMemory(record, container),
         close: () =>
           (closing.promise ??= cleanup(directory, acquired).catch(async (cause) => {
             await save(directory, { ...acquired, state: "cleanup-pending" })
@@ -331,6 +333,60 @@ async function cleanup(directory: string, record: RunRecord) {
   )
     throw new CleanupPending(record.run)
   await rm(directory, { recursive: true, force: true })
+}
+
+async function readMemory(record: LeaseRecord, container: string) {
+  const unavailable = (reason: string) => ({ status: "unavailable" as const, reason })
+  const identify = async () => {
+    const engine = await invoke(record.docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
+    if (!engine) return { reason: "engine-unavailable" as const }
+    if (engine.trim() !== record.engine) return { reason: "identity-mismatch" as const }
+    const output = await invoke(record.docker, ["inspect", "--format", "{{json .}}", container], 3_000).catch(() => undefined)
+    if (!output) return { reason: "container-unavailable" as const }
+    const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(output)
+    const value = Schema.decodeUnknownOption(Schema.Struct({
+      Id: Schema.String,
+      State: Schema.Struct({ Running: Schema.Boolean, Pid: Schema.Number }),
+      Config: Schema.Struct({ Labels: Schema.Record(Schema.String, Schema.String) }),
+    }))(json._tag === "Some" ? json.value : undefined)
+    if (value._tag === "None") return { reason: "container-not-running" as const }
+    const inspected = value.value
+    if (inspected.Id !== container || !inspected.State.Running) return { reason: "container-not-running" as const }
+    const labels = inspected.Config.Labels
+    if (labels[`${prefix}.managed`] !== "mcp" || labels[`${prefix}.home`] !== record.home ||
+      labels[`${prefix}.run`] !== record.run || labels[`${prefix}.owner`] !== record.nonce ||
+      labels[`${prefix}.instance`] !== (record.instance.container ?? record.machine) ||
+      labels[`${prefix}.context`] !== record.context || labels[`${prefix}.server`] !== record.server)
+      return { reason: "identity-mismatch" as const }
+    return { pid: inspected.State.Pid }
+  }
+  const before = await identify()
+  if (!("pid" in before)) return unavailable(before.reason ?? "identity-mismatch")
+  const cgroup = await readFile(`/proc/${before.pid}/cgroup`, "utf8").catch(() => undefined)
+  const mountinfo = await readFile(`/proc/${before.pid}/mountinfo`, "utf8").catch(() => undefined)
+  const relative = cgroup?.split("\n").find((line) => line.startsWith("0::"))?.slice(3)
+  const mount = mountinfo?.split("\n").map((line) => {
+    const [left, right] = line.split(" - ")
+    const fields = left?.split(" ")
+    if (right?.startsWith("cgroup2 ") && fields?.[3] && fields[4])
+      return { root: fields[3]!.replaceAll("\\040", " "), path: fields[4]!.replaceAll("\\040", " ") }
+  }).find((entry) => entry !== undefined)
+  if (!relative || !mount) return unavailable("cgroup-unavailable")
+  const subtree = relative === mount.root ? "" : relative.startsWith(`${mount.root}/`) ? relative.slice(mount.root.length + 1) : undefined
+  if (subtree === undefined) return unavailable("cgroup-unavailable")
+  const directory = resolve(mount.path, subtree)
+  if (!directory.startsWith(`${resolve(mount.path)}/`) && directory !== resolve(mount.path))
+    return unavailable("cgroup-unavailable")
+  const raw = await readFile(join(directory, "memory.current"), "utf8").catch(() => undefined)
+  if (!raw || !/^\d+\n?$/.test(raw)) return unavailable("cgroup-unreadable")
+  const bytes = Number(raw.trim())
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return unavailable("cgroup-unreadable")
+  const after = await identify()
+  if ("reason" in after || after.pid !== before.pid) return unavailable("identity-mismatch")
+  const cgroupAfter = await readFile(`/proc/${after.pid}/cgroup`, "utf8").catch(() => undefined)
+  if (cgroupAfter?.split("\n").find((line) => line.startsWith("0::"))?.slice(3) !== relative)
+    return unavailable("identity-mismatch")
+  return { status: "available" as const, bytes }
 }
 
 async function save(directory: string, record: RunRecord) {

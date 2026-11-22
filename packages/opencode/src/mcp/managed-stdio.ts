@@ -52,6 +52,9 @@ export class ManagedStdioTransport implements Transport {
   observe() {
     return this.acquired?.observe() ?? Promise.resolve("container-not-running" as const)
   }
+  memory() {
+    return this.acquired?.memory() ?? Promise.resolve({ status: "unavailable" as const, reason: "not-observed" })
+  }
   initialized() {
     this.stage = "tools-list"
   }

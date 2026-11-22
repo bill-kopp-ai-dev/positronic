@@ -257,7 +257,7 @@ index 3f985eeb94dc1582eb4aeb50980d92adb04fc79b..2937d9901c645f1e763fd01183a56eb6
      catch: (error) => (error instanceof Error ? error : new Error(String(error))),
    })
 diff --git c/packages/opencode/src/mcp/index.ts i/packages/opencode/src/mcp/index.ts
-index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea760069773b172 100644
+index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..ab2ca61c54954d260633d11946908497790fc2a0 100644
 --- c/packages/opencode/src/mcp/index.ts
 +++ i/packages/opencode/src/mcp/index.ts
 @@ -10,6 +10,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
@@ -619,7 +619,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
        const s = yield* InstanceState.get(state)
  
        const cfg = yield* cfgSvc.get()
-@@ -607,20 +718,115 @@ const layer = Layer.effect(
+@@ -607,20 +718,141 @@ const layer = Layer.effect(
        return result
      })
  
@@ -672,13 +672,38 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
 +          .catch(() => ({ servers: [] as McpInventory.InstalledServer[], unavailable: true as const })),
 +      )
 +      const open = yield* openInstances()
-+      return McpInventory.page({
++      const entries = McpInventory.project({ location, installed: registry.servers, open })
++      const result = McpInventory.page({
 +        location,
-+        entries: McpInventory.project({ location, installed: registry.servers, open }),
++        entries,
 +        offset: input?.offset,
 +        limit: input?.limit,
 +        ...(registry.unavailable ? { reason: "registry-unavailable" as const } : {}),
 +      })
++      const byKey = new Map(entries.map((entry) => [entry.key, entry]))
++      const byServer = new Map(open.map((instance) => [instance.serverId, instance]))
++      return {
++        ...result,
++        rows: yield* Effect.forEach(
++          result.rows,
++          (row) => Effect.promise(async () => {
++            const entry = byKey.get(row.key)
++            const instance = entry ? byServer.get(entry.serverId) : undefined
++            const sample = instance?.status === "connected" && instance.managed && instance.ownsExecution && instance.memory
++              ? await instance.memory().catch(() => ({ status: "unavailable" as const, reason: "engine-unavailable" }))
++              : { status: "unavailable" as const, reason: instance?.status === "connected" ? "identity-mismatch" : "not-observed" }
++            return {
++              ...row,
++              memory: {
++                ...sample,
++                source: "container-cgroup-v2" as const,
++                observedAt: new Date().toISOString(),
++              },
++            }
++          }),
++          { concurrency: 2 },
++        ),
++      }
 +    })
 +
 +    const openInstances = Effect.fn("MCP.openInstances")(function* () {
@@ -703,6 +728,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
 +            ? { failure: status.error === "Connection closed" ? ("transport-closed" as const) : ("connection-failed" as const) }
 +            : {}),
 +          ...(execution ? { run: execution.run, container: execution.container } : {}),
++          ...(transport instanceof ManagedStdioTransport ? { memory: () => transport.memory() } : {}),
 +        }
 +      })
 +    })
@@ -736,7 +762,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
          }))
      })
  
-@@ -638,24 +844,82 @@ const layer = Layer.effect(
+@@ -638,24 +870,82 @@ const layer = Layer.effect(
        return yield* storeClient(s, name, result.mcpClient, result.defs!, result.instructions, mcp.timeout)
      })
  
@@ -828,7 +854,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
      })
  
      function requestTimeout(s: State, name: string, configured: McpEntry | undefined, fallback?: number) {
-@@ -663,13 +927,16 @@ const layer = Layer.effect(
+@@ -663,13 +953,16 @@ const layer = Layer.effect(
        return s.config[name]?.timeout ?? staticTimeout ?? fallback
      }
  
@@ -847,7 +873,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
  
        for (const [clientName, client] of Object.entries(s.clients)) {
          if (s.status[clientName]?.status !== "connected") continue
-@@ -680,44 +947,145 @@ const layer = Layer.effect(
+@@ -680,44 +973,145 @@ const layer = Layer.effect(
            continue
          }
          const timeout = requestTimeout(s, clientName, mcpConfig, defaultTimeout)
@@ -1003,7 +1029,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
        return yield* collectFromConnected(
          yield* InstanceState.get(state),
          McpCatalog.resources,
-@@ -728,6 +1096,7 @@ const layer = Layer.effect(
+@@ -728,6 +1122,7 @@ const layer = Layer.effect(
      })
  
      const resourceTemplates = Effect.fn("MCP.resourceTemplates")(function* (clientName?: string) {
@@ -1011,7 +1037,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
        return yield* collectFromConnected(
          yield* InstanceState.get(state),
          McpCatalog.resourceTemplates,
-@@ -739,10 +1108,11 @@ const layer = Layer.effect(
+@@ -739,10 +1134,11 @@ const layer = Layer.effect(
  
      const withClient = Effect.fnUntraced(function* <A>(
        clientName: string,
@@ -1024,7 +1050,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
        const s = yield* InstanceState.get(state)
        const client = s.clients[clientName]
        if (!client) {
-@@ -750,8 +1120,29 @@ const layer = Layer.effect(
+@@ -750,8 +1146,29 @@ const layer = Layer.effect(
          return undefined
        }
        const cfg = yield* cfgSvc.get()
@@ -1055,7 +1081,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
          catch: (error) => error,
        }).pipe(
          Effect.tapError((error) =>
-@@ -772,7 +1163,7 @@ const layer = Layer.effect(
+@@ -772,7 +1189,7 @@ const layer = Layer.effect(
      ) {
        return yield* withClient(
          clientName,
@@ -1064,7 +1090,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
          "getPrompt",
          { promptName: name },
        )
-@@ -781,7 +1172,7 @@ const layer = Layer.effect(
+@@ -781,7 +1198,7 @@ const layer = Layer.effect(
      const readResource = Effect.fn("MCP.readResource")(function* (clientName: string, resourceUri: string) {
        return yield* withClient(
          clientName,
@@ -1073,7 +1099,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
          "readResource",
          { resourceUri },
        )
-@@ -970,7 +1361,12 @@ const layer = Layer.effect(
+@@ -970,7 +1387,12 @@ const layer = Layer.effect(
      })
  
      return Service.of({
@@ -1086,7 +1112,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..4e84f1c2169165e24f46cf567ea76006
        clients,
        instructions,
        tools,
-@@ -998,7 +1394,7 @@ export type AuthStatus = "authenticated" | "expired" | "not_authenticated"
+@@ -998,7 +1420,7 @@ export type AuthStatus = "authenticated" | "expired" | "not_authenticated"
  export const node = LayerNode.make({
    service: Service,
    layer: layer,

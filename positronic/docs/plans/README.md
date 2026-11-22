@@ -6,7 +6,7 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 
 | Ordem | Plano | Escopo e estado |
 |---:|---|---|
-| 10 | [Agent Stats — painel `/agent-stats`](./10-POSITRONIC_AGENT_STATS_TUI_PLAN.md) | E0, E1 e E2.1 executados em 2026-11-22: rota `/agent-stats` e aba `1 Agent` com leitura do cgroup v2 da autoridade, degradação declarada para o RSS do processo e périmètre explícito. `Agent total` não habilitado por falta de exclusividade comprovada. E2.1 entregou o inventário passivo de MCP no broker, com chave de linha opaca, visibilidade por Location e estado conhecido. E2.2–E5 pendentes. |
+| 10 | [Agent Stats — painel `/agent-stats`](./10-POSITRONIC_AGENT_STATS_TUI_PLAN.md) | E0, E1, E2.1 e E2.2 executados em 2026-11-22: abas `1 Agent` e `2 MCP`; endpoint autenticado de inventário MCP paginado, estado passivo e leitura de `memory.current` de cgroup v2 com revalidação de Engine/CID/ownership. Sem cgroup atribuível, memória indisponível declarada. `Agent total` não habilitado por falta de exclusividade comprovada. E2.3–E5 pendentes. |
 | 9 | [Issue 0042 — restaurar o primeiro turno da TUI nativa](./09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md) | Correção confirmada em fixture nativo e na release local instalada. |
 | 7 | [Issue 0041 — restaurar o chat da TUI nativa](./07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) | Chat corrigido e qualificado na release nativa instalada, nos limites do registro de E1–E8. |
 | 1 | [Issues 0037–0040 — estabilização funcional](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) | Candidata E6 em fixture, incluindo a base dos comandos de projeto. E5 e E7 seguem no Plano 3; a paginação legada e mista de E2 segue na fase 5 do Plano 8. |

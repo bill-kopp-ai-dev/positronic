@@ -5,6 +5,7 @@ import { useTerminalDimensions } from "@opentui/solid"
 import { createMemo, For, Show } from "solid-js"
 import { Frame } from "../projects/frame"
 import type { AgentStatsController } from "./controller"
+import type { McpStatsController } from "./mcp-controller"
 import {
   formatAge,
   formatBytes,
@@ -22,6 +23,9 @@ export function AgentStatsScreen(props: {
   state: AgentStatsController
   help: () => void
   helpOpen: boolean
+  tab: 1 | 2
+  selectTab: (tab: 1 | 2) => void
+  mcp: McpStatsController
 }) {
   const state = props.state
   const dimensions = useTerminalDimensions()
@@ -43,7 +47,7 @@ export function AgentStatsScreen(props: {
         <box flexDirection="column" width="100%">
           <box flexDirection="row" justifyContent="space-between" width="100%">
             <text fg={state.error() ? props.api.theme.current.warning : props.api.theme.current.text}>
-              {state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
+            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
             </text>
             <text fg={props.api.theme.current.text}>
               {snapshot()
@@ -56,14 +60,16 @@ export function AgentStatsScreen(props: {
               ? "?/q/Esc Close help"
               : wide()
                 ? "1 Agent · Space Pause · r Refresh · ? Help · Esc Back"
-                : "Space Pause · r Refresh · ? Help · Esc Back"}
+                : "1–2 Tabs · ↑↓ Select · n/p Page · r Refresh · ? Help · Esc Back"}
           </text>
         </box>
       }
     >
-      <AgentTabs api={props.api} compact={!wide()} />
+      <AgentTabs api={props.api} compact={!wide()} tab={props.tab} selectTab={props.selectTab} />
       <Show when={!props.helpOpen}>
-        <AgentPanel api={props.api} state={state} compact={!wide()} />
+        {props.tab === 1
+          ? <AgentPanel api={props.api} state={state} compact={!wide()} />
+          : <McpPanel api={props.api} state={props.mcp} compact={!wide()} />}
       </Show>
       <Show when={props.helpOpen}>
         <AgentHelp api={props.api} />
@@ -72,14 +78,66 @@ export function AgentStatsScreen(props: {
   )
 }
 
-function AgentTabs(props: { api: TuiPluginApi; compact: boolean }) {
+function AgentTabs(props: { api: TuiPluginApi; compact: boolean; tab: 1 | 2; selectTab: (tab: 1 | 2) => void }) {
   return (
     <box flexDirection="row" flexShrink={0} gap={1} paddingY={props.compact ? 0 : 1} data-testid="agent-stats-tabs">
       <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
-        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
-          {"▸1 Agent"}
+        <text attributes={props.tab === 1 ? TextAttributes.BOLD : undefined} fg={props.tab === 1 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(1)}>
+          {`${props.tab === 1 ? "▸" : " "}1 Agent`}
         </text>
       </box>
+      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
+        <text attributes={props.tab === 2 ? TextAttributes.BOLD : undefined} fg={props.tab === 2 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(2)}>
+          {`${props.tab === 2 ? "▸" : " "}2 MCP`}
+        </text>
+      </box>
+    </box>
+  )
+}
+
+function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact: boolean }) {
+  const page = () => props.state.page()
+  const selected = () => props.state.row()
+  const age = (observedAt?: string) => {
+    if (!observedAt) return "never"
+    const seconds = Math.max(0, Math.round((Date.now() - Date.parse(observedAt)) / 1000))
+    return seconds < 60 ? `${seconds}s ago` : `${Math.floor(seconds / 60)}m ago`
+  }
+  const memoryReason = (reason?: string) => ({
+    "not-observed": "No running owned container was observed",
+    "identity-mismatch": "Container ownership changed during the read",
+    "engine-unavailable": "The selected Engine could not be reached",
+    "container-unavailable": "The owned container could not be inspected",
+    "container-not-running": "The owned container is not running",
+    "cgroup-unavailable": "Container cgroup v2 is not visible to the authority",
+    "cgroup-unreadable": "Container cgroup memory is unavailable",
+    fixture: "Measurement unavailable in this fixture",
+  }[reason ?? ""] ?? "No attributable memory sample")
+  return (
+    <box flexDirection={props.compact ? "column" : "row"} flexGrow={1} minHeight={0} gap={1} data-testid="agent-stats-mcp">
+      <box flexDirection="column" width={props.compact ? "100%" : "48%"} flexShrink={0}>
+        <text fg={props.api.theme.current.textMuted}>{page() ? `${page()!.location} · ${page()!.total} instances` : "Visible instances"}</text>
+        <Show when={page()?.reason === "registry-unavailable"}><text fg={props.api.theme.current.warning}>MCP registry unavailable</text></Show>
+        <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading visible instances…</text></Show>
+        <For each={page()?.rows ?? []}>{(row) => (
+          <text fg={props.state.selected() === row.key ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === row.key ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(row.key)}>
+            {`${props.state.selected() === row.key ? "▸" : " "} ${row.label} · ${row.scope === "global" ? "Global" : "Local"} · ${row.state === "connected" ? "Connected" : row.state === "degraded" ? "Degraded" : "Not observed"} · ${row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"}`}
+          </text>
+        )}</For>
+        <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
+      </box>
+      <Show when={selected()}>{(row) => (
+        <box flexDirection="column" flexGrow={1}>
+          <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{row().label}</text>
+          <text fg={props.api.theme.current.text}>{`${row().state === "connected" ? "Connected" : row().state === "degraded" ? "Degraded" : "Not observed"} · ${row().scope === "global" ? "Global" : "Local"} · ${row().location}`}</text>
+          <Show when={row().reason}><text fg={props.api.theme.current.warning}>{`Status: ${row().reason}`}</text></Show>
+          <Show when={row().memory?.status === "available"} fallback={<text fg={props.api.theme.current.text}>{`Memory unavailable · ${memoryReason(row().memory?.reason)}`}</text>}>
+            <text fg={props.api.theme.current.text}>{`Charged memory: ${formatBytes(row().memory?.bytes)} · ${row().memory?.source}`}</text>
+          </Show>
+          <Show when={row().memory}><text fg={props.api.theme.current.textMuted}>{`Memory sample ${age(row().memory?.observedAt)}`}</text></Show>
+          <text fg={props.api.theme.current.textMuted} wrapMode="word">Remote, stdio-only, stopped, or unowned instances have no isolated container cgroup measurement.</text>
+        </box>
+      )}</Show>
     </box>
   )
 }

@@ -42,6 +42,7 @@ function setup(scope: "global" | "local" = "global") {
             counters.observations++
             return "running" as const
           },
+          memory: async () => ({ status: "unavailable" as const, reason: "fixture" }),
           close: async () => {},
         }
       }

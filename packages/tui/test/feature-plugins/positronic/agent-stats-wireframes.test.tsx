@@ -4,6 +4,7 @@ import { testRender } from "@opentui/solid"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { AgentStatsScreen } from "../../../src/feature-plugins/positronic/agent-stats/screen"
 import { createAgentStatsController } from "../../../src/feature-plugins/positronic/agent-stats/controller"
+import { createMcpStatsController } from "../../../src/feature-plugins/positronic/agent-stats/mcp-controller"
 import { api } from "./__fixtures__"
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -44,7 +45,7 @@ async function render(body: unknown, width: number, height: number) {
   state.start()
   await flush()
   const app = await testRender(
-    () => <AgentStatsScreen api={requestApi} state={state} help={() => {}} helpOpen={false} />,
+    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
     { width, height },
   )
   await app.renderOnce()
@@ -104,7 +105,7 @@ test("the panel reports the absence of a sample instead of inventing one", async
   state.start()
   await flush()
   const app = await testRender(
-    () => <AgentStatsScreen api={requestApi} state={state} help={() => {}} helpOpen={false} />,
+    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
     { width: 100, height: 30 },
   )
   try {

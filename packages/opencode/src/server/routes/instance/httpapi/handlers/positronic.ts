@@ -1599,6 +1599,11 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return yield* agentStatsService.snapshot()
     })
 
+    const mcpInventory = Effect.fn("PositronicHttpApi.mcpInventory")(function* (ctx: { query: { offset?: number; limit?: number } }) {
+      yield* requireMcpOperator()
+      return yield* mcp.managedInventory(ctx.query)
+    })
+
     return handlers
       .handle("listProjects", listProjects)
       .handle("infoProject", infoProject)
@@ -1853,5 +1858,6 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("skillDelete", skillDelete)
       .handle("tokenList", tokenList)
       .handle("agentStats", agentStats)
+      .handle("mcpInventory", mcpInventory)
   }),
 )

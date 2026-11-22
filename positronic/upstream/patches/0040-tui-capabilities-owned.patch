@@ -1424,20 +1424,25 @@ index 0000000000000000000000000000000000000000..6d02a238252c9bc233717ca0ab32ea03
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..67be7b983b8cf1aa2de53500dbc44369fc7a6b13
+index 0000000000000000000000000000000000000000..3ab840505907840447e5f0fc2a7d626b28fc6d4a
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,41 @@
 +import type { Accessor } from "solid-js"
 +import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 +
 +export type Mode = "browse" | "help"
-+type Action = "tab1" | "pause" | "refresh" | "help" | "close" | "cancel"
++type Action = "tab1" | "tab2" | "up" | "down" | "nextPage" | "previousPage" | "pause" | "refresh" | "help" | "close" | "cancel"
 +type Binding = { key: string; action: Action; desc: string }
 +
 +const bindings: Record<Mode, readonly Binding[]> = {
 +  browse: [
 +    { key: "1", action: "tab1", desc: "Show the Agent tab" },
++    { key: "2", action: "tab2", desc: "Show the MCP tab" },
++    { key: "up", action: "up", desc: "Select the previous MCP instance" },
++    { key: "down", action: "down", desc: "Select the next MCP instance" },
++    { key: "n", action: "nextPage", desc: "Show the next MCP page" },
++    { key: "p", action: "previousPage", desc: "Show the previous MCP page" },
 +    { key: "space", action: "pause", desc: "Pause or resume the automatic sampling" },
 +    { key: "r", action: "refresh", desc: "Read a new sample now" },
 +    { key: "?", action: "help", desc: "Agent Stats help" },
@@ -1649,10 +1654,10 @@ index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabb
 +export type AgentStatsController = ReturnType<typeof createAgentStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..4e3395e931650d05e340740baca7348c448cfd1a
+index 0000000000000000000000000000000000000000..2b462c7a417cd20f42b337e19cc87f584a89a2f2
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,62 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createSignal, onCleanup, onMount } from "solid-js"
@@ -1660,17 +1665,35 @@ index 0000000000000000000000000000000000000000..4e3395e931650d05e340740baca7348c
 +import { useAgentStatsBindings, type Mode } from "./bindings"
 +import { createAgentStatsController } from "./controller"
 +import { AgentStatsScreen } from "./screen"
++import { createMcpStatsController } from "./mcp-controller"
 +
 +export function AgentStatsLayout(props: { api: TuiPluginApi }) {
 +  const [mode, setMode] = createSignal<Mode>("browse")
++  const [tab, setTab] = createSignal<1 | 2>(1)
 +  const state = createAgentStatsController(props.api)
++  const mcp = createMcpStatsController(props.api)
 +  onMount(() => state.start())
-+  onCleanup(() => state.stop())
++  onCleanup(() => { state.stop(); mcp.stop() })
++  function selectTab(next: 1 | 2) {
++    setTab(next)
++    if (next === 2) {
++      state.pause()
++      mcp.start()
++      return
++    }
++    mcp.stop()
++    state.resume()
++  }
 +  useAgentStatsBindings(mode, {
 +    tab1: () => {
 +      if (mode() !== "browse") return
-+      setMode("browse")
++      selectTab(1)
 +    },
++    tab2: () => { if (mode() === "browse") selectTab(2) },
++    up: () => { if (mode() === "browse" && tab() === 2) mcp.move(-1) },
++    down: () => { if (mode() === "browse" && tab() === 2) mcp.move(1) },
++    nextPage: () => { if (mode() === "browse" && tab() === 2) mcp.nextPage() },
++    previousPage: () => { if (mode() === "browse" && tab() === 2) mcp.previousPage() },
 +    pause: () => {
 +      if (mode() !== "browse") return
 +      if (state.paused()) state.resume()
@@ -1678,7 +1701,8 @@ index 0000000000000000000000000000000000000000..4e3395e931650d05e340740baca7348c
 +    },
 +    refresh: () => {
 +      if (mode() !== "browse") return
-+      state.refresh()
++      if (tab() === 1) state.refresh()
++      else mcp.refreshNow()
 +    },
 +    help: () => {
 +      if (mode() === "browse") setMode("help")
@@ -1688,12 +1712,163 @@ index 0000000000000000000000000000000000000000..4e3395e931650d05e340740baca7348c
 +        setMode("browse")
 +        return
 +      }
-+      navigateToReturnRoute(props.api)
++        mcp.stop()
++        state.stop()
++        navigateToReturnRoute(props.api)
 +    },
 +    cancel: () => setMode("browse"),
 +  })
-+  return <AgentStatsScreen api={props.api} state={state} help={() => setMode("help")} helpOpen={mode() === "help"} />
++  return <AgentStatsScreen api={props.api} state={state} mcp={mcp} tab={tab()} selectTab={selectTab} help={() => setMode("help")} helpOpen={mode() === "help"} />
 +}
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b3ff00d8c42c244b8e6aa127036f4c2f26da902
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts
+@@ -0,0 +1,42 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++
++export const MCP_INVENTORY_PATH = "/experimental/positronic/mcp/inventory"
++
++export type McpMemory = {
++  status: "available" | "unavailable"
++  source: "container-cgroup-v2"
++  observedAt: string
++  bytes?: number
++  reason?: string
++}
++
++export type McpInventoryRow = {
++  key: string
++  label: string
++  scope: "global" | "local"
++  location: string
++  state: "connected" | "degraded" | "not-observed"
++  reason?: string
++  memory?: McpMemory
++}
++
++export type McpInventoryPage = {
++  schemaVersion: 1
++  location: string
++  rows: McpInventoryRow[]
++  offset: number
++  limit: number
++  total: number
++  reason?: "registry-unavailable"
++}
++
++export async function readMcpInventory(api: TuiPluginApi, offset: number, signal: AbortSignal) {
++  const response = await api.request(`${MCP_INVENTORY_PATH}?offset=${offset}&limit=16`, { signal }).catch(() => undefined)
++  if (!response) throw new Error("Unable to reach the server")
++  if (response.status === 401) throw new Error("Authentication required")
++  if (response.status === 403) throw new Error("This credential cannot read MCP status")
++  if (!response.ok) throw new Error(response.status === 404 ? "MCP inventory is not supported by this server" : "Unable to read MCP status")
++  const body = (await response.json().catch(() => undefined)) as McpInventoryPage | undefined
++  if (!body || !Array.isArray(body.rows) || typeof body.total !== "number") throw new Error("The server returned an unreadable MCP inventory")
++  return body
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bbc163d7f86ed0e57a55c678f28e9cfa6f0e15c1
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts
+@@ -0,0 +1,95 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { createSignal } from "solid-js"
++import { readMcpInventory, type McpInventoryPage } from "./mcp-api"
++
++export function createMcpStatsController(api: TuiPluginApi) {
++  const [page, setPage] = createSignal<McpInventoryPage>()
++  const [error, setError] = createSignal<string>()
++  const [busy, setBusy] = createSignal(false)
++  const [selected, setSelected] = createSignal<string>()
++  let active = false
++  let pending = false
++  let sequence = 0
++  let offset = 0
++  let timer: ReturnType<typeof setTimeout> | undefined
++  let request: AbortController | undefined
++
++  function schedule(delay = 5000) {
++    clearTimeout(timer)
++    if (active) timer = setTimeout(() => void refresh(), delay)
++  }
++
++  async function refresh() {
++    if (!active || pending) return
++    pending = true
++    setBusy(true)
++    const current = ++sequence
++    request = new AbortController()
++    try {
++      const result = await readMcpInventory(api, offset, request.signal)
++      if (!active || sequence !== current) return
++      setPage(result)
++      setError(undefined)
++      if (!result.rows.some((row) => row.key === selected())) setSelected(result.rows[0]?.key)
++      schedule()
++    } catch (cause) {
++      if (!active || sequence !== current) return
++      setError(cause instanceof Error ? cause.message : "Unable to read MCP status")
++      schedule(10_000)
++    } finally {
++      pending = false
++      setBusy(false)
++      request = undefined
++    }
++  }
++
++  return {
++    page,
++    error,
++    busy,
++    selected,
++    row: () => page()?.rows.find((row) => row.key === selected()),
++    start() {
++      if (active) return
++      active = true
++      void refresh()
++    },
++    stop() {
++      active = false
++      sequence++
++      clearTimeout(timer)
++      timer = undefined
++      request?.abort()
++      request = undefined
++      setBusy(false)
++    },
++    refreshNow() {
++      clearTimeout(timer)
++      timer = undefined
++      void refresh()
++    },
++    select(key: string) {
++      setSelected(key)
++    },
++    move(delta: number) {
++      const rows = page()?.rows ?? []
++      const index = rows.findIndex((row) => row.key === selected())
++      const next = rows[index + delta]
++      if (next) setSelected(next.key)
++    },
++    nextPage() {
++      if (!page() || offset + page()!.limit >= page()!.total) return
++      offset += page()!.limit
++      setSelected(undefined)
++      this.refreshNow()
++    },
++    previousPage() {
++      if (offset === 0 || !page()) return
++      offset = Math.max(0, offset - page()!.limit)
++      setSelected(undefined)
++      this.refreshNow()
++    },
++  }
++}
++
++export type McpStatsController = ReturnType<typeof createMcpStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f93be7585aa90c6acbd8a2b4c80bebd255adeb95
@@ -1777,10 +1952,10 @@ index 0000000000000000000000000000000000000000..f93be7585aa90c6acbd8a2b4c80bebd2
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..bcfec7886d7df2c9817d7522389a36b852a397a6
+index 0000000000000000000000000000000000000000..94e0e466137dc22e11a9cba86f5d5be93f720da2
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,292 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes, type RGBA } from "@opentui/core"
@@ -1788,6 +1963,7 @@ index 0000000000000000000000000000000000000000..bcfec7886d7df2c9817d7522389a36b8
 +import { createMemo, For, Show } from "solid-js"
 +import { Frame } from "../projects/frame"
 +import type { AgentStatsController } from "./controller"
++import type { McpStatsController } from "./mcp-controller"
 +import {
 +  formatAge,
 +  formatBytes,
@@ -1805,6 +1981,9 @@ index 0000000000000000000000000000000000000000..bcfec7886d7df2c9817d7522389a36b8
 +  state: AgentStatsController
 +  help: () => void
 +  helpOpen: boolean
++  tab: 1 | 2
++  selectTab: (tab: 1 | 2) => void
++  mcp: McpStatsController
 +}) {
 +  const state = props.state
 +  const dimensions = useTerminalDimensions()
@@ -1826,7 +2005,7 @@ index 0000000000000000000000000000000000000000..bcfec7886d7df2c9817d7522389a36b8
 +        <box flexDirection="column" width="100%">
 +          <box flexDirection="row" justifyContent="space-between" width="100%">
 +            <text fg={state.error() ? props.api.theme.current.warning : props.api.theme.current.text}>
-+              {state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
++            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
 +            </text>
 +            <text fg={props.api.theme.current.text}>
 +              {snapshot()
@@ -1839,14 +2018,16 @@ index 0000000000000000000000000000000000000000..bcfec7886d7df2c9817d7522389a36b8
 +              ? "?/q/Esc Close help"
 +              : wide()
 +                ? "1 Agent · Space Pause · r Refresh · ? Help · Esc Back"
-+                : "Space Pause · r Refresh · ? Help · Esc Back"}
++                : "1–2 Tabs · ↑↓ Select · n/p Page · r Refresh · ? Help · Esc Back"}
 +          </text>
 +        </box>
 +      }
 +    >
-+      <AgentTabs api={props.api} compact={!wide()} />
++      <AgentTabs api={props.api} compact={!wide()} tab={props.tab} selectTab={props.selectTab} />
 +      <Show when={!props.helpOpen}>
-+        <AgentPanel api={props.api} state={state} compact={!wide()} />
++        {props.tab === 1
++          ? <AgentPanel api={props.api} state={state} compact={!wide()} />
++          : <McpPanel api={props.api} state={props.mcp} compact={!wide()} />}
 +      </Show>
 +      <Show when={props.helpOpen}>
 +        <AgentHelp api={props.api} />
@@ -1855,14 +2036,66 @@ index 0000000000000000000000000000000000000000..bcfec7886d7df2c9817d7522389a36b8
 +  )
 +}
 +
-+function AgentTabs(props: { api: TuiPluginApi; compact: boolean }) {
++function AgentTabs(props: { api: TuiPluginApi; compact: boolean; tab: 1 | 2; selectTab: (tab: 1 | 2) => void }) {
 +  return (
 +    <box flexDirection="row" flexShrink={0} gap={1} paddingY={props.compact ? 0 : 1} data-testid="agent-stats-tabs">
 +      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
-+        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
-+          {"▸1 Agent"}
++        <text attributes={props.tab === 1 ? TextAttributes.BOLD : undefined} fg={props.tab === 1 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(1)}>
++          {`${props.tab === 1 ? "▸" : " "}1 Agent`}
 +        </text>
 +      </box>
++      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
++        <text attributes={props.tab === 2 ? TextAttributes.BOLD : undefined} fg={props.tab === 2 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(2)}>
++          {`${props.tab === 2 ? "▸" : " "}2 MCP`}
++        </text>
++      </box>
++    </box>
++  )
++}
++
++function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact: boolean }) {
++  const page = () => props.state.page()
++  const selected = () => props.state.row()
++  const age = (observedAt?: string) => {
++    if (!observedAt) return "never"
++    const seconds = Math.max(0, Math.round((Date.now() - Date.parse(observedAt)) / 1000))
++    return seconds < 60 ? `${seconds}s ago` : `${Math.floor(seconds / 60)}m ago`
++  }
++  const memoryReason = (reason?: string) => ({
++    "not-observed": "No running owned container was observed",
++    "identity-mismatch": "Container ownership changed during the read",
++    "engine-unavailable": "The selected Engine could not be reached",
++    "container-unavailable": "The owned container could not be inspected",
++    "container-not-running": "The owned container is not running",
++    "cgroup-unavailable": "Container cgroup v2 is not visible to the authority",
++    "cgroup-unreadable": "Container cgroup memory is unavailable",
++    fixture: "Measurement unavailable in this fixture",
++  }[reason ?? ""] ?? "No attributable memory sample")
++  return (
++    <box flexDirection={props.compact ? "column" : "row"} flexGrow={1} minHeight={0} gap={1} data-testid="agent-stats-mcp">
++      <box flexDirection="column" width={props.compact ? "100%" : "48%"} flexShrink={0}>
++        <text fg={props.api.theme.current.textMuted}>{page() ? `${page()!.location} · ${page()!.total} instances` : "Visible instances"}</text>
++        <Show when={page()?.reason === "registry-unavailable"}><text fg={props.api.theme.current.warning}>MCP registry unavailable</text></Show>
++        <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading visible instances…</text></Show>
++        <For each={page()?.rows ?? []}>{(row) => (
++          <text fg={props.state.selected() === row.key ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === row.key ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(row.key)}>
++            {`${props.state.selected() === row.key ? "▸" : " "} ${row.label} · ${row.scope === "global" ? "Global" : "Local"} · ${row.state === "connected" ? "Connected" : row.state === "degraded" ? "Degraded" : "Not observed"} · ${row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"}`}
++          </text>
++        )}</For>
++        <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
++      </box>
++      <Show when={selected()}>{(row) => (
++        <box flexDirection="column" flexGrow={1}>
++          <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{row().label}</text>
++          <text fg={props.api.theme.current.text}>{`${row().state === "connected" ? "Connected" : row().state === "degraded" ? "Degraded" : "Not observed"} · ${row().scope === "global" ? "Global" : "Local"} · ${row().location}`}</text>
++          <Show when={row().reason}><text fg={props.api.theme.current.warning}>{`Status: ${row().reason}`}</text></Show>
++          <Show when={row().memory?.status === "available"} fallback={<text fg={props.api.theme.current.text}>{`Memory unavailable · ${memoryReason(row().memory?.reason)}`}</text>}>
++            <text fg={props.api.theme.current.text}>{`Charged memory: ${formatBytes(row().memory?.bytes)} · ${row().memory?.source}`}</text>
++          </Show>
++          <Show when={row().memory}><text fg={props.api.theme.current.textMuted}>{`Memory sample ${age(row().memory?.observedAt)}`}</text></Show>
++          <text fg={props.api.theme.current.textMuted} wrapMode="word">Remote, stdio-only, stopped, or unowned instances have no isolated container cgroup measurement.</text>
++        </box>
++      )}</Show>
 +    </box>
 +  )
 +}
@@ -22934,16 +23167,17 @@ index 0000000000000000000000000000000000000000..3d0c6fd60f27ec4bd98782f4229198f4
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..c126eb80af31af87a065b061045566966a0f6b15
+index 0000000000000000000000000000000000000000..2706d13890334feacabaa42720bd766a69cb8c36
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,121 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import { testRender } from "@opentui/solid"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { AgentStatsScreen } from "../../../src/feature-plugins/positronic/agent-stats/screen"
 +import { createAgentStatsController } from "../../../src/feature-plugins/positronic/agent-stats/controller"
++import { createMcpStatsController } from "../../../src/feature-plugins/positronic/agent-stats/mcp-controller"
 +import { api } from "./__fixtures__"
 +
 +const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -22984,7 +23218,7 @@ index 0000000000000000000000000000000000000000..c126eb80af31af87a065b06104556696
 +  state.start()
 +  await flush()
 +  const app = await testRender(
-+    () => <AgentStatsScreen api={requestApi} state={state} help={() => {}} helpOpen={false} />,
++    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
 +    { width, height },
 +  )
 +  await app.renderOnce()
@@ -23044,7 +23278,7 @@ index 0000000000000000000000000000000000000000..c126eb80af31af87a065b06104556696
 +  state.start()
 +  await flush()
 +  const app = await testRender(
-+    () => <AgentStatsScreen api={requestApi} state={state} help={() => {}} helpOpen={false} />,
++    () => <AgentStatsScreen api={requestApi} state={state} mcp={createMcpStatsController(requestApi)} tab={1} selectTab={() => {}} help={() => {}} helpOpen={false} />,
 +    { width: 100, height: 30 },
 +  )
 +  try {

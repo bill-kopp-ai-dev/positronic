@@ -18,6 +18,7 @@ import { WorkspaceRoutingMiddleware } from "../middleware/workspace-routing"
 import { described } from "./metadata"
 import { ServiceUnavailableError } from "../errors"
 import { AgentStats } from "@/positronic/agent-stats/collector"
+import { McpInventory } from "@/mcp/inventory"
 
 export const PositronicPaths = {
   projects: "/experimental/positronic/projects",
@@ -81,6 +82,7 @@ export const PositronicPaths = {
   skillDelete: "/experimental/positronic/skill/delete",
   tokens: "/experimental/positronic/agent/tokens",
   agentStats: "/experimental/positronic/agent/stats",
+  mcpInventory: "/experimental/positronic/mcp/inventory",
 } as const
 
 const ProjectStatsSchema = Schema.Struct({
@@ -896,6 +898,19 @@ export const agentStatsEndpoint = HttpApiEndpoint.get("agentStats", PositronicPa
   }),
 )
 
+export const mcpInventoryEndpoint = HttpApiEndpoint.get("mcpInventory", PositronicPaths.mcpInventory, {
+  query: Schema.Struct({
+    offset: Schema.optional(Schema.NumberFromString),
+    limit: Schema.optional(Schema.NumberFromString),
+  }),
+  success: described(McpInventory.Page, "Passive inventory and memory snapshot for the visible MCP page"),
+  error: [HttpApiError.Forbidden, HttpApiError.InternalServerError],
+}).annotateMerge(OpenApi.annotations({
+  identifier: "experimental.positronic.agentStats.mcp",
+  summary: "Read visible MCP instances and memory",
+  description: "Read one paginated MCP inventory for the current Location. Memory is included only when a running owned container's cgroup v2 identity is revalidated on the same Engine.",
+}))
+
 export const PositronicApi = HttpApi.make("positronic")
   .add(
     HttpApiGroup.make("positronic")
@@ -1694,6 +1709,7 @@ export const PositronicApi = HttpApi.make("positronic")
           }),
         ),
         agentStatsEndpoint,
+        mcpInventoryEndpoint,
       )
       .annotateMerge(
         OpenApi.annotations({

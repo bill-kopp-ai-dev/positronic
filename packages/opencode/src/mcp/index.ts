@@ -767,13 +767,38 @@ const layer = Layer.effect(
           .catch(() => ({ servers: [] as McpInventory.InstalledServer[], unavailable: true as const })),
       )
       const open = yield* openInstances()
-      return McpInventory.page({
+      const entries = McpInventory.project({ location, installed: registry.servers, open })
+      const result = McpInventory.page({
         location,
-        entries: McpInventory.project({ location, installed: registry.servers, open }),
+        entries,
         offset: input?.offset,
         limit: input?.limit,
         ...(registry.unavailable ? { reason: "registry-unavailable" as const } : {}),
       })
+      const byKey = new Map(entries.map((entry) => [entry.key, entry]))
+      const byServer = new Map(open.map((instance) => [instance.serverId, instance]))
+      return {
+        ...result,
+        rows: yield* Effect.forEach(
+          result.rows,
+          (row) => Effect.promise(async () => {
+            const entry = byKey.get(row.key)
+            const instance = entry ? byServer.get(entry.serverId) : undefined
+            const sample = instance?.status === "connected" && instance.managed && instance.ownsExecution && instance.memory
+              ? await instance.memory().catch(() => ({ status: "unavailable" as const, reason: "engine-unavailable" }))
+              : { status: "unavailable" as const, reason: instance?.status === "connected" ? "identity-mismatch" : "not-observed" }
+            return {
+              ...row,
+              memory: {
+                ...sample,
+                source: "container-cgroup-v2" as const,
+                observedAt: new Date().toISOString(),
+              },
+            }
+          }),
+          { concurrency: 2 },
+        ),
+      }
     })
 
     const openInstances = Effect.fn("MCP.openInstances")(function* () {
@@ -798,6 +823,7 @@ const layer = Layer.effect(
             ? { failure: status.error === "Connection closed" ? ("transport-closed" as const) : ("connection-failed" as const) }
             : {}),
           ...(execution ? { run: execution.run, container: execution.container } : {}),
+          ...(transport instanceof ManagedStdioTransport ? { memory: () => transport.memory() } : {}),
         }
       })
     })

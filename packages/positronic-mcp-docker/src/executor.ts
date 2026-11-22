@@ -329,6 +329,7 @@ export async function startExecutor(options: {
         if (operation === "pull") return managed.acquire(id)
         if (operation === "close") return release(id)
         if (operation === "observe") return leases.get(id)?.execution.observe() ?? "container-not-running"
+        if (operation === "memory") return leases.get(id)?.execution.memory() ?? { status: "unavailable", reason: "not-observed" }
         throw new Error("Unsupported operation")
       })()
       socket.end(JSON.stringify({ ok: true, value }) + "\n")

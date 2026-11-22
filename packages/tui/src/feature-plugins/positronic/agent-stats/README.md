@@ -1,15 +1,17 @@
 # Agent Stats
 
 `/agent-stats` abre um painel de leitura do consumo de memória do agente. A
-primeira entrega cobre a aba `1 Agent`: consumo atual, perímetro, composição,
-pico do cgroup, máximo observado, swap, pressão e eventos. As abas `MCP` e
-`Projects` entram nas etapas E2 e E3 do
+entrega atual cobre as abas `1 Agent` e `2 MCP`: consumo do agente e inventário
+passivo de instâncias MCP visíveis, com memória quando o cgroup do container
+gerenciado pode ser atribuído. `3 Projects` entra na etapa E3 do
 [Plano 10](../../../../../positronic/docs/plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md).
 A interface é sempre em inglês.
 
 | Ação                         | Techa                |
 | ---------------------------- | -------------------- |
-| Selecionar a aba Agent       | `1` ou clique na aba |
+| Selecionar uma aba           | `1`/`2` ou clique na aba |
+| Selecionar MCP               | `↑` / `↓` |
+| Paginar MCP                  | `n` próxima · `p` anterior |
 | Pausar / retomar o acompanha | `Space`              |
 | Ler uma amostra agora        | `r`                  |
 | Abrir / fechar ajuda         | `?`                  |
@@ -64,3 +66,13 @@ uma coluna em branco: nenhum ponto é interpolado.
 O endpoint é `GET /experimental/positronic/agent/stats`, no grupo Positronic do
 `HttpApi`, sob a autenticação do grupo. Ele não envia prompt, não troca o
 projeto da sessão e não escreve no cgroup.
+
+## Aba MCP
+
+`GET /experimental/positronic/mcp/inventory` devolve uma página da Location
+atual e requer o operador MCP. A lista não inicia servidores nem percorre
+outras Locations. A amostra de memória lê `memory.current` do cgroup v2 do
+container apenas quando a identidade do Engine, CID, ownership e processo
+confere antes e depois; sem atribuição, mostra `Memory unavailable` com um
+motivo. O cliente consulta a cada 5 s enquanto a aba está ativa e descarta a
+resposta ao sair.
