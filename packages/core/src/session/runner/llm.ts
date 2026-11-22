@@ -10,7 +10,7 @@ import {
   isContextOverflowFailure,
   type ProviderErrorEvent,
 } from "@opencode-ai/llm"
-import { Cause, DateTime, Effect, FiberSet, Layer, Option, Semaphore, Stream } from "effect"
+import { Cause, DateTime, Duration, Effect, Exit, FiberSet, Layer, Option, Semaphore, Stream } from "effect"
 import { AgentV2 } from "../../agent"
 import { Config } from "../../config"
 import { Database } from "../../database/database"
@@ -94,6 +94,10 @@ import { llmClient } from "../../effect/app-node-platform"
  * provider turn. Registry definitions are advertised, local tool calls are settled durably, and an
  * explicit loop starts the next provider turn after local settlement. Configured agent step limits bound the loop.
  */
+
+// Same ceiling as the shell tool. A local call that never returns has to
+// fail durably so this drain can release admission for the next prompt.
+export const toolSettlementTimeout = Duration.millis(2 * 60 * 1_000)
 
 const layer = Layer.effect(
   Service,
@@ -370,7 +374,16 @@ const layer = Layer.effect(
             yield* withPublication(publisher.failAssistant(toFailure(llmFailure)))
           }
           if (stream._tag === "Failure" && Cause.hasInterrupts(stream.cause)) yield* FiberSet.clear(toolFibers)
-          const settled = yield* restore(awaitToolFibers(toolFibers)).pipe(Effect.exit)
+          const waited = yield* restore(
+            awaitToolFibers(toolFibers).pipe(Effect.timeoutOption(toolSettlementTimeout)),
+          ).pipe(Effect.exit)
+          if (waited._tag === "Success" && waited.value._tag === "None") {
+            yield* FiberSet.clear(toolFibers)
+            yield* withPublication(publisher.failUnsettledTools("Tool execution timed out"))
+            yield* withPublication(publisher.failAssistant({ type: "unknown", message: "Tool execution timed out" }))
+            return { needsContinuation: false, step: currentStep }
+          }
+          const settled = waited._tag === "Failure" ? waited : Exit.succeed(undefined)
           if (settled._tag === "Failure" && isUserDeclined(settled.cause)) {
             yield* FiberSet.clear(toolFibers)
             yield* withPublication(publisher.failUnsettledTools("Tool execution interrupted"))

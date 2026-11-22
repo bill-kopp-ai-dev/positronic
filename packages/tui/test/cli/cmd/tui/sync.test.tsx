@@ -401,6 +401,182 @@ describe("tui sync", () => {
     }
   })
 
+  test("a V2-only session rehydrates text, reasoning, and tool parts", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const sessionID = "ses_v2_tools"
+    const messageID = "msg_mixed"
+    const session = {
+      id: sessionID,
+      slug: sessionID,
+      projectID: "proj_test",
+      title: "v2 tools",
+      time: { created: 1, updated: 2 },
+      version: "1",
+      directory: "/tmp/opencode",
+    }
+    const assistant = {
+      id: messageID,
+      type: "assistant",
+      agent: "build",
+      model: { providerID: "openai", modelID: "fixture-mini" },
+      time: { created: 2, completed: 3 },
+      content: [
+        { type: "text", id: "txt_1", text: "Read the note" },
+        { type: "reasoning", id: "rsn_1", text: "Look at the file", time: { created: 2, completed: 3 } },
+        {
+          type: "tool",
+          id: "call_running",
+          name: "read",
+          time: { created: 2, ran: 2 },
+          state: { status: "running", input: { filePath: "note.md" }, structured: {}, content: [] },
+        },
+        {
+          type: "tool",
+          id: "call_done",
+          name: "read",
+          time: { created: 2, ran: 2, completed: 3 },
+          state: {
+            status: "completed",
+            input: { filePath: "done.md" },
+            structured: {},
+            content: [{ type: "text", text: "contents" }],
+          },
+        },
+        {
+          type: "tool",
+          id: "call_failed",
+          name: "read",
+          time: { created: 2, completed: 3 },
+          state: {
+            status: "error",
+            input: { filePath: "missing.md" },
+            structured: {},
+            content: [],
+            error: { type: "unknown", message: "Tool execution timed out" },
+          },
+        },
+      ],
+    }
+    const { app, sync } = await mount((url) => {
+      if (url.pathname === `/session/${sessionID}`) return json(session)
+      if (url.pathname === `/session/${sessionID}/message`) return json([])
+      if (url.pathname === `/api/session/${sessionID}/message`) return json({ data: [assistant], cursor: {} })
+      if (url.pathname === `/session/${sessionID}/todo`) return json([])
+      return undefined
+    }, tmp.path)
+
+    try {
+      await sync.session.sync(sessionID)
+      const parts = sync.data.part[messageID] ?? []
+      expect(parts.map((part) => part.type)).toEqual(["text", "reasoning", "tool", "tool", "tool"])
+      expect(parts[0]).toMatchObject({ id: "txt_1", text: "Read the note" })
+      expect(parts[1]).toMatchObject({ id: "rsn_1", text: "Look at the file" })
+      expect(parts[2]).toMatchObject({ id: "call_running", callID: "call_running", tool: "read" })
+      expect(parts[2]?.type === "tool" && parts[2].state.status).toBe("running")
+      expect(parts[3]?.type === "tool" && parts[3].state.status === "completed" && parts[3].state.output).toBe(
+        "contents",
+      )
+      expect(parts[4]?.type === "tool" && parts[4].state.status === "error" && parts[4].state.error).toBe(
+        "Tool execution timed out",
+      )
+    } finally {
+      app.renderer.destroy()
+    }
+  })
+
+  test("legacy parts stay in front of a V2 tool body for the same message", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const sessionID = "ses_legacy_tool"
+    const messageID = "msg_shared"
+    const { app, sync } = await mount((url) => {
+      if (url.pathname === `/session/${sessionID}`)
+        return json({
+          id: sessionID,
+          slug: sessionID,
+          projectID: "proj_test",
+          title: "legacy",
+          time: { created: 1, updated: 1 },
+          version: "1",
+          directory: "/tmp/opencode",
+        })
+      if (url.pathname === `/session/${sessionID}/message`)
+        return json([
+          {
+            info: {
+              id: messageID,
+              sessionID,
+              role: "assistant",
+              time: { created: 1, completed: 2 },
+              parentID: "",
+              modelID: "fixture-mini",
+              providerID: "openai",
+              mode: "",
+              agent: "build",
+              path: { cwd: "", root: "" },
+              cost: 0,
+              tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+            },
+            parts: [{ id: "prt_legacy", sessionID, messageID, type: "text", text: "legacy text" }],
+          },
+        ])
+      if (url.pathname === `/api/session/${sessionID}/message`)
+        return json({
+          data: [
+            {
+              id: messageID,
+              type: "assistant",
+              time: { created: 1, completed: 2 },
+              content: [{ type: "tool", id: "call_v2", name: "read", state: { status: "running", input: {} } }],
+            },
+          ],
+          cursor: {},
+        })
+      if (url.pathname === `/session/${sessionID}/todo`) return json([])
+      return undefined
+    }, tmp.path)
+
+    try {
+      await sync.session.sync(sessionID)
+      const parts = sync.data.part[messageID] ?? []
+      expect(parts).toHaveLength(1)
+      expect(parts[0]).toMatchObject({ id: "prt_legacy", type: "text", text: "legacy text" })
+    } finally {
+      app.renderer.destroy()
+    }
+  })
+
+  test("a failed V2 message load stays an error and does not mark the session synced", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const sessionID = "ses_v2_load_error"
+    const { app, sync } = await mount((url) => {
+      if (url.pathname === `/session/${sessionID}`)
+        return json({
+          id: sessionID,
+          slug: sessionID,
+          projectID: "proj_test",
+          title: "broken",
+          time: { created: 1, updated: 1 },
+          version: "1",
+          directory: "/tmp/opencode",
+        })
+      if (url.pathname === `/session/${sessionID}/message`) return json([])
+      if (url.pathname === `/api/session/${sessionID}/message`) return json({ data: {}, cursor: {} })
+      if (url.pathname === `/session/${sessionID}/todo`) return json([])
+      return undefined
+    }, tmp.path)
+
+    try {
+      await expect(sync.session.sync(sessionID)).rejects.toThrow("Invalid V2 session messages response")
+      expect(sync.data.message[sessionID]).toBeUndefined()
+      await expect(sync.session.sync(sessionID)).rejects.toThrow("Invalid V2 session messages response")
+    } finally {
+      app.renderer.destroy()
+    }
+  })
+
   test("continue loads the lightweight session projection in its bootstrap", async () => {
     await using tmp = await tmpdir()
     await Bun.write(`${tmp.path}/kv.json`, "{}")

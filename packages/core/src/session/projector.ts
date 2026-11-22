@@ -93,6 +93,7 @@ function applyUsage(
   sessionID: (typeof SessionV1.Event.MessageUpdated.Type)["data"]["sessionID"],
   value: Usage,
   sign = 1,
+  timeUpdated?: number,
 ) {
   return db
     .update(SessionTable)
@@ -103,8 +104,57 @@ function applyUsage(
       tokens_reasoning: sql`${SessionTable.tokens_reasoning} + ${value.tokens.reasoning * sign}`,
       tokens_cache_read: sql`${SessionTable.tokens_cache_read} + ${value.tokens.cache.read * sign}`,
       tokens_cache_write: sql`${SessionTable.tokens_cache_write} + ${value.tokens.cache.write * sign}`,
-      time_updated: sql`${SessionTable.time_updated}`,
+      ...(timeUpdated === undefined ? {} : { time_updated: timeUpdated }),
     })
+    .where(eq(SessionTable.id, sessionID))
+    .run()
+    .pipe(Effect.orDie)
+}
+
+const emptyUsage = (): Usage => ({
+  cost: 0,
+  tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+})
+
+function assistantUsage(message: SessionMessage.Message | undefined): Usage | undefined {
+  if (!message || message.type !== "assistant" || message.cost === undefined || message.tokens === undefined) return
+  return { cost: message.cost, tokens: message.tokens }
+}
+
+function usageDelta(next: Usage | undefined, previous: Usage | undefined): Usage {
+  const added = next ?? emptyUsage()
+  const removed = previous ?? emptyUsage()
+  return {
+    cost: added.cost - removed.cost,
+    tokens: {
+      input: added.tokens.input - removed.tokens.input,
+      output: added.tokens.output - removed.tokens.output,
+      reasoning: added.tokens.reasoning - removed.tokens.reasoning,
+      cache: {
+        read: added.tokens.cache.read - removed.tokens.cache.read,
+        write: added.tokens.cache.write - removed.tokens.cache.write,
+      },
+    },
+  }
+}
+
+function readAssistantUsage(db: DatabaseService, sessionID: typeof SessionTable.$inferSelect.id, messageID: SessionMessage.ID) {
+  return Effect.gen(function* () {
+    const row = yield* db
+      .select()
+      .from(SessionMessageTable)
+      .where(and(eq(SessionMessageTable.id, messageID), eq(SessionMessageTable.session_id, sessionID)))
+      .get()
+      .pipe(Effect.orDie)
+    if (!row) return
+    return assistantUsage(decodeMessage({ ...row.data, id: row.id, type: row.type }))
+  })
+}
+
+function touchUpdated(db: DatabaseService, sessionID: typeof SessionTable.$inferSelect.id, timeUpdated: number) {
+  return db
+    .update(SessionTable)
+    .set({ time_updated: timeUpdated })
     .where(eq(SessionTable.id, sessionID))
     .run()
     .pipe(Effect.orDie)
@@ -187,7 +237,28 @@ function run(db: DatabaseService, event: SessionEvent.Event) {
       updateShell: updateMessage,
       appendMessage,
     }
+    const previousUsage =
+      event.type === SessionEvent.Step.Ended.type
+        ? yield* readAssistantUsage(db, event.data.sessionID, event.data.assistantMessageID)
+        : undefined
     yield* SessionMessageUpdater.update(adapter, event)
+    if (event.type === SessionEvent.Step.Ended.type) {
+      const next = yield* readAssistantUsage(db, event.data.sessionID, event.data.assistantMessageID)
+      return yield* applyUsage(
+        db,
+        event.data.sessionID,
+        usageDelta(next, previousUsage),
+        1,
+        DateTime.toEpochMillis(event.data.timestamp),
+      )
+    }
+    if (
+      event.type === SessionEvent.Step.Started.type ||
+      event.type === SessionEvent.Step.Failed.type ||
+      event.type === SessionEvent.Shell.Ended.type
+    ) {
+      yield* touchUpdated(db, event.data.sessionID, DateTime.toEpochMillis(event.data.timestamp))
+    }
   })
 }
 
@@ -357,8 +428,8 @@ const layer = Layer.effectDiscard(
           .pipe(Effect.orDie)
         const previous = row && usage(row.data)
         const next = usage(event.data.part)
-        if (previous) yield* applyUsage(db, row.session_id, previous, -1)
-        if (next) yield* applyUsage(db, sessionID, next)
+        if (previous) yield* applyUsage(db, row.session_id, previous, -1, event.data.time)
+        if (next) yield* applyUsage(db, sessionID, next, 1, event.data.time)
       }),
     )
     yield* events.project(SessionEvent.AgentSwitched, (event) =>
@@ -478,6 +549,18 @@ const layer = Layer.effectDiscard(
           .get()
           .pipe(Effect.orDie)
         if (!boundary) return yield* Effect.die(`Revert boundary message not found: ${event.data.messageID}`)
+        const removed = yield* db
+          .select()
+          .from(SessionMessageTable)
+          .where(
+            and(eq(SessionMessageTable.session_id, event.data.sessionID), gt(SessionMessageTable.seq, boundary.seq)),
+          )
+          .all()
+          .pipe(Effect.orDie)
+        for (const row of removed) {
+          const spent = assistantUsage(decodeMessage({ ...row.data, id: row.id, type: row.type }))
+          if (spent) yield* applyUsage(db, event.data.sessionID, spent, -1)
+        }
         yield* db
           .delete(SessionMessageTable)
           .where(

@@ -101,24 +101,96 @@ function adaptV2Message(sessionID: string, input: unknown): { info: Message; par
   if (value.type === "user" && typeof value.text === "string") {
     parts.push({ id: `prt_v2_${value.id}`, sessionID, messageID: value.id, type: "text", text: value.text })
   }
+  const created = epoch((time as { created?: unknown }).created, 0)
   if (value.type === "assistant" && Array.isArray(value.content)) {
     for (const item of value.content) {
-      if (!item || typeof item !== "object" || typeof item.id !== "string" || typeof item.text !== "string") continue
-      if (item.type === "text")
+      if (!item || typeof item !== "object" || typeof item.id !== "string") continue
+      if (item.type === "text" && typeof item.text === "string")
         parts.push({ id: item.id, sessionID, messageID: value.id, type: "text", text: item.text })
-      if (item.type === "reasoning") {
+      if (item.type === "reasoning" && typeof item.text === "string") {
         parts.push({
           id: item.id,
           sessionID,
           messageID: value.id,
           type: "reasoning",
           text: item.text,
-          time: { start: item.time?.created ?? (time as { created: number }).created, end: item.time?.completed },
+          time: {
+            start: epoch(item.time?.created, created),
+            end: item.time?.completed === undefined ? undefined : epoch(item.time.completed, created),
+          },
         })
+      }
+      if (item.type === "tool") {
+        const part = legacyToolPart(sessionID, value.id, item, created)
+        if (part) parts.push(part)
       }
     }
   }
   return { info: info as unknown as Message, parts }
+}
+
+function epoch(value: unknown, fallback: number): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  if (typeof value === "string") {
+    const parsed = Date.parse(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return fallback
+}
+
+function record(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {}
+  return value as Record<string, unknown>
+}
+
+function toolOutput(state: Record<string, unknown>) {
+  if (!Array.isArray(state.content)) return typeof state.result === "string" ? state.result : ""
+  const text = state.content.flatMap((item) =>
+    item && typeof item === "object" && item.type === "text" && typeof item.text === "string" ? [item.text] : [],
+  )
+  if (text.length > 0) return text.join("\n")
+  return typeof state.result === "string" ? state.result : ""
+}
+
+function legacyToolPart(sessionID: string, messageID: string, item: Record<string, unknown>, created: number): Part | undefined {
+  if (typeof item.id !== "string" || typeof item.name !== "string") return
+  const state = record(item.state)
+  const status = state.status
+  const time = record(item.time)
+  const start = epoch(time.ran, epoch(time.created, created)) ?? created
+  const end = epoch(time.completed, start) ?? start
+  const input = record(state.input)
+  const base = { id: item.id, sessionID, messageID, type: "tool" as const, callID: item.id, tool: item.name }
+  if (status === "pending") {
+    return { ...base, state: { status: "pending", input, raw: typeof state.input === "string" ? state.input : "" } }
+  }
+  if (status === "running") {
+    return { ...base, state: { status: "running", input, time: { start } } }
+  }
+  if (status === "completed") {
+    return {
+      ...base,
+      state: {
+        status: "completed",
+        input,
+        output: toolOutput(state),
+        title: item.name,
+        metadata: {},
+        time: { start, end },
+      },
+    }
+  }
+  if (status === "error") {
+    const error = state.error
+    const message =
+      typeof error === "string"
+        ? error
+        : error && typeof error === "object" && typeof (error as { message?: unknown }).message === "string"
+          ? (error as { message: string }).message
+          : "Tool failed"
+    return { ...base, state: { status: "error", input, error: message, time: { start, end } } }
+  }
+  return
 }
 
 const messageKey = (message: Message) => message.time.created + message.id

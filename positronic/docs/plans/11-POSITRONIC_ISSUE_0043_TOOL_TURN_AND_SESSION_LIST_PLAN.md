@@ -66,18 +66,27 @@ assistente não tem `time.completed`
 ([`status`](../../../packages/tui/src/context/sync.tsx)). Enquanto isso, o
 prompt desenhado não vira `session_input`.
 
-- [ ] Ao término real da ferramenta, gravar o estado final da parte (`completed`
+- [x] Ao término real da ferramenta, gravar o estado final da parte (`completed`
       ou falha), `finish` e `time.completed` na mesma mensagem V2. Um `read`
       que não retorna deve falhar de forma durável e visível, com limite já
       existente no runner; não deixar `running` como estado permanente.
-- [ ] Depois que a mensagem deixa de estar aberta, o próximo prompt admitido
+- [x] Depois que a mensagem deixa de estar aberta, o próximo prompt admitido
       pelo caminho normal cria uma linha `session_input`. O teste usa um
       prompt novo do fixture. Não reenviar um prompt já mostrado nas sessões
       operacionais.
-- [ ] Não alterar a regra de admissão durável: um `steer` continua a ser
+- [x] Não alterar a regra de admissão durável: um `steer` continua a ser
       admitido antes do agendamento, e um `queue` continua a esperar o
       limite ocioso. A correção é o turno voltar a esse limite, não um
       segundo caminho de submit na TUI.
+
+O teto é o mesmo da ferramenta de shell: 2 minutos
+(`toolSettlementTimeout` em `packages/core/src/session/runner/llm.ts`).
+Enquanto a ferramenta ainda pode terminar, a espera continua. Se esse teto
+vence, o runner grava `Tool execution timed out` na parte e na mensagem,
+com `finish` `error` e `time.completed`, e o drain encerra sem continuar.
+O prompt seguinte do teste, “Status after the stalled read”, entra como
+`steer` em `session_input` pelo `SessionV2.prompt` já existente. `queue`
+não mudou.
 
 ## 3. Atualizar a linha da sessão com a atividade V2
 
@@ -88,19 +97,30 @@ prompt desenhado não vira `session_input`.
 sessões V2 de 2026-11-22 a coluna ficou na criação, enquanto a mensagem
 carregava tokens e a barra mostrava cerca de 42.000.
 
-- [ ] No mesmo ponto em que a projeção aplica uso ou fecha a mensagem,
+- [x] No mesmo ponto em que a projeção aplica uso ou fecha a mensagem,
       avançar `time_updated` para o instante do evento. Somar custo e tokens
       na linha `session` com o mesmo sinal que `applyUsage` já usa. Uma
       reversão continua a subtrair.
-- [ ] Confirmar em teste que uma sessão V2 com uma mensagem mais nova que a
+- [x] Confirmar em teste que uma sessão V2 com uma mensagem mais nova que a
       criação ordena à frente de uma sessão legada cujo `time_updated` é
       anterior, inclusive uma linha no formato do heartbeat. Não apagar nem
       reescrever o heartbeat operacional.
-- [ ] A ordenação por `time_updated` já está na
+- [x] A ordenação por `time_updated` já está na
       [ADR 0033](../decisions/0033-session-context.md). Se o contrato do
       campo mudar de “instante de atividade” para outra regra, atualizar
       essa ADR. Se a correção só passar a cumprir a regra já escrita, registrar
       o resultado aqui e não abrir ADR nova.
+
+`applyUsage` deixa de regravar `time_updated` com o próprio valor. O fim de
+um step V2 soma custo e tokens na linha `session` e grava o instante do
+evento. O início do step, a falha do step e o fim do shell avançam só o
+instante. Uma parte legada `step-finish` também avança o instante ao aplicar
+o uso. O revert commitado subtrai o uso das mensagens de assistente removidas
+e mantém o instante do revert. O contrato do campo continua “instante de
+atividade”; a ADR 0033 não muda. O teste usa uma linha com o título do
+heartbeat e `time_updated` 1000; a sessão V2, depois do step, fica em 9000
+com 42.000 tokens de entrada e ordena na frente. O revert devolve custo e
+tokens a zero. O heartbeat operacional não foi lido nem alterado.
 
 ## 4. Reidratar as partes de ferramenta
 
@@ -111,20 +131,28 @@ carregava tokens e a barra mostrava cerca de 42.000.
 texto do usuário permanece porque está no campo `text` da mensagem. O stream
 ao vivo mostrou as ferramentas; a reabertura não.
 
-- [ ] Na hidratação, converter cada item `tool` de `content` na parte legada
+- [x] Na hidratação, converter cada item `tool` de `content` na parte legada
       que o renderer já desenha, com o mesmo id estável da parte. Incluir
       estado `running`, `completed` e falha. Manter texto e raciocínio como
       estão.
-- [ ] O merge com a página legada continua a preferir partes legadas quando
+- [x] O merge com a página legada continua a preferir partes legadas quando
       as duas fontes existem. Uma sessão só V2, com zero linhas em
       `message`, deve mostrar as ferramentas depois de fechar e reabrir.
       Uma sessão só legada, como o heartbeat, continua a hidratar pelo
       caminho legado.
-- [ ] Falha de carga permanece erro. Não marcar a sessão como sincronizada
+- [x] Falha de carga permanece erro. Não marcar a sessão como sincronizada
       vazia. Estender a suíte de sincronização em `packages/tui` com um caso
       de conteúdo misto (texto, raciocínio e ferramenta) e rodar
       `bun test test/cli/cmd/tui/sync.test.tsx` e `bun typecheck` a partir
       de `packages/tui`.
+
+`adaptV2Message` converte cada `tool` em parte legada com o mesmo `id` e
+`callID`. `running`, `completed` e `error` preservam o arquivo, a saída e a
+mensagem. Texto e raciocínio seguem como estavam. Se a mesma mensagem existe
+na página legada, as partes legadas continuam. Uma carga V2 inválida continua
+a lançar `Invalid V2 session messages response` e a sessão não fica marcada
+como sincronizada. `bun test test/cli/cmd/tui/sync.test.tsx` em `packages/tui`
+passou com 13 testes, e `bun typecheck` no mesmo diretório passou.
 
 ## 5. Qualificar no fixture e, se autorizado, na release instalada
 
@@ -146,6 +174,9 @@ ao vivo mostrou as ferramentas; a reabertura não.
 
 ### Resultado
 
-Etapa 1 registrada em `packages/core/test/session-runner.test.ts`. A suíte
-`bun test test/session-runner.test.ts`, rodada em `packages/core`, passou
-com 99 testes. Etapas 2–5 pendentes.
+Etapas 1 e 2 registradas em `packages/core/test/session-runner.test.ts`.
+A etapa 3 está em `packages/core/src/session/projector.ts` e
+`packages/core/test/session-projector.test.ts`. A suíte
+`bun test test/session-projector.test.ts`, rodada em `packages/core` depois
+da etapa 3, passou com 14 testes. Etapas 4 e 5 pendentes. A ADR 0033 permanece
+como está.

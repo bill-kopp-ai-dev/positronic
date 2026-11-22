@@ -57,6 +57,7 @@ import { ModelV2 } from "@opencode-ai/core/model"
 import { Location } from "@opencode-ai/core/location"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { Cause, DateTime, Deferred, Effect, Exit, Fiber, Layer, Schema, Stream } from "effect"
+import * as TestClock from "effect/testing/TestClock"
 import { asc, eq } from "drizzle-orm"
 import { testEffect } from "./lib/effect"
 
@@ -3608,6 +3609,68 @@ describe("SessionRunnerLLM", () => {
       const closedTool = closed?.type === "assistant" ? closed.content.find((part) => part.type === "tool") : undefined
       expect(closedTool?.type === "tool" ? closedTool.time.completed : undefined).toBeDefined()
       expect(closed?.type === "assistant" ? closed.time.completed : undefined).toBeDefined()
+    }),
+  )
+
+  it.effect("fails a read that never returns and admits the next prompt", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const registry = yield* ToolRegistry.Service
+      const { db } = yield* Database.Service
+      const started = yield* Deferred.make<void>()
+      yield* registry.register({
+        read: Tool.make({
+          description: "Read a file",
+          input: Schema.Struct({ path: Schema.String }),
+          output: Schema.Struct({ text: Schema.String }),
+          execute: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
+        }),
+      })
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Read the runbook" }), resume: false })
+      requests.length = 0
+      responses = [
+        [
+          LLMEvent.stepStart({ index: 0 }),
+          LLMEvent.toolCall({ id: "call-read-timeout", name: "read", input: { path: "mcp-docker-local-runbook.md" } }),
+          LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
+          LLMEvent.finish({ reason: "tool-calls" }),
+        ],
+      ]
+      const run = yield* session.resume(sessionID).pipe(Effect.forkChild)
+      yield* Deferred.await(started)
+      yield* TestClock.adjust(SessionRunnerLLM.toolSettlementTimeout)
+      yield* Fiber.join(run)
+
+      expect(yield* session.context(sessionID)).toMatchObject([
+        { type: "user", text: "Read the runbook" },
+        {
+          type: "assistant",
+          finish: "error",
+          time: { completed: expect.anything() },
+          error: { message: "Tool execution timed out" },
+          content: [
+            {
+              type: "tool",
+              id: "call-read-timeout",
+              state: { status: "error", error: { message: "Tool execution timed out" } },
+            },
+          ],
+        },
+      ])
+      const admitted = yield* session.prompt({
+        sessionID,
+        prompt: Prompt.make({ text: "Status after the stalled read" }),
+        resume: false,
+      })
+      expect(admitted.delivery).toBe("steer")
+      const rows = yield* db
+        .select({ id: SessionInputTable.id })
+        .from(SessionInputTable)
+        .where(eq(SessionInputTable.session_id, sessionID))
+        .all()
+        .pipe(Effect.orDie)
+      expect(rows.map((row) => row.id)).toContain(admitted.id)
     }),
   )
 

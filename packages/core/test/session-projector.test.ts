@@ -1,6 +1,6 @@
 import { describe, expect } from "bun:test"
 import { DateTime, Effect, Schema } from "effect"
-import { asc, eq, sql } from "drizzle-orm"
+import { asc, desc, eq, sql } from "drizzle-orm"
 import { Database } from "@opencode-ai/core/database/database"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
@@ -199,6 +199,118 @@ describe("SessionProjector", () => {
       expect(
         (yield* db.select({ id: SessionMessageTable.id }).from(SessionMessageTable).all()).map((row) => row.id),
       ).toEqual([boundary])
+    }),
+  )
+
+  it.effect("orders a V2 session by its message activity ahead of an older heartbeat row", () =>
+    Effect.gen(function* () {
+      const db = (yield* Database.Service).db
+      yield* db
+        .insert(ProjectTable)
+        .values({ id: Project.ID.global, worktree: AbsolutePath.make("/project"), sandboxes: [] })
+        .run()
+      const heartbeat = SessionV2.ID.make("ses_ea6b920d8ffevhkZXO1qigyp99")
+      const active = SessionV2.ID.make("ses_v2activity00000000000001")
+      yield* db
+        .insert(SessionTable)
+        .values([
+          {
+            id: heartbeat,
+            project_id: Project.ID.global,
+            slug: "heartbeat",
+            directory: "/project",
+            title: "Positronic global heartbeat (internal)",
+            version: "test",
+            time_created: 1_000,
+            time_updated: 1_000,
+          },
+          {
+            id: active,
+            project_id: Project.ID.global,
+            slug: "active",
+            directory: "/project",
+            title: "V2 activity",
+            version: "test",
+            time_created: 5_000,
+            time_updated: 5_000,
+          },
+        ])
+        .run()
+      const events = yield* EventV2.Service
+      const boundary = SessionMessage.ID.make("msg_boundary")
+      yield* events.publish(SessionEvent.Synthetic, {
+        sessionID: active,
+        messageID: boundary,
+        timestamp: DateTime.makeUnsafe(6_000),
+        text: "keep",
+      })
+      const assistant = SessionMessage.ID.make("msg_assistant_usage")
+      const spent = {
+        cost: 1.5,
+        tokens: { input: 42_000, output: 10, reasoning: 2, cache: { read: 3, write: 4 } },
+      }
+      yield* events.publish(SessionEvent.Step.Started, {
+        sessionID: active,
+        assistantMessageID: assistant,
+        timestamp: DateTime.makeUnsafe(7_000),
+        agent: "build",
+        model,
+      })
+      yield* events.publish(SessionEvent.Step.Ended, {
+        sessionID: active,
+        assistantMessageID: assistant,
+        timestamp: DateTime.makeUnsafe(9_000),
+        finish: "stop",
+        ...spent,
+      })
+      const ordered = yield* db
+        .select({ id: SessionTable.id, time_updated: SessionTable.time_updated })
+        .from(SessionTable)
+        .orderBy(desc(SessionTable.time_updated), desc(SessionTable.id))
+        .all()
+      expect(ordered.map((row) => row.id)).toEqual([active, heartbeat])
+      expect(
+        yield* db
+          .select({
+            cost: SessionTable.cost,
+            tokens_input: SessionTable.tokens_input,
+            tokens_output: SessionTable.tokens_output,
+            tokens_reasoning: SessionTable.tokens_reasoning,
+            tokens_cache_read: SessionTable.tokens_cache_read,
+            tokens_cache_write: SessionTable.tokens_cache_write,
+            time_updated: SessionTable.time_updated,
+          })
+          .from(SessionTable)
+          .where(eq(SessionTable.id, active))
+          .get(),
+      ).toMatchObject({
+        cost: 1.5,
+        tokens_input: 42_000,
+        tokens_output: 10,
+        tokens_reasoning: 2,
+        tokens_cache_read: 3,
+        tokens_cache_write: 4,
+        time_updated: 9_000,
+      })
+      expect(
+        yield* db.select({ time_updated: SessionTable.time_updated }).from(SessionTable).where(eq(SessionTable.id, heartbeat)).get(),
+      ).toMatchObject({ time_updated: 1_000 })
+      yield* events.publish(SessionEvent.RevertEvent.Committed, {
+        sessionID: active,
+        messageID: boundary,
+        timestamp: DateTime.makeUnsafe(10_000),
+      })
+      expect(
+        yield* db
+          .select({
+            cost: SessionTable.cost,
+            tokens_input: SessionTable.tokens_input,
+            time_updated: SessionTable.time_updated,
+          })
+          .from(SessionTable)
+          .where(eq(SessionTable.id, active))
+          .get(),
+      ).toMatchObject({ cost: 0, tokens_input: 0, time_updated: 10_000 })
     }),
   )
 
@@ -437,7 +549,7 @@ describe("SessionProjector", () => {
       ).toMatchObject({
         agent: "build",
         model,
-        time_updated: DateTime.toEpochMillis(created),
+        time_updated: 1,
       })
     }),
   )
