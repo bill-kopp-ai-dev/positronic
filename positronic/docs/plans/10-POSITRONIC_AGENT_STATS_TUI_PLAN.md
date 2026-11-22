@@ -229,14 +229,14 @@ degradado não vale como prova do caminho completo. Cada etapa fecha com uma
 linha: `cenário | esperado → observado | decisão | limite`. Resultado
 inconclusivo fica registrado como inconclusivo, sem rodada exploratória nova.
 Capturas e logs vão para um diretório de resultados isolado, sem segredos. As
-etapas abaixo ainda não foram executadas.
+etapas E1–E5 ainda não foram executadas.
 
 ### E0 — Identificar fontes, permissões e fixture
 
 **Objetivo.** Definir o que a autoridade pode medir com os privilégios atuais
 e preparar os controles antes de escrever coletores.
 
-- [ ] **E0.1 — Fixar a fixture e o perímetro.** Reusar a instalação de
+- [x] **E0.1 — Fixar a fixture e o perímetro.** Reusar a instalação de
   teste do [Plano 03](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#sequência-de-execução)
   ou preparar uma equivalente: HOME, projetos, porta, credenciais fictícias
   e cgroups exclusivos; nenhum restart, mudança de unit ou leitura de
@@ -249,14 +249,14 @@ e preparar os controles antes de escrever coletores.
   container; não deduzir exclusividade pela ausência momentânea de processos
   alheios. Para attach remoto, registrar a separação de origens; para OCI,
   registrar o ramo como não qualificado.
-- [ ] **E0.2 — Traçar a leitura MCP.** Seguir
+- [x] **E0.2 — Traçar a leitura MCP.** Seguir
   [`managedObservation`](../../../packages/opencode/src/mcp/index.ts)
   até o transporte e o backend efetivo. Localizar onde o broker compara
   Engine, CID, owner e geração; confirmar se é possível ler o estado já
   materializado sem instanciar Location nem observar todos os transportes.
   Diferenciar isso de `MCP.status()`/`reconcileManaged()` e do inventário
   HTTP completo, que não são o caminho do polling.
-- [ ] **E0.3 — Traçar inventário e autorização.** Inspecionar
+- [x] **E0.3 — Traçar inventário e autorização.** Inspecionar
   [`Registry`](../../../packages/positronic-projects/src/registry.ts),
   [`summarizeTree`](../../../packages/positronic-projects/src/stats.ts),
   [`tree.walk`](../../../packages/positronic-projects/src/tree.ts) e os
@@ -266,7 +266,7 @@ e preparar os controles antes de escrever coletores.
   cada métrica, como a sessão resolve o projeto efetivo e como distinguir
   acesso negado de incompatibilidade de versão sem revelar recursos fora
   do escopo do ator.
-- [ ] **E0.4 — Preparar os cenários.** Reusar o preflight, o coletor externo
+- [x] **E0.4 — Preparar os cenários.** Reusar o preflight, o coletor externo
   e os marcos da Fase 15 do Plano 08 quando disponíveis. Preparar: sessão
   curta com provider determinístico (a
   [fixture de chat nativo](../../tests/native-tui-chat-fixture.py) é ponto
@@ -280,6 +280,123 @@ fallback | prova pendente` e a fixture pronta. Se uma fonte exigir ampliar
 privilégios, adotar o estado degradado com o motivo em vez de conceder
 acesso novo.
 
+**Resultado E0 — 2026-11-22.** Fixture persistente em
+`~/.local/state/positronic-eval/runs/e0-20261122-agent-stats-r2/`; checkout
+`bc291fc8b2f551fb987933d34ce66ef98951b8ba`, kernel `7.2.15-1-omarchy` e
+binário explícito da candidata histórica
+`0.1.0-native.35115026bcf3.d07e68e02eff`. Esta identidade diverge da
+release operacional, cuja qualificação está fora deste ensaio. HOME, banco, projetos,
+senha fictícia e portas são privados da fixture. As duas cópias reflink da
+base congelada passaram `PRAGMA quick_check`; não houve leitura de segredo,
+restart ou alteração de unit operacional.
+
+O preflight reutilizado da Fase 15 iniciou o coletor antes do servidor, pôs
+servidor e TUI em scopes irmãos sob a slice transitiva exclusiva
+`e0-agent-stats-probe-20261122.slice`, com `memory.max=2147483648` e
+`memory.swap.max=0`. A Home anexada renderizou; a correlação externa registrou
+o servidor nos PIDs `135555,135556`, a TUI no PID `135602`, os respectivos
+`/proc/<pid>/cgroup` sob scopes irmãos e nenhum processo diretamente no pai.
+`memory.current`, `memory.peak`, `memory.stat`, `memory.events` e
+`memory.pressure` foram legíveis no pai. O relatório é
+`reports/preflight-candidate.json`; `logs/candidate-cgroup-scopes.json`
+preserva a associação enquanto os scopes existiam. Uma sonda no mesmo namespace de montagem e scope do servidor registrou `/proc/self/cgroup` e `/proc/self/mountinfo` antes e durante o attach (`logs/before-*` e `logs/attached-*`): a associação coincide com o scope externo, mas não há montagem de cgroup em `/sys/fs/cgroup`, logo nenhum `memory.*` é legível nesse ambiente. O relatório e os logs foram substituídos pela nova execução; a evidência anterior fica descrita neste registro. O attach é local via proxy
+da fixture; attach remoto continua com origens separadas e OCI permanece não
+qualificado para a prova do Agent.
+
+| fonte | acessível? | perímetro verificável | fallback | prova pendente |
+|---|---|---|---|---|
+| cgroup v2 do Agent | Sim no coletor externo; não no namespace da fixture | pai exclusivo e scopes server/TUI correlacionados com a sonda interna | RSS do servidor nesta fixture; grupo de serviço apenas se verificado e legível | verificar a visibilidade em outros deployments sem ampliar privilégios |
+| execução MCP | Sim na fixture gerenciada e no coletor externo | Engine e labels de HOME, owner, instância, Location, run e servidor; PIDs de containers → scopes Docker | `Not observed` | filtro, geração e coleta passiva no handler E2 |
+| container alheio | Controle existente e ativo | CID `cf6de97a902…`, label exclusivo `positronic.fixture.foreign`, sem labels de ownership MCP | omitido | provar o filtro pelo handler E2 |
+| Docker ausente | Socket fictício inacessível na fixture | HOME isolado e `DOCKER_HOST` explícito para socket inexistente | estado degradado `Engine unavailable` | smoke do handler E2 |
+| inventário de projetos | Metadados e stats atuais, sim | raiz direta `$POSITRONIC_PROJECTS/Projects` | lista vazia/indisponível | projeção leve autorizada sem stats ou walk |
+
+`managedObservation()` não instancia `InstanceState` quando ela inexiste, mas
+itera todos os `managedCommands` já materializados e chama
+`ManagedStdioTransport.observe()` para cada um. Este transporte delega ao run
+adquirido; com bridge ativa, `Executions.acquire()` chama `observe` pelo
+executor. Portanto ele não pode ser o polling paginado de E2: exigir uma
+projeção passiva, filtrada pela visibilidade antes de qualquer observação.
+No backend direto, `observe` compara o ID do Engine e busca o CID exato
+com filtros de HOME, run e servidor. Isso não substitui a revalidação de
+owner, instância e geração da coleta de E2. A geração da configuração vem
+do `refreshKey`, comparado com a configuração efetiva em `mcpInstalled`.
+`reconcileManaged()` e `MCP.clients()` chamam `refreshManaged()` e ficam fora
+desse caminho. O endpoint atual `mcpInstalled` também lê registry, legado,
+configuração efetiva e status de todos os servidores; não é fonte de polling.
+
+`Registry.list()` percorre cada diretório e chama `summaryFor()`, que por sua
+vez chama `summarizeTree()` e resolve Git; `tree.walk()` também acumula uma
+fila de entradas. Ambos ficam fora do inventário leve de E3. A rota atual
+lista sob a autenticação do grupo e expõe `projectRoot` e stats.
+Para E1–E3, autorizar o operador na fronteira HTTP antes da coleta e
+aplicar visibilidade antes de resolver instâncias ou raízes. Derivar o
+projeto efetivo da seleção persistida de sessão V2 e validar o
+`projectKey` pelo registry, seguindo o handler `sessionProject` e sua
+verificação de operador de placement. Seleção global ou ausência de
+placement não autoriza inferir projeto pelo cwd nem pelo último projeto
+aberto. Preservar 401/403 para falhas de autenticação/autorização e
+distinguir endpoint ausente de recurso fora da visibilidade por uma
+verificação de compatibilidade independente do identificador do recurso.
+
+Os cenários preparados incluem provider determinístico, TUI em PTY, o projeto
+pequeno `e0-small` (cinco arquivos, incluindo ramo sensível) e `e0-fanout`
+(50.000 arquivos vazios em `files/`, mais o manifesto do projeto). O preflight
+comprovou a Home em PTY. A fixture de chat nativo passou em HOME separado,
+com a mesma candidata histórica: sessão `ses_88000484a1ed4a03b5165ef3da031a52`,
+provider fictício e chunks renderizados; `result.json`, log da autoridade e
+transcrição estão em `/tmp/positronic-native-tui-chat-rv5m552l/`. Esse ensaio
+não mediu o perímetro da Fase 15 e usa um diretório temporário.
+
+**E0.4 — MCP e ausência de Docker.** No Engine `default`, ID
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, foi construída a imagem sintética
+`sha256:b9a32808b85aec2b6debe266fef1b04c1117c7448485db3e1a13a8cda45686a5`
+(`e0-agent-stats-mcp:20261122`, label `positronic.e0=managed-fixture`). O
+servidor stdio mínimo e o Dockerfile estão em `/tmp/e0-mcp-image/`; a imagem foi
+autorizada no HOME isolado `/tmp/e0-mcp-home` e instalada pela TUI
+`/mcp-navigator`, pois `install-local` da candidata histórica retorna a versão
+em vez de instalar. `e0-global` e `e0-local` estão ativados, com rede `none`,
+configuração revisão 1 e ferramenta `echo` permitida. O Local foi associado
+por preview/apply ao projeto registrado
+`psd_0uj-B79I_i2Bxgly8jsphaD9zHA-ouw_9SM5qtg`, em
+`/tmp/e0-mcp-projects/Projects/e0-project`; a TUI reportou ambos prontos nas
+Locations correspondentes. As revisões dos servidores são respectivamente
+2 e 3. Os containers materializados no momento da prova eram:
+
+- Global na Location HOME: `a4696cb219d3954e0a8311a76f759e97b1fdf41c05cfdf7471cb532a129ad60f`.
+- Global na Location projeto: `ca889faf726ed782487421db60d88637785dfabe8e7abbc7d9753bc172994b56`.
+- Local na Location projeto: `b0580d370f58df42456dd7c422e3d7647292569c13e07a24a3abce285e7cf3d4`.
+
+Os três compartilham o HOME e owner da fixture; os labels `context` distinguem
+as duas Locations. O container alheio de controle
+`cf6de97a902c9bd985784006cca827ae6b4ae1eb80abc36e58213f68926e9d7e`
+foi identificado pelo label `positronic.fixture.foreign=e0-20261122` e
+reiniciado. A imagem respondeu a `initialize`, `tools/list` e `tools/call`
+para `echo` em container descartável sem rede. Essa chamada segura qualificou
+a imagem, não o caminho de ferramenta do runner. A descoberta CLI do Global
+listou `echo`; a descoberta CLI adicional do Local retornou
+`execution-acquire-failed`, embora a instância Local materializada pela TUI
+estivesse pronta. Investigar essa diferença em E2 se o cenário depender da
+CLI; não considerar a descoberta Local como aprovada.
+
+O braço sem Docker usa cópia isolada em `/tmp/e0-no-docker-home` e o comando
+`/tmp/e0-no-docker.sh`, que aponta deliberadamente para o socket inexistente
+`/tmp/e0-no-docker-absent.sock`. Fora do sandbox, a descoberta falhou com
+`no such file or directory`, sem alterar o contexto Docker do operador. Isso
+prepara o controle de indisponibilidade; o comportamento da futura rota
+continua para E2. O server, as TUIs e os containers gerenciados pertencem à
+execução temporária atual. Os caminhos em `/tmp`, CIDs e PIDs não são uma
+instalação persistente: antes de E2, conferir Engine, labels, owner, instância,
+Location e estado, e recriar os recursos se o processo dono tiver encerrado.
+Os controles antigos Global/Local `bc8e5aaa5690…` e `47a9da0e364…` estão
+parados e não são as instâncias gerenciadas.
+
+Registro: `fixture E0 | cgroup e attach + MCP Global/Local + alheio + socket
+inexistente → perímetros correlacionados e controles preparados | implementar
+E1–E3 com fallback e revalidar ownership antes de uso | build histórica,
+cgroup indisponível no namespace isolado, fixture temporária e ferramenta
+segura verificada no controle da imagem`.
+
 ### E1 — Implementar a rota e a aba Agent
 
 **Objetivo.** Entregar a primeira leitura ponta a ponta e estabelecer as
@@ -292,6 +409,12 @@ regras comuns de navegação, atualização e descarte.
   tolerar campos opcionais ausentes. Confirmar a identidade antes de publicar
   a amostra e descartar coletas atravessadas por troca de grupo. Não habilitar
   heap profiling nem escrever no cgroup.
+  No início de E1, registrar `/proc/self/cgroup` e o mount cgroup2 de
+  `/proc/self/mountinfo` no mesmo namespace do servidor, antes e durante
+  o attach. Correlacionar raiz do mount, grupo efetivo e leituras com o
+  coletor externo. Habilitar `Agent total` só com pai exclusivo comprovado
+  e acessível à autoridade. Se faltar essa evidência, seguir com o menor
+  recorte verificável, sem novo mount nem grant.
 - [ ] **E1.2 — Fechar o contrato e montar a rota.** Definir uma operação GET
   de snapshot no grupo de §4, tipando recorte, fonte, geração opaca, bytes,
   horário e disponibilidade por métrica; sem composição inventada, paths ou
@@ -386,7 +509,7 @@ com recorte verificável.
   seus agregados. Usar percurso incremental com memória proporcional à
   profundidade; aplicar exclusões antes de abrir filhos e ler só metadados
   dos arquivos contados. Validar confinamento e fronteira de mounts com
-  as primitivas verificadas em E0; comparação textual de paths, `lstat`
+  primitivas verificadas na fixture de E3; comparação textual de paths, `lstat`
   isolado ou comparação apenas de dispositivo não bastam para provar
   confinamento sob troca concorrente ou bind mount. Onde não for possível
   garantir a passagem, não descer e marcar cobertura parcial.
