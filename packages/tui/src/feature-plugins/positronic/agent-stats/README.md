@@ -1,6 +1,6 @@
 # Agent Stats
 
-`/agent-stats` abre um painel de leitura com `1 Agent`, `2 MCP` e `3 Projects`:
+O comando `/agent-stats` abre um painel de leitura com `1 Agent`, `2 MCP` e `3 Projects`:
 consumo do agente, inventário passivo de instâncias MCP visíveis e inventário
 leve de projetos com medição explícita do projeto selecionado. A interface é
 sempre em inglês.
@@ -35,8 +35,11 @@ diz o motivo.
 
 `Kernel peak` é o contador lido do cgroup e pode anteceder a abertura do
 painel. `Observed max` é a maior amostra retida no gráfico e portanto é um
-limite inferior do pico real. A linha `TUI local` é o RSS do cliente local,
-medido no próprio processo da TUI e nunca somado ao grupo.
+limite inferior do pico real. Os dois não se substituem: caber só no máximo
+amostrado não aprova o pico. A linha `TUI local` é o RSS do cliente local,
+medido no próprio processo da TUI e nunca somado ao grupo. A memória de um
+container MCP também não entra nesse grupo. `Agent service`, `Agent container`
+e `Server process` são perímetros diferentes e não se comparam entre si.
 
 Uma métrica que não pôde ser lida fica ausente e aparece como `—`. Zero é um
 valor medido e aparece como zero.
@@ -75,7 +78,8 @@ projeto da sessão e não escreve no cgroup.
 ## Aba MCP
 
 `GET /experimental/positronic/mcp/inventory` devolve uma página da Location
-atual e requer o operador MCP. A lista não inicia servidores nem percorre
+atual e requer o header `x-positronic-operator` com o token do HOME. Sem o
+token, ou com token diferente, a resposta é 401 e a amostragem para. A lista não inicia servidores nem percorre
 outras Locations. A amostra prefere `memory.current` bruto do cgroup v2 e usa,
 quando esse caminho não está legível, `memory_stats.usage` da API sem stream do
 mesmo Engine já registrado. Ambas as fontes revalidam identidade, CID,
@@ -88,8 +92,10 @@ sair, atualizar ou trocar a página.
 
 `GET /experimental/positronic/agent/projects` lista apenas chaves e labels de
 projetos registrados. Abrir a aba, selecionar um item e `r` não mede árvores.
-`Enter` envia uma única medição explícita por chave registrada; concorrência
-responde `busy`, sem fila. Os resultados informam `Complete`, `Partial` ou
+`Enter` envia uma única medição explícita por chave registrada. A TUI anexa o
+mesmo token do HOME; a autoridade aceita o operador local do processo ou esse
+token e, sem o header, exige a assinatura de placement. Concorrência
+responde `busy`, sem fila. Um corpo de erro não vira inventário vazio. Os resultados informam `Complete`, `Partial` ou
 `Unavailable`, bytes lógicos, arquivos, diretórios, entradas visitadas,
 duração e motivo sanitizado. O walker limita a 50.000 entradas, 64 níveis ou
 3 s, conta entradas filtradas no orçamento e mantém um único resultado para a

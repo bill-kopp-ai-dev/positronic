@@ -1,7 +1,7 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
-**Status:** E0–E4 executados em 2026-11-22; E5 pendente.
-**Escopo autorizado neste registro:** elaboração do plano e as etapas E0–E4.
+**Status:** E0–E5 executados em 2026-11-22. Entrega de fixture; release operacional não instalada/não qualificada.
+**Escopo autorizado neste registro:** elaboração do plano e as etapas E0–E5.
 Não inclui build, instalação, mudança de configuração ou alteração do runtime em
 operação.
 **Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
@@ -230,7 +230,7 @@ degradado não vale como prova do caminho completo. Cada etapa fecha com uma
 linha: `cenário | esperado → observado | decisão | limite`. Resultado
 inconclusivo fica registrado como inconclusivo, sem rodada exploratória nova.
 Capturas e logs vão para um diretório de resultados isolado, sem segredos. As
-etapas E0, E1, E2, E3 e E4 foram executadas em 2026-11-22; E5 segue pendente.
+etapas E0, E1, E2, E3, E4 e E5 foram executadas em 2026-11-22.
 
 ### E0 — Identificar fontes, permissões e fixture
 
@@ -953,20 +953,20 @@ como metodologia, não como controle numérico de outra build.
 **Objetivo.** Consolidar o que foi verificado, manter coerência entre
 contrato, cliente e documentação, e separar entrega em fixture de instalação.
 
-- [ ] **E5.1 — Fechar a superfície pública.** Rever o delta final das
+- [x] **E5.1 — Fechar a superfície pública.** Rever o delta final das
   operações tipadas, autenticação e ausência de campos privados. Após
   mudança no `HttpApi`, rodar `bun run generate` em `packages/client`,
   revisar o delta dos gerados sem editá-los à mão e conferir que as
   dependências de cliente não alcançam Core ou Server. Reusar os checks de
   incompatibilidade e autorização das etapas anteriores quando o contrato
   final não os invalidar; não aceitar um corpo de erro como snapshot vazio.
-- [ ] **E5.2 — Rodar verificações proporcionais.** Identificar no diff
+- [x] **E5.2 — Rodar verificações proporcionais.** Identificar no diff
   os pacotes tocados. Executar `bun typecheck` e `bun test` de cada um
   deles, com os caminhos finais fixados no registro. Para fontes
   incorporadas, regenerar o catálogo pelo `positronic-fork.py catalog`,
   registrar o ADR da família apropriada e rodar `bun run check:arch`.
   Não repetir build ou smoke que já prove o mesmo artefato e contrato.
-- [ ] **E5.3 — Documentar e registrar a entrega.** Documentar comando,
+- [x] **E5.3 — Documentar e registrar a entrega.** Documentar comando,
   telas e teclas, fontes de medida, a diferença entre pico e máximo
   amostrado, escopos não comparáveis, falhas de atribuição MCP e cobertura
   parcial de projetos, na fonte da capability e sem duplicar evidência.
@@ -976,6 +976,38 @@ contrato, cliente e documentação, e separar entrega em fixture de instalação
   quando houver instalação autorizada, seguir o Plano 03, preservar HOME,
   backup e retorno, e conferir `/agent-stats` na nova TUI contra a
   autoridade instalada, sem repetir a série de E4 apenas pela instalação.
+
+**Resultado E5 — 2026-11-22.** O fechamento parte do checkout `e842e8af81`.
+A fixture aplicável continua `~/.local/state/positronic-eval/runs/e4-20261122-agent-stats/`,
+medida sobre o pai `b411ebf91f55`. Não houve nova série de custo.
+
+O contrato público passa a declarar 401 nas operações que o recusam: o
+inventário MCP e a medição de projeto, quando o header
+`x-positronic-operator` não confere com o token do HOME. A listagem de
+projetos sem `sessionID` permanece na autenticação do grupo; com `sessionID`,
+e a medição sem esse header, seguem na assinatura de placement (403). Os
+corpos não incluem path absoluto, CID, socket nem credencial. Uma resposta de
+erro não é tratada como inventário vazio; os testes de E1–E4 dessa distinção
+continuam válidos e foram reexecutados. `bun run generate` em `packages/client`
+não alterou `src/generated` nem `src/generated-effect`. O runtime desse pacote
+depende de Schema e Protocol. O SDK JavaScript legado foi regenerado e passou
+a expor `mcp/inventory`, `agent/projects` e `projects/{projectKey}/measure`.
+
+Verificações desta etapa: `bun test` de
+`test/server/httpapi-authorization.test.ts` e
+`test/server/httpapi-positronic-agent-stats.test.ts` em `packages/opencode`
+(17 casos, 0 falhas) e `bun typecheck` no mesmo pacote; `bun typecheck` e
+`bun test` em `packages/sdk/js` (1 caso). O catálogo foi regenerado
+(28 patches, 1552 paths alterados, 7412 fontes) e `bun run check:arch`
+verificou os 28 patches, a cobertura de ADR e a fronteira de dependência.
+As famílias já registradas são `0038-http-sdk`, `0040-tui-capabilities` e
+`0045-documentation-assets`; os ADRs correspondentes descrevem o contrato
+fechado. Comando, teclas, fontes, pico contra máximo amostrado, escopos não
+somáveis, falha de atribuição e cobertura parcial ficam no README da feature
+e em `/agent-stats` no guia de comandos. O orçamento de 16 MiB permanece o de
+E4 e o pico pareado continua inconclusivo, portanto sem custo aprovado. A
+release operacional permanece não instalada/não qualificada. A qualificação
+instalada e o uso prolongado continuam no Plano 3.
 
 **Fechamento de E5.** Três abas comprovadas no checkout e na fixture
 aplicável, com dado atribuível ou limitação explícita, sem consultas fora

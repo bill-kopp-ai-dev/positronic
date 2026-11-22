@@ -46,6 +46,12 @@ import type {
   ExperimentalPositronicAgentIdentityEditResponses,
   ExperimentalPositronicAgentIdentityReadErrors,
   ExperimentalPositronicAgentIdentityReadResponses,
+  ExperimentalPositronicAgentStatsMcpErrors,
+  ExperimentalPositronicAgentStatsMcpResponses,
+  ExperimentalPositronicAgentStatsProjectsErrors,
+  ExperimentalPositronicAgentStatsProjectsMeasureErrors,
+  ExperimentalPositronicAgentStatsProjectsMeasureResponses,
+  ExperimentalPositronicAgentStatsProjectsResponses,
   ExperimentalPositronicAgentStatsSnapshotErrors,
   ExperimentalPositronicAgentStatsSnapshotResponses,
   ExperimentalPositronicAgentTokensListErrors,
@@ -5204,6 +5210,31 @@ export class Skill extends HeyApiClient {
   }
 }
 
+export class Projects extends HeyApiClient {
+  /**
+   * Measure a registered project inventory
+   *
+   * Explicitly measure a registered project key with bounded traversal. A concurrent measurement returns busy without queueing.
+   */
+  public measure<ThrowOnError extends boolean = false>(
+    parameters: {
+      projectKey: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "projectKey" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicAgentStatsProjectsMeasureResponses,
+      ExperimentalPositronicAgentStatsProjectsMeasureErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/agent/projects/{projectKey}/measure",
+      ...options,
+      ...params,
+    })
+  }
+}
+
 export class AgentStats extends HeyApiClient {
   /**
    * Read the agent memory footprint
@@ -5216,6 +5247,81 @@ export class AgentStats extends HeyApiClient {
       ExperimentalPositronicAgentStatsSnapshotErrors,
       ThrowOnError
     >({ url: "/experimental/positronic/agent/stats", ...options })
+  }
+
+  /**
+   * Read visible MCP instances and memory
+   *
+   * Read one paginated MCP inventory for the current Location. Memory is included only when a running owned container's cgroup v2 identity is revalidated on the same Engine.
+   */
+  public mcp<ThrowOnError extends boolean = false>(
+    parameters?: {
+      offset?: string
+      limit?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "offset" },
+            { in: "query", key: "limit" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicAgentStatsMcpResponses,
+      ExperimentalPositronicAgentStatsMcpErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/inventory",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * List registered projects for Agent Stats
+   *
+   * Read a paginated projection of registered project keys and labels without tree statistics, Git, or Location construction.
+   */
+  public projects<ThrowOnError extends boolean = false>(
+    parameters?: {
+      offset?: string
+      limit?: string
+      sessionID?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "offset" },
+            { in: "query", key: "limit" },
+            { in: "query", key: "sessionID" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicAgentStatsProjectsResponses,
+      ExperimentalPositronicAgentStatsProjectsErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/agent/projects",
+      ...options,
+      ...params,
+    })
+  }
+
+  private _projects?: Projects
+  get projects2(): Projects {
+    return (this._projects ??= new Projects({ client: this.client }))
   }
 }
 

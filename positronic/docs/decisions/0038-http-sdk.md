@@ -309,3 +309,24 @@ O coletor vive em `packages/opencode/src/positronic/agent-stats/`, no dono do
 domínio Linux, e é registrado como nó global no grafo do servidor. O SDK
 legado foi regenerado e o cenário de cobertura da rota foi adicionado ao
 exerciser do `HttpApi`.
+
+A mesma entrega acrescenta três operações de leitura no mesmo grupo:
+
+| Operação | Identificador | Autenticação além do grupo |
+|---|---|---|
+| `GET /experimental/positronic/mcp/inventory` | `experimental.positronic.agentStats.mcp` | Header `x-positronic-operator` igual ao token do HOME. Token ausente ou diferente responde 401. |
+| `GET /experimental/positronic/agent/projects` | `experimental.positronic.agentStats.projects` | Sem `sessionID`, só a autenticação do grupo. Com `sessionID`, a assinatura de placement; sem ela, 403. |
+| `POST /experimental/positronic/agent/projects/:projectKey/measure` | `experimental.positronic.agentStats.projects.measure` | Operador local do processo, ou o mesmo token do HOME no header `x-positronic-operator` (401 se o header existe e não confere). Sem esse header, vale a assinatura de placement (403). |
+
+O inventário MCP devolve uma página com chave opaca, rótulo, escopo, rótulo da
+Location e estado. Não devolve path absoluto, CID, socket nem credencial. A
+memória só entra quando a identidade do container foi revalidada; a ausência
+é `unavailable` com motivo, nunca zero. A lista de projetos devolve chave,
+rótulo, paginação e, quando o placement autorizado identifica o projeto da
+sessão, `effectiveProjectKey`. Não devolve árvore, Git nem path. A medição
+devolve `busy` ou `measured` com cobertura `complete`, `partial` ou
+`unavailable`, contagens e um motivo sanitizado. Um corpo de erro não é um
+inventário vazio. O cliente Effect em `packages/client` não inclui o grupo
+Positronic; o contrato tipado dessas rotas é o `HttpApi` do servidor e o SDK
+JavaScript legado gerado a partir dele. O cliente não depende de Core nem de
+Server em runtime.

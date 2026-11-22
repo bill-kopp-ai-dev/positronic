@@ -9,7 +9,7 @@ nativa do agente como alvo. Este guia descreve a superfície de comandos, não
 comprova que cada fluxo já foi qualificado na futura instalação nativa; durante
 a transição, os comandos operam sobre o servidor da implantação configurada.
 
-- **Comandos de tela** (26) abrem uma interface. O resultado é imediato e
+- **Comandos de tela** (27) abrem uma interface. O resultado é imediato e
   reversível — você navega, olha, e volta com `esc`.
 - **Comandos de conversa** (23) enviam um prompt para o agente. O agente
   interpreta e executa, com o tempo que levar.
@@ -175,6 +175,16 @@ Pausa uma rotina durável.
 Abre o Agent Harness: identidade global do agente e contexto do projeto.
 
 Atalho: `ctrl+shift+a`
+
+### `/agent-stats`
+
+Abre o painel de leitura Agent Stats. As abas `1 Agent`, `2 MCP` e `3 Projects`
+mostram o consumo de memória do agente, as instâncias MCP visíveis e o
+inventário de projetos. Nenhuma tecla envia prompt nem troca o projeto da
+sessão. `Enter` mede só o projeto selecionado. `Space` pausa a amostragem da aba
+Agent ou MCP. `Esc` volta à rota de origem. O pico do kernel e o máximo
+amostrado são números diferentes; uma métrica ausente aparece como `—`.
+A qualificação instalada deste painel ainda não foi feita.
 
 ### `/heartbeat-monitor`
 

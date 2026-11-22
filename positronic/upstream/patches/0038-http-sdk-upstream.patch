@@ -816,10 +816,10 @@ index 662585020a643d5d2e933a9f74e391d32a7afac7..5e6c57064193b746f0ccd0001b66d20e
  
      const revert = Effect.fn("SessionHttpApi.revert")(function* (ctx: {
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts i/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts
-index 61ce39ad39e0643758861e82220953399bb6c824..b44a27c6fd6f568dadee53c93f9283c4347fa23d 100644
+index 61ce39ad39e0643758861e82220953399bb6c824..ea4dea6bd84345c73c37d9df4e442746fda5d171 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts
 +++ i/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts
-@@ -1,17 +1,52 @@
+@@ -1,17 +1,67 @@
  import { ServerAuth } from "@/server/auth"
 +import { Tokens } from "@positronic/global-agent"
 +import { UnauthorizedError } from "@opencode-ai/protocol/errors"
@@ -869,6 +869,21 @@ index 61ce39ad39e0643758861e82220953399bb6c824..b44a27c6fd6f568dadee53c93f9283c4
 +    if (left.length !== right.length || !timingSafeEqual(left, right)) return yield* new HttpApiError.Unauthorized({})
 +  })
 +}
++
++// An attached TUI is not the in-process local operator. It proves the same
++// HOME by presenting the operator token. Callers without that header still
++// need the placement check.
++export function requireAttachedMeasureOperator() {
++  return Effect.gen(function* () {
++    if (yield* ServerAuth.LocalOperator) return "local" as const
++    const request = yield* HttpServerRequest.HttpServerRequest
++    if (request.headers["x-positronic-operator"] !== undefined) {
++      yield* requireMcpOperator()
++      return "operator" as const
++    }
++    return "placement" as const
++  })
++}
  
  const AUTH_TOKEN_QUERY = "auth_token"
  const UNAUTHORIZED = 401
@@ -877,7 +892,7 @@ index 61ce39ad39e0643758861e82220953399bb6c824..b44a27c6fd6f568dadee53c93f9283c4
  
  // Avoid HttpApiSecurity alternatives here: Effect security middleware wraps the
  // full handler, so a downstream failure can make the next auth alternative run
-@@ -37,23 +72,6 @@ function emptyCredential() {
+@@ -37,23 +87,6 @@ function emptyCredential() {
    }
  }
  
@@ -901,7 +916,7 @@ index 61ce39ad39e0643758861e82220953399bb6c824..b44a27c6fd6f568dadee53c93f9283c4
  function decodeCredential(input: string) {
    return Effect.fromResult(Encoding.decodeBase64String(input)).pipe(
      Effect.match({
-@@ -82,26 +100,77 @@ function credentialFromURL(url: URL, request: HttpServerRequest.HttpServerReques
+@@ -82,26 +115,77 @@ function credentialFromURL(url: URL, request: HttpServerRequest.HttpServerReques
    return Effect.succeed(emptyCredential())
  }
  
@@ -990,7 +1005,7 @@ index 61ce39ad39e0643758861e82220953399bb6c824..b44a27c6fd6f568dadee53c93f9283c4
  
      return (effect) =>
        Effect.gen(function* () {
-@@ -109,7 +178,7 @@ export const authorizationRouterMiddleware = HttpRouter.middleware()(
+@@ -109,7 +193,7 @@ export const authorizationRouterMiddleware = HttpRouter.middleware()(
          const url = new URL(request.url, "http://localhost")
          if (isPublicUIPath(request.method, url.pathname)) return yield* effect
          return yield* credentialFromURL(url, request).pipe(
@@ -999,7 +1014,7 @@ index 61ce39ad39e0643758861e82220953399bb6c824..b44a27c6fd6f568dadee53c93f9283c4
          )
        })
    }),
-@@ -119,12 +188,12 @@ export const authorizationLayer = Layer.effect(
+@@ -119,12 +203,12 @@ export const authorizationLayer = Layer.effect(
    Authorization,
    Effect.gen(function* () {
      const config = yield* ServerAuth.Config
@@ -1014,7 +1029,7 @@ index 61ce39ad39e0643758861e82220953399bb6c824..b44a27c6fd6f568dadee53c93f9283c4
          )
        }),
      )
-@@ -135,16 +204,46 @@ export const ptyConnectAuthorizationLayer = Layer.effect(
+@@ -135,16 +219,46 @@ export const ptyConnectAuthorizationLayer = Layer.effect(
    PtyConnectAuthorization,
    Effect.gen(function* () {
      const config = yield* ServerAuth.Config
@@ -1365,10 +1380,10 @@ index de4dc672031ed0b58073ed32997a021a78f52f01..435d80a83180ed4480e6cce37dda4128
    { method: "GET", path: "/session", action: "local" },
  ]
 diff --git c/packages/opencode/test/server/httpapi-authorization.test.ts i/packages/opencode/test/server/httpapi-authorization.test.ts
-index 211b2e188472cd926c8daf86b876cb111f31a25e..cabc83b1d5963bb84edc4127bce27705d44a35da 100644
+index 211b2e188472cd926c8daf86b876cb111f31a25e..1e1aa952197af3e133aae1875c9b6e8eb4a586aa 100644
 --- c/packages/opencode/test/server/httpapi-authorization.test.ts
 +++ i/packages/opencode/test/server/httpapi-authorization.test.ts
-@@ -1,14 +1,20 @@
+@@ -1,14 +1,21 @@
  import { NodeHttpServer } from "@effect/platform-node"
 +import { mkdtemp } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -1386,10 +1401,11 @@ index 211b2e188472cd926c8daf86b876cb111f31a25e..cabc83b1d5963bb84edc4127bce27705
    serverAuthorizationLayer,
 +  requireMcpOperator,
 +  ensureMcpOperatorToken,
++  requireAttachedMeasureOperator,
  } from "../../src/server/routes/instance/httpapi/middleware/authorization"
  import { testEffect } from "../lib/effect"
  
-@@ -36,6 +42,27 @@ const ServerApi = HttpApi.make("test-server-authorization").add(
+@@ -36,6 +43,48 @@ const ServerApi = HttpApi.make("test-server-authorization").add(
      .middleware(ServerAuthorization),
  )
  
@@ -1409,6 +1425,27 @@ index 211b2e188472cd926c8daf86b876cb111f31a25e..cabc83b1d5963bb84edc4127bce27705
 +    return "ok"
 +  })),
 +)
++
++const MeasureApi = HttpApi.make("test-measure-operator").add(
++  HttpApiGroup.make("measure")
++    .add(HttpApiEndpoint.post("measure", "/experimental/positronic/agent/projects/:projectKey/measure", {
++      params: Schema.Struct({ projectKey: Schema.String }),
++      success: Schema.String,
++      error: [HttpApiError.Unauthorized, HttpApiError.Forbidden, HttpApiError.InternalServerError],
++    }))
++    .middleware(Authorization),
++)
++const measureHandlers = HttpApiBuilder.group(MeasureApi, "measure", (handlers) =>
++  handlers.handle("measure", () => Effect.gen(function* () {
++    const admission = yield* requireAttachedMeasureOperator()
++    if (admission === "placement") return yield* new HttpApiError.Forbidden({})
++    return admission
++  })),
++)
++const measureApiLayer = HttpRouter.serve(
++  HttpApiBuilder.layer(MeasureApi).pipe(Layer.provide(measureHandlers), Layer.provide(authorizationLayer)),
++  { disableListenLog: true, disableLogger: true },
++).pipe(Layer.provideMerge(NodeHttpServer.layerTest))
 +const adminApiLayer = HttpRouter.serve(
 +  HttpApiBuilder.layer(AdminApi).pipe(Layer.provide(adminHandlers), Layer.provide(authorizationLayer)),
 +  { disableListenLog: true, disableLogger: true },
@@ -1417,7 +1454,7 @@ index 211b2e188472cd926c8daf86b876cb111f31a25e..cabc83b1d5963bb84edc4127bce27705
  const handlers = HttpApiBuilder.group(Api, "test", (handlers) =>
    handlers
      .handle("probe", () => Effect.succeed("ok"))
-@@ -59,11 +86,22 @@ const v2ApiLayer = HttpRouter.serve(
+@@ -59,11 +108,23 @@ const v2ApiLayer = HttpRouter.serve(
  const noAuthLayer = ServerAuth.Config.configLayer({ password: Option.none(), username: "opencode" })
  const secretLayer = ServerAuth.Config.configLayer({ password: Option.some("secret"), username: "opencode" })
  const kitSecretLayer = ServerAuth.Config.configLayer({ password: Option.some("secret"), username: "kit" })
@@ -1430,6 +1467,7 @@ index 211b2e188472cd926c8daf86b876cb111f31a25e..cabc83b1d5963bb84edc4127bce27705
 +  authenticate: (input) => Effect.succeed(input.token === "ptok_valid" ? ("allow" as const) : ("deny" as const)),
 +})
 +const itAdmin = testEffect(adminApiLayer.pipe(Layer.provide([noAuthLayer, bearerTokensLayer])))
++const itMeasure = testEffect(measureApiLayer.pipe(Layer.provide([noAuthLayer, tokensLayer])))
  
 -const it = testEffect(apiLayer.pipe(Layer.provide(noAuthLayer)))
 -const itSecret = testEffect(apiLayer.pipe(Layer.provide(secretLayer)))
@@ -1444,10 +1482,33 @@ index 211b2e188472cd926c8daf86b876cb111f31a25e..cabc83b1d5963bb84edc4127bce27705
  
  const basic = (username: string, password: string) => ServerAuth.header({ username, password }) ?? ""
  
-@@ -76,6 +114,30 @@ const getProbe = (headers?: Record<string, string>) =>
+@@ -76,6 +137,53 @@ const getProbe = (headers?: Record<string, string>) =>
    )
  
  describe("HttpApi authorization middleware", () => {
++  itMeasure.live("admits an attached project measurement with the HOME operator token", () =>
++    Effect.gen(function* () {
++      const previous = process.env.POSITRONIC_HOME
++      process.env.POSITRONIC_HOME = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "positronic-measure-auth-")))
++      try {
++        const credential = yield* Effect.promise(ensureMcpOperatorToken)
++        const post = (headers?: Record<string, string>) => HttpClientRequest.post("/experimental/positronic/agent/projects/fixture-key/measure").pipe(
++          headers ? HttpClientRequest.setHeaders(headers) : (value) => value,
++          HttpClient.execute,
++        )
++        const missing = yield* post()
++        const wrong = yield* post({ "x-positronic-operator": "0".repeat(64) })
++        const operator = yield* post({ "x-positronic-operator": credential })
++        expect(missing.status).toBe(403)
++        expect(wrong.status).toBe(401)
++        expect(operator.status).toBe(200)
++        expect(yield* operator.json).toBe("operator")
++      } finally {
++        if (previous === undefined) delete process.env.POSITRONIC_HOME
++        else process.env.POSITRONIC_HOME = previous
++      }
++    }),
++  )
 +  itAdmin.live("requires operator credential even with a valid remote bearer", () =>
 +    Effect.gen(function* () {
 +      const previous = process.env.POSITRONIC_HOME
@@ -1475,7 +1536,7 @@ index 211b2e188472cd926c8daf86b876cb111f31a25e..cabc83b1d5963bb84edc4127bce27705
    it.live("allows requests when server password is not configured", () =>
      Effect.gen(function* () {
        const response = yield* getProbe()
-@@ -124,6 +186,19 @@ describe("HttpApi authorization middleware", () => {
+@@ -124,6 +232,19 @@ describe("HttpApi authorization middleware", () => {
      }),
    )
  
@@ -1495,7 +1556,7 @@ index 211b2e188472cd926c8daf86b876cb111f31a25e..cabc83b1d5963bb84edc4127bce27705
    itSecret.live("prefers auth token query credentials over basic auth", () =>
      Effect.gen(function* () {
        const response = yield* HttpClientRequest.get(
-@@ -171,4 +246,21 @@ describe("HttpApi authorization middleware", () => {
+@@ -171,4 +292,21 @@ describe("HttpApi authorization middleware", () => {
        expect(body).toEqual({ _tag: "UnauthorizedError", message: "Authentication required" })
      }),
    )
@@ -2412,10 +2473,10 @@ index 29c22038c3b6aaf7f4c26a38a4b8f95e0a819375..d9d3f70417e4364a8878894cf257ec53
      const url = new URL("http://localhost/session/status")
      expect(getWorkspaceRouteSessionID(url)).toBeNull()
 diff --git c/packages/sdk/js/src/v2/gen/sdk.gen.ts i/packages/sdk/js/src/v2/gen/sdk.gen.ts
-index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a36e1f3d8 100644
+index a2bcd4252c6d8a185469dcda23a8cccc819218f0..ce0c23fe3485110bfee2b3543068acbdd086227a 100644
 --- c/packages/sdk/js/src/v2/gen/sdk.gen.ts
 +++ i/packages/sdk/js/src/v2/gen/sdk.gen.ts
-@@ -38,6 +38,234 @@ import type {
+@@ -38,6 +38,240 @@ import type {
    ExperimentalConsoleSwitchOrgResponses,
    ExperimentalControlPlaneMoveSessionErrors,
    ExperimentalControlPlaneMoveSessionResponses,
@@ -2427,6 +2488,12 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
 +  ExperimentalPositronicAgentIdentityEditResponses,
 +  ExperimentalPositronicAgentIdentityReadErrors,
 +  ExperimentalPositronicAgentIdentityReadResponses,
++  ExperimentalPositronicAgentStatsMcpErrors,
++  ExperimentalPositronicAgentStatsMcpResponses,
++  ExperimentalPositronicAgentStatsProjectsErrors,
++  ExperimentalPositronicAgentStatsProjectsMeasureErrors,
++  ExperimentalPositronicAgentStatsProjectsMeasureResponses,
++  ExperimentalPositronicAgentStatsProjectsResponses,
 +  ExperimentalPositronicAgentStatsSnapshotErrors,
 +  ExperimentalPositronicAgentStatsSnapshotResponses,
 +  ExperimentalPositronicAgentTokensListErrors,
@@ -2650,7 +2717,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    ExperimentalProjectCopyGenerateNameErrors,
    ExperimentalProjectCopyGenerateNameResponses,
    ExperimentalResourceListErrors,
-@@ -130,6 +358,33 @@ import type {
+@@ -130,6 +364,33 @@ import type {
    PermissionRuleset,
    PermissionV2Reply,
    PermissionV2Source,
@@ -2684,7 +2751,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    ProjectCommands,
    ProjectCurrentErrors,
    ProjectCurrentResponses,
-@@ -922,6 +1177,4125 @@ export class Resource extends HeyApiClient {
+@@ -922,6 +1183,4225 @@ export class Resource extends HeyApiClient {
    }
  }
  
@@ -6715,6 +6782,31 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
 +  }
 +}
 +
++export class Projects extends HeyApiClient {
++  /**
++   * Measure a registered project inventory
++   *
++   * Explicitly measure a registered project key with bounded traversal. A concurrent measurement returns busy without queueing.
++   */
++  public measure<ThrowOnError extends boolean = false>(
++    parameters: {
++      projectKey: string
++    },
++    options?: Options<never, ThrowOnError>,
++  ) {
++    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "projectKey" }] }])
++    return (options?.client ?? this.client).post<
++      ExperimentalPositronicAgentStatsProjectsMeasureResponses,
++      ExperimentalPositronicAgentStatsProjectsMeasureErrors,
++      ThrowOnError
++    >({
++      url: "/experimental/positronic/agent/projects/{projectKey}/measure",
++      ...options,
++      ...params,
++    })
++  }
++}
++
 +export class AgentStats extends HeyApiClient {
 +  /**
 +   * Read the agent memory footprint
@@ -6727,6 +6819,81 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
 +      ExperimentalPositronicAgentStatsSnapshotErrors,
 +      ThrowOnError
 +    >({ url: "/experimental/positronic/agent/stats", ...options })
++  }
++
++  /**
++   * Read visible MCP instances and memory
++   *
++   * Read one paginated MCP inventory for the current Location. Memory is included only when a running owned container's cgroup v2 identity is revalidated on the same Engine.
++   */
++  public mcp<ThrowOnError extends boolean = false>(
++    parameters?: {
++      offset?: string
++      limit?: string
++    },
++    options?: Options<never, ThrowOnError>,
++  ) {
++    const params = buildClientParams(
++      [parameters],
++      [
++        {
++          args: [
++            { in: "query", key: "offset" },
++            { in: "query", key: "limit" },
++          ],
++        },
++      ],
++    )
++    return (options?.client ?? this.client).get<
++      ExperimentalPositronicAgentStatsMcpResponses,
++      ExperimentalPositronicAgentStatsMcpErrors,
++      ThrowOnError
++    >({
++      url: "/experimental/positronic/mcp/inventory",
++      ...options,
++      ...params,
++    })
++  }
++
++  /**
++   * List registered projects for Agent Stats
++   *
++   * Read a paginated projection of registered project keys and labels without tree statistics, Git, or Location construction.
++   */
++  public projects<ThrowOnError extends boolean = false>(
++    parameters?: {
++      offset?: string
++      limit?: string
++      sessionID?: string
++    },
++    options?: Options<never, ThrowOnError>,
++  ) {
++    const params = buildClientParams(
++      [parameters],
++      [
++        {
++          args: [
++            { in: "query", key: "offset" },
++            { in: "query", key: "limit" },
++            { in: "query", key: "sessionID" },
++          ],
++        },
++      ],
++    )
++    return (options?.client ?? this.client).get<
++      ExperimentalPositronicAgentStatsProjectsResponses,
++      ExperimentalPositronicAgentStatsProjectsErrors,
++      ThrowOnError
++    >({
++      url: "/experimental/positronic/agent/projects",
++      ...options,
++      ...params,
++    })
++  }
++
++  private _projects?: Projects
++  get projects2(): Projects {
++    return (this._projects ??= new Projects({ client: this.client }))
 +  }
 +}
 +
@@ -6810,7 +6977,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
  export class ProjectCopy extends HeyApiClient {
    /**
     * Generate project copy name
-@@ -1266,6 +5640,11 @@ export class Experimental extends HeyApiClient {
+@@ -1266,6 +5746,11 @@ export class Experimental extends HeyApiClient {
      return (this._resource ??= new Resource({ client: this.client }))
    }
  
@@ -6822,7 +6989,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    private _projectCopy?: ProjectCopy
    get projectCopy(): ProjectCopy {
      return (this._projectCopy ??= new ProjectCopy({ client: this.client }))
-@@ -1331,7 +5710,7 @@ export class Global extends HeyApiClient {
+@@ -1331,7 +5816,7 @@ export class Global extends HeyApiClient {
    /**
     * Get global events
     *
@@ -6831,7 +6998,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
     */
    public event<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
      return (options?.client ?? this.client).sse.get<GlobalEventResponses, GlobalEventErrors, ThrowOnError>({
-@@ -1826,7 +6205,7 @@ export class Find extends HeyApiClient {
+@@ -1826,7 +6311,7 @@ export class Find extends HeyApiClient {
    }
  }
  
@@ -6840,7 +7007,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    /**
     * List files
     *
-@@ -2391,7 +6770,7 @@ export class Auth2 extends HeyApiClient {
+@@ -2391,7 +6876,7 @@ export class Auth2 extends HeyApiClient {
    }
  }
  
@@ -6849,7 +7016,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    /**
     * Get MCP status
     *
-@@ -2527,7 +6906,7 @@ export class Mcp extends HeyApiClient {
+@@ -2527,7 +7012,7 @@ export class Mcp extends HeyApiClient {
    }
  }
  
@@ -6858,7 +7025,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    /**
     * List all projects
     *
-@@ -3359,7 +7738,7 @@ export class Provider extends HeyApiClient {
+@@ -3359,7 +7844,7 @@ export class Provider extends HeyApiClient {
    }
  }
  
@@ -6867,7 +7034,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    /**
     * List sessions
     *
-@@ -3375,6 +7754,7 @@ export class Session2 extends HeyApiClient {
+@@ -3375,6 +7860,7 @@ export class Session2 extends HeyApiClient {
        start?: number
        search?: string
        limit?: number
@@ -6875,7 +7042,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
      },
      options?: Options<never, ThrowOnError>,
    ) {
-@@ -3391,6 +7771,7 @@ export class Session2 extends HeyApiClient {
+@@ -3391,6 +7877,7 @@ export class Session2 extends HeyApiClient {
              { in: "query", key: "start" },
              { in: "query", key: "search" },
              { in: "query", key: "limit" },
@@ -6883,7 +7050,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
            ],
          },
        ],
-@@ -3675,6 +8056,7 @@ export class Session2 extends HeyApiClient {
+@@ -3675,6 +8162,7 @@ export class Session2 extends HeyApiClient {
        directory?: string
        workspace?: string
        messageID?: string
@@ -6891,7 +7058,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
      },
      options?: Options<never, ThrowOnError>,
    ) {
-@@ -3687,6 +8069,7 @@ export class Session2 extends HeyApiClient {
+@@ -3687,6 +8175,7 @@ export class Session2 extends HeyApiClient {
              { in: "query", key: "directory" },
              { in: "query", key: "workspace" },
              { in: "query", key: "messageID" },
@@ -6899,7 +7066,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
            ],
          },
        ],
-@@ -5059,7 +9442,7 @@ export class Location extends HeyApiClient {
+@@ -5059,7 +9548,7 @@ export class Location extends HeyApiClient {
    }
  }
  
@@ -6908,7 +7075,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    /**
     * List agents
     *
-@@ -5423,7 +9806,7 @@ export class Question2 extends HeyApiClient {
+@@ -5423,7 +9912,7 @@ export class Question2 extends HeyApiClient {
    }
  }
  
@@ -6917,7 +7084,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    /**
     * List sessions
     *
-@@ -5474,6 +9857,7 @@ export class Session3 extends HeyApiClient {
+@@ -5474,6 +9963,7 @@ export class Session3 extends HeyApiClient {
    public create<ThrowOnError extends boolean = false>(
      parameters?: {
        id?: string
@@ -6925,7 +7092,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
        agent?: string
        model?: ModelRef
        location?: LocationRef
-@@ -5486,6 +9870,7 @@ export class Session3 extends HeyApiClient {
+@@ -5486,6 +9976,7 @@ export class Session3 extends HeyApiClient {
          {
            args: [
              { in: "body", key: "id" },
@@ -6933,7 +7100,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
              { in: "body", key: "agent" },
              { in: "body", key: "model" },
              { in: "body", key: "location" },
-@@ -6522,7 +10907,7 @@ export class Command2 extends HeyApiClient {
+@@ -6522,7 +11013,7 @@ export class Command2 extends HeyApiClient {
    }
  }
  
@@ -6942,7 +7109,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    /**
     * List skills
     *
-@@ -6998,14 +11383,14 @@ export class V2 extends HeyApiClient {
+@@ -6998,14 +11489,14 @@ export class V2 extends HeyApiClient {
      return (this._location ??= new Location({ client: this.client }))
    }
  
@@ -6963,7 +7130,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    }
  
    private _model?: Model
-@@ -7043,9 +11428,9 @@ export class V2 extends HeyApiClient {
+@@ -7043,9 +11534,9 @@ export class V2 extends HeyApiClient {
      return (this._command ??= new Command2({ client: this.client }))
    }
  
@@ -6976,7 +7143,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    }
  
    private _event?: Event2
-@@ -7127,9 +11512,9 @@ export class OpencodeClient extends HeyApiClient {
+@@ -7127,9 +11618,9 @@ export class OpencodeClient extends HeyApiClient {
      return (this._find ??= new Find({ client: this.client }))
    }
  
@@ -6989,7 +7156,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    }
  
    private _instance?: Instance
-@@ -7162,14 +11547,14 @@ export class OpencodeClient extends HeyApiClient {
+@@ -7162,14 +11653,14 @@ export class OpencodeClient extends HeyApiClient {
      return (this._formatter ??= new Formatter({ client: this.client }))
    }
  
@@ -7010,7 +7177,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
    }
  
    private _pty?: Pty
-@@ -7192,9 +11577,9 @@ export class OpencodeClient extends HeyApiClient {
+@@ -7192,9 +11683,9 @@ export class OpencodeClient extends HeyApiClient {
      return (this._provider ??= new Provider({ client: this.client }))
    }
  
@@ -7024,7 +7191,7 @@ index a2bcd4252c6d8a185469dcda23a8cccc819218f0..6fa57ac9083e1bba078df2dc2aa6e85a
  
    private _part?: Part
 diff --git c/packages/sdk/js/src/v2/gen/types.gen.ts i/packages/sdk/js/src/v2/gen/types.gen.ts
-index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c7ff0e09b 100644
+index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..154d8e7f5ef35d66499a26642588c58cb37572f1 100644
 --- c/packages/sdk/js/src/v2/gen/types.gen.ts
 +++ i/packages/sdk/js/src/v2/gen/types.gen.ts
 @@ -19,8 +19,11 @@ export type Event =
@@ -7192,7 +7359,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
    }
  }
  
-@@ -2424,6 +2518,1130 @@ export type McpServerNotFoundError = {
+@@ -2424,6 +2518,1190 @@ export type McpServerNotFoundError = {
    message: string
  }
  
@@ -8320,10 +8487,70 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
 +    | "process-rss-unavailable"
 +}
 +
++export type PositronicMcpInventoryRow = {
++  key: string
++  label: string
++  scope: "global" | "local"
++  location: string
++  state: "connected" | "degraded" | "not-observed"
++  reason?:
++    | "not-started"
++    | "connection-failed"
++    | "transport-closed"
++    | "identity-mismatch"
++    | "observation-unavailable"
++    | "needs-auth"
++    | "needs-client-registration"
++  memory?: {
++    status: "available" | "unavailable"
++    source?: "container-cgroup-v2" | "docker-engine-api"
++    observedAt: string
++    bytes?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++    reason?: string
++  }
++}
++
++export type PositronicMcpInventoryPage = {
++  schemaVersion: 1
++  location: string
++  rows: Array<PositronicMcpInventoryRow>
++  offset: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++  limit: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++  total: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++  reason?: "registry-unavailable"
++}
++
++export type PositronicAgentStatsProjects = {
++  items: Array<{
++    projectKey: string
++    label: string
++  }>
++  offset: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++  limit: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++  total: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++  effectiveProjectKey?: string
++}
++
++export type PositronicAgentStatsProjectMeasurement =
++  | {
++      status: "busy"
++    }
++  | {
++      status: "measured"
++      observedAt: string
++      durationMs: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++      coverage: "complete" | "partial" | "unavailable"
++      logicalBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++      files: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++      directories: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++      entriesVisited: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
++      reason?: string
++    }
++
  export type Project = {
    id: string
    worktree: string
-@@ -2598,6 +3816,12 @@ export type SubtaskPartInput = {
+@@ -2598,6 +3876,12 @@ export type SubtaskPartInput = {
    command?: string
  }
  
@@ -8336,7 +8563,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type SessionBusyError = {
    _tag: "SessionBusyError"
    sessionID: string
-@@ -2698,6 +3922,12 @@ export type InvalidCursorError = {
+@@ -2698,6 +3982,12 @@ export type InvalidCursorError = {
    message: string
  }
  
@@ -8349,7 +8576,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type SessionActive = {
    type: "running"
  }
-@@ -2714,18 +3944,6 @@ export type PromptInput = {
+@@ -2714,18 +4004,6 @@ export type PromptInput = {
    agents?: Array<PromptAgentAttachment>
  }
  
@@ -8368,7 +8595,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type MessageNotFoundError = {
    _tag: "MessageNotFoundError"
    sessionID: string
-@@ -2743,8 +3961,11 @@ export type SessionDurableEvent =
+@@ -2743,8 +4021,11 @@ export type SessionDurableEvent =
    | SessionNextAgentSwitched
    | SessionNextModelSwitched
    | SessionNextMoved
@@ -8380,7 +8607,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
    | SessionNextContextUpdated
    | SessionNextSynthetic
    | SessionNextShellStarted
-@@ -2870,8 +4091,11 @@ export type V2Event =
+@@ -2870,8 +4151,11 @@ export type V2Event =
    | SessionNextAgentSwitched
    | SessionNextModelSwitched
    | SessionNextMoved
@@ -8392,7 +8619,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
    | SessionNextContextUpdated
    | SessionNextSynthetic
    | SessionNextShellStarted
-@@ -2960,10 +4184,6 @@ export type ProjectCopyError = {
+@@ -2960,10 +4244,6 @@ export type ProjectCopyError = {
    }
  }
  
@@ -8403,7 +8630,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type EventTuiPromptAppend2 = {
    id: string
    type: "tui.prompt.append"
-@@ -3073,6 +4293,76 @@ export type SessionErrorUnknown = {
+@@ -3073,6 +4353,76 @@ export type SessionErrorUnknown = {
    message: string
  }
  
@@ -8480,7 +8707,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type LlmProviderMetadata = {
    [key: string]: {
      [key: string]: unknown
-@@ -3352,6 +4642,29 @@ export type SyncEventSessionNextMoved = {
+@@ -3352,6 +4702,29 @@ export type SyncEventSessionNextMoved = {
    }
  }
  
@@ -8510,7 +8737,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type SyncEventSessionNextPrompted = {
    type: "sync"
    id: string
-@@ -3388,6 +4701,46 @@ export type SyncEventSessionNextPromptAdmitted = {
+@@ -3388,6 +4761,46 @@ export type SyncEventSessionNextPromptAdmitted = {
    }
  }
  
@@ -8557,7 +8784,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type SyncEventSessionNextContextUpdated = {
    type: "sync"
    id: string
-@@ -3517,7 +4870,7 @@ export type SyncEventSessionNextStepFailed = {
+@@ -3517,7 +4930,7 @@ export type SyncEventSessionNextStepFailed = {
        timestamp: number
        sessionID: string
        assistantMessageID: string
@@ -8566,7 +8793,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
      }
    }
  }
-@@ -3716,7 +5069,12 @@ export type SyncEventSessionNextToolFailed = {
+@@ -3716,7 +5129,12 @@ export type SyncEventSessionNextToolFailed = {
        sessionID: string
        assistantMessageID: string
        callID: string
@@ -8580,7 +8807,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
        result?: unknown
        provider: {
          executed: boolean
-@@ -4083,7 +5441,8 @@ export type SessionMessageToolStateError = {
+@@ -4083,7 +5501,8 @@ export type SessionMessageToolStateError = {
    structured: {
      [key: string]: unknown
    }
@@ -8590,7 +8817,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
    result?: unknown
  }
  
-@@ -4138,7 +5497,7 @@ export type SessionMessageAssistant = {
+@@ -4138,7 +5557,7 @@ export type SessionMessageAssistant = {
        write: number
      }
    }
@@ -8599,7 +8826,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  }
  
  export type SessionMessageCompaction = {
-@@ -4225,6 +5584,32 @@ export type SessionNextMoved = {
+@@ -4225,6 +5644,32 @@ export type SessionNextMoved = {
    }
  }
  
@@ -8632,7 +8859,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type SessionNextPrompted = {
    id: string
    metadata?: {
-@@ -4267,6 +5652,47 @@ export type SessionNextPromptAdmitted = {
+@@ -4267,6 +5712,47 @@ export type SessionNextPromptAdmitted = {
    }
  }
  
@@ -8680,7 +8907,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type SessionNextContextUpdated = {
    id: string
    metadata?: {
-@@ -4418,7 +5844,7 @@ export type SessionNextStepFailed = {
+@@ -4418,7 +5904,7 @@ export type SessionNextStepFailed = {
      timestamp: number
      sessionID: string
      assistantMessageID: string
@@ -8689,7 +8916,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
    }
  }
  
-@@ -4604,7 +6030,12 @@ export type SessionNextToolFailed = {
+@@ -4604,7 +6090,12 @@ export type SessionNextToolFailed = {
      sessionID: string
      assistantMessageID: string
      callID: string
@@ -8703,7 +8930,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
      result?: unknown
      provider: {
        executed: boolean
-@@ -4774,6 +6205,59 @@ export type SessionNextRevertCommitted = {
+@@ -4774,6 +6265,59 @@ export type SessionNextRevertCommitted = {
    }
  }
  
@@ -8763,7 +8990,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type ModelApi =
    | {
        id: string
-@@ -6284,6 +7768,23 @@ export type EventSessionNextMoved = {
+@@ -6284,6 +7828,23 @@ export type EventSessionNextMoved = {
    }
  }
  
@@ -8787,7 +9014,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type EventSessionNextPrompted = {
    id: string
    type: "session.next.prompted"
-@@ -6308,6 +7809,29 @@ export type EventSessionNextPromptAdmitted = {
+@@ -6308,6 +7869,29 @@ export type EventSessionNextPromptAdmitted = {
    }
  }
  
@@ -8817,7 +9044,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type EventSessionNextContextUpdated = {
    id: string
    type: "session.next.context.updated"
-@@ -6389,6 +7913,59 @@ export type EventSessionNextStepEnded = {
+@@ -6389,6 +7973,59 @@ export type EventSessionNextStepEnded = {
    }
  }
  
@@ -8877,7 +9104,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
  export type EventSessionNextStepFailed = {
    id: string
    type: "session.next.step.failed"
-@@ -6396,7 +7973,7 @@ export type EventSessionNextStepFailed = {
+@@ -6396,7 +8033,7 @@ export type EventSessionNextStepFailed = {
      timestamp: number
      sessionID: string
      assistantMessageID: string
@@ -8886,7 +9113,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
    }
  }
  
-@@ -6571,7 +8148,12 @@ export type EventSessionNextToolFailed = {
+@@ -6571,7 +8208,12 @@ export type EventSessionNextToolFailed = {
      sessionID: string
      assistantMessageID: string
      callID: string
@@ -8900,7 +9127,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
      result?: unknown
      provider: {
        executed: boolean
-@@ -8705,6 +10287,6713 @@ export type McpDisconnectResponses = {
+@@ -8705,6 +10347,6831 @@ export type McpDisconnectResponses = {
  
  export type McpDisconnectResponse = McpDisconnectResponses[keyof McpDisconnectResponses]
  
@@ -15611,10 +15838,128 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
 +export type ExperimentalPositronicAgentStatsSnapshotResponse =
 +  ExperimentalPositronicAgentStatsSnapshotResponses[keyof ExperimentalPositronicAgentStatsSnapshotResponses]
 +
++export type ExperimentalPositronicAgentStatsMcpData = {
++  body?: never
++  path?: never
++  query?: {
++    offset?: string
++    limit?: string
++  }
++  url: "/experimental/positronic/mcp/inventory"
++}
++
++export type ExperimentalPositronicAgentStatsMcpErrors = {
++  /**
++   * Bad request
++   */
++  400: BadRequestError
++  /**
++   * Forbidden
++   */
++  403: EffectHttpApiErrorForbidden
++  /**
++   * InternalServerError
++   */
++  500: EffectHttpApiErrorInternalServerError
++}
++
++export type ExperimentalPositronicAgentStatsMcpError =
++  ExperimentalPositronicAgentStatsMcpErrors[keyof ExperimentalPositronicAgentStatsMcpErrors]
++
++export type ExperimentalPositronicAgentStatsMcpResponses = {
++  /**
++   * Passive inventory and memory snapshot for the visible MCP page
++   */
++  200: PositronicMcpInventoryPage
++}
++
++export type ExperimentalPositronicAgentStatsMcpResponse =
++  ExperimentalPositronicAgentStatsMcpResponses[keyof ExperimentalPositronicAgentStatsMcpResponses]
++
++export type ExperimentalPositronicAgentStatsProjectsData = {
++  body?: never
++  path?: never
++  query?: {
++    offset?: string
++    limit?: string
++    sessionID?: string
++  }
++  url: "/experimental/positronic/agent/projects"
++}
++
++export type ExperimentalPositronicAgentStatsProjectsErrors = {
++  /**
++   * Bad request
++   */
++  400: BadRequestError
++  /**
++   * Forbidden
++   */
++  403: EffectHttpApiErrorForbidden
++  /**
++   * InternalServerError
++   */
++  500: EffectHttpApiErrorInternalServerError
++}
++
++export type ExperimentalPositronicAgentStatsProjectsError =
++  ExperimentalPositronicAgentStatsProjectsErrors[keyof ExperimentalPositronicAgentStatsProjectsErrors]
++
++export type ExperimentalPositronicAgentStatsProjectsResponses = {
++  /**
++   * Lightweight registered project identities
++   */
++  200: PositronicAgentStatsProjects
++}
++
++export type ExperimentalPositronicAgentStatsProjectsResponse =
++  ExperimentalPositronicAgentStatsProjectsResponses[keyof ExperimentalPositronicAgentStatsProjectsResponses]
++
++export type ExperimentalPositronicAgentStatsProjectsMeasureData = {
++  body?: never
++  path: {
++    projectKey: string
++  }
++  query?: never
++  url: "/experimental/positronic/agent/projects/{projectKey}/measure"
++}
++
++export type ExperimentalPositronicAgentStatsProjectsMeasureErrors = {
++  /**
++   * Bad request
++   */
++  400: BadRequestError
++  /**
++   * Forbidden
++   */
++  403: EffectHttpApiErrorForbidden
++  /**
++   * Not found
++   */
++  404: NotFoundError
++  /**
++   * InternalServerError
++   */
++  500: EffectHttpApiErrorInternalServerError
++}
++
++export type ExperimentalPositronicAgentStatsProjectsMeasureError =
++  ExperimentalPositronicAgentStatsProjectsMeasureErrors[keyof ExperimentalPositronicAgentStatsProjectsMeasureErrors]
++
++export type ExperimentalPositronicAgentStatsProjectsMeasureResponses = {
++  /**
++   * Explicit project inventory measurement
++   */
++  200: PositronicAgentStatsProjectMeasurement
++}
++
++export type ExperimentalPositronicAgentStatsProjectsMeasureResponse =
++  ExperimentalPositronicAgentStatsProjectsMeasureResponses[keyof ExperimentalPositronicAgentStatsProjectsMeasureResponses]
++
  export type ProjectListData = {
    body?: never
    path?: never
-@@ -9451,6 +17740,7 @@ export type SessionListData = {
+@@ -9451,6 +17918,7 @@ export type SessionListData = {
      start?: number
      search?: string
      limit?: number
@@ -15622,7 +15967,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
    }
    url: "/session"
  }
-@@ -9733,6 +18023,7 @@ export type SessionDiffData = {
+@@ -9733,6 +18201,7 @@ export type SessionDiffData = {
      directory?: string
      workspace?: string
      messageID?: string
@@ -15630,7 +15975,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
    }
    url: "/session/{sessionID}/diff"
  }
-@@ -10219,9 +18510,9 @@ export type SessionCommandData = {
+@@ -10219,9 +18688,9 @@ export type SessionCommandData = {
  
  export type SessionCommandErrors = {
    /**
@@ -15642,7 +15987,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
    /**
     * NotFoundError
     */
-@@ -11376,6 +19667,7 @@ export type V2SessionListResponse = V2SessionListResponses[keyof V2SessionListRe
+@@ -11376,6 +19845,7 @@ export type V2SessionListResponse = V2SessionListResponses[keyof V2SessionListRe
  export type V2SessionCreateData = {
    body: {
      id?: string
@@ -15650,7 +15995,7 @@ index f06c20cc413e95c79f397a34d8d9d3e8871b6ab4..433ec5ee445d89dbf8003a63a60bc87c
      agent?: string
      model?: ModelRef
      location?: LocationRef
-@@ -11394,6 +19686,10 @@ export type V2SessionCreateErrors = {
+@@ -11394,6 +19864,10 @@ export type V2SessionCreateErrors = {
     * UnauthorizedError
     */
    401: UnauthorizedError

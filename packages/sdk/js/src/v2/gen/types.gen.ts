@@ -3642,6 +3642,66 @@ export type PositronicAgentStats = {
     | "process-rss-unavailable"
 }
 
+export type PositronicMcpInventoryRow = {
+  key: string
+  label: string
+  scope: "global" | "local"
+  location: string
+  state: "connected" | "degraded" | "not-observed"
+  reason?:
+    | "not-started"
+    | "connection-failed"
+    | "transport-closed"
+    | "identity-mismatch"
+    | "observation-unavailable"
+    | "needs-auth"
+    | "needs-client-registration"
+  memory?: {
+    status: "available" | "unavailable"
+    source?: "container-cgroup-v2" | "docker-engine-api"
+    observedAt: string
+    bytes?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    reason?: string
+  }
+}
+
+export type PositronicMcpInventoryPage = {
+  schemaVersion: 1
+  location: string
+  rows: Array<PositronicMcpInventoryRow>
+  offset: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  limit: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  total: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  reason?: "registry-unavailable"
+}
+
+export type PositronicAgentStatsProjects = {
+  items: Array<{
+    projectKey: string
+    label: string
+  }>
+  offset: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  limit: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  total: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  effectiveProjectKey?: string
+}
+
+export type PositronicAgentStatsProjectMeasurement =
+  | {
+      status: "busy"
+    }
+  | {
+      status: "measured"
+      observedAt: string
+      durationMs: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      coverage: "complete" | "partial" | "unavailable"
+      logicalBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      files: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      directories: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      entriesVisited: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      reason?: string
+    }
+
 export type Project = {
   id: string
   worktree: string
@@ -16993,6 +17053,124 @@ export type ExperimentalPositronicAgentStatsSnapshotResponses = {
 
 export type ExperimentalPositronicAgentStatsSnapshotResponse =
   ExperimentalPositronicAgentStatsSnapshotResponses[keyof ExperimentalPositronicAgentStatsSnapshotResponses]
+
+export type ExperimentalPositronicAgentStatsMcpData = {
+  body?: never
+  path?: never
+  query?: {
+    offset?: string
+    limit?: string
+  }
+  url: "/experimental/positronic/mcp/inventory"
+}
+
+export type ExperimentalPositronicAgentStatsMcpErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * Forbidden
+   */
+  403: EffectHttpApiErrorForbidden
+  /**
+   * InternalServerError
+   */
+  500: EffectHttpApiErrorInternalServerError
+}
+
+export type ExperimentalPositronicAgentStatsMcpError =
+  ExperimentalPositronicAgentStatsMcpErrors[keyof ExperimentalPositronicAgentStatsMcpErrors]
+
+export type ExperimentalPositronicAgentStatsMcpResponses = {
+  /**
+   * Passive inventory and memory snapshot for the visible MCP page
+   */
+  200: PositronicMcpInventoryPage
+}
+
+export type ExperimentalPositronicAgentStatsMcpResponse =
+  ExperimentalPositronicAgentStatsMcpResponses[keyof ExperimentalPositronicAgentStatsMcpResponses]
+
+export type ExperimentalPositronicAgentStatsProjectsData = {
+  body?: never
+  path?: never
+  query?: {
+    offset?: string
+    limit?: string
+    sessionID?: string
+  }
+  url: "/experimental/positronic/agent/projects"
+}
+
+export type ExperimentalPositronicAgentStatsProjectsErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * Forbidden
+   */
+  403: EffectHttpApiErrorForbidden
+  /**
+   * InternalServerError
+   */
+  500: EffectHttpApiErrorInternalServerError
+}
+
+export type ExperimentalPositronicAgentStatsProjectsError =
+  ExperimentalPositronicAgentStatsProjectsErrors[keyof ExperimentalPositronicAgentStatsProjectsErrors]
+
+export type ExperimentalPositronicAgentStatsProjectsResponses = {
+  /**
+   * Lightweight registered project identities
+   */
+  200: PositronicAgentStatsProjects
+}
+
+export type ExperimentalPositronicAgentStatsProjectsResponse =
+  ExperimentalPositronicAgentStatsProjectsResponses[keyof ExperimentalPositronicAgentStatsProjectsResponses]
+
+export type ExperimentalPositronicAgentStatsProjectsMeasureData = {
+  body?: never
+  path: {
+    projectKey: string
+  }
+  query?: never
+  url: "/experimental/positronic/agent/projects/{projectKey}/measure"
+}
+
+export type ExperimentalPositronicAgentStatsProjectsMeasureErrors = {
+  /**
+   * Bad request
+   */
+  400: BadRequestError
+  /**
+   * Forbidden
+   */
+  403: EffectHttpApiErrorForbidden
+  /**
+   * Not found
+   */
+  404: NotFoundError
+  /**
+   * InternalServerError
+   */
+  500: EffectHttpApiErrorInternalServerError
+}
+
+export type ExperimentalPositronicAgentStatsProjectsMeasureError =
+  ExperimentalPositronicAgentStatsProjectsMeasureErrors[keyof ExperimentalPositronicAgentStatsProjectsMeasureErrors]
+
+export type ExperimentalPositronicAgentStatsProjectsMeasureResponses = {
+  /**
+   * Explicit project inventory measurement
+   */
+  200: PositronicAgentStatsProjectMeasurement
+}
+
+export type ExperimentalPositronicAgentStatsProjectsMeasureResponse =
+  ExperimentalPositronicAgentStatsProjectsMeasureResponses[keyof ExperimentalPositronicAgentStatsProjectsMeasureResponses]
 
 export type ProjectListData = {
   body?: never

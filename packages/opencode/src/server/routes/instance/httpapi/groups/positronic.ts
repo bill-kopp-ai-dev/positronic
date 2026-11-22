@@ -928,7 +928,7 @@ export const mcpInventoryEndpoint = HttpApiEndpoint.get("mcpInventory", Positron
     limit: Schema.optional(Schema.NumberFromString),
   }),
   success: described(McpInventory.Page, "Passive inventory and memory snapshot for the visible MCP page"),
-  error: [HttpApiError.Forbidden, HttpApiError.InternalServerError],
+  error: [HttpApiError.Unauthorized, HttpApiError.Forbidden, HttpApiError.InternalServerError],
 }).annotateMerge(OpenApi.annotations({
   identifier: "experimental.positronic.agentStats.mcp",
   summary: "Read visible MCP instances and memory",
@@ -952,7 +952,7 @@ export const agentStatsProjectsEndpoint = HttpApiEndpoint.get("agentStatsProject
 export const agentStatsProjectMeasureEndpoint = HttpApiEndpoint.post("agentStatsProjectMeasure", `${PositronicPaths.agentStatsProjects}/:projectKey/measure`, {
   params: Schema.Struct({ projectKey: Schema.String }),
   success: described(AgentStatsProjectMeasurementResponse, "Explicit project inventory measurement"),
-  error: [HttpApiError.Forbidden, HttpApiError.NotFound, HttpApiError.InternalServerError],
+  error: [HttpApiError.Unauthorized, HttpApiError.Forbidden, HttpApiError.NotFound, HttpApiError.InternalServerError],
 }).annotateMerge(OpenApi.annotations({
   identifier: "experimental.positronic.agentStats.projects.measure",
   summary: "Measure a registered project inventory",

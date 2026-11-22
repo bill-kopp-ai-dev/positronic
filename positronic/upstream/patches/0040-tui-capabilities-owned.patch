@@ -1424,15 +1424,15 @@ index 0000000000000000000000000000000000000000..6d02a238252c9bc233717ca0ab32ea03
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..481c15a962a39f982e17e0dee2e74177b49c5cbe
+index 0000000000000000000000000000000000000000..b63bc79e591a7dbaf7e1e1b891cc909ccd3e25b4
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/bindings.ts
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,49 @@
 +import type { Accessor } from "solid-js"
 +import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 +
 +export type Mode = "browse" | "help"
-+type Action = "tab1" | "tab2" | "tab3" | "up" | "down" | "nextPage" | "previousPage" | "pause" | "refresh" | "measure" | "detail" | "help" | "close" | "cancel"
++type Action = "tab1" | "tab2" | "tab3" | "up" | "down" | "nextPage" | "previousPage" | "pause" | "refresh" | "measure" | "detail" | "help" | "close" | "dismiss" | "cancel" | "leaveHelp" | "dismissHelp"
 +type Binding = { key: string; action: Action; desc: string }
 +
 +const bindings: Record<Mode, readonly Binding[]> = {
@@ -1449,9 +1449,14 @@ index 0000000000000000000000000000000000000000..481c15a962a39f982e17e0dee2e74177
 +    { key: "enter", action: "measure", desc: "Measure the selected project" },
 +    { key: "d", action: "detail", desc: "Show project details" },
 +    { key: "?", action: "help", desc: "Agent Stats help" },
-+    { key: "q,escape", action: "close", desc: "Return to the previous screen" },
++    { key: "q", action: "close", desc: "Return to the previous screen" },
++    { key: "escape", action: "dismiss", desc: "Return to the previous screen" },
 +  ],
-+  help: [{ key: "?,q,escape", action: "cancel", desc: "Close help" }],
++  help: [
++    { key: "?", action: "cancel", desc: "Close help" },
++    { key: "q", action: "leaveHelp", desc: "Close help" },
++    { key: "escape", action: "dismissHelp", desc: "Close help" },
++  ],
 +}
 +
 +export const agentStatsBindings = (mode: Mode) => bindings[mode]
@@ -1474,10 +1479,10 @@ index 0000000000000000000000000000000000000000..481c15a962a39f982e17e0dee2e74177
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/controller.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/controller.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabbd51e3234
+index 0000000000000000000000000000000000000000..0b4362968b087e54469e03864873d23fe85df898
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/controller.ts
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,212 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createSignal } from "solid-js"
 +import { AgentStatsRequestError, readAgentStats, type AgentStatsSnapshot } from "./api"
@@ -1521,6 +1526,7 @@ index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabb
 +  const [stale, setStale] = createSignal(false)
 +  const [error, setError] = createSignal<string>()
 +  const [paused, setPaused] = createSignal(false)
++  const [terminal, setTerminal] = createSignal(false)
 +  const [series, setSeries] = createSignal<AgentStatsSample[]>([])
 +  const [generation, setGeneration] = createSignal<string>()
 +  const [eventDelta, setEventDelta] = createSignal<Record<string, number>>({})
@@ -1528,6 +1534,7 @@ index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabb
 +  const [receivedAt, setReceivedAt] = createSignal<number>()
 +
 +  let running = false
++  let held = false
 +  let pending = false
 +  let failures = 0
 +  let sequence = 0
@@ -1535,8 +1542,12 @@ index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabb
 +  let controller: AbortController | undefined
 +  let baseline: Record<string, number> = {}
 +
++  function automatic() {
++    return running && !paused() && !held
++  }
++
 +  function schedule(ms: number) {
-+    if (!running) return
++    if (!automatic()) return
 +    clearTimer(timer)
 +    timer = setTimer(() => {
 +      timer = undefined
@@ -1544,11 +1555,20 @@ index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabb
 +    }, ms)
 +  }
 +
++  function invalidateInFlight() {
++    sequence++
++    const current = controller
++    controller = undefined
++    pending = false
++    current?.abort()
++  }
++
 +  function publish(next: AgentStatsSnapshot) {
 +    const at = now()
 +    setSnapshot(next)
 +    setStale(false)
 +    setError(undefined)
++    setTerminal(false)
 +    setTuiRss(rss())
 +    setReceivedAt(at)
 +    if (generation() !== next.generation) {
@@ -1578,30 +1598,38 @@ index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabb
 +    setEventDelta(delta)
 +  }
 +
-+  async function cycle() {
++  async function cycle(manual = false) {
 +    if (!running) return
++    if (!manual && !automatic()) return
 +    if (pending) {
-+      schedule(intervalMs)
-+      return
++      if (!manual) return
++      invalidateInFlight()
 +    }
 +    pending = true
 +    const request = ++sequence
-+    controller = new AbortController()
++    const own = new AbortController()
++    controller = own
 +    try {
-+      const next = await readAgentStats(api, controller.signal)
++      const next = await readAgentStats(api, own.signal)
 +      if (!running || request !== sequence) return
 +      publish(next)
 +      failures = 0
-+      schedule(intervalMs)
++      if (automatic()) schedule(intervalMs)
 +    } catch (cause) {
 +      if (!running || request !== sequence) return
-+      failures++
++      const reason = cause instanceof AgentStatsRequestError ? cause.reason : "http"
++      const stopped = reason === "unauthorized" || reason === "forbidden" || reason === "missing" || reason === "malformed"
 +      setStale(true)
++      setTerminal(stopped)
 +      setError(cause instanceof AgentStatsRequestError ? cause.message : "Unable to read agent stats. Retrying")
++      if (stopped || !automatic()) return
++      failures++
 +      schedule(Math.min(intervalMs * 2 ** failures, backoffMs))
 +    } finally {
-+      pending = false
-+      controller = undefined
++      if (controller === own) {
++        pending = false
++        controller = undefined
++      }
 +    }
 +  }
 +
@@ -1610,6 +1638,7 @@ index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabb
 +    stale,
 +    error,
 +    paused,
++    terminal,
 +    series,
 +    generation,
 +    eventDelta,
@@ -1629,27 +1658,38 @@ index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabb
 +    },
 +    stop() {
 +      running = false
++      held = false
 +      clearTimer(timer)
 +      timer = undefined
-+      controller?.abort()
-+      controller = undefined
-+      sequence++
++      invalidateInFlight()
 +    },
 +    refresh() {
 +      clearTimer(timer)
 +      timer = undefined
-+      void cycle()
++      void cycle(true)
 +    },
 +    pause() {
 +      if (paused()) return
 +      setPaused(true)
 +      clearTimer(timer)
 +      timer = undefined
++      invalidateInFlight()
 +    },
 +    resume() {
 +      if (!paused()) return
 +      setPaused(false)
-+      void cycle()
++      if (automatic()) void cycle()
++    },
++    /** Stops sampling while another tab is visible, without marking a user pause. */
++    hold() {
++      held = true
++      clearTimer(timer)
++      timer = undefined
++      invalidateInFlight()
++    },
++    release() {
++      held = false
++      if (automatic()) void cycle()
 +    },
 +  }
 +}
@@ -1657,10 +1697,10 @@ index 0000000000000000000000000000000000000000..b60d190be5ee7be7295a3268ca57cabb
 +export type AgentStatsController = ReturnType<typeof createAgentStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..126d92950007d72415b64889979011421bac0576
+index 0000000000000000000000000000000000000000..656bf4eae539a238e9012cbe70f0caf316e5a598
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,85 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createSignal, onCleanup, onMount } from "solid-js"
@@ -1681,20 +1721,29 @@ index 0000000000000000000000000000000000000000..126d92950007d72415b6488997901142
 +  onCleanup(() => { state.stop(); mcp.stop(); projects.stop() })
 +  function selectTab(next: 1 | 2 | 3) {
 +    setTab(next)
++    if (next === 1) state.release()
++    else state.hold()
 +    if (next === 2) {
-+      state.pause()
 +      projects.stop()
 +      mcp.start()
 +      return
 +    }
 +    mcp.stop()
 +    if (next === 3) {
-+      state.pause()
 +      projects.start()
 +      return
 +    }
 +    projects.stop()
-+    state.resume()
++  }
++  function leave() {
++    if (mode() === "help") {
++      setMode("browse")
++      return
++    }
++    mcp.stop()
++    projects.stop()
++    state.stop()
++    navigateToReturnRoute(props.api)
 +  }
 +  useAgentStatsBindings(mode, {
 +    tab1: () => {
@@ -1709,6 +1758,12 @@ index 0000000000000000000000000000000000000000..126d92950007d72415b6488997901142
 +    previousPage: () => { if (mode() === "browse" && tab() === 2) mcp.previousPage(); if (mode() === "browse" && tab() === 3) projects.previousPage() },
 +    pause: () => {
 +      if (mode() !== "browse") return
++      if (tab() === 2) {
++        if (mcp.paused()) mcp.resume()
++        else mcp.pause()
++        return
++      }
++      if (tab() === 3) return
 +      if (state.paused()) state.resume()
 +      else state.pause()
 +    },
@@ -1723,26 +1778,20 @@ index 0000000000000000000000000000000000000000..126d92950007d72415b6488997901142
 +    help: () => {
 +      if (mode() === "browse") setMode("help")
 +    },
-+    close: () => {
-+      if (mode() === "help") {
-+        setMode("browse")
-+        return
-+      }
-+        mcp.stop()
-+        projects.stop()
-+        state.stop()
-+        navigateToReturnRoute(props.api)
-+    },
++    close: () => leave(),
++    dismiss: () => leave(),
 +    cancel: () => setMode("browse"),
++    leaveHelp: () => setMode("browse"),
++    dismissHelp: () => setMode("browse"),
 +  })
 +  return <AgentStatsScreen api={props.api} state={state} mcp={mcp} projects={projects} tab={tab()} selectTab={selectTab} help={() => setMode("help")} helpOpen={mode() === "help"} />
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..60689fdffb5d0c26f7e969caec45d0efadce50df
+index 0000000000000000000000000000000000000000..fbbf4c5cac4e8b9eb3a1a2b42a635552270fa56e
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,68 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { ManagedMcpApi } from "../mcp/managed-api"
 +
@@ -1776,67 +1825,121 @@ index 0000000000000000000000000000000000000000..60689fdffb5d0c26f7e969caec45d0ef
 +  reason?: "registry-unavailable"
 +}
 +
++export class McpInventoryRequestError extends Error {
++  constructor(
++    readonly status: number,
++    readonly reason: "transport" | "unauthorized" | "forbidden" | "missing" | "malformed" | "http",
++  ) {
++    super(messages[reason])
++  }
++}
++
++const messages = {
++  transport: "Unable to reach the server",
++  unauthorized: "Authentication required",
++  forbidden: "This credential cannot read MCP status",
++  missing: "MCP inventory is not supported by this server",
++  malformed: "The server returned an unreadable MCP inventory",
++  http: "Unable to read MCP status",
++}
++
 +export async function readMcpInventory(api: TuiPluginApi, offset: number, signal: AbortSignal) {
 +  const token = await ManagedMcpApi.localToken().catch(() => undefined)
 +  const response = await api.request(`${MCP_INVENTORY_PATH}?offset=${offset}&limit=16`, {
 +    signal,
 +    ...(token ? { headers: { "x-positronic-operator": token } } : {}),
-+  }).catch(() => undefined)
-+  if (!response) throw new Error("Unable to reach the server")
-+  if (response.status === 401) throw new Error("Authentication required")
-+  if (response.status === 403) throw new Error("This credential cannot read MCP status")
-+  if (!response.ok) throw new Error(response.status === 404 ? "MCP inventory is not supported by this server" : "Unable to read MCP status")
++  }).catch(() => {
++    throw new McpInventoryRequestError(0, "transport")
++  })
++  if (response.status === 401) throw new McpInventoryRequestError(401, "unauthorized")
++  if (response.status === 403) throw new McpInventoryRequestError(403, "forbidden")
++  if (response.status === 404) throw new McpInventoryRequestError(404, "missing")
++  if (!response.ok) throw new McpInventoryRequestError(response.status, "http")
 +  const body = (await response.json().catch(() => undefined)) as McpInventoryPage | undefined
-+  if (!body || !Array.isArray(body.rows) || typeof body.total !== "number") throw new Error("The server returned an unreadable MCP inventory")
++  if (!body || !Array.isArray(body.rows) || typeof body.total !== "number")
++    throw new McpInventoryRequestError(0, "malformed")
 +  return body
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cf8be822f563bad1ca6ced6cebeec40fd8028453
+index 0000000000000000000000000000000000000000..9d9129d3e129826ec32b6b4e1f5764f43dc0fa00
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,143 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createSignal } from "solid-js"
-+import { readMcpInventory, type McpInventoryPage } from "./mcp-api"
++import { McpInventoryRequestError, readMcpInventory, type McpInventoryPage } from "./mcp-api"
 +
-+export function createMcpStatsController(api: TuiPluginApi) {
++const TERMINAL = new Set(["unauthorized", "forbidden", "missing", "malformed"])
++
++export type McpStatsControllerOptions = {
++  intervalMs?: number
++  backoffMs?: number
++  setTimer?: (fn: () => void, ms: number) => unknown
++  clearTimer?: (handle: unknown) => void
++}
++
++export function createMcpStatsController(api: TuiPluginApi, options: McpStatsControllerOptions = {}) {
++  const intervalMs = options.intervalMs ?? 5000
++  const backoffMs = options.backoffMs ?? 10_000
++  const setTimer = options.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms))
++  const clearTimer = options.clearTimer ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>))
 +  const [page, setPage] = createSignal<McpInventoryPage>()
 +  const [error, setError] = createSignal<string>()
 +  const [busy, setBusy] = createSignal(false)
++  const [paused, setPaused] = createSignal(false)
 +  const [selected, setSelected] = createSignal<string>()
 +  let active = false
 +  let pending = false
 +  let sequence = 0
 +  let offset = 0
-+  let timer: ReturnType<typeof setTimeout> | undefined
++  let timer: unknown
 +  let request: AbortController | undefined
 +
-+  function schedule(delay = 5000) {
-+    clearTimeout(timer)
-+    if (active) timer = setTimeout(() => void refresh(), delay)
++  function schedule(delay: number) {
++    clearTimer(timer)
++    if (!active || paused()) return
++    timer = setTimer(() => {
++      timer = undefined
++      void refresh()
++    }, delay)
 +  }
 +
-+  async function refresh() {
-+    if (!active || pending) return
++  function cancelPending() {
++    sequence++
++    const current = request
++    request = undefined
++    pending = false
++    setBusy(false)
++    current?.abort()
++  }
++
++  async function refresh(manual = false) {
++    if (!active) return
++    if (paused() && !manual) return
++    if (pending) {
++      if (!manual) return
++      cancelPending()
++    }
 +    pending = true
 +    setBusy(true)
 +    const current = ++sequence
-+    const controller = new AbortController()
-+    request = controller
++    const own = new AbortController()
++    request = own
 +    try {
-+      const result = await readMcpInventory(api, offset, controller.signal)
++      const result = await readMcpInventory(api, offset, own.signal)
 +      if (!active || sequence !== current) return
 +      setPage(result)
 +      setError(undefined)
 +      if (!result.rows.some((row) => row.key === selected())) setSelected(result.rows[0]?.key)
-+      schedule()
++      schedule(intervalMs)
 +    } catch (cause) {
 +      if (!active || sequence !== current) return
 +      setError(cause instanceof Error ? cause.message : "Unable to read MCP status")
-+      schedule(10_000)
++      const reason = cause instanceof McpInventoryRequestError ? cause.reason : "http"
++      if (!TERMINAL.has(reason) && !paused()) schedule(backoffMs)
 +    } finally {
-+      if (request === controller) {
++      if (request === own) {
 +        pending = false
 +        setBusy(false)
 +        request = undefined
@@ -1844,36 +1947,42 @@ index 0000000000000000000000000000000000000000..cf8be822f563bad1ca6ced6cebeec40f
 +    }
 +  }
 +
-+  function cancelPending() {
-+    sequence++
-+    request?.abort()
-+    request = undefined
-+    pending = false
-+    setBusy(false)
-+  }
-+
 +  return {
 +    page,
 +    error,
 +    busy,
++    paused,
 +    selected,
 +    row: () => page()?.rows.find((row) => row.key === selected()),
 +    start() {
 +      if (active) return
 +      active = true
++      setPaused(false)
 +      void refresh()
 +    },
 +    stop() {
 +      active = false
-+      clearTimeout(timer)
++      setPaused(false)
++      clearTimer(timer)
 +      timer = undefined
 +      cancelPending()
 +    },
-+    refreshNow() {
-+      clearTimeout(timer)
++    pause() {
++      if (paused()) return
++      setPaused(true)
++      clearTimer(timer)
 +      timer = undefined
-+      if (pending) cancelPending()
-+      void refresh()
++      cancelPending()
++    },
++    resume() {
++      if (!paused()) return
++      setPaused(false)
++      if (active) void refresh()
++    },
++    refreshNow() {
++      clearTimer(timer)
++      timer = undefined
++      void refresh(true)
 +    },
 +    select(key: string) {
 +      setSelected(key)
@@ -1902,10 +2011,10 @@ index 0000000000000000000000000000000000000000..cf8be822f563bad1ca6ced6cebeec40f
 +export type McpStatsController = ReturnType<typeof createMcpStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f93be7585aa90c6acbd8a2b4c80bebd255adeb95
+index 0000000000000000000000000000000000000000..0e0e4d0088f37627f3d4bc49f79edbc36807dfd5
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,88 @@
 +import type { AgentStatsScope, AgentStatsSource } from "./api"
 +import type { AgentStatsSample } from "./controller"
 +
@@ -1929,6 +2038,19 @@ index 0000000000000000000000000000000000000000..f93be7585aa90c6acbd8a2b4c80bebd2
 +}
 +
 +const BLOCKS = "▁▂▃▄▅▆▇█"
++
++/** Keeps a row label inside the list column and marks the cut with an ellipsis. */
++export function clipLabel(value: string, width: number) {
++  if (width <= 0) return ""
++  if (Bun.stringWidth(value) <= width) return value
++  if (width === 1) return "…"
++  let result = ""
++  for (const item of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)) {
++    if (Bun.stringWidth(result + item.segment + "…") > width) break
++    result += item.segment
++  }
++  return result + "…"
++}
 +
 +/** Formats a byte counter. An absent counter stays absent and is never zero. */
 +export function formatBytes(value: number | undefined): string {
@@ -1983,10 +2105,10 @@ index 0000000000000000000000000000000000000000..f93be7585aa90c6acbd8a2b4c80bebd2
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/projects-api.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/projects-api.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ff7cf7f3867b17c442c7c7b3563797d482271376
+index 0000000000000000000000000000000000000000..8a70c6a19ad72d55254159c01b52d1a06911fcb0
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/projects-api.ts
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,79 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { ManagedMcpApi } from "../mcp/managed-api"
 +
@@ -2012,18 +2134,40 @@ index 0000000000000000000000000000000000000000..ff7cf7f3867b17c442c7c7b3563797d4
 +  reason?: string
 +}
 +
++export class ProjectInventoryRequestError extends Error {
++  constructor(
++    readonly status: number,
++    readonly reason: "transport" | "unauthorized" | "forbidden" | "missing" | "malformed" | "http",
++    message = messages[reason],
++  ) {
++    super(message)
++  }
++}
++
++const messages = {
++  transport: "Unable to reach the server",
++  unauthorized: "Authentication required",
++  forbidden: "This credential cannot read project inventory",
++  missing: "Project inventory is not supported by this server",
++  malformed: "The server returned an unreadable project inventory",
++  http: "Unable to read project inventory",
++}
++
 +export async function readProjectInventory(api: TuiPluginApi, offset: number, signal: AbortSignal) {
 +  const token = await ManagedMcpApi.localToken().catch(() => undefined)
 +  const response = await api.request(`${PROJECTS_INVENTORY_PATH}?offset=${offset}&limit=32`, {
 +    signal,
 +    ...(token ? { headers: { "x-positronic-operator": token } } : {}),
-+  }).catch(() => undefined)
-+  if (!response) throw new Error("Unable to reach the server")
-+  if (response.status === 401) throw new Error("Authentication required")
-+  if (response.status === 403) throw new Error("This credential cannot read project inventory")
-+  if (!response.ok) throw new Error(response.status === 404 ? "Project inventory is not supported by this server" : "Unable to read project inventory")
++  }).catch(() => {
++    throw new ProjectInventoryRequestError(0, "transport")
++  })
++  if (response.status === 401) throw new ProjectInventoryRequestError(401, "unauthorized")
++  if (response.status === 403) throw new ProjectInventoryRequestError(403, "forbidden")
++  if (response.status === 404) throw new ProjectInventoryRequestError(404, "missing")
++  if (!response.ok) throw new ProjectInventoryRequestError(response.status, "http")
 +  const body = await response.json().catch(() => undefined) as ProjectInventoryPage | undefined
-+  if (!body || !Array.isArray(body.items) || typeof body.total !== "number") throw new Error("The server returned an unreadable project inventory")
++  if (!body || !Array.isArray(body.items) || typeof body.total !== "number")
++    throw new ProjectInventoryRequestError(0, "malformed")
 +  return body
 +}
 +
@@ -2034,12 +2178,14 @@ index 0000000000000000000000000000000000000000..ff7cf7f3867b17c442c7c7b3563797d4
 +    signal,
 +    ...(token ? { headers: { "x-positronic-operator": token } } : {}),
 +  }).catch(() => undefined)
-+  if (!response) throw new Error("Unable to reach the server")
-+  if (response.status === 401) throw new Error("Authentication required")
-+  if (response.status === 403) throw new Error("This credential cannot measure project inventory")
-+  if (!response.ok) throw new Error(response.status === 404 ? "Project inventory measurement is not supported by this server" : "Unable to measure project inventory")
++  if (!response) throw new ProjectInventoryRequestError(0, "transport", "Unable to reach the server")
++  if (response.status === 401) throw new ProjectInventoryRequestError(401, "unauthorized", "Authentication required")
++  if (response.status === 403) throw new ProjectInventoryRequestError(403, "forbidden", "This credential cannot measure project inventory")
++  if (response.status === 404) throw new ProjectInventoryRequestError(404, "missing", "Project inventory measurement is not supported by this server")
++  if (!response.ok) throw new ProjectInventoryRequestError(response.status, "http", "Unable to measure project inventory")
 +  const body = await response.json().catch(() => undefined) as ProjectMeasurement | undefined
-+  if (!body || (body.status !== "busy" && body.status !== "measured")) throw new Error("The server returned an unreadable project measurement")
++  if (!body || (body.status !== "busy" && body.status !== "measured"))
++    throw new ProjectInventoryRequestError(0, "malformed", "The server returned an unreadable project measurement")
 +  return body
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/projects-controller.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/projects-controller.ts
@@ -2194,10 +2340,10 @@ index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890
 +export type ProjectStatsController = ReturnType<typeof createProjectStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1efc27e4117
+index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec61502de5b98
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
-@@ -0,0 +1,349 @@
+@@ -0,0 +1,373 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes, type RGBA } from "@opentui/core"
@@ -2208,6 +2354,7 @@ index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1ef
 +import type { McpStatsController } from "./mcp-controller"
 +import type { ProjectStatsController } from "./projects-controller"
 +import {
++  clipLabel,
 +  formatAge,
 +  formatBytes,
 +  formatPercent,
@@ -2234,6 +2381,17 @@ index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1ef
 +  const snapshot = createMemo(() => state.snapshot())
 +  const wide = () => dimensions().width >= 90
 +  const headerHint = () => {
++    if (props.tab === 2) {
++      if (props.mcp.paused()) return "PAUSED"
++      if (props.mcp.error()) return "ERROR"
++      if (!props.mcp.page()) return "Connecting…"
++      return "LIVE · MCP"
++    }
++    if (props.tab === 3) {
++      if (props.projects.error()) return "ERROR"
++      if (!props.projects.page()) return "Connecting…"
++      return "ON DEMAND"
++    }
 +    if (state.paused()) return "PAUSED"
 +    if (state.error()) return "ERROR"
 +    if (!snapshot()) return "Connecting…"
@@ -2249,7 +2407,7 @@ index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1ef
 +        <box flexDirection="column" width="100%">
 +          <box flexDirection="row" justifyContent="space-between" width="100%">
 +            <text fg={state.error() ? props.api.theme.current.warning : props.api.theme.current.text}>
-+            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : props.tab === 3 ? props.projects.error() ?? (props.projects.busy() ? "Reading project inventory" : "Projects are measured on demand") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
++            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.paused() ? "Automatic sampling paused" : props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : props.tab === 3 ? props.projects.error() ?? (props.projects.busy() ? "Reading project inventory" : "Projects are measured on demand") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
 +            </text>
 +            <text fg={props.api.theme.current.text}>
 +              {snapshot()
@@ -2272,8 +2430,8 @@ index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1ef
 +        {props.tab === 1
 +          ? <AgentPanel api={props.api} state={state} compact={!wide()} />
 +          : props.tab === 2
-+            ? <McpPanel api={props.api} state={props.mcp} compact={!wide()} />
-+            : <ProjectsPanel api={props.api} state={props.projects} compact={!wide()} />}
++            ? <McpPanel api={props.api} state={props.mcp} compact={!wide()} width={wide() ? Math.floor(dimensions().width * 0.48) : dimensions().width - 4} />
++            : <ProjectsPanel api={props.api} state={props.projects} compact={!wide()} width={wide() ? Math.floor(dimensions().width * 0.48) : dimensions().width - 4} />}
 +      </Show>
 +      <Show when={props.helpOpen}>
 +        <AgentHelp api={props.api} />
@@ -2304,7 +2462,12 @@ index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1ef
 +  )
 +}
 +
-+function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController; compact: boolean }) {
++function fitLabel(label: string, suffix: string, width: number) {
++  const marker = 2
++  return clipLabel(label, Math.max(4, width - marker - Bun.stringWidth(suffix)))
++}
++
++function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController; compact: boolean; width: number }) {
 +  const page = () => props.state.page()
 +  const result = () => props.state.measurement()
 +  const detail = () => props.compact && props.state.detailOpen()
@@ -2325,11 +2488,15 @@ index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1ef
 +        <Show when={props.state.error()}><text fg={props.api.theme.current.warning}>{props.state.error()}</text></Show>
 +        <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading project list…</text></Show>
 +        <Show when={page() && page()!.items.length === 0}><text fg={props.api.theme.current.text}>No registered projects</text></Show>
-+        <For each={page()?.items ?? []}>{(project) => (
++        <For each={page()?.items ?? []}>{(project) => {
++          const session = page()?.effectiveProjectKey === project.projectKey ? " · Session" : ""
++          const label = fitLabel(project.label, session, props.width)
++          return (
 +          <text fg={props.state.selected() === project.projectKey ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === project.projectKey ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(project.projectKey)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
-+            {`${props.state.selected() === project.projectKey ? "▸" : " "} ${project.label}${page()?.effectiveProjectKey === project.projectKey ? " · Session" : ""}`}
++            {`${props.state.selected() === project.projectKey ? "▸" : " "} ${label}${session}`}
 +          </text>
-+        )}</For>
++          )
++        }}</For>
 +        <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
 +      </box>
 +      <Show when={Boolean(item()) && (!props.compact || detail())} fallback={null}>
@@ -2351,7 +2518,7 @@ index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1ef
 +  )
 +}
 +
-+function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact: boolean }) {
++function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact: boolean; width: number }) {
 +  const page = () => props.state.page()
 +  const selected = () => props.state.row()
 +  const age = (observedAt?: string) => {
@@ -2376,11 +2543,15 @@ index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1ef
 +        <text fg={props.api.theme.current.textMuted}>{page() ? `${page()!.location} · ${page()!.total} instances` : "Visible instances"}</text>
 +        <Show when={page()?.reason === "registry-unavailable"}><text fg={props.api.theme.current.warning}>MCP registry unavailable</text></Show>
 +        <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading visible instances…</text></Show>
-+        <For each={page()?.rows ?? []}>{(row) => (
++        <Show when={page() && page()!.rows.length === 0}><text fg={props.api.theme.current.text}>No visible MCP instances</text></Show>
++        <For each={page()?.rows ?? []}>{(row) => {
++          const suffix = ` · ${row.scope === "global" ? "Global" : "Local"} · ${row.state === "connected" ? "Connected" : row.state === "degraded" ? "Degraded" : "Not observed"} · ${row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"}`
++          return (
 +          <text fg={props.state.selected() === row.key ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === row.key ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(row.key)}>
-+            {`${props.state.selected() === row.key ? "▸" : " "} ${row.label} · ${row.scope === "global" ? "Global" : "Local"} · ${row.state === "connected" ? "Connected" : row.state === "degraded" ? "Degraded" : "Not observed"} · ${row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"}`}
++            {`${props.state.selected() === row.key ? "▸" : " "} ${fitLabel(row.label, suffix, props.width)}${suffix}`}
 +          </text>
-+        )}</For>
++          )
++        }}</For>
 +        <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
 +      </box>
 +      <Show when={selected()}>{(row) => (
@@ -2411,8 +2582,11 @@ index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1ef
 +        fallback={
 +          <box flexDirection="column">
 +            <text fg={props.api.theme.current.text}>{state.error() ?? "Reading the first sample…"}</text>
-+            <Show when={state.error()}>
++            <Show when={state.error() && !state.terminal()}>
 +              <text fg={props.api.theme.current.warning}>The panel keeps retrying on its own cadence.</text>
++            </Show>
++            <Show when={state.terminal()}>
++              <text fg={props.api.theme.current.warning}>Automatic sampling stopped for this server.</text>
 +            </Show>
 +          </box>
 +        }
@@ -2515,16 +2689,12 @@ index 0000000000000000000000000000000000000000..c229908332ba4637f248e43d4d14a1ef
 +function AgentHelp(props: { api: TuiPluginApi }) {
 +  const sections = [
 +    [
-+      "What is measured",
-+      "The authority reads the Linux cgroup v2 group that holds its own processes. The scope line names the perimeter: Agent service for a verified service or scope group, Agent container for a container cgroup, Server process when no group is attributable to the agent.\nKernel peak is the counter read from the cgroup and may predate this panel. Observed max is the largest sample retained in the graph, so it is a lower bound of the real peak.\nThe TUI line is the resident memory of this local client. It is never added to the group above.",
-+    ],
-+    [
-+      "Missing values",
-+      "A metric that could not be read stays absent and is shown as a dash. Zero is a measured value and is shown as zero.\nThe graph starts when the panel opens. A pause or a failed sample leaves a visible gap; no point is interpolated.",
++      "Measured",
++      "Bytes use B, MiB or GiB. Kernel peak may predate the panel. Observed max is the graph's lower bound. TUI RSS is separate. MCP memory is not summed in. Logical size prunes .git, node_modules, caches, sensitive paths and internal branches. Partial covers the visited subset. A dash means absent. A missing endpoint stops sampling.",
 +    ],
 +    [
 +      "Keys",
-+      "1 shows the Agent tab. Space pauses and resumes the automatic sampling. r reads a new sample now. ? opens this help. q or Esc returns to the previous screen.",
++      "1–3 tabs. Arrows select. Space pauses. r refreshes. Enter measures. Esc closes help, then returns.",
 +    ],
 +  ]
 +  return (
@@ -23210,10 +23380,10 @@ index 0000000000000000000000000000000000000000..446b777bb189733b4ced1ea079dfbb5b
 +}
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-controller.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-controller.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..159d1c949ae5300296671d41dfc7a6c4cf315b5f
+index 0000000000000000000000000000000000000000..4ba6cf2db531f9663b2c9108ba75ebbb0e35f4e9
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-controller.test.ts
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,241 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createAgentStatsController } from "../../../src/feature-plugins/positronic/agent-stats/controller"
@@ -23367,11 +23537,732 @@ index 0000000000000000000000000000000000000000..159d1c949ae5300296671d41dfc7a6c4
 +  expect(controller.series()).toHaveLength(0)
 +})
 +
++test("a missing endpoint, a refused credential and an unreadable payload stop automatic sampling", async () => {
++  for (const [status, reason, message] of [
++    [404, "missing", "This server does not expose agent stats"],
++    [401, "unauthorized", "Authentication required for agent stats"],
++    [403, "forbidden", "This credential cannot read agent stats"],
++  ] as const) {
++    const fixture = harness([() => Response.json({ reason }, { status })])
++    fixture.controller.start()
++    await flush()
++    expect(fixture.controller.terminal()).toBe(true)
++    expect(fixture.controller.error()).toBe(message)
++    expect(fixture.pendingTimers()).toHaveLength(0)
++    expect(fixture.calls()).toBe(1)
++    fixture.controller.stop()
++  }
++})
++
++test("pausing aborts an in-flight sample and does not publish it later", async () => {
++  let resolveRequest: ((value: Response) => void) | undefined
++  const fixture = harness([
++    () =>
++      new Promise<Response>((resolve) => {
++        resolveRequest = resolve
++      }),
++  ])
++  fixture.controller.start()
++  await flush()
++  fixture.controller.pause()
++  resolveRequest!(Response.json(snapshot()))
++  await flush()
++  expect(fixture.calls()).toBe(1)
++  expect(fixture.controller.snapshot()).toBeUndefined()
++  expect(fixture.controller.paused()).toBe(true)
++  expect(fixture.pendingTimers()).toHaveLength(0)
++})
++
++test("leaving the tab suspends sampling and returning resumes it unless the operator paused", async () => {
++  const fixture = harness([() => Response.json(snapshot())])
++  fixture.controller.start()
++  await flush()
++  fixture.controller.hold()
++  await fixture.fire()
++  expect(fixture.calls()).toBe(1)
++  fixture.controller.release()
++  await flush()
++  expect(fixture.calls()).toBe(2)
++
++  fixture.controller.pause()
++  fixture.controller.hold()
++  fixture.controller.release()
++  await flush()
++  expect(fixture.calls()).toBe(2)
++  expect(fixture.controller.paused()).toBe(true)
++  fixture.controller.resume()
++  await flush()
++  expect(fixture.calls()).toBe(3)
++})
++
++test("reopening the panel discards a response from the previous opening", async () => {
++  const pending: ((value: Response) => void)[] = []
++  const api = {
++    request: () =>
++      new Promise<Response>((resolve) => {
++        pending.push(resolve)
++      }),
++  } as unknown as TuiPluginApi
++  const first = createAgentStatsController(api, { now: () => 0, rss: () => undefined })
++  first.start()
++  await flush()
++  first.stop()
++  const second = createAgentStatsController(api, { now: () => 0, rss: () => undefined })
++  second.start()
++  await flush()
++  pending[0]!(Response.json(snapshot({ generation: "old" })))
++  await flush()
++  expect(second.snapshot()).toBeUndefined()
++  pending[1]!(Response.json(snapshot({ generation: "new" })))
++  await flush()
++  expect(second.snapshot()?.generation).toBe("new")
++  second.stop()
++})
++
 +test("the local client memory is reported apart from the measured group", async () => {
 +  const fixture = harness([() => Response.json(snapshot())])
 +  fixture.controller.start()
 +  await flush()
 +  expect(fixture.controller.tuiRss()).toBe(42 * 1024 * 1024)
++})
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-e4.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-stats-e4.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..267ae66e0ba4cc33e668139ce4e25df98fe05930
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/agent-stats-e4.test.tsx
+@@ -0,0 +1,633 @@
++/** @jsxImportSource @opentui/solid */
++import { expect, test } from "bun:test"
++import { mkdirSync, writeFileSync } from "node:fs"
++import { join } from "node:path"
++import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
++import { testRender, useRenderer } from "@opentui/solid"
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { onCleanup } from "solid-js"
++import { OpencodeKeymapProvider, registerOpencodeKeymap } from "../../../src/keymap"
++import { AgentStatsLayout } from "../../../src/feature-plugins/positronic/agent-stats/layout"
++import { AgentStatsScreen } from "../../../src/feature-plugins/positronic/agent-stats/screen"
++import { createAgentStatsController } from "../../../src/feature-plugins/positronic/agent-stats/controller"
++import { createMcpStatsController } from "../../../src/feature-plugins/positronic/agent-stats/mcp-controller"
++import { createProjectStatsController } from "../../../src/feature-plugins/positronic/agent-stats/projects-controller"
++import { api } from "./__fixtures__"
++
++const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
++const longName = "positronic-alternative-memory-explorer-workspace"
++
++const theme = {
++  ...api.theme.current,
++  background: "#000000",
++  backgroundPanel: "#111111",
++}
++
++const requestApi = { ...api, theme: { current: theme } } as unknown as TuiPluginApi
++
++const healthy = {
++  schemaVersion: 1,
++  observedAt: "2026-11-22T12:00:00.000Z",
++  generation: "generation-fixture",
++  scope: "agent-service",
++  source: "cgroup-v2",
++  boundary: "Service group of the agent only; the TUI runs outside this group.",
++  metrics: {
++    current: 742 * 1024 * 1024,
++    peak: 918 * 1024 * 1024,
++    anon: 612 * 1024 * 1024,
++    file: 96 * 1024 * 1024,
++    kernel: 29 * 1024 * 1024,
++    swapCurrent: 0,
++  },
++  events: { high: 0, max: 0, oom: 0, oomKill: 0 },
++  pressure: { someAvg10: 0, fullAvg10: 0 },
++}
++
++function keep(name: string, frame: string) {
++  const dir = process.env.POSITRONIC_AGENT_STATS_CAPTURE
++  if (!dir) return
++  mkdirSync(dir, { recursive: true })
++  writeFileSync(join(dir, `${name}.txt`), frame)
++}
++
++function flat(frame: string) {
++  return frame.replace(/[│┌┐└┘├┤┬┴┼─]/g, " ").replace(/\s+/g, " ")
++}
++
++function footerFollowsTitle(frame: string) {
++  const lines = frame.split("\n").map((line) => line.trim()).filter((line) => line.length > 0)
++  const title = lines.findIndex((line) => line.includes("Agent Stats"))
++  const footer = lines.findIndex((line) => line.includes("1–3 Tabs") || line.includes("Close help"))
++  expect(title).toBeGreaterThanOrEqual(0)
++  expect(footer).toBeGreaterThan(title)
++}
++
++async function show(
++  name: string,
++  width: number,
++  height: number,
++  tab: 1 | 2 | 3,
++  respond: (path: string, init?: RequestInit) => Response | Promise<Response>,
++  prepare?: (controllers: {
++    state: ReturnType<typeof createAgentStatsController>
++    mcp: ReturnType<typeof createMcpStatsController>
++    projects: ReturnType<typeof createProjectStatsController>
++  }) => Promise<void>,
++) {
++  const calls: string[] = []
++  const localApi = {
++    ...requestApi,
++    request: async (path: string, init?: RequestInit) => {
++      calls.push(`${init?.method ?? "GET"} ${path.split("?")[0]}`)
++      return respond(path, init)
++    },
++  } as unknown as TuiPluginApi
++  const state = createAgentStatsController(localApi, { now: () => 1000, rss: () => 64 * 1024 * 1024 })
++  const mcp = createMcpStatsController(localApi, { setTimer: () => 0, clearTimer: () => {} })
++  const projects = createProjectStatsController(localApi)
++  if (prepare) await prepare({ state, mcp, projects })
++  const app = await testRender(
++    () => (
++      <AgentStatsScreen
++        api={localApi}
++        state={state}
++        mcp={mcp}
++        projects={projects}
++        tab={tab}
++        selectTab={() => {}}
++        help={() => {}}
++        helpOpen={name.endsWith("help")}
++      />
++    ),
++    { width, height },
++  )
++  try {
++    await app.renderOnce()
++    const frame = app.captureCharFrame()
++    keep(`${name}-${width}x${height}`, frame)
++    footerFollowsTitle(frame)
++    return { frame, calls, state, mcp, projects }
++  } finally {
++    app.renderer.destroy()
++    state.stop()
++    mcp.stop()
++    projects.stop()
++  }
++}
++
++for (const [width, height] of [
++  [100, 30],
++  [60, 20],
++] as const) {
++  test(`E4 composition ${width}x${height} keeps text signals for every state`, async () => {
++    expect(theme.primary).not.toBe(theme.text)
++    expect(theme.warning).not.toBe(theme.text)
++    expect(theme.text).not.toBe(theme.background)
++
++    const live = await show("agent-live", width, height, 1, async () => Response.json(healthy), async ({ state }) => {
++      state.start()
++      await flush()
++    })
++    expect(live.frame).toContain("742 MiB")
++    expect(live.frame).toContain("Memory now")
++    expect(live.frame).toContain("Agent service")
++    expect(live.frame).toContain("kernel peak")
++    expect(live.frame).toContain("918 MiB")
++    expect(live.frame).toContain("observed max")
++    expect(live.frame).toContain("COMPOSITION")
++    expect(live.frame).toContain("anon")
++    expect(live.frame).toContain("PRESSURE")
++    expect(live.frame).toContain("TUI local")
++    expect(live.frame).toContain("64 MiB")
++    expect(live.frame).not.toContain("Degraded")
++
++    const paused = await show("agent-paused", width, height, 1, async () => Response.json(healthy), async ({ state }) => {
++      state.start()
++      await flush()
++      state.pause()
++    })
++    expect(paused.frame).toContain("PAUSED")
++    expect(paused.frame).toContain("Automatic sampling paused")
++    expect(paused.frame).toContain("742 MiB")
++
++    const degraded = await show(
++      "agent-degraded",
++      width,
++      height,
++      1,
++      async () =>
++        Response.json({
++          ...healthy,
++          scope: "server-process",
++          source: "process-rss",
++          boundary: "Server process only.",
++          metrics: { current: 78 * 1024 * 1024 },
++          events: {},
++          pressure: {},
++          reason: "cgroup-not-exclusive",
++        }),
++      async ({ state }) => {
++        state.start()
++        await flush()
++      },
++    )
++    expect(degraded.frame).toContain("Server process")
++    expect(degraded.frame).toContain("Degraded")
++    expect(flat(degraded.frame)).toContain("unrelated processes")
++    expect(degraded.frame).toContain("—")
++    expect(degraded.frame).toContain("78 MiB")
++
++    let releaseLoading: ((value: Response) => void) | undefined
++    const loading = await show(
++      "agent-loading",
++      width,
++      height,
++      1,
++      () =>
++        new Promise<Response>((resolve) => {
++          releaseLoading = resolve
++        }),
++      async ({ state }) => {
++        state.start()
++        await flush()
++      },
++    )
++    releaseLoading!(Response.json(healthy))
++    expect(loading.frame).toContain("Connecting…")
++    expect(loading.frame).toContain("Reading the first sample…")
++    expect(loading.frame).not.toContain("0 B")
++
++    const missing = await show("agent-missing", width, height, 1, async () => Response.json({}, { status: 404 }), async ({ state }) => {
++      state.start()
++      await flush()
++    })
++    expect(missing.frame).toContain("ERROR")
++    expect(missing.frame).toContain("This server does not expose agent stats")
++    expect(missing.frame).toContain("Automatic sampling stopped")
++    expect(missing.frame).not.toContain("keeps retrying")
++
++    const failure = await show("agent-error", width, height, 1, async () => Response.json({}, { status: 500 }), async ({ state }) => {
++      state.start()
++      await flush()
++    })
++    expect(failure.frame).toContain("Unable to read agent stats. Retrying")
++    expect(failure.frame).toContain("keeps retrying")
++
++    const help = await show("agent-help", width, height, 1, async () => Response.json(healthy), async ({ state }) => {
++      state.start()
++      await flush()
++    })
++    expect(help.frame).toContain("Help · Agent Stats")
++    expect(flat(help.frame)).toContain("Kernel peak")
++    expect(flat(help.frame)).toContain("Logical size")
++    expect(flat(help.frame)).toContain("sensitive paths")
++    expect(help.frame).toContain("Close help")
++
++    const mcp = await show(
++      "mcp-live",
++      width,
++      height,
++      2,
++      async () =>
++        Response.json({
++          schemaVersion: 1,
++          location: "Home",
++          offset: 0,
++          limit: 16,
++          total: 1,
++          rows: [
++            {
++              key: "notes",
++              label: longName,
++              scope: "global",
++              location: "Home",
++              state: "connected",
++              memory: { status: "available", source: "container-cgroup-v2", observedAt: "2026-11-22T12:00:00.000Z", bytes: 82 * 1024 * 1024 },
++            },
++          ],
++        }),
++      async ({ mcp: controller }) => {
++        controller.start()
++        await flush()
++      },
++    )
++    expect(mcp.frame).toContain("LIVE · MCP")
++    expect(mcp.frame).toContain("Connected")
++    expect(mcp.frame).toContain("Container cgroup v2")
++    expect(flat(mcp.frame)).toContain("…")
++    expect(flat(mcp.frame)).toContain("82 MiB")
++
++    const mcpDegraded = await show(
++      "mcp-degraded",
++      width,
++      height,
++      2,
++      async () =>
++        Response.json({
++          schemaVersion: 1,
++          location: "Home",
++          offset: 0,
++          limit: 16,
++          total: 1,
++          rows: [
++            {
++              key: "remote",
++              label: "Remote Search",
++              scope: "local",
++              location: "Fixture",
++              state: "degraded",
++              reason: "connection-failed",
++              memory: { status: "unavailable", observedAt: "2026-11-22T12:00:00.000Z", reason: "engine-unavailable" },
++            },
++          ],
++        }),
++      async ({ mcp: controller }) => {
++        controller.start()
++        await flush()
++      },
++    )
++    expect(mcpDegraded.frame).toContain("Degraded")
++    expect(mcpDegraded.frame).toContain("—")
++    expect(mcpDegraded.frame).toContain("Memory unavailable")
++    expect(flat(mcpDegraded.frame)).toContain("Engine could not be reached")
++    expect(mcpDegraded.frame).toContain("connection-failed")
++
++    const mcpEmpty = await show(
++      "mcp-empty",
++      width,
++      height,
++      2,
++      async () => Response.json({ schemaVersion: 1, location: "Home", offset: 0, limit: 16, total: 0, rows: [] }),
++      async ({ mcp: controller }) => {
++        controller.start()
++        await flush()
++      },
++    )
++    expect(mcpEmpty.frame).toContain("No visible MCP instances")
++
++    const mcpPartial = await show(
++      "mcp-partial",
++      width,
++      height,
++      2,
++      async () => Response.json({ schemaVersion: 1, location: "Home", offset: 0, limit: 16, total: 0, rows: [], reason: "registry-unavailable" }),
++      async ({ mcp: controller }) => {
++        controller.start()
++        await flush()
++      },
++    )
++    expect(mcpPartial.frame).toContain("MCP registry unavailable")
++    expect(mcpPartial.frame).not.toContain("0 B")
++
++    const projects = await show(
++      "projects-live",
++      width,
++      height,
++      3,
++      async (path) =>
++        path.includes("/measure")
++          ? Response.json({
++              status: "measured",
++              observedAt: "2026-11-22T12:00:04.000Z",
++              durationMs: 1200,
++              coverage: "partial",
++              logicalBytes: 4096,
++              files: 3,
++              directories: 1,
++              entriesVisited: 8,
++              reason: "time-limit",
++            })
++          : Response.json({
++              items: [
++                { projectKey: "alpha", label: longName },
++                { projectKey: "beta", label: "demo" },
++              ],
++              offset: 0,
++              limit: 32,
++              total: 2,
++              effectiveProjectKey: "alpha",
++            }),
++      async ({ projects: controller }) => {
++        controller.start()
++        await flush()
++        await controller.measure()
++      },
++    )
++    expect(projects.frame).toContain("ON DEMAND")
++    expect(projects.frame).toContain("Partial")
++    expect(projects.frame).toContain("Logical size")
++    expect(flat(projects.frame)).toContain("Logical size")
++    expect(flat(projects.frame)).toContain("KiB")
++    expect(projects.frame).toContain("Coverage: time-limit")
++    expect(projects.frame).toContain("Session")
++    expect(projects.frame).toContain("…")
++    expect(projects.calls.filter((call) => call.startsWith("POST"))).toHaveLength(1)
++
++    const projectsEmpty = await show(
++      "projects-empty",
++      width,
++      height,
++      3,
++      async () => Response.json({ items: [], offset: 0, limit: 32, total: 0 }),
++      async ({ projects: controller }) => {
++        controller.start()
++        await flush()
++      },
++    )
++    expect(projectsEmpty.frame).toContain("No registered projects")
++    expect(projectsEmpty.calls.some((call) => call.startsWith("POST"))).toBe(false)
++
++    let releaseProjects: ((value: Response) => void) | undefined
++    const projectsLoading = await show(
++      "projects-loading",
++      width,
++      height,
++      3,
++      () =>
++        new Promise<Response>((resolve) => {
++          releaseProjects = resolve
++        }),
++      async ({ projects: controller }) => {
++        controller.start()
++        await flush()
++      },
++    )
++    releaseProjects!(Response.json({ items: [], offset: 0, limit: 32, total: 0 }))
++    expect(projectsLoading.frame).toContain("Loading project list…")
++  })
++}
++
++test("E4 keyboard and mouse stay on the active tab and leave the route", async () => {
++  const calls: string[] = []
++  const moves: { name: string }[] = []
++  const localApi = {
++    ...requestApi,
++    route: {
++      current: {
++        name: "agent-stats",
++        params: { returnRoute: { name: "session", params: { sessionID: "ses_e4" } } },
++      },
++      navigate(name: string) {
++        moves.push({ name })
++      },
++    },
++    request: async (path: string, init?: RequestInit) => {
++      calls.push(`${init?.method ?? "GET"} ${path.split("?")[0]}`)
++      if (path.startsWith("/experimental/positronic/agent/stats")) return Response.json(healthy)
++      if (path.includes("/mcp/inventory"))
++        return Response.json({
++          schemaVersion: 1,
++          location: "Home",
++          offset: 0,
++          limit: 16,
++          total: 2,
++          rows: [
++            { key: "one", label: "One", scope: "global", location: "Home", state: "connected", memory: { status: "available", source: "container-cgroup-v2", observedAt: "2026-11-22T12:00:00.000Z", bytes: 1024 } },
++            { key: "two", label: "Two", scope: "local", location: "Fixture", state: "not-observed" },
++          ],
++        })
++      if (path.includes("/measure")) return Response.json({ status: "busy" })
++      return Response.json({
++        items: [
++          { projectKey: "alpha", label: "Alpha" },
++          { projectKey: "beta", label: "Beta" },
++        ],
++        offset: 0,
++        limit: 32,
++        total: 2,
++      })
++    },
++  } as unknown as TuiPluginApi
++
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    const dispose = registerOpencodeKeymap(keymap, renderer, {
++      keybinds: { get: () => [], gather: () => [] },
++      leader_timeout: 1000,
++    })
++    onCleanup(dispose)
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <AgentStatsLayout api={localApi} />
++      </OpencodeKeymapProvider>
++    )
++  }
++
++  const app = await testRender(() => <Harness />, { width: 100, height: 30 })
++  try {
++    await app.renderOnce()
++    await flush()
++    await app.renderOnce()
++    const opened = app.captureCharFrame()
++    expect(opened).toContain("Memory now")
++    expect(calls.filter((call) => call.includes("/mcp/"))).toHaveLength(0)
++    expect(calls.filter((call) => call.includes("/projects"))).toHaveLength(0)
++    const agentCalls = calls.filter((call) => call.includes("/agent/stats")).length
++
++    app.mockInput.pressKey("2")
++    await flush()
++    await app.renderOnce()
++    const mcp = app.captureCharFrame()
++    expect(mcp).toContain("2 MCP")
++    expect(mcp).toContain("One")
++    expect(mcp).toContain("▸")
++    expect(calls.filter((call) => call.includes("/agent/stats"))).toHaveLength(agentCalls)
++    expect(calls.filter((call) => call.includes("/mcp/"))).toHaveLength(1)
++
++    app.mockInput.pressKey(" ")
++    await flush()
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("PAUSED")
++    const pausedMcpCalls = calls.filter((call) => call.includes("/mcp/")).length
++
++    app.mockInput.pressKey("3")
++    await flush()
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("Alpha")
++    expect(app.captureCharFrame()).toContain("Not measured")
++    expect(calls.filter((call) => call.startsWith("POST"))).toHaveLength(0)
++    expect(calls.filter((call) => call.includes("/mcp/"))).toHaveLength(pausedMcpCalls)
++
++    app.mockInput.pressArrow("down")
++    await flush()
++    await app.renderOnce()
++    expect(app.captureCharFrame().split("\n").some((line) => line.includes("▸") && line.includes("Beta"))).toBe(true)
++
++    const row = app.captureCharFrame().split("\n").findIndex((line) => line.includes("2 MCP"))
++    expect(row).toBeGreaterThanOrEqual(0)
++    await app.mockMouse.click(app.captureCharFrame().split("\n")[row]!.indexOf("2 MCP"), row)
++    await flush()
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("One")
++    expect(calls.filter((call) => call.startsWith("POST"))).toHaveLength(0)
++
++    app.mockInput.pressKey("1")
++    await flush()
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("Memory now")
++
++    app.mockInput.pressKey("?")
++    await flush()
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("Help · Agent Stats")
++    app.mockInput.pressKey("q")
++    await flush()
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("Memory now")
++    expect(moves).toHaveLength(0)
++
++    app.mockInput.pressKey("q")
++    await flush()
++    expect(moves.map((move) => move.name)).toEqual(["session"])
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("E4 escape returns to the origin route", async () => {
++  const moves: string[] = []
++  const localApi = {
++    ...requestApi,
++    route: {
++      current: { name: "agent-stats", params: { returnRoute: { name: "session", params: { sessionID: "ses_e4" } } } },
++      navigate(name: string) {
++        moves.push(name)
++      },
++    },
++    request: async () => Response.json(healthy),
++  } as unknown as TuiPluginApi
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    const dispose = registerOpencodeKeymap(keymap, renderer, {
++      keybinds: { get: () => [], gather: () => [] },
++      leader_timeout: 1000,
++    })
++    onCleanup(dispose)
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <AgentStatsLayout api={localApi} />
++      </OpencodeKeymapProvider>
++    )
++  }
++  const app = await testRender(() => <Harness />, { width: 100, height: 30 })
++  try {
++    await app.renderOnce()
++    await flush()
++    await app.renderOnce()
++    app.mockInput.pressKey("?")
++    await flush()
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("Help · Agent Stats")
++    app.mockInput.pressEscape()
++    await Bun.sleep(50)
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("Memory now")
++    expect(moves).toEqual([])
++    app.mockInput.pressEscape()
++    await Bun.sleep(50)
++    expect(moves).toEqual(["session"])
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("E4 a server without the endpoints stays closable and does not keep polling", async () => {
++  const calls: string[] = []
++  const moves: string[] = []
++  const localApi = {
++    ...requestApi,
++    route: {
++      current: { name: "agent-stats", params: { returnRoute: { name: "home" } } },
++      navigate(name: string) {
++        moves.push(name)
++      },
++    },
++    request: async (path: string) => {
++      calls.push(path.split("?")[0]!)
++      return Response.json({ reason: "missing" }, { status: 404 })
++    },
++  } as unknown as TuiPluginApi
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    const dispose = registerOpencodeKeymap(keymap, renderer, {
++      keybinds: { get: () => [], gather: () => [] },
++      leader_timeout: 1000,
++    })
++    onCleanup(dispose)
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <AgentStatsLayout api={localApi} />
++      </OpencodeKeymapProvider>
++    )
++  }
++  const app = await testRender(() => <Harness />, { width: 100, height: 30 })
++  try {
++    await app.renderOnce()
++    await flush()
++    await app.renderOnce()
++    const frame = app.captureCharFrame()
++    keep("agent-incompatible-100x30", frame)
++    expect(frame).toContain("This server does not expose agent stats")
++    expect(frame).toContain("Automatic sampling stopped")
++    expect(calls).toEqual(["/experimental/positronic/agent/stats"])
++    app.mockInput.pressKey("2")
++    await flush()
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("MCP inventory is not supported")
++    app.mockInput.pressKey("3")
++    await flush()
++    await app.renderOnce()
++    expect(app.captureCharFrame()).toContain("Project inventory is not supported")
++    expect(calls.filter((path) => path.includes("/mcp/"))).toHaveLength(1)
++    expect(calls.filter((path) => path.includes("/projects"))).toHaveLength(1)
++    app.mockInput.pressKey("q")
++    await flush()
++    expect(moves).toEqual(["home"])
++  } finally {
++    app.renderer.destroy()
++  }
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-mcp-api.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-mcp-api.test.ts
 new file mode 100644
@@ -23427,10 +24318,10 @@ index 0000000000000000000000000000000000000000..61a691e67d24ce412c5b066d53f03751
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-mcp-controller.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-mcp-controller.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c54b9d85e37c08edb9f6fbc1f3b0c5a622f0748
+index 0000000000000000000000000000000000000000..33116387dfa3af5ec511ca7c590074bec35705ba
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-mcp-controller.test.ts
-@@ -0,0 +1,125 @@
+@@ -0,0 +1,172 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { mkdtemp, rm } from "node:fs/promises"
@@ -23510,6 +24401,53 @@ index 0000000000000000000000000000000000000000..8c54b9d85e37c08edb9f6fbc1f3b0c5a
 +  controller.stop()
 +})
 +
++test("a missing MCP endpoint does not schedule another read", async () => {
++  let calls = 0
++  const api = {
++    request: async () => {
++      calls++
++      return Response.json({ reason: "missing" }, { status: 404 })
++    },
++  } as unknown as TuiPluginApi
++  const timers: (() => void)[] = []
++  const controller = createMcpStatsController(api, {
++    setTimer: (fn) => {
++      timers.push(fn)
++      return timers.length
++    },
++    clearTimer: () => {},
++  })
++  controller.start()
++  await flush()
++  expect(controller.error()).toBe("MCP inventory is not supported by this server")
++  expect(timers).toHaveLength(0)
++  expect(calls).toBe(1)
++  controller.stop()
++})
++
++test("pausing the MCP tab drops the in-flight read and the next tick", async () => {
++  let resolveRequest: ((value: Response) => void) | undefined
++  let calls = 0
++  const api = {
++    request: () => {
++      calls++
++      return new Promise<Response>((resolve) => {
++        resolveRequest = resolve
++      })
++    },
++  } as unknown as TuiPluginApi
++  const controller = createMcpStatsController(api)
++  controller.start()
++  await flush()
++  controller.pause()
++  resolveRequest!(Response.json(page(0, "late")))
++  await flush()
++  expect(controller.page()).toBeUndefined()
++  expect(controller.paused()).toBe(true)
++  expect(calls).toBe(1)
++  controller.stop()
++})
++
 +test("an MCP read error does not replace the Agent tab snapshot", async () => {
 +  const home = await mkdtemp(join(tmpdir(), "positronic-agent-stats-mcp-isolation-"))
 +  const previous = process.env.POSITRONIC_HOME
@@ -23558,17 +24496,24 @@ index 0000000000000000000000000000000000000000..8c54b9d85e37c08edb9f6fbc1f3b0c5a
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c80e217c7f4409fcc79571acbbac1eca5536218f
+index 0000000000000000000000000000000000000000..a40a3b3c0ba35b8f91ae2ee25f36dc4d0e1c4514
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,50 @@
 +import { expect, test } from "bun:test"
 +import {
++  clipLabel,
 +  formatAge,
 +  formatBytes,
 +  formatPercent,
 +  sparkline,
 +} from "../../../src/feature-plugins/positronic/agent-stats/presentation"
++
++test("a long label is cut with an ellipsis and a short label stays whole", () => {
++  expect(clipLabel("short", 12)).toBe("short")
++  expect(clipLabel("positronic-alternative-memory-explorer", 12).endsWith("…")).toBe(true)
++  expect(Bun.stringWidth(clipLabel("positronic-alternative-memory-explorer", 12))).toBeLessThanOrEqual(12)
++})
 +
 +test("an absent counter is a dash and a measured zero stays zero", () => {
 +  expect(formatBytes(undefined)).toBe("—")
@@ -23607,10 +24552,10 @@ index 0000000000000000000000000000000000000000..c80e217c7f4409fcc79571acbbac1eca
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4ca8635a03afe27ebdf951d1b70fef9312f8d5bb
+index 0000000000000000000000000000000000000000..f9ae7fe51ec91ee3709e3f4889113d39d6678bd6
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,88 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createProjectStatsController } from "../../../src/feature-plugins/positronic/agent-stats/projects-controller"
@@ -23622,6 +24567,31 @@ index 0000000000000000000000000000000000000000..4ca8635a03afe27ebdf951d1b70fef93
 +  limit: 32,
 +  total: 2,
 +}
++
++test("a server without project inventory is reported once and is distinct from auth failures", async () => {
++  for (const [status, message] of [
++    [404, "Project inventory is not supported by this server"],
++    [401, "Authentication required"],
++    [403, "This credential cannot read project inventory"],
++    [500, "Unable to read project inventory"],
++  ] as const) {
++    let calls = 0
++    const api = {
++      request: async () => {
++        calls++
++        return Response.json({ reason: "fixture" }, { status })
++      },
++    } as unknown as TuiPluginApi
++    const controller = createProjectStatsController(api)
++    controller.start()
++    await flush()
++    await flush()
++    expect(controller.error()).toBe(message)
++    expect(controller.page()).toBeUndefined()
++    expect(calls).toBe(1)
++    controller.stop()
++  }
++})
 +
 +test("Projects loads metadata only and Enter issues one explicit measurement", async () => {
 +  const requests: { path: string; method: string }[] = []

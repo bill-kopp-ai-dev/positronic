@@ -182,11 +182,17 @@ com a prévia de todos os arquivos.
 
 ## Adendo — painel `/agent-stats` na TUI (2026-11-22)
 
-A rota `/agent-stats` abre um painel de leitura do consumo de memória do
-agente. A primeira entrega cobre a aba `1 Agent`: consumo atual, perímetro e
-fonte, minigráfico de `memory.current`, pico do cgroup, máximo observado,
-composição, swap, pressão e eventos. As abas `MCP` e `Projects` entram nas
-etapas E2 e E3 do [Plano 10](../plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md).
+A rota `/agent-stats` abre um painel de leitura com as abas `1 Agent`,
+`2 MCP` e `3 Projects`. A aba Agent mostra consumo atual, perímetro e fonte,
+minigráfico de `memory.current`, pico do cgroup, máximo observado, composição,
+swap, pressão e eventos. A aba MCP lista instâncias visíveis da Location
+atual. A aba Projects lista o registry e mede só o projeto escolhido com
+`Enter`. Comando, teclas, fontes, a diferença entre pico do kernel e máximo
+amostrado, escopos que não se somam, falha de atribuição MCP e cobertura
+parcial estão no README da feature. O veredito de custo e os hashes da
+fixture estão no [Plano 10](../plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md):
+apresentação e ciclo de vida aprovados; o pico pareado ficou inconclusivo e
+não é custo aprovado. A release operacional permanece não instalada.
 
 O painel nasce fechado: a Home e o primeiro turno não consultam métricas nem
 iniciam coletores. A amostragem começa no montaje da rota, com uma requisição

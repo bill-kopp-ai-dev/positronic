@@ -1020,7 +1020,7 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cf71f0c08460aaade0e4478348ac8e894fcc753d
+index 0000000000000000000000000000000000000000..6306d3898ccb6cc7ba87463ef3564c75f7c1c240
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 @@ -0,0 +1,1782 @@
@@ -1954,7 +1954,7 @@ index 0000000000000000000000000000000000000000..cf71f0c08460aaade0e4478348ac8e89
 +    limit: Schema.optional(Schema.NumberFromString),
 +  }),
 +  success: described(McpInventory.Page, "Passive inventory and memory snapshot for the visible MCP page"),
-+  error: [HttpApiError.Forbidden, HttpApiError.InternalServerError],
++  error: [HttpApiError.Unauthorized, HttpApiError.Forbidden, HttpApiError.InternalServerError],
 +}).annotateMerge(OpenApi.annotations({
 +  identifier: "experimental.positronic.agentStats.mcp",
 +  summary: "Read visible MCP instances and memory",
@@ -1978,7 +1978,7 @@ index 0000000000000000000000000000000000000000..cf71f0c08460aaade0e4478348ac8e89
 +export const agentStatsProjectMeasureEndpoint = HttpApiEndpoint.post("agentStatsProjectMeasure", `${PositronicPaths.agentStatsProjects}/:projectKey/measure`, {
 +  params: Schema.Struct({ projectKey: Schema.String }),
 +  success: described(AgentStatsProjectMeasurementResponse, "Explicit project inventory measurement"),
-+  error: [HttpApiError.Forbidden, HttpApiError.NotFound, HttpApiError.InternalServerError],
++  error: [HttpApiError.Unauthorized, HttpApiError.Forbidden, HttpApiError.NotFound, HttpApiError.InternalServerError],
 +}).annotateMerge(OpenApi.annotations({
 +  identifier: "experimental.positronic.agentStats.projects.measure",
 +  summary: "Measure a registered project inventory",
@@ -3053,7 +3053,7 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c5d01f9504d83c344d9ffa220f81c4979324e8c9
+index 0000000000000000000000000000000000000000..1f206e90c8978dae6dec0f6a4c4135be86a5a293
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 @@ -0,0 +1,1905 @@
@@ -3103,7 +3103,7 @@ index 0000000000000000000000000000000000000000..c5d01f9504d83c344d9ffa220f81c497
 +import { Dream } from "@/dream"
 +import * as InstanceState from "@/effect/instance-state"
 +import { InstanceHttpApi } from "../api"
-+import { requireMcpOperator } from "../middleware/authorization"
++import { requireAttachedMeasureOperator, requireMcpOperator } from "../middleware/authorization"
 +import type { McpManagedCommand, McpTransitionChoices, McpTransitionApply } from "../groups/positronic"
 +import { ServiceUnavailableError } from "../errors"
 +import { discoverManagedTools } from "../mcp-discovery"
@@ -4683,7 +4683,7 @@ index 0000000000000000000000000000000000000000..c5d01f9504d83c344d9ffa220f81c497
 +    const agentStatsProjectMeasure = Effect.fn("PositronicHttpApi.agentStatsProjectMeasure")(function* (ctx: {
 +      params: { projectKey: string }
 +    }) {
-+      yield* requirePlacementOperator()
++      if ((yield* requireAttachedMeasureOperator()) === "placement") yield* requirePlacementOperator()
 +      const result = yield* projects.measureInventory(ctx.params.projectKey).pipe(
 +        Effect.mapError((cause) => cause instanceof Projects.RegistryError && cause.reason === "not-found"
 +          ? new HttpApiError.NotFound({})
