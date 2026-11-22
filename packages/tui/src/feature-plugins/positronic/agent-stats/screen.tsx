@@ -111,6 +111,7 @@ function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact
     "container-not-running": "The owned container is not running",
     "cgroup-unavailable": "Container cgroup v2 is not visible to the authority",
     "cgroup-unreadable": "Container cgroup memory is unavailable",
+    "engine-memory-unavailable": "The selected Engine did not return raw memory usage",
     fixture: "Measurement unavailable in this fixture",
   }[reason ?? ""] ?? "No attributable memory sample")
   return (
@@ -132,7 +133,7 @@ function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact
           <text fg={props.api.theme.current.text}>{`${row().state === "connected" ? "Connected" : row().state === "degraded" ? "Degraded" : "Not observed"} · ${row().scope === "global" ? "Global" : "Local"} · ${row().location}`}</text>
           <Show when={row().reason}><text fg={props.api.theme.current.warning}>{`Status: ${row().reason}`}</text></Show>
           <Show when={row().memory?.status === "available"} fallback={<text fg={props.api.theme.current.text}>{`Memory unavailable · ${memoryReason(row().memory?.reason)}`}</text>}>
-            <text fg={props.api.theme.current.text}>{`Charged memory: ${formatBytes(row().memory?.bytes)} · ${row().memory?.source}`}</text>
+            <text fg={props.api.theme.current.text}>{`Memory: ${formatBytes(row().memory?.bytes)} · ${row().memory?.source === "container-cgroup-v2" ? "Container cgroup v2" : "Docker Engine API raw usage"}`}</text>
           </Show>
           <Show when={row().memory}><text fg={props.api.theme.current.textMuted}>{`Memory sample ${age(row().memory?.observedAt)}`}</text></Show>
           <text fg={props.api.theme.current.textMuted} wrapMode="word">Remote, stdio-only, stopped, or unowned instances have no isolated container cgroup measurement.</text>

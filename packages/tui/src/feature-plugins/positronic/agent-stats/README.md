@@ -71,8 +71,10 @@ projeto da sessão e não escreve no cgroup.
 
 `GET /experimental/positronic/mcp/inventory` devolve uma página da Location
 atual e requer o operador MCP. A lista não inicia servidores nem percorre
-outras Locations. A amostra de memória lê `memory.current` do cgroup v2 do
-container apenas quando a identidade do Engine, CID, ownership e processo
-confere antes e depois; sem atribuição, mostra `Memory unavailable` com um
-motivo. O cliente consulta a cada 5 s enquanto a aba está ativa e descarta a
-resposta ao sair.
+outras Locations. A amostra prefere `memory.current` bruto do cgroup v2 e usa,
+quando esse caminho não está legível, `memory_stats.usage` da API sem stream do
+mesmo Engine já registrado. Ambas as fontes revalidam identidade, CID,
+ownership e processo antes de publicar; sem atribuição, mostram
+`Memory unavailable` com motivo. A interface identifica a fonte. O cliente
+consulta a cada 5 s enquanto a aba está ativa e descarta respostas atrasadas ao
+sair, atualizar ou trocar a página.

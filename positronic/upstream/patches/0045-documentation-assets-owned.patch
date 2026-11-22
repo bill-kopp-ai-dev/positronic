@@ -2410,10 +2410,10 @@ index 0000000000000000000000000000000000000000..1a818a05d12285cae78ebdd1dbcccf36
 +confirmação de criação e reconciliação manual continuam no contrato existente.
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/README.md i/packages/tui/src/feature-plugins/positronic/agent-stats/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..e3296497598af0942e5251a66910fd3d2961c250
+index 0000000000000000000000000000000000000000..1939e24a084ec9f1c677973dc7f59a54b3a9ea4f
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/README.md
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,80 @@
 +# Agent Stats
 +
 +`/agent-stats` abre um painel de leitura do consumo de memória do agente. A
@@ -2487,11 +2487,13 @@ index 0000000000000000000000000000000000000000..e3296497598af0942e5251a66910fd3d
 +
 +`GET /experimental/positronic/mcp/inventory` devolve uma página da Location
 +atual e requer o operador MCP. A lista não inicia servidores nem percorre
-+outras Locations. A amostra de memória lê `memory.current` do cgroup v2 do
-+container apenas quando a identidade do Engine, CID, ownership e processo
-+confere antes e depois; sem atribuição, mostra `Memory unavailable` com um
-+motivo. O cliente consulta a cada 5 s enquanto a aba está ativa e descarta a
-+resposta ao sair.
++outras Locations. A amostra prefere `memory.current` bruto do cgroup v2 e usa,
++quando esse caminho não está legível, `memory_stats.usage` da API sem stream do
++mesmo Engine já registrado. Ambas as fontes revalidam identidade, CID,
++ownership e processo antes de publicar; sem atribuição, mostram
++`Memory unavailable` com motivo. A interface identifica a fonte. O cliente
++consulta a cada 5 s enquanto a aba está ativa e descarta respostas atrasadas ao
++sair, atualizar ou trocar a página.
 diff --git c/packages/tui/src/feature-plugins/positronic/goals/README.md i/packages/tui/src/feature-plugins/positronic/goals/README.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..a53ce08a6387581c03cce1162d158ec34f853bd3

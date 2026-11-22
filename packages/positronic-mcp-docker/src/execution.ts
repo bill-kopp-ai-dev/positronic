@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import http from "node:http"
 import { mkdir, open, readFile, readdir, readlink, rename, rm } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { Schema } from "effect"
@@ -103,7 +104,7 @@ export class Executions {
         ...acquired,
         command: ["bun", "/opt/positronic/runtime/mcp-stdio.ts", acquired.run],
         observe: () => request<"running" | "engine-unavailable" | "identity-mismatch" | "container-not-running">("observe", [acquired.run]),
-        memory: () => request<{ status: "available"; bytes: number } | { status: "unavailable"; reason: string }>("memory", [acquired.run]),
+        memory: () => request<{ status: "available"; bytes: number; source: "container-cgroup-v2" | "docker-engine-api" } | { status: "unavailable"; reason: string }>("memory", [acquired.run]),
         close: () => request<void>("close", [acquired.run]),
       }
     }
@@ -365,28 +366,91 @@ async function readMemory(record: LeaseRecord, container: string) {
   const cgroup = await readFile(`/proc/${before.pid}/cgroup`, "utf8").catch(() => undefined)
   const mountinfo = await readFile(`/proc/${before.pid}/mountinfo`, "utf8").catch(() => undefined)
   const relative = cgroup?.split("\n").find((line) => line.startsWith("0::"))?.slice(3)
+  const authorityMountinfo = await readFile("/proc/self/mountinfo", "utf8").catch(() => undefined)
+  const authorityMount = authorityMountinfo?.split("\n").map((line) => {
+    const [left, right] = line.split(" - ")
+    const fields = left?.split(" ")
+    if (right?.startsWith("cgroup2 ") && fields?.[3] && fields[4])
+      return { root: fields[3]!.replaceAll("\\040", " "), path: fields[4]!.replaceAll("\\040", " ") }
+  }).find((entry) => entry !== undefined)
   const mount = mountinfo?.split("\n").map((line) => {
     const [left, right] = line.split(" - ")
     const fields = left?.split(" ")
     if (right?.startsWith("cgroup2 ") && fields?.[3] && fields[4])
       return { root: fields[3]!.replaceAll("\\040", " "), path: fields[4]!.replaceAll("\\040", " ") }
   }).find((entry) => entry !== undefined)
-  if (!relative || !mount) return unavailable("cgroup-unavailable")
-  const subtree = relative === mount.root ? "" : relative.startsWith(`${mount.root}/`) ? relative.slice(mount.root.length + 1) : undefined
-  if (subtree === undefined) return unavailable("cgroup-unavailable")
-  const directory = resolve(mount.path, subtree)
-  if (!directory.startsWith(`${resolve(mount.path)}/`) && directory !== resolve(mount.path))
-    return unavailable("cgroup-unavailable")
-  const raw = await readFile(join(directory, "memory.current"), "utf8").catch(() => undefined)
-  if (!raw || !/^\d+\n?$/.test(raw)) return unavailable("cgroup-unreadable")
-  const bytes = Number(raw.trim())
-  if (!Number.isSafeInteger(bytes) || bytes < 0) return unavailable("cgroup-unreadable")
+  const authoritySubtree = relative && authorityMount
+    ? relative === authorityMount.root ? ""
+      : authorityMount.root === "/" && relative.startsWith("/") ? relative.slice(1)
+      : relative.startsWith(`${authorityMount.root}/`) ? relative.slice(authorityMount.root.length + 1) : undefined
+    : undefined
+  const authorityDirectory = authoritySubtree !== undefined && authorityMount
+    ? resolve(authorityMount.path, authoritySubtree)
+    : undefined
+  const authorityRaw = authorityDirectory &&
+    (authorityDirectory.startsWith(`${resolve(authorityMount!.path)}/`) || authorityDirectory === resolve(authorityMount!.path))
+    ? await readFile(join(authorityDirectory, "memory.current"), "utf8").catch(() => undefined)
+    : undefined
+  const subtree = relative && mount
+    ? relative === mount.root ? "" : relative.startsWith(`${mount.root}/`) ? relative.slice(mount.root.length + 1) : undefined
+    : undefined
+  const directory = subtree !== undefined && mount ? resolve(mount.path, subtree) : undefined
+  const containerDirectory = directory &&
+    (directory.startsWith(`${resolve(mount!.path)}/`) || directory === resolve(mount!.path))
+    ? join(`/proc/${before.pid}/root`, directory.slice(1))
+    : undefined
+  const containerRaw = containerDirectory
+    ? await readFile(join(containerDirectory, "memory.current"), "utf8").catch(() => undefined)
+    : undefined
+  const raw = authorityRaw ?? containerRaw
+  const cgroupBytes = raw && /^\d+\n?$/.test(raw) ? Number(raw.trim()) : undefined
+  const cgroupSample = cgroupBytes !== undefined && Number.isSafeInteger(cgroupBytes) && cgroupBytes >= 0
+    ? { status: "available" as const, bytes: cgroupBytes, source: "container-cgroup-v2" as const }
+    : undefined
+  const sample = cgroupSample ?? await engineMemory(record, container)
+  if (!sample) return unavailable("engine-memory-unavailable")
   const after = await identify()
   if ("reason" in after || after.pid !== before.pid) return unavailable("identity-mismatch")
   const cgroupAfter = await readFile(`/proc/${after.pid}/cgroup`, "utf8").catch(() => undefined)
-  if (cgroupAfter?.split("\n").find((line) => line.startsWith("0::"))?.slice(3) !== relative)
+  if (relative && cgroupAfter?.split("\n").find((line) => line.startsWith("0::"))?.slice(3) !== relative)
     return unavailable("identity-mismatch")
-  return { status: "available" as const, bytes }
+  return sample
+}
+
+async function engineMemory(record: LeaseRecord, container: string) {
+  const endpoint = record.docker[0] === "--host"
+    ? record.docker[1]
+    : (await invoke(record.docker, ["context", "inspect", record.docker[1]!, "--format", "{{.Endpoints.docker.Host}}"], 3_000).catch(() => undefined))?.trim()
+  if (!endpoint?.startsWith("unix://")) return undefined
+  const result = await new Promise<number | undefined>((resolve) => {
+    const outgoing = http.request({
+      socketPath: endpoint.slice("unix://".length),
+      path: `/containers/${container}/stats?stream=false`,
+      method: "GET",
+    }, (incoming) => {
+      let body = ""
+      incoming.setEncoding("utf8")
+      incoming.on("data", (chunk: string) => {
+        body += chunk
+        if (body.length > 1_048_576) incoming.destroy()
+      })
+      incoming.on("end", () => {
+        if (incoming.statusCode !== 200) return resolve(undefined)
+        const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(body)
+        const value = Schema.decodeUnknownOption(Schema.Struct({
+          memory_stats: Schema.Struct({ usage: Schema.Number }),
+        }))(json._tag === "Some" ? json.value : undefined)
+        const bytes = value._tag === "Some" ? value.value.memory_stats.usage : undefined
+        resolve(bytes !== undefined && Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : undefined)
+      })
+      incoming.on("error", () => resolve(undefined))
+    })
+    outgoing.setTimeout(3_000, () => outgoing.destroy())
+    outgoing.on("error", () => resolve(undefined))
+    outgoing.end()
+  })
+  if (result === undefined) return undefined
+  return { status: "available" as const, bytes: result, source: "docker-engine-api" as const }
 }
 
 async function save(directory: string, record: RunRecord) {

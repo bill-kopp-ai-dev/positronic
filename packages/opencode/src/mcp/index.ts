@@ -791,7 +791,6 @@ const layer = Layer.effect(
               ...row,
               memory: {
                 ...sample,
-                source: "container-cgroup-v2" as const,
                 observedAt: new Date().toISOString(),
               },
             }

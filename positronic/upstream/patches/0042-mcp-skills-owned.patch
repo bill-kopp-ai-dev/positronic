@@ -1,6 +1,6 @@
 diff --git c/packages/opencode/src/mcp/inventory.ts i/packages/opencode/src/mcp/inventory.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d0ec8ee082d1cbdd0c14c752456b7f18c2711a3d
+index 0000000000000000000000000000000000000000..45068631dd076be6b7cd4a1faa3118118f1dda92
 --- /dev/null
 +++ i/packages/opencode/src/mcp/inventory.ts
 @@ -0,0 +1,242 @@
@@ -42,7 +42,7 @@ index 0000000000000000000000000000000000000000..d0ec8ee082d1cbdd0c14c752456b7f18
 +  ),
 +  memory: Schema.optional(Schema.Struct({
 +    status: Schema.Literals(["available", "unavailable"]),
-+    source: Schema.Literal("container-cgroup-v2"),
++    source: Schema.optional(Schema.Literals(["container-cgroup-v2", "docker-engine-api"])),
 +    observedAt: Schema.String,
 +    bytes: Schema.optional(Schema.Number),
 +    reason: Schema.optional(Schema.String),
@@ -80,7 +80,7 @@ index 0000000000000000000000000000000000000000..d0ec8ee082d1cbdd0c14c752456b7f18
 +  readonly failure?: "connection-failed" | "transport-closed"
 +  readonly run?: string
 +  readonly container?: string
-+  readonly memory?: () => Promise<{ status: "available"; bytes: number } | { status: "unavailable"; reason: string }>
++  readonly memory?: () => Promise<{ status: "available"; bytes: number; source: "container-cgroup-v2" | "docker-engine-api" } | { status: "unavailable"; reason: string }>
 +}
 +
 +/** The Location the page belongs to. */
@@ -2360,10 +2360,10 @@ index 0000000000000000000000000000000000000000..55391598495f99fa626877a2aa9baedb
 +}
 diff --git c/packages/opencode/test/mcp/inventory-broker.test.ts i/packages/opencode/test/mcp/inventory-broker.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a863fe4d0ea738e7cfeb04407d45583e379a5f4b
+index 0000000000000000000000000000000000000000..cebf7c4b7e61358afc294f167532a12cf7bd73e1
 --- /dev/null
 +++ i/packages/opencode/test/mcp/inventory-broker.test.ts
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,217 @@
 +import { expect } from "bun:test"
 +import { mkdir } from "node:fs/promises"
 +import { join } from "node:path"
@@ -2380,16 +2380,22 @@ index 0000000000000000000000000000000000000000..a863fe4d0ea738e7cfeb04407d45583e
 +
 +const it = testEffect(LayerNode.compile(LayerNode.group([EventV2.node, ApplicationTools.node, CrossSpawnSpawner.node])))
 +const imageID = `sha256:${"a".repeat(64)}`
++type MemoryResult =
++  | { status: "available"; bytes: number; source: "container-cgroup-v2" | "docker-engine-api" }
++  | { status: "unavailable"; reason: string }
 +
 +// Real registry, real broker state and real stdio MCP. Only the Engine is
 +// replaced, so the test can prove that reading the inventory never reaches it.
-+function setup(scope: "global" | "local" = "global") {
++function setup(
++  scope: "global" | "local" = "global",
++  memory: MemoryResult | (() => Promise<MemoryResult>) = { status: "unavailable", reason: "fixture" },
++) {
 +  return Effect.gen(function* () {
 +    const root = (yield* TestInstance).directory
 +    const projectRoot = join(root, "Projects", "demo")
 +    const directory = scope === "local" ? projectRoot : root
 +    const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: `${root}/home` })
-+    const counters = { acquisitions: 0, observations: 0 }
++    const counters = { acquisitions: 0, observations: 0, memoryReads: 0 }
 +    class FixtureManagedServers extends Managed.ManagedServers {
 +      override ownsCommand() {
 +        return true
@@ -2408,7 +2414,10 @@ index 0000000000000000000000000000000000000000..a863fe4d0ea738e7cfeb04407d45583e
 +            counters.observations++
 +            return "running" as const
 +          },
-+          memory: async () => ({ status: "unavailable" as const, reason: "fixture" }),
++          memory: async () => {
++            counters.memoryReads++
++            return typeof memory === "function" ? memory() : memory
++          },
 +          close: async () => {},
 +        }
 +      }
@@ -2495,7 +2504,7 @@ index 0000000000000000000000000000000000000000..a863fe4d0ea738e7cfeb04407d45583e
 +  })
 +}
 +
-+it.instance("the inventory reads the registry and the open state without touching the Engine", () =>
++it.instance("the inventory reads the registry and open state without acquiring or observing", () =>
 +  Effect.gen(function* () {
 +    const fixture = yield* setup()
 +    const baseline = { ...fixture.counters }
@@ -2505,17 +2514,30 @@ index 0000000000000000000000000000000000000000..a863fe4d0ea738e7cfeb04407d45583e
 +    expect(page.rows[0]?.scope).toBe("global")
 +    expect(page.rows[0]?.state).toBe("connected")
 +    expect(page.total).toBe(1)
-+    expect(fixture.counters).toEqual(baseline)
++    expect(fixture.counters).toEqual({ ...baseline, memoryReads: baseline.memoryReads + 1 })
 +  }),
 +)
 +
-+it.instance("reading the inventory again neither acquires nor observes", () =>
++it.instance("reading the inventory again only resolves memory for observed executions", () =>
 +  Effect.gen(function* () {
 +    const fixture = yield* setup()
 +    const baseline = { ...fixture.counters }
 +    yield* fixture.mcp.managedInventory()
 +    yield* fixture.mcp.managedInventory()
-+    expect(fixture.counters).toEqual(baseline)
++    expect(fixture.counters).toEqual({ ...baseline, memoryReads: baseline.memoryReads + 2 })
++    expect(fixture.counters.observations).toBe(0)
++  }),
++)
++
++it.instance("keeps a connected row when Docker is unavailable without reacquiring it", () =>
++  Effect.gen(function* () {
++    const fixture = yield* setup("global", async () => { throw new Error("Engine unavailable") })
++    const acquisitions = fixture.counters.acquisitions
++    const page = yield* fixture.mcp.managedInventory()
++    expect(page.rows[0]?.state).toBe("connected")
++    expect(page.rows[0]?.memory).toMatchObject({ status: "unavailable", reason: "engine-unavailable" })
++    expect(fixture.counters.memoryReads).toBe(1)
++    expect(fixture.counters.acquisitions).toBe(acquisitions)
 +    expect(fixture.counters.observations).toBe(0)
 +  }),
 +)
@@ -6488,11 +6510,12 @@ index 0000000000000000000000000000000000000000..16c01a3e6ab123a37e180c082f315193
 +}
 diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..54f43c5d5641c93fc8ceff0d116550e34ada4bfe
+index 0000000000000000000000000000000000000000..a7bad4bc49ebb21526aa3e5b979a43590b562534
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/execution.ts
-@@ -0,0 +1,432 @@
+@@ -0,0 +1,496 @@
 +import { createHash } from "node:crypto"
++import http from "node:http"
 +import { mkdir, open, readFile, readdir, readlink, rename, rm } from "node:fs/promises"
 +import { join, resolve } from "node:path"
 +import { Schema } from "effect"
@@ -6597,7 +6620,7 @@ index 0000000000000000000000000000000000000000..54f43c5d5641c93fc8ceff0d116550e3
 +        ...acquired,
 +        command: ["bun", "/opt/positronic/runtime/mcp-stdio.ts", acquired.run],
 +        observe: () => request<"running" | "engine-unavailable" | "identity-mismatch" | "container-not-running">("observe", [acquired.run]),
-+        memory: () => request<{ status: "available"; bytes: number } | { status: "unavailable"; reason: string }>("memory", [acquired.run]),
++        memory: () => request<{ status: "available"; bytes: number; source: "container-cgroup-v2" | "docker-engine-api" } | { status: "unavailable"; reason: string }>("memory", [acquired.run]),
 +        close: () => request<void>("close", [acquired.run]),
 +      }
 +    }
@@ -6859,28 +6882,91 @@ index 0000000000000000000000000000000000000000..54f43c5d5641c93fc8ceff0d116550e3
 +  const cgroup = await readFile(`/proc/${before.pid}/cgroup`, "utf8").catch(() => undefined)
 +  const mountinfo = await readFile(`/proc/${before.pid}/mountinfo`, "utf8").catch(() => undefined)
 +  const relative = cgroup?.split("\n").find((line) => line.startsWith("0::"))?.slice(3)
++  const authorityMountinfo = await readFile("/proc/self/mountinfo", "utf8").catch(() => undefined)
++  const authorityMount = authorityMountinfo?.split("\n").map((line) => {
++    const [left, right] = line.split(" - ")
++    const fields = left?.split(" ")
++    if (right?.startsWith("cgroup2 ") && fields?.[3] && fields[4])
++      return { root: fields[3]!.replaceAll("\\040", " "), path: fields[4]!.replaceAll("\\040", " ") }
++  }).find((entry) => entry !== undefined)
 +  const mount = mountinfo?.split("\n").map((line) => {
 +    const [left, right] = line.split(" - ")
 +    const fields = left?.split(" ")
 +    if (right?.startsWith("cgroup2 ") && fields?.[3] && fields[4])
 +      return { root: fields[3]!.replaceAll("\\040", " "), path: fields[4]!.replaceAll("\\040", " ") }
 +  }).find((entry) => entry !== undefined)
-+  if (!relative || !mount) return unavailable("cgroup-unavailable")
-+  const subtree = relative === mount.root ? "" : relative.startsWith(`${mount.root}/`) ? relative.slice(mount.root.length + 1) : undefined
-+  if (subtree === undefined) return unavailable("cgroup-unavailable")
-+  const directory = resolve(mount.path, subtree)
-+  if (!directory.startsWith(`${resolve(mount.path)}/`) && directory !== resolve(mount.path))
-+    return unavailable("cgroup-unavailable")
-+  const raw = await readFile(join(directory, "memory.current"), "utf8").catch(() => undefined)
-+  if (!raw || !/^\d+\n?$/.test(raw)) return unavailable("cgroup-unreadable")
-+  const bytes = Number(raw.trim())
-+  if (!Number.isSafeInteger(bytes) || bytes < 0) return unavailable("cgroup-unreadable")
++  const authoritySubtree = relative && authorityMount
++    ? relative === authorityMount.root ? ""
++      : authorityMount.root === "/" && relative.startsWith("/") ? relative.slice(1)
++      : relative.startsWith(`${authorityMount.root}/`) ? relative.slice(authorityMount.root.length + 1) : undefined
++    : undefined
++  const authorityDirectory = authoritySubtree !== undefined && authorityMount
++    ? resolve(authorityMount.path, authoritySubtree)
++    : undefined
++  const authorityRaw = authorityDirectory &&
++    (authorityDirectory.startsWith(`${resolve(authorityMount!.path)}/`) || authorityDirectory === resolve(authorityMount!.path))
++    ? await readFile(join(authorityDirectory, "memory.current"), "utf8").catch(() => undefined)
++    : undefined
++  const subtree = relative && mount
++    ? relative === mount.root ? "" : relative.startsWith(`${mount.root}/`) ? relative.slice(mount.root.length + 1) : undefined
++    : undefined
++  const directory = subtree !== undefined && mount ? resolve(mount.path, subtree) : undefined
++  const containerDirectory = directory &&
++    (directory.startsWith(`${resolve(mount!.path)}/`) || directory === resolve(mount!.path))
++    ? join(`/proc/${before.pid}/root`, directory.slice(1))
++    : undefined
++  const containerRaw = containerDirectory
++    ? await readFile(join(containerDirectory, "memory.current"), "utf8").catch(() => undefined)
++    : undefined
++  const raw = authorityRaw ?? containerRaw
++  const cgroupBytes = raw && /^\d+\n?$/.test(raw) ? Number(raw.trim()) : undefined
++  const cgroupSample = cgroupBytes !== undefined && Number.isSafeInteger(cgroupBytes) && cgroupBytes >= 0
++    ? { status: "available" as const, bytes: cgroupBytes, source: "container-cgroup-v2" as const }
++    : undefined
++  const sample = cgroupSample ?? await engineMemory(record, container)
++  if (!sample) return unavailable("engine-memory-unavailable")
 +  const after = await identify()
 +  if ("reason" in after || after.pid !== before.pid) return unavailable("identity-mismatch")
 +  const cgroupAfter = await readFile(`/proc/${after.pid}/cgroup`, "utf8").catch(() => undefined)
-+  if (cgroupAfter?.split("\n").find((line) => line.startsWith("0::"))?.slice(3) !== relative)
++  if (relative && cgroupAfter?.split("\n").find((line) => line.startsWith("0::"))?.slice(3) !== relative)
 +    return unavailable("identity-mismatch")
-+  return { status: "available" as const, bytes }
++  return sample
++}
++
++async function engineMemory(record: LeaseRecord, container: string) {
++  const endpoint = record.docker[0] === "--host"
++    ? record.docker[1]
++    : (await invoke(record.docker, ["context", "inspect", record.docker[1]!, "--format", "{{.Endpoints.docker.Host}}"], 3_000).catch(() => undefined))?.trim()
++  if (!endpoint?.startsWith("unix://")) return undefined
++  const result = await new Promise<number | undefined>((resolve) => {
++    const outgoing = http.request({
++      socketPath: endpoint.slice("unix://".length),
++      path: `/containers/${container}/stats?stream=false`,
++      method: "GET",
++    }, (incoming) => {
++      let body = ""
++      incoming.setEncoding("utf8")
++      incoming.on("data", (chunk: string) => {
++        body += chunk
++        if (body.length > 1_048_576) incoming.destroy()
++      })
++      incoming.on("end", () => {
++        if (incoming.statusCode !== 200) return resolve(undefined)
++        const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(body)
++        const value = Schema.decodeUnknownOption(Schema.Struct({
++          memory_stats: Schema.Struct({ usage: Schema.Number }),
++        }))(json._tag === "Some" ? json.value : undefined)
++        const bytes = value._tag === "Some" ? value.value.memory_stats.usage : undefined
++        resolve(bytes !== undefined && Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : undefined)
++      })
++      incoming.on("error", () => resolve(undefined))
++    })
++    outgoing.setTimeout(3_000, () => outgoing.destroy())
++    outgoing.on("error", () => resolve(undefined))
++    outgoing.end()
++  })
++  if (result === undefined) return undefined
++  return { status: "available" as const, bytes: result, source: "docker-engine-api" as const }
 +}
 +
 +async function save(directory: string, record: RunRecord) {

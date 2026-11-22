@@ -24,9 +24,10 @@ export function createMcpStatsController(api: TuiPluginApi) {
     pending = true
     setBusy(true)
     const current = ++sequence
-    request = new AbortController()
+    const controller = new AbortController()
+    request = controller
     try {
-      const result = await readMcpInventory(api, offset, request.signal)
+      const result = await readMcpInventory(api, offset, controller.signal)
       if (!active || sequence !== current) return
       setPage(result)
       setError(undefined)
@@ -37,10 +38,20 @@ export function createMcpStatsController(api: TuiPluginApi) {
       setError(cause instanceof Error ? cause.message : "Unable to read MCP status")
       schedule(10_000)
     } finally {
-      pending = false
-      setBusy(false)
-      request = undefined
+      if (request === controller) {
+        pending = false
+        setBusy(false)
+        request = undefined
+      }
     }
+  }
+
+  function cancelPending() {
+    sequence++
+    request?.abort()
+    request = undefined
+    pending = false
+    setBusy(false)
   }
 
   return {
@@ -56,16 +67,14 @@ export function createMcpStatsController(api: TuiPluginApi) {
     },
     stop() {
       active = false
-      sequence++
       clearTimeout(timer)
       timer = undefined
-      request?.abort()
-      request = undefined
-      setBusy(false)
+      cancelPending()
     },
     refreshNow() {
       clearTimeout(timer)
       timer = undefined
+      if (pending) cancelPending()
       void refresh()
     },
     select(key: string) {

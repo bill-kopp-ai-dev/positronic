@@ -1722,17 +1722,18 @@ index 0000000000000000000000000000000000000000..2b462c7a417cd20f42b337e19cc87f58
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4b3ff00d8c42c244b8e6aa127036f4c2f26da902
+index 0000000000000000000000000000000000000000..60689fdffb5d0c26f7e969caec45d0efadce50df
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-api.ts
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,47 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { ManagedMcpApi } from "../mcp/managed-api"
 +
 +export const MCP_INVENTORY_PATH = "/experimental/positronic/mcp/inventory"
 +
 +export type McpMemory = {
 +  status: "available" | "unavailable"
-+  source: "container-cgroup-v2"
++  source?: "container-cgroup-v2" | "docker-engine-api"
 +  observedAt: string
 +  bytes?: number
 +  reason?: string
@@ -1759,7 +1760,11 @@ index 0000000000000000000000000000000000000000..4b3ff00d8c42c244b8e6aa127036f4c2
 +}
 +
 +export async function readMcpInventory(api: TuiPluginApi, offset: number, signal: AbortSignal) {
-+  const response = await api.request(`${MCP_INVENTORY_PATH}?offset=${offset}&limit=16`, { signal }).catch(() => undefined)
++  const token = await ManagedMcpApi.localToken().catch(() => undefined)
++  const response = await api.request(`${MCP_INVENTORY_PATH}?offset=${offset}&limit=16`, {
++    signal,
++    ...(token ? { headers: { "x-positronic-operator": token } } : {}),
++  }).catch(() => undefined)
 +  if (!response) throw new Error("Unable to reach the server")
 +  if (response.status === 401) throw new Error("Authentication required")
 +  if (response.status === 403) throw new Error("This credential cannot read MCP status")
@@ -1770,10 +1775,10 @@ index 0000000000000000000000000000000000000000..4b3ff00d8c42c244b8e6aa127036f4c2
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..bbc163d7f86ed0e57a55c678f28e9cfa6f0e15c1
+index 0000000000000000000000000000000000000000..cf8be822f563bad1ca6ced6cebeec40fd8028453
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,104 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createSignal } from "solid-js"
 +import { readMcpInventory, type McpInventoryPage } from "./mcp-api"
@@ -1800,9 +1805,10 @@ index 0000000000000000000000000000000000000000..bbc163d7f86ed0e57a55c678f28e9cfa
 +    pending = true
 +    setBusy(true)
 +    const current = ++sequence
-+    request = new AbortController()
++    const controller = new AbortController()
++    request = controller
 +    try {
-+      const result = await readMcpInventory(api, offset, request.signal)
++      const result = await readMcpInventory(api, offset, controller.signal)
 +      if (!active || sequence !== current) return
 +      setPage(result)
 +      setError(undefined)
@@ -1813,10 +1819,20 @@ index 0000000000000000000000000000000000000000..bbc163d7f86ed0e57a55c678f28e9cfa
 +      setError(cause instanceof Error ? cause.message : "Unable to read MCP status")
 +      schedule(10_000)
 +    } finally {
-+      pending = false
-+      setBusy(false)
-+      request = undefined
++      if (request === controller) {
++        pending = false
++        setBusy(false)
++        request = undefined
++      }
 +    }
++  }
++
++  function cancelPending() {
++    sequence++
++    request?.abort()
++    request = undefined
++    pending = false
++    setBusy(false)
 +  }
 +
 +  return {
@@ -1832,16 +1848,14 @@ index 0000000000000000000000000000000000000000..bbc163d7f86ed0e57a55c678f28e9cfa
 +    },
 +    stop() {
 +      active = false
-+      sequence++
 +      clearTimeout(timer)
 +      timer = undefined
-+      request?.abort()
-+      request = undefined
-+      setBusy(false)
++      cancelPending()
 +    },
 +    refreshNow() {
 +      clearTimeout(timer)
 +      timer = undefined
++      if (pending) cancelPending()
 +      void refresh()
 +    },
 +    select(key: string) {
@@ -1952,10 +1966,10 @@ index 0000000000000000000000000000000000000000..f93be7585aa90c6acbd8a2b4c80bebd2
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..94e0e466137dc22e11a9cba86f5d5be93f720da2
+index 0000000000000000000000000000000000000000..7062f32f85c0edee11c03ffb6b3984ef39869ab8
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
-@@ -0,0 +1,292 @@
+@@ -0,0 +1,293 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes, type RGBA } from "@opentui/core"
@@ -2069,6 +2083,7 @@ index 0000000000000000000000000000000000000000..94e0e466137dc22e11a9cba86f5d5be9
 +    "container-not-running": "The owned container is not running",
 +    "cgroup-unavailable": "Container cgroup v2 is not visible to the authority",
 +    "cgroup-unreadable": "Container cgroup memory is unavailable",
++    "engine-memory-unavailable": "The selected Engine did not return raw memory usage",
 +    fixture: "Measurement unavailable in this fixture",
 +  }[reason ?? ""] ?? "No attributable memory sample")
 +  return (
@@ -2090,7 +2105,7 @@ index 0000000000000000000000000000000000000000..94e0e466137dc22e11a9cba86f5d5be9
 +          <text fg={props.api.theme.current.text}>{`${row().state === "connected" ? "Connected" : row().state === "degraded" ? "Degraded" : "Not observed"} · ${row().scope === "global" ? "Global" : "Local"} · ${row().location}`}</text>
 +          <Show when={row().reason}><text fg={props.api.theme.current.warning}>{`Status: ${row().reason}`}</text></Show>
 +          <Show when={row().memory?.status === "available"} fallback={<text fg={props.api.theme.current.text}>{`Memory unavailable · ${memoryReason(row().memory?.reason)}`}</text>}>
-+            <text fg={props.api.theme.current.text}>{`Charged memory: ${formatBytes(row().memory?.bytes)} · ${row().memory?.source}`}</text>
++            <text fg={props.api.theme.current.text}>{`Memory: ${formatBytes(row().memory?.bytes)} · ${row().memory?.source === "container-cgroup-v2" ? "Container cgroup v2" : "Docker Engine API raw usage"}`}</text>
 +          </Show>
 +          <Show when={row().memory}><text fg={props.api.theme.current.textMuted}>{`Memory sample ${age(row().memory?.observedAt)}`}</text></Show>
 +          <text fg={props.api.theme.current.textMuted} wrapMode="word">Remote, stdio-only, stopped, or unowned instances have no isolated container cgroup measurement.</text>
@@ -23073,6 +23088,189 @@ index 0000000000000000000000000000000000000000..159d1c949ae5300296671d41dfc7a6c4
 +  fixture.controller.start()
 +  await flush()
 +  expect(fixture.controller.tuiRss()).toBe(42 * 1024 * 1024)
++})
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-mcp-api.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-mcp-api.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..61a691e67d24ce412c5b066d53f037510ce5590d
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/agent-stats-mcp-api.test.ts
+@@ -0,0 +1,46 @@
++import { expect, test } from "bun:test"
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { readMcpInventory } from "../../../src/feature-plugins/positronic/agent-stats/mcp-api"
++
++test("the passive inventory request reuses the local operator credential", async () => {
++  const home = await mkdtemp(join(tmpdir(), "positronic-agent-stats-mcp-api-"))
++  const previous = process.env.POSITRONIC_HOME
++  process.env.POSITRONIC_HOME = home
++  await mkdir(join(home, "mcp"), { recursive: true })
++  await writeFile(join(home, "mcp", "operator.token"), `${"a".repeat(64)}\n`, { mode: 0o600 })
++  let request: { path: string; options?: RequestInit } | undefined
++  const api = {
++    request: async (path: string, options?: RequestInit) => {
++      request = { path, options }
++      return Response.json({ schemaVersion: 1, location: "Home", rows: [], offset: 16, limit: 16, total: 0 })
++    },
++  } as unknown as TuiPluginApi
++
++  try {
++    const page = await readMcpInventory(api, 16, new AbortController().signal)
++    expect(request?.path).toBe("/experimental/positronic/mcp/inventory?offset=16&limit=16")
++    expect(new Headers(request?.options?.headers).get("x-positronic-operator")).toBe("a".repeat(64))
++    expect(page.offset).toBe(16)
++  } finally {
++    if (previous === undefined) delete process.env.POSITRONIC_HOME
++    else process.env.POSITRONIC_HOME = previous
++    await rm(home, { recursive: true, force: true })
++  }
++})
++
++test("an authority without the inventory endpoint reports an explicit compatibility error", async () => {
++  const home = await mkdtemp(join(tmpdir(), "positronic-agent-stats-mcp-unsupported-"))
++  const previous = process.env.POSITRONIC_HOME
++  process.env.POSITRONIC_HOME = home
++  const api = { request: async () => Response.json({}, { status: 404 }) } as unknown as TuiPluginApi
++  try {
++    await expect(readMcpInventory(api, 0, new AbortController().signal)).rejects.toThrow("not supported by this server")
++  } finally {
++    if (previous === undefined) delete process.env.POSITRONIC_HOME
++    else process.env.POSITRONIC_HOME = previous
++    await rm(home, { recursive: true, force: true })
++  }
++})
+diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-mcp-controller.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-mcp-controller.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8c54b9d85e37c08edb9f6fbc1f3b0c5a622f0748
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/agent-stats-mcp-controller.test.ts
+@@ -0,0 +1,125 @@
++import { expect, test } from "bun:test"
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { mkdtemp, rm } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { createAgentStatsController } from "../../../src/feature-plugins/positronic/agent-stats/controller"
++import type { AgentStatsSnapshot } from "../../../src/feature-plugins/positronic/agent-stats/api"
++import { createMcpStatsController } from "../../../src/feature-plugins/positronic/agent-stats/mcp-controller"
++import type { McpInventoryPage } from "../../../src/feature-plugins/positronic/agent-stats/mcp-api"
++
++const flush = () => new Promise((resolve) => setTimeout(resolve, 20))
++
++function page(offset: number, key: string): McpInventoryPage {
++  return {
++    schemaVersion: 1,
++    location: "Home",
++    rows: [{ key, label: key, scope: "global", location: "Home", state: "connected" }],
++    offset,
++    limit: 16,
++    total: 32,
++  }
++}
++
++test("opening MCP polls only its read endpoint and stopping discards the late response", async () => {
++  let resolveFirst: ((response: Response) => void) | undefined
++  const requests: string[] = []
++  const api = {
++    request: (path: string) => {
++      requests.push(path)
++      if (requests.length === 1) return new Promise<Response>((resolve) => { resolveFirst = resolve })
++      return Promise.resolve(Response.json(page(0, "fresh")))
++    },
++  } as unknown as TuiPluginApi
++  const controller = createMcpStatsController(api)
++
++  controller.start()
++  await flush()
++  expect(requests).toEqual(["/experimental/positronic/mcp/inventory?offset=0&limit=16"])
++  controller.stop()
++  controller.start()
++  await flush()
++  expect(controller.page()?.rows[0]?.key).toBe("fresh")
++
++  resolveFirst!(Response.json(page(0, "stale")))
++  await flush()
++  expect(controller.page()?.rows[0]?.key).toBe("fresh")
++  expect(requests).toHaveLength(2)
++  controller.stop()
++})
++
++test("a page change cancels and discards a late response from the previous page", async () => {
++  let resolveOldPage: ((response: Response) => void) | undefined
++  let calls = 0
++  const api = {
++    request: () => {
++      calls++
++      if (calls === 2) return new Promise<Response>((resolve) => { resolveOldPage = resolve })
++      return Promise.resolve(Response.json(page(calls === 1 ? 0 : 16, calls === 1 ? "first" : "second")))
++    },
++  } as unknown as TuiPluginApi
++  const controller = createMcpStatsController(api)
++
++  controller.start()
++  await flush()
++  controller.refreshNow()
++  await flush()
++  controller.nextPage()
++  await flush()
++  expect(controller.page()?.offset).toBe(16)
++  expect(controller.page()?.rows[0]?.key).toBe("second")
++
++  resolveOldPage!(Response.json(page(0, "stale")))
++  await flush()
++  expect(controller.page()?.offset).toBe(16)
++  expect(controller.page()?.rows[0]?.key).toBe("second")
++  expect(calls).toBe(3)
++  controller.stop()
++})
++
++test("an MCP read error does not replace the Agent tab snapshot", async () => {
++  const home = await mkdtemp(join(tmpdir(), "positronic-agent-stats-mcp-isolation-"))
++  const previous = process.env.POSITRONIC_HOME
++  process.env.POSITRONIC_HOME = home
++  const requests: string[] = []
++  const api = {
++    request: async (path: string) => {
++      requests.push(path)
++      if (path === "/experimental/positronic/agent/stats")
++        return Response.json({
++          schemaVersion: 1,
++          observedAt: "2026-11-22T12:00:00.000Z",
++          generation: "agent-generation",
++          scope: "server-process",
++          source: "process-rss",
++          boundary: "Agent server process only",
++          metrics: { current: 1024 },
++          events: {},
++          pressure: {},
++        } satisfies AgentStatsSnapshot)
++      return Response.json({}, { status: 500 })
++    },
++  } as unknown as TuiPluginApi
++  const agent = createAgentStatsController(api, { now: () => 0, rss: () => undefined })
++  const mcp = createMcpStatsController(api)
++
++  try {
++    agent.start()
++    await flush()
++    mcp.start()
++    await flush()
++    expect(mcp.error()).toBe("Unable to read MCP status")
++    expect(agent.snapshot()?.generation).toBe("agent-generation")
++    expect(agent.series()).toEqual([{ at: 0, bytes: 1024 }])
++    expect(requests).toEqual([
++      "/experimental/positronic/agent/stats",
++      "/experimental/positronic/mcp/inventory?offset=0&limit=16",
++    ])
++  } finally {
++    agent.stop()
++    mcp.stop()
++    if (previous === undefined) delete process.env.POSITRONIC_HOME
++    else process.env.POSITRONIC_HOME = previous
++    await rm(home, { recursive: true, force: true })
++  }
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts
 new file mode 100644

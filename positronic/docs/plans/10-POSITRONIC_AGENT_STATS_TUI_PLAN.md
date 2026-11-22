@@ -1,8 +1,8 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
-**Status:** E0, E1, E2.1 e E2.2 executados em 2026-11-22; E2.3–E5 pendentes.
+**Status:** E0, E1 e E2 executados em 2026-11-22; E3–E5 pendentes.
 **Escopo autorizado neste registro:** elaboração do plano e as etapas E0, E1,
-E2.1 e E2.2.
+E2.1–E2.3.
 Não inclui build, instalação, mudança de configuração ou alteração do runtime em
 operação.
 **Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
@@ -231,7 +231,7 @@ degradado não vale como prova do caminho completo. Cada etapa fecha com uma
 linha: `cenário | esperado → observado | decisão | limite`. Resultado
 inconclusivo fica registrado como inconclusivo, sem rodada exploratória nova.
 Capturas e logs vão para um diretório de resultados isolado, sem segredos. As
-etapas E0, E1 e E2.1 foram executadas; E2.2–E5 seguem pendentes.
+etapas E0, E1 e E2 foram executadas; E3–E5 seguem pendentes.
 
 ### E0 — Identificar fontes, permissões e fixture
 
@@ -531,7 +531,7 @@ observação em lifecycle ou acesso geral ao Engine.
   do dado; preservar valor antigo só com a mesma identidade, removê-lo ao
   trocar CID ou perder atribuição. Nenhuma tecla reconecta, adquire ou
   ativa MCP.
-- [ ] **E2.3 — Executar prova de isolamento.** Em Engine autorizado,
+- [x] **E2.3 — Executar prova de isolamento.** Em Engine autorizado,
   medir duas Locations independentes com instâncias distinguíveis,
   uma instância Global e um container alheio. Comparar a medida publicada
   a `memory.current` ou à resposta bruta do mesmo Engine em patamar
@@ -594,13 +594,15 @@ que condiciona a revalidação de E2.2.
 **Resultado E2.2 — 2026-11-22.** A rota autenticada
 `GET /experimental/positronic/mcp/inventory` consulta somente a página da
 Location atual, depois de `requireMcpOperator()`, e devolve estado e amostra por
-linha. A fonte de memória é `memory.current` bruto do cgroup v2 do PID do
-container. A leitura usa o endpoint/Engine registrado na aquisição e compara
-Engine, CID, labels de managed/HOME/run/owner/instance/context/server, estado e
-PID antes e depois; também confirma que o processo permaneceu no mesmo cgroup.
-Sem cgroup v2 legível ou com qualquer discrepância, a memória fica indisponível
-com motivo sanitizado. Não usa `docker stats`, não troca de Engine e não soma
-memória MCP ao Agent.
+linha. A fonte preferencial de memória é `memory.current` bruto do cgroup v2,
+resolvido no mount namespace da autoridade ou no namespace do container. Se
+esse caminho não estiver legível, usa `memory_stats.usage` da API sem stream do
+Engine Unix já registrado na aquisição; não usa `docker stats`, não troca de
+Engine e não soma memória MCP ao Agent. A leitura compara Engine, CID, labels
+de managed/HOME/run/owner/instance/context/server, estado e PID antes e depois;
+também confirma que o processo permaneceu no mesmo cgroup. As duas fontes
+publicam o rótulo correspondente e, sem valor bruto validado ou com qualquer
+discrepância, a memória fica indisponível com motivo sanitizado.
 
 A TUI consulta apenas na aba `2 MCP`, com uma requisição por controlador e
 cadência de 5 s após a resposta; sair da aba aborta a requisição e invalida a
@@ -614,28 +616,71 @@ Registros: `ator MCP autorizado | inventário paginado da Location atual →
 200 tipado | aceito | sem descoberta ou gestão`; `ator sem permissão | acesso
 negado antes da leitura | aceito | sem amostra`; `container gerenciado com
 cgroup acessível e identidade estável | memory.current bruto → valor em bytes |
-aceito | leitura não atômica`; `Engine/container/owner/PID/cgroup mudou ou não
-é legível | memória indisponível com motivo | aceito | sem fallback para
-docker stats`; `aba MCP ativa | polling da página a cada 5 s, concorrência
-máxima 2 | implementado | sem ensaio com Engine da fixture nesta etapa`.
+aceito | leitura não atômica`; `cgroup não legível | memory_stats.usage bruto
+do mesmo Engine → valor em bytes | aceito | fonte rotulada`; `Engine/container/
+owner/PID/cgroup mudou ou nenhuma fonte bruta validou | memória indisponível
+com motivo | aceito | sem fallback para outro Engine ou docker stats`;
+`aba MCP ativa | polling da página a cada 5 s, concorrência máxima 2 |
+implementado | ensaiado em fixture em E2.3`.
 
-Verificações: `bun typecheck` em `packages/opencode`, `packages/tui` e
-`packages/positronic-mcp-docker`; geração do cliente executada em
-`packages/client`. A prova HTTP de atores, leitura pareada do cgroup, troca
-controlada de CID, limite temporal do backend e descarte visual sob paginação
-seguem para E2.3; não houve chamada aos MCPs operacionais.
+Verificações de implementação e geração do cliente ocorreram em E2.2. A prova
+focada de leituras, CID e descarte tardio está registrada em E2.3; não houve
+chamada aos MCPs operacionais.
 
-Limites de E2.2: namespaces sem montagem cgroup2 não recebem medida MCP; a
-qualificação de identidade e isolamento depende da fixture e fica para E2.3.
 O endpoint cliente não persiste amostras antigas entre respostas; cada
 resposta inválida conserva estado/conexão, mas mostra a memória como
 indisponível, sem reutilizar um valor cuja identidade não possa ser reaprovada.
 
-**Fechamento de E2.** Uma linha por cenário `escopo | fonte | valor direto →
-publicado | operações observadas`. Identidade ambígua ou perda do Engine não
-autoriza nova aquisição nem consulta a outro Engine; fechar a limitação com
-o rótulo correto e apontar a prova ainda necessária se nenhum caso com
-Docker real puder ser executado.
+**Resultado E2.3 — 2026-11-22.** Prova em fixture E0, Engine Docker
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7`, sem acessar os MCPs operacionais.
+Foram amostradas duas Locations (`Home` e `e0-project`), com Global em ambas
+e Local no projeto, além de um container alheio marcado como controle:
+
+| Location / escopo | Fonte | `memory.current` direto → publicado | Segunda amostra |
+|---|---|---:|---:|
+| Home / Global | cgroup v2 | 9.564.160 → 9.564.160 bytes | 9.564.160 bytes (diferença 0) |
+| e0-project / Global | cgroup v2 | 9.555.968 → 9.555.968 bytes | 9.555.968 bytes (diferença 0) |
+| e0-project / Local | cgroup v2 | 9.547.776 → 9.547.776 bytes | 9.551.872 bytes (variação de 4.096 bytes) |
+
+A comparação direta foi feita pelo cgroup do host associado ao PID; nenhuma
+amostra usou `docker exec`. Em execução adicional do fallback da API bruta,
+as três instâncias retornaram valores iguais à leitura direta dos mesmos
+cgroups. O ciclo de identidade substituiu, somente na fixture, o CID
+`b0da0c71b573` por `7f7abc2cc6d5`; a closure antiga respondeu
+`unavailable/container-unavailable`, sem entregar os bytes do CID antigo como
+se fossem do novo. O controle alheio não apareceu nas linhas e voltou ao estado
+`exited` ao fim do harness.
+
+Durante as leituras, o backend registrou 26 operações Docker, todas de leitura
+(11 `info`, 15 `inspect`), sem create/start/stop/rm. O fallback de Engine API
+foi verificado separadamente como leitura bruta sem stream do endpoint já
+registrado. A página com três linhas levou 1.231 ms. O teste de Engine ausente
+mantém a linha `connected`, marca a memória indisponível e não readquire nem
+observa; os testes TUI cobrem somente GET, isolamento do snapshot Agent e
+descarte de respostas atrasadas ao sair e trocar página.
+
+Registro: `Global Home e Global/Local de projeto | fonte cgroup v2 | valor
+direto igual ao publicado nas três leituras | aprovado | segunda leitura Local
+variou 4 KiB`; `mesma fixture com fonte cgroup inacessível | API bruta do mesmo
+Engine | valor direto igual ao publicado nas três instâncias | aprovado |
+sem docker stats`; `CID substituído | closure antiga | container-unavailable |
+aprovado | nenhuma reaquisição`; `controle alheio | ausente do inventário e
+restaurado como exited | aprovado | fixture isolada`; `Engine indisponível |
+conectividade preservada, memória indisponível e zero novas aquisições |
+aprovado | teste focal`; `troca de aba/página com resposta atrasada | resposta
+antiga descartada | aprovado | teste focal`.
+
+Verificações: `bun typecheck` nos pacotes `opencode`, `positronic-mcp-docker` e
+`tui`; testes focados do inventário/broker, execução Docker e controller/API
+TUI. O limite temporal observado é para 3 linhas, não para o máximo de 16. A
+prova exercita o coletor com Engine real e regressões do broker/controller,
+mas não sobe o servidor HTTP completo nem captura a tela de uma TUI ligada à
+fixture; essa integração visual permanece em E4. O ramo de API foi exercitado
+no mesmo Engine e digest de fixture, não representa uma qualificação instalada.
+
+**Fechamento de E2.** Evidência e limites por cenário estão em Resultado E2.3.
+Identidade ambígua ou perda do Engine não autoriza nova aquisição nem consulta
+a outro Engine. A captura visual da TUI conectada à fixture permanece para E4.
 
 ### E3 — Implementar a aba Projects
 

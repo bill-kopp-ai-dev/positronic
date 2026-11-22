@@ -36,7 +36,7 @@ export const Row = Schema.Struct({
   ),
   memory: Schema.optional(Schema.Struct({
     status: Schema.Literals(["available", "unavailable"]),
-    source: Schema.Literal("container-cgroup-v2"),
+    source: Schema.optional(Schema.Literals(["container-cgroup-v2", "docker-engine-api"])),
     observedAt: Schema.String,
     bytes: Schema.optional(Schema.Number),
     reason: Schema.optional(Schema.String),
@@ -74,7 +74,7 @@ export interface OpenInstance {
   readonly failure?: "connection-failed" | "transport-closed"
   readonly run?: string
   readonly container?: string
-  readonly memory?: () => Promise<{ status: "available"; bytes: number } | { status: "unavailable"; reason: string }>
+  readonly memory?: () => Promise<{ status: "available"; bytes: number; source: "container-cgroup-v2" | "docker-engine-api" } | { status: "unavailable"; reason: string }>
 }
 
 /** The Location the page belongs to. */

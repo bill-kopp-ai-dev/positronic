@@ -289,17 +289,18 @@ instância, a revalidação de Engine, owner e geração e a aba MCP são E2.2.
 
 ## Adendo — amostra passiva de memória MCP (E2.2, 2026-11-22)
 
-O endpoint autenticado do painel usa apenas a página visível e lê `memory.current`
-do cgroup v2 do PID do container já adquirido. A coleta é permitida somente
-quando Engine, CID, labels de HOME/run/owner/instance/context/server, estado,
-PID e caminho de cgroup conferem antes e depois. O coletor usa o backend/Engine
-fixado na aquisição; não descobre, adquire, reconcilia ou troca de Engine.
-Namespace sem cgroup v2 legível ou qualquer discrepância produz motivo
-sanitizado e ausência de bytes. `docker stats` não é fallback, pois seu valor
-pode descontar cache.
+O endpoint autenticado do painel usa apenas a página visível e prefere
+`memory.current` bruto do cgroup v2 do container já adquirido. Quando esse
+caminho não está legível, lê `memory_stats.usage` pela API sem stream do mesmo
+Engine Unix fixado na aquisição. A coleta só publica quando Engine, CID,
+labels de HOME/run/owner/instance/context/server, estado, PID e cgroup
+conferem antes e depois. Não descobre, adquire, reconcilia, troca de Engine ou
+consulta `docker stats`; fontes sem valor bruto validado produzem motivo
+sanitizado e ausência de bytes. A TUI rotula a fonte e cancela/descarta
+respostas após sair, atualizar ou trocar página.
 
 O endpoint é `GET /experimental/positronic/mcp/inventory`, protegido por
 `requireMcpOperator()`. O cliente consulta apenas na aba ativa, preserva a
 seleção pela chave da linha e cancela a requisição ao sair. A memória permanece
 independente do estado de conexão e não é somada ao Agent. A prova de custo,
-isolamento por CID e comportamento da fixture Docker pertence a E2.3.
+isolamento e limites está no [Resultado E2.3 do Plano 10](../plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md#resultado-e23--2026-11-22); ela não sobe o servidor HTTP completo nem captura uma TUI real, trabalho que permanece em E4.

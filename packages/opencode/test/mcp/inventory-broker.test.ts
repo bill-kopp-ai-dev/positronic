@@ -14,16 +14,22 @@ import { testEffect } from "../lib/effect"
 
 const it = testEffect(LayerNode.compile(LayerNode.group([EventV2.node, ApplicationTools.node, CrossSpawnSpawner.node])))
 const imageID = `sha256:${"a".repeat(64)}`
+type MemoryResult =
+  | { status: "available"; bytes: number; source: "container-cgroup-v2" | "docker-engine-api" }
+  | { status: "unavailable"; reason: string }
 
 // Real registry, real broker state and real stdio MCP. Only the Engine is
 // replaced, so the test can prove that reading the inventory never reaches it.
-function setup(scope: "global" | "local" = "global") {
+function setup(
+  scope: "global" | "local" = "global",
+  memory: MemoryResult | (() => Promise<MemoryResult>) = { status: "unavailable", reason: "fixture" },
+) {
   return Effect.gen(function* () {
     const root = (yield* TestInstance).directory
     const projectRoot = join(root, "Projects", "demo")
     const directory = scope === "local" ? projectRoot : root
     const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: `${root}/home` })
-    const counters = { acquisitions: 0, observations: 0 }
+    const counters = { acquisitions: 0, observations: 0, memoryReads: 0 }
     class FixtureManagedServers extends Managed.ManagedServers {
       override ownsCommand() {
         return true
@@ -42,7 +48,10 @@ function setup(scope: "global" | "local" = "global") {
             counters.observations++
             return "running" as const
           },
-          memory: async () => ({ status: "unavailable" as const, reason: "fixture" }),
+          memory: async () => {
+            counters.memoryReads++
+            return typeof memory === "function" ? memory() : memory
+          },
           close: async () => {},
         }
       }
@@ -129,7 +138,7 @@ function setup(scope: "global" | "local" = "global") {
   })
 }
 
-it.instance("the inventory reads the registry and the open state without touching the Engine", () =>
+it.instance("the inventory reads the registry and open state without acquiring or observing", () =>
   Effect.gen(function* () {
     const fixture = yield* setup()
     const baseline = { ...fixture.counters }
@@ -139,17 +148,30 @@ it.instance("the inventory reads the registry and the open state without touchin
     expect(page.rows[0]?.scope).toBe("global")
     expect(page.rows[0]?.state).toBe("connected")
     expect(page.total).toBe(1)
-    expect(fixture.counters).toEqual(baseline)
+    expect(fixture.counters).toEqual({ ...baseline, memoryReads: baseline.memoryReads + 1 })
   }),
 )
 
-it.instance("reading the inventory again neither acquires nor observes", () =>
+it.instance("reading the inventory again only resolves memory for observed executions", () =>
   Effect.gen(function* () {
     const fixture = yield* setup()
     const baseline = { ...fixture.counters }
     yield* fixture.mcp.managedInventory()
     yield* fixture.mcp.managedInventory()
-    expect(fixture.counters).toEqual(baseline)
+    expect(fixture.counters).toEqual({ ...baseline, memoryReads: baseline.memoryReads + 2 })
+    expect(fixture.counters.observations).toBe(0)
+  }),
+)
+
+it.instance("keeps a connected row when Docker is unavailable without reacquiring it", () =>
+  Effect.gen(function* () {
+    const fixture = yield* setup("global", async () => { throw new Error("Engine unavailable") })
+    const acquisitions = fixture.counters.acquisitions
+    const page = yield* fixture.mcp.managedInventory()
+    expect(page.rows[0]?.state).toBe("connected")
+    expect(page.rows[0]?.memory).toMatchObject({ status: "unavailable", reason: "engine-unavailable" })
+    expect(fixture.counters.memoryReads).toBe(1)
+    expect(fixture.counters.acquisitions).toBe(acquisitions)
     expect(fixture.counters.observations).toBe(0)
   }),
 )
