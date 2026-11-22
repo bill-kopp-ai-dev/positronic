@@ -10312,7 +10312,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "5ee2d28c145665ad7cbf42f7777c948d95a9881348745a822a0b212e087a23ac",
+      "sha256": "70480057cb329ff3c5aa91c258cb608e23d3bff99512112509c5a55693f063f6",
       "files": [
         {
           "path": "packages/tui/src/component/prompt/commands.ts",
@@ -10389,7 +10389,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx",
           "status": "A",
-          "sha256": "352d3e8f5771bec82e9be870a6b62c39a6540d1072679b01c233ffb16ab0f80f",
+          "sha256": "410c536e783cf95322db34ed4ab46d86283a374f8eddd23d61846c4639261a9c",
           "mode": "100644"
         },
         {
@@ -10401,13 +10401,13 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts",
           "status": "A",
-          "sha256": "1c3945515e2ce89c1c677242bd580aa6f278fd3f473e20a6e5036848a53b791b",
+          "sha256": "4826bbaf6af38cc50e3ce474133bade6785f1c2499b9a326fc04b885d033655c",
           "mode": "100644"
         },
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts",
           "status": "A",
-          "sha256": "6c8d51379c735ab88f29f2b27b2768485dd35a539ba1154ad1a49eaead40a8ce",
+          "sha256": "edf470cff7e74d4a265b456e2d03306111211ee3feec48995e578e2a5ff7264c",
           "mode": "100644"
         },
         {
@@ -10419,13 +10419,13 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-stats/projects-controller.ts",
           "status": "A",
-          "sha256": "c8a371dff7b5887459b4b4c4b3c0518ac9a391e220323d5d40af857ba6ff19fa",
+          "sha256": "50170685cf3f386a11bf5c34f70e43cf36eeab47bde59041b0c624177b3e7967",
           "mode": "100644"
         },
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx",
           "status": "A",
-          "sha256": "4ac64d8e397a673b5c0711471744f47d3fdf49f8982c8a2401dc202cf7e269e6",
+          "sha256": "97d5af87cb6c0ac1401d8504c615e6f46305d9cce0fb48f80cf03cc3f325f830",
           "mode": "100644"
         },
         {
@@ -11127,7 +11127,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/agent-stats-e4.test.tsx",
           "status": "A",
-          "sha256": "c30c92a8d7fedb5387d325d7af992031652fb234f4416c557becda26a8b268dd",
+          "sha256": "e19a8656d2f50b55bc6fd7edc49418b14817325a26b10191b7f5cdaa012b88f7",
           "mode": "100644"
         },
         {
@@ -11145,13 +11145,13 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts",
           "status": "A",
-          "sha256": "1f05fe22c90e31c4098cd7077ac05b4a6e7fb63ef53551df7da485c9f7336982",
+          "sha256": "1d46490c247bbc38a48791606713bd877ff5241b8e2d1ba9dec24a7e1311ae24",
           "mode": "100644"
         },
         {
           "path": "packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts",
           "status": "A",
-          "sha256": "578e2baf6edfc6d52de74a9bb490c9dc0e34694dc284088956e1aee6bb129144",
+          "sha256": "69d10a5a98d8ed24249bc506218c00a138c2f6128cfcb9d377d83eca30ac0508",
           "mode": "100644"
         },
         {
@@ -11163,7 +11163,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx",
           "status": "A",
-          "sha256": "19857ac7bf91a1aaae55ecaf96cabc4f962ac1f0fe6d2dc9f194a210f33b9744",
+          "sha256": "ce498f2d3f948a6aec87b8bc32c943f7fccf302ec338997b62cafbe4d1604a9f",
           "mode": "100644"
         },
         {
@@ -13735,7 +13735,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "owned",
       "path": "patches/0045-documentation-assets-owned.patch",
-      "sha256": "9506eb6bf7ae50c6a04f84af6208c8f0b3d6dfbc5327d1a23d3a74c5a9b27b6f",
+      "sha256": "c4f5703f2464d96e52ac9e5c026be061d2e7336a17df01671fae3e0f9222296e",
       "files": [
         {
           "path": "packages/positronic-global-agent/README.md",
@@ -13866,7 +13866,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-stats/README.md",
           "status": "A",
-          "sha256": "ced9e41e820b298e9d7b0001616b23eb85d67c613621029559eaf1f4efd90924",
+          "sha256": "072405c212bb0ab8bfa4904cf43c97b7342c557e9205609a42758136661eb6d8",
           "mode": "100644"
         },
         {

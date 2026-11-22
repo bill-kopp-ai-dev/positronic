@@ -18,6 +18,8 @@ import {
   padEndWidth,
   padStartWidth,
   pressureSummary,
+  projectColumnLayout,
+  projectCoverage,
   REASON_LABELS,
   SCOPE_LABELS,
   SOURCE_LABELS,
@@ -128,16 +130,16 @@ function AgentTabs(props: { api: TuiPluginApi; compact: boolean; tab: 1 | 2 | 3;
   )
 }
 
-function fitLabel(label: string, suffix: string, width: number) {
-  const marker = 2
-  return clipLabel(label, Math.max(4, width - marker - Bun.stringWidth(suffix)))
-}
-
 function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController; compact: boolean; width: number }) {
   const page = () => props.state.page()
   const result = () => props.state.measurement()
   const detail = () => props.compact && props.state.detailOpen()
   const item = () => props.state.selectedItem()
+  const items = () => page()?.items ?? []
+  const columns = () => {
+    const nameWidth = Math.max(0, ...items().map((project) => Bun.stringWidth(project.label)))
+    return projectColumnLayout(props.width, nameWidth)
+  }
   const formatted = () => {
     const bytes = result()?.logicalBytes
     if (bytes === undefined) return "—"
@@ -147,37 +149,65 @@ function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController
     while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++ }
     return `${value.toFixed(unit === 0 ? 0 : 2)} ${units[unit]}`
   }
+  const count = (value: number | undefined) => (value ?? 0).toLocaleString("en-US")
   return (
-    <box flexDirection={props.compact && !detail() ? "column" : "row"} flexGrow={1} minHeight={0} gap={1} data-testid="agent-stats-projects">
-      <box flexDirection="column" width={props.compact && !detail() ? "100%" : "48%"} flexShrink={0}>
+    <box flexDirection={props.compact ? "column" : "row"} flexGrow={1} minHeight={0} gap={1} data-testid="agent-stats-projects">
+      <Show when={!props.compact || !detail()}>
+      <box flexDirection="column" width={props.compact ? "100%" : "48%"} flexShrink={0}>
         <text fg={props.api.theme.current.textMuted}>{page() ? `${page()!.total} registered projects` : "Registered projects"}</text>
         <Show when={props.state.error()}><text fg={props.api.theme.current.warning}>{props.state.error()}</text></Show>
         <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading project list…</text></Show>
         <Show when={page() && page()!.items.length === 0}><text fg={props.api.theme.current.text}>No registered projects</text></Show>
-        <For each={page()?.items ?? []}>{(project) => {
-          const session = page()?.effectiveProjectKey === project.projectKey ? " · Session" : ""
-          const label = fitLabel(project.label, session, props.width)
+        <Show when={items().length > 0}>
+          <box flexDirection="row" gap={2}>
+            <text fg={props.api.theme.current.textMuted}>{` ${padEndWidth(clipLabel("Name", columns().nameWidth), columns().nameWidth)}`}</text>
+            <text fg={props.api.theme.current.textMuted}>{padEndWidth("Session", columns().sessionWidth)}</text>
+            <text fg={props.api.theme.current.textMuted}>{padEndWidth("Coverage", columns().coverageWidth)}</text>
+          </box>
+        </Show>
+        <For each={items()}>{(project) => {
+          const session = page()?.effectiveProjectKey === project.projectKey ? "·" : ""
+          const picked = () => props.state.selected() === project.projectKey
           return (
-          <text fg={props.state.selected() === project.projectKey ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === project.projectKey ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(project.projectKey)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
-            {`${props.state.selected() === project.projectKey ? "▸" : " "} ${label}${session}`}
-          </text>
+            <box flexDirection="row" gap={2} onMouseDown={() => props.state.select(project.projectKey)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
+              <text fg={picked() ? props.api.theme.current.primary : props.api.theme.current.text} attributes={picked() ? TextAttributes.BOLD : undefined}>
+                {`${picked() ? "▸" : " "} ${padEndWidth(clipLabel(project.label, columns().nameWidth), columns().nameWidth)}`}
+              </text>
+              <text fg={props.api.theme.current.text}>{padEndWidth(session, columns().sessionWidth)}</text>
+              <text fg={props.api.theme.current.text}>{padEndWidth(projectCoverage(props.state.result(project.projectKey)), columns().coverageWidth)}</text>
+            </box>
           )
         }}</For>
         <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
       </box>
+      </Show>
       <Show when={Boolean(item()) && (!props.compact || detail())} fallback={null}>
         <box flexDirection="column" flexGrow={1}>
           <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{item()!.label}</text>
-          <Show when={!result()}><text fg={props.api.theme.current.text}>{props.compact ? "Enter opens details and measures" : "Not measured · Enter to measure"}</text></Show>
+          <Show when={!result()}>
+            <box flexDirection="column">
+              <text fg={props.api.theme.current.text}>Not measured</text>
+              <text fg={props.api.theme.current.textMuted} wrapMode="word">Enter measures logical size for this project.</text>
+              <text fg={props.api.theme.current.textMuted} wrapMode="word">Logical size sums regular file st_size values.</text>
+              <text fg={props.api.theme.current.textMuted} wrapMode="word">Exclusions apply; partial results cover only visited entries.</text>
+            </box>
+          </Show>
           <Show when={result()}>{(measurement) => (
-            <>
-              <text fg={props.api.theme.current.text}>{measurement().status === "busy" ? "Busy · another measurement is running" : `${measurement().coverage === "complete" ? "Complete" : measurement().coverage === "partial" ? "Partial" : "Unavailable"} · Logical size ${formatted()}`}</text>
-              <Show when={measurement().status === "measured"}><text fg={props.api.theme.current.text}>{`${measurement().files} files · ${measurement().directories} directories · ${measurement().entriesVisited} entries · ${Math.round(measurement().durationMs ?? 0)} ms`}</text></Show>
-              <Show when={measurement().reason}><text fg={props.api.theme.current.warning}>{`Coverage: ${measurement().reason}`}</text></Show>
-              <Show when={measurement().observedAt}><text fg={props.api.theme.current.textMuted}>{`Measured ${formatAge(Math.max(0, Date.now() - Date.parse(measurement().observedAt!)))}`}</text></Show>
-            </>
+            <Show
+              when={measurement().status === "measured"}
+              fallback={<text fg={props.api.theme.current.warning}>Busy · another measurement is running</text>}
+            >
+              <box flexDirection="column">
+                <box flexDirection="row" gap={1}>
+                  <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{formatted()}</text>
+                  <text fg={props.api.theme.current.text}>{`logical size · ${projectCoverage(measurement())}`}</text>
+                </box>
+                <text fg={props.api.theme.current.text}>{`${count(measurement().files)} files · ${count(measurement().directories)} directories · ${count(measurement().entriesVisited)} entries · ${Math.round(measurement().durationMs ?? 0).toLocaleString("en-US")} ms`}</text>
+                <Show when={measurement().reason}><text fg={props.api.theme.current.warning}>{`Coverage: ${measurement().reason}`}</text></Show>
+                <Show when={measurement().observedAt}><text fg={props.api.theme.current.textMuted}>{`Measured ${formatAge(Math.max(0, Date.now() - Date.parse(measurement().observedAt!)))}`}</text></Show>
+              </box>
+            </Show>
           )}</Show>
-          <text fg={props.api.theme.current.textMuted} wrapMode="word">Logical size sums regular file st_size values. Exclusions apply; partial results cover only visited entries.</text>
         </box>
       </Show>
     </box>
@@ -214,8 +244,10 @@ function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact
     "engine-memory-unavailable": "The selected Engine did not return raw memory usage",
     fixture: "Measurement unavailable in this fixture",
   }[reason ?? ""] ?? "No attributable memory sample")
+  const detail = () => props.compact && props.state.detailOpen()
   return (
     <box flexDirection={props.compact ? "column" : "row"} flexGrow={1} minHeight={0} gap={1} data-testid="agent-stats-mcp">
+      <Show when={!detail()}>
       <box flexDirection="column" width={props.compact ? "100%" : "48%"} flexShrink={0}>
         <text fg={props.api.theme.current.textMuted}>{page() ? `${page()!.location} · ${page()!.total} instances` : "Visible instances"}</text>
         <Show when={page()}>
@@ -238,7 +270,7 @@ function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact
           const active = props.state.selected() === row.key
           const memory = row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"
           return (
-            <box flexDirection="row" gap={2} onMouseDown={() => props.state.select(row.key)}>
+            <box flexDirection="row" gap={2} onMouseDown={() => props.state.select(row.key)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
               <text fg={active ? props.api.theme.current.primary : props.api.theme.current.text} attributes={active ? TextAttributes.BOLD : undefined}>
                 {`${active ? "▸" : " "} ${padEndWidth(clipLabel(row.label, columns().nameWidth), columns().nameWidth)}`}
               </text>
@@ -252,24 +284,25 @@ function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact
         }}</For>
         <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
       </box>
-      <Show when={selected()}>{(row) => (
+      </Show>
+      <Show when={Boolean(selected()) && (!props.compact || detail())}>
         <box flexDirection="column" flexGrow={1}>
-          <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{row().label}</text>
-          <Show when={row().reason}><text fg={props.api.theme.current.warning} wrapMode="none">{`Status: ${row().reason}`}</text></Show>
+          <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{selected()!.label}</text>
+          <Show when={selected()?.reason}><text fg={props.api.theme.current.warning} wrapMode="none">{`Status: ${selected()?.reason}`}</text></Show>
           <Show
-            when={row().memory?.status === "available"}
+            when={selected()?.memory?.status === "available"}
             fallback={
               <box flexDirection="column">
                 <text fg={props.api.theme.current.text} wrapMode="none">Memory unavailable</text>
-                <text fg={props.api.theme.current.text} wrapMode="none">{memoryReason(row().memory?.reason)}</text>
+                <text fg={props.api.theme.current.text} wrapMode="none">{memoryReason(selected()?.memory?.reason)}</text>
               </box>
             }
           >
-            <text fg={props.api.theme.current.text} wrapMode="none">{row().memory?.source === "container-cgroup-v2" ? "Container cgroup v2" : "Docker Engine API raw usage"}</text>
+            <text fg={props.api.theme.current.text} wrapMode="none">{selected()?.memory?.source === "container-cgroup-v2" ? "Container cgroup v2" : "Docker Engine API raw usage"}</text>
           </Show>
-          <Show when={row().memory}><text fg={props.api.theme.current.textMuted}>{`Memory sample ${age(row().memory?.observedAt)}`}</text></Show>
+          <Show when={selected()?.memory}><text fg={props.api.theme.current.textMuted}>{`Memory sample ${age(selected()?.memory?.observedAt)}`}</text></Show>
         </box>
-      )}</Show>
+      </Show>
     </box>
   )
 }
@@ -419,7 +452,6 @@ function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; com
                       <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
                         PRESSURE &amp; EVENTS
                       </text>
-                      <text fg={props.api.theme.current.text}>{pressure().psi}</text>
                       <For each={pressure().events}>
                         {(event) => (
                           <Show
@@ -436,6 +468,7 @@ function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; com
                           </Show>
                         )}
                       </For>
+                      <text fg={props.api.theme.current.text}>{pressure().psi}</text>
                     </box>
                   }
                 >

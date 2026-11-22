@@ -21,6 +21,7 @@ export function createMcpStatsController(api: TuiPluginApi, options: McpStatsCon
   const [busy, setBusy] = createSignal(false)
   const [paused, setPaused] = createSignal(false)
   const [selected, setSelected] = createSignal<string>()
+  const [detailOpen, setDetailOpen] = createSignal(false)
   let active = false
   let pending = false
   let sequence = 0
@@ -85,6 +86,7 @@ export function createMcpStatsController(api: TuiPluginApi, options: McpStatsCon
     busy,
     paused,
     selected,
+    detailOpen,
     row: () => page()?.rows.find((row) => row.key === selected()),
     start() {
       if (active) return
@@ -117,24 +119,34 @@ export function createMcpStatsController(api: TuiPluginApi, options: McpStatsCon
       void refresh(true)
     },
     select(key: string) {
+      if (selected() === key) return
       setSelected(key)
+      setDetailOpen(false)
+    },
+    toggleDetail() {
+      setDetailOpen((value) => !value)
+    },
+    closeDetail() {
+      setDetailOpen(false)
     },
     move(delta: number) {
       const rows = page()?.rows ?? []
       const index = rows.findIndex((row) => row.key === selected())
       const next = rows[index + delta]
-      if (next) setSelected(next.key)
+      if (next) this.select(next.key)
     },
     nextPage() {
       if (!page() || offset + page()!.limit >= page()!.total) return
       offset += page()!.limit
       setSelected(undefined)
+      setDetailOpen(false)
       this.refreshNow()
     },
     previousPage() {
       if (offset === 0 || !page()) return
       offset = Math.max(0, offset - page()!.limit)
       setSelected(undefined)
+      setDetailOpen(false)
       this.refreshNow()
     },
   }

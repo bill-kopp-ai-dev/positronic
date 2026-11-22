@@ -1,5 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { useTerminalDimensions } from "@opentui/solid"
 import { createSignal, onCleanup, onMount } from "solid-js"
 import { navigateToReturnRoute } from "../projects/frame"
 import { useAgentStatsBindings, type Mode } from "./bindings"
@@ -14,6 +15,8 @@ export function AgentStatsLayout(props: { api: TuiPluginApi }) {
   const state = createAgentStatsController(props.api)
   const mcp = createMcpStatsController(props.api)
   const projects = createProjectStatsController(props.api)
+  const dimensions = useTerminalDimensions()
+  const compact = () => dimensions().width < 90
   onMount(() => state.start())
   onCleanup(() => { state.stop(); mcp.stop(); projects.stop() })
   function selectTab(next: 1 | 2 | 3) {
@@ -71,12 +74,30 @@ export function AgentStatsLayout(props: { api: TuiPluginApi }) {
       else projects.refresh()
     },
     measure: () => { if (mode() === "browse" && tab() === 3) void projects.measure() },
-    detail: () => { if (mode() === "browse" && tab() === 3) projects.toggleDetail() },
+    detail: () => {
+      if (mode() !== "browse" || !compact()) return
+      if (tab() === 2) mcp.toggleDetail()
+      if (tab() === 3) projects.toggleDetail()
+    },
     help: () => {
       if (mode() === "browse") setMode("help")
     },
     close: () => leave(),
-    dismiss: () => leave(),
+    dismiss: () => {
+      if (mode() === "help") {
+        setMode("browse")
+        return
+      }
+      if (compact() && tab() === 2 && mcp.detailOpen()) {
+        mcp.closeDetail()
+        return
+      }
+      if (compact() && tab() === 3 && projects.detailOpen()) {
+        projects.closeDetail()
+        return
+      }
+      leave()
+    },
     cancel: () => setMode("browse"),
     leaveHelp: () => setMode("browse"),
     dismissHelp: () => setMode("browse"),

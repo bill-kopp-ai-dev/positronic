@@ -78,7 +78,7 @@ for (const [width, height] of [[100, 30], [60, 20]]) {
       const frame = app.captureCharFrame()
       expect(frame).toContain("3 Projects")
       expect(frame).toContain("Fixture Project")
-      expect(frame).toContain(width < 90 ? "1–3 Tabs" : "Not measured · Enter to measure")
+      expect(frame).toContain(width < 90 ? "1–3 Tabs" : "Enter measures logical size")
       expect(frame).toContain("1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page")
       expect(frame).not.toContain("Space Pause")
     } finally {

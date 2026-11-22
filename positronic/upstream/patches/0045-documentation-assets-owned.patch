@@ -2410,10 +2410,10 @@ index 0000000000000000000000000000000000000000..1a818a05d12285cae78ebdd1dbcccf36
 +confirmação de criação e reconciliação manual continuam no contrato existente.
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/README.md i/packages/tui/src/feature-plugins/positronic/agent-stats/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..7ddb8c9658a3ed0f28c5fd68e9af322e375c603f
+index 0000000000000000000000000000000000000000..6f0a30a541d0f8ed7cc988f3df0e1de0e1ef5ae0
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/README.md
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,143 @@
 +# Agent Stats
 +
 +O comando `/agent-stats` abre um painel de leitura com `1 Agent`, `2 MCP` e `3 Projects`:
@@ -2476,13 +2476,45 @@ index 0000000000000000000000000000000000000000..7ddb8c9658a3ed0f28c5fd68e9af322e
 +`r` relê a lista e só `Enter` mede.
 +
 +O gráfico começa quando o painel abre. Uma pausa ou uma amostra falha deixa
-+uma coluna em branco: nenhum ponto é interpolado.
++uma coluna em branco: nenhum ponto é interpolado. A trilha reserva metade da
++área útil, entre 32 e 80 colunas. O trecho ainda sem amostra usa `▁` e não
++entra na escala.
++
++## Apresentação
++
++A aba ativa usa fundo, texto primário, negrito e `▸`. As inativas ficam só
++com o texto do tema. Em largura de 90 colunas ou mais, lista e detalhe ficam
++lado a lado. Abaixo disso, um mostra de cada vez: `d` abre o detalhe e `Esc`
++fecha o detalhe antes de sair.
++
++`Memory now`, `kernel peak` e `observed max` usam a unidade do maior valor
++definido entre os três. Ausência continua `—` e não escolhe a unidade. A barra
++de composição é relativa ao maior componente definido na mesma amostra
++(`anon`, `file`, `kernel`, `swap`); não é percentual de `memory.current`.
++Componente ausente não desenha barra. Pressão quieta só quando PSI e os
++deltas `high`, `max`, `oom` e `oom_kill` são zero medido. Um delta positivo
++volta às linhas de eventos.
++
++A lista MCP tem `Name`, `Scope`, `State` e `Memory`. Se a largura não couber,
++`Scope` sai antes de o nome encolher. A memória alinha à direita. O detalhe
++mostra motivo, origem da amostra e idade, sem repetir o que a linha já diz.
++A lista Projects tem `Name`, `Session` e `Coverage`. `Session` marca só o
++projeto efetivo. `Coverage` é o último resultado daquela chave durante a
++visita: `—`, `Busy`, `Complete`, `Partial` ou `Unavailable`.
++
++O rodapé segue a aba:
++
++| Aba | Teclas |
++| --- | --- |
++| Agent | `1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back` |
++| MCP | `1–3 Tabs · ↑↓ Select · n/p Page · Space Pause · r Refresh · ? Help · Esc Back` |
++| Projects | `1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page · r Refresh · ? Help · Esc Back` |
 +
 +## Organização
 +
 +- `api.ts`: contrato do endpoint e mensagens de falha sem conteúdo privado.
 +- `controller.ts`: amostragem, cadência, recuo, retenção, geração e descarte.
-+- `presentation.ts`: formatação de bytes, idade e o minigráfico.
++- `presentation.ts`: formatação, trilha, barra, pressão e colunas.
 +- `screen.tsx`: moldura, cabeçalho, rodapé, composição e ajuda.
 +- `bindings.ts`: atalhos por estado; durante a ajuda apenas fechar.
 +- `layout.tsx`: rota, montagem e limpeza do temporizador e da requisição.
@@ -2514,10 +2546,11 @@ index 0000000000000000000000000000000000000000..7ddb8c9658a3ed0f28c5fd68e9af322e
 +responde `busy`, sem fila. Um corpo de erro não vira inventário vazio. Os resultados informam `Complete`, `Partial` ou
 +`Unavailable`, bytes lógicos, arquivos, diretórios, entradas visitadas,
 +duração e motivo sanitizado. O walker limita a 50.000 entradas, 64 níveis ou
-+3 s, conta entradas filtradas no orçamento e mantém um único resultado para a
-+seleção atual. Trocar seleção descarta uma resposta anterior; sair cancela as
-+leituras da TUI, enquanto a medida admitida termina no servidor dentro do seu
-+orçamento e libera descritores/slot após o I/O.
++3 s, conta entradas filtradas no orçamento e publica um resultado por chave.
++A TUI guarda o último resultado de cada chave só enquanto o painel está
++aberto, mesmo que a seleção já tenha mudado, e mostra no cartão apenas a
++chave selecionada. Sair descarta esse mapa. A medida admitida termina no
++servidor dentro do seu orçamento e libera descritores/slot após o I/O.
 +
 +`Logical size` soma `st_size` de arquivos regulares visitados. Exclusões,
 +paths sensíveis, symlinks e fronteiras de mount reduzem o recorte; resultado

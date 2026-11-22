@@ -1697,12 +1697,13 @@ index 0000000000000000000000000000000000000000..0b4362968b087e54469e03864873d23f
 +export type AgentStatsController = ReturnType<typeof createAgentStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..656bf4eae539a238e9012cbe70f0caf316e5a598
+index 0000000000000000000000000000000000000000..b7fb884eb5d0e2de32adfadf039b32cf1b18c9b3
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/layout.tsx
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,106 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { useTerminalDimensions } from "@opentui/solid"
 +import { createSignal, onCleanup, onMount } from "solid-js"
 +import { navigateToReturnRoute } from "../projects/frame"
 +import { useAgentStatsBindings, type Mode } from "./bindings"
@@ -1717,6 +1718,8 @@ index 0000000000000000000000000000000000000000..656bf4eae539a238e9012cbe70f0caf3
 +  const state = createAgentStatsController(props.api)
 +  const mcp = createMcpStatsController(props.api)
 +  const projects = createProjectStatsController(props.api)
++  const dimensions = useTerminalDimensions()
++  const compact = () => dimensions().width < 90
 +  onMount(() => state.start())
 +  onCleanup(() => { state.stop(); mcp.stop(); projects.stop() })
 +  function selectTab(next: 1 | 2 | 3) {
@@ -1774,12 +1777,30 @@ index 0000000000000000000000000000000000000000..656bf4eae539a238e9012cbe70f0caf3
 +      else projects.refresh()
 +    },
 +    measure: () => { if (mode() === "browse" && tab() === 3) void projects.measure() },
-+    detail: () => { if (mode() === "browse" && tab() === 3) projects.toggleDetail() },
++    detail: () => {
++      if (mode() !== "browse" || !compact()) return
++      if (tab() === 2) mcp.toggleDetail()
++      if (tab() === 3) projects.toggleDetail()
++    },
 +    help: () => {
 +      if (mode() === "browse") setMode("help")
 +    },
 +    close: () => leave(),
-+    dismiss: () => leave(),
++    dismiss: () => {
++      if (mode() === "help") {
++        setMode("browse")
++        return
++      }
++      if (compact() && tab() === 2 && mcp.detailOpen()) {
++        mcp.closeDetail()
++        return
++      }
++      if (compact() && tab() === 3 && projects.detailOpen()) {
++        projects.closeDetail()
++        return
++      }
++      leave()
++    },
 +    cancel: () => setMode("browse"),
 +    leaveHelp: () => setMode("browse"),
 +    dismissHelp: () => setMode("browse"),
@@ -1862,10 +1883,10 @@ index 0000000000000000000000000000000000000000..fbbf4c5cac4e8b9eb3a1a2b42a635552
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9d9129d3e129826ec32b6b4e1f5764f43dc0fa00
+index 0000000000000000000000000000000000000000..adf8b121cdb2695533d3e146e75cad1aeca0daf0
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/mcp-controller.ts
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,155 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createSignal } from "solid-js"
 +import { McpInventoryRequestError, readMcpInventory, type McpInventoryPage } from "./mcp-api"
@@ -1889,6 +1910,7 @@ index 0000000000000000000000000000000000000000..9d9129d3e129826ec32b6b4e1f5764f4
 +  const [busy, setBusy] = createSignal(false)
 +  const [paused, setPaused] = createSignal(false)
 +  const [selected, setSelected] = createSignal<string>()
++  const [detailOpen, setDetailOpen] = createSignal(false)
 +  let active = false
 +  let pending = false
 +  let sequence = 0
@@ -1953,6 +1975,7 @@ index 0000000000000000000000000000000000000000..9d9129d3e129826ec32b6b4e1f5764f4
 +    busy,
 +    paused,
 +    selected,
++    detailOpen,
 +    row: () => page()?.rows.find((row) => row.key === selected()),
 +    start() {
 +      if (active) return
@@ -1985,24 +2008,34 @@ index 0000000000000000000000000000000000000000..9d9129d3e129826ec32b6b4e1f5764f4
 +      void refresh(true)
 +    },
 +    select(key: string) {
++      if (selected() === key) return
 +      setSelected(key)
++      setDetailOpen(false)
++    },
++    toggleDetail() {
++      setDetailOpen((value) => !value)
++    },
++    closeDetail() {
++      setDetailOpen(false)
 +    },
 +    move(delta: number) {
 +      const rows = page()?.rows ?? []
 +      const index = rows.findIndex((row) => row.key === selected())
 +      const next = rows[index + delta]
-+      if (next) setSelected(next.key)
++      if (next) this.select(next.key)
 +    },
 +    nextPage() {
 +      if (!page() || offset + page()!.limit >= page()!.total) return
 +      offset += page()!.limit
 +      setSelected(undefined)
++      setDetailOpen(false)
 +      this.refreshNow()
 +    },
 +    previousPage() {
 +      if (offset === 0 || !page()) return
 +      offset = Math.max(0, offset - page()!.limit)
 +      setSelected(undefined)
++      setDetailOpen(false)
 +      this.refreshNow()
 +    },
 +  }
@@ -2011,10 +2044,10 @@ index 0000000000000000000000000000000000000000..9d9129d3e129826ec32b6b4e1f5764f4
 +export type McpStatsController = ReturnType<typeof createMcpStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0e0e4d0088f37627f3d4bc49f79edbc36807dfd5
+index 0000000000000000000000000000000000000000..5a0e1c4deb5f2e3a0fbbea80d52bb5b32f376859
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/presentation.ts
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,238 @@
 +import type { AgentStatsScope, AgentStatsSource } from "./api"
 +import type { AgentStatsSample } from "./controller"
 +
@@ -2080,6 +2113,100 @@ index 0000000000000000000000000000000000000000..0e0e4d0088f37627f3d4bc49f79edbc3
 + * pause or a failed sample leaves a visible blank column instead of being
 + * interpolated, and the columns beyond the retained window are dropped.
 + */
++/** Unit of the largest defined byte counter. An absent counter does not vote. */
++export function comparisonUnit(values: readonly (number | undefined)[]) {
++  let largest = -1
++  for (const value of values) {
++    if (value !== undefined && value > largest) largest = value
++  }
++  if (largest < 1024) return "B" as const
++  if (largest < 1024 * 1024 * 1024) return "MiB" as const
++  return "GiB" as const
++}
++
++/** Renders one counter in a unit chosen from its peers. Absence stays a dash. */
++export function formatCompared(value: number | undefined, peers: readonly (number | undefined)[]) {
++  if (value === undefined) return "—"
++  const unit = comparisonUnit(peers)
++  if (unit === "B") return `${value} B`
++  if (unit === "MiB") {
++    const mib = value / 1024 / 1024
++    return `${mib.toFixed(mib < 10 ? 1 : 0)} MiB`
++  }
++  return `${(value / 1024 / 1024 / 1024).toFixed(2)} GiB`
++}
++
++/** Largest defined composition component. Undefined does not set the scale. */
++export function compositionScale(values: readonly (number | undefined)[]) {
++  let largest: number | undefined
++  for (const value of values) {
++    if (value === undefined) continue
++    largest = largest === undefined ? value : Math.max(largest, value)
++  }
++  return largest
++}
++
++/** Bar relative to the largest component. A measured zero is an empty bar. Absence draws nothing. */
++export function compositionBar(value: number | undefined, scale: number | undefined, width: number) {
++  if (value === undefined || width <= 0) return ""
++  if (scale === undefined || scale <= 0 || value <= 0) return "░".repeat(width)
++  const filled = Math.min(width, Math.max(1, Math.round((value / scale) * width)))
++  return "█".repeat(filled) + "░".repeat(width - filled)
++}
++
++export const SPARK_TRACK_MIN = 32
++export const SPARK_TRACK_MAX = 80
++
++/** Half the content width, clamped so the track stays between 32 and 80 columns. */
++export function sparkColumns(contentWidth: number) {
++  return Math.min(SPARK_TRACK_MAX, Math.max(SPARK_TRACK_MIN, Math.floor(Math.max(0, contentWidth) / 2)))
++}
++
++/**
++ * Leading muted blocks are the unfilled track. They are not samples and are
++ * excluded from the sparkline scale. `samples` is the existing sparkline.
++ */
++export function sparkTrack(points: readonly AgentStatsSample[], columns: number, gapMs = 6000) {
++  const samples = sparkline(points, columns, gapMs)
++  return { prefix: "▁".repeat(Math.max(0, columns - samples.length)), samples }
++}
++
++const PRESSURE_EVENTS = [
++  ["high", "high"],
++  ["max", "max"],
++  ["oom", "oom"],
++  ["oomKill", "OOM kills"],
++] as const
++
++/** Quiet only when every pressure field is a measured zero. Absence blocks the summary. */
++export function pressureSummary(input: {
++  some: number | undefined
++  full: number | undefined
++  high: number | undefined
++  max: number | undefined
++  oom: number | undefined
++  oomKill: number | undefined
++}) {
++  const events = PRESSURE_EVENTS.map(([key, label]) => {
++    const value = input[key]
++    return {
++      label,
++      absent: value === undefined,
++      positive: value !== undefined && value > 0,
++      value: value === undefined ? "—" : `+${value}`,
++    }
++  })
++  const quiet =
++    input.some === 0 &&
++    input.full === 0 &&
++    events.every((event) => !event.absent && !event.positive && event.value === "+0")
++  return {
++    quiet,
++    psi: `PSI some ${formatPercent(input.some)} · full ${formatPercent(input.full)}`,
++    events,
++  }
++}
++
 +export function sparkline(points: readonly AgentStatsSample[], columns: number, gapMs = 6000): string {
 +  if (!points.length || columns <= 0) return ""
 +  const slots: (number | undefined)[] = []
@@ -2102,6 +2229,62 @@ index 0000000000000000000000000000000000000000..0e0e4d0088f37627f3d4bc49f79edbc3
 +      return BLOCKS[Math.min(BLOCKS.length - 1, Math.max(0, Math.round(ratio * (BLOCKS.length - 1))))]!
 +    })
 +    .join("")
++}
++
++const MCP_MARKER = 2
++const MCP_GAP = 2
++
++/** Scope leaves before Name shrinks. State and Memory keep their full width. */
++export function mcpColumnLayout(width: number, nameWidthNeeded: number, memoryWidth: number) {
++  const stateWidth = Math.max(Bun.stringWidth("State"), Bun.stringWidth("Not observed"))
++  const scopeWidth = Math.max(Bun.stringWidth("Scope"), Bun.stringWidth("Global"), Bun.stringWidth("Local"))
++  const nameNeeded = Math.max(Bun.stringWidth("Name"), nameWidthNeeded)
++  const withScope = MCP_MARKER + nameNeeded + MCP_GAP + scopeWidth + MCP_GAP + stateWidth + MCP_GAP + memoryWidth
++  const showScope = withScope <= Math.max(0, width)
++  const fixed = showScope
++    ? MCP_MARKER + MCP_GAP + scopeWidth + MCP_GAP + stateWidth + MCP_GAP + memoryWidth
++    : MCP_MARKER + MCP_GAP + stateWidth + MCP_GAP + memoryWidth
++  return {
++    showScope,
++    nameWidth: Math.max(1, width - fixed),
++    scopeWidth,
++    stateWidth,
++    memoryWidth,
++  }
++}
++
++export function padEndWidth(value: string, width: number) {
++  const gap = width - Bun.stringWidth(value)
++  if (gap <= 0) return value
++  return value + " ".repeat(gap)
++}
++
++/** Last visit result for one project. Absence stays a dash and is not zero. */
++export function projectCoverage(value: { status: "busy" | "measured"; coverage?: "complete" | "partial" | "unavailable" } | undefined) {
++  if (!value) return "—"
++  if (value.status === "busy") return "Busy"
++  if (value.coverage === "complete") return "Complete"
++  if (value.coverage === "partial") return "Partial"
++  if (value.coverage === "unavailable") return "Unavailable"
++  return "—"
++}
++
++/** Name shrinks. Session and Coverage stay wide enough for their full labels. */
++export function projectColumnLayout(width: number, nameWidthNeeded: number) {
++  const sessionWidth = Bun.stringWidth("Session")
++  const coverageWidth = Math.max(Bun.stringWidth("Coverage"), Bun.stringWidth("Unavailable"))
++  const fixed = 2 + 2 + sessionWidth + 2 + coverageWidth
++  return {
++    nameWidth: Math.max(1, width - fixed),
++    sessionWidth,
++    coverageWidth,
++  }
++}
++
++export function padStartWidth(value: string, width: number) {
++  const gap = width - Bun.stringWidth(value)
++  if (gap <= 0) return value
++  return " ".repeat(gap) + value
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/projects-api.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/projects-api.ts
 new file mode 100644
@@ -2190,10 +2373,10 @@ index 0000000000000000000000000000000000000000..8a70c6a19ad72d55254159c01b52d1a0
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/projects-controller.ts i/packages/tui/src/feature-plugins/positronic/agent-stats/projects-controller.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890511da058
+index 0000000000000000000000000000000000000000..a852da4ea90ece69c115b1438ac5ae644875889d
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/projects-controller.ts
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,150 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createSignal } from "solid-js"
 +import { measureProjectInventory, readProjectInventory, type ProjectInventoryPage, type ProjectMeasurement } from "./projects-api"
@@ -2203,9 +2386,10 @@ index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890
 +  const [error, setError] = createSignal<string>()
 +  const [busy, setBusy] = createSignal(false)
 +  const [selected, setSelected] = createSignal<string>()
-+  const [measurement, setMeasurement] = createSignal<{ projectKey: string; value: ProjectMeasurement }>()
++  const [results, setResults] = createSignal<Record<string, ProjectMeasurement>>({})
 +  const [detailOpen, setDetailOpen] = createSignal(false)
 +  let active = false
++  let visit = 0
 +  let sequence = 0
 +  let pending = false
 +  let offset = 0
@@ -2232,10 +2416,8 @@ index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890
 +      if (!active || current !== sequence) return
 +      setPage(result)
 +      setError(undefined)
-+      if (!result.items.some((item) => item.projectKey === selected())) {
++      if (!result.items.some((item) => item.projectKey === selected()))
 +        setSelected(result.effectiveProjectKey ?? result.items[0]?.projectKey)
-+        setMeasurement(undefined)
-+      }
 +    } catch (cause) {
 +      if (!active || current !== sequence) return
 +      setError(cause instanceof Error ? cause.message : "Unable to read project inventory")
@@ -2254,7 +2436,11 @@ index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890
 +    busy,
 +    selected,
 +    detailOpen,
-+    measurement: () => measurement()?.projectKey === selected() ? measurement()?.value : undefined,
++    measurement: () => {
++      const key = selected()
++      return key ? results()[key] : undefined
++    },
++    result: (projectKey: string) => results()[projectKey],
 +    selectedItem: () => page()?.items.find((item) => item.projectKey === selected()),
 +    start() {
 +      active = true
@@ -2262,8 +2448,11 @@ index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890
 +    },
 +    stop() {
 +      active = false
++      visit++
 +      cancel()
++      measurementRequest?.abort()
 +      measurementRequest = undefined
++      setResults({})
 +    },
 +    refresh() {
 +      cancel()
@@ -2271,13 +2460,11 @@ index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890
 +    },
 +    select(projectKey: string) {
 +      if (selected() === projectKey) return
-+      const wasPending = pending
-+      cancel()
++      const listPending = request !== undefined
++      if (listPending) cancel()
 +      setSelected(projectKey)
-+      setMeasurement(undefined)
 +      setDetailOpen(false)
-+      measurementRequest = undefined
-+      if (wasPending) void load()
++      if (listPending && active) void load()
 +    },
 +    move(delta: number) {
 +      const items = page()?.items ?? []
@@ -2296,16 +2483,17 @@ index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890
 +      pending = true
 +      setBusy(true)
 +      setDetailOpen(true)
-+      const current = ++sequence
++      const generation = visit
 +      const controller = new AbortController()
 +      measurementRequest = controller
 +      try {
 +        const value = await measureProjectInventory(api, projectKey, controller.signal)
-+        if (!active || current !== sequence || selected() !== projectKey) return
-+        setMeasurement({ projectKey, value })
-+        setError(value.status === "busy" ? "Another project measurement is in progress" : undefined)
++        if (!active || generation !== visit) return
++        setResults({ ...results(), [projectKey]: value })
++        if (selected() === projectKey)
++          setError(value.status === "busy" ? "Another project measurement is in progress" : undefined)
 +      } catch (cause) {
-+        if (!active || current !== sequence) return
++        if (!active || generation !== visit) return
 +        setError(cause instanceof Error ? cause.message : "Unable to measure project inventory")
 +      } finally {
 +        if (measurementRequest === controller) {
@@ -2318,11 +2506,13 @@ index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890
 +    toggleDetail() {
 +      setDetailOpen((value) => !value)
 +    },
++    closeDetail() {
++      setDetailOpen(false)
++    },
 +    nextPage() {
 +      if (!page() || offset + page()!.limit >= page()!.total) return
 +      offset += page()!.limit
 +      setSelected(undefined)
-+      setMeasurement(undefined)
 +      cancel()
 +      if (active) void load()
 +    },
@@ -2330,7 +2520,6 @@ index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890
 +      if (offset === 0 || !page()) return
 +      offset = Math.max(0, offset - page()!.limit)
 +      setSelected(undefined)
-+      setMeasurement(undefined)
 +      cancel()
 +      if (active) void load()
 +    },
@@ -2340,10 +2529,10 @@ index 0000000000000000000000000000000000000000..c2bd02b201bc44c3272f6c340ac63890
 +export type ProjectStatsController = ReturnType<typeof createProjectStatsController>
 diff --git c/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec61502de5b98
+index 0000000000000000000000000000000000000000..e71d1a95c063c31e956984d166a005119327bf1c
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/agent-stats/screen.tsx
-@@ -0,0 +1,373 @@
+@@ -0,0 +1,538 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes, type RGBA } from "@opentui/core"
@@ -2355,16 +2544,23 @@ index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec615
 +import type { ProjectStatsController } from "./projects-controller"
 +import {
 +  clipLabel,
++  compositionBar,
++  compositionScale,
 +  formatAge,
 +  formatBytes,
-+  formatPercent,
++  formatCompared,
++  mcpColumnLayout,
++  padEndWidth,
++  padStartWidth,
++  pressureSummary,
++  projectColumnLayout,
++  projectCoverage,
 +  REASON_LABELS,
 +  SCOPE_LABELS,
 +  SOURCE_LABELS,
-+  sparkline,
++  sparkColumns,
++  sparkTrack,
 +} from "./presentation"
-+
-+const SPARK_COLUMNS = 32
 +
 +export function AgentStatsScreen(props: {
 +  api: TuiPluginApi
@@ -2397,6 +2593,22 @@ index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec615
 +    if (!snapshot()) return "Connecting…"
 +    return `LIVE · sample ${formatAge(state.age())}`
 +  }
++  const footerError = () => (props.tab === 2 ? props.mcp.error() : props.tab === 3 ? props.projects.error() : state.error())
++  const footerStatus = () => {
++    if (props.tab === 2) {
++      return props.mcp.error() ?? (props.mcp.paused() ? "Automatic sampling paused" : props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready")
++    }
++    if (props.tab === 3) {
++      return props.projects.error() ?? (props.projects.busy() ? "Reading project inventory" : "Projects are measured on demand")
++    }
++    return state.error() ?? (state.paused() ? "Automatic sampling paused" : state.terminal() ? "Automatic sampling stopped" : "Automatic sampling running")
++  }
++  const keyHint = () => {
++    if (props.helpOpen) return "?/q/Esc Close help"
++    if (props.tab === 2) return "1–3 Tabs · ↑↓ Select · n/p Page · Space Pause · r Refresh · ? Help · Esc Back"
++    if (props.tab === 3) return "1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page · r Refresh · ? Help · Esc Back"
++    return "1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back"
++  }
 +  return (
 +    <Frame
 +      api={props.api}
@@ -2405,22 +2617,11 @@ index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec615
 +      headerHint={headerHint()}
 +      footer={
 +        <box flexDirection="column" width="100%">
-+          <box flexDirection="row" justifyContent="space-between" width="100%">
-+            <text fg={state.error() ? props.api.theme.current.warning : props.api.theme.current.text}>
-+            {props.tab === 2 ? props.mcp.error() ?? (props.mcp.paused() ? "Automatic sampling paused" : props.mcp.busy() ? "Reading visible MCP page" : "MCP inventory ready") : props.tab === 3 ? props.projects.error() ?? (props.projects.busy() ? "Reading project inventory" : "Projects are measured on demand") : state.error() ?? (state.paused() ? "Automatic sampling paused" : "Automatic sampling running")}
-+            </text>
-+            <text fg={props.api.theme.current.text}>
-+              {snapshot()
-+                ? `${SCOPE_LABELS[snapshot()!.scope]} · ${SOURCE_LABELS[snapshot()!.source]}`
-+                : "No sample yet"}
-+            </text>
-+          </box>
++          <text fg={footerError() ? props.api.theme.current.warning : props.api.theme.current.text} wrapMode="word">
++            {footerStatus()}
++          </text>
 +          <text fg={props.api.theme.current.text} wrapMode="word">
-+            {props.helpOpen
-+              ? "?/q/Esc Close help"
-+              : wide()
-+                ? "1–3 Tabs · Enter Measure · r Refresh · ? Help · Esc Back"
-+                : "1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page · r Refresh · ? Help · Esc Back"}
++            {keyHint()}
 +          </text>
 +        </box>
 +      }
@@ -2441,30 +2642,27 @@ index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec615
 +}
 +
 +function AgentTabs(props: { api: TuiPluginApi; compact: boolean; tab: 1 | 2 | 3; selectTab: (tab: 1 | 2 | 3) => void }) {
++  const tab = (id: 1 | 2 | 3, label: string) => {
++    const active = props.tab === id
++    return (
++      <box flexShrink={0} paddingX={active ? 1 : 0} backgroundColor={active ? props.api.theme.current.backgroundElement : undefined}>
++        <text
++          attributes={active ? TextAttributes.BOLD : undefined}
++          fg={active ? props.api.theme.current.primary : props.api.theme.current.text}
++          onMouseDown={() => props.selectTab(id)}
++        >
++          {active ? `▸ ${label}` : label}
++        </text>
++      </box>
++    )
++  }
 +  return (
-+    <box flexDirection="row" flexShrink={0} gap={1} paddingY={props.compact ? 0 : 1} data-testid="agent-stats-tabs">
-+      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
-+        <text attributes={props.tab === 1 ? TextAttributes.BOLD : undefined} fg={props.tab === 1 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(1)}>
-+          {`${props.tab === 1 ? "▸" : " "}1 Agent`}
-+        </text>
-+      </box>
-+      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
-+        <text attributes={props.tab === 2 ? TextAttributes.BOLD : undefined} fg={props.tab === 2 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(2)}>
-+          {`${props.tab === 2 ? "▸" : " "}2 MCP`}
-+        </text>
-+      </box>
-+      <box flexShrink={0} paddingX={1} backgroundColor={props.api.theme.current.backgroundElement}>
-+        <text attributes={props.tab === 3 ? TextAttributes.BOLD : undefined} fg={props.tab === 3 ? props.api.theme.current.primary : props.api.theme.current.text} onMouseDown={() => props.selectTab(3)}>
-+          {`${props.tab === 3 ? "▸" : " "}3 Projects`}
-+        </text>
-+      </box>
++    <box flexDirection="row" flexShrink={0} gap={2} paddingY={props.compact ? 0 : 1} data-testid="agent-stats-tabs">
++      {tab(1, "1 Agent")}
++      {tab(2, "2 MCP")}
++      {tab(3, "3 Projects")}
 +    </box>
 +  )
-+}
-+
-+function fitLabel(label: string, suffix: string, width: number) {
-+  const marker = 2
-+  return clipLabel(label, Math.max(4, width - marker - Bun.stringWidth(suffix)))
 +}
 +
 +function ProjectsPanel(props: { api: TuiPluginApi; state: ProjectStatsController; compact: boolean; width: number }) {
@@ -2472,6 +2670,11 @@ index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec615
 +  const result = () => props.state.measurement()
 +  const detail = () => props.compact && props.state.detailOpen()
 +  const item = () => props.state.selectedItem()
++  const items = () => page()?.items ?? []
++  const columns = () => {
++    const nameWidth = Math.max(0, ...items().map((project) => Bun.stringWidth(project.label)))
++    return projectColumnLayout(props.width, nameWidth)
++  }
 +  const formatted = () => {
 +    const bytes = result()?.logicalBytes
 +    if (bytes === undefined) return "—"
@@ -2481,37 +2684,65 @@ index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec615
 +    while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++ }
 +    return `${value.toFixed(unit === 0 ? 0 : 2)} ${units[unit]}`
 +  }
++  const count = (value: number | undefined) => (value ?? 0).toLocaleString("en-US")
 +  return (
-+    <box flexDirection={props.compact && !detail() ? "column" : "row"} flexGrow={1} minHeight={0} gap={1} data-testid="agent-stats-projects">
-+      <box flexDirection="column" width={props.compact && !detail() ? "100%" : "48%"} flexShrink={0}>
++    <box flexDirection={props.compact ? "column" : "row"} flexGrow={1} minHeight={0} gap={1} data-testid="agent-stats-projects">
++      <Show when={!props.compact || !detail()}>
++      <box flexDirection="column" width={props.compact ? "100%" : "48%"} flexShrink={0}>
 +        <text fg={props.api.theme.current.textMuted}>{page() ? `${page()!.total} registered projects` : "Registered projects"}</text>
 +        <Show when={props.state.error()}><text fg={props.api.theme.current.warning}>{props.state.error()}</text></Show>
 +        <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading project list…</text></Show>
 +        <Show when={page() && page()!.items.length === 0}><text fg={props.api.theme.current.text}>No registered projects</text></Show>
-+        <For each={page()?.items ?? []}>{(project) => {
-+          const session = page()?.effectiveProjectKey === project.projectKey ? " · Session" : ""
-+          const label = fitLabel(project.label, session, props.width)
++        <Show when={items().length > 0}>
++          <box flexDirection="row" gap={2}>
++            <text fg={props.api.theme.current.textMuted}>{` ${padEndWidth(clipLabel("Name", columns().nameWidth), columns().nameWidth)}`}</text>
++            <text fg={props.api.theme.current.textMuted}>{padEndWidth("Session", columns().sessionWidth)}</text>
++            <text fg={props.api.theme.current.textMuted}>{padEndWidth("Coverage", columns().coverageWidth)}</text>
++          </box>
++        </Show>
++        <For each={items()}>{(project) => {
++          const session = page()?.effectiveProjectKey === project.projectKey ? "·" : ""
++          const picked = () => props.state.selected() === project.projectKey
 +          return (
-+          <text fg={props.state.selected() === project.projectKey ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === project.projectKey ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(project.projectKey)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
-+            {`${props.state.selected() === project.projectKey ? "▸" : " "} ${label}${session}`}
-+          </text>
++            <box flexDirection="row" gap={2} onMouseDown={() => props.state.select(project.projectKey)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
++              <text fg={picked() ? props.api.theme.current.primary : props.api.theme.current.text} attributes={picked() ? TextAttributes.BOLD : undefined}>
++                {`${picked() ? "▸" : " "} ${padEndWidth(clipLabel(project.label, columns().nameWidth), columns().nameWidth)}`}
++              </text>
++              <text fg={props.api.theme.current.text}>{padEndWidth(session, columns().sessionWidth)}</text>
++              <text fg={props.api.theme.current.text}>{padEndWidth(projectCoverage(props.state.result(project.projectKey)), columns().coverageWidth)}</text>
++            </box>
 +          )
 +        }}</For>
 +        <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
 +      </box>
++      </Show>
 +      <Show when={Boolean(item()) && (!props.compact || detail())} fallback={null}>
 +        <box flexDirection="column" flexGrow={1}>
 +          <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{item()!.label}</text>
-+          <Show when={!result()}><text fg={props.api.theme.current.text}>{props.compact ? "Enter opens details and measures" : "Not measured · Enter to measure"}</text></Show>
++          <Show when={!result()}>
++            <box flexDirection="column">
++              <text fg={props.api.theme.current.text}>Not measured</text>
++              <text fg={props.api.theme.current.textMuted} wrapMode="word">Enter measures logical size for this project.</text>
++              <text fg={props.api.theme.current.textMuted} wrapMode="word">Logical size sums regular file st_size values.</text>
++              <text fg={props.api.theme.current.textMuted} wrapMode="word">Exclusions apply; partial results cover only visited entries.</text>
++            </box>
++          </Show>
 +          <Show when={result()}>{(measurement) => (
-+            <>
-+              <text fg={props.api.theme.current.text}>{measurement().status === "busy" ? "Busy · another measurement is running" : `${measurement().coverage === "complete" ? "Complete" : measurement().coverage === "partial" ? "Partial" : "Unavailable"} · Logical size ${formatted()}`}</text>
-+              <Show when={measurement().status === "measured"}><text fg={props.api.theme.current.text}>{`${measurement().files} files · ${measurement().directories} directories · ${measurement().entriesVisited} entries · ${Math.round(measurement().durationMs ?? 0)} ms`}</text></Show>
-+              <Show when={measurement().reason}><text fg={props.api.theme.current.warning}>{`Coverage: ${measurement().reason}`}</text></Show>
-+              <Show when={measurement().observedAt}><text fg={props.api.theme.current.textMuted}>{`Measured ${formatAge(Math.max(0, Date.now() - Date.parse(measurement().observedAt!)))}`}</text></Show>
-+            </>
++            <Show
++              when={measurement().status === "measured"}
++              fallback={<text fg={props.api.theme.current.warning}>Busy · another measurement is running</text>}
++            >
++              <box flexDirection="column">
++                <box flexDirection="row" gap={1}>
++                  <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{formatted()}</text>
++                  <text fg={props.api.theme.current.text}>{`logical size · ${projectCoverage(measurement())}`}</text>
++                </box>
++                <text fg={props.api.theme.current.text}>{`${count(measurement().files)} files · ${count(measurement().directories)} directories · ${count(measurement().entriesVisited)} entries · ${Math.round(measurement().durationMs ?? 0).toLocaleString("en-US")} ms`}</text>
++                <Show when={measurement().reason}><text fg={props.api.theme.current.warning}>{`Coverage: ${measurement().reason}`}</text></Show>
++                <Show when={measurement().observedAt}><text fg={props.api.theme.current.textMuted}>{`Measured ${formatAge(Math.max(0, Date.now() - Date.parse(measurement().observedAt!)))}`}</text></Show>
++              </box>
++            </Show>
 +          )}</Show>
-+          <text fg={props.api.theme.current.textMuted} wrapMode="word">Logical size sums regular file st_size values. Exclusions apply; partial results cover only visited entries.</text>
 +        </box>
 +      </Show>
 +    </box>
@@ -2521,6 +2752,17 @@ index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec615
 +function McpPanel(props: { api: TuiPluginApi; state: McpStatsController; compact: boolean; width: number }) {
 +  const page = () => props.state.page()
 +  const selected = () => props.state.row()
++  const rows = () => page()?.rows ?? []
++  const columns = () => {
++    const memories = rows().map((row) => (row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"))
++    const memoryWidth = Math.max(Bun.stringWidth("Memory"), ...memories.map((value) => Bun.stringWidth(value)))
++    const nameWidth = Math.max(0, ...rows().map((row) => Bun.stringWidth(row.label)))
++    return mcpColumnLayout(props.width, nameWidth, memoryWidth)
++  }
++  const stateLabel = (state: "connected" | "degraded" | "not-observed") =>
++    state === "connected" ? "Connected" : state === "degraded" ? "Degraded" : "Not observed"
++  const stateColor = (state: "connected" | "degraded" | "not-observed") =>
++    state === "connected" ? props.api.theme.current.success : props.api.theme.current.warning
 +  const age = (observedAt?: string) => {
 +    if (!observedAt) return "never"
 +    const seconds = Math.max(0, Math.round((Date.now() - Date.parse(observedAt)) / 1000))
@@ -2537,46 +2779,100 @@ index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec615
 +    "engine-memory-unavailable": "The selected Engine did not return raw memory usage",
 +    fixture: "Measurement unavailable in this fixture",
 +  }[reason ?? ""] ?? "No attributable memory sample")
++  const detail = () => props.compact && props.state.detailOpen()
 +  return (
 +    <box flexDirection={props.compact ? "column" : "row"} flexGrow={1} minHeight={0} gap={1} data-testid="agent-stats-mcp">
++      <Show when={!detail()}>
 +      <box flexDirection="column" width={props.compact ? "100%" : "48%"} flexShrink={0}>
 +        <text fg={props.api.theme.current.textMuted}>{page() ? `${page()!.location} · ${page()!.total} instances` : "Visible instances"}</text>
++        <Show when={page()}>
++          <text fg={props.api.theme.current.textMuted} wrapMode="word">Remote, stdio-only, stopped, or unowned instances have no isolated container cgroup.</text>
++        </Show>
 +        <Show when={page()?.reason === "registry-unavailable"}><text fg={props.api.theme.current.warning}>MCP registry unavailable</text></Show>
 +        <Show when={!page() && !props.state.error()}><text fg={props.api.theme.current.text}>Loading visible instances…</text></Show>
 +        <Show when={page() && page()!.rows.length === 0}><text fg={props.api.theme.current.text}>No visible MCP instances</text></Show>
-+        <For each={page()?.rows ?? []}>{(row) => {
-+          const suffix = ` · ${row.scope === "global" ? "Global" : "Local"} · ${row.state === "connected" ? "Connected" : row.state === "degraded" ? "Degraded" : "Not observed"} · ${row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"}`
++        <Show when={rows().length > 0}>
++          <box flexDirection="row" gap={2}>
++            <text fg={props.api.theme.current.textMuted}>{` ${padEndWidth("Name", columns().nameWidth)}`}</text>
++            <Show when={columns().showScope}>
++              <text fg={props.api.theme.current.textMuted}>{padEndWidth("Scope", columns().scopeWidth)}</text>
++            </Show>
++            <text fg={props.api.theme.current.textMuted}>{padEndWidth("State", columns().stateWidth)}</text>
++            <text fg={props.api.theme.current.textMuted}>{padStartWidth("Memory", columns().memoryWidth)}</text>
++          </box>
++        </Show>
++        <For each={rows()}>{(row) => {
++          const active = props.state.selected() === row.key
++          const memory = row.memory?.status === "available" ? formatBytes(row.memory.bytes) : "—"
 +          return (
-+          <text fg={props.state.selected() === row.key ? props.api.theme.current.primary : props.api.theme.current.text} attributes={props.state.selected() === row.key ? TextAttributes.BOLD : undefined} onMouseDown={() => props.state.select(row.key)}>
-+            {`${props.state.selected() === row.key ? "▸" : " "} ${fitLabel(row.label, suffix, props.width)}${suffix}`}
-+          </text>
++            <box flexDirection="row" gap={2} onMouseDown={() => props.state.select(row.key)} onMouseUp={() => { if (props.compact) props.state.toggleDetail() }}>
++              <text fg={active ? props.api.theme.current.primary : props.api.theme.current.text} attributes={active ? TextAttributes.BOLD : undefined}>
++                {`${active ? "▸" : " "} ${padEndWidth(clipLabel(row.label, columns().nameWidth), columns().nameWidth)}`}
++              </text>
++              <Show when={columns().showScope}>
++                <text fg={props.api.theme.current.text}>{padEndWidth(row.scope === "global" ? "Global" : "Local", columns().scopeWidth)}</text>
++              </Show>
++              <text fg={stateColor(row.state)}>{padEndWidth(stateLabel(row.state), columns().stateWidth)}</text>
++              <text fg={props.api.theme.current.text}>{padStartWidth(memory, columns().memoryWidth)}</text>
++            </box>
 +          )
 +        }}</For>
 +        <Show when={page() && page()!.total > page()!.limit}><text fg={props.api.theme.current.textMuted}>{`Page ${Math.floor(page()!.offset / page()!.limit) + 1} · ${page()!.offset + 1}–${Math.min(page()!.offset + page()!.limit, page()!.total)} of ${page()!.total}`}</text></Show>
 +      </box>
-+      <Show when={selected()}>{(row) => (
++      </Show>
++      <Show when={Boolean(selected()) && (!props.compact || detail())}>
 +        <box flexDirection="column" flexGrow={1}>
-+          <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{row().label}</text>
-+          <text fg={props.api.theme.current.text}>{`${row().state === "connected" ? "Connected" : row().state === "degraded" ? "Degraded" : "Not observed"} · ${row().scope === "global" ? "Global" : "Local"} · ${row().location}`}</text>
-+          <Show when={row().reason}><text fg={props.api.theme.current.warning}>{`Status: ${row().reason}`}</text></Show>
-+          <Show when={row().memory?.status === "available"} fallback={<text fg={props.api.theme.current.text}>{`Memory unavailable · ${memoryReason(row().memory?.reason)}`}</text>}>
-+            <text fg={props.api.theme.current.text}>{`Memory: ${formatBytes(row().memory?.bytes)} · ${row().memory?.source === "container-cgroup-v2" ? "Container cgroup v2" : "Docker Engine API raw usage"}`}</text>
++          <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>{selected()!.label}</text>
++          <Show when={selected()?.reason}><text fg={props.api.theme.current.warning} wrapMode="none">{`Status: ${selected()?.reason}`}</text></Show>
++          <Show
++            when={selected()?.memory?.status === "available"}
++            fallback={
++              <box flexDirection="column">
++                <text fg={props.api.theme.current.text} wrapMode="none">Memory unavailable</text>
++                <text fg={props.api.theme.current.text} wrapMode="none">{memoryReason(selected()?.memory?.reason)}</text>
++              </box>
++            }
++          >
++            <text fg={props.api.theme.current.text} wrapMode="none">{selected()?.memory?.source === "container-cgroup-v2" ? "Container cgroup v2" : "Docker Engine API raw usage"}</text>
 +          </Show>
-+          <Show when={row().memory}><text fg={props.api.theme.current.textMuted}>{`Memory sample ${age(row().memory?.observedAt)}`}</text></Show>
-+          <text fg={props.api.theme.current.textMuted} wrapMode="word">Remote, stdio-only, stopped, or unowned instances have no isolated container cgroup measurement.</text>
++          <Show when={selected()?.memory}><text fg={props.api.theme.current.textMuted}>{`Memory sample ${age(selected()?.memory?.observedAt)}`}</text></Show>
 +        </box>
-+      )}</Show>
++      </Show>
 +    </box>
 +  )
 +}
 +
 +function AgentPanel(props: { api: TuiPluginApi; state: AgentStatsController; compact: boolean }) {
 +  const state = props.state
++  const dimensions = useTerminalDimensions()
 +  const snapshot = createMemo(() => state.snapshot())
-+  const spark = createMemo(() => sparkline(state.series(), SPARK_COLUMNS))
-+  const delta = () => state.eventDelta()
++  const contentWidth = () => Math.max(0, dimensions().width - (props.compact ? 2 : 6))
++  const spark = createMemo(() => sparkTrack(state.series(), sparkColumns(contentWidth())))
++  const parts = () => {
++    const value = snapshot()
++    if (!value) return []
++    return [value.metrics.anon, value.metrics.file, value.metrics.kernel, value.metrics.swapCurrent]
++  }
++  const scale = () => compositionScale(parts())
++  const barWidth = () => (props.compact ? 12 : 24)
++  const pressure = () => {
++    const value = snapshot()
++    const delta = state.eventDelta()
++    return pressureSummary({
++      some: value?.pressure.someAvg10,
++      full: value?.pressure.fullAvg10,
++      high: delta.high,
++      max: delta.max,
++      oom: delta.oom,
++      oomKill: delta.oomKill,
++    })
++  }
++  const compared = (bytes: number | undefined) => {
++    const value = snapshot()
++    return formatCompared(bytes, [value?.metrics.current, value?.metrics.peak, state.observedMax()])
++  }
 +  return (
-+    <box flexDirection="column" flexGrow={1} minHeight={0} data-testid="agent-stats-panel">
++    <box flexDirection="column" flexGrow={1} minHeight={0} overflow="hidden" data-testid="agent-stats-panel">
 +      <Show
 +        when={snapshot()}
 +        fallback={
@@ -2593,78 +2889,54 @@ index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec615
 +      >
 +        {(value) => (
 +          <>
-+            <box flexDirection="row" justifyContent="space-between" flexShrink={0}>
-+              <box flexDirection="row" gap={1}>
-+                <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>
-+                  {formatBytes(value().metrics.current)}
-+                </text>
-+                <text fg={props.api.theme.current.text}>Memory now</text>
-+                <Show when={state.stale()}>
-+                  <text fg={props.api.theme.current.warning}>stale</text>
-+                </Show>
-+              </box>
-+              <text fg={props.api.theme.current.textMuted}>
-+                {props.compact
-+                  ? SOURCE_LABELS[value().source]
-+                  : `scope: ${SCOPE_LABELS[value().scope]} · ${SOURCE_LABELS[value().source]}`}
-+              </text>
-+            </box>
-+            <box flexDirection="row" justifyContent="space-between" flexShrink={0} marginTop={props.compact ? 0 : 1}>
-+              <box flexDirection="row" gap={1}>
-+                <text fg={props.api.theme.current.text}>{spark()}</text>
-+                <Show when={!props.compact}>
-+                  <text fg={props.api.theme.current.textMuted}>Since open</text>
-+                </Show>
-+              </box>
-+              <box flexDirection="column" alignItems="flex-end">
-+                <text fg={props.api.theme.current.text}>{`kernel peak  ${formatBytes(value().metrics.peak)}`}</text>
-+                <text fg={props.api.theme.current.text}>{`observed max ${formatBytes(state.observedMax())}`}</text>
-+              </box>
-+            </box>
-+            <box flexDirection="row" flexGrow={1} minHeight={0} marginTop={props.compact ? 0 : 1}>
-+              <box
-+                flexDirection="column"
-+                flexShrink={0}
-+                width={props.compact ? "48%" : "40%"}
-+                paddingRight={2}
-+                data-testid="agent-stats-composition"
-+              >
-+                <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
-+                  COMPOSITION
-+                </text>
-+                <CompositionRow label="anon" value={value().metrics.anon} color={props.api.theme.current.text} />
-+                <CompositionRow label="file" value={value().metrics.file} color={props.api.theme.current.text} />
-+                <CompositionRow label="kernel" value={value().metrics.kernel} color={props.api.theme.current.text} />
-+                <CompositionRow label="swap" value={value().metrics.swapCurrent} color={props.api.theme.current.text} />
-+              </box>
-+              <box
-+                flexDirection="column"
-+                flexShrink={0}
-+                width={props.compact ? "52%" : "60%"}
-+                data-testid="agent-stats-pressure"
-+              >
-+                <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
-+                  PRESSURE &amp; EVENTS
-+                </text>
-+                <text fg={props.api.theme.current.text}>
-+                  {`PSI some ${formatPercent(value().pressure.someAvg10)} · full ${formatPercent(value().pressure.fullAvg10)}`}
-+                </text>
-+                <For each={["high", "max", "oom", "oomKill"] as const}>
-+                  {(counter) => (
-+                    <text fg={props.api.theme.current.text}>
-+                      {`${counter === "oomKill" ? "OOM kills" : counter} +${delta()[counter] ?? 0} since open`}
++            <Show
++              when={!props.compact}
++              fallback={
++                <box flexDirection="column" flexShrink={0}>
++                  <box flexDirection="row" gap={1}>
++                    <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>
++                      {compared(value().metrics.current)}
 +                    </text>
-+                  )}
-+                </For>
++                    <text fg={props.api.theme.current.text}>Memory now</text>
++                    <Show when={state.stale()}>
++                      <text fg={props.api.theme.current.warning}>stale</text>
++                    </Show>
++                  </box>
++                  <text fg={props.api.theme.current.text}>{`kernel peak  ${compared(value().metrics.peak)}`}</text>
++                  <text fg={props.api.theme.current.text}>{`observed max ${compared(state.observedMax())}`}</text>
++                </box>
++              }
++            >
++              <box flexDirection="row" justifyContent="space-between" gap={2} flexShrink={0}>
++                <box flexDirection="row" gap={1}>
++                  <text fg={props.api.theme.current.primary} attributes={TextAttributes.BOLD}>
++                    {compared(value().metrics.current)}
++                  </text>
++                  <text fg={props.api.theme.current.text}>Memory now</text>
++                  <Show when={state.stale()}>
++                    <text fg={props.api.theme.current.warning}>stale</text>
++                  </Show>
++                </box>
++                <box flexDirection="row" gap={1}>
++                  <text fg={props.api.theme.current.text}>kernel peak</text>
++                  <text fg={props.api.theme.current.text}>{compared(value().metrics.peak)}</text>
++                </box>
++                <box flexDirection="row" gap={1}>
++                  <text fg={props.api.theme.current.text}>observed max</text>
++                  <text fg={props.api.theme.current.text}>{compared(state.observedMax())}</text>
++                </box>
 +              </box>
-+            </box>
++            </Show>
 +            <box flexDirection="column" flexShrink={0}>
++              <text fg={props.api.theme.current.textMuted}>
++                {`${SCOPE_LABELS[value().scope]} · ${SOURCE_LABELS[value().source]}`}
++              </text>
 +              <Show when={!props.compact}>
 +                <text fg={props.api.theme.current.textMuted} wrapMode="word">
 +                  {value().boundary}
 +                </text>
 +              </Show>
-+              <text fg={props.api.theme.current.text} wrapMode="word">
++              <text fg={props.api.theme.current.textMuted} wrapMode="word">
 +                {`TUI local ${formatBytes(state.tuiRss())} · measured on this client, not part of the group above`}
 +              </text>
 +              <Show when={value().reason}>
@@ -2675,6 +2947,73 @@ index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec615
 +                )}
 +              </Show>
 +            </box>
++            <box flexDirection="row" gap={1} flexShrink={0} marginTop={props.compact ? 0 : 1}>
++              <text fg={props.api.theme.current.textMuted}>{spark().prefix}</text>
++              <text fg={props.api.theme.current.text}>{spark().samples}</text>
++              <text fg={props.api.theme.current.textMuted}>Since open</text>
++            </box>
++            <box
++              flexDirection={props.compact ? "column" : "row"}
++              flexShrink={props.compact ? 1 : 0}
++              minHeight={0}
++              overflow="hidden"
++              marginTop={props.compact ? 0 : 1}
++            >
++              <box
++                flexDirection="column"
++                flexShrink={0}
++                width={props.compact ? "100%" : "40%"}
++                paddingRight={props.compact ? 0 : 2}
++                data-testid="agent-stats-composition"
++              >
++                <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
++                  COMPOSITION
++                </text>
++                <CompositionRow label="anon" value={value().metrics.anon} scale={scale()} width={barWidth()} color={props.api.theme.current.text} />
++                <CompositionRow label="file" value={value().metrics.file} scale={scale()} width={barWidth()} color={props.api.theme.current.text} />
++                <CompositionRow label="kernel" value={value().metrics.kernel} scale={scale()} width={barWidth()} color={props.api.theme.current.text} />
++                <CompositionRow label="swap" value={value().metrics.swapCurrent} scale={scale()} width={barWidth()} color={props.api.theme.current.text} />
++              </box>
++              <box
++                flexDirection="column"
++                flexShrink={0}
++                width={props.compact ? "100%" : "60%"}
++                data-testid="agent-stats-pressure"
++              >
++                <Show
++                  when={pressure().quiet}
++                  fallback={
++                    <box flexDirection="column">
++                      <text fg={props.api.theme.current.textMuted} attributes={TextAttributes.BOLD}>
++                        PRESSURE &amp; EVENTS
++                      </text>
++                      <For each={pressure().events}>
++                        {(event) => (
++                          <Show
++                            when={!event.absent}
++                            fallback={<text fg={props.api.theme.current.text}>{`${event.label} —`}</text>}
++                          >
++                            <box flexDirection="row" gap={1}>
++                              <text fg={props.api.theme.current.text}>{event.label}</text>
++                              <text fg={event.positive ? props.api.theme.current.warning : props.api.theme.current.text}>
++                                {event.value}
++                              </text>
++                              <text fg={props.api.theme.current.text}>since open</text>
++                            </box>
++                          </Show>
++                        )}
++                      </For>
++                      <text fg={props.api.theme.current.text}>{pressure().psi}</text>
++                    </box>
++                  }
++                >
++                  <text fg={props.api.theme.current.text} wrapMode="word">
++                    Pressure quiet · PSI some 0.00% · full 0.00% · no high, max, oom, or kills since open
++                  </text>
++                </Show>
++              </box>
++            </box>
++
 +          </>
 +        )}
 +      </Show>
@@ -2682,15 +3021,30 @@ index 0000000000000000000000000000000000000000..2122c8d4058a584fba80a97eec4ec615
 +  )
 +}
 +
-+function CompositionRow(props: { label: string; value: number | undefined; color: RGBA }) {
-+  return <text fg={props.color}>{`${props.label}  ${formatBytes(props.value)}`}</text>
++function CompositionRow(props: {
++  label: string
++  value: number | undefined
++  scale: number | undefined
++  width: number
++  color: RGBA
++}) {
++  const bar = () => compositionBar(props.value, props.scale, props.width)
++  return (
++    <box flexDirection="row" gap={1}>
++      <text fg={props.color}>{props.label.padEnd(6)}</text>
++      <text fg={props.color}>{formatBytes(props.value).padStart(8)}</text>
++      <Show when={bar()}>
++        <text fg={props.color}>{bar()}</text>
++      </Show>
++    </box>
++  )
 +}
 +
 +function AgentHelp(props: { api: TuiPluginApi }) {
 +  const sections = [
 +    [
 +      "Measured",
-+      "Bytes use B, MiB or GiB. Kernel peak may predate the panel. Observed max is the graph's lower bound. TUI RSS is separate. MCP memory is not summed in. Logical size prunes .git, node_modules, caches, sensitive paths and internal branches. Partial covers the visited subset. A dash means absent. A missing endpoint stops sampling.",
++      "Bytes use B, MiB or GiB. Kernel peak may predate the panel. Observed max is the graph's lower bound. TUI RSS is separate. MCP memory is not summed in. Logical size prunes .git, node_modules, caches, sensitive paths and internal branches. Partial covers the visited subset. A dash means absent. A missing endpoint stops sampling. Composition bars are relative to the largest component. Enter measures only on Projects.",
 +    ],
 +    [
 +      "Keys",
@@ -23627,10 +23981,10 @@ index 0000000000000000000000000000000000000000..4ba6cf2db531f9663b2c9108ba75ebbb
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-e4.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-stats-e4.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..267ae66e0ba4cc33e668139ce4e25df98fe05930
+index 0000000000000000000000000000000000000000..bec8ffdc39f0f9ecaf345f1f07c4709472a59631
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-e4.test.tsx
-@@ -0,0 +1,633 @@
+@@ -0,0 +1,814 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import { mkdirSync, writeFileSync } from "node:fs"
@@ -23643,6 +23997,7 @@ index 0000000000000000000000000000000000000000..267ae66e0ba4cc33e668139ce4e25df9
 +import { AgentStatsLayout } from "../../../src/feature-plugins/positronic/agent-stats/layout"
 +import { AgentStatsScreen } from "../../../src/feature-plugins/positronic/agent-stats/screen"
 +import { createAgentStatsController } from "../../../src/feature-plugins/positronic/agent-stats/controller"
++import { sparkTrack } from "../../../src/feature-plugins/positronic/agent-stats/presentation"
 +import { createMcpStatsController } from "../../../src/feature-plugins/positronic/agent-stats/mcp-controller"
 +import { createProjectStatsController } from "../../../src/feature-plugins/positronic/agent-stats/projects-controller"
 +import { api } from "./__fixtures__"
@@ -23770,9 +24125,13 @@ index 0000000000000000000000000000000000000000..267ae66e0ba4cc33e668139ce4e25df9
 +    expect(live.frame).toContain("observed max")
 +    expect(live.frame).toContain("COMPOSITION")
 +    expect(live.frame).toContain("anon")
-+    expect(live.frame).toContain("PRESSURE")
++    expect(live.frame).toContain("Pressure quiet")
++    expect(live.frame).toContain("Since open")
++    expect(live.frame).toContain("▁")
 +    expect(live.frame).toContain("TUI local")
 +    expect(live.frame).toContain("64 MiB")
++    expect(live.frame).toContain("1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back")
++    expect(live.frame).not.toContain("Enter Measure")
 +    expect(live.frame).not.toContain("Degraded")
 +
 +    const paused = await show("agent-paused", width, height, 1, async () => Response.json(healthy), async ({ state }) => {
@@ -23783,6 +24142,7 @@ index 0000000000000000000000000000000000000000..267ae66e0ba4cc33e668139ce4e25df9
 +    expect(paused.frame).toContain("PAUSED")
 +    expect(paused.frame).toContain("Automatic sampling paused")
 +    expect(paused.frame).toContain("742 MiB")
++    expect(paused.frame).toContain("Since open")
 +
 +    const degraded = await show(
 +      "agent-degraded",
@@ -23810,6 +24170,44 @@ index 0000000000000000000000000000000000000000..267ae66e0ba4cc33e668139ce4e25df9
 +    expect(flat(degraded.frame)).toContain("unrelated processes")
 +    expect(degraded.frame).toContain("—")
 +    expect(degraded.frame).toContain("78 MiB")
++
++    const absentBar = await show(
++      "agent-absent-bar",
++      width,
++      height,
++      1,
++      async () => Response.json({ ...healthy, metrics: { ...healthy.metrics, anon: undefined } }),
++      async ({ state }) => {
++        state.start()
++        await flush()
++      },
++    )
++    const anonLine = absentBar.frame.split("\n").find((line) => line.includes("anon"))
++    expect(anonLine).toContain("—")
++    expect(anonLine).not.toContain("█")
++    expect(anonLine).not.toContain("░")
++
++    let pressureReads = 0
++    const pressured = await show(
++      "agent-pressure",
++      width,
++      height,
++      1,
++      async () => {
++        pressureReads++
++        return Response.json({ ...healthy, events: { ...healthy.events, high: pressureReads === 1 ? 0 : 5 } })
++      },
++      async ({ state }) => {
++        state.start()
++        await flush()
++        state.refresh()
++        await flush()
++      },
++    )
++    expect(pressured.frame).toContain("PRESSURE")
++    expect(pressured.frame).toContain("high")
++    expect(pressured.frame).toContain("+5")
++    expect(pressured.frame).not.toContain("Pressure quiet")
 +
 +    let releaseLoading: ((value: Response) => void) | undefined
 +    const loading = await show(
@@ -23885,11 +24283,48 @@ index 0000000000000000000000000000000000000000..267ae66e0ba4cc33e668139ce4e25df9
 +        await flush()
 +      },
 +    )
++    expect(mcp.frame).toContain("1–3 Tabs · ↑↓ Select · n/p Page · Space Pause")
++    expect(mcp.frame).not.toContain("Enter Measure")
++    expect(mcp.frame).not.toContain("Agent service")
 +    expect(mcp.frame).toContain("LIVE · MCP")
 +    expect(mcp.frame).toContain("Connected")
-+    expect(mcp.frame).toContain("Container cgroup v2")
 +    expect(flat(mcp.frame)).toContain("…")
 +    expect(flat(mcp.frame)).toContain("82 MiB")
++    if (width >= 90) expect(mcp.frame).toContain("Container cgroup v2")
++    if (width < 90) {
++      expect(mcp.frame).not.toContain("Container cgroup v2")
++      const mcpDetail = await show(
++        "mcp-detail",
++        width,
++        height,
++        2,
++        async () =>
++          Response.json({
++            schemaVersion: 1,
++            location: "Home",
++            offset: 0,
++            limit: 16,
++            total: 1,
++            rows: [
++              {
++                key: "notes",
++                label: longName,
++                scope: "global",
++                location: "Home",
++                state: "connected",
++                memory: { status: "available", source: "container-cgroup-v2", observedAt: "2026-11-22T12:00:00.000Z", bytes: 82 * 1024 * 1024 },
++              },
++            ],
++          }),
++        async ({ mcp: controller }) => {
++          controller.start()
++          await flush()
++          controller.toggleDetail()
++        },
++      )
++      expect(mcpDetail.frame).toContain("Container cgroup v2")
++      expect(mcpDetail.frame).not.toContain("82 MiB")
++    }
 +
 +    const mcpDegraded = await show(
 +      "mcp-degraded",
@@ -23922,9 +24357,47 @@ index 0000000000000000000000000000000000000000..267ae66e0ba4cc33e668139ce4e25df9
 +    )
 +    expect(mcpDegraded.frame).toContain("Degraded")
 +    expect(mcpDegraded.frame).toContain("—")
-+    expect(mcpDegraded.frame).toContain("Memory unavailable")
-+    expect(flat(mcpDegraded.frame)).toContain("Engine could not be reached")
-+    expect(mcpDegraded.frame).toContain("connection-failed")
++    if (width >= 90) {
++      expect(mcpDegraded.frame).toContain("Memory unavailable")
++      expect(flat(mcpDegraded.frame)).toContain("Engine could not be reached")
++      expect(mcpDegraded.frame).toContain("connection-failed")
++    }
++    if (width < 90) {
++      expect(mcpDegraded.frame).not.toContain("Memory unavailable")
++      const mcpDegradedDetail = await show(
++        "mcp-degraded-detail",
++        width,
++        height,
++        2,
++        async () =>
++          Response.json({
++            schemaVersion: 1,
++            location: "Home",
++            offset: 0,
++            limit: 16,
++            total: 1,
++            rows: [
++              {
++                key: "remote",
++                label: "Remote Search",
++                scope: "local",
++                location: "Fixture",
++                state: "degraded",
++                reason: "connection-failed",
++                memory: { status: "unavailable", observedAt: "2026-11-22T12:00:00.000Z", reason: "engine-unavailable" },
++              },
++            ],
++          }),
++        async ({ mcp: controller }) => {
++          controller.start()
++          await flush()
++          controller.toggleDetail()
++        },
++      )
++      expect(mcpDegradedDetail.frame).toContain("Memory unavailable")
++      expect(flat(mcpDegradedDetail.frame)).toContain("Engine could not be reached")
++      expect(mcpDegradedDetail.frame).toContain("connection-failed")
++    }
 +
 +    const mcpEmpty = await show(
 +      "mcp-empty",
@@ -23984,18 +24457,66 @@ index 0000000000000000000000000000000000000000..267ae66e0ba4cc33e668139ce4e25df9
 +      async ({ projects: controller }) => {
 +        controller.start()
 +        await flush()
-+        await controller.measure()
++        if (width >= 90) await controller.measure()
 +      },
 +    )
 +    expect(projects.frame).toContain("ON DEMAND")
-+    expect(projects.frame).toContain("Partial")
-+    expect(projects.frame).toContain("Logical size")
-+    expect(flat(projects.frame)).toContain("Logical size")
-+    expect(flat(projects.frame)).toContain("KiB")
-+    expect(projects.frame).toContain("Coverage: time-limit")
-+    expect(projects.frame).toContain("Session")
-+    expect(projects.frame).toContain("…")
-+    expect(projects.calls.filter((call) => call.startsWith("POST"))).toHaveLength(1)
++    expect(projects.frame).toContain("1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page")
++    expect(projects.frame).not.toContain("Space Pause")
++    expect(projects.frame).not.toContain("Agent service")
++    if (width >= 90) {
++      expect(projects.frame).toContain("Partial")
++      expect(projects.frame).toContain("logical size")
++      expect(flat(projects.frame)).toContain("4.00 KiB")
++      expect(projects.frame).toContain("Coverage: time-limit")
++      expect(projects.frame).toContain("Session")
++      expect(projects.frame).toContain("…")
++    }
++    if (width < 90) {
++      expect(projects.frame).toContain("Session")
++      expect(projects.frame).toContain("…")
++      expect(projects.frame).not.toContain("logical size")
++    }
++    expect(projects.calls.filter((call) => call.startsWith("POST"))).toHaveLength(width >= 90 ? 1 : 0)
++    if (width < 90) {
++      const measured = await show(
++        "projects-detail",
++        width,
++        height,
++        3,
++        async (path) =>
++          path.includes("/measure")
++            ? Response.json({
++                status: "measured",
++                observedAt: "2026-11-22T12:00:04.000Z",
++                durationMs: 1200,
++                coverage: "partial",
++                logicalBytes: 4096,
++                files: 3,
++                directories: 1,
++                entriesVisited: 8,
++                reason: "time-limit",
++              })
++            : Response.json({
++                items: [
++                  { projectKey: "alpha", label: longName },
++                  { projectKey: "beta", label: "demo" },
++                ],
++                offset: 0,
++                limit: 32,
++                total: 2,
++                effectiveProjectKey: "alpha",
++              }),
++        async ({ projects: controller }) => {
++          controller.start()
++          await flush()
++          await controller.measure()
++        },
++      )
++      expect(flat(measured.frame)).toContain("4.00 KiB")
++      expect(measured.frame).toContain("logical size")
++      expect(measured.frame).not.toContain("registered projects")
++    }
 +
 +    const projectsEmpty = await show(
 +      "projects-empty",
@@ -24030,6 +24551,20 @@ index 0000000000000000000000000000000000000000..267ae66e0ba4cc33e668139ce4e25df9
 +    expect(projectsLoading.frame).toContain("Loading project list…")
 +  })
 +}
++
++test("a pause leaves a blank column in the sparkline", async () => {
++  let clock = 0
++  const localApi = { ...requestApi, request: async () => Response.json(healthy) } as unknown as TuiPluginApi
++  const state = createAgentStatsController(localApi, { now: () => clock, setTimer: () => 0, clearTimer: () => {} })
++  state.start()
++  await flush()
++  state.pause()
++  clock = 7000
++  state.resume()
++  await flush()
++  expect(sparkTrack(state.series(), 8).samples).toContain(" ")
++  state.stop()
++})
 +
 +test("E4 keyboard and mouse stay on the active tab and leave the route", async () => {
 +  const calls: string[] = []
@@ -24496,18 +25031,50 @@ index 0000000000000000000000000000000000000000..33116387dfa3af5ec511ca7c590074be
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a40a3b3c0ba35b8f91ae2ee25f36dc4d0e1c4514
+index 0000000000000000000000000000000000000000..7a9db67fed41a3401e75603bbd73285264c8b6c6
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-presentation.test.ts
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,124 @@
 +import { expect, test } from "bun:test"
 +import {
 +  clipLabel,
++  compositionBar,
++  compositionScale,
 +  formatAge,
 +  formatBytes,
++  formatCompared,
 +  formatPercent,
++  pressureSummary,
++  sparkColumns,
 +  sparkline,
++  sparkTrack,
++  mcpColumnLayout,
++  projectColumnLayout,
++  projectCoverage,
 +} from "../../../src/feature-plugins/positronic/agent-stats/presentation"
++
++test("project coverage names the last result and leaves an unmeasured project blank", () => {
++  expect(projectCoverage(undefined)).toBe("—")
++  expect(projectCoverage({ status: "busy" })).toBe("Busy")
++  expect(projectCoverage({ status: "measured", coverage: "complete" })).toBe("Complete")
++  expect(projectCoverage({ status: "measured", coverage: "partial" })).toBe("Partial")
++  expect(projectCoverage({ status: "measured", coverage: "unavailable" })).toBe("Unavailable")
++  const columns = projectColumnLayout(48, 40)
++  expect(columns.coverageWidth).toBe("Unavailable".length)
++  expect(columns.nameWidth).toBeLessThan(40)
++})
++
++test("MCP columns drop Scope before the name shrinks", () => {
++  const wide = mcpColumnLayout(80, 18, 8)
++  expect(wide.showScope).toBe(true)
++  expect(wide.nameWidth).toBeGreaterThanOrEqual(18)
++  expect(wide.stateWidth).toBe("Not observed".length)
++  const tight = mcpColumnLayout(40, 48, 8)
++  expect(tight.showScope).toBe(false)
++  expect(tight.nameWidth).toBeLessThan(48)
++  expect(tight.stateWidth).toBe("Not observed".length)
++  expect(tight.memoryWidth).toBe(8)
++})
 +
 +test("a long label is cut with an ellipsis and a short label stays whole", () => {
 +  expect(clipLabel("short", 12)).toBe("short")
@@ -24544,6 +25111,48 @@ index 0000000000000000000000000000000000000000..a40a3b3c0ba35b8f91ae2ee25f36dc4d
 +  expect(graph[2]).toBe(" ")
 +})
 +
++test("the comparison row uses the unit of the largest defined counter", () => {
++  const gib = 1.22 * 1024 * 1024 * 1024
++  const now = 0.7 * 1024 * 1024 * 1024
++  expect(formatCompared(now, [now, gib, undefined])).toBe("0.70 GiB")
++  expect(formatCompared(gib, [now, gib, undefined])).toBe("1.22 GiB")
++  expect(formatCompared(undefined, [now, gib, undefined])).toBe("—")
++  expect(formatCompared(742 * 1024 * 1024, [742 * 1024 * 1024, 918 * 1024 * 1024, undefined])).toBe("742 MiB")
++})
++
++test("composition bars scale to the largest component and skip an absent one", () => {
++  const anon = 669 * 1024 * 1024
++  const file = 83 * 1024 * 1024
++  const scale = compositionScale([anon, file, 20 * 1024 * 1024, 0])
++  expect(compositionBar(anon, scale, 24).startsWith("█")).toBe(true)
++  expect(compositionBar(anon, scale, 24)).toHaveLength(24)
++  expect(compositionBar(0, scale, 24)).toBe("░".repeat(24))
++  expect(compositionBar(undefined, scale, 24)).toBe("")
++  expect(compositionBar(file, scale, 12).length).toBe(12)
++})
++
++test("the spark track pads with muted blocks that are not samples", () => {
++  expect(sparkColumns(100)).toBe(50)
++  expect(sparkColumns(40)).toBe(32)
++  expect(sparkColumns(200)).toBe(80)
++  const track = sparkTrack([{ at: 0, bytes: 10 }, { at: 2000, bytes: 10 }], 8)
++  expect(track.prefix).toBe("▁▁▁▁▁▁")
++  expect(track.samples).toHaveLength(2)
++  expect(sparkTrack([], 8).prefix).toBe("▁".repeat(8))
++  expect(sparkTrack([], 8).samples).toBe("")
++})
++
++test("pressure is quiet only when every field is a measured zero", () => {
++  const quiet = pressureSummary({ some: 0, full: 0, high: 0, max: 0, oom: 0, oomKill: 0 })
++  expect(quiet.quiet).toBe(true)
++  const active = pressureSummary({ some: 0, full: 0, high: 2, max: 0, oom: 0, oomKill: 0 })
++  expect(active.quiet).toBe(false)
++  expect(active.events.find((event) => event.label === "high")?.positive).toBe(true)
++  const absent = pressureSummary({ some: 0, full: undefined, high: 0, max: 0, oom: 0, oomKill: 0 })
++  expect(absent.quiet).toBe(false)
++  expect(absent.psi).toContain("—")
++})
++
 +test("the graph keeps the most recent columns when the series is longer than the graph", () => {
 +  const points = Array.from({ length: 10 }, (_, index) => ({ at: index * 2000, bytes: index * 10 }))
 +  const graph = sparkline(points, 4)
@@ -24552,10 +25161,10 @@ index 0000000000000000000000000000000000000000..a40a3b3c0ba35b8f91ae2ee25f36dc4d
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts i/packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f9ae7fe51ec91ee3709e3f4889113d39d6678bd6
+index 0000000000000000000000000000000000000000..942cac558fcfc3bf5b8fee15f91bd03ac55723ec
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-projects.test.ts
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,89 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { createProjectStatsController } from "../../../src/feature-plugins/positronic/agent-stats/projects-controller"
@@ -24614,7 +25223,7 @@ index 0000000000000000000000000000000000000000..f9ae7fe51ec91ee3709e3f4889113d39
 +  controller.stop()
 +})
 +
-+test("changing selection discards an old measurement response and exit ignores it", async () => {
++test("a measurement stays with the requested project after the selection changes", async () => {
 +  let resolveMeasurement: ((response: Response) => void) | undefined
 +  let measurementCalls = 0
 +  const api = {
@@ -24635,6 +25244,7 @@ index 0000000000000000000000000000000000000000..f9ae7fe51ec91ee3709e3f4889113d39
 +  resolveMeasurement!(Response.json({ status: "measured", observedAt: "2026-11-22T00:00:00.000Z", durationMs: 4, coverage: "complete", logicalBytes: 99, files: 1, directories: 0, entriesVisited: 1 }))
 +  await pending
 +  expect(controller.measurement()).toBeUndefined()
++  expect(controller.result("project-a")?.logicalBytes).toBe(99)
 +  expect(measurementCalls).toBe(1)
 +
 +  const late = controller.measure()
@@ -24688,10 +25298,10 @@ index 0000000000000000000000000000000000000000..3d0c6fd60f27ec4bd98782f4229198f4
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..966742d36f14c7b1d41e83710ae5da5dc3783697
+index 0000000000000000000000000000000000000000..db5096d47386a8b61dccad97e7e51b6df55b7e23
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-stats-wireframes.test.tsx
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,158 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import { testRender } from "@opentui/solid"
@@ -24772,8 +25382,9 @@ index 0000000000000000000000000000000000000000..966742d36f14c7b1d41e83710ae5da5d
 +      const frame = app.captureCharFrame()
 +      expect(frame).toContain("3 Projects")
 +      expect(frame).toContain("Fixture Project")
-+      expect(frame).toContain(width < 90 ? "Enter Measure" : "Not measured · Enter to measure")
-+      expect(frame).toContain("1–3 Tabs")
++      expect(frame).toContain(width < 90 ? "1–3 Tabs" : "Enter measures logical size")
++      expect(frame).toContain("1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page")
++      expect(frame).not.toContain("Space Pause")
 +    } finally {
 +      app.renderer.destroy()
 +      state.stop()
@@ -24800,9 +25411,10 @@ index 0000000000000000000000000000000000000000..966742d36f14c7b1d41e83710ae5da5d
 +      expect(frame).toContain("COMPOSITION")
 +      expect(frame).toContain("anon")
 +      expect(frame).toContain("612 MiB")
-+      expect(frame).toContain("PRESSURE")
++      expect(frame).toContain("Pressure quiet")
 +      expect(frame).toContain("TUI local")
-+      expect(frame).toContain("1–3 Tabs")
++      expect(frame).toContain("1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back")
++      expect(frame).not.toContain("Enter Measure")
 +      expect(frame).not.toContain("Degraded")
 +    } finally {
 +      app.renderer.destroy()

@@ -10,6 +10,7 @@ import { OpencodeKeymapProvider, registerOpencodeKeymap } from "../../../src/key
 import { AgentStatsLayout } from "../../../src/feature-plugins/positronic/agent-stats/layout"
 import { AgentStatsScreen } from "../../../src/feature-plugins/positronic/agent-stats/screen"
 import { createAgentStatsController } from "../../../src/feature-plugins/positronic/agent-stats/controller"
+import { sparkTrack } from "../../../src/feature-plugins/positronic/agent-stats/presentation"
 import { createMcpStatsController } from "../../../src/feature-plugins/positronic/agent-stats/mcp-controller"
 import { createProjectStatsController } from "../../../src/feature-plugins/positronic/agent-stats/projects-controller"
 import { api } from "./__fixtures__"
@@ -138,6 +139,8 @@ for (const [width, height] of [
     expect(live.frame).toContain("COMPOSITION")
     expect(live.frame).toContain("anon")
     expect(live.frame).toContain("Pressure quiet")
+    expect(live.frame).toContain("Since open")
+    expect(live.frame).toContain("▁")
     expect(live.frame).toContain("TUI local")
     expect(live.frame).toContain("64 MiB")
     expect(live.frame).toContain("1–3 Tabs · Space Pause · r Refresh · ? Help · Esc Back")
@@ -152,6 +155,7 @@ for (const [width, height] of [
     expect(paused.frame).toContain("PAUSED")
     expect(paused.frame).toContain("Automatic sampling paused")
     expect(paused.frame).toContain("742 MiB")
+    expect(paused.frame).toContain("Since open")
 
     const degraded = await show(
       "agent-degraded",
@@ -179,6 +183,44 @@ for (const [width, height] of [
     expect(flat(degraded.frame)).toContain("unrelated processes")
     expect(degraded.frame).toContain("—")
     expect(degraded.frame).toContain("78 MiB")
+
+    const absentBar = await show(
+      "agent-absent-bar",
+      width,
+      height,
+      1,
+      async () => Response.json({ ...healthy, metrics: { ...healthy.metrics, anon: undefined } }),
+      async ({ state }) => {
+        state.start()
+        await flush()
+      },
+    )
+    const anonLine = absentBar.frame.split("\n").find((line) => line.includes("anon"))
+    expect(anonLine).toContain("—")
+    expect(anonLine).not.toContain("█")
+    expect(anonLine).not.toContain("░")
+
+    let pressureReads = 0
+    const pressured = await show(
+      "agent-pressure",
+      width,
+      height,
+      1,
+      async () => {
+        pressureReads++
+        return Response.json({ ...healthy, events: { ...healthy.events, high: pressureReads === 1 ? 0 : 5 } })
+      },
+      async ({ state }) => {
+        state.start()
+        await flush()
+        state.refresh()
+        await flush()
+      },
+    )
+    expect(pressured.frame).toContain("PRESSURE")
+    expect(pressured.frame).toContain("high")
+    expect(pressured.frame).toContain("+5")
+    expect(pressured.frame).not.toContain("Pressure quiet")
 
     let releaseLoading: ((value: Response) => void) | undefined
     const loading = await show(
@@ -259,9 +301,43 @@ for (const [width, height] of [
     expect(mcp.frame).not.toContain("Agent service")
     expect(mcp.frame).toContain("LIVE · MCP")
     expect(mcp.frame).toContain("Connected")
-    expect(mcp.frame).toContain("Container cgroup v2")
     expect(flat(mcp.frame)).toContain("…")
     expect(flat(mcp.frame)).toContain("82 MiB")
+    if (width >= 90) expect(mcp.frame).toContain("Container cgroup v2")
+    if (width < 90) {
+      expect(mcp.frame).not.toContain("Container cgroup v2")
+      const mcpDetail = await show(
+        "mcp-detail",
+        width,
+        height,
+        2,
+        async () =>
+          Response.json({
+            schemaVersion: 1,
+            location: "Home",
+            offset: 0,
+            limit: 16,
+            total: 1,
+            rows: [
+              {
+                key: "notes",
+                label: longName,
+                scope: "global",
+                location: "Home",
+                state: "connected",
+                memory: { status: "available", source: "container-cgroup-v2", observedAt: "2026-11-22T12:00:00.000Z", bytes: 82 * 1024 * 1024 },
+              },
+            ],
+          }),
+        async ({ mcp: controller }) => {
+          controller.start()
+          await flush()
+          controller.toggleDetail()
+        },
+      )
+      expect(mcpDetail.frame).toContain("Container cgroup v2")
+      expect(mcpDetail.frame).not.toContain("82 MiB")
+    }
 
     const mcpDegraded = await show(
       "mcp-degraded",
@@ -294,9 +370,47 @@ for (const [width, height] of [
     )
     expect(mcpDegraded.frame).toContain("Degraded")
     expect(mcpDegraded.frame).toContain("—")
-    expect(mcpDegraded.frame).toContain("Memory unavailable")
-    expect(flat(mcpDegraded.frame)).toContain("Engine could not be reached")
-    expect(mcpDegraded.frame).toContain("connection-failed")
+    if (width >= 90) {
+      expect(mcpDegraded.frame).toContain("Memory unavailable")
+      expect(flat(mcpDegraded.frame)).toContain("Engine could not be reached")
+      expect(mcpDegraded.frame).toContain("connection-failed")
+    }
+    if (width < 90) {
+      expect(mcpDegraded.frame).not.toContain("Memory unavailable")
+      const mcpDegradedDetail = await show(
+        "mcp-degraded-detail",
+        width,
+        height,
+        2,
+        async () =>
+          Response.json({
+            schemaVersion: 1,
+            location: "Home",
+            offset: 0,
+            limit: 16,
+            total: 1,
+            rows: [
+              {
+                key: "remote",
+                label: "Remote Search",
+                scope: "local",
+                location: "Fixture",
+                state: "degraded",
+                reason: "connection-failed",
+                memory: { status: "unavailable", observedAt: "2026-11-22T12:00:00.000Z", reason: "engine-unavailable" },
+              },
+            ],
+          }),
+        async ({ mcp: controller }) => {
+          controller.start()
+          await flush()
+          controller.toggleDetail()
+        },
+      )
+      expect(mcpDegradedDetail.frame).toContain("Memory unavailable")
+      expect(flat(mcpDegradedDetail.frame)).toContain("Engine could not be reached")
+      expect(mcpDegradedDetail.frame).toContain("connection-failed")
+    }
 
     const mcpEmpty = await show(
       "mcp-empty",
@@ -356,21 +470,66 @@ for (const [width, height] of [
       async ({ projects: controller }) => {
         controller.start()
         await flush()
-        await controller.measure()
+        if (width >= 90) await controller.measure()
       },
     )
     expect(projects.frame).toContain("ON DEMAND")
     expect(projects.frame).toContain("1–3 Tabs · ↑↓ Select · Enter Measure · n/p Page")
     expect(projects.frame).not.toContain("Space Pause")
     expect(projects.frame).not.toContain("Agent service")
-    expect(projects.frame).toContain("Partial")
-    expect(projects.frame).toContain("Logical size")
-    expect(flat(projects.frame)).toContain("Logical size")
-    expect(flat(projects.frame)).toContain("KiB")
-    expect(projects.frame).toContain("Coverage: time-limit")
-    expect(projects.frame).toContain("Session")
-    expect(projects.frame).toContain("…")
-    expect(projects.calls.filter((call) => call.startsWith("POST"))).toHaveLength(1)
+    if (width >= 90) {
+      expect(projects.frame).toContain("Partial")
+      expect(projects.frame).toContain("logical size")
+      expect(flat(projects.frame)).toContain("4.00 KiB")
+      expect(projects.frame).toContain("Coverage: time-limit")
+      expect(projects.frame).toContain("Session")
+      expect(projects.frame).toContain("…")
+    }
+    if (width < 90) {
+      expect(projects.frame).toContain("Session")
+      expect(projects.frame).toContain("…")
+      expect(projects.frame).not.toContain("logical size")
+    }
+    expect(projects.calls.filter((call) => call.startsWith("POST"))).toHaveLength(width >= 90 ? 1 : 0)
+    if (width < 90) {
+      const measured = await show(
+        "projects-detail",
+        width,
+        height,
+        3,
+        async (path) =>
+          path.includes("/measure")
+            ? Response.json({
+                status: "measured",
+                observedAt: "2026-11-22T12:00:04.000Z",
+                durationMs: 1200,
+                coverage: "partial",
+                logicalBytes: 4096,
+                files: 3,
+                directories: 1,
+                entriesVisited: 8,
+                reason: "time-limit",
+              })
+            : Response.json({
+                items: [
+                  { projectKey: "alpha", label: longName },
+                  { projectKey: "beta", label: "demo" },
+                ],
+                offset: 0,
+                limit: 32,
+                total: 2,
+                effectiveProjectKey: "alpha",
+              }),
+        async ({ projects: controller }) => {
+          controller.start()
+          await flush()
+          await controller.measure()
+        },
+      )
+      expect(flat(measured.frame)).toContain("4.00 KiB")
+      expect(measured.frame).toContain("logical size")
+      expect(measured.frame).not.toContain("registered projects")
+    }
 
     const projectsEmpty = await show(
       "projects-empty",
@@ -405,6 +564,20 @@ for (const [width, height] of [
     expect(projectsLoading.frame).toContain("Loading project list…")
   })
 }
+
+test("a pause leaves a blank column in the sparkline", async () => {
+  let clock = 0
+  const localApi = { ...requestApi, request: async () => Response.json(healthy) } as unknown as TuiPluginApi
+  const state = createAgentStatsController(localApi, { now: () => clock, setTimer: () => 0, clearTimer: () => {} })
+  state.start()
+  await flush()
+  state.pause()
+  clock = 7000
+  state.resume()
+  await flush()
+  expect(sparkTrack(state.series(), 8).samples).toContain(" ")
+  state.stop()
+})
 
 test("E4 keyboard and mouse stay on the active tab and leave the route", async () => {
   const calls: string[] = []

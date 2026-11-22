@@ -209,6 +209,28 @@ export function padEndWidth(value: string, width: number) {
   return value + " ".repeat(gap)
 }
 
+/** Last visit result for one project. Absence stays a dash and is not zero. */
+export function projectCoverage(value: { status: "busy" | "measured"; coverage?: "complete" | "partial" | "unavailable" } | undefined) {
+  if (!value) return "—"
+  if (value.status === "busy") return "Busy"
+  if (value.coverage === "complete") return "Complete"
+  if (value.coverage === "partial") return "Partial"
+  if (value.coverage === "unavailable") return "Unavailable"
+  return "—"
+}
+
+/** Name shrinks. Session and Coverage stay wide enough for their full labels. */
+export function projectColumnLayout(width: number, nameWidthNeeded: number) {
+  const sessionWidth = Bun.stringWidth("Session")
+  const coverageWidth = Math.max(Bun.stringWidth("Coverage"), Bun.stringWidth("Unavailable"))
+  const fixed = 2 + 2 + sessionWidth + 2 + coverageWidth
+  return {
+    nameWidth: Math.max(1, width - fixed),
+    sessionWidth,
+    coverageWidth,
+  }
+}
+
 export function padStartWidth(value: string, width: number) {
   const gap = width - Bun.stringWidth(value)
   if (gap <= 0) return value

@@ -56,7 +56,7 @@ test("Projects loads metadata only and Enter issues one explicit measurement", a
   controller.stop()
 })
 
-test("changing selection discards an old measurement response and exit ignores it", async () => {
+test("a measurement stays with the requested project after the selection changes", async () => {
   let resolveMeasurement: ((response: Response) => void) | undefined
   let measurementCalls = 0
   const api = {
@@ -77,6 +77,7 @@ test("changing selection discards an old measurement response and exit ignores i
   resolveMeasurement!(Response.json({ status: "measured", observedAt: "2026-11-22T00:00:00.000Z", durationMs: 4, coverage: "complete", logicalBytes: 99, files: 1, directories: 0, entriesVisited: 1 }))
   await pending
   expect(controller.measurement()).toBeUndefined()
+  expect(controller.result("project-a")?.logicalBytes).toBe(99)
   expect(measurementCalls).toBe(1)
 
   const late = controller.measure()

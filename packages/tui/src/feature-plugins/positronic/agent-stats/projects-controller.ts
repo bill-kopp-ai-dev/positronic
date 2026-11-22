@@ -7,9 +7,10 @@ export function createProjectStatsController(api: TuiPluginApi) {
   const [error, setError] = createSignal<string>()
   const [busy, setBusy] = createSignal(false)
   const [selected, setSelected] = createSignal<string>()
-  const [measurement, setMeasurement] = createSignal<{ projectKey: string; value: ProjectMeasurement }>()
+  const [results, setResults] = createSignal<Record<string, ProjectMeasurement>>({})
   const [detailOpen, setDetailOpen] = createSignal(false)
   let active = false
+  let visit = 0
   let sequence = 0
   let pending = false
   let offset = 0
@@ -36,10 +37,8 @@ export function createProjectStatsController(api: TuiPluginApi) {
       if (!active || current !== sequence) return
       setPage(result)
       setError(undefined)
-      if (!result.items.some((item) => item.projectKey === selected())) {
+      if (!result.items.some((item) => item.projectKey === selected()))
         setSelected(result.effectiveProjectKey ?? result.items[0]?.projectKey)
-        setMeasurement(undefined)
-      }
     } catch (cause) {
       if (!active || current !== sequence) return
       setError(cause instanceof Error ? cause.message : "Unable to read project inventory")
@@ -58,7 +57,11 @@ export function createProjectStatsController(api: TuiPluginApi) {
     busy,
     selected,
     detailOpen,
-    measurement: () => measurement()?.projectKey === selected() ? measurement()?.value : undefined,
+    measurement: () => {
+      const key = selected()
+      return key ? results()[key] : undefined
+    },
+    result: (projectKey: string) => results()[projectKey],
     selectedItem: () => page()?.items.find((item) => item.projectKey === selected()),
     start() {
       active = true
@@ -66,8 +69,11 @@ export function createProjectStatsController(api: TuiPluginApi) {
     },
     stop() {
       active = false
+      visit++
       cancel()
+      measurementRequest?.abort()
       measurementRequest = undefined
+      setResults({})
     },
     refresh() {
       cancel()
@@ -75,13 +81,11 @@ export function createProjectStatsController(api: TuiPluginApi) {
     },
     select(projectKey: string) {
       if (selected() === projectKey) return
-      const wasPending = pending
-      cancel()
+      const listPending = request !== undefined
+      if (listPending) cancel()
       setSelected(projectKey)
-      setMeasurement(undefined)
       setDetailOpen(false)
-      measurementRequest = undefined
-      if (wasPending) void load()
+      if (listPending && active) void load()
     },
     move(delta: number) {
       const items = page()?.items ?? []
@@ -100,16 +104,17 @@ export function createProjectStatsController(api: TuiPluginApi) {
       pending = true
       setBusy(true)
       setDetailOpen(true)
-      const current = ++sequence
+      const generation = visit
       const controller = new AbortController()
       measurementRequest = controller
       try {
         const value = await measureProjectInventory(api, projectKey, controller.signal)
-        if (!active || current !== sequence || selected() !== projectKey) return
-        setMeasurement({ projectKey, value })
-        setError(value.status === "busy" ? "Another project measurement is in progress" : undefined)
+        if (!active || generation !== visit) return
+        setResults({ ...results(), [projectKey]: value })
+        if (selected() === projectKey)
+          setError(value.status === "busy" ? "Another project measurement is in progress" : undefined)
       } catch (cause) {
-        if (!active || current !== sequence) return
+        if (!active || generation !== visit) return
         setError(cause instanceof Error ? cause.message : "Unable to measure project inventory")
       } finally {
         if (measurementRequest === controller) {
@@ -122,11 +127,13 @@ export function createProjectStatsController(api: TuiPluginApi) {
     toggleDetail() {
       setDetailOpen((value) => !value)
     },
+    closeDetail() {
+      setDetailOpen(false)
+    },
     nextPage() {
       if (!page() || offset + page()!.limit >= page()!.total) return
       offset += page()!.limit
       setSelected(undefined)
-      setMeasurement(undefined)
       cancel()
       if (active) void load()
     },
@@ -134,7 +141,6 @@ export function createProjectStatsController(api: TuiPluginApi) {
       if (offset === 0 || !page()) return
       offset = Math.max(0, offset - page()!.limit)
       setSelected(undefined)
-      setMeasurement(undefined)
       cancel()
       if (active) void load()
     },

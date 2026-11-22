@@ -1,9 +1,9 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
-**Status:** E0–E5 executados em 2026-11-22. E6 especificada em 2026-11-22 e ainda não executada. Entrega de fixture; a qualificação instalada permanece no Plano 3.
-**Escopo autorizado neste registro:** elaboração do plano, as etapas E0–E5 e a
-especificação de E6. A execução de E6 aguarda autorização. O registro não inclui
-build, instalação, mudança de configuração ou alteração do runtime em operação.
+**Status:** E0–E6 executados em 2026-11-22. Entrega de fixture; a qualificação instalada permanece no Plano 3. A apresentação E6 está no checkout e não foi publicada no `positronic` instalado.
+**Escopo autorizado neste registro:** elaboração do plano e as etapas E0–E6.
+O registro não inclui build, instalação, mudança de configuração ou alteração
+do runtime em operação.
 **Enquadramento:** observabilidade operacional, alinhada ao Plano 3 (runtime
 nativo) e ao Plano 4 (F5, operação). Não depende do catálogo ou do gerenciador
 MCP do Plano 5.
@@ -235,8 +235,8 @@ degradado não vale como prova do caminho completo. Cada etapa fecha com uma
 linha: `cenário | esperado → observado | decisão | limite`. Resultado
 inconclusivo fica registrado como inconclusivo, sem rodada exploratória nova.
 Capturas e logs vão para um diretório de resultados isolado, sem segredos. As
-etapas E0, E1, E2, E3, E4 e E5 foram executadas em 2026-11-22. A etapa E6 está
-especificada e aguarda execução.
+etapas E0, E1, E2, E3, E4, E5 e E6 foram executadas em 2026-11-22. E6 fecha
+no checkout; a release instalada não foi publicada.
 
 ### E0 — Identificar fontes, permissões e fixture
 
@@ -1180,7 +1180,7 @@ E4 | aceito | a release instalada continua sem este arranjo`.
 
 #### E6.4 — Aba Projects
 
-- [ ] **E6.4 — Mostrar a cobertura na lista e o resultado no cartão.** A lista
+- [x] **E6.4 — Mostrar a cobertura na lista e o resultado no cartão.** A lista
   tem colunas `Name`, `Session` e `Coverage`. `Session` marca só o projeto
   efetivo da página. `Coverage` lê o último resultado daquela `projectKey`
   enquanto o painel está aberto: `—`, `Busy`, `Complete`, `Partial` ou
@@ -1224,9 +1224,16 @@ E4 | aceito | a release instalada continua sem este arranjo`.
   projeto selecionado. Seleção e troca de aba não iniciam varredura. Na
   largura compacta, Enter continua abrindo o detalhe e medindo.
 
+**Resultado E6.4 — 2026-11-22.** A lista Projects tem `Name`, `Session` e
+`Coverage`. O mapa de resultados vive só na visita: a resposta grava a chave
+pedida mesmo depois da seleção mudar, o cartão mostra só a chave selecionada, e
+sair descarta o mapa. Registro: `Projects | cobertura por chave na lista e
+cartão só da seleção → teste do controlador e wireframes | aceito | nada
+persiste nem volta ao servidor`.
+
 #### E6.5 — Verificar a apresentação
 
-- [ ] **E6.5 — Fixar o arranjo em teste e na documentação da capability.**
+- [x] **E6.5 — Fixar o arranjo em teste e na documentação da capability.**
   A lógica de trilha, unidade comparada, barra e resumo de pressão fica em
   funções puras de `presentation.ts`, cobertas sem repetir a fórmula no
   teste. Atualizar as asserções que prendem o arranjo E1–E5, em especial
@@ -1253,6 +1260,20 @@ E4 | aceito | a release instalada continua sem este arranjo`.
   projetos, configuração do OpenCode e o opt-in de Journal já concedido. A
   conferência visual na TUI recém-aberta não repete a série de E4 nem qualifica
   o Plano 3.
+
+**Resultado E6.5 — 2026-11-22.** Os testes de Agent Stats em `packages/tui`
+cobrem 100×30 e 60×20: trilha com série curta, coluna em branco na pausa,
+barra ausente quando o componente é `—`, pressão quieta e linhas expandidas,
+`Enter Measure` só em Projects, número inteiro e alternância de lista/detalhe
+abaixo de 90 colunas. O README da feature descreve o arranjo. O guia de
+comandos permanece, porque teclas e `—` continuam válidos. O ADR 0040
+permanece.
+
+| Aba | Esperado → observado em 100×30 e 60×20 | Decisão | Limite |
+| --- | --- | --- | --- |
+| Agent | comparação, trilha, barra e pressão → texto e indicadores nos dois tamanhos | aceito | release instalada sem este arranjo |
+| MCP | colunas e detalhe ao lado; em 60×20 um de cada vez → fonte só no detalhe compacto | aceito | idem |
+| Projects | colunas e cartão; em 60×20 a lista some depois do Enter → `4.00 KiB` no detalhe | aceito | idem |
 
 **Fechamento de E6.** Uma linha por aba
 `aba | arranjo esperado → observado em 100×30 e 60×20 | decisão | limite`,

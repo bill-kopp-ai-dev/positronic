@@ -12,7 +12,20 @@ import {
   sparkline,
   sparkTrack,
   mcpColumnLayout,
+  projectColumnLayout,
+  projectCoverage,
 } from "../../../src/feature-plugins/positronic/agent-stats/presentation"
+
+test("project coverage names the last result and leaves an unmeasured project blank", () => {
+  expect(projectCoverage(undefined)).toBe("—")
+  expect(projectCoverage({ status: "busy" })).toBe("Busy")
+  expect(projectCoverage({ status: "measured", coverage: "complete" })).toBe("Complete")
+  expect(projectCoverage({ status: "measured", coverage: "partial" })).toBe("Partial")
+  expect(projectCoverage({ status: "measured", coverage: "unavailable" })).toBe("Unavailable")
+  const columns = projectColumnLayout(48, 40)
+  expect(columns.coverageWidth).toBe("Unavailable".length)
+  expect(columns.nameWidth).toBeLessThan(40)
+})
 
 test("MCP columns drop Scope before the name shrinks", () => {
   const wide = mcpColumnLayout(80, 18, 8)
