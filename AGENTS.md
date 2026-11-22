@@ -99,7 +99,7 @@ For an existing OCI deployment, follow the OCI procedure below. Native TUI chang
 release to be built and installed, then its server and TUI processes restarted.
 Never assume the checkout is the version currently running.
 
-1. Build with the Bun version pinned by `positronic/scripts/positronic-native-build.py` (currently Bun 1.4.2). Check the executable with `"$BUN" --version`, then choose a unique output directory outside the checkout:
+1. Bun 1.4.2 is the only version for checkout work, CI, the OCI image, the update controller, and the native release. The pin is `packageManager` in the root `package.json` and `BUN_VERSION` in `positronic/scripts/positronic-native-build.py`. Do not use another Bun, including 1.4.4 from `PATH`. Check the executable with `"$BUN" --version`, then choose a unique output directory outside the checkout:
 
    ```sh
    BUN=/path/to/pinned/bun
@@ -166,7 +166,7 @@ version, release record and HOME.
 - Build OCI acceptance candidates with
   `python3 positronic/scripts/positronic-docker-build.py --output <unique-directory>`
   from committed, clean sources into an empty directory outside the checkout.
-  Follow the OCI script/Dockerfile pins rather than the native Bun pin. Review
+  Follow the OCI script and Dockerfile, which pin the same Bun 1.4.2. Review
   `release.json`, `build-record.json`, commit/source tree, image ID and version;
   `--allow-dirty` produces a development build, not an acceptance candidate.
 - A checkout correction does not update the image or installed host helpers.

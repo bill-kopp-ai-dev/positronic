@@ -79,15 +79,15 @@ def main():
         command += ["--build-arg", f"{key}={value}"]
     command += ["."]
     record = {"commit": commit, "sourceLayout": "monorepo", "archivedFork": actual, "upstream": origin, "patchCatalogSha256": delta, "patches": catalog["patches"], "dirty": dirty, "sourceTree": tree, "tag": tag, "arguments": arguments, "command": command, "inputs": inputs,
-              "bun": "1.3.14", "platform": "linux/amd64", "debianSnapshot": (ROOT / "positronic/build/debian-snapshot.txt").read_text().strip(),
+              "bun": "1.4.2", "platform": "linux/amd64", "debianSnapshot": (ROOT / "positronic/build/debian-snapshot.txt").read_text().strip(),
               "dockerCliSource": (ROOT / "positronic/Dockerfile").read_text().splitlines()[0].split()[1],
               "dockerTools": {
                   "builder": "docker.io/library/golang:1.27.4-bookworm@sha256:fb7cceb528b47141eccd9b60bf3cbd27d5ef5f8cf5b7d338bec866da495b50dc",
                   "buildx": {"version": "0.39.0", "commit": "360040a78d6113dc84e5d4dcdf0f438e1be7a41f", "goArchive": "v0.3.3", "xNet": "v0.62.0"},
                   "compose": {"version": "5.7.1", "commit": "fb1fd129f86828359335477f82821525201d4a8c", "xNet": "v0.62.0"},
               },
-              "buildBase": "oven/bun:1.3.14-debian@sha256:431b37ce1acfed987e4f5b6c86a9f210ff63285a912fc5f21e18aeac0cb067ef",
-              "runtimeBase": "oven/bun:1.3.14-slim@sha256:621f249399228db47cf34611ee662585e77e015250ed29d5d0932b2d3282f0b0"}
+              "buildBase": "oven/bun:1.4.2-debian@sha256:53710ce0f14eef8312521c586a7ae1d9aeab4011840f09f1966073b68fc2e2ab",
+              "runtimeBase": "oven/bun:1.4.2-slim@sha256:debbe76858f2e398d2937c1eceeb82c571ac1fcd78aadf00e9634578ac2b5ef7"}
     (output / "build-record.json").write_text(json.dumps(record, indent=2) + "\n")
     if args.host_executor:
         executor = args.host_executor.resolve(strict=True)

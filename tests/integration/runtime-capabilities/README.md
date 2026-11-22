@@ -1,14 +1,14 @@
 # Runtime capability qualification
 
 Run `qualify.py` from this directory with an explicit built OCI image and Bun
-1.3.14. The fixture creates a private disposable HOME, two project capsules,
+1.4.2. The fixture creates a private disposable HOME, two project capsules,
 local bare Git repositories, executor policies and a Unix proxy that loses the
 first publication response after host admission. `late-project` is registered
 after the executor starts. VCS and image grants come from the Projects registry;
 the fixture does not enumerate repositories or recipes in its policies.
 
 ```sh
-python3 qualify.py --image sha256:<built-image> --bun /path/to/bun-1.3.14 \
+python3 qualify.py --image sha256:<built-image> --bun /path/to/bun-1.4.2 \
   --auth-file /path/to/existing/opencode/auth.json --model minimax/MiniMax-M3.1-Flash
 ```
 

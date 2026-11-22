@@ -289,7 +289,7 @@ python3 positronic/tests/seed_test.py
 python3 positronic/tests/docker-smoke.py positronic:dev-<../commit> --output /tmp/f3a-docker
 python3 positronic/tests/tui-smoke.py positronic:dev-<../commit> --output /tmp/f3a-tui
 python3 positronic/tests/native-smoke.py positronic:dev-<../commit> \
-  --bun /path/to/bun-1.3.14 --output /tmp/f3a-native
+  --bun /path/to/bun-1.4.2 --output /tmp/f3a-native
 ./positronic/scripts/positronic-typecheck.sh
 ```
 

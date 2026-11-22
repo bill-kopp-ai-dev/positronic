@@ -59,12 +59,12 @@ def main():
     if (lock.exists() or lock.is_symlink()) and not native.owner_is_dead(lock / "owner.json"):
         raise ValueError("Stop the existing HOME authority before installation; owner is live or unverifiable")
     bun = args.bun.resolve(strict=True)
-    if subprocess.check_output([bun, "--version"], text=True).strip() != "1.3.14":
-        raise ValueError("Bun 1.3.14 required")
+    if subprocess.check_output([bun, "--version"], text=True).strip() != "1.4.2":
+        raise ValueError("Bun 1.4.2 required")
     helper = args.release / "controller.js"
     record = json.loads((args.release / "build.json").read_text())
     helper_bytes = helper.read_bytes()
-    if (record.get("schemaVersion") != 1 or record.get("bunVersion") != "1.3.14" or
+    if (record.get("schemaVersion") != 1 or record.get("bunVersion") != "1.4.2" or
         record.get("bunSha256") != digest(bun.read_bytes()) or record.get("helperSha256") != digest(helper_bytes)):
         raise ValueError("helper or Bun differs from build record")
     if not args.config.is_absolute() or args.config.resolve(strict=True) != args.config:

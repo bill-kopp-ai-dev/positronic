@@ -21443,7 +21443,7 @@ index 0000000000000000000000000000000000000000..48a4729c4518ae6f60ebe615cdeb760b
 +})
 diff --git c/packages/positronic-mcp-docker/test/update-host-compose.test.ts i/packages/positronic-mcp-docker/test/update-host-compose.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c67ad0b87a17a2e196a7d2e68c9eff220883d03c
+index 0000000000000000000000000000000000000000..1d0ce20b563e06bbdb019bca96293edd6d0a3c98
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-host-compose.test.ts
 @@ -0,0 +1,82 @@
@@ -21481,7 +21481,7 @@ index 0000000000000000000000000000000000000000..c67ad0b87a17a2e196a7d2e68c9eff22
 +    try {
 +      const imageIds: string[] = []
 +      for (const [index, tag] of images.entries()) {
-+        await writeFile(join(root, "Dockerfile"), `FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\n`)
++        await writeFile(join(root, "Dockerfile"), `FROM oven/bun:1.4.2-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\n`)
 +        await command(["build", "--network", "none", "--pull=false", "-t", tag, root])
 +        imageIds.push(await command(["image", "inspect", "--format", "{{.Id}}", tag]))
 +      }
@@ -21531,7 +21531,7 @@ index 0000000000000000000000000000000000000000..c67ad0b87a17a2e196a7d2e68c9eff22
 +)
 diff --git c/packages/positronic-mcp-docker/test/update-host-driver.test.ts i/packages/positronic-mcp-docker/test/update-host-driver.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7014fc91a61b6050ad544c072740bf2527b8168f
+index 0000000000000000000000000000000000000000..83ceb7b3a0a7d1371f9ad974bb4e8956a90b87e0
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-host-driver.test.ts
 @@ -0,0 +1,137 @@
@@ -21560,7 +21560,7 @@ index 0000000000000000000000000000000000000000..7014fc91a61b6050ad544c072740bf25
 +  const fixtureImage = `positronic-p6-image:${crypto.randomUUID().replaceAll("-", "")}`
 +  let expectedImage = ""
 +  try {
-+    await writeFile(join(root, "Dockerfile"), 'FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="fixture" org.opencontainers.image.revision="fixture" io.positronic.source-tree="fixture"\n')
++    await writeFile(join(root, "Dockerfile"), 'FROM oven/bun:1.4.2-debian\nLABEL org.opencontainers.image.version="fixture" org.opencontainers.image.revision="fixture" io.positronic.source-tree="fixture"\n')
 +    const build = Bun.spawn([docker, "build", "--network", "none", "--pull=false", "-t", fixtureImage, root], { stdout: "ignore", stderr: "ignore" })
 +    expect(await build.exited).toBe(0)
 +    const inspect = Bun.spawn([docker, "image", "inspect", "--format", "{{.Id}}", fixtureImage], { stdout: "pipe", stderr: "pipe" })
@@ -21926,7 +21926,7 @@ index 0000000000000000000000000000000000000000..0665dbee9c7cf96fa823e0c655f6d32f
 +})
 diff --git c/packages/positronic-mcp-docker/test/update-host-previous.test.ts i/packages/positronic-mcp-docker/test/update-host-previous.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cd4dd94ae832e3e431767064189d73a25ac44366
+index 0000000000000000000000000000000000000000..4445b9d0494d0073b5e1bf39af82ba4caa7dbf4f
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-host-previous.test.ts
 @@ -0,0 +1,133 @@
@@ -21968,7 +21968,7 @@ index 0000000000000000000000000000000000000000..cd4dd94ae832e3e431767064189d73a2
 +    try {
 +      await writeFile(
 +        join(root, "Dockerfile"),
-+        `FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="fixture" org.opencontainers.image.revision="fixture" io.positronic.source-tree="fixture-tree"\nHEALTHCHECK --interval=1s --timeout=1s --retries=8 CMD ["bun","-e","process.exit(0)"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`,
++        `FROM oven/bun:1.4.2-debian\nLABEL org.opencontainers.image.version="fixture" org.opencontainers.image.revision="fixture" io.positronic.source-tree="fixture-tree"\nHEALTHCHECK --interval=1s --timeout=1s --retries=8 CMD ["bun","-e","process.exit(0)"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`,
 +      )
 +      await command(["build", "--network", "none", "--pull=false", "-t", `p6-previous:${id}`, root])
 +      imageId = await command(["image", "inspect", "--format", "{{.Id}}", `p6-previous:${id}`])
@@ -22065,7 +22065,7 @@ index 0000000000000000000000000000000000000000..cd4dd94ae832e3e431767064189d73a2
 +)
 diff --git c/packages/positronic-mcp-docker/test/update-host-rollback.test.ts i/packages/positronic-mcp-docker/test/update-host-rollback.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7f5c204cc2f99ec860ac858fe0912b543f414f1f
+index 0000000000000000000000000000000000000000..b4ace979f3373352c723535b16cbfee15a97ca4d
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/update-host-rollback.test.ts
 @@ -0,0 +1,111 @@
@@ -22111,7 +22111,7 @@ index 0000000000000000000000000000000000000000..7f5c204cc2f99ec860ac858fe0912b54
 +    try {
 +      for (const [index, tag] of tags.entries()) {
 +        const health = index === 0 ? "process.exit(0)" : "process.exit(1)"
-+        await writeFile(join(root, "Dockerfile"), `FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\nHEALTHCHECK --start-period=0s --interval=1s --timeout=1s --retries=1 CMD ["bun","-e","${health}"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`)
++        await writeFile(join(root, "Dockerfile"), `FROM oven/bun:1.4.2-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\nHEALTHCHECK --start-period=0s --interval=1s --timeout=1s --retries=1 CMD ["bun","-e","${health}"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`)
 +        await dockerRun(["build", "--network", "none", "--pull=false", "-t", tag, root])
 +      }
 +      previousImage = await dockerRun(["image", "inspect", "--format", "{{.Id}}", tags[0]!])

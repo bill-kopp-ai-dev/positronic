@@ -1969,10 +1969,10 @@ index 338f7f02342eb1ab0232cbbf3ae9f8e34a08d95e..94b7ec95a8faf99ea8f34405acc93d42
    }
  }
 diff --git c/package.json i/package.json
-index a3f9544410da3e258778f7968641ed0bbbd6d442..7f2cdbce86956eedfa6e29440555a8fb26b2a468 100644
+index a3f9544410da3e258778f7968641ed0bbbd6d442..9e6a88b81a17b3c96b6742c85d155ea60df51813 100644
 --- c/package.json
 +++ i/package.json
-@@ -1,7 +1,7 @@
+@@ -1,10 +1,10 @@
  {
    "$schema": "https://json.schemastore.org/package.json",
 -  "name": "opencode",
@@ -1981,7 +1981,11 @@ index a3f9544410da3e258778f7968641ed0bbbd6d442..7f2cdbce86956eedfa6e29440555a8fb
 +  "description": "Positronic agent runtime with a pinned OpenCode fork",
    "private": true,
    "type": "module",
-   "packageManager": "bun@1.3.14",
+-  "packageManager": "bun@1.3.14",
++  "packageManager": "bun@1.4.2",
+   "scripts": {
+     "dev": "bun run --cwd packages/opencode src/index.ts",
+     "dev:desktop": "bun --cwd packages/desktop dev",
 @@ -13,22 +13,31 @@
      "dev:stats": "bun sst shell --stage=production -- bun run --cwd packages/stats/app dev",
      "dev:storybook": "bun --cwd packages/storybook storybook",
@@ -5173,9 +5177,18 @@ index a681e1c2a938452a5de0baffc9809d641fbf0e55..00000000000000000000000000000000
 -           } else {
 -             throw er
 diff --git c/vendor/opencode/package.json i/vendor/opencode/package.json
-index a3f9544410da3e258778f7968641ed0bbbd6d442..10d8a08ed4bf297c1b9206493b2505508075c70d 100644
+index a3f9544410da3e258778f7968641ed0bbbd6d442..25c151632b8a1bd96273df1bc43095cecde6efe9 100644
 --- c/vendor/opencode/package.json
 +++ i/vendor/opencode/package.json
+@@ -4,7 +4,7 @@
+   "description": "AI-powered development tool",
+   "private": true,
+   "type": "module",
+-  "packageManager": "bun@1.3.14",
++  "packageManager": "bun@1.4.2",
+   "scripts": {
+     "dev": "bun run --cwd packages/opencode src/index.ts",
+     "dev:desktop": "bun --cwd packages/desktop dev",
 @@ -14,6 +14,9 @@
      "dev:storybook": "bun --cwd packages/storybook storybook",
      "lint": "oxlint",

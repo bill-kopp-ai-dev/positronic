@@ -20,7 +20,7 @@ test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1")("host and contai
     "--mount", `type=bind,src=${directory},dst=${directory}`,
     "--mount", `type=bind,src=${root},dst=${root},readonly`,
     "--workdir", join(root, "packages/opencode"),
-    "--entrypoint", "bun", "oven/bun:1.3.14-debian", "-e", script, directory],
+    "--entrypoint", "bun", "oven/bun:1.4.2-debian", "-e", script, directory],
     { stdin: "pipe", stdout: "pipe", stderr: "pipe" })
   try {
     const output = new TextDecoder().decode((await child.stdout.getReader().read()).value)

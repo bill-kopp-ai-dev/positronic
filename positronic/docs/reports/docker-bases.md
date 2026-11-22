@@ -7,6 +7,7 @@
 > build nativo nem as imagens dos servidores MCP ou do Percival.
 > Registro de execução concluída: [Stage-2](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 > Build/instalação nativa: [instruções atuais](../../../AGENTS.md#native-release-build-and-installation);
+> O pin vigente de Bun, desde 2026-11-22, é 1.4.2 no `Dockerfile`. A tabela abaixo registra a candidata de 2026-10-19.
 > build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<../diretorio-unico>`
 > no monorepo, sem submódulo; MCP: [contrato atual](../../../packages/positronic-mcp-docker/README.md).
 

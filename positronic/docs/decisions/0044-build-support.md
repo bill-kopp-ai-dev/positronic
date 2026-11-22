@@ -92,7 +92,9 @@ da reversão e rejeição de alteração/remoção não catalogada; nenhum hash 
 D-S2-08 autoriza remediação dos pins vulneráveis: snapshot Debian único em
 `positronic/build/debian-snapshot.txt`, upgrade dos pacotes herdados em ambas as
 stages, lock npm atualizado e patches locais portados para MCP SDK 1.32.1 e
-pacote 21.5.1. Bun OCI 1.3.14, Bun nativo 1.4.2 e Effect permanecem fixados.
+pacote 21.5.1. Effect permanece fixado. Desde 2026-11-22, checkout, CI,
+imagem OCI, controlador de update e release nativa usam um único Bun, 1.4.2.
+Registros anteriores conservam a versão com que foram executados.
 Build/SBOM/scan e limitações dos findings remanescentes ficam no plano Stage-2.
 
 ## Adendo — pins e compatibilidade Stage-2 (2026-11-03)

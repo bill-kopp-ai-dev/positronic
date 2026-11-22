@@ -40,7 +40,7 @@ test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1" || process.env.PO
     try {
       for (const [index, tag] of tags.entries()) {
         const health = index === 0 ? "process.exit(0)" : "process.exit(1)"
-        await writeFile(join(root, "Dockerfile"), `FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\nHEALTHCHECK --start-period=0s --interval=1s --timeout=1s --retries=1 CMD ["bun","-e","${health}"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`)
+        await writeFile(join(root, "Dockerfile"), `FROM oven/bun:1.4.2-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\nHEALTHCHECK --start-period=0s --interval=1s --timeout=1s --retries=1 CMD ["bun","-e","${health}"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`)
         await dockerRun(["build", "--network", "none", "--pull=false", "-t", tag, root])
       }
       previousImage = await dockerRun(["image", "inspect", "--format", "{{.Id}}", tags[0]!])

@@ -122,7 +122,7 @@ integration(
           const health = index === 0 || successfulCandidate ? "process.exit(0)" : "process.exit(1)"
           await writeFile(
             join(root, "Dockerfile"),
-            `FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\nHEALTHCHECK --start-period=0s --interval=1s --timeout=1s --retries=1 CMD ["bun","-e","${health}"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`,
+            `FROM oven/bun:1.4.2-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\nHEALTHCHECK --start-period=0s --interval=1s --timeout=1s --retries=1 CMD ["bun","-e","${health}"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`,
           )
           await dockerRun(["build", "--network", "none", "--pull=false", "-t", tag, root])
         }

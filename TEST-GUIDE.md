@@ -44,8 +44,8 @@ de executar `positronic`.
 
 ## Pre-requisitos
 
-Instale Git e Bun. O build OCI usa Bun 1.3.14 e o build nativo usa Bun 1.4.2;
-consulte os wrappers correspondentes antes de gerar cada artefato. Docker é
+Instale Git e Bun 1.4.2. Checkout, CI, imagem OCI, controlador de update e
+release nativa usam essa mesma versão. Docker é
 opcional para desenvolvimento e necessário para os smokes MCP/OCI.
 
 Confirme o Bun antes de continuar:
@@ -1864,7 +1864,7 @@ A fixture F3.0.1 agora devolve `success`, `cleanup.containers` e
 `cleanup.pendingExecutions`, além dos quatro outcomes. Falhas preservam HOME
 e resultado parcial; zero instalações no registry não basta para cleanup.
 
-No diretório `packages/positronic-mcp-docker`, usando Bun 1.3.14 e Engine local:
+No diretório `packages/positronic-mcp-docker`, usando Bun 1.4.2 e Engine local:
 
 ```bash
 bun ../../tests/integration/mcp-local-image-smoke/adversarial.ts

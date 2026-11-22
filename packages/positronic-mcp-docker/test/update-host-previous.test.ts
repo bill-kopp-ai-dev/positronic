@@ -36,7 +36,7 @@ test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1")(
     try {
       await writeFile(
         join(root, "Dockerfile"),
-        `FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="fixture" org.opencontainers.image.revision="fixture" io.positronic.source-tree="fixture-tree"\nHEALTHCHECK --interval=1s --timeout=1s --retries=8 CMD ["bun","-e","process.exit(0)"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`,
+        `FROM oven/bun:1.4.2-debian\nLABEL org.opencontainers.image.version="fixture" org.opencontainers.image.revision="fixture" io.positronic.source-tree="fixture-tree"\nHEALTHCHECK --interval=1s --timeout=1s --retries=8 CMD ["bun","-e","process.exit(0)"]\nCMD ["bun","-e","setInterval(() => {}, 1000)"]\n`,
       )
       await command(["build", "--network", "none", "--pull=false", "-t", `p6-previous:${id}`, root])
       imageId = await command(["image", "inspect", "--format", "{{.Id}}", `p6-previous:${id}`])

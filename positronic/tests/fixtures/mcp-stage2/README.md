@@ -20,7 +20,7 @@ streams. AgentMail also disables HTTP retries for `mail_send_email`;
 and requires exactly one request. Both checks run with `--network none`.
 
 Run `mcp-profile-qualification.ts` explicitly from `packages/opencode` with the
-pinned Bun 1.3.14 and the full candidate image ID. Each invocation owns its HOME,
+pinned Bun 1.4.2 and the full candidate image ID. Each invocation owns its HOME,
 registry, data and containers. Profiles use synthetic state by default.
 `--research-workload=success|cancel|timeout|total-deadline` uses
 `research-fixture.ts` and `research-upstream.py` for a disposable HTTP upstream

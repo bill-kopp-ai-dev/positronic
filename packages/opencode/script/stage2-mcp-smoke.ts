@@ -16,7 +16,7 @@ const reference = "oven/bun@sha256:621f249399228db47cf34611ee662585e77e015250ed2
 const manager = new ManagedServers(Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: join(root, "home") }))
 const built = await Bun.build({ entrypoints: ["test/fixture/mcp-cancellation.ts"], target: "bun", outdir: root })
 if (!built.success) throw new Error("MCP fixture bundle failed")
-await Bun.write(join(root, "Dockerfile"), `FROM oven/bun:1.3.14-slim@sha256:621f249399228db47cf34611ee662585e77e015250ed29d5d0932b2d3282f0b0
+await Bun.write(join(root, "Dockerfile"), `FROM oven/bun:1.4.2-slim@sha256:debbe76858f2e398d2937c1eceeb82c571ac1fcd78aadf00e9634578ac2b5ef7
 COPY mcp-cancellation.js /fixture/server.js
 ENTRYPOINT ["/usr/local/bin/bun", "/fixture/server.js"]
 `)

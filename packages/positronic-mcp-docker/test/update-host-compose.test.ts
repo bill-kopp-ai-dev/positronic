@@ -32,7 +32,7 @@ test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1" || process.env.PO
     try {
       const imageIds: string[] = []
       for (const [index, tag] of images.entries()) {
-        await writeFile(join(root, "Dockerfile"), `FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\n`)
+        await writeFile(join(root, "Dockerfile"), `FROM oven/bun:1.4.2-debian\nLABEL org.opencontainers.image.version="v${index}" org.opencontainers.image.revision="fixture" io.positronic.source-tree="tree${index}"\n`)
         await command(["build", "--network", "none", "--pull=false", "-t", tag, root])
         imageIds.push(await command(["image", "inspect", "--format", "{{.Id}}", tag]))
       }

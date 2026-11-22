@@ -19,7 +19,7 @@ RUN test "$TARGETARCH" = amd64 && mkdir -p /out && \
       -ldflags='-w -X github.com/docker/compose/v5/internal.Version=v5.7.1' \
       -o /out/docker-compose ./cmd
 
-FROM docker.io/oven/bun:1.3.14-debian@sha256:431b37ce1acfed987e4f5b6c86a9f210ff63285a912fc5f21e18aeac0cb067ef AS build
+FROM docker.io/oven/bun:1.4.2-debian@sha256:53710ce0f14eef8312521c586a7ae1d9aeab4011840f09f1966073b68fc2e2ab AS build
 USER root
 COPY positronic/build/debian-snapshot.sh /build-debian.sh
 COPY positronic/build/debian-snapshot.txt /debian-snapshot.txt
@@ -47,7 +47,7 @@ ARG TARGETARCH
 ARG POSITRONIC_UPSTREAM
 ARG POSITRONIC_PATCH_CATALOG
 ENV POSITRONIC_COMMIT=${POSITRONIC_COMMIT} POSITRONIC_FORK=${POSITRONIC_FORK} POSITRONIC_VERSION=${POSITRONIC_VERSION} POSITRONIC_SOURCE_TREE=${POSITRONIC_SOURCE_TREE} POSITRONIC_UPSTREAM=${POSITRONIC_UPSTREAM}
-RUN test "$TARGETARCH" = amd64 && test -n "$POSITRONIC_COMMIT" && test -n "$POSITRONIC_FORK" && test -n "$POSITRONIC_SOURCE_TREE" && test -n "$POSITRONIC_VERSION" && test "$(bun --version)" = 1.3.14
+RUN test "$TARGETARCH" = amd64 && test -n "$POSITRONIC_COMMIT" && test -n "$POSITRONIC_FORK" && test -n "$POSITRONIC_SOURCE_TREE" && test -n "$POSITRONIC_VERSION" && test "$(bun --version)" = 1.4.2
 WORKDIR /build
 # No prepare, electron downloads, node-gyp downloads or mutable lifecycle hooks.
 # Selected locked packages include prebuilt native libraries; audit them below.
@@ -87,7 +87,7 @@ RUN tar_source="$(find /build -maxdepth 1 -type d -name 'tar-*' -print -quit)" &
     readelf -h /out/bin/tar > /out/build/tar-elf.txt && ldd /out/bin/tar > /out/build/tar-ldd.txt && \
     sed -i -E 's/0x[[:xdigit:]]+/ASLR/g' /out/build/tar-ldd.txt
 
-FROM docker.io/oven/bun:1.3.14-slim@sha256:621f249399228db47cf34611ee662585e77e015250ed29d5d0932b2d3282f0b0 AS runtime
+FROM docker.io/oven/bun:1.4.2-slim@sha256:debbe76858f2e398d2937c1eceeb82c571ac1fcd78aadf00e9634578ac2b5ef7 AS runtime
 USER root
 COPY positronic/build/debian-snapshot.sh /build-debian.sh
 COPY positronic/build/debian-snapshot.txt /debian-snapshot.txt

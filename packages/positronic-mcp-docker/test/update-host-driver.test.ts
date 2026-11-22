@@ -23,7 +23,7 @@ test.skipIf(process.env.POSITRONIC_TEST_DOCKER_BARRIER !== "1")("host driver ver
   const fixtureImage = `positronic-p6-image:${crypto.randomUUID().replaceAll("-", "")}`
   let expectedImage = ""
   try {
-    await writeFile(join(root, "Dockerfile"), 'FROM oven/bun:1.3.14-debian\nLABEL org.opencontainers.image.version="fixture" org.opencontainers.image.revision="fixture" io.positronic.source-tree="fixture"\n')
+    await writeFile(join(root, "Dockerfile"), 'FROM oven/bun:1.4.2-debian\nLABEL org.opencontainers.image.version="fixture" org.opencontainers.image.revision="fixture" io.positronic.source-tree="fixture"\n')
     const build = Bun.spawn([docker, "build", "--network", "none", "--pull=false", "-t", fixtureImage, root], { stdout: "ignore", stderr: "ignore" })
     expect(await build.exited).toBe(0)
     const inspect = Bun.spawn([docker, "image", "inspect", "--format", "{{.Id}}", fixtureImage], { stdout: "pipe", stderr: "pipe" })

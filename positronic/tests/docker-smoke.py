@@ -60,7 +60,7 @@ def main():
         metadata = json.loads(docker("run", "--rm", "--init", "--read-only", "--cap-drop=ALL", "--network", "none", "-e", "HOME=/unwritable", args.image, "version", "--json").stdout)
         image = json.loads(docker("image", "inspect", args.image).stdout)[0]
         labels = image["Config"]["Labels"]
-        assert metadata["name"] == "positronic" and metadata["runtime"] == "bun/1.3.14"
+        assert metadata["name"] == "positronic" and metadata["runtime"] == "bun/1.4.2"
         assert metadata["commit"] == labels["org.opencontainers.image.revision"]
         assert metadata["version"] == labels["org.opencontainers.image.version"]
         assert labels["org.opencontainers.image.licenses"] == "MIT"

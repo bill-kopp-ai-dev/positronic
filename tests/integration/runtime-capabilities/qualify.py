@@ -33,7 +33,7 @@ def main():
     parser.add_argument("--model", default="minimax/MiniMax-M3.1-Flash")
     parser.add_argument("--images-only", action="store_true", help="reuse earlier publication evidence and qualify images/denied ref")
     args = parser.parse_args()
-    assert run([args.bun, "--version"]) == "1.3.14"
+    assert run([args.bun, "--version"]) == "1.4.2"
     os.umask(0o077)
     root = Path(tempfile.mkdtemp(prefix="positronic-runtime-qualification-"))
     print("Fixture: " + str(root), flush=True)

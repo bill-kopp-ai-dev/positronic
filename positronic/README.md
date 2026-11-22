@@ -212,8 +212,9 @@ MIT — ver [`LICENSE`](../LICENSE).
 O contexto de build é o monorepo. O wrapper
 `scripts/positronic-docker-build.py` exige catálogo auditado e worktree limpo
 para candidato; não trate build diagnóstico com `--allow-dirty` como release.
-O build OCI fixa Bun 1.3.14 e as bases Debian por digest em `Dockerfile` e no
-registro do wrapper. O build nativo fixa Bun 1.4.2 em
-`scripts/positronic-native-build.py`; são pins de artefatos distintos.
+Checkout, CI, imagem OCI, controlador de update e release nativa fixam Bun
+1.4.2. As bases Debian da imagem estão por digest em `Dockerfile` e no
+registro do wrapper. O build nativo confirma a mesma versão em
+`scripts/positronic-native-build.py`.
 `compose/core.compose.yml` é a referência OCI atual. O conteúdo F3.A anterior
 ao monorepo é histórico, não uma instrução de build corrente.
