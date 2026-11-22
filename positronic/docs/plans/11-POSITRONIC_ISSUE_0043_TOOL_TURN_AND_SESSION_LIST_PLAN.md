@@ -1,0 +1,135 @@
+# Plano 11 — Fechar o turno de ferramenta e devolver a atividade V2 à lista
+
+**Aberto.** A TUI nativa instalada conclui turnos de texto e para dentro de
+um `read` sem `finish`. O prompt seguinte fica desenhado e não entra em
+`session_input`. `/sessions` ordena por `time_updated`, coluna que a projeção
+V2 não avança, e a reabertura descarta as partes de ferramenta.
+[Issue 0043](../issues/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md)
+
+A evidência é da release `0.1.0-native.c0567c0734ca.34a13d608df1` em
+2026-11-22. Este plano corrige o checkout e qualifica em fixture. A troca da
+release instalada segue o procedimento do Plano 3 e só acontece com
+autorização explícita de instalação. Não reenviar os prompts já admitidos de
+`ses_7be3302c06004d2887529de38859fe07` e
+`ses_c6af6ab947294046a295d6ab2d09e79c`, nem o texto “Qual é o status da
+task?”, para diagnosticar.
+
+## Fora deste plano
+
+- A falha da 0041 (modelo ou transporte antes do step) e a da 0042 (primeiro
+  turno durável que a TUI não pinta) permanecem encerradas nos Planos 7 e 9.
+- O Plano 10 não é a causa demonstrada. Não reabrir a apresentação de
+  `/agent-stats`.
+- O heartbeat `ses_ea6b920d8ffevhkZXO1qigyp20` continua no banco. O plano não
+  apaga o histórico legado nem trata o limite de token do MiniMax. Com
+  `time_updated` correto, essa linha deixa de ocupar o topo só porque a
+  atividade V2 não move a coluna.
+- Memória (pico de cerca de 2,8 GB, sem `oom` nesta inspeção) permanece na
+  Issue 0037 e no Plano 3. Não misturar a medição com a correção do turno.
+- MCP `degraded` na subida (`notes` e `khan-calendar` em `not-started`) é a
+  linha de base já registrada. Não é o sintoma.
+
+## 1. Separar ferramenta presa de conclusão perdida
+
+- [ ] Reproduzir em fixture, com provedor simulado e sem o HOME operacional,
+      um turno cujo `read` fica `state.status` `running`, sem `finish` e sem
+      `time.completed`. O prompt seguinte deve aparecer na TUI e permanecer
+      ausente de `session_input`. Registrar qual dos dois caminhos ocorreu:
+      a ferramenta não retornou, ou retornou e a projeção não gravou o
+      fechamento. A tabela `permission` vazia na evidência de 2026-11-22
+      não substitui essa separação.
+- [ ] Cobrir o mesmo encerramento para os dois desfechos que o runner já
+      conhece: sucesso da ferramenta e falha durável. Um terceiro caso,
+      cancelamento do turno, entra se o runner já tiver esse verbo; não
+      inventar um cancelamento novo só para o fixture.
+- [ ] Manter o teste no pacote que possui o runner e a projeção. Rodar a
+      suíte afetada a partir do diretório do pacote, nunca da raiz.
+
+## 2. Encerrar o turno e voltar a admitir
+
+O cliente trata a sessão como `working` enquanto a última mensagem de
+assistente não tem `time.completed`
+([`status`](../../../packages/tui/src/context/sync.tsx)). Enquanto isso, o
+prompt desenhado não vira `session_input`.
+
+- [ ] Ao término real da ferramenta, gravar o estado final da parte (`completed`
+      ou falha), `finish` e `time.completed` na mesma mensagem V2. Um `read`
+      que não retorna deve falhar de forma durável e visível, com limite já
+      existente no runner; não deixar `running` como estado permanente.
+- [ ] Depois que a mensagem deixa de estar aberta, o próximo prompt admitido
+      pelo caminho normal cria uma linha `session_input`. O teste usa um
+      prompt novo do fixture. Não reenviar um prompt já mostrado nas sessões
+      operacionais.
+- [ ] Não alterar a regra de admissão durável: um `steer` continua a ser
+      admitido antes do agendamento, e um `queue` continua a esperar o
+      limite ocioso. A correção é o turno voltar a esse limite, não um
+      segundo caminho de submit na TUI.
+
+## 3. Atualizar a linha da sessão com a atividade V2
+
+`/sessions` ordena por `time.updated`
+([lista](../../../packages/tui/src/component/dialog-session-list.tsx)).
+`applyUsage` regrava `time_updated` com o valor que a coluna já tem
+([`projector.ts`](../../../packages/core/src/session/projector.ts)). Nas
+sessões V2 de 2026-11-22 a coluna ficou na criação, enquanto a mensagem
+carregava tokens e a barra mostrava cerca de 42.000.
+
+- [ ] No mesmo ponto em que a projeção aplica uso ou fecha a mensagem,
+      avançar `time_updated` para o instante do evento. Somar custo e tokens
+      na linha `session` com o mesmo sinal que `applyUsage` já usa. Uma
+      reversão continua a subtrair.
+- [ ] Confirmar em teste que uma sessão V2 com uma mensagem mais nova que a
+      criação ordena à frente de uma sessão legada cujo `time_updated` é
+      anterior, inclusive uma linha no formato do heartbeat. Não apagar nem
+      reescrever o heartbeat operacional.
+- [ ] A ordenação por `time_updated` já está na
+      [ADR 0033](../decisions/0033-session-context.md). Se o contrato do
+      campo mudar de “instante de atividade” para outra regra, atualizar
+      essa ADR. Se a correção só passar a cumprir a regra já escrita, registrar
+      o resultado aqui e não abrir ADR nova.
+
+## 4. Reidratar as partes de ferramenta
+
+`adaptV2Message` copia de `content` apenas itens com `text` string, então
+`text` e `reasoning` sobrevivem e `tool` desaparece
+([`sync.tsx`](../../../packages/tui/src/context/sync.tsx)). Na evidência,
+`ses_7be…` tem 18 mensagens de assistente com ferramenta e 2 com texto. O
+texto do usuário permanece porque está no campo `text` da mensagem. O stream
+ao vivo mostrou as ferramentas; a reabertura não.
+
+- [ ] Na hidratação, converter cada item `tool` de `content` na parte legada
+      que o renderer já desenha, com o mesmo id estável da parte. Incluir
+      estado `running`, `completed` e falha. Manter texto e raciocínio como
+      estão.
+- [ ] O merge com a página legada continua a preferir partes legadas quando
+      as duas fontes existem. Uma sessão só V2, com zero linhas em
+      `message`, deve mostrar as ferramentas depois de fechar e reabrir.
+      Uma sessão só legada, como o heartbeat, continua a hidratar pelo
+      caminho legado.
+- [ ] Falha de carga permanece erro. Não marcar a sessão como sincronizada
+      vazia. Estender a suíte de sincronização em `packages/tui` com um caso
+      de conteúdo misto (texto, raciocínio e ferramenta) e rodar
+      `bun test test/cli/cmd/tui/sync.test.tsx` e `bun typecheck` a partir
+      de `packages/tui`.
+
+## 5. Qualificar no fixture e, se autorizado, na release instalada
+
+- [ ] Com Bun 1.4.2 e um diretório de saída novo fora do checkout, gerar a
+      build pelo script nativo. Registrar versão, commit e `build.json`.
+- [ ] Rodar uma vez o fixture de chat nativo, ou o sucessor que cubra
+      ferramenta, e exigir: um turno com `read` que volta ao ocioso, o
+      prompt seguinte presente em `session_input`, e a reabertura da sessão
+      com a parte de ferramenta visível. Registrar saída, marcadores e
+      limites neste plano.
+- [ ] A instalação na máquina operacional não faz parte da execução deste
+      arquivo. Quando Bill autorizar a troca, usar o procedimento do Plano 3:
+      inspecionar a unit e as sessões ativas, parar o serviço, instalar a
+      release explícita com o HOME e os caminhos já configurados, e abrir
+      uma TUI nova. Confirmar versão, health, a linha de base MCP, um turno
+      curto com ferramenta que volta ao ocioso, o prompt seguinte admitido
+      e `/sessions` com a sessão V2 acima de atividade mais antiga. Não
+      repetir os prompts presos de 2026-11-22.
+
+### Resultado
+
+Pendente.
