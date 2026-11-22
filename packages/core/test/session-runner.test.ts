@@ -29,6 +29,7 @@ import { SessionEvent } from "@opencode-ai/core/session/event"
 import { SessionInput } from "@opencode-ai/core/session/input"
 import { SessionMessage } from "@opencode-ai/core/session/message"
 import { Prompt } from "@opencode-ai/core/session/prompt"
+import { SessionPlacementGuard } from "@opencode-ai/core/session/placement-guard"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { SessionExecution } from "@opencode-ai/core/session/execution"
 import { SessionRunCoordinator } from "@opencode-ai/core/session/run-coordinator"
@@ -272,6 +273,7 @@ const it = testEffect(
       Snapshot.node,
       SessionRunnerLLM.node,
       SessionExecution.node,
+      SessionPlacementGuard.node,
       SessionV2.node,
     ]),
     [
@@ -3514,6 +3516,235 @@ describe("SessionRunnerLLM", () => {
       verifyPartialFlushOnInterruption(kind),
     )
   }
+
+  it.effect("leaves a read that never returns running without a projected close", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const registry = yield* ToolRegistry.Service
+      const { db } = yield* Database.Service
+      const gate = yield* Deferred.make<void>()
+      const started = yield* Deferred.make<void>()
+      yield* registry.register({
+        read: Tool.make({
+          description: "Read a file",
+          input: Schema.Struct({ path: Schema.String }),
+          output: Schema.Struct({ text: Schema.String }),
+          execute: () =>
+            Effect.gen(function* () {
+              yield* Deferred.succeed(started, undefined)
+              yield* Deferred.await(gate)
+              return { text: "contents" }
+            }),
+        }),
+      })
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Read the runbook" }), resume: false })
+      requests.length = 0
+      responses = undefined
+      response = [
+        LLMEvent.stepStart({ index: 0 }),
+        LLMEvent.toolCall({ id: "call-read", name: "read", input: { path: "mcp-docker-local-runbook.md" } }),
+        LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
+        LLMEvent.finish({ reason: "tool-calls" }),
+      ]
+
+      const run = yield* session.resume(sessionID).pipe(Effect.forkChild)
+      yield* Deferred.await(started)
+
+      const open = (yield* session.context(sessionID)).find((message) => message.type === "assistant")
+      expect(open).toMatchObject({
+        type: "assistant",
+        content: [
+          {
+            type: "tool",
+            id: "call-read",
+            name: "read",
+            state: { status: "running" },
+          },
+        ],
+      })
+      const openTool = open?.type === "assistant" ? open.content.find((part) => part.type === "tool") : undefined
+      expect(open?.type === "assistant" ? open.finish : undefined).toBeUndefined()
+      expect(open?.type === "assistant" ? open.time.completed : undefined).toBeUndefined()
+      expect(openTool?.type === "tool" ? openTool.time.completed : undefined).toBeUndefined()
+      const events = yield* db
+        .select({ type: EventTable.type })
+        .from(EventTable)
+        .where(eq(EventTable.aggregate_id, sessionID))
+        .all()
+        .pipe(Effect.orDie)
+      expect(events.some((event) => event.type === "session.next.tool.success.1")).toBe(false)
+      expect(events.some((event) => event.type === "session.next.tool.failed.1")).toBe(false)
+
+      responses = [
+        [
+          LLMEvent.stepStart({ index: 0 }),
+          LLMEvent.textStart({ id: "text-after-read" }),
+          LLMEvent.textDelta({ id: "text-after-read", text: "Read" }),
+          LLMEvent.textEnd({ id: "text-after-read" }),
+          LLMEvent.stepFinish({ index: 0, reason: "stop" }),
+          LLMEvent.finish({ reason: "stop" }),
+        ],
+      ]
+      yield* Deferred.succeed(gate, undefined)
+      yield* Fiber.join(run)
+
+      expect(yield* session.context(sessionID)).toMatchObject([
+        { type: "user", text: "Read the runbook" },
+        {
+          type: "assistant",
+          finish: "tool-calls",
+          content: [
+            {
+              type: "tool",
+              id: "call-read",
+              state: { status: "completed", structured: { text: "contents" } },
+            },
+          ],
+        },
+        { type: "assistant", finish: "stop", content: [{ type: "text", text: "Read" }] },
+      ])
+      const closed = (yield* session.context(sessionID)).find((message) => message.type === "assistant")
+      const closedTool = closed?.type === "assistant" ? closed.content.find((part) => part.type === "tool") : undefined
+      expect(closedTool?.type === "tool" ? closedTool.time.completed : undefined).toBeDefined()
+      expect(closed?.type === "assistant" ? closed.time.completed : undefined).toBeDefined()
+    }),
+  )
+
+  it.effect("does not write session_input while an open drain holds the placement lock", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const { db } = yield* Database.Service
+      const inputs = () =>
+        db
+          .select({ id: SessionInputTable.id })
+          .from(SessionInputTable)
+          .where(eq(SessionInputTable.session_id, sessionID))
+          .all()
+          .pipe(Effect.orDie)
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Read the runbook" }), resume: false })
+      const admitted = yield* inputs()
+      const release = yield* Deferred.make<void>()
+      const held = yield* (yield* SessionPlacementGuard.Service)
+        .withLock(sessionID, Deferred.await(release))
+        .pipe(Effect.forkChild)
+      yield* Effect.yieldNow
+      const followUp = yield* session
+        .prompt({ sessionID, prompt: Prompt.make({ text: "What is the task status?" }), resume: false })
+        .pipe(Effect.forkChild)
+      yield* Effect.yieldNow
+      expect(yield* inputs()).toEqual(admitted)
+      yield* Deferred.succeed(release, undefined)
+      yield* Fiber.join(held)
+      yield* Fiber.join(followUp)
+      expect(yield* inputs()).toHaveLength(admitted.length + 1)
+    }),
+  )
+
+  it.effect("durably fails a read that returns an error and closes the assistant", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const registry = yield* ToolRegistry.Service
+      yield* registry.register({
+        read: Tool.make({
+          description: "Read a file",
+          input: Schema.Struct({ path: Schema.String }),
+          output: Schema.Struct({ text: Schema.String }),
+          execute: () => Effect.fail(new Tool.Failure({ message: "read failed" })),
+        }),
+      })
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Read the runbook" }), resume: false })
+      requests.length = 0
+      responses = [
+        [
+          LLMEvent.stepStart({ index: 0 }),
+          LLMEvent.toolCall({ id: "call-read-error", name: "read", input: { path: "missing.md" } }),
+          LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
+          LLMEvent.finish({ reason: "tool-calls" }),
+        ],
+        [
+          LLMEvent.stepStart({ index: 0 }),
+          LLMEvent.textStart({ id: "text-after-read-error" }),
+          LLMEvent.textDelta({ id: "text-after-read-error", text: "Failed" }),
+          LLMEvent.textEnd({ id: "text-after-read-error" }),
+          LLMEvent.stepFinish({ index: 0, reason: "stop" }),
+          LLMEvent.finish({ reason: "stop" }),
+        ],
+      ]
+
+      yield* session.resume(sessionID)
+
+      expect(yield* session.context(sessionID)).toMatchObject([
+        { type: "user", text: "Read the runbook" },
+        {
+          type: "assistant",
+          finish: "tool-calls",
+          content: [
+            {
+              type: "tool",
+              id: "call-read-error",
+              state: { status: "error", error: { message: "read failed" } },
+            },
+          ],
+        },
+        { type: "assistant", finish: "stop", content: [{ type: "text", text: "Failed" }] },
+      ])
+      const failed = (yield* session.context(sessionID)).find((message) => message.type === "assistant")
+      const failedTool = failed?.type === "assistant" ? failed.content.find((part) => part.type === "tool") : undefined
+      expect(failedTool?.type === "tool" ? failedTool.time.completed : undefined).toBeDefined()
+      expect(failed?.type === "assistant" ? failed.time.completed : undefined).toBeDefined()
+    }),
+  )
+
+  it.effect("durably fails a read when the turn is interrupted while it is running", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const registry = yield* ToolRegistry.Service
+      const started = yield* Deferred.make<void>()
+      yield* registry.register({
+        read: Tool.make({
+          description: "Read a file",
+          input: Schema.Struct({ path: Schema.String }),
+          output: Schema.Struct({ text: Schema.String }),
+          execute: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
+        }),
+      })
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Read the runbook" }), resume: false })
+      response = [
+        LLMEvent.stepStart({ index: 0 }),
+        LLMEvent.toolCall({ id: "call-read-interrupt", name: "read", input: { path: "mcp-docker-local-runbook.md" } }),
+        LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
+        LLMEvent.finish({ reason: "tool-calls" }),
+      ]
+
+      const runner = yield* SessionRunner.Service
+      const run = yield* runner.run({ sessionID, force: true }).pipe(Effect.forkChild)
+      yield* Deferred.await(started)
+      yield* Fiber.interrupt(run)
+
+      expect(yield* Fiber.await(run)).toMatchObject({ _tag: "Failure" })
+      expect(yield* session.context(sessionID)).toMatchObject([
+        { type: "user", text: "Read the runbook" },
+        {
+          type: "assistant",
+          content: [
+            {
+              type: "tool",
+              id: "call-read-interrupt",
+              state: { status: "error", error: { type: "unknown", message: "Tool execution interrupted" } },
+            },
+          ],
+        },
+      ])
+      const interrupted = (yield* session.context(sessionID)).find((message) => message.type === "assistant")
+      const interruptedTool =
+        interrupted?.type === "assistant" ? interrupted.content.find((part) => part.type === "tool") : undefined
+      expect(interruptedTool?.type === "tool" ? interruptedTool.time.completed : undefined).toBeDefined()
+    }),
+  )
 
   it.effect("rejects duplicate streamed text starts", () =>
     Effect.gen(function* () {

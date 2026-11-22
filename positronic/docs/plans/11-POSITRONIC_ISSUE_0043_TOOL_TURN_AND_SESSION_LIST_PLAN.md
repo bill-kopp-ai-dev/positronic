@@ -31,19 +31,33 @@ task?”, para diagnosticar.
 
 ## 1. Separar ferramenta presa de conclusão perdida
 
-- [ ] Reproduzir em fixture, com provedor simulado e sem o HOME operacional,
+- [x] Reproduzir em fixture, com provedor simulado e sem o HOME operacional,
       um turno cujo `read` fica `state.status` `running`, sem `finish` e sem
       `time.completed`. O prompt seguinte deve aparecer na TUI e permanecer
       ausente de `session_input`. Registrar qual dos dois caminhos ocorreu:
       a ferramenta não retornou, ou retornou e a projeção não gravou o
       fechamento. A tabela `permission` vazia na evidência de 2026-11-22
       não substitui essa separação.
-- [ ] Cobrir o mesmo encerramento para os dois desfechos que o runner já
+- [x] Cobrir o mesmo encerramento para os dois desfechos que o runner já
       conhece: sucesso da ferramenta e falha durável. Um terceiro caso,
       cancelamento do turno, entra se o runner já tiver esse verbo; não
       inventar um cancelamento novo só para o fixture.
-- [ ] Manter o teste no pacote que possui o runner e a projeção. Rodar a
+- [x] Manter o teste no pacote que possui o runner e a projeção. Rodar a
       suíte afetada a partir do diretório do pacote, nunca da raiz.
+
+O `read` que não retorna não gera `session.next.tool.success` nem
+`session.next.tool.failed`. A projeção não perdeu um fechamento: o
+fechamento não existia. Quando o mesmo `read` retorna, a projeção grava
+`completed`, `finish` `tool-calls` e `time.completed`. Uma falha de `read`
+grava `error` e fecha o assistente. Interromper o turno grava
+`Tool execution interrupted` e `time.completed` na ferramenta.
+
+O prompt seguinte fica fora de `session_input` enquanto o
+`SessionPlacementGuard` da sessão está ocupado. O drain instalado segura
+esse lock durante todo o `runner.run`. O coordenador do teste não o segura;
+o teste ocupa o mesmo guard que `SessionV2.prompt` usa. Com o lock ocupado
+a linha não aparece. Ao soltar, a admissão grava a linha. A TUI pode
+desenhar o texto enquanto esse POST ainda espera o lock.
 
 ## 2. Encerrar o turno e voltar a admitir
 
@@ -132,4 +146,6 @@ ao vivo mostrou as ferramentas; a reabertura não.
 
 ### Resultado
 
-Pendente.
+Etapa 1 registrada em `packages/core/test/session-runner.test.ts`. A suíte
+`bun test test/session-runner.test.ts`, rodada em `packages/core`, passou
+com 99 testes. Etapas 2–5 pendentes.
