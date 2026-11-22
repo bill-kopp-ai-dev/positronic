@@ -62,6 +62,25 @@ class PreflightError(Exception):
         self.status = status
 
 
+def executor_socket(path, wait):
+    # The native unit and the executor start together at boot. The socket
+    # exists only after the executor binds it. A missing socket can appear; a
+    # socket that is not private is a configuration error.
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            info = os.lstat(path)
+        except FileNotFoundError:
+            info = None
+        else:
+            if stat.S_ISSOCK(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077:
+                return
+            raise PreflightError("executor requires a private Unix socket owned by the service UID")
+        if time.monotonic() >= deadline:
+            raise PreflightError("executor socket is not ready", 75 if wait else 78)
+        time.sleep(.2)
+
+
 def listener_owner(home, binary, port):
     lock = home / "runtime/serve.lock"
     owner = json.loads(private_file(lock / "owner.json"))
@@ -194,9 +213,7 @@ def main():
             environment[key] = value
         private_file(bridge["tokenFile"])
     if not standalone and bridge and args.action in ("serve", "cli"):
-        info = os.lstat(bridge["socket"])
-        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise PreflightError("executor requires a private Unix socket owned by the service UID")
+        executor_socket(bridge["socket"], 25 if args.action == "serve" else 0)
         private_file(bridge["tokenFile"])
         environment.update(POSITRONIC_MCP_EXECUTOR_SOCKET=bridge["socket"],
                            POSITRONIC_MCP_EXECUTOR_TOKEN_FILE=bridge["tokenFile"])

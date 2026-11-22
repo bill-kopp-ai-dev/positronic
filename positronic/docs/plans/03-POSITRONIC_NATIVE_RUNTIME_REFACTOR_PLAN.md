@@ -733,6 +733,17 @@ Em verificação posterior, com o socket disponível, o preflight alcançou
 o `execve`. **Pendência do Plano 3:** assegurar a prontidão do socket no
 perfil que exige o executor, sem torná-lo dependência do perfil sem Docker.
 
+**Resolvida em 2026-11-22.** No boot das 18:34 a unit nativa saiu com
+`status=78` antes de o executor criar o socket (18:34:47) e, por
+`RestartPreventExitStatus=78`, ficou parada; `positronic` respondia
+`loopback connection refused`. O preflight de `serve` agora espera até 25 s
+pelo socket privado e, se ele continuar ausente, termina com `status=75`
+para o systemd tentar de novo. Socket existente que não seja privado
+continua `status=78`. O perfil `standalone` não espera esse socket. A mesma
+correção está no launcher da release instalada
+`0.1.0-native.c0567c0734ca.34a13d608df1`. O próximo boot real ainda não foi
+executado.
+
 Com a autoridade restaurada (`restart` às 23:10:57, `MainPID` 64008,
 `NRestarts`=0, health saudável, MCPs em `degraded` com `notes` e
 `khan-calendar` `not-started`), a medição do consumo de memória instalado
