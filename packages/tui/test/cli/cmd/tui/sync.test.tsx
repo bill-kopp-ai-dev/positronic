@@ -423,7 +423,12 @@ describe("tui sync", () => {
       time: { created: 2, completed: 3 },
       content: [
         { type: "text", id: "txt_1", text: "Read the note" },
-        { type: "reasoning", id: "rsn_1", text: "Look at the file", time: { created: 2, completed: 3 } },
+        {
+          type: "reasoning",
+          id: "rsn_1",
+          text: "Look at the file",
+          time: { created: { epochMillis: 2 }, completed: { epochMillis: 3 } },
+        },
         {
           type: "tool",
           id: "call_running",
@@ -471,7 +476,7 @@ describe("tui sync", () => {
       const parts = sync.data.part[messageID] ?? []
       expect(parts.map((part) => part.type)).toEqual(["text", "reasoning", "tool", "tool", "tool"])
       expect(parts[0]).toMatchObject({ id: "txt_1", text: "Read the note" })
-      expect(parts[1]).toMatchObject({ id: "rsn_1", text: "Look at the file" })
+      expect(parts[1]).toMatchObject({ id: "rsn_1", text: "Look at the file", time: { start: 2, end: 3 } })
       expect(parts[2]).toMatchObject({ id: "call_running", callID: "call_running", tool: "read" })
       expect(parts[2]?.type === "tool" && parts[2].state.status).toBe("running")
       expect(parts[3]?.type === "tool" && parts[3].state.status === "completed" && parts[3].state.output).toBe(

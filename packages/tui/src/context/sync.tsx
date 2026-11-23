@@ -159,6 +159,10 @@ function epoch(value: unknown, fallback: number): number {
     const parsed = Date.parse(value)
     if (Number.isFinite(parsed)) return parsed
   }
+  if (value && typeof value === "object" && "epochMillis" in value) {
+    const epochMillis = (value as { epochMillis?: unknown }).epochMillis
+    if (typeof epochMillis === "number" && Number.isFinite(epochMillis)) return epochMillis
+  }
   return fallback
 }
 
@@ -854,7 +858,7 @@ export const {
             messageID: props.assistantMessageID,
             type: "reasoning",
             text: "",
-            time: { start: props.timestamp },
+            time: { start: millis(props.timestamp) },
           })
           break
         }
@@ -887,7 +891,7 @@ export const {
               messageID: props.assistantMessageID,
               type: "reasoning",
               text: props.text,
-              time: { start: props.timestamp, end: props.timestamp },
+              time: { start: millis(props.timestamp), end: millis(props.timestamp) },
             })
             break
           }
@@ -899,7 +903,7 @@ export const {
             produce((draft: Part) => {
               if (draft.type !== "reasoning") return
               draft.text = props.text
-              draft.time = { start: draft.time?.start ?? props.timestamp, end: props.timestamp }
+              draft.time = { start: draft.time?.start ?? millis(props.timestamp), end: millis(props.timestamp) }
             }),
           )
           break

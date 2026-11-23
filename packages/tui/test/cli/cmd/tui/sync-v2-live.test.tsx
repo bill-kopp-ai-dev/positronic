@@ -139,6 +139,50 @@ test("a live V2 turn renders streamed text and settles completed", async () => {
   }
 })
 
+test("a live reasoning span keeps numeric start and end", async () => {
+  await using tmp = await tmpdir()
+  await Bun.write(`${tmp.path}/kv.json`, "{}")
+  const { app, emit, sync } = await mountDefault(tmp.path)
+  try {
+    emit(promptEvent("hello fixture"))
+    emit(stepStarted())
+    emit(
+      global({
+        id: "evt_reasoning_started",
+        type: "session.next.reasoning.started",
+        properties: {
+          timestamp: { epochMillis: 10 },
+          sessionID,
+          assistantMessageID,
+          reasoningID: "rsn_live",
+        },
+      }),
+    )
+    emit(
+      global({
+        id: "evt_reasoning_ended",
+        type: "session.next.reasoning.ended",
+        properties: {
+          timestamp: { epochMillis: 1510 },
+          sessionID,
+          assistantMessageID,
+          reasoningID: "rsn_live",
+          text: "Checked the market",
+        },
+      }),
+    )
+
+    await wait(() => sync.data.part[assistantMessageID]?.some((part) => part.id === "rsn_live"))
+    expect(sync.data.part[assistantMessageID]?.find((part) => part.id === "rsn_live")).toMatchObject({
+      type: "reasoning",
+      text: "Checked the market",
+      time: { start: 10, end: 1510 },
+    })
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
 test("a live V2 step failure presents the error and returns to idle", async () => {
   await using tmp = await tmpdir()
   await Bun.write(`${tmp.path}/kv.json`, "{}")
