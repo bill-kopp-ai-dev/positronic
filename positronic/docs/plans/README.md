@@ -6,6 +6,7 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 
 | Ordem | Plano | Escopo e estado |
 |---:|---|---|
+| 12 | [Issues 0045–0047 — lista no projeto, streaming e MCP global](./12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) | Aberto em 2026-11-23. A lista `/sessions` segue o diretório do destino visível, o corpo ao vivo deixa de passar pelo markdown em streaming, e um servidor MCP `scope: "global"` passa a uma execução viva compartilhada por holders. A etapa 7 passa o heartbeat global de 30 minutos para seis horas. Correção no checkout e em fixture; a release instalada espera autorização. |
 | 11 | [Issue 0043 — turno de ferramenta e lista V2](./11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) | Etapas 1–5 registradas em 2026-11-22. A release `0.1.0-native.d0d48727a0fd.b8c641b36edc` qualificou o `read` e a reabertura no fixture. As etapas 6–8 publicam o spinner, preenchem a linha do assistente e qualificaram esse padrão num fixture. A release `0.1.0-native.fc28a14c09b5.2dcf5b2f17ec` está instalada para testes da TUI. A release anterior `0.1.0-native.9ed9e1cbef36.b530090b22e8` fechou a instalação operacional da etapa 8. A etapa 9 traduz `permission.v2.asked` para a tela de permissão que a TUI já desenha e responde no endpoint da sessão. O turno preso de 2026-11-22 não foi reenviado. |
 | 10 | [Agent Stats — painel `/agent-stats`](./10-POSITRONIC_AGENT_STATS_TUI_PLAN.md) | E0–E6 executados em 2026-11-22. As três abas estão no checkout e na fixture, com dado atribuível ou limitação explícita. Apresentação e ciclo de vida aprovados. O pico pareado ficou inconclusivo (`memory.current` pré-tratamento acima de 16 MiB) e não é custo aprovado; a varredura de 50.000 arquivos foi parcial em 3,029 s. E6 recompôs a apresentação no checkout, sem contrato novo e sem publicar a release instalada. A qualificação instalada e o uso prolongado permanecem no Plano 3. |
 | 9 | [Issue 0042 — restaurar o primeiro turno da TUI nativa](./09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md) | Correção confirmada em fixture nativo e na release local instalada. |
@@ -20,7 +21,12 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 
 ## Sequência recomendada
 
-A issue 0043 está aberta no Plano 11: turno preso em ferramenta, lista de
+O Plano 12 cobre as issues 0045, 0046 e 0047: `/sessions` preso na instância
+global, repetição visual do markdown em streaming e um container MCP global
+por diretório de cliente. A etapa 7 reduz o heartbeat global de 30 minutos
+para seis horas, sem reescrever a sessão interna. A ordenação da lista no
+Plano 11 permanece. A
+issue 0043 está aberta no Plano 11: turno preso em ferramenta, lista de
 sessões que não acompanha a atividade V2. As etapas 6–8 publicam o spinner,
 preenchem a linha do assistente e qualificaram esse padrão num fixture.
 A release `0.1.0-native.fc28a14c09b5.2dcf5b2f17ec` está instalada para testes da TUI. A etapa 9 do Plano 11 cobre a issue 0044: a tela de permissão V2 responde no endpoint da sessão. A correção da issue 0042 passou em

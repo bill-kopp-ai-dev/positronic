@@ -8,7 +8,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-23 |
 | Componentes | `packages/positronic-mcp-docker` (execução, executor, config), `packages/opencode` (`InstanceState.directory`, `MCP.refreshManaged`, destino de projeto da sessão) |
-| Relações | [Issue 0045](./0045-session-list-stays-on-global-instance.md) — mesma raiz: o destino de projeto da sessão altera o diretório da instância |
+| Relações | [Issue 0045](./0045-session-list-stays-on-global-instance.md) — mesma raiz: o destino de projeto da sessão altera o diretório da instância; [Plano 12](../plans/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) |
 
 ## Relato
 
