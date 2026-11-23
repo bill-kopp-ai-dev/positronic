@@ -267,4 +267,9 @@ ocupado, e a transcrição ao vivo e a reabertura mostraram
 2026-11-23, o commit `9a37a92b8b9c` gerou a release limpa
 `0.1.0-native.9a37a92b8b9c.6ac829f7e7e0`, que foi instalada para testes da
 TUI. O backup ficou em `~/.local/state/positronic/backups/native-vo0sszcp`.
+A duração do `Thought` lia o `timestamp` do SSE como objeto `{ epochMillis }`
+e imprimia `NaNd NaNh`. O commit `9ed9e1cbef36` converte esse instante para
+número. Em 2026-11-23 a release limpa
+`0.1.0-native.9ed9e1cbef36.b530090b22e8` foi instalada para testes da TUI.
+O backup ficou em `~/.local/state/positronic/backups/native-p8v4c465`.
 A ADR 0033 permanece como está.
