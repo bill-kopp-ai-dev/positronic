@@ -155,9 +155,11 @@ legítima.
 
 ## Critérios de resolução
 
-- [ ] Com dois clientes em diretórios diferentes (Home e um projeto), um servidor de
+- [x] Com dois clientes em diretórios diferentes (Home e um projeto), um servidor de
       `scope: "global"` tem exatamente um container rodando, com imagem, env, mounts
-      e tools iguais aos resolvidos para cada diretório.
+      e tools iguais aos resolvidos para cada diretório. Release instalada,
+      2026-11-23: Home e `/home/bill/Projects/percival-osm` compartilham os quatro
+      servidores ready, dois holders e dois contextos por execução.
 - [ ] Um servidor de `scope: "local"` mantém uma execução por diretório, com a
       config do diretório correspondente.
 - [ ] Fechar um dos clientes não remove o container compartilhado; o container é

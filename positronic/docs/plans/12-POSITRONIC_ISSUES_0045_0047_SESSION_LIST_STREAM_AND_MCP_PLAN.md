@@ -255,19 +255,50 @@ carregado.
 
 Na máquina, depois dessa instalação:
 
-- [ ] Com Percival OSM selecionado, `/sessions` lista as sessões desse
+- [x] Com Percival OSM selecionado, `/sessions` lista as sessões desse
       projeto, com a das 07:54 acima da das 23:32 de 22/11, e sem o
       heartbeat. No destino global, o heartbeat volta e as sessões de
       Percival OSM saem.
 - [ ] Um turno novo mostra o corpo crescente sem repetição e o markdown
       legível ao fechar. Não reenviar um prompt já admitido para produzir
       esse turno.
-- [ ] Dois diretórios clientes deixam um container por servidor global. O
+- [x] Dois diretórios clientes deixam um container por servidor global. O
       conjunto duplicado que já existe não é apagado por este plano até
       essa instalação estar no ar e o acquire novo passar a reutilizar a
       execução viva. A remoção do conjunto antigo usa a rota suportada de
       descarte, confere Engine, dono e labels, e para se a posse estiver
       ambígua.
+
+Na máquina, em 2026-11-23, a release instalada passou a
+`0.1.0-native.ca37a60ee1c6.c0c9cd3754c3`, commit `ca37a60ee1c6`, árvore
+limpa, Bun 1.4.2. O build ficou em `/tmp/positronic-native-20261123T153135Z`.
+O backup da release anterior é
+`/home/bill/.local/state/positronic/backups/native-b9p34bzn`. HOME, projetos,
+config OpenCode, perfil Docker e `POSITRONIC_JOURNAL_OKF=1` permaneceram.
+Health ficou `healthy` com essa versão. O MCP seguiu degradado só por
+`khan-calendar` e `notes` em `not-started`; agentmail, deep-research, weather
+e osm ficaram ready.
+
+Uma TUI nova, encerrada ao fim da leitura, mostrou essa versão. No destino
+global, `/sessions` trouxe o heartbeat e `ping`, sem título de Percival OSM.
+Com Percival OSM aberto, o diálogo trouxe sessões desse projeto, entre elas
+a das 07:54 (`ses_8dea1bd509de462d9edc439aa8b49a62`) e a avaliação mais
+recente, e não trouxe o heartbeat. A das 23:32 de 22/11
+(`ses_0817b722a2e942809b830e37fd8538a3`) ficou abaixo da janela visível. A
+lista pedida com o diretório do projeto ordena a das 07:54 antes dela. Nenhuma
+sessão estava em execução e nenhum prompt foi admitido por essa leitura.
+
+O turno novo na TUI instalada não foi produzido. A tecla de sessão nova não
+abriu uma sessão vazia, e uma sessão já existente não recebeu prompt.
+
+Antes da troca havia um container por servidor global, não um par duplicado.
+O executor em `real-c97b2ffa6d3a` era o binário de 14/11, sem o código de
+compartilhamento. Ele foi recompilado com Bun 1.4.2, o binário anterior foi
+salvo no backup da release, e o serviço do executor reiniciou. A recuperação
+do lease morto substituiu os quatro containers. O acquire do diretório
+`/home/bill/Projects/percival-osm` entrou nessas execuções: quatro
+containers, dois holders e dois contextos em cada registro. Não houve posse
+ambígua nem `docker rm` manual.
 
 ## 7. Heartbeat global quatro vezes por dia
 
