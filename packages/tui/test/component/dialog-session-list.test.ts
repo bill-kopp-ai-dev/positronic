@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { createDialogSessionListQuery, loadDialogSessionList } from "../../src/component/dialog-session-list"
+import {
+  createDialogSessionListQuery,
+  loadDialogSessionList,
+  sessionListFilter,
+  sessionsForDestination,
+} from "../../src/component/dialog-session-list"
 
 describe("dialog session list", () => {
   test("requests root sessions for the default browse list", () => {
@@ -33,6 +38,50 @@ describe("dialog session list", () => {
 
   test("falls back when the root request returns an error response", async () => {
     expect(await loadDialogSessionList({ filter: {}, list: async () => ({}) })).toBeUndefined()
+  })
+
+  test("home without a destination requests the global project scope", () => {
+    expect(createDialogSessionListQuery({ filter: sessionListFilter(undefined) })).toEqual({
+      roots: true,
+      limit: 100,
+      scope: "project",
+    })
+  })
+
+  test("an opened project sends that directory and clearing it removes the directory", () => {
+    const project = "/home/bill/Projects/percival-osm"
+    expect(createDialogSessionListQuery({ filter: sessionListFilter(project) })).toEqual({
+      roots: true,
+      limit: 100,
+      scope: "project",
+      directory: project,
+    })
+    expect(createDialogSessionListQuery({ filter: sessionListFilter(undefined) }).directory).toBeUndefined()
+  })
+
+  test("a destination list that has not arrived does not show another project's rows", () => {
+    const global = [
+      { id: "ses_heartbeat" },
+      { id: "ses_ping" },
+      { id: "ses_open" },
+    ]
+    expect(
+      sessionsForDestination({
+        fetched: undefined,
+        cached: global,
+        cachedDirectory: undefined,
+        requestedDirectory: "/home/bill/Projects/percival-osm",
+        openSession: { id: "ses_open" },
+      }),
+    ).toEqual([{ id: "ses_open" }])
+    expect(
+      sessionsForDestination({
+        fetched: undefined,
+        cached: global,
+        cachedDirectory: undefined,
+        requestedDirectory: undefined,
+      }),
+    ).toEqual(global)
   })
 
   test("falls back when the root request rejects", async () => {

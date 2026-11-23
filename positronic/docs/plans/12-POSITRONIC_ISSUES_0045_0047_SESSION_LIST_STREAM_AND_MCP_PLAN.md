@@ -97,20 +97,28 @@ e uma sessão nova de Percival OSM. Com
 `time.updated`, entre elas `ses_8dea1bd509de462d9edc439aa8b49a62` (07:54) e
 `ses_0817b722a2e94280` (23:32 de 22/11).
 
-- [ ] Fazer a carga de sessões do sync e a query de `/sessions` enviarem o
+- [x] Fazer a carga de sessões do sync e a query de `/sessions` enviarem o
       diretório do destino visível, o mesmo diretório com que a sessão do
       projeto é criada.
-- [ ] Quando o operador troca de projeto sem reiniciar a TUI, atualizar o
+- [x] Quando o operador troca de projeto sem reiniciar a TUI, atualizar o
       diretório que o cliente envia. O valor preso na montagem de
       `SDKProvider` não acompanha `/project-open` nem o navigator.
-- [ ] Se a lista do destino ainda não respondeu ou falhou, não mostrar as
+- [x] Se a lista do destino ainda não respondeu ou falhou, não mostrar as
       linhas de outro projeto como se fossem as do destino. A sessão aberta
       pode continuar em destaque, separada desse resultado.
-- [ ] Estender `packages/tui/test/component/dialog-session-list.test.ts`:
+- [x] Estender `packages/tui/test/component/dialog-session-list.test.ts`:
       Home sem destino pede o escopo global; depois de abrir um projeto, a
       query leva o diretório desse projeto; ao voltar, o diretório do
       projeto sai. Não alterar sessões operacionais.
-- [ ] Rodar esse teste e `bun typecheck` a partir de `packages/tui`.
+- [x] Rodar esse teste e `bun typecheck` a partir de `packages/tui`.
+
+Checkout, 2026-11-23: `sessionListFilter` entra em `session.list` do sync e
+do diálogo quando o destino explícito é um diretório. `/project-open`, o
+navigator e `/project-close` atualizam esse diretório pelo sinal do destino,
+sem recriar `SDKProvider`. Enquanto a lista do destino não chega, o diálogo
+mostra só a sessão aberta. `bun test test/component/dialog-session-list.test.ts`
+e `bun typecheck`, ambos a partir de `packages/tui`, passaram. A leitura na
+release instalada continua para a etapa 5 ou 6.
 
 Critério de aceite da issue, verificado na etapa 5 ou 6 conforme o ambiente:
 com Percival OSM selecionado, a lista inclui as sessões de 2026-11-22 e da

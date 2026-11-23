@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Aberta — as sessões do projeto existem e a lista da TUI continua a da instância padrão |
+| Status | Aberta na release instalada — no checkout a lista pede o diretório do destino visível |
 | Prioridade | Alta — o operador não encontra as conversas do projeto que acabou de abrir |
 | Severidade | Alta — o histórico recente fica invisível em `/sessions` mesmo com o projeto selecionado |
 | Owner e decisor | Bill Kopp |
@@ -104,6 +104,10 @@ projeto global.
       de 2026-11-23.
 - [ ] O heartbeat e as sessões `ping` do projeto global só aparecem quando o
       destino é o global.
-- [ ] Trocar o destino sem reiniciar a TUI atualiza a lista.
+- [x] Trocar o destino sem reiniciar a TUI atualiza o diretório enviado pela
+      lista. Checkout, 2026-11-23. A leitura das linhas na release instalada
+      fica para a etapa 5 ou 6 do Plano 12.
 - [ ] A sessão aberta não é o único registro do projeto selecionado.
-- [ ] O teste cobre a troca nos dois sentidos e não depende de chamada paga.
+- [x] O teste cobre a troca nos dois sentidos e não depende de chamada paga.
+      `packages/tui/test/component/dialog-session-list.test.ts`, checkout,
+      2026-11-23.

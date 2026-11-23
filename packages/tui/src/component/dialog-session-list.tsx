@@ -18,8 +18,10 @@ import { errorMessage } from "../util/error"
 import { DialogSessionDeleteFailed } from "./dialog-session-delete-failed"
 import { useCommandShortcut } from "../keymap"
 import { useEvent } from "../context/event"
+import { sessionListFilter, sessionsForDestination, type SessionListFilter } from "./session-list-target"
+import { useHomeSessionDestination } from "../routes/home/session-destination"
 
-type SessionListFilter = { scope?: "project"; path?: string }
+export { sessionListFilter, sessionsForDestination }
 
 export function createDialogSessionListQuery(input: { search?: string; filter: SessionListFilter }) {
   const search = input.search?.trim()
@@ -51,6 +53,7 @@ export function DialogSessionList() {
   const sdk = useSDK()
   const event = useEvent()
   const local = useLocal()
+  const home = useHomeSessionDestination()
   const toast = useToast()
   const [toDelete, setToDelete] = createSignal<string>()
   const [deleted, setDeleted] = createSignal(new Set<string>())
@@ -63,12 +66,18 @@ export function DialogSessionList() {
     void sync.load.sessionStatus().catch(() => {})
   })
 
+  const listFilter = () => {
+    const selected = home?.explicitDestination()
+    if (selected?.type === "directory") return sessionListFilter(selected.directory)
+    return sync.session.query()
+  }
+
   const [browseResults, { refetch: refetchBrowse }] = createResource(
-    () => sync.session.query(),
+    listFilter,
     (filter) => loadDialogSessionList({ filter, list: (query) => sdk.client.session.list(query) }),
   )
   const [searchResults, { refetch }] = createResource(
-    () => ({ query: search(), filter: sync.session.query() }),
+    () => ({ query: search(), filter: listFilter() }),
     (input) => {
       if (!input.query) return undefined
       return loadDialogSessionList({
@@ -81,10 +90,21 @@ export function DialogSessionList() {
 
   const currentSessionID = createMemo(() => (route.data.type === "session" ? route.data.sessionID : undefined))
   const sessions = createMemo(() => {
-    const result = searchResults() ?? browseResults() ?? sync.data.session
+    const requested = listFilter().directory
+    const fetched = searchResults() ?? browseResults()
+    const waitingOnDestination = fetched === undefined && sync.session.loadedDirectory() !== requested
+    const cached = waitingOnDestination ? [] : sync.data.session
     const synced = new Map(sync.data.session.map((session) => [session.id, session]))
+    const open = synced.get(currentSessionID() ?? "")
+    const result = sessionsForDestination({
+      fetched,
+      cached,
+      cachedDirectory: sync.session.loadedDirectory(),
+      requestedDirectory: requested,
+      openSession: waitingOnDestination ? open : undefined,
+    })
     const ids = new Set(result.map((session) => session.id))
-    const extra = [currentSessionID(), ...local.session.pinned()].flatMap((id) => {
+    const extra = (waitingOnDestination ? [] : [currentSessionID(), ...local.session.pinned()]).flatMap((id) => {
       if (!id || ids.has(id)) return []
       const session = synced.get(id)
       if (session) ids.add(id)

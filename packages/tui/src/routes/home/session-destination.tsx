@@ -1,5 +1,6 @@
 import {
   createContext,
+  createEffect,
   createMemo,
   createSignal,
   useContext,
@@ -60,6 +61,10 @@ export function HomeSessionDestinationProvider(props: ParentProps) {
   const destination = createMemo<HomeSessionDestination>(
     () => selected() ?? { type: "directory", directory: sync.path.directory || paths.cwd, subdirectory: false },
   )
+  createEffect(() => {
+    const current = selected()
+    sync.session.setListDirectory(current?.type === "directory" ? current.directory : undefined)
+  })
   const begin = () => {
     const next = createHomeCreationIntent()
     setIntent(next.token)

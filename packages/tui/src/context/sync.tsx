@@ -30,7 +30,8 @@ import { useTuiStartup } from "./runtime"
 import { createSimpleContext } from "./helper"
 import { useExit } from "./exit"
 import { useArgs } from "./args"
-import { batch, onMount } from "solid-js"
+import { batch, createSignal, onMount } from "solid-js"
+import { sessionListFilter } from "../component/session-list-target"
 import path from "path"
 import { useKV } from "./kv"
 import { usePermission } from "./permission"
@@ -391,8 +392,15 @@ export const {
     const previousLegacyCursor = new Map<string, string>()
     const hydratingSessions = new Map<string, { messages: Set<string>; parts: Set<string> }>()
     const sessionRevisions = new Map<string, number>()
+    const [listDirectory, setListDirectory] = createSignal<string | undefined>()
+    const [loadedDirectory, setLoadedDirectory] = createSignal<string | undefined>()
     let sessionListCache:
-      | { workspace: string | undefined; sessions: Session[]; revisions: Map<string, number> }
+      | {
+          workspace: string | undefined
+          directory: string | undefined
+          sessions: Session[]
+          revisions: Map<string, number>
+        }
       | undefined
     const diffRevisions = new Map<string, number>()
     const workspaceRequests = new Map<string, Promise<void>>()
@@ -475,7 +483,9 @@ export const {
       )
     }
 
-    function sessionListQuery(): { scope?: "project"; path?: string } {
+    function sessionListQuery(): { scope?: "project"; path?: string; directory?: string } {
+      const directory = listDirectory()
+      if (directory) return sessionListFilter(directory)
       if (!kv.get("session_directory_filter_enabled", true)) return { scope: "project" }
       if (!project.data.instance.path.worktree || !project.data.instance.path.directory) return { scope: "project" }
       return {
@@ -569,10 +579,12 @@ export const {
 
     function loadSessionList(force = false) {
       const workspace = project.workspace.current()
-      const key = `session-list:${workspace ?? ""}`
+      const directory = listDirectory()
+      const key = `session-list:${workspace ?? ""}:${directory ?? ""}`
       const cached = sessionListCache
-      if (!force && cached && cached.workspace === workspace) {
+      if (!force && cached && cached.workspace === workspace && cached.directory === directory) {
         applySessionList(cached.sessions, cached.revisions)
+        setLoadedDirectory(directory)
         return Promise.resolve()
       }
       const pending = workspaceRequests.get(key)
@@ -582,8 +594,10 @@ export const {
       workspaceRequestRevisions.set(key, revision)
       const task = listSessions(workspace)
         .then((sessions) => {
-          if (project.workspace.current() !== workspace || workspaceRequestRevisions.get(key) !== revision) return
-          sessionListCache = { workspace, sessions, revisions }
+          if (project.workspace.current() !== workspace || listDirectory() !== directory) return
+          if (workspaceRequestRevisions.get(key) !== revision) return
+          sessionListCache = { workspace, directory, sessions, revisions }
+          setLoadedDirectory(directory)
           applySessionList(sessions, revisions)
         })
         .finally(() => {
@@ -1098,7 +1112,13 @@ export const {
           setStore("agent", reconcile(agents.data ?? []))
           setStore("config", reconcile(config.data!))
           if (sessions) {
-            sessionListCache = { workspace, sessions, revisions: sessionRevisionsAtStart }
+            sessionListCache = {
+              workspace,
+              directory: listDirectory(),
+              sessions,
+              revisions: sessionRevisionsAtStart,
+            }
+            setLoadedDirectory(listDirectory())
             applySessionList(sessions, sessionRevisionsAtStart)
           }
           setStore("status", "complete")
@@ -1221,6 +1241,14 @@ export const {
         },
         query() {
           return sessionListQuery()
+        },
+        setListDirectory(directory: string | undefined) {
+          if (listDirectory() === directory) return
+          setListDirectory(directory)
+          void loadSessionList(true)
+        },
+        loadedDirectory() {
+          return loadedDirectory()
         },
         load() {
           return loadSessionList()
