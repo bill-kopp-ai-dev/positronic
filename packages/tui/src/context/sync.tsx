@@ -40,6 +40,55 @@ const emptyConsoleState: ConsoleState = {
   switchableOrgCount: 0,
 }
 
+export function replyPermission(
+  client: {
+    permission: {
+      reply: (input: {
+        requestID: string
+        reply: "once" | "always" | "reject"
+        message?: string
+        directory?: string
+        workspace?: string
+      }) => Promise<unknown>
+    }
+    v2: {
+      session: {
+        permission: {
+          reply: (input: {
+            sessionID: string
+            requestID: string
+            reply: "once" | "always" | "reject"
+            message?: string
+          }) => Promise<unknown>
+        }
+      }
+    }
+  },
+  input: {
+    request: PermissionRequest
+    reply: "once" | "always" | "reject"
+    message?: string
+    directory?: string
+    workspace?: string
+  },
+) {
+  if (input.request.id.startsWith("per_")) {
+    return client.v2.session.permission.reply({
+      sessionID: input.request.sessionID,
+      requestID: input.request.id,
+      reply: input.reply,
+      message: input.message,
+    })
+  }
+  return client.permission.reply({
+    requestID: input.request.id,
+    reply: input.reply,
+    message: input.message,
+    directory: input.directory,
+    workspace: input.workspace,
+  })
+}
+
 function search<T>(items: T[], target: string, key: (item: T) => string) {
   let left = 0
   let right = items.length - 1
@@ -544,11 +593,36 @@ export const {
       return task
     }
 
+    function rememberPermission(request: PermissionRequest, directory: string, workspace: string | undefined) {
+      if (permission.mode === "auto") {
+        void replyPermission(sdk.client, { request, reply: "once", directory, workspace })
+        return
+      }
+      const requests = store.permission[request.sessionID]
+      if (!requests) {
+        setStore("permission", request.sessionID, [request])
+        return
+      }
+      const match = search(requests, request.id, (r) => r.id)
+      if (match.found) {
+        setStore("permission", request.sessionID, match.index, reconcile(request))
+        return
+      }
+      setStore(
+        "permission",
+        request.sessionID,
+        produce((draft) => {
+          draft.splice(match.index, 0, request)
+        }),
+      )
+    }
+
     event.subscribe((event, { directory, workspace }) => {
       switch (event.type) {
         case "server.instance.disposed":
           void bootstrap()
           break
+        case "permission.v2.replied":
         case "permission.replied": {
           const requests = store.permission[event.properties.sessionID]
           if (!requests) break
@@ -564,34 +638,29 @@ export const {
           break
         }
 
-        case "permission.asked": {
-          const request = event.properties
-          if (permission.mode === "auto") {
-            void sdk.client.permission.reply({
-              requestID: request.id,
-              reply: "once",
-              directory,
-              workspace,
-            })
-            break
-          }
-          const requests = store.permission[request.sessionID]
-          if (!requests) {
-            setStore("permission", request.sessionID, [request])
-            break
-          }
-          const match = search(requests, request.id, (r) => r.id)
-          if (match.found) {
-            setStore("permission", request.sessionID, match.index, reconcile(request))
-            break
-          }
-          setStore(
-            "permission",
-            request.sessionID,
-            produce((draft) => {
-              draft.splice(match.index, 0, request)
-            }),
+        case "permission.v2.asked": {
+          const data = event.properties
+          rememberPermission(
+            {
+              id: data.id,
+              sessionID: data.sessionID,
+              permission: data.action,
+              patterns: data.resources,
+              always: data.save ?? [],
+              metadata: data.metadata ?? {},
+              tool:
+                data.source?.type === "tool"
+                  ? { messageID: data.source.messageID, callID: data.source.callID }
+                  : undefined,
+            },
+            directory,
+            workspace,
           )
+          break
+        }
+
+        case "permission.asked": {
+          rememberPermission(event.properties, directory, workspace)
           break
         }
 

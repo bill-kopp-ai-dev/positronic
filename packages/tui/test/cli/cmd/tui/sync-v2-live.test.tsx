@@ -312,3 +312,47 @@ test("hydration after a live V2 turn does not duplicate messages or parts", asyn
     app.renderer.destroy()
   }
 })
+
+test("an external_directory permission.v2.asked enters the prompt list and replied leaves it", async () => {
+  await using tmp = await tmpdir()
+  await Bun.write(`${tmp.path}/kv.json`, "{}")
+  const { app, emit, sync } = await mountDefault(tmp.path)
+  try {
+    emit(
+      global({
+        id: "evt_permission_asked",
+        type: "permission.v2.asked",
+        properties: {
+          id: "per_external",
+          sessionID,
+          action: "external_directory",
+          resources: ["/home/bill/Projects/nanobot/docs/operations/mcp-docker-local-runbook.md"],
+          save: ["/home/bill/Projects/nanobot/**"],
+          metadata: {},
+          source: { type: "tool", messageID: assistantMessageID, callID: "call_read" },
+        },
+      }),
+    )
+    await wait(() => (sync.data.permission[sessionID]?.length ?? 0) === 1)
+    expect(JSON.parse(JSON.stringify(sync.data.permission[sessionID]?.[0]))).toEqual({
+      id: "per_external",
+      sessionID,
+      permission: "external_directory",
+      patterns: ["/home/bill/Projects/nanobot/docs/operations/mcp-docker-local-runbook.md"],
+      always: ["/home/bill/Projects/nanobot/**"],
+      metadata: {},
+      tool: { messageID: assistantMessageID, callID: "call_read" },
+    })
+
+    emit(
+      global({
+        id: "evt_permission_replied",
+        type: "permission.v2.replied",
+        properties: { sessionID, requestID: "per_external", reply: "once" },
+      }),
+    )
+    await wait(() => (sync.data.permission[sessionID]?.length ?? 0) === 0)
+  } finally {
+    app.renderer.destroy()
+  }
+})

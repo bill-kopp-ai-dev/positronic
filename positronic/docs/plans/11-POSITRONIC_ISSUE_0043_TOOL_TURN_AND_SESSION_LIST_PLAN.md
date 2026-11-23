@@ -7,7 +7,10 @@ V2 não avança, e a reabertura descarta as partes de ferramenta. Na release
 instalada para testes, a sessão `ses_8ae1deb0fe3d487eb3ac8f2b0ddcb72c` ainda
 mostra o primeiro prompt também como título, não gira o spinner enquanto a
 consulta corre e omite agente, duração e tokens na linha do assistente.
-[Issue 0043](../issues/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md)
+[Issue 0043](../issues/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md).
+Na release `0.1.0-native.9ed9e1cbef36.b530090b22e8`, um `read` fora do
+projeto esperou aprovação e a TUI não mostrou a tela. A etapa 9 cobre a
+[Issue 0044](../issues/0044-native-tui-misses-v2-permission-prompt.md).
 
 A evidência é da release `0.1.0-native.c0567c0734ca.34a13d608df1` em
 2026-11-22. Este plano corrige o checkout e qualifica em fixture. A troca da
@@ -239,9 +242,18 @@ ele repete a primeira mensagem.
       para exigir na transcrição: o spinner enquanto o turno está `busy`, a
       linha do assistente com agente, duração e tokens, e a mesma linha
       depois de reabrir a sessão. Registrar saída e limites neste plano.
-- [ ] A instalação na máquina operacional continua fora da execução deste
+- [x] A instalação na máquina operacional continua fora da execução deste
       arquivo. Quando Bill autorizar, repetir o procedimento do Plano 3 já
       usado na etapa 5. Não reenviar os prompts presos de 2026-11-22.
+
+Bill autorizou o fechamento em 2026-11-23. A release que já serve a máquina,
+`0.1.0-native.9ed9e1cbef36.b530090b22e8`, contém o commit `9a37a92b8b9c` da
+etapa 8. O serviço está ativo, `NRestarts=0`, `/global/health` saudável na
+mesma versão e `/session/status` vazio. Os MCPs `agentmail`, `deep-research`,
+`weather` e `osm` estão `connected`, a mesma linha de base da etapa 5. O
+pacote instalado não foi trocado de novo: a parada reinstalaria o mesmo
+binário. Os prompts presos de 2026-11-22 não foram reenviados. Uma TUI já
+aberta continua com o código que carregou até ser fechada e aberta de novo.
 
 ### Resultado
 
@@ -272,4 +284,49 @@ e imprimia `NaNd NaNh`. O commit `9ed9e1cbef36` converte esse instante para
 número. Em 2026-11-23 a release limpa
 `0.1.0-native.9ed9e1cbef36.b530090b22e8` foi instalada para testes da TUI.
 O backup ficou em `~/.local/state/positronic/backups/native-p8v4c465`.
+Em 2026-11-23 Bill autorizou fechar a instalação operacional da etapa 8.
+A inspeção confirmou essa mesma release ativa, saudável, sem sessão em
+`session/status` e com os quatro MCPs da linha de base em `connected`.
+Os prompts presos de 2026-11-22 não foram reenviados.
 A ADR 0033 permanece como está.
+
+## 9. Mostrar a permissão V2 na tela que a TUI já tem
+
+O `read` de um caminho absoluto fora da Location pede `external_directory` e
+espera `PermissionV2.assert`. O servidor publica `permission.v2.asked`. A
+ponte entrega esse tipo com `action`, `resources`, `save` e `source`. A TUI
+só coloca um pedido em `sync.data.permission` quando o tipo é
+`permission.asked`, com `permission`, `patterns`, `always` e `tool`.
+`PermissionPrompt` lê essa lista e nunca é montado. Sem resposta, o teto de
+dois minutos encerra a ferramenta e o passo, com `needsContinuation: false`.
+
+O aplicativo em `packages/app/src/context/server-sdk.tsx` já traduz o evento
+V2 para o pedido legado. A TUI não usa essa tradução. A resposta da tela
+chama o endpoint legado; o `Deferred` V2 só termina em
+`POST /api/session/:sessionID/permission/:requestID/reply`.
+
+- [x] Ao receber `permission.v2.asked`, preencher o mesmo
+      `sync.data.permission` que `PermissionPrompt` já desenha. Renomear
+      `action` para `permission`, `resources` para `patterns`, `save` para
+      `always` e `source` de ferramenta para `tool`. `permission.v2.replied`
+      remove o pedido, como `permission.replied` já faz.
+- [x] A resposta da tela, inclusive o modo automático que responde `once`,
+      chama `PermissionV2.reply` no endpoint da sessão. Não deixar a resposta
+      no `Permission.Service` legado: a tela apareceria e o turno continuaria
+      suspenso.
+- [x] Cobrir em teste da TUI um `permission.v2.asked` de `external_directory`
+      que entra na lista do prompt, e um `permission.v2.replied` que sai.
+      Rodar o teste a partir de `packages/tui`.
+- [x] Não mudar `toolSettlementTimeout`. Não reenviar os prompts da sessão
+      `ses_3b2d0642c5da43669e49733bf1d039d8`. `question.v2.asked` fica
+      registrado na issue 0044 e não entra nesta etapa.
+
+`replyPermission` em `packages/tui/src/context/sync.tsx` manda um id `per_`
+para `client.v2.session.permission.reply`. Um id legado continua em
+`client.permission.reply`. `bun test test/cli/cmd/tui/sync-v2-live.test.tsx`
+em `packages/tui` passou com 7 testes, inclusive o de `external_directory`.
+`bun typecheck` no mesmo diretório passou. `toolSettlementTimeout` não mudou
+e os prompts de `ses_3b2d0642c5da43669e49733bf1d039d8` não foram reenviados.
+
+A instalação operacional continua no procedimento do Plano 3 e só ocorre
+quando Bill autorizar.

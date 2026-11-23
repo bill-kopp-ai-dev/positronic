@@ -1,0 +1,106 @@
+# Issue 0044 — A TUI nativa não mostra a permissão V2 e o turno estoura em timeout
+
+| Campo | Valor |
+| --- | --- |
+| Status | Aberta — `permission.v2.asked` chega ao barramento e a TUI não monta a tela |
+| Prioridade | Alta — uma ferramenta que precisa de aprovação fica muda por 120 segundos e o passo é encerrado |
+| Severidade | Alta — a task operacional para sem o operador ver a pergunta |
+| Owner e decisor | Bill Kopp |
+| Aberta em | 2026-11-22 |
+| Componentes | Permissão V2, ponte de eventos, sincronização da TUI, tela `PermissionPrompt`, resposta da permissão |
+| Relações | [Issue 0043](./0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md); [Plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) |
+
+## Relato
+
+Na release `0.1.0-native.9ed9e1cbef36.b530090b22e8`, a sessão Percival OSM pediu
+um `read` de um arquivo fora do projeto. A TUI mostrou o raciocínio e depois
+ficou em `esc interrupt` por cerca de dois minutos. Nenhuma tela de permissão
+apareceu. O passo terminou com `Tool execution timed out` e a task não seguiu
+para commit, push nem imagem. Bill confirmou que a tela de permissão não foi
+exibida em momento algum.
+
+As capturas estão em `/home/bill/Pictures/Screenshots`:
+
+- `screenshot-2026-11-22_22-29-03-foot.png`, durante a primeira espera
+- `screenshot-2026-11-22_22-31-01-foot.png`, durante a segunda espera
+- `screenshot-2026-11-22_22-32-58-foot.png`, depois do segundo timeout
+
+## Ambiente observado
+
+Consulta somente leitura em 2026-11-22. Nenhum serviço, banco, sessão ou MCP
+foi alterado para este registro.
+
+- Release instalada: `0.1.0-native.9ed9e1cbef36.b530090b22e8`, commit
+  `9ed9e1cbef36`, árvore limpa, Bun 1.4.2. `positronic --version` e
+  `/global/health` reportaram essa versão com `healthy: true`.
+- Serviço `positronic-broker-native.service` ativo, sem restart nessa rodada.
+- HOME `/home/bill/.positronic`. Banco
+  `runtime/data/opencode/opencode-positronic-oci.db`.
+
+## Evidência
+
+A sessão da captura é `ses_3b2d0642c5da43669e49733bf1d039d8`. O id desenhado na
+barra lateral foi lido com um caractere trocado. Diretório
+`/home/bill/Projects/percival-osm`. Há sete linhas em `session_message`.
+
+Duas chamadas `read` usaram só o argumento `path` e apontaram para
+`/home/bill/Projects/nanobot/docs/operations/mcp-docker-local-runbook.md`, fora
+do diretório da sessão:
+
+| Chamada | Início | Fim | Resultado |
+| --- | --- | --- | --- |
+| `chatcmpl-tool-ba97d719dbea16fa` | 22:27:58 | 22:29:58 | `Tool execution timed out` |
+| `chatcmpl-tool-8207d67e21c3b196` | 22:30:51 | 22:32:51 | `Tool execution timed out` |
+
+Os dois intervalos têm 120 segundos. Os `bash` dos mesmos passos terminaram em
+um ou dois segundos. A mensagem `msg_206044987001PRqh5ogO9W5N27` e a mensagem
+`msg_20606c9fc001nJCPbVjoX6qQQf` ficaram com `finish: error`. Os 81 eventos
+duráveis da sessão não contêm `permission.v2.asked`: esse evento não é
+durável. `runtime_policy_get` falhou na hora com `invalid-request` e não
+segurou a tela.
+
+## Causa
+
+O `read` V2, em `packages/core/src/tool/read.ts`, resolve o caminho por
+`LocationMutation`. Um absoluto fora da Location pede `external_directory` e
+depois a permissão `read`. `PermissionV2.assert` só segue quando a regra é
+`allow`. Quando a regra é `ask`, publica `permission.v2.asked` e espera o
+`Deferred` da resposta.
+
+A ponte em `packages/opencode/src/event-v2-bridge.ts` entrega o evento ao
+barramento global com o tipo original e com `properties` igual a `event.data`.
+O payload V2 traz `action`, `resources`, `save` e `source`. A tela da TUI
+espera o pedido legado: `permission`, `patterns`, `always` e `tool`.
+
+`packages/tui/src/context/sync.tsx` só coloca um pedido em
+`sync.data.permission` no caso `permission.asked`. `PermissionPrompt`, em
+`packages/tui/src/routes/session/permission.tsx`, lê essa lista. O evento
+`permission.v2.asked` não entra em nenhum dos dois casos, então a tela não é
+montada. O mesmo corte existe para `permission.v2.replied`.
+
+O aplicativo em `packages/app/src/context/server-sdk.tsx` já traduz
+`permission.v2.asked` para `permission.asked` e renomeia os campos. A TUI não
+usa essa tradução.
+
+Sem resposta, `SessionRunner` espera `toolSettlementTimeout`, dois minutos, em
+`packages/core/src/session/runner/llm.ts`. No estouro, marca a ferramenta e o
+passo com `Tool execution timed out` e devolve `needsContinuation: false`. O
+modelo não recebe outro turno.
+
+A resposta da tela atual chama `sdk.client.permission.reply`, o endpoint
+legado servido por `Permission.Service`. O `Deferred` V2 só é concluído por
+`PermissionV2.reply`, em `POST /api/session/:sessionID/permission/:requestID/reply`.
+Traduzir o evento sem trocar a resposta deixaria a tela visível e o turno
+ainda suspenso.
+
+`question.v2.asked`, `question.v2.replied` e `question.v2.rejected` passam pelo
+mesmo corte: o aplicativo traduz, a TUI só trata os tipos legados. Esta
+ocorrência não exercitou pergunta; o defeito observado é a permissão.
+
+## Fora deste registro
+
+- Reenviar os prompts desta sessão.
+- Alterar o teto de dois minutos. Ele encerrou uma espera sem operador; não é
+  a causa da tela ausente.
+- Tratar `runtime_policy_get` `invalid-request` como falha da tela de
+  permissão.

@@ -7,7 +7,7 @@ import { useTheme, selectedForeground } from "../../context/theme"
 import type { PermissionRequest } from "@opencode-ai/sdk/v2"
 import { useSDK } from "../../context/sdk"
 import { SplitBorder } from "../../ui/border"
-import { useSync } from "../../context/sync"
+import { replyPermission, useSync } from "../../context/sync"
 import { useProject } from "../../context/project"
 import { filetype } from "../../util/filetype"
 import { Locale } from "../../util/locale"
@@ -165,9 +165,9 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
           onSelect={(option) => {
             setStore("stage", "permission")
             if (option === "cancel") return
-            void sdk.client.permission.reply({
+            void replyPermission(sdk.client, {
+              request: props.request,
               reply: "always",
-              requestID: props.request.id,
               directory: props.directory,
               workspace: project.workspace.current(),
             })
@@ -177,11 +177,11 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
       <Match when={store.stage === "reject"}>
         <RejectPrompt
           onConfirm={(message) => {
-            void sdk.client.permission.reply({
+            void replyPermission(sdk.client, {
+              request: props.request,
               reply: "reject",
-              requestID: props.request.id,
-              directory: props.directory,
               message: message || undefined,
+              directory: props.directory,
               workspace: project.workspace.current(),
             })
           }}
@@ -415,17 +415,17 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
                     setStore("stage", "reject")
                     return
                   }
-                  void sdk.client.permission.reply({
+                  void replyPermission(sdk.client, {
+                    request: props.request,
                     reply: "reject",
-                    requestID: props.request.id,
                     directory: props.directory,
                     workspace: project.workspace.current(),
                   })
                   return
                 }
-                void sdk.client.permission.reply({
+                void replyPermission(sdk.client, {
+                  request: props.request,
                   reply: "once",
-                  requestID: props.request.id,
                   directory: props.directory,
                   workspace: project.workspace.current(),
                 })
