@@ -165,18 +165,20 @@ legítima.
       identidade, Engine e labels antes de remover.
 - [ ] A auditoria e o inventory distinguem "vários clientes no mesmo container" de
       "vários containers para o mesmo servidor".
-- [ ] Testes cobrem: acquire de dois clientes em diretórios distintos com o mesmo
+- [x] Testes cobrem: acquire de dois clientes em diretórios distintos com o mesmo
       servidor global; close de um cliente mantendo o container; close do último
       removendo container e registro; e o caso local permanecendo separado.
-- [ ] A skill `mcp-docker-workflow` é atualizada para descrever a regra de contagem
+- [x] A skill `mcp-docker-workflow` é atualizada para descrever a regra de contagem
       vigente.
 
 ## Registro
 
 O Plano 12, etapa 3, implementou a contagem de holders no lease existente
 (2026-11-23). O `flock` segue com um dono. Servidor global compartilha a
-execução; servidor local continua separado. Os critérios abaixo dependem dos
-testes da etapa 4 e da leitura na release instalada, etapa 6. O descarte do
+execução; servidor local continua separado. A etapa 4 cobriu esse
+comportamento em `execution.test.ts` com um Docker falso e atualizou a frase
+de contagem no template da skill. Os critérios de dois clientes na release
+instalada continuam na etapa 6. O descarte do
 conjunto duplicado feito antes da abertura desta issue ocorreu em contexto
 distinto (correção da issue do servidor MCP `percival-osm`) e não altera o
 diagnóstico acima.

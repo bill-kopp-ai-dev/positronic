@@ -181,20 +181,28 @@ Os testes do pacote já cobrem `homeIdentity` e o lease de um dono em
 `packages/positronic-mcp-docker/test/execution.test.ts`. Estender esse
 pacote, sem o Engine operacional.
 
-- [ ] Dois acquires do mesmo servidor global, em diretórios distintos,
+- [x] Dois acquires do mesmo servidor global, em diretórios distintos,
       resultam numa execução e num container.
-- [ ] Fechar um holder mantém container e registro. Fechar o último remove
+- [x] Fechar um holder mantém container e registro. Fechar o último remove
       os dois, depois das checagens de identidade, Engine e labels.
-- [ ] Dois acquires de um servidor local, em diretórios distintos, continuam
+- [x] Dois acquires de um servidor local, em diretórios distintos, continuam
       em execuções separadas, cada uma com a config do seu diretório.
-- [ ] Rodar a suíte afetada e o typecheck a partir de
+- [x] Rodar a suíte afetada e o typecheck a partir de
       `packages/positronic-mcp-docker`.
-- [ ] Atualizar `positronic/share/templates/global-skills/mcp-docker-workflow/SKILL.md`
+- [x] Atualizar `positronic/share/templates/global-skills/mcp-docker-workflow/SKILL.md`
       no ponto que manda contar cada container ativo: multiplicidade
       legítima é servidor local por diretório, ou vários holders no mesmo
       container global. Dois containers idênticos do mesmo servidor global
       são duplicação. Não reescrever o restante da skill. A cópia instalada
       no HOME não é atualizada por este plano.
+
+No checkout, em 2026-11-23, `packages/positronic-mcp-docker/test/execution.test.ts`
+cobre os dois acquires globais, o holder que permanece e o último que remove,
+e o par local com a config de cada diretório. O Docker é um executável falso
+no PATH do teste; o Engine operacional não entra. `bun test test/execution.test.ts`
+e `bun typecheck` passaram a partir de `packages/positronic-mcp-docker`. A
+frase de contagem foi atualizada só no template da skill. A cópia no HOME e a
+leitura na release instalada continuam fora desta etapa.
 
 ## 5. Qualificar em fixture
 

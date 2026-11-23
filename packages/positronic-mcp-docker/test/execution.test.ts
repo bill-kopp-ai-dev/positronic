@@ -192,3 +192,276 @@ test("direct recovery uses only the Engine recorded by the execution lease", asy
     await rm(home, { recursive: true, force: true })
   }
 })
+
+test("a global server shares one execution across directories and drops it with the last holder", async () => {
+  const home = await mkdtemp(join(tmpdir(), "positronic-i47-global-"))
+  const bin = join(home, "bin")
+  const log = join(home, "docker.log")
+  const state = join(home, "docker-state.json")
+  await mkdir(bin, { recursive: true })
+  await writeFile(join(bin, "docker"), fakeDocker)
+  await Bun.$`chmod 700 ${join(bin, "docker")}`
+  const child = Bun.spawn([process.execPath, "-e", globalShareScript], {
+    env: dockerEnv(bin, home, log, state),
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  try {
+    const output = await new Response(child.stdout).text()
+    const error = await new Response(child.stderr).text()
+    expect(await child.exited, error || output).toBe(0)
+    const result = JSON.parse(output) as {
+      run: string
+      container: string
+      joined: boolean
+      contexts: number
+      kept: boolean
+      holders: number
+      removed: boolean
+      containers: number
+      checks: string[]
+    }
+    expect(result.joined).toBe(true)
+    expect(result.contexts).toBe(2)
+    expect(result.kept).toBe(true)
+    expect(result.holders).toBe(1)
+    expect(result.removed).toBe(true)
+    expect(result.containers).toBe(0)
+    expect(result.checks).toEqual(["info", "ps", "inspect", "stop", "rm"])
+    expect(await Bun.file(join(home, "mcp/executions", result.run, "owner.json")).exists()).toBe(false)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}, 20_000)
+
+test("local servers keep one execution per directory and its config", async () => {
+  const home = await mkdtemp(join(tmpdir(), "positronic-i47-local-"))
+  const bin = join(home, "bin")
+  const log = join(home, "docker.log")
+  const state = join(home, "docker-state.json")
+  await mkdir(bin, { recursive: true })
+  await writeFile(join(bin, "docker"), fakeDocker)
+  await Bun.$`chmod 700 ${join(bin, "docker")}`
+  const child = Bun.spawn([process.execPath, "-e", localSeparateScript], {
+    env: dockerEnv(bin, home, log, state),
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  try {
+    const output = await new Response(child.stdout).text()
+    const error = await new Response(child.stderr).text()
+    expect(await child.exited, error || output).toBe(0)
+    const result = JSON.parse(output) as {
+      runs: string[]
+      containers: string[]
+      contexts: string[]
+      configs: string[]
+    }
+    expect(new Set(result.runs).size).toBe(2)
+    expect(new Set(result.containers).size).toBe(2)
+    expect(result.contexts).toEqual([homeIdentity("/fixture/project-a"), homeIdentity("/fixture/project-b")])
+    expect(result.configs).toEqual(["config-project-a", "config-project-b"])
+  } finally {
+    child.kill()
+    await child.exited
+    await rm(home, { recursive: true, force: true })
+  }
+}, 20_000)
+
+function dockerEnv(bin: string, home: string, log: string, state: string) {
+  return {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH}`,
+    POSITRONIC_STAGE4_HOME: home,
+    POSITRONIC_STAGE4_LOG: log,
+    POSITRONIC_STAGE4_STATE: state,
+    POSITRONIC_MCP_DOCKER_BACKEND: "direct",
+    DOCKER_HOST: "unix:///fixture/stage4-engine.sock",
+    DOCKER_CONTEXT: "",
+    POSITRONIC_MCP_EXECUTOR_SOCKET: "",
+  }
+}
+
+const fakeDocker = `#!/usr/bin/env bun
+import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
+const statePath = process.env.POSITRONIC_STAGE4_STATE
+const logPath = process.env.POSITRONIC_STAGE4_LOG
+const args = process.argv.slice(2)
+if (args[0] === "--host") args.splice(0, 2)
+appendFileSync(logPath, args.join(" ") + "\\n")
+const command = args[0]
+const rest = args.slice(1)
+const withState = (update) => {
+  const lock = statePath + ".lock"
+  for (;;) {
+    try { mkdirSync(lock); break } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5) }
+  }
+  try {
+    let data = { containers: [] }
+    try { data = JSON.parse(readFileSync(statePath, "utf8")) } catch {}
+    const result = update(data)
+    const temporary = statePath + ".tmp"
+    writeFileSync(temporary, JSON.stringify(data))
+    renameSync(temporary, statePath)
+    return result
+  } finally { rmSync(lock, { recursive: true, force: true }) }
+}
+if (command === "info") {
+  process.stdout.write("fixture-engine\\n")
+  process.exit(0)
+}
+if (command === "create") {
+  const labels = {}
+  let cidfile = ""
+  for (let index = 0; index < rest.length; index++) {
+    if (rest[index] === "--label") {
+      const [key, ...value] = rest[++index].split("=")
+      labels[key] = value.join("=")
+    } else if (rest[index] === "--cidfile") cidfile = rest[++index]
+    else if (rest[index] === "--name") index++
+  }
+  const id = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "")
+  withState((data) => {
+    data.containers.push({ id, labels, running: false, path: "/mcp", args: ["serve"] })
+  })
+  if (cidfile) writeFileSync(cidfile, id)
+  process.stdout.write(id + "\\n")
+  process.exit(0)
+}
+if (command === "inspect") {
+  const format = rest[rest.indexOf("--format") + 1] ?? ""
+  const id = rest.at(-1)
+  const container = withState((data) => data.containers.find((item) => item.id === id))
+  if (!container) process.exit(1)
+  if (format.includes(".Path")) {
+    process.stdout.write(JSON.stringify(container.path) + "\\n" + JSON.stringify(container.args))
+    process.exit(0)
+  }
+  const keys = [...format.matchAll(/"([^"]+)"/g)].map((match) => match[1])
+  process.stdout.write(keys.map((key) => container.labels[key] ?? "").join(" ") + "\\n")
+  process.exit(0)
+}
+if (command === "ps") {
+  const filters = []
+  for (let index = 0; index < rest.length; index++) if (rest[index] === "--filter") filters.push(rest[++index])
+  const all = rest.includes("--all")
+  const ids = withState((data) => data.containers.filter((container) => {
+    if (!all && !container.running) return false
+    return filters.every((filter) => {
+      if (filter.startsWith("id=")) return container.id === filter.slice(3)
+      if (!filter.startsWith("label=")) return false
+      const body = filter.slice("label=".length)
+      const split = body.indexOf("=")
+      return container.labels[body.slice(0, split)] === body.slice(split + 1)
+    })
+  }).map((container) => container.id))
+  process.stdout.write(ids.length ? ids.join("\\n") + "\\n" : "")
+  process.exit(0)
+}
+if (command === "start") {
+  const id = rest.at(-1)
+  withState((data) => {
+    const container = data.containers.find((item) => item.id === id)
+    if (container) container.running = true
+  })
+  const stop = () => {
+    withState((data) => {
+      const container = data.containers.find((item) => item.id === id)
+      if (container) container.running = false
+    })
+    process.exit(0)
+  }
+  process.on("SIGTERM", stop)
+  process.stdin.resume()
+  process.stdin.on("end", stop)
+  await new Promise(() => {})
+}
+if (command === "stop" || command === "rm") {
+  const id = rest.at(-1)
+  withState((data) => {
+    if (command === "rm") data.containers = data.containers.filter((container) => container.id !== id)
+    else {
+      const container = data.containers.find((item) => item.id === id)
+      if (container) container.running = false
+    }
+  })
+  process.exit(0)
+}
+process.exit(0)
+`
+
+const globalShareScript = `
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
+import { Executions, homeIdentity } from ${JSON.stringify(new URL("../src/execution.ts", import.meta.url).pathname)}
+const home = process.env.POSITRONIC_STAGE4_HOME
+const image = "sha256:${"ab".repeat(32)}"
+const command = [
+  "docker", "run",
+  "--label", "io.positronic.managed=mcp",
+  "--label", "io.positronic.home=" + homeIdentity(home),
+  "--label", "io.positronic.server=global-server",
+  "--label", "io.positronic.server-name=weather",
+  image,
+]
+const executions = new Executions(home)
+const first = await executions.acquire(command, "/fixture/home-client", { share: true })
+const second = await executions.acquire(command, "/fixture/project-client", { share: true })
+if (first.run !== second.run || first.container !== second.container || !second.joined) throw new Error("global acquire did not join")
+if (second.contexts.length !== 2) throw new Error("contexts missing")
+if (!first.command.includes("exec") || !second.command.includes("exec")) throw new Error("holders did not exec")
+await first.close()
+const record = JSON.parse(await readFile(join(home, "mcp/executions", first.run, "owner.json"), "utf8"))
+const kept = record.state === "acquired" && record.container === first.container && record.holders.length === 1
+await second.close()
+const removed = !(await Bun.file(join(home, "mcp/executions", first.run, "owner.json")).exists())
+const state = JSON.parse(await readFile(process.env.POSITRONIC_STAGE4_STATE, "utf8"))
+const calls = (await readFile(process.env.POSITRONIC_STAGE4_LOG, "utf8")).trim().split("\\n")
+const checks = []
+for (const call of calls) {
+  const name = call.split(" ")[0]
+  if ((name === "info" || name === "ps" || name === "inspect" || name === "stop" || name === "rm") && checks.at(-1) !== name) checks.push(name)
+}
+const removal = checks.slice(checks.lastIndexOf("info"))
+console.log(JSON.stringify({
+  run: first.run,
+  container: first.container,
+  joined: second.joined,
+  contexts: second.contexts.length,
+  kept,
+  holders: record.holders.length,
+  removed,
+  containers: state.containers.length,
+  checks: removal.slice(0, 5),
+}))
+`
+
+const localSeparateScript = `
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
+import { Executions, homeIdentity } from ${JSON.stringify(new URL("../src/execution.ts", import.meta.url).pathname)}
+const home = process.env.POSITRONIC_STAGE4_HOME
+const image = "sha256:${"cd".repeat(32)}"
+const command = (directory, config) => [
+  "docker", "run",
+  "--label", "io.positronic.managed=mcp",
+  "--label", "io.positronic.home=" + homeIdentity(home),
+  "--label", "io.positronic.server=local-server",
+  "--label", "io.positronic.server-name=notes",
+  "--label", "io.positronic.config=" + config,
+  image,
+]
+const executions = new Executions(home)
+const first = await executions.acquire(command("/fixture/project-a", "config-project-a"), "/fixture/project-a")
+const second = await executions.acquire(command("/fixture/project-b", "config-project-b"), "/fixture/project-b")
+const records = await Promise.all([first, second].map(async (opened) => JSON.parse(await readFile(join(home, "mcp/executions", opened.run, "owner.json"), "utf8"))))
+const calls = (await readFile(process.env.POSITRONIC_STAGE4_LOG, "utf8")).trim().split("\\n").filter((call) => call.startsWith("create "))
+console.log(JSON.stringify({
+  runs: [first.run, second.run],
+  containers: [first.container, second.container],
+  contexts: records.map((record) => record.context),
+  configs: ["config-project-a", "config-project-b"].map((config) => calls.some((call) => call.includes("io.positronic.config=" + config)) ? config : "missing"),
+}))
+await first.close()
+await second.close()
+`
