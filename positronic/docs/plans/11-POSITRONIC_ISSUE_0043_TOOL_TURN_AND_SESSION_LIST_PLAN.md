@@ -327,6 +327,11 @@ para `client.v2.session.permission.reply`. Um id legado continua em
 em `packages/tui` passou com 7 testes, inclusive o de `external_directory`.
 `bun typecheck` no mesmo diretório passou. `toolSettlementTimeout` não mudou
 e os prompts de `ses_3b2d0642c5da43669e49733bf1d039d8` não foram reenviados.
+O commit `fc28a14c09b5` está em `main`. A release limpa
+`0.1.0-native.fc28a14c09b5.2dcf5b2f17ec` foi instalada para testes. O backup
+ficou em `~/.local/state/positronic/backups/native-l6tc37nt`. `/global/health`
+está saudável nessa versão, e `agentmail`, `deep-research`, `weather` e `osm`
+estão `connected`.
 
 A instalação operacional continua no procedimento do Plano 3 e só ocorre
 quando Bill autorizar.
