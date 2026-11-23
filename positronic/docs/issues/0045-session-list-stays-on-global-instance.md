@@ -105,8 +105,8 @@ projeto global.
 - [ ] O heartbeat e as sessões `ping` do projeto global só aparecem quando o
       destino é o global.
 - [x] Trocar o destino sem reiniciar a TUI atualiza o diretório enviado pela
-      lista. Checkout, 2026-11-23. A leitura das linhas na release instalada
-      fica para a etapa 5 ou 6 do Plano 12.
+      lista. Checkout e fixture, 2026-11-23. A leitura das linhas na release
+      instalada fica para a etapa 6 do Plano 12.
 - [ ] A sessão aberta não é o único registro do projeto selecionado.
 - [x] O teste cobre a troca nos dois sentidos e não depende de chamada paga.
       `packages/tui/test/component/dialog-session-list.test.ts`, checkout,

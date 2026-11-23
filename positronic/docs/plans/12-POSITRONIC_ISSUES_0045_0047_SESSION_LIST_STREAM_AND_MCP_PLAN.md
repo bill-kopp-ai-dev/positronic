@@ -206,17 +206,44 @@ leitura na release instalada continuam fora desta etapa.
 
 ## 5. Qualificar em fixture
 
-- [ ] Fixture de TUI, sem HOME operacional e sem chamada paga: abrir um
+- [x] Fixture de TUI, sem HOME operacional e sem chamada paga: abrir um
       projeto muda o diretório da lista; voltar ao global restaura o escopo
       global; um turno com LLM falso mostra o texto acumulado sem trechos
       repetidos e, ao fechar a parte, o markdown da frase final.
-- [ ] Fixture do executor MCP, com recursos de nome único e limpeza só desses
+- [x] Fixture do executor MCP, com recursos de nome único e limpeza só desses
       recursos: um servidor global atende dois diretórios com um container;
       o local permanece separado; o último holder é quem remove.
-- [ ] Registrar neste plano o que o fixture mostrou e o que ficou para a
+- [x] Registrar neste plano o que o fixture mostrou e o que ficou para a
       release instalada. Não descartar os containers MCP que já servem a
       máquina. Não reenviar o trabalho da sessão
       `ses_6e8672a29ddb4e4e9ee81a688a8f8da5`.
+
+No checkout, em 2026-11-23, a fixture da TUI está em
+`packages/tui/test/fixture/plan12-qualification.test.tsx`. O destino de
+projeto faz `session.list` sair com `directory` desse projeto e
+`scope=project`. Limpar o destino tira esse diretório e a requisição volta
+ao diretório em que a TUI subiu. A frase `fixture-span-plan12 holds **once**`
+cresce num bloco de texto, uma vez, e ao fechar vira `MarkdownRenderable`
+com `streaming` falso. Não houve chamada paga nem uso do HOME operacional.
+`bun test test/fixture/plan12-qualification.test.tsx` e `bun typecheck`
+passaram a partir de `packages/tui`.
+
+A fixture do executor está em
+`packages/positronic-mcp-docker/test/plan12-qualification.test.ts`. Ela sobe
+uma imagem `FROM scratch` só dessa corrida, no Engine local, com HOME em
+diretório temporário e backend `direct`. Dois acquires globais ficam na
+mesma execução; fechar um holder deixa o container; fechar o último apaga
+container e registro. Dois acquires locais ficam em execuções e containers
+distintos, cada um com o contexto do seu diretório. A limpeza remove só os
+containers com o label `io.positronic.fixture` dessa corrida e a imagem
+criada por ela. Os containers que já servem a máquina continuaram presentes.
+`bun test test/plan12-qualification.test.ts` e `bun typecheck` passaram a
+partir de `packages/positronic-mcp-docker`.
+
+A release instalada continua com o cliente e o executor anteriores. As linhas
+de Percival OSM, o heartbeat na lista global, o corpo ao vivo na TUI aberta
+e os containers MCP duplicados que já existem ficam para a etapa 6. A sessão
+`ses_6e8672a29ddb4e4e9ee81a688a8f8da5` não foi reenviada.
 
 ## 6. Release instalada, só com autorização
 

@@ -177,8 +177,11 @@ O Plano 12, etapa 3, implementou a contagem de holders no lease existente
 (2026-11-23). O `flock` segue com um dono. Servidor global compartilha a
 execução; servidor local continua separado. A etapa 4 cobriu esse
 comportamento em `execution.test.ts` com um Docker falso e atualizou a frase
-de contagem no template da skill. Os critérios de dois clientes na release
-instalada continuam na etapa 6. O descarte do
+de contagem no template da skill. A etapa 5 repetiu o acquire global
+compartilhado, o holder que permanece, a remoção pelo último holder e o par
+local numa fixture com imagem descartável e label próprio; os containers que
+já servem a máquina não foram removidos. Os critérios de dois clientes na
+release instalada continuam na etapa 6. O descarte do
 conjunto duplicado feito antes da abertura desta issue ocorreu em contexto
 distinto (correção da issue do servidor MCP `percival-osm`) e não altera o
 diagnóstico acima.

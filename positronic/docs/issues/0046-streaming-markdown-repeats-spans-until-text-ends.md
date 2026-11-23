@@ -75,10 +75,11 @@ necessário alterar o runner nem o OpenTUI para cortar este efeito.
 ## Critérios de resolução
 
 - [x] Durante a geração, o corpo visível acompanha o texto acumulado da parte,
-      sem repetir trechos. Checkout, teste de componente, 2026-11-23.
+      sem repetir trechos. Checkout, teste de componente e fixture,
+      2026-11-23.
 - [x] Ao terminar a parte, o markdown da frase final continua legível.
-      Checkout, teste de componente, 2026-11-23. A leitura na release
-      instalada fica para a etapa 6 do Plano 12.
+      Checkout, teste de componente e fixture, 2026-11-23. A leitura na
+      release instalada fica para a etapa 6 do Plano 12.
 - [x] Uma parte de texto já fechada, seguida de ferramenta no mesmo turno,
       volta a usar markdown. Checkout, teste de componente, 2026-11-23.
 - [x] O raciocínio em streaming não repete trechos. Checkout, teste de
