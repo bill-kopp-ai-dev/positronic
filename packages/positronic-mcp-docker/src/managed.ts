@@ -63,6 +63,7 @@ export type LifecycleEvent = {
   code?: string
   stderr?: string
   stderrBytes?: number
+  contexts?: readonly string[]
 }
 
 export function redactConfig(config: ServerConfig): ServerConfig {
@@ -90,8 +91,24 @@ export async function projectRootForDirectory(directory: string): Promise<string
 
 export class ManagedServers {
   private recovery?: ReturnType<Executions["recover"]>
-  execution(command: readonly string[], directory?: string) {
-    return new Executions(this.paths.home).acquire(command, directory)
+  async execution(command: readonly string[], directory?: string) {
+    const name = command.find((value) => value.startsWith("io.positronic.server-name="))?.slice("io.positronic.server-name=".length)
+    const server = name ? (await this.registry().catch(() => undefined))?.servers.find((item) => item.id === name) : undefined
+    const opened = await new Executions(this.paths.home).acquire(command, directory, { share: server?.scope === "global" })
+    if (!opened.joined || !name) return opened
+    try {
+      await this.recordLifecycle(command, directory, "succeeded", {
+        attempt: opened.holder,
+        run: opened.run,
+        stage: "acquire",
+        code: "shared-execution",
+        contexts: opened.contexts,
+      })
+    } catch (cause) {
+      await opened.close()
+      throw cause
+    }
+    return opened
   }
 
   ownsCommand(command: readonly string[]) {

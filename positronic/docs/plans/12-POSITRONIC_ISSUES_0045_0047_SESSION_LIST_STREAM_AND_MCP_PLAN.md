@@ -140,18 +140,18 @@ são iguais. A captura `docker2.png` mostra quatro pares: `osm`,
 `83aa9274d486…` em `/home/bill/Projects/percival-osm`, adquirido às
 12:39:26Z na sessão `ses_6e8672a29ddb4e4e9ee81a688a8f8da5`.
 
-- [ ] Quando o servidor efetivo é global, procurar uma execução viva para
+- [x] Quando o servidor efetivo é global, procurar uma execução viva para
       `(home, servidor)` e ligar o cliente a ela em vez de criar outro run.
       Quando o servidor é local, manter uma execução por contexto.
-- [ ] Tratar a posse como conjunto de holders. O fechamento de um cliente não
+- [x] Tratar a posse como conjunto de holders. O fechamento de um cliente não
       remove o container dos demais. A execução encerra quando o último
       holder fecha. As verificações de identidade passam a validar o
       conjunto, e o cleanup continua checando identidade, Engine e labels
       antes de remover.
-- [ ] O label `io.positronic.context` e a auditoria registram os contextos
+- [x] O label `io.positronic.context` e a auditoria registram os contextos
       que compartilham a execução, para distinguir “vários clientes no mesmo
       container” de “vários containers para o mesmo servidor”.
-- [ ] Não usar como correção permanente as mitigações de coincidir os dois
+- [x] Não usar como correção permanente as mitigações de coincidir os dois
       diretórios (`/project-close` ou `opencode attach --dir` no projeto).
       A próxima troca de destino recria o segundo conjunto.
 
@@ -159,6 +159,21 @@ A alternativa de fixar o contexto técnico sempre no HOME e usar o diretório
 do cliente só para resolver config local fica de reserva. Só adotá-la se a
 contagem de holders não couber no lease atual sem um segundo dono. Registrar
 a escolha nesta etapa antes de implementar o caminho reserva.
+
+Escolha, no checkout em 2026-11-23: a contagem de holders cabe no lease
+atual. O processo que segura `lease.flock` continua o único dono (`nonce`,
+pid, device, inode). Cada cliente é um holder nesse lease, não um segundo
+dono. O caminho reserva não foi implementado. Para `scope: "global"`,
+`ManagedServers.execution` reaproveita a execução viva da mesma chave
+`(home, servidor, comando)`. O primeiro acquire sobe o container e segura o
+stdin do PID 1; os demais holders entram com `docker exec` no mesmo
+container. `scope: "local"` continua uma execução por acquire, com a config
+do diretório. O label `io.positronic.context` fica com o primeiro contexto,
+porque o Docker não altera labels depois do create; o registro `contexts` e
+a auditoria `shared-execution` listam os contextos que entraram. Fechar um
+holder tira só esse cliente. O último holder é quem passa pelas checagens de
+identidade, Engine e labels e remove container e registro. A leitura na
+release instalada e os testes novos do executor ficam para as etapas 4 e 6.
 
 ## 4. Testes do executor e a frase da skill
 

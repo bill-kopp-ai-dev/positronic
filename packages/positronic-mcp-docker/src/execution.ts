@@ -32,10 +32,27 @@ const RecordSchema = Schema.Union([
     nonce: Schema.String,
     instance: Schema.Struct({ kind: Schema.Literals(["host", "oci"]), container: Schema.optional(Schema.String) }),
     lease: Schema.Struct({ device: Schema.String, inode: Schema.String }),
+    // Holders share this lease. The flock owner stays the creating process.
+    contexts: Schema.optional(Schema.Array(Schema.String)),
+    holders: Schema.optional(Schema.Array(Schema.String)),
   }),
 ])
 const nonce = crypto.randomUUID()
 const backends = new Map<string, { pending: ReturnType<typeof fileLock>; users: number }>()
+const gates = new Map<string, Promise<void>>()
+type Acquired = {
+  run: string
+  container: string
+  holder: string
+  joined: boolean
+  contexts: string[]
+  command: string[]
+  observe: () => Promise<"running" | "engine-unavailable" | "identity-mismatch" | "container-not-running">
+  memory: () => ReturnType<typeof readMemory>
+  close: () => Promise<void>
+}
+type SharedRun = { add(directory: string): Promise<Acquired> }
+const sharedRuns = new Map<string, SharedRun>()
 type RunRecord = Schema.Schema.Type<typeof RecordSchema>
 type LeaseRecord = Extract<RunRecord, { version: 2 }>
 
@@ -59,6 +76,16 @@ export function leaseIdentityMatches(
 ) {
   if (record.lease.inode !== observed.inode) return false
   return record.instance.kind === "oci" || record.lease.device === observed.device
+}
+
+/** The container label keeps the first context. Later clients join `contexts`. */
+export function contextLabelMatches(
+  record: { context?: string; contexts?: readonly string[] },
+  label: string | undefined,
+) {
+  if (!label) return false
+  const contexts = record.contexts?.length ? record.contexts : record.context ? [record.context] : []
+  return contexts.includes(label)
 }
 
 export function leaseOwnerState(
@@ -96,16 +123,31 @@ export function containerName(run: string, command: readonly string[]) {
 export class Executions {
   constructor(private readonly home: string) {}
 
-  async acquire(command: readonly string[], contextDirectory?: string) {
+  async acquire(command: readonly string[], contextDirectory?: string, options?: { share?: boolean }) {
+    const key = options?.share ? shareKey(this.home, command) : undefined
+    if (!key) return this.acquireOne(command, contextDirectory)
+    // One lease owner. Holders are clients of that lease, not a second owner.
+    return gate(key, async () => {
+      const existing = sharedRuns.get(key)
+      if (existing) return existing.add(contextDirectory ?? process.cwd())
+      return this.acquireOne(command, contextDirectory, key)
+    })
+  }
+
+  private async acquireOne(command: readonly string[], contextDirectory?: string, shared?: string) {
     if (!isManagedCommand(this.home, command)) throw new Error("Not a managed MCP command")
     if (dockerEnabled()) {
-      const acquired = await request<{ run: string; container: string }>("acquire", [command, contextDirectory ?? process.cwd()])
+      const acquired = await request<{ run: string; container: string; holder?: string }>("acquire", [command, contextDirectory ?? process.cwd()])
       return {
-        ...acquired,
-        command: ["bun", "/opt/positronic/runtime/mcp-stdio.ts", acquired.run],
+        run: acquired.run,
+        container: acquired.container,
+        holder: acquired.holder ?? acquired.run,
+        joined: false,
+        contexts: [] as string[],
+        command: ["bun", "/opt/positronic/runtime/mcp-stdio.ts", acquired.run, ...(acquired.holder ? [acquired.holder] : [])],
         observe: () => request<"running" | "engine-unavailable" | "identity-mismatch" | "container-not-running">("observe", [acquired.run]),
         memory: () => request<{ status: "available"; bytes: number; source: "container-cgroup-v2" | "docker-engine-api" } | { status: "unavailable"; reason: string }>("memory", [acquired.run]),
-        close: () => request<void>("close", [acquired.run]),
+        close: () => request<void>("close", acquired.holder ? [acquired.run, acquired.holder] : [acquired.run]),
       }
     }
     const recovered = await this.recover()
@@ -182,31 +224,92 @@ export class Executions {
         })
       ).trim()
       if (!cid.test(container)) throw new CleanupPending(run)
-      const acquired: RunRecord = { ...record, state: "acquired", container }
-      await save(directory, acquired)
+      const holder = crypto.randomUUID()
+      const contexts = [record.context ?? homeIdentity(contextDirectory ?? process.cwd())]
+      const holders = new Set<string>([holder])
+      let published: LeaseRecord = {
+        ...record,
+        version: 2,
+        state: "acquired",
+        container,
+        contexts,
+        holders: [holder],
+      }
+      await save(directory, published)
+      let clientCommand = ["docker", ...docker, "start", "--attach", "--interactive", container]
+      let anchor: ReturnType<typeof Bun.spawn> | undefined
+      if (shared) {
+        const entry = await containerEntry(docker, container).catch(async (cause) => {
+          await save(directory, { ...published, state: "cleanup-pending" })
+          throw new CleanupPending(run, cause)
+        })
+        // The image process is PID 1. Stdin stays open so it does not exit and
+        // remove the shared container; each holder attaches with docker exec.
+        anchor = Bun.spawn(["docker", ...docker, "start", "--attach", "--interactive", container], {
+          stdin: "pipe",
+          stdout: "ignore",
+          stderr: "ignore",
+        })
+        if (!await waitRunning(docker, container, anchor)) {
+          anchor.kill()
+          await save(directory, { ...published, state: "cleanup-pending" })
+          throw new CleanupPending(run)
+        }
+        clientCommand = ["docker", ...docker, "exec", "--interactive", container, entry.path, ...entry.args]
+      }
       const closing: { promise?: Promise<void> } = {}
-      return {
+      const finish = () =>
+        (closing.promise ??= cleanup(directory, published).catch(async (cause) => {
+          await save(directory, { ...published, state: "cleanup-pending" })
+          throw new CleanupPending(run, cause)
+        }).finally(async () => {
+          anchor?.kill()
+          await guard.close()
+          await release()
+        }))
+      const closeHolder = (id: string) => {
+        if (!holders.has(id)) return closing.promise ?? Promise.resolve()
+        holders.delete(id)
+        published = { ...published, holders: [...holders] }
+        if (holders.size) return save(directory, published)
+        if (shared) sharedRuns.delete(shared)
+        anchor?.kill()
+        return finish()
+      }
+      const observe = async () => {
+        const deadline = Date.now() + 3_000
+        const engine = await invoke(docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
+        if (engine === undefined) return "engine-unavailable" as const
+        if (engine.trim() !== record.engine) return "identity-mismatch" as const
+        const output = await invoke(docker, ["ps", "--no-trunc", "--quiet", "--filter", `id=${container}`,
+          "--filter", `label=${prefix}.home=${record.home}`, "--filter", `label=${prefix}.run=${run}`,
+          "--filter", `label=${prefix}.server=${record.server}`], Math.max(1, deadline - Date.now())).catch(() => undefined)
+        if (output === undefined) return "engine-unavailable" as const
+        return output.trim() === container ? "running" as const : "container-not-running" as const
+      }
+      const handle = (id: string, joined: boolean): Acquired => ({
         run,
         container,
-        command: ["docker", ...docker, "start", "--attach", "--interactive", container],
-        observe: async () => {
-          const deadline = Date.now() + 3_000
-          const engine = await invoke(docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
-          if (engine === undefined) return "engine-unavailable" as const
-          if (engine.trim() !== record.engine) return "identity-mismatch" as const
-          const output = await invoke(docker, ["ps", "--no-trunc", "--quiet", "--filter", `id=${container}`,
-            "--filter", `label=${prefix}.home=${record.home}`, "--filter", `label=${prefix}.run=${run}`,
-            "--filter", `label=${prefix}.server=${record.server}`], Math.max(1, deadline - Date.now())).catch(() => undefined)
-          if (output === undefined) return "engine-unavailable" as const
-          return output.trim() === container ? "running" as const : "container-not-running" as const
+        holder: id,
+        joined,
+        contexts: [...contexts],
+        command: clientCommand,
+        observe,
+        memory: () => readMemory(published, container),
+        close: () => closeHolder(id),
+      })
+      if (shared) sharedRuns.set(shared, {
+        add: async (context: string) => {
+          const id = crypto.randomUUID()
+          const next = homeIdentity(context)
+          if (!contexts.includes(next)) contexts.push(next)
+          holders.add(id)
+          published = { ...published, contexts: [...contexts], holders: [...holders] }
+          await save(directory, published)
+          return handle(id, true)
         },
-        memory: () => readMemory(record, container),
-        close: () =>
-          (closing.promise ??= cleanup(directory, acquired).catch(async (cause) => {
-            await save(directory, { ...acquired, state: "cleanup-pending" })
-            throw new CleanupPending(run, cause)
-          }).finally(async () => { await guard.close(); await release() })),
-      }
+      })
+      return handle(holder, false)
     } catch (cause) {
       await guard.close()
       await release()
@@ -305,11 +408,15 @@ async function cleanup(directory: string, record: RunRecord) {
       const labels = await call([
         "inspect",
         "--format",
-        `{{index .Config.Labels "${prefix}.home"}} {{index .Config.Labels "${prefix}.run"}}${record.version === 2 ? ` {{index .Config.Labels "${prefix}.owner"}} {{index .Config.Labels "${prefix}.instance"}}` : ""}`,
+        `{{index .Config.Labels "${prefix}.home"}} {{index .Config.Labels "${prefix}.run"}}${record.version === 2 ? ` {{index .Config.Labels "${prefix}.owner"}} {{index .Config.Labels "${prefix}.instance"}} {{index .Config.Labels "${prefix}.context"}}` : ""}`,
         id,
       ]).catch(() => undefined)
       if (labels === undefined) return // --rm may race this inspection; verify below.
-      if (labels.trim() !== `${record.home} ${record.run}${record.version === 2 ? ` ${record.nonce} ${record.instance.container ?? record.machine}` : ""}`) throw new CleanupPending(record.run)
+      const [home, run, owner, instance, context] = labels.trim().split(" ")
+      const identity = record.version === 2 ? `${record.home} ${record.run} ${record.nonce} ${record.instance.container ?? record.machine}` : `${record.home} ${record.run}`
+      const observed = record.version === 2 ? [home, run, owner, instance].join(" ") : [home, run].join(" ")
+      if (observed !== identity) throw new CleanupPending(record.run)
+      if (record.version === 2 && !contextLabelMatches(record, context)) throw new CleanupPending(record.run)
       await call(["stop", "--time", "3", id]).catch(() => undefined)
       await call(["rm", "--force", id]).catch(() => undefined)
     }),
@@ -357,7 +464,7 @@ async function readMemory(record: LeaseRecord, container: string) {
     if (labels[`${prefix}.managed`] !== "mcp" || labels[`${prefix}.home`] !== record.home ||
       labels[`${prefix}.run`] !== record.run || labels[`${prefix}.owner`] !== record.nonce ||
       labels[`${prefix}.instance`] !== (record.instance.container ?? record.machine) ||
-      labels[`${prefix}.context`] !== record.context || labels[`${prefix}.server`] !== record.server)
+      !contextLabelMatches(record, labels[`${prefix}.context`]) || labels[`${prefix}.server`] !== record.server)
       return { reason: "identity-mismatch" as const }
     return { pid: inspected.State.Pid }
   }
@@ -486,6 +593,42 @@ async function identity() {
     pid: process.pid,
     start: (await processStart(process.pid)) ?? "",
   }
+}
+
+function shareKey(home: string, command: readonly string[]) {
+  const server = command.find((value) => value.startsWith(`${prefix}.server=`))?.slice(`${prefix}.server=`.length)
+  if (!server) return undefined
+  return `${homeIdentity(home)}:${server}:${createHash("sha256").update(JSON.stringify(command)).digest("hex")}`
+}
+
+function gate<T>(key: string, run: () => Promise<T>) {
+  const previous = gates.get(key) ?? Promise.resolve()
+  let release = () => {}
+  const current = new Promise<void>((resolve) => { release = resolve })
+  gates.set(key, previous.then(() => current))
+  return previous.then(run, run).finally(release)
+}
+
+async function containerEntry(docker: readonly string[], container: string) {
+  const output = await invoke(docker, ["inspect", "--format", "{{json .Path}}\n{{json .Args}}", container])
+  const [pathLine, argsLine] = output.split("\n")
+  const pathJson = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(pathLine ?? "")
+  const argsJson = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(argsLine ?? "")
+  const path = Schema.decodeUnknownOption(Schema.String)(pathJson._tag === "Some" ? pathJson.value : undefined)
+  const args = Schema.decodeUnknownOption(Schema.Array(Schema.String))(argsJson._tag === "Some" ? argsJson.value : undefined)
+  if (path._tag === "None" || !path.value || args._tag === "None") throw new Error("MCP container entrypoint unavailable")
+  return { path: path.value, args: args.value }
+}
+
+async function waitRunning(docker: readonly string[], container: string, anchor: ReturnType<typeof Bun.spawn>) {
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    if (anchor.exitCode !== null) return false
+    const output = await invoke(docker, ["ps", "--no-trunc", "--quiet", "--filter", `id=${container}`], 3_000).catch(() => undefined)
+    if (output?.trim() === container) return true
+    await Bun.sleep(50)
+  }
+  return false
 }
 
 async function invoke(docker: readonly string[], args: readonly string[], timeout = 10_000) {

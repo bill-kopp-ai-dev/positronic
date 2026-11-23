@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Aberta — causa identificada no checkout; correção ainda não autorizada |
+| Status | Aberta na release instalada — o checkout de 2026-11-23 reaproveita uma execução global por `(home, servidor)` com holders; a troca da release é a etapa 6 |
 | Prioridade | Média — desperdício de recursos e confusão operacional, sem perda de correção nem de isolamento efetivo |
 | Severidade | Média — dois containers idênticos por servidor MCP ativo, um por diretório de cliente |
 | Owner e decisor | Bill Kopp |
@@ -173,7 +173,10 @@ legítima.
 
 ## Registro
 
-Esta issue registra a investigação e a proposta; nenhuma correção foi autorizada
-nesta data. O descarte do conjunto duplicado feito antes da abertura desta issue
-ocorreu em contexto distinto (correção da issue do servidor MCP `percival-osm`) e
-não altera o diagnóstico acima.
+O Plano 12, etapa 3, implementou a contagem de holders no lease existente
+(2026-11-23). O `flock` segue com um dono. Servidor global compartilha a
+execução; servidor local continua separado. Os critérios abaixo dependem dos
+testes da etapa 4 e da leitura na release instalada, etapa 6. O descarte do
+conjunto duplicado feito antes da abertura desta issue ocorreu em contexto
+distinto (correção da issue do servidor MCP `percival-osm`) e não altera o
+diagnóstico acima.

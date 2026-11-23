@@ -6,7 +6,7 @@ const socket = connect(process.env.POSITRONIC_MCP_EXECUTOR_SOCKET!)
 const token = (await readFile(process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE!, "utf8")).trim()
 socket.on("error", () => { process.exitCode = 1 })
 socket.on("connect", () => socket.write(JSON.stringify({
-  version: 1, token, operation: "attach", args: [process.argv[2]],
+  version: 1, token, operation: "attach", args: [process.argv[2], ...(process.argv[3] ? [process.argv[3]] : [])],
 }) + "\n"))
 let pending = Buffer.alloc(0)
 const header = (chunk: Buffer) => {

@@ -57,20 +57,31 @@ export async function startExecutor(options: {
     : undefined
   const leases = new Map<
     string,
-    {
-      execution: Awaited<ReturnType<ManagedServers["execution"]>>
-      timer: ReturnType<typeof setTimeout>
-      attached: boolean
-      socket?: Socket
-    }
+    Map<
+      string,
+      {
+        execution: Awaited<ReturnType<ManagedServers["execution"]>>
+        timer: ReturnType<typeof setTimeout>
+        attached: boolean
+        socket?: Socket
+        child?: ReturnType<typeof spawn>
+      }
+    >
   >()
-  const release = async (run: string) => {
+  const release = async (run: string, holder?: string) => {
     const lease = leases.get(run)
     if (!lease) return
-    clearTimeout(lease.timer)
-    await lease.execution.close()
-    leases.delete(run)
-    lease.socket?.destroy()
+    const ids = holder ? [holder] : [...lease.keys()]
+    for (const id of ids) {
+      const one = lease.get(id)
+      if (!one) continue
+      lease.delete(id)
+      clearTimeout(one.timer)
+      one.child?.kill("SIGTERM")
+      one.socket?.destroy()
+      await one.execution.close()
+    }
+    if (!lease.size) leases.delete(run)
   }
   await managed.recoverExecutions()
   const admin = options.policyAdministration
@@ -216,22 +227,29 @@ export async function startExecutor(options: {
       // A dry-run includes isolated project checks and can exceed ten seconds.
       if (operation.startsWith("vcs-")) socket.setTimeout(operation === "vcs-dry-run" ? 3_600_000 : 60_000)
       if (operation === "attach") {
-        const [run] = Schema.decodeUnknownSync(Identity)(args)
+        const parsed = Schema.decodeUnknownSync(Schema.Union([
+          Schema.Tuple([Schema.String]),
+          Schema.Tuple([Schema.String, Schema.String]),
+        ]))(args)
+        const run = parsed[0]
+        const holder = parsed[1]
         const lease = leases.get(run)
-        if (!lease || lease.attached) throw new Error("Unknown or attached lease")
-        lease.attached = true
-        lease.socket = socket
-        clearTimeout(lease.timer)
+        const one = holder ? lease?.get(holder) : lease?.size === 1 ? [...(lease?.values() ?? [])][0] : undefined
+        if (!lease || !one || one.attached) throw new Error("Unknown or attached lease")
+        one.attached = true
+        one.socket = socket
+        clearTimeout(one.timer)
         socket.setTimeout(0)
-        const child = spawn(lease.execution.command[0]!, lease.execution.command.slice(1), {
+        const child = spawn(one.execution.command[0]!, one.execution.command.slice(1), {
           stdio: ["pipe", "pipe", "pipe"],
         })
+        one.child = child
         child.stderr.resume()
         child.stdin.on("error", () => {})
         child.on("error", () => socket.destroy())
         socket.once("close", () => {
           child.kill("SIGTERM")
-          void release(run).catch(() => console.error("MCP executor cleanup-pending"))
+          void release(run, holder ?? one.execution.holder).catch(() => console.error("MCP executor cleanup-pending"))
         })
         child.once("exit", () => socket.end())
         socket.write('{"ok":true}\n')
@@ -306,10 +324,12 @@ export async function startExecutor(options: {
             throw new MaintenanceJobs.MaintenanceError("policy-denied")
           const execution = await managed.execution(command, directory)
           const timer = setTimeout(() => {
-            void release(execution.run).catch(() => console.error("MCP executor cleanup-pending"))
+            void release(execution.run, execution.holder).catch(() => console.error("MCP executor cleanup-pending"))
           }, 30_000)
-          leases.set(execution.run, { execution, timer, attached: false })
-          return { run: execution.run, container: execution.container }
+          const lease = leases.get(execution.run) ?? new Map()
+          lease.set(execution.holder, { execution, timer, attached: false })
+          leases.set(execution.run, lease)
+          return { run: execution.run, container: execution.container, holder: execution.holder }
         }
         const [id] = Schema.decodeUnknownSync(Identity)(args)
         if (operation === "image") {
@@ -327,9 +347,16 @@ export async function startExecutor(options: {
           )(JSON.parse(output))
         }
         if (operation === "pull") return managed.acquire(id)
-        if (operation === "close") return release(id)
-        if (operation === "observe") return leases.get(id)?.execution.observe() ?? "container-not-running"
-        if (operation === "memory") return leases.get(id)?.execution.memory() ?? { status: "unavailable", reason: "not-observed" }
+        const parsed = Schema.decodeUnknownSync(Schema.Union([
+          Schema.Tuple([Schema.String]),
+          Schema.Tuple([Schema.String, Schema.String]),
+        ]))(args)
+        const run = parsed[0]
+        const holder = parsed[1]
+        if (operation === "close") return release(run, holder)
+        const one = holder ? leases.get(run)?.get(holder) : leases.get(run)?.values().next().value
+        if (operation === "observe") return one?.execution.observe() ?? "container-not-running"
+        if (operation === "memory") return one?.execution.memory() ?? { status: "unavailable", reason: "not-observed" }
         throw new Error("Unsupported operation")
       })()
       socket.end(JSON.stringify({ ok: true, value }) + "\n")
@@ -392,7 +419,7 @@ export async function startExecutor(options: {
       await delivery?.close()
       await maintenance?.close()
       await vcs?.close()
-      await Promise.all([...leases.keys()].map(release))
+      await Promise.all([...leases.keys()].map((run) => release(run)))
       await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
       await rm(options.socket, { force: true })
     },
