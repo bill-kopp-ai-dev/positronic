@@ -6,7 +6,7 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 
 | Ordem | Plano | Escopo e estado |
 |---:|---|---|
-| 11 | [Issue 0043 — turno de ferramenta e lista V2](./11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) | Etapas 1–5 registradas em 2026-11-22. A release `0.1.0-native.d0d48727a0fd.b8c641b36edc` qualificou o `read` e a reabertura no fixture e está instalada para testes. As etapas 6–8 publicam o spinner, preenchem a linha do assistente e qualificaram esse padrão num fixture de árvore suja. A instalação operacional continua sem autorização. O turno preso de 2026-11-22 não foi reenviado. |
+| 11 | [Issue 0043 — turno de ferramenta e lista V2](./11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) | Etapas 1–5 registradas em 2026-11-22. A release `0.1.0-native.d0d48727a0fd.b8c641b36edc` qualificou o `read` e a reabertura no fixture e está instalada para testes. As etapas 6–8 publicam o spinner, preenchem a linha do assistente e qualificaram esse padrão num fixture. A release `0.1.0-native.9a37a92b8b9c.6ac829f7e7e0` está instalada para testes da TUI. O turno preso de 2026-11-22 não foi reenviado. |
 | 10 | [Agent Stats — painel `/agent-stats`](./10-POSITRONIC_AGENT_STATS_TUI_PLAN.md) | E0–E6 executados em 2026-11-22. As três abas estão no checkout e na fixture, com dado atribuível ou limitação explícita. Apresentação e ciclo de vida aprovados. O pico pareado ficou inconclusivo (`memory.current` pré-tratamento acima de 16 MiB) e não é custo aprovado; a varredura de 50.000 arquivos foi parcial em 3,029 s. E6 recompôs a apresentação no checkout, sem contrato novo e sem publicar a release instalada. A qualificação instalada e o uso prolongado permanecem no Plano 3. |
 | 9 | [Issue 0042 — restaurar o primeiro turno da TUI nativa](./09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md) | Correção confirmada em fixture nativo e na release local instalada. |
 | 7 | [Issue 0041 — restaurar o chat da TUI nativa](./07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) | Chat corrigido e qualificado na release nativa instalada, nos limites do registro de E1–E8. |
@@ -23,7 +23,7 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 A issue 0043 está aberta no Plano 11: turno preso em ferramenta, lista de
 sessões que não acompanha a atividade V2. As etapas 6–8 publicam o spinner,
 preenchem a linha do assistente e qualificaram esse padrão num fixture.
-A instalação operacional continua sem autorização. A correção da issue 0042 passou em
+A release `0.1.0-native.9a37a92b8b9c.6ac829f7e7e0` está instalada para testes da TUI. A correção da issue 0042 passou em
 fixture no Plano 9. A Fase 15 do
 Plano 8 foi encerrada em 2026-11-21 com TUI e retenção aprovadas e o
 teto normal falhado (três janelas normais de TUI anexada acima de 1.024 MiB,

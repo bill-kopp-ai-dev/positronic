@@ -263,6 +263,8 @@ com 14 testes e `bun typecheck` passou em `packages/tui`. A etapa 8
 qualificou `0.1.0-native.159078ecd1c6.dirty.d504c9ac541d` em
 `/tmp/positronic-native-tui-tool-yu3jx359`: o spinner apareceu com o turno
 ocupado, e a transcrição ao vivo e a reabertura mostraram
-`Build · Alpha Model`, a duração e `47 tokens`. A release é de árvore suja,
-não foi instalada, e a HOME do fixture foi descartável. A instalação
-operacional continua sem autorização. A ADR 0033 permanece como está.
+`Build · Alpha Model`, a duração e `47 tokens`. A release é de árvore suja e a HOME do fixture foi descartável. Em
+2026-11-23, o commit `9a37a92b8b9c` gerou a release limpa
+`0.1.0-native.9a37a92b8b9c.6ac829f7e7e0`, que foi instalada para testes da
+TUI. O backup ficou em `~/.local/state/positronic/backups/native-vo0sszcp`.
+A ADR 0033 permanece como está.
