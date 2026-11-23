@@ -3,7 +3,10 @@
 **Aberto.** A TUI nativa instalada conclui turnos de texto e para dentro de
 um `read` sem `finish`. O prompt seguinte fica desenhado e não entra em
 `session_input`. `/sessions` ordena por `time_updated`, coluna que a projeção
-V2 não avança, e a reabertura descarta as partes de ferramenta.
+V2 não avança, e a reabertura descarta as partes de ferramenta. Na release
+instalada para testes, a sessão `ses_8ae1deb0fe3d487eb3ac8f2b0ddcb72c` ainda
+mostra o primeiro prompt também como título, não gira o spinner enquanto a
+consulta corre e omite agente, duração e tokens na linha do assistente.
 [Issue 0043](../issues/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md)
 
 A evidência é da release `0.1.0-native.c0567c0734ca.34a13d608df1` em
@@ -192,6 +195,54 @@ continua com o código anterior até ser fechada e aberta de novo. O turno
 curto com ferramenta na máquina operacional não foi repetido: a mesma
 release já passou nesse critério no fixture.
 
+## 6. Publicar o estado que liga o spinner
+
+O spinner ao lado do prompt já existe. Ele só aparece quando
+`session_status` deixa de ser `idle`, e esse mapa só recebe o evento legado
+`session.status`. O runner V2 não publica esse evento. O texto “Thinking”
+continua exclusivo de uma parte `reasoning` aberta; esta etapa não inventa
+um segundo indicador.
+
+- [x] No início do turno V2, publicar `session.status` `busy` para a sessão.
+      No fim do turno, inclusive quando a ferramenta estoura
+      `toolSettlementTimeout` ou o step falha, publicar `idle`. Usar o mesmo
+      evento que a TUI já consome em `packages/tui/src/context/sync.tsx`.
+- [x] Cobrir em teste do runner que um turno de texto passa por `busy` e
+      volta a `idle`, e que o teto de ferramenta também volta a `idle`.
+      Rodar a suíte a partir de `packages/core`.
+
+## 7. Preencher a linha do assistente que o OpenCode já desenha
+
+A linha em `AssistantMessage` imprime `mode`, modelo e duração. A duração
+só existe quando `parentID` é o id da mensagem de usuário. O
+`session.next.step.started` grava `mode` e `parentID` vazios. Os tokens já
+estão no `step.ended` e na barra lateral; a linha da mensagem não os imprime.
+
+- [x] Gravar em `session.next.step.started` o `mode` com o nome do agente e o
+      `parentID` com a mensagem de usuário que originou o turno. A
+      hidratação em `adaptV2Message` precisa copiar os dois, senão a linha
+      volta a ficar incompleta ao reabrir a sessão.
+- [x] Na mesma linha, imprimir os tokens já gravados no assistente, no mesmo
+      sítio da duração. Não criar outro rodapé.
+- [x] Estender `packages/tui/test/cli/cmd/tui/sync.test.tsx` com um assistente
+      que, ao reabrir, mantém agente, `parentID` e tokens. Rodar
+      `bun test test/cli/cmd/tui/sync.test.tsx` e `bun typecheck` a partir
+      de `packages/tui`.
+
+O título da sessão continua a copiar o primeiro prompt e a aparecer no topo
+da barra lateral. Esse é o padrão do OpenCode. Não esconder o título quando
+ele repete a primeira mensagem.
+
+## 8. Qualificar o padrão visual no fixture
+
+- [x] Estender o fixture de ferramenta, ou um sucessor curto com LLM falso,
+      para exigir na transcrição: o spinner enquanto o turno está `busy`, a
+      linha do assistente com agente, duração e tokens, e a mesma linha
+      depois de reabrir a sessão. Registrar saída e limites neste plano.
+- [ ] A instalação na máquina operacional continua fora da execução deste
+      arquivo. Quando Bill autorizar, repetir o procedimento do Plano 3 já
+      usado na etapa 5. Não reenviar os prompts presos de 2026-11-22.
+
 ### Resultado
 
 Etapas 1 e 2 registradas em `packages/core/test/session-runner.test.ts`.
@@ -202,4 +253,16 @@ da etapa 3, passou com 14 testes. A etapa 4 passou em
 `bun test test/cli/cmd/tui/sync.test.tsx` (13 testes) e `bun typecheck` em
 `packages/tui`. A etapa 5 qualificou
 `0.1.0-native.d0d48727a0fd.b8c641b36edc` no fixture de ferramenta e essa
-release está instalada para testes. A ADR 0033 permanece como está.
+release está instalada para testes. A etapa 6 publica `session.status` `busy` no início de
+`SessionRunner.run` e `idle` no `Effect.ensuring`, inclusive no teto de
+ferramenta. `bun test test/session-runner.test.ts` em `packages/core`
+passou com 101 testes. A etapa 7 grava `mode` e `parentID` no step e na
+mensagem do assistente, copia os dois em `adaptV2Message` e imprime os
+tokens na linha existente. `bun test test/cli/cmd/tui/sync.test.tsx` passou
+com 14 testes e `bun typecheck` passou em `packages/tui`. A etapa 8
+qualificou `0.1.0-native.159078ecd1c6.dirty.d504c9ac541d` em
+`/tmp/positronic-native-tui-tool-yu3jx359`: o spinner apareceu com o turno
+ocupado, e a transcrição ao vivo e a reabertura mostraram
+`Build · Alpha Model`, a duração e `47 tokens`. A release é de árvore suja,
+não foi instalada, e a HOME do fixture foi descartável. A instalação
+operacional continua sem autorização. A ADR 0033 permanece como está.

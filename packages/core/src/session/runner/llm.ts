@@ -29,6 +29,7 @@ import { ToolOutputStore } from "../../tool-output-store"
 import { SessionContextEpoch } from "../context-epoch"
 import { SessionCompaction } from "../compaction"
 import { SessionEvent } from "../event"
+import { SessionStatusEvent } from "@opencode-ai/schema/session-status-event"
 import { SessionHistory } from "../history"
 import { SessionInput } from "../input"
 import { SessionMessage } from "../message"
@@ -298,6 +299,7 @@ const layer = Layer.effect(
       const publisher = createLLMEventPublisher(events, {
         sessionID: session.id,
         agent: agent.id,
+        ...(context.lastUserMessageID ? { parentID: context.lastUserMessageID } : {}),
         model: {
           id: ModelV2.ID.make(model.id),
           providerID: ProviderV2.ID.make(model.provider),
@@ -507,22 +509,34 @@ const layer = Layer.effect(
       const hasSteer = yield* SessionInput.hasPending(db, input.sessionID, "steer")
       const hasQueue = hasSteer ? false : yield* SessionInput.hasPending(db, input.sessionID, "queue")
       if (!input.force && !hasSteer && !hasQueue) return
-      yield* failInterruptedTools(input.sessionID)
-      let promotion: SessionInput.Delivery | undefined = hasSteer ? "steer" : hasQueue ? "queue" : undefined
-      let shouldRun = input.force || hasSteer || hasQueue
-      while (shouldRun) {
-        let needsContinuation = true
-        let step = 1
-        while (needsContinuation) {
-          const result = yield* runTurn(input.sessionID, promotion, step)
-          needsContinuation = result.needsContinuation
-          step = result.step + 1
-          promotion = "steer"
-          if (!needsContinuation) needsContinuation = yield* SessionInput.hasPending(db, input.sessionID, "steer")
-        }
-        shouldRun = yield* SessionInput.hasPending(db, input.sessionID, "queue")
-        promotion = shouldRun ? "queue" : undefined
-      }
+      yield* events.publish(SessionStatusEvent.Status, {
+        sessionID: input.sessionID,
+        status: { type: "busy" },
+      })
+      yield* Effect.ensuring(
+        Effect.gen(function* () {
+          yield* failInterruptedTools(input.sessionID)
+          let promotion: SessionInput.Delivery | undefined = hasSteer ? "steer" : hasQueue ? "queue" : undefined
+          let shouldRun = input.force || hasSteer || hasQueue
+          while (shouldRun) {
+            let needsContinuation = true
+            let step = 1
+            while (needsContinuation) {
+              const result = yield* runTurn(input.sessionID, promotion, step)
+              needsContinuation = result.needsContinuation
+              step = result.step + 1
+              promotion = "steer"
+              if (!needsContinuation) needsContinuation = yield* SessionInput.hasPending(db, input.sessionID, "steer")
+            }
+            shouldRun = yield* SessionInput.hasPending(db, input.sessionID, "queue")
+            promotion = shouldRun ? "queue" : undefined
+          }
+        }),
+        events.publish(SessionStatusEvent.Status, {
+          sessionID: input.sessionID,
+          status: { type: "idle" },
+        }),
+      )
     })
 
     return Service.of({

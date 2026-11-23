@@ -1470,6 +1470,19 @@ function UserMessage(props: {
   )
 }
 
+function instant(value: unknown) {
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  if (typeof value === "string") {
+    const parsed = Date.parse(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  if (value && typeof value === "object" && "epochMillis" in value) {
+    const epochMillis = (value as { epochMillis?: unknown }).epochMillis
+    if (typeof epochMillis === "number" && Number.isFinite(epochMillis)) return epochMillis
+  }
+  return undefined
+}
+
 function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; last: boolean }) {
   const ctx = use()
   const local = useLocal()
@@ -1487,7 +1500,15 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
     if (!props.message.time.completed) return 0
     const user = messages().find((x) => x.role === "user" && x.id === props.message.parentID)
     if (!user || !user.time) return 0
-    return props.message.time.completed - user.time.created
+    const completed = instant(props.message.time.completed)
+    const created = instant(user.time.created)
+    if (completed === undefined || created === undefined) return 0
+    return completed - created
+  })
+
+  const tokens = createMemo(() => {
+    const value = props.message.tokens
+    return value.input + value.output + value.reasoning + value.cache.read + value.cache.write
   })
 
   const childShortcut = useCommandShortcut("session.child.first")
@@ -1567,6 +1588,9 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
               <span style={{ fg: theme.textMuted }}> · {model()}</span>
               <Show when={duration()}>
                 <span style={{ fg: theme.textMuted }}> · {Locale.duration(duration())}</span>
+              </Show>
+              <Show when={tokens()}>
+                <span style={{ fg: theme.textMuted }}> · {Locale.number(tokens())} tokens</span>
               </Show>
               <Show when={props.message.error?.name === "MessageAbortedError"}>
                 <span style={{ fg: theme.textMuted }}> · interrupted</span>

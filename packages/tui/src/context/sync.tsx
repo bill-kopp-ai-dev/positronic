@@ -80,20 +80,15 @@ function adaptV2Message(sessionID: string, input: unknown): { info: Message; par
           sessionID,
           role: "assistant",
           time,
-          parentID: value.parentID ?? "",
-          modelID:
-            value.model && typeof value.model === "object"
-              ? ((value.model as Record<string, unknown>).modelID ?? "")
-              : "",
-          providerID:
-            value.model && typeof value.model === "object"
-              ? ((value.model as Record<string, unknown>).providerID ?? "")
-              : "",
-          mode: "",
+          parentID: typeof value.parentID === "string" ? value.parentID : "",
+          modelID: modelID(value.model),
+          providerID: providerID(value.model),
+          mode: typeof value.mode === "string" ? value.mode : typeof value.agent === "string" ? value.agent : "",
           agent: value.agent ?? "",
           path: { cwd: "", root: "" },
           cost: value.cost ?? 0,
           tokens: value.tokens ?? { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+          ...(typeof value.finish === "string" ? { finish: value.finish } : {}),
           ...(failure ? { error: failure } : {}),
         }
   const parts: Part[] = []
@@ -127,6 +122,35 @@ function adaptV2Message(sessionID: string, input: unknown): { info: Message; par
     }
   }
   return { info: info as unknown as Message, parts }
+}
+
+function modelRecord(value: unknown) {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {}
+}
+
+function modelID(value: unknown) {
+  const model = modelRecord(value)
+  if (typeof model.modelID === "string") return model.modelID
+  if (typeof model.id === "string") return model.id
+  return ""
+}
+
+function providerID(value: unknown) {
+  const model = modelRecord(value)
+  return typeof model.providerID === "string" ? model.providerID : ""
+}
+
+function millis(value: unknown) {
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  if (typeof value === "string") {
+    const parsed = Date.parse(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  if (value && typeof value === "object" && "epochMillis" in value) {
+    const epochMillis = (value as { epochMillis?: unknown }).epochMillis
+    if (typeof epochMillis === "number" && Number.isFinite(epochMillis)) return epochMillis
+  }
+  return 0
 }
 
 function epoch(value: unknown, fallback: number): number {
@@ -680,7 +704,7 @@ export const {
             id: props.messageID,
             sessionID: props.sessionID,
             role: "user",
-            time: { created: props.timestamp },
+            time: { created: millis(props.timestamp) },
             agent: "",
             model: { providerID: "", modelID: "" },
             tools: {},
@@ -720,15 +744,17 @@ export const {
 
         case "session.next.step.started": {
           const props = event.properties
+          const parentID = "parentID" in props && typeof props.parentID === "string" ? props.parentID : ""
+          const mode = "mode" in props && typeof props.mode === "string" && props.mode ? props.mode : props.agent
           upsertMessage({
             id: props.assistantMessageID,
             sessionID: props.sessionID,
             role: "assistant",
-            time: { created: props.timestamp },
-            parentID: "",
+            time: { created: millis(props.timestamp) },
+            parentID,
             modelID: props.model.id,
             providerID: props.model.providerID,
-            mode: "",
+            mode,
             agent: props.agent,
             path: { cwd: "", root: "" },
             cost: 0,
@@ -749,7 +775,7 @@ export const {
             index,
             produce((draft: Message) => {
               if (draft.role !== "assistant") return
-              draft.time.completed = props.timestamp
+              draft.time.completed = millis(props.timestamp)
               draft.finish = props.finish
               draft.cost = props.cost
               draft.tokens = { ...props.tokens }

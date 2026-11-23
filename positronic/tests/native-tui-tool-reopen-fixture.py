@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import sys
@@ -24,16 +25,25 @@ spec.loader.exec_module(chat)
 PROMPT_READ = "fixture prompt: read the note"
 PROMPT_NEXT = "fixture prompt: status after the read"
 NOTE = "fixture-note.md"
+USAGE = {"prompt_tokens": 40, "completion_tokens": 7, "total_tokens": 47}
+TOKEN_LABEL = "47 tokens"
+ASSISTANT_LINE = re.compile(r"Build · Alpha Model · (\d+ms|\d+\.\ds|\d+m \d+s) · 47 tokens")
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+SPINNER = ("■", "⬝", "[⋯]")
+
+
+def plain(data):
+    return ANSI.sub("", data.decode("utf-8", "replace"))
 
 
 def tool_scenario():
     return {"name": "read-tool", "kind": "tool", "gate": chat.threading.Event(), "gate_timeout": False}
 
 
-def stop_scenario():
-    text = f"idle-after-read-{chat.RUN}"
+def stop_scenario(name):
+    text = f"idle-after-read-{name}-{chat.RUN}"
     return {
-        "name": "after-read",
+        "name": name,
         "kind": "stream",
         "text": text,
         "first": len(text),
@@ -111,6 +121,8 @@ def main():
         FIXTURE_ALPHA_KEY="test-alpha-key",
     )
 
+    release_response = chat.threading.Event()
+
     class ToolLlm(chat.Llm):
         def do_POST(self):
             if self.path != "/alpha/v1/chat/completions":
@@ -129,15 +141,19 @@ def main():
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
 
-            def write_event(delta, finish=None):
+            def write_event(delta, finish=None, usage=None):
                 chunk = {"id": "chatcmpl-fixture", "object": "chat.completion.chunk", "choices": [{"delta": delta}]}
                 if finish:
                     chunk["choices"][0]["finish_reason"] = finish
+                if usage:
+                    chunk["usage"] = usage
                 self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
                 self.wfile.flush()
 
             if scenario["kind"] == "tool":
-                chat.Llm.next_scenario = stop_scenario()
+                write_event({"role": "assistant"})
+                release_response.wait(25)
+                chat.Llm.next_scenario = stop_scenario("after-tool")
                 arguments = json.dumps({"path": str(project / NOTE)})
                 write_event({"role": "assistant", "tool_calls": [{
                     "index": 0,
@@ -151,7 +167,7 @@ def main():
                 return
             text = scenario["text"]
             write_event({"role": "assistant"})
-            write_event({"content": text}, "stop")
+            write_event({"content": text}, "stop", USAGE)
             self.wfile.write(b"data: [DONE]\n\n")
 
     server = chat.http.server.ThreadingHTTPServer(("127.0.0.1", llm_port), ToolLlm)
@@ -250,6 +266,15 @@ def main():
         os.write(master, PROMPT_READ.encode())
         chat.read_pty(master, transcript, time.monotonic() + 0.5)
         os.write(master, b"\r")
+        deadline = time.monotonic() + 20
+        saw_spinner = False
+        while time.monotonic() < deadline:
+            chat.read_pty(master, transcript, time.monotonic() + 0.2)
+            if any(marker in plain(transcript) for marker in SPINNER):
+                saw_spinner = True
+                break
+        release_response.set()
+        check(saw_spinner, "spinner was not visible while the turn was busy")
         admission = events.wait(
             lambda items: next(
                 (
@@ -273,7 +298,13 @@ def main():
             timeout=40,
         )
         check(ended is not None, "read tool did not succeed")
-        chat.Llm.next_scenario = stop_scenario()
+        after_tool = stop_scenario("after-tool")["text"]
+        saw_answer = chat.read_pty(master, transcript, time.monotonic() + 30, after_tool)
+        check(saw_answer, "assistant text after the read was not visible")
+        check(ASSISTANT_LINE.search(plain(transcript)) is not None, "assistant line missing agent, duration, or tokens")
+        with chat.Llm.lock:
+            if chat.Llm.next_scenario is None:
+                chat.Llm.next_scenario = stop_scenario("after-prompt")
         os.write(master, PROMPT_NEXT.encode())
         chat.read_pty(master, transcript, time.monotonic() + 0.5)
         os.write(master, b"\r")
@@ -311,8 +342,11 @@ def main():
         )
         os.close(slave)
         saw_note = chat.read_pty(master, reopened, time.monotonic() + 30, NOTE)
+        saw_line = chat.read_pty(master, reopened, time.monotonic() + 10, TOKEN_LABEL)
         (root / "reopen.ansi").write_bytes(reopened)
         check(saw_note, f"{NOTE} was not visible after reopen")
+        check(ASSISTANT_LINE.search(plain(reopened)) is not None, "reopened assistant line missing agent, duration, or tokens")
+        check(saw_line, "token label was not visible after reopen")
         with sqlite3.connect(database) as connection:
             inputs = connection.execute(
                 "select delivery from session_input where session_id = ? order by admitted_seq",
@@ -346,6 +380,7 @@ def main():
             child.wait(timeout=10)
         if master is not None:
             os.close(master)
+        release_response.set()
         if authority.poll() is None:
             authority.send_signal(chat.signal.SIGTERM)
             authority.wait(timeout=15)

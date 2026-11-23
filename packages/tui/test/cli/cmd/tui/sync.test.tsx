@@ -485,6 +485,61 @@ describe("tui sync", () => {
     }
   })
 
+  test("a reopened V2 assistant keeps the agent, parent, and tokens", async () => {
+    await using tmp = await tmpdir()
+    await Bun.write(`${tmp.path}/kv.json`, "{}")
+    const sessionID = "ses_v2_line"
+    const userID = "msg_user_line"
+    const messageID = "msg_assistant_line"
+    const session = {
+      id: sessionID,
+      slug: sessionID,
+      projectID: "proj_test",
+      title: "v2 line",
+      time: { created: 1, updated: 4 },
+      version: "1",
+      directory: "/tmp/opencode",
+    }
+    const user = { id: userID, type: "user", time: { created: 1 }, text: "ping" }
+    const assistant = {
+      id: messageID,
+      type: "assistant",
+      agent: "build",
+      mode: "build",
+      parentID: userID,
+      model: { providerID: "openai", id: "fixture-mini" },
+      time: { created: 2, completed: 4 },
+      finish: "stop",
+      cost: 0,
+      tokens: { input: 17050, output: 50, reasoning: 0, cache: { read: 12, write: 0 } },
+      content: [{ type: "text", id: "txt_line", text: "pong" }],
+    }
+    const { app, sync } = await mount((url) => {
+      if (url.pathname === `/session/${sessionID}`) return json(session)
+      if (url.pathname === `/session/${sessionID}/message`) return json([])
+      if (url.pathname === `/api/session/${sessionID}/message`) return json({ data: [user, assistant], cursor: {} })
+      if (url.pathname === `/session/${sessionID}/todo`) return json([])
+      return undefined
+    }, tmp.path)
+
+    try {
+      await sync.session.sync(sessionID)
+      const reopened = sync.data.message[sessionID]?.find((message) => message.id === messageID)
+      expect(reopened).toMatchObject({
+        role: "assistant",
+        agent: "build",
+        mode: "build",
+        parentID: userID,
+        modelID: "fixture-mini",
+        providerID: "openai",
+        finish: "stop",
+        tokens: { input: 17050, output: 50, reasoning: 0, cache: { read: 12, write: 0 } },
+      })
+    } finally {
+      app.renderer.destroy()
+    }
+  })
+
   test("legacy parts stay in front of a V2 tool body for the same message", async () => {
     await using tmp = await tmpdir()
     await Bun.write(`${tmp.path}/kv.json`, "{}")

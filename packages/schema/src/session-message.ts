@@ -253,6 +253,8 @@ export const Assistant = Schema.Struct({
   ...Base,
   type: Schema.Literal("assistant"),
   agent: Schema.String,
+  mode: Schema.String.pipe(optional),
+  parentID: ID.pipe(optional),
   model: Model.Ref,
   content: AssistantContent.pipe(Schema.Array),
   snapshot: Schema.Struct({

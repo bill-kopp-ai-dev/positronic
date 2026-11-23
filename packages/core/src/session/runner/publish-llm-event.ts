@@ -17,6 +17,7 @@ type Input = {
   readonly sessionID: SessionSchema.ID
   readonly agent: string
   readonly model: ModelV2.Ref
+  readonly parentID?: SessionMessage.ID
   readonly snapshot?: string
 }
 
@@ -169,6 +170,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
       ...input,
       assistantMessageID,
       timestamp: yield* timestamp,
+      mode: input.agent,
       snapshot: input.snapshot,
     })
     return assistantMessageID

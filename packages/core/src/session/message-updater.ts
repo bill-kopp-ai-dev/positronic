@@ -209,6 +209,8 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
               id: event.data.assistantMessageID,
               type: "assistant",
               agent: event.data.agent,
+              mode: event.data.mode ?? event.data.agent,
+              ...(event.data.parentID ? { parentID: event.data.parentID } : {}),
               model: event.data.model,
               time: { created: event.data.timestamp },
               content: [],

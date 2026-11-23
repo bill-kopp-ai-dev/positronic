@@ -26,6 +26,7 @@ import { SessionV2 } from "@opencode-ai/core/session"
 import { Snapshot } from "@opencode-ai/core/snapshot"
 import { ContextSnapshotDecodeError } from "@opencode-ai/core/session/error"
 import { SessionEvent } from "@opencode-ai/core/session/event"
+import { SessionStatusEvent } from "@opencode-ai/schema/session-status-event"
 import { SessionInput } from "@opencode-ai/core/session/input"
 import { SessionMessage } from "@opencode-ai/core/session/message"
 import { Prompt } from "@opencode-ai/core/session/prompt"
@@ -368,6 +369,14 @@ const messageTexts = (request: LLMRequest, role: "user" | "system") =>
     message.role === role ? message.content.flatMap((content) => (content.type === "text" ? [content.text] : [])) : [],
   )
 const userTexts = (request: LLMRequest) => messageTexts(request, "user")
+const sessionStatuses = (events: EventV2.Interface) =>
+  events.subscribe(SessionStatusEvent.Status).pipe(
+    Stream.filter((event) => event.data.sessionID === sessionID),
+    Stream.map((event) => event.data.status.type),
+    Stream.take(2),
+    Stream.runCollect,
+    Effect.forkScoped,
+  )
 const systemTexts = (request: LLMRequest) => messageTexts(request, "system")
 const titleEventCount = () =>
   Database.Service.use(({ db }) =>
@@ -3616,6 +3625,9 @@ describe("SessionRunnerLLM", () => {
     Effect.gen(function* () {
       yield* setup
       const session = yield* SessionV2.Service
+      const events = yield* EventV2.Service
+      const statuses = yield* sessionStatuses(events)
+      yield* Effect.yieldNow
       const registry = yield* ToolRegistry.Service
       const { db } = yield* Database.Service
       const started = yield* Deferred.make<void>()
@@ -3671,6 +3683,36 @@ describe("SessionRunnerLLM", () => {
         .all()
         .pipe(Effect.orDie)
       expect(rows.map((row) => row.id)).toContain(admitted.id)
+      expect(Array.from(yield* Fiber.join(statuses))).toEqual(["busy", "idle"])
+    }),
+  )
+
+  it.effect("publishes session.status busy for a text turn and idle when it settles", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const events = yield* EventV2.Service
+      const statuses = yield* sessionStatuses(events)
+      yield* Effect.yieldNow
+      const admitted = yield* session.prompt({
+        sessionID,
+        prompt: Prompt.make({ text: "Say done" }),
+        resume: false,
+      })
+      response = [
+        LLMEvent.stepStart({ index: 0 }),
+        LLMEvent.textStart({ id: "text-done" }),
+        LLMEvent.textDelta({ id: "text-done", text: "Done" }),
+        LLMEvent.textEnd({ id: "text-done" }),
+        LLMEvent.stepFinish({ index: 0, reason: "stop" }),
+        LLMEvent.finish({ reason: "stop" }),
+      ]
+      yield* session.resume(sessionID)
+      expect(Array.from(yield* Fiber.join(statuses))).toEqual(["busy", "idle"])
+      expect(yield* session.context(sessionID)).toMatchObject([
+        { type: "user", id: admitted.id, text: "Say done" },
+        { type: "assistant", parentID: admitted.id, mode: "build", agent: "build" },
+      ])
     }),
   )
 

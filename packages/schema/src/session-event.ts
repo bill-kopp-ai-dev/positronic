@@ -203,6 +203,8 @@ export namespace Step {
       assistantMessageID: SessionMessage.ID,
       agent: Schema.String,
       model: Model.Ref,
+      mode: Schema.String.pipe(optional),
+      parentID: SessionMessage.ID.pipe(optional),
       snapshot: Schema.String.pipe(optional),
     },
   })
