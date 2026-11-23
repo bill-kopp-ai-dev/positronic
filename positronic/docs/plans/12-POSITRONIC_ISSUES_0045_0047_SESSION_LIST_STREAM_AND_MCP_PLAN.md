@@ -256,19 +256,28 @@ de tokens. O piso do código continua 60 segundos
 (`packages/positronic-heartbeat/src/schema.ts`); seis horas cabem nesse piso.
 Não há mudança de código nem de capability gerada.
 
-- [ ] Pela rota suportada, `positronic heartbeat set --every 6h`, gravar
+- [x] Pela rota suportada, `positronic heartbeat set --every 6h`, gravar
       `every_ms: 21600000` na mesma definição global. O prompt permanece o
       texto já gravado: ler `HEARTBEAT.md` se existir, usar
       `heartbeat_inspect` e, sem trabalho pendente, responder `HEARTBEAT_OK`
       nesta sessão interna.
-- [ ] Não reescrever linhas da sessão, o histórico em `heartbeats.sqlite` nem
+- [x] Não reescrever linhas da sessão, o histórico em `heartbeats.sqlite` nem
       o id `ses_ea6b920d8ffevhkZXO1qigyp20`. A próxima reserva fica a seis
       horas da troca; não disparar uma corrida extra para provar o intervalo.
-- [ ] Confirmar em `positronic heartbeat status` e na definição que o
+- [x] Confirmar em `positronic heartbeat status` e na definição que o
       intervalo é 21600000 ms, que a definição segue habilitada e que o
       histórico anterior permanece. Quatro execuções por dia é o teto com o
       servidor no ar o dia inteiro; um período com o processo parado não
       gera rajada de recuperação.
+
+No HOME operacional, em 2026-11-23, `positronic heartbeat set --every 6h`
+gravou `every_ms: 21600000` em `hb_global`. O comando suportado exige
+`--prompt` e incrementa a revisão; o texto enviado foi o que já estava na
+definição, e a revisão passou de 1 para 2. `created_at` e o prompt ficaram.
+`execution_session_id` continua `ses_ea6b920d8ffevhkZXO1qigyp20`. O histórico
+segue 815 sucesso e 6 falha, sem linha nova. A definição permanece
+habilitada. `next_run_at` é o instante da troca mais 21600000 ms. Nenhuma
+corrida extra foi disparada. Não houve mudança de código.
 
 ## Critérios de conclusão
 
@@ -281,5 +290,5 @@ Não há mudança de código nem de capability gerada.
       contrato publicado de isolamento por diretório. O intervalo de seis
       horas é escolha do operador sobre a definição já publicada; o mínimo
       de 60 segundos não muda.
-- [ ] A definição global do heartbeat está em 21600000 ms e a sessão interna
+- [x] A definição global do heartbeat está em 21600000 ms e a sessão interna
       não foi reescrita.
