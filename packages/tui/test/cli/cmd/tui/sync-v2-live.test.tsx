@@ -29,6 +29,12 @@ function global(payload: GlobalEvent["payload"]): GlobalEvent {
   return { directory: "/tmp/other", project: "proj_test", payload }
 }
 
+// The generated event type still types timestamp as a number. The live SSE
+// delivers DateTimeUtcFromMillis as { epochMillis }.
+function reasoningEvent(id: string, type: string, properties: Record<string, unknown>): GlobalEvent {
+  return global({ id, type, properties } as GlobalEvent["payload"])
+}
+
 function promptEvent(text: string) {
   return global({
     id: "evt_prompted",
@@ -147,28 +153,20 @@ test("a live reasoning span keeps numeric start and end", async () => {
     emit(promptEvent("hello fixture"))
     emit(stepStarted())
     emit(
-      global({
-        id: "evt_reasoning_started",
-        type: "session.next.reasoning.started",
-        properties: {
-          timestamp: { epochMillis: 10 },
-          sessionID,
-          assistantMessageID,
-          reasoningID: "rsn_live",
-        },
+      reasoningEvent("evt_reasoning_started", "session.next.reasoning.started", {
+        timestamp: { epochMillis: 10 },
+        sessionID,
+        assistantMessageID,
+        reasoningID: "rsn_live",
       }),
     )
     emit(
-      global({
-        id: "evt_reasoning_ended",
-        type: "session.next.reasoning.ended",
-        properties: {
-          timestamp: { epochMillis: 1510 },
-          sessionID,
-          assistantMessageID,
-          reasoningID: "rsn_live",
-          text: "Checked the market",
-        },
+      reasoningEvent("evt_reasoning_ended", "session.next.reasoning.ended", {
+        timestamp: { epochMillis: 1510 },
+        sessionID,
+        assistantMessageID,
+        reasoningID: "rsn_live",
+        text: "Checked the market",
       }),
     )
 
