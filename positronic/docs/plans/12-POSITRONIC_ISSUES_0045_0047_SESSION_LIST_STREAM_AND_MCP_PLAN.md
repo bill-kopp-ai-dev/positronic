@@ -405,3 +405,11 @@ etapa 6 deste plano:
   o modelo trabalha. Um prompt digitado durante o turno não substitui o
   anterior: o texto precisa ser limpo antes do envio seguinte.
 
+O typecheck de `packages/opencode` também falhava desde `d4a79df2db`, já
+publicado em `origin/main`: as fixtures que substituem o acquire real
+continuavam devolvendo a forma anterior do contrato de execução
+compartilhada. As duas fixtures foram alinhadas com `holder`, `joined` e
+`contexts`, sem mudança de contrato, e o adendo ficou na
+[ADR 0042](../decisions/0042-mcp-skills.md). O hook de pre-push, que roda o
+typecheck de todos os pacotes, estava barrando o push por causa disso.
+

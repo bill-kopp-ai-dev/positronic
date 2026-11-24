@@ -39,6 +39,9 @@ function setup(
         return {
           run: crypto.randomUUID(),
           container: "a".repeat(64),
+          holder: crypto.randomUUID(),
+          joined: false,
+          contexts: [],
           command: [
             process.execPath,
             `${import.meta.dir}/../fixture/mcp-v2-controlled-stdio.ts`,

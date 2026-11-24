@@ -11945,7 +11945,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "eb294ee5b655bed88ac31c4d850d49ba2c0dbb3b57357fc0b58b46cffd07e277",
+      "sha256": "a49835fd5e36eebbceb7e704c7d1931904759fa7b2707e1720d2caaf10eb7700",
       "files": [
         {
           "path": "packages/opencode/src/mcp/inventory.ts",
@@ -12016,7 +12016,7 @@
         {
           "path": "packages/opencode/test/mcp/inventory-broker.test.ts",
           "status": "A",
-          "sha256": "cef0acd40cbe89fe5c3c1ac9a9892a90c4d8db367456fac165eb4d8bbf827958",
+          "sha256": "f11d5e33881d8fdfc382a091115fa1cac11587d66a7cbbe0c71b24a025d90eb8",
           "mode": "100644"
         },
         {
@@ -12028,7 +12028,7 @@
         {
           "path": "packages/opencode/test/mcp/location-tools-managed.test.ts",
           "status": "A",
-          "sha256": "d39bc9aa187330979868067b451bab236aa28f5059694aa429f772bd8ad057a8",
+          "sha256": "73d65bb86f3ddf3f46d832a09848b4340d625777e457b15261508df367193e8e",
           "mode": "100644"
         },
         {

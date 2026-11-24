@@ -65,6 +65,9 @@ function setup(
         return {
           run: crypto.randomUUID(),
           container: "fixture-container",
+          holder: crypto.randomUUID(),
+          joined: false,
+          contexts: [],
           command: fixtureCommand,
           observe: async () => "running" as const,
           memory: async () => ({ status: "unavailable" as const, reason: "fixture" }),

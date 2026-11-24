@@ -2360,10 +2360,10 @@ index 0000000000000000000000000000000000000000..55391598495f99fa626877a2aa9baedb
 +}
 diff --git c/packages/opencode/test/mcp/inventory-broker.test.ts i/packages/opencode/test/mcp/inventory-broker.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cebf7c4b7e61358afc294f167532a12cf7bd73e1
+index 0000000000000000000000000000000000000000..bdb25ace0837f3352f4b33e1f7ab542ee6c147fc
 --- /dev/null
 +++ i/packages/opencode/test/mcp/inventory-broker.test.ts
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,220 @@
 +import { expect } from "bun:test"
 +import { mkdir } from "node:fs/promises"
 +import { join } from "node:path"
@@ -2405,6 +2405,9 @@ index 0000000000000000000000000000000000000000..cebf7c4b7e61358afc294f167532a12c
 +        return {
 +          run: crypto.randomUUID(),
 +          container: "a".repeat(64),
++          holder: crypto.randomUUID(),
++          joined: false,
++          contexts: [],
 +          command: [
 +            process.execPath,
 +            `${import.meta.dir}/../fixture/mcp-v2-controlled-stdio.ts`,
@@ -2841,10 +2844,10 @@ index 0000000000000000000000000000000000000000..504cf568302f1d94a20c389f2c4e1280
 +})
 diff --git c/packages/opencode/test/mcp/location-tools-managed.test.ts i/packages/opencode/test/mcp/location-tools-managed.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7b20971b2c1275ece4c933494c95a8005aa450cc
+index 0000000000000000000000000000000000000000..bf0cb9ac8247689b2bc1567f4673c432efc089fa
 --- /dev/null
 +++ i/packages/opencode/test/mcp/location-tools-managed.test.ts
-@@ -0,0 +1,476 @@
+@@ -0,0 +1,479 @@
 +import { expect } from "bun:test"
 +import { mkdir } from "node:fs/promises"
 +import { Paths } from "@positronic/projects"
@@ -2912,6 +2915,9 @@ index 0000000000000000000000000000000000000000..7b20971b2c1275ece4c933494c95a800
 +        return {
 +          run: crypto.randomUUID(),
 +          container: "fixture-container",
++          holder: crypto.randomUUID(),
++          joined: false,
++          contexts: [],
 +          command: fixtureCommand,
 +          observe: async () => "running" as const,
 +          memory: async () => ({ status: "unavailable" as const, reason: "fixture" }),

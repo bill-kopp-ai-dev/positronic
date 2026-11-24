@@ -304,3 +304,17 @@ O endpoint é `GET /experimental/positronic/mcp/inventory`, protegido por
 seleção pela chave da linha e cancela a requisição ao sair. A memória permanece
 independente do estado de conexão e não é somada ao Agent. A prova de custo,
 isolamento e limites está no [Resultado E2.3 do Plano 10](../plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md#resultado-e23--2026-11-22); ela não sobe o servidor HTTP completo nem captura uma TUI real, trabalho que permanece em E4.
+
+## Adendo — alinhamento das fixtures com o contrato de aquisição (2026-11-24)
+
+O contrato de execução compartilhada ganhou `holder`, `joined` e `contexts`
+quando a leitura de memória por instância passou a exigir a identidade do
+holder e os contextos da execução. As fixtures que substituem o acquire real
+continuavam devolvendo a forma anterior, e o typecheck de
+`packages/opencode` passou a falhar em
+`test/mcp/inventory-broker.test.ts` e `test/mcp/location-tools-managed.test.ts`.
+As duas fixtures agora devolvem `holder` novo por aquisição, `joined` falso e
+`contexts` vazio, que é o caso de uma execução sem contexto compartilhado. O
+contrato do produto não muda: é alinhamento de teste com o contrato já
+publicado, e os dois arquivos de teste continuam cobrindo o caminho que
+compram. O catálogo de fontes incorporadas foi regenerado e verificado.
