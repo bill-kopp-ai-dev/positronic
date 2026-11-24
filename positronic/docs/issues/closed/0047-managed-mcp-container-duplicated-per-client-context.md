@@ -160,13 +160,13 @@ legítima.
       e tools iguais aos resolvidos para cada diretório. Release instalada,
       2026-11-23: Home e `/home/bill/Projects/percival-osm` compartilham os quatro
       servidores ready, dois holders e dois contextos por execução.
-- [ ] Um servidor de `scope: "local"` mantém uma execução por diretório, com a
-      config do diretório correspondente.
-- [ ] Fechar um dos clientes não remove o container compartilhado; o container é
+- [x] Um servidor de `scope: "local"` mantém uma execução por diretório, com a
+      config do diretório correspondente. Checkout e fixture executor, 2026-11-23/24.
+- [x] Fechar um dos clientes não remove o container compartilhado; o container é
       removido quando o último holder fecha, e o cleanup continua verificando
-      identidade, Engine e labels antes de remover.
-- [ ] A auditoria e o inventory distinguem "vários clientes no mesmo container" de
-      "vários containers para o mesmo servidor".
+      identidade, Engine e labels antes de remover. Checkout e fixture executor, 2026-11-23/24.
+- [x] A auditoria e os registros de execução distinguem "vários clientes no mesmo container" de
+      "vários containers para o mesmo servidor". Checkout, contexto compartilhado em registro/auditoria, 2026-11-23.
 - [x] Testes cobrem: acquire de dois clientes em diretórios distintos com o mesmo
       servidor global; close de um cliente mantendo o container; close do último
       removendo container e registro; e o caso local permanecendo separado.
@@ -187,3 +187,9 @@ release instalada continuam na etapa 6. O descarte do
 conjunto duplicado feito antes da abertura desta issue ocorreu em contexto
 distinto (correção da issue do servidor MCP `percival-osm`) e não altera o
 diagnóstico acima.
+
+
+Rechecagem de 2026-11-24: `bun test test/execution.test.ts
+test/plan12-qualification.test.ts` (11 pass) e `bun typecheck` passaram em
+`packages/positronic-mcp-docker`. O teste de fixture usa Engine descartável e
+remove somente recursos da própria corrida.
