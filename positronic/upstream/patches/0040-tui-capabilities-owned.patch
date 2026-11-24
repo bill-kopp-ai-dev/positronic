@@ -32,6 +32,34 @@ index 0000000000000000000000000000000000000000..e94a09090d8ec4f8a71e57d7d7ca54ad
 +  if (/^\/project-close\s/.test(trimmed)) return { error: "project-close não aceita argumentos" }
 +  return undefined
 +}
+diff --git c/packages/tui/src/component/session-list-target.ts i/packages/tui/src/component/session-list-target.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..eba44657d19c71127345aa8f0aa72056ab0ed034
+--- /dev/null
++++ i/packages/tui/src/component/session-list-target.ts
+@@ -0,0 +1,22 @@
++export type SessionListFilter = { scope?: "project"; path?: string; directory?: string }
++
++// Home without an explicit destination stays on the instance the TUI started
++// with. An opened project sends that directory on session.list; clearing the
++// destination removes it again.
++export function sessionListFilter(explicitDirectory: string | undefined): SessionListFilter {
++  if (!explicitDirectory) return { scope: "project" }
++  return { scope: "project", directory: explicitDirectory }
++}
++
++export function sessionsForDestination<T extends { id: string }>(input: {
++  fetched: T[] | undefined
++  cached: T[]
++  cachedDirectory: string | undefined
++  requestedDirectory: string | undefined
++  openSession?: T
++}) {
++  const rows =
++    input.fetched ?? (input.cachedDirectory === input.requestedDirectory ? input.cached : [])
++  if (!input.openSession || rows.some((row) => row.id === input.openSession!.id)) return rows
++  return [...rows, input.openSession]
++}
 diff --git c/packages/tui/src/context/placement.tsx i/packages/tui/src/context/placement.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..1bf4dae6f611da2eb072ed41afe465ac697f06fe
@@ -19554,12 +19582,88 @@ index 0000000000000000000000000000000000000000..c268981d13df67f4e8c047ea0c798d40
 +  if (/\b404\b/.test(error)) return "project-not-found: project registry entry was not found"
 +  return `registry-unavailable: ${error}`
 +}
+diff --git c/packages/tui/src/routes/session/streaming-part.tsx i/packages/tui/src/routes/session/streaming-part.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..80e426e879c20e31ec18b419ce7439b1bfc4b8cf
+--- /dev/null
++++ i/packages/tui/src/routes/session/streaming-part.tsx
+@@ -0,0 +1,70 @@
++/** @jsxImportSource @opentui/solid */
++import { Show } from "solid-js"
++import type { RGBA, SyntaxStyle } from "@opentui/core"
++
++// OpenTUI 0.4.5 rebuilds a styled buffer and re-highlights incomplete markdown
++// on every content change. Plain text while the part is still growing avoids
++// that path. Markdown or code runs once, with streaming off, after the part closes.
++export function assistantPartStillStreaming(message: { time: { completed?: number } }, last: boolean) {
++  return message.time.completed === undefined && last
++}
++
++export function StreamingAnswer(props: {
++  content: string
++  streaming: boolean
++  fg: RGBA
++  bg: RGBA
++  conceal: boolean
++  syntaxStyle: SyntaxStyle
++}) {
++  return (
++    <Show
++      when={props.streaming}
++      fallback={
++        <markdown
++          syntaxStyle={props.syntaxStyle}
++          streaming={false}
++          internalBlockMode="top-level"
++          content={props.content}
++          tableOptions={{ style: "grid" }}
++          conceal={props.conceal}
++          fg={props.fg}
++          bg={props.bg}
++        />
++      }
++    >
++      <text fg={props.fg} wrapMode="word">
++        {props.content}
++      </text>
++    </Show>
++  )
++}
++
++export function StreamingReasoningBody(props: {
++  content: string
++  streaming: boolean
++  fg: RGBA
++  conceal: boolean
++  syntaxStyle: SyntaxStyle
++}) {
++  return (
++    <Show
++      when={props.streaming}
++      fallback={
++        <code
++          filetype="markdown"
++          drawUnstyledText={false}
++          streaming={false}
++          syntaxStyle={props.syntaxStyle}
++          content={props.content}
++          conceal={props.conceal}
++          fg={props.fg}
++        />
++      }
++    >
++      <text fg={props.fg} wrapMode="word">
++        {props.content}
++      </text>
++    </Show>
++  )
++}
 diff --git c/packages/tui/test/cli/cmd/tui/sync-v2-live.test.tsx i/packages/tui/test/cli/cmd/tui/sync-v2-live.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..be46485ee8896eac5ecf4152d51e38f603a9d518
+index 0000000000000000000000000000000000000000..f9495133a216974f8a4284580fab590180b90f4d
 --- /dev/null
 +++ i/packages/tui/test/cli/cmd/tui/sync-v2-live.test.tsx
-@@ -0,0 +1,272 @@
+@@ -0,0 +1,358 @@
 +/** @jsxImportSource @opentui/solid */
 +/**
 + * Live delivery of durable V2 stream events (`session.next.*`) into the
@@ -19589,6 +19693,12 @@ index 0000000000000000000000000000000000000000..be46485ee8896eac5ecf4152d51e38f6
 +
 +function global(payload: GlobalEvent["payload"]): GlobalEvent {
 +  return { directory: "/tmp/other", project: "proj_test", payload }
++}
++
++// The generated event type still types timestamp as a number. The live SSE
++// delivers DateTimeUtcFromMillis as { epochMillis }.
++function reasoningEvent(id: string, type: string, properties: Record<string, unknown>): GlobalEvent {
++  return global({ id, type, properties } as GlobalEvent["payload"])
 +}
 +
 +function promptEvent(text: string) {
@@ -19695,6 +19805,42 @@ index 0000000000000000000000000000000000000000..be46485ee8896eac5ecf4152d51e38f6
 +      finish: "stop",
 +      tokens: { input: 1, output: 2, reasoning: 0, cache: { read: 0, write: 0 } },
 +      time: { completed: 6 },
++    })
++  } finally {
++    app.renderer.destroy()
++  }
++})
++
++test("a live reasoning span keeps numeric start and end", async () => {
++  await using tmp = await tmpdir()
++  await Bun.write(`${tmp.path}/kv.json`, "{}")
++  const { app, emit, sync } = await mountDefault(tmp.path)
++  try {
++    emit(promptEvent("hello fixture"))
++    emit(stepStarted())
++    emit(
++      reasoningEvent("evt_reasoning_started", "session.next.reasoning.started", {
++        timestamp: { epochMillis: 10 },
++        sessionID,
++        assistantMessageID,
++        reasoningID: "rsn_live",
++      }),
++    )
++    emit(
++      reasoningEvent("evt_reasoning_ended", "session.next.reasoning.ended", {
++        timestamp: { epochMillis: 1510 },
++        sessionID,
++        assistantMessageID,
++        reasoningID: "rsn_live",
++        text: "Checked the market",
++      }),
++    )
++
++    await wait(() => sync.data.part[assistantMessageID]?.some((part) => part.id === "rsn_live"))
++    expect(sync.data.part[assistantMessageID]?.find((part) => part.id === "rsn_live")).toMatchObject({
++      type: "reasoning",
++      text: "Checked the market",
++      time: { start: 10, end: 1510 },
 +    })
 +  } finally {
 +    app.renderer.destroy()
@@ -19832,6 +19978,50 @@ index 0000000000000000000000000000000000000000..be46485ee8896eac5ecf4152d51e38f6
 +    app.renderer.destroy()
 +  }
 +})
++
++test("an external_directory permission.v2.asked enters the prompt list and replied leaves it", async () => {
++  await using tmp = await tmpdir()
++  await Bun.write(`${tmp.path}/kv.json`, "{}")
++  const { app, emit, sync } = await mountDefault(tmp.path)
++  try {
++    emit(
++      global({
++        id: "evt_permission_asked",
++        type: "permission.v2.asked",
++        properties: {
++          id: "per_external",
++          sessionID,
++          action: "external_directory",
++          resources: ["/home/bill/Projects/nanobot/docs/operations/mcp-docker-local-runbook.md"],
++          save: ["/home/bill/Projects/nanobot/**"],
++          metadata: {},
++          source: { type: "tool", messageID: assistantMessageID, callID: "call_read" },
++        },
++      }),
++    )
++    await wait(() => (sync.data.permission[sessionID]?.length ?? 0) === 1)
++    expect(JSON.parse(JSON.stringify(sync.data.permission[sessionID]?.[0]))).toEqual({
++      id: "per_external",
++      sessionID,
++      permission: "external_directory",
++      patterns: ["/home/bill/Projects/nanobot/docs/operations/mcp-docker-local-runbook.md"],
++      always: ["/home/bill/Projects/nanobot/**"],
++      metadata: {},
++      tool: { messageID: assistantMessageID, callID: "call_read" },
++    })
++
++    emit(
++      global({
++        id: "evt_permission_replied",
++        type: "permission.v2.replied",
++        properties: { sessionID, requestID: "per_external", reply: "once" },
++      }),
++    )
++    await wait(() => (sync.data.permission[sessionID]?.length ?? 0) === 0)
++  } finally {
++    app.renderer.destroy()
++  }
++})
 diff --git c/packages/tui/test/cli/tui/sdk-request.test.tsx i/packages/tui/test/cli/tui/sdk-request.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..5e1a61275a785d55f72a162c7125c5578a51d4f5
@@ -19965,6 +20155,167 @@ index 0000000000000000000000000000000000000000..1988b62f537ca73bf787bf8f7cb75057
 +    "/project-open",
 +    "alpha\nextra",
 +  ])
++})
+diff --git c/packages/tui/test/component/streaming-part.test.tsx i/packages/tui/test/component/streaming-part.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6ac4309161dbcfe92e15bc6af04ddbf09fb3fd1
+--- /dev/null
++++ i/packages/tui/test/component/streaming-part.test.tsx
+@@ -0,0 +1,155 @@
++/** @jsxImportSource @opentui/solid */
++import { afterEach, expect, test } from "bun:test"
++import { testRender } from "@opentui/solid"
++import { createSignal, onMount, Show } from "solid-js"
++import { CodeRenderable, MarkdownRenderable, TextRenderable, type Renderable } from "@opentui/core"
++import { KVProvider } from "../../src/context/kv"
++import { ThemeProvider, useTheme } from "../../src/context/theme"
++import { TuiConfigProvider } from "../../src/config"
++import { TestTuiContexts } from "../fixture/tui-environment"
++import { createTuiResolvedConfig } from "../fixture/tui-runtime"
++import { tmpdir } from "../fixture/fixture"
++import {
++  assistantPartStillStreaming,
++  StreamingAnswer,
++  StreamingReasoningBody,
++} from "../../src/routes/session/streaming-part"
++
++const renderers: Awaited<ReturnType<typeof testRender>>[] = []
++const directories: Awaited<ReturnType<typeof tmpdir>>[] = []
++
++afterEach(async () => {
++  renderers.splice(0).forEach((app) => app.renderer.destroy())
++  await Promise.all(directories.splice(0).map((directory) => directory[Symbol.asyncDispose]()))
++})
++
++function kinds(node: Renderable, found: string[] = []) {
++  found.push(node.constructor.name)
++  for (const child of node.getChildren()) kinds(child, found)
++  return found
++}
++
++function find<T extends Renderable>(node: Renderable, ctor: new (...args: never[]) => T): T | undefined {
++  if (node instanceof ctor) return node
++  for (const child of node.getChildren()) {
++    const found = find(child, ctor)
++    if (found) return found
++  }
++  return undefined
++}
++
++async function renderPart() {
++  const directory = await tmpdir()
++  directories.push(directory)
++  await Bun.write(`${directory.path}/kv.json`, "{}")
++  const [content, setContent] = createSignal("Pos")
++  const [streaming, setStreaming] = createSignal(true)
++  const [body, setBody] = createSignal<"answer" | "reasoning">("answer")
++  const ready = Promise.withResolvers<void>()
++  function View() {
++    const { theme, syntax } = useTheme()
++    onMount(() => ready.resolve())
++    return (
++      <Show
++        when={body() === "answer"}
++        fallback={
++          <StreamingReasoningBody
++            content={content()}
++            streaming={streaming()}
++            fg={theme.textMuted}
++            conceal={false}
++            syntaxStyle={syntax()}
++          />
++        }
++      >
++        <StreamingAnswer
++          content={content()}
++          streaming={streaming()}
++          fg={theme.markdownText}
++          bg={theme.background}
++          conceal={false}
++          syntaxStyle={syntax()}
++        />
++      </Show>
++    )
++  }
++  const app = await testRender(
++    () => (
++      <TestTuiContexts paths={{ state: directory.path }}>
++        <TuiConfigProvider config={createTuiResolvedConfig()}>
++          <KVProvider>
++            <ThemeProvider mode="dark">
++              <View />
++            </ThemeProvider>
++          </KVProvider>
++        </TuiConfigProvider>
++      </TestTuiContexts>
++    ),
++    { width: 80, height: 12 },
++  )
++  renderers.push(app)
++  await ready.promise
++  await app.renderOnce()
++  return { app, setContent, setStreaming, setBody }
++}
++
++test("an open text part grows across two deltas without repeating the span", async () => {
++  const view = await renderPart()
++  view.setContent("Positronic")
++  await view.app.renderOnce()
++  view.setContent("Positronic answers **cleanly**")
++  await view.app.renderOnce()
++  const frame = view.app.captureCharFrame()
++  expect(frame.split("Positronic").length - 1).toBe(1)
++  expect(frame).toContain("Positronic answers **cleanly**")
++  const tree = kinds(view.app.renderer.root)
++  expect(tree).toContain(TextRenderable.name)
++  expect(tree).not.toContain(MarkdownRenderable.name)
++})
++
++test("closing the text part renders the final phrase as markdown", async () => {
++  const view = await renderPart()
++  view.setContent("Positronic answers **cleanly**")
++  view.setStreaming(false)
++  await view.app.renderOnce()
++  const markdown = find(view.app.renderer.root, MarkdownRenderable)
++  expect(markdown?.content).toBe("Positronic answers **cleanly**")
++  expect(markdown?.streaming).toBe(false)
++  expect(find(view.app.renderer.root, CodeRenderable)).toBeDefined()
++})
++
++test("a closed text part followed by a tool renders markdown while the message is open", async () => {
++  const message = { time: {} }
++  expect(assistantPartStillStreaming(message, true)).toBe(true)
++  expect(assistantPartStillStreaming(message, false)).toBe(false)
++  expect(assistantPartStillStreaming({ time: { completed: 1 } }, true)).toBe(false)
++
++  const view = await renderPart()
++  view.setContent("Positronic answers **cleanly**")
++  view.setStreaming(assistantPartStillStreaming(message, false))
++  await view.app.renderOnce()
++  const markdown = find(view.app.renderer.root, MarkdownRenderable)
++  expect(markdown?.content).toBe("Positronic answers **cleanly**")
++  expect(markdown?.streaming).toBe(false)
++})
++
++test("open reasoning grows as plain text and closes as markdown code", async () => {
++  const view = await renderPart()
++  view.setBody("reasoning")
++  view.setContent("Checking")
++  await view.app.renderOnce()
++  view.setContent("Checking the live span")
++  await view.app.renderOnce()
++  const open = view.app.captureCharFrame()
++  expect(open.split("Checking").length - 1).toBe(1)
++  expect(open).toContain("Checking the live span")
++  expect(kinds(view.app.renderer.root)).toContain(TextRenderable.name)
++  expect(kinds(view.app.renderer.root)).not.toContain(CodeRenderable.name)
++
++  view.setStreaming(false)
++  await view.app.renderOnce()
++  const code = find(view.app.renderer.root, CodeRenderable)
++  expect(code?.content).toBe("Checking the live span")
++  expect(code?.filetype).toBe("markdown")
++  expect(code?.streaming).toBe(false)
 +})
 diff --git c/packages/tui/test/context/model-eligibility.test.tsx i/packages/tui/test/context/model-eligibility.test.tsx
 new file mode 100644
@@ -36855,3 +37206,171 @@ index 0000000000000000000000000000000000000000..31afe2037b4563b92030fbcd901e7531
 +console.log(
 +  JSON.stringify({ remote: true, authenticated: true, narrow: "80x24", artifacts: process.env.MEMORY_SMOKE_ARTIFACTS }),
 +)
+diff --git c/packages/tui/test/fixture/plan12-qualification.test.tsx i/packages/tui/test/fixture/plan12-qualification.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..0515eed5e4d5ef4c7766cb687151c694730007f3
+--- /dev/null
++++ i/packages/tui/test/fixture/plan12-qualification.test.tsx
+@@ -0,0 +1,162 @@
++/** @jsxImportSource @opentui/solid */
++import { afterEach, expect, test } from "bun:test"
++import { testRender } from "@opentui/solid"
++import { createSignal, onMount, Show } from "solid-js"
++import { MarkdownRenderable, TextRenderable, type Renderable } from "@opentui/core"
++import { ArgsProvider } from "../../src/context/args"
++import { ExitProvider } from "../../src/context/exit"
++import { KVProvider } from "../../src/context/kv"
++import { PermissionProvider } from "../../src/context/permission"
++import { ProjectProvider } from "../../src/context/project"
++import { SDKProvider } from "../../src/context/sdk"
++import { SyncProvider, useSync } from "../../src/context/sync"
++import { ThemeProvider, useTheme } from "../../src/context/theme"
++import { TuiConfigProvider } from "../../src/config"
++import {
++  HomeSessionDestinationProvider,
++  useHomeSessionDestination,
++} from "../../src/routes/home/session-destination"
++import { StreamingAnswer } from "../../src/routes/session/streaming-part"
++import { createDialogSessionListQuery, sessionListFilter } from "../../src/component/dialog-session-list"
++import { createEventSource, createFetch, directory } from "./tui-sdk"
++import { TestTuiContexts } from "./tui-environment"
++import { createTuiResolvedConfig } from "./tui-runtime"
++import { tmpdir } from "./fixture"
++
++const PROJECT = "/tmp/positronic-plan12-project"
++const PHRASE = "fixture-span-plan12 holds **once**"
++const renderers: Awaited<ReturnType<typeof testRender>>[] = []
++const directories: Awaited<ReturnType<typeof tmpdir>>[] = []
++
++afterEach(async () => {
++  renderers.splice(0).forEach((app) => app.renderer.destroy())
++  await Promise.all(directories.splice(0).map((entry) => entry[Symbol.asyncDispose]()))
++})
++
++async function wait(fn: () => boolean) {
++  const start = Date.now()
++  while (!fn()) {
++    if (Date.now() - start > 2000) throw new Error("timed out waiting for the session list")
++    await Bun.sleep(10)
++  }
++}
++
++test("opening a project sends its directory and clearing the destination drops it", async () => {
++  const state = await tmpdir()
++  directories.push(state)
++  await Bun.write(`${state.path}/kv.json`, "{}")
++  const calls = createFetch()
++  const events = createEventSource()
++  let sync!: ReturnType<typeof useSync>
++  let home!: NonNullable<ReturnType<typeof useHomeSessionDestination>>
++  const ready = Promise.withResolvers<void>()
++  function Probe() {
++    sync = useSync()
++    home = useHomeSessionDestination()!
++    onMount(() => ready.resolve())
++    return <box />
++  }
++  const app = await testRender(() => (
++    <TestTuiContexts paths={{ state: state.path, home: state.path }}>
++      <ArgsProvider>
++        <KVProvider>
++          <SDKProvider url="http://test" directory={directory} fetch={calls.fetch} events={events.source}>
++            <PermissionProvider>
++              <ProjectProvider>
++                <ExitProvider exit={() => {}}>
++                  <SyncProvider>
++                    <HomeSessionDestinationProvider>
++                      <Probe />
++                    </HomeSessionDestinationProvider>
++                  </SyncProvider>
++                </ExitProvider>
++              </ProjectProvider>
++            </PermissionProvider>
++          </SDKProvider>
++        </KVProvider>
++      </ArgsProvider>
++    </TestTuiContexts>
++  ))
++  renderers.push(app)
++  await ready.promise
++  await wait(() => sync.status === "complete")
++  const before = calls.session.length
++
++  home.setDestination({ type: "directory", directory: PROJECT, subdirectory: false })
++  await wait(() => calls.session.length > before && sync.session.loadedDirectory() === PROJECT)
++  const opened = calls.session.at(-1)!
++  expect(opened.searchParams.get("directory")).toBe(PROJECT)
++  expect(opened.searchParams.get("scope")).toBe("project")
++  expect(createDialogSessionListQuery({ filter: sessionListFilter(home.explicitDestination()?.type === "directory" ? PROJECT : undefined) }).directory).toBe(PROJECT)
++
++  const marked = calls.session.length
++  home.clear()
++  await wait(() => calls.session.length > marked && sync.session.loadedDirectory() === undefined)
++  expect(calls.session.at(-1)!.searchParams.get("directory")).toBe(directory)
++  expect(calls.session.at(-1)!.searchParams.get("directory")).not.toBe(PROJECT)
++  expect(createDialogSessionListQuery({ filter: sessionListFilter(undefined) }).directory).toBeUndefined()
++  expect(sync.session.query().directory).toBeUndefined()
++})
++
++test("a fake model stream paints the accumulated phrase once, then markdown when it closes", async () => {
++  const state = await tmpdir()
++  directories.push(state)
++  await Bun.write(`${state.path}/kv.json`, "{}")
++  const [content, setContent] = createSignal("fixture-span")
++  const [streaming, setStreaming] = createSignal(true)
++  const ready = Promise.withResolvers<void>()
++  function View() {
++    const { theme, syntax } = useTheme()
++    onMount(() => ready.resolve())
++    return (
++      <Show when={!streaming()} fallback={
++        <StreamingAnswer content={content()} streaming={true} fg={theme.markdownText} bg={theme.background} conceal={false} syntaxStyle={syntax()} />
++      }>
++        <StreamingAnswer content={content()} streaming={false} fg={theme.markdownText} bg={theme.background} conceal={false} syntaxStyle={syntax()} />
++      </Show>
++    )
++  }
++  const app = await testRender(() => (
++    <TestTuiContexts paths={{ state: state.path }}>
++      <TuiConfigProvider config={createTuiResolvedConfig()}>
++        <KVProvider>
++          <ThemeProvider mode="dark">
++            <View />
++          </ThemeProvider>
++        </KVProvider>
++      </TuiConfigProvider>
++    </TestTuiContexts>
++  ), { width: 80, height: 8 })
++  renderers.push(app)
++  await ready.promise
++  await app.renderOnce()
++  setContent("fixture-span-plan12 holds")
++  await app.renderOnce()
++  setContent(PHRASE)
++  await app.renderOnce()
++  const frame = app.captureCharFrame()
++  expect(frame.split("fixture-span").length - 1).toBe(1)
++  expect(frame).toContain(PHRASE)
++  expect(kinds(app.renderer.root)).toContain(TextRenderable.name)
++  expect(kinds(app.renderer.root)).not.toContain(MarkdownRenderable.name)
++  setStreaming(false)
++  await app.renderOnce()
++  const markdown = find(app.renderer.root, MarkdownRenderable)
++  expect(markdown?.content).toBe(PHRASE)
++  expect(markdown?.streaming).toBe(false)
++})
++
++function kinds(node: Renderable, found: string[] = []) {
++  found.push(node.constructor.name)
++  for (const child of node.getChildren()) kinds(child, found)
++  return found
++}
++
++function find<T extends Renderable>(node: Renderable, ctor: new (...args: never[]) => T): T | undefined {
++  if (node instanceof ctor) return node
++  for (const child of node.getChildren()) {
++    const found = find(child, ctor)
++    if (found) return found
++  }
++  return undefined
++}

@@ -4230,7 +4230,7 @@ index 45226df28ee3f809b2bd5aa2daa289ca2d565eb6..88d5146f53e49dd2cbc5a953d10dcbf7
  }).annotate({ identifier: "SnapshotFileDiff" })
  export interface Info extends Schema.Schema.Type<typeof Info> {}
 diff --git c/packages/schema/src/session-event.ts i/packages/schema/src/session-event.ts
-index 3a559c3e38a401218ac36e3f79051172df4dbe3d..9c8a32090e0e9f37e4892913e48e148804970348 100644
+index 3a559c3e38a401218ac36e3f79051172df4dbe3d..6ab3a4bef169ba7ab7628dee4a5f5bc626ba9214 100644
 --- c/packages/schema/src/session-event.ts
 +++ i/packages/schema/src/session-event.ts
 @@ -50,6 +50,8 @@ const stepSettlementOptions = {
@@ -4303,7 +4303,16 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..9c8a32090e0e9f37e4892913e48e1488
  export const ContextUpdated = Event.define({
    type: "session.next.context.updated",
    ...options,
-@@ -188,7 +237,7 @@ export namespace Step {
+@@ -154,6 +203,8 @@ export namespace Step {
+       assistantMessageID: SessionMessage.ID,
+       agent: Schema.String,
+       model: Model.Ref,
++      mode: Schema.String.pipe(optional),
++      parentID: SessionMessage.ID.pipe(optional),
+       snapshot: Schema.String.pipe(optional),
+     },
+   })
+@@ -188,7 +239,7 @@ export namespace Step {
      schema: {
        ...Base,
        assistantMessageID: SessionMessage.ID,
@@ -4312,7 +4321,7 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..9c8a32090e0e9f37e4892913e48e1488
      },
    })
    export type Failed = typeof Failed.Type
-@@ -361,7 +410,10 @@ export namespace Tool {
+@@ -361,7 +412,10 @@ export namespace Tool {
      ...options,
      schema: {
        ...ToolBase,
@@ -4324,7 +4333,7 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..9c8a32090e0e9f37e4892913e48e1488
        result: Schema.Unknown.pipe(optional),
        provider: Schema.Struct({
          executed: Schema.Boolean,
-@@ -449,8 +501,11 @@ export const DurableDefinitions = Event.inventory(
+@@ -449,8 +503,11 @@ export const DurableDefinitions = Event.inventory(
    AgentSwitched,
    ModelSwitched,
    Moved,
@@ -4336,7 +4345,7 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..9c8a32090e0e9f37e4892913e48e1488
    ContextUpdated,
    Synthetic,
    Shell.Started,
-@@ -480,8 +535,11 @@ export const Definitions = Event.inventory(
+@@ -480,8 +537,11 @@ export const Definitions = Event.inventory(
    AgentSwitched,
    ModelSwitched,
    Moved,
@@ -4349,7 +4358,7 @@ index 3a559c3e38a401218ac36e3f79051172df4dbe3d..9c8a32090e0e9f37e4892913e48e1488
    Synthetic,
    Shell.Started,
 diff --git c/packages/schema/src/session-message.ts i/packages/schema/src/session-message.ts
-index 58ff532063a0232f91d278ec0e8773ee906c7460..3248c9b8226702e5f4ae6d8d9663244801c89d6c 100644
+index 58ff532063a0232f91d278ec0e8773ee906c7460..c16bf5f7c24b130201f9d2e5f66ec4f7267b6fd8 100644
 --- c/packages/schema/src/session-message.ts
 +++ i/packages/schema/src/session-message.ts
 @@ -21,6 +21,92 @@ export const UnknownError = Schema.Struct({
@@ -4455,7 +4464,16 @@ index 58ff532063a0232f91d278ec0e8773ee906c7460..3248c9b8226702e5f4ae6d8d96632448
    result: Schema.Unknown.pipe(optional),
  }).annotate({ identifier: "Session.Message.ToolState.Error" })
  
-@@ -181,7 +268,7 @@ export const Assistant = Schema.Struct({
+@@ -166,6 +253,8 @@ export const Assistant = Schema.Struct({
+   ...Base,
+   type: Schema.Literal("assistant"),
+   agent: Schema.String,
++  mode: Schema.String.pipe(optional),
++  parentID: ID.pipe(optional),
+   model: Model.Ref,
+   content: AssistantContent.pipe(Schema.Array),
+   snapshot: Schema.Struct({
+@@ -181,7 +270,7 @@ export const Assistant = Schema.Struct({
      reasoning: Schema.Finite,
      cache: Schema.Struct({ read: Schema.Finite, write: Schema.Finite }),
    }).pipe(optional),

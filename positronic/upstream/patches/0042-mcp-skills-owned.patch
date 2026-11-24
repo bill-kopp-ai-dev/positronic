@@ -6510,10 +6510,10 @@ index 0000000000000000000000000000000000000000..16c01a3e6ab123a37e180c082f315193
 +}
 diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a7bad4bc49ebb21526aa3e5b979a43590b562534
+index 0000000000000000000000000000000000000000..431c7d6ca2cadd8786577e18fe57e059f0073763
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/execution.ts
-@@ -0,0 +1,496 @@
+@@ -0,0 +1,639 @@
 +import { createHash } from "node:crypto"
 +import http from "node:http"
 +import { mkdir, open, readFile, readdir, readlink, rename, rm } from "node:fs/promises"
@@ -6548,10 +6548,27 @@ index 0000000000000000000000000000000000000000..a7bad4bc49ebb21526aa3e5b979a4359
 +    nonce: Schema.String,
 +    instance: Schema.Struct({ kind: Schema.Literals(["host", "oci"]), container: Schema.optional(Schema.String) }),
 +    lease: Schema.Struct({ device: Schema.String, inode: Schema.String }),
++    // Holders share this lease. The flock owner stays the creating process.
++    contexts: Schema.optional(Schema.Array(Schema.String)),
++    holders: Schema.optional(Schema.Array(Schema.String)),
 +  }),
 +])
 +const nonce = crypto.randomUUID()
 +const backends = new Map<string, { pending: ReturnType<typeof fileLock>; users: number }>()
++const gates = new Map<string, Promise<void>>()
++type Acquired = {
++  run: string
++  container: string
++  holder: string
++  joined: boolean
++  contexts: string[]
++  command: string[]
++  observe: () => Promise<"running" | "engine-unavailable" | "identity-mismatch" | "container-not-running">
++  memory: () => ReturnType<typeof readMemory>
++  close: () => Promise<void>
++}
++type SharedRun = { add(directory: string): Promise<Acquired> }
++const sharedRuns = new Map<string, SharedRun>()
 +type RunRecord = Schema.Schema.Type<typeof RecordSchema>
 +type LeaseRecord = Extract<RunRecord, { version: 2 }>
 +
@@ -6575,6 +6592,16 @@ index 0000000000000000000000000000000000000000..a7bad4bc49ebb21526aa3e5b979a4359
 +) {
 +  if (record.lease.inode !== observed.inode) return false
 +  return record.instance.kind === "oci" || record.lease.device === observed.device
++}
++
++/** The container label keeps the first context. Later clients join `contexts`. */
++export function contextLabelMatches(
++  record: { context?: string; contexts?: readonly string[] },
++  label: string | undefined,
++) {
++  if (!label) return false
++  const contexts = record.contexts?.length ? record.contexts : record.context ? [record.context] : []
++  return contexts.includes(label)
 +}
 +
 +export function leaseOwnerState(
@@ -6612,16 +6639,31 @@ index 0000000000000000000000000000000000000000..a7bad4bc49ebb21526aa3e5b979a4359
 +export class Executions {
 +  constructor(private readonly home: string) {}
 +
-+  async acquire(command: readonly string[], contextDirectory?: string) {
++  async acquire(command: readonly string[], contextDirectory?: string, options?: { share?: boolean }) {
++    const key = options?.share ? shareKey(this.home, command) : undefined
++    if (!key) return this.acquireOne(command, contextDirectory)
++    // One lease owner. Holders are clients of that lease, not a second owner.
++    return gate(key, async () => {
++      const existing = sharedRuns.get(key)
++      if (existing) return existing.add(contextDirectory ?? process.cwd())
++      return this.acquireOne(command, contextDirectory, key)
++    })
++  }
++
++  private async acquireOne(command: readonly string[], contextDirectory?: string, shared?: string) {
 +    if (!isManagedCommand(this.home, command)) throw new Error("Not a managed MCP command")
 +    if (dockerEnabled()) {
-+      const acquired = await request<{ run: string; container: string }>("acquire", [command, contextDirectory ?? process.cwd()])
++      const acquired = await request<{ run: string; container: string; holder?: string }>("acquire", [command, contextDirectory ?? process.cwd()])
 +      return {
-+        ...acquired,
-+        command: ["bun", "/opt/positronic/runtime/mcp-stdio.ts", acquired.run],
++        run: acquired.run,
++        container: acquired.container,
++        holder: acquired.holder ?? acquired.run,
++        joined: false,
++        contexts: [] as string[],
++        command: ["bun", "/opt/positronic/runtime/mcp-stdio.ts", acquired.run, ...(acquired.holder ? [acquired.holder] : [])],
 +        observe: () => request<"running" | "engine-unavailable" | "identity-mismatch" | "container-not-running">("observe", [acquired.run]),
 +        memory: () => request<{ status: "available"; bytes: number; source: "container-cgroup-v2" | "docker-engine-api" } | { status: "unavailable"; reason: string }>("memory", [acquired.run]),
-+        close: () => request<void>("close", [acquired.run]),
++        close: () => request<void>("close", acquired.holder ? [acquired.run, acquired.holder] : [acquired.run]),
 +      }
 +    }
 +    const recovered = await this.recover()
@@ -6698,31 +6740,92 @@ index 0000000000000000000000000000000000000000..a7bad4bc49ebb21526aa3e5b979a4359
 +        })
 +      ).trim()
 +      if (!cid.test(container)) throw new CleanupPending(run)
-+      const acquired: RunRecord = { ...record, state: "acquired", container }
-+      await save(directory, acquired)
++      const holder = crypto.randomUUID()
++      const contexts = [record.context ?? homeIdentity(contextDirectory ?? process.cwd())]
++      const holders = new Set<string>([holder])
++      let published: LeaseRecord = {
++        ...record,
++        version: 2,
++        state: "acquired",
++        container,
++        contexts,
++        holders: [holder],
++      }
++      await save(directory, published)
++      let clientCommand = ["docker", ...docker, "start", "--attach", "--interactive", container]
++      let anchor: ReturnType<typeof Bun.spawn> | undefined
++      if (shared) {
++        const entry = await containerEntry(docker, container).catch(async (cause) => {
++          await save(directory, { ...published, state: "cleanup-pending" })
++          throw new CleanupPending(run, cause)
++        })
++        // The image process is PID 1. Stdin stays open so it does not exit and
++        // remove the shared container; each holder attaches with docker exec.
++        anchor = Bun.spawn(["docker", ...docker, "start", "--attach", "--interactive", container], {
++          stdin: "pipe",
++          stdout: "ignore",
++          stderr: "ignore",
++        })
++        if (!await waitRunning(docker, container, anchor)) {
++          anchor.kill()
++          await save(directory, { ...published, state: "cleanup-pending" })
++          throw new CleanupPending(run)
++        }
++        clientCommand = ["docker", ...docker, "exec", "--interactive", container, entry.path, ...entry.args]
++      }
 +      const closing: { promise?: Promise<void> } = {}
-+      return {
++      const finish = () =>
++        (closing.promise ??= cleanup(directory, published).catch(async (cause) => {
++          await save(directory, { ...published, state: "cleanup-pending" })
++          throw new CleanupPending(run, cause)
++        }).finally(async () => {
++          anchor?.kill()
++          await guard.close()
++          await release()
++        }))
++      const closeHolder = (id: string) => {
++        if (!holders.has(id)) return closing.promise ?? Promise.resolve()
++        holders.delete(id)
++        published = { ...published, holders: [...holders] }
++        if (holders.size) return save(directory, published)
++        if (shared) sharedRuns.delete(shared)
++        anchor?.kill()
++        return finish()
++      }
++      const observe = async () => {
++        const deadline = Date.now() + 3_000
++        const engine = await invoke(docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
++        if (engine === undefined) return "engine-unavailable" as const
++        if (engine.trim() !== record.engine) return "identity-mismatch" as const
++        const output = await invoke(docker, ["ps", "--no-trunc", "--quiet", "--filter", `id=${container}`,
++          "--filter", `label=${prefix}.home=${record.home}`, "--filter", `label=${prefix}.run=${run}`,
++          "--filter", `label=${prefix}.server=${record.server}`], Math.max(1, deadline - Date.now())).catch(() => undefined)
++        if (output === undefined) return "engine-unavailable" as const
++        return output.trim() === container ? "running" as const : "container-not-running" as const
++      }
++      const handle = (id: string, joined: boolean): Acquired => ({
 +        run,
 +        container,
-+        command: ["docker", ...docker, "start", "--attach", "--interactive", container],
-+        observe: async () => {
-+          const deadline = Date.now() + 3_000
-+          const engine = await invoke(docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
-+          if (engine === undefined) return "engine-unavailable" as const
-+          if (engine.trim() !== record.engine) return "identity-mismatch" as const
-+          const output = await invoke(docker, ["ps", "--no-trunc", "--quiet", "--filter", `id=${container}`,
-+            "--filter", `label=${prefix}.home=${record.home}`, "--filter", `label=${prefix}.run=${run}`,
-+            "--filter", `label=${prefix}.server=${record.server}`], Math.max(1, deadline - Date.now())).catch(() => undefined)
-+          if (output === undefined) return "engine-unavailable" as const
-+          return output.trim() === container ? "running" as const : "container-not-running" as const
++        holder: id,
++        joined,
++        contexts: [...contexts],
++        command: clientCommand,
++        observe,
++        memory: () => readMemory(published, container),
++        close: () => closeHolder(id),
++      })
++      if (shared) sharedRuns.set(shared, {
++        add: async (context: string) => {
++          const id = crypto.randomUUID()
++          const next = homeIdentity(context)
++          if (!contexts.includes(next)) contexts.push(next)
++          holders.add(id)
++          published = { ...published, contexts: [...contexts], holders: [...holders] }
++          await save(directory, published)
++          return handle(id, true)
 +        },
-+        memory: () => readMemory(record, container),
-+        close: () =>
-+          (closing.promise ??= cleanup(directory, acquired).catch(async (cause) => {
-+            await save(directory, { ...acquired, state: "cleanup-pending" })
-+            throw new CleanupPending(run, cause)
-+          }).finally(async () => { await guard.close(); await release() })),
-+      }
++      })
++      return handle(holder, false)
 +    } catch (cause) {
 +      await guard.close()
 +      await release()
@@ -6821,11 +6924,15 @@ index 0000000000000000000000000000000000000000..a7bad4bc49ebb21526aa3e5b979a4359
 +      const labels = await call([
 +        "inspect",
 +        "--format",
-+        `{{index .Config.Labels "${prefix}.home"}} {{index .Config.Labels "${prefix}.run"}}${record.version === 2 ? ` {{index .Config.Labels "${prefix}.owner"}} {{index .Config.Labels "${prefix}.instance"}}` : ""}`,
++        `{{index .Config.Labels "${prefix}.home"}} {{index .Config.Labels "${prefix}.run"}}${record.version === 2 ? ` {{index .Config.Labels "${prefix}.owner"}} {{index .Config.Labels "${prefix}.instance"}} {{index .Config.Labels "${prefix}.context"}}` : ""}`,
 +        id,
 +      ]).catch(() => undefined)
 +      if (labels === undefined) return // --rm may race this inspection; verify below.
-+      if (labels.trim() !== `${record.home} ${record.run}${record.version === 2 ? ` ${record.nonce} ${record.instance.container ?? record.machine}` : ""}`) throw new CleanupPending(record.run)
++      const [home, run, owner, instance, context] = labels.trim().split(" ")
++      const identity = record.version === 2 ? `${record.home} ${record.run} ${record.nonce} ${record.instance.container ?? record.machine}` : `${record.home} ${record.run}`
++      const observed = record.version === 2 ? [home, run, owner, instance].join(" ") : [home, run].join(" ")
++      if (observed !== identity) throw new CleanupPending(record.run)
++      if (record.version === 2 && !contextLabelMatches(record, context)) throw new CleanupPending(record.run)
 +      await call(["stop", "--time", "3", id]).catch(() => undefined)
 +      await call(["rm", "--force", id]).catch(() => undefined)
 +    }),
@@ -6873,7 +6980,7 @@ index 0000000000000000000000000000000000000000..a7bad4bc49ebb21526aa3e5b979a4359
 +    if (labels[`${prefix}.managed`] !== "mcp" || labels[`${prefix}.home`] !== record.home ||
 +      labels[`${prefix}.run`] !== record.run || labels[`${prefix}.owner`] !== record.nonce ||
 +      labels[`${prefix}.instance`] !== (record.instance.container ?? record.machine) ||
-+      labels[`${prefix}.context`] !== record.context || labels[`${prefix}.server`] !== record.server)
++      !contextLabelMatches(record, labels[`${prefix}.context`]) || labels[`${prefix}.server`] !== record.server)
 +      return { reason: "identity-mismatch" as const }
 +    return { pid: inspected.State.Pid }
 +  }
@@ -7004,6 +7111,42 @@ index 0000000000000000000000000000000000000000..a7bad4bc49ebb21526aa3e5b979a4359
 +  }
 +}
 +
++function shareKey(home: string, command: readonly string[]) {
++  const server = command.find((value) => value.startsWith(`${prefix}.server=`))?.slice(`${prefix}.server=`.length)
++  if (!server) return undefined
++  return `${homeIdentity(home)}:${server}:${createHash("sha256").update(JSON.stringify(command)).digest("hex")}`
++}
++
++function gate<T>(key: string, run: () => Promise<T>) {
++  const previous = gates.get(key) ?? Promise.resolve()
++  let release = () => {}
++  const current = new Promise<void>((resolve) => { release = resolve })
++  gates.set(key, previous.then(() => current))
++  return previous.then(run, run).finally(release)
++}
++
++async function containerEntry(docker: readonly string[], container: string) {
++  const output = await invoke(docker, ["inspect", "--format", "{{json .Path}}\n{{json .Args}}", container])
++  const [pathLine, argsLine] = output.split("\n")
++  const pathJson = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(pathLine ?? "")
++  const argsJson = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(argsLine ?? "")
++  const path = Schema.decodeUnknownOption(Schema.String)(pathJson._tag === "Some" ? pathJson.value : undefined)
++  const args = Schema.decodeUnknownOption(Schema.Array(Schema.String))(argsJson._tag === "Some" ? argsJson.value : undefined)
++  if (path._tag === "None" || !path.value || args._tag === "None") throw new Error("MCP container entrypoint unavailable")
++  return { path: path.value, args: args.value }
++}
++
++async function waitRunning(docker: readonly string[], container: string, anchor: ReturnType<typeof Bun.spawn>) {
++  const deadline = Date.now() + 10_000
++  while (Date.now() < deadline) {
++    if (anchor.exitCode !== null) return false
++    const output = await invoke(docker, ["ps", "--no-trunc", "--quiet", "--filter", `id=${container}`], 3_000).catch(() => undefined)
++    if (output?.trim() === container) return true
++    await Bun.sleep(50)
++  }
++  return false
++}
++
 +async function invoke(docker: readonly string[], args: readonly string[], timeout = 10_000) {
 +  const child = Bun.spawn(["docker", ...docker, ...args], { stdout: "pipe", stderr: "ignore", timeout })
 +  const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
@@ -7012,10 +7155,10 @@ index 0000000000000000000000000000000000000000..a7bad4bc49ebb21526aa3e5b979a4359
 +}
 diff --git c/packages/positronic-mcp-docker/src/executor.ts i/packages/positronic-mcp-docker/src/executor.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b668b63d5456f678f01268cc33cab51ad3ca06d8
+index 0000000000000000000000000000000000000000..8e79634f442cb43c0f54ec1856ae27be9523c462
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/executor.ts
-@@ -0,0 +1,481 @@
+@@ -0,0 +1,508 @@
 +import { connect, createServer, type Socket } from "node:net"
 +import { spawn } from "node:child_process"
 +import { chmod, lstat, readFile, rm } from "node:fs/promises"
@@ -7075,20 +7218,31 @@ index 0000000000000000000000000000000000000000..b668b63d5456f678f01268cc33cab51a
 +    : undefined
 +  const leases = new Map<
 +    string,
-+    {
-+      execution: Awaited<ReturnType<ManagedServers["execution"]>>
-+      timer: ReturnType<typeof setTimeout>
-+      attached: boolean
-+      socket?: Socket
-+    }
++    Map<
++      string,
++      {
++        execution: Awaited<ReturnType<ManagedServers["execution"]>>
++        timer: ReturnType<typeof setTimeout>
++        attached: boolean
++        socket?: Socket
++        child?: ReturnType<typeof spawn>
++      }
++    >
 +  >()
-+  const release = async (run: string) => {
++  const release = async (run: string, holder?: string) => {
 +    const lease = leases.get(run)
 +    if (!lease) return
-+    clearTimeout(lease.timer)
-+    await lease.execution.close()
-+    leases.delete(run)
-+    lease.socket?.destroy()
++    const ids = holder ? [holder] : [...lease.keys()]
++    for (const id of ids) {
++      const one = lease.get(id)
++      if (!one) continue
++      lease.delete(id)
++      clearTimeout(one.timer)
++      one.child?.kill("SIGTERM")
++      one.socket?.destroy()
++      await one.execution.close()
++    }
++    if (!lease.size) leases.delete(run)
 +  }
 +  await managed.recoverExecutions()
 +  const admin = options.policyAdministration
@@ -7234,22 +7388,29 @@ index 0000000000000000000000000000000000000000..b668b63d5456f678f01268cc33cab51a
 +      // A dry-run includes isolated project checks and can exceed ten seconds.
 +      if (operation.startsWith("vcs-")) socket.setTimeout(operation === "vcs-dry-run" ? 3_600_000 : 60_000)
 +      if (operation === "attach") {
-+        const [run] = Schema.decodeUnknownSync(Identity)(args)
++        const parsed = Schema.decodeUnknownSync(Schema.Union([
++          Schema.Tuple([Schema.String]),
++          Schema.Tuple([Schema.String, Schema.String]),
++        ]))(args)
++        const run = parsed[0]
++        const holder = parsed[1]
 +        const lease = leases.get(run)
-+        if (!lease || lease.attached) throw new Error("Unknown or attached lease")
-+        lease.attached = true
-+        lease.socket = socket
-+        clearTimeout(lease.timer)
++        const one = holder ? lease?.get(holder) : lease?.size === 1 ? [...(lease?.values() ?? [])][0] : undefined
++        if (!lease || !one || one.attached) throw new Error("Unknown or attached lease")
++        one.attached = true
++        one.socket = socket
++        clearTimeout(one.timer)
 +        socket.setTimeout(0)
-+        const child = spawn(lease.execution.command[0]!, lease.execution.command.slice(1), {
++        const child = spawn(one.execution.command[0]!, one.execution.command.slice(1), {
 +          stdio: ["pipe", "pipe", "pipe"],
 +        })
++        one.child = child
 +        child.stderr.resume()
 +        child.stdin.on("error", () => {})
 +        child.on("error", () => socket.destroy())
 +        socket.once("close", () => {
 +          child.kill("SIGTERM")
-+          void release(run).catch(() => console.error("MCP executor cleanup-pending"))
++          void release(run, holder ?? one.execution.holder).catch(() => console.error("MCP executor cleanup-pending"))
 +        })
 +        child.once("exit", () => socket.end())
 +        socket.write('{"ok":true}\n')
@@ -7324,10 +7485,12 @@ index 0000000000000000000000000000000000000000..b668b63d5456f678f01268cc33cab51a
 +            throw new MaintenanceJobs.MaintenanceError("policy-denied")
 +          const execution = await managed.execution(command, directory)
 +          const timer = setTimeout(() => {
-+            void release(execution.run).catch(() => console.error("MCP executor cleanup-pending"))
++            void release(execution.run, execution.holder).catch(() => console.error("MCP executor cleanup-pending"))
 +          }, 30_000)
-+          leases.set(execution.run, { execution, timer, attached: false })
-+          return { run: execution.run, container: execution.container }
++          const lease = leases.get(execution.run) ?? new Map()
++          lease.set(execution.holder, { execution, timer, attached: false })
++          leases.set(execution.run, lease)
++          return { run: execution.run, container: execution.container, holder: execution.holder }
 +        }
 +        const [id] = Schema.decodeUnknownSync(Identity)(args)
 +        if (operation === "image") {
@@ -7345,9 +7508,16 @@ index 0000000000000000000000000000000000000000..b668b63d5456f678f01268cc33cab51a
 +          )(JSON.parse(output))
 +        }
 +        if (operation === "pull") return managed.acquire(id)
-+        if (operation === "close") return release(id)
-+        if (operation === "observe") return leases.get(id)?.execution.observe() ?? "container-not-running"
-+        if (operation === "memory") return leases.get(id)?.execution.memory() ?? { status: "unavailable", reason: "not-observed" }
++        const parsed = Schema.decodeUnknownSync(Schema.Union([
++          Schema.Tuple([Schema.String]),
++          Schema.Tuple([Schema.String, Schema.String]),
++        ]))(args)
++        const run = parsed[0]
++        const holder = parsed[1]
++        if (operation === "close") return release(run, holder)
++        const one = holder ? leases.get(run)?.get(holder) : leases.get(run)?.values().next().value
++        if (operation === "observe") return one?.execution.observe() ?? "container-not-running"
++        if (operation === "memory") return one?.execution.memory() ?? { status: "unavailable", reason: "not-observed" }
 +        throw new Error("Unsupported operation")
 +      })()
 +      socket.end(JSON.stringify({ ok: true, value }) + "\n")
@@ -7410,7 +7580,7 @@ index 0000000000000000000000000000000000000000..b668b63d5456f678f01268cc33cab51a
 +      await delivery?.close()
 +      await maintenance?.close()
 +      await vcs?.close()
-+      await Promise.all([...leases.keys()].map(release))
++      await Promise.all([...leases.keys()].map((run) => release(run)))
 +      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
 +      await rm(options.socket, { force: true })
 +    },
@@ -9193,10 +9363,10 @@ index 0000000000000000000000000000000000000000..d58a90c8d33e7bf049c80f5f1cc79da4
 +export * as MaintenanceJobs from "./maintenance"
 diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..69607aa94e622275da4aeee767f48b4240b7d5f7
+index 0000000000000000000000000000000000000000..ac3bcf1820ddd5920ef4c0591c2024ae1546f658
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,991 @@
+@@ -0,0 +1,1008 @@
 +import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { dirname, isAbsolute, join, resolve } from "node:path"
@@ -9262,6 +9432,7 @@ index 0000000000000000000000000000000000000000..69607aa94e622275da4aeee767f48b42
 +  code?: string
 +  stderr?: string
 +  stderrBytes?: number
++  contexts?: readonly string[]
 +}
 +
 +export function redactConfig(config: ServerConfig): ServerConfig {
@@ -9289,8 +9460,24 @@ index 0000000000000000000000000000000000000000..69607aa94e622275da4aeee767f48b42
 +
 +export class ManagedServers {
 +  private recovery?: ReturnType<Executions["recover"]>
-+  execution(command: readonly string[], directory?: string) {
-+    return new Executions(this.paths.home).acquire(command, directory)
++  async execution(command: readonly string[], directory?: string) {
++    const name = command.find((value) => value.startsWith("io.positronic.server-name="))?.slice("io.positronic.server-name=".length)
++    const server = name ? (await this.registry().catch(() => undefined))?.servers.find((item) => item.id === name) : undefined
++    const opened = await new Executions(this.paths.home).acquire(command, directory, { share: server?.scope === "global" })
++    if (!opened.joined || !name) return opened
++    try {
++      await this.recordLifecycle(command, directory, "succeeded", {
++        attempt: opened.holder,
++        run: opened.run,
++        stage: "acquire",
++        code: "shared-execution",
++        contexts: opened.contexts,
++      })
++    } catch (cause) {
++      await opened.close()
++      throw cause
++    }
++    return opened
 +  }
 +
 +  ownsCommand(command: readonly string[]) {
@@ -16664,10 +16851,10 @@ index 0000000000000000000000000000000000000000..fea0fc44deb604053f1f2f03aedb125f
 +})
 diff --git c/packages/positronic-mcp-docker/test/execution.test.ts i/packages/positronic-mcp-docker/test/execution.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..26ce262191159611154a768da4af9e35dd4bb392
+index 0000000000000000000000000000000000000000..936f820909ae831a37f71a78a3a2b2354ba9617c
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/execution.test.ts
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,467 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -16862,6 +17049,279 @@ index 0000000000000000000000000000000000000000..26ce262191159611154a768da4af9e35
 +    await rm(home, { recursive: true, force: true })
 +  }
 +})
++
++test("a global server shares one execution across directories and drops it with the last holder", async () => {
++  const home = await mkdtemp(join(tmpdir(), "positronic-i47-global-"))
++  const bin = join(home, "bin")
++  const log = join(home, "docker.log")
++  const state = join(home, "docker-state.json")
++  await mkdir(bin, { recursive: true })
++  await writeFile(join(bin, "docker"), fakeDocker)
++  await Bun.$`chmod 700 ${join(bin, "docker")}`
++  const child = Bun.spawn([process.execPath, "-e", globalShareScript], {
++    env: dockerEnv(bin, home, log, state),
++    stdout: "pipe",
++    stderr: "pipe",
++  })
++  try {
++    const output = await new Response(child.stdout).text()
++    const error = await new Response(child.stderr).text()
++    expect(await child.exited, error || output).toBe(0)
++    const result = JSON.parse(output) as {
++      run: string
++      container: string
++      joined: boolean
++      contexts: number
++      kept: boolean
++      holders: number
++      removed: boolean
++      containers: number
++      checks: string[]
++    }
++    expect(result.joined).toBe(true)
++    expect(result.contexts).toBe(2)
++    expect(result.kept).toBe(true)
++    expect(result.holders).toBe(1)
++    expect(result.removed).toBe(true)
++    expect(result.containers).toBe(0)
++    expect(result.checks).toEqual(["info", "ps", "inspect", "stop", "rm"])
++    expect(await Bun.file(join(home, "mcp/executions", result.run, "owner.json")).exists()).toBe(false)
++  } finally {
++    await rm(home, { recursive: true, force: true })
++  }
++}, 20_000)
++
++test("local servers keep one execution per directory and its config", async () => {
++  const home = await mkdtemp(join(tmpdir(), "positronic-i47-local-"))
++  const bin = join(home, "bin")
++  const log = join(home, "docker.log")
++  const state = join(home, "docker-state.json")
++  await mkdir(bin, { recursive: true })
++  await writeFile(join(bin, "docker"), fakeDocker)
++  await Bun.$`chmod 700 ${join(bin, "docker")}`
++  const child = Bun.spawn([process.execPath, "-e", localSeparateScript], {
++    env: dockerEnv(bin, home, log, state),
++    stdout: "pipe",
++    stderr: "pipe",
++  })
++  try {
++    const output = await new Response(child.stdout).text()
++    const error = await new Response(child.stderr).text()
++    expect(await child.exited, error || output).toBe(0)
++    const result = JSON.parse(output) as {
++      runs: string[]
++      containers: string[]
++      contexts: string[]
++      configs: string[]
++    }
++    expect(new Set(result.runs).size).toBe(2)
++    expect(new Set(result.containers).size).toBe(2)
++    expect(result.contexts).toEqual([homeIdentity("/fixture/project-a"), homeIdentity("/fixture/project-b")])
++    expect(result.configs).toEqual(["config-project-a", "config-project-b"])
++  } finally {
++    child.kill()
++    await child.exited
++    await rm(home, { recursive: true, force: true })
++  }
++}, 20_000)
++
++function dockerEnv(bin: string, home: string, log: string, state: string) {
++  return {
++    ...process.env,
++    PATH: `${bin}:${process.env.PATH}`,
++    POSITRONIC_STAGE4_HOME: home,
++    POSITRONIC_STAGE4_LOG: log,
++    POSITRONIC_STAGE4_STATE: state,
++    POSITRONIC_MCP_DOCKER_BACKEND: "direct",
++    DOCKER_HOST: "unix:///fixture/stage4-engine.sock",
++    DOCKER_CONTEXT: "",
++    POSITRONIC_MCP_EXECUTOR_SOCKET: "",
++  }
++}
++
++const fakeDocker = `#!/usr/bin/env bun
++import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
++const statePath = process.env.POSITRONIC_STAGE4_STATE
++const logPath = process.env.POSITRONIC_STAGE4_LOG
++const args = process.argv.slice(2)
++if (args[0] === "--host") args.splice(0, 2)
++appendFileSync(logPath, args.join(" ") + "\\n")
++const command = args[0]
++const rest = args.slice(1)
++const withState = (update) => {
++  const lock = statePath + ".lock"
++  for (;;) {
++    try { mkdirSync(lock); break } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5) }
++  }
++  try {
++    let data = { containers: [] }
++    try { data = JSON.parse(readFileSync(statePath, "utf8")) } catch {}
++    const result = update(data)
++    const temporary = statePath + ".tmp"
++    writeFileSync(temporary, JSON.stringify(data))
++    renameSync(temporary, statePath)
++    return result
++  } finally { rmSync(lock, { recursive: true, force: true }) }
++}
++if (command === "info") {
++  process.stdout.write("fixture-engine\\n")
++  process.exit(0)
++}
++if (command === "create") {
++  const labels = {}
++  let cidfile = ""
++  for (let index = 0; index < rest.length; index++) {
++    if (rest[index] === "--label") {
++      const [key, ...value] = rest[++index].split("=")
++      labels[key] = value.join("=")
++    } else if (rest[index] === "--cidfile") cidfile = rest[++index]
++    else if (rest[index] === "--name") index++
++  }
++  const id = crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "")
++  withState((data) => {
++    data.containers.push({ id, labels, running: false, path: "/mcp", args: ["serve"] })
++  })
++  if (cidfile) writeFileSync(cidfile, id)
++  process.stdout.write(id + "\\n")
++  process.exit(0)
++}
++if (command === "inspect") {
++  const format = rest[rest.indexOf("--format") + 1] ?? ""
++  const id = rest.at(-1)
++  const container = withState((data) => data.containers.find((item) => item.id === id))
++  if (!container) process.exit(1)
++  if (format.includes(".Path")) {
++    process.stdout.write(JSON.stringify(container.path) + "\\n" + JSON.stringify(container.args))
++    process.exit(0)
++  }
++  const keys = [...format.matchAll(/"([^"]+)"/g)].map((match) => match[1])
++  process.stdout.write(keys.map((key) => container.labels[key] ?? "").join(" ") + "\\n")
++  process.exit(0)
++}
++if (command === "ps") {
++  const filters = []
++  for (let index = 0; index < rest.length; index++) if (rest[index] === "--filter") filters.push(rest[++index])
++  const all = rest.includes("--all")
++  const ids = withState((data) => data.containers.filter((container) => {
++    if (!all && !container.running) return false
++    return filters.every((filter) => {
++      if (filter.startsWith("id=")) return container.id === filter.slice(3)
++      if (!filter.startsWith("label=")) return false
++      const body = filter.slice("label=".length)
++      const split = body.indexOf("=")
++      return container.labels[body.slice(0, split)] === body.slice(split + 1)
++    })
++  }).map((container) => container.id))
++  process.stdout.write(ids.length ? ids.join("\\n") + "\\n" : "")
++  process.exit(0)
++}
++if (command === "start") {
++  const id = rest.at(-1)
++  withState((data) => {
++    const container = data.containers.find((item) => item.id === id)
++    if (container) container.running = true
++  })
++  const stop = () => {
++    withState((data) => {
++      const container = data.containers.find((item) => item.id === id)
++      if (container) container.running = false
++    })
++    process.exit(0)
++  }
++  process.on("SIGTERM", stop)
++  process.stdin.resume()
++  process.stdin.on("end", stop)
++  await new Promise(() => {})
++}
++if (command === "stop" || command === "rm") {
++  const id = rest.at(-1)
++  withState((data) => {
++    if (command === "rm") data.containers = data.containers.filter((container) => container.id !== id)
++    else {
++      const container = data.containers.find((item) => item.id === id)
++      if (container) container.running = false
++    }
++  })
++  process.exit(0)
++}
++process.exit(0)
++`
++
++const globalShareScript = `
++import { readFile } from "node:fs/promises"
++import { join } from "node:path"
++import { Executions, homeIdentity } from ${JSON.stringify(new URL("../src/execution.ts", import.meta.url).pathname)}
++const home = process.env.POSITRONIC_STAGE4_HOME
++const image = "sha256:${"ab".repeat(32)}"
++const command = [
++  "docker", "run",
++  "--label", "io.positronic.managed=mcp",
++  "--label", "io.positronic.home=" + homeIdentity(home),
++  "--label", "io.positronic.server=global-server",
++  "--label", "io.positronic.server-name=weather",
++  image,
++]
++const executions = new Executions(home)
++const first = await executions.acquire(command, "/fixture/home-client", { share: true })
++const second = await executions.acquire(command, "/fixture/project-client", { share: true })
++if (first.run !== second.run || first.container !== second.container || !second.joined) throw new Error("global acquire did not join")
++if (second.contexts.length !== 2) throw new Error("contexts missing")
++if (!first.command.includes("exec") || !second.command.includes("exec")) throw new Error("holders did not exec")
++await first.close()
++const record = JSON.parse(await readFile(join(home, "mcp/executions", first.run, "owner.json"), "utf8"))
++const kept = record.state === "acquired" && record.container === first.container && record.holders.length === 1
++await second.close()
++const removed = !(await Bun.file(join(home, "mcp/executions", first.run, "owner.json")).exists())
++const state = JSON.parse(await readFile(process.env.POSITRONIC_STAGE4_STATE, "utf8"))
++const calls = (await readFile(process.env.POSITRONIC_STAGE4_LOG, "utf8")).trim().split("\\n")
++const checks = []
++for (const call of calls) {
++  const name = call.split(" ")[0]
++  if ((name === "info" || name === "ps" || name === "inspect" || name === "stop" || name === "rm") && checks.at(-1) !== name) checks.push(name)
++}
++const removal = checks.slice(checks.lastIndexOf("info"))
++console.log(JSON.stringify({
++  run: first.run,
++  container: first.container,
++  joined: second.joined,
++  contexts: second.contexts.length,
++  kept,
++  holders: record.holders.length,
++  removed,
++  containers: state.containers.length,
++  checks: removal.slice(0, 5),
++}))
++`
++
++const localSeparateScript = `
++import { readFile } from "node:fs/promises"
++import { join } from "node:path"
++import { Executions, homeIdentity } from ${JSON.stringify(new URL("../src/execution.ts", import.meta.url).pathname)}
++const home = process.env.POSITRONIC_STAGE4_HOME
++const image = "sha256:${"cd".repeat(32)}"
++const command = (directory, config) => [
++  "docker", "run",
++  "--label", "io.positronic.managed=mcp",
++  "--label", "io.positronic.home=" + homeIdentity(home),
++  "--label", "io.positronic.server=local-server",
++  "--label", "io.positronic.server-name=notes",
++  "--label", "io.positronic.config=" + config,
++  image,
++]
++const executions = new Executions(home)
++const first = await executions.acquire(command("/fixture/project-a", "config-project-a"), "/fixture/project-a")
++const second = await executions.acquire(command("/fixture/project-b", "config-project-b"), "/fixture/project-b")
++const records = await Promise.all([first, second].map(async (opened) => JSON.parse(await readFile(join(home, "mcp/executions", opened.run, "owner.json"), "utf8"))))
++const calls = (await readFile(process.env.POSITRONIC_STAGE4_LOG, "utf8")).trim().split("\\n").filter((call) => call.startsWith("create "))
++console.log(JSON.stringify({
++  runs: [first.run, second.run],
++  containers: [first.container, second.container],
++  contexts: records.map((record) => record.context),
++  configs: ["config-project-a", "config-project-b"].map((config) => calls.some((call) => call.includes("io.positronic.config=" + config)) ? config : "missing"),
++}))
++await first.close()
++await second.close()
++`
 diff --git c/packages/positronic-mcp-docker/test/executor.test.ts i/packages/positronic-mcp-docker/test/executor.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5b4c7d82a98c6bb80030865e9c090ba3fd3416b3
@@ -17042,6 +17502,78 @@ index 0000000000000000000000000000000000000000..42fd0677ec1f8ae2a5d7463f53f77db9
 +    await expect(fileLock(path, 0)).rejects.toThrow("private regular file")
 +  } finally { await rm(directory, { recursive: true, force: true }) }
 +})
+diff --git c/packages/positronic-mcp-docker/test/fixture/plan12-qualification-run.ts i/packages/positronic-mcp-docker/test/fixture/plan12-qualification-run.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..401f69d08f1753b632e050721519b1706c5707de
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/fixture/plan12-qualification-run.ts
+@@ -0,0 +1,66 @@
++import { readFile } from "node:fs/promises"
++import { join } from "node:path"
++import { Executions, homeIdentity } from "../../src/execution"
++
++const home = process.env.POSITRONIC_STAGE5_HOME!
++const image = process.env.POSITRONIC_STAGE5_IMAGE!
++const mark = process.env.POSITRONIC_STAGE5_MARK!
++const host = ["docker", "--host", process.env.DOCKER_HOST!]
++
++const command = (server: string, config?: string) => [
++  "docker", "run",
++  "--label", "io.positronic.managed=mcp",
++  "--label", "io.positronic.home=" + homeIdentity(home),
++  "--label", `io.positronic.server=${server}`,
++  "--label", "io.positronic.server-name=stage5",
++  "--label", `io.positronic.fixture=${mark}`,
++  ...(config ? ["--label", `io.positronic.config=${config}`] : []),
++  image,
++]
++
++const executions = new Executions(home)
++const globalCommand = command("fixture-global")
++const first = await executions.acquire(globalCommand, "/fixture/home-client", { share: true })
++const second = await executions.acquire(globalCommand, "/fixture/project-client", { share: true })
++try {
++  if (first.run !== second.run || first.container !== second.container || !second.joined) throw new Error("global acquire did not join")
++  if (second.contexts.length !== 2) throw new Error("contexts missing")
++  await first.close()
++  const record = JSON.parse(await readFile(join(home, "mcp/executions", first.run, "owner.json"), "utf8"))
++  const running = (await docker(["ps", "--no-trunc", "--quiet", "--filter", `label=io.positronic.fixture=${mark}`])).trim()
++  if (record.state !== "acquired" || record.holders.length !== 1 || running !== first.container) throw new Error("shared container was not kept")
++  await second.close()
++  if (await Bun.file(join(home, "mcp/executions", first.run, "owner.json")).exists()) throw new Error("owner record remained")
++  if ((await docker(["ps", "--all", "--quiet", "--filter", `label=io.positronic.fixture=${mark}`])).trim()) throw new Error("fixture container remained")
++
++  const localA = await executions.acquire(command("fixture-local", "config-project-a"), "/fixture/project-a")
++  const localB = await executions.acquire(command("fixture-local", "config-project-b"), "/fixture/project-b")
++  try {
++    if (localA.run === localB.run || localA.container === localB.container) throw new Error("local acquires joined")
++    const records = await Promise.all([localA, localB].map(async (opened) => JSON.parse(await readFile(join(home, "mcp/executions", opened.run, "owner.json"), "utf8"))))
++    console.log(JSON.stringify({
++      joined: true,
++      contexts: second.contexts.length,
++      kept: true,
++      removed: true,
++      localRuns: [localA.run, localB.run],
++      localContainers: [localA.container, localB.container],
++      localContexts: records.map((item) => item.context),
++      expectedContexts: [homeIdentity("/fixture/project-a"), homeIdentity("/fixture/project-b")],
++    }))
++  } finally {
++    await localA.close()
++    await localB.close()
++  }
++} catch (error) {
++  await first.close().catch(() => {})
++  await second.close().catch(() => {})
++  throw error
++}
++
++async function docker(args: string[]) {
++  const child = Bun.spawn([...host, ...args], { stdout: "pipe", stderr: "pipe" })
++  const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
++  if (code !== 0) throw new Error(stderr.trim() || `docker ${args[0]} failed`)
++  return stdout
++}
 diff --git c/packages/positronic-mcp-docker/test/fixtures/image-reference-docker.ts i/packages/positronic-mcp-docker/test/fixtures/image-reference-docker.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5a86cb84201c1fde0589b5078f3ce00303f85dd1
@@ -20081,6 +20613,86 @@ index 0000000000000000000000000000000000000000..5a4881ce697b4acd80fb80d8312eb793
 +    expect((await managed.list()).find((item) => item.id === "notes")?.version).toBe("0.10.0")
 +  })
 +})
+diff --git c/packages/positronic-mcp-docker/test/plan12-qualification.test.ts i/packages/positronic-mcp-docker/test/plan12-qualification.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e233d4c7f40823c2fb8f9f52579f32939db9efb
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/plan12-qualification.test.ts
+@@ -0,0 +1,74 @@
++import { expect, test } from "bun:test"
++import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++
++const socket = "unix:///var/run/docker.sock"
++
++test("a disposable engine fixture shares one global container and keeps local executions apart", async () => {
++  const run = crypto.randomUUID().slice(0, 12)
++  const mark = `plan12-${run}`
++  const root = await mkdtemp(join(tmpdir(), "positronic-plan12-stage5-"))
++  const image = `positronic-plan12-stage5:${run}`
++  const before = new Set(await ids(["--filter", "label=io.positronic.managed=mcp"]))
++  await writeFile(join(root, "pause.c"), "#include <unistd.h>\nint main(void) { for (;;) pause(); }\n")
++  await docker(["gcc", "-static", "-Os", "-o", join(root, "pause"), join(root, "pause.c")])
++  await writeFile(join(root, "Dockerfile"), "FROM scratch\nCOPY pause /pause\nENTRYPOINT [\"/pause\"]\n")
++  await docker(["docker", "build", "--quiet", "--tag", image, root])
++  const home = join(root, "home")
++  await mkdir(home, { mode: 0o700 })
++  try {
++    const child = Bun.spawn([process.execPath, join(import.meta.dir, "fixture/plan12-qualification-run.ts")], {
++      stdout: "pipe",
++      stderr: "pipe",
++      env: {
++        ...process.env,
++        POSITRONIC_MCP_DOCKER_BACKEND: "direct",
++        DOCKER_HOST: socket,
++        DOCKER_CONTEXT: "",
++        POSITRONIC_MCP_EXECUTOR_SOCKET: "",
++        POSITRONIC_STAGE5_HOME: home,
++        POSITRONIC_STAGE5_IMAGE: image,
++        POSITRONIC_STAGE5_MARK: mark,
++      },
++    })
++    const [stdout, stderr, code] = await Promise.all([
++      new Response(child.stdout).text(),
++      new Response(child.stderr).text(),
++      child.exited,
++    ])
++    expect(code, stderr).toBe(0)
++    const result = JSON.parse(stdout)
++    expect(result.joined).toBe(true)
++    expect(result.contexts).toBe(2)
++    expect(result.kept).toBe(true)
++    expect(result.removed).toBe(true)
++    expect(result.localRuns[0]).not.toBe(result.localRuns[1])
++    expect(result.localContainers[0]).not.toBe(result.localContainers[1])
++    expect(result.localContexts).toEqual(result.expectedContexts)
++    expect(await ids(["--filter", `label=io.positronic.fixture=${mark}`])).toEqual([])
++    const after = await ids(["--filter", "label=io.positronic.managed=mcp"])
++    for (const id of before) expect(after).toContain(id)
++  } finally {
++    const leftover = await ids(["--filter", `label=io.positronic.fixture=${mark}`])
++    if (leftover.length) await docker(["docker", "--host", socket, "rm", "--force", ...leftover]).catch(() => {})
++    await docker(["docker", "--host", socket, "rmi", "--force", image]).catch(() => {})
++    await rm(root, { recursive: true, force: true })
++  }
++}, 120_000)
++
++async function ids(filters: string[]) {
++  const output = await docker(["docker", "--host", socket, "ps", "--all", "--no-trunc", "--quiet", ...filters])
++  return output.trim().split("\n").filter(Boolean)
++}
++
++async function docker(command: string[]) {
++  const child = Bun.spawn(command, { stdout: "pipe", stderr: "pipe" })
++  const [stdout, stderr, code] = await Promise.all([
++    new Response(child.stdout).text(),
++    new Response(child.stderr).text(),
++    child.exited,
++  ])
++  if (code !== 0) throw new Error(stderr.trim() || `${command[0]} failed`)
++  return stdout
++}
 diff --git c/packages/positronic-mcp-docker/test/policy-bootstrap.test.ts i/packages/positronic-mcp-docker/test/policy-bootstrap.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..c9ab0045326f63456208fb0c87976942c32645e1

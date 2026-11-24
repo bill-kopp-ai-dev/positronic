@@ -1398,10 +1398,10 @@ index 0000000000000000000000000000000000000000..5895cacb99261031edbb120cc969368e
 +`validity=valid` significa evidência ativa; nenhum deles verifica fatos.
 diff --git c/packages/positronic-skill-workshop/assets/mcp-docker-workflow/SKILL.md i/packages/positronic-skill-workshop/assets/mcp-docker-workflow/SKILL.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..b01173de208e778ae2b6306d3a6c8ab5403fc23d
+index 0000000000000000000000000000000000000000..ab3077321307dbd5b3715584e9dd5fb77a60669f
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/assets/mcp-docker-workflow/SKILL.md
-@@ -0,0 +1,173 @@
+@@ -0,0 +1,176 @@
 +---
 +name: mcp-docker-workflow
 +description: Use the selected Docker Engine directly for host administration, optionally use managed image maintenance, reconcile uncertain requests, and manage Positronic MCP servers.
@@ -1563,8 +1563,11 @@ index 0000000000000000000000000000000000000000..b01173de208e778ae2b6306d3a6c8ab5
 +
 +Use `configure ... --resources <json-file>` for a qualified per-MCP profile:
 +`memoryMiB`, `cpus` (quota), `cpuShares` (relative weight), `pidsLimit` and
-+`readOnly`. Count every active container instance. Do not infer limits from
-+installed server count or impose a read-only rootfs without qualification.
++`readOnly`. Count every active container instance. Legitimate multiplicity is
++one local server per directory, or several holders in the same global
++container. Two identical containers of the same global server are duplication.
++Do not infer limits from installed server count or impose a read-only rootfs
++without qualification.
 +
 +The older `mcp catalog`, `mcp profile` and two-argument
 +`mcp server inspect <catalog> <server>` commands are historical F5 inspection

@@ -98,7 +98,21 @@ import { llmClient } from "../../effect/app-node-platform"
 
 // Same ceiling as the shell tool. A local call that never returns has to
 // fail durably so this drain can release admission for the next prompt.
-export const toolSettlementTimeout = Duration.millis(2 * 60 * 1_000)
+const toolSettlementCeilingMillis = 2 * 60 * 1_000
+
+// Fixture-only override. The native TUI fixture shortens the ceiling so a
+// stalled tool fails durably in seconds instead of two minutes. Production
+// never sets it, the ceiling stays authoritative everywhere else, and the
+// override can only shorten it: a value outside the range keeps the ceiling,
+// so a tool that never returns always fails durably.
+export function toolSettlementTimeout() {
+  const raw = process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"]
+  if (!raw) return Duration.millis(toolSettlementCeilingMillis)
+  const milliseconds = Number(raw)
+  if (!Number.isInteger(milliseconds) || milliseconds <= 0 || milliseconds >= toolSettlementCeilingMillis)
+    return Duration.millis(toolSettlementCeilingMillis)
+  return Duration.millis(milliseconds)
+}
 
 const layer = Layer.effect(
   Service,
@@ -377,7 +391,7 @@ const layer = Layer.effect(
           }
           if (stream._tag === "Failure" && Cause.hasInterrupts(stream.cause)) yield* FiberSet.clear(toolFibers)
           const waited = yield* restore(
-            awaitToolFibers(toolFibers).pipe(Effect.timeoutOption(toolSettlementTimeout)),
+            awaitToolFibers(toolFibers).pipe(Effect.timeoutOption(toolSettlementTimeout())),
           ).pipe(Effect.exit)
           if (waited._tag === "Success" && waited.value._tag === "None") {
             yield* FiberSet.clear(toolFibers)

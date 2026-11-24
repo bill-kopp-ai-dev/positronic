@@ -862,7 +862,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..d56e4b8964c3a6523ee6d5d68f45a340
 +  return promoted[0]
  })
 diff --git c/packages/core/src/session/message-updater.ts i/packages/core/src/session/message-updater.ts
-index 46118a89fe4bea5aa13ef585b154626cc069980f..d3530f9e8dfe40628c2ef43317fcfa03ac81c5c9 100644
+index 46118a89fe4bea5aa13ef585b154626cc069980f..f44ebab45d8e7a374ebcf38868a0a2359a28bb6a 100644
 --- c/packages/core/src/session/message-updater.ts
 +++ i/packages/core/src/session/message-updater.ts
 @@ -123,6 +123,7 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
@@ -890,7 +890,16 @@ index 46118a89fe4bea5aa13ef585b154626cc069980f..d3530f9e8dfe40628c2ef43317fcfa03
        "session.next.context.updated": (event) =>
          adapter.appendMessage(
            SessionMessage.System.make({
-@@ -331,9 +342,10 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
+@@ -198,6 +209,8 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
+               id: event.data.assistantMessageID,
+               type: "assistant",
+               agent: event.data.agent,
++              mode: event.data.mode ?? event.data.agent,
++              ...(event.data.parentID ? { parentID: event.data.parentID } : {}),
+               model: event.data.model,
+               time: { created: event.data.timestamp },
+               content: [],
+@@ -331,9 +344,10 @@ export function update(adapter: Adapter, event: SessionEvent.Event) {
                SessionMessage.ToolStateError.make({
                  status: "error",
                  error: event.data.error,
@@ -904,7 +913,7 @@ index 46118a89fe4bea5aa13ef585b154626cc069980f..d3530f9e8dfe40628c2ef43317fcfa03
                }),
              )
 diff --git c/packages/core/src/session/projector.ts i/packages/core/src/session/projector.ts
-index 792067017d14739f3d16ff1611c8d03b4ef247d7..24adc3c8239cdd3c83bbc72bd59a8d149e44e9e0 100644
+index 792067017d14739f3d16ff1611c8d03b4ef247d7..bfe81dfc367606eae1b8670b72fbdd737bd7817d 100644
 --- c/packages/core/src/session/projector.ts
 +++ i/packages/core/src/session/projector.ts
 @@ -1,6 +1,6 @@
@@ -927,7 +936,108 @@ index 792067017d14739f3d16ff1611c8d03b4ef247d7..24adc3c8239cdd3c83bbc72bd59a8d14
  import type { DeepMutable } from "../schema"
  
  type DatabaseService = Database.Interface["db"]
-@@ -254,6 +256,39 @@ const layer = Layer.effectDiscard(
+@@ -91,6 +93,7 @@ function applyUsage(
+   sessionID: (typeof SessionV1.Event.MessageUpdated.Type)["data"]["sessionID"],
+   value: Usage,
+   sign = 1,
++  timeUpdated?: number,
+ ) {
+   return db
+     .update(SessionTable)
+@@ -101,13 +104,62 @@ function applyUsage(
+       tokens_reasoning: sql`${SessionTable.tokens_reasoning} + ${value.tokens.reasoning * sign}`,
+       tokens_cache_read: sql`${SessionTable.tokens_cache_read} + ${value.tokens.cache.read * sign}`,
+       tokens_cache_write: sql`${SessionTable.tokens_cache_write} + ${value.tokens.cache.write * sign}`,
+-      time_updated: sql`${SessionTable.time_updated}`,
++      ...(timeUpdated === undefined ? {} : { time_updated: timeUpdated }),
+     })
+     .where(eq(SessionTable.id, sessionID))
+     .run()
+     .pipe(Effect.orDie)
+ }
+ 
++const emptyUsage = (): Usage => ({
++  cost: 0,
++  tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
++})
++
++function assistantUsage(message: SessionMessage.Message | undefined): Usage | undefined {
++  if (!message || message.type !== "assistant" || message.cost === undefined || message.tokens === undefined) return
++  return { cost: message.cost, tokens: message.tokens }
++}
++
++function usageDelta(next: Usage | undefined, previous: Usage | undefined): Usage {
++  const added = next ?? emptyUsage()
++  const removed = previous ?? emptyUsage()
++  return {
++    cost: added.cost - removed.cost,
++    tokens: {
++      input: added.tokens.input - removed.tokens.input,
++      output: added.tokens.output - removed.tokens.output,
++      reasoning: added.tokens.reasoning - removed.tokens.reasoning,
++      cache: {
++        read: added.tokens.cache.read - removed.tokens.cache.read,
++        write: added.tokens.cache.write - removed.tokens.cache.write,
++      },
++    },
++  }
++}
++
++function readAssistantUsage(db: DatabaseService, sessionID: typeof SessionTable.$inferSelect.id, messageID: SessionMessage.ID) {
++  return Effect.gen(function* () {
++    const row = yield* db
++      .select()
++      .from(SessionMessageTable)
++      .where(and(eq(SessionMessageTable.id, messageID), eq(SessionMessageTable.session_id, sessionID)))
++      .get()
++      .pipe(Effect.orDie)
++    if (!row) return
++    return assistantUsage(decodeMessage({ ...row.data, id: row.id, type: row.type }))
++  })
++}
++
++function touchUpdated(db: DatabaseService, sessionID: typeof SessionTable.$inferSelect.id, timeUpdated: number) {
++  return db
++    .update(SessionTable)
++    .set({ time_updated: timeUpdated })
++    .where(eq(SessionTable.id, sessionID))
++    .run()
++    .pipe(Effect.orDie)
++}
++
+ function run(db: DatabaseService, event: SessionEvent.Event) {
+   return Effect.gen(function* () {
+     const decodeRow = (row: typeof SessionMessageTable.$inferSelect) =>
+@@ -185,7 +237,28 @@ function run(db: DatabaseService, event: SessionEvent.Event) {
+       updateShell: updateMessage,
+       appendMessage,
+     }
++    const previousUsage =
++      event.type === SessionEvent.Step.Ended.type
++        ? yield* readAssistantUsage(db, event.data.sessionID, event.data.assistantMessageID)
++        : undefined
+     yield* SessionMessageUpdater.update(adapter, event)
++    if (event.type === SessionEvent.Step.Ended.type) {
++      const next = yield* readAssistantUsage(db, event.data.sessionID, event.data.assistantMessageID)
++      return yield* applyUsage(
++        db,
++        event.data.sessionID,
++        usageDelta(next, previousUsage),
++        1,
++        DateTime.toEpochMillis(event.data.timestamp),
++      )
++    }
++    if (
++      event.type === SessionEvent.Step.Started.type ||
++      event.type === SessionEvent.Step.Failed.type ||
++      event.type === SessionEvent.Shell.Ended.type
++    ) {
++      yield* touchUpdated(db, event.data.sessionID, DateTime.toEpochMillis(event.data.timestamp))
++    }
+   })
+ }
+ 
+@@ -254,6 +327,39 @@ const layer = Layer.effectDiscard(
            .pipe(Effect.orDie)
        }),
      )
@@ -967,7 +1077,18 @@ index 792067017d14739f3d16ff1611c8d03b4ef247d7..24adc3c8239cdd3c83bbc72bd59a8d14
      yield* events.project(SessionV1.Event.Deleted, (event) =>
        db.delete(SessionTable).where(eq(SessionTable.id, event.data.sessionID)).run().pipe(Effect.orDie),
      )
-@@ -372,7 +407,26 @@ const layer = Layer.effectDiscard(
+@@ -322,8 +428,8 @@ const layer = Layer.effectDiscard(
+           .pipe(Effect.orDie)
+         const previous = row && usage(row.data)
+         const next = usage(event.data.part)
+-        if (previous) yield* applyUsage(db, row.session_id, previous, -1)
+-        if (next) yield* applyUsage(db, sessionID, next)
++        if (previous) yield* applyUsage(db, row.session_id, previous, -1, event.data.time)
++        if (next) yield* applyUsage(db, sessionID, next, 1, event.data.time)
+       }),
+     )
+     yield* events.project(SessionEvent.AgentSwitched, (event) =>
+@@ -372,7 +478,26 @@ const layer = Layer.effectDiscard(
          })
        }),
      )
@@ -994,6 +1115,25 @@ index 792067017d14739f3d16ff1611c8d03b4ef247d7..24adc3c8239cdd3c83bbc72bd59a8d14
      yield* events.project(SessionEvent.Synthetic, (event) => run(db, event))
      yield* events.project(SessionEvent.Shell.Started, (event) => run(db, event))
      yield* events.project(SessionEvent.Shell.Ended, (event) => run(db, event))
+@@ -424,6 +549,18 @@ const layer = Layer.effectDiscard(
+           .get()
+           .pipe(Effect.orDie)
+         if (!boundary) return yield* Effect.die(`Revert boundary message not found: ${event.data.messageID}`)
++        const removed = yield* db
++          .select()
++          .from(SessionMessageTable)
++          .where(
++            and(eq(SessionMessageTable.session_id, event.data.sessionID), gt(SessionMessageTable.seq, boundary.seq)),
++          )
++          .all()
++          .pipe(Effect.orDie)
++        for (const row of removed) {
++          const spent = assistantUsage(decodeMessage({ ...row.data, id: row.id, type: row.type }))
++          if (spent) yield* applyUsage(db, event.data.sessionID, spent, -1)
++        }
+         yield* db
+           .delete(SessionMessageTable)
+           .where(
 diff --git c/packages/core/src/session/runner/index.ts i/packages/core/src/session/runner/index.ts
 index 634075dd91b2d6d49ff947413cb9d6286abfc25f..21ee81d934b092a0c15cc4b58602889589ab0c02 100644
 --- c/packages/core/src/session/runner/index.ts
@@ -1010,7 +1150,7 @@ index 634075dd91b2d6d49ff947413cb9d6286abfc25f..21ee81d934b092a0c15cc4b586028895
    | SessionRunnerModel.Error
    | MessageDecodeError
 diff --git c/packages/core/src/session/runner/llm.ts i/packages/core/src/session/runner/llm.ts
-index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d5192759381902fd5 100644
+index 874086a06bdb2587db6e0754ab73522d6595e59e..0c8e18ec2891df87e297b46ea1d382107b341f22 100644
 --- c/packages/core/src/session/runner/llm.ts
 +++ i/packages/core/src/session/runner/llm.ts
 @@ -1,3 +1,5 @@
@@ -1019,8 +1159,20 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d51927593
  import {
    LLM,
    LLMClient,
-@@ -29,12 +31,14 @@ import { SessionCompaction } from "../compaction"
+@@ -8,7 +10,7 @@ import {
+   isContextOverflowFailure,
+   type ProviderErrorEvent,
+ } from "@opencode-ai/llm"
+-import { Cause, DateTime, Effect, FiberSet, Layer, Option, Semaphore, Stream } from "effect"
++import { Cause, DateTime, Duration, Effect, Exit, FiberSet, Layer, Option, Semaphore, Stream } from "effect"
+ import { AgentV2 } from "../../agent"
+ import { Config } from "../../config"
+ import { Database } from "../../database/database"
+@@ -27,14 +29,17 @@ import { ToolOutputStore } from "../../tool-output-store"
+ import { SessionContextEpoch } from "../context-epoch"
+ import { SessionCompaction } from "../compaction"
  import { SessionEvent } from "../event"
++import { SessionStatusEvent } from "@opencode-ai/schema/session-status-event"
  import { SessionHistory } from "../history"
  import { SessionInput } from "../input"
 +import { SessionMessage } from "../message"
@@ -1036,7 +1188,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d51927593
  import { MAX_STEPS_PROMPT } from "./max-steps"
  import { Snapshot } from "../../snapshot"
  import { makeLocationNode } from "../../effect/app-node"
-@@ -80,7 +84,8 @@ import { llmClient } from "../../effect/app-node-platform"
+@@ -80,7 +85,8 @@ import { llmClient } from "../../effect/app-node-platform"
   * - Post-run maintenance
   *   - [ ] Settle final status and expose durable output events to replayable consumers.
   *   - [ ] Coalesce streamed deltas and add covering projected-history indexes.
@@ -1046,7 +1198,32 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d51927593
   *
   * Use `llm.stream(request)` for each provider turn. Keep tool execution and continuation here.
   * Durable continuation recovery remains a separate future slice with an explicit retry policy.
-@@ -106,7 +111,7 @@ const layer = Layer.effect(
+@@ -90,6 +96,24 @@ import { llmClient } from "../../effect/app-node-platform"
+  * explicit loop starts the next provider turn after local settlement. Configured agent step limits bound the loop.
+  */
+ 
++// Same ceiling as the shell tool. A local call that never returns has to
++// fail durably so this drain can release admission for the next prompt.
++const toolSettlementCeilingMillis = 2 * 60 * 1_000
++
++// Fixture-only override. The native TUI fixture shortens the ceiling so a
++// stalled tool fails durably in seconds instead of two minutes. Production
++// never sets it, the ceiling stays authoritative everywhere else, and the
++// override can only shorten it: a value outside the range keeps the ceiling,
++// so a tool that never returns always fails durably.
++export function toolSettlementTimeout() {
++  const raw = process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"]
++  if (!raw) return Duration.millis(toolSettlementCeilingMillis)
++  const milliseconds = Number(raw)
++  if (!Number.isInteger(milliseconds) || milliseconds <= 0 || milliseconds >= toolSettlementCeilingMillis)
++    return Duration.millis(toolSettlementCeilingMillis)
++  return Duration.millis(milliseconds)
++}
++
+ const layer = Layer.effect(
+   Service,
+   Effect.gen(function* () {
+@@ -106,7 +130,7 @@ const layer = Layer.effect(
      const config = yield* Config.Service
      const snapshots = yield* Snapshot.Service
      const db = (yield* Database.Service).db
@@ -1055,7 +1232,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d51927593
      const getSession = Effect.fn("SessionRunner.getSession")(function* (sessionID: SessionSchema.ID) {
        const session = yield* store.get(sessionID)
        if (!session) return yield* Effect.die(`Session not found: ${sessionID}`)
-@@ -170,15 +175,46 @@ const layer = Layer.effect(
+@@ -170,15 +194,46 @@ const layer = Layer.effect(
          concurrency: "unbounded",
        }).pipe(Effect.map(SystemContext.combine))
  
@@ -1103,7 +1280,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d51927593
        const agent = yield* agents.select(session.agent)
        const initialized = yield* SessionContextEpoch.initialize(db, loadSystemContext(agent), session.id)
        const toolFibers = yield* FiberSet.make<void, ToolOutputStore.Error>()
-@@ -186,41 +222,74 @@ const layer = Layer.effect(
+@@ -186,45 +241,79 @@ const layer = Layer.effect(
        let currentStep = step
        if (promotion) {
          const cutoff = yield* EventV2.latestSequence(db, session.id)
@@ -1198,7 +1375,12 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d51927593
        const startSnapshot = yield* snapshots.capture()
        const publisher = createLLMEventPublisher(events, {
          sessionID: session.id,
-@@ -235,6 +304,7 @@ const layer = Layer.effect(
+         agent: agent.id,
++        ...(context.lastUserMessageID ? { parentID: context.lastUserMessageID } : {}),
+         model: {
+           id: ModelV2.ID.make(model.id),
+           providerID: ProviderV2.ID.make(model.provider),
+@@ -235,6 +324,7 @@ const layer = Layer.effect(
        const withPublication = Semaphore.makeUnsafe(1).withPermit
        const publish = (event: LLMEvent, outputPaths: ReadonlyArray<string> = []) =>
          withPublication(publisher.publish(event, outputPaths))
@@ -1206,7 +1388,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d51927593
        let overflowFailure: ProviderErrorEvent | undefined
        const providerStream = llm.stream(request).pipe(
          Stream.runForEach((event) =>
-@@ -290,14 +360,14 @@ const layer = Layer.effect(
+@@ -290,17 +380,26 @@ const layer = Layer.effect(
              recoverOverflow &&
              !publisher.hasAssistantStarted() &&
              isContextOverflowFailure(overflowFailure ?? failure) &&
@@ -1222,8 +1404,21 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d51927593
 +            yield* withPublication(publisher.failAssistant(toFailure(llmFailure)))
            }
            if (stream._tag === "Failure" && Cause.hasInterrupts(stream.cause)) yield* FiberSet.clear(toolFibers)
-           const settled = yield* restore(awaitToolFibers(toolFibers)).pipe(Effect.exit)
-@@ -313,7 +383,7 @@ const layer = Layer.effect(
+-          const settled = yield* restore(awaitToolFibers(toolFibers)).pipe(Effect.exit)
++          const waited = yield* restore(
++            awaitToolFibers(toolFibers).pipe(Effect.timeoutOption(toolSettlementTimeout())),
++          ).pipe(Effect.exit)
++          if (waited._tag === "Success" && waited.value._tag === "None") {
++            yield* FiberSet.clear(toolFibers)
++            yield* withPublication(publisher.failUnsettledTools("Tool execution timed out"))
++            yield* withPublication(publisher.failAssistant({ type: "unknown", message: "Tool execution timed out" }))
++            return { needsContinuation: false, step: currentStep }
++          }
++          const settled = waited._tag === "Failure" ? waited : Exit.succeed(undefined)
+           if (settled._tag === "Failure" && isUserDeclined(settled.cause)) {
+             yield* FiberSet.clear(toolFibers)
+             yield* withPublication(publisher.failUnsettledTools("Tool execution interrupted"))
+@@ -313,7 +412,7 @@ const layer = Layer.effect(
              yield* FiberSet.clear(toolFibers)
              yield* withPublication(publisher.failUnsettledTools("Tool execution interrupted"))
              if (publisher.hasActiveAssistant())
@@ -1232,7 +1427,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d51927593
            }
            if (settled._tag === "Failure" && !Cause.hasInterrupts(settled.cause)) {
              const failure = Cause.squash(settled.cause)
-@@ -353,6 +423,36 @@ const layer = Layer.effect(
+@@ -353,6 +452,36 @@ const layer = Layer.effect(
          }),
        )
      }, Effect.scoped)
@@ -1269,7 +1464,54 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..26462976bc7d84bec0eaba5d51927593
      type RunTurn = (
        sessionID: SessionSchema.ID,
        promotion: SessionInput.Delivery | undefined,
-@@ -413,7 +513,12 @@ const layer = Layer.effect(
+@@ -394,26 +523,43 @@ const layer = Layer.effect(
+       const hasSteer = yield* SessionInput.hasPending(db, input.sessionID, "steer")
+       const hasQueue = hasSteer ? false : yield* SessionInput.hasPending(db, input.sessionID, "queue")
+       if (!input.force && !hasSteer && !hasQueue) return
+-      yield* failInterruptedTools(input.sessionID)
+-      let promotion: SessionInput.Delivery | undefined = hasSteer ? "steer" : hasQueue ? "queue" : undefined
+-      let shouldRun = input.force || hasSteer || hasQueue
+-      while (shouldRun) {
+-        let needsContinuation = true
+-        let step = 1
+-        while (needsContinuation) {
+-          const result = yield* runTurn(input.sessionID, promotion, step)
+-          needsContinuation = result.needsContinuation
+-          step = result.step + 1
+-          promotion = "steer"
+-          if (!needsContinuation) needsContinuation = yield* SessionInput.hasPending(db, input.sessionID, "steer")
+-        }
+-        shouldRun = yield* SessionInput.hasPending(db, input.sessionID, "queue")
+-        promotion = shouldRun ? "queue" : undefined
+-      }
++      yield* events.publish(SessionStatusEvent.Status, {
++        sessionID: input.sessionID,
++        status: { type: "busy" },
++      })
++      yield* Effect.ensuring(
++        Effect.gen(function* () {
++          yield* failInterruptedTools(input.sessionID)
++          let promotion: SessionInput.Delivery | undefined = hasSteer ? "steer" : hasQueue ? "queue" : undefined
++          let shouldRun = input.force || hasSteer || hasQueue
++          while (shouldRun) {
++            let needsContinuation = true
++            let step = 1
++            while (needsContinuation) {
++              const result = yield* runTurn(input.sessionID, promotion, step)
++              needsContinuation = result.needsContinuation
++              step = result.step + 1
++              promotion = "steer"
++              if (!needsContinuation) needsContinuation = yield* SessionInput.hasPending(db, input.sessionID, "steer")
++            }
++            shouldRun = yield* SessionInput.hasPending(db, input.sessionID, "queue")
++            promotion = shouldRun ? "queue" : undefined
++          }
++        }),
++        events.publish(SessionStatusEvent.Status, {
++          sessionID: input.sessionID,
++          status: { type: "idle" },
++        }),
++      )
      })
  
      return Service.of({
@@ -1335,7 +1577,7 @@ index 74e78120c20e41716b72e2d09f9f71033119fa1e..2da88c6a223b4694dea403488071144d
  /** Resolves models from the catalog belonging to the current Location runtime. */
  export const locationLayer = Layer.effect(
 diff --git c/packages/core/src/session/runner/publish-llm-event.ts i/packages/core/src/session/runner/publish-llm-event.ts
-index 33652a618c93ebc6edd1a54410983d361e8f5e48..6fc3d185bd02cf5b0fc61fc4fc05eb91def230af 100644
+index 33652a618c93ebc6edd1a54410983d361e8f5e48..ffa7e3316a808264686189cce1c20660801b9427 100644
 --- c/packages/core/src/session/runner/publish-llm-event.ts
 +++ i/packages/core/src/session/runner/publish-llm-event.ts
 @@ -1,4 +1,11 @@
@@ -1351,7 +1593,15 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..6fc3d185bd02cf5b0fc61fc4fc05eb91
  import { DateTime, Effect } from "effect"
  import { EventV2 } from "../../event"
  import { ModelV2 } from "../../model"
-@@ -39,12 +46,95 @@ const message = (value: unknown) => {
+@@ -10,6 +17,7 @@ type Input = {
+   readonly sessionID: SessionSchema.ID
+   readonly agent: string
+   readonly model: ModelV2.Ref
++  readonly parentID?: SessionMessage.ID
+   readonly snapshot?: string
+ }
+ 
+@@ -39,12 +47,95 @@ const message = (value: unknown) => {
    }
  }
  
@@ -1449,7 +1699,15 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..6fc3d185bd02cf5b0fc61fc4fc05eb91
    const settled = value ?? ToolOutput.fromResultValue(result)
    if (!settled) throw new Error(`Unsupported tool result: ${message(result)}`)
    return { structured: record(settled.structured), content: settled.content }
-@@ -196,7 +286,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+@@ -79,6 +170,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+       ...input,
+       assistantMessageID,
+       timestamp: yield* timestamp,
++      mode: input.agent,
+       snapshot: input.snapshot,
+     })
+     return assistantMessageID
+@@ -196,7 +288,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
      yield* flushFragments()
    })
  
@@ -1458,7 +1716,7 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..6fc3d185bd02cf5b0fc61fc4fc05eb91
      if (assistantFailed) return
      yield* flush()
      const assistantMessageID = yield* startAssistant()
-@@ -206,7 +296,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+@@ -206,7 +298,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
        sessionID: input.sessionID,
        timestamp: yield* timestamp,
        assistantMessageID,
@@ -1467,7 +1725,7 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..6fc3d185bd02cf5b0fc61fc4fc05eb91
      })
    })
  
-@@ -355,7 +445,8 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+@@ -355,7 +447,8 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
              timestamp: yield* timestamp,
              assistantMessageID: tool.assistantMessageID,
              callID: event.id,
@@ -1477,7 +1735,7 @@ index 33652a618c93ebc6edd1a54410983d361e8f5e48..6fc3d185bd02cf5b0fc61fc4fc05eb91
              result: event.result,
              provider,
            })
-@@ -403,7 +494,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
+@@ -403,7 +496,7 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
          return
        case "provider-error":
          providerFailed = true
@@ -1574,9 +1832,17 @@ index 4688ede82d18ebee41ed1d52996964a545bb6f57..3d2d4c623b2d5a3d84f17726c05f30d8
      Effect.gen(function* () {
        const session = yield* SessionV2.Service
 diff --git c/packages/core/test/session-projector.test.ts i/packages/core/test/session-projector.test.ts
-index 7ebcd97314e202cf0d341b7bc155aee372dd078b..72228c1a92ff241beed5c93a17d34733d4094392 100644
+index 7ebcd97314e202cf0d341b7bc155aee372dd078b..6a3527076bd3845709562201127d02e1a71109c4 100644
 --- c/packages/core/test/session-projector.test.ts
 +++ i/packages/core/test/session-projector.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect } from "bun:test"
+ import { DateTime, Effect, Schema } from "effect"
+-import { asc, eq, sql } from "drizzle-orm"
++import { asc, desc, eq, sql } from "drizzle-orm"
+ import { Database } from "@opencode-ai/core/database/database"
+ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+ import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 @@ -19,7 +19,7 @@ import { SessionMessageUpdater } from "@opencode-ai/core/session/message-updater
  import { SessionProjector } from "@opencode-ai/core/session/projector"
  import { SessionExecution } from "@opencode-ai/core/session/execution"
@@ -1665,7 +1931,135 @@ index 7ebcd97314e202cf0d341b7bc155aee372dd078b..72228c1a92ff241beed5c93a17d34733
    it.effect("projects staged, cleared, and committed reverts", () =>
      Effect.gen(function* () {
        const db = (yield* Database.Service).db
-@@ -564,4 +636,79 @@ describe("SessionProjector", () => {
+@@ -130,6 +202,118 @@ describe("SessionProjector", () => {
+     }),
+   )
+ 
++  it.effect("orders a V2 session by its message activity ahead of an older heartbeat row", () =>
++    Effect.gen(function* () {
++      const db = (yield* Database.Service).db
++      yield* db
++        .insert(ProjectTable)
++        .values({ id: Project.ID.global, worktree: AbsolutePath.make("/project"), sandboxes: [] })
++        .run()
++      const heartbeat = SessionV2.ID.make("ses_ea6b920d8ffevhkZXO1qigyp99")
++      const active = SessionV2.ID.make("ses_v2activity00000000000001")
++      yield* db
++        .insert(SessionTable)
++        .values([
++          {
++            id: heartbeat,
++            project_id: Project.ID.global,
++            slug: "heartbeat",
++            directory: "/project",
++            title: "Positronic global heartbeat (internal)",
++            version: "test",
++            time_created: 1_000,
++            time_updated: 1_000,
++          },
++          {
++            id: active,
++            project_id: Project.ID.global,
++            slug: "active",
++            directory: "/project",
++            title: "V2 activity",
++            version: "test",
++            time_created: 5_000,
++            time_updated: 5_000,
++          },
++        ])
++        .run()
++      const events = yield* EventV2.Service
++      const boundary = SessionMessage.ID.make("msg_boundary")
++      yield* events.publish(SessionEvent.Synthetic, {
++        sessionID: active,
++        messageID: boundary,
++        timestamp: DateTime.makeUnsafe(6_000),
++        text: "keep",
++      })
++      const assistant = SessionMessage.ID.make("msg_assistant_usage")
++      const spent = {
++        cost: 1.5,
++        tokens: { input: 42_000, output: 10, reasoning: 2, cache: { read: 3, write: 4 } },
++      }
++      yield* events.publish(SessionEvent.Step.Started, {
++        sessionID: active,
++        assistantMessageID: assistant,
++        timestamp: DateTime.makeUnsafe(7_000),
++        agent: "build",
++        model,
++      })
++      yield* events.publish(SessionEvent.Step.Ended, {
++        sessionID: active,
++        assistantMessageID: assistant,
++        timestamp: DateTime.makeUnsafe(9_000),
++        finish: "stop",
++        ...spent,
++      })
++      const ordered = yield* db
++        .select({ id: SessionTable.id, time_updated: SessionTable.time_updated })
++        .from(SessionTable)
++        .orderBy(desc(SessionTable.time_updated), desc(SessionTable.id))
++        .all()
++      expect(ordered.map((row) => row.id)).toEqual([active, heartbeat])
++      expect(
++        yield* db
++          .select({
++            cost: SessionTable.cost,
++            tokens_input: SessionTable.tokens_input,
++            tokens_output: SessionTable.tokens_output,
++            tokens_reasoning: SessionTable.tokens_reasoning,
++            tokens_cache_read: SessionTable.tokens_cache_read,
++            tokens_cache_write: SessionTable.tokens_cache_write,
++            time_updated: SessionTable.time_updated,
++          })
++          .from(SessionTable)
++          .where(eq(SessionTable.id, active))
++          .get(),
++      ).toMatchObject({
++        cost: 1.5,
++        tokens_input: 42_000,
++        tokens_output: 10,
++        tokens_reasoning: 2,
++        tokens_cache_read: 3,
++        tokens_cache_write: 4,
++        time_updated: 9_000,
++      })
++      expect(
++        yield* db.select({ time_updated: SessionTable.time_updated }).from(SessionTable).where(eq(SessionTable.id, heartbeat)).get(),
++      ).toMatchObject({ time_updated: 1_000 })
++      yield* events.publish(SessionEvent.RevertEvent.Committed, {
++        sessionID: active,
++        messageID: boundary,
++        timestamp: DateTime.makeUnsafe(10_000),
++      })
++      expect(
++        yield* db
++          .select({
++            cost: SessionTable.cost,
++            tokens_input: SessionTable.tokens_input,
++            time_updated: SessionTable.time_updated,
++          })
++          .from(SessionTable)
++          .where(eq(SessionTable.id, active))
++          .get(),
++      ).toMatchObject({ cost: 0, tokens_input: 0, time_updated: 10_000 })
++    }),
++  )
++
+   it.effect("orders projected messages and context by durable aggregate sequence", () =>
+     Effect.gen(function* () {
+       const { db } = yield* Database.Service
+@@ -365,7 +549,7 @@ describe("SessionProjector", () => {
+       ).toMatchObject({
+         agent: "build",
+         model,
+-        time_updated: DateTime.toEpochMillis(created),
++        time_updated: 1,
+       })
+     }),
+   )
+@@ -564,4 +748,79 @@ describe("SessionProjector", () => {
        ])
      }),
    )
@@ -1923,10 +2317,32 @@ index 49bbce95a3816f0fff5ae896f51c6b781a604d94..b8a7e312623095d5f822e9b4b47a7268
      Effect.gen(function* () {
        const resolved = yield* SessionRunnerModel.fromCatalogModel(
 diff --git c/packages/core/test/session-runner.test.ts i/packages/core/test/session-runner.test.ts
-index cc58b43b2957f11b3bbddc949a514756b4506b82..08e734a3e830c34e48507a1d24c7e84469688091 100644
+index cc58b43b2957f11b3bbddc949a514756b4506b82..cab695752c2b7a020f340fd70923e36b6b209652 100644
 --- c/packages/core/test/session-runner.test.ts
 +++ i/packages/core/test/session-runner.test.ts
-@@ -152,7 +152,7 @@ const echo = Layer.effectDiscard(
+@@ -26,9 +26,11 @@ import { SessionV2 } from "@opencode-ai/core/session"
+ import { Snapshot } from "@opencode-ai/core/snapshot"
+ import { ContextSnapshotDecodeError } from "@opencode-ai/core/session/error"
+ import { SessionEvent } from "@opencode-ai/core/session/event"
++import { SessionStatusEvent } from "@opencode-ai/schema/session-status-event"
+ import { SessionInput } from "@opencode-ai/core/session/input"
+ import { SessionMessage } from "@opencode-ai/core/session/message"
+ import { Prompt } from "@opencode-ai/core/session/prompt"
++import { SessionPlacementGuard } from "@opencode-ai/core/session/placement-guard"
+ import { SessionProjector } from "@opencode-ai/core/session/projector"
+ import { SessionExecution } from "@opencode-ai/core/session/execution"
+ import { SessionRunCoordinator } from "@opencode-ai/core/session/run-coordinator"
+@@ -55,7 +57,8 @@ import { ReferenceGuidance } from "@opencode-ai/core/reference/guidance"
+ import { ModelV2 } from "@opencode-ai/core/model"
+ import { Location } from "@opencode-ai/core/location"
+ import { ProviderV2 } from "@opencode-ai/core/provider"
+-import { Cause, DateTime, Deferred, Effect, Exit, Fiber, Layer, Schema, Stream } from "effect"
++import { Cause, DateTime, Deferred, Duration, Effect, Exit, Fiber, Layer, Schema, Stream } from "effect"
++import * as TestClock from "effect/testing/TestClock"
+ import { asc, eq } from "drizzle-orm"
+ import { testEffect } from "./lib/effect"
+ 
+@@ -152,7 +155,7 @@ const echo = Layer.effectDiscard(
    ),
  )
  const echoNode = makeLocationNode({ name: "test/session-runner-tools", layer: echo, deps: [ToolRegistry.node] })
@@ -1935,9 +2351,26 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..08e734a3e830c34e48507a1d24c7e844
  let currentModel = model
  const models = SessionRunnerModel.layerWith((session) =>
    modelResolveHook.pipe(Effect.as(session.model?.id === "replacement" ? replacementModel : currentModel)),
-@@ -366,6 +366,18 @@ const messageTexts = (request: LLMRequest, role: "user" | "system") =>
+@@ -272,6 +275,7 @@ const it = testEffect(
+       Snapshot.node,
+       SessionRunnerLLM.node,
+       SessionExecution.node,
++      SessionPlacementGuard.node,
+       SessionV2.node,
+     ]),
+     [
+@@ -365,7 +369,27 @@ const messageTexts = (request: LLMRequest, role: "user" | "system") =>
+     message.role === role ? message.content.flatMap((content) => (content.type === "text" ? [content.text] : [])) : [],
    )
  const userTexts = (request: LLMRequest) => messageTexts(request, "user")
++const sessionStatuses = (events: EventV2.Interface) =>
++  events.subscribe(SessionStatusEvent.Status).pipe(
++    Stream.filter((event) => event.data.sessionID === sessionID),
++    Stream.map((event) => event.data.status.type),
++    Stream.take(2),
++    Stream.runCollect,
++    Effect.forkScoped,
++  )
  const systemTexts = (request: LLMRequest) => messageTexts(request, "system")
 +const titleEventCount = () =>
 +  Database.Service.use(({ db }) =>
@@ -1954,7 +2387,7 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..08e734a3e830c34e48507a1d24c7e844
  
  const replaySessionProjection = (id: SessionV2.ID) =>
    Effect.gen(function* () {
-@@ -516,7 +528,7 @@ const verifyPartialFlushOnFailure = (kind: FragmentKind) =>
+@@ -516,7 +540,7 @@ const verifyPartialFlushOnFailure = (kind: FragmentKind) =>
        {
          type: "assistant",
          finish: "error",
@@ -1963,7 +2396,7 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..08e734a3e830c34e48507a1d24c7e844
          content: [fixture.expectedContent],
        },
      ])
-@@ -555,6 +567,62 @@ const verifyPartialFlushOnInterruption = (kind: FragmentKind) =>
+@@ -555,6 +579,62 @@ const verifyPartialFlushOnInterruption = (kind: FragmentKind) =>
    })
  
  describe("SessionRunnerLLM", () => {
@@ -2026,7 +2459,7 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..08e734a3e830c34e48507a1d24c7e844
    it.effect("advertises and executes a globally attached application tool", () =>
      Effect.gen(function* () {
        yield* setup
-@@ -671,6 +739,9 @@ describe("SessionRunnerLLM", () => {
+@@ -671,6 +751,9 @@ describe("SessionRunnerLLM", () => {
        if (Exit.isFailure(exit)) expect(Cause.squash(exit.cause)).toBeInstanceOf(SystemContext.InitializationBlocked)
        expect(requests).toHaveLength(0)
        expect(yield* SessionInput.hasPending(db, sessionID, "steer")).toBe(true)
@@ -2036,7 +2469,7 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..08e734a3e830c34e48507a1d24c7e844
        expect(
          yield* db
            .select()
-@@ -1209,6 +1280,45 @@ describe("SessionRunnerLLM", () => {
+@@ -1209,6 +1292,45 @@ describe("SessionRunnerLLM", () => {
      }),
    )
  
@@ -2082,7 +2515,7 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..08e734a3e830c34e48507a1d24c7e844
    it.effect("forces one compaction and retries after provider context overflow", () =>
      Effect.gen(function* () {
        const session = yield* setupOverflowRecovery
-@@ -3234,7 +3344,7 @@ describe("SessionRunnerLLM", () => {
+@@ -3234,7 +3356,7 @@ describe("SessionRunnerLLM", () => {
        yield* replaySessionProjection(sessionID)
        expect(yield* session.context(sessionID)).toMatchObject([
          { type: "user", text: "Fail raw stream durably" },
@@ -2091,7 +2524,7 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..08e734a3e830c34e48507a1d24c7e844
        ])
      }),
    )
-@@ -3350,7 +3460,7 @@ describe("SessionRunnerLLM", () => {
+@@ -3350,7 +3472,7 @@ describe("SessionRunnerLLM", () => {
          {
            type: "assistant",
            finish: "error",
@@ -2100,7 +2533,415 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..08e734a3e830c34e48507a1d24c7e844
            content: [{ type: "tool", id: "call-hosted-raw-failure", state: { status: "error" } }],
          },
        ])
-@@ -3463,4 +3573,149 @@ describe("SessionRunnerLLM", () => {
+@@ -3405,6 +3527,407 @@ describe("SessionRunnerLLM", () => {
+     )
+   }
+ 
++  it.effect("leaves a read that never returns running without a projected close", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const session = yield* SessionV2.Service
++      const registry = yield* ToolRegistry.Service
++      const { db } = yield* Database.Service
++      const gate = yield* Deferred.make<void>()
++      const started = yield* Deferred.make<void>()
++      yield* registry.register({
++        read: Tool.make({
++          description: "Read a file",
++          input: Schema.Struct({ path: Schema.String }),
++          output: Schema.Struct({ text: Schema.String }),
++          execute: () =>
++            Effect.gen(function* () {
++              yield* Deferred.succeed(started, undefined)
++              yield* Deferred.await(gate)
++              return { text: "contents" }
++            }),
++        }),
++      })
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Read the runbook" }), resume: false })
++      requests.length = 0
++      responses = undefined
++      response = [
++        LLMEvent.stepStart({ index: 0 }),
++        LLMEvent.toolCall({ id: "call-read", name: "read", input: { path: "mcp-docker-local-runbook.md" } }),
++        LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
++        LLMEvent.finish({ reason: "tool-calls" }),
++      ]
++
++      const run = yield* session.resume(sessionID).pipe(Effect.forkChild)
++      yield* Deferred.await(started)
++
++      const open = (yield* session.context(sessionID)).find((message) => message.type === "assistant")
++      expect(open).toMatchObject({
++        type: "assistant",
++        content: [
++          {
++            type: "tool",
++            id: "call-read",
++            name: "read",
++            state: { status: "running" },
++          },
++        ],
++      })
++      const openTool = open?.type === "assistant" ? open.content.find((part) => part.type === "tool") : undefined
++      expect(open?.type === "assistant" ? open.finish : undefined).toBeUndefined()
++      expect(open?.type === "assistant" ? open.time.completed : undefined).toBeUndefined()
++      expect(openTool?.type === "tool" ? openTool.time.completed : undefined).toBeUndefined()
++      const events = yield* db
++        .select({ type: EventTable.type })
++        .from(EventTable)
++        .where(eq(EventTable.aggregate_id, sessionID))
++        .all()
++        .pipe(Effect.orDie)
++      expect(events.some((event) => event.type === "session.next.tool.success.1")).toBe(false)
++      expect(events.some((event) => event.type === "session.next.tool.failed.1")).toBe(false)
++
++      responses = [
++        [
++          LLMEvent.stepStart({ index: 0 }),
++          LLMEvent.textStart({ id: "text-after-read" }),
++          LLMEvent.textDelta({ id: "text-after-read", text: "Read" }),
++          LLMEvent.textEnd({ id: "text-after-read" }),
++          LLMEvent.stepFinish({ index: 0, reason: "stop" }),
++          LLMEvent.finish({ reason: "stop" }),
++        ],
++      ]
++      yield* Deferred.succeed(gate, undefined)
++      yield* Fiber.join(run)
++
++      expect(yield* session.context(sessionID)).toMatchObject([
++        { type: "user", text: "Read the runbook" },
++        {
++          type: "assistant",
++          finish: "tool-calls",
++          content: [
++            {
++              type: "tool",
++              id: "call-read",
++              state: { status: "completed", structured: { text: "contents" } },
++            },
++          ],
++        },
++        { type: "assistant", finish: "stop", content: [{ type: "text", text: "Read" }] },
++      ])
++      const closed = (yield* session.context(sessionID)).find((message) => message.type === "assistant")
++      const closedTool = closed?.type === "assistant" ? closed.content.find((part) => part.type === "tool") : undefined
++      expect(closedTool?.type === "tool" ? closedTool.time.completed : undefined).toBeDefined()
++      expect(closed?.type === "assistant" ? closed.time.completed : undefined).toBeDefined()
++    }),
++  )
++
++  it.effect("fails a read that never returns and admits the next prompt", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const session = yield* SessionV2.Service
++      const events = yield* EventV2.Service
++      const statuses = yield* sessionStatuses(events)
++      yield* Effect.yieldNow
++      const registry = yield* ToolRegistry.Service
++      const { db } = yield* Database.Service
++      const started = yield* Deferred.make<void>()
++      yield* registry.register({
++        read: Tool.make({
++          description: "Read a file",
++          input: Schema.Struct({ path: Schema.String }),
++          output: Schema.Struct({ text: Schema.String }),
++          execute: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
++        }),
++      })
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Read the runbook" }), resume: false })
++      requests.length = 0
++      responses = [
++        [
++          LLMEvent.stepStart({ index: 0 }),
++          LLMEvent.toolCall({ id: "call-read-timeout", name: "read", input: { path: "mcp-docker-local-runbook.md" } }),
++          LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
++          LLMEvent.finish({ reason: "tool-calls" }),
++        ],
++      ]
++      const run = yield* session.resume(sessionID).pipe(Effect.forkChild)
++      yield* Deferred.await(started)
++      yield* TestClock.adjust(SessionRunnerLLM.toolSettlementTimeout())
++      yield* Fiber.join(run)
++
++      expect(yield* session.context(sessionID)).toMatchObject([
++        { type: "user", text: "Read the runbook" },
++        {
++          type: "assistant",
++          finish: "error",
++          time: { completed: expect.anything() },
++          error: { message: "Tool execution timed out" },
++          content: [
++            {
++              type: "tool",
++              id: "call-read-timeout",
++              state: { status: "error", error: { message: "Tool execution timed out" } },
++            },
++          ],
++        },
++      ])
++      const admitted = yield* session.prompt({
++        sessionID,
++        prompt: Prompt.make({ text: "Status after the stalled read" }),
++        resume: false,
++      })
++      expect(admitted.delivery).toBe("steer")
++      const rows = yield* db
++        .select({ id: SessionInputTable.id })
++        .from(SessionInputTable)
++        .where(eq(SessionInputTable.session_id, sessionID))
++        .all()
++        .pipe(Effect.orDie)
++      expect(rows.map((row) => row.id)).toContain(admitted.id)
++      expect(Array.from(yield* Fiber.join(statuses))).toEqual(["busy", "idle"])
++    }),
++  )
++
++  it.effect("keeps the settlement ceiling when the fixture override is out of range", () =>
++    Effect.sync(() => {
++      const previous = process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"]
++      try {
++        for (const value of ["0", "-1", "not-a-number", "120000", "120001"]) {
++          process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"] = value
++          expect(SessionRunnerLLM.toolSettlementTimeout()).toEqual(Duration.millis(120_000))
++        }
++        process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"] = "1000"
++        expect(SessionRunnerLLM.toolSettlementTimeout()).toEqual(Duration.millis(1000))
++      } finally {
++        if (previous === undefined) delete process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"]
++        else process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"] = previous
++      }
++    }),
++  )
++
++  it.effect("fails a read that never returns at the fixture settlement ceiling", () =>
++    Effect.gen(function* () {
++      const previous = process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"]
++      process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"] = "1000"
++      try {
++        yield* setup
++        const session = yield* SessionV2.Service
++        const registry = yield* ToolRegistry.Service
++        const started = yield* Deferred.make<void>()
++        yield* registry.register({
++          read: Tool.make({
++            description: "Read a file",
++            input: Schema.Struct({ path: Schema.String }),
++            output: Schema.Struct({ text: Schema.String }),
++            execute: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
++          }),
++        })
++        yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Read the runbook" }), resume: false })
++        requests.length = 0
++        responses = [
++          [
++            LLMEvent.stepStart({ index: 0 }),
++            LLMEvent.toolCall({
++              id: "call-read-fixture-timeout",
++              name: "read",
++              input: { path: "mcp-docker-local-runbook.md" },
++            }),
++            LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
++            LLMEvent.finish({ reason: "tool-calls" }),
++          ],
++        ]
++        const run = yield* session.resume(sessionID).pipe(Effect.forkChild)
++        yield* Deferred.await(started)
++        // The ceiling in force is the overridden one: the clock only reaches it.
++        yield* TestClock.adjust(SessionRunnerLLM.toolSettlementTimeout())
++        yield* Fiber.join(run)
++
++        expect(yield* session.context(sessionID)).toMatchObject([
++          { type: "user", text: "Read the runbook" },
++          {
++            type: "assistant",
++            finish: "error",
++            time: { completed: expect.anything() },
++            error: { message: "Tool execution timed out" },
++            content: [
++              {
++                type: "tool",
++                id: "call-read-fixture-timeout",
++                state: { status: "error", error: { message: "Tool execution timed out" } },
++              },
++            ],
++          },
++        ])
++      } finally {
++        if (previous === undefined) delete process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"]
++        else process.env["POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS"] = previous
++      }
++    }),
++  )
++
++  it.effect("publishes session.status busy for a text turn and idle when it settles", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const session = yield* SessionV2.Service
++      const events = yield* EventV2.Service
++      const statuses = yield* sessionStatuses(events)
++      yield* Effect.yieldNow
++      const admitted = yield* session.prompt({
++        sessionID,
++        prompt: Prompt.make({ text: "Say done" }),
++        resume: false,
++      })
++      response = [
++        LLMEvent.stepStart({ index: 0 }),
++        LLMEvent.textStart({ id: "text-done" }),
++        LLMEvent.textDelta({ id: "text-done", text: "Done" }),
++        LLMEvent.textEnd({ id: "text-done" }),
++        LLMEvent.stepFinish({ index: 0, reason: "stop" }),
++        LLMEvent.finish({ reason: "stop" }),
++      ]
++      yield* session.resume(sessionID)
++      expect(Array.from(yield* Fiber.join(statuses))).toEqual(["busy", "idle"])
++      expect(yield* session.context(sessionID)).toMatchObject([
++        { type: "user", id: admitted.id, text: "Say done" },
++        { type: "assistant", parentID: admitted.id, mode: "build", agent: "build" },
++      ])
++    }),
++  )
++
++  it.effect("does not write session_input while an open drain holds the placement lock", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const session = yield* SessionV2.Service
++      const { db } = yield* Database.Service
++      const inputs = () =>
++        db
++          .select({ id: SessionInputTable.id })
++          .from(SessionInputTable)
++          .where(eq(SessionInputTable.session_id, sessionID))
++          .all()
++          .pipe(Effect.orDie)
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Read the runbook" }), resume: false })
++      const admitted = yield* inputs()
++      const release = yield* Deferred.make<void>()
++      const held = yield* (yield* SessionPlacementGuard.Service)
++        .withLock(sessionID, Deferred.await(release))
++        .pipe(Effect.forkChild)
++      yield* Effect.yieldNow
++      const followUp = yield* session
++        .prompt({ sessionID, prompt: Prompt.make({ text: "What is the task status?" }), resume: false })
++        .pipe(Effect.forkChild)
++      yield* Effect.yieldNow
++      expect(yield* inputs()).toEqual(admitted)
++      yield* Deferred.succeed(release, undefined)
++      yield* Fiber.join(held)
++      yield* Fiber.join(followUp)
++      expect(yield* inputs()).toHaveLength(admitted.length + 1)
++    }),
++  )
++
++  it.effect("durably fails a read that returns an error and closes the assistant", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const session = yield* SessionV2.Service
++      const registry = yield* ToolRegistry.Service
++      yield* registry.register({
++        read: Tool.make({
++          description: "Read a file",
++          input: Schema.Struct({ path: Schema.String }),
++          output: Schema.Struct({ text: Schema.String }),
++          execute: () => Effect.fail(new Tool.Failure({ message: "read failed" })),
++        }),
++      })
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Read the runbook" }), resume: false })
++      requests.length = 0
++      responses = [
++        [
++          LLMEvent.stepStart({ index: 0 }),
++          LLMEvent.toolCall({ id: "call-read-error", name: "read", input: { path: "missing.md" } }),
++          LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
++          LLMEvent.finish({ reason: "tool-calls" }),
++        ],
++        [
++          LLMEvent.stepStart({ index: 0 }),
++          LLMEvent.textStart({ id: "text-after-read-error" }),
++          LLMEvent.textDelta({ id: "text-after-read-error", text: "Failed" }),
++          LLMEvent.textEnd({ id: "text-after-read-error" }),
++          LLMEvent.stepFinish({ index: 0, reason: "stop" }),
++          LLMEvent.finish({ reason: "stop" }),
++        ],
++      ]
++
++      yield* session.resume(sessionID)
++
++      expect(yield* session.context(sessionID)).toMatchObject([
++        { type: "user", text: "Read the runbook" },
++        {
++          type: "assistant",
++          finish: "tool-calls",
++          content: [
++            {
++              type: "tool",
++              id: "call-read-error",
++              state: { status: "error", error: { message: "read failed" } },
++            },
++          ],
++        },
++        { type: "assistant", finish: "stop", content: [{ type: "text", text: "Failed" }] },
++      ])
++      const failed = (yield* session.context(sessionID)).find((message) => message.type === "assistant")
++      const failedTool = failed?.type === "assistant" ? failed.content.find((part) => part.type === "tool") : undefined
++      expect(failedTool?.type === "tool" ? failedTool.time.completed : undefined).toBeDefined()
++      expect(failed?.type === "assistant" ? failed.time.completed : undefined).toBeDefined()
++    }),
++  )
++
++  it.effect("durably fails a read when the turn is interrupted while it is running", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const session = yield* SessionV2.Service
++      const registry = yield* ToolRegistry.Service
++      const started = yield* Deferred.make<void>()
++      yield* registry.register({
++        read: Tool.make({
++          description: "Read a file",
++          input: Schema.Struct({ path: Schema.String }),
++          output: Schema.Struct({ text: Schema.String }),
++          execute: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
++        }),
++      })
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Read the runbook" }), resume: false })
++      response = [
++        LLMEvent.stepStart({ index: 0 }),
++        LLMEvent.toolCall({ id: "call-read-interrupt", name: "read", input: { path: "mcp-docker-local-runbook.md" } }),
++        LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
++        LLMEvent.finish({ reason: "tool-calls" }),
++      ]
++
++      const runner = yield* SessionRunner.Service
++      const run = yield* runner.run({ sessionID, force: true }).pipe(Effect.forkChild)
++      yield* Deferred.await(started)
++      yield* Fiber.interrupt(run)
++
++      expect(yield* Fiber.await(run)).toMatchObject({ _tag: "Failure" })
++      expect(yield* session.context(sessionID)).toMatchObject([
++        { type: "user", text: "Read the runbook" },
++        {
++          type: "assistant",
++          content: [
++            {
++              type: "tool",
++              id: "call-read-interrupt",
++              state: { status: "error", error: { type: "unknown", message: "Tool execution interrupted" } },
++            },
++          ],
++        },
++      ])
++      const interrupted = (yield* session.context(sessionID)).find((message) => message.type === "assistant")
++      const interruptedTool =
++        interrupted?.type === "assistant" ? interrupted.content.find((part) => part.type === "tool") : undefined
++      expect(interruptedTool?.type === "tool" ? interruptedTool.time.completed : undefined).toBeDefined()
++    }),
++  )
++
+   it.effect("rejects duplicate streamed text starts", () =>
+     Effect.gen(function* () {
+       yield* setup
+@@ -3463,4 +3986,149 @@ describe("SessionRunnerLLM", () => {
        )
      }),
    )
@@ -2658,7 +3499,7 @@ index 9f8530929c154a3718b135bd481d7e2e492cb7ff..29f0c3742c33f3df8b2ad5e5b98f7222
 +
  export * as SessionProcessor from "./processor"
 diff --git c/packages/opencode/src/session/prompt.ts i/packages/opencode/src/session/prompt.ts
-index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..7d713e7df634c225f5dc4e68e92afb8ffbdc9833 100644
+index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..709d69a6b1c6c679224c0f02453d30c83785dbf5 100644
 --- c/packages/opencode/src/session/prompt.ts
 +++ i/packages/opencode/src/session/prompt.ts
 @@ -25,6 +25,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
@@ -2829,7 +3670,7 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..7d713e7df634c225f5dc4e68e92afb8f
 +        tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
 +        modelID: user.info.model.modelID,
 +        providerID: user.info.model.providerID,
-+        time: { created: Date.now() },
++        time: { created: Date.now(), completed: Date.now() },
 +      })
 +      const part = yield* sessions.updatePart({
 +        id: PartID.ascending(),

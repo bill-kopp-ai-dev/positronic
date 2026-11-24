@@ -114,3 +114,21 @@ e o typecheck passaram em `packages/tui`. Também registra release nativa
 baseline. Isso comprova implementação e teste de release, mas não a exibição
 de uma permissão real nessa release; a issue permanece aberta até essa
 verificação comportamental ser registrada.
+
+## Evidência de exibição no binário nativo — 2026-11-24
+
+A release `0.1.0-native.c746e9096f10.dirty.2c128f937de6` (Bun 1.4.2, árvore
+suja, artefato de desenvolvimento, não instalável) desenhou a tela de
+permissão no fixture nativo com HOME descartável. O `read` de um caminho
+externo ao diretório da sessão pediu `external_directory` e a transcrição da
+TUI mostra `△ Permission required`, `Access external directory`, `Allow once`,
+`Allow always` e `Reject`, com `Tool execution timed out` depois que o teto
+de settlement encerrou a ferramenta. O binário exibe a tela que esta issue
+descrevia como ausente.
+
+A resposta na tela não foi exercitada nessa rodada: o roteiro temporário
+escreveu o prompt seguinte na tela modal da permissão, e o prompt seguinte
+não foi admitido por isso. A issue permanece aberta até a permissão ser
+apresentada e respondida na mesma execução, com o turno seguindo depois da
+resposta. O mecanismo e os limites estão no
+[Plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md).

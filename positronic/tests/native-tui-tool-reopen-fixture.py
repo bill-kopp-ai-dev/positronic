@@ -118,6 +118,9 @@ def main():
         OPENCODE_DISABLE_AUTOUPDATE="true",
         TERM="xterm-256color",
         EXPERIMENTAL_POSITRONIC="true",
+        # The fixture owns the settlement ceiling so a stalled tool fails
+        # durably in seconds. Production keeps the two-minute ceiling.
+        POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS="5000",
         FIXTURE_ALPHA_KEY="test-alpha-key",
     )
 

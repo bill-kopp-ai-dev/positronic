@@ -94,6 +94,47 @@ O prompt seguinte do teste, “Status after the stalled read”, entra como
 `steer` em `session_input` pelo `SessionV2.prompt` já existente. `queue`
 não mudou.
 
+### Teto de settlement com override de fixture
+
+O teto de 2 minutos é o contrato de produção: uma chamada local que nunca
+retorna precisa falhar de forma durável para o drain liberar a admissão do
+prompt seguinte. O fixture nativo precisa dessa falha em segundos, não em
+dois minutos, para reproduzir a condição inicial da issue 0043 sem um
+fixture lento.
+
+`toolSettlementTimeout()` em `packages/core/src/session/runner/llm.ts` resolve
+o teto no momento do uso e lê
+`POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS`. O valor só encurta o teto:
+qualquer valor fora do intervalo de 1 ms a menos de 120.000 ms mantém os
+2 minutos. Assim a invariável vale em qualquer ambiente — a ferramenta que
+não retorna sempre falha de forma durável — e a variável não vira um ajuste
+de runtime suportado: produção não a define.
+
+A regressão está em `packages/core/test/session-runner.test.ts`: um caso
+confere que valores fora do intervalo mantêm o teto e outro prova que um
+`read` que nunca retorna falha com `Tool execution timed out` no teto
+sobrescrito. O fixture `positronic/tests/native-tui-tool-reopen-fixture.py`
+define a variável no processo descartável, que repassa o ambiente pelo
+launcher até o servidor.
+
+Qualificação no binário nativo, release
+`0.1.0-native.c746e9096f10.dirty.2c128f937de6` (Bun 1.4.2, árvore suja,
+artefato de desenvolvimento, não instalável): com a variável em 5000 ms, um
+`read` de um caminho externo — que espera a permissão `external_directory` e
+não retorna enquanto ninguém responde — fechou em cerca de 6,9 s, com
+`session.next.tool.failed` e `Tool execution timed out` na parte e na
+mensagem. O controle com a variável vazia deixou a ferramenta `running` por
+pelo menos 90 s, sem falha durável: o teto de 2 minutos segue valendo fora do
+fixture. O fixture versionado passou com a variável no ambiente.
+
+A mesma transcrição do binário nativo mostra a tela `△ Permission required`
+com `Access external directory`, `Allow once`, `Allow always` e `Reject`.
+Isso qualifica a apresentação da permissão V2 na TUI, que a issue 0044
+esperava e não tinha. A resposta na tela não foi exercitada nessa rodada: o
+roteiro temporário escreveu o prompt seguinte na tela modal da permissão, e
+o prompt seguinte não foi admitido por isso. A captura da resposta continua
+pendente na issue 0044.
+
 ## 3. Atualizar a linha da sessão com a atividade V2
 
 `/sessions` ordena por `time.updated`
@@ -347,3 +388,14 @@ fixture da ferramenta `read` efetivamente presa, separando bloqueio de perda
 de evento de conclusão. A etapa 9 fornece implementação/teste e instalação
 de release para 0044, mas não captura de uma permissão real apresentada e
 respondida na TUI; issue 0044 permanece aberta.
+
+Atualização da mesma data: o teto de settlement ganhou override de fixture
+por variável de ambiente, com limites que só encurtam o teto de 2 minutos.
+O binário nativo fecha a ferramenta que não retorna no teto sobrescrito e
+mantém o teto de 2 minutos sem a variável. A reprodução da condição inicial
+da issue 0043 agora tem o mecanismo disponível — o `read` de um caminho
+externo espera a permissão e não retorna — e a tela da permissão foi
+observada no binário nativo. Falta, na mesma linha: um roteiro que responda
+a permissão na tela, admita o prompt seguinte e registre a reabertura, e a
+qualificação na release instalada.
+

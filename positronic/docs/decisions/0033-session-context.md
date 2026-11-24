@@ -265,3 +265,28 @@ A ordem, as contagens e o par de snapshots são os mesmos. A regressão está
 em `packages/opencode/test/session/summary-turn.test.ts`; a medição e os
 limites estão no
 [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+
+## Adendo — teto de settlement da ferramenta local (2026-11-24)
+
+Uma chamada de ferramenta local que nunca retorna precisa falhar de forma
+durável, com `finish` `error` e `time.completed`, para o drain liberar a
+admissão do prompt seguinte. O teto é de 2 minutos, o mesmo da ferramenta de
+shell, e essa é a invariável de produção.
+
+O fixture nativo precisa da mesma falha em segundos para reproduzir a
+condição inicial da issue 0043. `toolSettlementTimeout()`, em
+`packages/core/src/session/runner/llm.ts`, resolve o teto no momento do uso e
+lê `POSITRONIC_FIXTURE_TOOL_SETTLEMENT_TIMEOUT_MS`. O valor só encurta o
+teto; qualquer valor fora do intervalo de 1 ms a menos de 120.000 ms mantém
+os 2 minutos. A invariável vale em qualquer ambiente e a variável não é um
+ajuste de runtime suportado: produção não a define e ela não consta do
+contrato de variáveis de ambiente.
+
+A regressão está em `packages/core/test/session-runner.test.ts`, nos casos
+`keeps the settlement ceiling when the fixture override is out of range` e
+`fails a read that never returns at the fixture settlement ceiling`. A
+fonte incorporada mudou, então `positronic/upstream/patches.json` e os
+patches foram regenerados com
+`python3 positronic/scripts/positronic-fork.py catalog` e verificados com o
+mesmo script. A execução e os limites estão no
+[plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md).
