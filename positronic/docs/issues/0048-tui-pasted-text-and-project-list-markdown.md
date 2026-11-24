@@ -7,7 +7,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-24 |
 | Componentes | TUI, prompt, comandos de projeto, renderização Markdown |
-| Relações | [Issue 0046](./0046-streaming-markdown-repeats-spans-until-text-ends.md); [Plano 12](../plans/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) |
+| Relações | [Issue 0046](./closed/0046-streaming-markdown-repeats-spans-until-text-ends.md); [Plano 12](../plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) |
 
 ## Relato
 
@@ -56,7 +56,7 @@ divergir.
 
 O `bun typecheck` em `packages/tui` passa. A suíte da TUI fica em 845 pass e
 3 fail; as três falhas são dívida de teste pré-existente do plano 12,
-descritas no [plano 12](../plans/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md).
+descritas no [plano 12](../plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md).
 Nenhum check de release instalada foi executado.
 
 ## Progresso no checkout — 2026-11-24

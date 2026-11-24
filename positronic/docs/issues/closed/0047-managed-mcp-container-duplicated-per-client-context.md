@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Aberta na release instalada — o checkout de 2026-11-23 reaproveita uma execução global por `(home, servidor)` com holders; a troca da release é a etapa 6 |
+| Status | Encerrada — o checkout de 2026-11-23 reaproveita uma execução global por `(home, servidor)` com holders, e a release instalada foi conferida |
 | Prioridade | Média — desperdício de recursos e confusão operacional, sem perda de correção nem de isolamento efetivo |
 | Severidade | Média — dois containers idênticos por servidor MCP ativo, um por diretório de cliente |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-23 |
 | Componentes | `packages/positronic-mcp-docker` (execução, executor, config), `packages/opencode` (`InstanceState.directory`, `MCP.refreshManaged`, destino de projeto da sessão) |
-| Relações | [Issue 0045](./0045-session-list-stays-on-global-instance.md) — mesma raiz: o destino de projeto da sessão altera o diretório da instância; [Plano 12](../plans/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) |
+| Relações | [Issue 0045](./0045-session-list-stays-on-global-instance.md) — mesma raiz: o destino de projeto da sessão altera o diretório da instância; [Plano 12](../../plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) |
 
 ## Relato
 
@@ -182,14 +182,26 @@ comportamento em `execution.test.ts` com um Docker falso e atualizou a frase
 de contagem no template da skill. A etapa 5 repetiu o acquire global
 compartilhado, o holder que permanece, a remoção pelo último holder e o par
 local numa fixture com imagem descartável e label próprio; os containers que
-já servem a máquina não foram removidos. Os critérios de dois clientes na
-release instalada continuam na etapa 6. O descarte do
+já servem a máquina não foram removidos. O descarte do
 conjunto duplicado feito antes da abertura desta issue ocorreu em contexto
 distinto (correção da issue do servidor MCP `percival-osm`) e não altera o
 diagnóstico acima.
-
 
 Rechecagem de 2026-11-24: `bun test test/execution.test.ts
 test/plan12-qualification.test.ts` (11 pass) e `bun typecheck` passaram em
 `packages/positronic-mcp-docker`. O teste de fixture usa Engine descartável e
 remove somente recursos da própria corrida.
+
+## Encerramento — 2026-11-24
+
+Os critérios de dois clientes foram conferidos na release instalada
+`0.1.0-native.2740b3136177.aa9cb39e1b95`. Os quatro servidores `scope:
+"global"` do registry (`osm`, `agentmail`, `deep-research`, `weather`) rodam em
+um container cada, e o registro de execução de cada um traz o mesmo conjunto de
+holders e contextos. Nenhum container duplicado do mesmo servidor global
+permanece na máquina.
+
+O contrato publicado mudou: a execução deixa de ter um dono por conexão
+concorrente e passa a ter um dono do lease com holders. O registro está no
+[adendo da ADR 0046](../../decisions/0046-mcp-execution-ownership.md).
+

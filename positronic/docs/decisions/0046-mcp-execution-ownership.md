@@ -159,3 +159,37 @@ drain/parada coordenada de todos eles, conferência dos registros e ausência do
 lock antigo antes de iniciar o novo backend. Rollback para código que só lê v1
 exige drenar/remover execuções v2 próprias primeiro. A execução e os limites de
 qualificação ficam no plano ativo; este adendo não registra um corte instalado.
+
+## Adendo — execução compartilhada por holders no servidor global (2026-11-24)
+
+A frase "Conexões concorrentes têm ownership independente" acima descreve o
+comportamento anterior a esta mudança. Ela passa a valer por escopo: um
+servidor `scope: "local"` mantém uma execução por diretório de cliente, porque
+a configuração resolvida depende do diretório. Um servidor `scope: "global"`
+passa a ter uma execução viva por `(home, servidor, comando)`, compartilhada
+por todos os clientes que o adquirem.
+
+O lease continua com um único dono. O processo que segura `lease.flock` é o
+dono do registro, com `nonce`, `pid`, device e inode; cada cliente que entra
+na execução viva é um holder desse lease, não um segundo dono. Fechar um
+cliente remove só o seu holder. A execução encerra quando o último holder
+fecha, e só então o cleanup confere identidade, Engine e labels antes de
+remover o container e o registro.
+
+O label `io.positronic.context` conserva o primeiro contexto, porque o Docker
+não altera labels depois do `create`. O registro passa a listar `holders` e
+`contexts`, e a auditoria registra a entrada de cada holder com o código
+`shared-execution`, para distinguir "vários clientes no mesmo container" de
+"vários containers para o mesmo servidor". A verificação de identidade passa a
+validar o conjunto de contextos, não um contexto único.
+
+A duplicação anterior vinha do destino `selection: "project"` da sessão, que
+troca o diretório da instância e fazia o gerenciador adquirir o mesmo servidor
+global uma vez por diretório. Com o compartilhamento, os dois contextos
+convergem para a mesma execução. Descartar a instância do projeto não é a
+correção: o destino persistido da sessão recriaria o segundo conjunto.
+
+O registro da execução e as regras de cleanup, recovery e preservação de dono
+vivo ou ambíguo seguem os adendos anteriores deste documento. A escolha, a
+evidência em fixture e a leitura na release instalada estão no
+[Plano 12](../plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md).

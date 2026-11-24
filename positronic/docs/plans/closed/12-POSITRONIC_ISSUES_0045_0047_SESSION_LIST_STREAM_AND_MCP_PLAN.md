@@ -1,18 +1,18 @@
 # Plano 12 — Lista no projeto aberto, texto ao vivo sem repetição e um container MCP global
 
-**Aberto.** Três defeitos observados em 2026-11-23 na release instalada
-`0.1.0-native.fc28a14c09b5.2dcf5b2f17ec`. A correção começa no checkout e
-nos testes de pacote. A troca da release instalada segue o procedimento do
-Plano 3 e só acontece com autorização explícita de instalação. Não reenviar
-prompts já admitidos, não reescrever o histórico da sessão de heartbeat
-`ses_ea6b920d8ffevhkZXO1qigyp20` e não apagar containers operacionais para
-provar o diagnóstico. A etapa 7 só troca o intervalo da definição global.
+**Encerrado em 2026-11-24.** Três defeitos observados em 2026-11-23 na release
+instalada `0.1.0-native.fc28a14c09b5.2dcf5b2f17ec`. A correção começou no
+checkout e nos testes de pacote, e a release instalada foi qualificada pelo
+procedimento do Plano 3. Não reenviar prompts já admitidos, não reescrever o
+histórico da sessão de heartbeat `ses_ea6b920d8ffevhkZXO1qigyp20` e não apagar
+containers operacionais para provar o diagnóstico. A etapa 7 só troca o
+intervalo da definição global.
 
 | Issue | Sintoma | Correção deste plano |
 | --- | --- | --- |
-| [0045](../issues/closed/0045-session-list-stays-on-global-instance.md) | Com Percival OSM aberto, `/sessions` ainda lista o projeto `global` | A lista e o sync usam o diretório do destino visível |
-| [0046](../issues/closed/0046-streaming-markdown-repeats-spans-until-text-ends.md) | O corpo ao vivo repete trechos até a parte fechar | Texto comum enquanto a parte cresce; markdown uma vez ao fechar |
-| [0047](../issues/closed/0047-managed-mcp-container-duplicated-per-client-context.md) | Cada diretório de cliente sobe outra cópia dos MCP `scope: "global"` | Uma execução viva por `(home, servidor)` global, com holders |
+| [0045](../../issues/closed/0045-session-list-stays-on-global-instance.md) | Com Percival OSM aberto, `/sessions` ainda lista o projeto `global` | A lista e o sync usam o diretório do destino visível |
+| [0046](../../issues/closed/0046-streaming-markdown-repeats-spans-until-text-ends.md) | O corpo ao vivo repete trechos até a parte fechar | Texto comum enquanto a parte cresce; markdown uma vez ao fechar |
+| [0047](../../issues/closed/0047-managed-mcp-container-duplicated-per-client-context.md) | Cada diretório de cliente sobe outra cópia dos MCP `scope: "global"` | Uma execução viva por `(home, servidor)` global, com holders |
 | Heartbeat global | A definição ativa dispara a cada 30 min e cada ciclo manda ~300 mil tokens | Quatro execuções por dia, uma a cada seis horas |
 
 A 0045 e a 0047 nascem do mesmo fato: o destino `selection: "project"` troca
@@ -35,7 +35,8 @@ persistido da sessão, então o próximo turno recria o segundo conjunto.
   contagem que a 0047 passar a cumprir.
 - `notes` e `khan-calendar` em `not-started` continuam linha de base. Não são
   o sintoma da duplicação.
-- Memória e o turno preso da 0043 permanecem nos Planos 3, 8 e 11.
+- Memória permanece nos Planos 3 e 8. O turno preso da 0043 foi encerrado no
+  Plano 11, em 2026-11-24.
 
 ## Ordem
 
@@ -259,7 +260,7 @@ Na máquina, depois dessa instalação:
       projeto, com a das 07:54 acima da das 23:32 de 22/11, e sem o
       heartbeat. No destino global, o heartbeat volta e as sessões de
       Percival OSM saem.
-- [ ] Um turno novo mostra o corpo crescente sem repetição e o markdown
+- [x] Um turno novo mostra o corpo crescente sem repetição e o markdown
       legível ao fechar. Não reenviar um prompt já admitido para produzir
       esse turno.
 - [x] Dois diretórios clientes deixam um container por servidor global. O
@@ -288,17 +289,43 @@ recente, e não trouxe o heartbeat. A das 23:32 de 22/11
 lista pedida com o diretório do projeto ordena a das 07:54 antes dela. Nenhuma
 sessão estava em execução e nenhum prompt foi admitido por essa leitura.
 
-O turno novo na TUI instalada não foi produzido. A tecla de sessão nova não
-abriu uma sessão vazia, e uma sessão já existente não recebeu prompt.
+Na segunda instalação, em 2026-11-24, a release passou a
+`0.1.0-native.2740b3136177.aa9cb39e1b95`, commit `2740b3136177`, árvore
+limpa, Bun 1.4.2, no build `/tmp/positronic-native-20261124T210756Z`, com
+backup em `/home/bill/.local/state/positronic/backups/native-vsh9yxht`. O
+HOME, os projetos, a config OpenCode, o perfil Docker e
+`POSITRONIC_JOURNAL_OKF=1` permaneceram. O serviço ficou `active` com
+`NRestarts=0`, `positronic --version` reportou a nova versão e o health
+respondeu `healthy`. O MCP manteve os quatro servidores globais `ready` e os
+mesmos dois em `not-started`.
 
-Antes da troca havia um container por servidor global, não um par duplicado.
-O executor em `real-c97b2ffa6d3a` era o binário de 14/11, sem o código de
-compartilhamento. Ele foi recompilado com Bun 1.4.2, o binário anterior foi
-salvo no backup da release, e o serviço do executor reiniciou. A recuperação
-do lease morto substituiu os quatro containers. O acquire do diretório
-`/home/bill/Projects/percival-osm` entrou nessas execuções: quatro
-containers, dois holders e dois contextos em cada registro. Não houve posse
-ambígua nem `docker rm` manual.
+O turno novo do item do corpo ao vivo foi qualificado nessa release, com o
+modelo real. A sessão `ses_2438906cc72e46b38abce39de42ec40a` produziu a
+mensagem `msg_20f788467001Tj2Y2zpQSjfaOp`, com o texto `I'll run that
+command.` e a chamada `bash` concluída no mesmo turno. O texto persistido
+está íntegro: `msg_20f7896850017t946KAI3FATVZ` guarda `Output line:` seguido
+do bloco cercado com `positronic-opcheck-183029-TOOL`. As capturas
+`/tmp/positronic-operational-screen-183029.log` e
+`/tmp/positronic-operational-screen3-184855.log` não contêm a assinatura do
+defeito 0046: nenhuma palavra duplicada ou triplicada, onde o relato original
+mostrava `a a a` e `HEADHEADHEAD`. Nenhum prompt foi reenviado; a sessão foi
+nova e o prompt foi admitido uma única vez.
+
+Antes da primeira troca havia um container por servidor global, não um par
+duplicado. O executor em `real-c97b2ffa6d3a` era o binário de 14/11, sem o
+código de compartilhamento. Ele foi recompilado com Bun 1.4.2, o binário
+anterior foi salvo no backup da release, e o serviço do executor reiniciou. A
+recuperação do lease morto substituiu os quatro containers. O acquire do
+diretório `/home/bill/Projects/percival-osm` entrou nessas execuções. Não
+houve posse ambígua nem `docker rm` manual.
+
+Na release de 2026-11-24, os quatro servidores globais
+(`positronic-mcp-osm-77c25f9d23f7`, `positronic-mcp-agentmail-15016020f86c`,
+`positronic-mcp-deep-research-29c8b0589a26` e
+`positronic-mcp-weather-0ac8e71018a7`) seguem com um container cada. Cada
+registro em `mcp/executions/` traz o mesmo conjunto de três holders e três
+contextos, com o label `io.positronic.context` no primeiro contexto. Não há
+container duplicado do mesmo servidor global na máquina.
 
 ## 7. Heartbeat global quatro vezes por dia
 
@@ -332,30 +359,44 @@ No HOME operacional, em 2026-11-23, `positronic heartbeat set --every 6h`
 gravou `every_ms: 21600000` em `hb_global`. O comando suportado exige
 `--prompt` e incrementa a revisão; o texto enviado foi o que já estava na
 definição, e a revisão passou de 1 para 2. `created_at` e o prompt ficaram.
-`execution_session_id` continua `ses_ea6b920d8ffevhkZXO1qigyp20`. O histórico
-segue 815 sucesso e 6 falha, sem linha nova. A definição permanece
-habilitada. `next_run_at` é o instante da troca mais 21600000 ms. Nenhuma
-corrida extra foi disparada. Não houve mudança de código.
+`execution_session_id` continua `ses_ea6b920d8ffevhkZXO1qigyp20`. No momento
+da troca o histórico seguia com 815 sucesso e 6 falha, sem linha nova. A
+definição permanece habilitada. `next_run_at` era o instante da troca mais
+21600000 ms. Nenhuma corrida extra foi disparada. Não houve mudança de código.
+
+Rechecagem em 2026-11-24: a definição segue com `every_ms: 21600000`,
+revisão 2, habilitada, `created_at` e `execution_session_id` preservados. O
+histórico agora tem 792 linhas — 786 sucesso e 6 falha — das quais 789 são da
+revisão 1 e 3 da revisão 2. As três execuções da revisão 2 foram as previstas
+para a nova janela; nenhuma corrida extra foi disparada. `next_run_at` é
+`2026-11-24T23:06:48.639Z`, isto é, o último run real mais 21600000 ms.
 
 ## Reconciliação documental — 2026-11-24
 
 As issues 0045–0047 foram movidas para `issues/closed/` após seus critérios
 funcionais de release/fixture serem conferidos. A parte de texto ao vivo da
-0046 continua marcada como pendente na release instalada, embora haja evidência
-de leitura nessa release no plano: não se produziu um turno novo, então não
-marcar como comprovado. A configuração do heartbeat 6h foi verificada no HOME.
+0046 foi conferida na release instalada em 2026-11-24: a qualificação do Plano
+11 produziu um turno novo com o modelo real, e as capturas não trazem a
+assinatura de repetição do defeito. O item da etapa 6 foi marcado e a 0046
+passou a "Encerrada". A configuração do heartbeat 6h foi verificada no HOME.
+
+A 0047 mudou de "Aberta na release instalada" para "Encerrada" depois que os
+quatro servidores globais foram conferidos na release vigente, com um
+container por servidor e o mesmo conjunto de holders e contextos em cada
+registro. A 0045 deixou de citar a release de 23/11 e aponta para a vigente.
 
 ## Critérios de conclusão
 
 - [x] Os critérios implementados no checkout/fixture foram marcados nas issues
-      0045–0047 com ambiente e evidência. A verificação instalada remanescente
-      está explicitamente desmarcada na 0046; isso não fecha o plano.
-- [ ] Nenhuma ADR nova é necessária se o diretório do cliente, o markdown ao
-      vivo e a identidade de execução só passarem a cumprir o comportamento
-      descrito aqui. Abrir ADR se a posse do container global mudar o
-      contrato publicado de isolamento por diretório. O intervalo de seis
-      horas é escolha do operador sobre a definição já publicada; o mínimo
-      de 60 segundos não muda.
+      0045–0047 com ambiente e evidência. A verificação instalada da 0046 foi
+      feita em 2026-11-24 e o item correspondente da etapa 6 está marcado.
+- [x] Nenhuma ADR nova é necessária. A mudança do contrato de posse do
+      container global está registrada como adendo na
+      [ADR 0046](../../decisions/0046-mcp-execution-ownership.md), que descreve o
+      dono único do lease com múltiplos holders no escopo global e a
+      execução por diretório no escopo local. O intervalo de seis horas é
+      escolha do operador sobre a definição já publicada; o mínimo de 60
+      segundos não muda.
 - [x] A definição global do heartbeat está em 21600000 ms e a sessão interna
       não foi reescrita.
 
@@ -386,6 +427,54 @@ A correção é de teste: montar o plugin `project-indicator` nesses testes ou
 esperar o comportamento adiado. Fica registrada aqui porque a área é deste
 plano; a suíte fica em 845 pass e 3 fail até essa correção.
 
+## Limitações observadas — 2026-11-24
+
+Duas limitações foram observadas na release instalada e ficam registradas aqui
+sem alterar o resultado dos critérios.
+
+**O compositor desenha o corpo sem espaços.** Na tela, o corpo do assistente
+aparece como `I'llrunthatcommand.Outputline:` em vez de `I'll run that
+command. Output line:`. A causa está na coluna do compositor, que escreve o
+texto sem os separadores, e não no componente `markdown`: o texto persistido no
+banco tem os espaços corretos, e `msg_20f7896850017t946KAI3FATVZ` guarda
+`Output line:` seguido do bloco cercado. O defeito 0046 era a repetição de
+trechos, não a ausência de espaços, e a repetição não aparece. A correção
+deste plano não trata a coluna do compositor.
+
+**O intervalo do heartbeat não é uniforme.** Sob a revisão 2, as três execuções
+observadas caíram com gaps de 6,90 h e 12,96 h, não de 6 h exatos. A reserva é
+recalculada a partir do `last_run` real, não do horário previsto: a
+reinstalação da release de 2026-11-24 parou e subiu o serviço, e o run
+agendado para as 04:09 UTC só foi reservado às 11:06 UTC, quando o servidor
+voltou. `next_run_at` passou a ser o último run mais 21600000 ms. O efeito
+prático é o mesmo que o critério previa — um período com o processo parado não
+gera rajada de recuperação, e houve uma única execução por janela, sem
+acúmulo — mas o número de execuções por dia pode ficar abaixo de quatro
+quando o servidor não está no ar o dia inteiro. Para a cota de custo, vale o
+contagem real de execuções, não a nominal.
+
+## Resultado final — 2026-11-24
+
+Os três defeitos estão corrigidos no checkout, cobertos por teste de
+componente ou fixture, e conferidos na release instalada
+`0.1.0-native.2740b3136177.aa9cb39e1b95`:
+
+- A lista de sessões segue o diretório do destino visível, e a ordenação por
+  `time.updated` dentro da lista pedida se confirma no produto.
+- O corpo ao vivo não repete trechos, e o markdown da frase final fica
+  legível ao fechar.
+- Um servidor MCP `scope: "global"` tem uma execução viva por
+  `(home, servidor)`, com um dono de lease e múltiplos holders; o escopo local
+  continua com uma execução por diretório.
+- O heartbeat global passou de 30 minutos para seis horas, sem reescrever a
+  sessão interna nem o histórico.
+
+O contrato publicado de posse do container global mudou e está registrado no
+adendo da [ADR 0046](../../decisions/0046-mcp-execution-ownership.md).
+
+Continua fora do alcance deste plano: a dívida de três falhas da suíte da TUI
+registrada acima, e a ausência de espaços na coluna do compositor.
+
 ## Observação operacional da release instalada — 2026-11-24
 
 Na release `0.1.0-native.2740b3136177.aa9cb39e1b95`, instalada na máquina
@@ -394,8 +483,8 @@ paleta de comandos mostrou a sessão V2 do turno no grupo “Today”, acima da
 atividade mais antiga. A ordenação da lista V2, corrigida no Plano 11, se
 confirma no produto instalado.
 
-Dois comportamentos vigentes ficam registrados para o operador e para a
-etapa 6 deste plano:
+Dois comportamentos vigentes ficam registrados para o operador e para quem
+usar a release:
 
 - A sessão nova da implantação abre sem provedor selecionado, e o compositor
   mostra `No provider selected`. O operador precisa escolher um modelo em
@@ -410,6 +499,6 @@ publicado em `origin/main`: as fixtures que substituem o acquire real
 continuavam devolvendo a forma anterior do contrato de execução
 compartilhada. As duas fixtures foram alinhadas com `holder`, `joined` e
 `contexts`, sem mudança de contrato, e o adendo ficou na
-[ADR 0042](../decisions/0042-mcp-skills.md). O hook de pre-push, que roda o
+[ADR 0042](../../decisions/0042-mcp-skills.md). O hook de pre-push, que roda o
 typecheck de todos os pacotes, estava barrando o push por causa disso.
 

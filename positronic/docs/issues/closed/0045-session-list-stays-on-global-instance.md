@@ -2,13 +2,13 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Conferida na release instalada `0.1.0-native.ca37a60ee1c6.c0c9cd3754c3` |
+| Status | Encerrada — conferida na release instalada `0.1.0-native.2740b3136177.aa9cb39e1b95` |
 | Prioridade | Alta — o operador não encontra as conversas do projeto que acabou de abrir |
 | Severidade | Alta — o histórico recente fica invisível em `/sessions` mesmo com o projeto selecionado |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-23 |
 | Componentes | Destino de projeto da TUI, diretório do cliente SDK, `Session.list`, diálogo `/sessions` |
-| Relações | [Issue 0038](./0038-projects-navigator-operator-open-misleading-on-fresh-home.md); [Issue 0039](./0039-session-list-v2-history-and-titles.md); [Issue 0040](./0040-new-session-reuses-previous-home-session.md); [Issue 0043](./0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md); [Plano 11](../../plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md); [Plano 12](../../plans/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) |
+| Relações | [Issue 0038](./0038-projects-navigator-operator-open-misleading-on-fresh-home.md); [Issue 0039](./0039-session-list-v2-history-and-titles.md); [Issue 0040](./0040-new-session-reuses-previous-home-session.md); [Issue 0043](./0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md); [Plano 11](../../plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md); [Plano 12](../../plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) |
 
 ## Relato
 
@@ -108,9 +108,22 @@ projeto global.
       destino é o global. Release instalada, TUI nova, 2026-11-23.
 - [x] Trocar o destino sem reiniciar a TUI atualiza o diretório enviado pela
       lista. Checkout e fixture, 2026-11-23. A leitura das linhas na release
-      instalada fica para a etapa 6 do Plano 12.
+      instalada foi feita na etapa 6 do Plano 12.
 - [x] A sessão aberta não é o único registro do projeto selecionado. Release
       instalada, diálogo de Percival OSM, 2026-11-23.
 - [x] O teste cobre a troca nos dois sentidos e não depende de chamada paga.
       `packages/tui/test/component/dialog-session-list.test.ts`, checkout,
       2026-11-23.
+
+## Encerramento — 2026-11-24
+
+A release atualmente instalada `0.1.0-native.2740b3136177.aa9cb39e1b95` contém
+a correção (`901be58e6f` é ancestral do commit instalado). A leitura da lista
+na release vigente foi feita em 2026-11-24: o diálogo de sessões mostrou a
+sessão V2 do turno no grupo "Today", acima da atividade mais antiga, com a
+ordenação por `time.updated` já aplicada.
+
+Os critérios acima foram conferidos em 2026-11-23 na release
+`0.1.0-native.ca37a60ee1c6.c0c9cd3754c3`, que já trazia a mesma correção; a
+release posterior manteve o comportamento.
+
