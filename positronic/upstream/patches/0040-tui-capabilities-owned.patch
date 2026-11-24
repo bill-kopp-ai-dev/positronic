@@ -31032,10 +31032,10 @@ index 0000000000000000000000000000000000000000..96611ed6d7580b4e8d15f8effeb3ebc4
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..9c600b3ec5dc263802e281f8bb4ef2b8360f061c
+index 0000000000000000000000000000000000000000..7fb777d4a6e178d69f8374338c546cfd40d3a573
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,403 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
 +import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from "@opencode-ai/plugin/tui"
@@ -31045,7 +31045,8 @@ index 0000000000000000000000000000000000000000..9c600b3ec5dc263802e281f8bb4ef2b8
 +import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 +import { OpencodeKeymapProvider } from "../../../src/keymap"
 +import { TuiPathsProvider } from "../../../src/context/runtime"
-+import { SyncContext, useSync } from "../../../src/context/sync"
++import { SyncContext } from "../../../src/context/sync"
++import { partialSync } from "../../fixture/sync-mock"
 +import {
 +  HomeSessionDestinationProvider,
 +  useHomeSessionDestination,
@@ -31196,7 +31197,7 @@ index 0000000000000000000000000000000000000000..9c600b3ec5dc263802e281f8bb4ef2b8
 +        <Show
 +          when={options.screen === "chat"}
 +          fallback={
-+            <SyncContext.Provider value={{ path: local.state.path } as ReturnType<typeof useSync>}>
++            <SyncContext.Provider value={partialSync(local.state.path)}>
 +              <HomeSessionDestinationProvider>
 +                <Home />
 +              </HomeSessionDestinationProvider>
@@ -31440,10 +31441,10 @@ index 0000000000000000000000000000000000000000..9c600b3ec5dc263802e281f8bb4ef2b8
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx i/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..0627e4a9fa2bff1e0281671b6e927ef10aeda57c
+index 0000000000000000000000000000000000000000..a2e360894878dce65950b39e740c196862c89ffb
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/project-selection-regression.test.tsx
-@@ -0,0 +1,556 @@
+@@ -0,0 +1,557 @@
 +/** @jsxImportSource @opentui/solid */
 +import { afterEach, expect, test } from "bun:test"
 +import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from "@opencode-ai/plugin/tui"
@@ -31457,7 +31458,8 @@ index 0000000000000000000000000000000000000000..0627e4a9fa2bff1e0281671b6e927ef1
 +import { PlacementSignature } from "../../../../opencode/src/server/placement-signature"
 +import { OpencodeKeymapProvider } from "../../../src/keymap"
 +import { TuiPathsProvider } from "../../../src/context/runtime"
-+import { SyncContext, useSync } from "../../../src/context/sync"
++import { SyncContext } from "../../../src/context/sync"
++import { partialSync } from "../../fixture/sync-mock"
 +import { HomeSessionDestinationProvider, useHomeSessionDestination } from "../../../src/routes/home/session-destination"
 +import { projectIndicatorSlots } from "../../../src/feature-plugins/positronic/project-indicator"
 +import { createProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator/store"
@@ -31655,7 +31657,7 @@ index 0000000000000000000000000000000000000000..0627e4a9fa2bff1e0281671b6e927ef1
 +    registry.register(projectIndicatorSlots(local, indicator.state))
 +    return <OpencodeKeymapProvider keymap={keymap}><TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
 +      <Show when={route().name === "projects"} fallback={
-+      <Show when={route().name === "session"} fallback={<SyncContext.Provider value={{ path: local.state.path } as ReturnType<typeof useSync>}><HomeSessionDestinationProvider><Slot name="home_footer" mode="single_winner" /></HomeSessionDestinationProvider></SyncContext.Provider>}>
++      <Show when={route().name === "session"} fallback={<SyncContext.Provider value={partialSync(local.state.path)}><HomeSessionDestinationProvider><Slot name="home_footer" mode="single_winner" /></HomeSessionDestinationProvider></SyncContext.Provider>}>
 +        <box width={60}><Slot name="sidebar_content" session_id={fixture.sessionA} /><Slot name="sidebar_footer" mode="single_winner" session_id={fixture.sessionA} /></box>
 +      </Show>}><ProjectsLayout api={local} placement={placement} /></Show>
 +    </TuiPathsProvider></OpencodeKeymapProvider>
@@ -31788,7 +31790,7 @@ index 0000000000000000000000000000000000000000..0627e4a9fa2bff1e0281671b6e927ef1
 +      },
 +    } as unknown as TuiPluginApi
 +    return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
-+      <SyncContext.Provider value={{ path: { directory: "/work" } } as ReturnType<typeof useSync>}>
++      <SyncContext.Provider value={partialSync({ directory: "/work" })}>
 +        <HomeSessionDestinationProvider><OpencodeKeymapProvider keymap={keymap}><ProjectsLayout api={local} /></OpencodeKeymapProvider></HomeSessionDestinationProvider>
 +      </SyncContext.Provider>
 +    </TuiPathsProvider>
@@ -31935,7 +31937,7 @@ index 0000000000000000000000000000000000000000..0627e4a9fa2bff1e0281671b6e927ef1
 +      return <ProjectsLayout api={local} />
 +    }
 +    return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
-+      <SyncContext.Provider value={{ path: { directory: "/work" } } as ReturnType<typeof useSync>}>
++      <SyncContext.Provider value={partialSync({ directory: "/work" })}>
 +        <HomeSessionDestinationProvider><OpencodeKeymapProvider keymap={keymap}><Capture /></OpencodeKeymapProvider></HomeSessionDestinationProvider>
 +      </SyncContext.Provider>
 +    </TuiPathsProvider>
@@ -31969,7 +31971,7 @@ index 0000000000000000000000000000000000000000..0627e4a9fa2bff1e0281671b6e927ef1
 +      return <box />
 +    }
 +    return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
-+      <SyncContext.Provider value={{ path: { directory: "/work" } } as ReturnType<typeof useSync>}>
++      <SyncContext.Provider value={partialSync({ directory: "/work" })}>
 +        <HomeSessionDestinationProvider><Capture /></HomeSessionDestinationProvider>
 +      </SyncContext.Provider>
 +    </TuiPathsProvider>
@@ -37373,4 +37375,24 @@ index 0000000000000000000000000000000000000000..0515eed5e4d5ef4c7766cb687151c694
 +    if (found) return found
 +  }
 +  return undefined
++}
+diff --git c/packages/tui/test/fixture/sync-mock.ts i/packages/tui/test/fixture/sync-mock.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..aeb224ab68e6186d991da25797df1acbd909f611
+--- /dev/null
++++ i/packages/tui/test/fixture/sync-mock.ts
+@@ -0,0 +1,14 @@
++import type { useSync } from "../../src/context/sync"
++
++// The Home route reads the visible directory and reports the list directory
++// back to the sync context. The plan 12 change that made `/sessions` follow
++// the visible destination added that call, and the route tests kept a partial
++// sync that never had a session.
++export function partialSync(path: { directory?: string }) {
++  return {
++    path,
++    session: {
++      setListDirectory: (_directory: string | undefined) => {},
++    },
++  } as ReturnType<typeof useSync>
 +}

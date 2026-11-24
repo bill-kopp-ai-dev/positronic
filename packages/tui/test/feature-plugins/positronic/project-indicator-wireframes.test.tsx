@@ -7,7 +7,8 @@ import { createSignal, onCleanup, Show } from "solid-js"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import { OpencodeKeymapProvider } from "../../../src/keymap"
 import { TuiPathsProvider } from "../../../src/context/runtime"
-import { SyncContext, useSync } from "../../../src/context/sync"
+import { SyncContext } from "../../../src/context/sync"
+import { partialSync } from "../../fixture/sync-mock"
 import {
   HomeSessionDestinationProvider,
   useHomeSessionDestination,
@@ -158,7 +159,7 @@ async function setup(
         <Show
           when={options.screen === "chat"}
           fallback={
-            <SyncContext.Provider value={{ path: local.state.path } as ReturnType<typeof useSync>}>
+            <SyncContext.Provider value={partialSync(local.state.path)}>
               <HomeSessionDestinationProvider>
                 <Home />
               </HomeSessionDestinationProvider>

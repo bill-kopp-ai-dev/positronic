@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { expandTrackedPastedText, stripPromptPartIDs } from "../../src/prompt/part"
+import {
+  expandTrackedPastedText,
+  pastedTextPart,
+  stripPromptPartIDs,
+  trackedPastedTextRanges,
+} from "../../src/prompt/part"
 
 describe("prompt part", () => {
   test("strips persisted IDs from reused parts", () => {
@@ -62,5 +67,50 @@ describe("prompt part", () => {
         { start, end: start + Bun.stringWidth(marker), text: pasted },
       ]),
     ).toBe(`before ${pasted} after ${marker}`)
+  })
+
+  test("expands the pasted marker on the submit path", () => {
+    const marker = "[Pasted ~2 lines]"
+    const pasted = "first line\nsecond line"
+    const input = `before ${marker} after`
+    const parts = [pastedTextPart(pasted, marker, Bun.stringWidth("before "), Bun.stringWidth("before " + marker))]
+
+    expect(expandTrackedPastedText(input, trackedPastedTextRanges(parts))).toBe(`before ${pasted} after`)
+  })
+
+  test("expands every paste when two markers are identical", () => {
+    const marker = "[Pasted ~2 lines]"
+    const input = `one ${marker} two ${marker}`
+    const first = Bun.stringWidth("one ")
+    const second = Bun.stringWidth(`one ${marker} two `)
+    const parts = [
+      pastedTextPart("alpha\nalpha", marker, first, first + Bun.stringWidth(marker)),
+      pastedTextPart("beta\nbeta", marker, second, second + Bun.stringWidth(marker)),
+    ]
+
+    expect(expandTrackedPastedText(input, trackedPastedTextRanges(parts))).toBe(
+      "one alpha\nalpha two beta\nbeta",
+    )
+  })
+
+  test("follows the live marker range after the operator edited the input", () => {
+    const marker = "[Pasted ~2 lines]"
+    const pasted = "alpha\nbeta"
+    const edited = `edited ${marker}`
+    // The extmark sync moves the range when the input changes around the marker,
+    // so the expansion follows the marker the operator left in the input.
+    const start = Bun.stringWidth("edited ")
+    const parts = [pastedTextPart(pasted, marker, start, start + Bun.stringWidth(marker))]
+
+    expect(expandTrackedPastedText(edited, trackedPastedTextRanges(parts))).toBe(`edited ${pasted}`)
+  })
+
+  test("ignores parts that carry no tracked range", () => {
+    const marker = "[Pasted ~2 lines]"
+    const input = `before ${marker} after`
+
+    expect(trackedPastedTextRanges([{ type: "text", text: "content" }])).toEqual([])
+    expect(trackedPastedTextRanges([{ type: "file", text: "content" }])).toEqual([])
+    expect(expandTrackedPastedText(input, trackedPastedTextRanges([{ type: "text", text: "content" }]))).toBe(input)
   })
 })

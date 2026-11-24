@@ -399,3 +399,124 @@ observada no binário nativo. Falta, na mesma linha: um roteiro que responda
 a permissão na tela, admita o prompt seguinte e registre a reabertura, e a
 qualificação na release instalada.
 
+## Execução das pendências — 2026-11-24
+
+Quatro blocos em ordem. Os blocos 0 e 1 são autônomos, no checkout e em
+fixture. O bloco 2 toca a máquina operacional e depende de autorização
+explícita do Bill. O bloco 3 fecha os registros.
+
+### Bloco 0 — Desbloquear o typecheck da TUI
+
+`bun typecheck` em `packages/tui` falha em
+`src/component/prompt/index.tsx:1204-1205` (`TS2367` e `never`). A causa é
+runtime, não só de tipo: `capturedPromptParts`, na linha 1101, filtra em
+runtime as partes de texto antes da extração dos ranges, então
+`pastedTextRanges` é sempre vazio e `expandTrackedPastedText` devolve o
+input intacto. O modelo recebe o marcador literal `[Pasted ~N lines]`. O
+teste de `packages/tui/test/prompt/part.test.ts` passa porque exercita o
+helper, não o caminho do submit — é o mesmo defeito que a issue 0048
+descreve, e o primeiro critério da 0048 declara a expansão reproduzida.
+
+- [x] Extrair `pastedTextRanges` das partes não filtradas. `pasteText`, na
+      linha 1317, já grava `source.text.start` e `source.text.end`, então o
+      formato usado na extração é o do modelo de parte.
+- [x] Registrar em `packages/tui/test/prompt/part.test.ts` um caso que
+      passa pelo caminho do submit, e não apenas pelo helper.
+- [x] Checks: `bun test test/prompt/part.test.ts` e a suíte da TUI em
+      `packages/tui`, `bun typecheck` no mesmo diretório,
+      `positronic-fork.py catalog` e `verify` — `packages/tui` é fonte
+      incorporada, família `tui-capabilities`.
+- [x] Registrar o resultado na issue 0048 e no plano 12, que a acompanha.
+
+O defeito era de runtime, não de tipo: a captura das partes filtrava as
+partes de texto antes da extração dos ranges, então `pastedTextRanges` era
+sempre vazio e o modelo recebia o marcador literal `[Pasted ~N lines]`. O
+teste existente exercitava o helper e passava. A captura passou a ser única
+e sem filtro, a extração vive em `packages/tui/src/prompt/part.ts`
+(`trackedPastedTextRanges`) e a fábrica `pastedTextPart` é compartilhada
+entre o componente e o teste.
+
+Os offsets do marcador já eram vivos: `syncExtmarksWithPromptParts` roda em
+`onContentChange` e antes do submit e atualiza `source.text.start/end` de
+cada parte. A cobertura nova passa pelo caminho do submit: o marcador é
+expandido, duas colagens com marcadores idênticos são expandidas cada uma
+no seu range, o range vivo é respeitado após edição e partes sem range são
+ignoradas.
+
+`bun typecheck` em `packages/tui` passa. A suíte da TUI foi de 830 pass e
+14 fail para 845 pass e 3 fail: onze falhas eram um mock de sync sem
+`session`, quebrado pela mudança que fez `/sessions` seguir o destino
+visível, e foram corrigidas com `partialSync`
+(`packages/tui/test/fixture/sync-mock.ts`). As três restantes são dívida
+pré-existente do plano 12, registradas lá com a causa e a correção
+proposta.
+
+### Bloco 1 — Fixture da condição inicial da 0043 e da resposta da 0044
+
+Fixture sucessor de `positronic/tests/native-tui-tool-reopen-fixture.py`,
+com HOME descartável e LLM falso. O `read` que não retorna de verdade é o
+`read` de um caminho externo ao diretório da sessão: ele pede
+`external_directory` e não retorna enquanto ninguém responde. FIFO não
+serve, porque `inspect` do read rejeita tipo não regular com
+`PathKindError` e falharia rápido em vez de pendurar. A tela de permissão
+seleciona `Allow once` por padrão, `l`/`right` alternam e `return`
+confirma.
+
+- [ ] Cenário A, permissão respondida: a tela mostra `△ Permission
+      required` com `Allow once`, `Allow always` e `Reject`; `return`
+      responde `Allow once`; o `read` conclui; o prompt seguinte é
+      admitido como `steer`; a reabertura mostra a parte de ferramenta.
+      Isso fecha a resposta da 0044 e a admissão da 0043.
+- [ ] Cenário B, permissão sem resposta: com o teto de fixture, a
+      ferramenta falha de forma durável com `Tool execution timed out` e o
+      prompt seguinte é admitido. Registrar o instante do início e do
+      fechamento para separar "a ferramenta não retornou" de "a projeção
+      perdeu o fechamento".
+- [ ] Registrar versão, `build.json`, commit, sessionID, saída e marcadores
+      neste plano.
+
+### Bloco 2 — Release, instalação e qualificação operacional
+
+Depende de autorização explícita do Bill para a instalação e para o turno
+operacional.
+
+- [ ] Build nativo limpo com Bun 1.4.2, em diretório de saída único fora
+      do checkout, a partir da árvore depois do bloco 0. Revisar
+      `build.json`, o registro de build e a versão antes de instalar.
+- [ ] Procedimento do Plano 3: inspecionar a unit e as sessões ativas,
+      parar o serviço, instalar a release explícita com o HOME e os
+      caminhos já configurados, iniciar e confirmar versão, health e a
+      linha de base MCP.
+- [ ] Turno operacional curto com ferramenta que volta ao ocioso, prompt
+      seguinte admitido, `/sessions` com a sessão V2 acima da atividade mais
+      antiga e reabertura com a parte de ferramenta. Não reenviar os prompts
+      presos de 2026-11-22.
+- [ ] Se a 0044 exigir permissão real na máquina, um `read` de caminho
+      externo com a tela presente e respondida.
+
+### Bloco 3 — Fechamento dos registros
+
+- [ ] Atualizar os critérios da issue 0043 e o seu status, a issue 0044 com
+      a resposta na tela, o plano 12 com a correção do bloco 0 e o índice
+      de planos.
+- [ ] Gravar o resultado final neste plano, incluindo os limites do que
+      continua sem qualificação, e encerrar o plano pelo procedimento de
+      encerramento.
+- [ ] Commitar e empurrar `main` quando Bill pedir.
+
+### Dependências e limites
+
+| bloqueio | pendência | depende de |
+|---|---|---|
+| Bloco 0 | typecheck quebrado na TUI | nada; é pré-existente em `main` desde `a45008bd21` |
+| Bloco 1 | fixture da condição inicial | bloco 0 não é estritamente necessário, mas o build do bloco 2 leva a correção |
+| Bloco 2 | release e turno operacional | autorização do Bill; release instalada hoje é `ca37a60ee1c6`, 8 commits atrás do `HEAD` |
+| Bloco 3 | fechamento documental | blocos 0 a 2 |
+
+Limites conhecidos: o fixture usa LLM falso e HOME descartável, então não
+qualifica o modelo real; a release do bloco 1 é de árvore suja e não é
+instalável; o defeito do bloco 0 tem a parte de edição e exclusão de
+marcadores com offsets possivelmente obsoletos, que permanece com a issue
+0048.
+
+

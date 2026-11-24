@@ -33,7 +33,7 @@ import { promptOffsetWidth } from "../../prompt/display"
 import { createStore, produce, unwrap } from "solid-js/store"
 import { usePromptHistory, type PromptInfo } from "../../prompt/history"
 import { computePromptTraits } from "../../prompt/traits"
-import { expandPastedTextPlaceholders, expandTrackedPastedText } from "../../prompt/part"
+import { expandPastedTextPlaceholders, expandTrackedPastedText, pastedTextPart, trackedPastedTextRanges } from "../../prompt/part"
 import { parseProjectClose, parseProjectOpen, parseSlashCommandInput } from "./commands"
 import { usePlacement } from "../../context/placement"
 import { usePromptStash } from "../../prompt/stash"
@@ -1098,7 +1098,7 @@ export function Prompt(props: PromptProps) {
     const variant = local.model.variant.current()
     const homeCreation = props.sessionID ? undefined : homeDestination?.capture()
     const capturedPromptInput = store.prompt.input
-    const capturedPromptParts = store.prompt.parts.filter((part) => part.type !== "text")
+    const capturedPromptParts = store.prompt.parts
     const capturedMode = store.mode
     const capturedEditorSelection = editorContext()
     const capturedEditorParts =
@@ -1200,15 +1200,11 @@ export function Prompt(props: PromptProps) {
       }
     }
 
-    const pastedTextRanges = capturedPromptParts.flatMap((part) =>
-      part.type === "text" && part.source?.text
-        ? [{ start: part.source.text.start, end: part.source.text.end, text: part.text }]
-        : [],
-    )
+    const pastedTextRanges = trackedPastedTextRanges(capturedPromptParts)
     const inputText = expandTrackedPastedText(capturedPromptInput, pastedTextRanges)
 
     // Filter out text parts (pasted content) since they're now expanded inline
-    const nonTextParts = capturedPromptParts
+    const nonTextParts = capturedPromptParts.filter((part) => part.type !== "text")
 
     // Capture mode before it gets reset
     const currentMode = capturedMode
@@ -1332,17 +1328,7 @@ export function Prompt(props: PromptProps) {
     setStore(
       produce((draft) => {
         const partIndex = draft.prompt.parts.length
-        draft.prompt.parts.push({
-          type: "text" as const,
-          text,
-          source: {
-            text: {
-              start: extmarkStart,
-              end: extmarkEnd,
-              value: virtualText,
-            },
-          },
-        })
+        draft.prompt.parts.push(pastedTextPart(text, virtualText, extmarkStart, extmarkEnd))
         draft.extmarkToPartIndex.set(extmarkId, partIndex)
       }),
     )

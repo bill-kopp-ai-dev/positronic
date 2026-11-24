@@ -21,6 +21,44 @@ function isPastedTextPart(part: unknown): part is { type: "text"; text: string; 
   return Boolean(text && typeof text === "object" && "value" in text && typeof text.value === "string")
 }
 
+export function pastedTextPart(content: string, marker: string, start: number, end: number) {
+  return {
+    type: "text" as const,
+    text: content,
+    source: {
+      text: {
+        start,
+        end,
+        value: marker,
+      },
+    },
+  }
+}
+
+// A pasted part keeps the marker in the input and the pasted content in the
+// part. The extmark sync keeps `source.text.start/end` on the live range of
+// that marker, so the expansion follows the marker the operator typed and
+// edited instead of the position it had when the paste happened.
+export function trackedPastedTextRanges(parts: readonly unknown[]) {
+  return parts.flatMap((part) => {
+    if (!isTrackedTextPart(part)) return []
+    return [{ start: part.source.text.start, end: part.source.text.end, text: part.text }]
+  })
+}
+
+function isTrackedTextPart(
+  part: unknown,
+): part is { type: "text"; text: string; source: { text: { start: number; end: number; value: string } } } {
+  if (!part || typeof part !== "object" || !("type" in part) || part.type !== "text") return false
+  if (!("text" in part) || typeof part.text !== "string" || !("source" in part)) return false
+  const source = part.source
+  if (!source || typeof source !== "object" || !("text" in source)) return false
+  const text = source.text
+  if (!text || typeof text !== "object") return false
+  if (!("start" in text) || !("end" in text) || !("value" in text)) return false
+  return typeof text.start === "number" && typeof text.end === "number" && typeof text.value === "string"
+}
+
 export function expandTrackedPastedText(text: string, ranges: { start: number; end: number; text: string }[]) {
   return ranges
     .slice()

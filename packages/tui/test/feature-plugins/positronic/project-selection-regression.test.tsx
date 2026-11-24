@@ -11,7 +11,8 @@ import { join } from "node:path"
 import { PlacementSignature } from "../../../../opencode/src/server/placement-signature"
 import { OpencodeKeymapProvider } from "../../../src/keymap"
 import { TuiPathsProvider } from "../../../src/context/runtime"
-import { SyncContext, useSync } from "../../../src/context/sync"
+import { SyncContext } from "../../../src/context/sync"
+import { partialSync } from "../../fixture/sync-mock"
 import { HomeSessionDestinationProvider, useHomeSessionDestination } from "../../../src/routes/home/session-destination"
 import { projectIndicatorSlots } from "../../../src/feature-plugins/positronic/project-indicator"
 import { createProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator/store"
@@ -209,7 +210,7 @@ test("Home to Chat uses the internal session capability and both slots show Weat
     registry.register(projectIndicatorSlots(local, indicator.state))
     return <OpencodeKeymapProvider keymap={keymap}><TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
       <Show when={route().name === "projects"} fallback={
-      <Show when={route().name === "session"} fallback={<SyncContext.Provider value={{ path: local.state.path } as ReturnType<typeof useSync>}><HomeSessionDestinationProvider><Slot name="home_footer" mode="single_winner" /></HomeSessionDestinationProvider></SyncContext.Provider>}>
+      <Show when={route().name === "session"} fallback={<SyncContext.Provider value={partialSync(local.state.path)}><HomeSessionDestinationProvider><Slot name="home_footer" mode="single_winner" /></HomeSessionDestinationProvider></SyncContext.Provider>}>
         <box width={60}><Slot name="sidebar_content" session_id={fixture.sessionA} /><Slot name="sidebar_footer" mode="single_winner" session_id={fixture.sessionA} /></box>
       </Show>}><ProjectsLayout api={local} placement={placement} /></Show>
     </TuiPathsProvider></OpencodeKeymapProvider>
@@ -342,7 +343,7 @@ test("Navigator on Home opens the operator project and selects the destination",
       },
     } as unknown as TuiPluginApi
     return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
-      <SyncContext.Provider value={{ path: { directory: "/work" } } as ReturnType<typeof useSync>}>
+      <SyncContext.Provider value={partialSync({ directory: "/work" })}>
         <HomeSessionDestinationProvider><OpencodeKeymapProvider keymap={keymap}><ProjectsLayout api={local} /></OpencodeKeymapProvider></HomeSessionDestinationProvider>
       </SyncContext.Provider>
     </TuiPathsProvider>
@@ -489,7 +490,7 @@ test("Navigator retry after confirmed Home open refreshes the registry without r
       return <ProjectsLayout api={local} />
     }
     return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
-      <SyncContext.Provider value={{ path: { directory: "/work" } } as ReturnType<typeof useSync>}>
+      <SyncContext.Provider value={partialSync({ directory: "/work" })}>
         <HomeSessionDestinationProvider><OpencodeKeymapProvider keymap={keymap}><Capture /></OpencodeKeymapProvider></HomeSessionDestinationProvider>
       </SyncContext.Provider>
     </TuiPathsProvider>
@@ -523,7 +524,7 @@ test("Home creation intent preserves destination while clear preserves uncertain
       return <box />
     }
     return <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
-      <SyncContext.Provider value={{ path: { directory: "/work" } } as ReturnType<typeof useSync>}>
+      <SyncContext.Provider value={partialSync({ directory: "/work" })}>
         <HomeSessionDestinationProvider><Capture /></HomeSessionDestinationProvider>
       </SyncContext.Provider>
     </TuiPathsProvider>

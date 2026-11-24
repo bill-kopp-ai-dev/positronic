@@ -358,3 +358,31 @@ marcar como comprovado. A configuração do heartbeat 6h foi verificada no HOME.
       de 60 segundos não muda.
 - [x] A definição global do heartbeat está em 21600000 ms e a sessão interna
       não foi reescrita.
+
+## Dívida de teste da suíte da TUI — 2026-11-24
+
+A suíte da TUI tinha 14 falhas antes do plano 11 corrigir a ligação de
+submit da colagem. Onze vinham de um único ponto cego: a mudança que fez
+`/sessions` seguir o destino visível passou a chamar
+`sync.session.setListDirectory` na rota Home, e os mocks de sync dos testes
+da rota Home seguiam sem `session`, o que derrubava o efeito na montagem. Os
+mocks agora usam `partialSync` em
+`packages/tui/test/fixture/sync-mock.ts`.
+
+Restam três falhas, todas com a mesma causa: a refatoração que adiou o
+bootstrap secundário moveu a requisição `projects/opened` e o descarte do
+indicador do plugin `routes` para o plugin `project-indicator`, e três
+testes ainda esperam o comportamento antigo.
+
+- `packages/tui/test/feature-plugins/positronic/journal-route.test.tsx`:
+  espera `projects/opened` na lista de requisições; o plugin `routes` não
+  emite mais essa requisição.
+- `packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts`:
+  espera que `plugin.tui` registre um descarte em `api.lifecycle.onDispose`;
+  nenhum plugin usa mais essa API, e o descarte vive no store do
+  indicador.
+
+A correção é de teste: montar o plugin `project-indicator` nesses testes ou
+esperar o comportamento adiado. Fica registrada aqui porque a área é deste
+plano; a suíte fica em 845 pass e 3 fail até essa correção.
+
