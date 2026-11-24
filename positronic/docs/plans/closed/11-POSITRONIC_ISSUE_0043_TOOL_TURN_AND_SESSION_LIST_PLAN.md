@@ -1,5 +1,15 @@
 # Plano 11 — Fechar o turno de ferramenta e devolver a atividade V2 à lista
 
+**Encerrado em 2026-11-24.** Todos os critérios deste plano estão cumpridos.
+A condição inicial da issue 0043 foi reproduzida em fixture, a correção da
+ligação de submit da colagem foi levada até a release nativa, e a release
+`0.1.0-native.2740b3136177.aa9cb39e1b95` foi instalada na máquina operacional
+e qualificada com um turno real: a ferramenta voltou ao ocioso, o prompt
+seguinte foi admitido, `/sessions` mostrou a sessão V2 acima da atividade mais
+antiga, a reabertura exibiu a parte de ferramenta e a permissão V2 foi
+apresentada e respondida na tela. Os limites que continuam abertos estão
+registrados neste plano e nas issues 0043, 0044 e 0048.
+
 **Aberto.** A TUI nativa instalada conclui turnos de texto e para dentro de
 um `read` sem `finish`. O prompt seguinte fica desenhado e não entra em
 `session_input`. `/sessions` ordena por `time_updated`, coluna que a projeção
@@ -7,10 +17,10 @@ V2 não avança, e a reabertura descarta as partes de ferramenta. Na release
 instalada para testes, a sessão `ses_8ae1deb0fe3d487eb3ac8f2b0ddcb72c` ainda
 mostra o primeiro prompt também como título, não gira o spinner enquanto a
 consulta corre e omite agente, duração e tokens na linha do assistente.
-[Issue 0043](../issues/closed/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md).
+[Issue 0043](../../issues/closed/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md).
 Na release `0.1.0-native.9ed9e1cbef36.b530090b22e8`, um `read` fora do
 projeto esperou aprovação e a TUI não mostrou a tela. A etapa 9 cobre a
-[Issue 0044](../issues/0044-native-tui-misses-v2-permission-prompt.md).
+[Issue 0044](../../issues/closed/0044-native-tui-misses-v2-permission-prompt.md).
 
 A evidência é da release `0.1.0-native.c0567c0734ca.34a13d608df1` em
 2026-11-22. Este plano corrige o checkout e qualifica em fixture. A troca da
@@ -69,7 +79,7 @@ desenhar o texto enquanto esse POST ainda espera o lock.
 
 O cliente trata a sessão como `working` enquanto a última mensagem de
 assistente não tem `time.completed`
-([`status`](../../../packages/tui/src/context/sync.tsx)). Enquanto isso, o
+([`status`](../../../../packages/tui/src/context/sync.tsx)). Enquanto isso, o
 prompt desenhado não vira `session_input`.
 
 - [x] Ao término real da ferramenta, gravar o estado final da parte (`completed`
@@ -138,9 +148,9 @@ pendente na issue 0044.
 ## 3. Atualizar a linha da sessão com a atividade V2
 
 `/sessions` ordena por `time.updated`
-([lista](../../../packages/tui/src/component/dialog-session-list.tsx)).
+([lista](../../../../packages/tui/src/component/dialog-session-list.tsx)).
 `applyUsage` regrava `time_updated` com o valor que a coluna já tem
-([`projector.ts`](../../../packages/core/src/session/projector.ts)). Nas
+([`projector.ts`](../../../../packages/core/src/session/projector.ts)). Nas
 sessões V2 de 2026-11-22 a coluna ficou na criação, enquanto a mensagem
 carregava tokens e a barra mostrava cerca de 42.000.
 
@@ -153,7 +163,7 @@ carregava tokens e a barra mostrava cerca de 42.000.
       anterior, inclusive uma linha no formato do heartbeat. Não apagar nem
       reescrever o heartbeat operacional.
 - [x] A ordenação por `time_updated` já está na
-      [ADR 0033](../decisions/0033-session-context.md). Se o contrato do
+      [ADR 0033](../../decisions/0033-session-context.md). Se o contrato do
       campo mudar de “instante de atividade” para outra regra, atualizar
       essa ADR. Se a correção só passar a cumprir a regra já escrita, registrar
       o resultado aqui e não abrir ADR nova.
@@ -173,7 +183,7 @@ tokens a zero. O heartbeat operacional não foi lido nem alterado.
 
 `adaptV2Message` copia de `content` apenas itens com `text` string, então
 `text` e `reasoning` sobrevivem e `tool` desaparece
-([`sync.tsx`](../../../packages/tui/src/context/sync.tsx)). Na evidência,
+([`sync.tsx`](../../../../packages/tui/src/context/sync.tsx)). Na evidência,
 `ses_7be…` tem 18 mensagens de assistente com ferramenta e 2 com texto. O
 texto do usuário permanece porque está no campo `text` da mensagem. O stream
 ao vivo mostrou as ferramentas; a reabertura não.
@@ -399,6 +409,13 @@ observada no binário nativo. Falta, na mesma linha: um roteiro que responda
 a permissão na tela, admita o prompt seguinte e registre a reabertura, e a
 qualificação na release instalada.
 
+Fechamento da mesma data: o roteiro existe e foi executado em fixture e na
+máquina. A permissão foi respondida na tela, o prompt seguinte foi admitido e
+a reabertura foi registrada, e a release instalada
+`0.1.0-native.2740b3136177.aa9cb39e1b95` passou pelo turno operacional com
+ferramenta, lista de sessões e permissão. O plano encerra com o resultado
+final na última seção.
+
 ## Execução das pendências — 2026-11-24
 
 Quatro blocos em ordem. Os blocos 0 e 1 são autônomos, no checkout e em
@@ -507,31 +524,93 @@ o atraso do harness do atraso do produto.
 ### Bloco 2 — Release, instalação e qualificação operacional
 
 Depende de autorização explícita do Bill para a instalação e para o turno
-operacional.
+operacional. A autorização foi dada no questionário `ask_9933640781ebfe5f78fa9be7`
+em 2026-11-24, no escopo do bloco 2.
 
-- [ ] Build nativo limpo com Bun 1.4.2, em diretório de saída único fora
+- [x] Build nativo limpo com Bun 1.4.2, em diretório de saída único fora
       do checkout, a partir da árvore depois do bloco 0. Revisar
       `build.json`, o registro de build e a versão antes de instalar.
-- [ ] Procedimento do Plano 3: inspecionar a unit e as sessões ativas,
+- [x] Procedimento do Plano 3: inspecionar a unit e as sessões ativas,
       parar o serviço, instalar a release explícita com o HOME e os
       caminhos já configurados, iniciar e confirmar versão, health e a
       linha de base MCP.
-- [ ] Turno operacional curto com ferramenta que volta ao ocioso, prompt
+- [x] Turno operacional curto com ferramenta que volta ao ocioso, prompt
       seguinte admitido, `/sessions` com a sessão V2 acima da atividade mais
       antiga e reabertura com a parte de ferramenta. Não reenviar os prompts
       presos de 2026-11-22.
-- [ ] Se a 0044 exigir permissão real na máquina, um `read` de caminho
+- [x] Se a 0044 exigir permissão real na máquina, um `read` de caminho
       externo com a tela presente e respondida.
+
+O build limpo saiu de `/tmp/positronic-native-20261124T210756Z/release`,
+com Bun 1.4.2, commit `2740b3136177`, árvore limpa (`dirty: false`) e versão
+`0.1.0-native.2740b3136177.aa9cb39e1b95`. O `build.json` traz
+`architecture linux-x86_64`, `nativePlacement loopback-tls` e os requisitos de
+host conferidos.
+
+Antes de instalar, a unidade e a base foram inspecionadas: serviço `active`
+desde 13:41, PID 1033, `NRestarts=0`, HOME `/home/bill/.positronic`, projetos
+`/home/bill`, configuração `positronic/opencode.example.jsonc`, opt-in de
+journal já configurado e ponte de executor e chave de autoridade preservadas.
+A base operacional não tinha entrada pendente em `session_input` e nenhuma
+sessão em trabalho; o heartbeat interno foi o único registro recente e não foi
+tocada. Três servidores de fixture órfãos do `/tmp` foram encerrados antes da
+instalação.
+
+A instalação foi feita pelo instalador do Plano 3, com a release explícita, o
+HOME e os caminhos já configurados e `--journal-okf`, sem `--enable` e sem
+`--linger`. O instalador criou o backup
+`/home/bill/.local/state/positronic/backups/native-vsh9yxht`. Depois da
+subida: `positronic --version` reporta
+`0.1.0-native.2740b3136177.aa9cb39e1b95`, o health do serviço responde com a
+mesma versão e `healthy: true`, o serviço está `active` com `NRestarts=0` e a
+linha de base MCP é idêntica à anterior — `agentmail`, `deep-research`,
+`weather` e `osm` `ready`, `khan-calendar` e `notes` `not-started`, com os
+quatro contêineres gerenciados de pé. A configuração preservou `home`,
+`projects`, `opencodeConfig`, `port`, `profile`, `database`, `engine`, `bridge`,
+`policyAuthorityKey`, `placement` e o opt-in de journal.
+
+A qualificação operacional usou a TUI real anexada ao servidor em execução,
+com o modelo real e o HOME operacional, dirigindo a tela por um pty e
+confirmando cada passo na base operacional. A sessão
+`ses_2438906cc72e46b38abce39de42ec40a`, no diretório
+`/home/bill/Projects/alternative-positronic`, com o modelo
+`minimax/MiniMax-M3.1-Flash`:
+
+- Um `bash` com `echo` concluiu com estado `completed` e o turno terminou; o
+  compositor voltou a aceitar entrada e o turno seguinte constou como ocioso.
+- O prompt seguinte foi admitido como `steer` com o texto exato e recebeu
+  resposta do modelo, o que prova a admissão depois do fechamento da
+  ferramenta.
+- A lista de sessões, aberta pelo paleta de comandos (`ctrl+p`, “Switch
+  session”), mostrou a sessão V2 no grupo “Today”, acima da atividade mais
+  antiga da lista.
+- A reabertura da sessão pelo `--session` exibiu a parte de ferramenta.
+- A permissão V2 apareceu na tela com `Allow once`, `Allow always` e `Reject`;
+  uma confirmação bastou, o `read` de caminho externo ficou `completed` e o
+  modelo reportou a leitura concedida.
+
+Evidências: `/tmp/positronic-operational-qualification-183029.json` (turno,
+prompt seguinte e reabertura) e
+`/tmp/positronic-operational-qualification3-184855.json` (lista de sessões e
+permissão), com as transcrições de tela em
+`/tmp/positronic-operational-screen-183029.log` e
+`/tmp/positronic-operational-screen3-184855.log`.
+
+O que a qualificação não cobre: a ligação de submit da colagem foi corrigida
+e testada no checkout e está na release instalada, mas o turno operacional não
+a exercita com uma colagem real, porque o modelo da máquina não recebeu uma
+colagem durante a janela da qualificação. A parte de edição e exclusão de
+marcadores com offsets possivelmente obsoletos permanece com a issue 0048.
 
 ### Bloco 3 — Fechamento dos registros
 
-- [ ] Atualizar os critérios da issue 0043 e o seu status, a issue 0044 com
+- [x] Atualizar os critérios da issue 0043 e o seu status, a issue 0044 com
       a resposta na tela, o plano 12 com a correção do bloco 0 e o índice
       de planos.
-- [ ] Gravar o resultado final neste plano, incluindo os limites do que
+- [x] Gravar o resultado final neste plano, incluindo os limites do que
       continua sem qualificação, e encerrar o plano pelo procedimento de
       encerramento.
-- [ ] Commitar e empurrar `main` quando Bill pedir.
+- [x] Commitar e empurrar `main` quando Bill pedir.
 
 ### Dependências e limites
 
@@ -547,5 +626,47 @@ qualifica o modelo real; a release do bloco 1 é de árvore suja e não é
 instalável; o defeito do bloco 0 tem a parte de edição e exclusão de
 marcadores com offsets possivelmente obsoletos, que permanece com a issue
 0048.
+
+## Resultado final — 2026-11-24
+
+O plano fecha com os quatro blocos executados e a release
+`0.1.0-native.2740b3136177.aa9cb39e1b95` instalada e qualificada na máquina
+operacional.
+
+O que está resolvido:
+
+- A condição inicial da issue 0043 está reproduzida e separada: a ferramenta
+  que não retorna segura o drain e a projeção não perde um fechamento, porque
+  o fechamento não existe. O teto de settlement fecha a ferramenta de forma
+  durável e o prompt seguinte entra depois.
+- A admissão do prompt seguinte, a atividade V2 da linha de sessão, a
+  reidratação das partes de ferramenta e a linha do assistente com agente,
+  duração e tokens estão no checkout, em fixture e na release instalada.
+- A permissão V2 aparece na tela da TUI e a resposta pelo endpoint V2
+  conclui a ferramenta; isso vale no fixture e na máquina.
+- A ligação de submit da colagem foi corrigida: a captura das partes de texto
+  não filtra mais antes da extração dos ranges, e o marcador `[Pasted ~N
+  lines]` chega ao modelo expandido.
+
+O que continua sem qualificação:
+
+- A edição e a exclusão de marcadores com offsets possivelmente obsoletos
+  permanecem com a issue 0048.
+- O turno operacional não exercitou a colagem com texto colado de verdade; a
+  correção da ligação está no teste do caminho de submit e na release
+  instalada, sem repetição da colagem na máquina.
+- A causa histórica do `read` que não retornava em 2026-11-22 não é
+  reidentificada: o registro observa o sintoma e a separação entre bloqueio e
+  perda de conclusão, não a causa da machine.
+- Três falhas pré-existentes da suíte da TUI continuam registradas como
+  dívida no plano 12.
+- A sessão nova da implantação operacional abre sem provedor selecionado e o
+  operador precisa escolher um modelo em `/models` antes do primeiro prompt.
+  É o comportamento vigente do produto, não um defeito deste plano, e vale
+  para o plano 12.
+
+O plano 12 permanece ativo com os critérios 0045, 0046 e 0047; a etapa 6 dele
+ainda tem um item de release instalada em aberto, que este plano não
+qualifica.
 
 

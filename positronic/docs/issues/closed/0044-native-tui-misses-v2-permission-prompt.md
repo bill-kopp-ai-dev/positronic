@@ -1,14 +1,19 @@
 # Issue 0044 — A TUI nativa não mostra a permissão V2 e o turno estoura em timeout
 
+**Encerrada em 2026-11-24.** A permissão V2 foi apresentada e respondida na
+tela, no fixture e na release instalada na máquina operacional. O mecanismo e
+os limites estão no
+[Plano 11](../../plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md).
+
 | Campo | Valor |
 | --- | --- |
-| Status | Aberta — `permission.v2.asked` chega ao barramento e a TUI não monta a tela |
+| Status | Encerrada — tela de permissão V2 exibida e respondida no fixture e na release instalada `0.1.0-native.2740b3136177.aa9cb39e1b95` |
 | Prioridade | Alta — uma ferramenta que precisa de aprovação fica muda por 120 segundos e o passo é encerrado |
 | Severidade | Alta — a task operacional para sem o operador ver a pergunta |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-22 |
 | Componentes | Permissão V2, ponte de eventos, sincronização da TUI, tela `PermissionPrompt`, resposta da permissão |
-| Relações | [Issue 0043](closed/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md); [Plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) |
+| Relações | [Issue 0043](0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md); [Plano 11](../../plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) |
 
 ## Relato
 
@@ -132,8 +137,32 @@ prendia o quadro pequeno do evento até juntar 4096 bytes; com `read1` o
 evento chega na hora.
 
 A permissão real foi apresentada e respondida na mesma execução, com o turno
-seguindo depois da resposta. A issue permanece com o último critério: a
-verificação na release instalada depende da autorização de instalação.
+seguindo depois da resposta. A issue permanecia com o último critério: a
+verificação na release instalada dependia da autorização de instalação.
+
+## Evidência na release instalada — 2026-11-24
+
+A autorização de instalação foi dada por Bill Kopp e a release
+`0.1.0-native.2740b3136177.aa9cb39e1b95` (Bun 1.4.2, commit
+`2740b3136177`, árvore limpa) foi instalada na máquina operacional pelo
+procedimento do Plano 3. O serviço voltou `active`, com health da mesma
+versão e a linha de base MCP idêntica à anterior.
+
+A TUI real, anexada ao servidor em execução e com o HOME operacional, pediu um
+`read` de `/home/bill/operational-external-note-184855.md`, caminho fora do
+diretório da sessão. A tela mostrou `△ Permission required` com `Allow once`,
+`Allow always` e `Reject`. Uma confirmação bastou, o `read` ficou `completed`
+e o modelo reportou a leitura concedida com o marcador pedido. A sessão foi
+`ses_2438906cc72e46b38abce39de42ec40a`.
+
+Evidências: `/tmp/positronic-operational-qualification3-184855.json` e a
+transcrição de tela em `/tmp/positronic-operational-screen3-184855.log`.
+
+A permissão V2 aparece na tela e a resposta conclui a ferramenta na release
+instalada, não só no fixture. Com isso, o último critério desta issue está
+cumprido e ela encerra. A causa histórica do `read` que não retornava em
+2026-11-22 continua sem reidentificação e registrada na
+[issue 0043](0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md).
 
 O mecanismo e os limites estão no
-[Plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md).
+[Plano 11](../../plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md).

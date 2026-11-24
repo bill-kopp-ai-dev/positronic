@@ -386,3 +386,22 @@ A correção é de teste: montar o plugin `project-indicator` nesses testes ou
 esperar o comportamento adiado. Fica registrada aqui porque a área é deste
 plano; a suíte fica em 845 pass e 3 fail até essa correção.
 
+## Observação operacional da release instalada — 2026-11-24
+
+Na release `0.1.0-native.2740b3136177.aa9cb39e1b95`, instalada na máquina
+operacional pelo procedimento do Plano 3, a lista de sessões aberta pelo
+paleta de comandos mostrou a sessão V2 do turno no grupo “Today”, acima da
+atividade mais antiga. A ordenação da lista V2, corrigida no Plano 11, se
+confirma no produto instalado.
+
+Dois comportamentos vigentes ficam registrados para o operador e para a
+etapa 6 deste plano:
+
+- A sessão nova da implantação abre sem provedor selecionado, e o compositor
+  mostra `No provider selected`. O operador precisa escolher um modelo em
+  `/models` antes do primeiro prompt; sem isso o primeiro envio não é
+  admitido. Não é defeito deste plano, é o estado atual do produto.
+- O compositor da TUI mantém o texto enviado e desabilita a entrada enquanto
+  o modelo trabalha. Um prompt digitado durante o turno não substitui o
+  anterior: o texto precisa ser limpo antes do envio seguinte.
+

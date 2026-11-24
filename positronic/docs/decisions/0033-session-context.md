@@ -289,4 +289,4 @@ fonte incorporada mudou, então `positronic/upstream/patches.json` e os
 patches foram regenerados com
 `python3 positronic/scripts/positronic-fork.py catalog` e verificados com o
 mesmo script. A execução e os limites estão no
-[plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md).
+[plano 11](../plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md).

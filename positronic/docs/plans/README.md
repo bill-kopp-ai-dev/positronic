@@ -7,7 +7,7 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 | Ordem | Plano | Escopo e estado |
 |---:|---|---|
 | 12 | [Issues 0045–0047 — lista no projeto, streaming e MCP global](./12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) | Aberto em 2026-11-23. A lista `/sessions` segue o diretório do destino visível, o corpo ao vivo deixa de passar pelo markdown em streaming, e um servidor MCP `scope: "global"` passa a uma execução viva compartilhada por holders. A etapa 7 passa o heartbeat global de 30 minutos para seis horas. Correção no checkout e em fixture; a release instalada espera autorização. |
-| 11 | [Issue 0043 — turno de ferramenta e lista V2](./11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) | Correções de implementação e fixtures registradas; falta reproduzir a ferramenta presa e validar os critérios restantes na release instalada. A correção de permissão 0044 foi coberta em fixture e release de teste. |
+| 11 | [Issue 0043 — turno de ferramenta e lista V2](./closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) | Encerrado em 2026-11-24. Condição inicial reproduzida em fixture, com a ferramenta que não retorna separada da perda de conclusão; correção da ligação de submit da colagem; release `0.1.0-native.2740b3136177.aa9cb39e1b95` instalada na máquina operacional e qualificada com turno real, prompt seguinte admitido, lista de sessões com a sessão V2 acima da atividade mais antiga, reabertura com a parte de ferramenta e permissão V2 respondida na tela. Issue 0043 e issue 0044 encerradas. |
 | — | [Issue 0041 — restaurar o chat da TUI nativa](./closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) | E8 concluída; providers do relato e resposta visível qualificados na release instalada. Plano arquivado; a issue mantém os limites registrados sobre a causa histórica de transporte. |
 | — | [Issue 0042 — primeiro turno da TUI nativa](./closed/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md) | Resolvida em fixture e release instalada; arquivada. |
 | 1 | [Issues 0037–0040 — estabilização funcional](./closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) | Encerrado administrativamente em 2026-11-24 por decisão de Bill Kopp; critérios e qualificações incompletos permanecem explicitados no plano e nas issues relacionadas. |
@@ -24,7 +24,15 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 O Plano 12 cobre as issues 0045, 0046 e 0047: `/sessions` preso na instância
 global, repetição visual do markdown em streaming e um container MCP global
 por diretório de cliente. A etapa 7 reduz o heartbeat global de 30 minutos
-para seis horas, sem reescrever a sessão interna. A ordenação da lista V2 foi corrigida no Plano 11; o plano permanece ativo: implementação e fixtures estão registradas, mas a issue 0043 segue aberta porque falta separar a causa da ferramenta presa e qualificar os critérios restantes na release instalada. A issue 0044 permanece em acompanhamento próprio; o plano 11 também registrou sua correção de permissão V2. As issues 0041 e 0042 têm correções qualificadas na release e planos arquivados (7 e 9). A Fase 15 do
+para seis horas, sem reescrever a sessão interna. A ordenação da lista V2 foi
+corrigida e qualificada no Plano 11, encerrado em 2026-11-24: a issue 0043
+cumpre os critérios em fixture e na release instalada
+`0.1.0-native.2740b3136177.aa9cb39e1b95`, e a issue 0044 encerra com a
+permissão V2 apresentada e respondida na tela da máquina. A etapa 6 do Plano
+12 ainda tem um item de release instalada em aberto, e a sessão nova da
+implantação abre sem provedor selecionado, o que exige escolher um modelo em
+`/models` antes do primeiro prompt. As issues 0041 e 0042 têm correções
+qualificadas na release e planos arquivados (7 e 9). A Fase 15 do
 Plano 8 foi encerrada em 2026-11-21 com TUI e retenção aprovadas e o
 teto normal falhado (três janelas normais de TUI anexada acima de 1.024 MiB,
 pico global de 1.044,9 MiB dentro do teto de 1.536 MiB). Não reconstruir o

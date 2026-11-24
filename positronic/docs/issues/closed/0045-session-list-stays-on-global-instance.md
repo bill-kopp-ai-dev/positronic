@@ -8,7 +8,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-23 |
 | Componentes | Destino de projeto da TUI, diretório do cliente SDK, `Session.list`, diálogo `/sessions` |
-| Relações | [Issue 0038](./0038-projects-navigator-operator-open-misleading-on-fresh-home.md); [Issue 0039](./0039-session-list-v2-history-and-titles.md); [Issue 0040](./0040-new-session-reuses-previous-home-session.md); [Issue 0043](./0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md); [Plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md); [Plano 12](../plans/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) |
+| Relações | [Issue 0038](./0038-projects-navigator-operator-open-misleading-on-fresh-home.md); [Issue 0039](./0039-session-list-v2-history-and-titles.md); [Issue 0040](./0040-new-session-reuses-previous-home-session.md); [Issue 0043](./0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md); [Plano 11](../../plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md); [Plano 12](../../plans/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) |
 
 ## Relato
 

@@ -1,16 +1,19 @@
 # Issue 0043 — TUI nativa para no meio de uma ferramenta e a lista de sessões perde a atividade V2
 
 > **Encerramento administrativo — 2026-11-24:** Issue arquivada em `closed` por decisão do operador, Bill Kopp, junto dos planos relacionados. Este arquivamento não declara os critérios técnicos abaixo cumpridos; preserve o status e as pendências descritos neste registro.
+>
+> **Atualização de 2026-11-24:** os critérios técnicos passaram a ser cumpridos
+> em fixture e na release instalada; o encerramento está na última seção.
 
 | Campo | Valor |
 | --- | --- |
-| Status | Aberta — turno preso em `read` e prompt seguinte não admitido; lista e reabertura V2 incompletas |
+| Status | Encerrada — critérios cumpridos em fixture e na release instalada `0.1.0-native.2740b3136177.aa9cb39e1b95` |
 | Prioridade | Alta — o chat operacional para de aceitar o turno seguinte e `/sessions` não representa a atividade recente |
 | Severidade | Alta — duas sessões de 2026-11-22 ficaram com ferramenta `running` sem `finish`; a TUI chegou a travar depois das tentativas |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-22 |
 | Componentes | Runner de ferramentas da sessão V2, admissão de prompt, projeção `session.time_updated` e totais, hidratação V2 da TUI, lista `/sessions` |
-| Relações | [Issue 0039 — histórico e títulos V2](0039-session-list-v2-history-and-titles.md); [Issue 0041 — chat sem resposta](0041-native-tui-chat-provider-requests-fail.md); [Issue 0042 — primeiro turno não renderizado](0042-native-tui-first-chat-turn-does-not-render-after-event-stream-rework.md); [Plano 7](../../plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md); [Plano 8](../../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); [Plano 9](../../plans/closed/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md); [Plano 10](../../plans/closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md); [Plano 11](../../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) |
+| Relações | [Issue 0039 — histórico e títulos V2](0039-session-list-v2-history-and-titles.md); [Issue 0041 — chat sem resposta](0041-native-tui-chat-provider-requests-fail.md); [Issue 0042 — primeiro turno não renderizado](0042-native-tui-first-chat-turn-does-not-render-after-event-stream-rework.md); [Plano 7](../../plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md); [Plano 8](../../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); [Plano 9](../../plans/closed/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md); [Plano 10](../../plans/closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md); [Plano 11](../../plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) |
 
 ## Relato
 
@@ -149,10 +152,19 @@ trabalho, e o sintoma está no turno de ferramenta e na projeção da sessão.
       regressão do histórico legado. Tratar falha de carga como erro, sem
       marcar a sessão como sincronizada vazia. Checkout e testes de sync da TUI,
       Plano 11, 2026-11-22.
-- [ ] Verificar na release nativa instalada: um turno curto que usa
+- [x] Verificar na release nativa instalada: um turno curto que usa
       ferramenta e volta ao ocioso, o prompt seguinte admitido, e `/sessions`
       abrindo a sessão V2 com ferramentas e a ordem da atividade recente.
       Não reenviar os prompts já admitidos destas sessões para diagnóstico.
+      Release `0.1.0-native.2740b3136177.aa9cb39e1b95` (Bun 1.4.2, commit
+      `2740b3136177`, árvore limpa) instalada na máquina operacional em
+      2026-11-24 pelo procedimento do Plano 3. A sessão
+      `ses_2438906cc72e46b38abce39de42ec40a` mostrou o `bash` concluído, o
+      prompt seguinte admitido como `steer` com o texto exato e respondido, a
+      lista de sessões com a sessão V2 no grupo “Today”, acima da atividade
+      mais antiga, e a reabertura com a parte de ferramenta visível.
+      Evidências em `/tmp/positronic-operational-qualification-183029.json` e
+      `/tmp/positronic-operational-qualification3-184855.json`.
 
 ## Estado reconciliado — 2026-11-24
 
@@ -163,3 +175,20 @@ condição inicial descrita no primeiro critério e distinguir bloqueio real da
 ferramenta de perda de conclusão. A qualificação instalada do último critério
 também permanece pendente. Os prompts operacionais anteriores não foram
 reenviados.
+
+## Encerramento — 2026-11-24
+
+O Plano 11 executou os quatro blocos e encerrou. A condição inicial foi
+reproduzida em fixture e separada: a ferramenta que não retorna segura o
+drain e a projeção não perde um fechamento, porque o fechamento não existe.
+O teto de settlement fecha a ferramenta de forma durável e o prompt seguinte
+entra depois. A release `0.1.0-native.2740b3136177.aa9cb39e1b95` foi
+instalada na máquina operacional pelo procedimento do Plano 3 e qualificada
+com um turno real, conforme o critério acima.
+
+O arquivo permanece em `closed` por decisão do operador, Bill Kopp. O
+encerramento declara cumpridos os critérios técnicos desta issue; a causa
+histórica do `read` que não retornava em 2026-11-22 não é reidentificada, e
+a edição e exclusão de marcadores com offsets possivelmente obsoletos
+permanece com a
+[issue 0048](../0048-tui-pasted-text-and-project-list-markdown.md).
