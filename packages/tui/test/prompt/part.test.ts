@@ -50,4 +50,17 @@ describe("prompt part", () => {
       ]),
     ).toBe(`keep ${marker} then alpha\nbeta\ngamma tail`)
   })
+
+  test("expands multiline paste among typed text before prompt submission", () => {
+    const marker = "[Pasted ~2 lines]"
+    const input = `before ${marker} after ${marker}`
+    const pasted = "first line\nsecond line"
+    const start = Bun.stringWidth("before ")
+
+    expect(
+      expandTrackedPastedText(input, [
+        { start, end: start + Bun.stringWidth(marker), text: pasted },
+      ]),
+    ).toBe(`before ${pasted} after ${marker}`)
+  })
 })

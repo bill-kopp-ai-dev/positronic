@@ -1166,7 +1166,7 @@ const layer = Layer.effect(
         tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
         modelID: user.info.model.modelID,
         providerID: user.info.model.providerID,
-        time: { created: Date.now() },
+        time: { created: Date.now(), completed: Date.now() },
       })
       const part = yield* sessions.updatePart({
         id: PartID.ascending(),

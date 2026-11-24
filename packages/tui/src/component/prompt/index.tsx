@@ -1200,7 +1200,12 @@ export function Prompt(props: PromptProps) {
       }
     }
 
-    const inputText = capturedPromptInput
+    const pastedTextRanges = capturedPromptParts.flatMap((part) =>
+      part.type === "text" && part.source?.text
+        ? [{ start: part.source.text.start, end: part.source.text.end, text: part.text }]
+        : [],
+    )
+    const inputText = expandTrackedPastedText(capturedPromptInput, pastedTextRanges)
 
     // Filter out text parts (pasted content) since they're now expanded inline
     const nonTextParts = capturedPromptParts
