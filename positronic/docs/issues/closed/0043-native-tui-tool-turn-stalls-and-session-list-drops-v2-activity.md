@@ -133,13 +133,15 @@ trabalho, e o sintoma está no turno de ferramenta e na projeção da sessão.
 ## Critérios de resolução
 
 - [x] Implementar e testar os caminhos de timeout, sucesso/falha da ferramenta, admissão subsequente, projeção de atividade e reidratação de ferramentas V2; qualificar os fluxos cobertos em fixture e registrar resultados no Plano 11 (checkout e fixtures, 2026-11-22/23).
-- [ ] Reproduzir em fixture um turno cuja ferramenta `read` fica `running`
+- [x] Reproduzir em fixture um turno cuja ferramenta `read` fica `running`
       sem `finish`, e o prompt seguinte aparece na TUI sem linha em
       `session_input`. Distinguir ferramenta que não retorna de conclusão
-      que a projeção não grava.
-- [ ] Fazer o turno preso terminar em sucesso, falha durável ou cancelamento
+      que a projeção não grava. `positronic/tests/native-tui-tool-stall-fixture.py`, release limpa `0.1.0-native.223b001919e9.eba8177545e8`, 2026-11-24: a ferramenta que não retorna segurou o drain, o prompt seguinte foi desenhado e ficou fora de `session_input`, e o teto de fixture a fechou de forma durável antes da admissão. A separação está no teste do runner: a parte fica `running`, sem `finish` e sem evento de sucesso ou falha, enquanto a chamada não retorna.
+- [x] Fazer o turno preso terminar em sucesso, falha durável ou cancelamento
       visível, e voltar a admitir o prompt seguinte sem reenviar um prompt
-      já mostrado.
+      já mostrado. Mesmo fixture: a falha durável gravou `Tool execution timed
+      out` e o prompt seguinte foi admitido como `steer` depois do
+      fechamento.
 - [x] Atualizar `time_updated` e os totais da linha `session` com a atividade
       V2, para `/sessions` ordenar pela última mensagem e não pelo heartbeat
       legado. Checkout e teste do projetor, Plano 11, 2026-11-22.

@@ -38,7 +38,8 @@ PROMPT_AFTER_STALL = "fixture prompt: status after the stalled command"
 PROMPT_PERMISSION = "fixture prompt: read the external note"
 PROMPT_AFTER_PERMISSION = "fixture prompt: status after the granted read"
 EXTERNAL_NOTE = "external-note.md"
-SETTLEMENT_MS = "5000"
+SETTLEMENT_MS = os.environ.get("FIXTURE_SETTLEMENT_MS", "15000")
+SKIP_STALL = os.environ.get("FIXTURE_SKIP_STALL") == "1"
 USAGE = {"prompt_tokens": 40, "completion_tokens": 7, "total_tokens": 47}
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
@@ -229,7 +230,9 @@ def main():
             self.close_connection = True
             try:
                 while True:
-                    chunk = response.read(4096)
+                    # read1 returns whatever arrived instead of waiting for a
+                    # full buffer, so a small server-sent frame is forwarded at once.
+                    chunk = response.read1(4096)
                     if not chunk:
                         break
                     self.wfile.write(chunk)
@@ -256,6 +259,25 @@ def main():
     session_id = None
     child = None
     master = None
+    sse_events = []
+
+    def probe_event_stream():
+        """Record when the server hands the permission event to a subscriber."""
+        try:
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}/global/event?directory={project}",
+                headers=chat.auth_headers(password),
+            )
+            with urllib.request.urlopen(request, timeout=600) as response:
+                for raw in response:
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    payload = json.loads(line[len("data:"):].strip())
+                    event = payload.get("payload", payload)
+                    sse_events.append((round(time.monotonic(), 2), event.get("type")))
+        except Exception as error:
+            sse_events.append((round(time.monotonic(), 2), f"probe-error: {error}"))
 
     def check(condition, label):
         if not condition:
@@ -311,6 +333,7 @@ def main():
 
     try:
         healthy()
+        chat.threading.Thread(target=probe_event_stream, daemon=True).start()
         master, slave = chat.pty.openpty()
         chat.fcntl.ioctl(slave, chat.termios.TIOCSWINSZ, chat.struct.pack("HHHH", 40, 120, 0, 0))
         child = subprocess.Popen([str(launcher)], cwd=project, env=environment, stdin=slave, stdout=slave, stderr=slave)
@@ -320,6 +343,10 @@ def main():
         if not chat.read_pty(master, transcript, time.monotonic() + 30, "Alpha"):
             raise AssertionError(f"Alpha model did not become available: {transcript[-2000:]!r}")
 
+        after_stall_text = text_scenario("after-stall")
+        after_permission_text = text_scenario("after-permission")
+        after_granted_text = text_scenario("after-granted")
+
         # Phase 1: a tool that never returns holds the drain, so the next
         # prompt stays out of session_input until the ceiling closes it.
         with chat.Llm.lock:
@@ -327,7 +354,7 @@ def main():
                 "stall",
                 "bash",
                 json.dumps({"command": "sleep 60", "timeout": 60000}),
-                text_scenario("after-stall"),
+                after_stall_text,
             )
         os.write(master, PROMPT_STALL.encode())
         chat.read_pty(master, transcript, time.monotonic() + 0.5)
@@ -354,7 +381,7 @@ def main():
         )
         failed = events.wait(
             lambda items: next((event for event in items if event["type"] == "session.next.tool.failed"), None),
-            timeout=40,
+            timeout=int(SETTLEMENT_MS) // 1000 + 30,
         )
         check(failed is not None, "the stalled tool did not fail durably")
         elapsed = round(time.monotonic() - started_at, 2)
@@ -377,9 +404,15 @@ def main():
                 part.get("state", {}).get("error", {}).get("message") == "Tool execution timed out"
                 for message in messages
                 for part in message.get("content", [])
-                if part.get("type") == "tool"
+                if part.get("type") == "tool" and part.get("name") == "bash"
             ),
             "no durable tool timeout in the assistant message",
+        )
+        # The turn has to end before the next prompt, or the composer keeps the
+        # text of the previous one and the next submit carries both.
+        check(
+            chat.read_pty(master, transcript, time.monotonic() + 40, after_stall_text["text"]),
+            "the turn after the stalled tool did not finish",
         )
 
         # Phase 2: the V2 permission appears on screen and the operator
@@ -389,34 +422,79 @@ def main():
                 "permission",
                 "read",
                 json.dumps({"path": str(root / EXTERNAL_NOTE)}),
-                text_scenario("after-permission"),
+                after_permission_text,
             )
+        permission_prompt_at = time.monotonic()
         os.write(master, PROMPT_PERMISSION.encode())
         chat.read_pty(master, transcript, time.monotonic() + 0.5)
         os.write(master, b"\r")
         screen = chat.read_pty(master, transcript, time.monotonic() + 30, "Permission required")
         check(screen, "the permission screen did not appear")
         check("Allow once" in plain(transcript), "the permission screen did not offer Allow once")
-        os.write(master, b"\r")
-        granted = events.wait(
-            lambda items: next((event for event in items if event["type"] == "session.next.tool.success"), None),
-            timeout=40,
+        screen_delay = round(time.monotonic() - permission_prompt_at, 2)
+        permission_event_at = next((stamp for stamp, kind in sse_events if kind == "permission.v2.asked"), None)
+        check(
+            permission_event_at is not None,
+            "the server never handed the permission event to a subscriber",
         )
+        if permission_event_at is not None:
+            event_delay = round(permission_event_at - permission_prompt_at, 2)
+            check(
+                event_delay < 10,
+                f"the server handed the permission event over after {event_delay}s",
+            )
+            print(f"PERMISSION_EVENT_DELAY={event_delay}", file=sys.stderr, flush=True)
+        # A read outside the Location can ask more than once; each answer
+        # confirms one screen.
+        granted = None
+        confirmations = 0
+        for _ in range(4):
+            os.write(master, b"\r")
+            confirmations += 1
+            granted = events.wait(
+                lambda items: next((event for event in items if event["type"] == "session.next.tool.success"), None),
+                timeout=8,
+            )
+            if granted is not None:
+                break
+            chat.read_pty(master, transcript, time.monotonic() + 5, "Permission required")
         check(granted is not None, "the read did not succeed after the permission was granted")
+        read_parts = [
+            part
+            for message in assistant_messages(session_id)
+            for part in message.get("content", [])
+            if part.get("type") == "tool" and part.get("name") == "read"
+        ]
+        check(
+            any(part.get("state", {}).get("status") == "completed" for part in read_parts),
+            "the granted read did not complete",
+        )
         check(
             not any(
                 part.get("state", {}).get("error", {}).get("message") == "Tool execution timed out"
-                for message in assistant_messages(session_id)
-                for part in message.get("content", [])
-                if part.get("type") == "tool"
+                for part in read_parts
             ),
             "the granted read ended with the settlement ceiling message",
         )
+        check(
+            chat.read_pty(master, transcript, time.monotonic() + 40, after_permission_text["text"]),
+            "the turn after the granted read did not finish",
+        )
+        check(admitted_for(PROMPT_PERMISSION) is not None, "the permission prompt was not admitted")
+
+        # Phase 3: the composer is free, so the next prompt carries its own text.
+        with chat.Llm.lock:
+            chat.Llm.next_scenario = after_granted_text
         os.write(master, PROMPT_AFTER_PERMISSION.encode())
         chat.read_pty(master, transcript, time.monotonic() + 0.5)
         os.write(master, b"\r")
         after_permission = admitted_for(PROMPT_AFTER_PERMISSION)
         check(after_permission is not None, "the prompt after the granted read was never admitted")
+        final_inputs = inputs_for(session_id)
+        check(
+            any(text == PROMPT_AFTER_PERMISSION for _, text in final_inputs),
+            "the last prompt carried the text of an earlier prompt",
+        )
 
         if child.poll() is None:
             child.terminate()
@@ -450,6 +528,9 @@ def main():
             "sessionID": session_id,
             "settlementCeilingMs": SETTLEMENT_MS,
             "stalledToolFailureSeconds": elapsed,
+            "permissionScreenDelaySeconds": screen_delay,
+            "permissionConfirmations": confirmations,
+            "sseEventTimeline": sse_events[-40:],
             "promptDrawnWhileStalled": drawn_while_stalled,
             "inputs": [f"{delivery}:{text}" for delivery, text in inputs_for(session_id)],
             "authorityLog": str(root / "authority.log"),

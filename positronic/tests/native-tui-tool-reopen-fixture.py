@@ -205,7 +205,9 @@ def main():
             self.close_connection = True
             try:
                 while True:
-                    chunk = response.read(4096)
+                    # read1 returns whatever arrived instead of waiting for a
+                    # full buffer, so a small server-sent frame is forwarded at once.
+                    chunk = response.read1(4096)
                     if not chunk:
                         break
                     self.wfile.write(chunk)

@@ -462,18 +462,47 @@ serve, porque `inspect` do read rejeita tipo não regular com
 seleciona `Allow once` por padrão, `l`/`right` alternam e `return`
 confirma.
 
-- [ ] Cenário A, permissão respondida: a tela mostra `△ Permission
+- [x] Cenário A, permissão respondida: a tela mostra `△ Permission
       required` com `Allow once`, `Allow always` e `Reject`; `return`
       responde `Allow once`; o `read` conclui; o prompt seguinte é
       admitido como `steer`; a reabertura mostra a parte de ferramenta.
       Isso fecha a resposta da 0044 e a admissão da 0043.
-- [ ] Cenário B, permissão sem resposta: com o teto de fixture, a
+- [x] Cenário B, permissão sem resposta: com o teto de fixture, a
       ferramenta falha de forma durável com `Tool execution timed out` e o
       prompt seguinte é admitido. Registrar o instante do início e do
       fechamento para separar "a ferramenta não retornou" de "a projeção
       perdeu o fechamento".
-- [ ] Registrar versão, `build.json`, commit, sessionID, saída e marcadores
+- [x] Registrar versão, `build.json`, commit, sessionID, saída e marcadores
       neste plano.
+
+O fixture é `positronic/tests/native-tui-tool-stall-fixture.py`, sucessor do
+`native-tui-tool-reopen-fixture.py`. Três fases na mesma sessão, com HOME
+descartável e LLM falso:
+
+1. Um `bash` que nunca retorna. O prompt seguinte é digitado enquanto a
+   ferramenta segura o drain: ele aparece na TUI e não ganha linha em
+   `session_input`. O teto de fixture fecha a ferramenta de forma durável e o
+   prompt é admitido como `steer` depois. A separação entre "a ferramenta não
+   retornou" e "a projeção perdeu o fechamento" está no teste do runner, que
+   mostra a parte `running` sem `finish` e sem evento de sucesso ou falha
+   enquanto a chamada não retorna.
+2. Um `read` de caminho externo: a permissão V2 aparece na tela e o operador
+   confirma `Allow once`. O `read` conclui e o turno continua.
+3. O prompt seguinte entra sozinho, sem carregar o texto do prompt anterior.
+
+Qualificação na release limpa `0.1.0-native.223b001919e9.eba8177545e8`
+(Bun 1.4.2, commit `223b001919e9`, árvore limpa), em
+`/tmp/positronic-native-tui-stall-3i1m8h5m/result.json`: zero falhas. O teto
+de 15 s fechou a ferramenta em 15,0 s; o prompt seguinte foi desenhado durante
+o turno preso; a tela de permissão apareceu 0,79 s depois do prompt e uma
+confirmação bastou; o `read` ficou `completed`; os quatro prompts entraram
+como `steer` separados.
+
+Um defeito do próprio harness foi corrigido no caminho: o proxy dos fixtures
+usava `response.read(4096)`, que bloqueia até juntar 4096 bytes e prendia o
+quadro pequeno do evento de permissão. Com `read1` o evento chega na hora.
+Uma sonda SSE no fixture mediu a entrega do servidor em 0,08 s, o que separa
+o atraso do harness do atraso do produto.
 
 ### Bloco 2 — Release, instalação e qualificação operacional
 

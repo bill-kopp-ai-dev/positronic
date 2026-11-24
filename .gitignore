@@ -74,6 +74,10 @@ target
 .scripts
 .direnv/
 
+# Python bytecode from local fixture runs
+__pycache__/
+*.pyc
+
 # Local dev files
 opencode-dev
 UPCOMING_CHANGELOG.md

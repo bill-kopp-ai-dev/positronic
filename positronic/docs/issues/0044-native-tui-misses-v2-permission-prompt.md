@@ -117,18 +117,23 @@ verificação comportamental ser registrada.
 
 ## Evidência de exibição no binário nativo — 2026-11-24
 
-A release `0.1.0-native.c746e9096f10.dirty.2c128f937de6` (Bun 1.4.2, árvore
-suja, artefato de desenvolvimento, não instalável) desenhou a tela de
-permissão no fixture nativo com HOME descartável. O `read` de um caminho
-externo ao diretório da sessão pediu `external_directory` e a transcrição da
-TUI mostra `△ Permission required`, `Access external directory`, `Allow once`,
-`Allow always` e `Reject`, com `Tool execution timed out` depois que o teto
-de settlement encerrou a ferramenta. O binário exibe a tela que esta issue
-descrevia como ausente.
+A release `0.1.0-native.223b001919e9.eba8177545e8` (Bun 1.4.2, commit
+`223b001919e9`, árvore limpa) desenhou a tela de permissão no fixture nativo
+com HOME descartável. O `read` de um caminho externo ao diretório da sessão
+pediu `external_directory` e a transcrição da TUI mostra `△ Permission
+required`, `Access external directory`, `Allow once`, `Allow always` e
+`Reject`. O `return` respondeu `Allow once`, o `read` ficou `completed` e o
+turno continuou.
 
-A resposta na tela não foi exercitada nessa rodada: o roteiro temporário
-escreveu o prompt seguinte na tela modal da permissão, e o prompt seguinte
-não foi admitido por isso. A issue permanece aberta até a permissão ser
-apresentada e respondida na mesma execução, com o turno seguindo depois da
-resposta. O mecanismo e os limites estão no
+A tela apareceu 0,79 s depois do prompt. Uma sonda SSE no próprio fixture
+mediu a entrega do servidor em 0,08 s. O atraso que se observava antes vinha
+do proxy dos fixtures, que lia a resposta com `response.read(4096)` e
+prendia o quadro pequeno do evento até juntar 4096 bytes; com `read1` o
+evento chega na hora.
+
+A permissão real foi apresentada e respondida na mesma execução, com o turno
+seguindo depois da resposta. A issue permanece com o último critério: a
+verificação na release instalada depende da autorização de instalação.
+
+O mecanismo e os limites estão no
 [Plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md).
