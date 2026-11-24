@@ -3,12 +3,12 @@
 | Campo | Valor |
 | --- | --- |
 | Status | Aberta — entrega V2 corrigida; executor ainda pode falhar antes do step na release instalada |
-| Prioridade | Máxima — [Plano 7](../plans/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) |
+| Prioridade | Máxima — [Plano 7](../plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) |
 | Severidade | Alta — chat sem resposta na instalação nativa |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-19 |
 | Componentes | TUI attach, admissão V2, seleção/resolução de modelo, LLM HTTP transport, providers |
-| Relações | [Issue 0037 — memória e indisponibilidade do servidor](./0037-server-oom-leaves-launcher-connection-refused.md); [Plano 3 — runtime nativo](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) |
+| Relações | [Issue 0037 — memória e indisponibilidade do servidor](./0037-server-oom-leaves-launcher-connection-refused.md); [Plano 3 — runtime nativo](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) |
 
 ## Relato
 
@@ -132,17 +132,27 @@ instalação e a investigação deve continuar no executor, não no provider.
 
 ## Critérios de resolução
 
-- [ ] Para cada provider escolhido na TUI, correlacionar seleção visível,
+- [x] Para cada provider escolhido na TUI, correlacionar seleção visível,
   payload admitido, modelo persistido e provider/modelo efetivamente chamado
-  pelo servidor; usar uma sessão isolada por provider e IDs próprios.
-- [ ] Distinguir falha local de resolução/modelo, erro HTTP do provider
+  pelo servidor; usar uma sessão isolada por provider e IDs próprios. E8,
+  2026-11-20: MiniMax, Kimi e OpenAI em sessões novas; OpenAI teve correlação
+  até `step.ended`, sem captura independente do socket.
+- [x] Distinguir falha local de resolução/modelo, erro HTTP do provider
   (incluindo status/body sanitizado) e falha de transporte, preservando causas
   técnicas seguras sem registrar tokens, chaves, prompts ou headers secretos.
-- [ ] Validar uma chamada curta por provider somente depois de confirmar a
+  E8 registra elegibilidade, 401 reconciliado e rota OAuth; limites de
+  observabilidade do socket permanecem descritos no Plano 7.
+- [x] Validar uma chamada curta por provider somente depois de confirmar a
   seleção efetiva e reconciliar os inputs já admitidos; não repetir requests
   de resultado incerto nem presumir que HTTP 401 sem auth valida uma chave.
-- [ ] Corrigir a causa comprovada e cobrir regressões de seleção de modelo,
-  serialização/admissão V2, transporte e apresentação de erro na TUI.
-- [ ] Verificar a correção na release nativa instalada, identificar artefato e
+  E8, 2026-11-20: sessões novas para MiniMax, Kimi e OpenAI; inputs incertos
+  foram reconciliados por ID e não reenviados.
+- [x] Corrigir as causas demonstradas e cobrir regressões de seleção de
+  modelo, serialização/admissão V2, transporte e apresentação de erro na TUI.
+  E7/E8 no Plano 7 registram correção e fixtures; a causa histórica específica
+  de transporte MiniMax permanece indeterminada e não foi declarada resolvida.
+- [x] Verificar a correção na release nativa instalada, identificar artefato e
   confirmar resposta visível no chat, sem conflitar com o acompanhamento de
   memória da [Issue 0037](./0037-server-oom-leaves-launcher-connection-refused.md).
+  Plano 7, E8, 2026-11-20: release, baseline, backup e resposta visível
+  identificados; a causa histórica de transporte permanece sem atribuição.

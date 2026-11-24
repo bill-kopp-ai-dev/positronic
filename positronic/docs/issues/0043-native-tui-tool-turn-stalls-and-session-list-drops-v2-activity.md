@@ -8,7 +8,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-22 |
 | Componentes | Runner de ferramentas da sessão V2, admissão de prompt, projeção `session.time_updated` e totais, hidratação V2 da TUI, lista `/sessions` |
-| Relações | [Issue 0039 — histórico e títulos V2](./0039-session-list-v2-history-and-titles.md); [Issue 0041 — chat sem resposta](./0041-native-tui-chat-provider-requests-fail.md); [Issue 0042 — primeiro turno não renderizado](./0042-native-tui-first-chat-turn-does-not-render-after-event-stream-rework.md); [Plano 7](../plans/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md); [Plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); [Plano 9](../plans/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md); [Plano 10](../plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md); [Plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) |
+| Relações | [Issue 0039 — histórico e títulos V2](./0039-session-list-v2-history-and-titles.md); [Issue 0041 — chat sem resposta](./0041-native-tui-chat-provider-requests-fail.md); [Issue 0042 — primeiro turno não renderizado](./closed/0042-native-tui-first-chat-turn-does-not-render-after-event-stream-rework.md); [Plano 7](../plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md); [Plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); [Plano 9](../plans/closed/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md); [Plano 10](../plans/closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md); [Plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) |
 
 ## Relato
 
@@ -130,6 +130,7 @@ trabalho, e o sintoma está no turno de ferramenta e na projeção da sessão.
 
 ## Critérios de resolução
 
+- [x] Implementar e testar os caminhos de timeout, sucesso/falha da ferramenta, admissão subsequente, projeção de atividade e reidratação de ferramentas V2; qualificar os fluxos cobertos em fixture e registrar resultados no Plano 11 (checkout e fixtures, 2026-11-22/23).
 - [ ] Reproduzir em fixture um turno cuja ferramenta `read` fica `running`
       sem `finish`, e o prompt seguinte aparece na TUI sem linha em
       `session_input`. Distinguir ferramenta que não retorna de conclusão
@@ -137,13 +138,24 @@ trabalho, e o sintoma está no turno de ferramenta e na projeção da sessão.
 - [ ] Fazer o turno preso terminar em sucesso, falha durável ou cancelamento
       visível, e voltar a admitir o prompt seguinte sem reenviar um prompt
       já mostrado.
-- [ ] Atualizar `time_updated` e os totais da linha `session` com a atividade
+- [x] Atualizar `time_updated` e os totais da linha `session` com a atividade
       V2, para `/sessions` ordenar pela última mensagem e não pelo heartbeat
-      legado.
-- [ ] Reidratar partes de ferramenta V2 junto com texto e raciocínio, sem
+      legado. Checkout e teste do projetor, Plano 11, 2026-11-22.
+- [x] Reidratar partes de ferramenta V2 junto com texto e raciocínio, sem
       regressão do histórico legado. Tratar falha de carga como erro, sem
-      marcar a sessão como sincronizada vazia.
+      marcar a sessão como sincronizada vazia. Checkout e testes de sync da TUI,
+      Plano 11, 2026-11-22.
 - [ ] Verificar na release nativa instalada: um turno curto que usa
       ferramenta e volta ao ocioso, o prompt seguinte admitido, e `/sessions`
       abrindo a sessão V2 com ferramentas e a ordem da atividade recente.
       Não reenviar os prompts já admitidos destas sessões para diagnóstico.
+
+## Estado reconciliado — 2026-11-24
+
+O Plano 11 foi mantido ativo. Implementação e testes de timeout/fechamento,
+admissão, atividade V2 e hidratação já estão registrados; isso não resolve
+a causa operacional do `read` preso. A fixture ainda precisa reproduzir a
+condição inicial descrita no primeiro critério e distinguir bloqueio real da
+ferramenta de perda de conclusão. A qualificação instalada do último critério
+também permanece pendente. Os prompts operacionais anteriores não foram
+reenviados.

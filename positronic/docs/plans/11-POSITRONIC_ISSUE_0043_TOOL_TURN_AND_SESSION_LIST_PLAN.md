@@ -335,3 +335,15 @@ estão `connected`.
 
 A instalação operacional continua no procedimento do Plano 3 e só ocorre
 quando Bill autorizar.
+
+
+## Reconciliação de status — 2026-11-24
+
+O plano permanece ativo porque a issue 0043 não satisfaz todos os critérios.
+As etapas 1–4 e a qualificação em fixture estão registradas; a etapa 5 contém
+evidência de release instalada, mas não o turno operacional com ferramenta,
+prompt seguinte e reabertura que a issue exige. Falta também a reprodução em
+fixture da ferramenta `read` efetivamente presa, separando bloqueio de perda
+de evento de conclusão. A etapa 9 fornece implementação/teste e instalação
+de release para 0044, mas não captura de uma permissão real apresentada e
+respondida na TUI; issue 0044 permanece aberta.

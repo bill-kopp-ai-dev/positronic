@@ -15,7 +15,7 @@
 
 ## Execução vigente para o alvo nativo
 
-Executar P0–P2 após os fluxos necessários terem sido qualificados no [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); reutilizar essas evidências. P3 é opcional e depende de autorização para atualizar o HOME instalado. O registro histórico abaixo não comprova qualificação nativa.
+Executar P0–P2 após os fluxos necessários terem sido qualificados no [Plano 3](./closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); esse plano foi encerrado administrativamente com pendências e não comprova qualificação completa. P3 é opcional e depende de autorização para atualizar o HOME instalado. O registro histórico abaixo não comprova qualificação nativa.
 
 ## 1. Objetivo
 
@@ -144,20 +144,17 @@ sem escrita no HOME real.
 
 ### P1 — Atualizar template e empacotamento
 
-- [ ] Editar diretamente o template versionado com os fluxos e limites de §3–4.
-- [ ] Criar/atualizar o asset espelho e registrar a skill em `BUNDLED_SKILLS` se
-  o fluxo de upgrade empacotado usar essa lista; preservar `package.ts` como
-  gate de igualdade, não duplicar conteúdo em outros templates.
+- [x] Editar diretamente o template versionado com os fluxos e limites de §3–4. Checkout atualizado previamente; etapa 4 do Plano 12 acrescentou a regra de holders globais.
+- [x] Atualizar o asset espelho; `mcp-docker-workflow` já constava em `BUNDLED_SKILLS`. Template e asset byte-idênticos após 2026-11-24.
 - [ ] Atualizar docs/readme do Skill Workshop apenas se o contrato real mudar;
   não criar tool de build/pin; preservar as proteções existentes de Global Skill.
-- [ ] Validar frontmatter, slug, tamanho e ausência de instruções contraditórias
-  entre template e asset.
+- [x] Validar frontmatter/slug e igualdade do conteúdo por `bun test test/seed-templates.test.ts`; 15 testes passaram em 2026-11-24.
 
 **Saída:** fonte e payload de upgrade rastreados em Git e consistentes.
 
 ### P2 — Testes proporcionais
 
-- [ ] Quando o seed ou upgrade for afetado, executar `bun test test/seed-templates.test.ts` em
+- [x] Quando o seed ou upgrade for afetado, executar `bun test test/seed-templates.test.ts` em
   `packages/positronic-skill-workshop` para preservar seed não destrutivo,
   diff antes de escrita, modo `0600` e tratamento de arquivo personalizado.
 - [ ] Quando o empacotamento mudar, executar o teste de conformance que chama
@@ -229,3 +226,14 @@ foi atualizada.
   0.76.1 com 1 Medium `CVE-2026-103022`; pin global atualizado pela interface
   Positronic. `server discover` retornou `cleanup-pending`, então readiness via
   gestor permanece evidência incompleta; smoke MCP direto passou.
+
+- 2026-11-24: após qualificação do compartilhamento de execuções globais no
+  Plano 12, sincronizado o asset empacotado com o template versionado.
+  `bun test test/seed-templates.test.ts` em `packages/positronic-skill-workshop`:
+  15 pass. Template e asset agora são byte-idênticos. A atualização do HOME
+  e a confirmação em sessão nova continuam pendentes; este plano não foi
+  fechado nem o asset foi instalado no HOME.
+
+- 2026-11-24: execução detalhada P1/P2 registrada. `bun test
+  test/seed-templates.test.ts` passou (15/15); atualização instalada P3 não
+  foi executada, pois o HOME não foi alvo desta tarefa.

@@ -1,5 +1,7 @@
 # Plano 8: Refatoração de memória do agente nativo (0037)
 
+> **Encerramento administrativo — 2026-11-24:** encerrado por decisão explícita do operador Bill Kopp. Este registro arquivado preserva resultados, critérios não atendidos e limites; o encerramento não afirma conclusão técnica nem qualificação que não tenha sido demonstrada.
+
 **Status:** fases 0–15 executadas no escopo registrado; a Fase 15 está
 encerrada com o registro da Etapa 15.5. A implementação da
 fase 5 está concluída; faltam uma verificação curta da TUI e a série de
@@ -430,8 +432,8 @@ aberta`.
 
 ## Fase 1 — Podar árvores internas antes da varredura
 
-**Mudança:** em [search.ts](../../../packages/core/src/filesystem/search.ts)
-e [watcher.ts](../../../packages/core/src/filesystem/watcher.ts), restringir
+**Mudança:** em [search.ts](../../../../packages/core/src/filesystem/search.ts)
+e [watcher.ts](../../../../packages/core/src/filesystem/watcher.ts), restringir
 `runtime/`, `logs/` e outros caminhos internos confirmados **na raiz do HOME
 do agente**, antes da descida, sem aplicar esses nomes a projetos arbitrários.
 Definir o escopo para FFF, ripgrep e watcher separadamente. Se o FFF não
@@ -493,7 +495,7 @@ local e curto, não qualifica a instalação nem o orçamento integrado final.
 
 ## Fase 2 — Inicializar serviços pesados sob demanda
 
-**Mudança:** em [location-services.ts](../../../packages/core/src/location-services.ts),
+**Mudança:** em [location-services.ts](../../../../packages/core/src/location-services.ts),
 separar o acesso leve à Location da aquisição de índices, watchers opcionais,
 ferramentas e snapshot. Começar por mover a criação do índice para a primeira
 busca com inicialização única por escopo; aplicar o mesmo princípio aos
@@ -627,7 +629,7 @@ token ou conteúdo privado foi gravado nas evidências.
 
 ## Fase 3 — Projetar uma lista leve de sessões
 
-**Mudança:** em [session.ts](../../../packages/opencode/src/session/session.ts),
+**Mudança:** em [session.ts](../../../../packages/opencode/src/session/session.ts),
 projetar no SQL apenas as colunas que a lista usa. Deixar `summary_diffs`,
 o payload de `revert` e outros detalhes pesados para as rotas que os exigem.
 Preservar ordenação, filtros, escopo por workspace e paginação. Se a listagem
@@ -699,8 +701,8 @@ projeções, ausência de `summary.diffs` e de `revert` na projeção leve,
 presença do payload original no detalhe e na listagem legada. O catálogo
 upstream foi regenerado e verificado (`28 patches`, `1470 caminhos
 alterados`), com adendo no
-[ADR 0033](../decisions/0033-session-context.md) e no
-[ADR 0038](../decisions/0038-http-sdk.md).
+[ADR 0033](../../decisions/0033-session-context.md) e no
+[ADR 0038](../../decisions/0038-http-sdk.md).
 
 **Medição (fixture privada, sem MCPs, cgroup dedicado de 2 GiB, banco
 representativo de 3,0 GB, `memory.max` verificado por unidade, amostragem a
@@ -1300,7 +1302,7 @@ como tais para as fases seguintes.
 
 ## Fase 5 — Reduzir o bootstrap da TUI
 
-**Mudança:** em [sync.tsx](../../../packages/tui/src/context/sync.tsx), carregar
+**Mudança:** em [sync.tsx](../../../../packages/tui/src/context/sync.tsx), carregar
 somente os dados necessários à primeira tela e à seleção de sessão/modelo.
 Adiar recursos MCP, LSP, formatadores e consultas secundárias para o primeiro
 consumidor; deduplicar consultas em curso por workspace e ignorar respostas
@@ -1433,12 +1435,12 @@ primeira pintura e a tela utilizável têm condições distintas:
 
 | Caminho | Dependências e comportamento atuais |
 |---|---|
-| Pintura | Em [app.tsx](../../../packages/tui/src/app.tsx), `ready` depende da conclusão de `pluginHost.start`, inclusive em falha; a Home ou a rota de sessão é montada depois disso. Esse sinal não espera `sync.status`. `OPENCODE_FAST_BOOT` altera o loading e `sync.ready`, mas não conclui as consultas. |
-| Bootstrap | [sync.tsx](../../../packages/tui/src/context/sync.tsx) inicia `project.sync`, providers legados, lista de providers, capabilities, agentes e config. A lista de sessões só é bloqueante com `--continue`; o bootstrap normal não busca inventários secundários nem dispara uma segunda rajada depois de completar. |
-| Location | [project.tsx](../../../packages/tui/src/context/project.tsx) consulta path e projeto atuais e, havendo ID, directories. A lista calcula o path relativo ao worktree ou usa `scope: "project"`. Consultas de workspace são deduplicadas e respostas de workspace obsoleto são ignoradas. |
-| Modelo e agente | [local.tsx](../../../packages/tui/src/context/local.tsx) usa agentes e config do sync, seleção persistida localmente, defaults de providers e catálogo V2 da Location efetiva. Catálogos de modelo/provider são solicitados pelo consumidor e atualizados por eventos quando já utilizados. A Home espera `sync.ready` e `local.model.ready` para enviar `--prompt`. |
+| Pintura | Em [app.tsx](../../../../packages/tui/src/app.tsx), `ready` depende da conclusão de `pluginHost.start`, inclusive em falha; a Home ou a rota de sessão é montada depois disso. Esse sinal não espera `sync.status`. `OPENCODE_FAST_BOOT` altera o loading e `sync.ready`, mas não conclui as consultas. |
+| Bootstrap | [sync.tsx](../../../../packages/tui/src/context/sync.tsx) inicia `project.sync`, providers legados, lista de providers, capabilities, agentes e config. A lista de sessões só é bloqueante com `--continue`; o bootstrap normal não busca inventários secundários nem dispara uma segunda rajada depois de completar. |
+| Location | [project.tsx](../../../../packages/tui/src/context/project.tsx) consulta path e projeto atuais e, havendo ID, directories. A lista calcula o path relativo ao worktree ou usa `scope: "project"`. Consultas de workspace são deduplicadas e respostas de workspace obsoleto são ignoradas. |
+| Modelo e agente | [local.tsx](../../../../packages/tui/src/context/local.tsx) usa agentes e config do sync, seleção persistida localmente, defaults de providers e catálogo V2 da Location efetiva. Catálogos de modelo/provider são solicitados pelo consumidor e atualizados por eventos quando já utilizados. A Home espera `sync.ready` e `local.model.ready` para enviar `--prompt`. |
 | `--continue` | A rota inicial usa o ID provisório `dummy`; ao sair de `loading`, `app.tsx` escolhe a sessão raiz de maior `time.updated` na lista leve. `listSessions()` pede os últimos 30 dias e ordena por ID para o store. Com `--fork`, a sessão escolhida é bifurcada antes da navegação. Sem correspondência não há navegação nesse efeito. |
-| Conversa | [routes/session/index.tsx](../../../packages/tui/src/routes/session/index.tsx) busca o detalhe, ajusta workspace e depois sincroniza a sessão. Na candidata integrada, o sync busca detalhe, tarefas e até 15 mensagens por fonte; mescla por ID, preserva eventos concorrentes e limita a janela visível a 30. Diff é pedido pelo slot visível de arquivos. `local` usa a projeção V2 da sessão e mantém fallback para histórico legado de seleção de modelo. |
+| Conversa | [routes/session/index.tsx](../../../../packages/tui/src/routes/session/index.tsx) busca o detalhe, ajusta workspace e depois sincroniza a sessão. Na candidata integrada, o sync busca detalhe, tarefas e até 15 mensagens por fonte; mescla por ID, preserva eventos concorrentes e limita a janela visível a 30. Diff é pedido pelo slot visível de arquivos. `local` usa a projeção V2 da sessão e mantém fallback para histórico legado de seleção de modelo. |
 
 Comandos e recursos são carregados pelo autocomplete; LSP, MCP e status de
 sessão pela conversa ou diálogos; formatadores pelo Status; autenticação e
@@ -1447,7 +1449,7 @@ Home; workspaces pelo seletor correspondente. O status `complete` é publicado
 quando o bootstrap essencial termina; status MCP/LSP continua sendo leitura
 observacional e não deve adquirir ou iniciar recursos.
 
-O [SDK](../../../packages/tui/src/context/sdk.tsx) inicia a fonte de eventos
+O [SDK](../../../../packages/tui/src/context/sdk.tsx) inicia a fonte de eventos
 em `onMount`; `Sync` registra seu handler durante a inicialização e `Data`
 registra o seu em `onMount`. A conexão SSE/assinatura externa é assíncrona e
 não existe aqui um handshake explícito que prove que ela antecede todos os
@@ -1462,11 +1464,11 @@ janela.
 necessário para a conversa. O seletor carrega a lista sob demanda, e
 `session.refresh()` reutiliza a projeção leve sem mudar filtros ou escopo.
 
-Os testes existentes de [sync](../../../packages/tui/test/cli/cmd/tui/sync.test.tsx),
-[hidratação concorrente](../../../packages/tui/test/cli/cmd/tui/sync-live-hydration.test.tsx),
-[eventos V2](../../../packages/tui/test/cli/cmd/tui/sync-v2-live.test.tsx),
-[erro e retry](../../../packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx)
-e [lifecycle da aplicação](../../../packages/tui/test/app-lifecycle.test.tsx)
+Os testes existentes de [sync](../../../../packages/tui/test/cli/cmd/tui/sync.test.tsx),
+[hidratação concorrente](../../../../packages/tui/test/cli/cmd/tui/sync-live-hydration.test.tsx),
+[eventos V2](../../../../packages/tui/test/cli/cmd/tui/sync-v2-live.test.tsx),
+[erro e retry](../../../../packages/tui/test/cli/cmd/tui/sync-undefined-messages.test.tsx)
+e [lifecycle da aplicação](../../../../packages/tui/test/app-lifecycle.test.tsx)
 cobrem projeção/escopo, seleção de `--continue`, detalhe já hidratado,
 hidratação concorrente e eventos durante bootstrap. A paginação legada/mista
 foi implementada e testada no checkout (resultado acima); navegação e métricas
@@ -1474,8 +1476,8 @@ ainda dependem da qualificação integrada.
 
 ## Fase 6 — Evitar carregamentos integrais repetidos do grafo
 
-**Mudança:** em [global-adapter.ts](../../../packages/positronic-memory-graphify/src/global-adapter.ts)
-e [recall.ts](../../../packages/opencode/src/positronic/memory/recall.ts),
+**Mudança:** em [global-adapter.ts](../../../../packages/positronic-memory-graphify/src/global-adapter.ts)
+e [recall.ts](../../../../packages/opencode/src/positronic/memory/recall.ts),
 agrupar termos e filtros de um recall numa operação de leitura consistente;
 evitar materializar o mesmo documento a cada consulta. No SQLite, projetar
 e buscar candidatos por índice, paginar sem truncar antes da verificação de
@@ -1564,7 +1566,7 @@ revisão pública do nó deriva só da projeção autorizada e da geração.
 testes focados de memória do agente passaram (79 testes em oito arquivos:
 operações do grafo, storage global, operações globais, tools V2, runtime,
 inicialização limpa, recall e o transporte HTTP da memória global). O novo
-[teste de lote global](../../../packages/positronic-memory-graphify/test/global-match.test.ts)
+[teste de lote global](../../../../packages/positronic-memory-graphify/test/global-match.test.ts)
 compara, nos dois backends, a resposta em lote com a consulta individual para
 seis filtros (escopo de sessão, de projeto, sem projeto e geral, com termos
 simples e compostos, conteúdo acentuado), verificando os mesmos IDs, a mesma
@@ -1646,7 +1648,7 @@ ou conteúdo privado foi gravado nas evidências.
 
 ## Fase 7 — Paginar o fluxo durável de eventos
 
-**Mudança:** em [event.ts](../../../packages/core/src/event.ts), ler por
+**Mudança:** em [event.ts](../../../../packages/core/src/event.ts), ler por
 `(aggregate_id, seq)` em lotes limitados; avançar o cursor à medida que o
 stream drena o lote. Reutilizar a leitura já paginada quando compatível e
 aplicar filtro de tipos na origem onde o contrato permitir. Manter o sinal
@@ -1727,7 +1729,7 @@ volume lido no replay integral.
 ### Verificação no checkout
 
 `bun typecheck` passou em `packages/core`. O novo
-[teste de paginação](../../../packages/core/test/event-paging.test.ts) (7 casos)
+[teste de paginação](../../../../packages/core/test/event-paging.test.ts) (7 casos)
 cobre: histórico de 300 eventos lido em várias páginas, na ordem e sem
 duplicatas; publicação durante o replay, entregue na sequência esperada;
 interrupção no meio do replay e retomada pela última sequência recebida, sem
@@ -1818,7 +1820,7 @@ evidências.
 
 ## Fase 8 — Encerrar a leitura V1 na fronteira de compactação
 
-**Mudança:** em [message-v2.ts](../../../packages/opencode/src/session/message-v2.ts),
+**Mudança:** em [message-v2.ts](../../../../packages/opencode/src/session/message-v2.ts),
 aplicar `filterCompacted` durante a leitura de páginas da mais recente à
 mais antiga; interromper após o resumo concluído e o `tail_start_id`
 necessário. Preservar ordem final e fallback para sessão sem resumo válido.
@@ -1984,8 +1986,8 @@ conteúdo privado foi gravado nas evidências.
 
 ## Fase 9 — Preparar contexto V2 sem cópias integrais desnecessárias
 
-**Mudança:** em [history.ts](../../../packages/core/src/session/history.ts)
-e [runner/llm.ts](../../../packages/core/src/session/runner/llm.ts), paginar
+**Mudança:** em [history.ts](../../../../packages/core/src/session/history.ts)
+e [runner/llm.ts](../../../../packages/core/src/session/runner/llm.ts), paginar
 por sequência após a seleção da época e da compactação. Transformar por
 lotes para limitar a coexistência de linhas JSON, mensagens decodificadas
 e representação do provider. Usar metadados/estimativas limitadas para
@@ -2168,8 +2170,8 @@ conteúdo privado foi gravado nas evidências.
 
 ## Fase 10 — Gerar diffs por arquivo e com orçamento de bytes
 
-**Mudança:** em [snapshot/index.ts](../../../packages/opencode/src/snapshot/index.ts)
-e [summary.ts](../../../packages/opencode/src/session/summary.ts), separar
+**Mudança:** em [snapshot/index.ts](../../../../packages/opencode/src/snapshot/index.ts)
+e [summary.ts](../../../../packages/opencode/src/session/summary.ts), separar
 status/contagem de mudanças da construção do patch. Ler blobs em fluxo ou
 lotes limitados por bytes, produzir prévia com contexto finito e registrar
 quando houver truncamento. Carregar o diff completo por arquivo sob demanda;
@@ -2307,7 +2309,7 @@ conteúdo privado foi gravado nas evidências.
 
 ## Fase 11 — Limitar saída de tools antes de materializá-la
 
-**Mudança:** em [ToolOutputStore](../../../packages/core/src/tool-output-store.ts)
+**Mudança:** em [ToolOutputStore](../../../../packages/core/src/tool-output-store.ts)
 e nos produtores internos, aplicar orçamento em bytes na origem, com
 prévia limitada e escrita incremental em armazenamento gerenciado. Abranger
 texto, dados estruturados e anexos; o limite atual da prévia de texto não
@@ -2393,8 +2395,8 @@ da fronteira, não do produtor.
 `packages/core/src/process.ts`, `packages/core/src/tool/bash.ts` e
 `packages/core/src/config/tool-output.ts` mudaram; os ADRs das famílias
 receberam o adendo correspondente
-([0032](../decisions/0032-context-extension.md),
-[0034](../decisions/0034-policy-delegation.md)).
+([0032](../../decisions/0032-context-extension.md),
+[0034](../../decisions/0034-policy-delegation.md)).
 
 ### Fase 11 — verificação
 
@@ -2486,9 +2488,9 @@ e o executor em `bin/run.sh`.
 
 ## Fase 12 — Colocar limite nas filas de clientes lentos
 
-**Mudança:** no [SSE por Location](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts),
+**Mudança:** no [SSE por Location](../../../../packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts),
 filtrar por Location/workspace antes de enfileirar; limitar quantidade e
-bytes em trânsito. Reusar o padrão de overflow explícito do [SSE V2](../../../packages/server/src/handlers/event.ts)
+bytes em trânsito. Reusar o padrão de overflow explícito do [SSE V2](../../../../packages/server/src/handlers/event.ts)
 quando aplicável. Desconectar o consumidor atrasado e ressincronizar por
 cursor durável ou snapshot autoritativo, conforme o fluxo; nunca descartar
 silenciosamente dados duráveis nem bloquear os publicadores atrás dele.
@@ -2757,7 +2759,7 @@ justificar a mudança e os contratos de recuperação forem preservados.
 Para tratar a mudança como mitigação de memória instalada, demonstrar
 antes que o log é fonte relevante da parcela `file` no perfil afetado.
 
-**Mudança:** no [event.ts](../../../packages/core/src/event.ts) e nos
+**Mudança:** no [event.ts](../../../../packages/core/src/event.ts) e nos
 produtores das Payloads de evento durável, reduzir o volume persistido por
 evento e o número de eventos duráveis por agregado, preservando o que os
 consumidores precisam. Endereçar, em ordem: o tamanho da linha persistida
@@ -2765,8 +2767,8 @@ consumidores precisam. Endereçar, em ordem: o tamanho da linha persistida
 redundância entre eventos sucessivos do mesmo agregado; e a retenção do log
 por agregado e por sessão, com o que os contratos de replay e cursor exigem.
 Não reduzir a tabela `event` por remoção que viole o contrato de replay:
-o log durável é a fonte de recuperação, e a [ADR 0030](../decisions/0030-journal-retention-and-purge-policy.md)
-e a [ADR 0022](../decisions/0022-global-memory-evidence.md) continuam
+o log durável é a fonte de recuperação, e a [ADR 0030](../../decisions/0030-journal-retention-and-purge-policy.md)
+e a [ADR 0022](../../decisions/0022-global-memory-evidence.md) continuam
 aplicáveis.
 
 - [x] Mapear o que cada tipo de evento durável precisa persistir e o que
@@ -2807,7 +2809,7 @@ Isso encerra a avaliação da fase, **não** reduz o log existente e não prova
 mitigação da memória instalada.
 
 **Inventário dos contratos.** O manifesto
-[`Durable`](../../../packages/schema/src/durable-event-manifest.ts) reúne
+[`Durable`](../../../../packages/schema/src/durable-event-manifest.ts) reúne
 as definições versionadas V1 e V2. Todos os campos definidos de cada evento
 continuam necessários para reproduzir seu payload público, mesmo quando um
 projetor consome apenas parte deles. O estado atual pode reconstruir valores
@@ -3001,9 +3003,9 @@ contra 341,6 MiB. As duas releases devolveram o mesmo resultado para a busca
 HOME quando ele é uma Location, e a leitura dos 120.000 arquivos internos
 entra no page cache do cgroup (+484,9 MiB, com +15,4 MiB de slab). A fase 1
 deste plano poda `runtime/` e `logs/` apenas na raiz do HOME do agente
-([`packages/core/src/filesystem/positronic-home.ts`](../../../packages/core/src/filesystem/positronic-home.ts))
+([`packages/core/src/filesystem/positronic-home.ts`](../../../../packages/core/src/filesystem/positronic-home.ts))
 e desliga o índice FFF nessa raiz
-([`packages/core/src/filesystem/search.ts:281`](../../../packages/core/src/filesystem/search.ts)),
+([`packages/core/src/filesystem/search.ts:281`](../../../../packages/core/src/filesystem/search.ts)),
 e por isso não indexa a árvore interna: −484,5 MiB de `file` e −520,8 MiB de
 total na mesma janela. O ensaio demonstra um mecanismo compatível com a queda
 instalada de 3,24 GiB para 99,3 MiB, sem atribuir a ele toda a diferença entre
@@ -3030,7 +3032,7 @@ da unit nativa em relação ao executor permanece pendente"), não um
 regresso do ciclo.
 
 **Relatório completo.**
-[Relatório de avaliação de 2026-11-21](../reports/POSITRONIC_NATIVE_MEMORY_REFACTOR_EVALUATION_2026-11-21.md),
+[Relatório de avaliação de 2026-11-21](../../reports/POSITRONIC_NATIVE_MEMORY_REFACTOR_EVALUATION_2026-11-21.md),
 com a revisão de código do ciclo (dois achados maiores, oito menores, nenhum
 bloqueador). Evidência privada fora do Git em
 `~/.local/state/positronic-eval/records/`.
@@ -3054,8 +3056,8 @@ evento, e o feed global do servidor V2 (`/api/event`) usa 256 eventos e
 encerra o stream com `SubscriberOverflowError`, que passou a carregar
 `maxBytes` e `pendingBytes`. A reconciliação por snapshot do consumidor não
 muda. Regressão em `packages/core/test/event.test.ts`; adendo na
-[ADR 0032](../decisions/0032-context-extension.md) e na
-[ADR 0038](../decisions/0038-http-sdk.md).
+[ADR 0032](../../decisions/0032-context-extension.md) e na
+[ADR 0038](../../decisions/0038-http-sdk.md).
 
 **Achado 2 — retenção sem limite no `run` da CLI.** O `run` mantinha, por
 evento distinto, o payload serializado completo, em um `Set` e em um `Map`
@@ -3064,10 +3066,10 @@ resumo de 64 bits do conteúdo serializado; a deduplicação continua sendo
 por identidade e conteúdo do recurso, e um recurso com conteúdo alterado
 continua sendo apresentado de novo. Regressão em
 `packages/opencode/test/cli/run/event-stream.test.ts`; adendo na
-[ADR 0037](../decisions/0037-cli-commands.md).
+[ADR 0037](../../decisions/0037-cli-commands.md).
 
 **Links.** Os dois links quebrados da seção de resultado da fase 11
-(`../../decisions/`) foram corrigidos para `../decisions/`, que é a
+(`../../../decisions/`) foram corrigidos para `../../decisions/`, que é a
 profundidade correta a partir de `positronic/docs/plans/`.
 
 **Consumidores de feed, verificados.** A discussão que precedeu a correção
@@ -3250,7 +3252,7 @@ pendentes no escopo reduzido registrado acima`
 - [x] Dedicar até 20 minutos, em uma única tentativa, a adaptar a execução
   existente aos marcos de 15.3/15.4, sem alterar o binário. Usar capturas do
   terminal e, se já disponíveis, rota/status no proxy. A
-  [fixture do Plano 7](../../tests/native-tui-chat-fixture.py) é opcional
+  [fixture do Plano 7](../../../tests/native-tui-chat-fixture.py) é opcional
   para chat, se rodar com a candidata e o isolamento existentes. Não
   reconstruir driver PTY/SSE, compor sessão mista longa, inventariar
   cursores, adicionar contagens do store ou estatísticas de tráfego.
@@ -3988,7 +3990,7 @@ memoriosa sobre o binário atual é a próxima ação do Plano 3.
   também a parcela `file` separadamente do total e o resultado ou limite
   da fase 14 para orientar a qualificação instalada.
   **Cumprido em 2026-11-21:** registro em "Comparação integrada" e no
-  [relatório de avaliação](../reports/POSITRONIC_NATIVE_MEMORY_REFACTOR_EVALUATION_2026-11-21.md),
+  [relatório de avaliação](../../reports/POSITRONIC_NATIVE_MEMORY_REFACTOR_EVALUATION_2026-11-21.md),
   com diferença para cada teto, `anon`/`file`/`kernel` por janela, escala
   coberta e limitações; resultado da fase 14 (log mantido, 2.301.997.438
   bytes de payload) registrado no relatório.
@@ -4001,3 +4003,6 @@ resultado da refatoração. Para seguimento, aplicar a regra limitada de
 candidata, o perfil sem MCPs, os resultados e as limitações. A qualificação
 instalada depende do perfil operacional e de autorização própria; não
 estende automaticamente as metas a servidores MCP.
+
+
+**Decisão do operador:** este plano foi encerrado administrativamente em 2026-11-24. A Fase 15 falhou no teto normal; a qualificação prolongada instalada, a investigação do excesso e a re-medição permanecem não concluídas. Paginação mista longa e conteúdos da TUI citados acima continuam sem comprovação integrada.

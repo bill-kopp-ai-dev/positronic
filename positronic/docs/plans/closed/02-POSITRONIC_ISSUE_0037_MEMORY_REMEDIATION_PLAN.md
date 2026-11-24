@@ -1,5 +1,7 @@
 # Plano 2 — Diagnóstico de memória do servidor nativo (0037)
 
+> **Encerramento administrativo — 2026-11-24:** encerrado por decisão explícita do operador Bill Kopp. Este registro arquivado preserva resultados, critérios não atendidos e limites; o encerramento não afirma conclusão técnica nem qualificação que não tenha sido demonstrada.
+
 Este plano preserva o diagnóstico e as medições. A execução da refatoração
 está no [Plano 8](./08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
@@ -28,7 +30,7 @@ de SQLite e as varreduras da Location do HOME são hipóteses distintas.
 perfil é anônimo (4,45–4,74 GiB de RSS anônimo na vítima). Remediação
 proposta mas **não testada**; a origem da memória acumulada nos OOMs
 históricos segue indeterminada.
-[Issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
+[Issue 0037](../../issues/0037-server-oom-leaves-launcher-connection-refused.md)
 
 ## 1. Base da investigação
 
@@ -50,8 +52,8 @@ servidor. Os gatilhos e a persistência V1 observada orientam a escolha das
 cargas. O limite histórico pode ser usado em um ensaio controlado de
 pressão e o orçamento do alvo nativo será definido com medições próprias.
 [Observação operacional, §7](#7-observação-operacional-de-0037--2026-11-17) ·
-[Relatório consolidado](../reports/POSITRONIC_ISSUE_0037_MEMORY_OBSERVATION_2026-11-17.md) ·
-[ADR 0057](../decisions/0057-native-agent-runtime.md)
+[Relatório consolidado](../../reports/POSITRONIC_ISSUE_0037_MEMORY_OBSERVATION_2026-11-17.md) ·
+[ADR 0057](../../decisions/0057-native-agent-runtime.md)
 
 ### Caminhos confirmados no checkout
 
@@ -62,17 +64,17 @@ pressão e o orçamento do alvo nativo será definido com medições próprias.
   Location e indexador antes de interpretar inicializações repetidas.
   `OPENCODE_DISABLE_FFF=1` seleciona ripgrep, que também mantém uma lista
   em memória e usa limites diferentes conforme a Location.
-  [Busca](../../../packages/core/src/filesystem/search.ts) ·
-  [Mapa](../../../packages/core/src/location-services.ts) ·
-  [Composição HTTP](../../../packages/opencode/src/server/routes/instance/httpapi/server.ts)
+  [Busca](../../../../packages/core/src/filesystem/search.ts) ·
+  [Mapa](../../../../packages/core/src/location-services.ts) ·
+  [Composição HTTP](../../../../packages/opencode/src/server/routes/instance/httpapi/server.ts)
 - **Runner e diffs V1.** `filterCompactedEffect` carrega todas as páginas
   legadas com suas partes antes do filtro. O resumo também lê o histórico
   antes de selecionar o turno. O snapshot lê blobs e monta patches com
   contexto integral. A amplificação em disco de §7.10 dá escala ao ensaio.
-  [Prompt](../../../packages/opencode/src/session/prompt.ts) ·
-  [Histórico legado](../../../packages/opencode/src/session/message-v2.ts) ·
-  [Resumo](../../../packages/opencode/src/session/summary.ts) ·
-  [Snapshot](../../../packages/opencode/src/snapshot/index.ts)
+  [Prompt](../../../../packages/opencode/src/session/prompt.ts) ·
+  [Histórico legado](../../../../packages/opencode/src/session/message-v2.ts) ·
+  [Resumo](../../../../packages/opencode/src/session/summary.ts) ·
+  [Snapshot](../../../../packages/opencode/src/snapshot/index.ts)
 - **Carga V2 e TUI após o Plano 1.** O envio de prompt da Home usa a admissão
   durável V2, e o título local dispensa uma chamada adicional de modelo. Na
   hidratação inicial do Chat, o sync solicita até 100 mensagens por
@@ -81,18 +83,18 @@ pressão e o orçamento do alvo nativo será definido com medições próprias.
   pode marcar a sessão sincronizada mesmo com falha nessa consulta. Medir
   reabertura e execução de turnos separadamente. O runner V2 materializa
   sua própria janela de contexto, com regras de compactação e época.
-  [Envio](../../../packages/tui/src/component/prompt/index.tsx) ·
-  [Sync](../../../packages/tui/src/context/sync.tsx) ·
-  [Histórico V2](../../../packages/core/src/session/history.ts) ·
-  [Runner V2](../../../packages/core/src/session/runner/llm.ts)
+  [Envio](../../../../packages/tui/src/component/prompt/index.tsx) ·
+  [Sync](../../../../packages/tui/src/context/sync.tsx) ·
+  [Histórico V2](../../../../packages/core/src/session/history.ts) ·
+  [Runner V2](../../../../packages/core/src/session/runner/llm.ts)
 - **SSE e estado de instância.** O handler por Location usa fila ilimitada,
   filtra após enfileirar e registra um finalizador de unsubscribe.
   `InstanceState` usa cache de capacidade ilimitada com invalidação
   explícita por diretório. Investigar profundidade da fila, listeners e
   escopos vivos se o crescimento acompanhar attach, cliente lento ou
   alternância de projetos.
-  [SSE](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts) ·
-  [InstanceState](../../../packages/opencode/src/effect/instance-state.ts)
+  [SSE](../../../../packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts) ·
+  [InstanceState](../../../../packages/opencode/src/effect/instance-state.ts)
 
 ## 2. Medição e isolamento
 
@@ -105,8 +107,8 @@ pressão e o orçamento do alvo nativo será definido com medições próprias.
   pois o build atual passa `OPENCODE_CHANNEL=positronic-oci`. Se uma sondagem
   usar código-fonte ou build instrumentado, registrar sua identidade e confirmar
   o resultado relevante no artefato compilado.
-  [Build nativo](../../scripts/positronic-native-build.py) ·
-  [Seleção do banco](../../../packages/core/src/database/database.ts)
+  [Build nativo](../../../scripts/positronic-native-build.py) ·
+  [Seleção do banco](../../../../packages/core/src/database/database.ts)
 - [x] Executar o binário diretamente com `opencode serve` autenticado em
   loopback, porta própria e HOME do usuário, `POSITRONIC_HOME`, projetos,
   XDG, temporários, configuração e banco exclusivos da fixture. Começar com
@@ -117,11 +119,11 @@ pressão e o orçamento do alvo nativo será definido com medições próprias.
   no wrapper atual. O smoke histórico `native-smoke.py` verifica configuração
   da capability Memory em um artefato OCI extraído. O smoke de attach exercita
   PTY e MCP Docker e oferece referência para a etapa de integração.
-  [Servidor](../../../packages/opencode/src/cli/cmd/serve.ts) ·
-  [Wrapper](../../scripts/positronic-serve-native.py) ·
-  [Smoke de configuração](../../tests/native-smoke.py) ·
-  [Smoke de attach](../../tests/native-attach-smoke.py) ·
-  [Provider HTTP de fixture](../../../packages/opencode/test/session/llm.test.ts)
+  [Servidor](../../../../packages/opencode/src/cli/cmd/serve.ts) ·
+  [Wrapper](../../../scripts/positronic-serve-native.py) ·
+  [Smoke de configuração](../../../tests/native-smoke.py) ·
+  [Smoke de attach](../../../tests/native-attach-smoke.py) ·
+  [Provider HTTP de fixture](../../../../packages/opencode/test/session/llm.test.ts)
 
 **Resultado M0 — 2026-11-18.** Artefato
 `/tmp/opencode/positronic-native-20261118T190931Z` (registro completo em
@@ -189,8 +191,8 @@ partir do commit limpo; a fixture sobrevive em `~/.local/state`.
   `session_input` e `session_message` e medir também a reabertura na TUI.
   Usar o mesmo provider local e trabalho equivalente quando comparar
   os runners, registrando as diferenças de histórico e projeção.
-  [Prompt legado](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts) ·
-  [Prompt V2](../../../packages/protocol/src/groups/session.ts)
+  [Prompt legado](../../../../packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts) ·
+  [Prompt V2](../../../../packages/protocol/src/groups/session.ts)
 - [x] Se os sinais apontarem para SSE, comparar um leitor normal com
   cliente lento e verificar a liberação da fila e do listener no detach.
   Se apontarem para MCP, introduzir MCP descartável em ensaio separado, com
@@ -406,7 +408,7 @@ instalada. Caso o mecanismo do OOM histórico permaneça inconclusivo,
 registrar as hipóteses testadas e o que as medições permitem concluir
 para a release nativa. Cada
 critério da issue que ainda depender de evidência permanece aberto.
-[Critérios da issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md#critérios-de-resolução)
+[Critérios da issue 0037](../../issues/0037-server-oom-leaves-launcher-connection-refused.md#critérios-de-resolução)
 
 ## 7. Observação operacional de 0037 — 2026-11-17
 
@@ -785,7 +787,7 @@ repouso completo. Coleta segue ativa.
 
 ### 7.9. Consolidação e acompanhamento posterior
 
-O [relatório consolidado de 17/11](../reports/POSITRONIC_ISSUE_0037_MEMORY_OBSERVATION_2026-11-17.md)
+O [relatório consolidado de 17/11](../../reports/POSITRONIC_ISSUE_0037_MEMORY_OBSERVATION_2026-11-17.md)
 reúne o OOM anterior, identidade, metodologia, marcos pós-reboot, MCPs e
 limites da evidência. Na amostra 20:41:53 UTC o servidor continuava running,
 sem OOM nesta execução, com 5.120,0 MiB no cgroup, 4.303,9 MiB anônimos,
@@ -840,9 +842,9 @@ reconciliador. Essa correlação fornece base para hipóteses sobre o código.
 O kernel confirma a execução de `fff-scan` na imagem observada.
 
 1. **Prioridade alta: indexação FFF por Location.** O código inicializa
-   [o indexador](../../../packages/core/src/filesystem/search.ts#L120) com
+   [o indexador](../../../../packages/core/src/filesystem/search.ts#L120) com
    `Location.directory`, desativa cache mmap e indexação de conteúdo e
-   chama `destroy()` no finalizador. [O mapa de Locations](../../../packages/core/src/location-services.ts#L86)
+   chama `destroy()` no finalizador. [O mapa de Locations](../../../../packages/core/src/location-services.ts#L86)
    inclui o serviço de busca e usa TTL ocioso de 60 min. O runtime registrou
    seis inicializações para dois diretórios: HOME às 18:52:44, 18:59:05 e
    20:03:01, e projeto às 19:03:00, 19:03:01 e 20:03:12. O log não contém
@@ -856,12 +858,12 @@ O kernel confirma a execução de `fff-scan` na imagem observada.
    entre criação e descarte. O número de inicializações não mede quantos
    índices estavam vivos no pico.
 2. **Prioridade alta: materialização de histórico e amplificação de diffs
-   no V1.** O [loop](../../../packages/opencode/src/session/prompt.ts#L1206)
-   chama `filterCompactedEffect` por passo. [O filtro](../../../packages/opencode/src/session/message-v2.ts#L574)
+   no V1.** O [loop](../../../../packages/opencode/src/session/prompt.ts#L1206)
+   chama `filterCompactedEffect` por passo. [O filtro](../../../../packages/opencode/src/session/message-v2.ts#L574)
    recebe um array que `stream()` já preencheu com todas as páginas e
    partes. Compactar o contexto não evita esse carregamento. O
-   [resumo](../../../packages/opencode/src/session/summary.ts#L102) também lê
-   todo o histórico antes de selecionar o turno. [O diff](../../../packages/opencode/src/snapshot/index.ts#L546)
+   [resumo](../../../../packages/opencode/src/session/summary.ts#L102) também lê
+   todo o histórico antes de selecionar o turno. [O diff](../../../../packages/opencode/src/snapshot/index.ts#L546)
    carrega blobs completos e monta patches com contexto integral. Na sessão
    observada, 784 partes somavam 2,10 MB de JSON e os 673 eventos
    `message.updated.1` somavam 36,56 MB, dos quais 36,25 MB (~99%) eram
@@ -869,11 +871,11 @@ O kernel confirma a execução de `fff-scan` na imagem observada.
    É amplificação medida de serialização/persistência. Medir alocações por
    turno e sua duração antes de atribuir a ela os GiB do processo.
 3. **Prioridade secundária: fila SSE e estado MCP por diretório.** A
-   [fila SSE por conexão](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts#L27)
+   [fila SSE por conexão](../../../../packages/opencode/src/server/routes/instance/httpapi/handlers/event.ts#L27)
    é ilimitada e filtra por Location após enfileirar. Há finalizador de
    unsubscribe. Medir profundidade/bytes, listeners e fechamento após
    desconexão antes de inferir backlog ou vazamento. O
-   [cache de InstanceState](../../../packages/opencode/src/effect/instance-state.ts#L26)
+   [cache de InstanceState](../../../../packages/opencode/src/effect/instance-state.ts#L26)
    tem capacidade ilimitada e invalidação explícita. Medir cardinalidade e
    descarte de clientes, catálogos e watchers por diretório. Os 12 MCPs
    observados se dividem em dois contextos e estão em cgroups separados.

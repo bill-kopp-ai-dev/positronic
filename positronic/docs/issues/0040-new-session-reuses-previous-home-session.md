@@ -9,7 +9,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-17 |
 | Componentes | TUI, `/new` e `/clear`, estado da Home, criação e envio de sessão, seleção de projeto |
-| Execução | [Plano 1 — Estabilização funcional](../plans/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
+| Execução | [Plano 1 — Estabilização funcional, encerrado administrativamente](../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
 | Relações | [Plano de seleção de projeto por sessão](../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [Issue 0039](0039-session-list-v2-history-and-titles.md) |
 
 ## Relato e evidência
@@ -35,3 +35,8 @@ Esse caminho explica diretamente a sequência, mas é uma **causa provável**, n
 - [ ] Quando a correção for autorizada e instalada, correlacionar launcher, release nativa e versão efetivos e verificar a sequência na TUI instalada com dados de teste isolados.
 
 Esta issue registra a investigação solicitada; nenhuma sessão operacional, configuração ou release foi alterada.
+
+Por decisão explícita de Bill Kopp em 2026-11-24, o Plano 1 foi encerrado
+administrativamente e movido para `plans/closed/`. A validação da release
+instalada permanece pendente; os critérios técnicos desta issue não são
+declarados satisfeitos por essa decisão.

@@ -9,8 +9,8 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-17 |
 | Componentes | Servidor Docker, consumo de memória, lifecycle e launcher |
-| Relação | [Plano de memória](../plans/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md); [plano de runtime e MCP](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); [registro histórico de recuperação](../plans/deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md) |
-| Execução | [Plano 1 — Launcher e recuperação segura](../plans/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md); [Plano 2 — Diagnóstico e correção de memória](../plans/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) |
+| Relação | [Plano 2 — diagnóstico de memória, encerrado administrativamente](../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md); [Plano 3 — runtime e MCP, encerrado administrativamente](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); [Plano 8 — memória nativa, encerrado administrativamente](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); [registro histórico de recuperação](../plans/deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md) |
+| Execução | [Plano 1 — launcher e recuperação segura, encerrado administrativamente](../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md); [Plano 2 — diagnóstico e correção de memória, encerrado administrativamente](../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) |
 
 ## Ocorrência e diagnóstico
 
@@ -36,14 +36,14 @@ contra `MemoryMax=5G`. Não houve OOM nem erro de journal, mas a pressão
 persistente acionou retorno preventivo ao OCI. O retorno preservou as duas
 mensagens gravadas no corte e a integridade SQLite. Isso demonstra que a
 estabilidade da fixture não se transfere ao uso instalado; não identifica ainda
-o retentor ou a operação causal. [Evidência da etapa 6](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#6-executar-a-transição-autorizada-e-documentar-operação)
+o retentor ou a operação causal. [Evidência da etapa 6](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#6-executar-a-transição-autorizada-e-documentar-operação)
 
 Um novo reteste após a limpeza de `runtime/tmp` também atingiu o teto de 5 GiB
 durante o uso nativo e foi revertido preventivamente. O log registra execução
 do heartbeat global no intervalo, sem prompt digitado pelo operador; portanto
 o attach, sozinho, não está demonstrado como causa. A imagem OCI foi mantida
 como retorno e os detalhes, incluindo os limites da observação, estão no
-[registro do reteste no Plano 3](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#reteste-após-limpeza-do-temporário--2026-11-18).
+[registro do reteste no Plano 3](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#reteste-após-limpeza-do-temporário--2026-11-18).
 
 ## Critérios de resolução
 
@@ -55,3 +55,12 @@ como retorno e os detalhes, incluindo os limites da observação, estão no
 - [ ] Qualificar a correção na instalação apropriada, incluindo saúde, MCP e TUI, seguindo o procedimento de deployment e reconciliação existente.
 
 Esta investigação foi somente de leitura; não houve restart, alteração da instalação ou repetição de trabalho pendente.
+
+## Decisão de encerramento dos planos — 2026-11-24
+
+Por decisão explícita do operador Bill Kopp, os Planos 1, 2 e 3 foram
+encerrados administrativamente e movidos para `plans/closed/`. Isso encerra
+seu acompanhamento como planos, não esta issue nem seus critérios técnicos:
+a causa dos OOMs históricos segue indeterminada, a remediação não foi testada
+e a qualificação instalada permanece incompleta. O status da issue continua
+aberto.

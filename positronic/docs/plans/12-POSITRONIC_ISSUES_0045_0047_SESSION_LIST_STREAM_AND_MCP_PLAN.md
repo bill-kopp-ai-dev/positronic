@@ -10,9 +10,9 @@ provar o diagnóstico. A etapa 7 só troca o intervalo da definição global.
 
 | Issue | Sintoma | Correção deste plano |
 | --- | --- | --- |
-| [0045](../issues/0045-session-list-stays-on-global-instance.md) | Com Percival OSM aberto, `/sessions` ainda lista o projeto `global` | A lista e o sync usam o diretório do destino visível |
-| [0046](../issues/0046-streaming-markdown-repeats-spans-until-text-ends.md) | O corpo ao vivo repete trechos até a parte fechar | Texto comum enquanto a parte cresce; markdown uma vez ao fechar |
-| [0047](../issues/0047-managed-mcp-container-duplicated-per-client-context.md) | Cada diretório de cliente sobe outra cópia dos MCP `scope: "global"` | Uma execução viva por `(home, servidor)` global, com holders |
+| [0045](../issues/closed/0045-session-list-stays-on-global-instance.md) | Com Percival OSM aberto, `/sessions` ainda lista o projeto `global` | A lista e o sync usam o diretório do destino visível |
+| [0046](../issues/closed/0046-streaming-markdown-repeats-spans-until-text-ends.md) | O corpo ao vivo repete trechos até a parte fechar | Texto comum enquanto a parte cresce; markdown uma vez ao fechar |
+| [0047](../issues/closed/0047-managed-mcp-container-duplicated-per-client-context.md) | Cada diretório de cliente sobe outra cópia dos MCP `scope: "global"` | Uma execução viva por `(home, servidor)` global, com holders |
 | Heartbeat global | A definição ativa dispara a cada 30 min e cada ciclo manda ~300 mil tokens | Quatro execuções por dia, uma a cada seis horas |
 
 A 0045 e a 0047 nascem do mesmo fato: o destino `selection: "project"` troca
@@ -337,11 +337,19 @@ segue 815 sucesso e 6 falha, sem linha nova. A definição permanece
 habilitada. `next_run_at` é o instante da troca mais 21600000 ms. Nenhuma
 corrida extra foi disparada. Não houve mudança de código.
 
+## Reconciliação documental — 2026-11-24
+
+As issues 0045–0047 foram movidas para `issues/closed/` após seus critérios
+funcionais de release/fixture serem conferidos. A parte de texto ao vivo da
+0046 continua marcada como pendente na release instalada, embora haja evidência
+de leitura nessa release no plano: não se produziu um turno novo, então não
+marcar como comprovado. A configuração do heartbeat 6h foi verificada no HOME.
+
 ## Critérios de conclusão
 
-- [ ] Os critérios das issues 0045, 0046 e 0047 estão marcados nas próprias
-      issues, com o ambiente (checkout, fixture ou release instalada)
-      escrito ao lado.
+- [x] Os critérios implementados no checkout/fixture foram marcados nas issues
+      0045–0047 com ambiente e evidência. A verificação instalada remanescente
+      está explicitamente desmarcada na 0046; isso não fecha o plano.
 - [ ] Nenhuma ADR nova é necessária se o diretório do cliente, o markdown ao
       vivo e a identidade de execução só passarem a cumprir o comportamento
       descrito aqui. Abrir ADR se a posse do container global mudar o

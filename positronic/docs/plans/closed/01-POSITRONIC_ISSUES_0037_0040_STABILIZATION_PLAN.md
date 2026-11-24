@@ -1,12 +1,14 @@
 # Plano 1 — Estabilização funcional das issues 0037 a 0040
 
-> **Revisão 2026-11-17 — [ADR 0057](../decisions/0057-native-agent-runtime.md):** As correções funcionais são qualificadas em fixtures; launcher, supervisão e qualificação instalada foram consolidados no Plano 3. O diagnóstico de memória segue no Plano 2.
+> **Encerramento administrativo — 2026-11-24:** encerrado por decisão explícita do operador Bill Kopp. Este registro arquivado preserva resultados, critérios não atendidos e limites; o encerramento não afirma conclusão técnica nem qualificação que não tenha sido demonstrada.
+
+> **Revisão 2026-11-17 — [ADR 0057](../../decisions/0057-native-agent-runtime.md):** As correções funcionais são qualificadas em fixtures; launcher, supervisão e qualificação instalada foram consolidados no Plano 3. O diagnóstico de memória segue no Plano 2.
 
 
 | Campo | Valor |
 | --- | --- |
 | Data | 2026-11-17 (E6 consolidada em 19/11/2026) |
-| Status | Em execução autorizada por Bill em 17/11/2026. E0–E4 e E6 concluídas no checkout; qualificação instalada pendente no Plano 3. |
+| Status | Encerrado administrativamente em 2026-11-24 por decisão explícita de Bill Kopp. E0–E4 e E6 foram concluídas no checkout; critérios de qualificação instalada permanecem incompletos e não são declarados satisfeitos. |
 | Owner e único decisor | Bill Kopp |
 | Decisão de Bill em 17/11 | Separar e commitar os planos. Entregar e qualificar as correções funcionais antes de iniciar a execução do plano de memória. |
 | Checkout analisado | `b6946487a5fcb39e6b639d215a95099ef100b9e9`, com alterações documentais locais preexistentes preservadas |
@@ -42,14 +44,14 @@ investigação de memória permanece aberta.
 
 Fontes analisadas:
 
-- [0037 — OOM e launcher](../issues/0037-server-oom-leaves-launcher-connection-refused.md).
-- [0038 — Navigator e Home](../issues/0038-projects-navigator-operator-open-misleading-on-fresh-home.md).
-- [0039 — histórico e títulos V2](../issues/0039-session-list-v2-history-and-titles.md).
-- [0040 — `/new` reutiliza sessão](../issues/0040-new-session-reuses-previous-home-session.md).
-- [Docker first](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md), especialmente conclusões Q1–Q6 e os limites da observação Q5.
-- [Reconexão e recuperação OOM](./deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md), especialmente P1/P2, consolidação P6 e investigação causal final.
-- [Seleção por sessão](./closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md), especialmente P4/P7/P8 e a decisão posterior sobre Enter no registro de execução.
-- [ADR 0049](../decisions/0049-tui-project-indicator.md), com sua revisão por sessão; instruções da raiz e de `positronic/AGENTS.md`.
+- [0037 — OOM e launcher](../../issues/0037-server-oom-leaves-launcher-connection-refused.md).
+- [0038 — Navigator e Home](../../issues/0038-projects-navigator-operator-open-misleading-on-fresh-home.md).
+- [0039 — histórico e títulos V2](../../issues/0039-session-list-v2-history-and-titles.md).
+- [0040 — `/new` reutiliza sessão](../../issues/0040-new-session-reuses-previous-home-session.md).
+- [Docker first](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md), especialmente conclusões Q1–Q6 e os limites da observação Q5.
+- [Reconexão e recuperação OOM](../deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md), especialmente P1/P2, consolidação P6 e investigação causal final.
+- [Seleção por sessão](./POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md), especialmente P4/P7/P8 e a decisão posterior sobre Enter no registro de execução.
+- [ADR 0049](../../decisions/0049-tui-project-indicator.md), com sua revisão por sessão; instruções da raiz e de `positronic/AGENTS.md`.
 
 O diagnóstico funcional abaixo vem da revisão estática e das evidências
 descritas nas issues. A observação operacional posterior de 17/11, com série,
@@ -72,11 +74,11 @@ funcionais com a release capturada permanece uma verificação explícita.
 
 Arquivos principais que sustentam o diagnóstico:
 
-- [Estado da Home](../../../packages/tui/src/routes/home/session-destination.tsx), [comando `/new` e montagem do provider](../../../packages/tui/src/app.tsx) e [envio do prompt](../../../packages/tui/src/component/prompt/index.tsx).
-- [Hidratação da TUI](../../../packages/tui/src/context/sync.tsx), [handlers HTTP](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts), [leitor legado](../../../packages/opencode/src/session/message-v2.ts) e [fachada Session legada](../../../packages/opencode/src/session/session.ts).
-- [Leitura/criação V2](../../../packages/core/src/session.ts), [projector](../../../packages/core/src/session/projector.ts), [schema de mensagens](../../../packages/schema/src/session-message.ts) e [runner V2](../../../packages/core/src/session/runner/llm.ts).
-- [Título legado](../../../packages/opencode/src/session/prompt.ts), [registry](../../../packages/positronic-projects/src/registry.ts), [lista](../../../packages/tui/src/feature-plugins/positronic/projects/browse.tsx) e [detalhe do Navigator](../../../packages/tui/src/feature-plugins/positronic/projects/detail.tsx).
-- [Launcher Docker](../../scripts/positronic-docker-launch.py), [renderer/execução](../../scripts/positronic-docker-access.py) e [Compose de referência](../../compose/core.compose.yml).
+- [Estado da Home](../../../../packages/tui/src/routes/home/session-destination.tsx), [comando `/new` e montagem do provider](../../../../packages/tui/src/app.tsx) e [envio do prompt](../../../../packages/tui/src/component/prompt/index.tsx).
+- [Hidratação da TUI](../../../../packages/tui/src/context/sync.tsx), [handlers HTTP](../../../../packages/opencode/src/server/routes/instance/httpapi/handlers/session.ts), [leitor legado](../../../../packages/opencode/src/session/message-v2.ts) e [fachada Session legada](../../../../packages/opencode/src/session/session.ts).
+- [Leitura/criação V2](../../../../packages/core/src/session.ts), [projector](../../../../packages/core/src/session/projector.ts), [schema de mensagens](../../../../packages/schema/src/session-message.ts) e [runner V2](../../../../packages/core/src/session/runner/llm.ts).
+- [Título legado](../../../../packages/opencode/src/session/prompt.ts), [registry](../../../../packages/positronic-projects/src/registry.ts), [lista](../../../../packages/tui/src/feature-plugins/positronic/projects/browse.tsx) e [detalhe do Navigator](../../../../packages/tui/src/feature-plugins/positronic/projects/detail.tsx).
+- [Launcher Docker](../../../scripts/positronic-docker-launch.py), [renderer/execução](../../../scripts/positronic-docker-access.py) e [Compose de referência](../../../compose/core.compose.yml).
 
 **Achado adicional sobre 0039:** retirar `limit: 100` não resolve o desenho.
 No handler atual, a consulta sem limite chama a fachada `Session.messages`,
@@ -299,7 +301,7 @@ reabertura, erro e reconexão, inclusive com duas TUIs e sessões diferentes.
 
 ### E3 adicional — Comandos de projetos — issues 0035 e 0036
 
-As correções e fixtures históricas estão no [registro encerrado](./closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md). As issues permanecem abertas até evidência por critério; o encerramento do plano anterior apenas transfere sua execução.
+As correções e fixtures históricas estão no [registro encerrado](./POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md). As issues permanecem abertas até evidência por critério; o encerramento do plano anterior apenas transfere sua execução.
 
 - [x] Verificar `/projects-list` com entrada vazia e rejeição de `*`, flags e argumentos; comprovar registry autoritativo e apresentação de cápsulas ilegíveis.
 - [x] Verificar `/project-open` por nome, chave e caminho; inexistência, indisponibilidade e erro de transporte; autorização do operador e negação de origem não autorizada.
@@ -508,3 +510,12 @@ A qualificação da instalação e a correção de memória permanecem pendentes
 nas instâncias do Plano 3 e do Plano 2. Nenhuma issue foi fechada: 0038, 0039 e
 0040 seguem aguardando os critérios de instalação registrados em §6, e 0037
 segue aguardando o diagnóstico de memória do Plano 2.
+
+### Reconciliação desta execução — 2026-11-24
+
+Reutilizada a evidência funcional das issues 0035/0036: parser, fluxos TUI e
+servidor já passaram em fixture em 18/11; nenhuma alteração funcional nesses
+fluxos foi necessária nesta rodada. `packages/opencode/test/session/prompt.test.ts`
+passou com 69 testes e 1 skip após a correção de `time.completed` nas respostas
+determinísticas de projetos, relevante também para a issue 0048. A qualificação
+instalada continua pendente no Plano 3; nenhum runtime foi alterado.

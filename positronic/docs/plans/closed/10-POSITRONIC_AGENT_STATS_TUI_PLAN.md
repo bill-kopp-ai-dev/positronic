@@ -1,5 +1,7 @@
 # Plano 10: Agent Stats (`/agent-stats`)
 
+> **Encerramento administrativo — 2026-11-24:** encerrado por decisão explícita do operador Bill Kopp. Este registro arquivado preserva resultados, critérios não atendidos e limites; o encerramento não afirma conclusão técnica nem qualificação que não tenha sido demonstrada.
+
 **Status:** E0–E6 executados em 2026-11-22. Entrega de fixture; a qualificação instalada permanece no Plano 3. A apresentação E6 está no checkout e não foi publicada no `positronic` instalado.
 **Escopo autorizado neste registro:** elaboração do plano e as etapas E0–E6.
 O registro não inclui build, instalação, mudança de configuração ou alteração
@@ -46,11 +48,11 @@ Nenhuma ação do painel envia prompt ou troca o projeto da sessão.
 | `3 Projects` | Lista leve de projetos registrados, com destaque para o projeto efetivo da sessão quando conhecido. Detalhe com bytes lógicos, arquivos regulares, diretórios e estado da medição. | `Enter` mede só o projeto selecionado. Seleção inicial ou mudança de aba não inicia varredura. |
 
 Referências: moldura, cabeçalho e rodapé de
-[`/projects`](../../../packages/tui/src/feature-plugins/positronic/projects/frame.tsx);
+[`/projects`](../../../../packages/tui/src/feature-plugins/positronic/projects/frame.tsx);
 abas, leitura sob demanda e descarte de respostas antigas de
-[`/agent-harness`](../../../packages/tui/src/feature-plugins/positronic/agent-harness/layout.tsx);
+[`/agent-harness`](../../../../packages/tui/src/feature-plugins/positronic/agent-harness/layout.tsx);
 lista/detalhe, rótulos de estado e cores semânticas do
-[Navigator MCP](../../../packages/tui/src/feature-plugins/positronic/mcp/manage.tsx).
+[Navigator MCP](../../../../packages/tui/src/feature-plugins/positronic/mcp/manage.tsx).
 Usar Solid/OpenTUI, cores do tema atual, bordas discretas e números alinhados
 à direita. Cor reforça o texto, nunca é a única indicação. Manter os
 rótulos curtos em inglês como nas telas de referência.
@@ -178,8 +180,8 @@ limites de medida permanecem os desta seção e da seção 3.
 - `opencode serve` permanece a autoridade. Usar o grupo Positronic do
   `HttpApi` existente com operações tipadas e autenticadas, sob
   `experimental.positronic.agentStats.*`. Na topologia atual, partir dos
-  [schemas](../../../packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts)
-  e [handlers](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts)
+  [schemas](../../../../packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts)
+  e [handlers](../../../../packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts)
   Positronic. Encaixar coletores nos donos do domínio (runtime Linux, broker
   MCP e projects). Não criar daemon, watcher, assinatura de eventos,
   dependência externa ou armazenamento novo.
@@ -193,7 +195,7 @@ limites de medida permanecem os desta seção e da seção 3.
   tratamento de incompatibilidade da TUI; não introduzir importações de
   Core ou Server no cliente.
 - No frontend, registrar a rota em
-  [`routes.tsx`](../../../packages/tui/src/feature-plugins/positronic/routes.tsx)
+  [`routes.tsx`](../../../../packages/tui/src/feature-plugins/positronic/routes.tsx)
   e criar `agent-stats/` com controlador, apresentação e keymap próprios.
   Registrar a ação da paleta como navegação local, não como comando de
   prompt. A abertura da Home e o primeiro turno não devem consultar
@@ -257,16 +259,16 @@ e preparar os controles antes de escrever coletores.
   alheios. Para attach remoto, registrar a separação de origens; para OCI,
   registrar o ramo como não qualificado.
 - [x] **E0.2 — Traçar a leitura MCP.** Seguir
-  [`managedObservation`](../../../packages/opencode/src/mcp/index.ts)
+  [`managedObservation`](../../../../packages/opencode/src/mcp/index.ts)
   até o transporte e o backend efetivo. Localizar onde o broker compara
   Engine, CID, owner e geração; confirmar se é possível ler o estado já
   materializado sem instanciar Location nem observar todos os transportes.
   Diferenciar isso de `MCP.status()`/`reconcileManaged()` e do inventário
   HTTP completo, que não são o caminho do polling.
 - [x] **E0.3 — Traçar inventário e autorização.** Inspecionar
-  [`Registry`](../../../packages/positronic-projects/src/registry.ts),
-  [`summarizeTree`](../../../packages/positronic-projects/src/stats.ts),
-  [`tree.walk`](../../../packages/positronic-projects/src/tree.ts) e os
+  [`Registry`](../../../../packages/positronic-projects/src/registry.ts),
+  [`summarizeTree`](../../../../packages/positronic-projects/src/stats.ts),
+  [`tree.walk`](../../../../packages/positronic-projects/src/tree.ts) e os
   handlers Positronic. O `list()` atual chama o sumarizador, e o walker de
   navegação acumula entradas; delimitar a projeção de metadados e as regras
   reutilizáveis sem acionar esses trabalhos. Confirmar que ator pode ler
@@ -276,7 +278,7 @@ e preparar os controles antes de escrever coletores.
 - [x] **E0.4 — Preparar os cenários.** Reusar o preflight, o coletor externo
   e os marcos da Fase 15 do Plano 08 quando disponíveis. Preparar: sessão
   curta com provider determinístico (a
-  [fixture de chat nativo](../../tests/native-tui-chat-fixture.py) é ponto
+  [fixture de chat nativo](../../../tests/native-tui-chat-fixture.py) é ponto
   de partida), projeto pequeno com contagens conhecidas, árvore de grande
   fan-out, fixture MCP com instâncias Global e Local, um container alheio e
   um cenário sem Docker. Identificar os recursos da fixture antes de usá-los

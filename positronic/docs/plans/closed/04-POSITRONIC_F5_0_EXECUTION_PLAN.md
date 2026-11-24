@@ -1,6 +1,8 @@
 # Plano F5.0 — Distribuição e operação do Positronic
 
-**Status:** planejamento. A [ADR 0057](../decisions/0057-native-agent-runtime.md) define o runtime nativo; o [plano histórico](./deprecated/POSITRONIC_F5_0_EXECUTION_PLAN.md) preserva requisitos e evidências anteriores.
+> **Encerramento administrativo — 2026-11-24:** encerrado por decisão explícita do operador Bill Kopp. Este registro arquivado preserva resultados, critérios não atendidos e limites; o encerramento não afirma conclusão técnica nem qualificação que não tenha sido demonstrada.
+
+**Status:** planejamento. A [ADR 0057](../../decisions/0057-native-agent-runtime.md) define o runtime nativo; o [plano histórico](../deprecated/POSITRONIC_F5_0_EXECUTION_PLAN.md) preserva requisitos e evidências anteriores.
 
 A implementação e qualificação local de build, instalação, serviço, ponte, recuperação e eventual transição pertencem ao [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md). Ele também absorve as lacunas VCS; as issues de comandos de projeto foram transferidas ao [Plano 1](./01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md). Consumir os resultados existentes, sem repetir entregas ou testes para encerrar F5.
 

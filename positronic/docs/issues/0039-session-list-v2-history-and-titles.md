@@ -9,7 +9,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-17 |
 | Componentes | TUI `/sessions`, API de mensagens, projeções V1/V2, geração de títulos |
-| Execução | [Plano 1 — Estabilização funcional](../plans/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
+| Execução | [Plano 1 — Estabilização funcional, encerrado administrativamente](../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
 | Relações | [Plano de seleção de projeto por sessão](../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [plano Docker first](../plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md) |
 
 ## Relato e reprodução
@@ -41,7 +41,12 @@ A candidata `0.1.0-native.d08d347e4f2a.f6e043024e1e` passou instalação e
 TUI em fixture. Os testes de sync cobriram sessão V2 exclusiva, preservação
 da janela após falha V2, retry e a página anterior além da janela de 100
 mensagens. A evidência, identidade do artefato e limites estão na etapa 5 do
-[Plano 3](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#5--qualificar-a-candidata-e-preparar-retorno).
+[Plano 3](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#5--qualificar-a-candidata-e-preparar-retorno).
 
 Esta issue registra a investigação; não autoriza alteração do runtime
 operacional. O corte segue condicionado à etapa 6.
+
+Por decisão explícita de Bill Kopp em 2026-11-24, os Planos 1 e 3 foram
+encerrados administrativamente e movidos para `plans/closed/`. A qualificação
+instalada permanece incompleta, e os critérios de resolução desta issue não
+são declarados satisfeitos por essa decisão.

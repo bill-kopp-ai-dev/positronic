@@ -1,11 +1,13 @@
 # Plano de refatoração do runtime nativo do Positronic
 
+> **Encerramento administrativo — 2026-11-24:** encerrado por decisão explícita do operador Bill Kopp. Este registro arquivado preserva resultados, critérios não atendidos e limites; o encerramento não afirma conclusão técnica nem qualificação que não tenha sido demonstrada.
+
 **Versão 0.6 · Candidata nativa qualificada em fixture; corte operacional ensaiado e retornado por pressão de memória.**
 As etapas 1 a 5 foram concluídas. A etapa 6 confirmou que a candidata não pode
 permanecer como autoridade neste host até remediação do consumo instalado; a
 autoridade OCI foi restaurada sem perda do estado pós-corte.
-[ADR 0057](../decisions/0057-native-agent-runtime.md) ·
-[Reavaliação de 17/11, contexto histórico](../reports/POSITRONIC_NATIVE_RUNTIME_REASSESSMENT_2026-11-17.md) ·
+[ADR 0057](../../decisions/0057-native-agent-runtime.md) ·
+[Reavaliação de 17/11, contexto histórico](../../reports/POSITRONIC_NATIVE_RUNTIME_REASSESSMENT_2026-11-17.md) ·
 [F5.0 — Release e operação nativa](./04-POSITRONIC_F5_0_EXECUTION_PLAN.md)
 
 ## Objetivo e escopo
@@ -16,8 +18,8 @@ a TUI à autoridade configurada, que continua responsável pelas sessões, pelo
 inventário e pelas capacidades persistentes quando o terminal fecha. Usar
 Linux x64 com systemd como primeiro alvo de qualificação, pois esse é o
 artefato produzido pelo build atual. Suporte a arm64, outras plataformas e
-distribuição geral pertencem a F5.0. [ADR 0003](../decisions/0003-server-mode.md) ·
-[Build nativo](../../scripts/positronic-native-build.py)
+distribuição geral pertencem a F5.0. [ADR 0003](../../decisions/0003-server-mode.md) ·
+[Build nativo](../../../scripts/positronic-native-build.py)
 
 Preservar contratos de sessão V1/V2, APIs, persistência, permissões e
 capabilities. MCPs gerenciados e Percival continuam em Docker. A ponte host
@@ -26,9 +28,9 @@ O Docker do agente fica disponível para a instalação atual e para o retorno
 ensaiado. F5.0 trata da distribuição geral e da revisão posterior da IaC do
 agente. O corte usa os dados existentes conforme a autorização operacional
 aplicável e preserva uma única autoridade por HOME.
-[ADR 0054](../decisions/0054-oci-mcp-executor.md) ·
-[ADR 0055](../decisions/0055-trusted-host-docker-access.md) ·
-[ADR 0057](../decisions/0057-native-agent-runtime.md)
+[ADR 0054](../../decisions/0054-oci-mcp-executor.md) ·
+[ADR 0055](../../decisions/0055-trusted-host-docker-access.md) ·
+[ADR 0057](../../decisions/0057-native-agent-runtime.md)
 
 ## Evidências recebidas dos Planos 1 e 2
 
@@ -55,12 +57,12 @@ reutilizando a evidência funcional aplicável.
 
 | Camada | Implementação atual e ajuste previsto |
 | --- | --- |
-| Release | O [build nativo](../../scripts/positronic-native-build.py) usa Bun 1.4.2 e chama o [build incorporado](../../../packages/opencode/script/build.ts) com `--single --skip-install --skip-embed-web-ui`, usando dependências já instaladas. Copia o binário Linux x64, assets, configuração, wrapper e unit. Registra commit, digest de inputs, versão e hash do binário. |
-| Instalação | O [instalador](../../scripts/positronic-native-install.py) pressupõe HOME privado e configuração existentes, fixa porta 4096 e deriva o Engine do contexto Docker corrente. Faz cópia do SQLite pelo protocolo de backup, copia o release e pode criar a credencial antes de validar Docker e todos os paths. Ativa configuração, wrappers e unit em gravações separadas. |
-| Execução e TUI | O [wrapper](../../scripts/positronic-serve-native.py) fixa XDG sob o HOME do Positronic, remove `DOCKER_HOST`, exporta `DOCKER_CONTEXT` e exige Engine no preflight de `serve`. O health aceita qualquer versão saudável autenticada. O preflight retorna 78 também em falhas transitórias do Engine, e a [unit](../../systemd/positronic-broker-native.service) exclui 78 do restart. Ela tem `ExecStopPost` para recovery MCP e ainda carece dos limites de memória definidos em M3. [Lock e recuperação antes do listen](../../../packages/opencode/src/cli/cmd/serve.ts) |
-| Estado e bootstrap | O [entrypoint OCI](../../runtime/entrypoint.ts) verifica hashes dos assets, preserva seeds existentes e exige configuração global. O leitor do core valida a configuração. O [caminho do SQLite](../../../packages/core/src/database/database.ts) depende do XDG, do canal compilado e dos overrides `OPENCODE_DB`/`OPENCODE_DISABLE_CHANNEL_DB`. |
-| MCP e ponte host | O [backend MCP](../../../packages/positronic-mcp-docker/src/bridge.ts) delega à ponte por padrão se seu socket estiver configurado. O backend direto explícito exige `DOCKER_HOST` Unix e ausência de `DOCKER_CONTEXT`. O [reconciliador OCI](../../runtime/mcp-reconcile.ts) consulta periodicamente o estado e solicita reconnect para servidores ativados no HOME e nas raízes de projetos permitidas de MCPs locais. Saúde HTTP tem verificação própria. |
-| Operador e policy | O [listener HTTP](../../../packages/opencode/src/server/server.ts) não atribui `LocalOperator` ao cliente loopback. O [attach](../../../packages/opencode/src/cli/cmd/attach.ts) oferece cliente de placement assinado quando configurado sobre TLS. A [descoberta de runtime](../../../packages/opencode/src/positronic/runtime/access.ts) também distingue conexão à ponte da autoridade de assinatura de policy. |
+| Release | O [build nativo](../../../scripts/positronic-native-build.py) usa Bun 1.4.2 e chama o [build incorporado](../../../../packages/opencode/script/build.ts) com `--single --skip-install --skip-embed-web-ui`, usando dependências já instaladas. Copia o binário Linux x64, assets, configuração, wrapper e unit. Registra commit, digest de inputs, versão e hash do binário. |
+| Instalação | O [instalador](../../../scripts/positronic-native-install.py) pressupõe HOME privado e configuração existentes, fixa porta 4096 e deriva o Engine do contexto Docker corrente. Faz cópia do SQLite pelo protocolo de backup, copia o release e pode criar a credencial antes de validar Docker e todos os paths. Ativa configuração, wrappers e unit em gravações separadas. |
+| Execução e TUI | O [wrapper](../../../scripts/positronic-serve-native.py) fixa XDG sob o HOME do Positronic, remove `DOCKER_HOST`, exporta `DOCKER_CONTEXT` e exige Engine no preflight de `serve`. O health aceita qualquer versão saudável autenticada. O preflight retorna 78 também em falhas transitórias do Engine, e a [unit](../../../systemd/positronic-broker-native.service) exclui 78 do restart. Ela tem `ExecStopPost` para recovery MCP e ainda carece dos limites de memória definidos em M3. [Lock e recuperação antes do listen](../../../../packages/opencode/src/cli/cmd/serve.ts) |
+| Estado e bootstrap | O [entrypoint OCI](../../../runtime/entrypoint.ts) verifica hashes dos assets, preserva seeds existentes e exige configuração global. O leitor do core valida a configuração. O [caminho do SQLite](../../../../packages/core/src/database/database.ts) depende do XDG, do canal compilado e dos overrides `OPENCODE_DB`/`OPENCODE_DISABLE_CHANNEL_DB`. |
+| MCP e ponte host | O [backend MCP](../../../../packages/positronic-mcp-docker/src/bridge.ts) delega à ponte por padrão se seu socket estiver configurado. O backend direto explícito exige `DOCKER_HOST` Unix e ausência de `DOCKER_CONTEXT`. O [reconciliador OCI](../../../runtime/mcp-reconcile.ts) consulta periodicamente o estado e solicita reconnect para servidores ativados no HOME e nas raízes de projetos permitidas de MCPs locais. Saúde HTTP tem verificação própria. |
+| Operador e policy | O [listener HTTP](../../../../packages/opencode/src/server/server.ts) não atribui `LocalOperator` ao cliente loopback. O [attach](../../../../packages/opencode/src/cli/cmd/attach.ts) oferece cliente de placement assinado quando configurado sobre TLS. A [descoberta de runtime](../../../../packages/opencode/src/positronic/runtime/access.ts) também distingue conexão à ponte da autoridade de assinatura de policy. |
 
 ## Sequência de execução
 
@@ -109,7 +111,7 @@ inactive. O perfil Compose `interactive` acrescenta a TUI a `agent-server` e
   ativa. Não usá-lo como identidade de retorno. A imagem ativa está retida
   no Engine; localizar ou recuperar o record, capturar a configuração atual
   como referência de retorno e ensaiar recuperação permanecem pendentes.
-  [Q4 e origem](./closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#q4--completar-integração-e-contenção-de-retries-v2v3) ·
+  [Q4 e origem](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md#q4--completar-integração-e-contenção-de-retries-v2v3) ·
   [Limite da procedência](./02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
 - O servidor executa como UID/GID 1000:1000, com grupo suplementar 966 para
   o socket; HOME `/home/bill/.positronic` pertence a 1000:1000 e tem modo
@@ -213,7 +215,7 @@ concluída nesse alcance.
   do deployment em uma configuração por instalação, com defaults
   documentados e overrides explícitos. Atualizar skills instaladas pelo
   fluxo de preview/diff, hash esperado e backup quando aplicável.
-  [Plano da skill Docker/MCP](./06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md)
+  [Plano da skill Docker/MCP](../06-POSITRONIC_CAPABILITY_MCP_DOCKER_WORKFLOW_SKILL_PLAN.md)
 
 **Execução da etapa 2 — 2026-11-18**
 
@@ -254,8 +256,8 @@ concluída nesse alcance.
   injetadas restauraram launcher, CLI, unit, configuração e banco. O
   retry validou o pacote e criou novo backup. Banco esperado ausente
   interrompeu o ensaio antes de criar outro. Passaram também os testes de
-  lock e attach. [Ensaio de instalação](../../tests/native-install-test.py) ·
-  [Uso e recuperação](../guides/native-broker.md#instalação-qualificada-na-etapa-2)
+  lock e attach. [Ensaio de instalação](../../../tests/native-install-test.py) ·
+  [Uso e recuperação](../../guides/native-broker.md#instalação-qualificada-na-etapa-2)
 - O supervisor da fixture chamou o processo real e o health, simulando
   as operações systemd para injetar falhas. O systemd efetivo, boot,
   drop-ins operacionais e integração Docker/MCP pertencem às etapas 3 e
@@ -276,7 +278,7 @@ concluída nesse alcance.
   implícito. Preservar o `--dir` padrão, paths relativos ao chamador, flags,
   passthrough da CLI e seus exit codes. A invocação interativa conecta à
   autoridade existente.
-  [ADR 0051 — Identidade do processo no lock](../decisions/0051-file-lock-process-identity.md)
+  [ADR 0051 — Identidade do processo no lock](../../decisions/0051-file-lock-process-identity.md)
 - [x] Qualificar a autorização de placement para a TUI anexada ao serviço.
   Reusar o canal de operador suportado ou implementar transporte local
   equivalente com a mesma fronteira de autorização. Validar o par
@@ -286,8 +288,8 @@ concluída nesse alcance.
   reutilizar placement assinado, alinhar URL, TLS pinado e credenciais da TUI
   no attach e no health conforme o perfil. Restringir a entrega da credencial
   ao launcher do operador e verificar os acessos do UID do serviço.
-  [Attach de placement](../../../packages/opencode/src/cli/placement-attach.ts) ·
-  [Autoridade de placement](../../../packages/opencode/src/server/placement-authority.ts)
+  [Attach de placement](../../../../packages/opencode/src/cli/placement-attach.ts) ·
+  [Autoridade de placement](../../../../packages/opencode/src/server/placement-authority.ts)
 - [x] Validar boot sem login para a configuração de serviço escolhida,
   parada graciosa, recuperação após saída inesperada e rotina de restart
   limitada. Diferenciar falhas transitórias de preflight, como Engine em
@@ -359,8 +361,8 @@ build record `34aad91068d5a09f27782f4e94432ce09da1f6e38b69a20db5cdb2a5c691288e`.
 A implantação operacional segue em OCI. A qualificação do socket direto,
 da ponte host e dos MCPs configurados com seus próprios secrets continua
 na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
-[Ensaio de supervisão](../../tests/native_supervision.py) ·
-[Operação nativa](../guides/native-broker.md)
+[Ensaio de supervisão](../../../tests/native_supervision.py) ·
+[Operação nativa](../../guides/native-broker.md)
 
 ### 4. Integrar MCP Docker e ponte host
 
@@ -372,8 +374,8 @@ na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
   Usar o mesmo Engine e o builder previsto para jobs que o exigem. Rejeitar
   contexto/TLS conflitantes ou daemon divergente sem alterar o contexto
   global. Preservar as permissões do socket e manter os MCPs sem acesso a
-  ele. [ADR 0046](../decisions/0046-mcp-execution-ownership.md) ·
-  [ADR 0055](../decisions/0055-trusted-host-docker-access.md)
+  ele. [ADR 0046](../../decisions/0046-mcp-execution-ownership.md) ·
+  [ADR 0055](../../decisions/0055-trusted-host-docker-access.md)
 - [x] Qualificar um HOME limpo sem MCPs Docker nem registros de execução
   pendentes em host sem CLI/Engine, com build, instalação, health, TUI e
   sessão funcionando pelo caminho nativo. Tornar condicionais os requisitos
@@ -394,9 +396,9 @@ na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
   observacional. Recovery valida Engine, CID, owner e Location. Preservar
   owners vivos ou ambíguos e reconciliar registros OCI pelo caminho
   suportado antes da troca de backend.
-  [Consolidação de reconexão](./deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md#consolidação-desta-revisão--2026-11-16) ·
-  [Recovery de execuções](../../../packages/positronic-mcp-docker/src/execution.ts) ·
-  [F6.0 — Catálogo MCP](./05-POSITRONIC_F6_0_EXECUTION_PLAN.md)
+  [Consolidação de reconexão](../deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md#consolidação-desta-revisão--2026-11-16) ·
+  [Recovery de execuções](../../../../packages/positronic-mcp-docker/src/execution.ts) ·
+  [F6.0 — Catálogo MCP](../05-POSITRONIC_F6_0_EXECUTION_PLAN.md)
 - [x] Qualificar primeiro o executor host existente com o processo nativo,
   usando socket/token privados e seleção explícita do backend Docker.
   Qualificar `runtime_capabilities`, tools e CLI de VCS,
@@ -413,8 +415,8 @@ na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
   gerenciados, autorização de imagem e promoção de servidor. Revisar a oferta
   de tools do controller OCI no nativo e manter pedidos já registrados
   recuperáveis pelo caminho suportado.
-  [Launcher de policy](../../scripts/positronic-policy-authority-launch.py) ·
-  [Contrato da ponte](../decisions/0054-oci-mcp-executor.md) ·
+  [Launcher de policy](../../../scripts/positronic-policy-authority-launch.py) ·
+  [Contrato da ponte](../../decisions/0054-oci-mcp-executor.md) ·
   [Lacunas VCS](#41-lacunas-de-diagnóstico-e-publicação-vcs)
 
 ### 4.1 Lacunas de diagnóstico e publicação VCS
@@ -425,7 +427,7 @@ na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
   um executor legado fizer parte do deployment ou do retorno. Exercitar
   recuperação de pedido incerto com fixture ou remoto local. Preservar
   grants, recibos e credenciais. Publicação externa segue autorização própria.
-  [Registro VCS e lacunas transferidas](./closed/POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md#execução-vigente-para-o-alvo-nativo)
+  [Registro VCS e lacunas transferidas](./POSITRONIC_CAPABILITY_VCS_DIAGNOSTICS_WORKFLOW_PLAN.md#execução-vigente-para-o-alvo-nativo)
 
 #### Resultado da etapa 4 em 2026-11-18
 
@@ -485,7 +487,7 @@ continua OCI. O HOME de fixture e seus containers são independentes.
   refresh e recuperação pelo pedido original nos runners. As definições de deployment permanecem no
   catálogo, mas sem autoridade de deployment OCI no perfil nativo suas
   chamadas retornam `deployment-unavailable`. Pedidos anteriores continuam
-  pelo ledger e pela [recuperação P6](../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md).
+  pelo ledger e pela [recuperação P6](../../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md).
   O caminho de build gerenciado continua separado de scan/SBOM,
   autorização e promoção. O ensaio instalado não refez build e scan de
   imagens operacionais.
@@ -545,10 +547,10 @@ Os artefatos permanecem em `/tmp/positronic-stage5-d08d347e4f2a`.
 
   | Issues | Verificação na TUI da candidata |
   | --- | --- |
-  | [0035](../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) e [0036](../issues/0036-project-commands-and-operational-containers-fail-after-issue-0035.md) | Digitar `/projects-list` e `/project-open` no Prompt real. Conferir listagem do registry, rejeição de argumentos inválidos, abertura pela identidade do operador e erro acionável quando o destino ou serviço estiver indisponível. |
-  | [0038](../issues/0038-projects-navigator-operator-open-misleading-on-fresh-home.md) | Abrir Home sem destino com seleção global anterior, inspecionar e usar Enter. Confirmar destino, placement e efeito global autorizado, inclusive após reabrir a TUI e com outra sessão em projeto diferente. |
-  | [0039](../issues/0039-session-list-v2-history-and-titles.md) | Reabrir pelo `/sessions` sessões V2, V1 e mistas. Conferir página anterior além das primeiras 100 mensagens, retry após falha isolada da consulta V2, título local e persistência de rename manual. Usar sessões de teste e o endpoint real e reusar a cobertura de E6 para os casos equivalentes. |
-  | [0040](../issues/0040-new-session-reuses-previous-home-session.md) | Enviar prompts em ciclos de `/new` e `/clear`, com troca de modelo e destino nos cenários de E1. Correlacionar IDs, placement, inputs e histórico, inclusive após reabrir. Exercitar resposta incerta e retry em fixture, com identidade estável para o mesmo pedido. |
+  | [0035](../../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) e [0036](../../issues/0036-project-commands-and-operational-containers-fail-after-issue-0035.md) | Digitar `/projects-list` e `/project-open` no Prompt real. Conferir listagem do registry, rejeição de argumentos inválidos, abertura pela identidade do operador e erro acionável quando o destino ou serviço estiver indisponível. |
+  | [0038](../../issues/0038-projects-navigator-operator-open-misleading-on-fresh-home.md) | Abrir Home sem destino com seleção global anterior, inspecionar e usar Enter. Confirmar destino, placement e efeito global autorizado, inclusive após reabrir a TUI e com outra sessão em projeto diferente. |
+  | [0039](../../issues/0039-session-list-v2-history-and-titles.md) | Reabrir pelo `/sessions` sessões V2, V1 e mistas. Conferir página anterior além das primeiras 100 mensagens, retry após falha isolada da consulta V2, título local e persistência de rename manual. Usar sessões de teste e o endpoint real e reusar a cobertura de E6 para os casos equivalentes. |
+  | [0040](../../issues/0040-new-session-reuses-previous-home-session.md) | Enviar prompts em ciclos de `/new` e `/clear`, com troca de modelo e destino nos cenários de E1. Correlacionar IDs, placement, inputs e histórico, inclusive após reabrir. Exercitar resposta incerta e retry em fixture, com identidade estável para o mesmo pedido. |
 - [x] Medir o delta de memória no artefato e cgroup finais com MCP ativo
   quando previsto. Reutilizar a coleta e os cenários de M3. Incluir árvore e
   histórico representativos, ciclos de atividade, attach/detach, repouso e
@@ -718,7 +720,7 @@ ativa/habilitada e `positronic-docker.service` inativa/desabilitada. Os
 containers MCP existentes foram preservados. A readiness nativa ficou
 `degraded`: agentmail, deep-research, weather e osm `ready`; notes e
 khan-calendar `not-started`. Bill abriu a TUI, mas os testes de chat falharam;
-a [Issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md)
+a [Issue 0041](../../issues/0041-native-tui-chat-provider-requests-fail.md)
 registra a investigação. Isso não demonstra estabilidade de memória sob uso.
 
 #### Boot com falha de preflight e linha de base de memória — 2026-11-19/20
@@ -816,7 +818,7 @@ transporte usado pelo processo nativo. O timeout DNS anterior de
 contínua. O mapeamento de erro em
 `packages/llm/src/route/executor.ts` transforma causas que não reconhece como
 `HttpClientError` em `HTTP transport failed`, sem expor a causa original no
-log; a causa do erro MiniMax segue indeterminada. A [Issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md)
+log; a causa do erro MiniMax segue indeterminada. A [Issue 0041](../../issues/0041-native-tui-chat-provider-requests-fail.md)
 consolida a evidência, a auditoria do HOME e os critérios de resolução. A
 correção e a validação instalada do chat seguem como prioridade máxima no
 [Plano 7](./07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md).
@@ -842,7 +844,7 @@ causal à mudança de TUI.
   contratos tipados e verificar que não há jobs escrevendo no estado a copiar.
   Confirmar liberação do HOME e dos recursos do agente e criar backup
   consistente antes de abrir o estado com o serviço nativo.
-  [Recuperação da instalação OCI, quando aplicável](../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
+  [Recuperação da instalação OCI, quando aplicável](../../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
 - [x] Ativar o release verificado, abrir uma nova TUI e conferir versão,
   unit, HOME/SQLite, Engine, sessões, projetos e readiness MCP contra a
   baseline. Verificar os fluxos instalados de E5/E7 com dados de teste
@@ -859,7 +861,7 @@ causal à mudança de TUI.
   empacotamento OCI, reconciliador e controller antigos e registrar as
   condições para sua retirada. A retirada depende do fim de seus usos e
   da janela de recuperação. Usar o resultado para a revisão posterior da
-  IaC do agente. [Guia do serviço nativo](../guides/native-broker.md)
+  IaC do agente. [Guia do serviço nativo](../../guides/native-broker.md)
 
 #### Atualização da release nativa — 2026-11-21
 
@@ -899,20 +901,20 @@ A instalação de `0.1.0-native.cb95b292f2cb.cfd80a298154` passou nos checks
 iniciais de health, MCP e abertura do TUI. O primeiro chat ficou em branco,
 o que motivou o rollback para `0.1.0-native.35115026bcf3.d07e68e02eff`.
 O bisect e o retorno operacional estão registrados na
-[issue 0042](../issues/0042-native-tui-first-chat-turn-does-not-render-after-event-stream-rework.md).
+[issue 0042](../../issues/closed/0042-native-tui-first-chat-turn-does-not-render-after-event-stream-rework.md).
 
 A fixture com provedor simulado confirmou uma corrida na sincronização da
 lista de sessões, introduzida em `4b5e218155`. Após hidratar a sessão por ID,
-[a rota chama `sync.session.load()`](../../../packages/tui/src/routes/session/index.tsx#L313).
-[`loadSessionList()`](../../../packages/tui/src/context/sync.tsx#L419) reaplica
+[a rota chama `sync.session.load()`](../../../../packages/tui/src/routes/session/index.tsx#L313).
+[`loadSessionList()`](../../../../packages/tui/src/context/sync.tsx#L419) reaplica
 a lista em cache, capturada na Home antes de a sessão existir.
-[`applySessionList()`](../../../packages/tui/src/context/sync.tsx#L348)
+[`applySessionList()`](../../../../packages/tui/src/context/sync.tsx#L348)
 preserva entradas com revisão posterior à captura. Com a candidata,
 a hidratação já tinha inserido a sessão, e nenhuma revisão tinha sido
 registrada para ela. O cache vazio substituiu `store.session`.
 O evento `session.next.title.updated` chegou ao store depois da remoção
 e só atualiza uma entrada existente.
-[`<Show when={session()}>`](../../../packages/tui/src/routes/session/index.tsx#L1183)
+[`<Show when={session()}>`](../../../../packages/tui/src/routes/session/index.tsx#L1183)
 ocultou o chat enquanto os eventos de texto continuavam preenchendo o store
 de mensagens. Ao reabrir, a hidratação leu o turno completo do servidor
 e a lista nova já continha a sessão.
@@ -946,20 +948,20 @@ da TUI e os checks de confirmação seguem no
 
 ## Verificação e encerramento
 
-Reusar [testes de attach](../../tests/native-attach-test.py),
-[smoke PTY/MCP](../../tests/native-attach-smoke.py),
-[testes de lock](../../tests/native-lock-test.py) e
-[testes de seed](../../tests/seed_test.py) conforme o delta. Os testes de
+Reusar [testes de attach](../../../tests/native-attach-test.py),
+[smoke PTY/MCP](../../../tests/native-attach-smoke.py),
+[testes de lock](../../../tests/native-lock-test.py) e
+[testes de seed](../../../tests/seed_test.py) conforme o delta. Os testes de
 attach cobrem argumentos, preflight e restauração de configuração/launcher
 em fixture, e o smoke usa PTY e Docker. Completar a prova do instalador,
 da unit e dos fluxos reais nas etapas 3–5. O
-[smoke histórico de configuração de Memory](../../tests/native-smoke.py)
+[smoke histórico de configuração de Memory](../../../tests/native-smoke.py)
 usa o artefato OCI extraído. Exercitar o contrato de configuração pelo
 artefato nativo e usar M3 como referência de consumo de memória. Usar os
-testes existentes de [execução MCP](../../../packages/positronic-mcp-docker/test/execution.test.ts),
-[backend](../../../packages/positronic-mcp-docker/test/backend.test.ts),
-[lifecycle no servidor](../../../packages/opencode/test/mcp/lifecycle.test.ts)
-e [isolamento por Location](../../../packages/opencode/test/mcp/location-tools-managed.test.ts).
+testes existentes de [execução MCP](../../../../packages/positronic-mcp-docker/test/execution.test.ts),
+[backend](../../../../packages/positronic-mcp-docker/test/backend.test.ts),
+[lifecycle no servidor](../../../../packages/opencode/test/mcp/lifecycle.test.ts)
+e [isolamento por Location](../../../../packages/opencode/test/mcp/location-tools-managed.test.ts).
 Executar testes e `bun typecheck` nos pacotes afetados. Para mudanças em
 fontes incorporadas, seguir o catálogo de patches e a ADR da família
 aplicável. [Instruções do monorepo](../../../AGENTS.md)
