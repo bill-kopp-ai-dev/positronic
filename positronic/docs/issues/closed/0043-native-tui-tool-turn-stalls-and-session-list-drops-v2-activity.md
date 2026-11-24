@@ -1,5 +1,7 @@
 # Issue 0043 — TUI nativa para no meio de uma ferramenta e a lista de sessões perde a atividade V2
 
+> **Encerramento administrativo — 2026-11-24:** Issue arquivada em `closed` por decisão do operador, Bill Kopp, junto dos planos relacionados. Este arquivamento não declara os critérios técnicos abaixo cumpridos; preserve o status e as pendências descritos neste registro.
+
 | Campo | Valor |
 | --- | --- |
 | Status | Aberta — turno preso em `read` e prompt seguinte não admitido; lista e reabertura V2 incompletas |
@@ -8,7 +10,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-22 |
 | Componentes | Runner de ferramentas da sessão V2, admissão de prompt, projeção `session.time_updated` e totais, hidratação V2 da TUI, lista `/sessions` |
-| Relações | [Issue 0039 — histórico e títulos V2](./0039-session-list-v2-history-and-titles.md); [Issue 0041 — chat sem resposta](./0041-native-tui-chat-provider-requests-fail.md); [Issue 0042 — primeiro turno não renderizado](./closed/0042-native-tui-first-chat-turn-does-not-render-after-event-stream-rework.md); [Plano 7](../plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md); [Plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); [Plano 9](../plans/closed/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md); [Plano 10](../plans/closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md); [Plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) |
+| Relações | [Issue 0039 — histórico e títulos V2](0039-session-list-v2-history-and-titles.md); [Issue 0041 — chat sem resposta](0041-native-tui-chat-provider-requests-fail.md); [Issue 0042 — primeiro turno não renderizado](0042-native-tui-first-chat-turn-does-not-render-after-event-stream-rework.md); [Plano 7](../../plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md); [Plano 8](../../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); [Plano 9](../../plans/closed/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md); [Plano 10](../../plans/closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md); [Plano 11](../../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) |
 
 ## Relato
 
@@ -42,7 +44,7 @@ banco, sessão ou MCP foi alterado.
   `deep-research`, `weather` e `osm` `ready`).
 - Cgroup do servidor na inspeção: cerca de 1,1 GB em uso, pico cerca de
   2,8 GB. Sem evento `oom` nesta rodada. A memória continua risco da
-  [Issue 0037](./0037-server-oom-leaves-launcher-connection-refused.md), sem
+  [Issue 0037](0037-server-oom-leaves-launcher-connection-refused.md), sem
   causalidade atribuída a este sintoma.
 
 ## Evidência
@@ -121,7 +123,7 @@ A lista não perde a linha da sessão nova. Ela ordena pela coluna que a
 projeção V2 não atualiza, então o heartbeat legado fica à frente da atividade
 real. Reabrir a sessão V2 descarta as partes de ferramenta. Os totais da
 linha `session` ficam em zero mesmo quando a mensagem carrega tokens. A
-[Issue 0039](./0039-session-list-v2-history-and-titles.md) cobriu a página
+[Issue 0039](0039-session-list-v2-history-and-titles.md) cobriu a página
 legada vazia e o título; o merge atual cobre o texto e deixa ferramenta,
 ordenação e totais de fora.
 

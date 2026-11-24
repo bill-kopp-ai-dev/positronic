@@ -7,7 +7,7 @@ V2 não avança, e a reabertura descarta as partes de ferramenta. Na release
 instalada para testes, a sessão `ses_8ae1deb0fe3d487eb3ac8f2b0ddcb72c` ainda
 mostra o primeiro prompt também como título, não gira o spinner enquanto a
 consulta corre e omite agente, duração e tokens na linha do assistente.
-[Issue 0043](../issues/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md).
+[Issue 0043](../issues/closed/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md).
 Na release `0.1.0-native.9ed9e1cbef36.b530090b22e8`, um `read` fora do
 projeto esperou aprovação e a TUI não mostrou a tela. A etapa 9 cobre a
 [Issue 0044](../issues/0044-native-tui-misses-v2-permission-prompt.md).

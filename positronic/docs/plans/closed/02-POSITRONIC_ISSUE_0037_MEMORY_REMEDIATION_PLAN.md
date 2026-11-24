@@ -30,7 +30,7 @@ de SQLite e as varreduras da Location do HOME são hipóteses distintas.
 perfil é anônimo (4,45–4,74 GiB de RSS anônimo na vítima). Remediação
 proposta mas **não testada**; a origem da memória acumulada nos OOMs
 históricos segue indeterminada.
-[Issue 0037](../../issues/0037-server-oom-leaves-launcher-connection-refused.md)
+[Issue 0037](../../issues/closed/0037-server-oom-leaves-launcher-connection-refused.md)
 
 ## 1. Base da investigação
 
@@ -408,7 +408,7 @@ instalada. Caso o mecanismo do OOM histórico permaneça inconclusivo,
 registrar as hipóteses testadas e o que as medições permitem concluir
 para a release nativa. Cada
 critério da issue que ainda depender de evidência permanece aberto.
-[Critérios da issue 0037](../../issues/0037-server-oom-leaves-launcher-connection-refused.md#critérios-de-resolução)
+[Critérios da issue 0037](../../issues/closed/0037-server-oom-leaves-launcher-connection-refused.md#critérios-de-resolução)
 
 ## 7. Observação operacional de 0037 — 2026-11-17
 

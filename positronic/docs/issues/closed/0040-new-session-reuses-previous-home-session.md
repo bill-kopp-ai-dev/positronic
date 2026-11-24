@@ -1,6 +1,8 @@
 # Issue 0040 — `/new` retorna à sessão anterior ao enviar o primeiro prompt
 
-> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** A reutilização de identidade envolve estado da TUI e permanece relevante no alvo nativo. A análise estática abaixo não substitui reprodução em fixture nem validação da release nativa.
+> **Encerramento administrativo — 2026-11-24:** Issue arquivada em `closed` por decisão do operador, Bill Kopp, junto dos planos relacionados. Este arquivamento não declara os critérios técnicos abaixo cumpridos; preserve o status e as pendências descritos neste registro.
+
+> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../../decisions/0057-native-agent-runtime.md)):** A reutilização de identidade envolve estado da TUI e permanece relevante no alvo nativo. A análise estática abaixo não substitui reprodução em fixture nem validação da release nativa.
 
 | Campo | Valor |
 | --- | --- |
@@ -9,8 +11,8 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-17 |
 | Componentes | TUI, `/new` e `/clear`, estado da Home, criação e envio de sessão, seleção de projeto |
-| Execução | [Plano 1 — Estabilização funcional, encerrado administrativamente](../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
-| Relações | [Plano de seleção de projeto por sessão](../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [Issue 0039](0039-session-list-v2-history-and-titles.md) |
+| Execução | [Plano 1 — Estabilização funcional, encerrado administrativamente](../../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
+| Relações | [Plano de seleção de projeto por sessão](../../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [Issue 0039](0039-session-list-v2-history-and-titles.md) |
 
 ## Relato e evidência
 

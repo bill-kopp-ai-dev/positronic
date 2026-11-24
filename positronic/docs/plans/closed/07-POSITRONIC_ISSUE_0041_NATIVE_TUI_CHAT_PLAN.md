@@ -14,7 +14,7 @@ implementadas e commitadas nos itens 1–3. A seleção visual de Beta foi
 corrigida pela hidratação do histórico durável. A candidata limpa final passou
 os cenários positivos e negativos. E8 também qualificou e instalou uma release
 nativa corrigida; evidência e identidade estão nas seções 7 e 8.
-Ver [issue 0041](../issues/0041-native-tui-chat-provider-requests-fail.md).
+Ver [issue 0041](../../issues/closed/0041-native-tui-chat-provider-requests-fail.md).
 
 ## Objetivo e limites
 
@@ -27,7 +27,7 @@ exibir um erro acionável quando a seleção ou a chamada falhar. A prova final
 Usar `opencode serve` como autoridade e preservar o HOME, as credenciais,
 as sessões e os servidores MCP. O [Plano 3](./03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md)
 fornece o procedimento de release e a baseline de integração. A
-[issue 0037](../issues/0037-server-oom-leaves-launcher-connection-refused.md)
+[issue 0037](../../issues/closed/0037-server-oom-leaves-launcher-connection-refused.md)
 acompanha memória em paralelo. Usar o retorno para uma release **nativa**
 anterior se for preciso recuperar a instalação.
 
@@ -1172,3 +1172,12 @@ adicional. As tentativas de resultado incerto foram reconciliadas pelos IDs
 originais antes de novos envios. A release instalada, fixture, baseline, backup
 e caminho de retorno estão registrados nesta seção; não há trabalho restante
 para E8.
+
+
+### Reconciliação de critérios — 2026-11-24
+
+A issue 0041 foi atualizada para marcar os critérios demonstrados pela E8:
+turnos novos em MiniMax, Kimi e OpenAI, reconciliação por ID, resposta visível
+e artefato instalado. A causa histórica específica do erro de transporte
+MiniMax segue indeterminada e está declarada como limite; não foi atribuída
+causa sem evidência.

@@ -548,9 +548,9 @@ Os artefatos permanecem em `/tmp/positronic-stage5-d08d347e4f2a`.
   | Issues | Verificação na TUI da candidata |
   | --- | --- |
   | [0035](../../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) e [0036](../../issues/0036-project-commands-and-operational-containers-fail-after-issue-0035.md) | Digitar `/projects-list` e `/project-open` no Prompt real. Conferir listagem do registry, rejeição de argumentos inválidos, abertura pela identidade do operador e erro acionável quando o destino ou serviço estiver indisponível. |
-  | [0038](../../issues/0038-projects-navigator-operator-open-misleading-on-fresh-home.md) | Abrir Home sem destino com seleção global anterior, inspecionar e usar Enter. Confirmar destino, placement e efeito global autorizado, inclusive após reabrir a TUI e com outra sessão em projeto diferente. |
-  | [0039](../../issues/0039-session-list-v2-history-and-titles.md) | Reabrir pelo `/sessions` sessões V2, V1 e mistas. Conferir página anterior além das primeiras 100 mensagens, retry após falha isolada da consulta V2, título local e persistência de rename manual. Usar sessões de teste e o endpoint real e reusar a cobertura de E6 para os casos equivalentes. |
-  | [0040](../../issues/0040-new-session-reuses-previous-home-session.md) | Enviar prompts em ciclos de `/new` e `/clear`, com troca de modelo e destino nos cenários de E1. Correlacionar IDs, placement, inputs e histórico, inclusive após reabrir. Exercitar resposta incerta e retry em fixture, com identidade estável para o mesmo pedido. |
+  | [0038](../../issues/closed/0038-projects-navigator-operator-open-misleading-on-fresh-home.md) | Abrir Home sem destino com seleção global anterior, inspecionar e usar Enter. Confirmar destino, placement e efeito global autorizado, inclusive após reabrir a TUI e com outra sessão em projeto diferente. |
+  | [0039](../../issues/closed/0039-session-list-v2-history-and-titles.md) | Reabrir pelo `/sessions` sessões V2, V1 e mistas. Conferir página anterior além das primeiras 100 mensagens, retry após falha isolada da consulta V2, título local e persistência de rename manual. Usar sessões de teste e o endpoint real e reusar a cobertura de E6 para os casos equivalentes. |
+  | [0040](../../issues/closed/0040-new-session-reuses-previous-home-session.md) | Enviar prompts em ciclos de `/new` e `/clear`, com troca de modelo e destino nos cenários de E1. Correlacionar IDs, placement, inputs e histórico, inclusive após reabrir. Exercitar resposta incerta e retry em fixture, com identidade estável para o mesmo pedido. |
 - [x] Medir o delta de memória no artefato e cgroup finais com MCP ativo
   quando previsto. Reutilizar a coleta e os cenários de M3. Incluir árvore e
   histórico representativos, ciclos de atividade, attach/detach, repouso e
@@ -720,7 +720,7 @@ ativa/habilitada e `positronic-docker.service` inativa/desabilitada. Os
 containers MCP existentes foram preservados. A readiness nativa ficou
 `degraded`: agentmail, deep-research, weather e osm `ready`; notes e
 khan-calendar `not-started`. Bill abriu a TUI, mas os testes de chat falharam;
-a [Issue 0041](../../issues/0041-native-tui-chat-provider-requests-fail.md)
+a [Issue 0041](../../issues/closed/0041-native-tui-chat-provider-requests-fail.md)
 registra a investigação. Isso não demonstra estabilidade de memória sob uso.
 
 #### Boot com falha de preflight e linha de base de memória — 2026-11-19/20
@@ -818,7 +818,7 @@ transporte usado pelo processo nativo. O timeout DNS anterior de
 contínua. O mapeamento de erro em
 `packages/llm/src/route/executor.ts` transforma causas que não reconhece como
 `HttpClientError` em `HTTP transport failed`, sem expor a causa original no
-log; a causa do erro MiniMax segue indeterminada. A [Issue 0041](../../issues/0041-native-tui-chat-provider-requests-fail.md)
+log; a causa do erro MiniMax segue indeterminada. A [Issue 0041](../../issues/closed/0041-native-tui-chat-provider-requests-fail.md)
 consolida a evidência, a auditoria do HOME e os critérios de resolução. A
 correção e a validação instalada do chat seguem como prioridade máxima no
 [Plano 7](./07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md).

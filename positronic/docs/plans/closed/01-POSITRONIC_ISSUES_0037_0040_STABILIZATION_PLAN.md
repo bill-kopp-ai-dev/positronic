@@ -44,10 +44,10 @@ investigação de memória permanece aberta.
 
 Fontes analisadas:
 
-- [0037 — OOM e launcher](../../issues/0037-server-oom-leaves-launcher-connection-refused.md).
-- [0038 — Navigator e Home](../../issues/0038-projects-navigator-operator-open-misleading-on-fresh-home.md).
-- [0039 — histórico e títulos V2](../../issues/0039-session-list-v2-history-and-titles.md).
-- [0040 — `/new` reutiliza sessão](../../issues/0040-new-session-reuses-previous-home-session.md).
+- [0037 — OOM e launcher](../../issues/closed/0037-server-oom-leaves-launcher-connection-refused.md).
+- [0038 — Navigator e Home](../../issues/closed/0038-projects-navigator-operator-open-misleading-on-fresh-home.md).
+- [0039 — histórico e títulos V2](../../issues/closed/0039-session-list-v2-history-and-titles.md).
+- [0040 — `/new` reutiliza sessão](../../issues/closed/0040-new-session-reuses-previous-home-session.md).
 - [Docker first](./POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md), especialmente conclusões Q1–Q6 e os limites da observação Q5.
 - [Reconexão e recuperação OOM](../deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md), especialmente P1/P2, consolidação P6 e investigação causal final.
 - [Seleção por sessão](./POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md), especialmente P4/P7/P8 e a decisão posterior sobre Enter no registro de execução.

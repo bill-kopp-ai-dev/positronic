@@ -1,6 +1,8 @@
 # Issue 0039 — `/sessions` abre sessões V2 sem histórico e mantém títulos padrão
 
-> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** O problema de histórico e títulos envolve código compartilhado de sessão e TUI; permanece aberto no alvo nativo. A imagem e o banco OCI mencionados abaixo identificam apenas evidência histórica, não a release nativa.
+> **Encerramento administrativo — 2026-11-24:** Issue arquivada em `closed` por decisão do operador, Bill Kopp, junto dos planos relacionados. Este arquivamento não declara os critérios técnicos abaixo cumpridos; preserve o status e as pendências descritos neste registro.
+
+> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../../decisions/0057-native-agent-runtime.md)):** O problema de histórico e títulos envolve código compartilhado de sessão e TUI; permanece aberto no alvo nativo. A imagem e o banco OCI mencionados abaixo identificam apenas evidência histórica, não a release nativa.
 
 | Campo | Valor |
 | --- | --- |
@@ -9,8 +11,8 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-17 |
 | Componentes | TUI `/sessions`, API de mensagens, projeções V1/V2, geração de títulos |
-| Execução | [Plano 1 — Estabilização funcional, encerrado administrativamente](../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
-| Relações | [Plano de seleção de projeto por sessão](../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [plano Docker first](../plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md) |
+| Execução | [Plano 1 — Estabilização funcional, encerrado administrativamente](../../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) |
+| Relações | [Plano de seleção de projeto por sessão](../../plans/closed/POSITRONIC_SESSION_PROJECT_SELECTION_PLAN.md); [plano Docker first](../../plans/closed/POSITRONIC_DOCKER_FIRST_HOST_ADMIN_PLAN.md) |
 
 ## Relato e reprodução
 
@@ -41,7 +43,7 @@ A candidata `0.1.0-native.d08d347e4f2a.f6e043024e1e` passou instalação e
 TUI em fixture. Os testes de sync cobriram sessão V2 exclusiva, preservação
 da janela após falha V2, retry e a página anterior além da janela de 100
 mensagens. A evidência, identidade do artefato e limites estão na etapa 5 do
-[Plano 3](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#5--qualificar-a-candidata-e-preparar-retorno).
+[Plano 3](../../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#5--qualificar-a-candidata-e-preparar-retorno).
 
 Esta issue registra a investigação; não autoriza alteração do runtime
 operacional. O corte segue condicionado à etapa 6.

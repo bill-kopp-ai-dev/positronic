@@ -9,7 +9,7 @@
 | Aberta em | 2026-11-21 |
 | Componentes | Store e hidratação de sessões da TUI, handler global SSE do servidor OpenCode, fixture de chat da TUI |
 | Execução | [Plano 9 — correção e confirmação](../plans/09-POSITRONIC_ISSUE_0042_NATIVE_TUI_FIRST_TURN_PLAN.md) |
-| Relações | [Issue 0041 — chat da TUI nativa sem resposta](../issues/0041-native-tui-chat-provider-requests-fail.md); [Issue 0037 — memória e indisponibilidade do servidor](../issues/0037-server-oom-leaves-launcher-connection-refused.md); [Plano 7 — chat da TUI nativa](../plans/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md); [ADR 0057 — runtime nativo](../decisions/0057-native-agent-runtime.md) |
+| Relações | [Issue 0041 — chat da TUI nativa sem resposta](./0041-native-tui-chat-provider-requests-fail.md); [Issue 0037 — memória e indisponibilidade do servidor](./0037-server-oom-leaves-launcher-connection-refused.md); [Plano 7 — chat da TUI nativa](../plans/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md); [ADR 0057 — runtime nativo](../decisions/0057-native-agent-runtime.md) |
 
 ## Relato
 

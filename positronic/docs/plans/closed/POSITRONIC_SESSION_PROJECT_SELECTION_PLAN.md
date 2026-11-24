@@ -3,7 +3,7 @@
 > **Arquivo histórico:** conclusão registrada no escopo e ambiente da época. A [ADR 0057](../../decisions/0057-native-agent-runtime.md) define execução nativa como alvo; este registro não comprova qualificação nativa nem encerra pendências de outras issues.
 
 
-> Investigação posterior: [Issue 0038](../../issues/0038-projects-navigator-operator-open-misleading-on-fresh-home.md) registra a ambiguidade entre a seleção global persistida `OPERATOR OPEN` e uma Home recém-aberta sem destino, observada após a qualificação deste plano.
+> Investigação posterior: [Issue 0038](../../issues/closed/0038-projects-navigator-operator-open-misleading-on-fresh-home.md) registra a ambiguidade entre a seleção global persistida `OPERATOR OPEN` e uma Home recém-aberta sem destino, observada após a qualificação deste plano.
 
 ## Incidente operacional — diagnóstico de 2026-11-15
 

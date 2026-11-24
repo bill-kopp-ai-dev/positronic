@@ -1,6 +1,8 @@
 # Issue 0037 — Servidor volta a cair por OOM após correções e qualificação
 
-> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** O OOM foi observado na implantação Docker histórica; o mecanismo de crescimento continua desconhecido e pode envolver código compartilhado. Investigar e qualificar o processo nativo, seus limites e supervisão, sem presumir que a mudança de runtime resolva o OOM. O traceback do launcher Docker é evidência histórica; verificar o diagnóstico equivalente no launcher nativo.
+> **Encerramento administrativo — 2026-11-24:** Issue arquivada em `closed` por decisão do operador, Bill Kopp, junto dos planos relacionados. Este arquivamento não declara os critérios técnicos abaixo cumpridos; preserve o status e as pendências descritos neste registro.
+
+> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../../decisions/0057-native-agent-runtime.md)):** O OOM foi observado na implantação Docker histórica; o mecanismo de crescimento continua desconhecido e pode envolver código compartilhado. Investigar e qualificar o processo nativo, seus limites e supervisão, sem presumir que a mudança de runtime resolva o OOM. O traceback do launcher Docker é evidência histórica; verificar o diagnóstico equivalente no launcher nativo.
 
 | Campo | Valor |
 | --- | --- |
@@ -9,8 +11,8 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-17 |
 | Componentes | Servidor Docker, consumo de memória, lifecycle e launcher |
-| Relação | [Plano 2 — diagnóstico de memória, encerrado administrativamente](../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md); [Plano 3 — runtime e MCP, encerrado administrativamente](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); [Plano 8 — memória nativa, encerrado administrativamente](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); [registro histórico de recuperação](../plans/deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md) |
-| Execução | [Plano 1 — launcher e recuperação segura, encerrado administrativamente](../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md); [Plano 2 — diagnóstico e correção de memória, encerrado administrativamente](../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) |
+| Relação | [Plano 2 — diagnóstico de memória, encerrado administrativamente](../../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md); [Plano 3 — runtime e MCP, encerrado administrativamente](../../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md); [Plano 8 — memória nativa, encerrado administrativamente](../../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); [registro histórico de recuperação](../../plans/deprecated/POSITRONIC_MCP_RECONNECT_OOM_RECOVERY_PLAN.md) |
+| Execução | [Plano 1 — launcher e recuperação segura, encerrado administrativamente](../../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md); [Plano 2 — diagnóstico e correção de memória, encerrado administrativamente](../../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) |
 
 ## Ocorrência e diagnóstico
 
@@ -27,7 +29,7 @@ registrou outros dois OOMs, incluindo um cerca de dez minutos após a saída da
 TUI. Os dados mostram crescimento de memória anônima no processo principal. O
 retentor e a operação que causou o acúmulo ainda precisam ser demonstrados.
 O Plano 1 cobre o diagnóstico do launcher e a recuperação segura. A issue
-permanece aberta até concluir o Plano 2. [Relatório de 17/11](../reports/POSITRONIC_ISSUE_0037_MEMORY_OBSERVATION_2026-11-17.md)
+permanece aberta até concluir o Plano 2. [Relatório de 17/11](../../reports/POSITRONIC_ISSUE_0037_MEMORY_OBSERVATION_2026-11-17.md)
 
 Na janela operacional do Plano 3 em 2026-11-18, a candidata nativa iniciou
 saudável, recuperou 153 sessões e seis MCPs e abriu uma TUI em PTY. Após o
@@ -36,14 +38,14 @@ contra `MemoryMax=5G`. Não houve OOM nem erro de journal, mas a pressão
 persistente acionou retorno preventivo ao OCI. O retorno preservou as duas
 mensagens gravadas no corte e a integridade SQLite. Isso demonstra que a
 estabilidade da fixture não se transfere ao uso instalado; não identifica ainda
-o retentor ou a operação causal. [Evidência da etapa 6](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#6-executar-a-transição-autorizada-e-documentar-operação)
+o retentor ou a operação causal. [Evidência da etapa 6](../../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#6-executar-a-transição-autorizada-e-documentar-operação)
 
 Um novo reteste após a limpeza de `runtime/tmp` também atingiu o teto de 5 GiB
 durante o uso nativo e foi revertido preventivamente. O log registra execução
 do heartbeat global no intervalo, sem prompt digitado pelo operador; portanto
 o attach, sozinho, não está demonstrado como causa. A imagem OCI foi mantida
 como retorno e os detalhes, incluindo os limites da observação, estão no
-[registro do reteste no Plano 3](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#reteste-após-limpeza-do-temporário--2026-11-18).
+[registro do reteste no Plano 3](../../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md#reteste-após-limpeza-do-temporário--2026-11-18).
 
 ## Critérios de resolução
 

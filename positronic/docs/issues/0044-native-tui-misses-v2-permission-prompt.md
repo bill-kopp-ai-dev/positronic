@@ -8,7 +8,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-22 |
 | Componentes | Permissão V2, ponte de eventos, sincronização da TUI, tela `PermissionPrompt`, resposta da permissão |
-| Relações | [Issue 0043](./0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md); [Plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) |
+| Relações | [Issue 0043](closed/0043-native-tui-tool-turn-stalls-and-session-list-drops-v2-activity.md); [Plano 11](../plans/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) |
 
 ## Relato
 
@@ -104,3 +104,13 @@ ocorrência não exercitou pergunta; o defeito observado é a permissão.
   a causa da tela ausente.
 - Tratar `runtime_policy_get` `invalid-request` como falha da tela de
   permissão.
+
+## Evidência de correção no checkout e fixture
+
+O Plano 11, etapa 9, registra a tradução de `permission.v2.asked/replied`, a
+resposta pelo endpoint V2 e testes da TUI para `external_directory`; os testes
+e o typecheck passaram em `packages/tui`. Também registra release nativa
+`0.1.0-native.fc28a14c09b5.2dcf5b2f17ec` saudável, com os quatro MCPs na
+baseline. Isso comprova implementação e teste de release, mas não a exibição
+de uma permissão real nessa release; a issue permanece aberta até essa
+verificação comportamental ser registrada.

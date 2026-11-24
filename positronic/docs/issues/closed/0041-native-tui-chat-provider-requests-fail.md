@@ -1,14 +1,16 @@
 # Issue 0041 — TUI nativa não conclui solicitações de chat em providers
 
+> **Encerramento administrativo — 2026-11-24:** Issue arquivada em `closed` por decisão do operador, Bill Kopp, junto dos planos relacionados. Este arquivamento não declara os critérios técnicos abaixo cumpridos; preserve o status e as pendências descritos neste registro.
+
 | Campo | Valor |
 | --- | --- |
 | Status | Aberta — entrega V2 corrigida; executor ainda pode falhar antes do step na release instalada |
-| Prioridade | Máxima — [Plano 7](../plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) |
+| Prioridade | Máxima — [Plano 7](../../plans/closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) |
 | Severidade | Alta — chat sem resposta na instalação nativa |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-19 |
 | Componentes | TUI attach, admissão V2, seleção/resolução de modelo, LLM HTTP transport, providers |
-| Relações | [Issue 0037 — memória e indisponibilidade do servidor](./0037-server-oom-leaves-launcher-connection-refused.md); [Plano 3 — runtime nativo](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) |
+| Relações | [Issue 0037 — memória e indisponibilidade do servidor](0037-server-oom-leaves-launcher-connection-refused.md); [Plano 3 — runtime nativo](../../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) |
 
 ## Relato
 
@@ -153,6 +155,6 @@ instalação e a investigação deve continuar no executor, não no provider.
   de transporte MiniMax permanece indeterminada e não foi declarada resolvida.
 - [x] Verificar a correção na release nativa instalada, identificar artefato e
   confirmar resposta visível no chat, sem conflitar com o acompanhamento de
-  memória da [Issue 0037](./0037-server-oom-leaves-launcher-connection-refused.md).
+  memória da [Issue 0037](0037-server-oom-leaves-launcher-connection-refused.md).
   Plano 7, E8, 2026-11-20: release, baseline, backup e resposta visível
   identificados; a causa histórica de transporte permanece sem atribuição.
