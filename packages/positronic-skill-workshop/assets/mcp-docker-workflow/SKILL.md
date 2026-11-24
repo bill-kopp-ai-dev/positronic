@@ -159,8 +159,11 @@ exact `--confirm <id>` flag. There is no `allow-project` subcommand; use
 
 Use `configure ... --resources <json-file>` for a qualified per-MCP profile:
 `memoryMiB`, `cpus` (quota), `cpuShares` (relative weight), `pidsLimit` and
-`readOnly`. Count every active container instance. Do not infer limits from
-installed server count or impose a read-only rootfs without qualification.
+`readOnly`. Count every active container instance. Legitimate multiplicity is
+one local server per directory, or several holders in the same global
+container. Two identical containers of the same global server are duplication.
+Do not infer limits from installed server count or impose a read-only rootfs
+without qualification.
 
 The older `mcp catalog`, `mcp profile` and two-argument
 `mcp server inspect <catalog> <server>` commands are historical F5 inspection
