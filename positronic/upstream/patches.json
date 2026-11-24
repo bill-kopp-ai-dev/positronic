@@ -13571,12 +13571,12 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "upstream",
       "path": "patches/0044-build-support-upstream.patch",
-      "sha256": "0a3146e76acf444a72931555973a08376d6814114c90ac42a9e79a90e7de702c",
+      "sha256": "4cd622c34719bb68a6d4977b672b3be09a5aebd5b4878b50099774feed866100",
       "files": [
         {
           "path": ".gitignore",
           "status": "M",
-          "sha256": "1a5ed2d459e278bd241ab6f6256fb94fa7681214f40ee9fec2c3706187baa6ff",
+          "sha256": "7b8fcd7fa5d65fcc7b9249750b9f4cf9df2daa8cbe3f383ee1f0e884f325b97c",
           "mode": "100644"
         },
         {
