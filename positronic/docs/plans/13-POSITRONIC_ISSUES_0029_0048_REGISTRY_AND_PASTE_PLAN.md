@@ -373,8 +373,15 @@ Em 2026-11-25, o checkout passou a diagnosticar campos inválidos do inventário
 MCP com o ID do servidor e o caminho do campo. A TUI só expande texto colado
 quando o marcador ainda está presente, e renderiza mensagens históricas sem
 `time.completed` como Markdown quando a sessão está `idle`. A recuperação
-auditada do registry, snapshots antes de mutação, o subcomando dedicado e a
-qualificação de release permanecem pendentes deste plano.
+auditada do registry, snapshots antes de mutação e o subcomando dedicado foram
+implementados e cobertos em fixture. A candidata OCI
+`0.1.0-dev.be0f42b9cf58` (imagem
+`sha256:7e26a3d61cacdb8de53938c813b8c7d63564e601308f977394d2d9e9d7e95c2d`)
+passou a pré-qualificação somente leitura contra o Engine
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7` e o deployment Docker ativo. A promoção
+instalada permanece pendente: o checkout só contém o gerador de plano de
+cutover, e a instalação host-owned não expõe um instalador suportado nesta
+sessão.
 
 **0029.**
 
