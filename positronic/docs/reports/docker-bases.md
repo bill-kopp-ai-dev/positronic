@@ -5,7 +5,7 @@
 > A [ADR 0057](../decisions/0057-native-agent-runtime.md) define o agente nativo
 > como alvo. Estes pins pertencem à candidata OCI histórica e não definem o
 > build nativo nem as imagens dos servidores MCP ou do Percival.
-> Registro de execução concluída: [Stage-2](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
+> Registro de execução concluída: [Stage-2](../plans/closed/2026-10-27-stage-2-remediation-plan.md).
 > Build/instalação nativa: [instruções atuais](../../../AGENTS.md#native-release-build-and-installation);
 > O pin vigente de Bun, desde 2026-11-22, é 1.4.2 no `Dockerfile`. A tabela abaixo registra a candidata de 2026-10-19.
 > build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<../diretorio-unico>`
@@ -13,7 +13,7 @@
 
 
 Decisão técnica de preparação, 2026-10-19 (P0.2/P1.1). Implementação e
-homologação: [runtime OCI](../guides/docker-runtime.md) e [relatório F3.A](./POSITRONIC_F3_DOCKER_2026-10-19.md). Plataforma inicial:
+homologação: [runtime OCI](../../../docs/guides/docker-runtime.md) e [relatório F3.A](./POSITRONIC_F3_DOCKER_2026-10-19.md). Plataforma inicial:
 `linux/amd64`. Na preparação F3.P, os pins foram consultados no registry
 oficial com `docker buildx imagetools inspect`, sem executar camadas/containers.
 A homologação posterior de F3.A está no relatório vinculado acima.

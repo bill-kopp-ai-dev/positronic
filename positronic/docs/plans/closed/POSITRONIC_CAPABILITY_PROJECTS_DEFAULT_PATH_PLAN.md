@@ -4,7 +4,7 @@
 - Data: 2026-09-20
 - Capability: `experimental.positronic.project.create` e discovery do registry
 - Decisao: [ADR 0007, resolucao de paths](../decisions/0007-projects-registry.md)
-- Contrato: [project.md](../capabilities/project.md)
+- Contrato: [project.md](../../../../docs/capabilities/project.md)
 - Pendência delegada: smoke pós-instalador **F3A**, agora especificado no [POSITRONIC_F3_EXECUTION_PLAN.md](../POSITRONIC_F3_EXECUTION_PLAN.md) como parte do DoD do installer.
 
 > **Nota de arquivamento (2026-10-17):** o runtime do resolver padrão

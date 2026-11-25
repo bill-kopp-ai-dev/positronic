@@ -57,7 +57,7 @@ sem transformar restrições históricas em bloqueios para esta arquitetura.
 | [0033](./POSITRONIC_ISSUE_0033_EXECUTOR_BUILT_IMAGE_REFERENCES_PLAN.md) | Nome, manifesto e referência local verificada entregues | Preservar distinção image ID/manifesto e interoperabilidade de bases |
 | [0034](../../issues/closed/0034-agent-cannot-run-approved-docker-operations-through-native-tools.md) | Conformance e atualização do executor continuam manuais | Provar os dois fluxos, sem novo catálogo obrigatório de comandos |
 | `execution.ts` / [ADR 0046](../../decisions/0046-mcp-execution-ownership.md) | Recovery usa machine/boot/PID/start e `/proc` | Adaptar namespaces antes de migrar ownership para OCI |
-| [Migração local](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md) | Stack Docker + executor host, HOME existente e nativo preservado | Descobrir deployment efetivo; não confundir Compose de referência com instalação |
+| [Migração local](2026-11-04-native-to-docker-migration-plan.md) | Stack Docker + executor host, HOME existente e nativo preservado | Descobrir deployment efetivo; não confundir Compose de referência com instalação |
 
 Esta tabela é levantamento documental, não inspeção live nesta rodada. P0 deve
 confirmar versões, pendências e consumidores na instalação real.
@@ -730,7 +730,7 @@ contém as ações; P7 mantém a instalação e o corte real.
 
 **P6.7, 2026-11-11:** recuperação manual e reconciliação explícitas foram
 implementadas e ensaiadas em fixture, incluindo saída de `needs-manual-recovery`
-e liberação da barreira; o [runbook P6](../../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
+e liberação da barreira; o [runbook P6](../../../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
 descreve as restrições e o [plano P6](POSITRONIC_P6_AUTONOMOUS_UPDATE_ROLLBACK_PLAN.md#13-status-e-histórico)
 registra as evidências. P6.7/C11.6 estão concluídos no escopo ensaiado; o
 aceite global C11 permanece em avaliação. Nenhuma instalação ou alteração no

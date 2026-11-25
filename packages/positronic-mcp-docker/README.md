@@ -119,7 +119,7 @@ or whole-container restart follows a tool timeout.
 The SDK supports stdio, Streamable HTTP and legacy SSE. Synthetic tests prove
 notification delivery and connection reuse on those three transports; each real
 MCP still needs workload-specific qualification. Tasks, sampling, elicitation and
-server-side rollback are outside this implementation. Technical results are recorded in the [archived Stage-2 plan](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
+server-side rollback are outside this implementation. Technical results are recorded in the [archived Stage-2 plan](../../positronic/docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 
 ## Restricted OCI executor
 
@@ -142,7 +142,7 @@ explicitly with compatible UID/GID and ACLs; do not migrate an operator HOME
 or run native and OCI servers over the same state concurrently.
 
 See [ADR 0054](../../positronic/docs/decisions/0054-oci-mcp-executor.md) and the
-[active migration record](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md)
+[active migration record](../../positronic/docs/plans/closed/2026-11-04-native-to-docker-migration-plan.md)
 for the qualified artifact, private deployment and outstanding decisions.
 
 ## Host VCS publication (0031)
@@ -326,7 +326,7 @@ controller keeps its barrier and requires manual reconciliation. Extra drop-ins
 are refused rather than removed. P6 fixtures use temporary services only;
 permanent installation belongs to P7.
 
-The [P6 recovery runbook](../../positronic/docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
+The [P6 recovery runbook](../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
 describes diagnosis and restart of supported states. `needs-manual-recovery`
 requires an explicit host operator: the controller can restore once when no
 restore intent exists, then reconcile only after verifying the retained snapshot,

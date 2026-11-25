@@ -23,7 +23,7 @@ A numeração expressa precedência recomendada quando há dependência; trabalh
 ## Arquivo e operação
 
 - [closed/](closed/): planos concluídos ou encerrados no escopo documentado. [deprecated/](deprecated/): planos substituídos; consultar o destino indicado no registro.
-- [Runbook P6](../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md): recuperação de instalação Docker P6 quando aplicável. Para escolher procedimentos, identifique primeiro a instalação e use o [índice de operação](../README.md#operar-e-recuperar).
+- [Runbook P6](../../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md): recuperação de instalação Docker P6 quando aplicável. Para escolher procedimentos, identifique primeiro a instalação e use o [índice de operação](../README.md#operar-e-recuperar).
 - [Planos e evidências em `docs/` da raiz](../../../docs/): registros adicionais, incluindo Stage-2 e a migração OCI de 2026-11-05.
 
 ## Princípio de execução

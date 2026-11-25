@@ -511,7 +511,7 @@ index 0000000000000000000000000000000000000000..e0b994db164f4b6a1b84881a2ecb3c48
 +isolated temporary HOME; enabling production remains an operator action.
 diff --git c/packages/positronic-mcp-docker/README.md i/packages/positronic-mcp-docker/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..590090d229dbf3635557d0d468028fc0d8d61260
+index 0000000000000000000000000000000000000000..811b4dcf786945cd061735e8701e7f703ce24162
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/README.md
 @@ -0,0 +1,334 @@
@@ -636,7 +636,7 @@ index 0000000000000000000000000000000000000000..590090d229dbf3635557d0d468028fc0
 +The SDK supports stdio, Streamable HTTP and legacy SSE. Synthetic tests prove
 +notification delivery and connection reuse on those three transports; each real
 +MCP still needs workload-specific qualification. Tasks, sampling, elicitation and
-+server-side rollback are outside this implementation. Technical results are recorded in the [archived Stage-2 plan](../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
++server-side rollback are outside this implementation. Technical results are recorded in the [archived Stage-2 plan](../../positronic/docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
 +
 +## Restricted OCI executor
 +
@@ -659,7 +659,7 @@ index 0000000000000000000000000000000000000000..590090d229dbf3635557d0d468028fc0
 +or run native and OCI servers over the same state concurrently.
 +
 +See [ADR 0054](../../positronic/docs/decisions/0054-oci-mcp-executor.md) and the
-+[active migration record](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md)
++[active migration record](../../positronic/docs/plans/closed/2026-11-04-native-to-docker-migration-plan.md)
 +for the qualified artifact, private deployment and outstanding decisions.
 +
 +## Host VCS publication (0031)
@@ -843,7 +843,7 @@ index 0000000000000000000000000000000000000000..590090d229dbf3635557d0d468028fc0
 +are refused rather than removed. P6 fixtures use temporary services only;
 +permanent installation belongs to P7.
 +
-+The [P6 recovery runbook](../../positronic/docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
++The [P6 recovery runbook](../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
 +describes diagnosis and restart of supported states. `needs-manual-recovery`
 +requires an explicit host operator: the controller can restore once when no
 +restore intent exists, then reconcile only after verifying the retained snapshot,
@@ -993,7 +993,7 @@ index 0000000000000000000000000000000000000000..5821951160d3cd4d47db3028d19f77f6
 +[ADR 0010](../../positronic/docs/decisions/0010-schedules.md).
 diff --git c/packages/positronic-skill-workshop/README.md i/packages/positronic-skill-workshop/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..acc33f70e36ea8022052d5f4ec67ad19818aaf6c
+index 0000000000000000000000000000000000000000..13cbb632bc3993e6f4216ae43167878e8ccc9805
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/README.md
 @@ -0,0 +1,219 @@
@@ -1058,8 +1058,8 @@ index 0000000000000000000000000000000000000000..acc33f70e36ea8022052d5f4ec67ad19
 +e geradas pelos scripts:
 +
 +- `bun run docs:capabilities:skills` regenera
-+  `positronic/docs/capabilities/skill-workshop.md` e
-+  `positronic/docs/capabilities/skill-manage.md`.
++  `docs/capabilities/skill-workshop.md` e
++  `docs/capabilities/skill-manage.md`.
 +- `bun run docs:capabilities` (gerador principal, alvo do plano F4 §3.2)
 +  ainda tem bugs preexistentes em outras fontes e não roda limpo.
 +
@@ -2658,7 +2658,7 @@ index 0000000000000000000000000000000000000000..a53ce08a6387581c03cce1162d158ec3
 +  workshop is the operator-directed surface.
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/README.md i/packages/tui/src/feature-plugins/positronic/projects/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..65ae72f1bc038d480397d447746055751b64b7e1
+index 0000000000000000000000000000000000000000..4e6f2b02e28308b245611c075fb8f90226649b8c
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/README.md
 @@ -0,0 +1,258 @@
@@ -2917,7 +2917,7 @@ index 0000000000000000000000000000000000000000..65ae72f1bc038d480397d44774605575
 +- [Plan formal](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
 +- [Wireframes by state](../../../../../../positronic/docs/reference/tui/projects-TUI-layout.md)
 +- [ASCII preview](../../../../../../positronic/docs/reference/tui/projects-TUI-preview.txt)
-+- [Capability document](../../../../../../positronic/docs/capabilities/project.md)
++- [Capability document](../../../../../../docs/capabilities/project.md)
 +- [ADR 0007 — Projects registry](../../../../../../positronic/docs/decisions/0007-projects-registry.md)
 +- [TEST-GUIDE §TUI de projetos](../../../../../../TEST-GUIDE.md#tui-de-projetos-entrada-e-smoke)
 diff --git c/packages/tui/src/feature-plugins/positronic/skills/README.md i/packages/tui/src/feature-plugins/positronic/skills/README.md

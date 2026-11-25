@@ -18,27 +18,8 @@
     "AGENTS.md",
     "CONTEXT.md",
     "CONTRIBUTING.md",
-    "README.ar.md",
-    "README.bn.md",
     "README.br.md",
-    "README.bs.md",
-    "README.da.md",
-    "README.de.md",
     "README.es.md",
-    "README.fr.md",
-    "README.gr.md",
-    "README.it.md",
-    "README.ja.md",
-    "README.ko.md",
-    "README.no.md",
-    "README.pl.md",
-    "README.ru.md",
-    "README.th.md",
-    "README.tr.md",
-    "README.uk.md",
-    "README.vi.md",
-    "README.zh.md",
-    "README.zht.md",
     "SECURITY.md",
     "STATS.md",
     "artifacts/glm52-rise-video/.gitignore",
@@ -13371,7 +13352,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "99b21e2a53af553243623fce19de0e87b54cb418f3ea311b4c17fe0985a19d15",
+      "sha256": "b669d63e53597f1ceff82ba5b2722acfead2191db9e0196ca62463eedf0c411d",
       "files": [
         {
           "path": "packages/opencode/script/stage2-mcp-smoke.ts",
@@ -13532,7 +13513,7 @@
         {
           "path": "scripts/generate-capabilities-docs.ts",
           "status": "A",
-          "sha256": "0f3d115f6e81267442a95960130f7b5ca629bb1bd170e6b8b0bbd681eaeba9fe",
+          "sha256": "0ff2b99873e0edce0f40cae0aad7a6d0b5363ccfb8591f171fbe7c5b54aeaa58",
           "mode": "100644"
         },
         {
@@ -13809,7 +13790,7 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "owned",
       "path": "patches/0045-documentation-assets-owned.patch",
-      "sha256": "20519de94172955476d4b297c34d9a90f9072b43f72339e7a91cfc0bd8e4af8d",
+      "sha256": "80416cddc279a426a5d9412dc790a48d7ef74c9af1ea889cf80de6e750450bbf",
       "files": [
         {
           "path": "packages/positronic-global-agent/README.md",
@@ -13838,7 +13819,7 @@
         {
           "path": "packages/positronic-mcp-docker/README.md",
           "status": "A",
-          "sha256": "94b557768e784b3d3c3091c56a4ab002778617ff067ff2f60071f8982d3a1dae",
+          "sha256": "10052e47324d7d5cadf4bc8914ebe369978653b1e0c21069ce0a136ed3775ba8",
           "mode": "100644"
         },
         {
@@ -13874,7 +13855,7 @@
         {
           "path": "packages/positronic-skill-workshop/README.md",
           "status": "A",
-          "sha256": "74a51d465c3cbfc4c0d349f7b6e82433af17f5a84c65151c28072eef389cb0de",
+          "sha256": "a2868628007a651278b8dc7a7e5374a71c3c769a68b6a74ac1d59ff08432b61f",
           "mode": "100644"
         },
         {
@@ -13952,7 +13933,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/projects/README.md",
           "status": "A",
-          "sha256": "b419eb3ba4d87b166f90f4651ad48bb8b09ab56cf9cdd9828bcefb96d3da358e",
+          "sha256": "98a8d993ea2618caa36974271410f218ab45244a5a8918995d9b9bef4e06f9c4",
           "mode": "100644"
         },
         {
@@ -13968,12 +13949,12 @@
       "adr": "positronic/docs/decisions/0045-documentation-assets.md",
       "kind": "upstream",
       "path": "patches/0045-documentation-assets-upstream.patch",
-      "sha256": "94e1834336f224ca495b46e3a071602560f5a5d7d74dae9c3b808f7a92582f01",
+      "sha256": "a2da32024c8e586128dc505499c2e45021417e40efa84b4f5f251e2d2acba25e",
       "files": [
         {
           "path": "AGENTS.md",
           "status": "M",
-          "sha256": "31ce3f07075d60c3f0bf7f6f22a068ebd2288cd50c347210c41c8d91d524d985",
+          "sha256": "8182472e0d3d6acc3993c9d41dd5cac10af523236d18cc3227fc2d7d68615aa0",
           "mode": "100644"
         },
         {
@@ -13990,134 +13971,134 @@
         },
         {
           "path": "README.ar.md",
-          "status": "M",
-          "sha256": "1225c044d4cc84220bc0fcdbaadc6642d85ce9b87c33077bc82461d98f378b5f",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.bn.md",
-          "status": "M",
-          "sha256": "33784f6cdc2000131df3f8c77e0f1d8095b7b8e36560387d58cbfc5c6ea41ead",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.br.md",
           "status": "M",
-          "sha256": "5198fe1f11fbe662e86f262f492713be6ca645b30e2d298cd7ebbb7d56cc059b",
+          "sha256": "908baa09058854ba39c0f7ade28ca275915506d454bb872d8c14007b7601059d",
           "mode": "100644"
         },
         {
           "path": "README.bs.md",
-          "status": "M",
-          "sha256": "ae2dde0a0e56ed62e76b42d002f629db6ead77743bff2b58469f8d02a6f207e4",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.da.md",
-          "status": "M",
-          "sha256": "700939da61742d80ae17dede041eedcf49fb33f51682a80f12a61faf124c3ff9",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.de.md",
-          "status": "M",
-          "sha256": "66d94017ea135755de24002ab82b66da45d009c62e9574309883c4c1568ac8b1",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.es.md",
           "status": "M",
-          "sha256": "fe93e5dc5ae66a7e347aa8b472b959bb5ae4c26cffdc6d123b8b29ebbc6a1d3e",
+          "sha256": "473473274680d934f8de13263f8b28defbf8ac408082e746b15e231d784e61f9",
           "mode": "100644"
         },
         {
           "path": "README.fr.md",
-          "status": "M",
-          "sha256": "5ecb21df205db9348093668e89294839b64565698f839def1cc2d7aeb0032129",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.gr.md",
-          "status": "M",
-          "sha256": "0d2270918486fd0537d0421900e1742cc0cb79ecca7895a8cff7af01ce99fab6",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.it.md",
-          "status": "M",
-          "sha256": "ab3a5d5205ee93e1b8a77bd72ab6a341a8d5c230fe0fecaf2b2e0688a14f1c72",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.ja.md",
-          "status": "M",
-          "sha256": "b0ba22b2d2c5e08bf81428eb489d6339a0d8823d64bb124254c316633e7293d9",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.ko.md",
-          "status": "M",
-          "sha256": "381c615380b3b46e50d49accf3f539e84cc1a212a96b6560b7adbd183939d0d0",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.no.md",
-          "status": "M",
-          "sha256": "0df546601c429a761e01beb63615388f65318e5d480dca1b99c59cc1acb1e998",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.pl.md",
-          "status": "M",
-          "sha256": "d3494fe6342101d4ce8d4a3dca94a39f7752db266976335a82b115a26ab254d0",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.ru.md",
-          "status": "M",
-          "sha256": "a1fc698a0280968365ffb373aee91cee2f383de08df957b46856be7491d3a2dc",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.th.md",
-          "status": "M",
-          "sha256": "ed031cf11d5c39be264c7dbbc7524153c8f8dad0b010ce9dda3fa19e42590665",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.tr.md",
-          "status": "M",
-          "sha256": "63c6de18349f9841d4e1b8de00740b76b907042ef1df90c101f2036e470a842d",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.uk.md",
-          "status": "M",
-          "sha256": "c418404616f6525666512bfd1f2faa0c01788c7342db12b1251e6f122c385867",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.vi.md",
-          "status": "M",
-          "sha256": "5767545537990e910f40d8f6c046c184ea4a752f4219dda89eb488b76325688a",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.zh.md",
-          "status": "M",
-          "sha256": "6eec8de48a8670ec12053c6e9e4ef2750975fdd357eb2d1cd138e7ebadadc97f",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "README.zht.md",
-          "status": "M",
-          "sha256": "c5bfc7be4820e06cf075ddc1e61b8254e2c7ac5ed4b8219288793c9bbec578df",
-          "mode": "100644"
+          "status": "D",
+          "sha256": null,
+          "mode": null
         },
         {
           "path": "SECURITY.md",
           "status": "M",
-          "sha256": "51eef0f6b258693df1cc6877fcac962caf462e9e52efc0b5b301722eed4b6b9f",
+          "sha256": "bfad5892e1bd57ec171e8ada2065ef1d3077e38f0f3696d67ffab4497a316ecf",
           "mode": "100644"
         },
         {

@@ -52,7 +52,7 @@ Validar sintaxe do lancador e caminhos com HOME temporario.
 > - **Templates** ✅: `positronic/share/templates/identity/{AGENTS.md (120L, 6.5KB), SOUL.md (3.9KB), USER.md (3.1KB)}` + 12 templates em `share/templates/global-skills/`.
 > - **HOME real** ✅: existe desde 2026-09-23 — `~/.positronic/AGENTS.md` (5.7KB), `identity/SOUL.md` (3.9KB), `identity/USER.md` (3.8KB), `policy.json` (80B), `state.json` (94B), `memory.sqlite` (57KB), todos 0600/0700.
 > - **Testes** ✅: **42 pass / 234 expect / 0 fail** no package `positronic-global-agent` (`service.test.ts` + `harness.test.ts`).
-> - **Cap doc** ✅: `positronic/docs/capabilities/agent.md` regenerada, indexada em `capabilities/README.md:109`. `bun run docs:capabilities:check` passa verde.
+> - **Cap doc** ✅: `docs/capabilities/agent.md` regenerada, indexada em `capabilities/README.md:109`. `bun run docs:capabilities:check` passa verde.
 > - **READMEs/ADR/guia** ✅: `MEMORY_DREAM.md`, `JOURNAL_MAINTENANCE.md`, `ARCHITECTURE.md` (lista ADRs 0001-0017) atualizados; ADR 0017 vigente.
 
 ## Compatibilidade

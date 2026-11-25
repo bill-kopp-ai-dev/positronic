@@ -38,7 +38,7 @@ Related files (do not duplicate their concerns):
 | Operator preferences and facts| `$POSITRONIC_HOME/identity/USER.md`       |
 | Per-project permissions       | `<projectRoot>/.positronic/policy.json`   |
 | Per-project config            | `<projectRoot>/.positronic/project.json`  |
-| Capability contracts          | `positronic/docs/capabilities/`           |
+| Capability contracts          | `docs/capabilities/`           |
 
 ## Standing permissions (PERMISSIVE defaults)
 

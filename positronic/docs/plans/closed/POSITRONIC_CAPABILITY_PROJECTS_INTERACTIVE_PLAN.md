@@ -4,7 +4,7 @@
 - **Date:** 2026-09-21
 - **Owner:** `@positronic/projects` + `@positronic/skill-workshop` (skill `project-bootstrap`)
 - **Capability namespace:** `experimental.positronic.project.create` (mudança de comportamento)
-- **Capability vigente:** [`../capabilities/project.md`](../capabilities/project.md)
+- **Capability vigente:** [`../capabilities/project.md`](../../../../docs/capabilities/project.md)
 - **Planos relacionados:**
   - [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
     (itens 1–5 já entregues; este plan é o item 6).
@@ -83,7 +83,7 @@ install.
       (descoberta automaticamente como slash command pelo
       `command/index.ts:168`).
 - [x] Capability document
-      [`docs/capabilities/project.md`](../capabilities/project.md)
+      [`docs/capabilities/project.md`](../../../../docs/capabilities/project.md)
       regenerável via `bun run docs:capabilities`.
 - [ ] **Skill `project-bootstrap` global empacotada** ← este plan.
 - [ ] **Slash command `/project-create` invoca a skill depois de
@@ -300,7 +300,7 @@ Atualizar o TSDoc de
 [`projects.create`](../../../source/opencode/packages/positronic-projects/src/registry.ts#L70-L81)
 para mencionar a Fase B opcional via skill `project-bootstrap`. Não
 muda a assinatura da capability, então o
-[`docs/capabilities/project.md`](../capabilities/project.md)
+[`docs/capabilities/project.md`](../../../../docs/capabilities/project.md)
 regenera sem diff.
 
 ### 5. Definition of Done do F3.1

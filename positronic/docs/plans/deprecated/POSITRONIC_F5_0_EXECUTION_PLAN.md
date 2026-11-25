@@ -13,7 +13,7 @@
 > a ponte atual só será retirada após migração qualificada dos consumidores.
 
 > Atualização de 2026-11-02: a remediação corrente e suas decisões/evidências
-> são mantidas no [Stage-2 S2-AP](../../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
+> são mantidas no [Stage-2 S2-AP](../closed/2026-10-27-stage-2-remediation-plan.md).
 > Docker Hub foi adiado; supervisor separado não bloqueia esta fase. Os aceites
 > históricos deste documento não qualificam o novo artefato nem autorizam deploy
 > ou reboot. N2 e demais operações nativas mantêm seu escopo próprio.
@@ -1106,7 +1106,7 @@ Agent Harness, Goals, Schedules e Heartbeat globais com estados e limites.
 
 Manuais devem distinguir opt-in, commit canônico, índice e projeção Memory,
 recovery/retry, retenção sem purge e ausência de migração automática. Usar o
-[contrato Journal](../../guides/JOURNAL_MAINTENANCE.md) e capability docs vigentes;
+[contrato Journal](../../../../docs/guides/JOURNAL_MAINTENANCE.md) e capability docs vigentes;
 exemplos históricos de `JOURNAL.md`, `/memory`, Heartbeat por sessão ou
 aprovação automática não são instruções de produto.
 
@@ -1595,7 +1595,7 @@ Memory/Docker respeita os aceites específicos descritos acima.
   — snapshot do superprojeto/fork, fontes e 23 achados de consistência.
 - [Plano residual arquivado](../closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md)
   — origem dos cinco aceites F3.0.
-- [Contrato operacional Journal](../../guides/JOURNAL_MAINTENANCE.md) e
+- [Contrato operacional Journal](../../../../docs/guides/JOURNAL_MAINTENANCE.md) e
   [plano Journal](../closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — gates,
   autoridade, recovery e limites de produção.
 - [Plano de HOME global](../closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md)

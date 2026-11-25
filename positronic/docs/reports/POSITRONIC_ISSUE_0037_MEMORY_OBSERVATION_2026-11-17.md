@@ -6,7 +6,7 @@
 
 Registro consolidado das observações operacionais antes e depois do reboot.
 O registro técnico principal, incluindo marcos e identificadores detalhados,
-está no [plano de memória, seção 7](../plans/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md#7-observação-operacional-de-0037--2026-11-17).
+está no [plano de memória, seção 7](../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md#7-observação-operacional-de-0037--2026-11-17).
 Horários abaixo são UTC; horário local de São Paulo é UTC−3. Valores em MiB
 são amostras pontuais, não máximos ou médias, salvo indicação explícita.
 
@@ -93,7 +93,7 @@ amostra em execução. Docker registrou `OOMKilled=true` e exit 137 às
 tiveram alocadores distintos no gatilho (`docker-buildx` e `fff-scan`) e
 a mesma vítima com RSS anônimo dominante. A análise detalhada do código
 e os testes que distinguem as hipóteses estão no
-[plano de memória, seção 7.10](../plans/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md#710-oom-pós-tui-e-análise-de-código--1711-2047-utc).
+[plano de memória, seção 7.10](../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md#710-oom-pós-tui-e-análise-de-código--1711-2047-utc).
 
 ## MCPs e capturas
 

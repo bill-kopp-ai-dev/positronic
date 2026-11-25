@@ -8,7 +8,7 @@
 > [0009 — Goals](../decisions/0009-goals.md),
 > [0013 — Skills Workshop](../decisions/0013-skill-workshop.md) (referência de processo),
 > [0018 — Skill management](../decisions/0018-skill-management.md) (referência visual e de processo).
-> **Capability document:** [`goal.md`](../capabilities/goal.md) (o contrato do service permanece inalterado).
+> **Capability document:** [`goal.md`](../../../../docs/capabilities/goal.md) (o contrato do service permanece inalterado).
 > **Planos irmãos:**
 > - [`POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`](./POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md)
 > - [`POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`](./POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
@@ -84,7 +84,7 @@ Antes da implementação:
 - [ ] Executar `git status --short` no superprojeto e em `source/opencode`.
 - [ ] Ler integralmente:
   - [ADR 0009](../decisions/0009-goals.md)
-  - [`goal.md`](../capabilities/goal.md)
+  - [`goal.md`](../../../../docs/capabilities/goal.md)
   - [`schema.ts`](../../../source/opencode/packages/positronic-goal/src/schema.ts)
   - [`service.ts`](../../../source/opencode/packages/positronic-goal/src/service.ts)
   - [`store.ts`](../../../source/opencode/packages/positronic-goal/src/store.ts)
@@ -165,7 +165,7 @@ positronic/docs/
 └── plans/closed/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md [edit ao concluir]
 ```
 
-`positronic/docs/capabilities/goal.md` deve permanecer sem diff, pois o contrato do service não muda.
+`docs/capabilities/goal.md` deve permanecer sem diff, pois o contrato do service não muda.
 
 ### §2.3 Estado canônico da TUI
 
@@ -743,7 +743,7 @@ Nenhum gate pode terminar em `|| true`, esconder stderr ou depender de arquivo d
 - [ ] Artefatos do client foram regenerados após a mudança de HttpApi.
 - [ ] Tests focados e regressões de Projects/Skills passam.
 - [ ] Suíte integral de `@positronic/goal` passa.
-- [ ] `positronic/docs/capabilities/goal.md` permanece sem diff.
+- [ ] `docs/capabilities/goal.md` permanece sem diff.
 - [ ] Smoke manual registrado no histórico do plano.
 - [ ] Submódulo publicado em `fork-tracking-main`, gitlink atualizado e superprojeto publicado em `main` somente depois dos gates.
 
@@ -815,7 +815,7 @@ Publicação:
 ## §13. Referências
 
 - [ADR 0009 — Goals](../decisions/0009-goals.md)
-- [`capabilities/goal.md`](../capabilities/goal.md)
+- [`capabilities/goal.md`](../../../../docs/capabilities/goal.md)
 - [`POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`](./POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md)
 - [`POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`](./POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
 - [`projects-TUI-layout.md`](../TUIs/projects-TUI-layout.md)

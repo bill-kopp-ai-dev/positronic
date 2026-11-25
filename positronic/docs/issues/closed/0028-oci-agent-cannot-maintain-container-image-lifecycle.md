@@ -9,7 +9,7 @@
 | Origem | Execução do plano funcional Weather WX-RF, seguida de investigação da indisponibilidade de `docker` no shell do agente |
 | Sessão | `ses_e52853f37ffe18h55wRGkHm3qr` |
 | Componentes | Runtime OCI do agente, executor no host, integração Docker/MCP e fluxo de manutenção dos projetos |
-| Relações | [ADR 0054](../../decisions/0054-oci-mcp-executor.md), [migração nativo→Docker](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md), [contrato do runtime OCI](../../guides/docker-runtime.md) |
+| Relações | [ADR 0054](../../decisions/0054-oci-mcp-executor.md), [migração nativo→Docker](../../plans/closed/2026-11-04-native-to-docker-migration-plan.md), [contrato do runtime OCI](../../../../docs/guides/docker-runtime.md) |
 | Trabalho bloqueado | [Weather WX-RF — plano](../../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-refactoring-plan.md), [relatório de implementação](../../../../../percival-weather-mcp/docs/plans/2026-11-05-weather-functional-implementation-report.md): R7 executado por esta capacidade; M4 aguarda apenas a decisão de retenção da imagem anterior |
 
 ## Resumo
@@ -91,7 +91,7 @@ Não foi necessário conceder acesso adicional nem executar uma mutação Docker
 ## Causa confirmada e lacuna de capacidade
 
 1. O [Dockerfile do agente](../../../Dockerfile) não instala Docker CLI no runtime.
-   O [registro da candidata OCI de 2026-11-05](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md#estado-acesso-e-autoridade) registra que o agente daquela instalação não tinha a CLI nem recebia o socket do Engine.
+   O [registro da candidata OCI de 2026-11-05](../../plans/closed/2026-11-04-native-to-docker-migration-plan.md#estado-acesso-e-autoridade) registra que o agente daquela instalação não tinha a CLI nem recebia o socket do Engine.
 2. A [ADR 0054](../../decisions/0054-oci-mcp-executor.md#contrato) separa o agente do
    Engine: somente o executor host acessa Docker, por protocolo autenticado
    restrito, sem API de shell nem proxy genérico de argv Docker.

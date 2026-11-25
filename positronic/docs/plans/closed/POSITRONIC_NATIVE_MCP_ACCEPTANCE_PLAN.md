@@ -1,7 +1,7 @@
 # Plano consolidado — Aceite operacional do broker nativo e MCP
 
 > **Encerramento — 2026-11-08:** Bill decidiu encerrar este plano como
-> substituído pela operação Docker. A [migração local](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md)
+> substituído pela operação Docker. A [migração local](2026-11-04-native-to-docker-migration-plan.md)
 > documenta boot real, agente e executor ativos e seis MCPs prontos, além de
 > handshake, descoberta e chamadas diagnósticas em ensaio isolado da imagem.
 > N2–N4 não foram executados neste plano; a prova Docker não é prova de boot
@@ -11,7 +11,7 @@
 > operacionais ativas deste plano.
 
 > Atualização de 2026-11-02: a remediação corrente e suas decisões/evidências
-> são mantidas no [Stage-2 S2-AP](../../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
+> são mantidas no [Stage-2 S2-AP](2026-10-27-stage-2-remediation-plan.md).
 > Docker Hub foi adiado; supervisor separado não bloqueia esta fase. Os aceites
 > históricos deste documento não qualificam o novo artefato nem autorizam deploy
 > ou reboot. N2 e demais operações nativas mantêm seu escopo próprio.
@@ -243,7 +243,7 @@ local de 2026-11-05 é a autoridade operacional: após reboot real, as units do
 agente e executor iniciaram, os seis MCPs habilitados ficaram prontos, e Bill
 confirmou a abertura habitual da TUI. O ensaio isolado da mesma imagem registrou
 initialize, tools/list e chamadas diagnósticas dos seis MCPs. Fontes e limites
-constam do [plano de migração](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+constam do [plano de migração](2026-11-04-native-to-docker-migration-plan.md).
 
 N1 foi reconciliado na seção 1 com as evidências acessíveis; não foi localizado
 atestado humano que transforme a probe Notes em chamada TUI. N2, N3 e N4

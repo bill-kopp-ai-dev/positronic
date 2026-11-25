@@ -1,7 +1,7 @@
 # Stage-2 MCP qualification fixtures
 
 The canonical results, exact image identities and remaining work are in the
-[archived plan, §15](../../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#15-execu%C3%A7%C3%A3o-local--revis%C3%A3o-610-2026-11-03).
+[archived plan, §15](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#15-execu%C3%A7%C3%A3o-local--revis%C3%A3o-610-2026-11-03).
 
 `Dockerfile` creates local derivatives of the existing MCP images, offline.
 Before building, inspect the full base image ID and assign a task-specific local

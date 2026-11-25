@@ -3,9 +3,9 @@
 > **Direção atual.** A [ADR 0057](../decisions/0057-native-agent-runtime.md)
 > define o agente nativo como alvo. Este relatório avalia a eficiência
 > obtida pelo ciclo de refatoração de memória do
-> [Plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) e não
+> [Plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) e não
 > substitui a qualificação instalada do
-> [Plano 3](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md).
+> [Plano 3](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md).
 
 - Data: 2026-11-21.
 - Objeto avaliado: release nativa `0.1.0-native.35115026bcf3.d07e68e02eff`
@@ -17,7 +17,7 @@
   `b58485fc7afcdaea10e328d642537d99abe1ab52ffe115a7915ba1d48ab28452`),
   anterior ao ciclo de refatoração e ainda instalada no host. É a mesma
   artefato da observação instalada do
-  [Plano 2 §8.1](../plans/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md),
+  [Plano 2 §8.1](../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md),
   o que torna a comparação instalada de artefato idêntico em vez de
   aproximada.
 - Metas do owner: **≤ 1.024 MiB** em uso normal e **≤ 1.536 MiB** em pico,
@@ -34,7 +34,7 @@ Medição no cgroup do serviço nativo instalado
 TUI anexada), após ~20 min de execução. Coletor próprio, leitura por
 `/sys/fs/cgroup`, cgroup resolvido pela unidade.
 
-| Medida do cgroup | Antes (6cfc7456f150, [Plano 2 §8.3](../plans/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)) | Depois (35115026bcf3) | Δ |
+| Medida do cgroup | Antes (6cfc7456f150, [Plano 2 §8.3](../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)) | Depois (35115026bcf3) | Δ |
 |---|---:|---:|---:|
 | `memory.current` | 4.242–4.254 GiB | **436,4–441,7 MiB** | −3,81 GiB (−89,7 %) |
 | `anon` | 628–644 MiB | **328,3–331,4 MiB** | −306 MiB (−48 %) |
@@ -105,7 +105,7 @@ dois lados neste perímetro; a candidata cumpre com folga maior.
 ## 3. Atribuição medida do ganho de `file` na instalação
 
 A parcela que dominava a instalação era `file` (3,24 GiB), não `anon`. A
-[Plano 2 §8.6](../plans/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
+[Plano 2 §8.6](../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
 registrou a origem provável: a Location do attach é `/home/bill/.positronic`,
 que contém 243.641 arquivos e 18,7 GB, dos quais 99,79 % das entradas e
 96,1 % dos bytes estão em `runtime/` — inclusive o próprio banco de 2,9 GB.
@@ -152,13 +152,13 @@ efeito, e ele é suficiente para explicar a ordem de grandeza observada.
 
 O que este experimento **não** demonstra: que toda a diferença de 3,14 GiB
 seja atribuível a essa mecanismo. A observação instalada de 20/11 é de outro
-dia e de outro estado de cache, e o próprio [Plano 2 §8.4](../plans/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
+dia e de outro estado de cache, e o próprio [Plano 2 §8.4](../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md)
 registrou que ~1,08 GiB dessa parcela saiu por reclaim espontâneo.
 
 ## 4. Ledger de eficiência por fase
 
 Indicadores determinísticos medidos por fase, conforme registrados no
-[Plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md). São
+[Plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md). São
 indicadores de **trabalho evitado e materialização**, não parcelas
 somáveis da meta global.
 
@@ -203,7 +203,7 @@ release candidata (`{"healthy":true,"version":"0.1.0-native.35115026bcf3.d07e68e
 
 Este não é um regresso do ciclo de refatoração: a mesma falha ocorreu em
 20/11 21:29 com a release anterior, e já é registrada como pendência do
-[Plano 3](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) ("a ordem
+[Plano 3](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) ("a ordem
 de boot da unit nativa em relação ao executor permanece pendente"). A
 correção mínima é esperar pelo socket do executor no preflight ou declarar
 dependência de ordenação na unit.
@@ -285,7 +285,7 @@ projeção leve da fase 3.
 
 Os achados 1 e 2 foram corrigidos depois desta avaliação. O registro
 técnico é a seção "Achados da revisão e correções — 2026-11-21" do
-[Plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); aqui
+[Plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); aqui
 registra-se apenas o efeito sobre a leitura deste relatório.
 
 A correção do achado 1 não altera nenhum número das §1 e §2: o feed
@@ -339,9 +339,9 @@ Plano 8.
 | Experimento de atribuição de `file` | `~/.local/state/positronic-eval/records/attr2-{control,candidate}/` | — |
 | Snapshot congelado do banco | `~/.local/state/positronic-eval/source/opencode-positronic-oci.db` | — |
 | Harness reutilizado | `~/.local/state/positronic-f0-ref/bin/` (fase 0), copiado para `~/.local/state/positronic-eval/bin/` | — |
-| Base da observação anterior | [Plano 2 §8.3](../plans/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) | — |
-| Ganho por fase | [Plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | — |
-| Correção da corrida de boot | [Plano 3](../plans/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) | ordem de boot da unit nativa |
+| Base da observação anterior | [Plano 2 §8.3](../plans/closed/02-POSITRONIC_ISSUE_0037_MEMORY_REMEDIATION_PLAN.md) | — |
+| Ganho por fase | [Plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md) | — |
+| Correção da corrida de boot | [Plano 3](../plans/closed/03-POSITRONIC_NATIVE_RUNTIME_REFACTOR_PLAN.md) | ordem de boot da unit nativa |
 | Achados da revisão de código | §6 | correção dos dois achados maiores antes da qualificação final |
 
 Nenhuma mensagem, token ou conteúdo privado foi gravado nas evidências.

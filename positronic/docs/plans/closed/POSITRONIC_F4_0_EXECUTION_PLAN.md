@@ -259,7 +259,7 @@ Detalhes, autorizações, configuração local e retomada nativa constam no
 > **Estado em 2026-10-21:** preparação do host e P1–P4 passaram. P5 exige
 > poweroff/religamento reais e aguarda comando explícito do operador; P6–P7
 > ainda não foram executados. O agente e a unit estão healthy/ativos.
-> [Roteiro](../../guides/f40-core-host-proof.md) e
+> [Roteiro](../../guides/deprecated/f40-core-host-proof.md) e
 > [relatório de execução](../../reports/POSITRONIC_F40_2026-10-21.md).
 
 **Objetivo:** rodar o agente a partir da imagem OCI na máquina de testes,
@@ -520,7 +520,7 @@ archives contra os recibos. Não houve nova extração. O aceite permanece
 histórico; a topologia local foi devolvida ao nativo e não permite continuar
 o corte antigo. Não repetir F4.0.2 apenas para regularizar seu ponteiro.
 
-A [ADR 0048](../../decisions/0048-proof-lifecycle.md) e o [runbook revisado](../../guides/f40-core-host-proof.md)
+A [ADR 0048](../../decisions/0048-proof-lifecycle.md) e o [runbook revisado](../../guides/deprecated/f40-core-host-proof.md)
 fixam bundle por commit, baseline da tentativa, transição de upgrade sem
 alterar a preparação original e encerramento com handoff verificável. Nova
 homologação exige outro bundle/corte e janela operacional. Estado atual,

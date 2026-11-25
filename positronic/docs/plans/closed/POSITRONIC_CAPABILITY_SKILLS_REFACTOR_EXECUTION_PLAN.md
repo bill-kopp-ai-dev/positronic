@@ -202,7 +202,7 @@ e mapeada para HTTP `403`, CLI `exit 4` e banner vermelho na TUI. [x]
 
 `source/opencode/scripts/generate-capabilities-docs.ts` apontava para
 `packages/positronic-skill-workshop/src/service.ts` com slug `workshop`.
-O arquivo gerado vivia em `positronic/docs/capabilities/workshop.md`.
+O arquivo gerado vivia em `docs/capabilities/workshop.md`.
 
 ### §3.2 Mudança (F4) — divergência em relação ao plano
 
@@ -230,7 +230,7 @@ Os contratos adicionais vivem em
 `@invoker operator-only`, `@input ...`, `@output ...`, `@example ...`,
 `@adr 0018`. [x]
 
-A página `positronic/docs/capabilities/skills.md` (manual, não gerada)
+A página `docs/capabilities/skills.md` (manual, não gerada)
 documenta a visão geral da F4, a superfície de operador, a proteção
 assimétrica e o storage. [x]
 
@@ -752,9 +752,9 @@ a F4).
 - [POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md](../TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md) — referência TUI
 - [projects-TUI-layout.md](../TUIs/projects-TUI-layout.md) — wireframes referência
 - [skills-TUI-layout.md](../TUIs/skills-TUI-layout.md) — wireframes da TUI de Skills
-- [positronic/docs/capabilities/skills.md](../capabilities/skills.md) — overview da capability
-- [positronic/docs/capabilities/skill-workshop.md](../capabilities/skill-workshop.md) — gerado pelo script
-- [positronic/docs/capabilities/skill-manage.md](../capabilities/skill-manage.md) — gerado pelo script
+- [docs/capabilities/skills.md](../../../../docs/capabilities/skills.md) — overview da capability
+- [docs/capabilities/skill-workshop.md](../../../../docs/capabilities/skill-workshop.md) — gerado pelo script
+- [docs/capabilities/skill-manage.md](../../../../docs/capabilities/skill-manage.md) — gerado pelo script
 - [TEST-GUIDE.md](../../../TEST-GUIDE.md) — guia operacional (parcial)
 - [AGENTS.md](../../AGENTS.md) — convenções do projeto (não existe no superprojeto)
 - [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](../POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) — plano agregador (2026-10-17); contém **R8** (ADR 0029 aceita + regressão entregue)

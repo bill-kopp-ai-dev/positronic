@@ -664,7 +664,7 @@ Arquivos auxiliares a atualizar:
 - `positronic/scripts/positronic-typecheck.sh` para incluir o novo package
   também no fallback direto;
 - `source/opencode/scripts/generate-capabilities-docs.ts` para gerar
-  `positronic/docs/capabilities/heartbeat.md`;
+  `docs/capabilities/heartbeat.md`;
 - `positronic/docs/decisions/README.md` e a nova ADR 0019;
 - verificação de geração de `packages/client` após o HttpApi; sem alteração nos
   artefatos porque o contrato gerado cobre apenas V2.

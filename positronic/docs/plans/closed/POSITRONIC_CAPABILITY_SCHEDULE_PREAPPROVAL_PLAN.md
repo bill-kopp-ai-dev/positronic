@@ -5,7 +5,7 @@
 - **Capability:** `experimental.positronic.schedule.*` e autorizações de tools
 - **Decisões relacionadas:** [ADR 0010 — Schedules](../decisions/0010-schedules.md), [ADR 0011 — Policy Hierarchy](../decisions/0011-policy-hierarchy.md), [ADR 0006 — Permissive Default](../decisions/0006-permissive-default.md)
 - **Modelo aprovado:** [ADR 0020 — Schedule run authorization](../decisions/0020-schedule-run-authorization.md)
-- **Contrato atual:** [schedule.md](../capabilities/schedule.md), [policy.md](../capabilities/policy.md)
+- **Contrato atual:** [schedule.md](../../../../docs/capabilities/schedule.md), [policy.md](../../../../docs/capabilities/policy.md)
 - **Issue de referência:** [0007 — schedule wake session not firing](../issues/closed/0007-schedule-wake-session-not-firing.md)
 
 > **Nota de arquivamento (2026-10-17):** auditoria cruzada confirmou

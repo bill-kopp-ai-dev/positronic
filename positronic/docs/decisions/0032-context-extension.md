@@ -45,12 +45,12 @@ storage, política, defaults opt-in ou migração de HOME.
 
 ## References
 
-- [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
-- [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+- [Plano F3.8](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
+- [Auditoria](../plans/closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
 
 ## Adendo — A-007 / E1 (2026-11-04)
 
-O [contrato Stage-2 §29](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04)
+O [contrato Stage-2 §29](../plans/closed/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04)
 define uma extensão Location-scoped de inscrição de tools com implementação
 vazia no Core. Ela recebe a capacidade de inscrição do registro e instala um
 refresh de catálogo, sem callback de execução ou autorização no registro.
@@ -67,7 +67,7 @@ Implementação entregue conforme E1: extensão canônica Location-scoped,
 composição com o gestor compartilhado da aplicação, chamada protegida e
 preservação de erros no histórico durável. A evidência focal usa MCP stdio real
 e provedor simulado; a matriz E3 e a prova com LLM real E4 permanecem pendentes.
-Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
+Contrato aplicado, arquivos e limites no [Stage-2 §30](../plans/closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
 
 ## Adendo — poda da Home Positronic
 
@@ -77,7 +77,7 @@ automática usa ripgrep e exclui na origem as árvores internas `runtime` e
 habilitadas. A escolha evita o índice e watcher próprios do FFF nessa Location;
 projetos mantêm o backend e os nomes de diretório usuais. Caminhos internos
 explicitamente solicitados continuam acessíveis sob a política existente.
-Detalhes e resultados estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+Detalhes e resultados estão no [plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
 ## Adendo — retenção de índices e watchers por Location
 
@@ -94,7 +94,7 @@ geração de configuração e política. Descarte ocioso não recarrega a
 configuração do grafo. Invalidação explícita retira a geração antiga do
 roteamento, preserva suas referências ativas e inicia uma geração nova
 somente se for solicitada. A autoridade de execução de sessões não muda.
-Evidência e limites na [Fase 13 do plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-13--encerrar-recursos-pesados-de-locations-ociosas).
+Evidência e limites na [Fase 13 do plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-13--encerrar-recursos-pesados-de-locations-ociosas).
 
 ## Adendo — remoção de assinantes durante despacho (2026-11-21)
 
@@ -102,7 +102,7 @@ O despacho de `EventV2` percorre uma cópia da lista de listeners para que
 uma remoção durante a publicação não pule o assinante seguinte. O teste
 `packages/core/test/event.test.ts` cobre a remoção pelo próprio listener.
 Os limites do SSE por Location estão na
-[fase 12 do plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
+[fase 12 do plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
 
 ## Adendo — aquisição sob demanda na Location (2026-11-20)
 
@@ -125,7 +125,7 @@ O watcher Parcel e o registro de tools foram avaliados e permanecem como
 estavam: o watcher de `.git` alimenta o contrato ativo de atualização de
 branch, e o registro de tools já é materializado sob demanda.
 
-Detalhes e resultados estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+Detalhes e resultados estão no [plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
 ## Adendo — leitura paginada do fluxo durável de eventos (2026-11-21)
 
@@ -145,7 +145,7 @@ segura transação nem conexão aberta enquanto o cliente remoto está parado
 entre lotes. Nenhum índice novo é criado e o esquema do banco não muda.
 
 A regressão está em `packages/core/test/event-paging.test.ts`; a medição e os
-limites estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+limites estão no [plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
 ## Adendo — orçamento de bytes na saída de tools (2026-11-21)
 
@@ -181,7 +181,7 @@ fronteira suportada — a validação ocorre antes de criar cópias novas, e o
 pico ocorrido dentro de um produtor que não aceita leitura incremental não é
 limitado por esta fase.
 
-Detalhes e resultados estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+Detalhes e resultados estão no [plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
 ## Adendo — orçamento de bytes na assinatura de eventos (2026-11-21)
 
@@ -201,4 +201,4 @@ entregue e isola apenas o assinante que o excedeu.
 
 A regressão está em `packages/core/test/event.test.ts`; as medições e os
 limites estão no
-[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+[plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

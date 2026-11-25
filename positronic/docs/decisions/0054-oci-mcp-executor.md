@@ -264,7 +264,7 @@ de remediação; somente resultados efetivamente executados fecham a issue.
 Testar rejeição de autenticação e argv arbitrário, limites do protocolo,
 handshake/discovery/call, perda de transporte, aquisição abandonada, recovery,
 recriação e persistência OCI, inferência e TUI. Evidência operacional e mapa de
-estado ficam no [plano ativo](../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+estado ficam no [plano ativo](../plans/closed/2026-11-04-native-to-docker-migration-plan.md).
 Esta ADR não afirma qualificação antes dos resultados registrados no plano.
 
 ### Limite de privilégios da implantação candidata

@@ -453,8 +453,8 @@ global de teste e de projeto; nao houve verificacao de sessao implantada.
 
 - [ ] Executar matriz da secao 8 e checks pertinentes ao delta; registrar
   comandos, runtime, resultados e arquivos modificados neste plano.
-- [x] Atualizar [capability MCP Docker](../../capabilities/mcp-docker.md),
-  [runbook runtime](../../guides/docker-runtime.md), ADR e instrucoes que realmente mudarem.
+- [x] Atualizar [capability MCP Docker](../../../../docs/capabilities/mcp-docker.md),
+  [runbook runtime](../../../../docs/guides/docker-runtime.md), ADR e instrucoes que realmente mudarem.
 - [x] Para fontes incorporadas, usar `positronic-fork.py`, regenerar catalogo
   e verificar fronteiras. Se alterar Protocol/Server HttpApi, regenerar Client
   pelo fluxo suportado; nao editar arquivos gerados diretamente.

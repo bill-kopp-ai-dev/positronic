@@ -10,8 +10,8 @@
 > [0005 — Project organization](../decisions/0005-project-organization.md),
 > [0006 — Permissive default](../decisions/0006-permissive-default.md)
 > **Capability documents:**
-> [`skill-workshop.md`](../capabilities/skill-workshop.md) e
-> [`skill-manage.md`](../capabilities/skill-manage.md) (preservados; regenerar
+> [`skill-workshop.md`](../../../../docs/capabilities/skill-workshop.md) e
+> [`skill-manage.md`](../../../../docs/capabilities/skill-manage.md) (preservados; regenerar
 > somente se o contrato de capability mudar).
 > **Planos irmãos:**
 > [`POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md`](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) (F4 concluído — base do split global/local, slash commands `/skill-*`, e classe `SkillPlugin`). O rascunho original `POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md` foi deletado em 2026-10-17 como duplicado.

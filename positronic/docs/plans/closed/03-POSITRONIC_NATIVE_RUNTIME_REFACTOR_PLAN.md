@@ -257,7 +257,7 @@ concluída nesse alcance.
   retry validou o pacote e criou novo backup. Banco esperado ausente
   interrompeu o ensaio antes de criar outro. Passaram também os testes de
   lock e attach. [Ensaio de instalação](../../../tests/native-install-test.py) ·
-  [Uso e recuperação](../../guides/native-broker.md#instalação-qualificada-na-etapa-2)
+  [Uso e recuperação](../../../../docs/guides/native-broker.md#instalação-qualificada-na-etapa-2)
 - O supervisor da fixture chamou o processo real e o health, simulando
   as operações systemd para injetar falhas. O systemd efetivo, boot,
   drop-ins operacionais e integração Docker/MCP pertencem às etapas 3 e
@@ -362,7 +362,7 @@ A implantação operacional segue em OCI. A qualificação do socket direto,
 da ponte host e dos MCPs configurados com seus próprios secrets continua
 na etapa 4. O corte e o retorno do deployment continuam na etapa 6.
 [Ensaio de supervisão](../../../tests/native_supervision.py) ·
-[Operação nativa](../../guides/native-broker.md)
+[Operação nativa](../../../../docs/guides/native-broker.md)
 
 ### 4. Integrar MCP Docker e ponte host
 
@@ -487,7 +487,7 @@ continua OCI. O HOME de fixture e seus containers são independentes.
   refresh e recuperação pelo pedido original nos runners. As definições de deployment permanecem no
   catálogo, mas sem autoridade de deployment OCI no perfil nativo suas
   chamadas retornam `deployment-unavailable`. Pedidos anteriores continuam
-  pelo ledger e pela [recuperação P6](../../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md).
+  pelo ledger e pela [recuperação P6](../../../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md).
   O caminho de build gerenciado continua separado de scan/SBOM,
   autorização e promoção. O ensaio instalado não refez build e scan de
   imagens operacionais.
@@ -844,7 +844,7 @@ causal à mudança de TUI.
   contratos tipados e verificar que não há jobs escrevendo no estado a copiar.
   Confirmar liberação do HOME e dos recursos do agente e criar backup
   consistente antes de abrir o estado com o serviço nativo.
-  [Recuperação da instalação OCI, quando aplicável](../../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
+  [Recuperação da instalação OCI, quando aplicável](../../../../docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md)
 - [x] Ativar o release verificado, abrir uma nova TUI e conferir versão,
   unit, HOME/SQLite, Engine, sessões, projetos e readiness MCP contra a
   baseline. Verificar os fluxos instalados de E5/E7 com dados de teste
@@ -861,7 +861,7 @@ causal à mudança de TUI.
   empacotamento OCI, reconciliador e controller antigos e registrar as
   condições para sua retirada. A retirada depende do fim de seus usos e
   da janela de recuperação. Usar o resultado para a revisão posterior da
-  IaC do agente. [Guia do serviço nativo](../../guides/native-broker.md)
+  IaC do agente. [Guia do serviço nativo](../../../../docs/guides/native-broker.md)
 
 #### Atualização da release nativa — 2026-11-21
 

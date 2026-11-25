@@ -255,8 +255,8 @@ nem operações gerais da API GitHub.
 
 Referências de contrato: [ADR 0054](../../decisions/0054-oci-mcp-executor.md),
 [ADR 0043](../../decisions/0043-core-boundary.md),
-[contrato OCI](../../guides/docker-runtime.md) e
-[migração Docker](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+[contrato OCI](../../../../docs/guides/docker-runtime.md) e
+[migração Docker](2026-11-04-native-to-docker-migration-plan.md).
 Evidências anteriores continuam válidas para artefatos inalterados. Este plano
 valida a nova superfície e seu uso pelo modelo, sem reabrir as issues resolvidas.
 

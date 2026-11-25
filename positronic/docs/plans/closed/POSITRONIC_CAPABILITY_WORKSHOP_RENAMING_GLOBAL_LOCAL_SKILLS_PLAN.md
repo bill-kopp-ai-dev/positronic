@@ -5,7 +5,7 @@
 - **Owner:** `@positronic/skill-workshop` (+ coordenação com `@positronic/projects`, `SkillPlugin`, `core`)
 - **Capability namespace:** `experimental.positronic.skill.workshop.*`
 - **ADR vigente:** [0013 — Skills Workshop](../decisions/0013-skill-workshop.md)
-- **Capability document atual:** [`../capabilities/workshop.md`](../capabilities/workshop.md)
+- **Capability document atual:** [`../capabilities/workshop.md`](../../../../docs/capabilities/workshop.md)
 - **Plano de fase:** [POSITRONIC_F2_EXECUTION_PLAN.md](./POSITRONIC_F2_EXECUTION_PLAN.md) §F2.2 — Skills Workshop (entregue, arquivado junto com este plan em `closed/`); este plan é o filho "pós-F2" da capability.
 - **Referências externas estudadas:**
   - [HKUDS/nanobot — `nanobot/skills/skill-creator/SKILL.md`](https://raw.githubusercontent.com/HKUDS/nanobot/main/nanobot/skills/skill-creator/SKILL.md)
@@ -156,7 +156,7 @@ Fora do escopo atual (gaps que este plan ataca):
 - [x] Renomear a rota TUI `routes.tsx` (`workshop` → `skill-workshop`).
 - [x] Atualizar `TEST-GUIDE.md` para usar `skill-workshop`; deixar
       referência cruzada ao nome antigo.
-- [x] Atualizar `positronic/docs/capabilities/workshop.md` (mantém o nome
+- [x] Atualizar `docs/capabilities/workshop.md` (mantém o nome
       do arquivo; é gerado) e o `POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`
       referenciar pelo nome novo.
 

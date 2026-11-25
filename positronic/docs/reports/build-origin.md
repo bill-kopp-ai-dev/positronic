@@ -5,7 +5,7 @@
 > A [ADR 0057](../decisions/0057-native-agent-runtime.md) define builds nativos
 > para o agente como alvo; esta preparação de imagem OCI é histórica e não
 > define o processo de release nativa nem a estratégia futura de IaC.
-> Registro de execução concluída: [Stage-2](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md).
+> Registro de execução concluída: [Stage-2](../plans/closed/2026-10-27-stage-2-remediation-plan.md).
 > Build/instalação nativa: [instruções atuais](../../../AGENTS.md#native-release-build-and-installation);
 > build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<../diretorio-unico>`
 > no monorepo, sem submódulo; MCP: [contrato atual](../../../packages/positronic-mcp-docker/README.md).
@@ -80,4 +80,4 @@ Resultados e evidências: [baseline de F3.P](./POSITRONIC_F3_BASELINE_2026-10-19
 Na versão F3.A, o script `positronic/scripts/positronic-docker-build.py` materializava o registro
 por build e exigia gitlink/HEAD alinhados e fontes limpas no aceite. Builds
 `--allow-dirty` guardam patches/hashes e têm identificação própria. Ver
-[runtime OCI](../guides/docker-runtime.md) e [relatório F3.A](./POSITRONIC_F3_DOCKER_2026-10-19.md).
+[runtime OCI](../../../docs/guides/docker-runtime.md) e [relatório F3.A](./POSITRONIC_F3_DOCKER_2026-10-19.md).

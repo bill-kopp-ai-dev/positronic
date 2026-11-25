@@ -62,8 +62,8 @@ storage, política, defaults opt-in ou migração de HOME.
 
 ## References
 
-- [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
-- [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+- [Plano F3.8](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
+- [Auditoria](../plans/closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
 
 ## Adendo — Stage-2 (2026-11-02)
 
@@ -73,7 +73,7 @@ checks e os limites de qualificação ficam no plano Stage-2 ativo.
 
 ## Adendo — A-007 / E1 (2026-11-04)
 
-O [contrato Stage-2 §29](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04)
+O [contrato Stage-2 §29](../plans/closed/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04)
 preserva admissão, coordenador process-local e um `llm.stream` por turno.
 Resultados MCP, inclusive `isError`, devem atravessar settlement, publicação e
 replay sem perder conteúdo estruturado ou anexos suportados. O schema durável
@@ -88,7 +88,7 @@ Implementação entregue conforme E1: extensão canônica Location-scoped,
 composição com o gestor compartilhado da aplicação, chamada protegida e
 preservação de erros no histórico durável. A evidência focal usa MCP stdio real
 e provedor simulado; a matriz E3 e a prova com LLM real E4 permanecem pendentes.
-Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
+Contrato aplicado, arquivos e limites no [Stage-2 §30](../plans/closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
 
 ## Adendo — issue 0035 (2026-11-13)
 
@@ -190,7 +190,7 @@ origem, as sequências não são contíguas e o cursor do consumidor é a últim
 sequência entregue, nunca um número assumido. A ordem, o opt-in e a revisão
 pública permanecem os mesmos; a mudança é do caminho de leitura.
 
-Detalhes e medição estão no [plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+Detalhes e medição estão no [plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
 ## Adendo — leitura V1 do contexto encerrada na fronteira de compactação (2026-11-21)
 
@@ -212,7 +212,7 @@ esquema do banco e o fluxo de execução V2 não mudam.
 
 A regressão está em `packages/opencode/test/session/messages-pagination.test.ts`
 (bloco `MessageV2.readCompacted`); a medição e os limites estão no
-[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+[plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
 ## Adendo — contexto V2 preparado sem cópias integrais (2026-11-21)
 
@@ -245,7 +245,7 @@ A regressão está em `packages/core/test/session-runner-context.test.ts` e no
 caso `compacts and continues after a tool with the same context selection and
 request order` de `packages/core/test/session-runner.test.ts`; a medição e os
 limites estão no
-[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+[plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
 ## Adendo — resumo do turno lido pelas mensagens do turno (2026-11-21)
 
@@ -264,7 +264,7 @@ materializar os demais arquivos da mudança.
 A ordem, as contagens e o par de snapshots são os mesmos. A regressão está
 em `packages/opencode/test/session/summary-turn.test.ts`; a medição e os
 limites estão no
-[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+[plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
 ## Adendo — teto de settlement da ferramenta local (2026-11-24)
 

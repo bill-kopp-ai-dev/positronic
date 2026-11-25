@@ -136,7 +136,7 @@ J-16 implementou admissão coordenada para Journal/outbox/backups e inventário
 parcial; Memory e SQLite compartilhado continuam observados sem quota conjunta.
 As ADRs 0026/0027 preservam ausência de purge e defaults opt-in. A
 [ADR 0028](./0028-journal-operational-contract.md) e o
-[contrato operacional](../guides/JOURNAL_MAINTENANCE.md) consolidam autoridade,
+[contrato operacional](../../../docs/guides/JOURNAL_MAINTENANCE.md) consolidam autoridade,
 pause/revogação, estados, saturação protegida e limites de recuperação.
 
 ## Ativação local autorizada do global vazio (2026-10-15)

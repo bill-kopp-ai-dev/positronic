@@ -59,7 +59,7 @@ Aceites e resultados são registrados no relatório F3.8, sem presumir sucesso.
 tipado Positronic. A listagem usa somente a projeção leve do registry; a
 varredura exige `Enter`, apresenta cobertura e mantém um resultado associado à
 seleção atual. A rota não altera projeto, sessão nem envia prompt. Controles,
-provas e limites de runtime estão registrados no [Plano 10](../plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md);
+provas e limites de runtime estão registrados no [Plano 10](../plans/closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md);
 os arquivos incorporados e regressões permanecem na família
 `tui-capabilities` do catálogo.
 
@@ -75,8 +75,8 @@ storage, política, defaults opt-in ou migração de HOME.
 
 ## References
 
-- [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
-- [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+- [Plano F3.8](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
+- [Auditoria](../plans/closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
 # Adendo — issue 0017: mounts e diagnóstico
 
 Setup explica que o host e o usuário da imagem precisam acessar os mounts.
@@ -167,7 +167,7 @@ comportamentos estão cobertos pelos testes de regressão listados acima.
 
 A implementação não qualifica paginação de histórico legado/misto nem ganho
 de memória ou latência; a verificação única de navegação e medição continua
-no [Plano 08, Fase 5](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+no [Plano 08, Fase 5](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
 
 ## Adendo — detalhe do diff carregado sob demanda (2026-11-21)
 
@@ -190,7 +190,7 @@ atual. A aba Projects lista o registry e mede só o projeto escolhido com
 `Enter`. Comando, teclas, fontes, a diferença entre pico do kernel e máximo
 amostrado, escopos que não se somam, falha de atribuição MCP e cobertura
 parcial estão no README da feature. O veredito de custo e os hashes da
-fixture estão no [Plano 10](../plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md):
+fixture estão no [Plano 10](../plans/closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md):
 apresentação e ciclo de vida aprovados; o pico pareado ficou inconclusivo e
 não é custo aprovado. A release operacional permanece não instalada.
 

@@ -47,7 +47,7 @@
 >   (`mail_get_status`, `khan_get_status`, `research_quick_search`);
 >   `notes_get_status` é registrada como `blocked-by-issue-0017`.
 >
-> **Leia a [§0.1](file:///../../docs/plans/POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md) antes
+> **Leia a [§0.1](POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md) antes
 > de executar.** As decisões D1–D6 **prevalecem** sobre o texto original
 > em qualquer conflito.
 
@@ -570,7 +570,7 @@ safe_calls_blocked: 1   # notes_get_status
 ## 7. ~~Delete tipado (1× por servidor)~~ — CANCELADO POR D1
 
 > **⚠️ PASSO CANCELADO (D1, 2026-10-20).** **Não executar esta seção.**
-> O percurso roda na HOME real ([§1](file:///../../docs/plans/POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md)) e
+> O percurso roda na HOME real ([§1](POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md)) e
 > os 4 servidores são os MCPs de produção do operador. Executar o `delete`
 > derrubaria 4 de 6 MCPs reais (`revision` 14/8/14/17), sem que exista
 > snapshot do inventário *pré-smoke* para rollback — o `restore` do menu

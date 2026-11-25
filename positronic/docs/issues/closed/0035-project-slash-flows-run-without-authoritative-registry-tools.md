@@ -9,7 +9,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
 | Componentes | Registro de capabilities `experimental.positronic.project.*`, exposição de tools MCP/agent, templates de `/project-open` e `/projects-list`, contexto global de projetos, leitura do Journal por projeto |
-| Relações | [ADR 0007 — Projects registry](../../decisions/0007-projects-registry.md); [ADR 0057 — runtime nativo](../../decisions/0057-native-agent-runtime.md); [guia de slash commands](../../guides/slash-commands.md); [capabilities de Project registry](../../capabilities/project.md); [Issue 0036](./0036-project-commands-and-operational-containers-fail-after-issue-0035.md); [registro de qualificação](#critérios-de-resolução) |
+| Relações | [ADR 0007 — Projects registry](../../decisions/0007-projects-registry.md); [ADR 0057 — runtime nativo](../../decisions/0057-native-agent-runtime.md); [guia de slash commands](../../../../docs/guides/slash-commands.md); [capabilities de Project registry](../../../../docs/capabilities/project.md); [Issue 0036](./0036-project-commands-and-operational-containers-fail-after-issue-0035.md); [registro de qualificação](#critérios-de-resolução) |
 
 ## Resumo
 
@@ -38,7 +38,7 @@ tools do processo em execução e a configuração que alimenta esta sessão.
 | Resposta de bloqueio | Identificou a ausência das capabilities e pediu `/projects-list`, mas não obteve a mensagem de erro do registry, pois não houve chamada ao registry. |
 | Instrução `/projects-list *` | Pedia `experimental.positronic.project.list`, mas a tool também não estava disponível. A resposta construiu uma tabela com os projetos do contexto da sessão, não com um resultado verificado da chamada ao registry. |
 | Dados insuficientes no fallback | O contexto enumerava nomes, display names e trust, além de `active`; não continha `createdAt` nem prova de que cada item vinha da execução atual de `registry.list()`. O campo `opened` foi inferido de `none` global, e `created` ficou indisponível. |
-| Contrato de código | `packages/positronic-projects/src/registry.ts` declara `list` e `info` como capabilities para `operator, agent`; declara `open` para `operator`. `positronic/docs/capabilities/project.md` documenta os três contratos. |
+| Contrato de código | `packages/positronic-projects/src/registry.ts` declara `list` e `info` como capabilities para `operator, agent`; declara `open` para `operator`. `docs/capabilities/project.md` documenta os três contratos. |
 | Exposição HTTP no código | `packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts` registra OpenAPI identifiers `experimental.positronic.project.list`, `.info` e `.open` (linhas 842–904). Isso prova definição na fonte, não que o servidor/bridge conectado à sessão os expõe como tools. |
 | Argumento `*` | A resposta aceitou o argumento de listagem e prosseguiu com o fallback. A instrução do comando especificava que `/projects-list` não recebe argumentos e que `*` deve ser reportado como erro. |
 | Estado do repositório | Checkout observado em `alternative-positronic`; HEAD `fd9b94f25a` (`fix(docker): recover OCI leases after device remapping`), sem alterações prévias reportadas por `git status --short`. |

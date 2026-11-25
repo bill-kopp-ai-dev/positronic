@@ -43,8 +43,8 @@ storage, política, defaults opt-in ou migração de HOME.
 
 ## References
 
-- [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
-- [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+- [Plano F3.8](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
+- [Auditoria](../plans/closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
 
 
 ## Extensão 0032 — 2026-11-08
@@ -66,4 +66,4 @@ captura do shell). Os três têm valor padrão no código e são ajustáveis pel
 configuração, sem chave de política nova e sem alterar a forma de
 autorização: o efeito é apenas sobre quanto conteúdo de tool é materializado e
 guardado. Os detalhes e a medição estão no
-[plano de memória](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).
+[plano de memória](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md).

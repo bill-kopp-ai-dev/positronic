@@ -37,7 +37,7 @@
 - **Comando TUI:** `/journal-navigator` (pedido de execução J-18); rota interna `journal-navigator`, alias `/journal`.
 - **ADRs vigentes:** [0008 — Journal](../decisions/0008-journal.md), [0005 — Projetos](../decisions/0005-project-organization.md), [0006 — Permissões](../decisions/0006-permissive-default.md), [0011 — Policy](../decisions/0011-policy-hierarchy.md), [0019 — Heartbeat](../decisions/0019-heartbeat.md), [0020 — Autorização de schedules](../decisions/0020-schedule-run-authorization.md), [0022 — Memória global](../decisions/0022-global-memory-evidence.md), [0023 — Fundação Journal OKF](../decisions/0023-journal-okf-foundation.md), [0024 — Fonte Journal na Memory](../decisions/0024-journal-memory-source.md), [0025 — Handoff Dream e dispatcher Journal no Heartbeat](../decisions/0025-dream-journal-dispatch.md), [0026 — Políticas de manutenção](../decisions/0026-journal-maintenance-policy.md), [0027 — Cadências, delegação e disco](../decisions/0027-journal-cadence-disk.md), [0028 — Contrato operacional de manutenção](../decisions/0028-journal-operational-contract.md), [0030 — Retenção sem purge físico](../decisions/0030-journal-retention-and-purge-policy.md).
 - **ADR 0030 aceita:** [retenção Journal sem purge físico](../../decisions/0030-journal-retention-and-purge-policy.md) decide R13.2/R13.4. A ADR 0029 pertence à preservação do exit code CLI.
-- **Documento da capability:** [journal.md](../capabilities/journal.md). Documentos gerados descrevem contratos do código; não devem ser editados como se as funcionalidades propostas já existissem.
+- **Documento da capability:** [journal.md](../../../../docs/capabilities/journal.md). Documentos gerados descrevem contratos do código; não devem ser editados como se as funcionalidades propostas já existissem.
 - **Planos relacionados:** [Memory global](./POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md), [workflow de navegação](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md), [Heartbeat global](./POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md).
 
 ## 0. Resumo Executivo
@@ -1570,7 +1570,7 @@ foi removido.
 | `packages/positronic-journal/README.md:191` | "the complete /jornal-navigator route" | "the complete /journal-navigator route" |
 | `positronic/README.md` (linhas 25 e 82) | "(aliases `/journal` e `/jornal-navigator`)" | "(alias `/journal`)" |
 | `positronic/TEST-GUIDE.md:1009` | "aliases `/journal` e `/jornal-navigator`" | "alias `/journal`" |
-| `positronic/docs/guides/JOURNAL_MAINTENANCE.md:223` | "`/journal-navigator`, `/journal` e `/jornal-navigator`" | "`/journal-navigator` e `/journal`" |
+| `docs/guides/JOURNAL_MAINTENANCE.md:223` | "`/journal-navigator`, `/journal` e `/jornal-navigator`" | "`/journal-navigator` e `/journal`" |
 | `positronic/docs/reports/POSITRONIC_JOURNAL_J18_EXECUTION_2026-10-15.md:9` | "grafia histórica `/jornal-navigator` são aliases" | "`/journal` é alias de `/journal-navigator`" |
 | `positronic/docs/reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md:9-10` | "preserva os aliases `/journal` e `/jornal-navigator`" | "preserva o alias `/journal`" |
 | `POSITRONIC_CAPABILITY_JOURNAL_PLAN.md` (linhas 7, 526, 610, 682, 1190, 1972, 1992) | menções a `/jornal-navigator` | removidas em favor de `/journal-navigator` (alias `/journal`) |

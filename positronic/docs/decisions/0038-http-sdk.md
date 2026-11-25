@@ -61,8 +61,8 @@ storage, política, defaults opt-in ou migração de HOME.
 
 ## References
 
-- [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
-- [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+- [Plano F3.8](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
+- [Auditoria](../plans/closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
 
 ## Adendo — issue 0015 (2026-10-20)
 
@@ -191,7 +191,7 @@ O contrato público da rota não muda para quem não pede a projeção: os campo
 opcionais `summary.diffs` e `revert` continuam presentes quando existem, e o
 caminho de detalhe (`GET /session/:sessionID`) devolve o payload original. A
 troca do bootstrap da TUI para a projeção leve pertence à fase 4 do
-[plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); esta fase
+[plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md); esta fase
 entrega o caminho leve exposto, o SDK regenerado pelos scripts oficiais e os
 testes do caminho HTTP.
 
@@ -221,7 +221,7 @@ assinatura a uma tentativa e informa falha se o stream termina antes do
 estado idle, sem retomar silenciosamente uma visão incompleta. Isso não
 implementa recuperação, nem altera a política de outros consumidores ou do
 SDK. O estado e os limites da evidência estão
-na [fase 12 do plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
+na [fase 12 do plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
 
 ## Extensão — contrato de reconciliação dos consumidores (2026-11-21)
 
@@ -283,7 +283,7 @@ rota devem igualmente reconstruir seu estado por APIs autoritativas após a
 reconexão; a rota não oferece recuperação transacional de eventos.
 
 Limites e regressões no checkout estão registrados na
-[fase 12 do Plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
+[fase 12 do Plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
 
 ## Extensão — leitura do consumo de memória do agente (2026-11-22)
 

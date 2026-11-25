@@ -500,7 +500,7 @@ After Phase B completes, suggest the operator run
 
 ### 6. Capability docs
 
-Regenerate `positronic/docs/capabilities/project.md` via
+Regenerate `docs/capabilities/project.md` via
 `bun run docs:capabilities`. The new TSDoc on
 `RegistryImpl.clone` and `analyzeClonedRepo` populates the
 `experimental.positronic.project.clone` block automatically
@@ -595,7 +595,7 @@ confirmou que o capability está ~85% implementado. Mapeamento:
 | Yargs `.check()` (`--skip-git --git-commit` mutex, empty strings, `--bootstrap-only` rejeitado, `<url>` required) | ✅ entregue — `positronic-projects.ts` 476-500 |
 | `Git.writeGitignore` + `Git.commitBootstrap` separados (split do F3.2) | ✅ entregue — usados por `RegistryImpl.clone` |
 | `clone.test.ts` cobrindo clean target, already-exists, overwriteEmpty, invalid-url, trim, skip-git | ✅ entregue — `positronic-projects/test/clone.test.ts` |
-| Cap doc atualizado (`experimental.positronic.project.clone` + `clone.analyze`) | ✅ entregue — `positronic/docs/capabilities/project.md` 46-68 |
+| Cap doc atualizado (`experimental.positronic.project.clone` + `clone.analyze`) | ✅ entregue — `docs/capabilities/project.md` 46-68 |
 | **Endpoints HTTP `POST /experimental/positronic/projects/clone` e `POST /clone/analyze`** | ❌ **NÃO EXISTEM** — `httpapi/groups/positronic.ts` só tem `projects`, `openedProjects`, `project`, `openProject`, `deleteProject`, `projectTree`, `projectFile` |
 
 **Gap real:** paridade HTTP. Hoje o CLI chama `RegistryImpl.clone()`

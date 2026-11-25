@@ -15,7 +15,7 @@ prova síntese executada, e uma nota arquivada ainda ocupa disco.
 
 ## Decisão
 
-O [contrato de manutenção](../guides/JOURNAL_MAINTENANCE.md) consolida a operação
+O [contrato de manutenção](../../../docs/guides/JOURNAL_MAINTENANCE.md) consolida a operação
 implementada e seus limites. Mudanças futuras de autoridade, quota ou retenção
 exigem atualização das decisões e dos gates pertinentes antes de ativação.
 

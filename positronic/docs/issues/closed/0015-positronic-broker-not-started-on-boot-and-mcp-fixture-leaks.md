@@ -3,7 +3,7 @@
 > **Encerrada em 2026-11-08:** Bill decidiu substituir o aceite operacional
 > nativo pela implantação Docker. As correções de lifecycle foram registradas
 > no [relatório 0015](../../reports/POSITRONIC_ISSUE_0015_2026-10-20.md); a
-> [migração Docker](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md)
+> [migração Docker](../../plans/closed/2026-11-04-native-to-docker-migration-plan.md)
 > registra boot real e MCPs prontos. O [plano consolidado arquivado](../../plans/closed/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md)
 > registra os limites: não foi executada a prova de boot nativo N3 nem
 > comprovado W.b humano 4/4. O aceite herdado F3.0.1 permanece em F5.0.
@@ -98,7 +98,7 @@ O daemon Docker garante a sobrevivência via `unless-stopped` mesmo sem
 systemd; o operador não precisa fazer mais nada após o boot. **Esse
 mecanismo equivalente não existe para o Positronic** e o plano F3.A
 documenta a imagem pronta mas não o serviço de runtime. O alvo correto
-para o runtime pertence à fase F5.0 ([release/IaC/install/upgrade](../../plans/deprecated/04-POSITRONIC_F5_0_EXECUTION_PLAN.md)).
+para o runtime pertence à fase F5.0 ([release/IaC/install/upgrade](../../plans/closed/04-POSITRONIC_F5_0_EXECUTION_PLAN.md)).
 
 ### 3 — A inicialização manual multiplicou containers Percival
 

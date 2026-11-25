@@ -5,7 +5,7 @@
 - **Escopo:** TUI `packages/tui`, template do slash `/schedule-workshop` e testes associados
 - **Namespace:** `experimental.positronic.schedule.*` (inalterado)
 - **Plano pai:** [Schedule Workshop](./POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_PLAN.md)
-- **Contratos vigentes:** [ADR 0010](../decisions/0010-schedules.md), [ADR 0011](../decisions/0011-policy-hierarchy.md) e [capability schedule](../capabilities/schedule.md)
+- **Contratos vigentes:** [ADR 0010](../decisions/0010-schedules.md), [ADR 0011](../decisions/0011-policy-hierarchy.md) e [capability schedule](../../../../docs/capabilities/schedule.md)
 
 > **Nota de arquivamento (2026-10-17):** auditoria cruzada confirmou que
 > SC0, SC1, SC2 e SC3 foram entregues:
@@ -157,4 +157,4 @@ Os testes foram executados de dentro do package, sem rodar testes da raiz do sub
 - [Plano de preapproval](./POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md)
 - [ADR 0010 — Schedules](../decisions/0010-schedules.md)
 - [ADR 0011 — Policy hierarchy](../decisions/0011-policy-hierarchy.md)
-- [Capability schedule](../capabilities/schedule.md)
+- [Capability schedule](../../../../docs/capabilities/schedule.md)

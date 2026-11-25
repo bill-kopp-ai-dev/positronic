@@ -11,7 +11,7 @@
 - **Estado:** correções implementadas e implantadas; stop/start, crash/recovery e attach aprovados no host. Reboot real
   e percurso humano W.b/F3.0.1 continuam pendentes.
 - **Decisão:** [ADR 0046](../decisions/0046-mcp-execution-ownership.md).
-- **Operação/rollback:** [runbook nativo](../guides/native-broker.md).
+- **Operação/rollback:** [runbook nativo](../../../docs/guides/native-broker.md).
 
 ## Diagnóstico confirmado
 

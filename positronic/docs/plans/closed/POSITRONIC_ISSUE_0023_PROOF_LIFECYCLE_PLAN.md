@@ -209,6 +209,6 @@ installer F5.0 ou do executor MCP F6.0.
 - [Plano F4.0 (arquivado em 22/10/2026)](POSITRONIC_F4_0_EXECUTION_PLAN.md).
 - [Plano F5.0](../deprecated/04-POSITRONIC_F5_0_EXECUTION_PLAN.md).
 - [Relatório histórico](../../reports/POSITRONIC_F40_2026-10-21.md).
-- [Runbook e recuperação](../../guides/f40-core-host-proof.md).
+- [Runbook e recuperação](../../guides/deprecated/f40-core-host-proof.md).
 - [ADR 0046](../../decisions/0046-mcp-execution-ownership.md).
 - [Issue 0015](../../issues/closed/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md).

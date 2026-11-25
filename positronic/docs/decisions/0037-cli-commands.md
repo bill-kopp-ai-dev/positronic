@@ -60,8 +60,8 @@ inicializa uma instância de projeto para essas operações. O catálogo desta
 família inclui o roteamento e testes; contrato e evidências ficam no
 [plano 0031](../plans/closed/POSITRONIC_ISSUE_0031_AGENT_CANNOT_PUBLISH_TO_REMOTE_VCS_PLAN.md).
 
-- [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
-- [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+- [Plano F3.8](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
+- [Auditoria](../plans/closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
 
 ## Adendo — issue 0015 (2026-10-20)
 
@@ -109,7 +109,7 @@ O `run` não interativo não tenta reabrir silenciosamente `/event` após falha:
 um encerramento antes do estado idle é informado como erro, pois a visão pode
 estar incompleta. Isso não cancela necessariamente o prompt nem recupera
 eventos perdidos. A recuperação por snapshot e seus limites estão na
-[fase 12 do plano 8](../plans/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
+[fase 12 do plano 8](../plans/closed/08-POSITRONIC_NATIVE_MEMORY_REFACTOR_PLAN.md#fase-12--colocar-limite-nas-filas-de-clientes-lentos).
 
 ## Extensão — recuperação do `run` após overflow (2026-11-21)
 

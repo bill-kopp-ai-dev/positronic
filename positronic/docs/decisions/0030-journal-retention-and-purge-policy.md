@@ -70,5 +70,5 @@ migração, coleta de dados ou escrita em HOME algum.
 ## Referências
 
 - [Plano Journal principal](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md), §11.
-- [Plano residual, R13](../plans/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r13-decisões-humanas--autorização-operacional-dos-gates-do-plano-journal-principal).
+- [Plano residual, R13](../plans/closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r13-decisões-humanas--autorização-operacional-dos-gates-do-plano-journal-principal).
 - [Importação local das 117 entradas](../reports/POSITRONIC_JOURNAL_GLOBAL_IMPORT_2026-10-15.md).

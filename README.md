@@ -6,9 +6,11 @@ O servidor `opencode serve` é a autoridade das sessões; a TUI conecta-se ao se
 
 ## O que há no checkout
 
-O código inclui registro de projetos, sessões, journal, objetivos e tarefas agendadas, memória, skills e gerenciamento de servidores MCP. A TUI oferece rotas para esses fluxos; o [índice de capabilities](positronic/docs/capabilities/README.md) e os documentos de cada componente descrevem suas interfaces. Disponibilidade em uma instalação depende da release, configuração, permissões e serviços ativos; a presença de código não comprova qualificação de distribuição geral.
+O código inclui registro de projetos, sessões, journal, objetivos e tarefas agendadas, memória, skills e gerenciamento de servidores MCP. A TUI oferece rotas para esses fluxos; o [índice de capabilities](docs/capabilities/README.md) e os documentos de cada componente descrevem suas interfaces. Disponibilidade em uma instalação depende da release, configuração, permissões e serviços ativos; a presença de código não comprova qualificação de distribuição geral.
 
-Para o Journal Navigator, use `/journal-navigator` ou `/journal`; o [guia de manutenção](positronic/docs/guides/JOURNAL_MAINTENANCE.md#journal-navigator) descreve as teclas, permissões e condições de recuperação. Os [planos](positronic/docs/plans/README.md) e relatórios vinculados registram resultados e limites por ambiente e data.
+Para o Journal Navigator, use `/journal-navigator` ou `/journal`; o [guia de manutenção](docs/guides/JOURNAL_MAINTENANCE.md#journal-navigator) descreve as teclas, permissões e condições de recuperação. Os [planos](positronic/docs/plans/README.md) e relatórios vinculados registram resultados e limites por ambiente e data.
+
+A documentação pública do projeto está em [`docs/`](docs/README.md). Os registros de desenvolvimento do Positronic, incluindo ADRs, planos, relatórios e evidências, permanecem em [`positronic/docs/`](positronic/docs/README.md).
 
 ## Desenvolver
 
@@ -16,15 +18,15 @@ O projeto usa Bun **1.4.2** e um único lockfile para os workspaces. Consulte [C
 
 ## Instalação e operação
 
-- [Guia nativo](positronic/docs/guides/native-broker.md) e [procedimento de release nativa](AGENTS.md#native-release-build-and-installation): para uma instalação confirmada como nativa.
-- [Guia OCI](positronic/docs/guides/docker-runtime.md) e [procedimentos para instalações OCI existentes](AGENTS.md#existing-oci-deployments-and-docker-mcp-operations): para uma instalação que executa o agente em container. O [runbook P6](positronic/docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md) cobre recuperação quando aplicável.
+- [Guia nativo](docs/guides/native-broker.md) e [procedimento de release nativa](AGENTS.md#native-release-build-and-installation): para uma instalação confirmada como nativa.
+- [Guia OCI](docs/guides/docker-runtime.md) e [procedimentos para instalações OCI existentes](AGENTS.md#existing-oci-deployments-and-docker-mcp-operations): para uma instalação que executa o agente em container. O [runbook P6](docs/guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md) cobre recuperação quando aplicável.
 - [Segurança](SECURITY.md): fronteiras de confiança e situação do canal de divulgação.
 
 As instruções de implantação pressupõem identificação da instalação e preservação de HOME, credenciais e recuperação. A qualificação de uma fixture ou de uma release datada não estabelece o estado atual de uma instalação.
 
 ## Repositório e origem
 
-O código da aplicação e seus workspaces estão em `packages/`; documentação e suporte Positronic estão em [`positronic/`](positronic/README.md). O catálogo em `positronic/upstream/` registra a base e os patches auditados; metadados upstream ficam em `vendor/opencode/`. A [ADR 0001](positronic/docs/decisions/0001-fork-strategy.md) explica a incorporação seletiva, e o [índice de documentação](positronic/docs/README.md) reúne referências, decisões e histórico.
+O código da aplicação e seus workspaces estão em `packages/`; documentação pública está em [`docs/`](docs/README.md), e registros de desenvolvimento em [`positronic/docs/`](positronic/docs/README.md). Suporte de build e runtime do fork fica em [`positronic/`](positronic/README.md). O catálogo em `positronic/upstream/` registra a base e os patches auditados; metadados upstream ficam em `vendor/opencode/`. A [ADR 0001](positronic/docs/decisions/0001-fork-strategy.md) explica a incorporação seletiva.
 
 Os arquivos `README.*.md` herdados são traduções do material OpenCode, com comandos e links para aquele projeto. [README.br.md](README.br.md) identifica essa origem; a revisão do destino das traduções está no [Plano 14](positronic/docs/plans/closed/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
 

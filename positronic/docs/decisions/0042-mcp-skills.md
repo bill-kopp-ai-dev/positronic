@@ -62,8 +62,8 @@ storage, política, defaults opt-in ou migração de HOME.
 
 ## References
 
-- [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
-- [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+- [Plano F3.8](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
+- [Auditoria](../plans/closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
 
 ## Adendo — issue 0015 (2026-10-20)
 
@@ -116,7 +116,7 @@ Schemas externos usam validação JSON Schema sem coerção ou remoção de camp
 recursos sem suporte fiel não são anunciados. Erros MCP preservam estado de
 erro, conteúdo e dados estruturados através da fronteira canônica e durável.
 O contrato completo, pontos de composição, mudanças necessárias e limites estão
-no [registro técnico Stage-2 §29](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04).
+no [registro técnico Stage-2 §29](../plans/closed/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04).
 Este adendo define o desenho; não declara E2–E4 implementadas ou qualificadas.
 
 
@@ -126,7 +126,7 @@ Implementação entregue conforme E1: extensão canônica Location-scoped,
 composição com o gestor compartilhado da aplicação, chamada protegida e
 preservação de erros no histórico durável. A evidência focal usa MCP stdio real
 e provedor simulado; a matriz E3 e a prova com LLM real E4 permanecem pendentes.
-Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
+Contrato aplicado, arquivos e limites no [Stage-2 §30](../plans/closed/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
 
 ## Adendo — A-007 / E3 (2026-11-04)
 
@@ -137,7 +137,7 @@ sem aplicar o schema de sucesso a esses erros, reobserva a identidade após a
 autorização gerenciada e conserva o dialeto do schema de saída. Ferramentas que
 exigem execução por tasks são recusadas explicitamente. Não há retry automático
 de resultado incerto. Métodos, fixtures, correções e limites constam do
-[Stage-2 §31](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04).
+[Stage-2 §31](../plans/closed/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04).
 A prova com provedor LLM real permanece em E4.
 
 
@@ -151,7 +151,7 @@ Outros keywords desconhecidos e valores não booleanos continuam recusados.
 As regressões cobrem draft-07 e 2020-12, ausência do envelope e tipos inválidos.
 
 A prova com MiniMax-M2.5, Calendar real, stdio gerenciado, persistência e
-continuação está registrada no [Stage-2 §32](../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
+continuação está registrada no [Stage-2 §32](../plans/closed/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
 Ela qualifica somente `khan_get_status` nessa identidade e transporte; E5
 conserva a conciliação final de A-007.
 
@@ -303,7 +303,7 @@ O endpoint é `GET /experimental/positronic/mcp/inventory`, protegido por
 `requireMcpOperator()`. O cliente consulta apenas na aba ativa, preserva a
 seleção pela chave da linha e cancela a requisição ao sair. A memória permanece
 independente do estado de conexão e não é somada ao Agent. A prova de custo,
-isolamento e limites está no [Resultado E2.3 do Plano 10](../plans/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md#resultado-e23--2026-11-22); ela não sobe o servidor HTTP completo nem captura uma TUI real, trabalho que permanece em E4.
+isolamento e limites está no [Resultado E2.3 do Plano 10](../plans/closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md#resultado-e23--2026-11-22); ela não sobe o servidor HTTP completo nem captura uma TUI real, trabalho que permanece em E4.
 
 ## Adendo — alinhamento das fixtures com o contrato de aquisição (2026-11-24)
 

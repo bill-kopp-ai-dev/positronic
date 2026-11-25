@@ -38,14 +38,14 @@
   [0028 — Journal operational contract](../../decisions/0028-journal-operational-contract.md),
   [0029 — CLI exit code preservation](../../decisions/0029-process-exitcode-preservation.md)
 - **Capability documents:**
-  [`../../capabilities/agent.md`](../../capabilities/agent.md),
-  [`../../capabilities/mcp-docker.md`](../../capabilities/mcp-docker.md),
-  [`../../capabilities/project.md`](../../capabilities/project.md),
-  [`../../capabilities/schedule.md`](../../capabilities/schedule.md),
-  [`../../capabilities/skill-workshop.md`](../../capabilities/skill-workshop.md),
-  [`../../capabilities/skill-manage.md`](../../capabilities/skill-manage.md),
-  [`../../capabilities/skills.md`](../../capabilities/skills.md),
-  [`../../capabilities/journal.md`](../../capabilities/journal.md)
+  [`../../capabilities/agent.md`](../../../../docs/capabilities/agent.md),
+  [`../../capabilities/mcp-docker.md`](../../../../docs/capabilities/mcp-docker.md),
+  [`../../capabilities/project.md`](../../../../docs/capabilities/project.md),
+  [`../../capabilities/schedule.md`](../../../../docs/capabilities/schedule.md),
+  [`../../capabilities/skill-workshop.md`](../../../../docs/capabilities/skill-workshop.md),
+  [`../../capabilities/skill-manage.md`](../../../../docs/capabilities/skill-manage.md),
+  [`../../capabilities/skills.md`](../../../../docs/capabilities/skills.md),
+  [`../../capabilities/journal.md`](../../../../docs/capabilities/journal.md)
 - **Planos de origem (arquivados em `closed/`):**
   - [PROJECTS_PLAN](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) — itens 3 e 4
   - [PROJECTS_CLONE_PLAN](./POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) — HTTP gaps (R3' = antigos R3-R6 consolidados)
@@ -272,7 +272,7 @@ permanece opcional, portanto não bloqueia o aceite do método/CLI.
 Fontes: `source/opencode/packages/positronic-projects/src/registry.ts`,
 `source/opencode/packages/positronic-projects/test/registry.test.ts`,
 `source/opencode/packages/opencode/src/cli/cmd/positronic-projects.ts` e
-`positronic/docs/capabilities/project.md`.
+`docs/capabilities/project.md`.
 
 Paths removidos não são descobertos por `list()`; falhas de I/O não autorizam
 limpeza automática.
@@ -365,7 +365,7 @@ não executou novamente a suíte nem o verificador de drift.
 Fontes: `source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts`,
 `source/opencode/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts`,
 `source/opencode/packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts`
-e `positronic/docs/capabilities/project.md`.
+e `docs/capabilities/project.md`.
 
 **Critério de aceite:**
 
@@ -1752,9 +1752,9 @@ tracker vigente.
 - [ADR 0013](../../decisions/0013-skill-workshop.md) — ADR vigente (skill workshop base).
 - [ADR 0020](../../decisions/0020-schedule-run-authorization.md) — ADR vigente (grants revision-bound + contexto Effect por run).
 - [ADR 0017](../../decisions/0017-global-agent-runtime.md) — ADR vigente (runtime do agente global + identity + harness).
-- [capabilities/mcp-docker.md](../../capabilities/mcp-docker.md) — capability document regenerável (MCP v2).
-- [capabilities/project.md](../../capabilities/project.md) — capability document regenerável.
-- [capabilities/schedule.md](../../capabilities/schedule.md) — capability document regenerável (`experimental.positronic.schedule.*` + autorizações de tools).
-- [capabilities/skill-workshop.md](../../capabilities/skill-workshop.md) e [capabilities/skill-manage.md](../../capabilities/skill-manage.md) — capability documents regeneráveis (F4).
-- [capabilities/agent.md](../../capabilities/agent.md) — capabilities `experimental.positronic.agent.identity.{read,edit}` e `experimental.positronic.agent.harness.{read,write}`.
-- [capabilities/skills.md](../../capabilities/skills.md) — visão geral manual (F4).
+- [capabilities/mcp-docker.md](../../../../docs/capabilities/mcp-docker.md) — capability document regenerável (MCP v2).
+- [capabilities/project.md](../../../../docs/capabilities/project.md) — capability document regenerável.
+- [capabilities/schedule.md](../../../../docs/capabilities/schedule.md) — capability document regenerável (`experimental.positronic.schedule.*` + autorizações de tools).
+- [capabilities/skill-workshop.md](../../../../docs/capabilities/skill-workshop.md) e [capabilities/skill-manage.md](../../../../docs/capabilities/skill-manage.md) — capability documents regeneráveis (F4).
+- [capabilities/agent.md](../../../../docs/capabilities/agent.md) — capabilities `experimental.positronic.agent.identity.{read,edit}` e `experimental.positronic.agent.harness.{read,write}`.
+- [capabilities/skills.md](../../../../docs/capabilities/skills.md) — visão geral manual (F4).

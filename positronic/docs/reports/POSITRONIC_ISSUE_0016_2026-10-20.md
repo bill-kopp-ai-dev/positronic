@@ -7,7 +7,7 @@
 - **Data:** 2026-10-20.
 - **Base:** `cb6f864f568cbc0791c4d08b9d0af067edf5d1ab`, branch `main`; mudanças locais não commitadas.
 - **Estado:** correção implementada, validada e implantada; contexto indevido removido e host saudável.
-- **Autorização:** operador pediu executar o [plano](../plans/POSITRONIC_ISSUE_0016_ATTACH_CONTEXT_AND_MCP_TEARDOWN_PLAN.md) e corrigir a [issue](../issues/0016-positronic-attach-defaults-to-host-cwd-and-retains-mcp-context.md).
+- **Autorização:** operador pediu executar o [plano](../plans/closed/POSITRONIC_ISSUE_0016_ATTACH_CONTEXT_AND_MCP_TEARDOWN_PLAN.md) e corrigir a [issue](../issues/0016-positronic-attach-defaults-to-host-cwd-and-retains-mcp-context.md).
 
 ## Correção
 

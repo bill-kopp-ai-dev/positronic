@@ -25,11 +25,11 @@ Weather que comprova a 0028. Não encerra F5.0/F6.0, não publica distribuição
 não migra HOME e não concede automaticamente aceite às demais issues Weather.
 
 Referências de contexto: [instruções Positronic](../../../AGENTS.md),
-[Stage-2](../../../../docs/plans/closed/2026-10-27-stage-2-remediation-plan.md),
-[migração Docker concluída](../../../../docs/plans/2026-11-04-native-to-docker-migration-plan.md),
+[Stage-2](2026-10-27-stage-2-remediation-plan.md),
+[migração Docker concluída](2026-11-04-native-to-docker-migration-plan.md),
 [ADR 0023 — Journal](../../decisions/0023-journal-okf-foundation.md),
 [ADR 0054 — executor OCI](../../decisions/0054-oci-mcp-executor.md) e
-[contrato OCI](../../guides/docker-runtime.md).
+[contrato OCI](../../../../docs/guides/docker-runtime.md).
 
 ## 2. Base técnica e correções ao diagnóstico
 
@@ -245,7 +245,7 @@ não duplicar lógica de produção dentro dos testes.
 - [x] Aplicar `positronic/scripts/positronic-fork.py` ao fluxo de patches auditados; se fontes incorporadas mudarem, regenerar/verificar catálogo e registrar a ADR na família adequada.
 - [x] Executar arquitetura/documentação quando o delta afetar suas fronteiras ou catálogo, sem repetir auditorias globais de artefatos inalterados.
 - [x] Se Protocol ou Server `HttpApi` públicos mudarem, executar `bun run generate` em `packages/client`; não editar fontes geradas diretamente.
-- [x] Atualizar capabilities [Journal](../../capabilities/journal.md), [Memory](../../capabilities/memory.md), [MCP](../../capabilities/mcp-docker.md), contrato OCI e skills apenas onde o contrato mudar.
+- [x] Atualizar capabilities [Journal](../../../../docs/capabilities/journal.md), [Memory](../../../../docs/capabilities/memory.md), [MCP](../../../../docs/capabilities/mcp-docker.md), contrato OCI e skills apenas onde o contrato mudar.
 - [x] Registrar comandos, resultado, versão e identidade da candidata neste plano. Falha mantém o critério correspondente aberto.
 
 ## 9. P4/P5 — Qualificação, implantação e Weather

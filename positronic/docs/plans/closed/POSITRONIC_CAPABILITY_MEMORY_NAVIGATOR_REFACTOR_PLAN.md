@@ -35,8 +35,8 @@ intervalo relativo padrao de seis horas e habilitacao persistente por projeto.
 - [Plano anterior Memory + Dream](./POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md).
 - [Skill de navegacao da memoria](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md).
 - [Issue 0011 - Separar skills de comandos humanos](../issues/0011-discovered-skills-become-human-commands.md).
-- [Capability Memory](../capabilities/memory.md).
-- [Capability Dream](../capabilities/dream.md).
+- [Capability Memory](../../../../docs/capabilities/memory.md).
+- [Capability Dream](../../../../docs/capabilities/dream.md).
 - [ADR 0014 - Memory Graphify](../decisions/0014-memory-graphify.md).
 - [ADR 0015 - Dream System](../decisions/0015-dream-system.md).
 - [ADR 0016 - Memory Explorer](../decisions/0016-memory-explorer.md).

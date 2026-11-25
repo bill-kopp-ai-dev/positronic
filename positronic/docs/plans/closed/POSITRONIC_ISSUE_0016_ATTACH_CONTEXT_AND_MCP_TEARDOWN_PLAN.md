@@ -244,7 +244,7 @@ cleanup após saída da TUI, mantendo A utilizável em todo o teardown B/C.
 
 **Entregas:** documentação, catálogo quando aplicável e artefato fixado.
 
-- Atualizar `positronic/docs/guides/native-broker.md` com default vindo de `home`,
+- Atualizar `docs/guides/native-broker.md` com default vindo de `home`,
   precedência de diretório e semântica de detach/dispose.
 - Atualizar `TEST-GUIDE.md` e o roteiro de attach/smoke para sempre registrar
   o contexto e finalizar fixtures. Evitar smokes ad hoc na HOME do operador.

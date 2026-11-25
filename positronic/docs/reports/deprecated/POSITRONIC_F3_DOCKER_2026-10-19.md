@@ -5,7 +5,7 @@
 > como alvo; os resultados abaixo não qualificam a futura release nativa. O
 > deployment Docker existente mantém seus próprios procedimentos até o corte.
 
-Data: 2026-10-19. Escopo: [F3.A](../../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f3a--dockerização).
+Data: 2026-10-19. Escopo: [F3.A](../../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f3a--dockerização).
 Preparação: [F3.P](.././POSITRONIC_F3_BASELINE_2026-10-19.md).
 
 ## Estado da execução
@@ -53,7 +53,7 @@ O image ID é local; não é publicação/digest homologado de registry.
   O wrapper de typecheck também verifica o package OCI fora do fork.
 
 Uso, dependências, entrypoints, paths, secrets e limites estão em
-[docker-runtime.md](../../guides/docker-runtime.md).
+[docker-runtime.md](../../../../docs/guides/docker-runtime.md).
 
 ## Validação da candidata final
 

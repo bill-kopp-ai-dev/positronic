@@ -6,7 +6,7 @@
 - **Fase:** F3.x (superfícies de operador já entregues) — manutenção visual
 - **Capability:** `experimental.positronic.project.opened` (consulta existente) — sem capability nova
 - **Origem:** capturas do operador em 2026-10-22 (Home, `/projects-navigator`, chat e rodapé da sidebar)
-- **Base:** [contrato de projects](../../capabilities/project.md), ADRs [0007](../../decisions/0007-projects-registry.md) §6, [0040](../../decisions/0040-tui-capabilities.md), [0041](../../decisions/0041-branding.md), [0043](../../decisions/0043-core-boundary.md), [0047](../../decisions/0047-abandon-rule.md)
+- **Base:** [contrato de projects](../../../../docs/capabilities/project.md), ADRs [0007](../../decisions/0007-projects-registry.md) §6, [0040](../../decisions/0040-tui-capabilities.md), [0041](../../decisions/0041-branding.md), [0043](../../decisions/0043-core-boundary.md), [0047](../../decisions/0047-abandon-rule.md)
 - **Decisões do operador registradas na elaboração:** indicador na Home e no Chat; em divergência entre projeto ativo e diretório da sessão, mostrar **somente o projeto ativo**; versão no rodapé do chat mostra **somente `major.minor.patch`**; ADR e regeneração do catálogo fazem parte da entrega.
 
 ## 1. Contexto e objetivo

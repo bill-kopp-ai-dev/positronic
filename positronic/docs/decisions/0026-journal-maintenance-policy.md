@@ -58,7 +58,7 @@ exclusão ou descarte automático de informação.
 ## Consequências
 
 A [ADR 0028](./0028-journal-operational-contract.md) e o
-[contrato operacional](../guides/JOURNAL_MAINTENANCE.md) consolidam esta política em
+[contrato operacional](../../../docs/guides/JOURNAL_MAINTENANCE.md) consolidam esta política em
 J-17, incluindo estados, pausa/revogação, saturação protegida e limites de
 backup/restore. Retenção final e validação semântica continuam condicionadas
 aos gates pertinentes; ratificação documental não libera purge.

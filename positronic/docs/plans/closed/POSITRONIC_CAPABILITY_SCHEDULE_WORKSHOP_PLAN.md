@@ -12,8 +12,8 @@
 > [0011 — Policy hierarchy](../decisions/0011-policy-hierarchy.md),
 > [0019 — Heartbeat](../decisions/0019-heartbeat.md).
 > **Capability documents:**
-> [`schedule.md`](../capabilities/schedule.md),
-> [`heartbeat.md`](../capabilities/heartbeat.md).
+> [`schedule.md`](../../../../docs/capabilities/schedule.md),
+> [`heartbeat.md`](../../../../docs/capabilities/heartbeat.md).
 > **Planos irmãos:**
 > [`POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md`](./POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md),
 > [`POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`](./POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md),

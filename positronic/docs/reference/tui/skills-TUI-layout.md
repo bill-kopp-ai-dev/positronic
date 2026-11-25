@@ -256,5 +256,5 @@ must be run whenever shared chrome changes.
 
 - [Visual refactor plan](../../plans/closed/POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md)
 - [Functional refactor plan](../../plans/closed/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md) (superado pelo F4 entregue em `/skill-workshop`)
-- [Skills capability](../../capabilities/skills.md)
+- [Skills capability](../../../../docs/capabilities/skills.md)
 - [ADR 0018 — Skills management](../../decisions/0018-skill-management.md)
