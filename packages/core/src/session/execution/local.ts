@@ -18,10 +18,10 @@ const layer = Layer.effect(
     const admission = yield* SessionAdmission.Service
     const placementGuard = yield* SessionPlacementGuard.Service
     const coordinator = yield* SessionRunCoordinator.make<SessionSchema.ID, SessionRunner.RunError>({
-      drain: (sessionID: SessionSchema.ID, force) => placementGuard.withLock(sessionID, Effect.acquireUseRelease(
+      drain: (sessionID: SessionSchema.ID, force) => Effect.acquireUseRelease(
         admission.acquire(sessionID),
         () => Effect.gen(function* () {
-          const session = yield* store.get(sessionID)
+          const session = yield* placementGuard.withLock(sessionID, store.get(sessionID))
           if (!session) return yield* Effect.die(`Session not found: ${sessionID}`)
           return yield* SessionRunner.Service.use((runner) => runner.run({ sessionID, force })).pipe(
             Effect.provide(locations.get(session.location)),
@@ -33,7 +33,7 @@ const layer = Layer.effect(
           )
         }),
         (lease) => lease.release,
-      )),
+      ),
     })
 
     return SessionExecution.Service.of({

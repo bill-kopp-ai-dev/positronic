@@ -843,6 +843,100 @@ index 0000000000000000000000000000000000000000..18a25fb8c1a61854cb637658358b7cf5
 +    }
 +  }).pipe(Effect.forkScoped)
 +}))
+diff --git c/packages/opencode/src/schedule/v2-target.ts i/packages/opencode/src/schedule/v2-target.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..53b149f050a18b8e2d18eaf3b7390aedfacd1dfa
+--- /dev/null
++++ i/packages/opencode/src/schedule/v2-target.ts
+@@ -0,0 +1,88 @@
++import { realpath } from "node:fs/promises"
++import { isAbsolute, relative, resolve, sep } from "node:path"
++import { Effect, Option } from "effect"
++import { AbsolutePath } from "@positronic/opencode-core/schema"
++import { ProjectV2 } from "@positronic/opencode-core/project"
++import { SessionV2 } from "@positronic/opencode-core/session"
++import { Registry } from "@positronic/projects"
++
++export type V2Target = {
++  readonly sessionID: string
++  readonly projectKey: string
++  readonly projectPath: string
++  readonly placementRevision?: number
++}
++
++export type ResolvedV2Target = {
++  readonly sessionID: SessionV2.SessionSchema.ID
++  readonly projectKey: string
++  readonly projectPath: string
++  readonly sessionDirectory: string
++  readonly projectID: ProjectV2.ID
++  readonly placementRevision?: number
++}
++
++export type V2TargetError =
++  | "session-unavailable"
++  | "session-archived"
++  | "project-unregistered"
++  | "project-path-stale"
++  | "session-outside-project"
++  | "placement-unsupported"
++
++/** Resolve only registered, implicitly local project sessions; call again at each dispatch boundary. */
++export function resolveV2Target(
++  target: V2Target,
++  sessions: SessionV2.Interface,
++  projects: Registry.Interface,
++  upstream: ProjectV2.Interface,
++): Effect.Effect<ResolvedV2Target, V2TargetError, Registry.Requirements> {
++  return Effect.gen(function* () {
++    const sessionID = yield* Effect.try({
++      try: () => SessionV2.SessionSchema.ID.make(target.sessionID),
++      catch: () => "session-unavailable" as const,
++    })
++    const session = yield* sessions.get(sessionID).pipe(Effect.option)
++    if (Option.isNone(session)) return yield* Effect.fail("session-unavailable" as const)
++    if (session.value.time.archived) return yield* Effect.fail("session-archived" as const)
++
++    const owner = yield* projects.owner(target.projectKey).pipe(Effect.option)
++    if (Option.isNone(owner) || owner.value.projectKey !== target.projectKey)
++      return yield* Effect.fail("project-unregistered" as const)
++
++    const canonical = yield* Effect.tryPromise({
++      try: async () => ({
++        projectPath: await realpath(owner.value.projectRoot),
++        sessionDirectory: await realpath(session.value.location.directory),
++      }),
++      catch: () => "project-path-stale" as const,
++    })
++    if (!isAbsolute(target.projectPath) || resolve(target.projectPath) !== canonical.projectPath)
++      return yield* Effect.fail("project-path-stale" as const)
++
++    const projectIdentity = yield* upstream.resolve(AbsolutePath.make(canonical.projectPath))
++    const sessionIdentity = yield* upstream.resolve(AbsolutePath.make(canonical.sessionDirectory))
++    if (projectIdentity.id !== session.value.projectID || sessionIdentity.id !== session.value.projectID)
++      return yield* Effect.fail("project-path-stale" as const)
++
++    const relativePath = relative(canonical.projectPath, canonical.sessionDirectory)
++    if (relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath))
++      return yield* Effect.fail("session-outside-project" as const)
++
++    const placement = yield* sessions.placement(sessionID).pipe(
++      Effect.mapError(() => "session-unavailable" as const),
++    )
++    if (placement || session.value.location.workspaceID || target.placementRevision !== undefined)
++      return yield* Effect.fail("placement-unsupported" as const)
++
++    return {
++      sessionID,
++      projectKey: owner.value.projectKey,
++      projectPath: canonical.projectPath,
++      sessionDirectory: canonical.sessionDirectory,
++      projectID: session.value.projectID,
++    }
++  })
++}
++
++export * as V2Target from "./v2-target"
 diff --git c/packages/opencode/test/session/goal-usage.test.ts i/packages/opencode/test/session/goal-usage.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e4195105df541573f721ea0bd0280dc3a2fd6c46
@@ -3183,16 +3277,16 @@ index 0000000000000000000000000000000000000000..4eef8baf6b1d9bcb8f9cf8c6ba013e8c
 +}
 diff --git c/packages/positronic-schedule/src/authorization.ts i/packages/positronic-schedule/src/authorization.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fbbf8a101e35486bcd0d648cc03db8eaf8f5d229
+index 0000000000000000000000000000000000000000..112690d132db31a5e3ee95c38f78faeedf851bd1
 --- /dev/null
 +++ i/packages/positronic-schedule/src/authorization.ts
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,43 @@
 +import type { Schedule } from "./schema"
 +
 +/** Fingerprint of every field that changes the authority or meaning of a schedule. */
 +export function authorizationFingerprint(schedule: Schedule): string {
 +  const hash = new Bun.CryptoHasher("sha256")
-+  hash.update(JSON.stringify({
++  const definition = {
 +    id: schedule.id,
 +    name: schedule.name,
 +    kind: schedule.kind,
@@ -3204,9 +3298,14 @@ index 0000000000000000000000000000000000000000..fbbf8a101e35486bcd0d648cc03db8ea
 +    projectKey: schedule.projectKey,
 +    projectPath: schedule.projectPath,
 +    sessionID: schedule.sessionID,
++    ...(schedule.target ? { target: schedule.target, authorizationVersion: 2 } : {}),
++    ...(schedule.target?.generation === "v2" && schedule.authorizationInvalidatedAt !== undefined
++      ? { authorizationInvalidatedAt: schedule.authorizationInvalidatedAt }
++      : {}),
 +    skill: schedule.skill,
 +    grants: schedule.grants ?? [],
-+  }))
++  }
++  hash.update(JSON.stringify(definition))
 +  return hash.digest("hex")
 +}
 +
@@ -3218,6 +3317,7 @@ index 0000000000000000000000000000000000000000..fbbf8a101e35486bcd0d648cc03db8ea
 +
 +export function authorizationState(schedule: Schedule): AuthorizationState {
 +  if (!schedule.grants?.length) return "grants-absent"
++  if (schedule.target?.generation === "v2" && schedule.authorizationInvalidatedAt !== undefined) return "approval-stale"
 +  if (!schedule.approvalFingerprint || schedule.approvalFingerprint !== authorizationFingerprint(schedule))
 +    return "approval-stale"
 +  return "current"
@@ -3617,10 +3717,10 @@ index 0000000000000000000000000000000000000000..95051c06c8a48c7f5d937a6605868ce0
 +}
 diff --git c/packages/positronic-schedule/src/schema.ts i/packages/positronic-schedule/src/schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..cc477665e71700f8c052848f85b35450938e5db4
+index 0000000000000000000000000000000000000000..bdeec8312b2e2f0cacd88860bbf72d806e2ff0b2
 --- /dev/null
 +++ i/packages/positronic-schedule/src/schema.ts
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,155 @@
 +import { Schema } from "effect"
 +
 +export const SCHEDULE_SCHEMA_VERSION = 1
@@ -3630,6 +3730,62 @@ index 0000000000000000000000000000000000000000..cc477665e71700f8c052848f85b35450
 +
 +export const TriggerKind = Schema.Literals(["wake_session", "run_skill", "notify_only"])
 +export type TriggerKind = Schema.Schema.Type<typeof TriggerKind>
++
++/** Missing generation is the original v1 contract and must retain its fingerprint. */
++export const ScheduleTarget = Schema.Union([
++  Schema.Struct({ generation: Schema.Literal("v1"), sessionID: Schema.String.check(Schema.isMinLength(1)) }),
++  Schema.Struct({
++    generation: Schema.Literal("v2"),
++    sessionID: Schema.String.check(Schema.isMinLength(1)),
++    projectKey: Schema.String.check(Schema.isMinLength(1)),
++    projectPath: Schema.String.check(Schema.isMinLength(1)),
++    placementRevision: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
++  }),
++])
++export type ScheduleTarget = Schema.Schema.Type<typeof ScheduleTarget>
++
++export const ScheduleReceiptStage = Schema.Literals([
++  "intent-recorded",
++  "admitted",
++  "promoted",
++  "running",
++  "succeeded",
++  "blocked",
++  "skipped",
++  "cancelled",
++  "failed",
++  "uncertain",
++])
++export type ScheduleReceiptStage = Schema.Schema.Type<typeof ScheduleReceiptStage>
++
++export const ScheduleReceiptEvent = Schema.Struct({
++  at: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
++  stage: ScheduleReceiptStage,
++})
++export type ScheduleReceiptEvent = Schema.Schema.Type<typeof ScheduleReceiptEvent>
++
++export const ScheduleReceipt = Schema.Struct({
++  scheduleID: Schema.String.check(Schema.isMinLength(1)),
++  runID: Schema.String.check(Schema.isMinLength(1)),
++  occurrenceAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
++  action: Schema.Literal("wake_session"),
++  generation: Schema.Literal("v2"),
++  stage: ScheduleReceiptStage,
++  revision: Schema.String.check(Schema.isMinLength(1)),
++  authorizationScope: Schema.String.check(Schema.isMinLength(1)),
++  sessionID: Schema.String.check(Schema.isMinLength(1)),
++  sessionDirectory: Schema.String.check(Schema.isMinLength(1)),
++  projectKey: Schema.String.check(Schema.isMinLength(1)),
++  projectPath: Schema.String.check(Schema.isMinLength(1)),
++  placementRevision: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
++  messageID: Schema.String.check(Schema.isMinLength(1)),
++  delivery: Schema.Literal("queue"),
++  payloadHash: Schema.String.check(Schema.isMinLength(1)),
++  admissionSequence: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
++  updatedAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
++  events: Schema.optional(Schema.Array(ScheduleReceiptEvent)),
++})
++export interface ScheduleReceipt extends Schema.Schema.Type<typeof ScheduleReceipt> {}
 +
 +export const AuthorizationGrant = Schema.Struct({
 +  permission: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
@@ -3657,6 +3813,8 @@ index 0000000000000000000000000000000000000000..cc477665e71700f8c052848f85b35450
 +  projectKey: Schema.optional(Schema.String),
 +  projectPath: Schema.optional(Schema.String),
 +  sessionID: Schema.optional(Schema.String),
++  target: Schema.optional(ScheduleTarget),
++  authorizationInvalidatedAt: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
 +  skill: Schema.optional(Schema.String),
 +  grants: Schema.optional(Schema.Array(AuthorizationGrant)),
 +  approvalFingerprint: Schema.optional(Schema.String),
@@ -3681,6 +3839,7 @@ index 0000000000000000000000000000000000000000..cc477665e71700f8c052848f85b35450
 +    detail: Schema.optional(Schema.String),
 +    reasonCode: Schema.optional(RunReasonCode),
 +  }))),
++  receipt: Schema.optional(ScheduleReceipt),
 +})
 +export interface ScheduleRun extends Schema.Schema.Type<typeof ScheduleRun> {}
 +
@@ -3695,6 +3854,7 @@ index 0000000000000000000000000000000000000000..cc477665e71700f8c052848f85b35450
 +  readonly projectKey?: string
 +  readonly projectPath?: string
 +  readonly sessionID?: string
++  readonly target?: ScheduleTarget
 +  readonly skill?: string
 +  readonly grants?: readonly AuthorizationGrant[]
 +}
@@ -3718,15 +3878,15 @@ index 0000000000000000000000000000000000000000..cc477665e71700f8c052848f85b35450
 +export * as Schema from "./schema"
 diff --git c/packages/positronic-schedule/src/service.ts i/packages/positronic-schedule/src/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4b2fb16878fb7dab214ea4a5f31ff2ff12666d37
+index 0000000000000000000000000000000000000000..e74def8e185566d81b634f15f7c8f80c0e9c053d
 --- /dev/null
 +++ i/packages/positronic-schedule/src/service.ts
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,231 @@
 +import { Context, Effect, Layer } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { Paths } from "@positronic/projects"
 +import { ScheduleStore } from "./store"
-+import type { CreateInput, RunReasonCode, RunStatus, Schedule, ScheduleError, ScheduleRun } from "./schema"
++import type { CreateInput, RunReasonCode, RunStatus, Schedule, ScheduleError, ScheduleReceipt, ScheduleReceiptStage, ScheduleRun } from "./schema"
 +import type { ScheduleAudit, ScheduleWithNextRun } from "./store"
 +
 +export interface Interface {
@@ -3861,6 +4021,12 @@ index 0000000000000000000000000000000000000000..4b2fb16878fb7dab214ea4a5f31ff2ff
 +  readonly claimDue: (scheduleID: string, now?: number) => Effect.Effect<ScheduleRun | undefined, ScheduleError>
 +  readonly acquireDispatcherLease: (owner: string, now?: number, durationMs?: number) => Effect.Effect<boolean, ScheduleError>
 +  readonly markRunningUncertain: () => Effect.Effect<number, ScheduleError>
++  readonly recordV2Intent: (input: {
++    readonly receipt: Omit<ScheduleReceipt, "payloadHash" | "updatedAt" | "stage"> & { readonly stage?: "intent-recorded" }
++    readonly payload: string
++  }) => Effect.Effect<ScheduleReceipt, ScheduleError>
++  readonly transitionV2Receipt: (runID: string, expectedStage: ScheduleReceiptStage, stage: ScheduleReceiptStage, admissionSequence?: number) => Effect.Effect<ScheduleReceipt, ScheduleError>
++  readonly v2Intent: (runID: string) => Effect.Effect<{ readonly receipt: ScheduleReceipt; readonly payload: string } | undefined, ScheduleError>
 +  /**
 +   * Finalizes a claimed schedule run after policy-aware dispatch.
 +   *
@@ -3923,6 +4089,9 @@ index 0000000000000000000000000000000000000000..4b2fb16878fb7dab214ea4a5f31ff2ff
 +    claimDue: store.claimDue.bind(store),
 +    acquireDispatcherLease: store.acquireDispatcherLease.bind(store),
 +    markRunningUncertain: store.markRunningUncertain.bind(store),
++    recordV2Intent: store.recordV2Intent.bind(store),
++    transitionV2Receipt: store.transitionV2Receipt.bind(store),
++    v2Intent: store.v2Intent.bind(store),
 +    completeRun: store.completeRun.bind(store),
 +    retryRun: store.retryRunWithAcknowledgement.bind(store),
 +    history: store.history.bind(store),
@@ -3946,10 +4115,10 @@ index 0000000000000000000000000000000000000000..4b2fb16878fb7dab214ea4a5f31ff2ff
 +export * from "./policy-decision"
 diff --git c/packages/positronic-schedule/src/store.ts i/packages/positronic-schedule/src/store.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215b6c6fa0c
+index 0000000000000000000000000000000000000000..5a8d48b36cb6cf7d05b0b80ceaa6ae3993b2b82d
 --- /dev/null
 +++ i/packages/positronic-schedule/src/store.ts
-@@ -0,0 +1,977 @@
+@@ -0,0 +1,1189 @@
 +import { mkdirSync } from "node:fs"
 +import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 +import { appendFileSync } from "node:fs"
@@ -3961,8 +4130,8 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +import { authorizationFingerprint, authorizationState } from "./authorization"
 +import type { AuthorizationState } from "./authorization"
 +import * as Paths from "./paths"
-+import { AuthorizationGrant, Schedule, ScheduleError, SCHEDULE_SCHEMA_VERSION } from "./schema"
-+import type { CreateInput, RunReasonCode, RunStatus, ScheduleKind, ScheduleRun, TriggerKind } from "./schema"
++import { AuthorizationGrant, Schedule, ScheduleError, ScheduleReceipt, SCHEDULE_SCHEMA_VERSION } from "./schema"
++import type { CreateInput, RunReasonCode, RunStatus, ScheduleKind, ScheduleReceiptStage, ScheduleRun, TriggerKind } from "./schema"
 +
 +export interface ScheduleWithNextRun {
 +  readonly schedule: Schedule
@@ -4150,6 +4319,7 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +      const updated = { ...current, updatedAt: Math.max(self.now(), current.updatedAt + 1) }
 +      if (validated.length) {
 +        updated.grants = validated
++        delete updated.authorizationInvalidatedAt
 +        updated.approvalFingerprint = authorizationFingerprint(updated)
 +      } else {
 +        delete updated.grants
@@ -4323,6 +4493,130 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +    })
 +  }
 +
++  recordV2Intent(input: {
++    readonly receipt: Omit<ScheduleReceipt, "payloadHash" | "updatedAt" | "stage"> & { readonly stage?: "intent-recorded" }
++    readonly payload: string
++  }): Effect.Effect<ScheduleReceipt, ScheduleError> {
++    const self = this
++    return Effect.try({
++      try: () => {
++        if (!input.payload.trim()) throw new ScheduleError({ reason: "invalid-input", message: "V2 intent payload must not be empty" })
++        const payloadHash = new Bun.CryptoHasher("sha256").update(input.payload).digest("hex")
++        const result = Schema.decodeUnknownSync(ScheduleReceipt)({
++          ...input.receipt,
++          stage: "intent-recorded",
++          payloadHash,
++          updatedAt: self.now(),
++        })
++        const now = result.updatedAt
++        const db = self.open()
++        try {
++          db.transaction(() => {
++            const run = db.query<{ schedule_id: string; started_at: number; status: RunStatus }, [string]>(
++              "SELECT schedule_id, started_at, status FROM schedule_runs WHERE id = ?",
++            ).get(result.runID)
++            if (!run) throw new ScheduleError({ reason: "missing", message: `run ${result.runID} does not exist` })
++            if (run.schedule_id !== result.scheduleID || result.authorizationScope !== run.schedule_id || result.occurrenceAt !== run.started_at) {
++              throw new ScheduleError({ reason: "invalid-input", message: "receipt schedule, occurrence, and authorization scope must match the claimed run" })
++            }
++            const existing = db.query<{ receipt_json: string; payload: string }, [string]>(
++              "SELECT receipt_json, payload FROM schedule_v2_receipts WHERE run_id = ?",
++            ).get(result.runID)
++            if (existing) {
++              const previous = Schema.decodeUnknownSync(ScheduleReceipt)(JSON.parse(existing.receipt_json))
++              if (existing.payload !== input.payload || !sameReceiptIdentity(previous, result)) {
++                throw new ScheduleError({ reason: "invalid-input", message: "run already has a different V2 intent" })
++              }
++              return
++            }
++            if (run.status !== "running") {
++              throw new ScheduleError({ reason: "invalid-input", message: "a new V2 intent requires an open claimed run" })
++            }
++            db.prepare("INSERT INTO schedule_v2_receipts (run_id, receipt_json, payload, updated_at) VALUES (?, ?, ?, ?)")
++              .run(result.runID, JSON.stringify(result), input.payload, now)
++            db.prepare("INSERT INTO schedule_v2_receipt_events (run_id, stage, at, receipt_json) VALUES (?, ?, ?, ?)")
++              .run(result.runID, result.stage, now, JSON.stringify(result))
++          })()
++          const persisted = db.query<{ receipt_json: string }, [string]>(
++            "SELECT receipt_json FROM schedule_v2_receipts WHERE run_id = ?",
++          ).get(result.runID)
++          if (!persisted) throw new ScheduleError({ reason: "io", message: "V2 intent transaction completed without a receipt" })
++          return Schema.decodeUnknownSync(ScheduleReceipt)(JSON.parse(persisted.receipt_json))
++        } finally {
++          db.close()
++        }
++      },
++      catch: (cause) => cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause),
++    })
++  }
++
++  transitionV2Receipt(
++    runID: string,
++    expectedStage: ScheduleReceiptStage,
++    stage: ScheduleReceiptStage,
++    admissionSequence?: number,
++  ): Effect.Effect<ScheduleReceipt, ScheduleError> {
++    const self = this
++    return Effect.try({
++      try: () => {
++        const db = self.open()
++        try {
++          return db.transaction(() => {
++            const row = db.query<{ receipt_json: string }, [string]>(
++              "SELECT receipt_json FROM schedule_v2_receipts WHERE run_id = ?",
++            ).get(runID)
++            if (!row) throw new ScheduleError({ reason: "missing", message: `V2 intent for run ${runID} does not exist` })
++            const current = Schema.decodeUnknownSync(ScheduleReceipt)(JSON.parse(row.receipt_json))
++            if (current.stage !== expectedStage) {
++              if (current.stage === stage && current.admissionSequence === admissionSequence) return current
++              throw new ScheduleError({ reason: "stale-definition", message: `V2 receipt is ${current.stage}, expected ${expectedStage}` })
++            }
++            if (!validReceiptTransition(expectedStage, stage)) {
++              throw new ScheduleError({ reason: "invalid-input", message: `invalid V2 receipt transition ${expectedStage} -> ${stage}` })
++            }
++            if (stage === "admitted" && admissionSequence === undefined) {
++              throw new ScheduleError({ reason: "invalid-input", message: "admitted receipt requires an admission sequence" })
++            }
++            const next = Schema.decodeUnknownSync(ScheduleReceipt)({
++              ...current,
++              stage,
++              ...(admissionSequence === undefined ? {} : { admissionSequence }),
++              updatedAt: Math.max(self.now(), current.updatedAt + 1),
++            })
++            const update = db.prepare(
++              "UPDATE schedule_v2_receipts SET receipt_json = ?, updated_at = ? WHERE run_id = ? AND receipt_json = ?",
++            ).run(JSON.stringify(next), next.updatedAt, runID, row.receipt_json)
++            if (update.changes !== 1) throw new ScheduleError({ reason: "stale-definition", message: "V2 receipt changed concurrently" })
++            db.prepare("INSERT INTO schedule_v2_receipt_events (run_id, stage, at, receipt_json) VALUES (?, ?, ?, ?)")
++              .run(runID, stage, next.updatedAt, JSON.stringify(next))
++            return next
++          })()
++        } finally {
++          db.close()
++        }
++      },
++      catch: (cause) => cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause),
++    })
++  }
++
++  v2Intent(runID: string): Effect.Effect<{ readonly receipt: ScheduleReceipt; readonly payload: string } | undefined, ScheduleError> {
++    const self = this
++    return Effect.try({
++      try: () => {
++        const db = self.open()
++        try {
++          const row = db.query<{ receipt_json: string; payload: string }, [string]>(
++            "SELECT receipt_json, payload FROM schedule_v2_receipts WHERE run_id = ?",
++          ).get(runID)
++          return row ? { receipt: Schema.decodeUnknownSync(ScheduleReceipt)(JSON.parse(row.receipt_json)), payload: row.payload } : undefined
++        } finally {
++          db.close()
++        }
++      },
++      catch: (cause) => cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause),
++    })
++  }
++
 +  retryRun(runID: string): Effect.Effect<ScheduleRun, ScheduleError> {
 +    return this.retryRunWithAcknowledgement(runID, false)
 +  }
@@ -4347,6 +4641,12 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +            if (!existing) throw new ScheduleError({ reason: "missing", message: `run ${runID} does not exist` })
 +            if (expectedScheduleID && existing.schedule_id !== expectedScheduleID) {
 +              throw new ScheduleError({ reason: "missing", message: `run ${runID} does not belong to this schedule` })
++            }
++            const v2Receipt = db.query<{ run_id: string }, [string]>(
++              "SELECT run_id FROM schedule_v2_receipts WHERE run_id = ?",
++            ).get(runID)
++            if (v2Receipt) {
++              throw new ScheduleError({ reason: "invalid-input", message: `V2 run ${runID} requires identity-based recovery, not generic retry` })
 +            }
 +            const isUncertainDuplicative = existing.status === "uncertain" && confirmPossibleDuplicate
 +            if (existing.status !== "blocked" && !isUncertainDuplicative) {
@@ -4486,6 +4786,21 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +              attempts: row.attempts,
 +              ...(row.detail === null ? {} : { detail: row.detail }),
 +              ...(row.reason_code === null ? {} : { reasonCode: row.reason_code }),
++              ...(() => {
++                const receipt = db.query<{ receipt_json: string }, [string]>(
++                  "SELECT receipt_json FROM schedule_v2_receipts WHERE run_id = ?",
++                ).get(row.id)
++                if (!receipt) return {}
++                const events = db.query<{ at: number; stage: ScheduleReceiptStage }, [string]>(
++                  "SELECT at, stage FROM schedule_v2_receipt_events WHERE run_id = ? ORDER BY id",
++                ).all(row.id)
++                return {
++                  receipt: Schema.decodeUnknownSync(ScheduleReceipt)({
++                    ...JSON.parse(receipt.receipt_json),
++                    events,
++                  }),
++                }
++              })(),
 +              events: events.map((event) => ({
 +                at: event.at,
 +                status: event.status,
@@ -4509,7 +4824,14 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +      const path = yield* self.pathFor(name)
 +      if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path })
 +      const current = yield* self.read(path)
-+      const schedule = { ...current, enabled, updatedAt: self.now() }
++      const schedule = {
++        ...current,
++        enabled,
++        updatedAt: Math.max(self.now(), current.updatedAt + 1),
++        ...(current.target?.generation === "v2" && !enabled && current.authorizationInvalidatedAt === undefined
++          ? { authorizationInvalidatedAt: Math.max(self.now(), current.updatedAt + 1) }
++          : {}),
++      }
 +      yield* self.write(path, schedule)
 +      return yield* self.upsert(schedule)
 +    }))
@@ -4707,6 +5029,19 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +    if (!eventColumns.some((column) => column.name === "reason_code")) {
 +      db.exec("ALTER TABLE schedule_run_events ADD COLUMN reason_code TEXT")
 +    }
++    db.exec(`CREATE TABLE IF NOT EXISTS schedule_v2_receipts (
++      run_id TEXT PRIMARY KEY REFERENCES schedule_runs(id),
++      receipt_json TEXT NOT NULL,
++      payload TEXT NOT NULL,
++      updated_at INTEGER NOT NULL
++    )`)
++    db.exec(`CREATE TABLE IF NOT EXISTS schedule_v2_receipt_events (
++      id INTEGER PRIMARY KEY AUTOINCREMENT,
++      run_id TEXT NOT NULL REFERENCES schedule_runs(id),
++      stage TEXT NOT NULL,
++      at INTEGER NOT NULL,
++      receipt_json TEXT NOT NULL
++    )`)
 +    db.exec(`CREATE TABLE IF NOT EXISTS schedule_dispatcher_lease (
 +      id INTEGER PRIMARY KEY CHECK (id = 1),
 +      owner TEXT NOT NULL,
@@ -4736,6 +5071,7 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +    ...(input.projectKey ? { projectKey: input.projectKey } : {}),
 +    ...(input.projectPath ? { projectPath: input.projectPath } : {}),
 +    ...(input.sessionID ? { sessionID: input.sessionID } : {}),
++    ...(input.target ? { target: input.target } : {}),
 +    ...(input.skill ? { skill: input.skill } : {}),
 +    ...(input.grants?.length ? { grants: [...input.grants] } : {}),
 +    createdAt: now,
@@ -4748,14 +5084,23 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +function parseSchedule(markdown: string, path: string): Schedule {
 +  const match = markdown.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)
 +  if (!match) throw new ScheduleError({ reason: "corrupt-definition", path, message: "expected YAML frontmatter delimited by ---" })
++  const lines = match[1].split("\n")
++  const seen = new Set<string>()
++  const supportedFields = new Set([
++    "schema_version", "id", "name", "enabled", "kind", "trigger", "cron", "interval_ms", "run_at",
++    "project_key", "project_path", "session_id", "target", "skill", "grants", "approval_fingerprint",
++    "authorization_invalidated_at", "created_at", "updated_at",
++  ])
 +  const values = Object.fromEntries(
-+    match[1]
-+      .split("\n")
++    lines
 +      .filter(Boolean)
 +      .map((line) => {
 +        const separator = line.indexOf(": ")
 +        if (separator < 1) throw new ScheduleError({ reason: "corrupt-definition", path, message: `invalid frontmatter line: ${line}` })
 +        const key = line.slice(0, separator)
++        if (!supportedFields.has(key)) throw new ScheduleError({ reason: "corrupt-definition", path, message: `unsupported schedule field: ${key}` })
++        if (seen.has(key)) throw new ScheduleError({ reason: "corrupt-definition", path, message: `duplicate schedule field: ${key}` })
++        seen.add(key)
 +        const value = line.slice(separator + 2)
 +        try {
 +          return [key, JSON.parse(value)]
@@ -4780,9 +5125,11 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +    ...(values["project_key"] === undefined ? {} : { projectKey: values["project_key"] as string }),
 +    ...(values["project_path"] === undefined ? {} : { projectPath: values["project_path"] as string }),
 +    ...(values["session_id"] === undefined ? {} : { sessionID: values["session_id"] as string }),
++    ...(values["target"] === undefined ? {} : { target: values["target"] as Schedule["target"] }),
 +    ...(values["skill"] === undefined ? {} : { skill: values["skill"] as string }),
 +    ...(values["grants"] === undefined ? {} : { grants: values["grants"] as Schedule["grants"] }),
 +    ...(values["approval_fingerprint"] === undefined ? {} : { approvalFingerprint: values["approval_fingerprint"] as string }),
++    ...(values["authorization_invalidated_at"] === undefined ? {} : { authorizationInvalidatedAt: values["authorization_invalidated_at"] as number }),
 +    createdAt: values["created_at"] as number,
 +    updatedAt: values["updated_at"] as number,
 +    })
@@ -4807,6 +5154,8 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +    ...(schedule.projectKey === undefined ? [] : [["project_key", schedule.projectKey]]),
 +    ...(schedule.projectPath === undefined ? [] : [["project_path", schedule.projectPath]]),
 +    ...(schedule.sessionID === undefined ? [] : [["session_id", schedule.sessionID]]),
++    ...(schedule.target === undefined ? [] : [["target", schedule.target]]),
++    ...(schedule.authorizationInvalidatedAt === undefined ? [] : [["authorization_invalidated_at", schedule.authorizationInvalidatedAt]]),
 +    ...(schedule.skill === undefined ? [] : [["skill", schedule.skill]]),
 +    ...(schedule.grants === undefined ? [] : [["grants", schedule.grants]]),
 +    ...(schedule.approvalFingerprint === undefined ? [] : [["approval_fingerprint", schedule.approvalFingerprint]]),
@@ -4831,6 +5180,7 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +    ...(input.projectKey === undefined ? {} : { projectKey: input.projectKey }),
 +    ...(input.projectPath === undefined ? {} : { projectPath: input.projectPath }),
 +    ...(input.sessionID === undefined ? {} : { sessionID: input.sessionID }),
++    ...(input.target === undefined ? {} : { target: input.target }),
 +    ...(input.skill === undefined ? {} : { skill: input.skill }),
 +    ...(input.grants === undefined ? {} : { grants: input.grants }),
 +    createdAt: 0,
@@ -4864,7 +5214,17 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +    invalid(path, "interval schedules require interval_ms of at least 60000")
 +  }
 +  if (schedule.kind === "once" && (schedule.runAt === undefined || schedule.runAt < 0)) invalid(path, "once schedules require run_at")
-+  if (schedule.trigger === "wake_session" && !schedule.sessionID) invalid(path, "wake_session requires session_id")
++  if (schedule.trigger === "wake_session" && !schedule.sessionID && !schedule.target) invalid(path, "wake_session requires a session target")
++  if (schedule.target) {
++    if (schedule.trigger !== "wake_session") invalid(path, "explicit session targets require wake_session")
++    if (schedule.target.generation === "v2") {
++      if (schedule.sessionID || schedule.projectKey || schedule.projectPath)
++        invalid(path, "V2 target cannot be combined with legacy session or project fields")
++      if (!schedule.target.projectPath.startsWith("/")) invalid(path, "V2 target projectPath must be canonical and absolute")
++    } else if (!schedule.sessionID || schedule.sessionID !== schedule.target.sessionID) {
++      invalid(path, "target session conflicts with legacy session_id")
++    }
++  }
 +  if (schedule.trigger === "run_skill" && !schedule.skill) invalid(path, "run_skill requires skill")
 +  if (schedule.grants) validateGrants(schedule.grants, path)
 +}
@@ -4912,6 +5272,27 @@ index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215
 +    return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${canonicalJSON(item)}`).join(",")}}`
 +  }
 +  return JSON.stringify(value) ?? "undefined"
++}
++
++function sameReceiptIdentity(left: ScheduleReceipt, right: ScheduleReceipt): boolean {
++  return left.scheduleID === right.scheduleID && left.runID === right.runID && left.occurrenceAt === right.occurrenceAt &&
++    left.action === right.action && left.generation === right.generation && left.revision === right.revision &&
++    left.authorizationScope === right.authorizationScope && left.sessionID === right.sessionID &&
++    left.sessionDirectory === right.sessionDirectory &&
++    left.projectKey === right.projectKey && left.projectPath === right.projectPath &&
++    left.placementRevision === right.placementRevision && left.messageID === right.messageID &&
++    left.delivery === right.delivery && left.payloadHash === right.payloadHash
++}
++
++function validReceiptTransition(from: ScheduleReceiptStage, to: ScheduleReceiptStage): boolean {
++  const terminal = new Set<ScheduleReceiptStage>(["succeeded", "blocked", "skipped", "cancelled", "failed", "uncertain"])
++  if (terminal.has(from) || from === to) return false
++  if (to === "uncertain") return from === "admitted" || from === "promoted" || from === "running"
++  if (to === "blocked" || to === "skipped" || to === "cancelled" || to === "failed") return true
++  return (from === "intent-recorded" && to === "admitted") ||
++    (from === "admitted" && to === "promoted") ||
++    (from === "promoted" && to === "running") ||
++    (from === "running" && to === "succeeded")
 +}
 +
 +function invalid(path: string | undefined, message: string): never {
@@ -5233,10 +5614,10 @@ index 0000000000000000000000000000000000000000..0192a963926ba7379aae57f7584f80cc
 +})
 diff --git c/packages/positronic-schedule/test/store.test.ts i/packages/positronic-schedule/test/store.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2943cd01533aea44bb0397752c6332ff7c4d8b49
+index 0000000000000000000000000000000000000000..bd6cb9f9a799d00e93c493080a3146ebb84e0afe
 --- /dev/null
 +++ i/packages/positronic-schedule/test/store.test.ts
-@@ -0,0 +1,346 @@
+@@ -0,0 +1,474 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -5270,6 +5651,97 @@ index 0000000000000000000000000000000000000000..2943cd01533aea44bb0397752c6332ff
 +    expect(created.schedule.name).toBe("deploy-poll")
 +    expect(created.nextRunAt).toBe(now + 300_000)
 +    expect(await readFile(join(home, "schedules", "deploy-poll.md"), "utf8")).toContain('kind: "interval"')
++  })
++
++  test("stores explicit V2 destinations without changing legacy definitions", async () => {
++    const { home, schedules } = await store()
++    const legacy = await Effect.runPromise(schedules.create({
++      name: "legacy-target", kind: "once", runAt: now + 1, trigger: "wake_session", sessionID: "ses_legacy", prompt: "Legacy prompt",
++    }))
++    const v2 = await Effect.runPromise(schedules.create({
++      name: "v2-target", kind: "once", runAt: now + 1, trigger: "wake_session", prompt: "V2 prompt",
++      target: { generation: "v2", sessionID: "ses_v2", projectKey: "sample", projectPath: "/projects/sample" },
++    }))
++    expect(legacy.schedule.target).toBeUndefined()
++    expect(await readFile(join(home, "schedules", "legacy-target.md"), "utf8")).not.toContain("target:")
++    expect(v2.schedule.target).toMatchObject({ generation: "v2", sessionID: "ses_v2", projectKey: "sample" })
++    expect((await Effect.runPromise(schedules.get("v2-target"))).schedule.target).toEqual(v2.schedule.target)
++    await expect(Effect.runPromise(schedules.create({
++      name: "ambiguous-target", kind: "once", runAt: now + 1, trigger: "wake_session", sessionID: "ses_old", prompt: "Ambiguous",
++      target: { generation: "v2", sessionID: "ses_new", projectKey: "sample", projectPath: "/projects/sample" },
++    }))).rejects.toMatchObject({ reason: "invalid-input" })
++  })
++
++  test("pausing a V2 schedule permanently stales its approval until it is reapproved", async () => {
++    const { schedules } = await store()
++    const created = await Effect.runPromise(schedules.create({
++      name: "paused-v2", kind: "interval", intervalMs: 60_000, trigger: "wake_session", prompt: "Review",
++      target: { generation: "v2", sessionID: "ses_v2", projectKey: "sample", projectPath: "/projects/sample" },
++      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
++    }))
++    const paused = await Effect.runPromise(schedules.pause("paused-v2"))
++    const resumed = await Effect.runPromise(schedules.resume("paused-v2"))
++    expect(paused.authorization).toBe("approval-stale")
++    expect(resumed.authorization).toBe("approval-stale")
++    expect(resumed.schedule.authorizationInvalidatedAt).toBeDefined()
++    const reapproved = await Effect.runPromise(schedules.setGrants("paused-v2", created.schedule.grants!, resumed.schedule))
++    expect(reapproved.authorization).toBe("current")
++    expect(reapproved.schedule.authorizationInvalidatedAt).toBeUndefined()
++  })
++
++  test("binds V2 authorization to the canonical target and detects direct edits", async () => {
++    const { home, schedules } = await store()
++    const created = await Effect.runPromise(schedules.create({
++      name: "target-bound", kind: "once", runAt: now + 1, trigger: "wake_session", prompt: "Review",
++      target: { generation: "v2", sessionID: "ses_v2", projectKey: "sample", projectPath: "/projects/sample" },
++      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
++    }))
++    const path = join(home, "schedules", "target-bound.md")
++    const original = await readFile(path, "utf8")
++    expect(Authorization.authorizationState(created.schedule)).toBe("current")
++    await writeFile(path, original.replace('"projectKey":"sample"', '"projectKey":"other"'))
++    expect((await Effect.runPromise(schedules.audit("target-bound"))).authorization).toBe("approval-stale")
++    await writeFile(path, original)
++    expect((await Effect.runPromise(schedules.audit("target-bound"))).authorization).toBe("current")
++  })
++
++  test("persists an idempotent V2 intent and monotonic receipt transitions", async () => {
++    const { schedules } = await store()
++    const created = await Effect.runPromise(schedules.create({
++      name: "receipt-target", kind: "once", runAt: now + 1, trigger: "wake_session", prompt: "Do private work",
++      target: { generation: "v2", sessionID: "ses_v2", projectKey: "sample", projectPath: "/projects/sample" },
++    }))
++    const run = await Effect.runPromise(schedules.claimDue(created.schedule.id, now + 1))
++    if (!run) throw new Error("expected a due run")
++    const input = {
++      receipt: {
++        scheduleID: created.schedule.id, runID: run.id, occurrenceAt: run.startedAt, action: "wake_session" as const,
++        generation: "v2" as const, revision: Authorization.authorizationFingerprint(created.schedule),
++        authorizationScope: created.schedule.id, sessionID: "ses_v2", sessionDirectory: "/projects/sample", projectKey: "sample", projectPath: "/projects/sample",
++        messageID: "msg_stable", delivery: "queue" as const,
++      },
++      payload: "Do private work",
++    }
++    const intent = await Effect.runPromise(schedules.recordV2Intent(input))
++    expect(await Effect.runPromise(schedules.recordV2Intent(input))).toEqual(intent)
++    await expect(Effect.runPromise(schedules.recordV2Intent({ ...input, payload: "changed payload" })))
++      .rejects.toMatchObject({ reason: "invalid-input" })
++    expect((await Effect.runPromise(schedules.v2Intent(run.id)))?.payload).toBe("Do private work")
++    const admitted = await Effect.runPromise(schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", 7))
++    expect(admitted).toMatchObject({ stage: "admitted", admissionSequence: 7 })
++    expect(await Effect.runPromise(schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", 7))).toEqual(admitted)
++    await expect(Effect.runPromise(schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", 8)))
++      .rejects.toMatchObject({ reason: "stale-definition" })
++    expect((await Effect.runPromise(schedules.history(created.schedule.id)))[0]?.receipt).toMatchObject({
++      stage: "admitted", messageID: "msg_stable", payloadHash: intent.payloadHash,
++    })
++    expect(JSON.stringify((await Effect.runPromise(schedules.history(created.schedule.id)))[0]?.receipt)).not.toContain("Do private work")
++    await Effect.runPromise(schedules.completeRun(run.id, "blocked", "requires review"))
++    await expect(Effect.runPromise(schedules.retryRun(run.id))).rejects.toMatchObject({ reason: "invalid-input" })
++    await Effect.runPromise(schedules.delete("receipt-target"))
++    expect((await Effect.runPromise(schedules.history(created.schedule.id)))[0]?.receipt).toMatchObject({
++      runID: run.id, stage: "admitted",
++    })
 +  })
 +
 +  test("lists Markdown definitions and preserves a paused state", async () => {
@@ -5356,6 +5828,33 @@ index 0000000000000000000000000000000000000000..2943cd01533aea44bb0397752c6332ff
 +      [{ permission: "*", pattern: "*" }],
 +      revoked.schedule,
 +    ))).rejects.toMatchObject({ reason: "invalid-input" })
++  })
++
++  test("keeps the historical v1 authorization fingerprint payload unchanged", async () => {
++    const { schedules } = await store()
++    const created = await Effect.runPromise(schedules.create({
++      name: "fingerprint-v1", kind: "once", runAt: now + 60_000, trigger: "wake_session", sessionID: "ses_123",
++      prompt: "Run the check.", projectKey: "sample", projectPath: "/projects/sample",
++      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
++    }))
++    const legacyPayload = JSON.stringify({
++      id: created.schedule.id,
++      name: created.schedule.name,
++      kind: created.schedule.kind,
++      trigger: created.schedule.trigger,
++      prompt: created.schedule.prompt,
++      cron: created.schedule.cron,
++      intervalMs: created.schedule.intervalMs,
++      runAt: created.schedule.runAt,
++      projectKey: created.schedule.projectKey,
++      projectPath: created.schedule.projectPath,
++      sessionID: created.schedule.sessionID,
++      skill: created.schedule.skill,
++      grants: created.schedule.grants ?? [],
++    })
++    expect(Authorization.authorizationFingerprint(created.schedule)).toBe(
++      new Bun.CryptoHasher("sha256").update(legacyPayload).digest("hex"),
++    )
 +  })
 +
 +  test("audit reports the Markdown authorization and index drift without reconciling it", async () => {
@@ -5457,6 +5956,16 @@ index 0000000000000000000000000000000000000000..2943cd01533aea44bb0397752c6332ff
 +      `---\nschema_version: 1\nid: "schedule-1"\nname: "disabled"\nenabled: "false"\nkind: "once"\ntrigger: "notify_only"\nrun_at: ${now + 1}\ncreated_at: ${now}\nupdated_at: ${now}\n---\nDo not run.\n`,
 +    )
 +
++    await expect(Effect.runPromise(schedules.list())).rejects.toMatchObject({ reason: "corrupt-definition" })
++  })
++
++  test("rejects unknown schedule frontmatter fields", async () => {
++    const { home, schedules } = await store()
++    await mkdir(join(home, "schedules"), { recursive: true })
++    await writeFile(
++      join(home, "schedules", "unknown-field.md"),
++      `---\nschema_version: 1\nid: "schedule-unknown"\nname: "unknown-field"\nenabled: true\nkind: "once"\ntrigger: "notify_only"\nrun_at: ${now + 1}\nfuture_mode: "unsafe"\ncreated_at: ${now}\nupdated_at: ${now}\n---\nNotify.\n`,
++    )
 +    await expect(Effect.runPromise(schedules.list())).rejects.toMatchObject({ reason: "corrupt-definition" })
 +  })
 +

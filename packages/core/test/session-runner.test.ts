@@ -3793,7 +3793,7 @@ describe("SessionRunnerLLM", () => {
     }),
   )
 
-  it.effect("does not write session_input while an open drain holds the placement lock", () =>
+  it.effect("serializes admission against a placement change", () =>
     Effect.gen(function* () {
       yield* setup
       const session = yield* SessionV2.Service
@@ -3821,6 +3821,56 @@ describe("SessionRunnerLLM", () => {
       yield* Fiber.join(held)
       yield* Fiber.join(followUp)
       expect(yield* inputs()).toHaveLength(admitted.length + 1)
+    }),
+  )
+
+  it.effect("admits a queued input while the provider is suspended", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      const { db } = yield* Database.Service
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "First" }), resume: false })
+      streamGate = yield* Deferred.make<void>()
+      streamStarted = yield* Deferred.make<void>()
+      const drain = yield* session.resume(sessionID).pipe(Effect.forkChild)
+      yield* Deferred.await(streamStarted)
+      const queued = yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Later" }), delivery: "queue", resume: false })
+      expect(yield* SessionInput.find(db, queued.id)).toMatchObject({ delivery: "queue" })
+      expect((yield* SessionInput.find(db, queued.id))?.promotedSeq).toBeUndefined()
+      const move = yield* Effect.flip(session.transitionPlacement({
+        sessionID,
+        requestID: "move-during-drain",
+        expectedRevision: 0,
+        target: {
+          selection: "project",
+          projectKey: "other",
+          projectID: Project.ID.make("other"),
+          location: Location.Ref.make({ directory: AbsolutePath.make("/other") }),
+        },
+      }))
+      expect(move).toBeInstanceOf(SessionV2.PlacementBusyError)
+      yield* Deferred.succeed(streamGate, undefined)
+      yield* Fiber.join(drain)
+    }),
+  )
+
+  it.effect("uses the same inbox cutoff for preparation and promotion", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "First" }), resume: false })
+      requests.length = 0
+      response = [LLMEvent.stepStart({ index: 0 }), LLMEvent.stepFinish({ index: 0, reason: "stop" }), LLMEvent.finish({ reason: "stop" })]
+      const started = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      systemLoadHook = Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(release)))
+      const drain = yield* session.resume(sessionID).pipe(Effect.forkChild)
+      yield* Deferred.await(started)
+      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "After cutoff" }), resume: false })
+      yield* Deferred.succeed(release, undefined)
+      yield* Fiber.join(drain)
+      expect(userTexts(requests[0]!)).toEqual(["First"])
+      expect(userTexts(requests[1]!)).toEqual(["First", "After cutoff"])
     }),
   )
 

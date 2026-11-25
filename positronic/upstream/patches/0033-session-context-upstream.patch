@@ -508,7 +508,7 @@ index f714633295a5879f2a99cb7934fa9b3c66cee3ab..cf60ca9e1d0b5f5479dddaf3fafe155d
    })
    return {
 diff --git c/packages/core/src/session/execution/local.ts i/packages/core/src/session/execution/local.ts
-index d874c40832a3571297e78e912c2ae137fb7acc12..aa727ac7fe385e025abec49960eb11c17ade1704 100644
+index d874c40832a3571297e78e912c2ae137fb7acc12..313cb1d1bf12b0f95499782ce262e7471fe68a8f 100644
 --- c/packages/core/src/session/execution/local.ts
 +++ i/packages/core/src/session/execution/local.ts
 @@ -6,6 +6,8 @@ import { SessionRunner } from "../runner"
@@ -539,10 +539,10 @@ index d874c40832a3571297e78e912c2ae137fb7acc12..aa727ac7fe385e025abec49960eb11c1
 -          ),
 -        )
 -      }),
-+      drain: (sessionID: SessionSchema.ID, force) => placementGuard.withLock(sessionID, Effect.acquireUseRelease(
++      drain: (sessionID: SessionSchema.ID, force) => Effect.acquireUseRelease(
 +        admission.acquire(sessionID),
 +        () => Effect.gen(function* () {
-+          const session = yield* store.get(sessionID)
++          const session = yield* placementGuard.withLock(sessionID, store.get(sessionID))
 +          if (!session) return yield* Effect.die(`Session not found: ${sessionID}`)
 +          return yield* SessionRunner.Service.use((runner) => runner.run({ sessionID, force })).pipe(
 +            Effect.provide(locations.get(session.location)),
@@ -554,7 +554,7 @@ index d874c40832a3571297e78e912c2ae137fb7acc12..aa727ac7fe385e025abec49960eb11c1
 +          )
 +        }),
 +        (lease) => lease.release,
-+      )),
++      ),
      })
  
      return SessionExecution.Service.of({
@@ -809,7 +809,7 @@ index 66832750fd65007941f881c0feeb1081738c7ff3..8c3076f5a6aa64feccb87336cfa69d0e
      id: SessionSchema.ID.make(row.id),
      projectID: ProjectV2.ID.make(row.project_id),
 diff --git c/packages/core/src/session/input.ts i/packages/core/src/session/input.ts
-index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..d56e4b8964c3a6523ee6d5d68f45a3406bae2ebc 100644
+index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..027de7eae890f52d60d7d44aceb4db286728a8fe 100644
 --- c/packages/core/src/session/input.ts
 +++ i/packages/core/src/session/input.ts
 @@ -1,6 +1,6 @@
@@ -820,7 +820,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..d56e4b8964c3a6523ee6d5d68f45a340
  import { DateTime, Effect, Schema } from "effect"
  import { Admitted, Delivery } from "@opencode-ai/schema/session-input"
  import type { Database } from "../database/database"
-@@ -239,7 +239,30 @@ const publish = Effect.fn("SessionInput.publish")(function* (
+@@ -239,7 +239,43 @@ const publish = Effect.fn("SessionInput.publish")(function* (
          ),
        )
    }
@@ -844,6 +844,19 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..d56e4b8964c3a6523ee6d5d68f45a340
 +  return [...(queue ? [queue] : []), ...steers].map((row) => SessionMessage.ID.make(row.id))
 +})
 +
++/** Promote exactly the inputs selected at the turn's admission cutoff. */
++export const promoteSelected = Effect.fn("SessionInput.promoteSelected")(function* (
++  db: DatabaseService,
++  events: EventV2.Interface,
++  sessionID: SessionSchema.ID,
++  ids: readonly SessionMessage.ID[],
++) {
++  const rows = yield* Effect.forEach(ids, (id) => db.select().from(SessionInputTable).where(and(
++    eq(SessionInputTable.id, id), eq(SessionInputTable.session_id, sessionID), isNull(SessionInputTable.promoted_seq),
++  )).get().pipe(Effect.orDie))
++  return yield* publish(db, events, sessionID, rows.filter((row) => row !== undefined))
++})
++
 +export const latestPromoted = Effect.fn("SessionInput.latestPromoted")(function* (db: DatabaseService, sessionID: SessionSchema.ID) {
 +  const row = yield* db.select().from(SessionInputTable).where(and(
 +    eq(SessionInputTable.session_id, sessionID), isNotNull(SessionInputTable.promoted_seq),
@@ -852,7 +865,7 @@ index 14b613678dbe0deb3f14fe4c16ffe26db1f75b4a..d56e4b8964c3a6523ee6d5d68f45a340
  })
  
  export const promoteSteers = Effect.fn("SessionInput.promoteSteers")(function* (
-@@ -284,5 +307,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
+@@ -284,5 +320,7 @@ export const promoteNextQueued = Effect.fn("SessionInput.promoteNextQueued")(fun
      .limit(1)
      .get()
      .pipe(Effect.orDie)
@@ -1150,7 +1163,7 @@ index 634075dd91b2d6d49ff947413cb9d6286abfc25f..21ee81d934b092a0c15cc4b586028895
    | SessionRunnerModel.Error
    | MessageDecodeError
 diff --git c/packages/core/src/session/runner/llm.ts i/packages/core/src/session/runner/llm.ts
-index 874086a06bdb2587db6e0754ab73522d6595e59e..0c8e18ec2891df87e297b46ea1d382107b341f22 100644
+index 874086a06bdb2587db6e0754ab73522d6595e59e..ff208f546dd53f4e87f4dc139e9c9c43d37a5cc6 100644
 --- c/packages/core/src/session/runner/llm.ts
 +++ i/packages/core/src/session/runner/llm.ts
 @@ -1,3 +1,5 @@
@@ -1232,7 +1245,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..0c8e18ec2891df87e297b46ea1d38210
      const getSession = Effect.fn("SessionRunner.getSession")(function* (sessionID: SessionSchema.ID) {
        const session = yield* store.get(sessionID)
        if (!session) return yield* Effect.die(`Session not found: ${sessionID}`)
-@@ -170,15 +194,46 @@ const layer = Layer.effect(
+@@ -170,61 +194,117 @@ const layer = Layer.effect(
          concurrency: "unbounded",
        }).pipe(Effect.map(SystemContext.combine))
  
@@ -1269,10 +1282,10 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..0c8e18ec2891df87e297b46ea1d38210
        const session = yield* getSession(sessionID)
        if (session.location.directory !== location.directory || session.location.workspaceID !== location.workspaceID)
          return yield* Effect.interrupt
-+      if (promotion && state) {
-+        const cutoff = yield* EventV2.latestSequence(db, session.id)
-+        state.inputIDs = yield* SessionInput.pendingForTurn(db, session.id, promotion, cutoff)
-+      }
++      const selected = promotion
++        ? yield* SessionInput.pendingForTurn(db, session.id, promotion, yield* EventV2.latestSequence(db, session.id))
++        : []
++      if (state) state.inputIDs = selected
 +      if (state && !state.inputIDs.length) {
 +        const inputID = yield* SessionInput.latestPromoted(db, session.id)
 +        if (inputID) state.inputIDs = [inputID]
@@ -1280,22 +1293,16 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..0c8e18ec2891df87e297b46ea1d38210
        const agent = yield* agents.select(session.agent)
        const initialized = yield* SessionContextEpoch.initialize(db, loadSystemContext(agent), session.id)
        const toolFibers = yield* FiberSet.make<void, ToolOutputStore.Error>()
-@@ -186,45 +241,79 @@ const layer = Layer.effect(
+       let needsContinuation = false
        let currentStep = step
        if (promotion) {
-         const cutoff = yield* EventV2.latestSequence(db, session.id)
+-        const cutoff = yield* EventV2.latestSequence(db, session.id)
 -        let promoted = 0
-+        let promoted: readonly SessionInput.Admitted[] = []
-         if (promotion === "steer") promoted = yield* SessionInput.promoteSteers(db, events, session.id, cutoff)
-         if (promotion === "queue") {
+-        if (promotion === "steer") promoted = yield* SessionInput.promoteSteers(db, events, session.id, cutoff)
+-        if (promotion === "queue") {
 -          promoted += Number(yield* SessionInput.promoteNextQueued(db, events, session.id))
 -          promoted += yield* SessionInput.promoteSteers(db, events, session.id, cutoff)
-+          const next = yield* SessionInput.promoteNextQueued(db, events, session.id)
-+          promoted = [
-+            ...(next ? [next] : []),
-+            ...(yield* SessionInput.promoteSteers(db, events, session.id, cutoff)),
-+          ]
-+        }
++        const promoted = yield* SessionInput.promoteSelected(db, events, session.id, selected)
 +        if (promoted.length > 0) {
 +          if (state) state.inputIDs = promoted.map((input) => input.id)
 +          currentStep = 1
@@ -1380,7 +1387,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..0c8e18ec2891df87e297b46ea1d38210
          model: {
            id: ModelV2.ID.make(model.id),
            providerID: ProviderV2.ID.make(model.provider),
-@@ -235,6 +324,7 @@ const layer = Layer.effect(
+@@ -235,6 +315,7 @@ const layer = Layer.effect(
        const withPublication = Semaphore.makeUnsafe(1).withPermit
        const publish = (event: LLMEvent, outputPaths: ReadonlyArray<string> = []) =>
          withPublication(publisher.publish(event, outputPaths))
@@ -1388,7 +1395,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..0c8e18ec2891df87e297b46ea1d38210
        let overflowFailure: ProviderErrorEvent | undefined
        const providerStream = llm.stream(request).pipe(
          Stream.runForEach((event) =>
-@@ -290,17 +380,26 @@ const layer = Layer.effect(
+@@ -290,17 +371,26 @@ const layer = Layer.effect(
              recoverOverflow &&
              !publisher.hasAssistantStarted() &&
              isContextOverflowFailure(overflowFailure ?? failure) &&
@@ -1418,7 +1425,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..0c8e18ec2891df87e297b46ea1d38210
            if (settled._tag === "Failure" && isUserDeclined(settled.cause)) {
              yield* FiberSet.clear(toolFibers)
              yield* withPublication(publisher.failUnsettledTools("Tool execution interrupted"))
-@@ -313,7 +412,7 @@ const layer = Layer.effect(
+@@ -313,7 +403,7 @@ const layer = Layer.effect(
              yield* FiberSet.clear(toolFibers)
              yield* withPublication(publisher.failUnsettledTools("Tool execution interrupted"))
              if (publisher.hasActiveAssistant())
@@ -1427,7 +1434,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..0c8e18ec2891df87e297b46ea1d38210
            }
            if (settled._tag === "Failure" && !Cause.hasInterrupts(settled.cause)) {
              const failure = Cause.squash(settled.cause)
-@@ -353,6 +452,36 @@ const layer = Layer.effect(
+@@ -353,6 +443,36 @@ const layer = Layer.effect(
          }),
        )
      }, Effect.scoped)
@@ -1464,7 +1471,7 @@ index 874086a06bdb2587db6e0754ab73522d6595e59e..0c8e18ec2891df87e297b46ea1d38210
      type RunTurn = (
        sessionID: SessionSchema.ID,
        promotion: SessionInput.Delivery | undefined,
-@@ -394,26 +523,43 @@ const layer = Layer.effect(
+@@ -394,26 +514,43 @@ const layer = Layer.effect(
        const hasSteer = yield* SessionInput.hasPending(db, input.sessionID, "steer")
        const hasQueue = hasSteer ? false : yield* SessionInput.hasPending(db, input.sessionID, "queue")
        if (!input.force && !hasSteer && !hasQueue) return
@@ -2317,7 +2324,7 @@ index 49bbce95a3816f0fff5ae896f51c6b781a604d94..b8a7e312623095d5f822e9b4b47a7268
      Effect.gen(function* () {
        const resolved = yield* SessionRunnerModel.fromCatalogModel(
 diff --git c/packages/core/test/session-runner.test.ts i/packages/core/test/session-runner.test.ts
-index cc58b43b2957f11b3bbddc949a514756b4506b82..cab695752c2b7a020f340fd70923e36b6b209652 100644
+index cc58b43b2957f11b3bbddc949a514756b4506b82..77f0f02d64c59599f71d2817f56282e71e9212ce 100644
 --- c/packages/core/test/session-runner.test.ts
 +++ i/packages/core/test/session-runner.test.ts
 @@ -26,9 +26,11 @@ import { SessionV2 } from "@opencode-ai/core/session"
@@ -2533,7 +2540,7 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..cab695752c2b7a020f340fd70923e36b
            content: [{ type: "tool", id: "call-hosted-raw-failure", state: { status: "error" } }],
          },
        ])
-@@ -3405,6 +3527,407 @@ describe("SessionRunnerLLM", () => {
+@@ -3405,6 +3527,457 @@ describe("SessionRunnerLLM", () => {
      )
    }
  
@@ -2803,7 +2810,7 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..cab695752c2b7a020f340fd70923e36b
 +    }),
 +  )
 +
-+  it.effect("does not write session_input while an open drain holds the placement lock", () =>
++  it.effect("serializes admission against a placement change", () =>
 +    Effect.gen(function* () {
 +      yield* setup
 +      const session = yield* SessionV2.Service
@@ -2831,6 +2838,56 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..cab695752c2b7a020f340fd70923e36b
 +      yield* Fiber.join(held)
 +      yield* Fiber.join(followUp)
 +      expect(yield* inputs()).toHaveLength(admitted.length + 1)
++    }),
++  )
++
++  it.effect("admits a queued input while the provider is suspended", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const session = yield* SessionV2.Service
++      const { db } = yield* Database.Service
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "First" }), resume: false })
++      streamGate = yield* Deferred.make<void>()
++      streamStarted = yield* Deferred.make<void>()
++      const drain = yield* session.resume(sessionID).pipe(Effect.forkChild)
++      yield* Deferred.await(streamStarted)
++      const queued = yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Later" }), delivery: "queue", resume: false })
++      expect(yield* SessionInput.find(db, queued.id)).toMatchObject({ delivery: "queue" })
++      expect((yield* SessionInput.find(db, queued.id))?.promotedSeq).toBeUndefined()
++      const move = yield* Effect.flip(session.transitionPlacement({
++        sessionID,
++        requestID: "move-during-drain",
++        expectedRevision: 0,
++        target: {
++          selection: "project",
++          projectKey: "other",
++          projectID: Project.ID.make("other"),
++          location: Location.Ref.make({ directory: AbsolutePath.make("/other") }),
++        },
++      }))
++      expect(move).toBeInstanceOf(SessionV2.PlacementBusyError)
++      yield* Deferred.succeed(streamGate, undefined)
++      yield* Fiber.join(drain)
++    }),
++  )
++
++  it.effect("uses the same inbox cutoff for preparation and promotion", () =>
++    Effect.gen(function* () {
++      yield* setup
++      const session = yield* SessionV2.Service
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "First" }), resume: false })
++      requests.length = 0
++      response = [LLMEvent.stepStart({ index: 0 }), LLMEvent.stepFinish({ index: 0, reason: "stop" }), LLMEvent.finish({ reason: "stop" })]
++      const started = yield* Deferred.make<void>()
++      const release = yield* Deferred.make<void>()
++      systemLoadHook = Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(release)))
++      const drain = yield* session.resume(sessionID).pipe(Effect.forkChild)
++      yield* Deferred.await(started)
++      yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "After cutoff" }), resume: false })
++      yield* Deferred.succeed(release, undefined)
++      yield* Fiber.join(drain)
++      expect(userTexts(requests[0]!)).toEqual(["First"])
++      expect(userTexts(requests[1]!)).toEqual(["First", "After cutoff"])
 +    }),
 +  )
 +
@@ -2941,7 +2998,7 @@ index cc58b43b2957f11b3bbddc949a514756b4506b82..cab695752c2b7a020f340fd70923e36b
    it.effect("rejects duplicate streamed text starts", () =>
      Effect.gen(function* () {
        yield* setup
-@@ -3463,4 +3986,149 @@ describe("SessionRunnerLLM", () => {
+@@ -3463,4 +4036,149 @@ describe("SessionRunnerLLM", () => {
        )
      }),
    )

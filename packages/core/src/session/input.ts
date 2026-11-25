@@ -258,6 +258,19 @@ export const pendingForTurn = Effect.fn("SessionInput.pendingForTurn")(function*
   return [...(queue ? [queue] : []), ...steers].map((row) => SessionMessage.ID.make(row.id))
 })
 
+/** Promote exactly the inputs selected at the turn's admission cutoff. */
+export const promoteSelected = Effect.fn("SessionInput.promoteSelected")(function* (
+  db: DatabaseService,
+  events: EventV2.Interface,
+  sessionID: SessionSchema.ID,
+  ids: readonly SessionMessage.ID[],
+) {
+  const rows = yield* Effect.forEach(ids, (id) => db.select().from(SessionInputTable).where(and(
+    eq(SessionInputTable.id, id), eq(SessionInputTable.session_id, sessionID), isNull(SessionInputTable.promoted_seq),
+  )).get().pipe(Effect.orDie))
+  return yield* publish(db, events, sessionID, rows.filter((row) => row !== undefined))
+})
+
 export const latestPromoted = Effect.fn("SessionInput.latestPromoted")(function* (db: DatabaseService, sessionID: SessionSchema.ID) {
   const row = yield* db.select().from(SessionInputTable).where(and(
     eq(SessionInputTable.session_id, sessionID), isNotNull(SessionInputTable.promoted_seq),

@@ -226,10 +226,10 @@ const layer = Layer.effect(
       const session = yield* getSession(sessionID)
       if (session.location.directory !== location.directory || session.location.workspaceID !== location.workspaceID)
         return yield* Effect.interrupt
-      if (promotion && state) {
-        const cutoff = yield* EventV2.latestSequence(db, session.id)
-        state.inputIDs = yield* SessionInput.pendingForTurn(db, session.id, promotion, cutoff)
-      }
+      const selected = promotion
+        ? yield* SessionInput.pendingForTurn(db, session.id, promotion, yield* EventV2.latestSequence(db, session.id))
+        : []
+      if (state) state.inputIDs = selected
       if (state && !state.inputIDs.length) {
         const inputID = yield* SessionInput.latestPromoted(db, session.id)
         if (inputID) state.inputIDs = [inputID]
@@ -240,16 +240,7 @@ const layer = Layer.effect(
       let needsContinuation = false
       let currentStep = step
       if (promotion) {
-        const cutoff = yield* EventV2.latestSequence(db, session.id)
-        let promoted: readonly SessionInput.Admitted[] = []
-        if (promotion === "steer") promoted = yield* SessionInput.promoteSteers(db, events, session.id, cutoff)
-        if (promotion === "queue") {
-          const next = yield* SessionInput.promoteNextQueued(db, events, session.id)
-          promoted = [
-            ...(next ? [next] : []),
-            ...(yield* SessionInput.promoteSteers(db, events, session.id, cutoff)),
-          ]
-        }
+        const promoted = yield* SessionInput.promoteSelected(db, events, session.id, selected)
         if (promoted.length > 0) {
           if (state) state.inputIDs = promoted.map((input) => input.id)
           currentStep = 1

@@ -290,3 +290,12 @@ patches foram regenerados com
 `python3 positronic/scripts/positronic-fork.py catalog` e verificados com o
 mesmo script. A execução e os limites estão no
 [plano 11](../plans/closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md).
+
+## Adendo — admissão durante execução (2026-11-25)
+
+O drain mantém ownership process-local da sessão, mas segura o guard de
+placement apenas enquanto lê a Location. Admissão e mudança de placement
+continuam serializadas pelo mesmo guard; o coordenador ativo e o inbox pendente
+impedem a mudança de placement. A seleção de inputs para preparação e promoção
+usa um único corte. A distinção de origem e a elegibilidade de agendas ainda
+dependem do trabalho registrado na [Fase 2 do plano 15](../plans/15-POSITRONIC_SCHEDULE_V2_TARGETS_PLAN.md).

@@ -145,6 +145,15 @@ suficiente para o Plano 18 modelar o lançamento.
 
 ## Fase 2 — Admissão durante um drain e promoção por origem
 
+Progresso parcial no checkout, 2026-11-25: o drain fixa a Location sob o
+guard sem mantê-lo durante a chamada ao provider; o coordenador continua
+impedindo mudanças de placement enquanto a execução estiver ativa. O runner
+usa a mesma seleção do corte do inbox na preparação e na promoção. Testes
+exercitam admissão com provider suspenso, recusa de mudança de placement e
+steer posterior ao corte. Ainda não há proveniência de agenda, seleção por
+origem ou verificação/disposição de elegibilidade; esta fase permanece aberta
+e os resultados não qualificam entrega de agenda V2.
+
 - [ ] Rastrear o lock e a barreira em `SessionV2.prompt`,
   `SessionExecutionLocal`, `transitionPlacement` e na composição de
   `AppNodeBuilderV1`. Encurtar a exclusão de placement ao necessário para
