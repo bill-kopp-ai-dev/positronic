@@ -378,10 +378,15 @@ implementados e cobertos em fixture. A candidata OCI
 `0.1.0-dev.be0f42b9cf58` (imagem
 `sha256:7e26a3d61cacdb8de53938c813b8c7d63564e601308f977394d2d9e9d7e95c2d`)
 passou a pré-qualificação somente leitura contra o Engine
-`3ff6ad9a-7b61-4001-847a-8bffd1742cc7` e o deployment Docker ativo. A promoção
-instalada permanece pendente: o checkout só contém o gerador de plano de
-cutover, e a instalação host-owned não expõe um instalador suportado nesta
-sessão.
+`3ff6ad9a-7b61-4001-847a-8bffd1742cc7` e o deployment Docker registrado. A
+inspeção posterior mostrou que esse deployment referenciava uma imagem removida,
+enquanto a autoridade efetiva era a unit nativa. Em 2026-11-25, a release nativa
+`0.1.0-native.586e2ef51e43.b3e879f1b54f` foi construída de árvore limpa e
+instalada pelo instalador suportado; o launcher, a unit ativa e o servidor em
+`127.0.0.1:4096` passaram a apontar para ela. O serviço iniciou saudável e o
+MCP readiness retornou `degraded` apenas para os já conhecidos `khan-calendar`
+e `notes` como `not-started`. A repetição manual dos cenários de TUI nesta
+release continua pendente.
 
 **0029.**
 
