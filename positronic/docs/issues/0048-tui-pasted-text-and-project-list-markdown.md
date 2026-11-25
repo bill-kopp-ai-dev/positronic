@@ -7,7 +7,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-24 |
 | Componentes | TUI, prompt, comandos de projeto, renderização Markdown |
-| Relações | [Issue 0046](./closed/0046-streaming-markdown-repeats-spans-until-text-ends.md); [Issue 0035](./closed/0035-project-slash-flows-run-without-authoritative-registry-tools.md); [Plano 12](../plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md); [Plano 13](../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md) |
+| Relações | [Issue 0046](./closed/0046-streaming-markdown-repeats-spans-until-text-ends.md); [Issue 0035](./closed/0035-project-slash-flows-run-without-authoritative-registry-tools.md); [Plano 12](../plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md); [Plano 13](../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md) |
 
 ## Relato
 
@@ -28,7 +28,7 @@ Essas conclusões são baseadas nas capturas e na leitura do checkout. Não houv
 - [ ] Preservar a exclusão e edição de marcadores, múltiplas colagens e a colagem de imagens; cobrir os casos pertinentes com testes da TUI. Múltiplas colagens com marcadores idênticos e o range vivo após edição passaram a ter cobertura em 2026-11-24; exclusão de marcador e colagem de imagens seguem sem fixture.
 - [x] Respostas determinísticas de `/projects-list` e `/project-open` agora gravam `time.completed`, permitindo a renderização Markdown final. `packages/opencode/src/session/prompt.ts`; suíte de prompt passou em 2026-11-24. Histórico antigo sem `time.completed` ainda exige regra de compatibilidade ou evidência separada.
 - [x] Checks focados no checkout: TUI 17 testes/4 arquivos e `bun typecheck`; OpenCode `test/session/prompt.test.ts` 69 pass, 1 skip.
-- [x] Qualificar a correção numa TUI instalada somente quando a instalação estiver autorizada. *(qualificado na release `0.1.0-native.2740b3136177.aa9cb39e1b95` — 24/11/2026, Plano 13: a colagem multi-linha chega ao prompt admitido com o texto expandido e sem o marcador, e a resposta de `/projects-list` é pintada como Markdown)*
+- [x] Qualificar a correção numa TUI instalada somente quando a instalação estiver autorizada. *(qualificado na release `0.1.0-native.2740b3136177.aa9cb39e1b95` — 24/11/2026, ciclo de auditoria: a colagem multi-linha chega ao prompt admitido com o texto expandido e sem o marcador, e a resposta de `/projects-list` é pintada como Markdown)*
 
 ## Ligação do submit corrigida — 2026-11-24
 
@@ -70,10 +70,10 @@ mensagens antigas sem `time.completed` permanece para análise.
 
 ## Qualificação na release instalada — 2026-11-24
 
-[Plano 13](../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md). TUI da release
-`0.1.0-native.2740b3136177.aa9cb39e1b95`, serviço `active`, `NRestarts=0`, execução
-única de harness por pty (evidência `/tmp/positronic-issue-audit-consolidated-222826.json`,
-tela bruta `/tmp/positronic-issue-audit-consolidated-screen-222826.log`).
+TUI da release `0.1.0-native.2740b3136177.aa9cb39e1b95`, serviço `active`,
+`NRestarts=0`, execução única de harness por pty (evidência
+`/tmp/positronic-issue-audit-consolidated-222826.json`, tela bruta
+`/tmp/positronic-issue-audit-consolidated-screen-222826.log`).
 
 **Colagem.** Um texto multi-linha colado pelo protocolo de bracket paste aparece no
 composer como marcador e é admitido na sessão `ses_54bdf7ce994f44808022da0496d29269`
@@ -94,3 +94,14 @@ de colagem de imagens continua aberto: a qualificação acima prova o caminho de
 submissão com texto, não a edição/exclusão do marcador nem o caminho de imagem, que
 seguem sem cobertura de teste no pacote da TUI. O histórico de mensagens antigas sem
 `time.completed` também permanece sem regra de compatibilidade.
+
+## Próximo passo
+
+O [Plano 13](../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md)
+trata das três lacunas que faltam: a regra de submit que impede que o conteúdo
+colado reapareça quando o operador apaga ou altera o marcador, o contrato de
+submit compartilhado entre o componente e o teste para cobrir a colagem de imagem e
+de PDF, e a compatibilidade das mensagens antigas sem `time.completed`, com a
+regra da TUI como caminho primário e o backfill na projeção como plano B. A
+qualificação na release instalada é a etapa 9 do plano e depende de autorização
+explícita.

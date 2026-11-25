@@ -1,15 +1,15 @@
 # Issue 0035 — Fluxos slash de projetos operam sem tools autoritativas do registry
 
-> **Encerrada em 2026-11-24.** Os fluxos de Projects foram qualificados na TUI da release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95`: `/projects-list` responde com o registry autoritativo e `/project-open` alcança o caminho do operador local. O ciclo de auditoria está no [Plano 13](../../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md).
+> **Encerrada em 2026-11-24.** Os fluxos de Projects foram qualificados na TUI da release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95`: `/projects-list` responde com o registry autoritativo e `/project-open` alcança o caminho do operador local. O registro da qualificação está na seção [Critérios de resolução](#critérios-de-resolução) desta issue.
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Encerrada — critérios funcionais demonstrados em fixture em 18/11/2026 e qualificados na release nativa instalada em 24/11/2026 (Plano 13)** |
+| Status | **Encerrada — critérios funcionais demonstrados em fixture em 18/11/2026 e qualificados na release nativa instalada em 24/11/2026 (ciclo de auditoria)** |
 | Severidade | **Alta** — comandos de navegação podem falhar ou apresentar estado incompleto sem consultar o registry que deveria ser a fonte de verdade |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
 | Componentes | Registro de capabilities `experimental.positronic.project.*`, exposição de tools MCP/agent, templates de `/project-open` e `/projects-list`, contexto global de projetos, leitura do Journal por projeto |
-| Relações | [ADR 0007 — Projects registry](../../decisions/0007-projects-registry.md); [ADR 0057 — runtime nativo](../../decisions/0057-native-agent-runtime.md); [guia de slash commands](../../guides/slash-commands.md); [capabilities de Project registry](../../capabilities/project.md); [Issue 0036](./0036-project-commands-and-operational-containers-fail-after-issue-0035.md); [Plano 13](../../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md) |
+| Relações | [ADR 0007 — Projects registry](../../decisions/0007-projects-registry.md); [ADR 0057 — runtime nativo](../../decisions/0057-native-agent-runtime.md); [guia de slash commands](../../guides/slash-commands.md); [capabilities de Project registry](../../capabilities/project.md); [Issue 0036](./0036-project-commands-and-operational-containers-fail-after-issue-0035.md); [registro de qualificação](#critérios-de-resolução) |
 
 ## Resumo
 
@@ -131,7 +131,7 @@ argumentos, whitespace de `/projects-list`, `/project-close` sem alvo). Fluxos T
 fixture não monta o componente `Prompt` com digitação real; parser puro + dispatch coberto
 indiretamente.
 
-**Qualificação na release nativa instalada — 24/11/2026** (Plano 13). TUI da release
+**Qualificação na release nativa instalada — 24/11/2026** (ciclo de auditoria). TUI da release
 `0.1.0-native.2740b3136177.aa9cb39e1b95`, serviço `active`, `NRestarts=0`, execução
 única de harness por pty (evidência `/tmp/positronic-issue-audit-consolidated-222826.json`,
 tela bruta `/tmp/positronic-issue-audit-consolidated-screen-222826.log`). `/projects-list`
@@ -183,7 +183,7 @@ alteração operacional foi feita neste ciclo.
 - [x] Testes de integração exercitam tool discovery, listagem, resolução por
       path, abertura autorizada, falhas de transporte/autorização e argumentos
       inválidos do slash command. *(demonstrado em fixture — 18/11/2026;
-      qualificado na release nativa instalada — 24/11/2026, Plano 13)*
+      qualificado na release nativa instalada — 24/11/2026)*
 
 ## Fora de escopo
 

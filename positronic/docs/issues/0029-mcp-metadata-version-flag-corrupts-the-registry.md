@@ -2,7 +2,7 @@
 
 > **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** A correção de escrita existe no checkout (`--server-version` e validação em `managed.ts`), mas o diagnóstico e a recuperação suportada de registry inválido permanecem pendentes. A release nativa e sua integração MCP ainda precisam de qualificação; a identidade da imagem citada abaixo é histórica e não estabelece o estado da instalação atual. *(A qualificação foi feita em 24/11/2026; ver a auditoria abaixo.)*
 >
-> **Auditoria de 2026-11-24 — [Plano 13](../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md):** a prevenção foi qualificada na release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95` e a regressão está no gate de CI. O critério de diagnóstico nomeado e o caminho suportado de recuperação de registry ilegível **não existem no código** e a issue permanece aberta.
+> **Auditoria de 2026-11-24:** a prevenção foi qualificada na release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95` e a regressão está no gate de CI. O critério de diagnóstico nomeado e o caminho suportado de recuperação de registry ilegível **não existem no código** e a issue permanece aberta. A execução dessas duas lacunas está no [Plano 13](../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md).
 
 | Campo | Valor |
 | --- | --- |
@@ -121,7 +121,7 @@ Nenhuma outra mutação de estado foi feita por fora das interfaces do gestor.
 - O verificador do tipo no CLI é uma barreira secundária; a barreira
   primária é a validação do gestor, que independe do caminho de invocação.
 
-## Auditoria de 2026-11-24 — [Plano 13](../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md)
+## Auditoria de 2026-11-24
 
 Leitura do checkout e execução na release nativa instalada
 `0.1.0-native.2740b3136177.aa9cb39e1b95` (serviço `active`, `NRestarts=0`).
@@ -165,8 +165,18 @@ pendência neste ciclo; nenhum código de produto foi alterado por esta auditori
 - [ ] Um registry com campo inválido falha com mensagem que nomeie o campo e
       o servidor, e existe um caminho suportado de recuperação. *(pendente: o
       erro de leitura continua genérico e `restore()` valida antes de gravar —
-      auditoria de 24/11/2026)*
+      auditoria de 24/11/2026; execução prevista nas etapas 1, 2 e 3 do
+      [Plano 13](../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md))*
 - [x] A release nativa qualificada contém a correção e a regressão está no
       gate de CI; identificar a instalação efetiva antes de qualquer verificação.
       *(release `0.1.0-native.2740b3136177.aa9cb39e1b95`, serviço `active`,
       `NRestarts=0`; gate de CI em `.github/workflows/check.yml` — 24/11/2026)*
+
+## Próximo passo
+
+O [Plano 13](../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md)
+trata das duas lacunas que faltam: diagnóstico por campo e por servidor na
+leitura, operação de reparo do registry com backup do arquivo corrompido e
+recibo de auditoria, e snapshot do registry antes de cada mutação, para que uma
+corrupção futura tenha recuperação suportada. A qualificação na release
+instalada é a etapa 9 do plano e depende de autorização explícita.
