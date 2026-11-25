@@ -1,15 +1,15 @@
 # Issue 0036 — Comandos de projetos falham; incidentes históricos do runtime Docker
 
-> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** O escopo pendente é funcional e continua aplicável ao agente nativo: parser, autoridade local, registry e TUI. Os itens de Compose, naming e lifecycle do container do agente abaixo são registro histórico da implantação Docker, não requisitos da arquitetura alvo; MCPs e Percival continuam em Docker. A qualificação nativa não foi realizada.
+> **Encerrada em 2026-11-24.** Os comandos de Projects foram qualificados na TUI da release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95`: `/projects-list` responde com o registry autoritativo, `/projects-list *` é recusado como `invalid-input` e `/project-open` abre pelo caminho do operador local. O ciclo de auditoria está no [Plano 13](../../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md).
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — critérios funcionais demonstrados em fixture em 18/11/2026; validação funcional na release nativa instalada pendente (Plano 3)** |
+| Status | **Encerrada — critérios funcionais demonstrados em fixture em 18/11/2026 e qualificados na release nativa instalada em 24/11/2026 (Plano 13)** |
 | Severidade | **Alta** — navegação de projetos falha no uso real e a qualificação deixa containers candidatos concorrentes, incluindo um unhealthy |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
 | Componentes | Comandos slash de Projects, TUI/local operator routing, Projects registry/capsules, implantação Docker/qualificação candidate, naming e lifecycle de containers |
-| Relações | [Issue 0035](./0035-project-slash-flows-run-without-authoritative-registry-tools.md); [ADR 0007 — Projects registry](../decisions/0007-projects-registry.md); [plano funcional ativo](../plans/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md); [registro anterior](../plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md) |
+| Relações | [Issue 0035](./0035-project-slash-flows-run-without-authoritative-registry-tools.md); [ADR 0007 — Projects registry](../../decisions/0007-projects-registry.md); [ADR 0057 — runtime nativo](../../decisions/0057-native-agent-runtime.md); [plano funcional encerrado](../../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md); [registro anterior](../../plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md); [Plano 13](../../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md) |
 
 ## Resumo
 
@@ -17,7 +17,7 @@ Após a execução do plano 0035, os comandos `/projects-list` e `/project-open`
 
 A inspeção do Docker em 2026-11-13 também encontrou o projeto Compose `positronic-real-candidate`, com `agent-1` saudável, `availability-1` em execução e um container one-off `agent-run-*` unhealthy. Seus nomes não seguem o contrato operacional descritivo aprovado (`positronic-agent-server-1` e `positronic-mcp-reconciler-1`; o separador é hífen, não underscore). Há ainda serviços MCP `positronic-mcp-*` e serviços do Percival com nomes `nanobot-*`/`percival-*`; a coexistência não prova duplicação ou propriedade incorreta e deve ser analisada por labels, configuração e conexões antes de qualquer intervenção.
 
-O objetivo atual desta issue é restaurar e qualificar os fluxos reais de Projects na release nativa. A reconciliação do runtime Docker candidato descrita abaixo é histórica; MCPs e Percival continuam usando Docker. A issue não autoriza remoções, reinícios ou alterações de estado operacional por inferência.
+O objetivo desta issue era restaurar e qualificar os fluxos reais de Projects na release nativa; isso foi feito em 24/11/2026 e está registrado no [Plano 13](../../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md). A reconciliação do runtime Docker candidato descrita abaixo é histórica; MCPs e Percival continuam usando Docker. A issue não autorizou remoções, reinícios ou alterações de estado operacional por inferência, e o ciclo de auditoria também não alterou containers.
 
 ## Evidências
 
@@ -59,13 +59,24 @@ inválida classificada em aviso separado (não como projeto selecionável), reje
 argumentos, `operator-required` remoto vs. sucesso local, resolução por nome/chave/caminho,
 404 de inexistente, Journal indisponível sem reversão da abertura. Fluxos TUI qualificados
 (`project-selection-regression`, `session-project`): ação local de abertura, reconciliação de
-resposta perdida, `journal-failure-after-open` e `registry-unavailable` distintos. A validação
-na release nativa instalada segue pendente: o Plano 3 não tem qualificação registrada e a
-release instalada `7f787351` (04/11) é anterior ao delta de comandos.
+resposta perdida, `journal-failure-after-open` e `registry-unavailable` distintos.
 
-- [x] A TUI operacional envia `/projects-list` sem argumento acidental e apresenta a lista autoritativa; entradas inválidas são claramente classificadas e não oferecidas como projetos selecionáveis. *(demonstrado em fixture — 18/11/2026)*
-- [x] A ação local do operador para `/project-open <name|key|absolute-path>` alcança o fluxo autorizado e abre o projeto; chamadas arbitrárias de sessão/agent continuam negadas. *(demonstrado em fixture: interceptação local na TUI + remoto → 400 `operator-required` — 18/11/2026)*
-- [x] São cobertos nome, chave, caminho, entrada inexistente, capsule inválida e erros de Journal sem mascarar o resultado da abertura. *(demonstrado em fixture — 18/11/2026; a qualificação na release nativa instalada permanece pendente do Plano 3)*
+**Qualificação na release nativa instalada — 24/11/2026** (Plano 13). TUI da release
+`0.1.0-native.2740b3136177.aa9cb39e1b95`, serviço `active`, `NRestarts=0`, execução
+única de harness por pty (evidência `/tmp/positronic-issue-audit-consolidated-222826.json`,
+tela bruta `/tmp/positronic-issue-audit-consolidated-screen-222826.log`). `/projects-list`
+foi digitado no composer real: a resposta traz o registry autoritativo e a cápsula
+inválida em aviso separado (`pblabs-landing-pages`), pintada como Markdown, sem `##` nem
+`**` literais. `/projects-list *` foi recusado com `[invalid-input] /projects-list does
+not accept arguments or flags` e a listagem não executou. `/project-open percival-osm`
+abriu o projeto pelo caminho do operador local (`Opened
+g6qSdNSGdM9nMKCgU-AIAueinwEtNgyJIDEj880Umwg`, destino `~/Projects/percival-osm`), sem
+`operator-required`. O `state.json` e o registry MCP ficaram idênticos antes e depois;
+nenhum container foi tocado.
+
+- [x] A TUI operacional envia `/projects-list` sem argumento acidental e apresenta a lista autoritativa; entradas inválidas são claramente classificadas e não oferecidas como projetos selecionáveis. *(demonstrado em fixture — 18/11/2026; qualificado na release instalada — 24/11/2026)*
+- [x] A ação local do operador para `/project-open <name|key|absolute-path>` alcança o fluxo autorizado e abre o projeto; chamadas arbitrárias de sessão/agent continuam negadas. *(demonstrado em fixture: interceptação local na TUI + remoto → 400 `operator-required` — 18/11/2026; qualificado na release instalada — 24/11/2026)*
+- [x] São cobertos nome, chave, caminho, entrada inexistente, capsule inválida e erros de Journal sem mascarar o resultado da abertura. *(demonstrado em fixture — 18/11/2026; qualificado na release instalada — 24/11/2026)*
 - [x] A configuração Compose candidate e os containers associados têm naming conforme o padrão aprovado: deployment `positronic`, serviços `agent-server`/`mcp-reconciler`, containers `positronic-agent-server-1`/`positronic-mcp-reconciler-1`. A configuração anterior foi preservada para rollback e a imagem antiga removida somente após confirmar ausência de referências.
 - [x] A causa do `agent-run` unhealthy foi identificada com evidência sanitizada e seu lifecycle foi resolvido de modo seguro.
 - [x] A instância Positronic ativa, seus MCPs conectados e quaisquer runtimes Percival coexistentes estão mapeados sem duplicação ambígua; nenhum container alheio foi removido ou reiniciado.
@@ -75,6 +86,6 @@ release instalada `7f787351` (04/11) é anterior ao delta de comandos.
 
 ## Referências
 
-- [Plano funcional ativo](../plans/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md) e [registro anterior 0036](../plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md)
+- [Plano funcional encerrado](../../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md), [registro anterior 0036](../../plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md) e [Plano 13](../../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md)
 - [Issue 0035 — fluxos slash e registry](./0035-project-slash-flows-run-without-authoritative-registry-tools.md)
 - Capturas em `/home/bill/Pictures/Screenshots/screenshot-2026-11-13_20-36-09-foot.png`, `screenshot-2026-11-13_20-36-25-foot.png` e `screenshot-2026-11-13_20-41-08-tile.png`

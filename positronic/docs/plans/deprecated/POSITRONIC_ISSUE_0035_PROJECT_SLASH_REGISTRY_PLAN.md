@@ -1,6 +1,6 @@
 # Issue 0035 — Fluxos de projetos e registry autoritativo
 
-> **Consolidado em 2026-11-17:** este registro foi substituído pelo [registro consolidado](../closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md); as pendências estão em [F5](../04-POSITRONIC_F5_0_EXECUTION_PLAN.md); suas pendências não foram consideradas resolvidas e as evidências históricas permanecem abaixo.
+> **Consolidado em 2026-11-17:** este registro foi substituído pelo [registro consolidado](../closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md); as pendências estão em [F5](../closed/04-POSITRONIC_F5_0_EXECUTION_PLAN.md); suas pendências não foram consideradas resolvidas e as evidências históricas permanecem abaixo.
 
 
 > **Revisão 2026-11-17 — [ADR 0057](../../decisions/0057-native-agent-runtime.md):** P0–P3 comprovadas nas fixtures documentadas. Falta qualificar `/projects-list` e `/project-open` na release nativa, incluindo operador local, erros e registry; os resultados Docker são históricos. Não instalar ou migrar HOME nesta revisão.
@@ -8,7 +8,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Issue | [0035 — fluxos slash sem tools autoritativas](../../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md) |
+| Issue | [0035 — fluxos slash sem tools autoritativas](../../issues/closed/0035-project-slash-flows-run-without-authoritative-registry-tools.md) |
 | Estado | **P0–P3 concluídas em fixture isolada; qualificação da instalação pendente** |
 | Owner e decisor | Bill Kopp |
 | Criado em | 2026-11-13 |

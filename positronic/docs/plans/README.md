@@ -6,6 +6,7 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 
 | Ordem | Plano | Escopo e estado |
 |---:|---|---|
+| — | [Auditoria das issues abertas — 0029, 0035, 0036 e 0048](./13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md) | Aberto em 2026-11-24. Ciclo de revisão que confronta cada issue aberta com o checkout e com a release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95`, sem alterar código de produto. As issues 0035 e 0036 foram encerradas com a qualificação da TUI instalada; 0029 e 0048 permanecem abertas com as pendências nomeadas no plano. |
 | — | [Issues 0045–0047 — lista no projeto, streaming e MCP global](./closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md) | Encerrado em 2026-11-24. A lista `/sessions` segue o diretório do destino visível, o corpo ao vivo deixa de passar pelo markdown em streaming, e um servidor MCP `scope: "global"` passa a uma execução viva compartilhada por holders. O heartbeat global passou de 30 minutos para seis horas. Correção no checkout, em fixture e na release instalada `0.1.0-native.2740b3136177.aa9cb39e1b95`; o contrato de posse do container global está no adendo da ADR 0046. |
 | 11 | [Issue 0043 — turno de ferramenta e lista V2](./closed/11-POSITRONIC_ISSUE_0043_TOOL_TURN_AND_SESSION_LIST_PLAN.md) | Encerrado em 2026-11-24. Condição inicial reproduzida em fixture, com a ferramenta que não retorna separada da perda de conclusão; correção da ligação de submit da colagem; release `0.1.0-native.2740b3136177.aa9cb39e1b95` instalada na máquina operacional e qualificada com turno real, prompt seguinte admitido, lista de sessões com a sessão V2 acima da atividade mais antiga, reabertura com a parte de ferramenta e permissão V2 respondida na tela. Issue 0043 e issue 0044 encerradas. |
 | — | [Issue 0041 — restaurar o chat da TUI nativa](./closed/07-POSITRONIC_ISSUE_0041_NATIVE_TUI_CHAT_PLAN.md) | E8 concluída; providers do relato e resposta visível qualificados na release instalada. Plano arquivado; a issue mantém os limites registrados sobre a causa histórica de transporte. |
@@ -20,6 +21,14 @@ A [ADR 0057](../decisions/0057-native-agent-runtime.md) estabelece execução na
 | 10 | [Agent Stats — painel `/agent-stats`](./closed/10-POSITRONIC_AGENT_STATS_TUI_PLAN.md) | Encerrado administrativamente em 2026-11-24 por decisão de Bill Kopp; apresentação instalada, uso prolongado e custo seguem sem qualificação conclusiva. |
 
 ## Sequência recomendada
+
+O Plano 13 é o ciclo de auditoria das issues abertas: em 2026-11-24 ele confrontou a
+0029, a 0035, a 0036 e a 0048 com o checkout e com a release nativa instalada
+`0.1.0-native.2740b3136177.aa9cb39e1b95`. As issues 0035 e 0036 foram encerradas com
+a qualificação dos fluxos de Projects na TUI real; a 0029 permanece aberta porque o
+diagnóstico nomeado e a recuperação de registry ilegível não existem no código, e a
+0048 porque ainda faltam os fixtures de exclusão de marcador e de colagem de imagem.
+As pendências que saem do ciclo estão no próprio plano.
 
 O Plano 12 cobre as issues 0045, 0046 e 0047: `/sessions` preso na instância
 global, repetição visual do markdown em streaming e um container MCP global
@@ -55,7 +64,7 @@ Os números nos nomes indicam a precedência recomendada, não bloqueiam trabalh
 ## Arquivo e operação
 
 - [closed](./closed/): planos concluídos ou encerrados no escopo e ambiente documentados; os planos 0035/0036 e VCS foram encerrados administrativamente com pendências transferidas aos planos 1 e 3. A conclusão histórica não comprova qualificação nativa.
-- [deprecated](./deprecated/): planos substituídos, com histórico preservado. O plano 0035 foi consolidado no de 0036; suas issues continuam abertas. As pendências MCP do plano de reconexão foram incorporadas ao plano 3 e o diagnóstico causal ao plano de memória.
+- [deprecated](./deprecated/): planos substituídos, com histórico preservado. O plano 0035 foi consolidado no de 0036; as issues 0035 e 0036 foram encerradas em 2026-11-24 pelo Plano 13. As pendências MCP do plano de reconexão foram incorporadas ao plano 3 e o diagnóstico causal ao plano de memória.
 - [Runbook de recuperação P6](../guides/POSITRONIC_P6_RECOVERY_RUNBOOK.md): procedimento para a instalação Docker P6 existente, quando aplicável; não é um plano ativo nem um procedimento de rollback nativo.
 
 Ao criar ou atualizar um plano, identifique escopo, evidência, pendências, critérios de conclusão e dependências. Registre os resultados técnicos no plano ativo, mantenha os caminhos de testes aplicáveis e diferencie fixtures, código no checkout e release efetivamente instalada. Não reabra decisões já tomadas pelo owner nem trate evidência histórica como prova de implantação atual.

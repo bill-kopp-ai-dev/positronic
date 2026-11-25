@@ -1,10 +1,12 @@
 # Issue 0029 — `mcp server metadata --version` grava `false` no registry e inutiliza o gestor
 
-> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** A correção de escrita existe no checkout (`--server-version` e validação em `managed.ts`), mas o diagnóstico e a recuperação suportada de registry inválido permanecem pendentes. A release nativa e sua integração MCP ainda precisam de qualificação; a identidade da imagem citada abaixo é histórica e não estabelece o estado da instalação atual.
+> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** A correção de escrita existe no checkout (`--server-version` e validação em `managed.ts`), mas o diagnóstico e a recuperação suportada de registry inválido permanecem pendentes. A release nativa e sua integração MCP ainda precisam de qualificação; a identidade da imagem citada abaixo é histórica e não estabelece o estado da instalação atual. *(A qualificação foi feita em 24/11/2026; ver a auditoria abaixo.)*
+>
+> **Auditoria de 2026-11-24 — [Plano 13](../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md):** a prevenção foi qualificada na release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95` e a regressão está no gate de CI. O critério de diagnóstico nomeado e o caminho suportado de recuperação de registry ilegível **não existem no código** e a issue permanece aberta.
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — prevenção no checkout; diagnóstico e recuperação suportada pendentes; qualificação nativa pendente |
+| Status | **Aberta — prevenção qualificada na release instalada e no gate de CI; diagnóstico nomeado e recuperação suportada pendentes** |
 | Severidade | **Alta** — um único comando inválido tira do ar a superfície de gestão dos seis MCPs; os containers continuam servindo, mas nenhum pin, allowlist ou configuração pode ser gerenciado |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-06, durante o ciclo de imagem do Weather |
@@ -109,20 +111,62 @@ Nenhuma outra mutação de estado foi feita por fora das interfaces do gestor.
 
 ## Limites conhecidos
 
-- A correção está no checkout; a imagem observada no incidente
-  (`sha256:48c15b46…`) continha o defeito. Não se infere a identidade
-  da instalação atual desse registro; a release nativa precisa ser qualificada.
+- A correção está no checkout e foi qualificada na release instalada
+  (`0.1.0-native.2740b3136177.aa9cb39e1b95`, 24/11/2026). A imagem observada no
+  incidente (`sha256:48c15b46…`) continha o defeito; a identidade da instalação
+  atual foi conferida antes da verificação e não vem desse registro.
 - `registry()` continua sem caminho de recuperação para um arquivo
   ilegível. Um reparo guiado pelo próprio gestor, com backup do arquivo
   anterior e mensagem que nomeie o campo inválido, permanece pendente.
 - O verificador do tipo no CLI é uma barreira secundária; a barreira
   primária é a validação do gestor, que independe do caminho de invocação.
 
+## Auditoria de 2026-11-24 — [Plano 13](../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md)
+
+Leitura do checkout e execução na release nativa instalada
+`0.1.0-native.2740b3136177.aa9cb39e1b95` (serviço `active`, `NRestarts=0`).
+
+**Prevenção comprovada.** Na release instalada, `positronic mcp server metadata
+weather 9 --version=false` responde `Error: use --server-version to set the managed
+server version` (saída 1) e `positronic mcp server metadata weather 9
+--server-version=""` responde `Error: invalid MCP server metadata` (saída 1). O
+SHA-256 de `/home/bill/.positronic/mcp/registry.json` é idêntico antes e depois das
+duas chamadas (`b105f3d890eac047e59252565cd50efb5bf59eb8fc7fa732ea8454e02f44126b`),
+e o registry segue com seis servidores e todas as `version` textuais (`weather` na
+revisão 9, versão `0.10.0`). A API HTTP de metadata
+(`handlers/positronic.ts:1284`) chama o mesmo `managedServers.metadata`, com a mesma
+validação. A regressão está no gate de CI (`.github/workflows/check.yml`, etapa
+"Managed MCP regressions": `bun --cwd packages/positronic-mcp-docker run test`) e no
+teste `metadata refuses a value the registry schema would reject and keeps the
+registry readable`
+(`packages/positronic-mcp-docker/test/managed.test.ts:678`).
+
+**Lacuna que mantém a issue aberta.** Em `packages/positronic-mcp-docker/src/managed.ts`:
+
+- `validateServer` exige `version` textual e não vazia, e `update()`/`mutate()`
+  validam **antes** de `writeJson` — a barreira primária está no caminho de escrita.
+- `registry()` (linha ~248) ainda devolve o erro genérico `invalid MCP server
+  registry`, sem nomear o campo inválido nem o servidor afetado.
+- `restore()` (linha ~675) valida o registry **antes** de gravar, então um arquivo
+  ilegível não tem caminho de recuperação suportado: as interfaces do gestor não
+  conseguem operar sobre ele.
+
+O critério de resolução que exige mensagem que nomeie o campo e o servidor, junto de
+um caminho suportado de recuperação, não está implementado. Ele fica registrado como
+pendência neste ciclo; nenhum código de produto foi alterado por esta auditoria.
+
 ## Critérios de resolução
 
-- [ ] `mcp server metadata` grava a versão pretendida e nunca um valor fora
-      do schema, por CLI, TUI ou API.
+- [x] `mcp server metadata` grava a versão pretendida e nunca um valor fora
+      do schema, por CLI, TUI ou API. *(conferido na release instalada
+      `0.1.0-native.2740b3136177.aa9cb39e1b95` — 24/11/2026: as duas chamadas
+      inválidas são recusadas e o registry fica byte a byte idêntico; regressão
+      no gate de CI)*
 - [ ] Um registry com campo inválido falha com mensagem que nomeie o campo e
-      o servidor, e existe um caminho suportado de recuperação.
-- [ ] A release nativa qualificada contém a correção e a regressão está no
+      o servidor, e existe um caminho suportado de recuperação. *(pendente: o
+      erro de leitura continua genérico e `restore()` valida antes de gravar —
+      auditoria de 24/11/2026)*
+- [x] A release nativa qualificada contém a correção e a regressão está no
       gate de CI; identificar a instalação efetiva antes de qualquer verificação.
+      *(release `0.1.0-native.2740b3136177.aa9cb39e1b95`, serviço `active`,
+      `NRestarts=0`; gate de CI em `.github/workflows/check.yml` — 24/11/2026)*

@@ -1,19 +1,19 @@
 # Issue 0035 — Fluxos slash de projetos operam sem tools autoritativas do registry
 
-> **Revisão de 2026-11-17 — direção nativa ([ADR 0057](../decisions/0057-native-agent-runtime.md)):** Os handlers de Projects existem no checkout e foram verificados em fixture, mas o fluxo completo na instalação permanece pendente. A qualificação de destino deve cobrir a release nativa e sua autoridade local; os resultados históricos da instalação Docker não qualificam automaticamente essa integração.
+> **Encerrada em 2026-11-24.** Os fluxos de Projects foram qualificados na TUI da release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95`: `/projects-list` responde com o registry autoritativo e `/project-open` alcança o caminho do operador local. O ciclo de auditoria está no [Plano 13](../../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md).
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta — critérios funcionais demonstrados em fixture em 18/11/2026; qualificação da instalação/release nativa pendente (Plano 3)** |
+| Status | **Encerrada — critérios funcionais demonstrados em fixture em 18/11/2026 e qualificados na release nativa instalada em 24/11/2026 (Plano 13)** |
 | Severidade | **Alta** — comandos de navegação podem falhar ou apresentar estado incompleto sem consultar o registry que deveria ser a fonte de verdade |
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-13 |
 | Componentes | Registro de capabilities `experimental.positronic.project.*`, exposição de tools MCP/agent, templates de `/project-open` e `/projects-list`, contexto global de projetos, leitura do Journal por projeto |
-| Relações | [ADR 0007 — Projects registry](../decisions/0007-projects-registry.md); [guia de slash commands](../guides/slash-commands.md); [capabilities de Project registry](../capabilities/project.md) |
+| Relações | [ADR 0007 — Projects registry](../../decisions/0007-projects-registry.md); [ADR 0057 — runtime nativo](../../decisions/0057-native-agent-runtime.md); [guia de slash commands](../../guides/slash-commands.md); [capabilities de Project registry](../../capabilities/project.md); [Issue 0036](./0036-project-commands-and-operational-containers-fail-after-issue-0035.md); [Plano 13](../../plans/13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md) |
 
 ## Resumo
 
-As pendências estão no [plano funcional ativo](../plans/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md); o [registro consolidado 0035/0036](../plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md) foi encerrado administrativamente; execução e evidências anteriores estão no [plano 0035 arquivado](../plans/deprecated/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md). Os dois comandos agora são adaptados antes do modelo na instância que possui `Projects.Service`: listagem usa `restore() → list()` e abertura usa `restore() → info() → open(projectKey)`. `open` requer `ServerAuth.LocalOperator`; attach HTTP comum falha fechado. A integração foi verificada em fixture isolada com listener HTTP real, seleção, falhas e Journal separado. A issue permanece aberta até a qualificação da instalação nativa, inclusive da autoridade local e dos fluxos na TUI; nenhuma release ativa foi alterada.
+As pendências estão no [plano funcional encerrado](../../plans/closed/01-POSITRONIC_ISSUES_0037_0040_STABILIZATION_PLAN.md); o [registro consolidado 0035/0036](../../plans/closed/POSITRONIC_ISSUE_0036_PROJECT_COMMANDS_AND_RUNTIME_PLAN.md) foi encerrado administrativamente; execução e evidências anteriores estão no [plano 0035 arquivado](../../plans/deprecated/POSITRONIC_ISSUE_0035_PROJECT_SLASH_REGISTRY_PLAN.md). Os dois comandos são adaptados antes do modelo na instância que possui `Projects.Service`: listagem usa `restore() → list()` e abertura usa `restore() → info() → open(projectKey)`. `open` requer `ServerAuth.LocalOperator`; attach HTTP comum falha fechado. A integração foi verificada em fixture isolada com listener HTTP real, seleção, falhas e Journal separado, e depois qualificada na TUI da release nativa instalada. Nenhuma release ativa foi alterada por este ciclo.
 
 Os fluxos de conversa `/project-open <name>` e `/projects-list` foram instruídos
 a usar as capabilities autoritativas de Projects, mas essas tools não estavam
@@ -129,38 +129,61 @@ argumentos, whitespace de `/projects-list`, `/project-close` sem alvo). Fluxos T
 (`packages/opencode/test/server/httpapi-project-slash.test.ts`, 6 testes com listener HTTP real).
 `@positronic/projects` 145 testes; `bun typecheck` limpo em TUI/opencode. Limite mantido: a
 fixture não monta o componente `Prompt` com digitação real; parser puro + dispatch coberto
-indiretamente. A qualificação da instalação/release nativa segue pendente (Plano 3 sem
-qualificação registrada; release instalada `7f787351` de 04/11 anterior ao delta).
+indiretamente.
+
+**Qualificação na release nativa instalada — 24/11/2026** (Plano 13). TUI da release
+`0.1.0-native.2740b3136177.aa9cb39e1b95`, serviço `active`, `NRestarts=0`, execução
+única de harness por pty (evidência `/tmp/positronic-issue-audit-consolidated-222826.json`,
+tela bruta `/tmp/positronic-issue-audit-consolidated-screen-222826.log`). `/projects-list`
+foi digitado no composer real e a resposta determinística apareceu pintada como
+Markdown: o heading `## Projetos registrados` aparece em negrito na tela e a resposta
+persistida guarda o texto com o `##` literal — o stream pintado não contém `##` nem
+`**`. O corpo traz `alternative-positronic` e `percival-osm` com `Caminho`, `Chave` e
+`Criado`, e a cápsula inválida aparece em aviso separado, com
+`pblabs-landing-pages`. Nenhum `input` do modelo foi consumido: o comando é resolvido
+no servidor antes da chamada de provider. `/project-open percival-osm` abriu o projeto
+pelo caminho do operador local (`Opened g6qSdNSGdM9nMKCgU-AIAueinwEtNgyJIDEj880Umwg`,
+destino `~/Projects/percival-osm`) e a resposta não contém `operator-required`.
+`/projects-list *` foi recusado com `[invalid-input]` e a listagem não executou.
+O `state.json` (`activeProjectPath: /home/bill/Projects/positronic-bean-IaC`) e o
+registry MCP ficaram idênticos antes e depois. Nenhuma instalação, reinício ou
+alteração operacional foi feita neste ciclo.
 
 - [x] O runtime do agente anuncia e permite invocar as tools de Projects
       requeridas pelos fluxos; a diferença entre API publicada e tools
       invocáveis está explicada e coberta por verificação de integração.
-      *(demonstrado em fixture — 18/11/2026)*
+      *(demonstrado em fixture — 18/11/2026; qualificado na release instalada — 24/11/2026)*
 - [x] `/project-open <name|key|absolute-path>` chama `info` e depois `open` sem
       resolver por uma chamada separada; erros do registry são apresentados
-      literalmente quando a resolução falha. *(demonstrado em fixture — 18/11/2026)*
+      literalmente quando a resolução falha. *(demonstrado em fixture — 18/11/2026;
+      qualificado na release instalada — 24/11/2026)*
 - [x] A autorização de `open` permanece limitada ao comando/ator de operador e
       é verificada no runtime, sem tornar a capability indisponível ao fluxo
       delegado autorizado. *(demonstrado em fixture: remoto → 400
-      `operator-required`; HTTP autenticado não lê/altera placement — 18/11/2026)*
+      `operator-required`; HTTP autenticado não lê/altera placement — 18/11/2026;
+      qualificado na release instalada — 24/11/2026)*
 - [x] `/projects-list` chama `list` e renderiza os dados retornados; não usa a
-      lista do contexto global como substituto silencioso. *(demonstrado em fixture — 18/11/2026)*
+      lista do contexto global como substituto silencioso. *(demonstrado em fixture — 18/11/2026;
+      qualificado na release instalada — 24/11/2026)*
 - [x] Sem tool/servidor disponível, ambos os comandos distinguem claramente
       indisponibilidade de tool, negação de permissão, erro do registry e
       projeto inexistente; a resposta não afirma ter consultado o registry.
       *(demonstrado em fixture: `invalid-input`, `operator-required`, erro
-      literal do registry, `registry-unavailable` no Navigator — 18/11/2026)*
+      literal do registry, `registry-unavailable` no Navigator — 18/11/2026;
+      qualificado na release instalada — 24/11/2026)*
 - [x] `/projects-list *` (e qualquer outro argumento) retorna erro de uso e
       informa que o comando não aceita argumentos; a listagem não é executada.
-      *(demonstrado em fixture: `*`, `--all`, `name`, `\n*\n` → 400 — 18/11/2026)*
+      *(demonstrado em fixture: `*`, `--all`, `name`, `\n*\n` → 400 — 18/11/2026;
+      qualificado na release instalada — 24/11/2026)*
 - [x] A tabela mostra `name`, `display name`, `trust`, `opened` e `created`
       somente a partir de campos autoritativos, com representação explícita de
       valores ausentes quando aplicável. *(demonstrado em fixture: campos do
-      registry + ISO de `createdAt`; cápsulas ilegíveis como aviso separado — 18/11/2026)*
+      registry + ISO de `createdAt`; cápsulas ilegíveis como aviso separado — 18/11/2026;
+      qualificado na release instalada — 24/11/2026)*
 - [x] Testes de integração exercitam tool discovery, listagem, resolução por
       path, abertura autorizada, falhas de transporte/autorização e argumentos
       inválidos do slash command. *(demonstrado em fixture — 18/11/2026;
-      a qualificação na release nativa instalada permanece pendente do Plano 3)*
+      qualificado na release nativa instalada — 24/11/2026, Plano 13)*
 
 ## Fora de escopo
 

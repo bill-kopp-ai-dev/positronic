@@ -1,14 +1,14 @@
 # Issue 0036 — Restaurar comandos de projetos no runtime nativo
 
-> **Encerramento administrativo em 2026-11-17:** plano consolidado em [F5 — execução nativa](../04-POSITRONIC_F5_0_EXECUTION_PLAN.md). As pendências foram transferidas e não são declaradas concluídas; o histórico abaixo descreve o ambiente e os limites registrados à época.
+> **Encerramento administrativo em 2026-11-17:** plano consolidado em [F5 — execução nativa](../closed/04-POSITRONIC_F5_0_EXECUTION_PLAN.md). As pendências foram transferidas e não são declaradas concluídas; o histórico abaixo descreve o ambiente e os limites registrados à época.
 
 > **Revisão 2026-11-17 — [ADR 0057](../../decisions/0057-native-agent-runtime.md):** O objetivo ativo é qualificar os comandos Projects, autoridade e TUI na release nativa. P0/P2 e rollout Compose abaixo registram o deployment antigo; naming, imagem e lifecycle do container do agente não são requisitos de conclusão. Validar MCPs preservando seus containers e Percival.
 
 
-**Status:** Correções e evidências históricas disponíveis; qualificação dos fluxos das issues 0035 e 0036 na release nativa pendente.
-**Issue:** [0036](../../issues/0036-project-commands-and-operational-containers-fail-after-issue-0035.md)
+**Status:** Correções e evidências históricas disponíveis; a qualificação dos fluxos das issues 0035 e 0036 na release nativa foi feita em 2026-11-24 e está registrada no [Plano 13](../13-POSITRONIC_ISSUE_AUDIT_2026-11-24_PLAN.md), que encerrou as duas issues.
+**Issue:** [0036](../../issues/closed/0036-project-commands-and-operational-containers-fail-after-issue-0035.md)
 
-**Issue relacionada:** [0035](../../issues/0035-project-slash-flows-run-without-authoritative-registry-tools.md)
+**Issue relacionada:** [0035](../../issues/closed/0035-project-slash-flows-run-without-authoritative-registry-tools.md)
 
 **Data:** 2026-11-13
 
