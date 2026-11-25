@@ -8,6 +8,62 @@ export type ScheduleKind = Schema.Schema.Type<typeof ScheduleKind>
 export const TriggerKind = Schema.Literals(["wake_session", "run_skill", "notify_only"])
 export type TriggerKind = Schema.Schema.Type<typeof TriggerKind>
 
+/** Missing generation is the original v1 contract and must retain its fingerprint. */
+export const ScheduleTarget = Schema.Union([
+  Schema.Struct({ generation: Schema.Literal("v1"), sessionID: Schema.String.check(Schema.isMinLength(1)) }),
+  Schema.Struct({
+    generation: Schema.Literal("v2"),
+    sessionID: Schema.String.check(Schema.isMinLength(1)),
+    projectKey: Schema.String.check(Schema.isMinLength(1)),
+    projectPath: Schema.String.check(Schema.isMinLength(1)),
+    placementRevision: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+  }),
+])
+export type ScheduleTarget = Schema.Schema.Type<typeof ScheduleTarget>
+
+export const ScheduleReceiptStage = Schema.Literals([
+  "intent-recorded",
+  "admitted",
+  "promoted",
+  "running",
+  "succeeded",
+  "blocked",
+  "skipped",
+  "cancelled",
+  "failed",
+  "uncertain",
+])
+export type ScheduleReceiptStage = Schema.Schema.Type<typeof ScheduleReceiptStage>
+
+export const ScheduleReceiptEvent = Schema.Struct({
+  at: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  stage: ScheduleReceiptStage,
+})
+export type ScheduleReceiptEvent = Schema.Schema.Type<typeof ScheduleReceiptEvent>
+
+export const ScheduleReceipt = Schema.Struct({
+  scheduleID: Schema.String.check(Schema.isMinLength(1)),
+  runID: Schema.String.check(Schema.isMinLength(1)),
+  occurrenceAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  action: Schema.Literal("wake_session"),
+  generation: Schema.Literal("v2"),
+  stage: ScheduleReceiptStage,
+  revision: Schema.String.check(Schema.isMinLength(1)),
+  authorizationScope: Schema.String.check(Schema.isMinLength(1)),
+  sessionID: Schema.String.check(Schema.isMinLength(1)),
+  sessionDirectory: Schema.String.check(Schema.isMinLength(1)),
+  projectKey: Schema.String.check(Schema.isMinLength(1)),
+  projectPath: Schema.String.check(Schema.isMinLength(1)),
+  placementRevision: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+  messageID: Schema.String.check(Schema.isMinLength(1)),
+  delivery: Schema.Literal("queue"),
+  payloadHash: Schema.String.check(Schema.isMinLength(1)),
+  admissionSequence: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+  updatedAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  events: Schema.optional(Schema.Array(ScheduleReceiptEvent)),
+})
+export interface ScheduleReceipt extends Schema.Schema.Type<typeof ScheduleReceipt> {}
+
 export const AuthorizationGrant = Schema.Struct({
   permission: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
   pattern: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
@@ -34,6 +90,8 @@ export const Schedule = Schema.Struct({
   projectKey: Schema.optional(Schema.String),
   projectPath: Schema.optional(Schema.String),
   sessionID: Schema.optional(Schema.String),
+  target: Schema.optional(ScheduleTarget),
+  authorizationInvalidatedAt: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
   skill: Schema.optional(Schema.String),
   grants: Schema.optional(Schema.Array(AuthorizationGrant)),
   approvalFingerprint: Schema.optional(Schema.String),
@@ -58,6 +116,7 @@ export const ScheduleRun = Schema.Struct({
     detail: Schema.optional(Schema.String),
     reasonCode: Schema.optional(RunReasonCode),
   }))),
+  receipt: Schema.optional(ScheduleReceipt),
 })
 export interface ScheduleRun extends Schema.Schema.Type<typeof ScheduleRun> {}
 
@@ -72,6 +131,7 @@ export interface CreateInput {
   readonly projectKey?: string
   readonly projectPath?: string
   readonly sessionID?: string
+  readonly target?: ScheduleTarget
   readonly skill?: string
   readonly grants?: readonly AuthorizationGrant[]
 }

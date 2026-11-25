@@ -34,6 +34,9 @@ could authorize unrelated manual work in the same session.
   response signals when it invalidates a current approval. Direct Markdown
   edits remain subject to the dispatch-time fingerprint check. Explicit grant
   revocation removes both grants and fingerprint.
+  For V2 destinations, a pause persists an invalidation marker that survives
+  resume; explicit reapproval is required before unattended dispatch can use
+  the grants again. This does not alter legacy v1 fingerprint calculation.
   Legacy definitions without grants remain unapproved.
 - A CLI authorization state describes the Markdown definition read at that
   moment. The dispatcher reads the definition again at execution time; a

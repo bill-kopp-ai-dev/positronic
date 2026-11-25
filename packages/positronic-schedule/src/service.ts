@@ -2,7 +2,7 @@ import { Context, Effect, Layer } from "effect"
 import { makeGlobalNode } from "@positronic/runtime/app-node"
 import { Paths } from "@positronic/projects"
 import { ScheduleStore } from "./store"
-import type { CreateInput, RunReasonCode, RunStatus, Schedule, ScheduleError, ScheduleRun } from "./schema"
+import type { CreateInput, RunReasonCode, RunStatus, Schedule, ScheduleError, ScheduleReceipt, ScheduleReceiptStage, ScheduleRun } from "./schema"
 import type { ScheduleAudit, ScheduleWithNextRun } from "./store"
 
 export interface Interface {
@@ -137,6 +137,12 @@ export interface Interface {
   readonly claimDue: (scheduleID: string, now?: number) => Effect.Effect<ScheduleRun | undefined, ScheduleError>
   readonly acquireDispatcherLease: (owner: string, now?: number, durationMs?: number) => Effect.Effect<boolean, ScheduleError>
   readonly markRunningUncertain: () => Effect.Effect<number, ScheduleError>
+  readonly recordV2Intent: (input: {
+    readonly receipt: Omit<ScheduleReceipt, "payloadHash" | "updatedAt" | "stage"> & { readonly stage?: "intent-recorded" }
+    readonly payload: string
+  }) => Effect.Effect<ScheduleReceipt, ScheduleError>
+  readonly transitionV2Receipt: (runID: string, expectedStage: ScheduleReceiptStage, stage: ScheduleReceiptStage, admissionSequence?: number) => Effect.Effect<ScheduleReceipt, ScheduleError>
+  readonly v2Intent: (runID: string) => Effect.Effect<{ readonly receipt: ScheduleReceipt; readonly payload: string } | undefined, ScheduleError>
   /**
    * Finalizes a claimed schedule run after policy-aware dispatch.
    *
@@ -199,6 +205,9 @@ export const make = (paths: Paths.PositronicPaths, options?: { now?: () => numbe
     claimDue: store.claimDue.bind(store),
     acquireDispatcherLease: store.acquireDispatcherLease.bind(store),
     markRunningUncertain: store.markRunningUncertain.bind(store),
+    recordV2Intent: store.recordV2Intent.bind(store),
+    transitionV2Receipt: store.transitionV2Receipt.bind(store),
+    v2Intent: store.v2Intent.bind(store),
     completeRun: store.completeRun.bind(store),
     retryRun: store.retryRunWithAcknowledgement.bind(store),
     history: store.history.bind(store),

@@ -10,7 +10,10 @@ A segunda entrega acrescenta uma sessão filha por ocorrência.
 
 - [x] **Revisão do plano.** Conferir o checkout, comparar a release e o branch
   de desenvolvimento do OpenCode e registrar as lacunas.
-- [ ] **Fase 1 — Destino explícito, compatibilidade e recibos.**
+- [x] **Fase 1 — Destino explícito, compatibilidade e recibos.** Contrato
+  discriminado, resolução local registrada, autorização versionada e recibo
+  durável implementados; os consumidores do runner e das superfícies seguem
+  nas fases 3–5.
 - [ ] **Fase 2 — Admissão durante um drain e promoção por origem.**
 - [ ] **Fase 3 — Autorização durante a execução e fechamento do run.**
 - [ ] **Fase 4 — Dispatcher V2 e recuperação por identidade.**
@@ -69,46 +72,60 @@ isoladamente e registrar SHA, adaptação e regressão conforme a
 
 ## Fase 1 — Destino explícito, compatibilidade e recibos
 
-- [ ] Definir no schema e no codec Markdown a ação de prompt com destino
+- [x] Definir no schema e no codec Markdown a ação de prompt com destino
   explícito por geração. Interpretar `wake_session` v1 com `session_id`
-  como legado. Para V2 existente, gravar Session ID e projeto resolvidos.
-  Selecionar “sessão atual” na interface apenas como atalho para gravar seu ID
-  estável. Recusar combinações ambíguas de campos antigos e novos e formatos
-  desconhecidos antes do dispatch.
-- [ ] Definir o resolvedor no servidor. Usar o registro Positronic para a
+  como legado. O destino V2 grava Session ID, chave e raiz canônica do projeto.
+  A seleção de “sessão atual” na interface apenas como atalho para gravar seu
+  ID estável fica na Fase 5. Combinações ambíguas, campos desconhecidos e
+  gerações não suportadas são recusados no codec.
+- [x] Definir o resolvedor no servidor. Usar o registro Positronic para a
   identidade e raiz canônica do projeto e `SessionV2` para sessão, projeto e
   placement efetivo. Validar o vínculo entre ambos, inclusive diretório,
   `workspaceID` e revisão de placement quando disponível. O piloto atende
   projetos registrados em placement implicitamente local. Rejeitar alvo
   ausente, arquivado, externo ao projeto, global sem vínculo ou com placement
-  explícito sem suporte. Revalidar no dispatch e no runner. A exceção legada
-  para sessão global continua restrita ao adapter legado.
-- [ ] Preservar o cálculo exato do fingerprint v1. Versionar a autorização
+  explícito sem suporte. `resolveV2Target` implementa o escopo implicitamente
+  local; consumidores repetirão a validação no dispatch e no runner nas Fases
+  3–4. A exceção legada para sessão global continua restrita ao adapter legado.
+- [x] Preservar o cálculo exato do fingerprint v1. Versionar a autorização
   dos destinos V2 abrangendo a ação, o alvo, o escopo canônico, o conteúdo,
   os parâmetros de horário e os grants. Vínculo inválido ou revisão alterada
-  impede usar a autorização anterior. Persistir a invalidação provocada
-  por pausa, remoção ou revogação pela interface de agenda, para que retomar
-  a definição não reative uma ocorrência antiga. Reler o Markdown nas
-  fronteiras de execução para detectar também edições diretas.
-- [ ] Persistir de forma aditiva a intenção V2 antes de tocar no inbox.
+  muda o fingerprint. A pausa grava marcador persistente que sobrevive à
+  retomada; revogação remove os grants e exclusão remove a definição, mantendo
+  o histórico. A leitura do Markdown em cada fronteira do dispatcher será
+  conectada na Fase 4.
+- [x] Persistir de forma aditiva a intenção V2 antes de tocar no inbox.
   Vincular schedule ID, run ID, ocorrência, ação, revisão da definição,
   escopo de autorização, Session ID, Location/placement, ID estável de
   mensagem, `queue` e referência imutável ao payload. Um hash pode comparar
   identidade, mas a recuperação precisa do payload original ou de uma
-  referência imutável que o recupere. Manter corpo e segredos fora dos eventos
-  de auditoria e do recibo exposto à interface.
-- [ ] Definir transições condicionais, idempotentes e monotônicas para
+  referência imutável que o recupere. `recordV2Intent` grava o payload em
+  tabela separada e o histórico expõe apenas o hash. Corpo e segredos não
+  aparecem em eventos nem no recibo da interface.
+- [x] Definir transições condicionais, idempotentes e monotônicas para
   intenção, admissão e resultado. Usar o claim existente para identificar a
-  ocorrência, conservar as transições no histórico e manter a próxima
-  ocorrência independente. Fixar a projeção para os estados das interfaces
-  e os códigos de motivo. O recibo para prompts referencia sessão, mensagem
-  e sequência de admissão. O Plano 18 fornecerá a referência de job em um
-  recibo de lançamento com o mesmo significado de etapa intermediária.
-- [ ] Exercitar leitura, edição, pausa/retomada, reindexação, timings e
-  histórico com Markdown, fingerprints e SQLite anteriores. Conferir
-  cancelamento de run pendente, a sobrevivência do histórico após exclusão da
-  definição e a impossibilidade de uma migração habilitar V2 em registros
-  anteriores. Registrar o contrato nas ADRs 0010 e 0020.
+  ocorrência, conservar as transições em histórico append-only e manter a
+  próxima ocorrência independente. `transitionV2Receipt` usa estágio esperado
+  e CAS; repetição idêntica é idempotente. O recibo projeta status e a sequência
+  de admissão, sem motivo ou payload sensível. O Plano 18 fornecerá a
+  referência de job intermediária.
+- [x] Exercitar compatibilidade v1, autorização, leitura, pausa/retomada,
+  reindexação, timings, histórico e SQLite anterior. Verificar exclusão da
+  definição sem perda do recibo e que registros anteriores não ganham destino
+  V2 por migração. Cobrir intenção idêntica/conflictante e impedir retry
+  genérico de run com recibo V2. O cancelamento por identidade de runs ainda
+  pendentes fica com a recuperação da Fase 4. Registrar o contrato nas ADRs
+  0010 e 0020.
+
+Implementação da Fase 1: schema/codec em
+[`@positronic/schedule`](../../../packages/positronic-schedule/src/schema.ts),
+fingerprint compatível em
+[`authorization.ts`](../../../packages/positronic-schedule/src/authorization.ts),
+recibos SQLite em [`store.ts`](../../../packages/positronic-schedule/src/store.ts)
+e resolvedor servidor em
+[`v2-target.ts`](../../../packages/opencode/src/schedule/v2-target.ts).
+Revalidação de fronteira e integração com o runner pertencem às Fases 3–4;
+seleção e apresentação pública pertencem à Fase 5.
 
 **Concluída quando** uma fixture anterior continuar elegível pelo mesmo
 fingerprint v1 e a mesma identidade reconciliar sua intenção V2 apenas com

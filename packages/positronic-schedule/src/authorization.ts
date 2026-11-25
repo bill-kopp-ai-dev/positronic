@@ -3,7 +3,7 @@ import type { Schedule } from "./schema"
 /** Fingerprint of every field that changes the authority or meaning of a schedule. */
 export function authorizationFingerprint(schedule: Schedule): string {
   const hash = new Bun.CryptoHasher("sha256")
-  hash.update(JSON.stringify({
+  const definition = {
     id: schedule.id,
     name: schedule.name,
     kind: schedule.kind,
@@ -15,9 +15,14 @@ export function authorizationFingerprint(schedule: Schedule): string {
     projectKey: schedule.projectKey,
     projectPath: schedule.projectPath,
     sessionID: schedule.sessionID,
+    ...(schedule.target ? { target: schedule.target, authorizationVersion: 2 } : {}),
+    ...(schedule.target?.generation === "v2" && schedule.authorizationInvalidatedAt !== undefined
+      ? { authorizationInvalidatedAt: schedule.authorizationInvalidatedAt }
+      : {}),
     skill: schedule.skill,
     grants: schedule.grants ?? [],
-  }))
+  }
+  hash.update(JSON.stringify(definition))
   return hash.digest("hex")
 }
 
@@ -29,6 +34,7 @@ export type AuthorizationState = "current" | "approval-stale" | "grants-absent"
 
 export function authorizationState(schedule: Schedule): AuthorizationState {
   if (!schedule.grants?.length) return "grants-absent"
+  if (schedule.target?.generation === "v2" && schedule.authorizationInvalidatedAt !== undefined) return "approval-stale"
   if (!schedule.approvalFingerprint || schedule.approvalFingerprint !== authorizationFingerprint(schedule))
     return "approval-stale"
   return "current"

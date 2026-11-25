@@ -33,6 +33,97 @@ describe("ScheduleStore", () => {
     expect(await readFile(join(home, "schedules", "deploy-poll.md"), "utf8")).toContain('kind: "interval"')
   })
 
+  test("stores explicit V2 destinations without changing legacy definitions", async () => {
+    const { home, schedules } = await store()
+    const legacy = await Effect.runPromise(schedules.create({
+      name: "legacy-target", kind: "once", runAt: now + 1, trigger: "wake_session", sessionID: "ses_legacy", prompt: "Legacy prompt",
+    }))
+    const v2 = await Effect.runPromise(schedules.create({
+      name: "v2-target", kind: "once", runAt: now + 1, trigger: "wake_session", prompt: "V2 prompt",
+      target: { generation: "v2", sessionID: "ses_v2", projectKey: "sample", projectPath: "/projects/sample" },
+    }))
+    expect(legacy.schedule.target).toBeUndefined()
+    expect(await readFile(join(home, "schedules", "legacy-target.md"), "utf8")).not.toContain("target:")
+    expect(v2.schedule.target).toMatchObject({ generation: "v2", sessionID: "ses_v2", projectKey: "sample" })
+    expect((await Effect.runPromise(schedules.get("v2-target"))).schedule.target).toEqual(v2.schedule.target)
+    await expect(Effect.runPromise(schedules.create({
+      name: "ambiguous-target", kind: "once", runAt: now + 1, trigger: "wake_session", sessionID: "ses_old", prompt: "Ambiguous",
+      target: { generation: "v2", sessionID: "ses_new", projectKey: "sample", projectPath: "/projects/sample" },
+    }))).rejects.toMatchObject({ reason: "invalid-input" })
+  })
+
+  test("pausing a V2 schedule permanently stales its approval until it is reapproved", async () => {
+    const { schedules } = await store()
+    const created = await Effect.runPromise(schedules.create({
+      name: "paused-v2", kind: "interval", intervalMs: 60_000, trigger: "wake_session", prompt: "Review",
+      target: { generation: "v2", sessionID: "ses_v2", projectKey: "sample", projectPath: "/projects/sample" },
+      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
+    }))
+    const paused = await Effect.runPromise(schedules.pause("paused-v2"))
+    const resumed = await Effect.runPromise(schedules.resume("paused-v2"))
+    expect(paused.authorization).toBe("approval-stale")
+    expect(resumed.authorization).toBe("approval-stale")
+    expect(resumed.schedule.authorizationInvalidatedAt).toBeDefined()
+    const reapproved = await Effect.runPromise(schedules.setGrants("paused-v2", created.schedule.grants!, resumed.schedule))
+    expect(reapproved.authorization).toBe("current")
+    expect(reapproved.schedule.authorizationInvalidatedAt).toBeUndefined()
+  })
+
+  test("binds V2 authorization to the canonical target and detects direct edits", async () => {
+    const { home, schedules } = await store()
+    const created = await Effect.runPromise(schedules.create({
+      name: "target-bound", kind: "once", runAt: now + 1, trigger: "wake_session", prompt: "Review",
+      target: { generation: "v2", sessionID: "ses_v2", projectKey: "sample", projectPath: "/projects/sample" },
+      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
+    }))
+    const path = join(home, "schedules", "target-bound.md")
+    const original = await readFile(path, "utf8")
+    expect(Authorization.authorizationState(created.schedule)).toBe("current")
+    await writeFile(path, original.replace('"projectKey":"sample"', '"projectKey":"other"'))
+    expect((await Effect.runPromise(schedules.audit("target-bound"))).authorization).toBe("approval-stale")
+    await writeFile(path, original)
+    expect((await Effect.runPromise(schedules.audit("target-bound"))).authorization).toBe("current")
+  })
+
+  test("persists an idempotent V2 intent and monotonic receipt transitions", async () => {
+    const { schedules } = await store()
+    const created = await Effect.runPromise(schedules.create({
+      name: "receipt-target", kind: "once", runAt: now + 1, trigger: "wake_session", prompt: "Do private work",
+      target: { generation: "v2", sessionID: "ses_v2", projectKey: "sample", projectPath: "/projects/sample" },
+    }))
+    const run = await Effect.runPromise(schedules.claimDue(created.schedule.id, now + 1))
+    if (!run) throw new Error("expected a due run")
+    const input = {
+      receipt: {
+        scheduleID: created.schedule.id, runID: run.id, occurrenceAt: run.startedAt, action: "wake_session" as const,
+        generation: "v2" as const, revision: Authorization.authorizationFingerprint(created.schedule),
+        authorizationScope: created.schedule.id, sessionID: "ses_v2", sessionDirectory: "/projects/sample", projectKey: "sample", projectPath: "/projects/sample",
+        messageID: "msg_stable", delivery: "queue" as const,
+      },
+      payload: "Do private work",
+    }
+    const intent = await Effect.runPromise(schedules.recordV2Intent(input))
+    expect(await Effect.runPromise(schedules.recordV2Intent(input))).toEqual(intent)
+    await expect(Effect.runPromise(schedules.recordV2Intent({ ...input, payload: "changed payload" })))
+      .rejects.toMatchObject({ reason: "invalid-input" })
+    expect((await Effect.runPromise(schedules.v2Intent(run.id)))?.payload).toBe("Do private work")
+    const admitted = await Effect.runPromise(schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", 7))
+    expect(admitted).toMatchObject({ stage: "admitted", admissionSequence: 7 })
+    expect(await Effect.runPromise(schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", 7))).toEqual(admitted)
+    await expect(Effect.runPromise(schedules.transitionV2Receipt(run.id, "intent-recorded", "admitted", 8)))
+      .rejects.toMatchObject({ reason: "stale-definition" })
+    expect((await Effect.runPromise(schedules.history(created.schedule.id)))[0]?.receipt).toMatchObject({
+      stage: "admitted", messageID: "msg_stable", payloadHash: intent.payloadHash,
+    })
+    expect(JSON.stringify((await Effect.runPromise(schedules.history(created.schedule.id)))[0]?.receipt)).not.toContain("Do private work")
+    await Effect.runPromise(schedules.completeRun(run.id, "blocked", "requires review"))
+    await expect(Effect.runPromise(schedules.retryRun(run.id))).rejects.toMatchObject({ reason: "invalid-input" })
+    await Effect.runPromise(schedules.delete("receipt-target"))
+    expect((await Effect.runPromise(schedules.history(created.schedule.id)))[0]?.receipt).toMatchObject({
+      runID: run.id, stage: "admitted",
+    })
+  })
+
   test("lists Markdown definitions and preserves a paused state", async () => {
     const { schedules } = await store()
     await Effect.runPromise(
@@ -117,6 +208,33 @@ describe("ScheduleStore", () => {
       [{ permission: "*", pattern: "*" }],
       revoked.schedule,
     ))).rejects.toMatchObject({ reason: "invalid-input" })
+  })
+
+  test("keeps the historical v1 authorization fingerprint payload unchanged", async () => {
+    const { schedules } = await store()
+    const created = await Effect.runPromise(schedules.create({
+      name: "fingerprint-v1", kind: "once", runAt: now + 60_000, trigger: "wake_session", sessionID: "ses_123",
+      prompt: "Run the check.", projectKey: "sample", projectPath: "/projects/sample",
+      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
+    }))
+    const legacyPayload = JSON.stringify({
+      id: created.schedule.id,
+      name: created.schedule.name,
+      kind: created.schedule.kind,
+      trigger: created.schedule.trigger,
+      prompt: created.schedule.prompt,
+      cron: created.schedule.cron,
+      intervalMs: created.schedule.intervalMs,
+      runAt: created.schedule.runAt,
+      projectKey: created.schedule.projectKey,
+      projectPath: created.schedule.projectPath,
+      sessionID: created.schedule.sessionID,
+      skill: created.schedule.skill,
+      grants: created.schedule.grants ?? [],
+    })
+    expect(Authorization.authorizationFingerprint(created.schedule)).toBe(
+      new Bun.CryptoHasher("sha256").update(legacyPayload).digest("hex"),
+    )
   })
 
   test("audit reports the Markdown authorization and index drift without reconciling it", async () => {
@@ -218,6 +336,16 @@ describe("ScheduleStore", () => {
       `---\nschema_version: 1\nid: "schedule-1"\nname: "disabled"\nenabled: "false"\nkind: "once"\ntrigger: "notify_only"\nrun_at: ${now + 1}\ncreated_at: ${now}\nupdated_at: ${now}\n---\nDo not run.\n`,
     )
 
+    await expect(Effect.runPromise(schedules.list())).rejects.toMatchObject({ reason: "corrupt-definition" })
+  })
+
+  test("rejects unknown schedule frontmatter fields", async () => {
+    const { home, schedules } = await store()
+    await mkdir(join(home, "schedules"), { recursive: true })
+    await writeFile(
+      join(home, "schedules", "unknown-field.md"),
+      `---\nschema_version: 1\nid: "schedule-unknown"\nname: "unknown-field"\nenabled: true\nkind: "once"\ntrigger: "notify_only"\nrun_at: ${now + 1}\nfuture_mode: "unsafe"\ncreated_at: ${now}\nupdated_at: ${now}\n---\nNotify.\n`,
+    )
     await expect(Effect.runPromise(schedules.list())).rejects.toMatchObject({ reason: "corrupt-definition" })
   })
 

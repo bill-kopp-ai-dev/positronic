@@ -90,11 +90,34 @@ quanto nas permissões das ferramentas do run; o diretório de trabalho da
 sessão não é alterado. Um `deny` explícito nessa policy prevalece sobre grants
 pré-aprovados, conforme ADR 0011 e ADR 0020.
 
+### V2 session destinations
+
+Definitions without `target` retain the original v1 `session_id` contract and
+its authorization fingerprint byte-for-byte. A V2 destination is an explicit
+`target` discriminator containing the stable Session ID, registered project
+key, and canonical project root. V2 targets cannot be combined with legacy
+session/project fields. The server resolver accepts only active V2 sessions
+whose canonical directory remains inside that registered root, with implicit
+local placement and no workspace placement. Explicit placement is unsupported
+for the pilot. An interface stores the selected session's stable ID rather
+than a dynamic “current session” pointer.
+
+V2 delivery records an additive per-run receipt in SQLite before inbox
+admission. The receipt binds the run, definition revision, authorization scope,
+session and project Location, stable message ID, `queue` delivery, and payload
+hash. The original payload is retained in the receipt store for exact recovery;
+history and audit projections expose no prompt body. Receipt transitions use
+expected-stage compare-and-set and append-only transition rows. V2 authorization
+uses a versioned fingerprint and a persisted invalidation marker: pausing a V2
+schedule requires reapproval after resume. Existing v1 definitions and their
+fingerprints are unchanged.
+
 ### Interfaces
 
 - Service: `Schedule.Service` expõe `create`, `get`, `list`, `pause`,
   `resume`, `delete`, `due`, `claimDue`, `completeRun`, `history` e
-  `updatePrompt`. A edição do prompt compara a definição canônica completa
+  `updatePrompt`. V2 also exposes internal receipt intent, lookup and
+  compare-and-set transition operations. A edição do prompt compara a definição canônica completa
   com o snapshot informado; conflito retorna `stale-definition`. O ID, o
   histórico e o próximo horário já agendado permanecem estáveis. Mutações da
   mesma definição são serializadas no processo do serviço.

@@ -9,8 +9,8 @@ import { nextCronAt, validateCron } from "./cron"
 import { authorizationFingerprint, authorizationState } from "./authorization"
 import type { AuthorizationState } from "./authorization"
 import * as Paths from "./paths"
-import { AuthorizationGrant, Schedule, ScheduleError, SCHEDULE_SCHEMA_VERSION } from "./schema"
-import type { CreateInput, RunReasonCode, RunStatus, ScheduleKind, ScheduleRun, TriggerKind } from "./schema"
+import { AuthorizationGrant, Schedule, ScheduleError, ScheduleReceipt, SCHEDULE_SCHEMA_VERSION } from "./schema"
+import type { CreateInput, RunReasonCode, RunStatus, ScheduleKind, ScheduleReceiptStage, ScheduleRun, TriggerKind } from "./schema"
 
 export interface ScheduleWithNextRun {
   readonly schedule: Schedule
@@ -198,6 +198,7 @@ export class ScheduleStore {
       const updated = { ...current, updatedAt: Math.max(self.now(), current.updatedAt + 1) }
       if (validated.length) {
         updated.grants = validated
+        delete updated.authorizationInvalidatedAt
         updated.approvalFingerprint = authorizationFingerprint(updated)
       } else {
         delete updated.grants
@@ -371,6 +372,130 @@ export class ScheduleStore {
     })
   }
 
+  recordV2Intent(input: {
+    readonly receipt: Omit<ScheduleReceipt, "payloadHash" | "updatedAt" | "stage"> & { readonly stage?: "intent-recorded" }
+    readonly payload: string
+  }): Effect.Effect<ScheduleReceipt, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        if (!input.payload.trim()) throw new ScheduleError({ reason: "invalid-input", message: "V2 intent payload must not be empty" })
+        const payloadHash = new Bun.CryptoHasher("sha256").update(input.payload).digest("hex")
+        const result = Schema.decodeUnknownSync(ScheduleReceipt)({
+          ...input.receipt,
+          stage: "intent-recorded",
+          payloadHash,
+          updatedAt: self.now(),
+        })
+        const now = result.updatedAt
+        const db = self.open()
+        try {
+          db.transaction(() => {
+            const run = db.query<{ schedule_id: string; started_at: number; status: RunStatus }, [string]>(
+              "SELECT schedule_id, started_at, status FROM schedule_runs WHERE id = ?",
+            ).get(result.runID)
+            if (!run) throw new ScheduleError({ reason: "missing", message: `run ${result.runID} does not exist` })
+            if (run.schedule_id !== result.scheduleID || result.authorizationScope !== run.schedule_id || result.occurrenceAt !== run.started_at) {
+              throw new ScheduleError({ reason: "invalid-input", message: "receipt schedule, occurrence, and authorization scope must match the claimed run" })
+            }
+            const existing = db.query<{ receipt_json: string; payload: string }, [string]>(
+              "SELECT receipt_json, payload FROM schedule_v2_receipts WHERE run_id = ?",
+            ).get(result.runID)
+            if (existing) {
+              const previous = Schema.decodeUnknownSync(ScheduleReceipt)(JSON.parse(existing.receipt_json))
+              if (existing.payload !== input.payload || !sameReceiptIdentity(previous, result)) {
+                throw new ScheduleError({ reason: "invalid-input", message: "run already has a different V2 intent" })
+              }
+              return
+            }
+            if (run.status !== "running") {
+              throw new ScheduleError({ reason: "invalid-input", message: "a new V2 intent requires an open claimed run" })
+            }
+            db.prepare("INSERT INTO schedule_v2_receipts (run_id, receipt_json, payload, updated_at) VALUES (?, ?, ?, ?)")
+              .run(result.runID, JSON.stringify(result), input.payload, now)
+            db.prepare("INSERT INTO schedule_v2_receipt_events (run_id, stage, at, receipt_json) VALUES (?, ?, ?, ?)")
+              .run(result.runID, result.stage, now, JSON.stringify(result))
+          })()
+          const persisted = db.query<{ receipt_json: string }, [string]>(
+            "SELECT receipt_json FROM schedule_v2_receipts WHERE run_id = ?",
+          ).get(result.runID)
+          if (!persisted) throw new ScheduleError({ reason: "io", message: "V2 intent transaction completed without a receipt" })
+          return Schema.decodeUnknownSync(ScheduleReceipt)(JSON.parse(persisted.receipt_json))
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause),
+    })
+  }
+
+  transitionV2Receipt(
+    runID: string,
+    expectedStage: ScheduleReceiptStage,
+    stage: ScheduleReceiptStage,
+    admissionSequence?: number,
+  ): Effect.Effect<ScheduleReceipt, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          return db.transaction(() => {
+            const row = db.query<{ receipt_json: string }, [string]>(
+              "SELECT receipt_json FROM schedule_v2_receipts WHERE run_id = ?",
+            ).get(runID)
+            if (!row) throw new ScheduleError({ reason: "missing", message: `V2 intent for run ${runID} does not exist` })
+            const current = Schema.decodeUnknownSync(ScheduleReceipt)(JSON.parse(row.receipt_json))
+            if (current.stage !== expectedStage) {
+              if (current.stage === stage && current.admissionSequence === admissionSequence) return current
+              throw new ScheduleError({ reason: "stale-definition", message: `V2 receipt is ${current.stage}, expected ${expectedStage}` })
+            }
+            if (!validReceiptTransition(expectedStage, stage)) {
+              throw new ScheduleError({ reason: "invalid-input", message: `invalid V2 receipt transition ${expectedStage} -> ${stage}` })
+            }
+            if (stage === "admitted" && admissionSequence === undefined) {
+              throw new ScheduleError({ reason: "invalid-input", message: "admitted receipt requires an admission sequence" })
+            }
+            const next = Schema.decodeUnknownSync(ScheduleReceipt)({
+              ...current,
+              stage,
+              ...(admissionSequence === undefined ? {} : { admissionSequence }),
+              updatedAt: Math.max(self.now(), current.updatedAt + 1),
+            })
+            const update = db.prepare(
+              "UPDATE schedule_v2_receipts SET receipt_json = ?, updated_at = ? WHERE run_id = ? AND receipt_json = ?",
+            ).run(JSON.stringify(next), next.updatedAt, runID, row.receipt_json)
+            if (update.changes !== 1) throw new ScheduleError({ reason: "stale-definition", message: "V2 receipt changed concurrently" })
+            db.prepare("INSERT INTO schedule_v2_receipt_events (run_id, stage, at, receipt_json) VALUES (?, ?, ?, ?)")
+              .run(runID, stage, next.updatedAt, JSON.stringify(next))
+            return next
+          })()
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause),
+    })
+  }
+
+  v2Intent(runID: string): Effect.Effect<{ readonly receipt: ScheduleReceipt; readonly payload: string } | undefined, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          const row = db.query<{ receipt_json: string; payload: string }, [string]>(
+            "SELECT receipt_json, payload FROM schedule_v2_receipts WHERE run_id = ?",
+          ).get(runID)
+          return row ? { receipt: Schema.decodeUnknownSync(ScheduleReceipt)(JSON.parse(row.receipt_json)), payload: row.payload } : undefined
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause),
+    })
+  }
+
   retryRun(runID: string): Effect.Effect<ScheduleRun, ScheduleError> {
     return this.retryRunWithAcknowledgement(runID, false)
   }
@@ -395,6 +520,12 @@ export class ScheduleStore {
             if (!existing) throw new ScheduleError({ reason: "missing", message: `run ${runID} does not exist` })
             if (expectedScheduleID && existing.schedule_id !== expectedScheduleID) {
               throw new ScheduleError({ reason: "missing", message: `run ${runID} does not belong to this schedule` })
+            }
+            const v2Receipt = db.query<{ run_id: string }, [string]>(
+              "SELECT run_id FROM schedule_v2_receipts WHERE run_id = ?",
+            ).get(runID)
+            if (v2Receipt) {
+              throw new ScheduleError({ reason: "invalid-input", message: `V2 run ${runID} requires identity-based recovery, not generic retry` })
             }
             const isUncertainDuplicative = existing.status === "uncertain" && confirmPossibleDuplicate
             if (existing.status !== "blocked" && !isUncertainDuplicative) {
@@ -534,6 +665,21 @@ export class ScheduleStore {
               attempts: row.attempts,
               ...(row.detail === null ? {} : { detail: row.detail }),
               ...(row.reason_code === null ? {} : { reasonCode: row.reason_code }),
+              ...(() => {
+                const receipt = db.query<{ receipt_json: string }, [string]>(
+                  "SELECT receipt_json FROM schedule_v2_receipts WHERE run_id = ?",
+                ).get(row.id)
+                if (!receipt) return {}
+                const events = db.query<{ at: number; stage: ScheduleReceiptStage }, [string]>(
+                  "SELECT at, stage FROM schedule_v2_receipt_events WHERE run_id = ? ORDER BY id",
+                ).all(row.id)
+                return {
+                  receipt: Schema.decodeUnknownSync(ScheduleReceipt)({
+                    ...JSON.parse(receipt.receipt_json),
+                    events,
+                  }),
+                }
+              })(),
               events: events.map((event) => ({
                 at: event.at,
                 status: event.status,
@@ -557,7 +703,14 @@ export class ScheduleStore {
       const path = yield* self.pathFor(name)
       if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path })
       const current = yield* self.read(path)
-      const schedule = { ...current, enabled, updatedAt: self.now() }
+      const schedule = {
+        ...current,
+        enabled,
+        updatedAt: Math.max(self.now(), current.updatedAt + 1),
+        ...(current.target?.generation === "v2" && !enabled && current.authorizationInvalidatedAt === undefined
+          ? { authorizationInvalidatedAt: Math.max(self.now(), current.updatedAt + 1) }
+          : {}),
+      }
       yield* self.write(path, schedule)
       return yield* self.upsert(schedule)
     }))
@@ -755,6 +908,19 @@ export class ScheduleStore {
     if (!eventColumns.some((column) => column.name === "reason_code")) {
       db.exec("ALTER TABLE schedule_run_events ADD COLUMN reason_code TEXT")
     }
+    db.exec(`CREATE TABLE IF NOT EXISTS schedule_v2_receipts (
+      run_id TEXT PRIMARY KEY REFERENCES schedule_runs(id),
+      receipt_json TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`)
+    db.exec(`CREATE TABLE IF NOT EXISTS schedule_v2_receipt_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      run_id TEXT NOT NULL REFERENCES schedule_runs(id),
+      stage TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      receipt_json TEXT NOT NULL
+    )`)
     db.exec(`CREATE TABLE IF NOT EXISTS schedule_dispatcher_lease (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       owner TEXT NOT NULL,
@@ -784,6 +950,7 @@ function buildSchedule(input: CreateInput, now: number): Schedule {
     ...(input.projectKey ? { projectKey: input.projectKey } : {}),
     ...(input.projectPath ? { projectPath: input.projectPath } : {}),
     ...(input.sessionID ? { sessionID: input.sessionID } : {}),
+    ...(input.target ? { target: input.target } : {}),
     ...(input.skill ? { skill: input.skill } : {}),
     ...(input.grants?.length ? { grants: [...input.grants] } : {}),
     createdAt: now,
@@ -796,14 +963,23 @@ function buildSchedule(input: CreateInput, now: number): Schedule {
 function parseSchedule(markdown: string, path: string): Schedule {
   const match = markdown.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)
   if (!match) throw new ScheduleError({ reason: "corrupt-definition", path, message: "expected YAML frontmatter delimited by ---" })
+  const lines = match[1].split("\n")
+  const seen = new Set<string>()
+  const supportedFields = new Set([
+    "schema_version", "id", "name", "enabled", "kind", "trigger", "cron", "interval_ms", "run_at",
+    "project_key", "project_path", "session_id", "target", "skill", "grants", "approval_fingerprint",
+    "authorization_invalidated_at", "created_at", "updated_at",
+  ])
   const values = Object.fromEntries(
-    match[1]
-      .split("\n")
+    lines
       .filter(Boolean)
       .map((line) => {
         const separator = line.indexOf(": ")
         if (separator < 1) throw new ScheduleError({ reason: "corrupt-definition", path, message: `invalid frontmatter line: ${line}` })
         const key = line.slice(0, separator)
+        if (!supportedFields.has(key)) throw new ScheduleError({ reason: "corrupt-definition", path, message: `unsupported schedule field: ${key}` })
+        if (seen.has(key)) throw new ScheduleError({ reason: "corrupt-definition", path, message: `duplicate schedule field: ${key}` })
+        seen.add(key)
         const value = line.slice(separator + 2)
         try {
           return [key, JSON.parse(value)]
@@ -828,9 +1004,11 @@ function parseSchedule(markdown: string, path: string): Schedule {
     ...(values["project_key"] === undefined ? {} : { projectKey: values["project_key"] as string }),
     ...(values["project_path"] === undefined ? {} : { projectPath: values["project_path"] as string }),
     ...(values["session_id"] === undefined ? {} : { sessionID: values["session_id"] as string }),
+    ...(values["target"] === undefined ? {} : { target: values["target"] as Schedule["target"] }),
     ...(values["skill"] === undefined ? {} : { skill: values["skill"] as string }),
     ...(values["grants"] === undefined ? {} : { grants: values["grants"] as Schedule["grants"] }),
     ...(values["approval_fingerprint"] === undefined ? {} : { approvalFingerprint: values["approval_fingerprint"] as string }),
+    ...(values["authorization_invalidated_at"] === undefined ? {} : { authorizationInvalidatedAt: values["authorization_invalidated_at"] as number }),
     createdAt: values["created_at"] as number,
     updatedAt: values["updated_at"] as number,
     })
@@ -855,6 +1033,8 @@ function formatSchedule(schedule: Schedule): string {
     ...(schedule.projectKey === undefined ? [] : [["project_key", schedule.projectKey]]),
     ...(schedule.projectPath === undefined ? [] : [["project_path", schedule.projectPath]]),
     ...(schedule.sessionID === undefined ? [] : [["session_id", schedule.sessionID]]),
+    ...(schedule.target === undefined ? [] : [["target", schedule.target]]),
+    ...(schedule.authorizationInvalidatedAt === undefined ? [] : [["authorization_invalidated_at", schedule.authorizationInvalidatedAt]]),
     ...(schedule.skill === undefined ? [] : [["skill", schedule.skill]]),
     ...(schedule.grants === undefined ? [] : [["grants", schedule.grants]]),
     ...(schedule.approvalFingerprint === undefined ? [] : [["approval_fingerprint", schedule.approvalFingerprint]]),
@@ -879,6 +1059,7 @@ function validateInput(input: CreateInput): void {
     ...(input.projectKey === undefined ? {} : { projectKey: input.projectKey }),
     ...(input.projectPath === undefined ? {} : { projectPath: input.projectPath }),
     ...(input.sessionID === undefined ? {} : { sessionID: input.sessionID }),
+    ...(input.target === undefined ? {} : { target: input.target }),
     ...(input.skill === undefined ? {} : { skill: input.skill }),
     ...(input.grants === undefined ? {} : { grants: input.grants }),
     createdAt: 0,
@@ -912,7 +1093,17 @@ function validateSchedule(schedule: Schedule, path?: string): void {
     invalid(path, "interval schedules require interval_ms of at least 60000")
   }
   if (schedule.kind === "once" && (schedule.runAt === undefined || schedule.runAt < 0)) invalid(path, "once schedules require run_at")
-  if (schedule.trigger === "wake_session" && !schedule.sessionID) invalid(path, "wake_session requires session_id")
+  if (schedule.trigger === "wake_session" && !schedule.sessionID && !schedule.target) invalid(path, "wake_session requires a session target")
+  if (schedule.target) {
+    if (schedule.trigger !== "wake_session") invalid(path, "explicit session targets require wake_session")
+    if (schedule.target.generation === "v2") {
+      if (schedule.sessionID || schedule.projectKey || schedule.projectPath)
+        invalid(path, "V2 target cannot be combined with legacy session or project fields")
+      if (!schedule.target.projectPath.startsWith("/")) invalid(path, "V2 target projectPath must be canonical and absolute")
+    } else if (!schedule.sessionID || schedule.sessionID !== schedule.target.sessionID) {
+      invalid(path, "target session conflicts with legacy session_id")
+    }
+  }
   if (schedule.trigger === "run_skill" && !schedule.skill) invalid(path, "run_skill requires skill")
   if (schedule.grants) validateGrants(schedule.grants, path)
 }
@@ -960,6 +1151,27 @@ function canonicalJSON(value: unknown): string {
     return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${canonicalJSON(item)}`).join(",")}}`
   }
   return JSON.stringify(value) ?? "undefined"
+}
+
+function sameReceiptIdentity(left: ScheduleReceipt, right: ScheduleReceipt): boolean {
+  return left.scheduleID === right.scheduleID && left.runID === right.runID && left.occurrenceAt === right.occurrenceAt &&
+    left.action === right.action && left.generation === right.generation && left.revision === right.revision &&
+    left.authorizationScope === right.authorizationScope && left.sessionID === right.sessionID &&
+    left.sessionDirectory === right.sessionDirectory &&
+    left.projectKey === right.projectKey && left.projectPath === right.projectPath &&
+    left.placementRevision === right.placementRevision && left.messageID === right.messageID &&
+    left.delivery === right.delivery && left.payloadHash === right.payloadHash
+}
+
+function validReceiptTransition(from: ScheduleReceiptStage, to: ScheduleReceiptStage): boolean {
+  const terminal = new Set<ScheduleReceiptStage>(["succeeded", "blocked", "skipped", "cancelled", "failed", "uncertain"])
+  if (terminal.has(from) || from === to) return false
+  if (to === "uncertain") return from === "admitted" || from === "promoted" || from === "running"
+  if (to === "blocked" || to === "skipped" || to === "cancelled" || to === "failed") return true
+  return (from === "intent-recorded" && to === "admitted") ||
+    (from === "admitted" && to === "promoted") ||
+    (from === "promoted" && to === "running") ||
+    (from === "running" && to === "succeeded")
 }
 
 function invalid(path: string | undefined, message: string): never {
