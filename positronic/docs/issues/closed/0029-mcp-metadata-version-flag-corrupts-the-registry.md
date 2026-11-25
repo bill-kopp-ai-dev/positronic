@@ -1,8 +1,8 @@
 # Issue 0029 — `mcp server metadata --version` grava `false` no registry e inutiliza o gestor
 
-> **Encerrada em 2026-11-25 por decisão do operador Bill Kopp.** Diagnóstico nomeado, reparo com backup/auditoria e snapshots foram implementados e qualificados. Bill aceita a limitação restante de renderização Markdown em mensagens históricas sem `time.completed`; esse comportamento não é declarado corrigido. Ver [Plano 13](../../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md).
+> **Encerrada em 2026-11-25 por decisão do operador Bill Kopp.** Diagnóstico nomeado, reparo com backup/auditoria e snapshots foram implementados e qualificados. Bill aceita a limitação restante de renderização Markdown em mensagens históricas sem `time.completed`; esse comportamento não é declarado corrigido. Ver [Plano 13](../../plans/closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md).
 >
-> **Auditoria de 2026-11-24:** a prevenção foi qualificada na release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95` e a regressão está no gate de CI. O diagnóstico e a recuperação foram implementados depois, conforme o [Plano 13](../../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md).
+> **Auditoria de 2026-11-24:** a prevenção foi qualificada na release nativa instalada `0.1.0-native.2740b3136177.aa9cb39e1b95` e a regressão está no gate de CI. O diagnóstico e a recuperação foram implementados depois, conforme o [Plano 13](../../plans/closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md).
 
 | Campo | Valor |
 | --- | --- |
@@ -166,7 +166,7 @@ pendência neste ciclo; nenhum código de produto foi alterado por esta auditori
       o servidor, e existe um caminho suportado de recuperação. *(pendente: o
       erro de leitura continua genérico e `restore()` valida antes de gravar —
       auditoria de 24/11/2026; execução prevista nas etapas 1, 2 e 3 do
-      [Plano 13](../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md))*
+      [Plano 13](../../plans/closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md))*
 - [x] A release nativa qualificada contém a correção e a regressão está no
       gate de CI; identificar a instalação efetiva antes de qualquer verificação.
       *(release `0.1.0-native.2740b3136177.aa9cb39e1b95`, serviço `active`,
@@ -174,7 +174,7 @@ pendência neste ciclo; nenhum código de produto foi alterado por esta auditori
 
 ## Próximo passo
 
-O [Plano 13](../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md)
+O [Plano 13](../../plans/closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md)
 trata das duas lacunas que faltam: diagnóstico por campo e por servidor na
 leitura, operação de reparo do registry com backup do arquivo corrompido e
 recibo de auditoria, e snapshot do registry antes de cada mutação, para que uma

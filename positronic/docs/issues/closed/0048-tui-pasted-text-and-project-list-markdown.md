@@ -7,7 +7,7 @@
 | Owner e decisor | Bill Kopp |
 | Aberta em | 2026-11-24 |
 | Componentes | TUI, prompt, comandos de projeto, renderização Markdown |
-| Relações | [Issue 0046](./0046-streaming-markdown-repeats-spans-until-text-ends.md); [Issue 0035](./0035-project-slash-flows-run-without-authoritative-registry-tools.md); [Plano 12](../../plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md); [Plano 13](../../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md) |
+| Relações | [Issue 0046](./0046-streaming-markdown-repeats-spans-until-text-ends.md); [Issue 0035](./0035-project-slash-flows-run-without-authoritative-registry-tools.md); [Plano 12](../../plans/closed/12-POSITRONIC_ISSUES_0045_0047_SESSION_LIST_STREAM_AND_MCP_PLAN.md); [Plano 13](../../plans/closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md) |
 
 ## Relato
 
@@ -97,7 +97,7 @@ seguem sem cobertura de teste no pacote da TUI. O histórico de mensagens antiga
 
 ## Próximo passo
 
-O [Plano 13](../plans/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md)
+O [Plano 13](../../plans/closed/13-POSITRONIC_ISSUES_0029_0048_REGISTRY_AND_PASTE_PLAN.md)
 trata das três lacunas que faltam: a regra de submit que impede que o conteúdo
 colado reapareça quando o operador apaga ou altera o marcador, o contrato de
 submit compartilhado entre o componente e o teste para cobrir a colagem de imagem e
