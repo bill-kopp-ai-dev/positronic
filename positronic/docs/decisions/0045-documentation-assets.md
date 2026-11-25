@@ -42,8 +42,8 @@ storage, política, defaults opt-in ou migração de HOME.
 
 ## References
 
-- [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
-- [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+- [Plano F3.8](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
+- [Auditoria](../plans/closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
 
 ## Adendo — documentação das capacidades da TUI (2026-11-22)
 
@@ -52,3 +52,11 @@ feature plugin no seu próprio diretório, em `README.md`. O arquivo novo do
 painel `/agent-stats` entra na família `documentation-assets` pelo critério
 existente de extensão `.md` e é catalogado com o restante da documentação
 incorporada.
+
+## Adendo — entradas do Positronic (2026-11-25)
+
+As entradas de contribuição e segurança passam a descrever o Positronic e o
+fluxo de seu owner. `README.br.md` identifica seu conteúdo e comandos como
+OpenCode e remete à entrada do produto. A origem dos arquivos e os patches
+continuam auditáveis na família `documentation-assets`; a classificação das
+demais traduções permanece no [Plano 14](../plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).

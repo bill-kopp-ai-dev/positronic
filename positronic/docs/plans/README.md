@@ -26,7 +26,7 @@ se autorizada, tem plano próprio.
 
 ## Organização do repositório
 
-- [Plano 14 — Organização do repositório Positronic](./14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md) revisa as entradas do produto, organiza a documentação e mapeia consumidores antes de retirar material herdado ou mover componentes. Etapa 0 concluída; execução em andamento.
+- [Plano 14 — Organização do repositório Positronic](./14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md) revisa as entradas do produto, organiza a documentação e mapeia consumidores antes de retirar material herdado ou mover componentes. Etapas 0 e 1 concluídas; execução em andamento.
 
 ## Sequência recomendada
 

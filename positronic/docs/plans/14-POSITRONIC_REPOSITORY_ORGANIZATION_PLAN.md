@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Estado | Em execução; etapa 0 concluída |
+| Estado | Em execução; etapas 0 e 1 concluídas |
 | Data | 2026-11-25 |
 | Decisor | Bill Kopp |
 | Diagnóstico de origem | [Avaliação da organização do repositório](../reports/POSITRONIC_REPOSITORY_ORGANIZATION_ASSESSMENT_2026-11-25.md) |
@@ -44,11 +44,11 @@ Usar as caixas da seção 3 para acompanhar o progresso. Marcar cada tarefa apó
 
 ### Etapa 1 — Corrigir as entradas mais visíveis
 
-- [ ] Reescrever o README raiz em português como entrada do Positronic. Apresentar a proposta, capacidades com escopo verificado, desenvolvimento, guias de operação e relação com o OpenCode. Remeter a instalação nativa e OCI aos guias aplicáveis. Levar caminhos de candidatas e relatos de uma máquina para o histórico correspondente, usando as evidências existentes quando já contiverem o registro.
-- [ ] Converter `positronic/README.md` em um mapa curto da subárvore. Retirar da entrada atual o roteiro pré-F3, a indicação de F2 como plano vigente e o status Docker copiado de registros antigos. Conservar instruções úteis, como as do Journal Navigator, na referência da capacidade quando ainda forem válidas.
-- [ ] Revisar `CONTRIBUTING.md` contra os comandos e o CI atuais. Documentar Bun 1.4.2, instalação de dependências com lock fixado, testes por pacote, checks proporcionais, fluxo do único owner e incorporação seletiva por SHA. Encaminhar leitores ao upstream quando a intenção for contribuir para o OpenCode.
-- [ ] Corrigir `SECURITY.md`. Descrever as fronteiras e responsabilidades aplicáveis ao Positronic a partir de código e ADRs. Remover o encaminhamento indevido de relatos do Positronic ao canal do OpenCode. Se Bill já tiver definido o canal do Positronic, documentá-lo. Se a decisão estiver pendente, registrá-la na seção 6 e concluir a correção de identidade.
-- [ ] Revisar `README.br.md` e os links visíveis para traduções. Identificar o conteúdo herdado e seus comandos como referentes ao OpenCode e encaminhar o leitor ao README raiz para o Positronic. Preparar o destino definitivo das traduções na etapa 3.
+- [x] Reescrever o README raiz em português como entrada do Positronic. Apresentar a proposta, capacidades com escopo verificado, desenvolvimento, guias de operação e relação com o OpenCode. Remeter a instalação nativa e OCI aos guias aplicáveis. Levar caminhos de candidatas e relatos de uma máquina para o histórico correspondente, usando as evidências existentes quando já contiverem o registro.
+- [x] Converter `positronic/README.md` em um mapa curto da subárvore. Retirar da entrada atual o roteiro pré-F3, a indicação de F2 como plano vigente e o status Docker copiado de registros antigos. Conservar instruções úteis, como as do Journal Navigator, na referência da capacidade quando ainda forem válidas.
+- [x] Revisar `CONTRIBUTING.md` contra os comandos e o CI atuais. Documentar Bun 1.4.2, instalação de dependências com lock fixado, testes por pacote, checks proporcionais, fluxo do único owner e incorporação seletiva por SHA. Encaminhar leitores ao upstream quando a intenção for contribuir para o OpenCode.
+- [x] Corrigir `SECURITY.md`. Descrever as fronteiras e responsabilidades aplicáveis ao Positronic a partir de código e ADRs. Remover o encaminhamento indevido de relatos do Positronic ao canal do OpenCode. Se Bill já tiver definido o canal do Positronic, documentá-lo. Se a decisão estiver pendente, registrá-la na seção 6 e concluir a correção de identidade.
+- [x] Revisar `README.br.md` e os links visíveis para traduções. Identificar o conteúdo herdado e seus comandos como referentes ao OpenCode e encaminhar o leitor ao README raiz para o Positronic. Preparar o destino definitivo das traduções na etapa 3.
 
 **Concluída quando** o README raiz apresentar o Positronic, `positronic/README.md` e `README.br.md` conduzirem o leitor a essa entrada, os comandos e links revisados tiverem fonte verificável e as alegações de runtime distinguirem diretriz, checkout e evidência datada. [README raiz](../../../README.md) · [README de positronic/](../../README.md) · [README.br.md](../../../README.br.md) · [Contribuição](../../../CONTRIBUTING.md) · [Segurança](../../../SECURITY.md)
 
@@ -138,5 +138,6 @@ Usar Bun 1.4.2 para os comandos Bun. Registrar na seção 6, por lote, a referê
 |---|---|---|---|---|
 | Planejamento | Plano 14 e sua entrada no índice | Plano criado com base na avaliação e revisado antes da execução | Checkout `fc08470539` como referência da avaliação | Fixar a linha de base da execução na etapa 0 |
 | Etapa 0 | [Inventário inicial](../reference/REPOSITORY_ORGANIZATION_INVENTORY.md) e [manifesto de caminhos](../reference/REPOSITORY_BASELINE_2026-11-25.tsv) | Referência de início `fc0847053945ee16cbf0344c7938520a05e85fb4`; `main` estava dois commits à frente de `origin/main`. Checkout continha índice de planos modificado e plano 14 e avaliação ainda não rastreados, incluídos neste lote. Base incorporada `3dd1b3053979971d8eb03ef37b29de07b892d95c`. | Checkout: 7.850 arquivos rastreados, 7.420 caminhos gerenciados, 7.144 destinos mapeados. `python3 positronic/scripts/positronic-fork.py verify` passou: 28 patches, cobertura ADR/teste, fontes e fronteira. A avaliação usa o mesmo commit; achados editoriais e evidências datadas ali vinculadas continuam válidos para os respectivos ambientes, sem comprovar deployment atual. | Etapas 1–4 aprofundam consumidores, destinos e verificações; nenhum build ou runtime foi requalificado. |
+| Etapa 1 | README raiz e de `positronic/`, `CONTRIBUTING.md`, `SECURITY.md`, `README.br.md`, ADR 0045 e catálogo | Entradas reconciliadas com o produto; mapa do Journal Navigator preservado no guia existente. Tradução brasileira identifica comandos upstream. | Checkout: comandos confrontados com manifesto, CI e setup; fronteiras confrontadas com ADRs 0055/0057 e código do servidor. Bun 1.4.2, `bun run check:arch` e replay isolado do catálogo passaram, sem conflitos ou ajustes manuais; links e whitespace conferidos. | Canal oficial de segurança e escopo público de suporte ainda não definidos; classificação das demais traduções na etapa 3. Não houve qualificação de runtime ou instalação. |
 
 Durante a execução, vincular o inventário aqui e acrescentar uma linha por lote concluído, adiado ou descartado. Usar o relatório original para o diagnóstico, o inventário para os componentes e seus consumidores, e este plano para o escopo, as decisões e os resultados.

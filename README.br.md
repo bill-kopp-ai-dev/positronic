@@ -1,3 +1,9 @@
+> [!NOTE]
+> Este documento é uma tradução herdada do **OpenCode**. Os links, downloads
+> e comandos abaixo referem-se ao OpenCode, inclusive sua instalação, e não
+> instalam o Positronic. Para este projeto, consulte o [README do Positronic](README.md).
+> O destino das traduções será avaliado no [Plano 14](positronic/docs/plans/14-POSITRONIC_REPOSITORY_ORGANIZATION_PLAN.md).
+
 <p align="center">
   <a href="https://opencode.ai">
     <picture>
@@ -15,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> |
+  <a href="https://github.com/anomalyco/opencode#readme">English (OpenCode)</a> |
   <a href="README.zh.md">简体中文</a> |
   <a href="README.zht.md">繁體中文</a> |
   <a href="README.ko.md">한국어</a> |
@@ -118,7 +124,7 @@ Para mais informações sobre como configurar o OpenCode, [**veja nossa document
 
 ### Contribuir
 
-Se você tem interesse em contribuir com o OpenCode, leia os [contributing docs](./CONTRIBUTING.md) antes de enviar um pull request.
+Se você tem interesse em contribuir com o OpenCode, consulte as [orientações do projeto upstream](https://github.com/anomalyco/opencode/blob/dev/CONTRIBUTING.md).
 
 ### Construindo com OpenCode
 
